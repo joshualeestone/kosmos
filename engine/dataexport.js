@@ -36,6 +36,8 @@ const zipwrite = require('./zipwrite');
    scanned here, where a worker's copy would cost more than the scan. */
 const OFF_THREAD_BYTES = 1024 * 1024;
 // Office files and PDFs (kosmos#10780) are read inside, so they go to the scan worker off the board's thread.
+// A PDF is read by its bytes, whatever it is called (the scanner chooses the PDF reader by them too).
+const isPdfBytes = (b) => b.length >= 5 && b.subarray(0, 5).toString('latin1') === '%PDF-';
 const OFFICE_NAME = new RegExp(`\\.(${[...require('./backupoffice').OFFICE_EXTS, 'pdf'].join('|')})$`, 'i');
 // The worker's own heap is bounded (a whole-file scan of MAX_FILE needs a few hundred MB; see backupsnapshot MAX_FILE).
 const WORKER_LIMITS = { maxOldGenerationSizeMb: 1024 };
@@ -403,7 +405,7 @@ async function writeExportRun(input, put, deps) {
     const kept = f.compressedOk === true && onAFilesPage(f.path, deps, c.recorded) && keepAsIs(p.scan, f.path, got.buf);
     const d = kept ? { action: 'store', data: got.buf, redacted: [] }
       // kosmos#10780: an office file of any size is opened and its parts scanned, so it never runs on the board's thread.
-      : got.buf.length >= offAt || OFFICE_NAME.test(f.path) ? await scanner.scan(f.path, got.buf) : p.scan.scanFile(f.path, got.buf);
+      : got.buf.length >= offAt || OFFICE_NAME.test(f.path) || isPdfBytes(got.buf) ? await scanner.scan(f.path, got.buf) : p.scan.scanFile(f.path, got.buf);
     if (!d || d.action !== 'store' || !Buffer.isBuffer(d.data)) { skipped.push({ path: f.path, why: (d && d.why) || 'it could not be checked' }); continue; }
     const entry = { name, isDir: false, size: d.data.length, crc: zlib.crc32(d.data), mtime: now };
     try { zipwrite.localHeader(entry); } catch { skipped.push({ path: f.path, why: 'its name cannot be written into a zip' }); continue; }

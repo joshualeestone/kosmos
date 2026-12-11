@@ -212,3 +212,146 @@ test('#10780 PDF: an XMP thumbnail is checked as the JPEG it decodes to (CONTROL
   refused(scan(thumb(randomish)), bp.WHY.secret);
   refused(scan(thumb(jpeg(Buffer.concat([randomish, Buffer.from(' ' + GH + ' ')])))), bp.WHY.secret);
 });
+
+/* ---------- review round 1: amplification, content outside the page tree, updates, baselines ---------- */
+
+/* n pages that all draw object 4; `content` is that one stream. */
+const sharedPages = (n, content) => {
+  const kids = Array.from({ length: n }, (_, k) => `${6 + k} 0 R`).join(' ');
+  const pages = Array.from({ length: n }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>');
+  return pdf(['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`, '<< >>', { data: content, flate: true }, HELV, ...pages]);
+};
+
+test('#10780 review 1: pages sharing one large content stream are refused as too big, quickly (CONTROL: one page drawing it is taken)', () => {
+  const big = '0 0 m\n'.repeat(150000);                               // 900 KB decoded, a few KB in the file
+  const many = sharedPages(1500, big);
+  const t0 = Date.now();
+  refused(scan(many), bp.WHY.tooBig);
+  assert.ok(Date.now() - t0 < 5000, `refused in ${Date.now() - t0} ms`);
+  const one = sharedPages(1, big);
+  taken(scan(one), one);
+});
+
+/* An object stream holding `entries` ([number, offset]) over `body`, as object 6 after the page. */
+const objStm = (entries, body) => {
+  const head = entries.map(([n, o]) => `${n} ${o}`).join(' ') + '\n';
+  return { dict: `/Type /ObjStm /N ${entries.length} /First ${head.length}`, data: head + body, flate: true };
+};
+
+test('#10780 review 1: object stream entries that share or reverse their offsets are refused as damaged (CONTROL: increasing offsets are taken)', () => {
+  const arr = '[' + '0 '.repeat(2000) + ']';
+  refused(scan(page(words('cover'), { more: [objStm([[20, 0], [21, 0], [22, 0]], arr)] })), bp.WHY.damaged);
+  refused(scan(page(words('cover'), { more: [objStm([[20, 4], [21, 0]], '(a) (b)')] })), bp.WHY.damaged);
+  const ok = page(words('cover'), { more: [objStm([[20, 0], [21, 4]], '(a) (b)')] });
+  taken(scan(ok), ok);
+});
+
+/* A composite (Type0) font as object 6 with its ToUnicode map as object 7; hex shows text through it. */
+const T0CMAP = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange '
+  + '1 beginbfrange <0020> <007E> <0020> endbfrange endcmap CMapName currentdict /CMap defineresource pop end end';
+const T0 = '<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Calibri /Encoding /Identity-H /ToUnicode 7 0 R >>';
+const hex4 = (t) => '<' + [...t].map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('') + '>';
+const t0page = (pageContent, more) => pdf([
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>',
+  { data: pageContent, flate: true },
+  HELV, T0, { data: T0CMAP, flate: true },
+  ...more]);
+
+test('#10780 review 1: text in content no page draws is read through the fonts it names (CONTROL: the same stream with clean words is taken)', () => {
+  const orphan = (t) => ({ data: `BT /F2 12 Tf 72 700 Td ${hex4(t)} Tj ET`, flate: true });
+  refused(scan(t0page(words('cover'), [orphan('token ' + GH)])), bp.WHY.secret);
+  // a tiling pattern no page uses, drawing with its own resources
+  refused(scan(t0page(words('cover'), [{ dict: '/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << /Font << /F2 6 0 R >> >>', data: `BT /F2 12 Tf 0 0 Td ${hex4('token ' + GH)} Tj ET`, flate: true }])), bp.WHY.secret);
+  // a font no set of the document's fonts names: the text cannot be read, so the file is refused
+  refused(scan(t0page(words('cover'), [{ data: `BT /F9 12 Tf 72 700 Td ${hex4('Quarterly')} Tj ET`, flate: true }])), bp.WHY.fontText);
+  const ok = t0page(words('cover'), [orphan('Quarterly figures')]);
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 1: an update that replaces a page, directly or in an object stream, still has the old content read; the newer page is the one walked', () => {
+  // The update redefines page 3 with new contents; the old stream (object 4) still holds the key.
+  const base = t0page(`BT /F2 12 Tf 72 720 Td ${hex4('token ' + GH)} Tj ET`, []);
+  const upd = Buffer.concat([base, Buffer.from('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 9 0 R >>\nendobj\n9 0 obj\n<< /Length 37 >>\nstream\nBT /F1 12 Tf 72 720 Td (cover) Tj ET\nendstream\nendobj\n', 'latin1')]);
+  refused(scan(upd), bp.WHY.secret);
+  // A newer page 3 inside an object stream wins over the older direct one: its contents (object 9) show the key.
+  const page3 = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F9 6 0 R >> >> /Contents 9 0 R >>';
+  const stm = (shown) => {
+    const head = '3 0\n';
+    const body = Buffer.from(head + page3, 'latin1');
+    const c = `BT /F9 12 Tf 72 720 Td ${hex4(shown)} Tj ET`;
+    return Buffer.from(`8 0 obj\n<< /Type /ObjStm /N 1 /First ${head.length} /Length ${body.length} >>\nstream\n${body.toString('latin1')}\nendstream\nendobj\n9 0 obj\n<< /Length ${c.length} >>\nstream\n${c}\nendstream\nendobj\n`, 'latin1');
+  };
+  const clean = t0page(words('cover'), []);
+  refused(scan(Buffer.concat([clean, stm('token ' + GH)])), bp.WHY.secret);
+  const ok = Buffer.concat([clean, stm('Quarterly figures')]);
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 1: a value cut into runs on one baseline is read whole (CONTROL: the same runs on two lines are taken)', () => {
+  const two = (y2) => page(`BT /F1 12 Tf 1 0 0 1 72 700 Tm (password: hun) Tj 1 0 0 1 160 ${y2} Tm (ter2xyz9qv) Tj ET`);
+  refused(scan(two(700)), bp.WHY.secret);
+  refused(scan(page('BT /F1 12 Tf 72 700 Td (password: hun) Tj ET BT /F1 12 Tf 1 0 0 1 160 700 Tm (ter2xyz9qv) Tj ET')), bp.WHY.secret);
+  const ok = two(650);
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 1: a file attached through a nested file specification, /Type or not, is refused (CONTROL: an annotation without one is taken)', () => {
+  const att = (fs) => page(words('cover'), { pageExtra: '/Annots [6 0 R]', more: [`<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] ${fs} >>`, { data: 'hello', flate: true }] });
+  refused(scan(att('/FS << /F (a.txt) /EF << /F 7 0 R >> >>')), bp.WHY.embedded);
+  const ok = att('/Contents (a note)');
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 1: a value hidden in a name by #xx escapes is read decoded (CONTROL: an ordinary escaped name is taken)', () => {
+  const hid = '/' + [...GH].map((c) => '#' + c.charCodeAt(0).toString(16)).join('');
+  refused(scan(page(words('cover'), { more: [`<< /Custom ${hid} >>`], trailer: '/Root 1 0 R /Info 6 0 R' })), bp.WHY.secret);
+  const ok = page(words('cover'), { more: ['<< /Custom /Quarterly#20Report >>'], trailer: '/Root 1 0 R /Info 6 0 R' });
+  taken(scan(ok), ok);
+});
+
+test('#10780 review 1: a font map with many ranges reads a long page quickly, and overlapping ranges give the first one in the file', () => {
+  const N = 40000;
+  const code = (k) => (0x4000 + k).toString(16).padStart(4, '0');
+  const many = Array.from({ length: N }, (_, k) => `<${code(k)}> <${code(k)}> <0041>`).join(' ');
+  // The identity range comes first; a later range over the same codes would turn every letter into Z.
+  const cmap = (first, later) => `begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfrange ${first} ${later} endbfrange ${N} beginbfrange ${many} endbfrange endcmap`;
+  const doc = (map, content) => pdf([
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F2 5 0 R >> >> /Contents 4 0 R >>',
+    { data: content, flate: true },
+    '<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /ToUnicode 6 0 R >>',
+    { data: map, flate: true }]);
+  const last = '<' + code(N - 1).repeat(200000) + '>';                // the last range, 200000 times
+  const ok = doc(cmap('<0020> <007E> <0020>', '<0020> <007E> <005A>'), `BT /F2 12 Tf 72 720 Td ${last} Tj ET`);
+  const t0 = Date.now();
+  taken(scan(ok), ok);
+  assert.ok(Date.now() - t0 < 4000, `read in ${Date.now() - t0} ms`);
+  refused(scan(doc(cmap('<0020> <007E> <0020>', '<0020> <007E> <005A>'), `BT /F2 12 Tf 72 720 Td ${hex4('token ' + GH)} Tj ET`)), bp.WHY.secret);
+  const z = doc(cmap('<0020> <007E> <005A>', '<0020> <007E> <0020>'), `BT /F2 12 Tf 72 720 Td ${hex4('token ' + GH)} Tj ET`);
+  taken(scan(z), z);                                                   // CONTROL: first range turns it into Zs
+  // A wide range last in the file overlaps every other: many distinct codes are still read quickly.
+  const wide = doc(cmap('<0020> <007E> <0020>', '<0000> <FFFF> <0041>'), 'BT /F2 12 Tf 72 720 Td <' + Array.from({ length: N }, (_, k) => code(k)).join('').repeat(3) + '> Tj ET');
+  const t1 = Date.now();
+  taken(scan(wide), wide);
+  assert.ok(Date.now() - t1 < 4000, `read in ${Date.now() - t1} ms`);
+});
+
+test('#10780 review 1: the root named last in the file is the one walked, in a trailer or a cross-reference stream (CONTROL: clean words under it are taken)', () => {
+  // A cross-reference stream early names root 1; the trailer at the end names root 7, whose page shows the text
+  // through a font only that page names.
+  const doc = (shown) => pdf([
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    { data: 'q 0 0 1 1 re f Q', flate: true }, HELV,
+    { dict: '/Type /XRef /Size 13 /W [1 1 1] /Root 1 0 R', data: '' },
+    '<< /Type /Catalog /Pages 8 0 R >>', '<< /Type /Pages /Kids [9 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F7 11 0 R >> >> /Contents 10 0 R >>',
+    { data: `BT /F7 12 Tf 72 720 Td ${hex4(shown)} Tj ET`, flate: true },
+    '<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Calibri /Encoding /Identity-H /ToUnicode 12 0 R >>',
+    { data: T0CMAP, flate: true }], { trailer: '/Root 7 0 R' });
+  refused(scan(doc('token ' + GH)), bp.WHY.secret);
+  const ok = doc('Quarterly figures');
+  taken(scan(ok), ok);
+});

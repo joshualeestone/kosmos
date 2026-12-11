@@ -473,3 +473,14 @@ test('kosmos#10780: an office file goes to the worker at any size, since its par
     assert.notEqual(files.get('Kosmos/workers/ada/CLAUDE.md').toString(), 'OFF', 'CONTROL: a small text file is scanned on this thread');
   } finally { w.done(); }
 });
+
+test('kosmos#10780 review 1: a PDF under another name goes to the worker too, chosen by its bytes (CONTROL: a small text file stays here)', async () => {
+  const w = world();
+  try {
+    fs.writeFileSync(path.join(w.input.agents[0].dir, 'scan.dat'), Buffer.from('%PDF-1.7\nnot much'));
+    const stamp = stubWorker(w.root, "parentPort.on('message', (m) => parentPort.postMessage({ id: m.id, ok: true, action: 'store', data: Buffer.from('OFF'), redacted: [] }));");
+    const { files } = await zipOf(w.input, { offThreadBytes: 1e9, scanWorkerFile: stamp });
+    assert.equal(files.get('Kosmos/workers/ada/scan.dat').toString(), 'OFF');
+    assert.notEqual(files.get('Kosmos/workers/ada/CLAUDE.md').toString(), 'OFF', 'CONTROL: a small text file is scanned on this thread');
+  } finally { w.done(); }
+});
