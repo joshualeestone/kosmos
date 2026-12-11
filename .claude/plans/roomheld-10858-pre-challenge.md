@@ -1,4 +1,19 @@
-# Challenge loop: roomheld-10858 (kosmos#10858)
+---
+pre_challenge: true
+method: challenge-loop
+branch: roomheld-10858
+diff_hash: ea1ecce04c9dae029305ba00e827121621ee75175ab102e79c908ec3a7e86e9a
+validation: passed
+subdir_audit: passed
+timestamp: 2026-12-11T23:09:51Z
+iterations: 5
+converged: true
+---
+
+## [CHALLENGE-LOOP] Summary: roomheld-10858 (kosmos#10858)
+
+**Iterations:** 5, blind (Sonnet, Opus, Sonnet, Opus, Sonnet).
+**Converged:** round 5 found no blocker and no warning.
 
 ### Iteration 1
 
@@ -66,12 +81,3 @@ Converged at iteration 5.
   errors. Control: a deliberately broken copy fails with 2 errors.
 - Perturbations, each red: given, waiting parse, owner check, headline, noteIsHeld, empty note.
 - UI tests run on the hosted Macs in CI.
-
----
-pre_challenge: true
-method: challenge-loop
-branch: roomheld-10858
-diff_hash: ea1ecce04c9dae029305ba00e827121621ee75175ab102e79c908ec3a7e86e9a
-validation: passed
-subdir_audit: passed
-timestamp: 2026-12-11T23:09:51Z
