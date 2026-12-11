@@ -6,7 +6,8 @@
  * require), so the two can never print it differently.
  *
  * One line per task, `#<n>  <state>  <owner>  <title>` (a built line then says what it waits on and since when, kosmos#9347,
- * and whether the person has seen it, kosmos#7875),
+ * whether the person has seen it, kosmos#7875, and that new input came since the mark, kosmos#9945; a held row that is
+ * also marked built says the last one too),
  * then a count line. Nothing is cut: a title is printed whole
  * (folded onto its one line, so its words can never print a line of their own), and when the board's own count differs
  * from the rows it sent, that is said rather than passed off as the whole group. A task a webhook added is marked and
