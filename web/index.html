@@ -56991,7 +56991,10 @@ async function keepYouPic() {
   const limit = ac ? setTimeout(() => ac.abort(), 15000) : null;
   try {
     const r = await fetch('/api/you/avatar?v=' + encodeURIComponent(v), ac ? { signal: ac.signal } : {});
-    if (!r.ok || r.status !== 200 || r.headers.get('x-picture-version') !== v) return false;   // another version: the route draws
+    if (!r.ok || r.status !== 200 || r.headers.get('x-picture-version') !== v) {   // another version: the route draws
+      keepYouPic.failed = { v, at: Date.now() };   // review 10: the same 10-minute wait as a failed download
+      return false;
+    }
     const blob = await r.blob();
     if (YOU_PIC_V !== v || !YOU_PIC) return false;   // the picture changed or went meanwhile
     if (YOU_PIC_BLOB && YOU_PIC_BLOB.v === v) return false;   // an overlapping ask already kept this version
