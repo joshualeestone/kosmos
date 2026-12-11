@@ -258,7 +258,9 @@ _kosmos_linux_remove_cloud_update() {
 # sandboxed uninstall never disables a real agent sharing a name. A unit whose stop FAILED (no user bus: su, cron, a
 # container) is kept and named, as linuxjob's stop does (#4918 review 2): deleting the file would leave the loaded
 # unit restarting from memory with nothing on disk for a later uninstall to find (review 1).
-# $1 is this install's supervisor path. Sets _agents_stopped=yes when it removes one, as the plist loop does.
+# The match needs linuxjob's exact ExecStart; a supervisor path unitSafe would escape (a % or $) cannot match, so such
+# a unit is left and named, the safe side. A dangling unit link (systemctl link) is skipped: it is not a file we wrote.
+# $1 is this install's supervisor path. Sets _agents_stopped=yes for each unit of this install, as the plist loop does.
 _kosmos_linux_remove_agent_units() {
   _au_sup="$1"
   if [ -n "${AGENT_WORKFORCE_SYSTEMD_DIR:-}" ]; then _au_dir="$AGENT_WORKFORCE_SYSTEMD_DIR"
@@ -277,12 +279,23 @@ _kosmos_linux_remove_agent_units() {
       info "leaving the background service for $_name: it does not run this install's supervisor ($_unit)"
       continue
     fi
+    # Every unit of this install counts, stopped or kept, as in the plist loop: the closing message reads it as "this
+    # install had agents" (final review).
+    _agents_stopped=yes
+    info "stopping the background service for $_name"
     # disable --now: stop it, so Restart=always cannot bring the session back, and drop its enable link. A failure
     # other than systemd not having the unit (exit 5, or its "not loaded / does not exist / not found" wording, the
     # same test as linuxjob's notLoaded) keeps the file, so the unit stays findable.
     if [ -n "$_au_systemd" ]; then
       # An AND-OR list, so a failing stop cannot abort the uninstall under this file's set -eu.
-      _au_rc=0; _au_err="$(systemctl --user disable --now "$_uname" 2>&1 >/dev/null)" || _au_rc=$?
+      # Capped at 30 s where coreutils' timeout exists, as linuxjob caps every systemctl call (SYSTEMCTL_TIMEOUT_MS): a
+      # stop that times out (124) is a failure, so the unit is kept and named.
+      _au_rc=0
+      if command -v timeout >/dev/null 2>&1; then
+        _au_err="$(timeout 30 systemctl --user disable --now "$_uname" 2>&1 >/dev/null)" || _au_rc=$?
+      else
+        _au_err="$(systemctl --user disable --now "$_uname" 2>&1 >/dev/null)" || _au_rc=$?
+      fi
       # linuxjob's NOT_LOADED, word for word: "Unit", an optional "file", ONE word (no space), then the phrase, on one
       # line. Read line by line with parameter expansion, not a pipe into grep: under pipefail a printf killed by
       # SIGPIPE would read as "not matched" (review 2). Only "Unit"/"unit" is accepted, a stricter rule than the
@@ -302,7 +315,6 @@ AU_ERR
         continue
       fi
     fi
-    _agents_stopped=yes
     info "removing the background service for $_name"
     rm -f "$_unit" "$_au_dir/default.target.wants/$_uname"
     _au_removed=yes
