@@ -78,6 +78,17 @@ test('kosmos#10681: the pool carries a badge into the built window, and an item 
   assert.deepEqual(chosen[1], { icon: 'tasks', title: 'Another', line: 'Something else.' }, 'CONTROL: no badge key added');
 });
 
+test('kosmos#10681 review 4: the pool refuses an unknown badge and a second pending badge, and allows a shipped one beside', () => {
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'wnpool-'));
+  const at = (items) => { const f = nodePath.join(dir, 'pool-' + Math.random().toString(36).slice(2) + '.json'); fs.writeFileSync(f, JSON.stringify({ items })); return f; };
+  const it = (title, status, badge) => Object.assign({ title, line: 'L.', icon: 'phone', rank: 1, since: '0.8.57', status }, badge ? { badge } : {});
+  assert.doesNotThrow(() => tool.readPool(at([it('A', 'pending', 'app-store'), it('B', 'pending')])));
+  assert.doesNotThrow(() => tool.readPool(at([it('A', 'pending', 'app-store'), it('B', 'shown', 'app-store')])), 'CONTROL: a shown one is not counted');
+  assert.throws(() => tool.readPool(at([it('A', 'pending', 'app-store'), it('B', 'pending', 'app-store')])), /more than one pending item carries a badge/);
+  assert.throws(() => tool.readPool(at([it('A', 'pending', 'play-store')])), /has badge "play-store"; it is one of app-store/);
+});
+
 test('kosmos#10681: the committed What\'s New leads with the iPhone item and its badge, and the pool holds it once', () => {
   const built = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'web', 'whats-new.json'), 'utf8'));
   assert.equal(built.highlights[0].title, 'Now available on iPhone');
