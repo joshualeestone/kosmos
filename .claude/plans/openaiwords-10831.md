@@ -42,8 +42,9 @@ key. It is not the first-run row's name.
 Before (Settings `#acct-openai-install` and first run `#fr-openai-confirm-t`):
 "In order to connect to OpenAI GPT we need to download the installer."
 
-After: "To connect ChatGPT, Kosmos downloads OpenAI's free program for it: about N MB, from OpenAI, kept inside
-Kosmos.", where N is this system's measured size:
+After: "To connect ChatGPT or an OpenAI API key, Kosmos downloads OpenAI's free program: about N MB, kept inside
+Kosmos.", where N is this system's measured size. (Review 1: both panels show it BEFORE the subscription-or-key choice,
+so it names both ways in; the doubled "from OpenAI" was dropped, as "OpenAI's" already says who it is from.)
 
 | Served platform | Size words |
 |---|---|
@@ -112,16 +113,21 @@ its folder"); on win32 the supervisor step is skipped entirely, unchanged.
     web.firstrun-model, web.account-name-2095, web.firstrun-focus-4082, web.openai-model-errors-2140,
     web.picker-openai-model-2140, web.detail-openai-model-2140, web.accounts-add, web.openai-subscription-picker-2338,
     web.provider-collapse, web.runner-first-979, web.runner-install-refusal, web.teammodel-4935,
-    web.firstrun-fractions-1835, browser-checks-reason-grep: 203 pass, 0 fail (19 files).
+    web.firstrun-fractions-1835, browser-checks-reason-grep: 204 pass, 0 fail (19 files, after review 1).
   - engine/create.test.js, engine/create.setprovider-writes-2811, engine/create.trust-configdir-1629,
     engine/create.codex-toml-3439: 268 pass, 0 fail.
-- web.win32-board-copy.test.js (new test, kosmos#10832): 42 pass, 0 fail. It pins each system's sentence whole (from
-  the served meta and told directly), the unstamped and unknown-system fallback, both markup copies' hook and static
-  wording, the painter, and its call at load.
+- web.win32-board-copy.test.js (two new tests, kosmos#10832): 43 pass, 0 fail. One pins each system's sentence whole
+  (from the served meta and told directly), the unstamped and unknown-system fallback, both markup copies' hook and
+  static wording, the painter, and its call at load. The other (review 1, drift) reads downloadBytes for all five
+  pinned OpenAI builds through runners.manifestFor (insisting each arch is its own build, not the x64 fallback) and
+  holds each system's figure within 10 MB of every build of that system, and the range around all five. Proven able
+  to fail on scratch copies only (no committed edit): linux-arm64 set to 185,000,000 bytes gave "linux-arm64 is 185
+  MB, 15 MB from the sentence's "about 170 MB""; the Mac figure set to 140 gave "darwin-arm64 is 154 MB, 14 MB from
+  the sentence's "about 140 MB"".
 - New assertions: frPaintOpenai names ChatGPT for authMode chatgpt (told directly and read cold) and OpenAI for a
   key; the ChatGPT model note is pinned whole and must not mention an API key; the supervisor failure step is
   matched by its exact new label.
-- Browser checks changed but NOT run here (no Chromium on this branch): render-openai-step.js (expects the Mac
-  sentence, "about 155 MB", on a served Mac board),
+- Browser checks changed but NOT run here (no Chromium on this branch): render-openai-step.js (review 1: computes the
+  expected sentence from the platform the served page was stamped with, so it is right on any host),
   render-firstrun-openai-connectbox-2241.js, render-firstrun-openai-sub-2621.js, render-settings-openai-goldbox.js,
   render-firstrun-keyed-connect-3658.js, render-made-endings.js (render-accounts-openai.js: comment only).

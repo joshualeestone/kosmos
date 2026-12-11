@@ -920,7 +920,7 @@ test('#6358: on Linux the not-signed-in panel leads with the tab\'s own sign-in 
    web/index.html for the bytes). Each system is pinned whole, read from the served meta as the page reads it, plus the
    unstamped fallback, and both copies in the markup carry the hook and the fallback wording. */
 test('kosmos#10832: the OpenAI download sentence names each system\'s measured size, and the whole range when unknown', () => {
-  const say = (size) => 'To connect ChatGPT, Kosmos downloads OpenAI\'s free program for it: ' + size + ', from OpenAI, kept inside Kosmos.';
+  const say = (size) => 'To connect ChatGPT or an OpenAI API key, Kosmos downloads OpenAI\'s free program: ' + size + ', kept inside Kosmos.';
   const want = { darwin: say('about 155 MB'), win32: say('about 180 MB'), linux: say('about 170 MB') };
   for (const [platform, sentence] of Object.entries(want)) {
     assert.equal(runPage(platform, ['openaiInstallAsk'], 'openaiInstallAsk()'), sentence, platform + ' from the served meta');
@@ -941,4 +941,40 @@ test('kosmos#10832: the OpenAI download sentence names each system\'s measured s
   runPage('darwin', ['openaiInstallAsk', 'paintOpenaiInstallAsk'], 'paintOpenaiInstallAsk(root)', { root });
   assert.deepEqual(els.map((e) => e.textContent), [want.darwin, want.darwin], 'the painter did not set both copies');
   assert.match(PAGE, /\npaintOpenaiInstallAsk\(typeof document === 'undefined' \? null : document\);\n/, 'the sentence is never painted at load');
+});
+
+/* kosmos#10832 review 1: the sizes are hardcoded (the sentence paints at load, before any fetch), so they can drift from
+   the pinned runner. This reads downloadBytes for every OpenAI build engine/runners.js pins and holds each system's
+   figure within 10 MB of every build of that system, and the unknown-system range around all five. A re-pin that
+   moves a build more than 10 MB from its figure goes red here, naming the build. */
+test('kosmos#10832: each system\'s "about N MB" stays within 10 MB of every pinned OpenAI build, and the range encloses all five', () => {
+  const runners = require('./engine/runners');
+  const mb = (bytes) => bytes / 1e6;   // the sentence's MB are decimal (1,000,000 bytes), as the measurement was
+  const figureOf = (platform) => {
+    const m = runPage(platform, ['openaiInstallAsk'], 'openaiInstallAsk()').match(/about (\d+) MB,/);
+    assert.ok(m, platform + ': no single "about N MB" figure in the sentence');
+    return Number(m[1]);
+  };
+  const builds = { darwin: ['arm64'], win32: ['x64', 'arm64'], linux: ['x64', 'arm64'] };
+  const all = [];
+  for (const [platform, arches] of Object.entries(builds)) {
+    const figure = figureOf(platform);
+    for (const arch of arches) {
+      const m = runners.manifestFor('openai', platform, arch);
+      // manifestFor falls back to x64 for a CPU with no build; insist on the build asked for, so arm64 is really read.
+      assert.equal(m && m.arch, arch, platform + '-' + arch + ': no pinned build of its own');
+      assert.ok(Number.isInteger(m.downloadBytes) && m.downloadBytes > 0, platform + '-' + arch + ': downloadBytes is not measured');
+      all.push(m.downloadBytes);
+      const off = Math.abs(Math.round(mb(m.downloadBytes)) - figure);
+      assert.ok(off <= 10, platform + '-' + arch + ' is ' + Math.round(mb(m.downloadBytes)) + ' MB, ' + off
+        + ' MB from the sentence\'s "about ' + figure + ' MB": re-measure openaiInstallAsk in web/index.html');
+    }
+  }
+  assert.equal(all.length, 5, 'expected five pinned OpenAI builds');
+  const range = runPage(undefined, ['openaiInstallAsk'], 'openaiInstallAsk()').match(/about (\d+) to (\d+) MB,/);
+  assert.ok(range, 'the unknown-system sentence lost its range');
+  for (const b of all) {
+    assert.ok(mb(b) >= Number(range[1]) && mb(b) <= Number(range[2]),
+      Math.round(mb(b)) + ' MB is outside the unknown-system range ' + range[1] + ' to ' + range[2] + ' MB');
+  }
 });

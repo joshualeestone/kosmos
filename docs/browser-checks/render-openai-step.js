@@ -87,13 +87,14 @@ function check(name, pass, detail) {
       `title ${Math.round(seen.titleBox.w)}x${Math.round(seen.titleBox.h)}, status ${Math.round(seen.msgBox.w)}x${Math.round(seen.msgBox.h)}`);
     if (!painted) { await browser.close(); continue; }
 
-    /* kosmos#10832: who it is from, how big (measured, see the comment above openaiInstallAsk in web/index.html), that
-       it is free, and where it is kept. This check runs against a served board on a Mac, so the page is stamped darwin
-       and names the Mac build's size; the other systems and the unstamped fallback are pinned in
-       web.win32-board-copy.test.js. */
-    check(`${engine}: the copy says what is downloaded, from whom, how big on a Mac, and that it is free`,
-      seen.copy === "To connect ChatGPT, Kosmos downloads OpenAI's free program for it: about 155 MB, from OpenAI, kept inside Kosmos.",
-      seen.copy + ' (served platform ' + seen.platform + ')');
+    /* kosmos#10832: who it is from (OpenAI's), how big, that it is free, and where it is kept. The size is the served
+       system's, so the expected sentence follows the platform the page was stamped with (the same four sentences
+       openaiInstallAsk in web/index.html returns; web.win32-board-copy.test.js pins them and their drift). */
+    const sizeFor = { darwin: 'about 155 MB', win32: 'about 180 MB', linux: 'about 170 MB' };
+    const size = sizeFor[seen.platform] || 'about 150 to 190 MB';
+    const want = "To connect ChatGPT or an OpenAI API key, Kosmos downloads OpenAI's free program: " + size + ', kept inside Kosmos.';
+    check(`${engine}: the copy says what is downloaded, from whom, how big here, and that it is free`,
+      seen.copy === want, seen.copy + ' (served platform ' + seen.platform + ', expected ' + JSON.stringify(want) + ')');
     check(`${engine}: the buttons are Confirm and Not now`,
       seen.go === 'Confirm' && seen.no === 'Not now', `"${seen.go}" / "${seen.no}"`);
     check(`${engine}: the status line is not bigger than the line above it`,

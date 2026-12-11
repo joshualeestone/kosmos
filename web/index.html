@@ -16111,7 +16111,7 @@ window.kosmosMeasureScrollbarWidth();
            yet". This is the consumer. -->
       <div id="acct-openai-install" hidden>
         <!-- kosmos#10832: the unknown-system wording; openaiInstallAsk() (the platform copy layer) sets this system's size at load. -->
-        <p class="dhint" data-openai-install-ask style="margin:0 0 8px;">To connect ChatGPT, Kosmos downloads OpenAI's free program for it: about 150 to 190 MB, from OpenAI, kept inside Kosmos.</p>
+        <p class="dhint" data-openai-install-ask style="margin:0 0 8px;">To connect ChatGPT or an OpenAI API key, Kosmos downloads OpenAI's free program: about 150 to 190 MB, kept inside Kosmos.</p>
         <div class="frow"><button class="btn uprime" id="acct-openai-install-go" type="button">Confirm</button></div>
         <p class="dhint" id="acct-openai-install-msg" role="status" aria-live="polite" style="margin:8px 0 0;"></p>
       </div>
@@ -16976,7 +16976,7 @@ window.kosmosMeasureScrollbarWidth();
                      credentials." It had -- for Claude. -->
                 <div data-cloud-hide id="fr-openai-confirm" class="fr-confirm" role="group" aria-labelledby="fr-openai-confirm-t" hidden>
                   <!-- kosmos#10832: the unknown-system wording; openaiInstallAsk() (the platform copy layer) sets this system's size at load. -->
-                  <p class="fr-confirm-t" id="fr-openai-confirm-t" data-openai-install-ask>To connect ChatGPT, Kosmos downloads OpenAI's free program for it: about 150 to 190 MB, from OpenAI, kept inside Kosmos.</p>
+                  <p class="fr-confirm-t" id="fr-openai-confirm-t" data-openai-install-ask>To connect ChatGPT or an OpenAI API key, Kosmos downloads OpenAI's free program: about 150 to 190 MB, kept inside Kosmos.</p>
                   <div class="frow">
                     <button class="btn uprime" type="button" id="fr-openai-confirm-go" aria-describedby="fr-openai-confirm-t">Confirm</button>
                     <button class="btn" type="button" id="fr-openai-confirm-no">Not now</button>
@@ -22942,12 +22942,14 @@ function onLinux(platform) {
    architecture, so Windows says about 180 MB and Linux about 170 MB, between their two builds. An unstamped page (no
    served platform) keeps the whole range, which is also the static wording in the markup. "Kept inside Kosmos":
    engine/runners.js managedRoot() installs it in Kosmos's own runners folder, not a system location.
-   RE-MEASURE these numbers whenever the pinned codex version in engine/runners.js changes. */
+   RE-MEASURE these numbers whenever the pinned codex version in engine/runners.js changes
+   (web.win32-board-copy.test.js reads downloadBytes there and goes red when a figure drifts more than 10 MB).
+   The sentence names both ways in because both panels show it BEFORE the subscription-or-key choice. */
 function openaiInstallAsk(platform) {
   const known = typeof platform === 'string' && platform ? platform : servedPlatform();
   const size = onWindows(known) ? 'about 180 MB' : onLinux(known) ? 'about 170 MB'
     : known === 'darwin' ? 'about 155 MB' : 'about 150 to 190 MB';
-  return 'To connect ChatGPT, Kosmos downloads OpenAI\'s free program for it: ' + size + ', from OpenAI, kept inside Kosmos.';
+  return 'To connect ChatGPT or an OpenAI API key, Kosmos downloads OpenAI\'s free program: ' + size + ', kept inside Kosmos.';
 }
 /* kosmos#10832: both copies (Settings and first run) carry data-openai-install-ask; run once at load, as the platform
    never changes under a page. */
@@ -41561,7 +41563,7 @@ async function acctOpenaiSubConnected(account) {
   ACCT_OPENAI_SUB_SESSION = null;
   // #2913: no name field any more -- the account is identified by its own email.
   const email = account && account.email;
-  // kosmos#10831: a ChatGPT subscription sign-in, so the box says the name the person chose.
+  // kosmos#10831: a ChatGPT subscription sign-in, so the box says ChatGPT.
   const goldBox = frCheckRow({ state: 'ok', title: 'ChatGPT is connected',
     detail: 'Signed in with a ChatGPT subscription.' + (email ? ' (' + email + ')' : '') });
   const msg = document.getElementById('acct-openai-msg');
@@ -99831,9 +99833,9 @@ async function frOpenaiSubConnected(_account) {
      signing in on the page that opened."), which is wrong once connected and would stay there for the whole accounts
      read, or for good if the repaint failed (review round 3). The repaint below replaces it with the gold box. */
   if (box) { box.className = 'dhint'; box.textContent = 'ChatGPT is connected.'; }
-  // paintAccounts refreshes the row list; frPaintOpenai paints the SAME gold
-  // connected box the key path uses -- a subscription carries no keyTail, so it
-  // reads "This computer is signed in." with no key suffix, which is exactly right.
+  // paintAccounts refreshes the row list; frPaintOpenai paints the same gold box the key path does, and only its
+  // title differs (kosmos#10831: "ChatGPT is connected" here, "OpenAI is connected" for a key). A subscription
+  // carries no keyTail, so the detail reads "This computer is signed in." with no key suffix.
   // If the repaint fails, the sentence above stays: it already says what happened (as Gemini's path does; this runs in
   // the poll's interval callback, where a rejection would go unhandled).
   try {
