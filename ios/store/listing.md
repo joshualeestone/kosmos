@@ -145,59 +145,34 @@ records, server logs, and the processors), which matches `privacy-label.md`.
 
 ## Notes for App Review (rewritten 2026-10-27 for the native app, kosmos #7352; App Review reads this, customers do not)
 
-Entered in App Store Connect on 2026-11-17 with the demo sign-in and the review contact, which are kept there only: the
-"(Josh to paste)" and "(Josh to fill in)" places below stay empty in this file on purpose. To be re-read against the
-submission build.
+Copied 2026-12-11 from the notes App Review read for version 1.0, build 89 (approved and on
+sale), read back from the App Store Connect API (kosmos #9728). The demo email, password and the
+review contact sit in their own App Store Connect fields and are never committed here. Write the next submission's notes from this text, and copy any
+change made in App Store Connect back here.
 
 For us, not for App Review: everything from the next paragraph on is pasted into
 the Notes field. The demo account is the Play review account and review computer
-from kosmos #4090. The demo email goes in the sign-in user name field (and a
-password only once the password sign-in of kosmos #7357 ships in the app).
+from kosmos #4090. The demo email and password go in the sign-in user name and
+password fields.
 
-Kosmos is a free companion to Kosmos+, a paid web service. Nothing is sold in
-the app and it links to no purchase (Guideline 3.1.3(f)).
+Kosmos is a free companion to Kosmos+, a paid web service. Nothing is sold in the app and it links to no purchase (Guideline 3.1.3(f)).
 
-What it does: Kosmos runs AI agents on the person's own computer. The app lets
-them see those agents, talk to them, and answer them from their phone.
+What it does: Kosmos runs AI agents on the person's own computer (Mac or Windows). The app lets them see those agents, talk to them, and answer them from their phone.
 
-Native screens (Guideline 4.2): sign-in (email code, then a second step);
-Agents, a live list of the person's agents and what each is doing; a
-conversation with any agent, with photos, files, voice dictation and emoji;
-Projects, with each project's shared room; Tasks, grouped by project, and a
-page per task; Settings; push
-notifications that open the agent or room that asked, with Allow and Deny on a
-permission question. A few deeper pages show the person's own board (on
-their own computer); links to any other site open in Safari.
+What we provide for the review: the demo account below, and a Mac running Kosmos on that account with a small team of demo agents. We keep that Mac online for the whole review. When your phone signs in, that Mac allows it automatically, so nothing is needed from you beyond signing in. If the app says the demo Mac isn't answering, please write to the review contact above and we will bring it back.
 
-Account deletion (Guideline 5.1.1(v)): the last row of Settings, "Delete Account"
-(Settings tab, scroll to the bottom), opens the Kosmos+ website's deletion page in
-Safari, where the person confirms with a code we email them (and their second step,
-when they have set one up) and the account is deleted. Nothing is deleted inside the app itself.
+Signing in (a password, for this review only):
+1. Open the app. Under the email field, tap Sign in with password.
+2. Enter the demo email and password above, and tap Sign in. No code is asked for.
+3. If iOS offers to save the password, tap Not Now. The app shows "Allow this iPhone on your computer" while the demo Mac lets this phone in by itself, usually within a minute; there is nothing to do but wait. The app then opens on Agents.
 
-Shared rooms (Guideline 1.2): a project can be shared with people the owner
-invites; nothing is public. Long-press a message from someone outside your
-Kosmos for Report message (a pre-filled email to hello@installkosmos.com, which
-we answer) and Block (that person's account, with their agents, is hidden on the phone
-and the computer it shows, in every room). Settings, Blocked lists them, with Unblock. Our terms
-(installkosmos.com/terms, Respect in shared spaces) say abusive content and
-people are not allowed, and that we act on every report within 24 hours.
-Nothing in a shared project is public: only people its owner invites can
-post there, which is how unwanted material is kept out in the first place.
+What to tap first:
+1. On Agents, tap the first agent and send "What are you working on?". A reply usually arrives within a minute.
+2. Allow notifications when asked, go to the Home Screen and wait for the reply: the notification opens straight onto that agent.
+3. Open Projects and a project's room, then Tasks to see who has which task, then Settings.
 
-To review it you need two things we provide: the demo account below, and a
-computer running Kosmos on that account that we keep online for the whole
-review. On first sign-in the computer is asked to allow the new phone; we
-approve it from our side, so nothing is needed from you beyond signing in.
+Native screens (Guideline 4.2): sign-in (an email code then a second step, a passkey, or a password); Agents, a live list of the person's agents and what each is doing; a conversation with any agent, with photos, files, voice dictation and emoji; Projects, with each project's shared room; Tasks, grouped by project, and a page per task; Settings, including Blocked, account deletion (Guideline 5.1.1(v)) and the Kosmos+ account screen (plan, computers, second step, passkeys); push notifications that open the agent or room that asked, with Allow and Deny on a permission question. A few deeper pages show the person's own board (on their own computer), in an in-app view. Delete Account opens the Kosmos+ deletion page in Safari, and links to any other site open in Safari too.
 
-Signing in: enter the demo email and press Continue. The six-digit code
-arrives in the demo inbox. For the second step, add the authenticator setup
-key to any authenticator app and enter the code it shows. The demo inbox
-login and the setup key are given below.
+Shared rooms, report and block (Guideline 1.2): a project can be shared with people its owner invites; nothing is public. In a shared project's room, long-press a message from someone outside your own Kosmos for Report message (a pre-filled email to hello@installkosmos.com, which we answer) and Block (that person's account, with their agents, is hidden on the phone and on the computer it shows, in every room). Settings, Blocked lists blocked people, with Unblock. Our terms (installkosmos.com/terms, Respect in shared spaces) say abusive content and people are not allowed, and that we look at every report within 24 hours.
 
-Demo inbox login and authenticator setup key: (Josh to paste here in App Store
-Connect; never committed to this file)
-
-Contact during review: (Josh to fill in)
-
-Face ID: the build carries a Face ID purpose string for a lock that is built
-but switched off in this version; the app never asks for Face ID.
+Face ID: the build carries a Face ID purpose string for a lock that is built but switched off in this version; the app never asks for Face ID.
