@@ -89,3 +89,4 @@ Every line added in each round has a mutant that a test kills: 8 at first, then 
 - The plan's line "as it already was in plain tEXt" is backed by the round 1 test, which refuses each variant (UTF-16, NUL-split, control-split) in plain tEXt as well as in zTXt.
 - The mutant count is now given per round.
 - Not changed: the three timed tests allow 3 s for work that takes about 0.3 s here.
+- Measured on the 493 distinct PNGs here that carry an iCCP profile: one Apple system picture writes its profile as raw deflate with no zlib header, and was refused. Raw deflate is now tried when the zlib form fails, under the same budget and leftover-bytes rule; data neither form reads is still refused. All 493 are taken.
