@@ -47,6 +47,7 @@ const ROWS = 50;
 const HOUR = 3600 * 1000;
 const TRIES = 3;                  // a run that could not finish is tried this often before it is said
 const AGAIN = 6 * HOUR;           // and then said again this often while it lasts
+const UNSERVED = 6 * HOUR;        // announced and not there to download is normal this long (npm led the installer by 1 to 3.5 hours)
 const MANY = 8;                   // after this many tries it is a version that does not work, not a moment: 12 hours apart, said daily
 const BLIND = 24 * HOUR;          // "could not look" is an alarm of its own after this long
 const STALE = 3 * HOUR;           // --check-alive; also longer than any run, so an older folder or lock is a dead one's
@@ -87,7 +88,7 @@ function toRun(out, state, now = Date.now()) {
 async function download(version, dir, get = fetch) {
   const plat = `${process.platform}-${process.arch}`;
   const m = await get(`${BASE}/${version}/manifest.json`, { signal: AbortSignal.timeout(20000) });
-  if (!m.ok) throw new Error(`no build list for ${version} (${m.status})`);
+  if (!m.ok) throw Object.assign(new Error(`no build list for ${version} (${m.status})`), { unserved: m.status === 404 });
   const want = ((await m.json()).platforms || {})[plat];
   if (!want || !/^[0-9a-f]{64}$/.test(want.checksum || '')) throw new Error(`${version} has no build with a checksum for ${plat}`);
   const r = await get(`${BASE}/${version}/${plat}/claude`, { signal: AbortSignal.timeout(10 * 60000) });
@@ -231,10 +232,10 @@ async function drive({ binary, dir, width, readers }) {
 const readersOf = (root = path.join(__dirname, '..')) => ({ status: require(path.join(root, 'engine', 'status')), chat: require(path.join(root, 'engine', 'chat')) });
 /** The job's readers: today's main, unpacked into `dir`. The checkout the job runs from is nobody's to keep current (119
  *  commits behind when this was written), and old readers would judge a new version wrongly both ways. */
-function mainReaders(dir, repo = path.join(__dirname, '..')) {
+function mainReaders(dir, repo = path.join(__dirname, '..'), at = 'refs/remotes/origin/main') {
   const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', timeout: 120000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  git('fetch', '-q', 'origin', 'main');
-  const commit = git('rev-parse', '--verify', 'refs/remotes/origin/main^{commit}');
+  if (at.startsWith('refs/remotes/')) git('-c', 'gc.auto=0', 'fetch', '-q', 'origin', 'main');
+  const commit = git('rev-parse', '--verify', at + '^{commit}');
   const root = path.join(dir, 'kosmos');
   fs.mkdirSync(root, { recursive: true });
   git('archive', '--format=tar', '-o', path.join(dir, 'kosmos.tar'), commit, 'engine', 'package.json');
@@ -335,7 +336,7 @@ async function runVersion(version, { binary = null, get = fetch, readersIn = mai
 
 /* ---------- keeping and saying ---------- */
 const stateDir = () => process.env.CLAUDE_REDRAW_STATE || path.join(os.homedir(), '.local', 'state', 'claude-redraw');
-function readState() {
+function readState({ look = false } = {}) {   // look: for a reader that writes nothing back, so a damaged one stays for the job to say
   const file = path.join(stateDir(), 'state.json');
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { versions: {} }; throw e; }
@@ -343,6 +344,7 @@ function readState() {
     const s = JSON.parse(raw);
     if (s && typeof s === 'object' && s.versions && typeof s.versions === 'object') return s;
   } catch { /* said below */ }
+  if (look) return { versions: {} };
   fs.renameSync(file, file + '.damaged');
   return { versions: {}, unsaid: [{ at: Date.now(), text: `its own memory was damaged and it starts again, so a message may have been lost. The damaged file: ${file}.damaged` }] };
 }
@@ -461,7 +463,7 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     state.out = out;
     if (out.odd && out.odd !== state.odd) tell(`cannot run a Claude Code that is out under a name it does not know (${out.odd}), so nobody checks that one. The others are checked as always.`);
     state.odd = out.odd;
-    for (const v of Object.values(out).filter(isVersion)) state.versions[v] = { ...state.versions[v], seen: now };
+    for (const v of Object.values(out).filter(isVersion)) state.versions[v] = { first: now, ...state.versions[v], seen: now };
   }
   for (const v of out ? toRun(out, state, now) : []) {
     const rec = state.versions[v];
@@ -490,7 +492,11 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
         log(`${v}: NOT READ: ${rec.bad.join(', ')}`);
         code = code || 1;
       } else failed(messageFor(run, where));
-    } catch (e) { delete rec.running; delete rec.result; failed(none(e.message)); }
+    } catch (e) {
+      delete rec.running;
+      delete rec.result;
+      if (e.unserved && now - rec.first < UNSERVED) { rec.tries -= 1; log(`${v}: announced, not there to download yet`); } else failed(none(e.message));
+    }
     writeState(state);
   }
   if (!send()) code = 2;
@@ -565,7 +571,7 @@ async function main(argv) {
     if (!argv.length) { sweep(); return await tick(); }
     const i = argv.indexOf('--binary');
     const run = await runVersion(argv[1], { binary: i > 0 ? argv[i + 1] : null, readersIn: () => readersOf() });
-    keep(run, readState());
+    keep(run, readState({ look: true }));
     for (const r of run.screens) console.log(`${r.came ? (r.bad.length ? 'NOT READ' : 'reads   ') : 'NO SCREEN'}  ${String(r.width).padStart(3)}  ${r.title}${r.pressed ? `; pressed ${r.pressed.key}: ${r.pressed.ok ? 'right' : 'WRONG'}` : ''}${r.came ? '' : '; ' + r.why}`);
     if (run.result !== 'read') console.log('\n' + messageFor(run, 'run by hand'));
     return run.result === 'read' ? 0 : run.result === 'unread' ? 1 : 2;
@@ -576,4 +582,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error('claude-redraw: could not run: ' + e.message); process.exitCode = 2; });
 }
 
-module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, clear, signed, mainReaders, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
+module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, clear, signed, mainReaders, readersOf, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
