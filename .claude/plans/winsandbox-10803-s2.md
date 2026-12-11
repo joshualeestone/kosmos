@@ -70,6 +70,10 @@ removing any agent takes its trust entry out again.
 
 - Gemini, Grok and Qwen homes: create still writes them on a test board. Same rule applies in a follow-up.
 - agy has no take-back on removal.
+- A Windows launch records its line only when removal's file and the written file agree. A board with its own
+  CLAUDE_CONFIG_DIR, or with AGENT_WORKFORCE_HOME and no AGENT_WORKFORCE_CLAUDE_CONFIG, records nothing, so removal
+  leaves that line (as before this change). The installed product on Windows sets neither. A record that names its
+  file, read by forgetFolder as forgetAlso does, would close it; left for a follow-up.
 
 ## Tests
 
