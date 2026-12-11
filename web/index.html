@@ -90820,7 +90820,7 @@ async function loadRoom() {
       body = await res.json();
       if (mine !== PJ_ROOM_GEN) return;
       if (!res.ok) throw new Error(body.error || 'we could not read the room');
-      pjHeldSayCheck(body.rows);   // kosmos#10827
+      if (typeof pjHeldSayCheck === 'function') pjHeldSayCheck(body.rows);   // kosmos#10827 (guarded: tests lift loadRoom alone)
       body.__whole = true;   // a keystroke paints from this body only (review 7)
       if (typeof pjBlockedNoteSet === 'function') pjBlockedNoteSet(body);   // #8631 (guarded: tests lift loadRoom alone)
     } else {
@@ -90828,7 +90828,7 @@ async function loadRoom() {
       const win = PJ_WIN.gen;
       body = await pjWinRead(PJ_CURRENT, PJ_WIN_PAGE, null);
       if (mine !== PJ_ROOM_GEN || win !== PJ_WIN.gen) return;
-      pjHeldSayCheck(body.rows);   // kosmos#10827: before the returns below that paint nothing
+      if (typeof pjHeldSayCheck === 'function') pjHeldSayCheck(body.rows);   // kosmos#10827: before the returns below that paint nothing (guarded, as above)
       // #8631: the live part's line, set before the window decides whether to repaint; while the archive is showing, the
       // archive's own read sets it, and this one is kept for when the reader goes back to the room.
       PJ_WIN.hiddenLive = body.hiddenBlocked;
