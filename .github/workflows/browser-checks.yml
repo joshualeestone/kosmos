@@ -373,6 +373,7 @@ jobs:
         timeout-minutes: 10
         run: |
           # Separate lines: under bash -e a failure before the last command of an && list does not stop the step.
+          bash tools/ci-ubuntu-sources.sh || true   # kosmos#10658: some 26.04 runners start with no Ubuntu package source
           sudo apt-get update -qq
           sudo apt-get install -y -qq tmux
           "${KOSMOS_PW_RUNTIME_DIR:-$HOME/work/pw-runtime}/node_modules/.bin/playwright" install-deps chromium webkit

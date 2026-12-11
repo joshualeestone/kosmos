@@ -377,8 +377,9 @@ jobs:
       # #6791: a Linux job (a shell shard, or a split pull request's linux node share) gets the tools test:shell uses
       # (as linux.yml installs them); the hosted image ships no tmux. kosmos#10658: the shell shards run on ubuntu-24.04;
       # the linux node shares stay on ubuntu-latest (26.04), because their tests depend on it (tmux and more: on 24.04
-      # engine/sessionccd-6095.test.js and install.connect-pause-4676.test.js failed, PR #10660's run 48488285004), so
-      # on image version 20261207.23, which has no zsh candidate, they can still fail at this step.
+      # engine/sessionccd-6095.test.js and install.connect-pause-4676.test.js failed, PR #10660's run 48488285004).
+      # On image version 20261207.23 some runners start with no Ubuntu package source at all; tools/ci-ubuntu-sources.sh
+      # writes the standard one then.
       - name: Linux tools for test:shell (#6791)
         if: runner.os == 'Linux'
         # Three tries of update and install together: two Linux shards a run double a mirror hiccup's chance of
@@ -392,6 +393,7 @@ jobs:
           for t in tmux lsof zsh jq; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
           if [ -z "$missing" ]; then echo "all four tools are on the image"; exit 0; fi
           echo "installing:$missing"
+          bash tools/ci-ubuntu-sources.sh || true   # kosmos#10658: some 26.04 runners start with no Ubuntu package source
           repoint_security() {   # Ubuntu's own DNS stopped answering (11-11); pin each Ubuntu host the runner cannot resolve
             # to an address from a public resolver. apt still checks every index's signature, so a wrong address cannot pass.
             pinned=0
