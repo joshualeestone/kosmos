@@ -412,6 +412,7 @@ function restore(name, projectId, ids) {
    tell it about a room it has left (the posts are still in the room). Its other projects' holds are kept. Returns
    how many were dropped, 0 when none or they could not be. */
 function forgetProject(name, projectId) {
+  require('./personhold').forgetProject(name, projectId);   // kosmos#10782
   try {   // #5805: a left room's asks are not kept back either
     const all = readLimits(name);
     if (all[projectId]) { delete all[projectId]; writeLimits(name, all); }
@@ -507,6 +508,7 @@ function toldIn(name, projectId) {
 
 /* The member was removed: nothing held for it is told to anyone who later takes its name. */
 function forget(name) {
+  require('./personhold').forget(name);   // kosmos#10782
   forgetInput(name);   // #6256 item 1
   forgetCap(name);   // kosmos#7406
   forgetPaused(name);   // kosmos#9735

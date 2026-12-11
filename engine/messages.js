@@ -75,6 +75,7 @@ chat.setEarlierSubmittedHook((seq, at) => {
   appendLog({ kind: 'unsent-submitted', of: row.id, from: row.from, to: row.to, at });
 });
 const roomhold = require('./roomhold');   // #4624
+const personhold = require('./personhold');   // kosmos#10782
 const store = require('./store');
 const limits = require('./limits');
 
@@ -4201,6 +4202,14 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
          this one member alone) are left quiet: not typed, not held, the post in the room for them to read. */
       if (!asked || loopQuiet) { outcomes[name] = roomhold.QUIET; return null; }
     }
+    /* kosmos#10782: while an earlier post of the person's is still kept for this member, this one joins it, so they are
+       told in the order they were sent (the server tells them at once when nothing is in the way). */
+    if (operator === true && !roomhold.off(process.env) && personhold.waiting(name, projectId).length
+      && chat.addressable(name, roster).ok === true && personhold.keep(name, projectId, id, mentioned.has(name))) {
+      outcomes[name] = roomhold.HELD;
+      reached += 1;
+      return null;
+    }
     /* #4624: a colleague's post that does not name this member, arriving mid-turn or while it waits (a hook's idle),
        is held rather than typed (engine/roomhold.js says who and why). A post that cannot be held is typed as before. */
     /* Round 7 (reverting round 5): an @all is typed at once, like an @-name. Held instead, it waited for a turn end that
@@ -4405,6 +4414,17 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
             return { ...sent, held: true, heldBy: 'paused' };
           }
         }
+      }
+      /* kosmos#10782: the person's post stopped by a question or permission prompt on this member's screen is kept and
+         told once it is closed (engine/personhold.js), so it counts as placed for the sender as a colleague's does. */
+      if (sent && sent.state === chat.DELIVERY.COULD_NOT && sent.menuOpen === true && operator === true
+        && !roomhold.off(process.env) && personhold.keep(name, projectId, id, mentioned.has(name))) {
+        restoreHeld(name, projectId, heldIds);
+        unspill(spilled[name]);
+        outcomes[name] = roomhold.HELD;
+        reached += 1;
+        logCarried('held');
+        return sent;
       }
       outcomes[name] = sent.state;
       logCarried(sent.state);   // #4926 N7: told unless COULD_NOT (then put back below)
@@ -4808,6 +4828,7 @@ function unanswered(projectId, now) {
          non-delivery rather than silence. */
       const typed = p.outcomes && p.outcomes[name] && p.outcomes[name] !== chat.DELIVERY.COULD_NOT;
       if (!typed) return false;
+      if (personhold.stateOf(name, projectId, p.id)) return false;   // kosmos#10782: not told yet, so not silence
       /* >= rather than >: an answer landing in the same millisecond as
          the ask still clears (measured in the suite, where both writes
          share a tick). m.operator !== true, because operator posts log
@@ -6021,7 +6042,8 @@ async function deletePostAsync({ projectId, id, roster } = {}) {
   const given = [];
   for (const name of Array.isArray(post.to) ? post.to : []) {
     if (typeof name !== 'string' || !name) continue;
-    const dropped = roomhold.dropShown(name, projectId, [id]);
+    const keptBack = personhold.stateOf(name, projectId, id) !== null;   // kosmos#10782: kept for it, so it never got it
+    const dropped = roomhold.dropShown(name, projectId, [id]) || personhold.drop(name, projectId, [id]) || keptBack;
     /* Review 3: dropShown answers 0 both for "nothing held" and for a held file it could not write. Still held (the
        write failed): it was never given, so the member is not told; it stays in the file, and a flush finds no such
        post in the room, which no longer has it. */

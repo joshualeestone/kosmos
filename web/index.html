@@ -86685,6 +86685,20 @@ function pjWakeNotice(wake, project) {
 function pjClosingTag(m) {
   return m && m.closing === true ? '<span class="msg-t msg-closing">Posted as this agent\'s one summary while the room was held</span>' : '';
 }
+/* kosmos#10782: under the person's own post, an agent that has not been given it yet because its screen waits for an
+   answer, or that never was. The one exception to #3134 (no receipt in the room): without it the post looks received. */
+function pjWaitingTag(m, p) {
+  const line = (words) => '<span class="msg-t msg-closing">' + esc(words) + '</span>';
+  const w = m && Array.isArray(m.waiting) ? m.waiting : [];
+  const names = (x) => pjJoinNames(x.map((n) => pjNameOf(p, n)));
+  const asks = (n) => ((p && p.agents) || []).some((a) => a && a.sessionName === n && a.state === 'needs_you');
+  const asking = w.filter(asks);
+  const soon = w.filter((n) => !asks(n));   // closed a moment ago, or the agent is not running
+  const missed = m && Array.isArray(m.missed) ? m.missed : [];
+  return (asking.length ? line('Waiting: ' + names(asking) + (asking.length === 1 ? ' has a question open and gets this once it is closed.' : ' have a question open and get this once it is closed.')) : '')
+    + (soon.length ? line('Waiting to reach ' + names(soon) + '.') : '')
+    + (missed.length ? line('This did not reach ' + names(missed) + ' within a day. Post it again if it still matters.') : '');
+}
 let PJ_JUMP_FOCUS = null;      // the post a jump focused, so a repaint can put focus back on it
 const PJ_HIDDEN_BY_SEARCH = 'That message is hidden by your search.';   // said by the jump, cleared by the search
 /* A post's first line, for the reply strip and the reply header. */
@@ -87438,7 +87452,7 @@ function pjOldEnoughToJudge(at) {
 
 /** The receipt, in the operator's words, one clause per real state. */
 function pjReceiptSentence(outcomes, p) {
-  const groups = { placed: [], unconfirmed: [], could_not: [] };
+  const groups = { placed: [], unconfirmed: [], could_not: [], held: [] };   // held: kosmos#10782
   for (const [who, state] of Object.entries(outcomes || {})) {
     /* An UNKNOWN state lands in the not-confirmed clause: "could not be
        reached" is a definite failure claim that licenses a free re-send,
@@ -87465,13 +87479,14 @@ function pjReceiptSentence(outcomes, p) {
    * clause. (It used to also derive the "Nothing back from ..." #145 silence
    * signal; that sentence was removed for #3130, Josh 6.68.)
    */
-  const deliveryIsTheWholeStory = !groups.unconfirmed.length && !groups.could_not.length;
+  const deliveryIsTheWholeStory = !groups.unconfirmed.length && !groups.could_not.length && !groups.held.length;
   if (groups.placed.length && !deliveryIsTheWholeStory) {
     bits.push('Placed with ' + pjJoinNames(groups.placed) + '.');
   }
   if (groups.unconfirmed.length) {
     bits.push(pjJoinNames(groups.unconfirmed) + ' may have it; not confirmed, so it is not re-sent.');
   }
+  if (groups.held.length) bits.push(pjJoinNames(groups.held) + (groups.held.length === 1 ? ' has a question open and gets it once it is closed.' : ' have a question open and get it once it is closed.'));
   if (groups.could_not.length) bits.push(pjJoinNames(groups.could_not) + ' could not be reached.');
 
   /* #3130 (Josh 6.68): the "Nothing back from <agent>" / "Nothing back from any
@@ -89606,7 +89621,7 @@ function pjRoomRow(m, p, hideHeader) {
   // Not inside the archive view, where every row is archived and the header already says so (review 2).
   const tag = m.archived === true && !(typeof PJ_ARCH !== 'undefined' && pjArchShowing()) ? '<span class="msg-archived">Archived</span>' : '';
   const timeEl = whenStr || tag ? '<span class="msg-t">' + tag + whenStr + '</span>' : '';
-  const closingEl = pjClosingTag(m);   // #6925
+  const closingEl = pjClosingTag(m) + pjWaitingTag(m, p);   // #6925, kosmos#10782
   const hasBubble = bd;
   /* #3743: data-mid, as a DM row has, so an unread post can be found after the paint and given its edge. */
   /* kosmos#7614: the person's own post can be deleted (not one shown from the archive, which the room no longer holds). */
@@ -90592,7 +90607,7 @@ async function pjPostSend(attachment) {
     if (PJ_CURRENT === sentProject) { msg.textContent = ambig; PJ_AMBIG_NOTE = ambig; }
     /* The headline carries the aggregate: "Posted." over a partial
        delivery would say more on the audio channel than the engine did. */
-    const allPlaced = Object.values(d.outcomes || {}).every((v) => v === 'placed');
+    const allPlaced = Object.values(d.outcomes || {}).every((v) => v === 'placed' || v === 'held');
     pjRoomAnnounce((allPlaced ? 'Posted. ' : 'Posted, not to everyone. ') + pjReceiptSentence(d.outcomes || {}, p) + (ambig ? ' ' + ambig : ''));
     if (PJ_CURRENT === sentProject) await loadRoom();
     /* #6168: kept. The read above normally drew the kept row in its place already; if it did not (the read failed, or

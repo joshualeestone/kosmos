@@ -682,3 +682,14 @@ test('#5800: switching rooms empties the hold strip, so the last room\'s notice 
   assert.equal(scope.current(), 'proj-2', 'CONTROL: the switch began');
   assert.equal(scope.written['pj-held'], '', 'the last room\'s hold notice stayed on screen under the next room');
 });
+
+test('kosmos#10782: the person\'s post says who it waits for and who never got it, and an ordinary post says nothing', () => {
+  const page = pageScope();
+  const p = { agents: [{ sessionName: 'otto', name: 'Otto', state: 'needs_you' }, { sessionName: 'nils', name: 'Nils', state: 'idle' }] };
+  const row = (extra) => page.pjRoomRow({ kind: 'post', id: 'm9', operator: true, text: 'the flour is late', at: '2026-12-11T10:00:00Z', to: ['otto', 'nils'], outcomes: { otto: 'held', nils: 'placed' }, ...extra }, p);
+  assert.match(row({ waiting: ['otto'] }), /Waiting: Otto has a question open and gets this once it is closed\./);
+  assert.match(row({ waiting: ['nils'] }), /Waiting to reach Nils\./);
+  assert.match(row({ missed: ['otto'] }), /This did not reach Otto within a day\./);
+  assert.doesNotMatch(row({}), /Waiting|did not reach/);
+  assert.match(page.pjReceiptSentence({ otto: 'held', nils: 'placed' }, p), /Placed with Nils\. Otto has a question open and gets it once it is closed\./);
+});

@@ -2860,7 +2860,7 @@ function typingGate(sessionName, raw, roster, envelope, trailer, at) {
   {
     let menu = null;
     try { menu = claudeMenuRefusal(allowed.card, sessionName, roster); } catch { menu = null; }   // deliver never throws
-    if (menu) return { state: DELIVERY.COULD_NOT, because: menu, at, paneState: null, paneNote: null };
+    if (menu) return { state: DELIVERY.COULD_NOT, because: menu, menuOpen: true, at, paneState: null, paneNote: null };   // kosmos#10782: menuOpen, so a person's room post can be kept
   }
   return { ok: true, allowed };
 }
