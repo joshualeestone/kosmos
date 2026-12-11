@@ -5131,7 +5131,6 @@
       "rank": 2,
       "since": "0.8.57",
       "status": "shown",
-      "restart": "agents",
       "shownIn": "0.8.57",
       "shipped": {
         "mac": "0.8.57"
