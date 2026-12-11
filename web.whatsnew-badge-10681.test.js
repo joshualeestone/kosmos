@@ -56,6 +56,18 @@ test('kosmos#10681 review 1: the board serves the badge (readFull, what /api/wha
   }
 });
 
+test('kosmos#10681 review 3: one badge a file, and the window draws the badged item first wherever it sits', () => {
+  const h = (t, b) => Object.assign({ icon: 'phone', title: t, line: 'L.' }, b ? { badge: 'app-store' } : {});
+  assert.deepEqual(whatsnew.problems({ version: '0.8.57', highlights: [h('A'), h('B', true)] }, '0.8.57'), []);
+  const two = whatsnew.problems({ version: '0.8.57', highlights: [h('A', true), h('B', true)] }, '0.8.57');
+  assert.deepEqual(two, ['more than one highlight carries a badge (one a file)']);
+  // The page's own sort, lifted: the badged one leads, the rest keep their order (CONTROL: no badge, no change).
+  const order = (list) => { const l = list.slice(); l.sort((x, y) => (wnBadge(y) ? 1 : 0) - (wnBadge(x) ? 1 : 0)); return l.map((x) => x.title); };
+  assert.match(SCRIPT, /list\.sort\(\(x, y\) => \(wnBadge\(y\) \? 1 : 0\) - \(wnBadge\(x\) \? 1 : 0\)\);/, 'wnOpen no longer leads with the badge');
+  assert.deepEqual(order([h('A'), h('B'), h('C', true), h('D')]), ['C', 'A', 'B', 'D']);
+  assert.deepEqual(order([h('A'), h('B'), h('C')]), ['A', 'B', 'C']);
+});
+
 test('kosmos#10681: the pool carries a badge into the built window, and an item without one stays as it was', () => {
   const pool = { lastProd: '0.8.55', items: [
     { title: 'Now available on iPhone', line: 'In the App Store.', icon: 'phone', badge: 'app-store', rank: 1, since: '0.8.57', status: 'pending' },
