@@ -19,7 +19,7 @@ const pool = {
   lastProd: '0.7.70',
   items: [
     { title: 'Shipped long ago', line: 'old', rank: 2, since: '0.7.40', status: 'shown', shownIn: '0.7.41' },
-    { title: 'Needs a restart', line: 'hooks', rank: 1, since: '0.7.70', status: 'shown', shownIn: '0.7.71', restart: 'agents' },
+    { title: 'Needs a restart', line: 'hooks', rank: 1, since: '0.7.70', status: 'shown', shownIn: '0.7.71', restart: 'agents', until: 'Until then its hooks do not run.' },
     { title: 'Mac only', line: 'm', rank: 3, since: '0.7.70', status: 'pending', platforms: ['mac'] },
     { title: 'Held feature', line: 'secret plan', rank: 1, since: '0.7.60', status: 'held' },
     { title: 'Not built yet', line: 'future', rank: 1, since: '0.7.80', status: 'pending' },
@@ -31,7 +31,7 @@ test('#7411 notesFor: a build ships nothing held and nothing newer than itself, 
   assert.deepEqual(notes.map((n) => n.title), ['Shipped long ago', 'Needs a restart', 'Mac only']);
   assert.ok(!notes.some((n) => n.title === 'Held feature'), 'a held item reached the app');
   assert.ok(!notes.some((n) => n.title === 'Not built yet'), 'an item newer than the build reached it');
-  assert.deepEqual(Object.keys(notes[1]).sort(), ['line', 'restart', 'title', 'version']);
+  assert.deepEqual(Object.keys(notes[1]).sort(), ['line', 'restart', 'title', 'until', 'version']);
   assert.deepEqual(notes[2].platforms, ['mac']);
   // CONTROL: a build of the newer version does carry that item.
   assert.ok(rn.notesFor(pool, '0.7.80', 'mac').some((n) => n.title === 'Not built yet'));
@@ -50,8 +50,8 @@ test('#7411 since keeps only what is newer, and refuses a since that is not a ve
 
 test('#7411 format: one block per version, and a restart line only where one is needed', () => {
   const text = rn.format(rn.notesFor(pool, '0.7.72', 'mac'), '0.7.72');
-  assert.match(text, /^Kosmos 0\.7\.40\n {2}- Shipped long ago: old\n\nKosmos 0\.7\.70\n {2}- Needs a restart: hooks\n {4}Restart your agents for this/);
-  assert.equal((text.match(/Restart your agents/g) || []).length, 1);
+  assert.match(text, /^Kosmos 0\.7\.40\n {2}- Shipped long ago: old\n\nKosmos 0\.7\.70\n {2}- Needs a restart: hooks\n {4}An agent running since before this update gets it at its next start\. Until then its hooks do not run\.\n/);
+  assert.equal((text.match(/gets it at its next start/g) || []).length, 1);
   assert.match(rn.format([], '0.7.72'), /Nothing new to show for Kosmos 0\.7\.72/);
 });
 
@@ -80,6 +80,24 @@ test('#7411 the pool refuses a restart value other than "agents", and `notes` wr
   const written = JSON.parse(fs.readFileSync(out, 'utf8'));
   assert.equal(written.version, '0.7.72');
   assert.deepEqual(written.notes.map((n) => n.title), ['Shipped long ago', 'Needs a restart', 'Mac only']);
+});
+
+test('#10843 the pool takes a restart mark only with what is wrong until then, so a new skill cannot ask for one', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-releasenotes-'));
+  const run = (over) => {
+    const f = path.join(d, 'p.json');
+    fs.writeFileSync(f, JSON.stringify({ items: [{ title: 'T', line: 'x', icon: 'spark', rank: 1, since: '0.7.70', status: 'pending', ...over }] }));
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'whats-new-pool.js'), 'notes', '0.7.72', '--platform=mac', '--pool=' + f, '--out=' + path.join(d, 'x.json')], { encoding: 'utf8' });
+    return { ok: r.status === 0, text: r.stderr + r.stdout };
+  };
+  for (const until of [undefined, '', 'Agents can make pictures.', 'Until then.', 'Until then it fails', 5]) {
+    const r = run({ restart: 'agents', until });
+    assert.equal(r.ok, false, JSON.stringify(until) + ' was taken');
+    assert.match(r.text, /has restart "agents" but no `until`/);
+  }
+  assert.match(run({ until: 'Until then it does not work.' }).text, /has `until` but no restart/);
+  assert.equal(run({ restart: 'agents', until: 'Until then its hooks do not run.' }).ok, true, 'CONTROL: a fix that says what is wrong');
+  assert.equal(run({}).ok, true, 'CONTROL: an unmarked note');
 });
 
 test('#7411 the real pool on this tree gives a build no held item', () => {
@@ -140,7 +158,7 @@ test('#7411 `kosmos whats-new` prints the notes since a version, with the restar
   const run = (...args) => spawnSync('bash', [path.join(ROOT, 'install', 'kosmos'), 'whats-new', ...args], { encoding: 'utf8', env: { ...process.env, KOSMOS_HOME: home } });
   const text = run('--since', '0.7.69');
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /Kosmos 0\.7\.70\n {2}- Needs a restart: hooks\n {4}Restart your agents for this/);
+  assert.match(text.stdout, /Kosmos 0\.7\.70\n {2}- Needs a restart: hooks\n {4}An agent running since before this update gets it at its next start\. Until then its hooks do not run\.\n/);
   assert.ok(!/Shipped long ago|Held feature/.test(text.stdout));
   const json = JSON.parse(run('--json', '--since=0.7.39').stdout);
   assert.equal(json.installed, '0.7.72');
@@ -230,7 +248,7 @@ test('#7411 review 5: a damaged notes entry is a sentence, not a crash', () => {
 
 test('#7411 review 6: a note with a bad line, restart or platforms is damaged; notes into a missing folder is a sentence', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-releasenotes-'));
-  for (const bad of [{ line: 5 }, { line: 'x', restart: 'board' }, { line: 'x', platforms: 'mac' }]) {
+  for (const bad of [{ line: 5 }, { line: 'x', restart: 'board' }, { line: 'x', restart: 'agents', until: 5 }, { line: 'x', platforms: 'mac' }]) {
     fs.writeFileSync(path.join(d, 'release-notes.json'), JSON.stringify({ version: '0.7.72', notes: [{ version: '0.7.72', title: 't', ...bad }] }));
     assert.match(rn.render(d, { since: null, json: false }).err, /release notes file is damaged/, JSON.stringify(bad));
   }

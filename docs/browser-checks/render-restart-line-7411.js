@@ -9,7 +9,8 @@
  * stubbing only the restart-line routes and the per-agent restart at the network edge:
  *
  *   none        -> the slot is EMPTY (the control: the line shows only when there is one)
- *   words       -> "Ada, Kai and 3 more need a restart to get: Hooks fix." and "Restarting stops what they are doing now."
+ *   words       -> "Ada, Kai and 3 more get a fix at their next start: Hooks fix." what is wrong until then, and
+ *                  that nobody has to do anything; Not now is the main button until every agent is known to be free (kosmos#10843)
  *   show who    -> the list opens with one Restart per agent; "3 more" opens the same list
  *   one         -> an agent's Restart POSTs its restart; the re-check drops it from the line
  *   all         -> Restart all POSTs each agent's restart in order; one the engine refuses is named with its reason
@@ -40,7 +41,8 @@ const fail = [];
 const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fail.push(label); };
 
 const AGENTS = ['Ada', 'Kai', 'Lee', 'Mo', 'Ty'].map((l) => ({ name: l.toLowerCase(), label: l }));
-const LINE = { version: '0.7.73', notes: [{ version: '0.7.73', title: 'Hooks fix' }], agents: AGENTS };
+const LINE = { version: '0.7.73', notes: [{ version: '0.7.73', title: 'Hooks fix', until: 'Until then its hooks do not run.' }], agents: AGENTS };
+const COST = 'You do not have to do anything: they keep working. Restarting stops what they are doing now.';
 
 /* One page with the routes stubbed. `state.line` is what GET answers; `state.refuse` names agents whose restart the
    engine refuses; `state.notNow` is the status Not now answers. Every POST is recorded in order. */
@@ -92,12 +94,24 @@ const text = (pg, sel) => pg.evaluate((s) => { const el = document.querySelector
   {
     const state = { line: JSON.parse(JSON.stringify(LINE)), refuse: ['lee'], notNow: 200 };
     const { pg, errs, posts } = await open(b, { width: 1400, height: 800 }, state);
-    say(await text(pg, '#rline-slot .utxt b') === 'Ada, Kai and 3 more need a restart to get: Hooks fix.', 'words: who, and what they get', JSON.stringify(await text(pg, '#rline-slot .utxt b')));
-    say(await text(pg, '#rline-slot .utxt > small:last-of-type') === 'Restarting stops what they are doing now.', 'words: the cost, once');
+    say(await text(pg, '#rline-slot .utxt b') === 'Ada, Kai and 3 more get a fix at their next start: Hooks fix.', 'words: who, and what they get', JSON.stringify(await text(pg, '#rline-slot .utxt b')));
+    say(await text(pg, '#rline-slot .utxt > small:last-of-type') === COST, 'words: the cost, once');
     const live = await pg.evaluate(() => { const el = document.getElementById('rline-say'); return el ? { role: el.getAttribute('role'), text: el.textContent, inToast: !!el.closest('#rline-slot') } : null; });
-    say(Boolean(live) && live.role === 'status' && !live.inToast && live.text === 'Ada, Kai and 3 more need a restart to get: Hooks fix. Restarting stops what they are doing now.', 'words: a live region that stays in place carries them, as separate sentences', JSON.stringify(live));
+    say(Boolean(live) && live.role === 'status' && !live.inToast && live.text === 'Ada, Kai and 3 more get a fix at their next start: Hooks fix. Until then its hooks do not run. ' + COST, 'words: a live region that stays in place carries them, as separate sentences', JSON.stringify(live));
     const acts = await pg.$$eval('#rline-slot .uacts button', (x) => x.map((e) => e.textContent.trim()).join('|'));
     say(acts === 'Restart all|Show who|Not now', 'buttons: Restart all, Show who and Not now on the line', JSON.stringify(acts));
+    // kosmos#10843: which button is the main one. The board's cards are stood in and read in the same step, before a poll.
+    const mainOf = (states) => pg.evaluate((st) => {
+      const was = LAST;
+      LAST = st.map(([sessionName, state]) => ({ sessionName, state, name: sessionName }));
+      try { paintRestartLine(); return [...document.querySelectorAll('#rline-slot .uacts .uprime')].map((b) => b.textContent.trim()).join('|'); }
+      finally { LAST = was; paintRestartLine(); }
+    }, states);
+    const names = ['ada', 'kai', 'lee', 'mo', 'ty'];
+    const free = await mainOf(names.map((n) => [n, 'idle']));
+    const busyOne = await mainOf(names.map((n) => [n, n === 'mo' ? 'working' : 'idle']));
+    const unread = await mainOf(names.slice(1).map((n) => [n, 'idle']));
+    say(free === 'Restart all' && busyOne === 'Not now' && unread === 'Not now', 'main button: Restart all only when every agent is known to be free', JSON.stringify([free, busyOne, unread]));
     say(!(await pg.$('#rline-slot [data-rl-one]')), 'show who: no per-agent buttons before the list opens');
     const tone = await pg.evaluate(() => { const t = document.querySelector('#rline-slot .utoast'); return getComputedStyle(t).getPropertyValue('--utone').trim() === getComputedStyle(t).getPropertyValue('--label-2').trim(); });
     say(tone, 'tone: neutral in light');
@@ -115,7 +129,7 @@ const text = (pg, sel) => pg.evaluate((s) => { const el = document.querySelector
     await pg.click('#rline-slot [data-rl-one="kai"]');
     await pg.waitForFunction(() => !document.querySelector('#rline-slot [data-rl-one="kai"]'), null, { timeout: 5000 }).catch(() => {});
     say(posts.join(',') === 'restart kai', 'one: Restart posts only that agent\'s restart', JSON.stringify(posts));
-    say(await text(pg, '#rline-slot .utxt b') === 'Ada, Lee and 2 more need a restart to get: Hooks fix.', 'one: the re-check drops it from the line', JSON.stringify(await text(pg, '#rline-slot .utxt b')));
+    say(await text(pg, '#rline-slot .utxt b') === 'Ada, Lee and 2 more get a fix at their next start: Hooks fix.', 'one: the re-check drops it from the line', JSON.stringify(await text(pg, '#rline-slot .utxt b')));
 
     posts.length = 0;
     await pg.click('#rline-slot [data-rl-all]');
@@ -123,7 +137,7 @@ const text = (pg, sel) => pg.evaluate((s) => { const el = document.querySelector
     await pg.waitForFunction(() => !RLINE.busy && ((document.querySelector('#rline-slot [data-rl-all]') || {}).textContent || '') === 'Restart Lee', null, { timeout: 8000 }).catch(() => {});
     say(posts.join(',') === 'restart ada,restart lee,restart mo,restart ty', 'all: Restart all posts each agent\'s restart, in order', JSON.stringify(posts));
     const left = await text(pg, '#rline-slot .utxt b');
-    say(left === 'Lee needs a restart to get: Hooks fix.', 'all: only the refused agent is left on the line', JSON.stringify(left));
+    say(left === 'Lee gets a fix at the next start: Hooks fix.', 'all: only the refused agent is left on the line', JSON.stringify(left));
     await pg.waitForFunction(() => /did not restart/.test((document.querySelector('#rline-slot .rlwoke') || {}).textContent || ''), null, { timeout: 4000 }).catch(() => {});
     const why = await text(pg, '#rline-slot .rlwoke');
     say(/Lee did not restart: Kosmos could not find its window\./.test(why || ''), 'all: the refused agent is named with the engine\'s reason', JSON.stringify(why));
@@ -264,7 +278,7 @@ const text = (pg, sel) => pg.evaluate((s) => { const el = document.querySelector
     const fits = await pg.evaluate(() => { const t = document.querySelector('#rline-slot .utoast'); const r = t && t.getBoundingClientRect(); return Boolean(r) && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; });
     say(fits, 'phone: the line fits at 390px, no sideways scroll');
     const cost = await pg.evaluate(() => { const sm = document.querySelector('#rline-slot .utxt > small:last-of-type'); return sm ? { shown: getComputedStyle(sm).display !== 'none' && sm.getBoundingClientRect().height > 0, text: sm.textContent } : null; });
-    say(Boolean(cost) && cost.shown && cost.text === 'Restarting stops what they are doing now.', 'phone: the cost line still shows (phones hide other notices\' small lines)', JSON.stringify(cost));
+    say(Boolean(cost) && cost.shown && cost.text === COST, 'phone: the cost line still shows (phones hide other notices\' small lines)', JSON.stringify(cost));
     await pg.click('#rline-slot .uacts [data-rl-who]');
     await pg.waitForTimeout(200);
     say((await pg.$$('#rline-slot .rlrow')).length === 5, 'phone: Show who opens the list');

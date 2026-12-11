@@ -1428,7 +1428,7 @@ body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display:
 .utoast.rline { --utone: var(--label-2); align-items: flex-start; flex-wrap: wrap; }   /* kosmos#7411: a choice, not an alarm */
 .utoast.rline .utxt { flex: 1 1 260px; min-width: 0; }
 .utoast.rline .utxt b { color: var(--label); }
-.utoast.rline .utxt small.rlfix { display: block; margin-top: 2px; }
+.utoast.rline .utxt small.rlfix, .utoast.rline .utxt small.rluntil { display: block; margin-top: 2px; }
 .utoast.rline .rlmore { font: inherit; font-weight: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 .utoast.rline .uacts { flex-wrap: wrap; }
 .utoast.rline .uacts button[aria-disabled="true"], .utoast.rline .rlrow button[aria-disabled="true"] { opacity: .5; cursor: default; }
@@ -26860,8 +26860,9 @@ function paintRebootNote(note) {
 }
 /* kosmos#7411 step 4: the running agents that need a restart to get a fix in this update (engine/restartline.js), with
    Mona Lisa's design review (2026-10-28, on the card): say what they get and what a restart costs, once; Restart all and
-   Show who on the line, each agent's own Restart in the list; Not now hides it until the next update. Kosmos never
-   restarts anyone by itself: a restart stops what an agent is doing, and only the person can see whether that is fine.
+   Show who on the line, each agent's own Restart in the list. kosmos#10843 (Josh: it made people restart for no good
+   reason): it says first that nobody has to do anything, Not now is for good for these fixes, and Restart all is the main
+   button only while every named agent is known to be free. Kosmos never restarts anyone by itself: a restart stops what an agent is doing, and only the person can see whether that is fine.
    The line goes by itself once nobody named is still on an old session (asked again each minute). */
 /* `woke`: after a restart, whether each agent was woken with the 'hello' every restart sends (#2686, autoHelloAfterRestart),
    kept until closed: the line itself usually goes once everyone has restarted, so this is where the person learns it. */
@@ -26894,8 +26895,16 @@ function rlineWokeWords() {
   ].filter(Boolean).join(' ');
 }
 function rlineHead(line) {
-  const what = line.notes.length === 1 ? ': ' + esc(line.notes[0].title) : ' ' + line.notes.length + ' fixes in this update';
-  return rlineNames(line.agents) + (line.agents.length === 1 ? ' needs' : ' need') + ' a restart to get' + what + '.';
+  const one = line.agents.length === 1;
+  return rlineNames(line.agents) + (one ? ' gets ' : ' get ') + (line.notes.length === 1 ? 'a fix' : line.notes.length + ' fixes')
+    + (one ? ' at the next start' : ' at their next start') + (line.notes.length === 1 ? ': ' + esc(line.notes[0].title) : '') + '.';
+}
+/* What the board says a named agent is doing: 'working', 'free', or null when it cannot say (no card yet, or an unread
+   state), which is never taken for free. */
+function rlineDoing(a) {
+  const card = typeof boardCardOf === 'function' ? boardCardOf(a.name) : null;
+  const state = card && typeof agentStateOf === 'function' ? agentStateOf(card).state : null;
+  return state === 'working' ? 'working' : state === 'idle' ? 'free' : null;
 }
 /* The live region's words, written only when they change, so the minute's re-check does not repeat them. */
 function rlineAnnounce(words) {
@@ -26917,21 +26926,23 @@ function paintRestartLine() {
   const woke = rlineWokeWords();
   if (!line && !woke) { slot.innerHTML = ''; delete slot.dataset.v; rlineAnnounce(''); if (held) rebootFocusAway(); return; }
   const one = line && line.agents.length === 1;
+  const free = line && line.agents.every((a) => rlineDoing(a) === 'free');
   const html = !line
     ? '<div class="utoast rline rldone"><span class="udot" aria-hidden="true"></span>'
       + '<div class="utxt"><b>' + woke + '</b></div>'
       + '<button type="button" class="ux" data-rl-close aria-label="Close this notice" title="Close this notice">&times;</button></div>'
     : '<div class="utoast rline"><span class="udot" aria-hidden="true"></span>'
     + '<div class="utxt"><b>' + rlineHead(line) + '</b>'
-    + (line.notes.length > 1 ? line.notes.map((x) => '<small class="rlfix">' + esc(x.title) + '</small>').join('') : '')
-    + '<small>Restarting stops what they are doing now.</small>'
+    + line.notes.map((x) => (line.notes.length > 1 ? '<small class="rlfix">' + esc(x.title) + '.' + (x.until ? ' ' + esc(x.until) : '') + '</small>'
+      : x.until ? '<small class="rluntil">' + esc(x.until) + '</small>' : '')).join('')
+    + '<small>You do not have to do anything: they keep working. Restarting stops what they are doing now.</small>'
     + (woke ? '<small class="rlwoke">' + woke + '</small>' : '') + '</div>'
     + '<div class="uacts">'
-    + '<button type="button" class="uprime" data-rl-all' + (RLINE.progress && RLINE.progress.all ? ' aria-disabled="true">' + esc(RLINE.progress.text) : '>' + (one ? 'Restart ' + esc(line.agents[0].label) : 'Restart all')) + '</button>'
+    + '<button type="button"' + (free ? ' class="uprime"' : '') + ' data-rl-all' + (RLINE.progress && RLINE.progress.all ? ' aria-disabled="true">' + esc(RLINE.progress.text) : '>' + (one ? 'Restart ' + esc(line.agents[0].label) : 'Restart all')) + '</button>'
     + (one ? '' : '<button type="button" data-rl-who aria-expanded="' + (RLINE.open ? 'true' : 'false') + '" aria-controls="rl-who">' + (RLINE.open ? 'Hide who' : 'Show who') + '</button>')
-    + '<button type="button" data-rl-later>Not now</button></div>'
+    + '<button type="button"' + (free ? '' : ' class="uprime"') + ' data-rl-later>Not now</button></div>'
     + (!one && RLINE.open ? '<ul class="rlwho" id="rl-who" aria-label="Agents that need a restart">' + line.agents.map((a) =>
-      '<li class="rlrow"><span>' + esc(a.label) + '</span><button type="button" data-rl-one="' + esc(a.name) + '" aria-label="Restart ' + esc(a.label) + '"' + (RLINE.progress && !RLINE.progress.all && RLINE.progress.name === a.name ? ' aria-disabled="true">Restarting' : '>Restart') + '</button></li>').join('') + '</ul>' : '')
+      '<li class="rlrow"><span>' + esc(a.label) + (rlineDoing(a) === 'working' ? ' <small>working now</small>' : '') + '</span><button type="button" data-rl-one="' + esc(a.name) + '" aria-label="Restart ' + esc(a.label) + '"' + (RLINE.progress && !RLINE.progress.all && RLINE.progress.name === a.name ? ' aria-disabled="true">Restarting' : '>Restart') + '</button></li>').join('') + '</ul>' : '')
     + '</div>';
   // The same words do not repaint, so the minute's re-check never takes focus off a button or drops a refusal.
   if (slot.dataset.v === html) return;

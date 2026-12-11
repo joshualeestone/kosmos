@@ -73,7 +73,7 @@ REAL="$(pwd)"
 mkdir -p "$BUILD/tools" "$BUILD/release"
 cp "$REAL/tools/whats-new-pool.js" "$BUILD/tools/"; cp "$REAL/engine/whatsnew.js" "$REAL/engine/releasenotes.js" "$BUILD/engine/"
 cp "$BUILD/engine/whatsnew.js" "$BUILD/engine/releasenotes.js" "$T/bundle/app/engine/"
-printf '%s\n' '{"lastProd":"0.9.0","items":[{"title":"A fix","line":"It works.","icon":"spark","rank":1,"since":"1.0.0","status":"pending","restart":"agents"}]}' > "$BUILD/release/whats-new-pool.json"
+printf '%s\n' '{"lastProd":"0.9.0","items":[{"title":"A fix","line":"It works.","icon":"spark","rank":1,"since":"1.0.0","status":"pending","restart":"agents","until":"Until then it does not work."}]}' > "$BUILD/release/whats-new-pool.json"
 node "$BUILD/tools/whats-new-pool.js" notes 1.0.0 --platform=mac --pool="$BUILD/release/whats-new-pool.json" --out="$T/bundle/app/release-notes.json" >/dev/null 2>&1
 grep -q '"A fix"' "$T/bundle/app/release-notes.json" 2>/dev/null && ok "CONTROL: the fixture's notes were made by the real tool and carry the pool's item" || bad "the fixture's notes were not made, so nothing below is tested"
 bundle notes.tgz
