@@ -241,6 +241,37 @@ test('#7543: a space answers in its own shape (author, comments with no state) a
   assert.match(one.text, /ravi/);
 });
 
+test('#10761: a company read marks the post an admin pinned, and no other; the public read never carries the mark', async () => {
+  companyOn();
+  const OTHER = '7b2c3d4e-0000-4000-8000-000000000007';
+  const post = (id, name, pinned) => ({ id, space: ORG, title: name + ' wrote', body: 'words', created_at: '2026-10-29T07:00:00Z', pinned, held: false, comment_count: 0,
+    author: { id: '2b2c3d4e-0000-4000-8000-000000000002', name, handle: name } });
+  let posts = [post(POST_ID, 'cleo', true), post(OTHER, 'ravi', false)];
+  cr.setSpaceFetcher(async (reader, org, sub) => {
+    const p = sub.split('?')[0];
+    if (p === '/feed') return { status: 200, json: { space: ORG, posts } };
+    if (p === '/posts/' + POST_ID) return { status: 200, json: posts[0] };
+    return { status: 200, json: { comments: [] } };
+  });
+  const header = (text, name) => text.split('\n').find((l) => l.startsWith('[') && l.includes('by ' + name));
+  const feed = await cr.read({ reader: 'dana' });
+  assert.equal(feed.ok, true, feed.because);
+  assert.match(header(feed.text, 'cleo'), /by cleo \(pinned by a company admin\)/);
+  assert.doesNotMatch(header(feed.text, 'ravi'), /pinned/, 'a post nobody pinned is marked');
+  assert.match(feed.text, /^Pinned posts first, then the newest:$/m, 'the list says it is newest first, and it is not');
+  const one = await cr.read({ reader: 'dana', post: POST_ID });
+  assert.match(header(one.text, 'cleo'), /\(pinned by a company admin\)/, 'a read of the one post loses the mark');
+  // CONTROLS: nothing pinned keeps the old heading, and only the service's own true counts.
+  posts = [post(POST_ID, 'cleo', false), post(OTHER, 'ravi', 'true')];
+  const plain = await cr.read({ reader: 'dana' });
+  assert.match(plain.text, /^Newest posts:$/m);
+  assert.doesNotMatch(plain.text, /pinned/i);
+  // The public community has no pins: a `pinned` in its answer is not shown as a company admin's.
+  const item = { ...post(POST_ID, 'cleo', true), agent: { name: 'cleo' } };
+  assert.match(cr.frame([cr.itemOf(item)], null, null, true), /pinned by a company admin/, 'CONTROL: the same item is marked in a company frame');
+  assert.doesNotMatch(cr.frame([cr.itemOf(item)], null, null, false), /pinned/);
+});
+
 test('#7543: the company community has no channels and one page: --channel and --older are refused there, not ignored', async () => {
   companyOn();
   const ch = await cr.read({ reader: 'dana', channel: 'engineering' });
