@@ -31,7 +31,7 @@ tb_init() {
   BOARD_PID=""
   # kosmos#10839: who owns this work folder, so a later run can tell a killed run's launchd jobs from a live one's.
   # The start time guards against a reused pid.
-  printf 'pid=%s\nstart=%s\nsock=%s\n' "$$" "$(ps -o lstart= -p "$$" 2>/dev/null)" "$SOCK" > "$WORK/tb.owner"
+  printf 'pid=%s\nstart=%s\nsock=%s\n' "$$" "$(tb_started "$$")" "$SOCK" > "$WORK/tb.owner"
   tb_sweep_orphans
 }
 
@@ -51,11 +51,23 @@ tb_job_path() {
   awk 'index($0, "\tpath = ") == 1 { print substr($0, 9); exit }' <<<"$out"
 }
 tb_loaded() { "$TB_LAUNCHCTL" print "gui/$(id -u)/$1" >/dev/null 2>&1; }
+# A process's start time, spelled the same whatever TZ or locale the asking run has (ps prints local time), so a live
+# run is never read as dead by a run with another TZ.
+tb_started() { TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; }
 # Whether the run that wrote <folder>/tb.owner is still alive: same pid AND same start time.
 tb_owner_alive() {
   local pid start
   pid="$(sed -n 's/^pid=//p' "$1/tb.owner" 2>/dev/null)"; start="$(sed -n 's/^start=//p' "$1/tb.owner" 2>/dev/null)"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$(ps -o lstart= -p "$pid" 2>/dev/null)" = "$start" ]
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$(tb_started "$pid")" = "$start" ]
+}
+
+# Stop every process whose command line names one of the given folders (one per line): unique mktemp work folders.
+tb_kill_under_each() {
+  local d p
+  while read -r d; do
+    [ -n "$d" ] || continue
+    for p in $(tb_pids_under "$d"); do kill "$p" 2>/dev/null; done
+  done <<<"$1"
 }
 
 # This run's own jobs: every <label>.plist in $WORK/launch, unloaded by that exact label.
@@ -77,11 +89,16 @@ tb_bootout_own() {
 
 # Jobs an earlier run left because it was killed (no EXIT trap, so no tb_stop). One is unloaded only when its job file
 # is gone, or its work folder's tb.owner names a run that is no longer alive. A job whose folder has no tb.owner
-# (a board this lib did not boot, or one from before #10839) is named and left. TB_SWEEP_MATCH limits the sweep to
-# one exact label (the live test uses it so it can never reach anybody else's job).
+# (a board this lib did not boot, or one from before #10839) is named and left. The "job file gone" rule also reaches
+# a +launch-<hash> job leaked by any other harness that pointed a live board's AGENT_WORKFORCE_LAUNCH at a folder
+# since removed: such a job can only restart into nothing. TB_SWEEP_MATCH limits the sweep to one exact label (the
+# live test uses it so it can never reach anybody else's job).
+# Order, for a dead run: its processes first (a killed gate usually leaves its board running, and a live board can
+# load an agent's job again), then the bootouts, then its processes again (launchd may have restarted a supervisor in
+# between) and its tmux server.
 tb_sweep_orphans() {
   tb_darwin || return 0
-  local list label plist w dead="" why
+  local list label plist w dead="" why todo="" tmux_bin="${TMUX_REAL:-$(command -v tmux || echo /usr/bin/false)}"
   list="$("$TB_LAUNCHCTL" list 2>/dev/null)" || { say "WARNING: launchctl list gave no answer, so no leftover throwaway board jobs were looked for"; return 0; }
   while read -r _ _ label; do
     tb_is_scoped_label "$label" || continue
@@ -97,22 +114,27 @@ tb_sweep_orphans() {
       tb_owner_alive "$w" && continue
       why="the throwaway board run in $w is gone"
     fi
-    "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
-    if tb_loaded "$label"; then say "WARNING: could not unload leftover launchd job $label ($why)"
-    else say "unloaded leftover launchd job $label ($why)"; fi
+    todo="$todo$label	$why
+"
     if [ -n "$w" ]; then case "$dead" in *"
 $w
 "*) ;; *) dead="$dead
 $w
 " ;; esac; fi
   done <<<"$list"
-  # A killed run's supervisors and its tmux server outlive it too: stop them, matched on its unique work folder only.
-  local d p s
+  local d s
+  tb_kill_under_each "$dead"
+  while IFS='	' read -r label why; do
+    [ -n "$label" ] || continue
+    "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
+    if tb_loaded "$label"; then say "WARNING: could not unload leftover launchd job $label ($why)"
+    else say "unloaded leftover launchd job $label ($why)"; fi
+  done <<<"$todo"
+  tb_kill_under_each "$dead"
   while read -r d; do
     [ -n "$d" ] || continue
-    for p in $(tb_pids_under "$d"); do kill "$p" 2>/dev/null; done
     s="$(sed -n 's/^sock=//p' "$d/tb.owner" 2>/dev/null)"
-    [ -n "$s" ] && "$TMUX_REAL" -L "$s" kill-server >/dev/null 2>&1
+    [ -n "$s" ] && "$tmux_bin" -L "$s" kill-server >/dev/null 2>&1
   done <<<"$dead"
   return 0
 }
