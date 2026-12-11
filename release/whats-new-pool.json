@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.56",
+  "lastProd": "0.8.57",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5115,7 +5115,11 @@
       "badge": "app-store",
       "rank": 1,
       "since": "0.8.57",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.57",
+      "shipped": {
+        "mac": "0.8.57"
+      }
     },
     {
       "title": "Agents can make and change pictures",
@@ -5126,8 +5130,12 @@
       ],
       "rank": 2,
       "since": "0.8.57",
-      "status": "pending",
-      "restart": "agents"
+      "status": "shown",
+      "restart": "agents",
+      "shownIn": "0.8.57",
+      "shipped": {
+        "mac": "0.8.57"
+      }
     },
     {
       "title": "Repeating tasks keep running once built",
@@ -5135,7 +5143,11 @@
       "icon": "tasks",
       "rank": 3,
       "since": "0.8.57",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.57",
+      "shipped": {
+        "mac": "0.8.57"
+      }
     },
     {
       "title": "A task keeps every built note",
@@ -5143,6 +5155,40 @@
       "icon": "list",
       "rank": 4,
       "since": "0.8.57",
+      "status": "shown",
+      "shownIn": "0.8.57",
+      "shipped": {
+        "mac": "0.8.57"
+      }
+    },
+    {
+      "title": "Long file names keep their Allow and Deny",
+      "line": "A permission prompt for a long file name shows Allow and Deny again. On an older Claude Code, a narrow window shows a question's choices.",
+      "icon": "chat",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 1,
+      "since": "0.8.58",
+      "status": "pending"
+    },
+    {
+      "title": "A room post waits for an open question",
+      "line": "A post in a room to an agent with a question open no longer answers it. The room says the post waits, and the agent gets it when it can.",
+      "icon": "chat",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 2,
+      "since": "0.8.58",
+      "status": "pending"
+    },
+    {
+      "title": "Agents hear when a file they changed is changed",
+      "line": "When one agent changes a project file, the Claude agent that changed it last is now told at its next message, so it can read it again.",
+      "icon": "swarm",
+      "rank": 3,
+      "since": "0.8.58",
       "status": "pending"
     }
   ],
