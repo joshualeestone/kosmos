@@ -289,6 +289,34 @@ test('#10782: a room read gives the agent a post, but not its files: one with fi
   } finally { board.restore(); }
 });
 
+/* kosmos#10790: a colleague's post. No turn end follows Codex's startup question, so the minute's look must tell it. */
+test('#10790: a colleague\'s post held by Codex\'s hook question is told once by the minute\'s look, with no turn end', async () => {
+  const { board, at, typed } = boardWith({ state: 'needs_you', screen: CODEX_OPEN['Codex hook question'], runner: 'codex', command: 'codex' });
+  try {
+    const look = () => roomhold.flushReleased(board.agents, { isAgy: () => false, isLimitable: () => false, readReport: () => ({ report: null }), now: Date.now(), decayMs: 60000,
+      deliver: chat.deliverAutomaticAsync, shownOf: (p) => p, DELIVERY: chat.DELIVERY, stale: null, boxEmpty: () => true });
+    messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    const sent = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, board.agents, MEMBERS);
+    assert.equal(sent.outcomes.april, roomhold.HELD, JSON.stringify(sent));
+    assert.deepEqual(await look(), [], 'told with the question still open');
+    assert.deepEqual(typed(), []);
+    at.screen = CODEX_IDLE;
+    await look();
+    assert.deepEqual(await look(), [], 'told twice');
+    const got = typed().join('');   // a long line reaches Codex in more than one paste
+    assert.equal(got.split('While you were away').length, 2, got);
+    assert.match(got, new RegExp(sent.id));
+    assert.deepEqual(roomhold.heldIn('april', PROJECT), []);
+  } finally { board.restore(); }
+});
+
+test('#10790 CONTROL: at Claude\'s menu a colleague\'s post waits for the turn end, as before', () => {
+  assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'menu' }, { runner: 'claude' }), false);
+  assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'menu' }, {}), false);
+  assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'cap' }, { runner: 'codex' }), false);
+  assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'menu' }, { runner: 'codex' }), true);
+});
+
 test('#10782: a window scrolled back keeps the post, and a later one joins an earlier one whatever is in the way', async () => {
   const { board, at, typed } = boardWith({ state: 'needs_you', screen: OPEN.question });
   try {
