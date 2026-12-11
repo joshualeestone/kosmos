@@ -29389,6 +29389,7 @@ function paintAgentListNow() {
     const fedOutE = (layoutConsolidated() && PJ_CURRENT && typeof fedOutsideHtml === 'function') ? fedOutsideHtml() : '';
     // kosmos#4658: the sealed-room key section too, for the same reason (the Members card is hidden here).
     const fedOwnE = (layoutConsolidated() && PJ_CURRENT && typeof fedOwnHtml === 'function') ? fedOwnHtml() : '';
+    const raFocus = document.activeElement && alist.contains(document.activeElement) && document.activeElement.dataset.raStart;
     ALIST_PARTS = null;   // kosmos#9094: with its memo, so the two never disagree
     ALIST_HTML = null;
     /* kosmos#10783: every poll comes here, and a Start button for a restored agent may be held or focused: the same words
@@ -29400,6 +29401,7 @@ function paintAgentListNow() {
     if (fedOutE) alist.insertAdjacentHTML('beforeend', '<div id="alist-fed-outside" class="fedout">' + fedOutE + '</div>');
     if (fedOwnE) alist.insertAdjacentHTML('beforeend', '<div id="alist-fed-own" class="fedout">' + fedOwnE + '</div>');
     fedRefocusRail();
+    if (raFocus) { const b = [...alist.querySelectorAll('[data-ra-start]')].find((x) => x.dataset.raStart === raFocus); if (b) b.focus({ preventScroll: true }); }
     return;
   }
   const openProj = (layoutConsolidated() && PJ_CURRENT) ? pjById(PJ_CURRENT) : null;
@@ -46567,7 +46569,7 @@ const RA_HTML = '<div class="rm-back" id="ra-modal" hidden>'
   + '<select class="tk-inp" id="ra-on"></select></div>'
   + '<p class="rm-small" id="ra-unchecked" hidden></p>'
   + '<div id="ra-runs-row"><p class="rm-small" id="ra-runs-say"></p><ul class="ra-runs" id="ra-runs"></ul></div>'
-  + '<p class="rm-small">Kosmos does not check repositories inside a project’s subfolders, .gitattributes files, or files that a shell tool such as direnv or mise runs.</p>'
+  + '<p class="rm-small">Kosmos cannot check everything. If someone else may have changed this backup, ask a developer to look first: a repository inside a project’s folder, .gitattributes files, and files that a tool such as direnv or mise runs are not listed here.</p>'
   + '<div class="rm-acts">'
   + '<button class="btn" id="ra-cancel" type="button">Cancel</button>'
   + '<button class="btn uprime" id="ra-go" type="button">Start</button>'
@@ -46590,10 +46592,16 @@ function raModal() {
    disk spells names, so they are one quiet line. Matched whole: no file name can be one, since none holds a slash. */
 function raRunLines(a) {
   const all = (a.runs || []).map((r) => ['', r]);
-  for (const s of (RA && RA.shared) || []) for (const r of (s.runs && s.runs.length ? s.runs : ['a file every agent can read'])) all.push([s.label + ': ', r]);
+  const shared = (RA && RA.shared) || [];
+  for (const s of shared) for (const r of s.runs || []) all.push([s.label + ': ', r]);
+  const bare = shared.filter((s) => !(s.runs && s.runs.length)).map((s) => s.label);
+  const isBrief = (l) => /\.md$/i.test(l) && /^(claude|agents|gemini)\b/i.test(l);   // an agent below it follows these
+  for (const l of bare.filter(isBrief)) all.push(['', l + ': instructions every agent here may follow']);
+  const loose = bare.filter((l) => !isBrief(l));   // the rest in one line, so it never buries the others
   const isQuiet = ([, r]) => /^\.git\/config(\.worktree)? sets core\.(ignorecase|precomposeunicode)$/i.test(r);
   const quiet = all.filter(isQuiet).length;
-  return all.filter((x) => !isQuiet(x)).map(([l, r]) => l + r).concat(quiet ? ['Git settings for how this disk spells file names (' + quiet + ')'] : []);
+  return all.filter((x) => !isQuiet(x)).map(([l, r]) => l + r).concat(quiet ? ['Git settings for how this disk spells file names (' + quiet + ')'] : [])
+    .concat(loose.length ? ['Files every agent here can read (' + loose.length + '): ' + loose.slice(0, 3).join(', ') + (loose.length > 3 ? ' and more' : '')] : []);
 }
 function raProvider(a) {
   return a.providers.length > 1 ? a.providers.find((p) => p.id === document.getElementById('ra-on').value) || null : a.providers[0];

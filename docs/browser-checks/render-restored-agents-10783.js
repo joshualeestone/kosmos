@@ -56,7 +56,8 @@ function chk(ok, label, extra) {
           const two = { key: 'omar', label: 'Omar', because: null, providers: [{ id: 'openai', name: 'OpenAI' }, { id: 'xai', name: 'Grok', unchecked: true }], sign: 's2', runs: [] };
           let agents = [one, two], answers = [];
           const asked = [];
-          await page.route((u) => u.pathname === '/api/restored-agents', (route) => route.fulfill({ json: { restored: true, agents, shared: [], more: false, because: null } }));
+          let shared = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'CLAUDE.md'].map((label) => ({ label, runs: [] }));
+          await page.route((u) => u.pathname === '/api/restored-agents', (route) => route.fulfill({ json: { restored: true, agents, shared, more: false, because: null } }));
           await page.route((u) => u.pathname === '/api/restored-agents/start', (route) => { asked.push(route.request().postDataJSON()); return route.fulfill({ json: answers.shift() }); });
           await page.goto(URL, { waitUntil: 'load' });
           await page.waitForFunction(() => typeof showTab === 'function');
@@ -83,8 +84,9 @@ function chk(ok, label, extra) {
           const box = () => page.evaluate(() => ({ title: document.getElementById('ra-modal-title').textContent, runs: [...document.querySelectorAll('#ra-runs li')].map((l) => l.textContent), go: document.getElementById('ra-go').textContent,
             on: !document.getElementById('ra-on-row').hidden, say: document.getElementById('ra-msg').textContent, focus: document.activeElement.id }));
           let w = await box();
-          chk(w.title === 'Start Nora <b>?' && w.go === 'Accept and start' && w.runs.length === 3 && /load x sets core/.test(w.runs[1]) && /tools it connects to/.test(w.runs[0]) && /spells file names \(2\)/.test(w.runs[2]) && !w.on && w.focus === 'ra-cancel' && !asked.length,
+          chk(w.title === 'Start Nora <b>?' && w.go === 'Accept and start' && w.runs.length === 5 && w.runs[2] === 'CLAUDE.md: instructions every agent here may follow' && w.runs[4] === 'Files every agent here can read (4): a.txt, b.txt, c.txt and more' && /load x sets core/.test(w.runs[1]) && /tools it connects to/.test(w.runs[0]) && /spells file names \(2\)/.test(w.runs[3]) && !w.on && w.focus === 'ra-cancel' && !asked.length,
             tag + 'the window names what runs, the two disk settings in one line, and nothing is sent yet', JSON.stringify(w));
+          shared = [];
           f = await fits();
           chk(f.ratio >= 4.5 && !f.out && f.wide <= 1, tag + 'the window can be read and fits', JSON.stringify(f));
           const stops = [];
