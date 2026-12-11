@@ -1982,6 +1982,35 @@ function composerText(ansi, opts) {
   const text = parts.join(' ').replace(/^❯/, '').replace(/[\s ]+/g, ' ').trim();
   return opts && opts.rows ? { ok: true, text, rows: parts.length } : { ok: true, text };
 }
+/* kosmos#10797: what stands in the prompt of a provider other than Claude Code, from an ANSI capture. Used only to find a
+   line Kosmos itself typed there, never to show a person's text. { ok: false } when no live prompt is drawn (a question
+   covers it). `cut`: the prompt shows only the end of a longer text.
+   - Gemini 0.61.0: the rows between the last row of lower half blocks and the row of upper ones under it.
+   - Codex 0.169.0: from the last row that starts with its mark to the next empty row. Lines sent earlier carry the same
+     mark higher up, so nothing but its footer (three rows at most) may stand below. */
+const PROMPT_GHOST = { gemini: 'Type your message or @path/to/file', codex: 'Ask Codex to do anything' };
+function promptText(runner, ansi) {
+  if (typeof ansi !== 'string' || !ansi || !Object.hasOwn(PROMPT_GHOST, runner)) return { ok: false };
+  const lines = ansi.split('\n');
+  const raw = lines.map(rawRow);
+  let from = -1; let to = -1;
+  if (runner === 'gemini') {
+    for (let i = raw.length - 1; i >= 0 && to < 0; i -= 1) if (/^\u2580{10,}\s*$/.test(raw[i])) to = i;
+    for (let i = to - 1; i >= 0 && from < 0; i -= 1) if (/^\u2584{10,}\s*$/.test(raw[i])) from = i + 1;
+    if (from < 0 || from >= to || raw.slice(to + 1).filter((r) => r.trim()).length > 4) return { ok: false };
+  } else {
+    for (let i = raw.length - 1; i >= 0 && from < 0; i -= 1) if (/^\u203a(\s|$)/.test(raw[i])) from = i;
+    if (from < 0 || /^\u203a \d+\. /.test(raw[from])) return { ok: false };   // a menu's chosen row
+    for (to = from + 1; to < raw.length && /^ {2}\S/.test(raw[to]); to += 1);
+    const below = raw.slice(to).filter((r) => r.trim());
+    if (below.length > 3 || below.some((r) => !r.startsWith('  '))) return { ok: false };
+  }
+  const carry = { dim: false };
+  const shown = lines.slice(from, to).map((l, i) => visibleWithoutDim(l, i ? carry.dim : false, carry));
+  const text = [shown[0].replace(runner === 'gemini' ? /^\s*\S\s?/ : /^\u203a\s?/, ''), ...shown.slice(1)].join(' ').replace(/\s+/g, ' ').trim();
+  const cut = runner === 'codex' && /\s\u2191\s*$/.test(raw[from]);
+  return { ok: true, text: text === PROMPT_GHOST[runner] ? '' : text, cut, rows: to - from };
+}
 /* An ANSI capture of one pane (the colours say which text is dim), with its own seam for tests. */
 let ansiCapture = null;
 function setAnsiCapture(fn) { ansiCapture = typeof fn === 'function' ? fn : null; }
@@ -12234,7 +12263,7 @@ function channelCardFor(name, runner) {
 }
 
 module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (name) => (Object.hasOwn(IDENTITY_OVERRIDES, name) ? IDENTITY_OVERRIDES[name] : null) /* kosmos#9874 */, _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, loginAdvisoriesKept /* kosmos#10251 */, sessionsForGather /* kosmos#9486 slice 14 */, sessionsRefill, SESSION_REFILL_WITHIN_MS, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, olderCodeFields /* kosmos#10375 */, reportsMissingOf /* kosmos#9422 */, reportsOffFields /* kosmos#10422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
-  backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
+  backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, promptText /* kosmos#10797 */, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
   waitingTotal,   // #3996: the Dock badge's number
