@@ -387,6 +387,28 @@ async function holdUntil7184(page, data, kind) {
   await page.evaluate(() => document.getElementById('tk-hold-row').scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
 }
+/* kosmos#10648: the private /giphy preview above a room's box. The search and the picture are answered here (the throwaway
+   board reaches no GIF service), with a small solid-colour GIF standing in for GIPHY's picture, so the shot shows the
+   preview's frame, its words and its buttons, not a real GIF. */
+const GIF_SHOT_10648 = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0x7c, 0x5c, 0xd6, 0, 0, 0,
+  0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]);
+async function giphyPreviewGo(page, data) {
+  await page.route('**/api/gifs/search', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    ok: true, attribution: 'Powered by GIPHY', gif: { id: 'shot', title: 'high five',
+      preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/shot/200.gif'), width: 200, height: 150 },
+      send: { url: 'https://media1.giphy.com/media/shot/giphy-downsized.gif', width: 480, height: 360 } } }) }).catch(() => {}));
+  await page.route((u) => u.pathname === '/api/gifs/image', (r) => r.fulfill({ status: 200, contentType: 'image/gif', body: GIF_SHOT_10648 }).catch(() => {}));
+  await openTab(page, 'projects');
+  await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+  await page.waitForSelector('#pj-post', { state: 'visible', timeout: 15000 });
+  await page.fill('#pj-post', '/giphy high five');
+  await page.click('#pj-post-go');
+  await page.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 8000 });
+  await page.waitForFunction(() => { const i = document.querySelector('.gif-preview-pic'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 8000 });
+  await page.evaluate(() => document.querySelector('.gif-preview').scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(300);
+}
+
 async function openTab(page, tab) {
   // kosmos#6846 (--app-tabs): the iPhone app opens a section from its native tab bar, through the board's own door.
   if (await page.evaluate(() => document.documentElement.classList.contains('kapptabs') && typeof window.kosmosAppTab === 'function')) {
@@ -2049,6 +2071,7 @@ const SCREENS = [
   { name: 'restart-line-7411', owner: 'Baron Draxum', noServiceWorker: true, go: (page) => restartLineGo(page, 'four', false) },
   { name: 'restart-line-7411-who', owner: 'Baron Draxum', noServiceWorker: true, go: (page) => restartLineGo(page, 'four', true) },
   { name: 'restart-line-7411-one', owner: 'Baron Draxum', noServiceWorker: true, go: (page) => restartLineGo(page, 'one', false) },
+  { name: 'room-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyPreviewGo(page, data) },
   { name: 'agent-perm-card', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, null) },
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
