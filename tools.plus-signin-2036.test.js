@@ -564,6 +564,14 @@ test('kosmos-relay#988 review 1: a seed\'s own test name still registered by an 
     assert.strictEqual(rec(e).result, 'pass', 'the earlier record was replaced');
     assert.strictEqual(runGate(e.KOSMOS_PLUS_VERIFY_DIR, ptr).status, 0, 'the earlier pass no longer reads as a pass (a progress file left behind reads as in flight)');
   } finally { b.server.close(); }
+  // The setup answer needs THIS run's forget to pass: one whose forget fails is still a FAIL, as for the rate limit.
+  const dir3 = tmp(); const e3 = env(dir3); const ptr3 = pointerFile(dir3);
+  const b3 = await fakeBoard({ registerNameHeld: true, forgetKept: true });
+  try {
+    const r = await both(b3, e3, ptr3, ['--code', '123456', '--placement', 'INBOX']);
+    assert.strictEqual(r.code, 1, r.out);
+    assert.strictEqual(step(rec(e3), 'forget').result, 'fail');
+  } finally { b3.server.close(); }
   // CONTROL: a seed that OWNS its address refused the same way is still a FAIL: its name is not a throwaway.
   const dir2 = tmp(); const e2 = env(dir2); const ptr2 = pointerFile(dir2);
   const b2 = await fakeBoard({ registerNameHeld: true, verifyAddress: 'seedhome.kosmosplus.com' });
