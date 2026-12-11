@@ -289,6 +289,13 @@ runs_file() {
   mkdir -p "$_dir" 2>/dev/null || return 1
   printf '%s\n' "$_dir/$_key.$1"
 }
+# kosmos#10781: Kosmos's held copies of Claude Code, under the same store root runs_file uses (the installed
+# supervisor lives in <store root>/bin), so the pick reads the folder the board reads. (The token-only guard denies that
+# folder on its own: engine/setup-assistant.js launchPathDirs.)
+held_dir() {
+  if [ -n "${AGENT_WORKFORCE_DATA:-}" ]; then printf '%s' "$AGENT_WORKFORCE_DATA/Kosmos/claude-held"
+  else printf '%s' "$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)/claude-held"; fi
+}
 # #5154 (bounded retries, slice A): one line per run of this agent, so the board can tell a crash LOOP (runs that end
 # on their own within minutes, again and again) from a healthy agent. The log above is trimmed at every start, so it
 # cannot carry this. Lines: "start <epoch>" when this supervisor launches a session, "end <epoch>" when that session
@@ -2099,7 +2106,7 @@ if [ -z "$adopt" ]; then
     # start, and records which copy and why). It prints nothing when it cannot answer, and the person's own copy (the
     # job's path) starts as before: the hold never stops an agent from starting.
     if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
-      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" 2>/dev/null || true)"
+      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" "$(held_dir)" 2>/dev/null || true)"
       case "$_held" in "BIN /"*) CLAUDE="${_held#BIN }" ;; esac
       unset _held
     fi

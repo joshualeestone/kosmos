@@ -93,9 +93,9 @@ function rosterRow(a, lastReport, signin, now = Date.now(), update = null, copy 
     row.clientInstalled = update.installed;
   }
   /* kosmos#10781: which Claude Code it started on, Kosmos's held copy or the person's own, and why, as its last start
-     recorded it (engine/heldclaude.js read). Said only when the hold matters: a held start, or a person's-own start for
-     any reason but the hold being off, so a board that never held is unchanged. Falling back is never silent. */
-  if (a.isNamedOurs === true && copy && typeof copy === 'object' && (copy.copy === 'held' || (copy.copy === 'own' && typeof copy.why === 'string' && copy.why !== 'hold-off'))) {
+     recorded it, as engine/heldclaude.js shown() gives it: only when the hold matters, so a board that never held is
+     unchanged. Falling back is never silent. */
+  if (a.isNamedOurs === true && copy && typeof copy === 'object' && ['held', 'own', 'unknown'].includes(copy.copy) && typeof copy.why === 'string') {
     row.claudeCopy = copy.copy;
     row.claudeCopyWhy = copy.why;
     if (ver(copy.version)) row.claudeCopyVersion = copy.version;
@@ -163,6 +163,7 @@ function stateLines(a) {
   /* kosmos#10781: the data first; the words for a person come in a later slice. */
   if (a.claudeCopy === 'held') lines.push('  it runs Kosmos\'s held Claude Code' + (typeof a.claudeCopyVersion === 'string' ? ' ' + oneLine(a.claudeCopyVersion) : ''));
   else if (a.claudeCopy === 'own') lines.push('  it runs its own Claude Code, not Kosmos\'s held copy (' + oneLine(String(a.claudeCopyWhy || 'reason not known')) + ')');
+  else if (a.claudeCopy === 'unknown') lines.push('  which Claude Code it runs is not recorded (' + oneLine(String(a.claudeCopyWhy || 'reason not known')) + ')');
   if (typeof a.clientRunning === 'string' && typeof a.clientInstalled === 'string') {   // kosmos#9977 slice 3
     lines.push('  it runs Claude Code ' + oneLine(a.clientRunning) + '; ' + oneLine(a.clientInstalled) + ' is installed and takes over when the agent restarts');
   }

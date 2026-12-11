@@ -16,6 +16,9 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { skipOnWin32 } = require('../test-support/skip-on-win32');
 const BIN_BASH = skipOnWin32('it runs the supervisor (a bash script) through /bin/bash by an absolute POSIX path, which Windows cannot run');
+// The hold is not offered on Windows in this slice (win32supervisor never picks a held copy), and Windows has no
+// execute bit, so a program's mode cannot make it "not runnable" there.
+const POSIX_MODES = skipOnWin32('it marks a file not runnable by its mode, which Windows ignores; the hold is not offered on Windows in this slice');
 const held = require('./heldclaude');
 
 const SUP = fs.readFileSync(path.join(__dirname, '..', 'bin', 'agent-supervisor.sh'), 'utf8');
@@ -36,7 +39,7 @@ function board(name, { on = true, current = '2.1.341', program = true, mode = 0o
 }
 const OWN = '/home/someone/.local/bin/claude';
 
-test('#10781: the held copy is picked only when the hold is on, a version is chosen, and its program runs', () => {
+test('#10781: the held copy is picked only when the hold is on, a version is chosen, and its program runs', { skip: POSIX_MODES }, () => {
   const r = board('all-good');
   assert.deepEqual(held.pick(OWN, { root: r }), { bin: path.join(r, '2.1.341', 'claude'), copy: 'held', version: '2.1.341', why: 'held' });
   // Every other case is the person's own copy, with the reason it is.
@@ -124,16 +127,19 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
   fs.mkdirSync(path.join(app, '2.1.341'), { recursive: true });
   fs.writeFileSync(path.join(app, '2.1.341', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
   fs.writeFileSync(path.join(app, 'current'), '2.1.341\n');
-  const run = () => execFileSync('/bin/bash', ['-c', 'set -u\nSESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, __dirname, process.execPath],
+  const HD = fnOf('held_dir');
+  assert.ok(HD, 'held_dir is not defined in the supervisor');
+  const run = () => execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, __dirname, process.execPath],
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
-  // Off (no settings file): the person's own, recorded as hold-off.
+  // Off (no settings file): the person's own, and no record (a board that never holds gains no files).
+  held.record('ann', { copy: 'held', version: '2.1.341', why: 'held' }, { root: app });   // a stale one from before
   assert.equal(run(), OWN);
-  assert.equal(held.read('ann', { root: app }).why, 'hold-off');
+  assert.equal(held.read('ann', { root: app }), null, 'a start with the hold off left a record (or kept a stale one)');
   fs.writeFileSync(path.join(app, 'settings.json'), '{"on":true}');
   assert.equal(run(), path.join(app, '2.1.341', 'claude'), 'the hold was on and the held copy was not started');
   assert.equal(held.read('ann', { root: app }).copy, 'held');
   // A missing engine file never stops the start: the person's own copy, as before.
-  const noEng = execFileSync('/bin/bash', ['-c', 'set -u\nSESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, path.join(SANDBOX, 'no-engine'), process.execPath],
+  const noEng = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, path.join(SANDBOX, 'no-engine'), process.execPath],
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data } });
   assert.equal(noEng, OWN);
 });
@@ -151,7 +157,9 @@ test('#10781: kosmos agent list carries which copy an agent started on, and says
   assert.equal(lost.claudeCopy, 'own');
   assert.ok(clilists.agentLines([lost]).lines.some((l) => /its own Claude Code, not Kosmos's held copy \(held-copy-missing\)/.test(l)), 'a fallback was silent');
   // The hold off, no record, or a stranger's card: nothing at all (a board that never held is unchanged).
-  for (const [what, r] of [['hold off', row({ copy: 'own', version: null, why: 'hold-off' })], ['no record', row(null)],
+  const offBoard = board('list-off', { on: false });
+  held.record('Ann', { copy: 'own', version: null, why: 'hold-off' }, { root: offBoard });   // an old record, hold now off
+  for (const [what, r] of [['hold off', row(held.shown('Ann', { root: offBoard }))], ['no record', row(null)],
     ['not ours', clilists.rosterRow({ ...ours, isNamedOurs: false }, null, null, Date.now(), null, { copy: 'held', version: '2.1.341', why: 'held' })]]) {
     assert.equal(r.claudeCopy, undefined, `${what}: a copy was said`);
     assert.ok(!clilists.agentLines([r]).lines.some((l) => /Claude Code/.test(l)), `${what}: a line was added`);
@@ -172,4 +180,45 @@ test('#10781: the feedback report header carries the count when the hold matters
   held.record('ann', { copy: 'own', version: null, why: 'no-version-chosen' }, { root: r });
   assert.ok(lines().includes('claude_copies: held 0, own 1 (no-version-chosen 1)'), 'the count is not in the header: ' + JSON.stringify(lines()));
   assert.equal(lines().filter((l) => /^claude_copies: /.test(l)).length, 1, 'the header holds more than one count');
+});
+
+test('#10781: the supervisor hands the pick its own store root, and that root is the one the board reads', { skip: BIN_BASH }, () => {
+  assert.ok(/heldclaude\.js" pick "\$SESSION" "\$CLAUDE" "\$\(held_dir\)"/.test(SUP), 'the pick is not given held_dir');
+  const hd = (env, at) => execFileSync('/bin/bash', ['-c', 'set -u\n' + fnOf('held_dir') + 'held_dir', path.join(at, 'bin', 'agent-supervisor.sh')], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ...env } });
+  // A launchd or systemd job gives no AGENT_WORKFORCE_DATA: the installed supervisor's own store root (<root>/bin).
+  const store = path.join(SANDBOX, 'store-root');
+  fs.mkdirSync(path.join(store, 'bin'), { recursive: true });
+  assert.equal(fs.realpathSync(path.dirname(hd({}, store))), fs.realpathSync(store));
+  assert.equal(path.basename(hd({}, store)), held.DIR);
+  // With it, the board's own rule (store.resolveDataRoot) gives the same folder.
+  const data = path.join(SANDBOX, 'with-data');
+  assert.equal(hd({ AGENT_WORKFORCE_DATA: data }, store), held.root({ AGENT_WORKFORCE_DATA: data }, process.platform));
+});
+
+test('#10781: a token-only agent may not write the held folder (it decides every Claude agent\'s next start)', { skip: BIN_BASH }, () => {
+  // The guard's own folder list, as the board and the supervisor both build it (launchPathDirs, no supervisor list).
+  const sa = require('./setup-assistant');
+  const heldDir = path.join(SANDBOX, 'guard', held.DIR);
+  const base = { platform: 'darwin', home: path.join(SANDBOX, 'guard-home'), launchPath: [], panePath: '', ownPath: '', launchFiles: [], launchShared: [] };
+  const lookups = { installedSupervisorDir: () => '/x/bin', browserToolDir: () => '/x/tools', permissionSettingsFile: () => '/x/p.json', chatSettingsDir: () => '/x/chat', chatBotsDir: () => '/x/bots' };
+  const withHeld = sa.launchPathDirs(path.join(SANDBOX, 'agent'), { ...base, launchLookups: { ...lookups, heldClaudeDir: () => heldDir } });
+  const dirs = JSON.stringify(withHeld);
+  assert.ok(dirs.includes(heldDir), 'the held folder is not denied to a token-only agent');
+  // CONTROL: a folder the lookups do not name is not in it (the check can fail).
+  assert.ok(!dirs.includes(path.join(SANDBOX, 'guard', 'other-folder')), 'CONTROL: the list names everything');
+  assert.ok(/need\('the held Claude Code folder', look\.heldClaudeDir\(\)\)/.test(fs.readFileSync(path.join(__dirname, 'setup-assistant.js'), 'utf8')), 'the held folder is not among the guard\'s config folders');
+});
+
+test('#10781: the agent list says "not recorded" while the hold is on, nothing while it is off; a removed agent is forgotten', () => {
+  const r = board('shown');
+  assert.deepEqual(held.shown('zed', { root: r }), { copy: 'unknown', version: null, why: 'not-recorded', at: null });
+  fs.writeFileSync(path.join(r, 'settings.json'), '{"on":false}');
+  assert.equal(held.shown('zed', { root: r }), null, 'the hold is off and an unrecorded agent was said');
+  held.record('zed', { copy: 'held', version: '2.1.341', why: 'held' }, { root: r });
+  assert.equal(held.shown('zed', { root: r }).copy, 'held', 'a held start was hidden because the hold is now off');
+  assert.equal(held.forget('zed', { root: r }), true);
+  assert.equal(held.read('zed', { root: r }), null);
+  assert.ok(/require\('\.\/heldclaude'\)\.forget\(clean\)/.test(fs.readFileSync(path.join(__dirname, 'remove.js'), 'utf8')), 'removing an agent does not forget its record');
+  // A named world's session (name+world) is recorded too.
+  assert.equal(held.record('ann+blue', { copy: 'own', why: 'held-copy-missing', version: null }, { root: r }), true);
 });

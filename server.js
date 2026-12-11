@@ -11115,7 +11115,8 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#10781: which Claude Code each of our agents last started on, as the supervisor recorded it. */
       const copyFor = (a) => {
         if (a.isNamedOurs !== true || typeof a.sessionName !== 'string' || !a.sessionName) return null;
-        try { return require('./engine/heldclaude').read(a.sessionName); } catch { return null; }
+        if (a.runner && a.runner !== 'claude') return null;
+        try { return require('./engine/heldclaude').shown(a.sessionName); } catch { return null; }
       };
       const rows = shown.map((a) => clilists.rosterRow(a, reportOf(a), signinFor(a), undefined, updateFor(a), copyFor(a)));
       /* kosmos#9829 item 4: which Can't tell agents recovered since THIS caller's last look. Only an explicit list
