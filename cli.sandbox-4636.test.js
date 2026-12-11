@@ -22,6 +22,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
+const { closedPort } = require('./test-support/closed-port');
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-4636-'));
@@ -140,19 +141,12 @@ async function withBoard(mode, fn, script = STUB) {
     return { ...r, died };
   } finally { if (!died) child.kill('SIGKILL'); }
 }
-async function freePort() {
-  const srv = require('node:net').createServer();
-  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
-  const { port } = srv.address();
-  await new Promise((ok) => srv.close(ok));
-  return port;
-}
 /* A throwaway install for a start that really launches: its runtime is this node, its app a stub that listens on the
    PORT it is given (and exits on its own after a minute, so a start that failed to stop it cannot leak it), its
    tmux a no-op. */
 async function makeInstall() {
   const h = {};
-  const e = env(await freePort(), {}, h);
+  const e = env(await closedPort(), {}, h);
   fs.mkdirSync(path.join(h.home, 'runtime', 'bin'), { recursive: true });
   fs.symlinkSync(process.execPath, path.join(h.home, 'runtime', 'bin', 'node'));
   fs.mkdirSync(path.join(h.home, 'app'), { recursive: true });
@@ -254,7 +248,7 @@ test('a sandboxed shell: the watchdog start (KOSMOS_RECLAIM_BUSY=1) FAILS loudly
 // line tools, or with Xcode's license not yet accepted, python3 is a stub that fails or raises a dialog.
 const HAVE_NC = fs.existsSync('/usr/bin/nc');
 test('a sandboxed shell, a listener that is NOT node: never called Kosmos, and start does not say it is running', { skip: (!HAVE_SANDBOX && 'no sandbox-exec on this computer') || (!HAVE_NC && 'no /usr/bin/nc for the non-node listener') }, async () => {
-  const port = await freePort();
+  const port = await closedPort();
   // exit code not read (#3628): background listener stub, not the CLI under test
   const lst = spawn('/usr/bin/nc', ['-lk', '127.0.0.1', String(port)], { stdio: ['ignore', 'ignore', 'ignore'] });
   try {
@@ -560,7 +554,7 @@ test('a STRICTER sandbox (lsof refused, curl killed): status exits 5, "may be ru
   assert.doesNotMatch(s.out, /another app|not running/i);
   assert.doesNotMatch(s.out, START_ADVICE);
   // With nothing listening this shell still cannot tell, so it says the same: never "not running" and a start.
-  const free = await run(CLI, ['status'], env(await freePort()), STRICT);
+  const free = await run(CLI, ['status'], env(await closedPort()), STRICT);
   assert.equal(free.code, 5, free.out);
   assert.doesNotMatch(free.out, START_ADVICE);
 });
@@ -596,7 +590,7 @@ test('a sandbox that REFUSES lsof (curl refused normally): status exits 5, "cann
   assert.equal(s.code, 5, s.out);
   assert.match(s.out, /Kosmos may be running at .*this shell cannot check/);
   assert.doesNotMatch(s.out, START_ADVICE);
-  const free = await run(CLI, ['status'], env(await freePort()), LISTPIDS);
+  const free = await run(CLI, ['status'], env(await closedPort()), LISTPIDS);
   assert.equal(free.code, 5, free.out);
   assert.doesNotMatch(free.out, START_ADVICE);
 });

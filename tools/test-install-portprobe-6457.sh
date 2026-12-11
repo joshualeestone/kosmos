@@ -28,7 +28,15 @@ if [ -z "$probe" ]; then
 fi
 eval "$probe"
 
-free_port() { python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])'; }
+# kosmos#10730: a port below every system's hand-out range (as test-support/closed-port.js), so no other test is given it.
+free_port() { python3 -c 'import random,socket
+for _ in range(50):
+    p=random.randrange(20200,32000)
+    s=socket.socket()
+    try: s.bind(("127.0.0.1",p))
+    except OSError: continue
+    finally: s.close()
+    print(p); break'; }
 # A listener that completes the handshake (the kernel does, from the backlog) but never reads or answers: what a board
 # too loaded to serve looks like from outside.
 silent_listener() {   # <port>; sets LPID
