@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: youpic-10842
-diff_hash: c4717dba2191c7259b162a00caf35152ea6527dd0ee1b2261b2af3d0fd44ad64
+diff_hash: e98869131052ca059909b654d7c1a2e7cd05520343a3ccc0b593b1a189399725
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T17:32:13Z
-iterations: 3
+timestamp: 2026-12-11T18:13:00Z
+iterations: 10
 converged: true
 ---
 
@@ -31,3 +31,31 @@ converged: true
 - server.youpic-10842.test.js 4/4. With main's server.js: red; with main's page: red; with a time-and-size version: red.
 - Related web/server tests plus every engine.* and ci.* lint and server.test.js: 1229 pass, 0 fail (3 skipped).
 - Not yet measured in a browser with a slow route (the card's own check); the cache answers and the page's address are proven by the tests.
+
+### Second part (12-11, after the slow-route look): the blink was WebKit's service worker, not the cache answer
+Measured on a throwaway board with the picture route slowed to 2 s: WebKit blanked the person's picture on 14 of 14 DM redraws (main and the first version of this branch alike), 0 with the worker off. The page now keeps one blob: copy per version; WebKit DM 0 of 14, real room 0 after the first post, Chromium 0.
+
+### Iteration 4 (Opus): 0 blockers, 2 should-fix, 3 nits
+- [WARNING] the repaint waited for the whole download: now paints at once, then again from the copy; 15 s limit. Fixed.
+- [WARNING] old copies let go after 10 s while unredrawn rows pointed at them: never let go. Fixed.
+- [NIT] taken: removal drops the copy; overlapping asks; a failed-change test.
+
+### Iteration 5 (Sonnet): 0 blockers, 2 should-fix, 2 nits
+- [WARNING] AbortSignal.timeout is missing before Safari 16: AbortController with a timer. Fixed, tested without it.
+- [WARNING] the test stub hid that. Fixed. [NIT] taken: a late answer from before a remove is dropped (newest check wins); no download while the board does not answer.
+
+### Iteration 6 (Opus): 0 blockers, 1 should-fix, 1 nit
+- [WARNING] a remove's check dropped by a newer unchanged tick never painted: the paint is handed on. Fixed, tested.
+
+### Iteration 7 (Sonnet): 0 blockers, 1 should-fix, 2 nits
+- [WARNING] with no version from the board, a save kept the same address: ?v=0.<saves>. Fixed, tested. [NIT] the save paints at once. Taken.
+
+### Iteration 8 (Opus): 0 blockers, 1 should-fix, 1 nit
+- [WARNING] remove did not show at once. Fixed. [NIT] a failed version retried every minute. Taken.
+
+### Iteration 9 (Sonnet): 0 blockers, 1 should-fix, 2 nits
+- [WARNING] one transient failure left a version unkept all session: it waits 10 minutes, and a kept copy clears it. Fixed, tested. [NIT] the overlap test passed for the wrong reason: it races two real downloads now. Taken.
+
+### Iteration 10 (Opus): No issues found (0 blockers, 0 should-fix), 1 nit
+- [NIT] taken: an answer at another version waits 10 minutes too.
+Converged. Every fix above has a test that was seen red without it. Picture-related tests: 461 run, 460 pass, 0 fail.
