@@ -186,16 +186,16 @@ const teardownFails = [];
       OPENED_AT.set(page, Date.now());
       page.on('pageerror', (e) => {
         if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) { ignored += 1; return; }
-        let when = '';
+        let when = '';   // put before the message: the run's summary keeps only the first 200 characters of a FAIL line
         if (cutOffByReload(e.message, 'http://' + host + ':' + port)) {
           const now = Date.now(), t = LO1_AT.get(page);
-          when = ' [' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
-            + (!t ? 'no Log out click on this page yet'
+          when = '[' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
+            + (!t ? 'no Log out click on this page'
               : (now - t.click) + 'ms after the LO1 click, '
-                + (t.newDoc ? (now - t.newDoc) + 'ms after the new document' : t.noDoc ? 'no new document came within 8s' : 'before the new document'))
-            + ']';
+                + (t.newDoc ? (now - t.newDoc) + 'ms after the new document' : t.noDoc ? 'the wait for the new document ended without one' : 'before the new document'))
+            + '] ';
         }
-        errs.push(engine + ' ' + theme + ': ' + e.message + when);
+        errs.push(engine + ' ' + theme + ': ' + when + e.message);
       });
       // A known context reading and an unread message, so the ring and the bubbles have something to show.
       /* #6022: a poll can be in flight when the check closes the browser; inside the try, its late rejection is caught

@@ -12,6 +12,7 @@ Card kosmos#10870. Run 48831662707 on 829506f6a1 (hosted `macos-latest`). It was
   - the old check fails exactly as the nightly did ("the room message shows the GIF as a picture");
   - the new check passes;
   - without the delay, both pass (58 of 58).
+- The picture check's line now also prints how long the kept row took from the Send click (measured from the click, so the time to the first row is counted too), so a runner creeping toward the 10s wait shows it while the check is still green.
 
 ## render-mobilenav-4823: diagnosis only
 
@@ -20,13 +21,13 @@ Card kosmos#10870. Run 48831662707 on 829506f6a1 (hosted `macos-latest`). It was
 - The #10226 filter is in the nightly's commit. Its pattern matches the exact message, and it is given the right port.
 - Every red run reports `ignored cut-offs=0`, so every cut-off arrives outside the window (the LO1 click until the new document, plus 250ms).
 - This Mac never reports them, even with the proxied polls slowed by 1.5s.
-- **Change:** every cut-off-shaped error that fails the check now carries, in the failure text, how long after its page opened it arrived, and on the LO1 page how long after the click and after the new document (or that no Log out click had happened on that page yet, or that no new document came within 8s). The next red night then says which page they come from and how far outside the window they land, which is what the fix needs.
+- **Change:** every cut-off-shaped error that fails the check now carries, in the failure text, how long after its page opened it arrived, and on the LO1 page how long after the click and after the new document (or that no Log out click happened on that page, or that the wait for the new document ended without one). The next red night then says which page they come from and how far outside the window they land, which is what the fix needs.
 - Nothing is ignored that was not ignored before.
-- **Control:** a copy throws a cut-off-shaped error after the window closes. The check still fails, and the failure text reads "[2756ms after this page opened, 1101ms after the LO1 click, 569ms after the new document]" (review round 1 run).
+- The timing comes before the message, because the run's summary keeps only the first 200 characters of each FAIL line (tools/browser-checks.sh). The check prints at most its first three errors, which covers the three URLs seen so far.
+- **Control:** a copy throws a cut-off-shaped error for /api/setup-guide (the longest URL) after the window closes. The check still fails, and the first 200 characters of the line read "chromium light: [2646ms after this page opened, 1102ms after the LO1 click, 572ms after the new document] Fetch API cannot load ..." (review round 3 run).
 - **Rejected for now:**
   - widening the window: a guess at a number with no measurement behind it;
   - keying the filter on requests the old document started: it may be right, but it is unproven on the one machine that shows the failure.
-- Giphy: the picture check's line now also prints how long the kept row took from the Send click (measured from the click, so the time to the first row is counted too), so a runner creeping toward the 10s wait shows it while the check is still green.
 - **Weakest premise:** that the errors come from LO1 at all. The three URLs and the order match LO1, but the timing line is what will show it.
 
 ## Not covered
