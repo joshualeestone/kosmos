@@ -31,3 +31,11 @@ After the 0.8.57 cut (Splinter's after-the-cut list).
 ## Review round 1 (opus)
 - WARNING remote.test.js:2262, same class, false green on Windows: FIXED (bigint both reads).
 - NITs taken: the plan now says the product reads no id here. Left: the comment's wording.
+
+## Review round 2 (sonnet): converged
+- No new BLOCKER, WARNING or CONVENTION. NITs: three other plain-ino comparisons, none exposed (posix-only, a file
+  against itself, or an equality that rounding can only help); the comment's wording (left).
+- Noted, not built here (product code, outside this test-only card): engine/fileline.js:247's default same-file rule
+  compares Number ino and dev. server.js:33232 passes projects.sameOpenedFile only when it has a stat, so the
+  no-stat path uses the default. On Windows that weakens the "file swapped between lstat and open" check for two ids
+  within the rounding step (8 at about 5.8e16). Written on the card for a follow-up slice.
