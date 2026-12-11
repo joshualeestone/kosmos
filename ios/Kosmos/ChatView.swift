@@ -355,14 +355,15 @@ struct ChatView: View {
                         let starred = client.isStarred(agent.session)
                         Button {
                             Task {
-                                await client.toggleStar(agent.session)
+                                // Review 1: the burst waits for the menu to close, as the Agents row's long-press menu does.
+                                await client.toggleStar(agent.session, burstDelay: 0.35)
                                 // Review 1 (#7034): a save that failed is said here, where it was pressed (the banner above
                                 // the chat shows the same words), not only later on the Agents list.
                                 if let note = client.starNote { UIAccessibility.post(notification: .announcement, argument: note) }
                             }
                         } label: {
                             Label(client.starring.contains(agent.session) ? "Saving\u{2026}" : (starred ? "Unstar" : "Star"),
-                                  systemImage: starred ? "star.slash" : "star")
+                                  systemImage: starred ? "star.slash" : "star.fill")   // the Agents row's own
                         }
                     }
                     Button {
@@ -562,9 +563,11 @@ struct ChatView: View {
         // kosmos#7034 (Mona Lisa's long-name check, iPhone SE): a title whose full width does not fit beside the bar's
         // buttons is dropped by the system, not shortened, so it is capped at what is left and a long name ends in an
         // ellipsis. kosmos#10800: one button now on each side (back, and "..."), each about 44 pt plus its margins, so
-        // the title is centred with about 68 pt taken from each side; 150 leaves a few points spare. Review 2 (#7034): the
-        // chat's own measured width, not the screen's, so landscape margins count and a rotation is read after it happens.
-        .frame(maxWidth: max(60, contentWidth - 150))
+        // the title is centred with about 68 pt taken from each side; 150 leaves a few points spare. Review 1: before iOS
+        // 26 the back button carries its words ("Agents", about 95 pt), so the centred title gives up the wider side
+        // twice: 210 there. Reasoned, not measured; the CI shots are iOS 26.5 only. Review 2 (#7034): the chat's own
+        // measured width, not the screen's, so landscape margins count and a rotation is read after it happens.
+        .frame(maxWidth: max(60, contentWidth - ChatView.titleRoomTaken))
     }
 
     // kosmos#10800 (Josh 12-11, point 2): the title shows the name only, and VoiceOver still hears the status with it, and
@@ -581,7 +584,8 @@ struct ChatView: View {
         // kosmos#10800: then a state the title no longer says (Board.chatStateLine), when a star note is not showing.
         guard lost else {
             if client.starNoteAgent == agent.session, let note = client.starNote { return note }
-            return Board.chatStateLine(shown, cardShown: thread.flatMap { Board.liveChoices($0) } != nil)
+            // Review 1: before the conversation is read, a card may be about to show, so a question or permission waits.
+            return Board.chatStateLine(shown, cardShown: thread.map { Board.liveChoices($0) != nil } ?? true)
         }
         // kosmos#7416: when the Mac was last heard from only while the Mac itself is not answering (a chat can stop
         // reading on its own); the chat's own "Last checked" stays unless it says the same minute (Shell.saysLastChecked).
@@ -875,6 +879,7 @@ struct ChatView: View {
     // kosmos#10800: the "..." button of the chat's and the room's bar. On iOS 26 the bar draws each button in its own glass
     // circle, so the bare dots; before it, the standard circled dots, which is the button's only outline there.
     static var moreSymbol: String { if #available(iOS 26.0, *) { return "ellipsis" } else { return "ellipsis.circle" } }
+    static var titleRoomTaken: CGFloat { if #available(iOS 26.0, *) { return 150 } else { return 210 } }
     // The list's padding above its first row and below the end marker (#7420).
     static let listPadV: CGFloat = 12
     // TestFlight 37 review 1: how long the blank check waits to confirm a blank before it reports.
