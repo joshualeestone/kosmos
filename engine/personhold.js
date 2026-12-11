@@ -183,7 +183,7 @@ async function tellOnce(name, { deliver, roster, canTell, shownOf, stale, inRoom
     try { sent = await deliver(name, lineFor(projectId, shown, batch), roster, undefined, notesOf(batch)); }
     finally { for (const k of keys) beingTyped.delete(k); }
     const state = sent && sent.state;
-    if (!state || state === DELIVERY.COULD_NOT) return [];
+    if (!state || state === DELIVERY.COULD_NOT || sent.untold === true) return [];   // kosmos#10797: typed, but a question opened before its Enter
     reached(name, projectId, batch.map((e) => e.id), now);
     return [{ name, projectId, n: batch.length, state }];
   }

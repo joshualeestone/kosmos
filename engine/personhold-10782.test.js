@@ -50,8 +50,9 @@ function boardWith(april) {
   const calls = [];
   chat.setRunner((args) => {
     calls.push(args);
+    if (args[0] === 'paste-buffer' && at.onPaste) at.onPaste();
     if (args[0] === 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '2.1.345\t\t0\n', err: '' };
-    if (args[0] === 'capture-pane') return { ran: true, spawnFailed: false, status: 0, out: at.screen, err: '' };
+    if (args[0] === 'capture-pane') return { ran: true, spawnFailed: false, status: 0, out: args.some((x) => String(x).startsWith('=april')) ? at.screen : IDLE, err: '' };
     return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
   });
   chat.setDryRun(false);
@@ -332,6 +333,48 @@ test('#10790: a post held for another reason, whose turn-end line then meets the
       roomhold.forget('april');
     } finally { board.restore(); }
   }
+});
+
+test('#10797: a kept post whose line meets a question that opens before its Enter is not counted as told, and is told once that has closed', async () => {
+  for (const who of ['the person', 'a colleague']) {
+    const open = gemini('question'); const idle = gemini('after-escape-44cols');
+    let later = 0;
+    const { board, at, typed } = boardWith({ state: 'needs_you', screen: open, runner: 'gemini', command: 'node' });
+    try {
+      const look = () => (who === 'the person' ? tell(board) : roomhold.flushReleased(board.agents, { isAgy: () => false, isLimitable: () => false, readReport: () => ({ report: null }), now: Date.now() + later, decayMs: 60000,
+        deliver: chat.deliverAutomaticAsync, shownOf: (p) => p, DELIVERY: chat.DELIVERY, stale: null, boxEmpty: () => true }));
+      messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+      const sent = who === 'the person' ? say(board, '@april the flour is late')
+        : messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@april please check the lease' }, board.agents, MEMBERS);
+      assert.equal(sent.outcomes.april, roomhold.HELD, JSON.stringify(sent));
+      const waits = () => (who === 'the person' ? personhold.stateOf('april', PROJECT, sent.id) === 'waiting' : roomhold.heldIn('april', PROJECT).length === 1);
+      at.screen = idle;
+      at.onPaste = () => { at.screen = open; };
+      await look();
+      assert.ok(typed().length > 0, 'PRECONDITION: its line was typed');
+      assert.equal(waits(), true, who + ': counted as told, though no Enter followed');
+      const before = typed().length;
+      await look();
+      assert.equal(typed().length, before, who + ': typed into the open question');
+      at.onPaste = null; at.screen = idle;
+      later = 10 * 60000;   // a line that did not get through is tried again after a wait
+      await look();
+      assert.ok(typed().length > before, who + ': never told');
+      assert.equal(waits(), false, who);
+    } finally { board.restore(); personhold.forget('april'); roomhold.forget('april'); }
+  }
+});
+
+test('#10797: a colleague\'s post whose turn-end line meets a question before its Enter is left to the minute\'s look', async () => {
+  const { board, at, typed } = boardWith({ state: 'unknown', screen: gemini('after-escape-44cols'), runner: 'gemini', command: 'node' });
+  try {
+    at.onPaste = () => { at.screen = gemini('question'); };
+    roomhold.hold('april', PROJECT, roomhold.addressedId('m78'));
+    await roomhold.flushOnIdle('april', { deliver: chat.deliverAutomaticAsync, roster: board.agents, shownOf: (p) => p, DELIVERY: chat.DELIVERY });
+    assert.ok(typed().length > 0, 'PRECONDITION: its line was typed');
+    assert.deepEqual(roomhold.heldIn('april', PROJECT), [roomhold.addressedId('m78')], 'kept');
+    assert.deepEqual(roomhold.pausedProjects('april'), [PROJECT], 'no turn end follows that question');
+  } finally { board.restore(); roomhold.forget('april'); }
 });
 
 test('#10790 CONTROL: at Claude\'s menu a colleague\'s post waits for the turn end, as before', () => {

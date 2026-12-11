@@ -97,6 +97,11 @@ const server = http.createServer((req, res) => {
   if (health === 'roomhang' && req.url.includes('/room')) return;
   if (health === 'msgcut' && req.method === 'POST' && req.url.startsWith('/api/msg')) { req.socket.destroy(); return; }
   // kosmos#9243: a send answered as not confirmed, with its id; and a send never answered (curl's -m runs out), counted.
+  if (health === 'msgnottold' && req.method === 'POST' && req.url.startsWith('/api/msg')) {   // kosmos#10797
+    req.resume();
+    req.on('end', () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"delivery":{"state":"unconfirmed","unsubmitted":true,"because":"it was not sent: ask whether it arrived before you send it again","id":"m8"}}'); });
+    return;
+  }
   if (health === 'msgunconfirmed' && req.method === 'POST' && req.url.startsWith('/api/msg')) {
     req.resume();
     req.on('end', () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"delivery":{"state":"unconfirmed","because":"the text may be in their composer","id":"m7"}}'); });
@@ -285,6 +290,13 @@ test('#9243 `kosmos msg` not confirmed: exit 3, do not send it again, and its id
   assert.equal(out.code, 3, out.stdout + out.stderr);
   assert.match(out.stdout, /Not confirmed: the text may be in their composer\. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it; if not, wait for their answer\.\n\s*Its id is m7: kosmos msg --status m7 says later/);
   assert.doesNotMatch(out.stdout, /check with them/);
+}));
+
+test('#10797 `kosmos msg` typed but not sent, and perhaps lost: says not told, exit 3, and never to wait for an answer', { skip: SKIP_POSIX_SHELL }, () => withBoard('msgnottold', async (port) => {
+  const out = await runCli(['msg', 'mara', 'plain', 'words'], baseEnv(port, { TMUX_PANE: '%42' }));
+  assert.equal(out.code, 3, out.stdout + out.stderr);
+  assert.ok(out.stdout.includes('Not told: it was not sent: ask whether it arrived before you send it again.\n'), out.stdout);
+  assert.doesNotMatch(out.stdout, /wait for their answer|Not confirmed/);
 }));
 
 test('#9243 `kosmos msg --no-reply` not confirmed: do not send it again, never wait for an answer', { skip: SKIP_POSIX_SHELL }, () => withBoard('msgunconfirmed', async (port) => {

@@ -149,6 +149,7 @@ const CONFIRM_WORDS = {
   unsent: 'left in its box: it still held the prompt when checked after the Enter',
   other: 'not confirmed: Enter was pressed and its box then held something besides the prompt (other text, or a folded paste)',
   'not-pressed': 'left in its box: the box already held other text, so Enter was not pressed',
+  question: 'not sent: a question on its screen opened or changed while the prompt was being typed, so Enter was not pressed',   // kosmos#10797
 };
 function promptLogLine(p) {
   if (!p || !p.session) return '';

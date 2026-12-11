@@ -185,7 +185,9 @@ test('#4589 only Codex agents pay the extra read', () => {
     const tmux = arm([]);
     const v = chat.deliver('ada', 'hello', board.agents);
     assert.equal(v.state, chat.DELIVERY.PLACED, 'the send went through, so the zero below is "sent without a read": ' + v.because);
-    assert.equal(tmux.captures().length, 0, 'a Claude agent is not captured before a send');
+    // (Between the text and its Enter it is, when its input box cannot be read, as here: kosmos#10797.)
+    const before = tmux.calls.slice(0, tmux.calls.findIndex((c) => c[0] === 'paste-buffer'));
+    assert.equal(before.filter((c) => c[0] === 'capture-pane' && !c.includes('-e')).length, 0, 'a Claude agent is not captured before a send');
   } finally { board.restore(); }
 });
 

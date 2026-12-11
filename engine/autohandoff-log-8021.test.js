@@ -38,6 +38,9 @@ test('#8021: an Enter that did not take, one pressed into other text, and one ne
   // chat.js deliver, the box already held other text before the Enter (UNSENT_NOT_PRESSED_BECAUSE): never pressed.
   const notPressed = run({ state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'not-pressed', because: 'x', at: 'x', paneState: 'idle' });
   assert.equal(promptLogLine(notPressed), 'autohandoff: mara at 86%: handoff prompt left in its box: the box already held other text, so Enter was not pressed' + AGAIN);
+  // kosmos#10797: a question opened before the Enter; nothing is claimed about the box.
+  const question = run({ state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'question', because: 'x', at: 'x', paneState: 'idle' });
+  assert.equal(promptLogLine(question), 'autohandoff: mara at 86%: handoff prompt not sent: a question on its screen opened or changed while the prompt was being typed, so Enter was not pressed' + AGAIN);
   // #6249: the same, kept beside the other text (chat.js rememberMixed): said with its condition, not as a plain kept line.
   const kept = run({ state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'not-pressed', because: 'x', unsentSeq: 4, keptMixed: true, at: 'x', paneState: 'idle' });
   assert.equal(promptLogLine(kept), 'autohandoff: mara at 86%: handoff prompt left in its box: the box already held other text, so Enter was not pressed; kept as a numbered unsent line, pressed later only if the other text goes and the whole line shows' + AGAIN);
