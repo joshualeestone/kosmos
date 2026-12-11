@@ -3,7 +3,7 @@
  * kosmos#10826 (an admin's first day), the board's half of the app items, real requests against the board:
  *   item 3: /api/org/adminkey offers a key (and says "finish signing in" for one) only on an admin's computer;
  *   item 4: /api/policy names the AI providers the company's policy allows, so AI Policies can say so;
- *   item 5: /api/org sends those providers as ids too, so New agent can open on one the list allows.
+ *   item 5: /api/policy sends their ids too, so New agent can open on one the list allows without a GET of /api/org.
  *   node --test server.adminday-10826.test.js
  */
 require('./test-support/tmpscope');   // first, so every temp dir this file makes is contained and removed
@@ -103,15 +103,28 @@ function policyStub(t, providers) {
   op.current = () => ({ providers_allowed: providers });
 }
 
-test('#10826 items 4 and 5: an enrolled computer gets the allowed providers on /api/policy (names) and /api/org (ids and names)', async (t) => {
+test('#10826 items 4 and 5: an enrolled computer gets the allowed providers on /api/policy (names and ids); /api/org keeps its names', async (t) => {
   policyStub(t, ['openai']);
   enroll('member');
   const pol = await call('GET', '/api/policy', SCREEN);
   assert.equal(pol.status, 200);
-  assert.deepEqual(pol.json.providers, { names: [op.providerName('openai')], kind: 'company' });
+  assert.deepEqual(pol.json.providers, { names: [op.providerName('openai')], ids: ['openai'], kind: 'company' });
   const org = (await call('GET', '/api/org', SCREEN)).json;
-  assert.deepEqual(org.allowedProviders, ['openai']);
   assert.deepEqual(org.allowedProviderNames, [op.providerName('openai')]);
+});
+
+test('#10826 item 5: reading /api/policy spends no one-time note; CONTROL: a GET of /api/org does', async (t) => {
+  // The note a company left behind when it stopped naming this computer, so this computer is in no company now.
+  clear();
+  const was = { stoppedFor: oe.stoppedFor, clearStopped: oe.clearStopped };
+  let cleared = 0;
+  t.after(() => { oe.stoppedFor = was.stoppedFor; oe.clearStopped = was.clearStopped; });
+  oe.stoppedFor = () => 'Acme';
+  oe.clearStopped = () => { cleared += 1; };
+  assert.equal((await call('GET', '/api/policy', SCREEN)).status, 200);
+  assert.equal(cleared, 0, 'a policy read used up the stopped note');
+  await call('GET', '/api/org', SCREEN);
+  assert.equal(cleared, 1, 'premise: the /api/org GET spends it');
 });
 
 test('#10826 item 4: an agent caller (not the screen) is not sent the list on /api/policy; CONTROL: the screen is', async (t) => {
@@ -120,25 +133,25 @@ test('#10826 item 4: an agent caller (not the screen) is not sent the list on /a
   const agent = await call('GET', '/api/policy', {});
   assert.equal(agent.status, 200);
   assert.equal('providers' in agent.json, false, 'a caller that is not the screen was sent the list');
-  assert.deepEqual((await call('GET', '/api/policy', SCREEN)).json.providers, { names: [op.providerName('openai')], kind: 'company' });
+  assert.deepEqual((await call('GET', '/api/policy', SCREEN)).json.providers, { names: [op.providerName('openai')], ids: ['openai'], kind: 'company' });
 });
 
 test('#10826 item 4: a family\'s list is said as the family\'s', async (t) => {
   policyStub(t, ['openai', 'anthropic']);
   enroll('member', 'family');
-  assert.deepEqual((await call('GET', '/api/policy', SCREEN)).json.providers, { names: [op.providerName('openai'), op.providerName('anthropic')], kind: 'family' });
+  assert.deepEqual((await call('GET', '/api/policy', SCREEN)).json.providers, { names: [op.providerName('openai'), op.providerName('anthropic')], ids: ['openai', 'anthropic'], kind: 'family' });
 });
 
 test('#10826 items 4 and 5: nothing is sent with no list, off a company, or with an id no menu can name (CONTROLS)', async (t) => {
   policyStub(t, undefined);
   enroll('member');
   assert.equal('providers' in (await call('GET', '/api/policy', SCREEN)).json, false, 'no list in force, yet providers sent');
-  assert.equal('allowedProviders' in (await call('GET', '/api/org', SCREEN)).json, false);
+  assert.equal('allowedProviderNames' in (await call('GET', '/api/org', SCREEN)).json, false);
   op.current = () => ({ providers_allowed: ['openai', 'not-a-provider'] });
   assert.equal('providers' in (await call('GET', '/api/policy', SCREEN)).json, false, 'an unnameable id, yet a list was said');
-  assert.equal('allowedProviders' in (await call('GET', '/api/org', SCREEN)).json, false);
+  assert.equal('allowedProviderNames' in (await call('GET', '/api/org', SCREEN)).json, false);
   op.current = () => ({ providers_allowed: ['openai'] });
   clear();   // not enrolled: a policy file left behind says nothing
   assert.equal('providers' in (await call('GET', '/api/policy', SCREEN)).json, false, 'not in a company, yet providers sent');
-  assert.equal('allowedProviders' in (await call('GET', '/api/org', SCREEN)).json, false);
+  assert.equal('allowedProviderNames' in (await call('GET', '/api/org', SCREEN)).json, false);
 });

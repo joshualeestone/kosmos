@@ -38736,11 +38736,13 @@ function acctPolicyNote() {
     el.textContent = t; el.hidden = !t;
   }).catch(() => {});
 }
-/* kosmos#10826 item 5: the same line on New agent, under the provider menu, from an /api/org answer (null hides it). */
+/* kosmos#10826 item 5: the same line on New agent, under the provider menu, from an /api/policy answer (its `providers`,
+   sent only while a list is in force; null or no list hides the line). */
 function createPolicyNote(j) {
   const el = document.getElementById('create-policy-note');
   if (!el) return;
-  const t = acctPolicyNoteText(j);
+  const p = j && j.providers && typeof j.providers === 'object' && Array.isArray(j.providers.names) ? j.providers : null;
+  const t = p ? acctPolicyNoteText({ enrolled: true, org: { kind: p.kind }, allowedProviderNames: p.names }) : '';
   el.textContent = t; el.hidden = !t;
 }
 function closeAcctAdd() {
@@ -74750,9 +74752,11 @@ async function loadCreateExtras(kept) {   // kept: kosmos#8040, the picks to put
      of four that never got this treatment. */
   if (asel) asel.innerHTML = '<option value="" disabled selected>Checking…</option>';
   createPolicyNote(null);   // kosmos#10826 item 5: no line carried over from an earlier open
-  const orgRead = fetch('/api/org', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  /* /api/policy, not /api/org: a GET of /api/org spends the one-time notes (stoppedFor, leaveRefused) that Settings,
+     Kosmos+ exists to show, and this form opens far more often than that screen. */
+  const polRead = fetch('/api/policy', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
   // Said on its own, not only beside the default below, which a return in the block can skip.
-  orgRead.then((j) => { if (gen === EXTRAS_GEN) createPolicyNote(j); });
+  polRead.then((j) => { if (gen === EXTRAS_GEN) createPolicyNote(j); });
   (async () => {
     let list = [];
     let known = false;
@@ -74853,9 +74857,9 @@ async function loadCreateExtras(kept) {   // kept: kosmos#8040, the picks to put
     /* kosmos#10826 item 5: a company policy that limits the providers is said up front, and an untouched default on a
        provider it does not allow moves to one it does (one with an account first), instead of the refusal coming only
        at Create agent. A deliberate pick, or an import's, is left as it is: create still refuses it, saying why. */
-    const org = await orgRead;
+    const pol = await polRead;
     if (gen !== EXTRAS_GEN) return;
-    const allowed = org && org.enrolled === true && Array.isArray(org.allowedProviders) ? org.allowedProviders : null;
+    const allowed = pol && pol.providers && Array.isArray(pol.providers.ids) ? pol.providers.ids : null;
     if (prov && allowed && !CREATE_PROVIDER_TOUCHED && !allowed.includes(prov.value)) {
       const open = Array.prototype.filter.call(prov.options, (o) => !o.disabled && allowed.includes(o.value));
       // With no account on any allowed provider, the first one offered. Options another painter turned off are skipped

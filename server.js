@@ -16338,10 +16338,9 @@ const server = http.createServer(async (req, res) => {
          refuse (#5534). Screen only, and only while a list is in force that every id of can be named; absent means
          nothing is said. current(), not
          inForce(): a read here must not apply a newly delivered bundle. */
-      // kosmos#10826 item 5: the ids too, so New agent can open on a provider the list allows (the names are for words).
       const allowedNow = here ? orgAllowedProviders() : null;
       const allowedProviderNames = allowedNow ? allowedNow.names : null;
-      sendJson(res, 200, { enrolled: here, reporting: hasWords && !waitsForPrint, reportingWait: why, wordsNeeded, reportingRequired, backupLate, ...(handover ? { handover } : {}), ...(allowedNow ? { allowedProviderNames, allowedProviders: allowedNow.ids } : {}),   // #5532: reports = accepted report lines and not waiting for a print (rollup reviews 10, 29, 31)
+      sendJson(res, 200, { enrolled: here, reporting: hasWords && !waitsForPrint, reportingWait: why, wordsNeeded, reportingRequired, backupLate, ...(handover ? { handover } : {}), ...(allowedProviderNames ? { allowedProviderNames } : {}),   // #5532: reports = accepted report lines and not waiting for a print (rollup reviews 10, 29, 31)
        // kosmos#8938: the words this computer accepted (the company's own lines: what it reports, what it may back up, what
        // it never sends), to the screen only, so Settings can show the member exactly those words.
        ...(here && accepted && accepted.reports.length ? { reportWords: { reports: accepted.reports, backsUp: accepted.backsUp, never: oe.acceptedNever() } } : {}),
@@ -26584,7 +26583,8 @@ const server = http.createServer(async (req, res) => {
       try {
         const oe = require('./engine/orgenroll');
         const allowed = isViaScreen(req, {}) && oe.isEnrolledHere() ? orgAllowedProviders() : null;
-        if (allowed) providers = { names: allowed.names, kind: oe.kindNow() };
+        // ids too (kosmos#10826 item 5): New agent reads them HERE, not from /api/org, whose GET spends one-time notes.
+        if (allowed) providers = { names: allowed.names, ids: allowed.ids, kind: oe.kindNow() };
       } catch { providers = null; }
       const extra = providers ? { providers } : {};
       sendJson(res, 200, r.state === 'saved'

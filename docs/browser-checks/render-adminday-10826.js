@@ -26,10 +26,10 @@ const chk = (ok, label, extra) => {
 
 const ORG = { enrolled: true, reporting: true, reportingWait: null, wordsNeeded: false, stoppedFor: null, leaveRefused: null,
   org: { name: 'Testville Municipal', slug: 'testville', kind: 'company' }, role: 'member', enrolledAt: '2026-12-11T10:00:00.000Z',
-  allowedProviderNames: ['OpenAI'], allowedProviders: ['openai'] };
+  allowedProviderNames: ['OpenAI'] };
 const STATES = {
-  company: { org: ORG, policy: { state: 'absent', policies: [], because: null, company: null, providers: { names: ['OpenAI'], kind: 'company' } } },
-  control: { org: Object.assign({}, ORG, { allowedProviderNames: undefined, allowedProviders: undefined }), policy: { state: 'absent', policies: [], because: null, company: null } },
+  company: { org: ORG, policy: { state: 'absent', policies: [], because: null, company: null, providers: { names: ['OpenAI'], ids: ['openai'], kind: 'company' } } },
+  control: { org: Object.assign({}, ORG, { allowedProviderNames: undefined }), policy: { state: 'absent', policies: [], because: null, company: null } },
 };
 
 async function open(browser, state) {

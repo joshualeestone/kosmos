@@ -90,19 +90,22 @@ test('#10826 item 5: New agent says the rule under its provider menu, and nothin
   const note = { textContent: 'stale', hidden: false };
   const document = { getElementById: (id) => (id === 'create-policy-note' ? note : null) };
   const fn = new Function('document', page.lift(SCRIPT, 'acctPolicyNoteText') + '\n' + page.lift(SCRIPT, 'createPolicyNote') + '\nreturn createPolicyNote;')(document);
-  fn({ enrolled: true, org: { kind: 'company' }, allowedProviderNames: ['OpenAI'], allowedProviders: ['openai'] });
+  fn({ state: 'absent', policies: [], providers: { names: ['OpenAI'], ids: ['openai'], kind: 'company' } });
   assert.deepEqual(note, { textContent: 'Your company allows only OpenAI for new agents in this Kosmos.', hidden: false });
   fn(null);
   assert.deepEqual(note, { textContent: '', hidden: true });
-  fn({ enrolled: true, org: { kind: 'company' } });
+  fn({ state: 'absent', policies: [] });
   assert.deepEqual(note, { textContent: '', hidden: true }, 'no list, yet a line');
+  fn({ state: 'absent', policies: [], providers: { names: ['OpenAI'], ids: ['openai'], kind: 'family' } });
+  assert.equal(note.textContent, 'Your family allows only OpenAI for new agents in this Kosmos.');
 });
 
 test('#10826 item 5: the untouched default moves to an allowed provider; a deliberate pick is left for create to refuse', () => {
   const at = SCRIPT.indexOf('async function loadCreateExtras');
   const body = SCRIPT.slice(at, SCRIPT.indexOf('\n}\n', at));
-  assert.ok(body.includes("const orgRead = fetch('/api/org'"), 'the org read starts with the accounts read');
-  assert.ok(body.includes('orgRead.then((j) => { if (gen === EXTRAS_GEN) createPolicyNote(j); });'), 'the line is said on its own answer, for this open only');
+  assert.ok(body.includes("const polRead = fetch('/api/policy'"), 'the policy read starts with the accounts read');
+  assert.ok(!/fetch\(\s*['"]\/api\/org['"]/.test(body), 'New agent reads /api/org, whose GET spends one-time notes');
+  assert.ok(body.includes('polRead.then((j) => { if (gen === EXTRAS_GEN) createPolicyNote(j); });'), 'the line is said on its own answer, for this open only');
   const gate = body.indexOf('if (prov && allowed && !CREATE_PROVIDER_TOUCHED && !allowed.includes(prov.value)) {');
   assert.ok(gate > 0, 'only an untouched default on a provider the list does not allow moves');
   assert.ok(gate > body.indexOf('else if (!hasClaude && !hasOpenai && known)'), 'it runs after every other default, so the move is the last word');
