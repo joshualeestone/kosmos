@@ -1,4 +1,4 @@
-# testbind-10748: every test's TCP server names its host, so a Windows dev box is never asked to let node use the network
+# testbind-10748: every TCP server our test and tooling code starts names a host, never one that means all addresses
 
 **Posture:** production
 
@@ -43,6 +43,12 @@ every web/ change) picked a free port with `createServer().listen(0, () => ...)`
 - The guard fails on the tree before the fix (exactly 11: the stub and the ten probes) and on planted host-less
   listens, and passes on the tree after the fix and on planted host-naming, pipe and helper listens.
 - The policy tests (tmpscope-first, fixture-discipline, no-name-refs) pass.
+
+## What this does NOT claim (review 3)
+"Names a host" is not "binds loopback". The guard stops the accidental all-addresses listen, the default Node makes
+when given a port and no host. It does not stop a deliberate non-loopback listen: two Windows tests listen on this PC's
+own LAN address on purpose to measure real behaviour (engine/win32uninstall.realboard.test.js, ownAddress();
+engine/win32relocate.test.js round 6). Those may raise the Windows prompt once, by design, and are named in the guard.
 
 ## Weakest part
 A line scanner, not a parser: a listen split across lines, or a port held in a variable not named like one
