@@ -70,6 +70,12 @@ function known(name) {
   try { const p = store.readProfile(name); return !!(p && Object.keys(p).length); } catch { return true; }
 }
 
+/* The other computer's setup guide came back as a folder too. This Kosmos makes its own, so it is not offered. Its marker
+   is written only by the seed (setup-assistant.js GUIDE_MARKER); a backup that forges one only hides its own agent. */
+function isGuide(a) {
+  try { return fs.lstatSync(path.join(a.dir, require('./setup-assistant').GUIDE_MARKER)).isFile(); } catch { return false; }
+}
+
 async function read(deps) {
   const w = here(deps);
   const rw = require('./restoreworld');
@@ -88,6 +94,7 @@ async function list(deps = {}) {
   const agents = [];
   for (const a of got.agents) {
     if (a.name && isKnown(a.name)) continue;
+    if (isGuide(a)) continue;
     const providers = a.because ? [] : providersFor(a.brief, deps);
     const because = a.because || (got.more ? MORE : null) || (providers.length ? null : 'no provider on this computer can run it');
     agents.push({ key: because ? null : a.name, label: a.label, runs: [...(a.runs || [])], because, providers: because ? [] : providers,

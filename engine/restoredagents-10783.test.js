@@ -104,3 +104,11 @@ test('#10783: with no working sign-in nothing is written, and two presses start 
   const both = await Promise.all([ra.start('ada', { accepted: sign }, r.deps), ra.start('ada', { accepted: sign }, r.deps)]);
   assert.deepEqual([both.filter((x) => x.ok).length, r.calls.connected.length], [1, 1]);
 });
+
+test('#10783: the other computer\'s setup guide is not offered: this Kosmos makes its own', async () => {
+  const dir = fs.mkdtempSync(path.join(ROOT, 'guide-'));
+  const r = restored({ agents: [row('josh', { dir }), row('ada')] });
+  assert.equal((await ra.list(r.deps)).agents.length, 2, 'the control: without the marker it is listed');
+  fs.writeFileSync(path.join(dir, require('./setup-assistant').GUIDE_MARKER), '');
+  assert.deepEqual((await ra.list(r.deps)).agents.map((a) => a.key), ['ada']);
+});
