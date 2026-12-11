@@ -55,10 +55,16 @@ removing any agent takes its trust entry out again.
 
 ## Review 2 changes
 
-- bin/agent-supervisor.sh exports KOSMOS_PRE_WORLD_ROOTS with a named world's roots, so its children read them as the
-  world's whatever their HOME. The re-derivation stays as a fallback for an older supervisor.
 - A home that cannot be read refuses only outside the board's own folders.
 - A launch that newly wrote the trust line always records it (the line was absent, so an older record is of a gone line).
+
+## Review 3 changes
+
+- The supervisor's marker export (review 2) is reverted: it reached every pane through the tmux server. The supervisor's
+  children read a named world through the re-derivation, from the same env that derived the roots.
+- A launch records its line only when removal's forgetFolder edits that file (the default account), and keeps a record
+  of another key.
+- The hooks check reads the file the hooks write.
 
 ## Not covered (stated, not built)
 
