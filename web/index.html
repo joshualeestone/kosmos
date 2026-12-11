@@ -102242,39 +102242,51 @@ function asbLayerEnsure() {
 const ASB_SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="switch"], [role="tab"], [data-agent], [contenteditable="true"]';
 /* kosmos#10837: the lines beside a message box that say why it cannot send, or what a send did (an agent page's
    "cannot be handed a message" line, its working line, a composer's message line). They are words, not controls, so
-   covering any of a line hides part of a sentence: the bubble rises above one it touches at all, where a control is
-   only dodged when a quarter of it is covered. An empty line has no height and is passed over. */
+   the bubble rises above one whose WORDS it touches at all, where a control is dodged only when a quarter of it is
+   covered. Measured by the text's own boxes, not the element's: a line is as wide as its column, and an empty one
+   (most message slots keep a height when empty) has no text boxes and is passed over. */
 const ASB_TEXT_SEL = '.dmoff, .dmbusy, .fmsg';
-/* `follower`: the "Need help?" nudge, which sits 8px above the bubble's bottom, to its left. It is measured with the
-   bubble and moved with it, so neither covers what the other cleared. */
+function asbTextRects(el) {
+  if (!el.textContent.trim()) return [];
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  return Array.from(r.getClientRects()).filter((x) => x.width >= 1 && x.height >= 1);
+}
+/* `follower`: the "Need help?" nudge, which sits 8px above the bubble's bottom, to its left. It is measured against
+   those lines with the bubble and moved with it, so neither covers words the other cleared. Only against the lines:
+   controls are the bubble's alone, as before. */
 function asbLift(el, follower) {
   if (!el || el.hidden) return;
   el.style.bottom = '';
   const withF = !!(follower && !follower.hidden);
-  if (withF) follower.style.bottom = '24px';   // its stylesheet place: 8px above the bubble's own 16px
+  if (withF) follower.style.bottom = '';   // its stylesheet place
   const vh = window.innerHeight;
+  const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
   for (let pass = 0; pass < 3; pass++) {
-    const r = el.getBoundingClientRect();
+    const a = el.getBoundingClientRect();
     const f = withF ? follower.getBoundingClientRect() : null;
-    const boxes = f && f.width >= 1 && f.height >= 1 ? [r, f] : [r];
-    const top = Math.min(...boxes.map((x) => x.top));
+    const boxes = f && f.width >= 1 && f.height >= 1 ? [a, f] : [a];
     let lift = 0;
-    const over = (sel, enough) => {
-      for (const q of document.querySelectorAll(sel)) {
-        if (q.closest('#asblayer, #tiplayer, [hidden]')) continue;
-        const b = q.getBoundingClientRect();
-        if (b.width < 1 || b.height < 1 || getComputedStyle(q).visibility === 'hidden') continue;
-        for (const a of boxes) {
-          const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left), iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-          if (ix > 0 && iy > 0 && enough(ix * iy, b)) lift = Math.max(lift, vh - b.top + 12);   // the bubble's bottom is the lower of the two
-        }
-      }
-    };
-    over(ASB_SEL, (area, b) => area >= 0.25 * b.width * b.height);
-    over(ASB_TEXT_SEL, () => true);
+    for (const q of document.querySelectorAll(ASB_SEL)) {
+      if (q.closest('#asblayer, #tiplayer, [hidden]')) continue;
+      const b = q.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1) continue;
+      const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left), iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (!(ix > 0 && iy > 0 && ix * iy >= 0.25 * b.width * b.height)) continue;
+      if (getComputedStyle(q).visibility === 'hidden') continue;
+      lift = Math.max(lift, vh - b.top + 12);
+    }
+    for (const q of document.querySelectorAll(ASB_TEXT_SEL)) {
+      if (q.closest('#asblayer, #tiplayer, [hidden]')) continue;
+      const qb = q.getBoundingClientRect();
+      if (!boxes.some((x) => hit(x, qb)) || getComputedStyle(q).visibility === 'hidden') continue;   // the cheap test first
+      for (const t of asbTextRects(q)) if (boxes.some((x) => hit(x, t))) lift = Math.max(lift, vh - t.top + 12);
+    }
     if (!lift) return;
-    /* Never above the window: a lift is capped so the whole thing stays on screen (a short window). */
-    lift = Math.min(lift, Math.max(16, vh - el.offsetHeight - (r.top - top) - 12));
+    /* Never above the window: a lift is capped so the whole thing stays on screen (a short window), the nudge too
+       when it reaches higher than the bubble. */
+    const over = f ? Math.max(0, a.top - f.top) : 0;
+    lift = Math.min(lift, Math.max(16, vh - el.offsetHeight - over - 12));
     el.style.bottom = Math.round(lift) + 'px';
     if (withF) follower.style.bottom = Math.round(lift) + 8 + 'px';
   }
