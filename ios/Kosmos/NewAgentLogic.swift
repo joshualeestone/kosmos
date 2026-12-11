@@ -32,6 +32,12 @@ enum NewAgent {
         static let ownName = "Describe it yourself"
         static let ownLine = "Write the job in your own words"
         static let ownFull = "We will start you off with an example you can change, rather than an empty page."
+        // kosmos#10851: the short job box, as the desktop's (#10833), on a board that takes `job`.
+        static let jobLabel = "The job"
+        static let jobHint = "In your own words: what this agent does for you, and what done looks like."
+        static let jobPlaceholder = "For example: keep my bookkeeping up to date. Each Friday, match the week's receipts to the bank statement and tell me anything that does not add up."
+        static let jobAdds = "Kosmos adds how every agent here works, so you do not have to."
+        static let seeFull = "See the full instructions"
         static let continueWord = "Continue"
         static let setupTitle = "Set up your agent"
         static let name = "Name"
@@ -89,6 +95,9 @@ enum NewAgent {
         let instructions: String
         let group: String?
         var caution: String? = nil   // the limit that travels with the role (/api/roles), said at the moment of choice
+        // kosmos#10851: own only: the board serves `own.job: true` when its create takes `job` (#10833). A board without
+        // it drops `job`, so the person's words would be lost: the phone then keeps the full editor.
+        var takesJob = false
         var id: String { key }
     }
     struct Model: Equatable, Identifiable {
@@ -145,7 +154,8 @@ enum NewAgent {
         }
         let roles = rows.compactMap { role($0) }
         // own has no label of its own (the person's words are its label); it is shown under its radio's name.
-        let own = (obj["own"] as? [String: Any]).flatMap { role($0, label: Words.ownName) }
+        var own = (obj["own"] as? [String: Any]).flatMap { role($0, label: Words.ownName) }
+        own?.takesJob = (obj["own"] as? [String: Any])?["job"] as? Bool == true
         let models = ((obj["models"] as? [[String: Any]]) ?? []).compactMap { m -> Model? in
             guard (m["provider"] as? String ?? "anthropic") == "anthropic",
                   let key = m["key"] as? String, !key.isEmpty, let label = m["label"] as? String else { return nil }
@@ -158,6 +168,8 @@ enum NewAgent {
         var kind: Kind = .single
         var roleKey: String?            // a menu role's key, or "own"
         var ownWords = ""               // the "Describe it yourself" editor, as shown (the name reads "your agent")
+        var jobWords = ""               // kosmos#10851: the short "The job" box, on a board that takes `job`
+        var ownFull = false             // kosmos#10851: the person opened the full instructions (one way, as the desktop)
         var name = ""
         var label = ""                  // the Role field on Set up; the role's own title until changed
         var reportsTo = ""              // empty is you
@@ -171,9 +183,39 @@ enum NewAgent {
     static let unnamed = "your agent"
     static func ownExample(_ c: Catalogue) -> String { (c.own?.instructions ?? "").replacingOccurrences(of: "{{NAME}}", with: unnamed) }
 
+    /* kosmos#10851: Describe it yourself shows the short job box: own picked, the board takes `job`, and the full
+       instructions not opened. */
+    static func ownShort(_ d: Draft, _ c: Catalogue) -> Bool {
+        d.roleKey == "own" && (c.own?.takesJob ?? false) && !d.ownFull
+    }
+    /* The engine's roles.withJob (and the desktop's ownWithJob), for "See the full instructions": the words under
+       "## The job", before the template's first heading. Pinned equal to the engine by ownjob-10851-cases.json. */
+    static let jobHeading = "## The job"
+    static func withJob(_ text: String, _ words: String) -> String {
+        let block = jobHeading + "\n\n" + NewProject.trimmed(words) + "\n\n"
+        if let at = text.range(of: "\n## ") {
+            return String(text[..<at.lowerBound]) + "\n" + block + String(text[text.index(after: at.lowerBound)...])
+        }
+        var body = text
+        while body.hasSuffix("\n") { body.removeLast() }
+        var tail = block
+        while tail.hasSuffix("\n") { tail.removeLast() }
+        return body + "\n\n" + tail + "\n"
+    }
+    /* "See the full instructions": one way. The words move into the full text, so nothing typed is lost; with none,
+       or with the full text already changed, the editor keeps what it holds. */
+    static func openFull(_ d: inout Draft, _ c: Catalogue) {
+        d.ownFull = true
+        let words = NewProject.trimmed(d.jobWords)
+        if NewProject.trimmed(d.ownWords).isEmpty || d.ownWords == ownExample(c) {
+            d.ownWords = words.isEmpty ? ownExample(c) : withJob(ownExample(c), words)
+        }
+    }
+
     static func canContinueRole(_ d: Draft, _ c: Catalogue) -> Bool {
         guard let role = c.role(d.roleKey) else { return false }
-        return role.key != "own" || !NewProject.trimmed(d.ownWords).isEmpty
+        // The short box may stay empty, as on the desktop: nothing is sent and the agent asks what its job is.
+        return role.key != "own" || ownShort(d, c) || !NewProject.trimmed(d.ownWords).isEmpty
     }
     // The desktop refuses a blank Role for any role (labelMissing).
     static func canCreate(_ d: Draft, _ c: Catalogue) -> Bool {
@@ -265,7 +307,11 @@ enum NewAgent {
         var b: [String: Any] = ["name": name, "role": role.key, "notifyCreated": true]
         let label = NewProject.trimmed(d.label)
         if role.key == "own" ? !label.isEmpty : (!label.isEmpty && label != role.label) { b["label"] = label }
-        if role.key == "own" {
+        if role.key == "own" && ownShort(d, c) {
+            // kosmos#10851: only the job travels; the board puts it into the own template (#10833). Empty sends nothing.
+            let job = NewProject.trimmed(d.jobWords)
+            if !job.isEmpty { b["job"] = job }
+        } else if role.key == "own" {
             let words = d.ownWords
             if !NewProject.trimmed(words).isEmpty && words != ownExample(c) {
                 b["instructions"] = words.replacingOccurrences(of: "**\(unnamed)**", with: "**\(name)**")

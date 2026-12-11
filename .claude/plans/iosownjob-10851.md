@@ -1,0 +1,37 @@
+# iosownjob-10851: the iPhone's Describe it yourself opens on one short job box
+
+Addresses #10851. Stacked on ownjob-10833 (#10833, the board's `job` and the desktop's box); rebased once that merges.
+
+## Finished means
+
+On the iPhone, New Agent, "Describe it yourself" shows one short box, "The job", with the desktop's hint and example
+placeholder, instead of the whole template. Create sends only `job`; the board puts it into the own template. "See
+the full instructions" opens today's full editor with the words already in it (one way, as the desktop). On a board
+that does not serve `own.job: true` the phone keeps today's full editor and never sends `job`, which that board would
+drop.
+
+## Decided
+
+- **The flag gates everything.** `own.job` must be exactly `true`; anything else is an older board. Rejected: sending
+  `job` and `instructions` together as a fallback, because the engine refuses both at once (#10833).
+- **An empty job box may continue and sends nothing**, as the desktop: the agent gets the untouched template and asks
+  what its job is. The Role field is still required on Set up.
+- **The phone copies withJob (eight lines) for "See the full instructions"**, as the desktop does. Pinned to the
+  engine by `test-support/ownjob-10851-cases.json`, whose expected values come from `roles.withJob` itself.
+- **Opening the full editor keeps a full text already changed**, and with no words shows the untouched example.
+
+## Weakest part
+
+The full-instructions copy is a third copy of withJob (engine, desktop, phone). The shared cases pin the phone to the
+engine on four inputs, not on every input. Would change my mind: the board serving the composed text itself.
+
+No simulator on this Mac: the logic suite (ios/LogicTests/run-room.sh) compiles for macOS here; the screen itself
+is checked on a hosted Mac (the iOS ask) before the PR.
+
+## Tests
+
+ios/LogicTests/room/main.swift: an older board keeps the full editor and never sends `job`; `job: true` is read, a
+string is not; the short box shows, may continue empty, sends nothing empty, sends the trimmed job and never
+instructions beside it; another role never sends job; See the full instructions moves the words under "## The job",
+keeps a changed full text, shows the example with no words; the full editor sends instructions with the name in
+place; withJob equals the engine on the shared cases.
