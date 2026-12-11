@@ -38,8 +38,10 @@ function badgedServed(root, version, file) {
   const built = JSON.parse(fs.readFileSync(file, 'utf8'));
   const others = (built.highlights || []).filter((h) => h.badge === undefined && h.title !== item.title);
   const tmp = nodePath.join(fs.mkdtempSync(nodePath.join(require('node:os').tmpdir(), 'wnbadge-')), 'whats-new.json');
-  fs.writeFileSync(tmp, JSON.stringify({ version, highlights: [{ icon: item.icon, title: item.title, line: item.line, badge: item.badge }, ...others].slice(0, 5) }));
-  return require(nodePath.join(root, 'engine', 'whatsnew.js')).readFull(version, tmp, 'darwin');
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ version, highlights: [{ icon: item.icon, title: item.title, line: item.line, badge: item.badge }, ...others].slice(0, 5) }));
+    return require(nodePath.join(root, 'engine', 'whatsnew.js')).readFull(version, tmp, 'darwin');
+  } finally { try { fs.rmSync(nodePath.dirname(tmp), { recursive: true, force: true }); } catch { /* a temp folder left behind */ } }
 }
 const SERVED = badgedServed(ROOT, VERSION, FILE);
 const ORIGIN = 'http://kosmos-badge.test';

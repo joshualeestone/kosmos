@@ -1537,8 +1537,11 @@ const SCREENS = [
     if (!item) throw new Error('release/whats-new-pool.json has no App Store item');
     const others = (JSON.parse(fs.readFileSync(file, 'utf8')).highlights || []).filter((h) => h.badge === undefined && h.title !== item.title);
     const tmp = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wnbadge-')), 'whats-new.json');
-    fs.writeFileSync(tmp, JSON.stringify({ version, highlights: [{ icon: item.icon, title: item.title, line: item.line, badge: item.badge }, ...others].slice(0, 5) }));
-    const got = require(path.join(REPO, 'engine', 'whatsnew.js')).readFull(version, tmp, 'darwin');
+    let got;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify({ version, highlights: [{ icon: item.icon, title: item.title, line: item.line, badge: item.badge }, ...others].slice(0, 5) }));
+      got = require(path.join(REPO, 'engine', 'whatsnew.js')).readFull(version, tmp, 'darwin');
+    } finally { try { fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); } catch { /* a temp folder left behind */ } }
     if (!got) throw new Error('the window would not show the App Store item');
     await page.evaluate(([v, h]) => wnOpen(v, h), [version, got.highlights]);
     await page.waitForSelector('#whatsnew .wn-badge', { state: 'visible', timeout: 15000 });
