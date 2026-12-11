@@ -13,6 +13,7 @@ const path = require('node:path');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-redraw-test-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(dir, 'data');
 process.env.CLAUDE_REDRAW_STATE = path.join(dir, 'state');
+process.env.CLAUDE_REDRAW_BACKUP = '';   // no second reader, except in the tests about it
 
 const w = require('./tools/claude-redraw');
 const standin = require('./tools/lib/claude-redraw-standin');
@@ -608,3 +609,59 @@ test('kosmos#10769: the several-question judge passes the open tab\'s own button
   assert.match(submit.join(), /choices read as/, 'the Submit step is refused for its choices');
   assert.match(submit.join(), /open tab's question reads as/, 'and for its question, which is not the colour question');
 });
+
+/* Two readers: run `fn` with a second one named. */
+async function withBackup(fn) {
+  process.env.CLAUDE_REDRAW_BACKUP = 'second:0.0';
+  try { fresh(); await fn(); } finally { process.env.CLAUDE_REDRAW_BACKUP = ''; }
+}
+const seen = (at) => fs.writeFileSync(path.join(process.env.CLAUDE_REDRAW_STATE, 'seen.json'), JSON.stringify({ at }));
+
+test('a message nobody answered for an hour goes to the second reader, once; an answered one does not', () => withBackup(async () => {
+  const said = [];
+  const at = (h, answer = true) => w.tick({ now: T0 + h * HOUR, lookFn: async () => ({ ...OUT, next: '2.1.345' }), runFn: async (v) => good(v), sayFn: (t, to) => { said.push([to || 'first', t]); return typeof answer === 'function' ? answer(to) : answer; } });
+  const put = (h, text) => { const st = w.readState(); w.writeState({ ...st, ...KNOWN, unsaid: [{ at: T0 + h * HOUR, text }] }); };
+  put(0, 'screen A changed');
+  await at(0);
+  assert.equal(said.length, 1);
+  assert.match(said[0][1], /^screen A changed\n\nRead it\? .* second:0\.0 .* --seen$/s, 'how to answer is said');
+  await at(0.5);
+  assert.equal(said.length, 1, 'too early');
+  await at(1);
+  assert.deepEqual(said[1].map((x) => x.replace(/^\S+ has/, 'X has')), ['second:0.0', 'X has not answered this for an hour, so it comes to you. screen A changed']);
+  await at(2);
+  assert.equal(said.length, 2, 'passed on twice');
+  put(3, 'screen B changed');
+  await at(3);
+  seen(T0 + 3.5 * HOUR);
+  await at(5);
+  assert.equal(said.length, 3, 'an answered message was passed on');
+  // The first reader cannot be reached at all: the second gets it, and the first still does once it can be.
+  put(6, 'screen C changed');
+  for (const h of [6, 7, 8]) await at(h, (to) => (to ? true : null));
+  assert.equal(said.filter(([to]) => to === 'second:0.0').length, 2, JSON.stringify(said));
+  await at(9);
+  await at(11);
+  assert.equal(said.filter(([to]) => to === 'second:0.0').length, 2, 'passed on once more after it arrived');
+  assert.deepEqual(w.readState().unsaid, []);
+}));
+
+test('--check-alive: the second reader hears of a dead watch after an hour without an answer', () => withBackup(async () => {
+  const said = [];
+  const ask = (h) => w.checkAlive({ now: T0 + h * HOUR, sayFn: (t, to) => { said.push(to || 'first'); return true; }, noticeFn: () => false });
+  ask(0);
+  for (const h of [1, 2, 3]) ask(h);
+  assert.deepEqual(said, ['first', 'second:0.0']);
+  ask(6);
+  seen(T0 + 6.5 * HOUR);
+  ask(7);
+  assert.deepEqual(said, ['first', 'second:0.0', 'first'], 'an answered one was passed on');
+}));
+
+test('both readers stand in the job file, so installing it again keeps them', () => withBackup(async () => {
+  assert.match(w.plist(), /<key>CLAUDE_REDRAW_TO<\/key><string>[^<]+:0\.0<\/string><key>CLAUDE_REDRAW_BACKUP<\/key><string>second:0\.0<\/string>/);
+  delete process.env.CLAUDE_REDRAW_BACKUP;
+  const p = w.plist();
+  assert.match(p, /<key>CLAUDE_REDRAW_BACKUP<\/key><string>[^<]+:0\.0<\/string>/, 'without a word from outside there is still a second reader');
+  assert.notEqual(/REDRAW_TO<\/key><string>([^<]+)/.exec(p)[1], /REDRAW_BACKUP<\/key><string>([^<]+)/.exec(p)[1]);
+}));
