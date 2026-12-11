@@ -274,7 +274,9 @@ test('kosmos#10699: a --check with several files copies none and answers no list
   assert.equal(r.json.attachedAll, undefined, r.text);
 }));
 
-test('kosmos#10699 review 1: two identical two-file posts at once leave exactly two copies, and only an answer whose post holds its own copies lists them', () => withLeo(async () => {
+/* Measured: the second post folds as a duplicate before the row check, so this does NOT reach the case where a row holds
+   only some of a post's copies (no route to that was found); it pins that folding keeps both files and loses no download. */
+test('kosmos#10699: two identical two-file posts at once leave exactly two copies, both downloadable, and one answer lists them', () => withLeo(async () => {
   const a = write(path.join(FILES, 'pair-a.txt'), 'pair a');
   const b = write(path.join(FILES, 'pair-b.txt'), 'pair b');
   const copies = storedCount();
