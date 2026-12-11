@@ -22,7 +22,7 @@ const MSG = '[from bob] please read the two files and say which one is newer';
 const NEXT = '[from eve] a second line, about something else';
 const wrap = (text) => { const rows = ['']; for (const w of text.split(' ')) { if ((rows[rows.length - 1] + ' ' + w).length > 74) rows.push(w); else rows[rows.length - 1] += (rows[rows.length - 1] ? ' ' : '') + w; } return rows; };
 const DRAW = {
-  codex: (text, sent) => [...sent.flatMap((l) => ['\x1b[1m›\x1b[0m ' + l, '', '• Noted.', '']), ...(text ? wrap(text).map((r, i) => (i ? '  ' : '\x1b[1m›\x1b[0m ') + r) : ['\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m']), '', '  gpt-5.4 default · /proj', ''].join('\n'),
+  codex: (text, sent) => [...sent.flatMap((l) => ['\x1b[1m›\x1b[0m ' + l, '', '• Noted.', '']), ...(text ? wrap(text).map((r, i) => (i ? '  ' : '\x1b[1m›\x1b[0m ') + r) : ['\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m']), '', '  \x1b[33mgpt-5.4 default\x1b[39m · /proj', ''].join('\n'),
   gemini: (text, sent) => [...sent.flatMap((l) => ['▄'.repeat(80), ' > ' + l, '▀'.repeat(80), '✦ Noted.', '']), ' YOLO Ctrl+Y', '▄'.repeat(80),
     ...(text ? wrap(text).map((r, i) => (i ? '   ' : ' * ') + r) : [' *   Type your message or @path/to/file']), '▀'.repeat(80), ' workspace (/directory)', ' /proj', ''].join('\n'),
   // After a turn Grok offers a next message of its own in the empty box, in italics.
@@ -152,7 +152,7 @@ for (const runner of ['codex', 'gemini', 'grok']) {
     assert.equal(v.untold, true, JSON.stringify(v));
   }));
 
-  test(`#10797 ${runner}: a text the program draws as a pasted mark is not called sent`, () => on(runner, { deaf: 99 }, async ({ pane, roster, retries }) => {
+  test(`#10797 ${runner}: a text the program draws as a pasted mark is said to be unread, not seen to be sent`, () => on(runner, { deaf: 99 }, async ({ pane, roster, retries }) => {
     pane.onLook = () => { if (pane.enters) pane.text = '[Pasted Content 1250 chars]'; };
     const w = await chat.deliverAsync('al', MSG, roster);
     assert.deepEqual([w.state, w.confirm, pane.enters], [chat.DELIVERY.PLACED, 'unread', 1], JSON.stringify(w));

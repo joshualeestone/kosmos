@@ -2007,23 +2007,30 @@ function promptText(runner, ansi) {
   const lines = ansi.split('\n');
   const raw = lines.map(rawRow);
   if (runner === 'grok') return grokPromptText(lines, raw);
-  let from = -1; let to = -1;
+  let from = -1; let to = -1; let cut;   // cut: more of it is above, out of sight
   if (runner === 'gemini') {
     for (let i = raw.length - 1; i >= 0 && to < 0; i -= 1) if (/^\u2580{10,}\s*$/.test(raw[i])) to = i;
     for (let i = to - 1; i >= 0 && from < 0; i -= 1) if (/^\u2584{10,}\s*$/.test(raw[i])) from = i + 1;
     if (from < 0 || from >= to || raw.slice(to + 1).filter((r) => r.trim()).length > 4) return { ok: false };
+    cut = to - from >= 10;   // Gemini does not say so, but never draws more than 10 rows
   } else {
     for (let i = raw.length - 1; i >= 0 && from < 0; i -= 1) if (/^\u203a(\s|$)/.test(raw[i])) from = i;
     if (from < 0 || /^\u203a \d+\. /.test(raw[from])) return { ok: false };   // a menu's chosen row
-    for (to = from + 1; to < raw.length && /^ {2}\S/.test(raw[to]); to += 1);
-    const below = raw.slice(to).filter((r) => r.trim());
-    if (below.length > 3 || below.some((r) => !r.startsWith('  '))) return { ok: false };
+    if (raw.slice(from + 1).some((r) => r.trim() && !r.startsWith('  '))) return { ok: false };   // an earlier line, with its answer below
+    /* Its own last rows (the model, the folder) are drawn in colour, below an empty row; typed words are plain. All above
+       them is the prompt, empty rows too: words added after one are there as well. They are missing only under a prompt
+       that is cut. */
+    cut = /\s\u2191\s*$/.test(raw[from]);   // Codex draws an arrow
+    for (to = raw.length; to > from + 1 && !raw[to - 1].trim(); to -= 1);
+    let foot = to;
+    while (foot > from + 1 && raw[foot - 1].trim()) foot -= 1;
+    const drawn = foot > from + 1 && /\x1b\[/.test(lines[foot]);
+    if (drawn ? to - foot > 4 : !cut) return { ok: false };
+    if (drawn) for (to = foot; to > from + 1 && !raw[to - 1].trim(); to -= 1);
   }
   const carry = { dim: false };
   const shown = lines.slice(from, to).map((l, i) => visibleWithoutDim(l, i ? carry.dim : false, carry));
   const text = [shown[0].replace(runner === 'gemini' ? /^\s*\S\s?/ : /^\u203a\s?/, ''), ...shown.slice(1)].join(' ').replace(/\s+/g, ' ').trim();
-  /* Codex says with an arrow that there is more above. Gemini says nothing, but never draws more than 10 rows. */
-  const cut = runner === 'codex' ? /\s\u2191\s*$/.test(raw[from]) : to - from >= 10;
   return { ok: true, text: text === PROMPT_GHOST[runner] ? '' : text, cut, rows: to - from };
 }
 /* An ANSI capture of one pane (the colours say which text is dim), with its own seam for tests. */
