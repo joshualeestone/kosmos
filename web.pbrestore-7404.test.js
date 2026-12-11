@@ -646,8 +646,8 @@ test('kosmos#10780: on this computer the restore names each file the backup left
   const w = pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { failed: [], leftOutAtBackup: 3, leftOut } });
   assert.doesNotMatch(w.line, /not in this backup/, 'the named list says it, not the line');
   assert.equal(w.leftOutSum, '3 files were not in this backup (they were left out when it was made)');
-  assert.deepEqual(w.leftOutItems, ['Files/budget.xlsx: something inside it looks like a password or key',
-    'Files/report.pdf: a PDF: Kosmos does not back up PDFs yet', 'Files/old.zip: a zip or other compressed file: Kosmos cannot check inside it for passwords and keys']);
+  assert.deepEqual(w.leftOutItems, [{ name: 'Files/budget.xlsx', why: 'something inside it looks like a password or key' },
+    { name: 'Files/report.pdf', why: 'a PDF: Kosmos does not back up PDFs yet' }, { name: 'Files/old.zip', why: 'a zip or other compressed file: Kosmos does not look inside it' }]);
   assert.equal(pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { leftOutAtBackup: 250, leftOut } }).leftOutSum,
     '250 files were not in this backup (they were left out when it was made), the first 3 are named');
   const remote = pbfLastWords({ ok: true, restored: 5, world: WORLD, details: { failedCount: 0, leftOutAtBackup: 3 } });
@@ -656,6 +656,10 @@ test('kosmos#10780: on this computer the restore names each file the backup left
 });
 
 test('kosmos#10780: the page has the list the named left-out files go in, hidden until there is one', () => {
-  assert.match(PAGE, /<details id="pb-files-leftout" hidden><summary class="fhint" id="pb-files-leftout-sum"><\/summary><ul id="pb-files-leftout-list"><\/ul><\/details>/);
+  assert.match(PAGE, /<details id="pb-files-leftout" hidden><summary class="fhint" id="pb-files-leftout-sum"><\/summary><p class="fhint" id="pb-files-leftout-where">They are still on the computer the backup was made on, if you have it\. Copy them over from there\.<\/p><ul id="pb-files-leftout-list"><\/ul><\/details>/);
+  // Design review: the name stands apart from its reason (its own colour), entries spaced.
+  assert.match(SCRIPT, /n\.className = 'pbf-lo-name'; n\.textContent = t\.name;/);
+  assert.match(PAGE, /#pb-files-leftout-list \.pbf-lo-name \{ color: var\(--label\); \}/);
+  assert.match(PAGE, /#pb-files-leftout-list li \+ li \{ margin-top: 6px; \}/);
   assert.match(SCRIPT, /ld\.hidden = !\(w && w\.leftOutSum\);/);
 });

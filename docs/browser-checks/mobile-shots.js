@@ -2775,7 +2775,7 @@ const SCREENS = [
         { path: 'projects/site/contracts/printer-terms.docx', why: 'something inside it looks like a password or key' },
         { path: 'projects/site/deck/launch-with-video.pptx', why: 'it holds another file inside it (an embedded document, a macro or an object), which Kosmos does not open' },
         { path: 'workers/sam/Files/price-list.pdf', why: 'a PDF (Kosmos does not check inside PDFs yet)' },
-        { path: 'workers/sam/Files/old-photos.zip', why: 'sample' }] } } },
+        { path: 'workers/sam/Files/old-photos.zip', why: 'compressed content (cannot be scanned)' }] } } },
     async () => { await page.waitForSelector('#pb-files-leftout', { state: 'visible', timeout: 10000 }); await page.click('#pb-files-leftout-sum'); }); } },
   { name: 'pb-files-stopped', owner: 'Baron Draxum', noServiceWorker: true, go: async (page) => {
     await pbFilesShot(page, { running: false, startedAt: null, last: { finishedAt: Date.now(), ok: false, code: 'stopped', stoppedByPerson: true,
