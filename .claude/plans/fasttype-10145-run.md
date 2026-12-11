@@ -5,7 +5,7 @@ this Mac runs no simulator.
 
 ## Finished looks like
 - The four hosted UI jobs (lazy list 1/2 and 2/2, UIKit list 1/2 and 2/2) each run FastTypeUITests: the same line typed
-  20 times into an empty room box and an empty chat box, one typeText each. Their results (how many rounds came out
+  8 times (cut from 20 so a test stays inside ui-sample's 420 s limit) into an empty room box and an empty chat box, one typeText each. Their results (how many rounds came out
   wrong, and at which character) are written on #10145, and the PR is closed unmerged.
 
 ## What it changes, on this branch only
@@ -16,3 +16,10 @@ this Mac runs no simulator.
 ## Reading the result (from the test's own header)
 - Room wrong, chat right on the same run: the room's box. Both wrong at about the same rate: XCTest's typing.
   Wrong answers clustered at character 2: the Post button replacing the microphone.
+
+## Review 1
+- 20 rounds could pass ui-sample's 420 s per-test limit on a hosted Mac (each key is a round trip): cut to 8.
+  Four jobs give 32 room and 32 chat rounds per run.
+- The job log carries only "N of 8 lines came out wrong"; the per-round character positions are in the uploaded
+  xcresult artifact. A PASS means 0 wrong in both boxes; a SKIPPED line would mean the flag did not reach the test.
+- The branch fails the repo's UI-class guard tests on purpose and must never merge: draft, titled DO NOT MERGE.

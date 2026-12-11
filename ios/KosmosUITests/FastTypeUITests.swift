@@ -7,12 +7,12 @@ import XCTest
 //
 // This is a measurement, not part of the sample run: it needs TEST_RUNNER_KOSMOS_UI_PLUS=1 and TEST_RUNNER_KOSMOS_FASTTYPE=1,
 // and runs alone: xcodebuild test ... -only-testing:KosmosUITests/FastTypeUITests
-// Each test types the same line 20 times into an empty box, one typeText each, and fails with how many came out wrong and
+// Each test types the same line `rounds` times into an empty box, one typeText each, and fails with how many came out wrong and
 // at which character each first went wrong. Room wrong and chat right on the same run points at the room's box; both
 // wrong at about the same rate points at XCTest's typing; wrong answers clustered at character 2 point at the Post swap.
 final class FastTypeUITests: XCTestCase {
     private let line = "The quick brown fox jumps over a lazy dog"
-    private let rounds = 20
+    private let rounds = 8   // kosmos#10145 hosted run: 20 rounds can pass ui-sample's 420 s per-test limit
 
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
