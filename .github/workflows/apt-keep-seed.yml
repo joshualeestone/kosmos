@@ -56,6 +56,13 @@ jobs:
         if: steps.keep.outputs.cache-hit != 'true'
         timeout-minutes: 25
         run: bash tools/ci-browser-deps.sh
+      # If apt did not use the kept folder, it is empty here: stop rather than keep a cache that holds nothing.
+      - name: the kept set holds packages
+        if: steps.keep.outputs.cache-hit != 'true'
+        run: |
+          n="$(find "$HOME/apt-keep" -maxdepth 1 -name '*.deb' | wc -l | tr -d ' ')"
+          echo "kept: $n packages, $(du -sh "$HOME/apt-keep" | cut -f1)"
+          [ "$n" -gt 0 ] || { echo "::error::apt kept no packages in ~/apt-keep, so there is nothing to keep (kosmos#10732)"; exit 1; }
       - name: keep the set on main
         if: steps.keep.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
