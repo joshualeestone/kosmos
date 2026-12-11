@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: pdfbackup-10780
-diff_hash: 9dafc43060986b28b3a58664796daf137094b072375b9135fdb457c1a5417373
-validation: passed (focused: 1021 of 1021 tests across 36 backup, scan, export and restore test files plus backuppdf-10780; browser-check gate rc 0; surface gate rc 0; 610 distinct real PDFs: 481 taken, 108 refused for a secret, 21 refused as unreadable, too big, damaged, embedded or encrypted, none over 3 s, and no file changed result between rounds 8, 9 and 10, nor after the redefinition rule. Reading side against poppler on the 481 taken: 376 match; in the other 105, 367 of 372 missing words are hyphens poppler drops and 5 are words it joins, no misread letter. No whole-suite local run, per Splinter 11-30; CI runs the suite)
+diff_hash: 679b848811159587d91491ecde90264141d7c0cefee32fb5afa6907d9ae0d5a9
+validation: passed (stacked on pngtext-10784 at 11:00 CST, two conflicts in engine/backupscan.js resolved by hand, the PDF change identical line for line before and after; focused on the stack: 1061 of 1061 across the PDF, PNG and masker test files, run with the #10795 header edits also in the worktree, a strict superset, a clean rerun after 13:30 when the heavy slot is free again; before the stack: focused: 1021 of 1021 tests across 36 backup, scan, export and restore test files plus backuppdf-10780; browser-check gate rc 0; surface gate rc 0; 610 distinct real PDFs: 481 taken, 108 refused for a secret, 21 refused as unreadable, too big, damaged, embedded or encrypted, none over 3 s, and no file changed result between rounds 8, 9 and 10, nor after the redefinition rule. Reading side against poppler on the 481 taken: 376 match; in the other 105, 367 of 372 missing words are hyphens poppler drops and 5 are words it joins, no misread letter. No whole-suite local run, per Splinter 11-30; CI runs the suite)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-11T15:42:29Z
+timestamp: 2026-12-11T17:05:05Z
 iterations: 10
 converged: false
 after_review: Renet read the round 10 fix (found the same-object case), then the redefinition rule once (clean, three small points taken)
@@ -79,3 +79,10 @@ Origin column: not looked up per finding, so every row counts as BRANCH, the fai
 | Renet | [BLOCKER] a saved change writing the same font object number again | FIXED c47c9fefd7 (Splinter's redefinition rule) |
 | Renet | [NIT] descendant-font and Differences arrays; hashing every stream | FIXED 46df061e51 |
 | 10 | [WARNING] C2PA attachments, flat images, slugs, old image filters refused | known costs (safe direction) |
+
+### Stacked on #10784 (Splinter 10:52)
+
+The branch sits on pngtext-10784 (itself on masker-10787) so its checks run while those wait in the pool. Two conflicts
+in engine/backupscan.js: the imports (both kept) and binaryClean (the PNG block kept, with this branch's `kind`
+parameter and media line applied). The PDF branch's own change to backupscan.js is identical line for line before and
+after the stack (diff of the -U0 deltas: empty); no other file moved.
