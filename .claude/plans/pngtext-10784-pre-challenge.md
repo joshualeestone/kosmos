@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: pngtext-10784
-diff_hash: d3f984bc43a64684dc9a16aa828d822f3f79b89bfcdc85078799932f9d81997a
+diff_hash: bc9e04a9fbfc45396f1e9696a872ab07af17ed2162170646772fa7861ba44738
 validation: passed (stacked on masker-10787 at 11:00 CST, one conflict in engine/backupscan.js resolved by hand (both sides kept: PLAIN mode and text views counting every rule); focused on the stack: 975 of 975 across the PNG and masker test files; before the stack: focused: 960 of 960 tests across 34 backup, scan, export and restore test files plus backupscan-10784; browser-check gate rc 0; surface gate rc 0; 2,412 of 2,413 real PNGs taken, the one refusal a LibreOffice background whose Source URL slug fires long_token. No whole-suite local run, per Splinter 11-30; CI runs the suite)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-11T16:58:15Z
+timestamp: 2026-12-11T17:45:00Z
 iterations: 10
 final_review: one blind round of everything since round 8 (Sonnet, Splinter 08:06 "exactly one"): no BLOCKER, no MAJOR; one MINOR fixed after it (keywords read as text, tested, 5 of 5 mutants killed), the rest recorded as known limits
 converged: false
@@ -74,3 +74,8 @@ The branch now sits on masker-10787 so its checks run while #10787 waits in the 
 views in engine/backupscan.js: the masker passes `PLAIN` to `mask`, this branch counts every rule on text views; both
 kept. A .txt in the backup reads under PLAIN too, so PNG text still gets every rule a .txt gets. Focused set on the
 stack (PNG and masker files together): 975 of 975.
+
+### Rebased onto main after #10816 merged (11:45 CST)
+
+The masker's commits are on main now and were skipped. This branch's own change is identical line for line before and
+after the rebase (the -U0 deltas compared: no difference).
