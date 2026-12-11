@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: memberconnect-10756
-diff_hash: 3300ff5c48cbc86b9f9532bf343850b43826c77b022a5e4ffcde863056917795
+diff_hash: e521fc313031c8153dc6cc70a0072ee2c8b86efaa124bb853e900ca396ccefad
 validation: passed (focused: 181 files, 2599 tests, 2517 pass, 0 fail, 82 platform skips; CI runs the suite)
 subdir_audit: passed (no subdir CLAUDE.md changed)
 timestamp: 2026-12-11T08:07:50Z
@@ -124,3 +124,9 @@ Gates: browser-check surface gate GATE=0 (per-check trailers for render-unread-e
 - preview's org_already_member path calls memberPreview: one copy of the move logic (every iteration)
 - memberPeek's three states (member, not, unknown) carried through to the page (iterations 2 to 8)
 - Agent token refused on both new shapes, with no engine call reached (every iteration)
+
+### Restamp after the proof (2026-12-11, for the merge pool)
+
+One commit landed after this proof: `82f4ac70e4`, a two-line order swap in `plusOrgMaybe` (web/index.html). CI's test job was red because the #6367 test holds `plusForgetRequiredOnRead()` within 120 characters after `PLUS_ORG.state = j`, and the #10756 member check sat between them. The two calls now run in the other order; both run on every read as before. `plusForgetRequiredOnRead` only repaints the forget confirm and never reads `PLUS_ORG.member`, so the order does not change behaviour.
+
+Not reviewed by a blind round: the change is the swap above and nothing else. Checked: the 14 related tests (web.plus-forget-required-6367, web.memberconnect-10756 and their neighbours) pass, the browser gate passes, and CI passed on main 16295a7906 (checkout "Merge 82f4ac70e4 into 16295a7906": test, windows, linux-setup, browser-checks). The diff_hash above is recomputed over the branch with this commit.
