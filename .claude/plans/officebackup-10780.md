@@ -36,6 +36,14 @@ PDF is its own second slice right after this one (Splinter 04:22); backup is not
   whole file (one text file's cap) and 128 MB unpacked in all, real-file counts again unchanged. The download
   (dataexport) scans every office file in its worker. The backup run scans in process, yielding between files, as it
   does for a 4 MB text file.
+- Review 3: text or a part name holding the masking placeholder (four bullets, also as character references) is
+  refused, as backupscan refuses a text file holding it. An OLE container named .docx/.xlsx/.pptx and an OpenDocument
+  file whose manifest has encryption-data read "password protected". All parts together now unpack to at most 64 MB,
+  the backup's own cap on one file. Real-file counts unchanged.
+- Residuals: a key in an attribute written as character references (other than the bullets) is read only as
+  written. The fixed header fields (times, attributes, about 20 bytes a part) are not scanned. The download no longer
+  counts office files on a Files page among #10157's waived files, so they are not the first dropped to fit. The
+  iPhone room gets `gone` with `preview: null` but still draws its ordinary card (not built here).
 
 ## 2. Everything still left out is named, with its reason in plain words
 - Backup panel (web/index.html pbWhyWords): an office reason (backupoffice.WHY) is already plain words and is shown
