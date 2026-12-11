@@ -7060,6 +7060,9 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
                 border: 1px solid var(--k-rule); border-radius: 6px; padding: 2px 6px; }
 .tk-due-input:focus-visible { outline: 2px solid var(--label); outline-offset: 1px; }
 .tkstate { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; } /* pack (#179) */
+/* kosmos#10704: with Accept the build beside Mark as done, the pair is wider than a phone's head row leaves, so there it
+   may shrink and the buttons wrap, one under the other. */
+@media (max-width: 640px) { .tkstate { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px 14px; } }
 /* The pack has `10px 0 0` and this had `10px 0 18px`. Mona Lisa: either is
    defensible, pick one. Picked the pack's: the note is about the button
    directly above it, and 18px of air below pushes it toward the columns
