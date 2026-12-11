@@ -43,7 +43,7 @@ function withRow(screen, row, back) {
 
 const CAPTURES = [['question-menu-yes-no-2.1.345.txt', 'needs_you'], ['signin-not-logged-in-2.1.332.txt', 'idle'],
   ['permission-prompt-create-amend-no-2.1.345.txt', null], ['folder-trust-2.1.345.txt', null],
-  ['permission-prompt-bash-2.1.296.txt', null]];   // review 4: the one that reaches claudeSensitiveFileBox
+  ['permission-prompt-bash-2.1.296.txt', 'needs_you']];   // review 4: the one that reaches claudeSensitiveFileBox
 for (const [file, want] of CAPTURES) {
   test(`#10775: ${file} with a ${RUN}-blank row of each shape reads in under ${LIMIT_MS} ms, as the same state`, () => {
     const screen = fs.readFileSync(path.join(SCREENS, file), 'utf8');
@@ -95,6 +95,7 @@ for (const file of ['hook-review-menu-0.149.1.txt', 'hook-review-table-0.149.1.t
 test(`#10775: claudeAskCut (engine/permgrow.js) reads a question menu with a ${RUN}-blank option row in under ${LIMIT_MS} ms`, () => {
   // Review 4: classify never reaches CLAUDE_ASK_OPTION on these captures; permgrow does, through claudeAskCut.
   const screen = fs.readFileSync(path.join(SCREENS, 'question-menu-2.1.345.txt'), 'utf8');
+  // It returns null here (the menu is not cut) but reads every option row first; putting the old pattern back fails this.
   // CLAUDE_ASK_OPTION's own indent: two blanks, then the highlight or a blank, then a blank.
   for (const row of ['    2. a' + B + 'word', '  ❯ 1. a' + B + 'word']) for (const back of [3, 8, 13]) {
     const long = withRow(screen, row, back);
