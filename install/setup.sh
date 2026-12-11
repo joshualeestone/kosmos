@@ -283,12 +283,20 @@ _kosmos_linux_remove_agent_units() {
     if [ -n "$_au_systemd" ]; then
       # An AND-OR list, so a failing stop cannot abort the uninstall under this file's set -eu.
       _au_rc=0; _au_err="$(systemctl --user disable --now "$_uname" 2>&1 >/dev/null)" || _au_rc=$?
-      # A case pattern, not a pipe into grep: under pipefail a printf killed by SIGPIPE would read as "not matched".
+      # linuxjob's NOT_LOADED, word for word: "Unit", an optional "file", ONE word (no space), then the phrase, on one
+      # line. Read line by line with parameter expansion, not a pipe into grep: under pipefail a printf killed by
+      # SIGPIPE would read as "not matched" (review 2). Only "Unit"/"unit" is accepted, a stricter rule than the
+      # regex's /i; a miss keeps the unit, the safe side (review 3).
       _au_gone=""
-      case "$_au_err" in
-        *"Unit "*" not loaded"*|*"Unit "*" does not exist"*|*"Unit "*" not found"*) _au_gone=yes ;;
-        *"unit "*" not loaded"*|*"unit "*" does not exist"*|*"unit "*" not found"*) _au_gone=yes ;;
-      esac
+      while IFS= read -r _au_line; do
+        case "$_au_line" in *"Unit "*) _au_rest="${_au_line#*Unit }" ;; *"unit "*) _au_rest="${_au_line#*unit }" ;; *) continue ;; esac
+        case "$_au_rest" in "file "*) _au_rest="${_au_rest#file }" ;; esac
+        _au_word="${_au_rest%% *}"; _au_tail="${_au_rest#* }"
+        [ -n "$_au_word" ] && [ "$_au_tail" != "$_au_rest" ] || continue
+        case "$_au_tail" in "not loaded"*|"does not exist"*|"not found"*) _au_gone=yes ;; esac
+      done <<AU_ERR
+$_au_err
+AU_ERR
       if [ "$_au_rc" -ne 0 ] && [ "$_au_rc" -ne 5 ] && [ -z "$_au_gone" ]; then
         info "could not stop the background service for $_name, so it is kept: run systemctl --user disable --now $_uname as this user, then remove $_unit"
         continue
