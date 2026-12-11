@@ -87,3 +87,70 @@ test('#10856: a page-shows check that throws tells the window it cannot tell, ne
     win, () => true, () => false, () => false, () => { throw new Error('boom'); });
   assert.equal(win.kosmosSafeToRestart(), 'unknown');
 });
+
+/* Angel's ask (m14108): the REAL functions with What's New in the page, nothing stubbed. A tiny selector matcher for
+   exactly the selector shapes these functions use; any other shape throws, so a new selector fails here loudly. */
+function fakePage(nodes) {
+  const all = [];
+  const add = (n, parent) => {
+    const el = { tag: n.tag || 'div', id: n.id || '', cls: n.cls || [], attrs: n.attrs || {}, hidden: !!n.hidden, parent };
+    el.getClientRects = () => { for (let e = el; e; e = e.parent) if (e.hidden) return []; return [{}]; };
+    el.closest = (sel) => { for (let e = el; e; e = e.parent) if (one(e, sel)) return e; return null; };
+    all.push(el);
+    for (const c of n.kids || []) add(c, el);
+  };
+  function one(el, sel) {
+    let rest = sel.trim();
+    const tag = /^[a-z]+/.exec(rest);
+    if (tag) { if (el.tag !== tag[0]) return false; rest = rest.slice(tag[0].length); }
+    while (rest) {
+      let m;
+      if ((m = /^\.([\w-]+)/.exec(rest))) { if (!el.cls.includes(m[1])) return false; }
+      else if ((m = /^#([\w-]+)/.exec(rest))) { if (el.id !== m[1]) return false; }
+      else if ((m = /^\[([\w-]+)(\^?=)"([^"]*)"\]/.exec(rest))) {
+        const v = m[1] === 'hidden' ? (el.hidden ? '' : null) : el.attrs[m[1]];
+        if (v == null || (m[2] === '=' ? v !== m[3] : !String(v).startsWith(m[3]))) return false;
+      } else if ((m = /^\[([\w-]+)\]/.exec(rest))) {
+        if (m[1] === 'hidden' ? !el.hidden : !(m[1] in el.attrs)) return false;
+      } else if ((m = /^:not\(([^()]*)\)/.exec(rest))) { if (one(el, m[1])) return false; }
+      else throw new Error('fake page does not know the selector part: ' + rest);
+      rest = rest.slice(m[0].length);
+    }
+    return true;
+  }
+  const list = (sel) => all.filter((el) => sel.split(',').some((s) => one(el, s)));
+  for (const n of nodes) add(n, null);
+  return {
+    activeElement: null,
+    querySelectorAll: list,
+    querySelector: (sel) => list(sel)[0] || null,
+    getElementById: (id) => all.find((el) => el.id === id) || null,
+  };
+}
+const WHATSNEW = { id: 'whatsnew', cls: ['rm-back'], kids: [{ cls: ['wn-box'], attrs: { role: 'dialog', 'aria-modal': 'true' } }] };
+
+function real(nodes) {
+  const doc = fakePage(nodes);
+  const win = { kosmosLastActivity: 0, kosmosWhatsNewPending: false };
+  const out = new Function('window', 'document', 'UPDATE_TYPED', 'THREAD_BOTTOM_SLACK',
+    page.liftConst(SCRIPT, 'RESTART_QUIET_MS') + '\n' + page.liftConst(SCRIPT, 'RESTART_WN_HOLD_MS') + '\n'
+    + page.liftAll(SCRIPT, ['tipMenuOpen', 'tipModalOpen', 'threadAtBottom', 'updateNothingToLose', 'updateShowsOver',
+      'updateShowsOnce', 'restartHold', 'restartHoldWhy'])
+    + '\n' + PUBS.join('\n') + '\nreturn { lose: !updateNothingToLose() };')(win, doc, new Set(), SLACK);
+  return { safe: win.kosmosSafeToRestart(), why: win.kosmosRestartHoldWhy(), lose: out.lose };
+}
+
+test('#10856 (#9901, Angel m14108): with the real functions, What\'s New alone hands the restart over', () => {
+  const r = real([WHATSNEW]);
+  assert.equal(r.why, 'whatsnew', 'What\'s New still holds its own hand-over');
+  assert.equal(r.safe, 'hold');
+  assert.equal(r.lose, true, 'CONTROL: the plain check (the hidden-tab reload) still counts What\'s New as open, as before');
+  assert.equal(real([]).why, 'other', 'CONTROL: no What\'s New, no hand-over');
+});
+
+test('#10856 (#9901): a second window open beside What\'s New keeps the restart held', () => {
+  assert.equal(real([WHATSNEW, { id: 'del-modal', cls: ['rm-back'] }]).why, 'other', 'a second cover was left out with What\'s New');
+  assert.equal(real([WHATSNEW, { attrs: { role: 'dialog' } }]).why, 'other', 'a dialog beside What\'s New was left out');
+  assert.equal(real([WHATSNEW, { id: 'del-modal', cls: ['rm-back'], hidden: true }]).why, 'whatsnew', 'CONTROL: a closed cover holds nothing');
+  assert.equal(real([WHATSNEW, { id: 'panel-settings' }]).why, 'other', 'Settings under What\'s New was left out');
+});

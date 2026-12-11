@@ -27300,7 +27300,9 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('compositionend', () => { UPDATE_COMPOSING_SINCE = 0; }, true);
   document.addEventListener('focusout', () => { UPDATE_COMPOSING_SINCE = 0; }, true);
 }
-function updateNothingToLose() {
+/* kosmos#10856: `besides` is passed to tipModalOpen, only by restartHoldWhy, so What's New does not hold its own
+   hand-over (Angel measured it: with What's New open this answered false, so 'whatsnew' was never answered, #9901). */
+function updateNothingToLose(besides) {
   const busy = [typeof TALK_SENDING !== 'undefined' && TALK_SENDING, typeof PJ_SENDING !== 'undefined' && PJ_SENDING,
     typeof PJ_REPLY_SENDING !== 'undefined' && PJ_REPLY_SENDING, typeof TERM_SENDING !== 'undefined' && TERM_SENDING,
     typeof PJ_POSTING !== 'undefined' && PJ_POSTING,   // round 9: a room post in flight
@@ -27371,7 +27373,7 @@ function updateNothingToLose() {
   if ([...UPDATE_TYPED].some((t) => String(t.isContentEditable ? t.textContent : t.value || '').trim() && !boxKept(t))) return false;
   const attached = typeof ATTACH_PENDING !== 'undefined' && ATTACH_PENDING;
   if (attached && Object.values(attached).some((m) => m && Object.values(m).some((v) => Array.isArray(v) ? v.length : !!v))) return false;
-  if (typeof tipModalOpen === 'function' && tipModalOpen()) return false;
+  if (typeof tipModalOpen === 'function' && tipModalOpen(besides)) return false;
   return true;
 }
 /* #4347: a page the person is looking at reloads itself too, but only when nothing it shows could be lost. Holds, each
@@ -27387,12 +27389,12 @@ const UPDATE_QUIET_MS = 2 * 60 * 1000;
    (kosmosSafeToRestart, restartHoldWhy) uses them too. updateShowsOnce: something a restart would take away or cut
    off (Settings, a sign-in code, an Undo, an action running, a focused box, a thread scrolled up); updateShowsOver: a
    menu, cover, dialog or window open over the page. Each answers true when it holds. */
-function updateShowsOver() {
+function updateShowsOver(besides) {
   if (typeof tipMenuOpen !== 'function' || tipMenuOpen()) return true;
-  if (typeof tipModalOpen !== 'function' || tipModalOpen()) return true;
+  if (typeof tipModalOpen !== 'function' || tipModalOpen(besides)) return true;
   if (!document.querySelectorAll) return true;
   return [...document.querySelectorAll('[aria-modal="true"], [role="dialog"], [role="alertdialog"], dialog[open]')]
-    .some((m) => !!m.getClientRects && m.getClientRects().length > 0);
+    .some((m) => !!m.getClientRects && m.getClientRects().length > 0 && !(besides === 'whatsnew' && m.closest && m.closest('#whatsnew')));
 }
 function updateShowsOnce() {
   const running = [typeof RLINE !== 'undefined' && RLINE, typeof PLUS_ADMINKEY !== 'undefined' && PLUS_ADMINKEY,
@@ -27463,10 +27465,10 @@ function restartHoldWhy() {
   if (window.kosmosWhatsNewPending === true && Date.now() - (window.kosmosWhatsNewSince || 0) < RESTART_WN_HOLD_MS) return 'other';
   if (Date.now() - (window.kosmosLastActivity || 0) < RESTART_QUIET_MS) return 'other';
   if (!document.getElementById('whatsnew')) return 'other';
-  /* kosmos#10856: What's New is the only thing open (it is itself a dialog, so updateShowsOver is not asked here), and
-     nothing under it would be taken away. */
-  if (updateShowsOnce()) return 'other';
-  return updateNothingToLose() === true ? 'whatsnew' : 'other';
+  /* kosmos#10856: What's New is the only thing open (nothing else over the page, What's New itself left out) and nothing
+     under it would be taken away or lost. */
+  if (updateShowsOver('whatsnew') || updateShowsOnce()) return 'other';
+  return updateNothingToLose('whatsnew') === true ? 'whatsnew' : 'other';
 }
 if (typeof window !== 'undefined') window.kosmosRestartHoldWhy = () => {
   try { return restartHoldWhy(); } catch { return 'other'; }
@@ -102112,9 +102114,12 @@ function tipMenuOpen() {
   return !!document.querySelector('[aria-haspopup][aria-expanded="true"], #burger[aria-expanded="true"], #worldsw-btn[aria-expanded="true"]');
 }
 
-function tipModalOpen() {
+function tipModalOpen(besides) {
   // #4356: the first screen (.frc-back) covers the board as first run does; no tip opens under it.
-  return !!document.querySelector('.rm-back:not([hidden]), .fr-back:not([hidden]), .frc-back:not([hidden]), .upd-back, .restart-back, dialog[open], #pnav:not([hidden])');   // #4823 the phone menu
+  /* kosmos#10856: `besides` (an id, only 'whatsnew' today) leaves that one cover out, so the Mac window's restart can
+     ask whether anything OTHER than What's New is open (restartHoldWhy). Every other caller passes nothing. */
+  const rm = besides === 'whatsnew' ? '.rm-back:not([hidden]):not(#whatsnew)' : '.rm-back:not([hidden])';
+  return !!document.querySelector(rm + ', .fr-back:not([hidden]), .frc-back:not([hidden]), .upd-back, .restart-back, dialog[open], #pnav:not([hidden])');   // #4823 the phone menu
 }
 
 function tipVisibleAny(sel) {
