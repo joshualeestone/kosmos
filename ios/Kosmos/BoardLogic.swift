@@ -2065,6 +2065,9 @@ enum Board {
         // keys its buttons on it, and a notification's Reply reads it to refuse while a question is up (#7017,
         // NotificationAction.standingQuestion), so the marking is load-bearing for both.
         enum WayThrough: Equatable { case question, permission, attachment, draft }
+        // kosmos#10857: the wake "hello" Kosmos sends for the person when an agent is started (the board's dmRow wake
+        // shape, kosmos#10835), drawn as Kosmos's line in the board's words. How far it got: only `placed` says it was said.
+        enum Wake: Equatable { case placed, unconfirmed, notReached(String?) }
         let id: String
         // The Mac's own time for the row, as it sent it: a sent message is matched to its row by it.
         let atRaw: String?
@@ -2118,6 +2121,8 @@ enum Board {
         var options: [String] = []
         // kosmos#10699: a row sent for the person without their typing it (the board's wake hello): not their answer.
         var automatic = false
+        // kosmos#10857: set on the wake hello (who is then .kosmos); nil on every other row.
+        var wake: Wake? = nil
         // Reply and reactions only on this agent's own messages, not a question (server.js: a reply_to must be the
         // agent's or the person's, never a question; chat.reactDirect: only `from === name`), as the board's hover bar.
         func answerable(by session: String) -> Bool {
@@ -2439,7 +2444,8 @@ enum Board {
     static func replyHead(to target: String?, in rows: [ChatRow], agentName: String, session: String = "", olderLeft: Int) -> ReplyHead? {
         guard let target else { return nil }
         if let orig = rows.first(where: { $0.atRaw == target }) {
-            return .answers(who: orig.who == .person ? "You" : agentName, gist: replyGist(orig, agentName: agentName, session: session))
+            // kosmos#10857: a reply to the wake hello names Kosmos (the board's dmReplyWho).
+            return .answers(who: orig.who == .person ? "You" : orig.wake != nil ? "Kosmos" : agentName, gist: replyGist(orig, agentName: agentName, session: session))
         }
         // "Further back" only when older messages are left out and the original is older than the oldest one here.
         let oldest = rows.compactMap(\.atRaw).min()
@@ -3494,7 +3500,13 @@ enum Board {
             let at = row["at"] as? String
             let kind = row["kind"] as? String
             let from = (row["from"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            let who: ChatRow.Who = kind == "kosmos" ? .kosmos : (kind == "question" || from != nil) ? .agent : .person
+            // kosmos#10857: the wake hello, recognised by its shape as the board's dmRow does (kosmos#10835): no sender,
+            // automatic, exactly "hello", no file. Every wake sender (the board and this app's AgentInfoLogic) posts exactly
+            // that, so rows already stored read right. Known limit, shared with the board: a forwarded "hello" (#8864) reads
+            // as the wake too.
+            let isWake = from == nil && kind != "question" && kind != "kosmos" && (row["automatic"] as? Bool) == true
+                && text == "hello" && row["attachment"] == nil && (row["attachments"] as? [Any])?.isEmpty != false
+            let who: ChatRow.Who = (kind == "kosmos" || isWake) ? .kosmos : (kind == "question" || from != nil) ? .agent : .person
             // The Mac's own id where it gives one; otherwise a stable one from the row (two rows can share a time).
             let base = (row["id"] as? String).flatMap { $0.isEmpty ? nil : "id|" + $0 } ?? ((at ?? "") + "|" + (from ?? "") + "|" + (kind ?? ""))
             let n = seen[base, default: 0]
@@ -3529,7 +3541,30 @@ enum Board {
                            preview: parseLinkPreview(row["preview"]),
                            draftId: way == .draft && kind == "kosmos" ? draftId(row["draftId"]) : nil,
                            options: who == .agent && from != nil && kind == nil ? parseReplyOptions(row["options"]) : [],
-                           automatic: who == .person && isTrue(row["automatic"]))
+                           automatic: who == .person && isTrue(row["automatic"]),
+                           wake: isWake ? wakeState(row["delivery"]) : nil)
+        }
+    }
+
+    // kosmos#10857: how far the wake hello got, from its delivery (the board's dmRow: placed, unconfirmed, anything else
+    // or none is not reached, with the Mac's reason when it gave one).
+    static func wakeState(_ delivery: Any?) -> ChatRow.Wake {
+        let d = delivery as? [String: Any]
+        switch d?["state"] as? String {
+        case "placed": return .placed
+        case "unconfirmed": return .unconfirmed
+        default: return .notReached((d?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+        }
+    }
+
+    // kosmos#10857: the board's words for the wake hello (dmRow, kosmos#10835), word for word.
+    static func wakeLine(_ wake: ChatRow.Wake, name: String) -> String {
+        let who = name.isEmpty ? "them" : name
+        switch wake {
+        case .placed: return "Kosmos said hello to wake \(who)."
+        case .unconfirmed: return "Kosmos said hello to wake \(who). It may not have reached them."
+        case .notReached(let because):
+            return "Kosmos tried to say hello to wake \(who), but it did not reach them." + (because.map { " " + sentence($0) } ?? "")
         }
     }
 

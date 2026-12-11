@@ -7866,5 +7866,34 @@ do {
     check(Board.openOptionsRow(two) == two[1].id, "kosmos#10699: only the newest question's buttons")
     check(Board.openOptionsRow([]) == nil, "kosmos#10699: CONTROL: nothing open in an empty conversation")
 }
+// kosmos#10857: the wake hello Kosmos sends when an agent is started reads as Kosmos's line, in the board's words (#10835).
+do {
+    func rows(_ list: [[String: Any]]) -> [Board.ChatRow] {
+        let d = try! JSONSerialization.data(withJSONObject: ["messages": list, "olderCount": 0])
+        return Board.parseThread(d)!.rows
+    }
+    let wake: [String: Any] = ["at": "2026-12-11T10:00:00.000Z", "text": "hello", "automatic": true, "delivery": ["state": "placed"]]
+    func with(_ extra: [String: Any]) -> [String: Any] { wake.merging(extra) { $1 } }
+    let r = rows([wake])[0]
+    check(r.who == .kosmos && r.wake == .placed, "kosmos#10857: the wake row is Kosmos's, placed")
+    check(Board.wakeLine(r.wake!, name: "Casey") == "Kosmos said hello to wake Casey.", "kosmos#10857: placed, the board's words")
+    let un = rows([with(["delivery": ["state": "unconfirmed"]])])[0]
+    check(un.wake == .unconfirmed && Board.wakeLine(un.wake!, name: "Casey") == "Kosmos said hello to wake Casey. It may not have reached them.", "kosmos#10857: unconfirmed")
+    let no = rows([with(["delivery": ["state": "could_not", "because": "the agent is not running"]])])[0]
+    check(Board.wakeLine(no.wake!, name: "Casey") == "Kosmos tried to say hello to wake Casey, but it did not reach them. The agent is not running.", "kosmos#10857: not reached, with the reason as a sentence")
+    let none = rows([with(["delivery": NSNull()])])[0]
+    check(none.wake == .notReached(nil) && Board.wakeLine(none.wake!, name: "") == "Kosmos tried to say hello to wake them, but it did not reach them.", "kosmos#10857: no delivery reads as not reached, and no name as them")
+    // Controls, each one field away from the wake: drawn as before.
+    check(rows([with(["automatic": false])])[0].who == .person && rows([with(["automatic": false])])[0].wake == nil, "kosmos#10857: the person's own typed hello is still theirs")
+    check(rows([with(["text": "hello there"])])[0].who == .person, "kosmos#10857: another automatic line is still the person's row")
+    check(rows([with(["attachments": [["name": "a.pdf", "path": "a.pdf"]]])])[0].who == .person, "kosmos#10857: an automatic hello with a file is not the wake")
+    check(rows([with(["from": "casey"])])[0].who == .agent, "kosmos#10857: the agent's own hello is the agent's")
+    check(rows([with(["kind": "question", "from": "casey"])])[0].wake == nil, "kosmos#10857: a question is never the wake")
+    // A reply quoting the wake names Kosmos; a reply quoting the person's hello still says You.
+    let quoted = rows([wake, with(["at": "2026-12-11T10:01:00.000Z", "automatic": false])])
+    check(Board.replyHead(to: "2026-12-11T10:00:00.000Z", in: quoted, agentName: "Casey", olderLeft: 0) == .answers(who: "Kosmos", gist: "hello"), "kosmos#10857: a reply to the wake names Kosmos")
+    check(Board.replyHead(to: "2026-12-11T10:01:00.000Z", in: quoted, agentName: "Casey", olderLeft: 0) == .answers(who: "You", gist: "hello"), "kosmos#10857: a reply to the person's hello still says You")
+    check(![Board.wakeLine(.placed, name: "x"), Board.wakeLine(.unconfirmed, name: "x"), Board.wakeLine(.notReached("y"), name: "x")].contains { $0.contains("\u{2014}") }, "kosmos#10857: no em dash")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
