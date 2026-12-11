@@ -1,8 +1,8 @@
 # kosmos#10732: keeps the Ubuntu packages the browser checks install (about 177 MB) in a cache on main, so a pull
 # request's browser-checks run restores them instead of downloading them all from one mirror. A cache saved by a pull
 # request is visible to that pull request alone; one saved on main is visible to every pull request, so this is the
-# only place the set is saved. It runs when what the set depends on changes on main, every Monday (the hosted runner
-# image changes about weekly, and with it the package versions), and by hand. Each set is built from an empty folder,
+# only place the set is saved. It runs when what the set depends on changes on main, every day (the hosted runner image
+# changes about weekly, on no fixed day, and with it the package versions), and by hand. Each set is built from an empty folder,
 # so it never carries an older image's packages, and a run whose set already exists does nothing.
 name: apt-keep seed
 
@@ -15,7 +15,7 @@ on:
       - 'tools/ci-browser-deps.sh'
       - '.github/workflows/apt-keep-seed.yml'
   schedule:
-    - cron: '30 9 * * 1'
+    - cron: '30 9 * * *'
   workflow_dispatch:
 
 permissions:
