@@ -2222,6 +2222,31 @@ const SCREENS = [
     await page.waitForSelector('#pj-room .msg-alsoans', { state: 'attached', timeout: 8000 });
     await page.evaluate(() => { const t = document.querySelector('#pj-room .msg-alsoans'); if (t) t.scrollIntoView({ block: 'center' }); });
   } },
+  /* kosmos#10780 (April): a room post whose files the board no longer holds. One was left out of a restored backup, one
+     was removed; the third is still here, as the control. The post is added on the way to the page; nothing is written. */
+  { name: 'room-gone-10780', owner: 'April', noServiceWorker: true, go: async (page, data) => {
+    await page.route(/\/api\/project\/[^/]+\/room(\?[^#]*)?$/, async (r) => {
+      try {
+        if (r.request().method() !== 'GET') { await r.continue(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        const f = (n, name, type, size, gone) => ({ url: '/api/attachment/' + String(n).repeat(24).slice(0, 24), name, type, size, kind: 'other', preview: null, ...(gone ? { gone } : {}) });
+        rows.push({ kind: 'post', id: 'm10780001', from: data.chatAgent, fromKind: 'agent', at: new Date().toISOString(), to: [], outcomes: {},
+          text: 'Here are the printer terms, the launch deck and the price list.',
+          attachments: [f('a', 'printer-terms.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 48210, 'backup'),
+            f('b', 'launch-deck.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 2310400, 'removed'),
+            f('c', 'price-list.txt', 'text/plain', 1822, null)] });
+        body.rows = rows;
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await SCREENS.find((s) => s.name === 'project-room').go(page, data);
+    await page.waitForSelector('#pj-room .att-gone', { state: 'attached', timeout: 8000 });
+    await page.evaluate(() => { const t = document.querySelector('#pj-room .att-gone'); if (t) t.scrollIntoView({ block: 'center' }); });
+  } },
   /* kosmos#7614 (Mona Lisa): the compact message bar ("..." last) and Delete message. The room the board serves gets an
      agent's post and one of the person's own added on the way to the page, from chatAgent; nothing is written to the
      board, and the Delete dialog is shot open, never pressed. msgbar shows the agent post's bar (hovered on a computer,
@@ -2742,6 +2767,16 @@ const SCREENS = [
     await pbFilesShot(page, { running: false, startedAt: null, last: { finishedAt: Date.now(), ok: true, restored: 1204, failed: 2, world: PB_COPY,
       details: { failed: [{ path: 'projects/site/assets/hero.png', why: 'sample' }, { path: 'workers/sam/notes/old.md', why: 'sample' }], leftOutAtBackup: 12, fetchProblems: [] } } },
     async () => { await page.waitForSelector('#pb-files-open', { state: 'visible', timeout: 10000 }); await page.click('#pb-files-failed-sum'); }); } },
+  /* kosmos#10780 (April): a finished restore names what the backup left out, each with its reason in plain words, in a
+     disclosure shot open. The names and reasons are made up; the answer keeps the board's shape. */
+  { name: 'pb-files-leftout-10780', owner: 'April', noServiceWorker: true, go: async (page) => {
+    await pbFilesShot(page, { running: false, startedAt: null, last: { finishedAt: Date.now(), ok: true, restored: 1204, failed: 0, world: PB_COPY,
+      details: { failed: [], leftOutAtBackup: 4, fetchProblems: [], leftOut: [
+        { path: 'projects/site/contracts/printer-terms.docx', why: 'something inside it looks like a password or key' },
+        { path: 'projects/site/deck/launch-with-video.pptx', why: 'it holds another file inside it (an embedded document, a macro or an object), which Kosmos does not open' },
+        { path: 'workers/sam/Files/price-list.pdf', why: 'a PDF (Kosmos does not check inside PDFs yet)' },
+        { path: 'workers/sam/Files/old-photos.zip', why: 'sample' }] } } },
+    async () => { await page.waitForSelector('#pb-files-leftout', { state: 'visible', timeout: 10000 }); await page.click('#pb-files-leftout-sum'); }); } },
   { name: 'pb-files-stopped', owner: 'Baron Draxum', noServiceWorker: true, go: async (page) => {
     await pbFilesShot(page, { running: false, startedAt: null, last: { finishedAt: Date.now(), ok: false, code: 'stopped', stoppedByPerson: true,
       because: 'You stopped this restore. The files it had already restored stay in its new Kosmos.' } },
