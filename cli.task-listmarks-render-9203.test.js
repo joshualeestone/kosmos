@@ -103,6 +103,8 @@ const FIXTURES = [
   { parent: 2, subtasks: { done: 3, total: 5, built: 1, unrun: 1, held: 1 } },
   { repeatWords: 'every Monday', repeatNextWords: 'Monday 30 November' },
   { repeatNextWords: 'Monday 30 November' },
+  // kosmos#10696 part 3: a built repeating task: its one-off part waits on a review and its runs go on.
+  { builtAt: BUILT, builtWaitingOn: 'review', repeat: { every: 'week' }, repeatWords: 'every Monday', repeatNextWords: 'Monday 30 November' },
   { wakeWords: 'waits for #3 to merge' },
   { wakeMetWords: 'the branch moved' },
   { wakeMetWords: 'the branch moved', wakeToldAt: BUILT },
