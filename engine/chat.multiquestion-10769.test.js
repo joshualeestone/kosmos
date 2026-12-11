@@ -176,12 +176,28 @@ test('#10769 a Submit tab that is not exactly Submit answers over Cancel, highli
   }
 });
 
-/* Review 2: the known limit, pinned. The open tab is drawn in colour only, so two UNANSWERED tabs with the same words and
-   the same choices read alike, and a press for one is accepted on the other. Nothing is final until the Submit tab, which
+/* Reviews 2 and 5: the known limit, pinned. The open tab is drawn in colour only, so any two tabs with the same words and
+   the same choices, answered or not, read alike, and a press for one is accepted on the other. Nothing is final until the Submit tab, which
    lists every answer under its tab's name and is the only place an answer is sent. */
-test('#10769 known limit: two unanswered tabs with the same words and choices read alike', () => {
+test('#10769 known limit: two tabs with the same words and choices read alike, answered or not', () => {
   const a = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Front   Back   Submit');
   assert.match(status.claudeQuestionMenu(a).question, /\[Ask Front Back Submit\]$/, 'the identity is the header, not the open tab');
+  const b = TAB1.replace('Ask  Sign colour   Opening day   Submit', 'Ask  Front ✔   Back   Submit');
+  assert.match(status.claudeQuestionMenu(b).question, /\[Ask Front ✔ Back Submit\]$/);
+});
+
+test('#10769 review 5: no refusal offers a typed number on a step of several (only a page press answers it)', async () => {
+  const one = fs.readFileSync(path.join(__dirname, '..', 'test-support', 'claude-screens', 'question-menu-2.1.345.txt'), 'utf8');
+  for (const [screen, offered] of [[TAB1, false], [one, true]]) {
+    await withClaude(screen, async (board) => {
+      const t = arm([screen]);
+      const v = await chat.deliverAsync('casey', 'A room post for Casey.', board.agents);
+      assert.match(v.because, /showing a question on its screen/);
+      if (offered) assert.match(v.because, /by its number in its direct messages/, 'the control: the one-question form keeps it');
+      else assert.doesNotMatch(v.because, /by its number/);
+      assert.deepEqual(t.keys(), []);
+    });
+  }
 });
 
 test('#10769 the tick-several form still has no buttons and nothing is typed at it', () => {
