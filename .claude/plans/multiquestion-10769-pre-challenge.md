@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: multiquestion-10769
-diff_hash: 897c6ed42180d2679bfff86f67604539b17b6e0de0a98e23aeff7bc35f604f9b
+diff_hash: eee9a0dfadde9daee75aa2135fcf88adfc4d847114e7e57e959ffc0ee3379479
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T18:12:07Z
+timestamp: 2026-12-11T19:02:41Z
 iterations: 8
 converged: false
 ---
@@ -28,6 +28,15 @@ all of main's side and added this branch's several-question fallback to it. The 
 reviewed patch is that claudeAskManyStep now takes `given` and hands it to claudeAskMenu (3 lines), so a long choice on a
 question tab is read at the same width as on a one-question form. Tests after the rebase: the 28 test files naming the
 reader, the press, the close or permgrow, 1,309 tests, 1,308 pass, 0 fail, 1 skipped (as before).
+
+### The watcher's judge, 2026-12-11 (0.8.59 red, Splinter 12:20)
+CI on the rebased head went red on the Mac node suite: tools.claude-redraw.test.js held that the several-question form
+may show no buttons, which this branch changes on purpose. The judge (tools/lib/claude-redraw-screens.js, judgeSeveral)
+now passes only the open tab's own choices, marked `many`, with the tab header present and the open tab's own question
+before it; it refuses a one-question read, another tab's choices, another tab's question, no header, and the Submit
+step. Two blind rounds (Sonnet): round 1 found the tab-name check could never fail (the header names every tab), fixed;
+round 2 found the Submit test did not assert its reason, fixed, and no wrong-tab path left. Controls: the old judge
+put back turns two tests red. tools.claude-redraw.test.js 39 of 39.
 
 ### Per-Iteration Breakdown
 
