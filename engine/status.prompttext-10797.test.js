@@ -19,6 +19,7 @@ for (const runner of ['gemini', 'codex']) test('#10797: ' + runner + ': an empty
     const long = read(runner, screen(runner, size + '-long'));
     assert.ok(long.ok && long.text.length > 400 && /is a longer part of this/.test(long.text), size + ': ' + JSON.stringify(long).slice(0, 200));
     if (runner === 'codex') assert.match(long.text, /END$/, size);
+    assert.deepEqual([empty.cut, long.cut], [false, size !== '200x50'], size + ': is a part out of sight');
   }
 });
 
@@ -47,6 +48,8 @@ test('#10797: grok: an empty prompt, a line and a long one; its own suggestion i
   const all = fs.readFileSync(at('grok-screens/prompt-80x40-long-1.0.41.ansi'), 'utf8');
   const whole = status.promptText('grok', all).text;
   for (let c = 0x2581; c <= 0x2588; c += 1) assert.equal(status.promptText('grok', all.replace('\u2584', String.fromCharCode(c))).text, whole, 'the bar may begin with ' + String.fromCharCode(c));
+  const lineShot = fs.readFileSync(at('grok-screens/prompt-80x40-line-1.0.41.ansi'), 'utf8').trimEnd();
+  assert.equal(status.promptText('grok', lineShot + '\nmore\nof\nsomething else\n').ok, false, 'a box with more than its two rows below is not the prompt');
   const questions = fs.readdirSync(at('grok-screens')).filter((f) => /^question-(?!unfocused|draft)/.test(f));
   assert.ok(questions.length > 8, 'CONTROL: the recorded questions were found');
   for (const f of questions) assert.deepEqual(read('grok', 'grok-screens/' + f), { ok: false }, f);

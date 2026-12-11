@@ -1295,7 +1295,7 @@ function stillHoldsOurEnd(text, wire) {
   const w = squash(wire);
   return squash(text).includes(w.slice(-Math.min(20, w.length)));
 }
-/* The live box of a Claude Code pane, read with its colours; { ok: false } when it cannot be read. */
+/* The live box of a pane, read with its colours; { ok: false } when it cannot be read. */
 function readComposer(target, card) {
   if (promptReadable(card)) {
     const shown = tmux(['capture-pane', '-e', '-p', '-t', target]);
@@ -1309,6 +1309,11 @@ function readComposer(target, card) {
    after the Enter, and does one kept behind a question stand there whole again. What else stands in them is never judged
    or held back for, as before. Measured: both are empty 5 to 8 ms after an Enter, idle or at work. */
 const promptReadable = (card) => !!card && (card.runner === 'codex' || card.runner === 'gemini' || card.runner === 'grok');
+/* The kept line, and nothing else, stands in such a prompt. Only its end counts where the prompt may hide the start (`cut`):
+   a prompt that shows all it holds and only a part of ours was shortened by the person. */
+const promptShowsKept = (box, kept) => !!kept && box.ok === true && !!box.text && rememberedShows(box.text, kept, box.cut !== true, box.rows);
+/* A long paste these programs draw as a mark of their own, "[Pasted ...]": its words cannot be seen, so nobody can say it went. */
+const PROMPT_FOLD = /\[Pasted\b/i;
 /* Only Claude Code's box is read this way; other runners draw their own and keep today's verdict. */
 const composerReadable = (card) => !!card && String(card.runner || 'claude') === 'claude';
 /* #6256 item 1: true only when a Claude Code card's input box is read and holds nothing (roomhold's retry of posts
@@ -1317,9 +1322,16 @@ function inputBoxEmpty(card) {
   return inputBoxReads(card) === 'empty';
 }
 /* #7212: what the box a delivery types into reads now: 'empty', 'text' (something unsent sits there), or 'unread' (no
-   Claude Code box Kosmos can read). inputBoxEmpty holds deliveries on both of the last two (the #6256 rule), and the
+   box Kosmos can read). inputBoxEmpty holds deliveries on both of the last two (the #6256 rule), and the
    board log says which, because only 'text' is something a person or the stuck-input sweep can see and clear. */
 function inputBoxReads(card) {
+  if (card && promptReadable(card) && card.target) {
+    /* kosmos#10797: here only a kept line of ours holds a delivery (earlierInPrompt), so only that one is 'text'; a person's
+       words there never held anything, and must not keep what waits behind ours. */
+    const at = paneTarget(card);
+    const shown = readComposer(at, card);
+    return shown.ok !== true ? 'unread' : promptShowsKept(shown, recallUnsent(at)) ? 'text' : 'empty';
+  }
   if (!card || !composerReadable(card) || !card.target) return 'unread';
   const box = readComposer(paneTarget(card));   // review 5: the exact pane the delivery types into
   if (box.ok !== true) return 'unread';
@@ -1531,6 +1543,12 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
     if (!box.ok) return { outcome: 'unread', retried };
     const holds = composerHolds(box.text, wire, pin);
     if (holds === 'empty') return { outcome: 'sent', retried };
+    if (promptReadable(card) && PROMPT_FOLD.test(box.text) && !PROMPT_FOLD.test(wire)) {   // kosmos#10797: perhaps ours, folded
+      if (waited >= settleMs) return { outcome: 'unread', retried };
+      yield { wait: SUBMIT_LOOK_MS };
+      waited += SUBMIT_LOOK_MS;
+      continue;
+    }
     /* Round 9: other text, but none of our ending in it: ours went and someone has started typing since. kosmos#6717:
        not for a chip, whose words are hidden: one that is not tied to our paste is someone else's, said as 'other'. */
     if (holds === 'other') {
@@ -1686,26 +1704,28 @@ async function pressRememberedNow(target, card, wide = false) {
     release();
   }
 }
-/* kosmos#10797: before a line is typed to Codex or Gemini: an earlier line of ours still standing in the prompt (a question
+/* kosmos#10797: before a line is typed to Codex, Gemini or Grok: an earlier line of ours still standing in the prompt (a question
    opened before its Enter) is sent first, by itself, so the two never go as one. 'sent'; 'stands' (it could not be sent: the
-   new line is not typed behind it); or 'none': nothing of ours is there, and what else may be is left as it was. */
+   new line is not typed behind it); or 'none': nothing of ours is there, and what else may be is left as it was. `asks`: a
+   question is open after our Enter, so nothing may be typed now. */
 function earlierInPrompt(target, card, sessionName, roster, at) {
   const kept = recallUnsent(target);
-  if (!kept) return 'none';
-  const ours = (b) => b.ok && !!b.text && rememberedShows(b.text, kept, false, b.rows);
-  if (!ours(readComposer(target, card))) return 'none';
+  if (!kept) return { held: 'none' };
+  const ours = (b) => promptShowsKept(b, kept);
+  if (!ours(readComposer(target, card))) return { held: 'none' };
   let gated = false;
   try { gated = typingGate(sessionName, kept.wire, roster, '', '', at).ok === true; } catch { gated = false; }
-  if (!gated || !verifyAtSend(card).ok || !ours(readComposer(target, card))) return 'stands';
+  if (!gated || !verifyAtSend(card).ok || !ours(readComposer(target, card))) return { held: 'stands' };
   const pressed = tmux(['send-keys', '-t', target, 'Enter']);
-  if (!pressed.ran || pressed.status !== 0) return 'stands';
+  if (!pressed.ran || pressed.status !== 0) return { held: 'stands' };
   const steps = submitConfirmSteps(card, target, kept.wire, false, EARLIER_SETTLE_MS);
   let step = steps.next();
   while (!step.done) { submitGap(step.value.wait); step = steps.next(); }
-  if (!step.value || step.value.outcome !== 'sent') return ours(readComposer(target, card)) ? 'stands' : 'none';
+  const asks = questionOpenedMeanwhile(card, sessionName, roster, at);
+  if (!step.value || step.value.outcome !== 'sent') return { held: ours(readComposer(target, card)) ? 'stands' : 'none', asks };
   forgetUnsent(target);
   if (kept.seq != null) tellEarlierSubmitted(kept.seq);
-  return 'sent';
+  return { held: 'sent', asks };
 }
 /* kosmos#6436: the retries after an unsent verdict. Each one that finds the line gone (sent, emptied, or replaced by a
    newer one) does nothing; one that finds a newer line remembered leaves it to that line's own retries. */
@@ -3285,7 +3305,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     }
     emptyBefore = box.ok && !box.text;
   } else if (promptReadable(allowed.card) && answer !== 'key' && !gate.into.evidence) {
-    const held = earlierInPrompt(target, allowed.card, sessionName, roster, at);
+    const { held, asks } = earlierInPrompt(target, allowed.card, sessionName, roster, at);
+    if (asks) return { state: DELIVERY.COULD_NOT, because: asks, menuOpen: true, at, paneState, paneNote: noteFor(DELIVERY.COULD_NOT) };
     if (held === 'stands') return { state: DELIVERY.COULD_NOT, because: NOT_OURS_BECAUSE, inputHeld: true, busy: true, at, paneState, paneNote: noteFor(DELIVERY.COULD_NOT) };
     earlierSubmitted = held === 'sent';
   }
@@ -3445,7 +3466,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     const seq = unsentSeq;
     rememberUnsent(target, { wire, at: Date.now(), seq, seen: '', ...(chip ? { chip, chipPid: panePidOf(target) } : {}) });   // pressed once the box is back and shows this line
     scheduleUnsentRetries(target, allowed.card);
-    return { ...verdict, because: OPENED_MEANWHILE_BECAUSE + OPENED_KEPT, unsentSeq: seq };
+    /* `untold` here too: the question may have swallowed the line, and a room post told twice only points to the same post
+       again, while one never told is lost without a word. */
+    return { ...verdict, because: OPENED_MEANWHILE_BECAUSE + OPENED_KEPT, unsentSeq: seq, ...(promptReadable(allowed.card) ? { untold: true } : {}) };
   };
   /* kosmos#10791: the person's answer in words gets its Enter only where it is seen standing in its question. */
   const answering = gate.into.evidence ? sameAsk(gate.into, allowed.card, sessionName, roster) : null;
