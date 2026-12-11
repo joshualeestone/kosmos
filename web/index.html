@@ -17966,6 +17966,9 @@ window.kosmosMeasureScrollbarWidth();
             <option value="mistral" disabled>Mistral &middot; coming soon</option>
           </select>
         </div>
+        <!-- kosmos#10826 item 5: the AI providers the company's policy allows, said before the form is filled in, in Add a
+             provider's words (createPolicyNote). Hidden while there is no list. -->
+        <p class="fhint" id="create-policy-note" hidden></p>
         <!-- ⚠️ HIDDEN AT ONE ACCOUNT, SHOWN AT TWO OR MORE. Josh re-ruled #2097
              on 2026-09-04, superseding the earlier "shown even at one" note that
              stood here: a single-entry menu is a choice presented to someone who
@@ -38733,6 +38736,13 @@ function acctPolicyNote() {
     el.textContent = t; el.hidden = !t;
   }).catch(() => {});
 }
+/* kosmos#10826 item 5: the same line on New agent, under the provider menu, from an /api/org answer (null hides it). */
+function createPolicyNote(j) {
+  const el = document.getElementById('create-policy-note');
+  if (!el) return;
+  const t = acctPolicyNoteText(j);
+  el.textContent = t; el.hidden = !t;
+}
 function closeAcctAdd() {
   ACCT_ADD_VISIT += 1;   // #3939 slice 3c-2: a late answer from this visit acts on nothing
   { const pn = document.getElementById('acct-policy-note'); if (pn) { pn.hidden = true; pn.textContent = ''; } }   // kosmos#8938: never carried into a Sign in again
@@ -54125,12 +54135,21 @@ async function paintPolicy() {
     const got = await (await fetch('/api/policy', { cache: 'no-store' })).json();
     /* #5534 slice 4: the company's AI policy, set in its Kosmos policy, comes first and cannot be changed here. */
     const company = got.company && typeof got.company === 'object' && typeof got.company.name === 'string' ? got.company : null;
+    /* kosmos#10826 item 4: the AI providers the company's policy allows (the board sends them only while a list is in
+       force), said here as a read-only entry too, so a member whose company set only that rule is not told there are
+       no policies. The words are Add a provider's own (acctPolicyNoteText). */
+    const providers = got.providers && typeof got.providers === 'object' && Array.isArray(got.providers.names) ? got.providers : null;
+    const rule = providers ? acctPolicyNoteText({ enrolled: true, org: { kind: providers.kind }, allowedProviderNames: providers.names }) : '';
+    const ruleOrg = { kind: providers && providers.kind };
     if (got.state !== 'saved') {
       const p = document.createElement('p'); p.className = 'fhint';
       p.textContent = got.state === 'unknown'
         ? pjSentence(got.because || 'we could not read the saved policies')
-        : (company ? plusOrgIn(company, 'Every agent gets your company\'s policy below; each one starts following it at its next restart.') : 'No policies here yet.');   // kosmos#6263
+        : company ? plusOrgIn(company, 'Every agent gets your company\'s policy below; each one starts following it at its next restart.')   // kosmos#6263
+        : rule ? plusOrgIn(ruleOrg, 'Your company sets which AI providers this Kosmos may use, below. There are no other policies here yet.')
+        : 'No policies here yet.';
       box.append(p);
+      if (rule) box.append(polProvidersCard(rule, ruleOrg));
       if (company) box.append(polCompanyCard(company));
       return;
     }
@@ -54143,6 +54162,7 @@ async function paintPolicy() {
       ? 'Every agent gets it; each one starts following it at its next restart.'
       : 'Every agent gets all of these; each one starts following them at its next restart.';
     box.append(lead);
+    if (rule) box.append(polProvidersCard(rule, ruleOrg));   // kosmos#10826 item 4: not handed to agents, so not counted above
     if (company) box.append(polCompanyCard(company));
     for (const p of list) box.append(polCard(p));
   } catch {
@@ -54162,6 +54182,19 @@ function polCompanyCard(c) {
   d.textContent = plusOrgIn(c, 'Set by your company in its Kosmos policy. Only your company can change or remove it.');   // kosmos#6263: c.kind, from the board
   const o = document.createElement('span'); o.className = 'fhint polopen';
   o.textContent = (c.opening || '') + (c.chars > 240 ? '…' : '');
+  card.append(head, d, o);
+  return card;
+}
+/* kosmos#10826 item 4: the company's AI provider rule, read-only like its policy entry, in Add a provider's words. */
+function polProvidersCard(rule, org) {
+  const card = document.createElement('div'); card.className = 'polcard polcompany';
+  const head = document.createElement('div'); head.className = 'polhead';
+  const n = document.createElement('b'); n.className = 'polname'; n.textContent = 'AI providers';
+  head.append(n);
+  const d = document.createElement('span'); d.className = 'fhint polfrom';
+  d.textContent = plusOrgIn(org, 'Set by your company in its Kosmos policy. Only your company can change or remove it.');
+  const o = document.createElement('span'); o.className = 'fhint polopen';
+  o.textContent = rule;
   card.append(head, d, o);
   return card;
 }
@@ -74716,6 +74749,10 @@ async function loadCreateExtras(kept) {   // kept: kosmos#8040, the picks to put
      in. Caught in challenge-loop iteration 8: this call site was the one
      of four that never got this treatment. */
   if (asel) asel.innerHTML = '<option value="" disabled selected>Checking…</option>';
+  createPolicyNote(null);   // kosmos#10826 item 5: no line carried over from an earlier open
+  const orgRead = fetch('/api/org', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  // Said on its own, not only beside the default below, which a return in the block can skip.
+  orgRead.then((j) => { if (gen === EXTRAS_GEN) createPolicyNote(j); });
   (async () => {
     let list = [];
     let known = false;
@@ -74812,6 +74849,17 @@ async function loadCreateExtras(kept) {   // kept: kosmos#8040, the picks to put
             && (!x.connection || x.connection.state !== 'none') && x.offerable !== false));
         if (only) { prov.value = only; applyCreateProviderUI(); }
       }
+    }
+    /* kosmos#10826 item 5: a company policy that limits the providers is said up front, and an untouched default on a
+       provider it does not allow moves to one it does (one with an account first), instead of the refusal coming only
+       at Create agent. A deliberate pick, or an import's, is left as it is: create still refuses it, saying why. */
+    const org = await orgRead;
+    if (gen !== EXTRAS_GEN) return;
+    const allowed = org && org.enrolled === true && Array.isArray(org.allowedProviders) ? org.allowedProviders : null;
+    if (prov && allowed && !CREATE_PROVIDER_TOUCHED && !allowed.includes(prov.value)) {
+      const open = Array.prototype.filter.call(prov.options, (o) => !o.disabled && allowed.includes(o.value));
+      const pick = open.find((o) => CREATE_ACCOUNTS.some((x) => x && acctProvider(x) === o.value)) || open[0];
+      if (pick) { prov.value = pick.value; applyCreateProviderUI(); }
     }
     if (kept) createKeptRestore(kept);
   })();

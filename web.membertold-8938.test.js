@@ -113,11 +113,15 @@ test('/api/org sends allowedProviderNames to the screen only, only while a list 
   const agentAnswer = h.slice(gate, h.indexOf('return;', gate));
   assert.ok(gate > 0, 'the screen gate');
   assert.doesNotMatch(agentAnswer, /allowedProviderNames/, 'an agent caller never gets the list');
-  assert.ok(h.indexOf('let allowedProviderNames = null;') > gate, 'the list is read after the screen gate');
-  assert.match(h, /\.\.\.\(allowedProviderNames \? \{ allowedProviderNames \} : \{\}\)/, 'sent only when there is a list');
-  assert.match(h, /const pol = here \? op\.current\(\) : null;/, 'read only while enrolled, and by current(), which applies nothing');
-  assert.match(h, /\.map\(op\.providerName\)/, 'in the menus\u2019 words, the same ones a refusal uses');
-  assert.match(h, /allowedProviderNames = names && !names\.includes\(op\.providerName\(''\)\) \? \[\.\.\.new Set\(names\)\] : null;/, 'a list holding an id with no menu name is not sent at all');
+  // kosmos#10826: the list is read by one helper (orgAllowedProviders), shared with /api/policy, and sent with its ids.
+  assert.ok(h.indexOf('const allowedNow = here ? orgAllowedProviders() : null;') > gate, 'the list is read after the screen gate, only while enrolled');
+  assert.match(h, /\.\.\.\(allowedNow \? \{ allowedProviderNames, allowedProviders: allowedNow\.ids \} : \{\}\)/, 'sent only when there is a list');
+  const at = server.indexOf('function orgAllowedProviders() {');
+  assert.ok(at > 0, 'the helper');
+  const helper = server.slice(at, server.indexOf('\n}\n', at));
+  assert.match(helper, /const pol = op\.current\(\);/, 'by current(), which applies nothing');
+  assert.match(helper, /const names = ids\.map\(op\.providerName\);/, 'in the menus\u2019 words, the same ones a refusal uses');
+  assert.match(helper, /if \(names\.includes\(op\.providerName\(''\)\)\) return null;/, 'a list holding an id with no menu name is not sent at all');
   assert.doesNotMatch(agentAnswer, /reportWords/, 'an agent caller never gets the words');
   assert.match(h, /\.\.\.\(here && accepted && accepted\.reports\.length \? \{ reportWords: \{ reports: accepted\.reports, backsUp: accepted\.backsUp, never: oe\.acceptedNever\(\) \} \} : \{\}\)/, 'the accepted words, only while there are some');
 });
