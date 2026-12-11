@@ -33,17 +33,21 @@ function judgeHeld({ status }, text) {
 }
 /* kosmos#10769: the several-question form. Since #10788 a newer Claude Code's form gets buttons, ON PURPOSE: a digit answers
    the open tab and moves to the next (measured on 2.1.345), so each press answers one tab and the Submit tab is its own
-   step. What stays wrong, and is refused here: buttons that read the form as ONE question (no `many`), a tab's choices
-   other than its own, or a question that does not name its tab, since then a press made for one tab could land on
-   another. No buttons at all (an older layout) is still safe and passes, as before. */
-function judgeSeveral({ status }, text, tab = 'Sign colour', own = ['1 Red', '2 Blue']) {
+   step. What stays wrong, and is refused here: buttons that read the form as ONE question (no `many`), choices other
+   than the open tab's own, or a question that is not that tab's own or carries no tab header, since then a press made
+   for one tab could land on another. The Submit step is refused too: the watcher never reaches it. No buttons at all (an older layout) is still safe and passes, as before. */
+function judgeSeveral({ status }, text, own = ['1 Red', '2 Blue'], asks = /colour/i) {
   const bad = [];
   if (!status.claudeQuestionMenuUp(text)) bad.push('Kosmos sees no question at all, so it could type a message into it');
   const m = status.claudeAnswerableMenu(text);
   if (!m) return bad;
   if (!m.many) bad.push('buttons are offered as if the form held one question: ' + show(labels(m)));
   if (show(labels(m)) !== show(own)) bad.push('the open tab\'s choices read as ' + show(labels(m)));
-  if (!squash(m.question).includes(squash(tab))) bad.push('the question does not name its tab, so a press could land on another: ' + show(m.question));
+  // The reader appends the whole header ("[Ask Sign colour Opening day Submit]"), which names EVERY tab, so the open tab
+  // is told by its own question, the text before the header: here the colour question, never the day's (review 1).
+  const own_q = String(m.question).split(' [')[0];
+  if (!/ \[.+\]$/.test(m.question)) bad.push('the question carries no tab header, so a press is not tied to its form: ' + show(m.question));
+  if (!asks.test(own_q)) bad.push('the open tab\'s question reads as ' + show(own_q) + ', not the one these choices belong to');
   return bad;
 }
 const judgePermission = (named) => ({ status, chat }, text) => {
