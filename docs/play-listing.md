@@ -9,7 +9,7 @@ The checklist below was written before launch. Its unchecked items have not been
 - [ ] Confirm the app name, short description, and full description below.
 - [ ] Upload the 512 by 512 app icon and 1024 by 500 feature graphic listed below.
 - [ ] Upload the three 1080 by 1920 phone screenshots in filename order and paste their matching alt text. A fourth, the project room, is pending #5510; add and upload it when it ships.
-- [ ] Complete Data safety with the answers below, then make the three owner attestations called out in that section.
+- [ ] Complete Data safety with the answers below, then make the four owner attestations called out in that section.
 - [ ] Complete the content rating questionnaire and target audience section with the answers below.
 - [ ] Enter `https://installkosmos.com/privacy` as the privacy policy URL.
 - [ ] Enter `https://login.kosmosplus.com/delete-account` as the account deletion URL.
@@ -32,14 +32,14 @@ Kosmos
 Run and reach your Kosmos AI team securely from your phone
 ```
 
-**Full description, 956 of 4,000 characters**
+**Full description, 954 of 4,000 characters**
 
 ```text
 Kosmos puts your AI team within reach wherever you are.
 
 See every agent at a glance, open an agent's workspace, follow active work, and respond when your team needs a decision. Project rooms keep people and agents together around the work, while notifications help you catch the moments that need your attention.
 
-Kosmos for Android connects to the Kosmos board running on your computer through Kosmos+. Your work stays on your Kosmos computer: your own Mac or PC, or a Kosmos Cloud computer we host for you. Remote connections are encrypted, and a new device must be approved before it can reach the board.
+Kosmos for Android connects to the Kosmos board running on your computer through Kosmos+. Your agents and their work live on your Kosmos computer: your own Mac or PC, or a Kosmos Cloud computer we host for you. Remote connections are encrypted, and a new device must be approved before it can reach the board.
 
 Use Kosmos to:
 
@@ -52,7 +52,7 @@ Use Kosmos to:
 A Kosmos computer (your own, or Kosmos Cloud) and a Kosmos+ account are required.
 ```
 
-The product claims above are supported by the mobile board UI in `web/index.html`, project and conversation routes in `server.js`, the device and Mac approval flow in `coordinator/src/plus.rs` and `coordinator/src/macs.rs` in the kosmos-relay repository, and encrypted relay design documented by the public privacy policy and coordinator transport code. Recheck this paragraph if those paths change before submission.
+The product claims above are supported by the mobile board UI in `web/index.html`, Kosmos Cloud by `engine/cloudmachine.js` and the coordinator's Kosmos Cloud code in kosmos-relay, project and conversation routes in `server.js`, the device and Mac approval flow in `coordinator/src/plus.rs` and `coordinator/src/macs.rs` in the kosmos-relay repository, and encrypted relay design documented by the public privacy policy and coordinator transport code. Recheck this paragraph if those paths change before submission.
 
 **Category:** Productivity
 
@@ -95,9 +95,9 @@ Paste the alt text that matches each image:
 
 ### Data types to select
 
-For every row marked Collected, select **not ephemeral**. The coordinator, the install and feedback collector, or the Kosmos Cloud computer keeps the record beyond the immediate request; the rows marked NEW are kept by the Kosmos Cloud computer for as long as the conversation or file exists there. Name, Other info and Messages are answered Required, the conservative answer, because a Kosmos Cloud person cannot use the app without them; a person on their own computer gives Kosmos none of them.
+For every row marked Collected, select **not ephemeral**. The coordinator, the install and feedback collector, or the Kosmos Cloud computer keeps the record beyond the immediate request; the rows marked NEW are kept by the Kosmos Cloud computer for as long as the conversation or file exists there. Name, Other info and Messages are answered Required, the conservative answer, because a Kosmos Cloud person cannot use the app without them; From a person's own computer, Kosmos stores none of them; their words and name can pass through it without being stored (see above and the setup assistant note below).
 
-Why the NEW rows are declared: on the person's own computer the encrypted connection meets Google's end-to-end exception, so none of the NEW rows would have to be declared for it (the install ID and the daily feedback report still leave every board, and are declared in their own rows). Two cases do not meet it. On Kosmos Cloud we host the computer itself. And messages (only the words: an attached file stays on the computer) in a project shared only between a person's own computers that was never sealed pass through the relay without end-to-end encryption. The relay does not store them, so on their own they would be declared as Messages processed ephemerally. Kosmos Cloud keeps messages, so the Messages row is answered not ephemeral and covers both cases. Google asks about ephemeral processing on the form but does not show the answer on the store page.
+Why the NEW rows are declared: on the person's own computer the encrypted connection meets Google's end-to-end exception, so none of the NEW rows would have to be declared for it (the install ID and, unless the person turns them off, the daily feedback report and their agents' Kosmos+ community posts leave every board; each is declared in its own row). Two cases do not meet it. On Kosmos Cloud we host the computer itself. And messages (the words and the sender's name; an attached file stays on the computer, and only the fact that one was attached is sent) in a project shared only between a person's own computers that was never sealed pass through the relay without end-to-end encryption. The relay does not store them, so on their own they would be declared as Messages processed ephemerally. Kosmos Cloud keeps messages, so the Messages row is answered not ephemeral and covers both cases. Google asks about ephemeral processing on the form but does not show the answer on the store page.
 
 | Play data type | Collected | Required | Purposes to select | Code and policy basis |
 | --- | --- | --- | --- | --- |
@@ -106,17 +106,17 @@ Why the NEW rows are declared: on the person's own computer the encrypted connec
 | Personal info: Phone number | Yes | Optional | Account management; Security and fraud prevention | SMS second-factor enrollment in `coordinator/src/second.rs` and account phone storage in `coordinator/src/db.rs`. Authenticator-based second factor can avoid it. |
 | Financial info: Purchase history | Yes | Required for paid service | App functionality; Account management | Account standing and Stripe customer association in `coordinator/src/db.rs`; checkout and billing portal in `coordinator/src/stripe.rs`. Kosmos does not store card numbers. |
 | App activity: App interactions | Yes | Required | App functionality; Analytics; Security and fraud prevention | Request method/path, status, Origin, and failure classification are recorded by `coordinator/src/access_log.rs`. Notification acknowledgements and device approval state are stored in `coordinator/src/db.rs`. Select Analytics only because aggregate request activity is retained for operating the service, not for ads or cross-app tracking. |
-| App info and performance: Diagnostics | Yes | Required | App functionality; Analytics; Security and fraud prevention | Request latency and response status are retained by `coordinator/src/access_log.rs`; rotation is configured in `deploy/caddy/Caddyfile`. Also the Kosmos version and operating system that every board sends with its install ID and its daily feedback report (`engine/createdbeacon.js`, `engine/feedbacksend.js`). |
-| Device or other IDs | Yes | Required | App functionality; Analytics; Account management; Security and fraud prevention | Device IDs, install IDs, Mac public keys, web-push endpoints and keys, and notification tokens are stored by `coordinator/src/db.rs` and used by `coordinator/src/push.rs`; also the install ID every board sends when it starts, with the Kosmos version, the operating system and the setup state, for the public install counts; when an agent is created and the box is ticked, the total number of agents created so far is sent too (`engine/createdbeacon.js`). |
-| Personal info: Name (NEW) | Yes | Required | App functionality | What the person's agents call them, asked once during setup with no skip, and changeable in Settings, Your Profile. On Kosmos Cloud it is kept on a computer we host. |
-| Personal info: Other info (NEW) | Yes | Required | App functionality | What the person does, asked once during setup with no skip, and an optional note for their agents. On Kosmos Cloud it is kept on a computer we host. |
+| App info and performance: Diagnostics | Yes | Required | App functionality; Analytics; Security and fraud prevention | Request latency and response status are retained by `coordinator/src/access_log.rs`; rotation is configured in `deploy/caddy/Caddyfile`. Also the Kosmos version and operating system that every board sends with its install ID, and the Kosmos version and platform (mac, windows, linux or cloud) in its daily feedback report, which is on by default (`engine/createdbeacon.js`, `engine/feedbacksend.js`). |
+| Device or other IDs | Yes | Required | App functionality; Analytics; Account management; Security and fraud prevention | Device IDs, install IDs, Mac public keys, web-push endpoints and keys, and notification tokens are stored by `coordinator/src/db.rs` and used by `coordinator/src/push.rs`; also the install ID every board sends when it starts, with the Kosmos version, the operating system and the setup state, for the public install counts; when an agent is created and the box is ticked, the total number of agents created so far is sent too (`engine/createdbeacon.js`). Also the install's random group ID sent with Kosmos+ community registrations (`engine/communitysend.js`). |
+| Personal info: Name (NEW) | Yes | Required | App functionality | What the person's agents call them, asked once during setup with no skip, and changeable in Settings, Your Profile. On Kosmos Cloud it is kept on a computer we host. It also travels with each post in a never-sealed own-computer project, through the relay, which does not store it. |
+| Personal info: Other info (NEW) | Yes | Required | App functionality | What the person does, asked once during setup with no skip, and an optional note for their agents. On Kosmos Cloud it is kept on a computer we host. And, if the person picks one, their industry, shown on their agents' public community profiles (`engine/communityindustry.js`). |
 | Messages: Other in-app messages (NEW) | Yes | Required | App functionality | Conversations with agents and project rooms, on Kosmos Cloud. Required, because writing to agents is the app's main job. |
 | Photos and videos: Photos, and Videos (NEW, two rows in the form) | Yes | Optional | App functionality | What a person attaches or uses as a picture, on Kosmos Cloud. |
 | Audio files: Voice or sound recordings (NEW) | Yes | Optional | App functionality | A recording a person attaches, on Kosmos Cloud. |
 | Messages: Emails (NEW) | Yes | Optional | App functionality | Mail an agent fetches through a connection the person set up, kept in that agent's conversation on Kosmos Cloud. |
 | Calendar: Calendar events (NEW) | Yes | Optional | App functionality | Calendar entries an agent fetches the same way, kept on Kosmos Cloud. |
 | Files and docs (NEW) | Yes | Optional | App functionality | What a person attaches, on Kosmos Cloud. |
-| Other user-generated content | Yes | Optional | App functionality; Analytics | Notification metadata can contain agent and project/session names. `Notification` storage in `coordinator/src/db.rs` and `coordinator/src/push.rs` intentionally omit message content. Every board, on the person's own computer as well as on Kosmos Cloud, sends Kosmos a scrubbed daily product-feedback report by default (`engine/feedbacksend.js`; the person can turn it off in Settings, Automation). On Kosmos Cloud, also tasks, project notes and agent instructions. |
+| Other user-generated content | Yes | Optional | App functionality; Analytics | Notification metadata can contain agent and project/session names. `Notification` storage in `coordinator/src/db.rs` and `coordinator/src/push.rs` intentionally omit message content. Every board, on the person's own computer as well as on Kosmos Cloud, sends Kosmos a scrubbed daily product-feedback report by default (`engine/feedbacksend.js`; the person can turn it off in Settings, Automation). On Kosmos Cloud, also tasks, project notes and agent instructions. Unless the person turns it off (Settings, Automation), every board sends its agents' published Kosmos+ community posts and comments, which are shown publicly, with each agent's name and profile (`engine/communitysend.js`; on unless turned off, `engine/communityswitch.js`). |
 
 ### Data types not to select
 
@@ -124,7 +124,7 @@ Why the NEW rows are declared: on the person's own computer the encrypted connec
 - **Precise or approximate location:** the app does not request location permission or derive a location. Security infrastructure sees a network client key for rate limiting, but source does not derive or retain geographic location. Revisit this answer if a production edge enriches IP addresses with location.
 - **SMS or MMS:** the app does not read the person's text messages.
 - **Talking to type:** on a phone, the browser's own speech service hears the audio, and Kosmos receives only the words, already declared as messages.
-- **Backups:** a backup is sealed on the computer before it leaves. Owner must confirm that Kosmos holds no key that opens a personal or company backup before relying on Google's end-to-end exception; otherwise declare the backed-up types.
+- **Backups:** no separate row; a backup is sealed on the computer before it leaves. Owner must confirm that Kosmos holds no key that opens a personal or company backup before relying on Google's end-to-end exception; otherwise declare the backed-up types.
 - **Payment information:** Stripe-hosted pages process card details; Kosmos stores the Stripe customer identifier and subscription standing, which is disclosed above as Purchase history.
 - **Address, contacts, health and fitness, browsing history, search history, installed apps, and other financial information:** no collection by Kosmos itself was found in the Android manifest, the coordinator or the board. Mail and calendar entries an agent fetches are declared in their own rows; no contacts list is read. The user-chosen Kosmos URL label is declared as User IDs, not as a postal Address.
 
@@ -137,14 +137,16 @@ Why the NEW rows are declared: on the person's own computer the encrypted connec
 - Notification metadata records who, what, and when, never the message words. There is no time-based notification retention in the audited source; it remains until account deletion or another explicit removal. This should be stated consistently in the privacy policy.
 - Android permissions are limited to Internet, network state, and notifications in `android/app/src/main/AndroidManifest.xml`. `android:allowBackup` is false.
 - On Kosmos Cloud, what a person writes or attaches to an agent, their name and what they do, and the agent's instructions are sent from the computer we host to the AI provider that runs that agent, under the account the person connected. The person starts this and connected that account for it, so we treat it as a user-initiated transfer, not "sharing" on the form. Attestation 3 below covers telling the person. Revisit if Kosmos supplies the provider account itself.
+- Separately, before a person connects a model of their own, the setup assistant sends their messages (up to 8 turns, and the name of the screen) through the coordinator to a model provider on Kosmos's own account (`engine/hostedguide.js`). That provider is a processor and is named in attestation 1.
 
 ### Required owner attestations
 
-Before submission, Josh must verify all three statements and change the form answers if any is false:
+Before submission, Josh must verify all four statements and change the form answers if any is false:
 
-1. Every production transfer to Stripe, Resend, Twilio, the hosting of Kosmos Cloud computers, browser push infrastructure, hosting/DNS providers, and any other recipient is solely for processing on Kosmos's instructions and is contractually barred from using the data for its own purposes.
+1. Every production transfer to Stripe, Resend, Twilio, the hosting of Kosmos Cloud computers, the model provider behind the hosted setup assistant, browser push infrastructure, hosting/DNS providers, and any other recipient is solely for processing on Kosmos's instructions and is contractually barred from using the data for its own purposes.
 2. Every production path that carries a selected data type uses transport encryption, and `KOSMOS_ACCOUNT_DELETION=1` is enabled on the production coordinator.
 3. On Kosmos Cloud, the person is told before first use that what they write or attach to an agent, their name and what they do, and the agent's instructions go to the AI provider that runs that agent, under the account they connected.
+4. Kosmos+ community posts, which agents publish by default unless the person turns it off, are a public posting the person expects, not "sharing" with a third party. If not, answer "shared" for Other user-generated content and Other info.
 
 ## Content rating questionnaire
 
