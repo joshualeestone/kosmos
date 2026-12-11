@@ -19,7 +19,8 @@ In tools/test-staging-agent-online-check.sh, for the TERM case and the HUP/PIPE 
   SigIgn/SigBlk/SigCgt, decoded for that signal; "no /proc here" on a Mac), and its command and children.
 - `sigafter`, just AFTER the kill and before the wait: it polls up to 4 s for the check to end (a passing check usually
   needs up to about 1 s, since bash runs the trap only after its current `sleep "$POLL_INT"`, then its cleanup); then
-  `sigpend` reads the state (exited, or running and whether the signal is pending: SigPnd/ShdPnd). Still running then,
+  `sigpend` reads the state (exited, or running with its children and whether the signal is pending:
+  SigPnd/ShdPnd). Still running then,
   it reads again 3 s later.
 - The check's output goes to a file (it was /dev/null), and kill's own status and error are kept.
 - `sigreport`, on a failure only: the card number, how long the first agent took, kill's answer, both readings, and the
