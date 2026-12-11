@@ -41,6 +41,8 @@ const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
 /* kosmos#10787: the backup leaves a whole file out on a false alarm, so it reads plain URL paths, slugs and commit ids as
    text, not keys (secretmask plainShape); every named key rule still applies. */
 const PLAIN = { plain: true };
+const { officeScan, OFFICE_EXTS } = require('./backupoffice');
+const OFFICE_ENDING = new RegExp(`\\.(${OFFICE_EXTS.join('|')})$`, 'i');
 
 const CONFIGISH = '(json|ya?ml|toml|ini|txt|conf|cfg|xml|properties|csv)';
 // Credential-shaped paths, matched case-insensitively on a forward-slash relative path.
@@ -116,9 +118,11 @@ const KOSMOS_STORES = [
   [STORE_FOLDER('undo-saved'), 'Kosmos undo copies (the files are backed up at their own paths)'],
 ];
 
+/* kosmos#10780: Word, Excel, PowerPoint and OpenDocument endings are not in this rule. scanFile opens such a file with
+   engine/backupoffice.js, which takes it byte for byte or refuses it with a reason; every other zip is still refused. */
 /* The one name rule about what a file IS rather than what it holds. kosmos#10157: "Download my Kosmos" waives it (and
    only it, by identity) for files the board's Files pages already hand out unscanned; see pathDecision's opts. */
-const COMPRESSED_NAME = [/\.(zip|gz|tgz|bz2|xz|7z|rar|zst|lz4|dmg|jar|war|whl|apk|ipa|docx|xlsx|pptx|odt|ods|odp|epub|pages|numbers)$/i, 'compressed container (contents cannot be scanned)'];
+const COMPRESSED_NAME = [/\.(zip|gz|tgz|bz2|xz|7z|rar|zst|lz4|dmg|jar|war|whl|apk|ipa|epub|pages|numbers)$/i, 'compressed container (contents cannot be scanned)'];
 
 const DENY = [
   [/(^|\/)\.env(\.[^/]*)?$/i, 'environment file'],
@@ -521,6 +525,8 @@ function scanFile(rel, buf) {
     const p = pathDecision(rel);
     if (!p.include) return { action: 'skip', why: p.why };
     if (!Buffer.isBuffer(buf)) return { action: 'skip', why: 'unreadable' };
+    const office = OFFICE_ENDING.exec(rel.split(path.sep).join('/'));
+    if (office) return officeScan(office[1].toLowerCase(), buf, binaryClean);
     if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();
     // A PNG is read as one, even when its chunks would pass for UTF-16 text: its deflated text is only read there (#10784)

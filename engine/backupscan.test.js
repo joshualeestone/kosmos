@@ -301,7 +301,7 @@ test('#5535 deny-list round 1: the gaps are closed and ordinary code is kept', (
   for (const p of ['.envrc', 'deploy/prod.env', 'credentials.tfrc.json', 'infra/terraform.tfstate', 'infra/terraform.tfstate.backup',
     'client_secret_123.apps.json', 'proj/.git/modules/sub/config', 'proj/.git/objects/ab/cdef', '.yarnrc.yml', 'kubeconfig',
     '.vault-token', '.boto', '.s3cfg', '.config/rclone/rclone.conf', '.m2/settings.xml', 'pip.conf', 'AuthKey_ABC.p8',
-    'Chrome/Default/Cookies', 'Chrome/Default/Login Data', 'reports/q3.docx', 'model.whl', 'secrets.yaml', 'auth.json']) {
+    'Chrome/Default/Cookies', 'Chrome/Default/Login Data', 'reports/q3.epub', 'model.whl', 'secrets.yaml', 'auth.json']) {
     assert.equal(bs.pathDecision(p).include, false, `${p} must be skipped`);
   }
   for (const p of ['src/auth.ts', 'pkg/auth.go', 'src/tokens.ts', 'styles/tokens.css', 'docs/secrets-handling.md', '..notes.md', 'a/..b.md']) {

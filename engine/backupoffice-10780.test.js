@@ -1,0 +1,194 @@
+'use strict';
+/**
+ * kosmos#10780: Word, Excel, PowerPoint and OpenDocument files in a backup (engine/backupoffice.js). The secret-inside
+ * refusals come first: a file with a key anywhere inside is never taken. Then the controls (the same file without the
+ * key is taken byte for byte), then every zip shape the reader refuses, then the routing in backupscan.scanFile.
+ * Files are built here, in memory, with a small writer of the test's own that can also write the damaged shapes.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const zlib = require('node:zlib');
+const bo = require('./backupoffice');
+const bs = require('./backupscan');
+
+const KEY = 'sk-ant-api03-' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0';
+const GH = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
+const PEM = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\n-----END OPENSSH PRIVATE KEY-----';
+
+/* A zip from [{ name, data, method (8 default), extra, flags, descriptor }] plus file-level options for the damaged
+   shapes: gap (bytes between two entries), comment (archive comment), lie (per-entry header overrides). */
+function zip(parts, opts = {}) {
+  const locals = [];
+  const central = [];
+  let off = 0;
+  parts.forEach((p, i) => {
+    const data = Buffer.isBuffer(p.data) ? p.data : Buffer.from(p.data, 'utf8');
+    const method = p.method === undefined ? 8 : p.method;
+    const body = p.body || (method === 8 ? zlib.deflateRawSync(data) : data);
+    const name = Buffer.from(p.name, 'utf8');
+    const extra = p.extra ? Buffer.from(p.extra) : Buffer.alloc(0);
+    const crc = p.crc !== undefined ? p.crc : zlib.crc32(data) >>> 0;
+    const usize = p.usize !== undefined ? p.usize : data.length;
+    const flags = (p.flags || 0) | (p.descriptor ? 8 : 0);
+    const h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(flags, 6); h.writeUInt16LE(method, 8);
+    h.writeUInt32LE(p.descriptor ? 0 : crc, 14); h.writeUInt32LE(p.descriptor ? 0 : body.length, 18); h.writeUInt32LE(p.descriptor ? 0 : usize, 22);
+    h.writeUInt16LE(name.length, 26); h.writeUInt16LE(extra.length, 28);
+    const desc = p.descriptor ? Buffer.alloc(16) : Buffer.alloc(0);
+    if (p.descriptor) { desc.writeUInt32LE(0x08074b50, 0); desc.writeUInt32LE(crc, 4); desc.writeUInt32LE(body.length, 8); desc.writeUInt32LE(usize, 12); }
+    const pad = opts.gap && i === 0 ? Buffer.from(opts.gap) : Buffer.alloc(0);
+    locals.push(h, name, extra, body, desc, pad);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(flags, 8); c.writeUInt16LE(method, 10);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(usize, 24); c.writeUInt16LE(name.length, 28);
+    c.writeUInt16LE(extra.length, 30); c.writeUInt32LE(off, 42);
+    central.push(c, name, extra);
+    off += 30 + name.length + extra.length + body.length + desc.length + pad.length;
+  });
+  const cd = Buffer.concat(central);
+  const comment = opts.comment ? Buffer.from(opts.comment) : Buffer.alloc(0);
+  const e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(parts.length, 8); e.writeUInt16LE(parts.length, 10);
+  e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16); e.writeUInt16LE(comment.length, 20);
+  return Buffer.concat([...locals, cd, e, comment]);
+}
+
+const TYPES = { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>' };
+const RELS = { name: '_rels/.rels', data: '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' };
+const docXml = (...runs) => '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>'
+  + runs.map((r) => `<w:r><w:t xml:space="preserve">${r}</w:t></w:r>`).join('') + '</w:p></w:body></w:document>';
+const docx = (body, more = []) => zip([TYPES, RELS, { name: 'word/document.xml', data: body }, ...more]);
+const xlsx = (strings) => zip([TYPES, { name: 'xl/workbook.xml', data: '<workbook/>' },
+  { name: 'xl/sharedStrings.xml', data: '<sst>' + strings.map((s) => `<si><t>${s}</t></si>`).join('') + '</sst>' }]);
+const pptx = (text) => zip([TYPES, { name: 'ppt/slides/slide1.xml', data: `<p:sld><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:sld>` }]);
+const odt = (text, mimetype = 'application/vnd.oasis.opendocument.text') => zip([{ name: 'mimetype', data: mimetype, method: 0 },
+  { name: 'content.xml', data: `<office:document-content><office:body><office:text><text:p>${text}</text:p></office:text></office:body></office:document-content>` },
+  { name: 'META-INF/manifest.xml', data: '<manifest:manifest/>' }]);
+const scan = (ext, buf) => bo.officeScan(ext, buf, (b) => !/sk-ant-|ghp_/.test(b.toString('latin1')));
+const taken = (r, buf) => { assert.equal(r.action, 'store', JSON.stringify(r)); assert.ok(r.data.equals(buf), 'taken byte for byte'); };
+const refused = (r, why) => { assert.equal(r.action, 'skip', JSON.stringify(r)); if (why) assert.equal(r.why, why); };
+
+/* ── first: a file with a secret inside is never taken ────────────────────────────────── */
+
+test('#10780 FIRST: a key anywhere inside an office file refuses it, in plain words (CONTROL: the same file without it is taken)', () => {
+  const cases = [
+    ['docx', 'in a run of text', (k) => docx(docXml('Notes: ' + k))],
+    ['docx', 'split across two runs', (k) => docx(docXml('Notes: ' + k.slice(0, 15), k.slice(15)))],
+    ['docx', 'in a comment', (k) => docx(docXml('Notes'), [{ name: 'word/comments.xml', data: `<w:comments><w:comment><w:p><w:r><w:t>${k}</w:t></w:r></w:p></w:comment></w:comments>` }])],
+    ['docx', 'in the document properties', (k) => docx(docXml('Notes'), [{ name: 'docProps/core.xml', data: `<cp:coreProperties><dc:title>${k}</dc:title></cp:coreProperties>` }])],
+    ['docx', 'escaped as XML entities', (k) => docx(docXml('Notes: ' + [...k].map((c) => `&#${c.charCodeAt(0)};`).join('')))],
+    ['docx', 'stored, not deflated', (k) => zip([TYPES, { name: 'word/document.xml', data: docXml(k), method: 0 }])],
+    ['docx', 'in a picture part', (k) => docx(docXml('Notes'), [{ name: 'word/media/image1.png', data: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('tEXtComment\0' + k)]) }])],
+    ['docx', 'in an entry\'s extra field', (k) => zip([TYPES, { name: 'word/document.xml', data: docXml('Notes'), extra: Buffer.concat([Buffer.from([0x99, 0x99, 60, 0]), Buffer.from(k.padEnd(60))]) }])],
+    ['xlsx', 'in a shared string', (k) => xlsx(['Name', k])],
+    ['pptx', 'on a slide', (k) => pptx(k)],
+    ['odt', 'in an OpenDocument paragraph', (k) => odt(k)],
+  ];
+  for (const [ext, where, make] of cases) {
+    for (const k of [KEY, GH]) refused(scan(ext, make(k)), bo.WHY.secret);
+    const clean = make('quarterly figures');
+    taken(scan(ext, clean), clean);
+    assert.ok(where);
+  }
+  // A private key block in a text part, with the real secret detector end to end through backupscan.
+  const pem = docx(docXml('x'), [{ name: 'word/notes.txt', data: PEM }]);
+  assert.equal(bs.scanFile('reports/q3.docx', pem).action, 'skip');
+  assert.equal(bs.scanFile('reports/q3.docx', docx(docXml(KEY))).why, bo.WHY.secret);
+});
+
+/* ── the controls: real-shaped files are taken ────────────────────────────────────────── */
+
+test('#10780 a clean docx, xlsx, pptx, odt, ods and odp is taken byte for byte through backupscan.scanFile', () => {
+  const files = {
+    'a/report.docx': docx(docXml('Quarterly figures, see table 2.')),
+    'a/budget.xlsx': xlsx(['Rent', '1200', 'Heat']),
+    'a/deck.pptx': pptx('Welcome'),
+    'a/letter.odt': odt('Dear Sam'),
+    'a/sheet.ods': odt('1,2,3', 'application/vnd.oasis.opendocument.spreadsheet'),
+    'a/talk.odp': odt('Slide one', 'application/vnd.oasis.opendocument.presentation'),
+    'a/UPPER.DOCX': docx(docXml('Case does not matter')),
+  };
+  for (const [rel, buf] of Object.entries(files)) { const r = bs.scanFile(rel, buf); taken(r, buf); assert.deepEqual(r.redacted, []); }
+  // Written with data descriptors (bit 3), as streaming writers do: taken too.
+  const streamed = zip([{ ...TYPES, descriptor: true }, { name: 'word/document.xml', data: docXml('Streamed'), descriptor: true }]);
+  taken(bs.scanFile('a/streamed.docx', streamed), streamed);
+});
+
+/* ── the zip must be plain and whole ──────────────────────────────────────────────────── */
+
+test('#10780 every zip shape the reader does not fully check is refused, never taken unchecked', () => {
+  const good = docx(docXml('fine'));
+  taken(scan('docx', good), good);   // CONTROL
+  const doc = { name: 'word/document.xml', data: docXml('fine') };
+  const D = bo.WHY.damaged;
+  refused(scan('docx', zip([TYPES, { ...doc, flags: 1 }])), bo.WHY.encrypted);
+  refused(scan('docx', zip([TYPES, doc], { comment: 'hidden ' + KEY })), D);
+  refused(scan('docx', zip([TYPES, doc], { gap: 'hidden bytes ' + KEY })), D);
+  refused(scan('docx', zip([TYPES, { ...doc, crc: 1234 }])), D);
+  refused(scan('docx', zip([TYPES, { ...doc, usize: 5 }])), D);
+  const deflated = zlib.deflateRawSync(Buffer.from(docXml('fine')));
+  refused(scan('docx', zip([TYPES, { ...doc, body: Buffer.concat([deflated, Buffer.from(KEY)]) }])), D);   // bytes after the deflate stream
+  refused(scan('docx', zip([TYPES, { ...doc, method: 12 }])), D);
+  refused(scan('docx', zip([TYPES, doc, { ...doc, name: 'WORD/document.xml' }])), D);
+  refused(scan('docx', zip([TYPES, { ...doc, name: '../evil.xml' }])), D);
+  refused(scan('docx', zip([TYPES, { ...doc, name: 'a\\b.xml' }])), D);
+  const zip64 = Buffer.from(good); zip64.writeUInt16LE(0xffff, zip64.length - 12); zip64.writeUInt16LE(0xffff, zip64.length - 14);
+  refused(scan('docx', zip64), D);
+  refused(scan('docx', Buffer.concat([good, Buffer.from('trailing')])), D);
+});
+
+test('#10780 the limits hold before anything is inflated: entries, one part, the ratio', () => {
+  const many = Array.from({ length: bo.MAX_ENTRIES + 1 }, (_, i) => ({ name: `p/${i}.xml`, data: '<a/>' }));
+  refused(scan('docx', zip([TYPES, ...many])), bo.WHY.tooBig);
+  const bomb = Buffer.alloc(8 * 1024 * 1024, 0x41);   // 8 MB of one letter deflates to about 8 KB: past the ratio
+  refused(scan('docx', zip([TYPES, { name: 'word/document.xml', data: bomb }])), bo.WHY.tooBig);
+  // A directory that understates a part's size cannot get past inflate's own cap.
+  refused(scan('docx', zip([TYPES, { name: 'word/document.xml', data: Buffer.alloc(4096, 0x41), usize: 10 }])), bo.WHY.damaged);
+});
+
+test('#10780 embedded objects are never opened: a nested office file, a zip by its bytes, a macro project, an OLE object', () => {
+  const inner = docx(docXml('inner'));
+  for (const extra of [
+    { name: 'word/embeddings/Microsoft_Word_Document.docx', data: inner, method: 0 },
+    { name: 'word/media/innocent.png', data: inner, method: 0 },
+    { name: 'word/vbaProject.bin', data: 'macro' },
+    { name: 'xl/embeddings/oleObject1.bin', data: 'ole' },
+    { name: 'word/activeX/activeX1.xml', data: '<ax/>' },
+  ]) refused(scan('docx', docx(docXml('outer'), [extra])), bo.WHY.embedded);
+  // CONTROL: Excel's per-sheet printer settings are a plain record, checked as a binary and taken.
+  const printer = docx(docXml('outer'), [{ name: 'xl/printerSettings/printerSettings1.bin', data: Buffer.from([0, 1, 2, 3, 4, 5]) }]);
+  taken(scan('xlsx', printer), printer);
+});
+
+test('#10780 it must be the office file its name says', () => {
+  refused(scan('docx', zip([{ name: 'word/document.xml', data: docXml('no content types') }])), bo.WHY.notOffice);
+  refused(scan('odt', odt('x', 'application/vnd.oasis.opendocument.spreadsheet')), bo.WHY.notOffice);
+  refused(scan('odt', zip([{ name: 'mimetype', data: 'application/vnd.oasis.opendocument.text' }, { name: 'content.xml', data: '<a/>' }])), bo.WHY.notOffice);   // mimetype deflated
+  refused(bs.scanFile('a/fake.docx', Buffer.from('plain text pretending')), bo.WHY.notOffice);
+  refused(scan('zip', docx(docXml('x'))), bo.WHY.notOffice);
+});
+
+test('#10780 every other zip is still refused: plain zip, epub, pages, numbers, and a zip under a text name', () => {
+  const z = docx(docXml('fine'));
+  for (const rel of ['a/x.zip', 'a/book.epub', 'a/x.pages', 'a/x.numbers', 'a/notes.txt', 'a/report.docx.zip']) assert.equal(bs.scanFile(rel, z).action, 'skip', rel);
+  taken(bs.scanFile('a/report.docx', z), z);   // CONTROL
+});
+
+test('#10780 plainText: runs join, blocks break, entities decode, in one linear pass', () => {
+  assert.equal(bo.plainText('<w:p><w:r><w:t>ab</w:t></w:r><w:r><w:t>cd</w:t></w:r></w:p><w:p><w:r><w:t>e&amp;f&#65;&#x42;</w:t></w:r></w:p>'), 'abcd\ne&fAB\n');
+  const t0 = process.hrtime.bigint();
+  bo.plainText('<'.repeat(200000) + 'a'.repeat(200000));
+  assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 2000, 'unclosed tags do not make it quadratic');
+});
+
+test('#10780 labels the app generates (a bookmark id, the app name and build, namespace names) are not read as keys; a key beside them still is', () => {
+  const id = 'Q3x9Fk2LmZ8pR4tW7yB1nC6vD0hJ5sG2aE8uK3o';   // shaped like the bookmark ids Word and Google Docs write
+  const body = (t) => '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du"><w:body><w:p>'
+    + `<w:bookmarkStart w:id="0" w:name="${id}"/><w:r><w:t>${t}</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p></w:body></w:document>`;
+  const app = '<Properties><Application>LibreOffice/7.4.2.3$MacOSX_AARCH64 LibreOffice_project/382eef1f22670f7f4118c8c2dd222ec7ad009daf</Application></Properties>';
+  const clean = docx(body('Contents'), [{ name: 'docProps/app.xml', data: app }]);
+  taken(bs.scanFile('a/report.docx', clean), clean);
+  refused(bs.scanFile('a/report.docx', docx(body('Contents ' + KEY), [{ name: 'docProps/app.xml', data: app }])), bo.WHY.secret);
+  // CONTROL: the same random id typed into the text (not a bookmark's name) is read, and refuses the file.
+  refused(bs.scanFile('a/report.docx', docx(body('ref ' + id))), bo.WHY.secret);
+});
