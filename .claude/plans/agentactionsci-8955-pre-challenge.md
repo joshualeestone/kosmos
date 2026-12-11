@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: agentactionsci-8955
-diff_hash: c64f84932e9cadbf5d0e83413862851f6e3744bccb3cbeb8692159bcb2515099
+diff_hash: 6a44b70e9218a1573e447e7e1f0f5c3daea20966eeb892402d846e8486da0592
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-06T16:35:30Z
@@ -80,3 +80,11 @@ dee40f3964). CI runs the whole suite and, for the first time, this UI test on a 
 - The `:1` count matches the single test method, and the per-class tally turns a filtered or skipped run red (iterations 1-4)
 - The opener rule holds (AIPoliciesUITests still sorts first in 1/2), and the shard tests pass (iterations 1-4)
 - Every launch setting and label the test uses exists in the Debug app, and both dialogs are closed with their harmless answer (iterations 1-3)
+
+## Rebase onto main 4c414f56f0 (2026-12-10 21:25 CST), re-reviewed 2 rounds
+
+The conflicts were in ios/tools/ui-sample.sh. Main's kosmos#9644 shrank RoomQuickSendsUITests to :4, and main's kosmos#10582 moved classes between halves. Both are kept as they are on main, with this branch's AgentActionsUITests line and its lazyfirst entry added.
+
+Round 1 (blind, Opus) had 1 BLOCKER. Main's kosmos#9815 list `ios/tools/ui-not-on-ci.txt` still named AgentActionsUITests, so `ios.ui-classes-on-ci-9815.test.js` failed: 2 fails, confirmed before the fix. The fix removes the line, and the test now passes 5/5. Its NIT was also fixed: the comment now says "no CI list". The comment's reason for half 1/2 was also updated to the #10582 medians (about 41 minutes against 45).
+
+Round 2 (blind, Sonnet) had no findings. All 8 tests that read ui-sample.sh or ui-not-on-ci.txt pass (48/48), and UI_SAMPLE_PRINT_CLASSES puts the class in 1/2 and not in 2/2.
