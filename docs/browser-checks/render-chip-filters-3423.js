@@ -314,6 +314,15 @@ function chk(ok, label, extra) {
       return { at: document.activeElement && document.activeElement.dataset.biw, names: [...document.querySelectorAll('[data-biw]')].map((b) => b.dataset.biw) };
     });
     chk(kept.at === 'nyx' && kept.names.sort().join() === 'bea,nyx', '6d: a repaint that adds an agent keeps the focus on the name', JSON.stringify(kept));
+    const cleared = await page.evaluate(() => {
+      const tile = document.getElementById('st-attn-tile'), rows = LAST;
+      document.querySelector('[data-biw="nyx"]').focus();
+      LAST = rows.map((a) => ({ ...a, state: 'idle', deliveryStall: null })); tile.hidden = true; setBoardFilter(null);
+      const at = document.activeElement, out = { layout: at && at.dataset.layout, shown: !document.getElementById('board-issue-why').hidden };
+      LAST = rows; tile.hidden = false; setBoardFilter('attn');
+      return out;
+    });
+    chk(cleared.layout === 'grid' && !cleared.shown, '6d: when the last issue clears, the keyboard stays on the page, on the view button', JSON.stringify(cleared));
     await page.screenshot({ path: path.join(OUT, 'issue-why-desktop.png') }).catch(() => {});
     await page.setViewportSize({ width: 390, height: 844 });
     const phone = await block();

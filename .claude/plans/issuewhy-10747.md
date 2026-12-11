@@ -19,6 +19,9 @@ While the Issue filter is on, one block sits above the agents. It says each reas
 - **No Dismiss.** The project page has one because the engine keeps a dismissal per project. The Agents count has none, and adding one is a different decision.
 - **A stalled delivery** has no code of its own from the server ("other"), so the page reads `deliveryStall` for its words. Adding a code would reach iPhones that do not know it.
 
+- **One reason an agent.** An agent with a question and a stalled delivery shows the question, which is the server's own order.
+- **Not announced to a screen reader.** The block comes straight after the tile that shows it, as the project notice does.
+
 ## Weakest premise
 
 That one block above is enough with many reasons at once. With twenty agents and ten reasons it is about ten rows before the first card. What would change my mind: a person saying they scrolled past it.
