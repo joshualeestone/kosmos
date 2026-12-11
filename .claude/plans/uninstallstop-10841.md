@@ -136,6 +136,13 @@ The first four fail against origin/main's setup.sh (measured) and all pass on th
 - Not changed: _kt keeps TMUX_TMPDIR, so a shell that sets one looks at a different server than launchd's agents
   and finds none. Nothing wrong is stopped; would change my mind: a person on the fleet who sets TMUX_TMPDIR.
 
+- Ownership and the session's id are read in ONE tmux call (`display-message -t "=name:" '#{session_id}
+  #{@kosmos_agent}'`), and every stop targets that id, which tmux never reuses: a session that ends and is replaced
+  by an unmarked one of the same name between the read and the stop cannot be hit. Measured on 3.5a: a missing
+  `=sam:` answers rc 0 and an empty line (not its prefix neighbour `samantha`); an unmarked one answers its id alone.
+- A run inside an UNMARKED session with an agent's name is not an agent: that session is named as left, like any
+  other unmarked one (INSIDE AN UNMARKED SESSION WITH AN AGENT'S NAME).
+
 ## Known uncovered shape
 
 - A run that is both cut off from its pane's process tree (daemonised, reparented to launchd) AND has TMUX scrubbed

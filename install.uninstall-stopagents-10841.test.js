@@ -52,18 +52,20 @@ function sandbox(t, jobs, tmuxMode) {
   /* failkill: as guard, but a stop of "stuck" fails and leaves it, and a stop of "vanish" ends it and still fails
      (a session that ended between the ownership read and the stop). */
   /* mismatch: a tmux the agents' server will not talk to (another tmux started it). */
+  /* The uninstall stops by session id; these wrappers decide by the session's name, read from the real server. */
+  const named = `n=''\ncase " $* " in *" kill-session "*) for a; do last=$a; done; n=$('${REAL_TMUX}' -S '${sock}' display-message -p -t "$last" '#{session_name}' 2>/dev/null) ;; esac\n`;
   /* flaky: the first stop of "flaky" fails and leaves it; a second would succeed. */
   const flag = path.join(root, 'flaky-once');
   const wrapper = tmuxMode === 'flaky'
     ? `#!/bin/sh\ncase " $* " in *" -S "*) ;; *) echo "$*" >> '${calls}'; exit 97 ;; esac\n`
-      + `case " $* " in *" kill-session "*" =flaky "*) [ -e '${flag}' ] || { : > '${flag}'; exit 1; } ;; esac\n`
+      + named + `case "$n" in flaky) [ -e '${flag}' ] || { : > '${flag}'; exit 1; } ;; esac\n`
       + `exec '${REAL_TMUX}' "$@"\n`
     : tmuxMode === 'mismatch'
     ? `#!/bin/sh\ncase " $* " in *" -S "*) ;; *) echo "$*" >> '${calls}'; exit 97 ;; esac\n`
       + `echo "protocol version mismatch (client 8, server 9)" >&2\nexit 1\n`
     : tmuxMode === 'failkill'
     ? `#!/bin/sh\ncase " $* " in *" -S "*) ;; *) echo "$*" >> '${calls}'; exit 97 ;; esac\n`
-      + `case " $* " in *" kill-session "*" =stuck "*) exit 1 ;; *" kill-session "*" =vanish "*) '${REAL_TMUX}' "$@"; exit 1 ;; esac\n`
+      + named + `case "$n" in stuck) exit 1 ;; vanish) '${REAL_TMUX}' "$@"; exit 1 ;; esac\n`
       + `exec '${REAL_TMUX}' "$@"\n`
     : tmuxMode === 'guard'
     ? `#!/bin/sh\ncase " $* " in *" -S "*) exec '${REAL_TMUX}' "$@" ;; esac\necho "$*" >> '${calls}'\nexit 97\n`
@@ -304,6 +306,25 @@ test('ANOTHER INSTALL\'S JOB: its session is left to that install, not stopped b
   assert.doesNotMatch(out, /stopping other/, `another install's agent was stopped: ${out}`);
   assert.match(out, /stopped 1 running agent\n/, out);
   assert.deepEqual(sb.sessions(), ['other'], out);
+});
+
+test('INSIDE AN UNMARKED SESSION WITH AN AGENT\'S NAME: it is named as left, and the run finishes', { skip: SKIP }, (t) => {
+  /* Not an agent (no mark), so not stopped, and not passed over in silence either. */
+  const sb = sandbox(t, ['sam'], 'guard');
+  sb.start('zed', 'zed');
+  sb.start('bystander', null);
+  const log = path.join(sb.root, 'sam.out');
+  const done = path.join(sb.root, 'sam.done');
+  const q = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`;
+  assert.equal(sb.tx('new-session', '-d', '-s', 'sam', '/bin/sh', '-c',
+    `KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; : > ${q(done)}; exec cat`).status, 0,
+    'the session did not start');
+  for (let i = 0; i < 300 && !fs.existsSync(done); i++) spawnSync('/bin/sleep', ['0.1']);
+  const out = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '(no output)';
+  assert.ok(fs.existsSync(done), `the uninstall did not finish: ${out}`);
+  assert.equal((out.match(/left sam running/g) || []).length, 1, `the run's own unmarked session was not named once as left: ${out}`);
+  assert.doesNotMatch(out, /the session this ran in/, out);
+  assert.deepEqual(sb.sessions(), ['bystander', 'sam'], out);
 });
 
 test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {
