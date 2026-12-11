@@ -164,17 +164,18 @@ function runCodex(d, bin, args, opts, prompt) {
    files. { picture, before: { width, height } } or { because }. */
 function prepare(d, from, dir) {
   let buf;
+  let source = from;
   try { buf = fs.readFileSync(from); } catch { return { because: 'Kosmos could not read the picture.' }; }
   let ext = READS[(d.facts(buf) || {}).type];
   if (!ext && isHeic(buf)) {
     if (d.platform !== 'darwin') return { because: 'Kosmos can open a HEIC photo only on a Mac. Ask the person to send it as a JPEG.' };
     const jpeg = path.join(dir, 'converted.jpg');
-    try { d.toJpeg(from, jpeg); buf = fs.readFileSync(jpeg); ext = READS[(d.facts(buf) || {}).type]; } catch { ext = null; }
+    try { d.toJpeg(from, jpeg); buf = fs.readFileSync(jpeg); ext = READS[(d.facts(buf) || {}).type]; source = jpeg; } catch { ext = null; }
     if (!ext) return { because: 'Kosmos could not open the HEIC photo. Ask the person to send it as a JPEG.' };
   }
   if (!ext) return { because: 'That file is not a PNG, JPEG, WebP or HEIC picture, or it is damaged.' };
   const picture = path.join(dir, 'picture' + ext);
-  try { fs.writeFileSync(picture, buf, { mode: 0o600 }); } catch { return { because: 'Kosmos could not make a working copy of the picture.' }; }
+  try { fs.copyFileSync(source, picture); } catch { return { because: 'Kosmos could not make a working copy of the picture.' }; }
   return { picture, before: d.facts(buf) };
 }
 
