@@ -1,0 +1,140 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10826 item 1 (Splinter, 2026-12-11: options (b) and (c)): the board sends this computer's MODEL identifier
+ * (hw.model, such as "Mac16,11") in its rollup, only under accepted words that name "model of this computer", and never
+ * the computer's own name.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-'));
+process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+const mm = require('./macmodel');
+const r = require('./orgrollup');
+const oe = require('./orgenroll');
+
+test('#10826 macModel: reads hw.model by absolute path, and nothing else', () => {
+  const calls = [];
+  const run = (file, args, opts) => { calls.push({ file, args, opts }); return 'Mac16,11\n'; };
+  assert.equal(mm.macModel({ platform: 'darwin', run }), 'Mac16,11');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].file, '/usr/sbin/sysctl');
+  assert.deepEqual(calls[0].args, ['-n', 'hw.model'], 'something other than the model identifier was read');
+  assert.ok(calls[0].opts.timeout > 0, 'the read has no timeout');
+});
+
+test('#10826 macModel: null off macOS (the read is not even tried), on a failed read, and for anything not a model identifier', () => {
+  let ran = 0;
+  const run = () => { ran++; return 'Mac16,11'; };
+  for (const platform of ['win32', 'linux']) assert.equal(mm.macModel({ platform, run }), null, platform);
+  assert.equal(ran, 0, 'the read ran off macOS');
+  assert.equal(mm.macModel({ platform: 'darwin', run: () => { throw new Error('ETIMEDOUT'); } }), null);
+  // A computer's own name, a path, a long string, an empty answer: none is a model identifier.
+  for (const bad of ['', 'Jo\'s Mac mini', 'Mac16,11 extra', '/Users/jo', 'Mac16', 'a'.repeat(40) + '1,1', 'Mac16,11,2', 'MacBook Pro']) {
+    assert.equal(mm.macModel({ platform: 'darwin', run: () => bad }), null, JSON.stringify(bad));
+  }
+  // CONTROL: the shapes Macs really report pass.
+  for (const ok of ['Mac16,11', 'Macmini9,1', 'MacBookPro18,3', 'MacBookAir10,1', 'iMac21,1', 'MacPro7,1', 'iMacPro1,1']) {
+    assert.equal(mm.macModel({ platform: 'darwin', run: () => ok + '\n' }), ok, ok);
+  }
+});
+
+test('#10826 the consent phrase: the proposed company line names the model; earlier lines and a family\'s words do not', () => {
+  // The line put to Josh on the card (issuecomment-7639308500); the coordinator serves it and reads the same phrase.
+  const LINE = 'the model of this computer, such as Mac mini or MacBook Pro, shown beside its Kosmos+ address, never the name you gave this computer';
+  assert.equal(oe.NAMES_MODEL.test(LINE), true);
+  // The agents line names the AI model each agent uses: that is not consent to send the computer's model.
+  assert.equal(oe.NAMES_MODEL.test('agent names exactly as you typed them, the AI provider and model each uses, and once a day whether each is working, waiting or stopped'), false);
+  assert.equal(oe.NAMES_MODEL.test('the names of the agents on this computer exactly as they were typed, the AI provider and model each uses'), false);
+  // It must not be read as consent to usage reports either.
+  assert.equal(/\b(tokens?|usage|costs?)\b/i.test(LINE), false, 'the model line would be read as consent to usage');
+});
+
+/* A coordinator that enrolls this world, answers status and takes rollups (as orgrollup-5532.test.js's). */
+function coordinator() {
+  const sent = [];
+  let w = null;
+  return {
+    sent,
+    macRequest: async (m, route, body) => {
+      sent.push({ route, body });
+      if (route === oe.ROUTES.enroll) { w = body.world; return { ok: true, data: { ok: true, org: { id: 'o', name: 'Acme', slug: 'acme' }, role: 'member', enrolled: { computer: 'c', world: w, thisComputer: true } } }; }
+      if (route === oe.ROUTES.status) return { ok: true, data: { member: true, org: { id: 'o', name: 'Acme', slug: 'acme' }, role: 'member', enrolled: { computer: 'c', world: w, thisComputer: true } } };
+      if (route === r.ROUTE) return { ok: true, data: { ok: true } };
+      return { ok: false, because: 'unexpected ' + route };
+    },
+  };
+}
+const HASH = 'cd'.repeat(32);
+function accept(root, reports) {
+  const f = path.join(root, oe.ENROLLMENT_FILE);
+  const rec = JSON.parse(fs.readFileSync(f, 'utf8'));
+  rec.consentHash = HASH;
+  fs.writeFileSync(f, JSON.stringify(rec));
+  fs.writeFileSync(path.join(root, oe.CONSENT_FILE), JSON.stringify({ order: [HASH], byHash: { [HASH]: { reports, usageConsented: false } } }));
+}
+// No agents and no projects: this file is about the model field only.
+const sources = () => ({
+  snapshot: () => ({ counts: { unreadableLines: 0 }, agents: [] }),
+  survey: () => ({ ok: true, agents: [] }),
+  removed: () => [],
+  projects: () => [],
+  usageByDay: async () => ({}),
+  lastActiveOf: () => null,
+  providerOf: () => 'anthropic',
+  recordedRunner: () => 'claude',
+});
+const AGENTS_LINE = 'agent names exactly as you typed them, the AI provider and model each uses, and once a day whether each is working, waiting or stopped';
+const MODEL_LINE = 'the model of this computer, such as Mac mini or MacBook Pro, shown beside its Kosmos+ address, never the name you gave this computer';
+
+async function sendOnce(t, reports, macModel) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-w-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const c = coordinator();
+  await oe.enroll('ACME-JOIN-1234', true, { root, remote: c });
+  accept(root, reports);
+  let reads = 0;
+  const res = await r.tick({ root, remote: c, sources: sources(), now: Date.UTC(2026, 11, 11, 12), macModel: () => { reads++; return macModel; } });
+  const rollups = c.sent.filter((x) => x.route === r.ROUTE);
+  return { res, rollups, reads };
+}
+
+test('#10826 rollup: the model goes only under words that name it', async (t) => {
+  const named = await sendOnce(t, [AGENTS_LINE, MODEL_LINE], 'Mac16,11');
+  assert.equal(named.res.sent, true, JSON.stringify(named.res));
+  assert.equal(named.rollups.length, 1);
+  assert.equal(named.rollups[0].body.model, 'Mac16,11', 'the daily rollup did not carry the model under words naming it');
+  // Without the line, the model is not even read, and the body has no model field.
+  const unnamed = await sendOnce(t, [AGENTS_LINE], 'Mac16,11');
+  assert.equal(unnamed.res.sent, true, JSON.stringify(unnamed.res));
+  assert.equal('model' in unnamed.rollups[0].body, false, 'the model was sent under words that do not name it');
+  assert.equal(unnamed.reads, 0, 'the model was read under words that do not name it');
+});
+
+test('#10826 rollup: no model read (off macOS, a failed read) leaves the field out, and the report still goes', async (t) => {
+  const none = await sendOnce(t, [AGENTS_LINE, MODEL_LINE], null);
+  assert.equal(none.res.sent, true);
+  assert.equal('model' in none.rollups[0].body, false);
+});
+
+test('#10826 build: only a model identifier is ever put in the body', () => {
+  const w = 'a'.repeat(32);
+  assert.equal(r.build({ world: w, model: 'Mac16,11' }).model, 'Mac16,11');
+  for (const bad of ['Jo\'s MacBook Pro', 'Mac16,11 /Users/jo', '', 42, null]) {
+    assert.equal('model' in r.build({ world: w, model: bad }), false, JSON.stringify(bad));
+  }
+  assert.equal('model' in r.build({ world: w }), false, 'a body with no model read carried the field');
+});
+
+test('#10826 the model is not part of the change signature (a model alone never makes a change send)', () => {
+  const w = 'a'.repeat(32);
+  const a = r.build({ world: w, reason: 'change' });
+  const b = r.build({ world: w, reason: 'change', model: 'Mac16,11' });
+  assert.equal(r.signature(a), r.signature(b));
+});
