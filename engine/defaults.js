@@ -254,10 +254,9 @@ const LINES = [
   'and it is not the audience for a reply. Greeting your manager in a reply to',
   'somebody else reads as not having looked at who was speaking.',
   '',
-  '**To give the person a choice, put the answers on your reply as buttons:**',
-  '`kosmos reply --option "<answer>" --option "<answer>" "<the question>"` (up to',
-  'six, of 80 characters each). A tap on a button comes back to you as their',
-  'message.',
+  '**To offer the person a choice, give the answers as buttons:**',
+  '`kosmos reply --option "<a>" --option "<b>" "<the question>"` (up to six; a',
+  'tap comes back to you as their message).',
   ...onlyOn(['win32'], [
     'On this computer you have no question tool, so do not look for one.',
   ]),
@@ -1397,6 +1396,8 @@ function block() {
  *     on Windows only (onlyOn win32) adds that there is no question tool to look for. Every platform's text changes,
  *     so no unchanged block is relabelled in engine/doctrine-past.js (a block identical across two versions would lose
  *     its released row). No new heading, so as in 32 an agent's EDITED copy is not re-offered it.
+ *     Within #8735's ceiling: pm 42,284 to 42,465 of 42,500 (Mac form). For that the paragraph names no answer
+ *     length (80 characters); `kosmos reply` refuses a longer answer and says so, so nothing is lost silently.
  *     WEAKEST PREMISE, NAMED: that an agent needing a choice reads this section at that moment; `kosmos reply` usage
  *     lists --option too. On macOS and Linux it does not say which to prefer over Claude Code's own question tool;
  *     both reach the person.
