@@ -2484,6 +2484,9 @@ const CODEX_HOOK_DIALOG_SENTENCE = 'it is waiting on a Codex hook approval: Code
   + '(often from the Codex desktop app\u2019s plugins) and will not start until someone answers. Typing cannot answer it, '
   + 'so nothing was typed. It is answered on its agent page in Kosmos (the box above the conversation), by the person; then send this again.';
 /* #4607 (review round 3): the trusted-but-open list. Its hooks are trusted already; Codex waits for the list to close. */
+const CODEX_HOOK_PAGE_EVIDENCE = 'a Codex hook page is open';
+const CODEX_HOOK_PAGE_SENTENCE = 'one of Codex\u2019s hook pages is open on its screen, and a message typed there would change its hooks, so nothing '
+  + 'was typed. Close it with Escape in This agent\u2019s Terminal, under AI Settings on its page in Kosmos; then send this again.';
 const CODEX_HOOK_LIST_SENTENCE = 'its Codex hook list is open on its screen, so nothing was typed: Codex waits for it to be '
   + 'closed. It is closed on its agent page in Kosmos (the box above the conversation), by the person; then send this again.';
 /* True when a card's evidence is this dialog's. Only the Codex hook branch of classify writes these rows as
@@ -2492,7 +2495,7 @@ const CODEX_HOOK_LIST_SENTENCE = 'its Codex hook list is open on its screen, so 
 function isCodexHookEvidence(evidence) {
   return typeof evidence === 'string'
     && (CODEX_HOOK_MENU_TITLE.test(evidence) || CODEX_HOOK_TABLE_WARNING.test(evidence) || CODEX_HOOK_TABLE_FOOTER.test(evidence)
-      || /^Press t to trust; esc to go back$/.test(evidence) || evidence === 'Press enter to view hooks; esc to close');
+      || /^Press t to trust; esc to go back$/.test(evidence) || evidence === 'Press enter to view hooks; esc to close' || evidence === CODEX_HOOK_PAGE_EVIDENCE);
 }
 
 /* #4607: the table AFTER "t" trusted every hook (measured 2026-09-30 on a live pane, Codex 0.149.1,
@@ -2528,6 +2531,27 @@ function codexHookTrustedTable(paneText) {
   };
   if (events.length < 5 || events.some((r) => active(r) === null)) return false;
   return events.some((r) => active(r) > 0);
+}
+/* kosmos#10790 (review round 1): ANY page of Codex's hook browser, for refusing to type only. The two readers above know the
+   pages that carry a choice; the others took a message as raw keys: one hook's page after its first hook was trusted
+   (another may still wait there, and a letter moves, trusts or switches hooks off), the plain list, and the list in a
+   window so narrow that Codex cuts its footer. The footers are every one in Codex's own recorded screens, 0.149.1 and
+   0.169.0; the page's own line under its heading must be above. No button is drawn for these. */
+const CODEX_HOOK_PAGE_FOOTERS = Object.freeze([
+  'Pressttotrustall;entertoreviewhooks;esctoclose', 'Pressentertoviewhooks;esctoclose', 'Pressttotrust;esctogoback',
+  'Pressspaceorentertotoggle;esctogoback', 'Managedhooksarealwayson;pressesctogoback', 'Pressesctogoback',
+  'ttrustall·enterreview·escclose', 'enterdetails·escclose', 'ttrust·escback',
+  'space/entertoggle·escback', 'Managed(alwayson)·escback', 'escback',
+]);
+const CODEX_HOOK_PAGE_LINE = /Lifecyclehooksfromconfig|Turnhooksonoroff\.|\d+hooks?needs?reviewbefore(?:it|they)canrun\./;
+function codexHookPageOpen(paneText) {
+  const rows = String(paneText == null ? '' : paneText).split('\n').map((r) => r.replace(/\s+/g, '')).filter(Boolean);
+  if (!rows.length) return false;
+  const last = rows[rows.length - 1];
+  const joined = rows.slice(-3).join('');
+  /* Cut at the window's edge: what is left is still the start of a footer. */
+  if (!CODEX_HOOK_PAGE_FOOTERS.some((f) => joined.endsWith(f) || (last.length >= 8 && f.startsWith(last)))) return false;
+  return CODEX_HOOK_PAGE_LINE.test(rows.slice(0, -1).join(''));
 }
 /* #4607 (review round 1): the menu key is the number Codex prints beside the exact option, never its position (a
    Codex that reorders the menu would otherwise get "Trust all" when the person chose to continue without). Rows are
@@ -2651,9 +2675,12 @@ function codexHookSummary(paneText) {
     if (si >= 0) {
       /* The source can wrap onto the next row (the captured screen does), which carries no label. */
       const first = block[si].replace(/^\s*Source\s+/, '');
-      const next = block[si + 1] && /^\s{8,}\S/.test(block[si + 1]) && !/^\s*[A-Z][a-z]+\s{2,}/.test(block[si + 1]) ? block[si + 1].trim() : '';
+      source = first;
+      for (let j = si + 1; j < block.length && /^\s{8,}\S/.test(block[j]) && !/^\s*[A-Z][a-z]+\s{2,}/.test(block[j]); j += 1) {   // kosmos#10790: every row of it
+        source += (/[\/\-]$/.test(source) ? '' : ' ') + block[j].trim();
+      }
       /* One line, capped: it is shown beside the Trust button, and it is text from the screen, not ours. */
-      source = (first + (next && !/[\/\-]$/.test(first) ? ' ' : '') + next).replace(/\s+/g, ' ').trim();
+      source = source.replace(/\s+/g, ' ').trim();
       source = cutUnits(source, 160) || null;   // #7108
     }
     /* Round 6: the one page that shows what the hook RUNS. Capped and one line, like the source. */
@@ -6025,6 +6052,9 @@ function classify(pane, paneText) {
        waits there for Escape, so the card says so and offers Close, instead of reading as idle. */
     if (codexHookTrustedTable(paneText)) {
       return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'its Codex hooks are trusted and their list is still open', evidence: 'Press enter to view hooks; esc to close' };
+    }
+    if (codexHookPageOpen(paneText)) {   // kosmos#10790
+      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'one of Codex\u2019s hook pages is open on its screen', evidence: CODEX_HOOK_PAGE_EVIDENCE };
     }
     const codexTail = paneText.split('\n').slice(-25).join('\n');
     if (CODEX_NEEDS_YOU_MARKERS.some((re) => re.test(codexTail))) {
@@ -12099,6 +12129,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   isCodexHookEvidence,
   CODEX_HOOK_DIALOG_SENTENCE,
   CODEX_HOOK_LIST_SENTENCE, // #4607
+  codexHookPageOpen, CODEX_HOOK_PAGE_SENTENCE, // kosmos#10790
   CODEX_STARTING_SENTENCE,
   CODEX_UNSEEN_SENTENCE,
   SELECTOR_GLYPHS,

@@ -107,6 +107,46 @@ for (const [name, screen, kind] of ALL) {
   });
 }
 
+/* Codex's own recorded pages (0.169.0 and 0.149.1) that carry no button, and the two cut forms. `t` on the first of two hooks
+   leaves the first one up with the second still waiting. */
+const PAGE = (line, footer, row = '› [x]  1  Unnamed hook') => `  SubagentStop hooks\n  ${line}\n\n${row}\n  [!]  2  Unnamed hook · new\n\n  Event     SubagentStop\n  Trust     Trusted\n\n  ${footer}`;
+const TURN = 'Turn hooks on or off. Your changes are saved automatically.';
+const WAITS = '1 hook needs review before it can run.';
+const narrow = (text, cols) => text.split('\n').map((l) => l.slice(0, cols)).join('\n');
+const OPEN = [
+  ['one trusted, one waiting', PAGE(WAITS, 'space/enter toggle · esc back')],
+  ['one hook, all trusted', PAGE(TURN, 'space/enter toggle · esc back')],
+  ['a managed hook', PAGE(TURN, 'Managed (always on) · esc back')],
+  ['no hooks', `  PermissionRequest hooks\n  ${TURN}\n\n  No hooks installed for this event.\n\n  esc back`],
+  ['0.149.1, one trusted, one waiting', PAGE(WAITS, 'Press space or enter to toggle; esc to go back', '  [x] Hook 1')],
+  ['0.149.1, a managed hook', PAGE(TURN, 'Managed hooks are always on; press esc to go back', '  [x] Hook 1')],
+  ['0.149.1, no hooks', `  PermissionRequest hooks\n  ${TURN}\n\n  No hooks installed for this event.\n\n  Press esc to go back`],
+  ['the list with its active hooks out of view', TRUSTED.replace(/(SubagentStop\s+1\s+)1/, '$10')],
+  ['the waiting list, its footer cut by a 36 column window', narrow(read('table', 44), 36)],
+  ['0.149.1, a footer cut at 44', narrow(PAGE(TURN, 'Press space or enter to toggle; esc to go back', '  [x] Hook 1'), 44)],
+];
+for (const [name, screen] of OPEN) {
+  test(`#10790 a hook page without a choice (${name}): no message is typed, and no button is offered`, async () => {
+    assert.equal(status.codexHookSummary(screen), null);
+    await withCodex(IDLE, (board) => {
+      const t = arm([screen]);
+      const v = chat.deliver('sam', 'just tell me', board.agents);
+      assert.equal(v.state, chat.DELIVERY.COULD_NOT);
+      assert.equal(v.because, status.CODEX_HOOK_PAGE_SENTENCE);
+      assert.deepEqual(t.typed(), []);
+    });
+    const board = fleet.install([fleet.agent('sam', { state: 'needs_you', runner: 'codex', command: 'node', screen })]);
+    try {
+      assert.equal(board.agents[0].because, 'one of Codex\u2019s hook pages is open on its screen');
+      const t = arm([screen]);
+      const r = await chat.answerCodexHooks('sam', 'trust', board.agents, status.codexHookSummary(MENU));
+      assert.equal(r.ok, false);
+      assert.deepEqual(t.keys(), []);
+    } finally { board.restore(); }
+    assert.equal(status.codexHookPageOpen(screen + '\n\n' + IDLE), false, 'the same words above the prompt');
+  });
+}
+
 test('#10790 CONTROL: the same message is typed at the 0.169.0 prompt', () => withCodex(IDLE, (board) => {
   const t = arm([IDLE]);
   const v = chat.deliver('sam', 'Hello Sam, please summarise the brief', board.agents);
@@ -137,7 +177,7 @@ test('#10790 what the page is told: only what the screen says', () => {
   const hook = status.codexHookSummary(HOOK);
   assert.deepEqual(hook.events, [{ event: 'SubagentStop', count: 1 }]);
   assert.equal(hook.command, 'true');
-  assert.match(hook.source, /^Project config - /);
+  for (const cols of [44, 80, 110]) assert.match(status.codexHookSummary(read('hook', cols)).source, /^Project config - \/\S+\/\.codex\/hooks\.json$/, 'the whole path at ' + cols);
 });
 
 const CASES = [
@@ -167,7 +207,8 @@ test('#10790 answer: Enter is pressed only when Trust is the marked row of the s
       const r = await chat.answerCodexHooks('sam', 'trust', board.agents, status.codexHookSummary(MENU));
       assert.equal(r.ok, false, name);
       assert.deepEqual(t.keys(), ['2'], name + ': no Enter');
-      assert.doesNotMatch(r.because, /already have taken effect/, name + ': nothing was trusted yet');
+      if (name === 'the prompt') assert.match(r.because, /may already have taken effect/, 'somebody may have answered it at the window');
+      else assert.doesNotMatch(r.because, /already have taken effect/, name + ': nothing was trusted yet');
     });
   }
 });
