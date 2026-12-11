@@ -27,6 +27,7 @@ The receipt sentence for a room post goes to `#pj-room-say`, the room's status l
 - An agent can settle a held post by answering it by id before it is told (personhold's `tellOnce` then drops the entry instead of marking it told). Between two room reads that leaves the agent in none of the three lists, so the line is cleared quietly rather than saying "has it now". True, and rare; marking that path as told would change kosmos#10782's engine and is left out here.
 - A post that scrolls out of the newest page of a busy room is not in the room's reads, so the line is not updated until the reader scrolls back to it or something else is said.
 - Switching to another room leaves the status line as the last room wrote it (unchanged behaviour); the tracking waits for the person to come back and resumes, and ends at once if anything else was said meanwhile.
+- One post is tracked at a time. A held post in another room replaces the tracked one, so the first room's line is no longer taken back when the person returns there. That line was already the older one, so this matches "a later announcement owns the line" (noted in Raiden's review of #10852).
 
 ## Not in scope
 - The iPhone shows the server's `ambiguousNote` under its own box and has the same staleness; iOS code needs Liu Kang's go-ahead, so it is reported, not changed here.
