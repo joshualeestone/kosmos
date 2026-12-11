@@ -43,7 +43,7 @@ const TEMP = 'C:\\Users\\jo\\AppData\\Local\\Temp';
 /* What is on disk: the temp folder, a live test board's folders, and an unsure read; everything else is missing. */
 const present = new Set([TEMP, TEMP + '\\live', TEMP + '\\live\\data', TEMP + '\\live\\anchor\\supervisor-boot.js', 'E:\\kosmos-test\\data']);
 const state = (at) => (at === TEMP + '\\denied\\data' ? 'unsure' : present.has(at) ? 'present' : 'missing');
-const sweep = (extra) => job.sweepDeadSandboxTasks(Object.assign({ state, temp: TEMP }, extra));
+const sweep = (extra) => job.sweepDeadSandboxTasks(Object.assign({ state, temp: TEMP, offset: 0 }, extra));
 const dead = (leaf) => TEMP + '\\' + leaf + '\\data';
 for (const leaf of ['gone', 'gone2', 'gone0', 'gone1', 'goneW', 'livebootgone']) BOOT_OF[dead(leaf)] = TEMP + '\\' + leaf + '\\anchor\\supervisor-boot.js';
 BOOT_OF[TEMP + '\\live\\data'] = TEMP + '\\live\\anchor\\supervisor-boot.js';
@@ -185,4 +185,28 @@ test('review 2: an unsure read of the startup file keeps the task', async () => 
   const r = await sweep({ state: (at) => (at.endsWith('supervisor-boot.js') ? 'unsure' : state(at)) });
   assert.deepEqual(deletes(calls), []);
   assert.equal(r.kept[0].why, 'present');
+});
+
+test('review 3: a test board back at the same folder (same line) between the two reads is kept', async () => {
+  const d = 'KosmosSandbox\\agent-zzback';
+  let reads = 0;
+  const calls = [];
+  job.setRunner((args) => {
+    calls.push(args.join(' '));
+    if (args[0] === '/Query' && !args.includes('/TN')) return listing([d]);
+    if (args.includes('/XML')) { reads += 1; return xmlFor('zzback', dead('gone')); }
+    return { ok: true, out: 'SUCCESS' };
+  });
+  const r = await sweep({ state: (at) => (reads >= 2 && at === dead('gone') ? 'present' : state(at)) });
+  assert.equal(reads, 2);
+  assert.deepEqual(deletes(calls), [], JSON.stringify(calls));
+  assert.equal(r.kept[0].why, 'present');
+});
+
+test('review 3: the walk starts where `offset` says, so a full read budget reaches different tasks', async () => {
+  const paths = ['0', '1', '2'].map((x) => 'KosmosSandbox\\agent-zz' + x);
+  const defs = Object.fromEntries(paths.map((p, i) => [p, xmlFor('zz' + i, dead('gone' + (i % 2)))]));
+  const calls = stub(paths, defs);
+  await sweep({ reads: 1, offset: 2 });
+  assert.deepEqual([...new Set(calls.filter((c) => c.includes('/XML')))], ['/Query /TN ' + paths[2] + ' /XML'], JSON.stringify(calls));
 });
