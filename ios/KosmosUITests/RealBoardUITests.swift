@@ -19,9 +19,11 @@ final class RealBoardUITests: XCTestCase {
 
         let list = app.descendants(matching: .any).matching(identifier: "agents-list").firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 60), "the Agents list did not show from the real board")
+        closeWebPage(app, wait: 20)
         shot(app, "1-agents")
         let ada = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Ada")).firstMatch
         XCTAssertTrue(ada.waitForExistence(timeout: 30), "no Ada row (the throwaway board's chat agent)")
+        closeWebPage(app, wait: 0)
         ada.tap()
 
         let info = app.buttons["Ada\u{2019}s profile and AI settings"]
@@ -52,6 +54,15 @@ final class RealBoardUITests: XCTestCase {
             shot(app, "5-after-stop")
             app.swipeDown(); shot(app, "6-after-stop-up")
         }
+    }
+
+    /// Nobody is signed in to Kosmos+ here, so the app's web page lands on the sign-in and is shown over the tabs, some
+    /// seconds after the list (run 48687958797: it covered Ada's row). Close it, as a person would.
+    private func closeWebPage(_ app: XCUIApplication, wait: TimeInterval) {
+        let close = app.buttons["Close this page"]
+        guard wait > 0 ? close.waitForExistence(timeout: wait) : close.exists else { return }
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10), "the web page stayed over the tabs after Close")
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
