@@ -677,7 +677,7 @@ const STATES = {
       await page.waitForTimeout(5600);   // one 5-second repaint of the pane
       chk(await vis('#plus-forget-ask') && await vis('#plus-forget-yes') && !(await vis('#plus-forget-go')), `${t} the confirm opens and is still open after the 5-second repaint`);
       const sure = await page.textContent('#plus-forget-sure');
-      chk(/leaves your Kosmos\+ account/.test(sure) && /address is freed/.test(sure) && /connect it again later by signing in/.test(sure), `${t} the confirm says what happens and how to come back`, sure);
+      chk(/leaves your Kosmos\+ account/.test(sure) && !/\bfreed?\b|free again/i.test(sure) && /connect it again later by signing in/.test(sure), `${t} the confirm says what happens and how to come back`, sure);
       const focusOn = await page.evaluate(() => document.activeElement && document.activeElement.id);
       chk(focusOn === 'plus-forget-no', `${t} opening the confirm puts focus on Cancel, not on Remove`, String(focusOn));
       await page.click('#plus-forget-no');
