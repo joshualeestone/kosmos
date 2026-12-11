@@ -425,11 +425,12 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
       /* A short window: the notice asks for more lift than the window allows, so the cap decides, and the bubble and
          "Need help?" stay wholly on screen. Measured (two closing runs): on this page the notice is laid out at a fixed
          place from the top (y 192 at 300px and at 160px alike), below a short window, so neither a longer notice nor a
-         shorter window brings it up. A person scrolls it up: the arm scrolls the notice to the window's top, eight
-         reasons tall so it reaches down over the bubble, and asks about 300px against a cap of about 236. */
+         shorter window brings it up. A person scrolls it up: the arm scrolls the notice to the window's top and asks
+         about 300px against a cap of about 236. Fourteen reasons tall, because the room to scroll grows with the notice:
+         eight (244px) gave only 80px of scroll and stopped its top at 112. */
       await page.setViewportSize({ width: 1280, height: 300 });
       await page.waitForTimeout(300);
-      const sh = await arm('d-dmoff', Array(8).fill(REASON).join(' '), true);
+      const sh = await arm('d-dmoff', Array(14).fill(REASON).join(' '), true);
       chk(sh.scrolled && sh.pre.atTop && sh.pre.boxHit && parseFloat(sh.lifted) === sh.cap, 'B15n precondition: on a 300px-high window, the notice scrolled to the top asks for more lift than the cap', JSON.stringify(sh));
       chk(!!sh.bub && !!sh.nudge && sh.bub.t >= 0 && sh.nudge.t >= 0 && sh.bub.b <= sh.vh && sh.nudge.b <= sh.vh,
         'B15n on a short window the cap keeps the bubble and "Need help?" wholly on screen (the nudge by its geometry; its own cap term is a guard)', JSON.stringify(sh));
