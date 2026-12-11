@@ -17,7 +17,7 @@ const nodePath = require('node:path');
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const page = require('./test-support/page');
 const SCRIPT = page.scriptOf(PAGE);
-const SRC = page.liftAll(SCRIPT, ['updateNothingToLose', 'updateQuietInFront', 'updateSafeReload']);
+const SRC = page.liftAll(SCRIPT, ['threadAtBottom', 'updateNothingToLose', 'updateQuietInFront', 'updateSafeReload']);
 
 const QUIET_MS = Number(/const UPDATE_QUIET_MS = (\d+) \* 60 \* 1000;/.exec(SCRIPT)[1]) * 60 * 1000;
 assert.equal(QUIET_MS, 120000, 'the quiet time is 2 minutes');
@@ -49,11 +49,11 @@ function run({ hidden = false, served = '0.2.76', already = null, hold = false, 
   if (busy) flights[busy] = { busy: true };
   const names = Object.keys(flights);
   const got = new Function('document', 'sessionStorage', 'window', 'restartHold', 'tipMenuOpen', 'tipModalOpen',
-    'TALK_SENDING', 'TALK_DRAFTS', 'UPDATE_TYPED', 'ATTACH_PENDING', 'ATTACH_UPLOADING', 'UPDATE_QUIET_MS', ...names,
+    'TALK_SENDING', 'TALK_DRAFTS', 'UPDATE_TYPED', 'ATTACH_PENDING', 'ATTACH_UPLOADING', 'UPDATE_QUIET_MS', 'THREAD_BOTTOM_SLACK', ...names,
     SRC + '\nreturn updateSafeReload(' + JSON.stringify(served) + ');')(
     doc, ss, win, helpers.restartHold, helpers.tipMenuOpen, helpers.tipModalOpen,
     sending, drafts, new Set(typed.map((v) => ({ value: v, isConnected: true }))),
-    attached || { room: {}, agent: {} }, uploading, QUIET_MS, ...names.map((n) => flights[n]));
+    attached || { room: {}, agent: {} }, uploading, QUIET_MS, Number(/const THREAD_BOTTOM_SLACK = (\d+);/.exec(SCRIPT)[1]), ...names.map((n) => flights[n]));
   return { got, reloaded, store };
 }
 
@@ -122,6 +122,10 @@ test('#4347 review 1: 2 minutes of quiet, a focused text box, or a thread scroll
     const up = { clientHeight: 500, scrollHeight: 3000, scrollTop: 1000 };
     assert.equal(run({ threads: { [id]: up } }).reloaded, 0, 'lost the reader\'s place in ' + id);
   }
+  assert.equal(run({ threads: { dm: { clientHeight: 500, scrollHeight: 3000, scrollTop: 2494 } } }).reloaded, 0,
+    'lost the place of a reader 6 px up');
+  assert.equal(run({ threads: { dm: { clientHeight: 500, scrollHeight: 3000, scrollTop: 2497 } } }).reloaded, 1,
+    'CONTROL: 3 px off the newest message is at it (the page\'s own 4 px slack)');
   assert.equal(run({ threads: { 'd-dmthread': { clientHeight: 500, scrollHeight: 3000, scrollTop: 2500 } } }).reloaded, 1,
     'CONTROL: a thread at its newest message holds nothing');
   assert.equal(run({ threads: { 'd-dmthread': { clientHeight: 0, scrollHeight: 3000, scrollTop: 0 } } }).reloaded, 1,

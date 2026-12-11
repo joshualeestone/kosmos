@@ -27385,9 +27385,10 @@ function updateQuietInFront() {
   if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName || '')
     || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|image|range|color|file)$/i.test(a.type || '')))) return false;
   /* Review 2: by the scrolling classes (each overflow-y: auto), not by ids: an agent's chat, a project room and its
-     agent threads, and the guide panel. A hidden one has clientHeight 0 and holds nothing. */
+     agent threads, and the guide panel (a dialog, so held above already; kept as a backstop). Review 3: "at the newest
+     message" is threadAtBottom's one definition; a hidden one (clientHeight 0) holds nothing. */
   if ([...document.querySelectorAll('.thread, .dmthread, .asp-th')]
-    .some((el) => el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - el.clientHeight) > 4)) return false;
+    .some((el) => el.clientHeight > 0 && !threadAtBottom(el))) return false;
   return true;
 }
 function updateSafeReload(servedVersion) {
