@@ -32,6 +32,8 @@ const SHAPES = {
   'plain option': '  2. a' + B + 'word',
   question: 'Do you want to proceed?' + B + 'x',
   dots: 'a' + ' .'.repeat(RUN / 2),
+  // review 2: a row repeating the agent phrase, where two `.*` runs competed for it
+  'repeated phrase': '✻ Waiting for' + ' background agents to'.repeat(Math.ceil(RUN / 21)) + ' x',
 };
 function withRow(screen, row, back) {
   const lines = screen.split('\n');
@@ -56,6 +58,37 @@ for (const [file, want] of CAPTURES) {
       }
     }
     assert.equal(status.classify(PANE, withRow(screen, SHAPES.framed, 12)).state, base, 'the framed row changes nothing it reads');
+  });
+}
+
+/* Review 2: the codex and gemini readers run only for those panes, so a Claude pane alone would not see their slow cut
+   come back. Each reader, and a gemini pane, on the codex hook-review captures with every long row. */
+const CODEX = path.join(__dirname, '..', 'test-support', 'codex-screens');
+const READERS = {
+  'gemini pane': (t) => status.classify({ command: 'node', runner: 'gemini', title: 'x', session: 'x', name: 'x' }, t),
+  'codex pane': (t) => status.classify({ command: 'codex', title: 'x', session: 'x', name: 'x' }, t),
+  geminiQuotaReading: (t) => status.geminiQuotaReading(t),
+  geminiStopKey: (t) => status.geminiStopKey(t),
+  codexHookReview: (t) => status.codexHookReview(t),
+  codexHookSummary: (t) => status.codexHookSummary(t),
+  codexHookMenuKeys: (t) => status.codexHookMenuKeys(t),
+  codexHookTrustedTable: (t) => status.codexHookTrustedTable(t),
+};
+for (const file of ['hook-review-menu-0.149.1.txt', 'hook-review-table-0.149.1.txt']) {
+  test(`#10775: the codex and gemini readers read ${file} with a ${RUN}-blank row in under ${LIMIT_MS} ms`, () => {
+    const screen = fs.readFileSync(path.join(CODEX, file), 'utf8');
+    for (const [name, read] of Object.entries(READERS)) {
+      assert.equal(typeof read, 'function', name);
+      for (const [shape, row] of Object.entries(SHAPES)) {
+        for (const back of [0, 3]) {
+          const long = withRow(screen, row, back);
+          const t = process.hrtime.bigint();
+          read(long);
+          const ms = Number(process.hrtime.bigint() - t) / 1e6;
+          assert.ok(ms < LIMIT_MS, `${name}, ${shape} row ${back} from the bottom: took ${ms.toFixed(0)} ms (limit ${LIMIT_MS})`);
+        }
+      }
+    }
   });
 }
 
