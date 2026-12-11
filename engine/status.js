@@ -5253,7 +5253,7 @@ function hasUnclosedParen(row) {
    📌 History, corrections, and the measurements behind every number above:
    `.claude/plans/panefixtures-1889.md`. */
 const BACKGROUND_AGENT_WAIT =
-  /^\s*✻\s*Waiting\s*for(?:\s*[\n\r\u2028\u2029])?.*background\s*agents?.*to\s*finish(?:\s*·[^\n]*)?\s*$/u;   // kosmos#10775: \s*.* as one run (same matches)
+  /^\s*✻\s*Waiting\s*for(?:\s*[\n\r\u2028\u2029])?(?:(?!background\s*agents?).)*background\s*agents?.*to\s*finish(?:\s*·[^\n]*)?\s*$/u;   // kosmos#10775: \s*.* as one run, up to the FIRST agent phrase (same matches)
 
 /* #1889. How far above the COMPOSER ROW the wait line may sit and still be the
    live status line rather than a quotation.
