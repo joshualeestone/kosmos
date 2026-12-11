@@ -1245,7 +1245,8 @@ function removeSandboxTask(taskPath) {
  * Only the product does this, never a sandbox. The listing, reads and deletes run off the board's thread (runAsync),
  * at most `reads` definitions and `limit` deletions a call. A task's line is read again just before its delete and
  * kept if it changed. Ending the task stops a test agent still running with its folders gone, which is intended.
- * Callers get { swept, kept }; a throw part-way loses the count, never a task.
+ * Callers get { swept, kept }; a throw part-way loses the count, never a task. Known and safe: a temp folder written
+ * in its 8.3 short form on one side and long on the other reads as outside temp, so such tasks are kept.
  */
 function deadSandboxTaskWhy(at, argStr, o) {
   if (!argStr || argStr.indexOf('�') !== -1) return 'unread';
@@ -1283,7 +1284,11 @@ async function sweepDeadSandboxTasks(opts) {
   const found = kosmosFolderTasks(() => listed);
   if (!found.known) return Object.assign(out, { known: false, because: found.because });
   let read = 0;
-  for (const at of found.sandboxPaths) {
+  /* Review 3: start at a varying place, so tasks that are always kept (live ones, ones outside temp) cannot use up the
+     read budget ahead of the same dead ones at every start. */
+  const all = found.sandboxPaths;
+  const from = all.length ? (Number.isInteger(o.offset) ? o.offset : Math.floor(Math.random() * all.length)) % all.length : 0;
+  for (const at of all.slice(from).concat(all.slice(0, from))) {
     if (!isSandboxAgentTask(at)) { out.kept.push({ path: at, why: 'shape' }); continue; }
     if (out.swept.length >= limit || read >= reads) { out.kept.push({ path: at, why: 'limit' }); continue; }
     read += 1;
@@ -1293,7 +1298,11 @@ async function sweepDeadSandboxTasks(opts) {
     if (guardBoot() !== null) break;   // the same refusal removeSandboxTask makes, checked again before each delete
     /* Review 2: a live test board can register the same name again (/Create /F) after the read above; read it once
        more right before deleting, and keep it if its line changed. */
-    if ((await sandboxTaskArgs(at)) !== argStr) { out.kept.push({ path: at, why: 'changed' }); continue; }
+    const again = await sandboxTaskArgs(at);
+    if (again !== argStr) { out.kept.push({ path: at, why: 'changed' }); continue; }
+    /* Review 3: a test board back at the same folder writes the very same line, so the folders are checked again too. */
+    const whyNow = deadSandboxTaskWhy(at, again, ctx);
+    if (whyNow) { out.kept.push({ path: at, why: whyNow }); continue; }
     await runAsync(['/End', '/TN', at]);   // a task not running answers an error here; the delete decides
     const r = await runAsync(['/Delete', '/F', '/TN', at]);
     if (r.ok || NO_SUCH_TASK.test(r.out || '')) out.swept.push({ path: at });
