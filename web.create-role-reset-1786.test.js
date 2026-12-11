@@ -124,7 +124,9 @@ test('kosmos#10833: the short job box shows only for own until the full instruct
   const grab = (head) => {
     const i = SCRIPT.indexOf(head);
     assert.ok(i > 0, head + ' moved; re-anchor this test');
-    return SCRIPT.slice(i, SCRIPT.indexOf('\n}\n', i) + 2);
+    // A one-line function ends at its own line; a block function at its first closing brace in column 0.
+    const line = SCRIPT.slice(i, SCRIPT.indexOf('\n', i));
+    return line.endsWith('}') ? line + '\n' : SCRIPT.slice(i, SCRIPT.indexOf('\n}\n', i) + 2);
   };
   const click = (() => {
     const head = "document.getElementById('create-job-full').addEventListener('click', () => {";
