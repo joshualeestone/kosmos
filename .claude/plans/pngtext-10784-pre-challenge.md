@@ -49,3 +49,21 @@ Origin column: not looked up per finding, so every row counts as BRANCH, the fai
 - A PNG at an offset inside another binary is not read by this reader.
 - A raw-deflate stream can pass the zlib header test and be refused (safe direction).
 - Timed tests allow 1.5 to 3 s for work that takes well under that here.
+
+### Final Ledger
+
+| Round | Finding | Outcome |
+|---|---|---|
+| 1 | [WARNING] inflated text kept control bytes; a second deflate stream; other iTXt flags | FIXED 847c143004 |
+| 2 | [NIT] trailing bytes naming zTXt or iTXt refused | kept on purpose, documented 2870020751 |
+| 3 | [WARNING] a PNG that passes for UTF-16 was read as text, not as a PNG | FIXED ed472295a8 |
+| 4 | [NIT] inflate once; no copy for the placeholder check | FIXED 119817da08 |
+| 5 | [WARNING] a fixed text budget | FIXED aae52a4684 (scales with the file, 1 to 4 MB) |
+| 6 | [WARNING] the iCCP profile not read; another PNG inside a chunk; raw deflate | FIXED 13896b36c4, fcdaea63f9 |
+| 7 | [WARNING] deflate form, IDAT exemption, hex raw profiles | FIXED c471683890 |
+| 8 | [BLOCKER] a quadratic regex on a raw profile body (65 s on one file) | FIXED 44dd7db45f |
+| 9 | [WARNING] a PNG inside decoded data; the placeholder check missed the profile | FIXED fb2176028a |
+| Renet | [BLOCKER] a random-run key in PNG text taken under the image exemption | FIXED ddc2752097 |
+| 10 | No issues found at BLOCKER or WARNING level | |
+| 10 | [NIT] a key in a keyword or translated keyword read only in the raw bytes | FIXED fe9ef3e9b4; Renet read it clean |
+| 10 | [NIT] tEXt after IEND, eXIf, an XMP thumbnail | known limits and cost |
