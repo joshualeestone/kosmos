@@ -403,14 +403,17 @@ function messageFor(run, where) {
 
 // What claude-msg answers when it pasted nothing: wrong call, no such pane, busy lock, the window is asking something, a wrong sender.
 const UNPASTED = [1, 2, 3, 5, 6, 9];
-/* Who is told. Both stand in the job's plist, so --install never loses them. The second gets a message only when the first
-   has not answered it with --seen within the hour, or could not be reached for that long. */
+/* Who is told. The two names here are what counts: --install writes them into the job's plist, and --check-alive, run by
+   another job, uses them too. The second reader gets a message only when the first has not answered it with --seen within
+   the hour, or could not be reached for that long. */
 const reader = () => process.env.CLAUDE_REDRAW_TO || 'pigeonpete:0.0';
 const backup = () => (process.env.CLAUDE_REDRAW_BACKUP === undefined ? 'claudebot-discord:0.0' : process.env.CLAUDE_REDRAW_BACKUP);
 const seenFile = () => path.join(stateDir(), 'seen.json');
-const seenAt = () => { try { return Number(JSON.parse(fs.readFileSync(seenFile(), 'utf8')).at) || 0; } catch { return 0; } };
-const asking = (text) => (backup() ? `${text}\n\nRead it? Say so, or it goes to ${backup()} in an hour: node ${path.resolve(__filename)} --seen` : text);
-const passedOn = (text) => `${reader()} has not answered this for an hour, so it comes to you. ${text}`;
+// A time still to come (a clock that jumped) is no answer, or it would silence the second reader until then.
+const seenAt = (now) => { try { const at = Number(JSON.parse(fs.readFileSync(seenFile(), 'utf8')).at) || 0; return at <= now ? at : 0; } catch { return 0; } };
+const SEEN = `node ${path.resolve(__filename)} --seen`;
+const asking = (text) => (backup() ? `${text}\n\nRead it? Say so, or it goes to ${backup()} in an hour: ${SEEN}` : text);
+const passedOn = (text) => `${reader()} has not answered this for an hour, so it comes to you. ${text}\n\nRead it? ${SEEN}`;
 /** Send one message. True when it is known to be in the reader's window, null when nothing was pasted, false when part may have been. */
 function say(text, to = reader()) {
   const cmd = process.env.CLAUDE_REDRAW_MSG_CMD;
@@ -450,32 +453,42 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
   const began = Date.now();
   const state = readState();
   const tell = (text) => { (state.unsaid = state.unsaid || []).push({ at: now, text }); writeState(state); };
-  // A try that may have pasted the text is repeated after an hour, and after 12 from the third on; each message has its own
+  // A try that may have pasted the text is repeated after an hour, and after 12 from the third on; each message and reader has its own
   // wait, so an old one never holds up a new one. One that pasted nothing is tried on the next turn.
+  const clock = () => now + (Date.now() - began);
+  /* One try to give `m` to one reader (`k` keeps the two readers' waits apart). `tried` is taken before the try: claude-msg
+     can go on for 20 seconds after the text is in the window, and an answer may come meanwhile. */
+  const give = (m, k, text, to) => {
+    if (now < (m['after' + k] || 0)) return false;
+    const tried = clock();
+    const went = to ? sayFn(text, to) : sayFn(text);
+    if (went === false) {
+      m['fails' + k] = (m['fails' + k] || 0) + 1;
+      m['after' + k] = now + (m['fails' + k] < 3 ? 1 : 12) * HOUR;
+    }
+    if (went !== null && !k) m.tried = tried;
+    return went;
+  };
   const send = () => {
-    for (const m of [...(state.unsaid || [])]) {
-      if (now < (m.after || 0)) continue;
-      const went = sayFn(asking(m.text));
+    const seen = seenAt(now);
+    state.unsaid = (state.unsaid || []).filter((m) => !(m.tried < seen));   // an uncertain try that arrived after all
+    state.open = (state.open || []).filter((m) => !(m.at < seen));
+    for (const m of [...state.unsaid]) {
+      const went = give(m, '', m.passed ? m.text : asking(m.text));
       if (went) {
         state.unsaid = state.unsaid.filter((x) => x !== m);
-        if (backup() && !m.passed) (state.open = state.open || []).push({ at: now + (Date.now() - began), text: m.text });
-      } else if (went === false) {
-        m.fails = (m.fails || 0) + 1;
-        m.after = now + (m.fails < 3 ? 1 : 12) * HOUR;
+        if (backup() && !m.passed) state.open.push({ at: m.tried, text: m.text });
       }
       writeState(state);
       if (went === null) break;      // the window takes nothing now, so not the others either
     }
     // Not answered, or not delivered, for an hour: the second reader gets it, once.
-    const seen = seenAt();
-    state.open = (state.open || []).filter((m) => m.at > seen);
-    for (const m of backup() ? [...(state.unsaid || []).filter((x) => !x.passed), ...state.open] : []) {
-      if (now - m.at < ANSWER || now < (m.next || 0)) continue;
-      const went = sayFn(passedOn(m.text), backup());
-      if (went) { m.passed = true; state.open = state.open.filter((x) => x !== m); } else if (went === false) m.next = now + HOUR;
+    for (const m of backup() ? [...state.unsaid.filter((x) => !x.passed), ...state.open] : []) {
+      if (now - m.at < ANSWER) continue;
+      if (give(m, '2', passedOn(m.text), backup())) { m.passed = true; state.open = state.open.filter((x) => x !== m); }
       writeState(state);
     }
-    return !(state.unsaid || []).length;
+    return !state.unsaid.length;
   };
   state.lastTick = now;
   state.firstTick = state.firstTick || now;
@@ -513,7 +526,7 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     };
     const none = (why) => `COULD NOT RUN Claude Code ${v} (${where}) in ${rec.tries} tries, so nobody knows yet whether Kosmos reads its screens. This is not a pass. Reason: ${why}`;
     if (rec.running) { delete rec.running; failed(none('the run was cut off before it ended')); }
-    if (rec.tries >= TRIES && now - rec.tried < (rec.tries >= MANY ? 12 : 1) * HOUR) { code = 2; continue; }
+    if (rec.tries >= TRIES && now - rec.tried < (rec.tries >= MANY ? 12 : 1) * HOUR) { code = 2; log(`${v}: still not run, ${rec.tries} tries; it is tried again later`); continue; }
     Object.assign(rec, { tries: (rec.tries || 0) + 1, tried: now, running: true });
     writeState(state);              // a run that dies half way is seen on the next turn
     try {
@@ -551,8 +564,8 @@ function alive(now = Date.now()) {
   const done = s.lastDone || s.firstTick || s.lastTick;
   if (now - done > STALE) return `the Claude Code screen watch stopped: no turn of it has ended for ${Math.floor((now - done) / HOUR)} hours`;
   if (s.lastTick - (s.lastLook || s.firstTick || s.lastTick) > BLIND + STALE) return 'the Claude Code screen watch runs but has not been able to look for over a day';
-  const unsaid = s.unsaid || [];
-  if (unsaid.some((m) => now - m.at > STALE)) return `the Claude Code screen watch has had ${unsaid.length === 1 ? 'a message' : unsaid.length + ' messages'} it could not send for ${Math.floor((now - unsaid[0].at) / HOUR)} hours: ${unsaid.map((m) => m.text.split('\n')[0]).join(' | ')}`;
+  const unsaid = [...(s.unsaid || []), ...(s.open || []).filter((m) => m.at >= seenAt(now))].sort((a, b) => a.at - b.at);   // `open`: not answered, and the second reader not reached
+  if (unsaid.some((m) => now - m.at > STALE)) return `the Claude Code screen watch has had ${unsaid.length === 1 ? 'a message' : unsaid.length + ' messages'} nobody has answered or it could not send for ${Math.floor((now - unsaid[0].at) / HOUR)} hours: ${unsaid.map((m) => m.text.split('\n')[0]).join(' | ')}`;
   return null;
 }
 
@@ -568,10 +581,11 @@ function checkAlive({ now = Date.now(), sayFn = say, noticeFn = notice } = {}) {
   try { last = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* nothing said yet */ }
   const remember = (x) => { try { fs.mkdirSync(stateDir(), { recursive: true }); fs.writeFileSync(file, JSON.stringify(x)); } catch (e) { log('could not remember what was said: ' + e.message); } };
   if (last && last.what === what && now - last.at >= 0 && now - last.at < ALIVE_QUIET) {
-    if (backup() && !last.passed && now - last.at >= ANSWER && seenAt() <= last.at && sayFn(passedOn(problem), backup())) remember({ ...last, passed: true });
+    if (backup() && !last.passed && now - last.at >= ANSWER && seenAt(now) <= last.at && sayFn(passedOn(problem), backup())) remember({ ...last, passed: true });
     return problem;
   }
   if (sayFn(asking(problem)) || noticeFn(problem)) remember({ what, at: now });
+  else if (backup() && sayFn(passedOn(problem), backup())) remember({ what, at: now, passed: true });   // nobody else could be told
   return problem;
 }
 

@@ -370,7 +370,7 @@ function askRedrawWatch() {
   const job = path.join(env.AGENT_WORKFORCE_LAUNCH || path.join(os.homedir(), 'Library', 'LaunchAgents'), 'com.kosmos.claude-redraw.plist');
   if (!script || !fs.existsSync(job)) return;
   try { execFileSync(process.execPath, [script, '--check-alive'], { encoding: 'utf8', timeout: 4 * 60000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
-    process.stderr.write(new Date().toISOString() + ' the Claude Code screen watch: ' + (String(e.stdout || '').trim() || String(e.message).split('\n')[0]) + '\n');
+    process.stderr.write(new Date().toISOString() + ' the Claude Code screen watch: ' + (String(e.stdout || '').trim() || String(e.stderr || '').trim().split('\n')[0] || String(e.message).split('\n')[0]) + '\n');
   }
 }
 
