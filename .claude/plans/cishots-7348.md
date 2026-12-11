@@ -12,6 +12,9 @@ design-shot-9863-room-cannot-be-read-light.png, -dark.png. The first two cards t
 
 ## What changes
 
+- From #10694 (agreed with Baron 12-10, to save a turn in the UI line): the room drag test for kosmos#9964. Its own plan is
+  roomdraft-9964.md. Tests only. Built on #10693, which puts RoomListUITests in the 1/2 half.
+
 - From #10126 (closed into this one, 12-10, to save a turn in the UI line): the third check, a project room whose later
   reads fail (kosmos#9863 gap 3), and its Debug-only sample switch KOSMOS_SAMPLE_ROOM_READFAIL in ProjectsView.swift. I
   read both pictures and write on #9863 whether the line reads right. The sample marks the room failed as the real path
