@@ -3307,9 +3307,9 @@ struct ReplyOptionsView: View {
     let tap: (String) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(options, id: \.self) { o in
-                Button { tap(o) } label: {
-                    Text(o).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
+            ForEach(Array(options.enumerated()), id: \.offset) { item in
+                Button { tap(item.element) } label: {
+                    Text(item.element).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
                         .multilineTextAlignment(.leading)
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .frame(minHeight: 44)
