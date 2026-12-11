@@ -44,7 +44,7 @@
  *       says who hears inside the dialog; P12 no bar, no audio; P13 a stop with no end still ends; P14 the composer
  *       fits a phone with the mic in it; P15 a cancel then a new start survives the old one's late events; P16 Escape
  *       on a phone says Finishing too; P17 a phone mic stops itself at 300 s; P18 the Mac bridge wins on any screen;
- *       P19 a stop before listening began keeps Finishing; P20 the Kosmos+ privacy line names the exception
+ *       P19 a stop before listening began keeps Finishing; P20 the Kosmos+ privacy line names its exceptions
  *   P4 (slice 3) read aloud is offered and speaks on a phone
  *   V1b in a browser (no bridge) the Name field fills its row exactly as with no wrapper: wrapping changes nothing
  *
@@ -953,7 +953,7 @@ const shown = (page, sel) => page.evaluate((s) => { const el = document.querySel
     const priv = await phone.evaluate(() => (document.querySelector('.plus-privacy') || {}).textContent || '');
     const privItems = await phone.evaluate(() => document.querySelectorAll('.plus-privacy .plus-privacy-ex li').length);
     chk(/Your work stays on this computer/.test(priv) && /talking to type on a phone/i.test(priv) && /Apple|Google/.test(priv), 'P20 the Kosmos+ privacy line names talking to type on a phone as an exception', priv);
-    chk(/A project you share only with your own computers is not end-to-end encrypted/.test(priv) && /Turn it off under Daily report, in Settings, Automation/.test(priv) && /Kosmos shows when it is listening/.test(priv) && /posts to the Kosmos\+ community are public\. Turn that off under Community/.test(priv) && privItems >= 4 && !/\b(one exception|two things)\b/i.test(priv), 'P20 it also names the listening notice, the daily report and the community posts (the last two with where each is turned off), a project between your own computers, at least four rows, and no count', priv);
+    chk(/A project you share only with your own computers is not end-to-end encrypted/.test(priv) && /Each day an agent sends us a note about Kosmos\. Turn it off under Daily report, in Settings, Automation/.test(priv) && /Kosmos shows when it is listening/.test(priv) && /posts to the Kosmos\+ community are public\. Turn that off under Community/.test(priv) && privItems >= 4 && !/\b(one exception|two things)\b/i.test(priv), 'P20 it also names the listening notice, the daily report and the community posts (the last two with where each is turned off), a project between your own computers, at least four rows, and no count', priv);
     // P15: a cancel and an immediate new start: the old recognizer's late 'aborted' and end do not end the new session.
     await phone.evaluate(() => { document.getElementById('d-mic').click(); });
     await phone.waitForFunction(() => VOICE.listening === true);
