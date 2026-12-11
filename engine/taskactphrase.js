@@ -138,6 +138,8 @@ function phrase(ev, nameOfMember, opts) {
     case 'unbuilt': { if (ev.reason === 'new work') return 'No longer built: there is new work on it';
       if (ev.reason === 'it repeats') return (ev.person ? YOU + ' made it repeat' : 'Made to repeat') + ', so it is no longer built';   // #4787
       const who = ev.person ? YOU : nameOf(ev.by); return who ? who + ' took the built mark off' : 'Built mark taken off'; }
+    /* kosmos#10704: the person accepted a built repeating task's build; its runs go on. Only the person can. */
+    case 'build-accepted': return (ev.person ? YOU + ' accepted the build' : 'Build accepted') + '; it keeps repeating';
     default: return String(ev.kind);
   }
 }

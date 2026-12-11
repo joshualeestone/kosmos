@@ -1,0 +1,118 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273)
+
+/**
+ * kosmos#10704: the person accepts a built repeating task's build and its runs go on (tasks.acceptBuilt). It takes the
+ * mark off and keeps the landed commit, the check results and the built notes; the chat records `build-accepted`.
+ * clearBuilt, which says the work is NOT done, is the control: it drops the commit and the results.
+ *
+ * ⚠️ SANDBOX BOTH ROOTS BEFORE REQUIRING anything that reads them.
+ *
+ *   node --test engine/acceptbuild-10704.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-acc-data-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-acc-proj-'));
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const projects = require('../engine/projects');
+const tasks = require('../engine/tasks');
+const taskchat = require('../engine/taskchat');
+const { phrase } = require('./taskactphrase');
+
+const stored = (id, n) => tasks.byNumber(projects.readAll().find((x) => x.id === id), n);
+const LANDED = { landedCommit: 'a'.repeat(40), landedRepo: '/tmp/repo.git', landedOnRemote: true, landedBy: 'ada', landedAt: '2026-12-10T10:00:00.000Z' };
+const RESULTS = { doneWhenResults: [{ check: 1, met: true, how: 'node --test, 4 of 4', by: 'ada', at: '2026-12-10T10:01:00.000Z' }] };
+
+/* A task, made to repeat when `repeat`, marked built by ada with a note, and given a landed commit and a check result. */
+function builtTask({ repeat = true } = {}) {
+  const p = projects.create({ name: 'Acc ' + Math.random().toString(36).slice(2) });
+  const n = tasks.create(p.id, { sentence: 'Build the importer, then sync daily' }).number;
+  if (repeat) tasks.setRepeat(p.id, n, { every: 'day', at: '08:00' });
+  const out = tasks.setBuilt(p.id, n, { by: 'ada', note: 'the importer is built' });
+  assert.equal(out.ok, true, JSON.stringify(out));
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, ...LANDED, ...RESULTS } : t)) }));
+  return { id: p.id, n };
+}
+
+test('#10704: accept takes the mark off and keeps the repeat, the commit, the results and the notes; control: clearBuilt drops them', () => {
+  const { id, n } = builtTask();
+  const out = tasks.acceptBuilt(id, n, { person: true });
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(out.changed, true);
+  const t = stored(id, n);
+  assert.equal('builtAt' in t, false, 'the mark is off, so it leaves Built');
+  assert.equal('builtNote' in t, false);
+  assert.deepEqual(t.repeat, { every: 'day', at: '08:00' }, 'it keeps repeating');
+  assert.equal(t.landedCommit, LANDED.landedCommit, 'the commit stays');
+  assert.equal(t.landedOnRemote, true);
+  assert.deepEqual(t.doneWhenResults, RESULTS.doneWhenResults, 'the check results stay');
+  assert.equal(tasks.builtNotesOf(t).length, 1, 'the built note stays in the history');
+  assert.equal(Boolean(t.closedAt), false, 'still open');
+
+  const ctl = builtTask();
+  assert.equal(tasks.clearBuilt(ctl.id, ctl.n, { person: true }).changed, true);
+  const c = stored(ctl.id, ctl.n);
+  assert.equal('landedCommit' in c, false, 'CONTROL: clearBuilt drops the commit');
+  assert.equal('doneWhenResults' in c, false, 'CONTROL: clearBuilt drops the results');
+});
+
+test('#10704: the chat records build-accepted by the person, never unbuilt; control: clearBuilt records unbuilt', () => {
+  const { id, n } = builtTask();
+  tasks.acceptBuilt(id, n, { person: true });
+  const kinds = taskchat.read(id, n).map((e) => e.kind);
+  const ev = taskchat.read(id, n).filter((e) => e.kind === 'build-accepted');
+  assert.equal(ev.length, 1, JSON.stringify(kinds));
+  assert.equal(ev[0].person, true);
+  assert.equal(kinds.includes('unbuilt'), false, 'it does not read as "not done"');
+  assert.equal(phrase(ev[0], () => null), 'You accepted the build; it keeps repeating');
+
+  const ctl = builtTask();
+  tasks.clearBuilt(ctl.id, ctl.n, { person: true });
+  assert.ok(taskchat.read(ctl.id, ctl.n).some((e) => e.kind === 'unbuilt'), 'CONTROL: a clear records unbuilt');
+});
+
+test('#10704: refused unless the person; a one-off task; a closed task; an unmarked task changes nothing', () => {
+  const a = builtTask();
+  const agent = tasks.acceptBuilt(a.id, a.n, {});
+  assert.equal(agent.ok, false);
+  assert.match(agent.because, /only the person/);
+  assert.ok(stored(a.id, a.n).builtAt, 'not the person: the mark stays');
+
+  const one = builtTask({ repeat: false });
+  const oneOff = tasks.acceptBuilt(one.id, one.n, { person: true });
+  assert.equal(oneOff.ok, false);
+  assert.match(oneOff.because, /does not repeat/);
+  assert.ok(stored(one.id, one.n).builtAt, 'a one-off keeps its mark (it is accepted by marking it done)');
+
+  const shut = builtTask();
+  tasks.close(shut.id, shut.n, {});
+  const closed = tasks.acceptBuilt(shut.id, shut.n, { person: true });
+  assert.equal(closed.ok, false);
+  assert.equal(closed.closed, true);
+
+  const again = builtTask();
+  assert.equal(tasks.acceptBuilt(again.id, again.n, { person: true }).changed, true);
+  const second = tasks.acceptBuilt(again.id, again.n, { person: true });
+  assert.equal(second.ok, true);
+  assert.equal(second.changed, false, 'no mark: nothing to accept');
+  assert.equal(taskchat.read(again.id, again.n).filter((e) => e.kind === 'build-accepted').length, 1, 'and nothing recorded twice');
+
+  const none = tasks.acceptBuilt(again.id, 999, { person: true });
+  assert.equal(none.ok, false);
+  assert.match(none.because, /no task by that number/);
+});
+
+test('#10704: after an accept, an agent can mark the next build and the person accept it again', () => {
+  const { id, n } = builtTask();
+  tasks.acceptBuilt(id, n, { person: true });
+  assert.equal(tasks.setBuilt(id, n, { by: 'ada', note: 'the export is built too' }).ok, true);
+  assert.ok(stored(id, n).builtAt, 'marked again');
+  assert.equal(tasks.acceptBuilt(id, n, { person: true }).changed, true);
+  assert.equal(taskchat.read(id, n).filter((e) => e.kind === 'build-accepted').length, 2);
+  assert.ok(stored(id, n).repeat, 'still repeating');
+});
