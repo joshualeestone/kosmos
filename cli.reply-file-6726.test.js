@@ -109,10 +109,15 @@ test('#6726 CONTROL: with no file and no words it is still the usage, which now 
   assert.match(out.stdout, /kosmos reply --file <path>/);
 }));
 
-test('#6726: refusals send nothing (twice, no path, an option as the path)', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
-  const twice = await runCli(['reply', '--file', '/a', '--file', '/b', 'x'], envFor(port));
+test('#6726, kosmos#10699: refusals send nothing (the same file twice, more than 10, no path, an option as the path)', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const twice = await runCli(['reply', '--file', '/a', '--file', '/a', 'x'], envFor(port));
   assert.equal(twice.code, 2);
-  assert.match(twice.stdout, /--file was given twice/);
+  assert.match(twice.stdout, /--file named a twice, so nothing was sent/);
+  const many = [];
+  for (let i = 0; i < 11; i++) many.push('--file', '/x/f' + i);
+  const over = await runCli(['reply', ...many, 'x'], envFor(port));
+  assert.equal(over.code, 2);
+  assert.match(over.stdout, /More than 10 files, so nothing was sent/);
   for (const args of [['reply', '--file'], ['reply', '--file='], ['reply', '--file', '--stdin'], ['reply', '--file', '--']]) {
     const r = await runCli(args, envFor(port));
     assert.equal(r.code, 2, args.join(' ') + ': ' + r.stdout);
@@ -161,3 +166,28 @@ test('#6726 r4-5: a saved name the board had to escape (a double quote) falls ba
   assert.equal(out.code, 0, out.stdout + out.stderr);
   assert.match(out.stdout, /Sent, with say "hi"\.txt attached\./);
 }, '{"kept":true,"because":null,"attached":"say \\"hi\\".txt"}'));
+
+/* kosmos#10699: several files in one reply. The first stays in `file` (what an older board reads), the whole list goes
+   in `files`; the command says all went only when the board answers with `attachedAll`. */
+test('kosmos#10699: two --file send one reply with both, and say so when the board took both', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const out = await runCli(['reply', '--file', '/x/Files/a.png', 'these two', '--file=/x/Files/b "q".png'], envFor(port));
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.equal(seen.length, 1, 'two files became more than one message');
+  assert.equal(seen[0].file, '/x/Files/a.png');
+  assert.deepEqual(seen[0].files, ['/x/Files/a.png', '/x/Files/b "q".png']);
+  assert.equal(seen[0].text, 'these two');
+  assert.match(out.stdout, /Sent, with 2 files attached in one message\./);
+}, '{"kept":true,"attached":"a.png","attachedAll":["a.png","b q.png"]}'));
+
+test('kosmos#10699: an older board takes only the first, and the command says which did not go', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
+  const out = await runCli(['reply', '--file', '/x/a.png', '--file', '/x/b.png', '--file', '/x/c.pdf', 'x'], envFor(port));
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.match(out.stdout, /Sent, but with only a\.png attached: this Kosmos is older and takes one file per reply, so b\.png, c\.pdf did not go\./);
+}, '{"kept":true,"attached":"a.png"}'));
+
+test('kosmos#10699 CONTROL: one --file sends no `files` list and reads as before', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const out = await runCli(['reply', '--file', '/x/a.png', 'x'], envFor(port));
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.equal(seen[0].files, undefined);
+  assert.match(out.stdout, /Sent, with a\.png attached\./);
+}, '{"kept":true,"attached":"a.png","attachedAll":["a.png"]}'));
