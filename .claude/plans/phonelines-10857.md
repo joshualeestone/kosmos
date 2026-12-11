@@ -18,12 +18,20 @@ main with #10857 only (12-11 17:30), so the two PRs touch different code.
   any other automatic row from the person keeps `automatic` as before. Weakest premise: that no other code keys on the
   wake row being the person's (a search of ios/Kosmos finds only openOptionsRow reading `automatic`).
 
+## Review 1 changes
+- #10699's "automatic row" test used an automatic "hello", which is now the wake, so its exception went untested. Its
+  row now says other words; removing `!row.automatic` turns it red.
+- Recognition matches the board on a null attachment (no file) and on `automatic` being true itself.
+- Deliberate differences from the board: the iPhone does not treat a `question` or `kosmos` row as the wake (neither
+  is stored that way today); and after a wake the iPhone still offers Try again on an earlier failed message, since
+  the wake is not the person's newest message (the board counts it there, a logged nit on its side).
+
 ## Known limits
 - Shared with the board: a script forwarding the person's outside chats (#8864) that forwards exactly "hello" is drawn
   as the wake.
 - Words follow the open board PR #10855; if its words change in review, these follow.
 
 ## Verified
-- ios/LogicTests/run.sh: PASS 3167/3167 (13 #10857 checks, all #10699 checks).
+- ios/LogicTests/run.sh: PASS 3169/3169 (15 #10857 checks, all #10699 checks).
 - Whole app type-checked for iOS 16 (swiftc -typecheck; no simulator, no xcodebuild).
 - The UI run is the hosted Mac's after push.
