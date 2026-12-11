@@ -378,7 +378,7 @@ test('#4588 ask 3 review 3 pin: the restart pickup and the wake hello (sends aft
   // about { cap: false }, so either roster is accepted.
   assert.match(CODE, /chat\.deliverAutomaticAsync\(name, handoffRestart\.pickupPrompt\(snap\.path\), (?:safeRoster\(\)|commandRoster\(pickupCard\)), undefined, undefined, \{ cap: false \}\)/,
     'the handoff pickup is held by the Gemini cap');
-  assert.match(CODE, /\(automatic \? chat\.deliverAutomaticAsync : chat\.deliverAsync\)\(name, body\.text, roster,\s*envelope, [^;]*\.\.\.\(automatic \? \[\{ cap: false \}\] : \[\]\)\)/,
+  assert.match(CODE, /\(automatic \? chat\.deliverAutomaticAsync : chat\.deliverAsync\)\(name, body\.text, roster,\s*envelope, [^;]*\.\.\.\(automatic \? \[\{ cap: false \}\] : \[\{ mayAnswer: [^{};]*\}\]\)\)/,   // kosmos#10792: the other arm is the person's own send
     'the wake hello is held by the Gemini cap');
   // kosmos#9010: the account move's pickup skips it only when a person started the move, never the automatic mover's.
   assert.match(CODE, /chat\.deliverAutomaticAsync\(name, handoffRestart\.pickupPrompt\(path\), rosterNow\(\), undefined, undefined, \.\.\.\(how && how\.automatic \? \[\] : \[\{ cap: false \}\]\)\)/,
