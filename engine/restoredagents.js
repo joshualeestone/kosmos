@@ -143,9 +143,11 @@ function wordsFor(runs, dir) {
   return out;
 }
 
+let ending = false;
 async function read(deps) {
   const w = here(deps);
   const rw = require('./restoreworld');
+  if (!ending) { ending = true; process.once('exit', rw.stopListings); }   // no listing child outlives the board
   const restoreDir = path.join(require('./worlds').worldBaseDir(w.base, w.world), rw.RESTORE_DIR);
   let dir = null;
   try { if (fs.lstatSync(restoreDir).isDirectory()) dir = restoreDir; } catch { dir = null; }
