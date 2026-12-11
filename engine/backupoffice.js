@@ -24,11 +24,17 @@ const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
 const MAX_FILE = 100 * 1024 * 1024;        // the office file itself
 const MAX_ENTRIES = 5000;
 const MAX_ENTRY = 64 * 1024 * 1024;        // one part, inflated
-const MAX_TOTAL = 128 * 1024 * 1024;       // every part together, inflated
+const MAX_TOTAL = 64 * 1024 * 1024;        // every part together, inflated: the backup's own cap on one file
 const MAX_RATIO = 200;                     // inflated : stored, for any part over RATIO_FLOOR
 const RATIO_FLOOR = 1024 * 1024;
 const MAX_NAME = 1024;
 const EMPTY_DEFLATE = Buffer.from([0x03, 0x00]);
+/* secretmask passes over a value that starts with its own placeholder, so text holding it is refused, as backupscan
+   refuses it in a text file; bullets written as character references count too. */
+const PLACEHOLDER = '\u2022\u2022\u2022\u2022';
+const BULLET_REF = /&#(?:x0*2022|0*8226);/gi;
+const holdsPlaceholder = (t) => t.includes(PLACEHOLDER) || t.replace(BULLET_REF, '\u2022').includes(PLACEHOLDER);
+const OLE = Buffer.from('d0cf11e0a1b11ae1', 'hex');   // how Word, Excel and PowerPoint save a password-protected file
 /* Text parts are masked twice on the board's thread, so they get the bound a text file gets (backupsnapshot MAX_TEXT,
    4 MB) and a budget for the file as a whole. All parts together may unpack to at most MAX_TOTAL_RATIO times the file. */
 const MAX_TEXT_PART = 4 * 1024 * 1024;
@@ -85,7 +91,7 @@ function plainText(xml) {
 }
 /* True when this text view is clean: nothing key-shaped fires and the search finished. */
 function textClean(s) {
-  if (KEY_OPEN.test(s)) return false;
+  if (KEY_OPEN.test(s) || holdsPlaceholder(s)) return false;
   const m = mask(s);
   return !m.fired.length && !withheld(m.text);
 }
@@ -195,6 +201,7 @@ function contentOf(buf, e) {
 function officeScan(ext, buf, binaryClean, compressed) {
   try {
     if (!OFFICE_EXTS.includes(ext)) return refuse(WHY.notOffice);
+    if (OOXML[ext] && Buffer.isBuffer(buf) && buf.subarray(0, 8).equals(OLE)) return refuse(WHY.encrypted);
     if (!Buffer.isBuffer(buf) || buf.length < 4 || buf.readUInt32LE(0) !== 0x04034b50) return refuse(WHY.notOffice);
     if (buf.length > MAX_FILE) return refuse(WHY.tooBig);
     const z = readZip(buf);
@@ -205,6 +212,10 @@ function officeScan(ext, buf, binaryClean, compressed) {
       const first = z.entries.find((e) => e.local === 0);
       const mt = first && first.name === 'mimetype' && first.method === 0 ? contentOf(buf, first) : null;
       if (!mt || mt.toString('latin1') !== ODF[ext]) return refuse(WHY.notOffice);
+      // A password-protected OpenDocument file says so in its manifest: named for what it is, before its parts.
+      const man = z.entries.find((e) => e.name === 'META-INF/manifest.xml');
+      const manText = man ? contentOf(buf, man) : null;
+      if (manText && manText.includes('encryption-data')) return refuse(WHY.encrypted);
     }
     for (const e of z.entries) {
       // Bytes outside the parts: names and extra fields are read as text too, so nothing in the file goes unscanned.
@@ -225,6 +236,7 @@ function officeScan(ext, buf, binaryClean, compressed) {
       if (TEXT_PART.test(e.name)) {
         const text = data.toString('utf8');
         if (!Buffer.from(text, 'utf8').equals(data)) return refuse(WHY.unchecked);   // not UTF-8: no guessing at the encoding
+        if (holdsPlaceholder(text)) return refuse(WHY.unchecked);
         // As written, less the namespace names (schema addresses that read as a random run), and as plain text.
         const kept = blankGenerated(text);
         for (const view of [kept.replace(XMLNS, ''), plainText(kept)]) {

@@ -231,12 +231,13 @@ const prose = (bytes) => {
   return `<w:document><w:body><w:p><w:r><w:t>${s.slice(0, bytes)}</w:t></w:r></w:p></w:body></w:document>`;
 };
 
-test('#10780 review 1: a text part over 4 MB, text parts over 16 MB in all, and parts that unpack past 100 times the file are refused before inflating (CONTROLS just under each)', () => {
+test('#10780 reviews 1 and 3: a text part over 4 MB, text parts over 4 MB in all, and parts that unpack past 100 times the file are refused before inflating (CONTROLS just under each)', () => {
   const M = 1024 * 1024;
   refused(scan('docx', docx(prose(bo.MAX_TEXT_PART + 1024))), bo.WHY.tooBig);
   taken(scan('docx', docx(prose(bo.MAX_TEXT_PART - 1024))), null);
-  const parts = (n) => Array.from({ length: n }, (_, i) => ({ name: `word/part${i}.xml`, data: prose(3.5 * M) }));
-  refused(scan('docx', docx('<w:document/>', parts(5))), bo.WHY.tooBig);   // 17.5 MB of text
+  const parts = (each) => [0, 1].map((i) => ({ name: `word/part${i}.xml`, data: prose(each) }));
+  refused(scan('docx', docx('<w:document/>', parts(2.1 * M))), bo.WHY.tooBig);   // 4.2 MB of text in two parts
+  taken(scan('docx', docx('<w:document/>', parts(1.9 * M))), null);              // CONTROL: 3.8 MB
   // Small parts of one byte value each stay under the per-part ratio floor, but together unpack far past the file.
   const zeros = (n) => Array.from({ length: n }, (_, i) => ({ name: `word/media/i${i}.png`, data: Buffer.alloc(900 * 1024) }));
   refused(scan('docx', docx(docXml('x'), zeros(40))), bo.WHY.tooBig);
@@ -255,4 +256,34 @@ test('#10780 review 2: a folder entry that carries bytes is refused, deflated or
     const ok = docx(docXml('cover'), [folder]);
     taken(scan('docx', ok), ok);
   }
+});
+
+test('#10780 review 3: text holding the masking placeholder is refused, as a text file is: in a run, an attribute, as character references, in a part name (CONTROL: one bullet is ordinary text)', () => {
+  const B = '\u2022\u2022\u2022\u2022';
+  for (const body of [
+    docXml('password = ' + B + 'Xk9vQ2mLp7Rz4Tw8'),
+    docXml('aws_secret_access_key = ' + B + 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'),
+    docXml('password = &#8226;&#8226;&#8226;&#8226;Xk9vQ2mLp7Rz4Tw8'),
+    docXml('password = &#x2022;&#X2022;&#x02022;&#8226;Xk9vQ2mLp7Rz4Tw8'),
+    '<w:document><w:body><w:p w:hint="password=' + B + 'Xk9vQ2mLp7Rz4Tw8"/></w:body></w:document>',
+  ]) refused(bs.scanFile('a/report.docx', docx(body)), bo.WHY.unchecked);
+  refused(bs.scanFile('a/report.docx', docx(docXml('x'), [{ name: 'word/' + B + 'secret.xml', data: '<a/>' }])), bo.WHY.secret);
+  const ok = docx(docXml('\u2022 first point \u2022 second point'));
+  taken(bs.scanFile('a/report.docx', ok), ok);
+});
+
+test('#10780 review 3: a password-protected Office file (an OLE container) and an encrypted OpenDocument file are named as password protected (CONTROLS: an OLE file as .odt, a plain manifest)', () => {
+  const ole = Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(512)]);
+  for (const name of ['a/q3.docx', 'a/q3.xlsx', 'a/q3.pptx']) assert.equal(bs.scanFile(name, ole).why, bo.WHY.encrypted, name);
+  assert.equal(bs.scanFile('a/q3.odt', ole).why, bo.WHY.notOffice);
+  const manifest = (inner) => '<manifest:manifest><manifest:file-entry manifest:full-path="content.xml">' + inner + '</manifest:file-entry></manifest:manifest>';
+  const odtWith = (man) => zip([{ name: 'mimetype', data: 'application/vnd.oasis.opendocument.text', method: 0 },
+    { name: 'content.xml', data: Buffer.from([0xff, 0xfe, 0x00, 0x81, 0x9a]) }, { name: 'META-INF/manifest.xml', data: man }]);
+  assert.equal(bs.scanFile('a/q3.odt', odtWith(manifest('<manifest:encryption-data manifest:checksum-type="SHA1"/>'))).why, bo.WHY.encrypted);
+  assert.equal(bs.scanFile('a/q3.odt', odtWith(manifest(''))).why, bo.WHY.unchecked, 'CONTROL: unreadable bytes without the manifest saying so');
+});
+
+test('#10780 review 3: the page names a PDF in its own words from the scanner\'s exact reason', () => {
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.ok(page.includes("if (s === " + JSON.stringify(bs.PDF_WHY).replace(/"/g, "'") + ") return 'a PDF: Kosmos does not back up PDFs yet';"));
 });
