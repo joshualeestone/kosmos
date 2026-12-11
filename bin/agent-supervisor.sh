@@ -236,14 +236,22 @@ pane_path_of_env() {
 # The four account variables are dropped by name as well: a bash built without compgen lists nothing, and #11382 must
 # hold there too. Dropped one by one, not through a cleared environment, which would put the kept values in a process's
 # arguments.
+# 🛑 kosmos#10781: a program from Kosmos's held copy of Claude Code (a claude-held folder) ALWAYS runs with its updater off.
+# Measured 12-11: with it on, a held copy updates the person's own Claude Code and repoints their launcher within 15
+# seconds. Done here, where every pane is made, and keyed on the path of every word handed to new-session, not on the
+# hold's switch or on which arm called, so no route into a held copy can miss it. tmux takes -e before the command, so it
+# goes first. engine/heldclaude.supervisor-10781.test.js goes red without it, and pins that nothing else calls new-session.
 tmux_new_session() {
-  local _pp _tmux="$TMUX_BIN" _name="${SESSION:-}" _v _lost=""
+  local _pp _tmux="$TMUX_BIN" _name="${SESSION:-}" _v _lost="" _held_arg _held_env=()
   _pp="$(pane_path_of_env)"
+  for _held_arg in "$@"; do
+    case "$_held_arg" in */claude-held/*) _held_env=(-e "DISABLE_AUTOUPDATER=1"); break ;; esac
+  done
   (
     unset CLAUDE_CONFIG_DIR CODEX_HOME GEMINI_CLI_HOME GROK_HOME
     while IFS= read -r _v; do
       case "$_v" in
-        ''|_pp|_tmux|_name|_v|_lost) ;;
+        ''|_pp|_tmux|_name|_v|_lost|_held_arg|_held_env) ;;
         DISPLAY|KRB5CCNAME|MSYSTEM|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WAYLAND_DISPLAY|WINDOWID|XAUTHORITY|XDG_CURRENT_DESKTOP|XDG_SESSION_DESKTOP|XDG_SESSION_TYPE) ;;
         TMUX|TMUX_TMPDIR|TERM|TERMINFO|TERMINFO_DIRS|LD_LIBRARY_PATH|DYLD_LIBRARY_PATH|DYLD_FALLBACK_LIBRARY_PATH|HOME|PATH|SHELL|USER|LOGNAME) ;;
         LANG|LANGUAGE|LC_*|LOCALE_ARCHIVE|TZ|TMPDIR|__CF_USER_TEXT_ENCODING) ;;
@@ -255,7 +263,7 @@ tmux_new_session() {
       esac
     done <<< "$(compgen -e 2>/dev/null || true)"
     if [ -n "$_lost" ]; then echo "$(date): $_name: this job's own value of these was not passed on:$_lost" >&2; fi
-    if [ -n "$_pp" ]; then PATH="$_pp" "$_tmux" new-session "$@"; else "$_tmux" new-session "$@"; fi
+    if [ -n "$_pp" ]; then PATH="$_pp" "$_tmux" new-session ${_held_env[@]+"${_held_env[@]}"} "$@"; else "$_tmux" new-session ${_held_env[@]+"${_held_env[@]}"} "$@"; fi
   )
 }
 LOG="${5:-}"
@@ -2138,6 +2146,14 @@ if [ -z "$adopt" ]; then
     # even with no chat shim in this engine.
     PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_pane")
     unset _chat_pane
+    # kosmos#10781: Kosmos's held copy of Claude Code, when this board holds one (engine/heldclaude.js picks, at every
+    # start, and records which copy and why). It prints nothing when it cannot answer, and the person's own copy (the
+    # job's path) starts as before: the hold never stops an agent from starting.
+    if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
+      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" 2>/dev/null || true)"
+      case "$_held" in "BIN /"*) CLAUDE="${_held#BIN }" ;; esac
+      unset _held
+    fi
     if [ -n "$MODEL" ]; then
       launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
     else

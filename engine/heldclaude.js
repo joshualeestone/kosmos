@@ -1,0 +1,144 @@
+'use strict';
+/* kosmos#10781 slice 1: agents can run Claude Code from Kosmos's OWN copy, held at a version our screen check passed,
+   instead of the person's ~/.local/bin/claude. Switched off: nothing in this slice turns the hold on or downloads a
+   copy, so until a later slice does, every agent runs exactly what it runs today.
+
+   The held folder, inside this install's data root:
+     claude-held/settings.json      {"on": true} turns the hold on for this board (absent or unreadable: off)
+     claude-held/current            the version to run, one line, digits and dots only
+     claude-held/<version>/claude   that version's program
+     claude-held/agents/<name>.json which copy each agent last started on, and why (written at every start)
+
+   🛑 DISABLE_AUTOUPDATER=1 is not set here. The supervisor sets it on EVERY pane whose program lives in a claude-held
+   folder (launch_pane in bin/agent-supervisor.sh), keyed on the path, so no route into a held copy can start one with
+   the updater on. Measured on the card (12-11): with the updater on, a held copy updates the person's own install and
+   repoints their launcher within 15 seconds.
+
+   Falling back is never silent (Splinter 12-11 09:04): an agent that runs the person's own copy while the hold is on
+   has lost the protection, so each start records which copy and why, the agent list carries it, and the feedback
+   report carries the count (summary). */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const DIR = 'claude-held';
+const VERSION = /^\d+(?:\.\d+){1,3}$/;
+
+/* Why an agent runs the copy it runs. HELD is the only one with the protection. */
+const WHY = {
+  HELD: 'held',                       // the hold is on and the held copy was started
+  OFF: 'hold-off',                    // the hold is not on for this board (today's state for everyone)
+  NO_VERSION: 'no-version-chosen',    // the hold is on, but no version has been chosen (no or bad `current`)
+  MISSING: 'held-copy-missing',       // the chosen version's program is not on disk
+  NOT_RUNNABLE: 'held-copy-not-runnable',   // it is there, but not a runnable file
+};
+
+function root(env = process.env, platform = process.platform) {
+  const home = env.AGENT_WORKFORCE_HOME || os.homedir();
+  return path.join(require('./store').resolveDataRoot(platform, home, env), DIR);
+}
+
+function isOn(r) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(r, 'settings.json'), 'utf8'));
+    return Boolean(j && j.on === true);
+  } catch { return false; }
+}
+
+function currentVersion(r) {
+  let v;
+  try { v = fs.readFileSync(path.join(r, 'current'), 'utf8').trim(); } catch { return null; }
+  return VERSION.test(v) ? v : null;   // never a path: a pointer like ../x cannot leave the folder
+}
+
+function runnable(p) {
+  try {
+    const st = fs.statSync(p);
+    if (!st.isFile()) return false;
+    fs.accessSync(p, fs.constants.X_OK);
+    return true;
+  } catch { return false; }
+}
+
+/* The program an agent starts with, and why. `own`: the path its job was made with (the person's own Claude Code).
+   -> { bin, copy: 'held' | 'own', version, why }. Never throws: anything unreadable is the person's own copy. */
+function pick(own, opts = {}) {
+  const r = opts.root || root();
+  if (!isOn(r)) return { bin: own, copy: 'own', version: null, why: WHY.OFF };
+  const v = currentVersion(r);
+  if (!v) return { bin: own, copy: 'own', version: null, why: WHY.NO_VERSION };
+  const bin = path.join(r, v, 'claude');
+  if (!fs.existsSync(bin)) return { bin: own, copy: 'own', version: v, why: WHY.MISSING };
+  if (!runnable(bin)) return { bin: own, copy: 'own', version: v, why: WHY.NOT_RUNNABLE };
+  return { bin, copy: 'held', version: v, why: WHY.HELD };
+}
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+function recordFile(name, r) { return NAME.test(String(name)) ? path.join(r || root(), 'agents', name + '.json') : null; }
+
+/* Written at each start. Best effort: a start never fails over it. */
+function record(name, got, opts = {}) {
+  const f = recordFile(name, opts.root);
+  if (!f) return false;
+  try {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const tmp = f + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ copy: got.copy, version: got.version, why: got.why, at: new Date(opts.now || Date.now()).toISOString() }) + '\n');
+    fs.renameSync(tmp, f);
+    return true;
+  } catch { return false; }
+}
+
+/* An agent's last start, or null when none was recorded or it cannot be read. */
+function read(name, opts = {}) {
+  const f = recordFile(name, opts.root);
+  if (!f) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (!j || (j.copy !== 'held' && j.copy !== 'own') || !Object.values(WHY).includes(j.why)) return null;
+    return { copy: j.copy, version: VERSION.test(String(j.version)) ? j.version : null, why: j.why, at: typeof j.at === 'string' ? j.at : null };
+  } catch { return null; }
+}
+
+/* For the feedback report: how many agents' last starts ran each copy, and why the others did not run the held one.
+   `names`: limit to these agents (the ones on the board now); omitted, every record. null when the hold is off and
+   no agent ran a held copy, so a board that never held says nothing at all. */
+function summary(opts = {}) {
+  const r = opts.root || root();
+  let files;
+  try { files = fs.readdirSync(path.join(r, 'agents')).filter((f) => f.endsWith('.json')); } catch { files = []; }
+  const keep = Array.isArray(opts.names) ? new Set(opts.names) : null;
+  const out = { held: 0, own: 0, why: {} };
+  for (const f of files) {
+    const name = f.slice(0, -5);
+    if (keep && !keep.has(name)) continue;
+    const got = read(name, { root: r });
+    if (!got) continue;
+    out[got.copy] += 1;
+    if (got.copy === 'own') out.why[got.why] = (out.why[got.why] || 0) + 1;
+  }
+  if (!isOn(r) && out.held === 0) return null;
+  return out;
+}
+/* One header line for the report: `claude_copies: held 3, own 1 (held-copy-missing 1)`, or null. */
+function summaryLine(opts) {
+  const s = summary(opts);
+  if (!s) return null;
+  const why = Object.keys(s.why).sort().map((k) => k + ' ' + s.why[k]).join(', ');
+  return 'claude_copies: held ' + s.held + ', own ' + s.own + (why ? ' (' + why + ')' : '');
+}
+
+module.exports = { WHY, DIR, root, isOn, currentVersion, pick, record, read, summary, summaryLine };
+
+/* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program>
+   Prints `BIN <path>` for the program to start, and records the choice. Prints nothing if it cannot answer, and the
+   supervisor then starts the person's own copy as before. */
+if (require.main === module && process.argv[2] === 'pick') {
+  const [, , , name, own] = process.argv;
+  if (!own) process.exit(0);
+  let got;
+  try { got = pick(own); } catch { process.exit(0); }
+  record(name, got);
+  process.stdout.write('BIN ' + got.bin + '\n');
+}
