@@ -165,7 +165,8 @@ test('#10478: the limits: how many tests, how late, and a value that is not a nu
   const late = run([[neverLaunched(A), 65], [ok(A), 0]], { seconds: 2700 });
   assert.equal(late.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', late.out.join('\n'));
   assert.ok(late.out.some((l) => /the app never launched for 1 test\(s\), 45 minutes in: too late for a new simulator/.test(l)), late.out.join('\n'));
-  assert.equal(run([[neverLaunched(A), 65], [ok(A), 0]], { seconds: 2699 }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
+  // Half a minute of room, not one second: bash's SECONDS ticks while the block runs, and 2699 was then already 2700 (6 of 150 runs red).
+  assert.equal(run([[neverLaunched(A), 65], [ok(A), 0]], { seconds: 2670 }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
   // A value that is not a number means no new simulator, never an endless window.
   for (const env of [{ UI_SAMPLE_RELAUNCH_BEFORE: 'soon' }, { UI_SAMPLE_RELAUNCH_MAX: 'many' }, { UI_SAMPLE_RELAUNCH_MAX: '0' }]) {
     assert.equal(run([[neverLaunched(A), 65], [ok(A), 0]], { env }).last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', JSON.stringify(env));

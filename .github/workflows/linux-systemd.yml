@@ -101,6 +101,7 @@ jobs:
           node-version: '26'
       - name: install tmux and systemd tools
         run: |
+          bash tools/ci-ubuntu-sources.sh || true   # kosmos#10658: some 26.04 runners start with no Ubuntu package source
           sudo apt-get update -qq && sudo apt-get install -y -qq tmux systemd libpam-systemd >/dev/null
           tmux -V
       - name: enable linger and setup user session
