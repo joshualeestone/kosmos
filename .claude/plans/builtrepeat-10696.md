@@ -35,9 +35,16 @@ reads wrong in use, the fix is to list it as open with a "build waits for you" n
 ## Review 1 calls
 - A repeating subtask never closes with its parent, whoever set its rule (closesWithParent): a parent's close must not end
   runs nobody chose to end.
-- Failover (stallable) and the tree lock (busyHold) count a due run, as hasOpenWork does.
+- The tree lock (busyHold) counts a due run, as hasOpenWork does.
 - The agent's own task list says "its one-off part waits for the person; its runs go on", not "done and waiting".
 - The review hint (#9515) now covers a built repeating task waiting on a review.
+
+## Review 3 calls
+- Failover never moves a built task, repeating or not (review 1 had let stallable offer it; tasks.assignPart refuses the
+  move, and a move would drop the person's pending check). A due run of a built repeating task waits for its holder.
+- A rule set or cleared on a built task re-syncs every holder, since their line words a built task by whether it repeats.
+- `kosmos task list` and `task show` say the one-off part is built and its runs go on, with the next run.
+- The page never offers a built repeating subtask in "close them and this task" (it still reads Built).
 
 ## Out of scope
 - kosmos#10704: the person accepting the build without ending the runs. Today Close ends both, and taking the mark off
