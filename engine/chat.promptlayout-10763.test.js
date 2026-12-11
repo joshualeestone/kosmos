@@ -165,6 +165,46 @@ test('#10763 the permission prompt of the newer layout is read, with the same ma
   assert.equal(chat.permissionCard(screen('permission-prompt-create-2.1.345')).target, 'notes-b.txt');
 });
 
+test('#10763 a permission prompt is known by any footer it draws: another option highlighted, a web fetch, a web search', async () => {
+  for (const [f, n, kind] of [['create-option-2', 3, 'create'], ['fetch', 3, 'fetch'], ['websearch', 3, 'other']]) {
+    const s = screen(`permission-prompt-${f}-2.1.345`);
+    const p = status.claudePermissionPrompt(s);
+    assert.deepEqual([p && p.options[0].label, p && /^No\b/.test(p.options[n - 1].label)], ['Yes', true], f);
+    const c = chat.permissionCard(s);
+    assert.deepEqual([c.kind, c.allow, c.deny], [kind, 1, n], f);
+    assert.equal(status.classify(PANE, s).because, status.APPROVAL_WAITING, f);
+    await withClaude(s, async (board) => {
+      const t = arm([s]);
+      const d = await chat.deliver('casey', 'hello', board.agents);
+      assert.deepEqual([d.state, t.typed()], [chat.DELIVERY.COULD_NOT, 0], f + ': ' + JSON.stringify(d));
+    });
+  }
+});
+
+test('#10763 while an option is being amended a digit would be typed into it: no buttons, nothing typed', async () => {
+  const typedNo = screen('permission-prompt-create-amend-no-2.1.345').replace('No, and tell Claude what to do differently', 'No, use bye');
+  for (const s of [...['amend-yes', 'amend-yes-typed', 'amend-no'].map((f) => screen(`permission-prompt-create-${f}-2.1.345`)), typedNo]) {
+    assert.equal(status.claudeAnswerableMenu(s), null);
+    assert.equal(status.claudePermissionPromptKind(s), 'wording');
+    await withClaude(s, async (board) => {
+      const t = arm([s]);
+      const d = await chat.deliver('casey', 'hello', board.agents);
+      assert.deepEqual([d.state, t.typed()], [chat.DELIVERY.COULD_NOT, 0], JSON.stringify(d));
+      const r = await chat.answerQuestionMenu('casey', 3, board.agents, { label: 'No', identity: 'x' });
+      assert.deepEqual([r.ok, t.keys()], [false, []]);
+    });
+  }
+});
+
+test('#10763 a long answer being typed into a cut question is still an open question', () => {
+  const s = screen('question-menu-tall-cut-30rows-2.1.345').replace('❯ 1.', '  1.')
+    .replace('    5. Type something else', '  ❯ 5. ' + Array.from({ length: 12 }, (_, i) => 'a row of my answer ' + i).join('\n       '))
+    .replace('enter to select · esc', 'enter to submit · ctrl+g to edit in Vim · esc');
+  assert.match(s, /enter to submit/);
+  assert.equal(status.claudeQuestionMenuUp(s), true);
+  assert.equal(status.claudeQuestionMenuUp(s.replace('↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc', 'enter to submit · ctrl+g to\n  edit in Vim · esc')), true, 'its footer wrapped by a narrow window');
+});
+
 test('#10763 the older layouts read as they did', () => {
   assert.deepEqual(labels(status.claudeQuestionMenu(screen('question-menu-2.1.29x'))), ['1 Apple', '2 Banana', '3 Cherry']);
   assert.equal(status.claudePermissionPrompt(screen('permission-prompt-bash-2.1.296')).options.length, 4);
