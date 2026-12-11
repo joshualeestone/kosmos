@@ -678,3 +678,32 @@ test('#10780 review 9: an embedded Type 1 font with no /Encoding is read only th
     { data: 'begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <20> <7E> <0020> endbfrange endcmap', flate: true }]);
   taken(scan(mapped), mapped);
 });
+
+test('#10780 review 10: an older page version drawn in a font whose name the new page reuses is read through its own font (CONTROL: the same update with no key is taken)', () => {
+  const build = (secret, inStream = false) => {
+    const chars = [...new Set(secret)];
+    const hex = (n) => n.toString(16).padStart(4, '0');
+    const codes = [...secret].map((c) => hex(chars.indexOf(c) + 1)).join('');
+    const tu = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n'
+      + `${chars.length} beginbfchar\n${chars.map((c, i) => `<${hex(i + 1)}> <${hex(c.charCodeAt(0))}>`).join('\n')}\nendbfchar\nendcmap end end`;
+    const st = (n, body) => `${n} 0 obj\n<< /Length ${body.length} >>\nstream\n${body}\nendstream\nendobj\n`;
+    // the first page version inside an object stream, as Acrobat writes from PDF 1.5
+    const objStm = (page) => { const head = '3 0 '; const body = head + page; return `10 0 obj\n<< /Type /ObjStm /N 1 /First ${head.length} /Length ${body.length} >>\nstream\n${body}\nendstream\nendobj\n`; };
+    let p = '%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'
+      + (inStream ? objStm('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>')
+        : '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>\nendobj\n')
+      + st(4, `BT /F1 12 Tf 72 700 Td <${codes}> Tj ET`)
+      + '5 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /AAAAAA+X /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>\nendobj\n'
+      + '6 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /AAAAAA+X /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>\nendobj\n'
+      + st(7, tu) + 'trailer\n<< /Root 1 0 R /Size 10 >>\n%%EOF\n';
+    p += '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 9 0 R >> >> /Contents 8 0 R >>\nendobj\n'
+      + st(8, 'BT /F1 12 Tf 72 700 Td (Hello world) Tj ET')
+      + '9 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\ntrailer\n<< /Root 1 0 R /Size 10 /Prev 9 >>\n%%EOF\n';
+    return Buffer.from(p, 'latin1');
+  };
+  for (const inStream of [false, true]) {
+    refused(scan(build('key sk-ant-api03-' + 'Zq7Hn2Vb8Lk4Xw9Tc3Rm6Yd1Fs5Gj0Pa'.repeat(3), inStream)));
+    const plain = build('Quarterly figures for the board', inStream);
+    taken(scan(plain), plain);
+  }
+});

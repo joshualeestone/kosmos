@@ -468,6 +468,7 @@ function scan(buf, binaryClean, isCompressed) {
         as `skeleton` text; each stream body is kept for decoding. */
   const objects = new Map();          // "n g" -> { v, stream: Buffer|null }
   const streamsInOrder = [];
+  const everyValue = [];             // every object's value, older definitions included (round 10)
   const trailers = [];
   const skeleton = [];
   let i = 0;
@@ -523,6 +524,7 @@ function scan(buf, binaryClean, isCompressed) {
       skeleton.push('endobj');
       i = j + 6;
       objects.set(key, { v: body.v, stream, at: i, st: rec });
+      everyValue.push(body.v);
       continue;
     }
     if (s.startsWith('xref', i)) {
@@ -610,6 +612,7 @@ function scan(buf, binaryClean, isCompressed) {
         const v = parseValue(os.slice(from, to), 0, ctx, 0).v;
         const key = nums[2 * k] + ' 0';
         const had = objects.get(key);
+        everyValue.push(v);
         if (!had || had.at < st.at) objects.set(key, { v, stream: null, at: st.at });
       }
     }
@@ -877,15 +880,28 @@ function scan(buf, binaryClean, isCompressed) {
   const fontMaps = [];
   const byName = new Map();
   { const seen = new Set();
-    for (const r of resSets) {
-      const f = resolve(r.dict.Font);
-      if (!f || !f.dict) continue;
+    const addMap = (fv) => {
+      const f = resolve(fv);
+      if (!f || !f.dict) return;
       const key = JSON.stringify(Object.keys(f.dict).sort().map((n) => [n, f.dict[n]]));
-      if (seen.has(key)) continue;
+      if (seen.has(key)) return;
       seen.add(key);
       const at = fontMaps.push(f.dict) - 1;
       for (const n of Object.keys(f.dict)) { if (!byName.has(n)) byName.set(n, []); byName.get(n).push(at); }
-    } }
+    };
+    for (const r of resSets) addMap(r.dict.Font);
+    /* Round 10: also every font map written anywhere in the file, an older page version's included. Saved changes keep
+       an old page's content after its page object is replaced, and the new page can reuse a font name for a different
+       font; read through the new map only, the old text came out as other letters and a key in it was stored. */
+    const walk = (v, depth) => {
+      if (!v || typeof v !== 'object' || depth > 16) return;
+      if (Array.isArray(v)) { for (const x of v) walk(x, depth + 1); return; }
+      if (!v.dict) return;
+      if (v.dict.Font !== undefined) addMap(v.dict.Font);
+      for (const x of Object.values(v.dict)) walk(x, depth + 1);
+    };
+    for (const v of everyValue) walk(v, 0);
+  }
   const mapsFor = new Map();
   let lookups = 0;
   const MAX_FONT_LOOKUPS = 200000;

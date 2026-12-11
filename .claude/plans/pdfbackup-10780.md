@@ -146,3 +146,19 @@ Backup protects a person from their own slip. A BLOCKER is a key that gets throu
 5. A stream typed as an image that holds text: read under every rule but the random-run one.
 6. An XMP thumbnail whose bytes begin like a JPEG gets the JPEG allowance a .jpg file gets on main; a key with a known prefix is still refused there.
 7. A string in an inline image's dictionary is read only as it is written, not decoded.
+
+## Review round 10 (Sonnet), the last under Splinter's bar
+
+The brief carried Splinter's sentence and Known limits 1 to 7. No crash, no slow file (60k xref entries in 78 ms).
+
+- **BLOCKER, fixed:** saved changes keep an older page's content after its page object is replaced. Text no page draws was read only through the font maps of the pages the walk reached, so when the new page reused a font name (`/F1`) for a different font, the old text came out as other letters and a key in it was stored. Acrobat's saved changes are on the bar's list. That the name reuse happens in real Acrobat output is reasoned by the reviewer, not measured; it is fixed anyway, because the fix only adds readings. Now every font map written anywhere in the file, an older page version's and one inside an object stream included, is tried. A test (plain object and object stream) fails on round 9's code; 4 of 4 mutants killed.
+- **Known costs (false refusals, the safe direction; each refused PDF is named to the person):**
+  - a PDF carrying a C2PA Content Credentials attachment is refused as holding another file (seen on files from a document maker on this Mac);
+  - a small PDF with a large flat image can pass the decode limit (100 times the file, 1 MB floor) and is refused as too big;
+  - long contract addresses, hyphenated slugs and some URLs fire the random-run rule, as they do in a .txt file; the masker card #10787 is where that class is handled;
+  - images in CCITT, JBIG2 or LZW, and fonts with a built-in encoding and no ToUnicode map, are refused as unreadable.
+- **Left, as for text files:** a label on one line and its value on the next is not paired (the same-line rule of the masker).
+- **NIT, left:** one repeated EmbeddedFile check is dead code after the decoded check.
+
+Round 10 is the last round: its one BLOCKER is fixed, and Splinter's ruling ends the loop there.
+- 610 PDFs after the fix: same counts, no file changed result against round 9, no file over 3 s.
