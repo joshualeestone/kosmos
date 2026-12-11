@@ -200,3 +200,5 @@ tools.sbom-o05.test.js
 tools.site-deploy-kick-6266.test.js
 # #10229 (PR #10238): the Muse sign-in test runs only on a Mac (musestatus.enabled); the other twelve run anywhere.
 engine/signinend-10229.test.js
+# #10779: the watch is for one Mac; its signature test skips elsewhere. The others run anywhere.
+tools.claude-redraw.test.js
