@@ -46,6 +46,10 @@
   tested with a stale marker.
 - The held line and each change are spoken (onChange of heldLine), as the board's pjRoomAnnounce says them.
 
+## Review 4 changes
+- The held line is spoken only while the room is the screen shown (`visible`), like every other room speech. A line
+  that lands after the person left the room is not spoken on the way back (the board speaks it regardless): deliberate.
+
 ## Tests
 - ios/LogicTests/room (run-room.sh): the held line, two held with a note, no id, still waiting, a read without the
   post, given, missed, off the record, a mixed post (one given, one held, one could not), the tracker going on, the

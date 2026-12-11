@@ -408,7 +408,7 @@ struct RoomView: View {
             if now, !Board.keepSearchLine(note: store.notes[project.id], heldLine: store.heldLine[project.id]) { sentWhileSearching = false; hiddenBySearch = false }   // kosmos#10858
         }
         // kosmos#10858 review 3: the held line and each change to it are spoken, as the board's pjRoomAnnounce says them.
-        .onChange(of: store.heldLine[project.id]) { line in if let line, !line.isEmpty { Self.say(line) } }
+        .onChange(of: store.heldLine[project.id]) { line in if visible, let line, !line.isEmpty { Self.say(line) } }
         // Leaving an empty field puts it away; one with words stays.
         .onChange(of: searchFocused) { now in if !now && !searching && searchOpen { putSearchAway() } }
         // kosmos#7072: a hold that appears while the room is on screen is said aloud, as the board's paint does.
