@@ -227,35 +227,49 @@ tr -d '\r' < "$REPO/tools/windows/kosmos.sh" > "$STAGE/bin/kosmos"
 # Git Bash the shim, so no agent's command changes. NOT a .cmd: cmd re-parses %* in a
 # batch file, so a correctly escaped `a^&calc` runs calc (measured on the box).
 # Committed and signed like Kosmos.exe (tools/windows/README.md); the same two checks.
-KOSMOS_CLI_EXE="$REPO/tools/windows/cli/kosmos.exe"
-[ -f "$KOSMOS_CLI_EXE" ] || { echo "the committed kosmos command is missing: tools/windows/cli/kosmos.exe" >&2; exit 1; }
-if [ "$(git -C "$REPO" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ]; then
-  _cli_src_at="$(git -C "$REPO" log -1 --format=%H -- tools/windows/cli/KosmosCli.cs 2>/dev/null || true)"
-  _cli_exe_at="$(git -C "$REPO" log -1 --format=%H -- tools/windows/cli/kosmos.exe 2>/dev/null || true)"
-  if [ -n "$_cli_src_at" ] && [ -n "$_cli_exe_at" ]; then
-    _cli_order=0
-    git -C "$REPO" merge-base --is-ancestor "$_cli_src_at" "$_cli_exe_at" || _cli_order=$?
-    if [ "$_cli_order" = 1 ]; then
-      echo "tools/windows/cli/kosmos.exe is older than tools/windows/cli/KosmosCli.cs (changed in $_cli_src_at, exe last rebuilt in $_cli_exe_at)." >&2
-      echo "Rebuild and re-sign it on the Windows box (tools/windows/README.md), and commit it." >&2
-      exit 1
-    elif [ "$_cli_order" != 0 ]; then
-      echo "git could not compare the kosmos command's commits (merge-base exit $_cli_order), so the cut stops here (#8770)." >&2
-      exit 1
+# kosmos#1765: the same four checks for every committed, signed console exe the zip ships (kosmos.exe, #8770, and
+# kosmos-pipe-owner.exe, #1765), in one place, so a change to how staleness or signing is judged lands in both:
+#   1. the exe is committed;
+#   2. on a full clone, the exe was last rebuilt no earlier than its source (merge-base --is-ancestor);
+#   3. it carries a signature at all (pe_signature_present);
+#   4. on Windows, Windows accepts that signature from the pinned signer (pe_authenticode).
+# Any failure stops the cut (exit 1) with the same words each block used to print. The caller copies the exe itself,
+# so each "$STAGE/..." destination stays written out in this script (tools.win-manifest-sign-3725.test.js reads them).
+#   check_committed_signed_exe <exe, repo-relative> <source, repo-relative> <what it is> <card> <rebuild recipe>
+check_committed_signed_exe() {
+  local exe_rel="$1" src_rel="$2" what="$3" card="$4" recipe="$5"
+  local exe="$REPO/$exe_rel" src_at exe_at order why
+  [ -f "$exe" ] || { echo "the committed $what is missing: $exe_rel" >&2; exit 1; }
+  if [ "$(git -C "$REPO" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ]; then
+    src_at="$(git -C "$REPO" log -1 --format=%H -- "$src_rel" 2>/dev/null || true)"
+    exe_at="$(git -C "$REPO" log -1 --format=%H -- "$exe_rel" 2>/dev/null || true)"
+    if [ -n "$src_at" ] && [ -n "$exe_at" ]; then
+      order=0
+      git -C "$REPO" merge-base --is-ancestor "$src_at" "$exe_at" || order=$?
+      if [ "$order" = 1 ]; then
+        echo "$exe_rel is older than $src_rel (changed in $src_at, exe last rebuilt in $exe_at)." >&2
+        echo "Rebuild and re-sign it on the Windows box ($recipe), and commit it." >&2
+        exit 1
+      elif [ "$order" != 0 ]; then
+        echo "git could not compare the $what's commits (merge-base exit $order), so the cut stops here ($card)." >&2
+        exit 1
+      fi
     fi
   fi
-fi
-_cli_why="$(pe_signature_present "$KOSMOS_CLI_EXE" 2>&1 >/dev/null)" || {
-  echo "tools/windows/cli/kosmos.exe is not signed: ${_cli_why#pe_signature_present: }" >&2
-  echo "Sign it on the Windows box (tools/windows/README.md) and commit it." >&2
-  exit 1
-}
-if [ "$_on_windows" = 1 ]; then
-  _cli_why="$(KOSMOS_WIN_SIGNER="Kosmos Agent Manager, Inc." pe_authenticode "$KOSMOS_CLI_EXE" kosmos.exe 2>&1 >/dev/null)" || {
-    echo "Windows does not accept tools/windows/cli/kosmos.exe's signature: ${_cli_why#pe_authenticode: }" >&2
+  why="$(pe_signature_present "$exe" 2>&1 >/dev/null)" || {
+    echo "$exe_rel is not signed: ${why#pe_signature_present: }" >&2
+    echo "Sign it on the Windows box (tools/windows/README.md) and commit it." >&2
     exit 1
   }
-fi
+  if [ "$_on_windows" = 1 ]; then
+    why="$(KOSMOS_WIN_SIGNER="Kosmos Agent Manager, Inc." pe_authenticode "$exe" "${exe_rel##*/}" 2>&1 >/dev/null)" || {
+      echo "Windows does not accept $exe_rel's signature: ${why#pe_authenticode: }" >&2
+      exit 1
+    }
+  fi
+}
+KOSMOS_CLI_EXE="$REPO/tools/windows/cli/kosmos.exe"
+check_committed_signed_exe tools/windows/cli/kosmos.exe tools/windows/cli/KosmosCli.cs "kosmos command" "#8770" "tools/windows/README.md"
 cp "$KOSMOS_CLI_EXE" "$STAGE/bin/kosmos.exe"
 # #10184: the same exe, ALONE in bin\terminal, is what Kosmos.exe puts on a person's own Path.
 # Beside kosmos.ps1, a person's PowerShell picks the script, and its default (Restricted)
@@ -268,34 +282,7 @@ cp "$KOSMOS_CLI_EXE" "$STAGE/bin/terminal/kosmos.exe"
 # ownerExePath finds it at <zip>\bin\kosmos-pipe-owner.exe), in place of starting Windows PowerShell. Committed
 # and signed like kosmos.exe, with the same two checks.
 KOSMOS_OWNER_EXE="$REPO/tools/windows/owner/kosmos-pipe-owner.exe"
-[ -f "$KOSMOS_OWNER_EXE" ] || { echo "the committed owner check is missing: tools/windows/owner/kosmos-pipe-owner.exe" >&2; exit 1; }
-if [ "$(git -C "$REPO" rev-parse --is-shallow-repository 2>/dev/null)" = "false" ]; then
-  _own_src_at="$(git -C "$REPO" log -1 --format=%H -- tools/windows/owner/KosmosPipeOwner.cs 2>/dev/null || true)"
-  _own_exe_at="$(git -C "$REPO" log -1 --format=%H -- tools/windows/owner/kosmos-pipe-owner.exe 2>/dev/null || true)"
-  if [ -n "$_own_src_at" ] && [ -n "$_own_exe_at" ]; then
-    _own_order=0
-    git -C "$REPO" merge-base --is-ancestor "$_own_src_at" "$_own_exe_at" || _own_order=$?
-    if [ "$_own_order" = 1 ]; then
-      echo "tools/windows/owner/kosmos-pipe-owner.exe is older than tools/windows/owner/KosmosPipeOwner.cs (changed in $_own_src_at, exe last rebuilt in $_own_exe_at)." >&2
-      echo "Rebuild and re-sign it on the Windows box (tools/windows/verify-launcher.ps1 -Owner), and commit it." >&2
-      exit 1
-    elif [ "$_own_order" != 0 ]; then
-      echo "git could not compare the owner check's commits (merge-base exit $_own_order), so the cut stops here (#1765)." >&2
-      exit 1
-    fi
-  fi
-fi
-_own_why="$(pe_signature_present "$KOSMOS_OWNER_EXE" 2>&1 >/dev/null)" || {
-  echo "tools/windows/owner/kosmos-pipe-owner.exe is not signed: ${_own_why#pe_signature_present: }" >&2
-  echo "Sign it on the Windows box (tools/windows/README.md) and commit it." >&2
-  exit 1
-}
-if [ "$_on_windows" = 1 ]; then
-  _own_why="$(KOSMOS_WIN_SIGNER="Kosmos Agent Manager, Inc." pe_authenticode "$KOSMOS_OWNER_EXE" kosmos-pipe-owner.exe 2>&1 >/dev/null)" || {
-    echo "Windows does not accept tools/windows/owner/kosmos-pipe-owner.exe's signature: ${_own_why#pe_authenticode: }" >&2
-    exit 1
-  }
-fi
+check_committed_signed_exe tools/windows/owner/kosmos-pipe-owner.exe tools/windows/owner/KosmosPipeOwner.cs "owner check" "#1765" "tools/windows/verify-launcher.ps1 -Owner"
 cp "$KOSMOS_OWNER_EXE" "$STAGE/bin/kosmos-pipe-owner.exe"
 
 # 🔑 THE VERSION IS BAKED INTO THE PAGE, same as the Mac builder and for the same
