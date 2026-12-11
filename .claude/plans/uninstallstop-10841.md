@@ -18,7 +18,7 @@ ever stopped. Fixing only the read would switch on a kill nobody has seen run (w
 ## Changes (install/setup.sh)
 
 1. `_kt` and `_kt_owned` above `uninstall()`. `_kt` always runs with TMUX unset, so it asks the server the agents
-   run on (the supervisor names no socket), never the person's own tmux server they may be running this from. `_kt_owned` reads `show-options -t "=$1:" -v @kosmos_agent` and is true
+   run on (the supervisor names no socket), never the person's own tmux server they may be running this from. `_kt_owned` reads the session id with `display-message -t "=$1:" '#{session_id}'`, then `show-options -t <that id> -v @kosmos_agent` (session scope, as the supervisor reads it), and is true
    only when the value equals the session's own name. No mark (tmux answers rc 1, "invalid option") and any error both
    mean "not ours".
 2. At the top of `uninstall()`, before anything is removed:
@@ -133,13 +133,19 @@ The first four fail against origin/main's setup.sh (measured) and all pass on th
   would start it again at once, so the sweep skips it rather than stop and count it (ANOTHER INSTALL'S JOB).
 - This run's own session is stopped last by its session id, read when ownership is proven, so a rename or a new
   session taking the name in between cannot redirect the stop.
-- Not changed: _kt keeps TMUX_TMPDIR, so a shell that sets one looks at a different server than launchd's agents
-  and finds none. Nothing wrong is stopped; would change my mind: a person on the fleet who sets TMUX_TMPDIR.
+- Not changed: _kt keeps TMUX_TMPDIR. engine/create.js passes the board's TMUX_TMPDIR into each agent's job, so
+  the agents' server follows it; dropping it here would look in the wrong place for a board started with one. A
+  shell whose TMUX_TMPDIR differs from the board's finds none, and nothing wrong is stopped.
+- Not covered: a grouped session a person makes onto an agent (`tmux new -t angel`) keeps the agent's windows after
+  the agent's session is stopped. Kosmos makes no grouped sessions.
 
-- Ownership and the session's id are read in ONE tmux call (`display-message -t "=name:" '#{session_id}
-  #{@kosmos_agent}'`), and every stop targets that id, which tmux never reuses: a session that ends and is replaced
-  by an unmarked one of the same name between the read and the stop cannot be hit. Measured on 3.5a: a missing
-  `=sam:` answers rc 0 and an empty line (not its prefix neighbour `samantha`); an unmarked one answers its id alone.
+- Ownership is read BY SESSION ID: the id from `display-message -t "=name:" '#{session_id}'`, then the mark with
+  `show-options -t <id>` at session scope. Every stop targets that id, which tmux never reuses, so a session replaced
+  by an unmarked one of the same name between the read and the stop cannot be hit. Not one `#{@kosmos_agent}` format
+  read: a format answers a window's option before the session's (measured on 3.5a, both arms). Measured too: a
+  missing `=sam:` answers rc 0 and an empty line, not its prefix neighbour `samantha`.
+- This run's own session is never stopped inside the job loop or the sweep, whatever a later read says: it is stopped
+  last only if proven an agent before anything was removed, and otherwise named as left.
 - A run inside an UNMARKED session with an agent's name is not an agent: that session is named as left, like any
   other unmarked one (INSIDE AN UNMARKED SESSION WITH AN AGENT'S NAME).
 
