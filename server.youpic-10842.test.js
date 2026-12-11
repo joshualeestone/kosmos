@@ -103,6 +103,8 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
   assert.match(html, /visibilitychange', \(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}\)/, 'coming back to the window does not ask');
   assert.match(ry, /const changed = !\(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\);/, 'a failed ask must count as no change');
   assert.match(ry, /if \(!onlyIfChanged \|\| changed \|\| refreshYou\.mustPaint\) \{ refreshYou\.mustPaint = false; paintYou\(\); \}/, 'a check with no change (or a failed one) redraws anyway');
+  const rm = html.slice(html.indexOf("getElementById('you-remove').addEventListener"), html.indexOf("getElementById('you-remove').addEventListener") + 800);
+  assert.ok(rm.indexOf('paintYou();') >= 0 && rm.indexOf('paintYou();') < rm.indexOf('await refreshYou()'), 'a removed picture is not gone until the HEAD answers (review 8)');
   assert.ok(ry.indexOf('await fetch') >= 0 && ry.indexOf('had = YOU_PIC') > ry.indexOf('await fetch'), 'YOU_PIC is read before the first await: the page calls refreshYou before its let has run (a TDZ throw)');
 });
 
@@ -166,6 +168,10 @@ test('kosmos#10842 WebKit: rows draw one kept copy per version; a change fetches
   await p.ctx.refreshYou(true);
   assert.equal(p.ctx.youPicUrl(), '/api/you/avatar?v=' + v, 'the old picture was drawn under the new version');
   assert.equal(p.paints(), 5, 'a change whose download failed was not painted');
+  // Review 8: the failed version is not downloaded again at the next minute's check.
+  const n = p.calls.length;
+  await p.ctx.refreshYou(true);
+  assert.equal(p.calls.length, n + 1, 'a failed download was tried again at the next check');
   // Removed: the copy is dropped, so a picture set again later never shows the removed one.
   failing = false;
   gone = true;
