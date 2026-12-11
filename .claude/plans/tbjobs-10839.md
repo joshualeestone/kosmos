@@ -20,7 +20,9 @@ Card: kosmos#10839 (claimed:scorpion). Addresses #10839.
   a walk that creates one would test nothing; adding such a switch is an engine change shipped to every user for a
   test harness. Would change my mind: an engine-side "no launchd" mode wanted for other reasons.
 - **The sweep runs in tb_init**, the first thing every later gate does, plus `tb_sweep_orphans` on its own.
-- **Owner record with start time** so a reused pid does not keep a dead run's jobs alive.
+- **Owner record with start time** so a reused pid does not keep a dead run's jobs alive. `ps` gives the start
+  time to the second, so a pid reused within the same second reads as alive: the safe direction (jobs left for a
+  later sweep, nothing stopped).
 
 ## Weakest part
 

@@ -231,7 +231,7 @@ $stuck
 " in *"
 $d
 "*) continue ;; esac
-    : > "$d/tb.swept" 2>/dev/null
+    : > "$d/tb.swept" 2>/dev/null || true
     say "left the killed run's work folder $d on disk (remove it once nothing needs it; this sweep stopped every process that named it, once)"
   done <<<"$dead"
   return 0
