@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: issuewhy-10747
-diff_hash: 8bad7f40a15403c592c4dfb9dbc3b6025a780aeceac76964a5deb51c0f8074d9
+diff_hash: 3e9d71f1a78a7c8d053520c8c086e75afcd4f2601c745050058abaf98c4d9790
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T07:03:12Z
+timestamp: 2026-12-11T07:25:57Z
 iterations: 5
 converged: true
 ---
@@ -67,4 +67,7 @@ converged: true
 - Nothing on a tile, pinned by a test
 
 ### After iteration 5
-One comment in web/index.html was reworded (the surface gate read its word as a page token). No code changed; the full validation passed on that version.
+One comment in web/index.html was reworded (the surface gate read its word as a page token). No code changed; the pre-PR check (`test:pre-pr`, a chosen part of the suite) passed on that version.
+
+### After the first CI run
+CI's whole suite was red on `server.test.js`: the page now reads `needsReason`, and that test still listed it as a field the page does not read. The entry is removed (d387aee03b), test only, no product code changed. An earlier version of this file said the full validation had passed; what had passed was the pre-PR check, which does not choose `server.test.js` for this change. `server.test.js` and this branch's own test were then run by hand: 380 passed, 1 skipped.
