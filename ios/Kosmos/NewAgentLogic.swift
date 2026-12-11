@@ -155,7 +155,8 @@ enum NewAgent {
         let roles = rows.compactMap { role($0) }
         // own has no label of its own (the person's words are its label); it is shown under its radio's name.
         var own = (obj["own"] as? [String: Any]).flatMap { role($0, label: Words.ownName) }
-        own?.takesJob = (obj["own"] as? [String: Any])?["job"] as? Bool == true
+        // Exactly JSON true (review 1): a number 1 also bridges to Bool on Darwin.
+        own?.takesJob = ((obj["own"] as? [String: Any])?["job"] as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false
         let models = ((obj["models"] as? [[String: Any]]) ?? []).compactMap { m -> Model? in
             guard (m["provider"] as? String ?? "anthropic") == "anthropic",
                   let key = m["key"] as? String, !key.isEmpty, let label = m["label"] as? String else { return nil }
@@ -191,19 +192,26 @@ enum NewAgent {
     /* The engine's roles.withJob (and the desktop's ownWithJob), for "See the full instructions": the words under
        "## The job", before the template's first heading. Pinned equal to the engine by ownjob-10851-cases.json. */
     static let jobHeading = "## The job"
+    // Review 1: by Unicode scalar, not Character, so "\r\n" (one Character) splits as the engine's code units do.
     static func withJob(_ text: String, _ words: String) -> String {
+        let nl: Unicode.Scalar = "\n"
+        let body = Array(text.unicodeScalars)
+        let mark = Array("\n## ".unicodeScalars)
+        func str(_ a: ArraySlice<Unicode.Scalar>) -> String { var v = String.UnicodeScalarView(); v.append(contentsOf: a); return String(v) }
         let block = jobHeading + "\n\n" + NewProject.trimmed(words) + "\n\n"
-        if let at = text.range(of: "\n## ") {
-            return String(text[..<at.lowerBound]) + "\n" + block + String(text[text.index(after: at.lowerBound)...])
+        if body.count >= mark.count, let at = (0...(body.count - mark.count)).first(where: { Array(body[$0..<$0 + mark.count]) == mark }) {
+            return str(body[..<(at + 1)]) + block + str(body[(at + 1)...])
         }
-        var body = text
-        while body.hasSuffix("\n") { body.removeLast() }
+        var end = body.count
+        while end > 0 && body[end - 1] == nl { end -= 1 }
         var tail = block
         while tail.hasSuffix("\n") { tail.removeLast() }
-        return body + "\n\n" + tail + "\n"
+        return str(body[..<end]) + "\n\n" + tail + "\n"
     }
     /* "See the full instructions": one way. The words move into the full text, so nothing typed is lost; with none,
        or with the full text already changed, the editor keeps what it holds. */
+    // ownWords can only differ from the example here if the full editor was already open (or on an older board, where
+    // the short box never shows), so keeping it never drops words typed in the short box.
     static func openFull(_ d: inout Draft, _ c: Catalogue) {
         d.ownFull = true
         let words = NewProject.trimmed(d.jobWords)
