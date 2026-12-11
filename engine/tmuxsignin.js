@@ -234,4 +234,4 @@ function setForTests(o) { if (o.killAfterMs) killAfterMs = o.killAfterMs; }
 function resetForTests() { killAfterMs = KILL_AFTER_MS; }
 
 module.exports = { homeSocket, tmuxBin, forgetTmuxBin, live, runTmux, deliveryUnknown, shq,
-  endSession, recordPane, endLeftover, RECORD, setForTests, resetForTests };
+  endSession, recordPane, endLeftover, RECORD, sameStart, isPid, setForTests, resetForTests };
