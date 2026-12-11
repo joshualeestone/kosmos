@@ -125,13 +125,20 @@ enum AIPolicies {
 
     // kosmos#10830: the company's provider rule (GET /api/policy `providers: { names, kind }`, sent while a list is in
     // force and absent otherwise, kosmos#10826). Not a policy handed to agents: it limits the providers new agents may
-    // use, so it is shown read-only beside the list and never counted in it. A list the computer sends with no usable
-    // name means no provider is allowed, as the page's own sentence says.
+    // use, so it is shown read-only above the list and never counted in it. Any providers object means a rule is in
+    // force: names missing, null or with no usable name means no provider is allowed, as the page's sentence says
+    // (review 1: reading that as no rule would bring back "No policies here yet"). A name is kept as the page keeps it
+    // (a non-empty string). With no kind, the company's own kind decides the words, so the two entries agree.
     struct Providers: Equatable { let names: [String]; let family: Bool }
     static func providers(status: Int, data: Data) -> Providers? {
         guard status == 200, let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let p = o["providers"] as? [String: Any], let names = p["names"] as? [Any] else { return nil }
-        return Providers(names: names.compactMap { text($0) }, family: (p["kind"] as? String) == "family")
+              let p = o["providers"] as? [String: Any] else { return nil }
+        let names = (p["names"] as? [Any] ?? []).compactMap { v -> String? in
+            guard let s = v as? String, !s.isEmpty else { return nil }
+            return s
+        }
+        let kind = (p["kind"] as? String) ?? ((o["company"] as? [String: Any])?["kind"] as? String)
+        return Providers(names: names, family: kind == "family")
     }
     // The page's sentence for the rule, word for word (web/index.html acctPolicyNoteText).
     static func providerLine(_ p: Providers) -> String {

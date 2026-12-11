@@ -78,7 +78,7 @@ struct AIPoliciesView: View {
         .task(id: mac?.url) {
             if shownURL != mac?.url {
                 shownURL = mac?.url
-                read = nil; note = nil; busy = false; changing = nil; armed = nil; replacing = nil; confirm = nil; renaming = nil
+                read = nil; providers = nil; note = nil; busy = false; changing = nil; armed = nil; replacing = nil; confirm = nil; renaming = nil
                 generation += 1
             }
             await load()
@@ -124,8 +124,9 @@ struct AIPoliciesView: View {
                     Button("Try again") { Task { await load() } }
                 }
             case let r?:
-                if let lead = AIPolicies.lead(r, providers: providers) { Text(lead).font(.subheadline).foregroundColor(Palette.secondary) }
+                // The rule first (review 1): the lead's "below" and "these" then speak only of the policies agents are given.
                 if let p = providers { providerCard(p) }
+                if let lead = AIPolicies.lead(r, providers: providers) { Text(lead).font(.subheadline).foregroundColor(Palette.secondary) }
                 if let c = company(r) { companyCard(c) }
                 if case .saved(let list, _) = r { ForEach(list) { card($0) } }
             }
@@ -155,6 +156,7 @@ struct AIPoliciesView: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("policy-provider-rule")
     }
 
     private func companyCard(_ c: AIPolicies.Company) -> some View {
