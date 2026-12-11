@@ -9,6 +9,9 @@ built. So the board did not see them, and a message was typed into them.
   and no event names, so a part is never shown as the whole.
 - `engine/chat.js`: on the new menu the Trust number only marks its row; Enter confirms. Enter is pressed only when a fresh
   read shows the same question with that row marked. Every other step is as before.
+- Every other page of Codex's hook browser (one hook's page after a first Trust, the plain list, a list whose footer is cut)
+  refuses a message too, and the card says which page is open. No button is drawn for them: Escape in the terminal closes
+  them. This also closes the gap #4607 left for the plain list.
 - A test ties each provider Kosmos pins to the version its screens were last looked at on. For Gemini and Grok it only
   holds the version: no screen of theirs is recorded as a file, and the test says so.
 
@@ -20,10 +23,9 @@ Not changed: web page, server, the 0.149.1 readings.
   page with no key pressed; trust and skip from the menu and from the list, and the way back from one hook's page, end as
   they should; Codex's own file shows hooks trusted only after Trust.
 - Read over every screen Codex records in its own source (0.149.1, 0.169.0, 0.177.1; 3,835 screens): all of the hook
-  question's screens are seen and nothing else is.
+  question's screens and the hook browser's other pages are seen, and nothing else is.
 
 ## Left, stated
-- In a window under about 60 columns the menu's options wrap, and the buttons press nothing (they say so). Messages are
-  still refused there. Kosmos opens windows at 80.
-- The plain hook list with no active hook, opened by a person in the terminal, is still not taken as open, as before.
+- In a narrow window the buttons press nothing (they say so): the menu's options wrap under about 60 columns, and the list
+  has another layout under about 76. Messages are still refused there. Kosmos opens windows at 80.
 - A question with a free answer, and the usage-limit banner, are separate work.

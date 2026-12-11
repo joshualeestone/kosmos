@@ -2570,6 +2570,7 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
     const q = status.codexHookReview(text);
     if (q) return { screen: q.screen, text };
     if (status.codexHookTrustedTable(text)) return { screen: 'trusted', text };
+    if (status.codexHookPageOpen(text)) return { screen: 'page', text };   // kosmos#10790: still in the hook browser, so not done
     return { screen: String(text).trim() ? 'gone' : 'blank', text };
   };
   const press = (key) => {
@@ -2587,6 +2588,7 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
   readFirst = now.screen || null;
   if (now.unseen) return no('we could not see its screen just now, so nothing was pressed');
   if (now.screen === 'gone' || now.screen === 'blank') return no('the hook question is not on its screen now, so nothing was pressed');
+  if (now.screen === 'page') return no('its screen shows another of Codex\u2019s hook pages now, so nothing was pressed; look at This agent\u2019s Terminal under AI Settings on this page');
   if (now.screen === 'trusted' && choice !== 'close') return no('its hooks are already trusted and their list is still open; close the list');
   if (now.screen !== 'trusted' && choice === 'close') return no('there is no open hook list to close on its screen now, so nothing was pressed');
   if (now.screen === 'hook' && choice === 'trust') return no('this page names one hook; show the full list first, then choose');
@@ -2623,6 +2625,8 @@ async function answerCodexHooksOnce(sessionName, choice, roster, keys, no, card,
       const marked = after.screen === 'menu' ? status.codexHookMenuKeys(after.text) : null;
       if (!marked || marked.trustNeedsEnter !== true || marked.trust !== key || marked.picked !== key
         || !sameCodexHooks(seen, status.codexHookSummary(after.text))) {
+        /* The question gone, or out of sight, without our Enter: somebody at the window may have answered it. */
+        if (after.screen !== 'menu') return no('we chose Trust, and its screen changed before we could confirm it, so Trust may already have taken effect; look at This agent\u2019s Terminal under AI Settings on this page');
         return no('its screen did not mark Trust the way we know it, so nothing was confirmed; look at This agent\u2019s Terminal under AI Settings on this page');
       }
       if (!press('Enter')) return no('we could not press the key; look at This agent\u2019s Terminal under AI Settings on this page');
@@ -2679,7 +2683,8 @@ function codexScreenRefusal(card, sessionName, roster) {
   if (!view.text.trim()) return status.CODEX_STARTING_SENTENCE;
   /* #4607: the trusted-but-open list too (a typed key there is unmeasured; Close answers it from the board). */
   if (status.codexHookReview(view.text) !== null) return status.CODEX_HOOK_DIALOG_SENTENCE;
-  return status.codexHookTrustedTable(view.text) ? status.CODEX_HOOK_LIST_SENTENCE : null;
+  if (status.codexHookTrustedTable(view.text)) return status.CODEX_HOOK_LIST_SENTENCE;
+  return status.codexHookPageOpen(view.text) ? status.CODEX_HOOK_PAGE_SENTENCE : null;   // kosmos#10790
 }
 
 /* #5743: a Claude agent showing its question menu (any form, status.claudeQuestionMenuUp) is not typed at: the menu
