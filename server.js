@@ -24339,8 +24339,11 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#10699: for a post that went, every file's name when its row was read back holding them all, else an empty
            list (posted, but the files on it could not be confirmed). An older board sends no list at all, which is how a
            command that sent several tells the two apart. A one-file post answers as before, with no list. */
-        const postNames = postFiles && postFiles.length > 1 && delivery && delivery.id && delivery.duplicate !== true
-          ? (carried && postFiles.every((r) => carried.has(r.id)) ? postFiles.map((r) => r.name) : []) : null;
+        /* Review 3: a post that went with no id back took none of its files (the copies are discarded above), so it
+           answers the empty list too, never the older board's silence. Refused or checked posts answer no list. */
+        const went = delivery && delivery.duplicate !== true && delivery.state !== 'could_not' && delivery.state !== 'checked';
+        const postNames = postFiles && postFiles.length > 1 && went
+          ? (delivery.id && carried && postFiles.every((r) => carried.has(r.id)) ? postFiles.map((r) => r.name) : []) : null;
         sendJson(res, 200, postNames ? { delivery, attachedAll: postNames } : { delivery });
         // #6254: an agent's room post -> a `posted` phone notification (best-effort, after the response, like
         // the attribution below). A reply to the PERSON's own post, or (kosmos#8699) a post that names them by @-name or
