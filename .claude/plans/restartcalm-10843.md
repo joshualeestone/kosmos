@@ -15,7 +15,8 @@ the card (Splinter). Part a (one note's mark) went into 0.8.59; this is for 0.8.
 - Two older marks go (0.8.06's rules note, 0.8.09's GPT-6): nothing was wrong in the running agent. 0.8.05's Windows note
   stays, with its sentence.
 - Not now is stored as before (the version it was pressed on, in version-start.json), now kept over updates and compared
-  with each fix's version, and with the titles it was about: an unstamped note is filed under each later build. A Not now pressed on an older Kosmos counts the same way.
+  with each fix's version, and with the titles it was about: an unstamped note is filed under each later build. A Not now pressed on an older Kosmos counts by its version only; it kept no titles, so an unstamped note can ask
+  once more.
 - "Known to be free" is the agent's own pill reading Idle or Not started yet, with nothing unsent in its box. No card, an old
   reading, or an unread state is not free. The line looks again at every board poll.
 - `kosmos whats-new` no longer tells an agent "Restart your agents for this": it says the fix comes at the next start.

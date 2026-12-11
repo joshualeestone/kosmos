@@ -26904,9 +26904,11 @@ function rlineHead(line) {
    card yet, an old reading, an unread state). Free is only what its own pill calls Idle or Not started yet: an idle card
    can also be not reporting, stuck or restarting, or hold unsent words, and none of those is free. */
 function rlineDoing(a) {
-  const card = boardReadingStale() ? null : agentStateOf(boardCardOf(a.name));
+  const read = boardReadingStale() ? null : boardCardOf(a.name);
+  const card = agentStateOf(read);
   if (!card) return null;
   if (card.state === 'working') return 'working';
+  if (read.state === 'working') return null;   // a working reading the page set aside as old says nothing about free
   return card.state === 'idle' && !card.unsentInput && ['Idle', 'Not started yet'].includes(stateCopyOf(card).label) ? 'free' : null;
 }
 /* The live region's words, written only when they change, so the minute's re-check does not repeat them. */
@@ -29888,7 +29890,6 @@ async function tick() {
 
     const lim = new URLSearchParams(location.search).get('limit');
     LAST = data.agents;
-    if (RLINE.line) paintRestartLine();   // kosmos#10843: who is working decides its main button
     /* kosmos#9827: in the Mac app, an agent's new direct message becomes the app's own notification (macNoticeTell).
        HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
        tick, which would hide exactly the message the person is most likely to get (the window left on that agent). */
@@ -29902,6 +29903,7 @@ async function tick() {
     try { tskRosterChanged(); } catch (err) { console.error('[tasks view] repaint after a roster change failed', err); }
     try { tskDayPoll(); } catch { /* kosmos#9944: the Your day band's re-read never breaks the poll */ }
     LAST_AT = Date.now();  // #1150: the moment this sample reached the page
+    if (RLINE.line) paintRestartLine();   // kosmos#10843: who is working decides its main button; after LAST_AT, which agentStateOf reads
     try { paintBoardMemory(data.boardMemory); } catch { /* kosmos#10380: a line in Settings never breaks the poll */ }
     // #3574: whether this is someone new is decided by the board's FIRST answer, whatever the
     // tips are doing then (off, a dialog, first run); see tipAutoOk.
