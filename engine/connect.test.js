@@ -108,17 +108,28 @@ const clearClaudeConfig = () => { try { fs.rmSync(process.env.AGENT_WORKFORCE_CL
 // awaits break them deterministically (STUCK instead of CONNECTED, reader asked twice). The
 // STUCK-within-1400ms wait below is also a discriminating timing bound that must not scale. See
 // the #5727 exclusion comment for the full evidence before touching this.
-function until(fn, ms) {
-  const deadline = Date.now() + (ms || 3000);
+// kosmos#10737: `seen` (optional) describes what the wait saw instead; a timeout prints it with how long the wait
+// ran, so a red names which wait was late and what it read last, not only that some condition never came true.
+function until(fn, ms, seen) {
+  const began = Date.now();
+  const deadline = began + (ms || 3000);
   return new Promise((resolve, reject) => {
     const t = setInterval(() => {
       let v;
       try { v = fn(); } catch (e) { clearInterval(t); reject(e); return; }
       if (v) { clearInterval(t); resolve(v); return; }
-      if (Date.now() > deadline) { clearInterval(t); reject(new Error('condition never became true')); }
+      if (Date.now() > deadline) {
+        clearInterval(t);
+        let last = '';
+        if (seen) { try { last = '; last seen: ' + seen(); } catch (e) { last = '; last seen: (could not read: ' + e.message + ')'; } }
+        reject(new Error('condition never became true (waited ' + (Date.now() - began) + ' ms of ' + (ms || 3000) + ')' + last));
+      }
     }, 10);
   });
 }
+
+// What a connect wait last read: the phase, its sentence, and the ms since the test's clock started.
+const connectSeen = (t0) => () => JSON.stringify({ phase: connect.state().phase, because: connect.state().because || null, at_ms: Date.now() - t0 });
 
 /* ── recognisers ─────────────────────────────────────────────────────────── */
 
@@ -1911,41 +1922,65 @@ driverTest('#727 item 4: the abandonment clock survives the real-world browser-o
    * more absolute margin, not a wider poll window (a wider window alone
    * would let the restarted-clock case pass too, defeating the point).
    */
-  connect.setAbandonedSigninMs(2000);
-  const term = {
-    screen: SCREEN_THEME,
-    killed: 0,
-    runner(file, args) {
-      const cmd = args[0];
-      if (cmd === 'kill-session') { term.killed += 1; return { ok: true, stdout: '' }; }
-      if (cmd === 'capture-pane') return { ok: true, stdout: term.screen };
-      if (cmd === 'send-keys') {
-        if (term.screen === SCREEN_THEME) term.screen = SCREEN_LOGIN_METHOD;
-        else if (term.screen === SCREEN_LOGIN_METHOD) term.screen = SCREEN_SPINNER;
+  /* kosmos#10737: the ONE thing a busy runner can break here is the margin between the 60% spent at browser-open and
+     the budget's end (800 ms at 2000). Measured: holding browser-open 2100 ms instead of 1200 (a stall of 900 ms)
+     gives exactly the CI red: the clock runs out before the test sees the pasted screen, the phase is already STUCK
+     ("expired"), and the wait for awaiting-code times out after 3 s, in 5.2 s in all (CI: 6.1 s). That is the
+     harness missing its window, not the engine (an un-restarted clock expiring is the behaviour under test). So, as
+     the .part test above does (kosmos#5727), a missed window is tried again with the budget doubled, every interval
+     scaled with it, and only an expiry that is not "expired", or a window missed at every budget, is a failure.
+     What stays discriminating: after the transition a correct clock has 40% of the budget left and the final wait
+     allows 70%, while a clock that restarted needs a fresh 100%, so it still times out at every budget. */
+  const BUDGETS = [2000, 4000, 8000];
+  let missed = null;
+  for (const budget of BUDGETS) {
+    connect.setAbandonedSigninMs(budget);
+    const term = {
+      screen: SCREEN_THEME,
+      killed: 0,
+      runner(file, args) {
+        const cmd = args[0];
+        if (cmd === 'kill-session') { term.killed += 1; return { ok: true, stdout: '' }; }
+        if (cmd === 'capture-pane') return { ok: true, stdout: term.screen };
+        if (cmd === 'send-keys') {
+          if (term.screen === SCREEN_THEME) term.screen = SCREEN_LOGIN_METHOD;
+          else if (term.screen === SCREEN_LOGIN_METHOD) term.screen = SCREEN_SPINNER;
+          return { ok: true, stdout: '' };
+        }
         return { ok: true, stdout: '' };
-      }
-      return { ok: true, stdout: '' };
-    },
-  };
-  connect.setRunner(term.runner);
-  connect.setDryRun(false);
+      },
+    };
+    connect.setRunner(term.runner);
+    connect.setDryRun(false);
 
-  await connect.start();
-  await until(() => connect.state().phase === connect.PHASE.SIGNIN_BROWSER_OPEN);
+    const t0 = Date.now();
+    const seen = connectSeen(t0);
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.SIGNIN_BROWSER_OPEN, undefined, seen);
 
-  // Spend most of the 2000ms budget at browser-open, THEN the pane advances
-  // on its own (no code, no send-keys -- just the CLI's own next line).
-  await new Promise((r) => setTimeout(r, 1200));
-  term.screen = SCREEN_PASTE;
-  await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
+    // Spend 60% of the budget at browser-open, THEN the pane advances on its own (no code, no send-keys -- just the
+    // CLI's own next line).
+    await new Promise((r) => setTimeout(r, budget * 0.6));
+    term.screen = SCREEN_PASTE;
+    await until(() => [connect.PHASE.SIGNIN_AWAITING_CODE, connect.PHASE.STUCK].includes(connect.state().phase), undefined, seen);
+    if (connect.state().phase === connect.PHASE.STUCK) {
+      // Only the expiry itself counts as a missed window; any other way to STUCK is a real failure.
+      assert.match(connect.state().because, /expired/, 'STUCK before awaiting-code, and not by the expiry: ' + seen());
+      missed = 'budget ' + budget + ' ms: ' + seen();
+      await connect.cancel().catch(() => {});
+      connect.resetForTests();
+      subscription.resetCache();
+      continue;
+    }
 
-  // Only ~800ms of the original budget remains. A correct (un-restarted)
-  // clock reaches STUCK comfortably inside this 1400ms window (~600ms of
-  // jitter headroom above the expected ~800ms); a clock that restarted at
-  // the transition would need its own fresh 2000ms and would still be
-  // sitting at awaiting-code when this poll gives up.
-  await until(() => connect.state().phase === connect.PHASE.STUCK, 1400);
-  assert.match(connect.state().because, /expired/, 'expected an honest expiry sentence');
+    // 40% of the budget remains. A correct (un-restarted) clock reaches STUCK inside this 70% window; a clock that
+    // restarted at the transition would need its own fresh 100% and would still be at awaiting-code when it ends.
+    await until(() => connect.state().phase === connect.PHASE.STUCK, budget * 0.7, seen);
+    assert.match(connect.state().because, /expired/, 'expected an honest expiry sentence');
+    missed = null;
+    break;
+  }
+  assert.equal(missed, null, 'the runner was too slow to see awaiting-code before the clock ran out at every budget (' + BUDGETS.join(', ') + ' ms); the last: ' + missed);
 });
 
 driverTest('#727 item 4: a cancel mid-countdown leaves no late STUCK behind', async () => {
