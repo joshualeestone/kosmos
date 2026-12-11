@@ -1,29 +1,26 @@
 {
-  "version": "0.8.57",
+  "version": "0.8.58",
   "highlights": [
     {
-      "icon": "phone",
-      "title": "Now available on iPhone",
-      "line": "Kosmos is in the App Store. Read and answer your agents, and get their notifications, wherever you are.",
-      "badge": "app-store"
-    },
-    {
-      "icon": "spark",
-      "title": "Agents can make and change pictures",
-      "line": "On a Mac, an agent can make a picture, or change one you give it, with the OpenAI account in Kosmos. It is told to ask you before sending.",
+      "icon": "chat",
+      "title": "Long file names keep their Allow and Deny",
+      "line": "A permission prompt for a long file name shows Allow and Deny again. On an older Claude Code, a narrow window shows a question's choices.",
       "platforms": [
         "mac"
       ]
     },
     {
-      "icon": "tasks",
-      "title": "Repeating tasks keep running once built",
-      "line": "A repeating task can be marked built and its runs go on. If a run looks missed but its agent posted in the room, Kosmos asks if that was it."
+      "icon": "chat",
+      "title": "A room post waits for an open question",
+      "line": "A post in a room to an agent with a question open no longer answers it. The room says the post waits, and the agent gets it when it can.",
+      "platforms": [
+        "mac"
+      ]
     },
     {
-      "icon": "list",
-      "title": "A task keeps every built note",
-      "line": "A task built again lists its earlier notes on its page, and a finished \"Done when\" item can carry a file, such as a screenshot, as proof."
+      "icon": "swarm",
+      "title": "Agents hear when a file they changed is changed",
+      "line": "When one agent changes a project file, the Claude agent that changed it last is now told at its next message, so it can read it again."
     }
   ]
 }
