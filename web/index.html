@@ -49686,7 +49686,7 @@ function gifPreviewInView(el, box, st) {
   // A person who has moved the keys elsewhere is left where they are: only while the keys are in the preview, its
   // composer, or nowhere.
   const a = document.activeElement;
-  if (a && a !== document.body && !el.contains(a) && !box.contains(a)) return;
+  if (a && a !== document.body && a !== gifPreviewList(el) && !el.contains(a) && !box.contains(a)) return;   // the list itself (a tap on its empty space) is nowhere too
   const sc = gifPreviewList(el);
   if (!sc) return;
   // Once the person scrolls the list themselves (a wheel, a finger drag of more than 10 points anywhere on it, the
@@ -49700,7 +49700,8 @@ function gifPreviewInView(el, box, st) {
       if (e.type === 'touchstart') { y0 = e.touches && e.touches[0] ? e.touches[0].clientY : null; return; }
       if (e.type === 'touchmove') { const t = e.touches && e.touches[0]; if (t && y0 !== null && Math.abs(t.clientY - y0) > 10) el.gifMoved = true; return; }
       if (e.type === 'wheel') { el.gifMoved = true; return; }
-      if (!el.contains(e.target) && !box.contains(e.target) && /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) el.gifMoved = true;
+      const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));   // keys there move a cursor, not the list
+      if (!typing && !el.contains(e.target) && !box.contains(e.target) && /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) el.gifMoved = true;
     };
     const kinds = ['touchstart', 'touchmove', 'wheel', 'keydown'];
     for (const t of kinds) sc.addEventListener(t, mine, { passive: true });
@@ -49739,7 +49740,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   GIF_PREVIEWS.set(key, st);
   // A phone keyboard going away (or coming) resizes the list and the picture's cap at its own pace: placed again then.
   if (window.visualViewport) {
-    const again = () => { if (!st.gone && st.loaded) gifPreviewInView(el, box, st); };
+    const again = () => { if (!st.gone && (st.loaded || el.querySelector('.gif-preview-msg').textContent)) gifPreviewInView(el, box, st); };   // a picture, or words to act on
     visualViewport.addEventListener('resize', again);
     st.offs.push(() => visualViewport.removeEventListener('resize', again));
   }
