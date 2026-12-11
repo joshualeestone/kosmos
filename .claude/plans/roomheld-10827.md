@@ -22,6 +22,10 @@ The receipt sentence for a room post goes to `#pj-room-say`, the room's status l
 - Clearing the line on the next room paint: loses the useful news, and says nothing to a screen reader user that it arrived.
 - Server push of a delivery event: the room already re-reads every 5 s, and the row's `waiting` list is the single source of truth already shown under the post.
 
+## Known limits
+- An agent can settle a held post by answering it by id before it is told (personhold's `tellOnce` then drops the entry instead of marking it told). Between two room reads that leaves the agent in none of the three lists, so the line is cleared quietly rather than saying "has it now". True, and rare; marking that path as told would change kosmos#10782's engine and is left out here.
+- Switching to another room leaves the status line as the last room wrote it (unchanged behaviour); the tracking waits for the person to come back and resumes, and ends at once if anything else was said meanwhile.
+
 ## Not in scope
 - The iPhone shows the server's `ambiguousNote` under its own box and has the same staleness; iOS code needs Liu Kang's go-ahead, so it is reported, not changed here.
 
