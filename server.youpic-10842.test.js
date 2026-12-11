@@ -8,6 +8,7 @@ require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, remov
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-youpic-route-'));
 const HOME = path.join(SANDBOX, 'home');
@@ -96,12 +97,72 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
   const fn = (name) => { const i = html.indexOf('async function ' + name + '('); assert.ok(i >= 0, name + ' is gone'); return html.slice(i, html.indexOf('\n}\n', i)); };
   const ry = fn('refreshYou');
   assert.match(ry, /r\.headers\.get\('x-picture-version'\)/, 'refreshYou does not read the version from the HEAD');
-  assert.match(html, /function youPicUrl\(\) \{ return '\/api\/you\/avatar\?v=' \+ encodeURIComponent\(YOU_PIC_V\); \}/, 'the picture address does not carry the board version');
+  assert.match(html, /return '\/api\/you\/avatar\?v=' \+ encodeURIComponent\(YOU_PIC_V\);\n\}/, 'the picture address (before the kept copy is in hand) does not carry the board version');
   assert.ok(!/YOU_PIC_V \+= 1/.test(html), 'the page still counts its own version (0, 1, 2 on every page load), which a kept answer would serve stale on another window');
   assert.match(html, /setInterval\(\(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}, 60000\)/, 'another window does not learn a changed picture');
   assert.match(html, /visibilitychange', \(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}\)/, 'coming back to the window does not ask');
-  assert.match(ry, /if \(onlyIfChanged && \(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\)\) return;/, 'a check with no change (or a failed one) redraws anyway');
+  assert.match(ry, /if \(onlyIfChanged && !kept && \(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\)\) return;/, 'a check with no change (or a failed one) redraws anyway');
   assert.ok(ry.indexOf('await fetch') >= 0 && ry.indexOf('had = YOU_PIC') > ry.indexOf('await fetch'), 'YOU_PIC is read before the first await: the page calls refreshYou before its let has run (a TDZ throw)');
+});
+
+/* kosmos#10842, measured in WebKit: a picture answered through the service worker is downloaded again for every new
+   <img>, so rows draw the person's picture from ONE kept blob: copy per version. This runs the page's own functions
+   (lifted from web/index.html) against a stub fetch. */
+function youPicPage(answers) {
+  const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const from = html.indexOf('let YOU_PIC = false;');
+  const to = html.indexOf('\n}\n', html.indexOf('async function keepYouPic(')) + 3;
+  const ry = html.indexOf('async function refreshYou(');
+  assert.ok(from >= 0 && to > from && ry > to, 'the picture functions moved');
+  const src = html.slice(from, to) + html.slice(ry, html.indexOf('\n}\n', ry) + 3);
+  const calls = [];
+  const made = [];
+  const revoked = [];
+  let paints = 0;
+  const ctx = {
+    fetch: async (u, o) => { calls.push(((o && o.method) || 'GET') + ' ' + u); return answers((o && o.method) || 'GET', u); },
+    URL: { createObjectURL: () => { const u = 'blob:pic-' + made.length; made.push(u); return u; }, revokeObjectURL: (u) => revoked.push(u) },
+    setTimeout: (f) => f(),
+    paintYou: () => { paints += 1; },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src + '\nthis.refreshYou = refreshYou; this.youPicUrl = youPicUrl;', ctx);
+  return { ctx, calls, made, revoked, paints: () => paints };
+}
+const picAnswer = (v, opts = {}) => (method, u) => {
+  if (method === 'HEAD') return { status: 200, ok: true, headers: { get: (h) => (h === 'x-picture-version' ? v() : null) } };
+  if (opts.fail) throw new Error('offline');
+  const asked = new URL(u, 'http://x').searchParams.get('v');
+  return { status: 200, ok: true, headers: { get: (h) => (h === 'x-picture-version' ? (opts.answerV || v()) : null) }, blob: async () => ({ asked }) };
+};
+
+test('kosmos#10842 WebKit: rows draw one kept copy per version; a change fetches a new one before the repaint; a failure falls back to the route', async () => {
+  let v = 'aaaaaaaaaaaaaaaaaaaa';
+  const p = youPicPage(picAnswer(() => v));
+  await p.ctx.refreshYou();
+  assert.equal(p.ctx.youPicUrl(), 'blob:pic-0', 'rows do not draw from the kept copy');
+  assert.deepEqual(p.calls, ['HEAD /api/you/avatar', 'GET /api/you/avatar?v=' + v]);
+  assert.equal(p.paints(), 1);
+  // A check with no change fetches nothing more and repaints nothing (the redraws are what blinked).
+  await p.ctx.refreshYou(true);
+  assert.equal(p.calls.length, 3, 'an unchanged check fetched the picture again');
+  assert.equal(p.paints(), 1, 'an unchanged check repainted');
+  assert.equal(p.ctx.youPicUrl(), 'blob:pic-0');
+  // A change elsewhere: the new copy is in hand before the repaint, and the old address is let go.
+  v = 'bbbbbbbbbbbbbbbbbbbb';
+  await p.ctx.refreshYou(true);
+  assert.equal(p.ctx.youPicUrl(), 'blob:pic-1');
+  assert.equal(p.paints(), 2);
+  assert.deepEqual(p.revoked, ['blob:pic-0']);
+  // CONTROL: a fetch that fails, or answers another version, leaves rows on the board route for this version.
+  const off = youPicPage(picAnswer(() => v, { fail: true }));
+  await off.ctx.refreshYou();
+  assert.equal(off.ctx.youPicUrl(), '/api/you/avatar?v=' + v, 'a failed fetch left no way to draw the picture');
+  assert.equal(off.paints(), 1);
+  const raced = youPicPage(picAnswer(() => v, { answerV: 'cccccccccccccccccccc' }));
+  await raced.ctx.refreshYou();
+  assert.equal(raced.made.length, 0, 'a copy of another version was kept under this one');
+  assert.equal(raced.ctx.youPicUrl(), '/api/you/avatar?v=' + v);
 });
 
 test('kosmos#10842 review 1: two pictures of the same size saved at once are two versions; an empty or unreadable picture is no picture on HEAD as on GET', async () => {
