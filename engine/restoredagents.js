@@ -15,7 +15,7 @@
  *   start(key, opts)    opts.accepted: the `sign` of what the person was shown. Listed again first, so what is accepted is
  *                       what is there now; a difference answers { ok: false, changed: true }.
  *                       { ok: true, name, displayName, started, unknownLastRun? } or { ok: false, because }
- *   sign(agent, shared) the accepted words as one string: what runs for this agent, and what is shared by all
+ *   sign(agent, shared) what was shown as one string: the words, the listing's own lines, and what is shared by all
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -43,7 +43,7 @@ function isHere(deps = {}) {
 }
 
 function sign(agent, shared) {
-  return crypto.createHash('sha256').update(JSON.stringify([agent.runs || [], (shared || []).map((s) => [s.label, s.runs || []])])).digest('hex').slice(0, 32);
+  return crypto.createHash('sha256').update(JSON.stringify([agent.runs || [], agent.raw || [], (shared || []).map((s) => [s.label, s.runs || []])])).digest('hex').slice(0, 32);
 }
 
 /* Which providers can run an agent with this instructions file. One file can be several providers' (AGENTS.md), and a
@@ -56,7 +56,8 @@ function providersFor(brief, deps = {}) {
     if (create.briefFilename(runner) !== brief) continue;
     if (runner === 'antigravity' && !create.antigravityEnabled()) continue;
     if (runner === 'muse' && !(create.museEnabled() && require('./musestatus').installed().installed)) continue;
-    out.push({ id, name });
+    /* Claude and OpenAI sign-ins are asked before a start (create.accountConnectable); these cannot always be. */
+    out.push({ id, name, ...(id === 'anthropic' || id === 'openai' ? {} : { unchecked: true }) });
   }
   return out;
 }
@@ -67,7 +68,9 @@ function known(name) {
   const create = require('./create');
   const store = require('./store');
   try { if (create.jobPresence(name) !== 'no') return true; } catch { return true; }
-  try { const p = store.readProfile(name); return !!(p && Object.keys(p).length); } catch { return true; }
+  /* A start that failed leaves its record behind with every field emptied (discover.connect's put-back): that agent is
+     still to be started, so only a record that says something counts. */
+  try { return Object.entries(store.readProfile(name) || {}).some(([k, v]) => k !== 'id' && k !== 'updatedAt' && v !== null && v !== undefined); } catch { return true; }
 }
 
 /* The other computer's setup guide came back as a folder too. This Kosmos makes its own, so it is not offered. Its marker
@@ -79,32 +82,50 @@ function isGuide(a) {
 /* What the listing found, in words for the person. Two of its lines are not for them as they stand:
    - "CLAUDE.md imports" is said of any @word in the instructions, and the ones Kosmos writes itself say "@-name them" and
      "@all", so every agent would carry a warning that means nothing. An @word loads a file only when that file is there,
-     so it is looked up: with none there the line goes, otherwise it names the files.
+     so it is looked up: with none there the line goes. Whatever cannot be told for certain keeps a warning, never none.
    - a bare folder or file name says nothing of what it does. */
-const MEANS = Object.freeze({ '.claude': 'its Claude settings, which can hold commands that run by themselves', '.mcp.json': 'tools it connects to when it starts',
+const MEANS = { '.claude': 'its Claude settings, which can hold commands that run by themselves', '.mcp.json': 'tools it connects to when it starts',
   '.codex': 'its Codex settings, which can hold commands that run by themselves', '.gemini': 'its Gemini settings, which can hold commands that run by themselves',
-  '.grok': 'its Grok settings, which can hold commands that run by themselves' });
+  '.grok': 'its Grok settings, which can hold commands that run by themselves', '.opencode': 'its OpenCode settings, which can hold commands that run by themselves',
+  '.envrc': 'commands a shell tool such as direnv may run in its folder', 'claude.local.md': 'more instructions it reads', 'node_modules': 'code its tools may run' };
+const meansOf = (line) => (Object.hasOwn(MEANS, line.toLowerCase()) ? MEANS[line.toLowerCase()] : null);
 const IMPORTS = / imports$/;
 const FILES_SHOWN = 5;
-function loaded(dir, brief) {   // the files its @words name that are there; null when that could not be told
+const LOOKUPS = 2000;   // per file, so a file made of @words cannot hold the board
+/* The files its @words name that are there (a path outside its folder is named without a look: it may be on a disk that
+   does not answer), or null when that could not be told. Every @ starts a word, so a name with an @ in it is found too. */
+function loaded(dir, brief) {
   let text;
-  try { text = fs.readFileSync(path.join(dir, brief), 'utf8'); } catch { return null; }
-  if (text.length > 1024 * 1024) return null;
+  try {
+    const file = path.join(dir, brief);
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.size > 256 * 1024) return null;
+    text = fs.readFileSync(file, 'utf8');
+  } catch { return null; }
+  const words = new Set();
+  for (const run of text.matchAll(/[^\s]*@[^\s]*/gu)) {
+    if (run[0].includes('\\') || run[0].length > 4096) return null;   // an escaped space: the name goes on past this word
+    for (let at = run[0].indexOf('@'); at !== -1; at = run[0].indexOf('@', at + 1)) words.add(run[0].slice(at + 1));
+    if (words.size > LOOKUPS) return null;
+  }
   const found = new Set();
-  for (const m of text.matchAll(/@([^\s@]+)/gu)) {
-    let word = m[1];
-    if (word.includes('\\')) return null;   // an escaped space: the name goes on past this word
-    /* The word as written, then without what may only be the sentence's: "@notes.md," or "(@notes.md)". */
-    for (let n = 0; word && n < 40; n++) {
-      const at = word.startsWith('~/') ? path.join(require('node:os').homedir(), word.slice(2)) : path.resolve(dir, word);
-      let there = false;
-      try { fs.lstatSync(at); there = true; } catch (e) { there = !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'ENAMETOOLONG')); }
-      if (there) { found.add(word); break; }
-      const shorter = word.replace(/[^\p{L}\p{N}]$/u, '');
-      if (shorter === word) break;
-      word = shorter;
+  let looks = 0;
+  for (const whole of words) {
+    const tried = new Set();
+    /* The word as written, then without what may only be the sentence's ("(@notes.md),"), and the same for what comes
+       before a "#part". */
+    for (let word of [whole, whole.split('#')[0]]) {
+      while (word && !tried.has(word)) {
+        tried.add(word);
+        if ((looks += 1) > LOOKUPS) return null;
+        const at = path.resolve(dir, word);
+        if (/^[~/\\]|^[A-Za-z]:/.test(word) || !(at + path.sep).startsWith(dir + path.sep)) { if (/[\p{L}\p{N}]/u.test(word)) found.add(word); break; }
+        let there = false;
+        try { fs.lstatSync(at); there = at !== dir; } catch (e) { there = !(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'ENAMETOOLONG')); }
+        if (there) { found.add(word); break; }
+        word = word.replace(/[^\p{L}\p{N}]$/u, '');
+      }
     }
-    if (found.size > FILES_SHOWN) break;
   }
   return [...found];
 }
@@ -117,7 +138,7 @@ function wordsFor(runs, dir) {
       const files = dir ? loaded(dir, brief) : null;
       if (files && !files.length) continue;
       out.push(files ? `its instructions (${brief}) load ${files.slice(0, FILES_SHOWN).map(clean).join(', ')}${files.length > FILES_SHOWN ? ' and more' : ''}` : `its instructions (${brief}) may load other files`);
-    } else out.push(Object.hasOwn(MEANS, line) ? `${line}: ${MEANS[line]}` : line);
+    } else out.push(meansOf(line) ? `${line}: ${meansOf(line)}` : line);
   }
   return out;
 }
@@ -144,7 +165,7 @@ async function list(deps = {}) {
     const providers = a.because ? [] : providersFor(a.brief, deps);
     const because = a.because || (got.more ? MORE : null) || (providers.length ? null : 'no provider on this computer can run it');
     const mine = { key: because ? null : a.name, label: a.label, runs: wordsFor(a.runs, a.dir), because, providers: because ? [] : providers };
-    agents.push(because ? mine : { ...mine, sign: sign(mine, shared) });
+    agents.push(because ? mine : { ...mine, sign: sign({ ...mine, raw: a.runs }, shared) });
   }
   return { restored: true, agents, shared, more: got.more === true, because: got.more ? MORE : null };
 }
@@ -164,9 +185,9 @@ async function start(key, opts = {}, deps = {}) {
   if (starting.has(key)) return refuse('It is already being started.');
   starting.add(key);
   try {
-    const now = await list(deps);
+    let now = await list(deps);
     if (now.because) return refuse(now.because);
-    const a = now.agents.find((r) => r.key === key);
+    let a = now.agents.find((r) => r.key === key);
     if (!a) return refuse('It is not on the list any more. It may have been started already.', { changed: true });
     if (opts.accepted !== a.sign) return refuse('What runs when it starts has changed since you looked. Look again, then start it.', { changed: true });
     const provider = opts.provider ? String(opts.provider) : a.providers.length === 1 ? a.providers[0].id : '';
@@ -177,11 +198,15 @@ async function start(key, opts = {}, deps = {}) {
       const live = await (deps.connectable || require('./create').accountConnectable)({ provider });
       if (live && live.ok === false) return refuse(live.because, { signin: true });
     } catch { /* a check that fails is no reason to refuse */ }
+    /* That check can take seconds, so what runs is compared once more, right before the start. */
+    now = await list(deps);
+    a = now.because ? null : now.agents.find((r) => r.key === key);
+    if (!a || opts.accepted !== a.sign) return refuse(now.because || 'What runs when it starts has changed since you looked. Look again, then start it.', { changed: true });
     const dir = (deps.workerDir || require('./create').workerDir)(key);
-    const out = (deps.connect || require('./discover').connect)(dir, { name: key, provider, projects: roomsOf(key) });
-    if (!out.ok) return refuse(out.because, out.otherJob ? { otherJob: true } : {});
+    const out = (deps.connect || require('./discover').connect)(dir, { name: key, provider, projects: roomsOf(key), ...(opts.anyway === true ? { anyway: true } : {}) });
+    if (!out.ok) return refuse(String(out.because || '').replace('then add it again', 'then start it again').replace('press Add again', 'press Start anyway'), out.otherJob ? { otherJob: true } : {});
     return { ok: true, name: out.name, displayName: out.displayName, started: out.started === true, ...(out.unknownLastRun ? { unknownLastRun: out.unknownLastRun } : {}) };
   } finally { starting.delete(key); }
 }
 
-module.exports = { list, start, sign, isHere, providersFor, MORE };
+module.exports = { list, start, sign, known, isHere, providersFor, MORE };
