@@ -20,6 +20,8 @@ The plan, its lead-time table and its weakest point are on the card. This file s
 - The job judges with the readers of today's main, fetched and unpacked for each run, and its message names that commit. The
   checkout it runs from goes stale (119 commits behind when measured). A run by hand uses its own checkout's readers and
   remembers nothing, so an unmerged fix never counts as a pass.
+- The message holds words and paths, never a drawing: a drawn prompt in the reader's window makes claude-msg take it for an
+  open one and press no Enter. Measured with a real Claude Code window; old and new side by side are in the file it names.
 - One run at a time. A cut-off run ends its tmux server and removes its folder; the next turn of the job sweeps what a hard
   kill left.
 - A version that never works is tried every 15 minutes, then hourly, and after 8 tries every 12 hours and said once a day.
