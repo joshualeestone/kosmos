@@ -81,7 +81,7 @@ test('a count of 0 (the person switched the count off, or nothing waits) rides a
 
 test('a count that is not a whole number in range, or a source that throws, sends the push without one', async () => {
   for (const bad of [null, -1, 1.5, 100000, 'x']) {
-    sent = [];
+    sent = []; pn.resetCooldownForTests();
     pn.setBadgeSource(() => Promise.resolve(bad));
     pn.happened(event(4));
     await settle();
@@ -326,7 +326,7 @@ test('a number the coordinator did not take is counted again with no status buil
     assert.equal(sent.filter((s) => s.route === '/v1/mac/badge').length, 2, 'the counted-again number was never sent');
     // CONTROL: a taken send sets off no count.
     answer = true;
-    pn.resetBadgeForTests();
+    pn.resetBadgeForTests(); pn.resetCooldownForTests();
     pn.setBadgeSource(() => { asks += 1; return Promise.resolve(6); });
     asks = 0;
     now += pn.BADGE_EVERY_MS;
@@ -426,7 +426,7 @@ test('a build that saw a newer number while an event counted is counted again (C
   // [the number a poll saw, how long after the event it began, how many counts]: newer and after (counted again);
   // the same number (CONTROL); newer but begun BEFORE the event (an older poll: no second count).
   for (const [later, after, want] of [[5, 1, 2], [4, 1, 1], [5, -100, 1]]) {
-    pn.resetBadgeForTests(); sent = [];
+    pn.resetBadgeForTests(); pn.resetCooldownForTests(); sent = [];
     let asks = 0;
     let answer;
     pn.setBadgeSource(() => { asks += 1; return asks === 1 ? new Promise((r) => { answer = r; }) : Promise.resolve(later); });

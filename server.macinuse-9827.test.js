@@ -58,7 +58,7 @@ test.before(async () => {
   fs.writeFileSync(remoteFile, JSON.stringify({ on: true }));
   fs.writeFileSync(path.join(STATE, 'phone-notify.json'), JSON.stringify({ on: true, notifyId: 'n1', token: 'knt1_usetoken01234' }));
 });
-test.beforeEach(() => { sent.length = 0; phonenotify.resetMacForTests(); phonenotify.setClock(null); });
+test.beforeEach(() => { sent.length = 0; phonenotify.resetMacForTests(); phonenotify.resetCooldownForTests(); phonenotify.setClock(null); });   // kosmos#10847: no window left over from the test before
 test.after(() => {
   phonenotify.resetMacForTests();
   phonenotify.setSender(null);
@@ -203,7 +203,7 @@ test('a request that is not the page\'s own fetch can neither hold a push nor dr
   await poll('?macuse=1', {});                                   // the board token alone, as an agent's script sends it
   replied('bo');
   assert.deepEqual(sent.map((m) => m.session), ['bo'], 'no Sec-Fetch-Site: not a Mac in use, sent at once');
-  sent.length = 0;
+  sent.length = 0; phonenotify.resetCooldownForTests();
   await poll('?macuse=1', { 'sec-fetch-site': 'same-site' });   // a sibling computer's page
   replied('bo');
   assert.deepEqual(sent.map((m) => m.session), ['bo'], 'a sibling read: sent at once');
