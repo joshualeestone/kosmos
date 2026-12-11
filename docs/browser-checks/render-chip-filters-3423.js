@@ -285,11 +285,10 @@ function chk(ok, label, extra) {
     const block = () => page.evaluate((why) => {
       const b = document.getElementById('board-issue-why'), r = b.getBoundingClientRect();
       const shown = !b.hidden && r.height > 0;
-      const tile = document.querySelector('#grid .acard[data-agent="nyx"]');
       const first = [...document.querySelectorAll('#grid .acard, #alist .lrow, #orgview .onode')].filter((e) => e.getClientRects().length)
         .map((e) => e.getBoundingClientRect().top);
       return { shown, text: shown ? b.innerText : '', names: [...b.querySelectorAll('[data-biw]')].map((x) => x.dataset.biw),
-        onTile: !!tile && [...tile.querySelectorAll(':not(.vh)')].some((e) => !e.closest('.vh') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.includes(why))),
+        onTile: [...document.querySelectorAll('#grid .acard, #alist .lrow, #orgview .onode')].some((e) => e.getClientRects().length && e.innerText.includes(why)),
         above: shown && first.length > 0 && r.bottom <= Math.min(...first) + 1,
         fits: r.left >= 0 && r.right <= document.documentElement.clientWidth + 1 && document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 };
     }, WHY);
@@ -307,13 +306,18 @@ function chk(ok, label, extra) {
     }
     await page.click('.viewtoggle[data-scope="agents"] .vt[data-layout="grid"]');
     await page.evaluate(() => setBoardFilter('attn'));
-    const kept = await page.evaluate(() => {
-      document.querySelector('[data-biw="nyx"]').focus();
-      LAST = LAST.map((a) => (a.sessionName === 'bea' ? { ...a, deliveryStall: { since: 1 } } : a));
-      paintBoardIssueWhy();
-      return { at: document.activeElement && document.activeElement.dataset.biw, names: [...document.querySelectorAll('[data-biw]')].map((b) => b.dataset.biw) };
-    });
-    chk(kept.at === 'nyx' && kept.names.sort().join() === 'bea,nyx', '6d: a repaint that adds an agent keeps the focus on the name', JSON.stringify(kept));
+    // The page's own poll brings bea in: nothing here repaints the block.
+    await page.evaluate(() => document.querySelector('[data-biw="nyx"]').focus());
+    const stall = async (route) => {
+      const r = await route.fetch(), j = await r.json();
+      for (const a of j.agents) if (a.sessionName === 'bea') a.deliveryStall = { since: 1 };
+      j.counts.needsYou += 1;
+      await route.fulfill({ response: r, json: j });
+    };
+    await page.route('**/api/status*', stall);
+    await page.waitForSelector('[data-biw="bea"]', { timeout: 30000 }).catch(() => {});
+    const kept = await page.evaluate(() => ({ at: document.activeElement && document.activeElement.dataset.biw, names: [...document.querySelectorAll('[data-biw]')].map((b) => b.dataset.biw) }));
+    chk(kept.at === 'nyx' && kept.names.sort().join() === 'bea,nyx', '6d: a poll that adds an agent lists it and keeps the focus on the name', JSON.stringify(kept));
     const cleared = await page.evaluate(() => {
       const tile = document.getElementById('st-attn-tile'), rows = LAST;
       document.querySelector('[data-biw="nyx"]').focus();

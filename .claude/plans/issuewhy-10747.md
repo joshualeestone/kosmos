@@ -20,7 +20,8 @@ While the Issue filter is on, one block sits above the agents. It says each reas
 - **A stalled delivery** has no code of its own from the server ("other"), so the page reads `deliveryStall` for its words. Adding a code would reach iPhones that do not know it.
 
 - **One reason an agent.** An agent with a question and a stalled delivery shows the question, which is the server's own order.
-- **Not announced to a screen reader.** The block comes straight after the tile that shows it, as the project notice does.
+- **Announced politely**, as the project notice is.
+- **Two long questions** that read the same once cut are shown whole, as the project notice does (#8215).
 
 ## Weakest premise
 
