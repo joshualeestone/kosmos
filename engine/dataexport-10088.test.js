@@ -462,3 +462,14 @@ test('#10157 cl-18: the page summary says whether nothing could be checked, so t
     assert.equal(some.repos.noneChecked, false, 'CONTROL: a checked folder is not "nothing checked"');
   } finally { w.done(); }
 });
+
+test('kosmos#10780: an office file goes to the worker at any size, since its parts are opened and scanned (CONTROL: a small text file stays here)', async () => {
+  const w = world();
+  try {
+    fs.writeFileSync(path.join(w.input.agents[0].dir, 'tiny.docx'), Buffer.from('PK\u0003\u0004 not much'));
+    const stamp = stubWorker(w.root, "parentPort.on('message', (m) => parentPort.postMessage({ id: m.id, ok: true, action: 'store', data: Buffer.from('OFF'), redacted: [] }));");
+    const { files } = await zipOf(w.input, { offThreadBytes: 1e9, scanWorkerFile: stamp });
+    assert.equal(files.get('Kosmos/workers/ada/tiny.docx').toString(), 'OFF');
+    assert.notEqual(files.get('Kosmos/workers/ada/CLAUDE.md').toString(), 'OFF', 'CONTROL: a small text file is scanned on this thread');
+  } finally { w.done(); }
+});

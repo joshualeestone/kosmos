@@ -24,14 +24,15 @@ const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
 const MAX_FILE = 100 * 1024 * 1024;        // the office file itself
 const MAX_ENTRIES = 5000;
 const MAX_ENTRY = 64 * 1024 * 1024;        // one part, inflated
-const MAX_TOTAL = 256 * 1024 * 1024;       // every part together, inflated
+const MAX_TOTAL = 128 * 1024 * 1024;       // every part together, inflated
 const MAX_RATIO = 200;                     // inflated : stored, for any part over RATIO_FLOOR
 const RATIO_FLOOR = 1024 * 1024;
 const MAX_NAME = 1024;
+const EMPTY_DEFLATE = Buffer.from([0x03, 0x00]);
 /* Text parts are masked twice on the board's thread, so they get the bound a text file gets (backupsnapshot MAX_TEXT,
    4 MB) and a budget for the file as a whole. All parts together may unpack to at most MAX_TOTAL_RATIO times the file. */
 const MAX_TEXT_PART = 4 * 1024 * 1024;
-const MAX_TEXT_TOTAL = 16 * 1024 * 1024;
+const MAX_TEXT_TOTAL = 4 * 1024 * 1024;
 const MAX_TOTAL_RATIO = 100;
 
 const OOXML = { docx: 1, xlsx: 1, pptx: 1 };
@@ -209,7 +210,13 @@ function officeScan(ext, buf, binaryClean, compressed) {
       // Bytes outside the parts: names and extra fields are read as text too, so nothing in the file goes unscanned.
       for (const x of [e.extra, e.localExtra]) if (x && x.length && !binaryClean(x)) return refuse(WHY.secret);
       if (!textClean(e.name)) return refuse(WHY.secret);
-      if (e.name.endsWith('/')) { if (e.usize) return refuse(WHY.damaged); continue; }
+      // A folder holds nothing: no stored bytes, or only the two bytes of an empty deflate stream. Bytes it carried
+      // would never be read, so any other shape is refused.
+      if (e.name.endsWith('/')) {
+        const raw = buf.subarray(e.dataAt, e.dataAt + e.csize);
+        if (e.usize || !(e.csize === 0 || (e.method === 8 && raw.equals(EMPTY_DEFLATE)))) return refuse(WHY.damaged);
+        continue;
+      }
       if (EMBEDDED.test(e.name) && !PRINTER.test(e.name)) return refuse(WHY.embedded);
       const data = contentOf(buf, e);
       if (!data) return refuse(WHY.damaged);
