@@ -21,5 +21,5 @@ An agent running since before 0.8.57 learns to make pictures only when it next s
 
 ## Not here (part b, for 0.8.60)
 Not now that counts for good, fixes only as a rule with a test, calmer words.
-Two older notes keep their mark (0.8.06's rules note, 0.8.09's GPT-6). They can only name an agent running since before
+Three older notes keep their mark (0.8.05's on Windows only, 0.8.06's rules note, 0.8.09's GPT-6). They can only name an agent running since before
 those versions; part b decides about them.
