@@ -3,9 +3,9 @@
 # keyboard and chat list checks only: the UIKit chat list every phone draws (ui-sample.sh --uikit), the keyboard over a
 # chat, the composer, and a project room.
 #
-# ADVISORY, like ios.yml: nothing here blocks a merge. It runs nightly and by hand, never on an ordinary pull request,
-# so it holds no hosted Mac a merge waits for. A pull request runs it only when it changes this file or ui-sample.sh,
-# the two things that decide what it does.
+# ADVISORY, like ios.yml: nothing here blocks a merge. It runs nightly and by hand, never on an ordinary pull request.
+# A pull request runs it only when it changes this file or ui-sample.sh, the two things that decide what it does (such a
+# pull request also runs ios.yml's UI jobs, so this takes one more hosted Mac then).
 #
 # WHAT GREEN CERTIFIES: those classes passed, every expected test ran (ui-sample.sh's count), on the runtime the
 # "which runtime" step names. It does NOT certify iOS versions older than that runtime: GitHub's image does not carry
@@ -29,7 +29,7 @@ permissions:
 
 concurrency:
   group: ios-oldest-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # a run by hand never cancels the nightly, nor the reverse
 
 # kosmos#6742: CI never records a real install (see ios.yml).
 env:
