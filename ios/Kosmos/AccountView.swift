@@ -239,7 +239,7 @@ struct AccountView: View {
         } header: {
             Text("Your computers")
         } footer: {
-            Text(listNote ?? "Retire a computer you no longer use, or one that was wiped or is gone. It stops answering, and its name is free again after a day.")
+            Text(listNote ?? "Retire a computer you no longer use, or one that was wiped or is gone. It stops answering.")
                 .font(.footnote).foregroundColor(listNote == nil ? Palette.secondary : Palette.dangerWord)
         }
     }
@@ -707,7 +707,7 @@ struct AccountView: View {
         guard let session = sample ? "sample" : currentSession(), !retireBusy else { return }
         listNote = nil
         retireBusy = true; retireFor = session
-        let (status, data) = sample ? (409, Data(#"{"confirm":"K7QX","message":"type K7QX to retire \#(name); it will stop answering and its name is free again after a day"}"#.utf8))
+        let (status, data) = sample ? (409, Data(#"{"confirm":"K7QX","message":"type K7QX to retire \#(name); it will stop answering"}"#.utf8))
             : await send(Account.retireRequest(coordinator: coordinator, session: session, name: name))
         // A request started since then (after a sign-in change cleared the flag) keeps its own flag.
         if retireFor == session { retireBusy = false; retireFor = nil }
