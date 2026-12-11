@@ -291,6 +291,14 @@ printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "$T/fresh" rev-parse 
 if [ $? = 0 ] && grep -q 'no remote-tracking refs to measure the push against: this push was NOT checked' "$T/out"; then ok 'no tracking refs at all warns NOT checked'
 else bad 'no tracking refs: '"$(cat "$T/out")"; fi
 
+# 24. A push carrying a merge commit says the merge's own lines are not checked.
+git checkout -qb mside main; printf 'side\n' > ms.txt; git add ms.txt; git commit -qm 'a change'
+git checkout -qb mmain main; printf 'other\n' > mo.txt; git add mo.txt; git commit -qm 'a change'
+git merge -q --no-edit mside >/dev/null 2>&1
+if hook mmain && grep -q '1 merge commit(s) in this push: the lines a merge itself writes (its conflict resolution) are not checked' "$T/out"
+then ok 'a merge commit is named as not checked'; else bad 'a merge commit: '"$(cat "$T/out")"; fi
+if hook mside && ! grep -q 'merge commit' "$T/out"; then ok 'a push with no merge says nothing about merges'; else bad 'a no-merge push: '"$(cat "$T/out")"; fi
+
 # 12. The scratch folder is removed on every path.
 if [ -n "$(ls -A "$T/tmp")" ]; then bad 'a scratch folder was left behind'; else ok 'no scratch folder is left behind'; fi
 

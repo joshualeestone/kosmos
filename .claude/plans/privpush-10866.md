@@ -51,7 +51,7 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
   rename does not read its content again.
 - **Binary files are skipped** for content (no added lines); their paths are read.
 - **Merge commits' own resolutions are not read** (`git diff-tree` shows no diff for a merge by default). Pull requests
-  here are rebased, so merges on branches are rare.
+  here are rebased, so merges on branches are rare; a push that carries one says how many were not checked.
 - **All added lines are one text**, so the matcher's phrase matching can join the end of one added line to the start
   of an unrelated one and over-refuse; such a hit is reported without a place.
 - **Speed**: two `git diff-tree` calls per new commit, one `git log`, one matcher call, and one more matcher call per
@@ -60,7 +60,7 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
 ## Checks
 
 - `tools/test-prepush-private-words-10866.sh` (in `test:shell`): a throwaway repo and origin, the hook and the library
-  copied in, a stand-in matcher speaking the real interface, one made-up listed word. Thirty-six arms, each refusal with a
+  copied in, a stand-in matcher speaking the real interface, one made-up listed word. Thirty-eight arms, each refusal with a
   passing twin where one exists, and no output or log ever holds the word. Its stand-in reads decoded copies and counts
   lines in them, as the real matcher does.
 - The same test run against the real matcher from Josh-Brain #114 (copied to a scratch folder): passes.
@@ -71,6 +71,8 @@ The gh wrapper checks issues, pull requests, comments and releases before they r
   stays as a guard for the case where only a decoded-copy line is reported.
 - Review 3: against the library before it, the four new arms fail (a non-UTF-8 file, an author name, a tag of a tag,
   a clone with no tracking refs).
+- Review 4: the scratch folder is removed by an EXIT trap (the hook runs the check in a subshell); the merge notice
+  arm fails on the library before it; `bash -n` of the library is in `test:shell`.
 - `tools/test-prepush-gates-7192.sh` and `tools/test-prepush-wait-6756.sh` still pass (that test copies only the gate
   libraries, so the new check is skipped there).
 
