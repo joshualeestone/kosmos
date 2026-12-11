@@ -133,3 +133,13 @@ The bar, in Splinter's words: backup protects a person from their own slip, not 
 - Left, rare and named: a zTXt with bytes after its zlib stream, and the PNG signature inside an IDAT (about 1 in 2^64 per position), are refused. A refused picture is named to the person by the left-out list that #10780's office slice adds; until that slice lands, main names no left-out file at all.
 - Tests: two new tests fail on the old code; with a budget test, 24 of 24 pass. 8 of 8 mutants killed. Renet's attack file: case 5 (the leak) refused, H3 taken, case 7 still refused.
 - Measured on the 2,413 distinct PNGs on this Mac: 2,412 taken, 1 refused that was taken before. It is a LibreOffice gallery background whose Source field is a web address ending in a long hyphenated slug, which long_token reads as a key (the same line in a .txt file is masked by the same rule; #10787's rules fire on it too). An app's own resource, not a person's picture, and it is named as left out.
+
+## Final review (Sonnet, one blind round of everything since round 8's fix, Splinter's "exactly one")
+
+No BLOCKER, no MAJOR. Four MINORs and a NIT:
+- Fixed after the review: a key in a text chunk's keyword or an iTXt translated keyword reached only the raw bytes, where the random-run rule is set aside. Both are read as text now. They are bytes the file holds, so they are not counted against the inflate budget. A test fails on the code before it; 5 of 5 mutants killed.
+- Known limit, after IEND: an uncompressed tEXt chunk placed after IEND is not read as text. It is the same after-IEND hiding ruled out above, and a key with a named shape is still found in the raw bytes.
+- Known limit, eXIf: raw EXIF in a PNG keeps the image exemption for the random-run rule, as a .jpg's EXIF does on main. A key with a named shape is still refused. What would change this: main reading a JPEG's EXIF text under every rule, which this would then share.
+- Known cost: an Adobe-style XMP packet with a base64 thumbnail in plain iTXt now refuses the picture (the base64 reads as a random run). None of the 2,413 real PNGs here has one; the one refusal is the LibreOffice background above.
+- NIT, left: a tEXt chunk with no NUL is not read as text (hand-built only; the raw bytes are still read).
+- Final measurement (keyword fix in): 2,412 of 2,413 real PNGs taken, the one refusal unchanged (the LibreOffice background). Focused set 960 of 960, both browser gates 0.

@@ -400,6 +400,9 @@ function pngTexts(bytes) {
   // Plain tEXt and uncompressed iTXt text is text too, so it joins the inflated text and is read under every rule a
   // text file gets, long_token included (Renet's attack; Splinter 08:06). It counts against the same budget.
   const keep = (str) => { if (!str) return true; total += str.length; if (total > cap) return false; out.push(str); return true; };
+  // Keywords (and an iTXt translated keyword) are read as text too (final review). They are bytes the file holds, so its
+  // size bounds them, and they are not counted against the budget that bounds what inflating produces.
+  const word = (str) => { if (str) out.push(str); return true; };
   let at = 8, ended = false;
   while (at + 12 <= bytes.length) {
     const len = bytes.readUInt32BE(at);
@@ -416,10 +419,10 @@ function pngTexts(bytes) {
       if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2), profile)) return false;
     } else if (type === 'zTXt') {
       const k = data.indexOf(0);
-      if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2), out, data.toString('latin1', 0, k))) return false;
+      if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !word(data.toString('latin1', 0, k)) || !inflate(data.subarray(k + 2), out, data.toString('latin1', 0, k))) return false;
     } else if (type === 'tEXt') {
       const k = data.indexOf(0);
-      if (k >= 0) { const str = data.toString('latin1', k + 1); if (!keep(str)) return false; rawProfile(data.toString('latin1', 0, k), str); }
+      if (k >= 0) { const str = data.toString('latin1', k + 1); if (!word(data.toString('latin1', 0, k)) || !keep(str)) return false; rawProfile(data.toString('latin1', 0, k), str); }
     } else if (type === 'iTXt') {
       const k = data.indexOf(0);
       if (k < 0 || k + 3 > data.length) return false;
@@ -428,6 +431,7 @@ function pngTexts(bytes) {
       const tkw = lang < 0 ? -1 : data.indexOf(0, lang + 1);
       if (tkw < 0) return false;
       const keyword = data.toString('latin1', 0, k);
+      word(keyword); word(data.toString('utf8', lang + 1, tkw));
       if (flag > 1 || (flag === 1 && (data[k + 2] !== 0 || !inflate(data.subarray(tkw + 1), out, keyword)))) return false;
       if (flag === 0) { const str = data.toString('latin1', tkw + 1); if (!keep(str)) return false; rawProfile(keyword, str); }
     }
