@@ -7889,6 +7889,10 @@ do {
     check(rows([with(["attachments": [["name": "a.pdf", "path": "a.pdf"]]])])[0].who == .person, "kosmos#10857: an automatic hello with a file is not the wake")
     check(rows([with(["from": "casey"])])[0].who == .agent, "kosmos#10857: the agent's own hello is the agent's")
     check(rows([with(["kind": "question", "from": "casey"])])[0].wake == nil, "kosmos#10857: a question is never the wake")
+    let q = rows([with(["kind": "question"])])[0]
+    check(q.wake == nil && q.who == .agent, "kosmos#10857: a question with no sender is still a question, never the wake")
+    let k = rows([with(["kind": "kosmos"])])[0]
+    check(k.wake == nil && k.who == .kosmos, "kosmos#10857: a Kosmos-kind row keeps its own text, never the wake line")
     check(rows([with(["attachment": NSNull()])])[0].wake == .placed, "kosmos#10857: a null attachment is no file, as the board's !m.attachment")
     check(rows([with(["automatic": 1])])[0].wake == nil, "kosmos#10857: automatic must be true itself, as the board's === true")
     // A reply quoting the wake names Kosmos; a reply quoting the person's hello still says You.
