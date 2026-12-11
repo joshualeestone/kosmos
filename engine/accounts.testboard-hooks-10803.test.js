@@ -83,7 +83,8 @@ test('the launch-time call is gated the same way (win32launch reads wireDefaultH
   process.env.AGENT_WORKFORCE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-10803own-'));
   fs.mkdirSync(path.dirname(s.settings), { recursive: true });
   fs.writeFileSync(s.settings, '{}\n');
-  const r = wire(s, { realHome: s.home, settings: s.settings });
+  process.env.AGENT_WORKFORCE_CLAUDE_SETTINGS = s.settings;   // the file wireDefaultHooks writes, which the check reads too
+  const r = wire(s, { realHome: s.home });
   assert.equal(r.skipped, true, JSON.stringify(r));
   assert.equal(fs.readFileSync(s.settings, 'utf8'), '{}\n');
 });

@@ -568,7 +568,7 @@ function wireDefaultHooks(opts) {
       because: 'this board is not an installed Kosmos (a source checkout, a worktree or the updater\'s folder), so it leaves this computer\'s shared Claude settings alone' };
   }
   try {
-    const target = o.settings !== undefined ? o.settings : require('./trust').defaultAgentSettings();
+    const target = require('./trust').defaultAgentSettings();   // the same file the write below takes (review 3)
     if (require('./testboardhome').reachesRealHome(target, { env: o.env, realHome: o.realHome, temp: o.temp })) {
       return { wired: false, skipped: true, because: require('./testboardhome').refusal('the Claude settings', 'claude') };
     }
