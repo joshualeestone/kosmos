@@ -263,6 +263,10 @@ function withWriteLock(target, inner) {
  * Returns false on any failure; the callers turn that into their own refusal.
  */
 function saveConfig(target, data, prevMode) {
+  /* kosmos#10803 slice 2: the backstop for every write this module makes (folder trust, bypass, onboarding, imports):
+     a test board never writes this computer's own Claude config (engine/testboardhome.js). Create refuses such an agent
+     first, with the sentence; this keeps any other path (an account move, a launch) from writing it either. */
+  try { if (require('./testboardhome').reachesRealHome(target)) return false; } catch { return false; }
   try {
     securewrite.writeSecret(target, JSON.stringify(data, null, 2) + '\n', prevMode, { atomicOnly: true, ownTempsOnly: true });
     return true;
@@ -1358,4 +1362,10 @@ function importsAnswerOf(dir, opts) {
   return answer;
 }
 
-module.exports = { trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerOf, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };
+/* kosmos#10803 slice 2: the two files a Claude agent's create writes for this account (folder trust, bypass), by the
+   same derivation the writers use, so create's test-board refusal asks about exactly the files they would write. */
+function claudeTargets(configDir) {
+  return [configTarget({ configDir: configDir || null, agentDefaultAccount: !configDir }), settingsTarget(configDir || null, !configDir)];
+}
+
+module.exports = { claudeTargets, trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerOf, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };
