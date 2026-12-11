@@ -99,6 +99,8 @@ function shapeRestore(r) {
       failed: (Array.isArray(d.failed) ? d.failed : []).filter((f) => f && typeof f.path === 'string').slice(0, FAILED_KEPT)
         .map((f) => ({ path: f.path.slice(0, PATH_CHARS), why: typeof f.why === 'string' ? f.why.slice(0, REASON_CHARS) : '' })),
       leftOutAtBackup: Number.isSafeInteger(d.leftOutAtBackup) ? d.leftOutAtBackup : 0,
+      leftOut: (Array.isArray(d.leftOut) ? d.leftOut : []).filter((f) => f && typeof f.path === 'string').slice(0, FAILED_KEPT)
+        .map((f) => ({ path: f.path.slice(0, PATH_CHARS), why: typeof f.why === 'string' ? f.why.slice(0, REASON_CHARS) : '' })),
       fetchProblems: reasons(d.fetchProblems),
     };
   }
