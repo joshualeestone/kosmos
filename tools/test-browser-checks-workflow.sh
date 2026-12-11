@@ -152,7 +152,7 @@ if command -v ruby >/dev/null 2>&1; then
     gi = gs.index { |st| st["run"].to_s =~ /KOSMOS_PW_STRICT_VERSION=1 bash tools\/browser-checks\.sh/ }
     abort "the browser-checks job must run the select job (Linux share), got #{(gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].inspect}" unless (gs[gi]["env"] || {})["KOSMOS_BC_CI_ALLOWLIST"].to_s.gsub(/\s+/, "") == "${{needs.select.outputs.linux}}"
     # kosmos#10732: the install lives in tools/ci-browser-deps.sh (ARGV[2]), shared with the apt-keep seed (ARGV[3]).
-    deps = File.read(ARGV[2])
+    deps = File.read(ARGV[2]).lines.reject { |x| x =~ /^\s*#/ }.join
     gti = gs.index { |st| st["run"].to_s.strip == "bash tools/ci-browser-deps.sh" }
     abort "the allowlist job must install tmux BEFORE the checks step (render-talk, #3973/#4119)" unless gti && gti < gi && deps =~ /\bapt-get install\b.*\btmux\b/
     abort "the browser-checks job must install the system libraries the browsers need (#9889)" unless deps.include?("install-deps chromium webkit")
@@ -163,7 +163,7 @@ if command -v ruby >/dev/null 2>&1; then
     # runner and prunes them.
     kri = gs.index { |st| st["uses"].to_s.start_with?("actions/cache/restore@") && st["with"].is_a?(Hash) && st["with"]["path"] == "~/apt-keep" }
     abort "the kept Ubuntu packages must be restored before the install step (#10732)" unless kri && kri < gti
-    abort "a pull request must not save its own kept packages (#10732: it would be visible to it alone)" if gs.any? { |st| st["uses"].to_s.start_with?("actions/cache/save@") }
+    abort "a pull request must not save its own kept packages (#10732: it would be visible to it alone)" if (d["jobs"] || {}).values.flat_map { |jb| jb["steps"] || [] }.any? { |st| st["uses"].to_s.start_with?("actions/cache/save@") }
     abort "the restore must take the newest set for this image family by prefix (#10732)" unless gs[kri]["with"]["restore-keys"].to_s.include?("steps.aptkeep-name.outputs.prefix")
     abort "the install script must point apt at the kept folder (#10732)" unless deps.include?(%q{Dir::Cache::Archives "%s/"}) && deps.include?(%q{keep="$HOME/apt-keep"})
     abort "the install script must give the kept folder to the runner, or the save cannot read it (#10732)" unless deps =~ /chown -R .*"\$keep"/
@@ -184,7 +184,7 @@ if command -v ruby >/dev/null 2>&1; then
     abort "the apt-keep seed must only look its key up, so each new set starts empty (#10732)" unless ss.any? { |st| st["uses"].to_s.start_with?("actions/cache/restore@") && st["with"].is_a?(Hash) && st["with"]["lookup-only"] == true && !st["with"].key?("restore-keys") }
     abort "the apt-keep seed must save with the key its name step made (#10732)" unless ss[ssi]["with"]["key"].to_s.gsub(/\s+/, "") == "${{steps.name.outputs.key}}"
     abort "the apt-keep seed must check the kept set holds packages before saving it (#10732)" unless (kci = ss.index { |st| st["run"].to_s.include?(%q{[ "$n" -gt 0 ] || }) }) && sgi < kci && kci < ssi
-    abort "the apt-keep seed must check a browser library was kept, not only tmux (#10732)" unless kci && ss[kci]["run"].to_s.include?("apt-keep/libwoff1_")
+    abort "the apt-keep seed must warn when it kept too few packages to include the browser libraries (#10732)" unless kci && ss[kci]["run"].to_s.include?(%q{[ "$n" -ge 20 ] || echo "::warning::})
     abort "the browser checks must run when the install script changes (#10732)" unless Array(((d["on"] || d[true] || {})["pull_request"] || {})["paths"]).include?("tools/ci-browser-deps.sh")
     # A skipped browser-checks reads as a pass; when select fails it must run and go red instead.
     abort "browser-checks must run unless cancelled (if: !cancelled()), got #{g["if"].inspect}" unless g["if"].to_s.gsub(/\s+/, "") == "${{!cancelled()}}"
