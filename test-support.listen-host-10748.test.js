@@ -1,13 +1,18 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
- * kosmos#10748: every TCP server a test starts names its host, so it listens on loopback, never on all addresses.
+ * kosmos#10748: every TCP server our test and tooling code starts names a host, and never one that means all addresses.
  *
- * Why it matters: on Windows, a program that listens on all addresses (Node does that when `listen` is given a port and
- * no host) makes Windows ask "allow Node.js to communicate on networks?", and the answer is kept as a firewall rule for
- * that node.exe. A Windows development box runs this suite with Kosmos's own node.exe, so one host-less test stub was
- * enough to raise that question there. The product itself listens on loopback or named pipes only; this keeps the
- * tests the same.
+ * Why it matters: on Windows, a program that listens past loopback makes Windows ask "allow Node.js to communicate on
+ * networks?", and the answer is kept as a firewall rule for that node.exe. The easy slip is the one Node makes by
+ * default: `listen` with a port and no host listens on ALL addresses. A Windows development box runs this code with
+ * Kosmos's own node.exe, so one host-less stub was enough to raise that question there. The product itself listens on
+ * loopback or named pipes only.
+ *
+ * What this guard does NOT claim (review 3): "names a host" is not "binds loopback". Two Windows-only tests listen on
+ * this PC's own LAN address on purpose, to measure real behaviour (engine/win32uninstall.realboard.test.js, ownAddress()
+ * into listenOn(); engine/win32relocate.test.js round 6, listenerOn(address) over non-internal interfaces). They may
+ * raise the prompt once, by design. What the guard stops is the accidental all-addresses listen.
  *
  * What counts as host-less TCP (each found per line, so a listen inside a string, like a stub's source, counts too):
  *   - listen(<number or a name containing "port">, <second>) where <second> is not a host: missing, a callback by any
@@ -26,7 +31,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * Limits, accepted: a line scanner, not a parser. Not read right: a listen split over lines; a port the scanner does
  * not see as one (listen(n), listen(Number(port)), listen(+port)); a bracket or comma inside a string argument
  * (listen(0, ')')). Not scanned, by choice: shell scripts that embed a `node -e` listen (tools/*.sh; the two that do
- * today bind '::1' and a host variable) and deeper subfolders. None of these holds a host-less listen today; the
+ * today bind '::1' and a host variable) and deeper subfolders. The comment skip also passes over any line that starts
+ * with '*', so a multi-line template string whose line starts with '*' would be missed. None of these holds a host-less listen today; the
  * controls below pin the forms that are in the tree.
  *
  *   node --test test-support.listen-host-10748.test.js
@@ -42,7 +48,13 @@ const ROOT = __dirname;
 // callback by any name included (`onBind`, `hostReady`, `onAddressReady`), means no host was given. A host that IS all
 // addresses counts as none.
 const HOST_LAST_SEGMENT = /^(?:[a-z]*host(?:name)?|[a-z]*addr(?:ess)?|ip|interface)$/i;
-const isHostNamed = (a) => HOST_LAST_SEGMENT.test(String(a).replace(/\(\s*\)$/, '').split('.').pop().trim());
+// Review 3: a name that reads as an event handler is a callback even when it ends in a host word (onBindAddress,
+// gotHost, checkInterface, handleAddress).
+const HANDLER_NAME = /^(?:on|got|handle|when|after|before|check|did|will|then)[A-Z_]/;
+const isHostNamed = (a) => {
+  const last = String(a).replace(/\(\s*\)$/, '').split('.').pop().trim();
+  return !HANDLER_NAME.test(last) && HOST_LAST_SEGMENT.test(last);
+};
 const ALL_ADDRESSES = new Set(['0.0.0.0', '::', '', '::0', '[::]', '0:0:0:0:0:0:0:0']);
 const stringValue = (a) => { const m = /^(['"`])(.*)\1$/.exec(a); return m ? m[2] : null; };
 
@@ -156,6 +168,10 @@ test('#10748 CONTROL: host-less TCP listens are found, including the old winleak
     'server.listen(port, hostReady);',
     'server.listen(0, onAddressReady);',
     "s.listen(0, '::0');",
+    // review 3: handler names that END in a host word are still callbacks
+    'server.listen(port, onBindAddress);',
+    'server.listen(0, gotHost);',
+    'server.listen(0, checkInterface);',
     // review 1: the browser checks' old free-port probe
     "['-e', \"const s=require('node:net').createServer();s.listen(0,()=>{console.log(s.address().port);s.close();});\"]",
   ];
@@ -182,7 +198,7 @@ test('#10748 CONTROL: a listen that names its host, a pipe, or a helper is not f
   for (const line of good) assert.deepEqual(scan(line), [], 'flagged: ' + line);
 });
 
-test('#10748: no test or test-support file starts a TCP server on all addresses', () => {
+test('#10748: nothing that runs on a development box (suite, helpers, browser checks, tools) listens with no host or on all addresses', () => {
   const files = suiteFiles();
   assert.ok(files.length > 100, 'control: the file list is the suite (' + files.length + ' files)');
   assert.ok(files.includes('tools.run-tests-winleak-9278.test.js'), 'control: the file that held the stub is scanned');
