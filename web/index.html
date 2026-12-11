@@ -7743,6 +7743,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .dmchoice:hover { border-color: var(--k-ink-2); }
 .dmchoice:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
 .dmchoice[disabled] { opacity: .5; cursor: not-allowed; }
+@media (pointer: coarse) { .dmopts .dmchoice { min-height: 44px; } }   /* kosmos#10699: a tapped answer, a full-size target */
 .dmchoice-n { color: var(--k-ink-2); font-variant-numeric: tabular-nums; }
 /* #8629: a failed read that kept the rows says so in one line at the thread's end, apart from the last message;
    the question box above is frozen (inert) until the next good read, and looks it. */
@@ -48208,7 +48209,8 @@ function dmRow(m, name, replyAdjacent) {
         ? dmPermissionHtml(m)
         : pjRich(typeof pjDropSelfName === 'function' ? pjDropSelfName(pjWords(m), [shownFrom, m.from]) : pjWords(m))   // #4873
           + pjPreviewCard(m.preview) + pjAttachmentCards(m)
-          + (typeof dmChoicesHtml === 'function' ? dmChoicesHtml(m) : ''))   // #5406 (guarded: the lifted dmRow tests run without it)
+          + (typeof dmChoicesHtml === 'function' ? dmChoicesHtml(m) : '')   // #5406 (guarded: the lifted dmRow tests run without it)
+          + (typeof dmReplyOptionsHtml === 'function' ? dmReplyOptionsHtml(m) : ''))   // kosmos#10699 (guarded likewise)
       + (typeof dmQuestionFootHtml === 'function' ? dmQuestionFootHtml(m) : '')   // #5943 (guarded: the lifted dmRow tests run without it)
       + (whenStr ? '<span class="msg-t">' + whenStr + '</span>' : '')
       + '</div>' + rxns + '</div></div>';
@@ -48439,8 +48441,39 @@ function dmDraftUse(btn) {
     under.textContent = 'This is longer than one message can be. Send it in parts.';
   }
 }
+/* kosmos#10699: answer buttons an agent offered on its reply (`kosmos reply --option`). Drawn on one row only: the newest
+   agent reply carrying them, while the person has written nothing after it (once they answer, by a tap or by typing,
+   the question is answered and the buttons go). A tap sends the answer's words as the person's own message, through
+   the same send as the box (sendTalk), without the files waiting in the box and without touching what is typed there. */
+let DM_OPTIONS_AT = null;
+function dmOpenOptionsAt(rows) {
+  for (let i = (rows || []).length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (!r || typeof r !== 'object') continue;
+    const agents = typeof r.from === 'string' && r.from;
+    if (agents && Array.isArray(r.options) && r.options.length && typeof r.at === 'string' && r.at) return r.at;
+    if (!agents && !r.kind && r.automatic !== true) return null;   // the person wrote after it (Kosmos's own rows do not count)
+  }
+  return null;
+}
+function dmReplyOptionsHtml(m) {
+  if (!m || !DM_OPTIONS_AT || m.at !== DM_OPTIONS_AT || !Array.isArray(m.options)) return '';
+  const opts = m.options.filter((o) => typeof o === 'string' && o);
+  if (!opts.length) return '';
+  const off = typeof TALK_SENDING !== 'undefined' && TALK_SENDING;
+  return '<div class="dmchoices dmopts" role="group" aria-label="Answers">'
+    + opts.map((o) => '<button type="button" class="dmchoice dmopt" data-opt="' + esc(o) + '"' + (off ? ' disabled' : '') + '>' + esc(o) + '</button>').join('')
+    + '</div>';
+}
+function dmReplyOptionPress(btn) {
+  const words = btn && btn.getAttribute ? btn.getAttribute('data-opt') : '';
+  if (!words || btn.disabled || typeof sendTalk !== 'function') return;
+  sendTalk(words, undefined, { noFiles: true });
+}
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', (ev) => {
+    const opt = ev.target && ev.target.closest ? ev.target.closest('.dmopt') : null;
+    if (opt) { ev.preventDefault(); dmReplyOptionPress(opt); return; }
     const use = ev.target && ev.target.closest ? ev.target.closest('.dm-draft-use') : null;
     if (use) { ev.preventDefault(); dmDraftUse(use); return; }
     const dismiss = ev.target && ev.target.closest ? ev.target.closest('.dm-draft-dismiss') : null;
@@ -49208,6 +49241,7 @@ function paintTalkThread(body, name) {
     const threadKey = (filtering ? TALK_QUERY : '') + '\u0000' + rows.length
       + '\u0000' + (tailRow ? String(tailRow.id || tailRow.at || '') : '')
       + (pendingHtml ? '\u0000' + (pending.failed ? 'failed:' : 'sending:') + pending.startedAt : '');
+    DM_OPTIONS_AT = dmOpenOptionsAt(rows);   // kosmos#10699: the one reply whose answer buttons are drawn
     /* #4256: reply headers by dmReplyAdjacency. */
     const dmHtml = rows.map((m, i) => dmRow(m, name, replyAdj.rows[i])).join('')
       + pendingHtml + (filtering ? '' : dmOwesLine(body.owes));
@@ -50225,10 +50259,11 @@ function gifIntercept(key, input, scope, owner, text, msgEl, send, blocked, curr
  * and cleared April's draft. `paintTalk` already guards its own paint this way;
  * this path was the hole.
  */
-async function sendTalk(text, attachment) {
+async function sendTalk(text, attachment, opts) {
   /* The pending files ride with the words, and clear only once the send is
-     answered, so a failed send keeps them attached for a retry. */
-  const pendingIds = attachment ? [attachment] : attachList(ATTACH_AGENT).map((r) => r.id);
+     answered, so a failed send keeps them attached for a retry. kosmos#10699: a tapped answer (opts.noFiles) carries
+     none, and leaves them in the box. */
+  const pendingIds = attachment ? [attachment] : (opts && opts.noFiles) ? [] : attachList(ATTACH_AGENT).map((r) => r.id);
   // A GIF's copy (kosmos#10648) is not in the attach list, so a failed GIF send leaves nothing attached to send again.
   const notSentTail = () => (attachment ? ' To send a GIF again, type /giphy again.' : '');
   // ⚠️ ONE SEND AT A TIME IS THE RULE, and it is the page's rule rather than

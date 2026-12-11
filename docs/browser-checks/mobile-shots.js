@@ -1086,6 +1086,26 @@ async function replyFilesGo(page, data) {
   await page.evaluate(() => { const c = document.querySelectorAll('#d-dmthread .att'); c[c.length - 1].scrollIntoView({ block: 'center' }); });
 }
 
+/* kosmos#10699 part 2: an agent's reply offering three answers as buttons (kosmos reply --option ...), under the person's
+   question. The thread is stubbed in the route's shape, so nothing is written to the board and nothing is pressed. */
+async function replyOptionsGo(page, data) {
+  const ago = (min) => new Date(Date.now() - min * 60 * 1000).toISOString();
+  const placed = { state: 'placed', because: null, paneState: null, paneNote: null };
+  const messages = [
+    { at: ago(9), text: 'Is the welcome note ready to go out?', from: null, delivery: placed },
+    { at: ago(2), text: 'The draft is done and checked. Shall I send it to the new members tonight?', from: data.chatAgent, delivery: null,
+      options: ['Yes, send it tonight', 'Not yet', 'Show me the draft first'] },
+  ];
+  const body = { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
+    asking: false, question: null, questionBecause: null, codexHooks: null, answerNote: null, messages };
+  await page.route('**/api/agent/*/thread*', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify(r.request().method() === 'GET' ? body : { delivery: { state: 'placed' }, recorded: true }) }));
+  await at(page, '?agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+  await page.waitForFunction(() => document.querySelectorAll('#d-dmthread .dmopt').length === 3, null, { timeout: 8000 });
+  await page.evaluate(() => { const c = document.querySelectorAll('#d-dmthread .dmopt'); c[c.length - 1].scrollIntoView({ block: 'center' }); });
+}
+
 /* kosmos#8039: an agent stopped at Claude Code's "Allow external CLAUDE.md file imports?", with the "Continue without
    them" box under its question. The thread is stubbed in this screen's context in the route's shape (asking, importsAsk),
    so nothing is pressed and no pane is read. The imported path is a made-up one. */
@@ -2114,6 +2134,7 @@ const SCREENS = [
   { name: 'room-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyPreviewGo(page, data) },
   { name: 'agent-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyChatPreviewGo(page, data) },
   { name: 'agent-reply-files-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyFilesGo(page, data) },
+  { name: 'agent-reply-options-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyOptionsGo(page, data) },
   { name: 'agent-perm-card', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, null) },
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
