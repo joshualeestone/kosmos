@@ -174,6 +174,12 @@ classes="$classes TableBubbleUITests:2"
 # kosmos#9634: ChatDiagSendUITests, the blank chat's banner sends its report with one tap: Sending, then Sent with a check
 #   mark (KOSMOS_SAMPLE_DIAG_ANSWER=kept), or the failure with Try again and Share instead (refused) (2 checks).
 classes="$classes ChatDiagSendUITests:2"
+# kosmos#8783 item 2 (kosmos#8954's test): FirstAgentUITests, the empty Agents tab's Make an agent both ways on the sample
+#   board: a set-up computer opens the native New Agent and the board note never shows; one not set up shows the note and
+#   goes to the board; each arm is the other's control (2 checks: two cold launches, a 4 s reading wait each, one retry
+#   on failure; about 1 to 3 minutes, to be measured by its first CI run). In 1/2 (named in lazyfirst), the lighter half
+#   by kosmos#10582's forecast below (about 41 minutes against 2/2's 45, of a 75-minute limit).
+classes="$classes FirstAgentUITests:2"
 # kosmos#9644: RoomDiagSendUITests, a project room's blank banner sends its report (Sent, or the failure with Try again and
 #   Share instead) (2 checks). Lazy arm only: rooms draw with the lazy list.
 classes="$classes RoomDiagSendUITests:2"
@@ -280,7 +286,7 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
