@@ -3942,7 +3942,8 @@ cmd_post() {
   # post, as kosmos reply --file does (engine/replyfile.js decides which files may go, and the size caps). Taken out of
   # the args before `--`, wherever it sits, so the rest parse as before; past `--` it is words. --attach is still
   # refused (it is not this flag's name). A relative path is made absolute here; a control character in it is refused.
-  local _pfile="" _pgot=0 _ppast=0 _pargs=()
+  # kosmos#10699: --file may be given up to 10 times (engine/attachments.js MAX_PER_MESSAGE), all in one post.
+  local _pfile="" _ppast=0 _pargs=() _pfiles=() _pf=""
   while [ $# -gt 0 ]; do
     if [ "$_ppast" = 0 ]; then
       case "$1" in
@@ -3951,8 +3952,7 @@ cmd_post() {
           say "To attach a file to a room post use --file: kosmos post <project-id> --file <path> \"what it is\""
           exit 2 ;;
         --file|--file=*)
-          if [ "$_pgot" = 1 ]; then say "--file was given twice, so nothing was posted. Attach one file per post."; exit 2; fi
-          _pgot=1
+          _pfile=""
           if [ "$1" = --file ]; then
             if [ $# -ge 2 ]; then _pfile="$2"; shift; fi
           else
@@ -3969,11 +3969,17 @@ cmd_post() {
               say "That file's path has a line break or another control character in it, so it cannot be attached. Rename the file, then post it again."
               exit 2 ;;
           esac
+          for _pf in ${_pfiles[@]+"${_pfiles[@]}"}; do
+            if [ "$_pf" = "$_pfile" ]; then say "--file named ${_pfile##*/} twice, so nothing was posted. Name each file once."; exit 2; fi
+          done
+          _pfiles+=("$_pfile")
+          if [ "${#_pfiles[@]}" -gt 10 ]; then say "More than 10 files, so nothing was posted. A post carries up to 10; post the rest in another."; exit 2; fi
           shift; continue ;;
       esac
     fi
     _pargs+=("$1"); shift
   done
+  _pfile="${_pfiles[0]:-}"   # the first file: the one an older board takes (it reads only "file")
   set -- ${_pargs[@]+"${_pargs[@]}"}
   # #2908: --no-reply marks the post an acknowledgement (reply_expected:false), so a mentioned
   # recipient reads it in the foreground but is NOT told to answer -- this is what breaks the
@@ -4074,7 +4080,7 @@ cmd_post() {
     # reading it (review 2), so both lines are written to be true whether anything was piped or not, and name no word
     # of the caller's.
     say "Nothing was posted: kosmos post needs a project id, then the message."
-    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
+    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
     say "A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
     exit 2
   fi
@@ -4133,6 +4139,14 @@ cmd_post() {
   local _file_field=""
   if [ -n "$_pfile" ]; then
     _file_field=",\"file\":\"$(printf '%s' "$_pfile" | sed 's/\\/\\\\/g; s/"/\\"/g')\""
+    if [ "${#_pfiles[@]}" -gt 1 ]; then   # kosmos#10699: the whole list too; an older board reads only "file"
+      local _pl="" _pe
+      for _pf in "${_pfiles[@]}"; do
+        _pe=$(printf '%s' "$_pf" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        _pl="${_pl:+$_pl,}\"$_pe\""
+      done
+      _file_field="$_file_field,\"files\":[$_pl]"
+    fi
   fi
   local _data="{\"project\":\"$esc_project\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"$_reply_field$_irt_field$_new_field$_file_field}"
   # #2909: the board drops a request body over its limit, which would read below as "could not
@@ -4213,6 +4227,24 @@ cmd_post() {
       exit 1
       ;;
   esac
+  # kosmos#10699: a board that took several files adds `,"attachedAll":[...]` after the delivery. It is lifted off here,
+  # before anything reads the answer, because the notes below are read anchored on the answer's end ("}}). Taken from
+  # the LAST such key: a file name or the post's words arrive JSON-escaped, so they cannot hold its unescaped quotes.
+  local _pall=""
+  case "$body" in
+    '{"delivery":'*',"attachedAll":['*']}')
+      _pall="${body##*,\"attachedAll\":\[}"
+      body="${body%,\"attachedAll\":\[*}}" ;;
+  esac
+  # kosmos#10699: after a post that went, say whether every file went with it (an older board takes the first only).
+  _say_post_files() {
+    if [ "${#_pfiles[@]}" -le 1 ]; then return 0; fi
+    case "$body" in *'"duplicate":true'*) return 0 ;; esac   # an earlier identical post carries its own files
+    if [ -n "$_pall" ]; then say "All ${#_pfiles[@]} files went with it, in one post."; return 0; fi
+    local _prest="" _pi
+    for _pi in "${_pfiles[@]:1}"; do _prest="${_prest:+$_prest, }${_pi##*/}"; done
+    say "Only ${_pfile##*/} went with it: this Kosmos is older and takes one file per post, so $_prest did not go. Post them again, or update Kosmos."
+  }
   # kosmos#10149: nothing was sent. Anchored on the answer's own opening; a check's answer holds none of the post's
   # words, and the note is read anchored on the end, as a sent post's is (the engine puts it last).
   local _cnote="" _cwake=""
@@ -4301,6 +4333,7 @@ cmd_post() {
       esac
       fi
       if [ -n "$_placedWhy" ]; then say "Note: $_placedWhy."; fi
+      _say_post_files   # kosmos#10699
       _say_held_input   # kosmos#9656
       # #6925: it went through a held room as this member's one summary; say so, so the agent does not try another.
       case "$body" in   # a case on the captured body, not printf | grep -q (the SIGPIPE/pipefail rule above)
@@ -4339,6 +4372,7 @@ cmd_post() {
         fi
       else
         say "Posted, but not everyone is confirmed${because:+: $because}."
+        _say_post_files   # kosmos#10699
         _say_held_input   # kosmos#9656
         if [ -n "$_unsure" ]; then say "Kosmos may have typed it in, but could not confirm it, for: $_unsure. It may well have arrived."; fi
         if [ -n "$_missed" ]; then

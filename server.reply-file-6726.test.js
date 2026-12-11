@@ -933,3 +933,64 @@ test('#6734: a system error storing a reply copy is a sentence with no path in i
   assert.ok(thrown > 0, 'the rename was never reached, so this tested nothing');
   assert.deepEqual(got, { ok: false, because: 'that file could not be kept' });
 }));
+
+/* kosmos#10699: several files in one reply. `files` carries the list (`file` is the first, what an older board reads). */
+test('kosmos#10699: two files arrive on ONE reply, in order, and the answer names both', () => withLeo(async () => {
+  const a = write(path.join(FILES, 'one.png'), Buffer.from('first'));
+  const b = write(path.join(PROJ, 'cuts', 'two.txt'), Buffer.from('second'));
+  const before = rows().length;
+  const r = await reply({ text: 'these two', file: a, files: [a, b] });
+  assert.equal(r.json.kept, true, r.text);
+  assert.equal(rows().length, before + 1, 'two files made more than one message');
+  const row = rows().at(-1);
+  assert.equal(row.text, 'these two');
+  assert.deepEqual(row.attachments.map((x) => x.name), ['one.png', 'two.txt']);
+  assert.deepEqual(r.json.attachedAll, ['one.png', 'two.txt']);
+  assert.equal(r.json.attached, 'one.png', 'an older command reads `attached`: the first');
+  for (const x of row.attachments) {
+    const got = await fetch(base + x.url, { headers: PAGE });
+    assert.equal(got.status, 200, x.name);
+  }
+}));
+
+test('kosmos#10699: with no words the reply is named after every file', () => withLeo(async () => {
+  const a = write(path.join(FILES, 'w1.md'), 'a');
+  const b = write(path.join(FILES, 'w2.md'), 'b');
+  const r = await reply({ text: '', files: [a, b] });
+  assert.equal(r.json.kept, true, r.text);
+  assert.equal(rows().at(-1).text, 'w1.md, w2.md');
+}));
+
+test('kosmos#10699: one refused file sends nothing and keeps no copy of the others', () => withLeo(async () => {
+  const ok = write(path.join(FILES, 'fine.txt'), 'fine');
+  const bad = write(path.join(OUTSIDE, 'secret.txt'), 'not yours');
+  await refused({ text: 'x', files: [ok, bad] }, /^secret\.txt: .*; nothing was sent$/);
+}));
+
+test('kosmos#10699: a malformed files list is refused before anything is read', () => withLeo(async () => {
+  const ok = write(path.join(FILES, 'f.txt'), 'f');
+  const before = rows().length;
+  const copies = storedCount();
+  for (const [body, why] of [
+    [{ text: 'x', files: [ok, ok] }, /named twice/],
+    [{ text: 'x', files: [] }, /list of 1 to 10/],
+    [{ text: 'x', files: 'f.txt' }, /list of 1 to 10/],
+    [{ text: 'x', files: [ok, 7] }, /list of 1 to 10/],
+    [{ text: 'x', files: Array.from({ length: 11 }, (_, i) => ok + i) }, /list of 1 to 10/],
+    [{ text: 'x', file: ok, files: [path.join(FILES, 'other.txt'), ok] }, /name different files/],
+  ]) {
+    const r = await reply(body);
+    assert.equal(r.code, 400, JSON.stringify(body) + ' ' + r.text);
+    assert.match(r.text, why);
+  }
+  assert.equal(rows().length, before);
+  assert.equal(storedCount(), copies);
+}));
+
+test('kosmos#10699 CONTROL: one file sent the old way answers no attachedAll list beyond itself and keeps one', () => withLeo(async () => {
+  const a = write(path.join(FILES, 'solo.txt'), 'solo');
+  const r = await reply({ text: 'x', file: a });
+  assert.equal(r.json.kept, true, r.text);
+  assert.equal(rows().at(-1).attachments.length, 1);
+  assert.deepEqual(r.json.attachedAll, ['solo.txt']);
+}));
