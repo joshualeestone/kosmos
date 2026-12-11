@@ -1,5 +1,4 @@
 'use strict';
-require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#10835: the wake 'hello' Kosmos sends when an agent is started or restarted is drawn in the direct message as
    Kosmos's quiet line, never as a bubble on the person's own side. Lifts the page's own dmRow. */
 const test = require('node:test');
@@ -69,4 +68,14 @@ test('kosmos#10835: dmRow and dmReplyWho recognise the wake by the very same lin
   assert.equal(lines[0].trim(), lines[1].trim(), 'the two copies of the wake shape have drifted apart');
   assert.match(page.lift(SCRIPT, 'dmRow'), /kosmos#10835 wake shape/);
   assert.match(page.lift(SCRIPT, 'dmReplyWho'), /kosmos#10835 wake shape/);
+});
+
+test('kosmos#10835: what the page sends to wake an agent is exactly what dmRow recognises as the wake', () => {
+  // The senders keep their literal request (the iPhone's logic test pins it), so this ties the two ends together:
+  // a change to the wake's words in a sender that is not made in the recogniser goes red here.
+  const sent = [...SCRIPT.matchAll(/JSON\.stringify\(\{ text: '([^']*)', automatic: true \}\)/g)].map((x) => x[1]);
+  assert.ok(sent.length >= 2, 'the page\'s wake senders (sendWakeHello, postWakeHello) were not found: ' + sent.length);
+  const shape = SCRIPT.split('\n').find((l) => l.includes('// kosmos#10835 wake shape'));
+  const known = (shape.match(/m\.text === '([^']*)'/) || [])[1];
+  for (const t of sent) assert.equal(t, known, 'a sender wakes with "' + t + '" but the row is recognised by "' + known + '"');
 });
