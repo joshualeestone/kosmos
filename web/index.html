@@ -2946,6 +2946,19 @@ body.filter-msgs #orgview .onode:not([data-has-msgs]) { opacity: .26; }
 body.filter-attn #grid .acard:not([data-attn]),
 body.filter-attn #alist .lrow:not([data-attn]) { display: none; }
 body.filter-attn #orgview .onode:not([data-attn]) { opacity: .26; }
+/* kosmos#10747: the filtered agents' reasons, said once above them in the project notice's dress (.pnotice, .pnrow,
+   .pnwhy). Never on the tiles: Josh, #6716 and #3729. */
+.board-issuewhy { grid-column: 1 / -1; order: 4; min-width: 0; }
+.board-issuewhy > .pnotice { display: block; margin: 0; background: var(--k-surface); }   /* the cards' own ground, not the grey */
+.board-issuewhy .pnrow { display: block; margin-top: 0; }
+.board-issuewhy .pnrow + .pnrow { margin-top: 10px; padding-top: 10px; }
+.biw-names { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.biw-go { font: inherit; font-size: .875rem; font-weight: 650; line-height: 1.5; color: var(--k-ink); background: none; border: 0;
+  padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--gold-deep); text-decoration-thickness: 1px; text-underline-offset: 3px;
+  overflow-wrap: anywhere; text-align: start; }
+.biw-go:hover { text-decoration-color: var(--k-ink); }
+.biw-go:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; border-radius: 4px; }
+@media (hover: none) { .biw-go { min-height: 44px; } }
 /* kosmos#8592: the Projects tab's Issue tile, the same control look as #st-attn-tile above. With several projects
    needing the person it filters #pj-list to the rows marked data-attn (the tile's own count, written beside it in
    paintProjects). A sub-project shown without its parent is laid flat with its "under <parent>" chip, so it never
@@ -22125,6 +22138,9 @@ window.kosmosMeasureScrollbarWidth();
        body.filter-msgs or filter-attn). Josh's words: a "View all agents"
        text link. Clicking it clears whichever board filter is active. -->
   <button class="board-msgfilter-exit" type="button">View all agents</button>
+  <!-- kosmos#10747: while the Issue filter is on, why each agent is listed (paintBoardIssueWhy). Inside this row, not a
+       body child of its own, because the one-screen layout reserves a fixed number of those. -->
+  <div class="board-issuewhy" id="board-issue-why" role="group" aria-label="Why these agents need you" hidden></div>
 </div>
 <!-- The residual honesty line: the tiles carry total/working/idle/attn;
      what stays here is what has no tile home -- unknowns, unknown memory
@@ -30245,6 +30261,7 @@ async function tick() {
     /* #3423: if the Issue filter is on and there is nothing left to filter, exit it
        (same auto-exit the Messages filter does at dmTotal <= 0). */
     if (!c.needsYou && document.body && boardFilterActive() === 'attn') setBoardFilter(null);
+    if (typeof paintBoardIssueWhy === 'function') paintBoardIssueWhy();   // kosmos#10747
     /* #2863: the unread-DM tally, summed client-side from the fleet (a.dmUnread)
        exactly as Working/Idle are counted from data.agents rather than trusting a
        second server derivation. A null dmUnread (unknown, mirroring p.unread null)
@@ -45721,6 +45738,74 @@ function setBoardFilter(facet) {
     const tile = document.getElementById(BOARD_FILTERS[key].tile);
     if (tile) tile.setAttribute('aria-pressed', String(on));
   }
+  if (typeof paintBoardIssueWhy === 'function') paintBoardIssueWhy();   // kosmos#10747
+}
+/* kosmos#10747: the Issue filter showed agents that read only "Idle", with the reason on hover or on the agent's page.
+   While it is on, one block above them says each reason once, with the agents it is true of (each name opens that
+   agent). Nothing goes on a tile (Josh, #6716 and #3729). The reason is the board's own (`needsReason`, engine/cardlabel.js
+   reasonOf) in the project page's words (PJ_NEEDS_WHY); the three it has no words for are the iPhone's Today's
+   (ios/Kosmos/TodayLogic.swift). BOARD_WHY_MANY is the same sentence said of several agents. */
+const BOARD_WHY_MORE = {
+  permission: 'Waiting for you to allow or deny something.',
+  waiting: 'Waiting for you. Open it to see what it shows.',
+  restart_failed: 'Kosmos restarted it, and it did not come back.',
+};
+const BOARD_WHY_MANY = {
+  waiting: 'Waiting for you. Open them to see what they show.',
+  restart_failed: 'Kosmos restarted them, and they did not come back.',
+  trust: 'Waiting for you to approve them before they can start.',
+  gave_up: 'Lost their connection, and Kosmos stopped trying to reconnect them.',
+  crash_loop: 'Kosmos keeps restarting them, and they keep stopping within a couple of minutes.',
+  stuck_auth: 'Kosmos has seen them unable to sign in for a while. They cannot work until their accounts are reconnected.',
+  stuck_rate: 'Kosmos has seen them paused by a rate limit for a while. They carry on when the limit lifts, or you can switch their models.',
+  own_bound: 'Kosmos could not get them going, and stopped trying. Open them to see what they show.',
+  kos_refused: 'A permission rule refused a kosmos command from each of them. If the rule is yours, allow kosmos in their permission settings.',
+  delivery_stall: 'Messages sent to them are not getting through. Open them to see what they show.',
+  other: 'Kosmos needs you to look at them.',
+};
+function boardWhyOf(a) {
+  const known = (k) => Object.prototype.hasOwnProperty.call(PJ_NEEDS_WHY, k) || Object.prototype.hasOwnProperty.call(BOARD_WHY_MORE, k);
+  const said = typeof a.needsReason === 'string' && known(a.needsReason) ? a.needsReason : 'other';
+  return said === 'other' && a.deliveryStall ? 'delivery_stall' : said;   // the engine has no Today code for a stalled delivery
+}
+/* The agent's own question, in its words: only one it reported itself, and never the engine's stand-in for a question
+   asked without words (ASKING_GENERIC), as pjNeedsNotice. */
+function boardWhySaid(a, why) {
+  if ((why !== 'question' && why !== 'held') || a.stateReportedBy !== 'agent') return '';
+  const w = pjSaidWords(a.because);
+  return w === 'it is asking you something' ? '' : w;
+}
+function boardIssueWhyHtml(agents) {
+  const groups = new Map();
+  for (const a of (agents || []).filter((x) => x && x.isGuide !== true && agentNeedsAttention(x))) {
+    const why = boardWhyOf(a), said = boardWhySaid(a, why), key = why + '\u0001' + said.toLowerCase();
+    if (!groups.has(key)) groups.set(key, { why, said, who: [] });
+    groups.get(key).who.push(a);
+  }
+  if (!groups.size) return '';
+  return '<div class="pnotice">' + [...groups.values()].map((g) => {
+    const one = Object.prototype.hasOwnProperty.call(BOARD_WHY_MORE, g.why) ? BOARD_WHY_MORE[g.why] : PJ_NEEDS_WHY[g.why][0];
+    const base = g.who.length > 1 && BOARD_WHY_MANY[g.why] ? BOARD_WHY_MANY[g.why] : one;
+    const words = g.said ? base.slice(0, -1) + ': \u201c' + g.said + '\u201d' : base;
+    return '<div class="pnrow"><div class="biw-names">' + g.who.map((a) => {
+      const name = String(a.name || a.sessionName);
+      return '<button class="biw-go" type="button" data-biw="' + esc(String(a.sessionName)) + '" aria-label="' + esc('Open ' + name) + '">' + esc(name) + '</button>';
+    }).join('') + '</div><div class="pnwhy">' + esc(words) + '</div></div>';
+  }).join('') + '</div>';
+}
+/* Called when the filter turns on or off and on every poll. Focus on a name survives a repaint that changed the words. */
+function paintBoardIssueWhy() {
+  const box = document.getElementById('board-issue-why');
+  if (!box) return;
+  const html = boardFilterActive() === 'attn' ? boardIssueWhyHtml(LAST) : '';
+  const at = document.activeElement;
+  const had = at && box.contains(at) && at.dataset ? at.dataset.biw : null;
+  box.hidden = !html;
+  setIfChanged(box, html);
+  if (!had || box.contains(document.activeElement)) return;
+  const names = [...box.querySelectorAll('[data-biw]')];
+  const back = names.find((b) => b.dataset.biw === had) || names[0] || document.getElementById('st-attn-tile');
+  if (back && !back.hidden) back.focus();
 }
 /* Kept as a thin wrapper so the existing message auto-exit callers (dmTotal <= 0,
    and the status-unreadable path) are unchanged: turning messages OFF clears the
@@ -45741,6 +45826,11 @@ function setMsgFilter(on) {
   }
   const exit = document.querySelector('.board-msgfilter-exit');
   if (exit) exit.addEventListener('click', () => setBoardFilter(null));
+  const why = document.getElementById('board-issue-why');   // kosmos#10747: a name opens that agent
+  if (why) why.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-biw]') : null;
+    if (b) openDetail(b.dataset.biw);
+  });
 })();
 
 // Re-apply the saved choice on boot. An unreadable store, or a value that is
