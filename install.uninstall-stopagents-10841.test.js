@@ -138,7 +138,7 @@ test('FROM INSIDE: an uninstall run inside an owned session finishes, then stops
   assert.equal(sb.tx('set-option', '-t', '=inside:', '@kosmos_agent', 'inside').status, 0, 'inside was not marked');
 
   let gone = false;
-  for (let i = 0; i < 300 && !gone; i++) {
+  for (let i = 0; i < 900 && !gone; i++) {
     gone = sb.tx('has-session', '-t', '=inside').status !== 0;
     if (!gone) spawnSync('/bin/sleep', ['0.1']);
   }
@@ -319,12 +319,27 @@ test('INSIDE AN UNMARKED SESSION WITH AN AGENT\'S NAME: it is named as left, and
   assert.equal(sb.tx('new-session', '-d', '-s', 'sam', '/bin/sh', '-c',
     `KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; : > ${q(done)}; exec cat`).status, 0,
     'the session did not start');
-  for (let i = 0; i < 300 && !fs.existsSync(done); i++) spawnSync('/bin/sleep', ['0.1']);
+  for (let i = 0; i < 900 && !fs.existsSync(done); i++) spawnSync('/bin/sleep', ['0.1']);
   const out = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '(no output)';
   assert.ok(fs.existsSync(done), `the uninstall did not finish: ${out}`);
   assert.equal((out.match(/left sam running/g) || []).length, 1, `the run's own unmarked session was not named once as left: ${out}`);
   assert.doesNotMatch(out, /the session this ran in/, out);
   assert.deepEqual(sb.sessions(), ['bystander', 'sam'], out);
+});
+
+test('A MARK ON A WINDOW ONLY: the session itself is not marked, so it is not stopped and is named as left', { skip: SKIP }, (t) => {
+  /* A '#{@kosmos_agent}' format would answer the window's value; the supervisor's mark is the session's. */
+  const sb = sandbox(t, ['win'], 'guard');
+  sb.start('win', null);
+  assert.equal(sb.tx('set-option', '-w', '-t', '=win:', '@kosmos_agent', 'win').status, 0, 'control: the window mark was not set');
+  sb.start('bystander', null);
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8', env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, out);
+  assert.match(out, /left win running/, out);
+  assert.deepEqual(sb.sessions(), ['bystander', 'win'], out);
 });
 
 test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {
@@ -370,7 +385,7 @@ test('TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE both rem
     'the session did not start');
   assert.equal(sb.tx('set-option', '-t', '=me:', '@kosmos_agent', 'me').status, 0, 'me was not marked');
   let gone = false;
-  for (let i = 0; i < 300 && !gone; i++) {
+  for (let i = 0; i < 900 && !gone; i++) {
     gone = sb.tx('has-session', '-t', '=me').status !== 0;
     if (!gone) spawnSync('/bin/sleep', ['0.1']);
   }

@@ -33,11 +33,14 @@ test('the uninstall sweeps live sessions by @kosmos_agent, after the plist loop'
   /* Both gates, on the sweep itself: ownership proven by the session naming
      ITSELF, and the exact-match target (this repo measured `-t sam` killing
      samantha-discord). */
-  const tail = SH.slice(sweep, sweep + 900);
-  /* kosmos#10841: ownership is _kt_owned, which reads "=name:" (the exact form show-options accepts) and needs the
-     session to name ITSELF; install.uninstall-stopagents-10841.test.js runs it on a real tmux. */
+  /* The whole sweep, to the end of the list it reads (not a fixed number of characters, which an added line overruns). */
+  const end = SH.indexOf('\nKOSMOS_SWEEP_LIST\n', sweep);
+  assert.ok(end > sweep, 'the sweep block moved; re-anchor this test');
+  const tail = SH.slice(sweep, end);
+  /* kosmos#10841: ownership is _kt_owned, which finds the session by "=name:", reads its mark by its id at session
+     scope and needs the session to name ITSELF; install.uninstall-stopagents-10841.test.js runs it on a real tmux. */
   assert.match(tail, /if _kt_owned "\$_sname"; then/, 'the sweep kills without proving ownership');
-  assert.match(SH, /_kt_o="\$\(_kt display-message -p -t "=\$1:" '#\{session_id\} #\{@kosmos_agent\}' 2>\/dev\/null\)" \|\| return 1\n[^\n]*\n  \[ "\$\{_kt_o#\* \}" = "\$1" \] \|\| return 1/,
+  assert.match(SH, /_kt_o="\$\(_kt display-message -p -t "=\$1:" '#\{session_id\}' 2>\/dev\/null\)" \|\| return 1\n[^\n]*\n  _kt_m="\$\(_kt show-options -t "\$_kt_o" -v @kosmos_agent 2>\/dev\/null\)" \|\| return 1\n  \[ "\$_kt_m" = "\$1" \] \|\| return 1/,
     'the ownership read is not the exact "=name:" form, or does not require the session to name itself');
   assert.match(tail, /kill-session -t "\$_kt_sid"/, 'the sweep does not stop the session whose mark it read, by its id');
   assert.doesNotMatch(tail, /kill-server/, 'the sweep must never kill the server; it is not ours on a shared machine');
@@ -100,7 +103,8 @@ test('the sweep flag reaches the shell that reads it, proven with a session to s
   fs.writeFileSync(stub, ['#!/bin/sh',
     'case "$1" in',
     '  list-sessions) echo aa ;;',
-    '  display-message) echo \'$1 aa\' ;;',
+    '  display-message) echo \'$1\' ;;',
+    '  show-options) echo aa ;;',
     '  kill-session) : ;;',
     'esac', ''].join('\n'));
   fs.chmodSync(stub, 0o755);

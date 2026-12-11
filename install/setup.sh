@@ -2286,15 +2286,17 @@ _kt() {
 # (kosmos#10819 measured it on tmux 3.5a and 3.7c): "=$1" is refused outright ("no such session"), which is why
 # this read was always empty and the kill below it never ran, and the bare name falls back to a prefix match. No
 # mark and an error both read as "not ours": a session is left alone unless the read says it is ours.
-# The session's id and its mark in ONE read, so the stop that follows (by that id, which tmux never reuses) lands on
-# the very session whose mark was read. Measured on 3.5a: a missing "=name:" answers rc 0 and an empty line, never
-# a prefix neighbour; an unmarked session answers its id and nothing after it.
+# The session's id first (exact "=name:"), then its mark read BY THAT ID at session scope, as the supervisor reads it;
+# every stop then targets that id, which tmux never reuses, so it lands on the very session whose mark was read.
+# Not one '#{@kosmos_agent}' format read: a format answers a WINDOW's option before the session's (measured, 3.5a).
+# Measured too: a missing "=name:" answers rc 0 and an empty line, never a prefix neighbour.
 _kt_owned() {
   _kt_sid=""
-  _kt_o="$(_kt display-message -p -t "=$1:" '#{session_id} #{@kosmos_agent}' 2>/dev/null)" || return 1
-  case "${_kt_o%% *}" in '$'|'$'*[!0-9]*) return 1 ;; '$'*) ;; *) return 1 ;; esac
-  [ "${_kt_o#* }" = "$1" ] || return 1
-  _kt_sid="${_kt_o%% *}"
+  _kt_o="$(_kt display-message -p -t "=$1:" '#{session_id}' 2>/dev/null)" || return 1
+  case "$_kt_o" in '$'|'$'*[!0-9]*) return 1 ;; '$'*) ;; *) return 1 ;; esac
+  _kt_m="$(_kt show-options -t "$_kt_o" -v @kosmos_agent 2>/dev/null)" || return 1
+  [ "$_kt_m" = "$1" ] || return 1
+  _kt_sid="$_kt_o"
 }
 
 uninstall() {
@@ -2973,22 +2975,27 @@ BOARDEOF
     fi
     # The agent itself runs in a detached tmux session that outlives its
     # launchd job; with Kosmos gone it would keep running against a tmux
-    # binary deleted out from under it. Killed BY NAME, one session per
-    # plist found, never kill-server: on a machine with other tmux use,
-    # the server is not ours to kill.
-    # ⚠️ `=$_name`, NEVER the bare name: tmux target resolution falls back
-    # to a PREFIX match, and this repo has already measured `kill-session
+    # binary deleted out from under it. One session per plist found, never
+    # kill-server: on a machine with other tmux use, the server is not ours
+    # to kill.
+    # ⚠️ Found by `=$_name`, NEVER the bare name: tmux target resolution falls
+    # back to a PREFIX match, and this repo has already measured `kill-session
     # -t sam` killing samantha-discord (bin/agent-supervisor.sh records the
-    # incident). The = forces an exact match, the same form every engine
-    # call site uses.
+    # incident). Then stopped by the session id its ownership was read with.
     # ...and only after PROVING OWNERSHIP the way the supervisor does: the
     # session must carry @kosmos_agent naming itself, or a user's own
     # `tmux new -s notes` would die for sharing a name with an agent's
     # leftover plist.
     # kosmos#10841: the read is "=$_name:" (_kt_owned), and a session by that name WITHOUT the mark is left and
     # named at the end. This run's own session is stopped last, below.
-    # This run's own session is skipped only when it is an agent (it is stopped last); unmarked, it is named as left.
-    if [ "$_kt_kill" = yes ] && { [ "$_name" != "$_kt_self" ] || [ "$_kt_self_owned" != yes ]; }; then
+    # This run's own session is never stopped here, whatever a read says now: it is stopped last if it was proven an
+    # agent before anything was removed, and otherwise named as left.
+    if [ "$_kt_kill" = yes ] && [ -n "$_kt_self" ] && [ "$_name" = "$_kt_self" ]; then
+      if [ "$_kt_self_owned" != yes ] && _kt has-session -t "=$_name" 2>/dev/null; then
+        _kt_left="$_kt_left$_name
+"
+      fi
+    elif [ "$_kt_kill" = yes ]; then
       if _kt_owned "$_name"; then
         info "stopping $_name (a session marked as a Kosmos agent, with a background job)"
         # A failed stop of a session that is gone anyway (it ended between the read and the stop) is not "left".
@@ -3039,7 +3046,17 @@ BOARDEOF
     _slist="$(_kt list-sessions -F '#{session_name}' 2>/dev/null || true)"
     while IFS= read -r _sname; do
       [ -n "$_sname" ] || continue
-      [ "$_sname" != "$_kt_self" ] || [ "$_kt_self_owned" != yes ] || continue
+      if [ "$_sname" = "$_kt_self" ]; then
+        # Never stopped here (see the job loop); a marked one this run could not prove at the start is named as left.
+        if [ "$_kt_self_owned" != yes ] && _kt_owned "$_sname"; then
+          case "
+$_kt_left" in *"
+$_sname
+"*) ;; *) _kt_left="$_kt_left$_sname
+" ;; esac
+        fi
+        continue
+      fi
       # Already tried by the job loop above and left: not tried again, so it is never both "stopped" and "left".
       # And one whose job belongs to another install is that install's to stop.
       case "
