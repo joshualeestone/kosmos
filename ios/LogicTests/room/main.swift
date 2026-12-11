@@ -566,7 +566,7 @@ if let bar = sheetChat.range(of: "ToolbarItem(placement: .navigationBarTrailing)
    let end = sheetChat.range(of: ".accessibilityIdentifier(\"chat-more\")", range: bar.upperBound..<sheetChat.endIndex) {
     let menu = String(sheetChat[bar.upperBound..<end.lowerBound])
     let order = ["if client.canStar {", "Search this chat", "Profile and AI settings"].compactMap { menu.range(of: $0)?.lowerBound }
-    check(order.count == 3 && order == order.sorted() && menu.contains("await client.toggleStar(agent.session)")
+    check(order.count == 3 && order == order.sorted() && menu.contains("await client.toggleStar(agent.session, burstDelay: 0.35)")
           && menu.contains("UIAccessibility.post(notification: .announcement, argument: note)")
           && menu.contains("(starred ? \"Unstar\" : \"Star\")") && sheetChat.contains(".accessibilityLabel(\"More for \\(shown.name)\")")
           && !menu.contains(".disabled(") && sheetChat.contains("await client.readStarsIfUnknown()")
@@ -574,6 +574,12 @@ if let bar = sheetChat.range(of: "ToolbarItem(placement: .navigationBarTrailing)
           && sheetChat.components(separatedBy: "ToolbarItem(placement: .navigationBarTrailing)").count == 2,
           "kosmos#10800: one \"...\" menu in the chat's bar (Star only once the stars are known, then Search, then Profile), its failed save said, the gold star before the name")
 } else { check(false, "kosmos#10800: the chat's \"...\" menu (not found)") }
+// kosmos#10800 (Josh 12-11 08:00): the chat's title draws the name only; the status is its VoiceOver value.
+if let t = sheetChat.range(of: "    private var title: some View {"), let e = sheetChat.range(of: "    private var titleValue: String {", range: t.upperBound..<sheetChat.endIndex) {
+    let body = String(sheetChat[t.upperBound..<e.lowerBound])
+    check(!body.contains("toneWord") && !body.contains("statusWord") && body.components(separatedBy: "Text(").count == 2
+          && sheetChat.contains(".accessibilityValue(titleValue)"), "kosmos#10800: the title draws only the name, and VoiceOver hears the status")
+} else { check(false, "kosmos#10800: the title draws only the name (not found)") }
 let barRoom = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
 check(barRoom.contains("Label(\"Search this room\", systemImage: \"magnifyingglass\")") && barRoom.contains("Label(\"Project info\", systemImage: \"info.circle\")")
       && barRoom.contains(".accessibilityIdentifier(\"room-more\")") && barRoom.components(separatedBy: "ToolbarItem(placement: .navigationBarTrailing)").count == 2,
