@@ -424,4 +424,4 @@ async function writeExportRun(input, put, deps) {
   return { files, skipped: skipped.length, masked: masked.length, keptAsIs: asIs.length };
 }
 
-module.exports = { localDate, summary, writeExport, collect, onAFilesPage, TOP, LEFT_OUT_NAME, MAX_BYTES, MAX_ENTRIES, FILES_BROWSE_DEPTH };
+module.exports = { localDate, summary, writeExport, collect, onAFilesPage, isPdfBytes, TOP, LEFT_OUT_NAME, MAX_BYTES, MAX_ENTRIES, FILES_BROWSE_DEPTH };

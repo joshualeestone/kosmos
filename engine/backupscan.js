@@ -242,7 +242,9 @@ function compressed(b) {
   if (at(0, '04224d18')) return true;                                                                 // lz4 frame
   if (at(0, '526172211a07')) return true;                                                             // rar
   if (at(0, '5041434b') && (at(4, '00000002') || at(4, '00000003'))) return true;                     // git pack
-  if (require('./backuppdf').pdfHeaderAt(b) >= 0 && b.includes('/FlateDecode')) return true;     // PDF with deflated streams
+  /* Byte 0 only, on purpose (kosmos#10795 review 1): a file with a header further in is a PDF only when the reader walks
+     it; text that mentions a header and /FlateDecode is text, masked as text, never copied as unscannable. */
+  if (b.subarray(0, 5).toString('latin1') === '%PDF-' && b.includes('/FlateDecode')) return true;     // PDF with deflated streams
   if (isBinary(b)) {
     // zlib (git loose objects) and lzma have weak magic: trusted only on a file that is binary anyway.
     if (b.length >= 2 && (b[0] & 0x0f) === 8 && ((b[0] << 8) | b[1]) % 31 === 0) return true;
@@ -530,13 +532,13 @@ function scanFile(rel, buf) {
     const office = OFFICE_ENDING.exec(rel.split(path.sep).join('/'));
     if (office) return officeScan(office[1].toLowerCase(), buf, binaryClean, compressed, pathDecision);
     // kosmos#10780: a PDF is read inside (backuppdf) and taken byte for byte or refused, never redacted.
-    /* kosmos#10795: the header can start up to 1,024 bytes in. A header found further in on a file the reader finds is no
-       PDF it can walk (text that mentions one) goes on as other bytes, where a deflated stream is still refused below. */
+    /* kosmos#10795: the header can start up to 1,024 bytes in. A header found further in, on a file with no PDF object
+       before its first non-PDF syntax (text that mentions one), goes on as other bytes. A damaged one stays refused. */
     const pdfAt = require('./backuppdf').pdfHeaderAt(buf);
     if (pdfAt >= 0) {
       const pdf = require('./backuppdf');
       const r = pdf.pdfScan(buf, binaryClean, compressed);
-      if (!(pdfAt > 0 && r.action === 'skip' && (r.why === pdf.WHY.damaged || r.why === pdf.WHY.notPdf))) return r;
+      if (!(pdfAt > 0 && r.action === 'skip' && r.why === pdf.WHY.notPdf)) return r;
     }
     if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();
