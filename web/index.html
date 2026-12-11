@@ -13124,7 +13124,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
 #plus-state2 .plus-signin-link[aria-disabled="true"] { opacity: .55; pointer-events: none; }
 #plus-state2 #plus-signin-msg:empty { display: none; }
 #plus-state2 .plus-si-lead + .frow { margin-top: 1rem; }   /* a button under a one-line lead gets room (the #3796 landing) */
-#plus-state2 #plus-si-name-field:not([hidden]) ~ .frow { margin-top: var(--space-5); }   /* #10715: the room .field + .frow gives; #plus-si-bought sits between these two */
+#plus-si-name-field:not([hidden]) ~ .frow { margin-top: var(--space-5); }   /* #10715: the room .field + .frow gives; here another block sits between the two */
 @media (max-width: 640px) { .plus-val { grid-template-columns: 1fr; } }
 /* #718 CHAT FIRST ON A PHONE (the query here is repeated in trackVisibleViewportHeight's
    matchMedia; change both together; #3969 added a phone held sideways: a touchscreen in landscape
