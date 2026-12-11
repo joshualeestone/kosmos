@@ -543,8 +543,13 @@ function defaultFolderClaudeVersion(plat, env) {
  * source checkout and for a build in the updater's folder), so such a board skips, says why, and touches nothing.
  * The launch-time call (win32launch) is gated the same way, so a source board's own agents never get THIS board's hooks:
  * where the installed Kosmos already wired the shared file they run its hook; where nothing did, they report by scraping.
- * NOT covered: a second BUILT bundle extracted elsewhere and started as a test board passes bundleRoot and still writes
- * its own path here (an engine-path pointer check was rejected: an update may move the engine before the pointer).
+ * kosmos#10803 slice 2: a second BUILT bundle extracted elsewhere and started as a test board passed bundleRoot and
+ * wrote its own path here, so for 20 minutes every real agent's hooks ran from a test folder (Windows PC, 12-11; #9087
+ * before it). So a board with its own data folder (AGENT_WORKFORCE_DATA before any world, as the task guard reads it)
+ * also skips when the file it would write is in this account's real home: that file is the person's, not the test's.
+ * A test board with its own home (AGENT_WORKFORCE_HOME, or AGENT_WORKFORCE_CLAUDE_SETTINGS) writes its own file, as
+ * before. Its agents then run the installed Kosmos's hook, which reports to KOSMOS_PORT (slice 1), or report by
+ * scraping where nothing wired it.
  * `platform`, `script`, `node`, `claudeVersion`, `bundleRoot` are injectable for tests. `waitMs` is withFileLock's wait for a held lock (its default
  * when absent); a caller that retries on its own passes 0 (a held lock then refuses within one 20 ms spin), since
  * withFileLock's wait blocks the event loop.
@@ -564,6 +569,12 @@ function wireDefaultHooks(opts) {
     return { wired: false, skipped: true,
       because: 'this board is not an installed Kosmos (a source checkout, a worktree or the updater\'s folder), so it leaves this computer\'s shared Claude settings alone' };
   }
+  try {
+    if (sharedSettingsOfATestBoard(o)) {
+      return { wired: false, skipped: true,
+        because: 'this board has its own data folder (a test board) and the settings file is this computer\'s own, so it leaves this computer\'s shared Claude settings alone' };
+    }
+  } catch { return { wired: false, skipped: false, because: 'this board could not tell whether the settings file is its own, so the hooks were not written' }; }
   try {
     /* The SAME file and the same <target>.lock as trust.preacceptBypass (#3088): each Windows agent launch writes its
        bypass consent into this file (win32launch preacceptClaudeFirstRun), and two unlocked read-modify-writes would
@@ -589,6 +600,21 @@ function wireDefaultHooks(opts) {
     // A fixed sentence: an error's own message carries the home folder's path into the board's log.
     return { wired: false, skipped: false, because: 'the settings folder could not be prepared or written, so the hooks were not written' };
   }
+}
+
+/* kosmos#10803 slice 2: is this a board with its own data folder that would write the account's REAL settings file?
+   `env`, `realHome` and `settings` are injectable for tests. Case-blind, as Windows paths are. */
+function sharedSettingsOfATestBoard(o) {
+  const pre = require('./worlds').preWorldEnv(o.env || process.env);
+  if (!pre.AGENT_WORKFORCE_DATA) return false;
+  const settings = path.resolve(o.settings !== undefined ? o.settings : require('./trust').defaultAgentSettings());
+  let home = o.realHome;
+  if (home === undefined) { try { home = os.userInfo().homedir; } catch { home = os.homedir(); } }
+  if (!home) return true;   // cannot tell whose file it is: leave it alone
+  const rel = path.relative(path.resolve(home), settings);
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel)
+    ? true
+    : settings.toLowerCase().startsWith(path.resolve(home).toLowerCase() + path.sep);
 }
 
 /**
