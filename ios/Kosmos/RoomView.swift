@@ -233,7 +233,7 @@ struct RoomView: View {
                 Text(note).font(.footnote).foregroundColor(Palette.secondary).padding(.horizontal, 16).padding(.top, 4)
                 // kosmos#10858 review 2: a held line is about where the post went, not whether it did, so the search's
                 // line stays under it.
-                if sentWhileSearching, note == store.heldLine[project.id] {
+                if sentWhileSearching, Board.keepSearchLine(note: note, heldLine: store.heldLine[project.id]) {
                     Text(Board.chatSentWhileSearching).font(.footnote).foregroundColor(Palette.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 4)
                         .onAppear { Self.say(Board.chatSentWhileSearching) }
@@ -405,8 +405,10 @@ struct RoomView: View {
         .onChange(of: searching && shownRows.isEmpty) { empty in if !empty { spokeEmpty = false } }
         // A post that did not go says so on its own line; the search's line is not about it.
         .onChange(of: store.notes[project.id] != nil) { now in
-            if now, store.notes[project.id] != store.heldLine[project.id] { sentWhileSearching = false; hiddenBySearch = false }   // kosmos#10858
+            if now, !Board.keepSearchLine(note: store.notes[project.id], heldLine: store.heldLine[project.id]) { sentWhileSearching = false; hiddenBySearch = false }   // kosmos#10858
         }
+        // kosmos#10858 review 3: the held line and each change to it are spoken, as the board's pjRoomAnnounce says them.
+        .onChange(of: store.heldLine[project.id]) { line in if let line, !line.isEmpty { Self.say(line) } }
         // Leaving an empty field puts it away; one with words stays.
         .onChange(of: searchFocused) { now in if !now && !searching && searchOpen { putSearchAway() } }
         // kosmos#7072: a hold that appears while the room is on screen is said aloud, as the board's paint does.
