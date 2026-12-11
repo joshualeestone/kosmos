@@ -300,7 +300,8 @@ test('#6734: an upload exactly at the cap is kept byte-identical, without the bo
      read stream), so a raw reading also counts chunks already passed on and not yet collected, and how many depends on
      when the collector last ran: measured on a Mac, 8 to 16 MB raw against 0 to 2 MB after a collection (the 49 MB
      raw on a busy Windows runner is taken to be the same effect, not measured there). The raw peak is still said, for the record. A reading is taken each time
-     another 8 MB has left the sender, so the count does not depend on how fast the machine is. */
+     another 8 MB has left the sender, once more when the sender has sent its last byte, and once when the board has
+     answered, so the count does not depend on how fast the machine is and the end of the upload is read too. */
   let peak = 0;
   let raw = 0;
   let readings = 0;
@@ -312,7 +313,8 @@ test('#6734: an upload exactly at the cap is kept byte-identical, without the bo
     readings += 1;
   };
   const got = await put({ 'content-type': 'application/octet-stream', 'content-length': String(attachments.MAX_BYTES), 'x-attachment-name': 'at-cap.bin' },
-    (req) => fs.createReadStream(src.file).on('data', (c) => { const was = sent; sent += c.length; if (Math.floor(sent / (8 * MB)) > Math.floor(was / (8 * MB))) read(); }).pipe(req));
+    (req) => fs.createReadStream(src.file).on('data', (c) => { const was = sent; sent += c.length; if (Math.floor(sent / (8 * MB)) > Math.floor(was / (8 * MB))) read(); }).on('end', read).pipe(req));
+  read();
   assert.equal(got.status, 200, JSON.stringify(got));
   const att = JSON.parse(got.body).attachment;
   assert.equal(att.size, attachments.MAX_BYTES);

@@ -15,8 +15,9 @@ its next failure says where the time went. No time limit raised.
   joins a running check or reads a cached answer, and never starts one), then reads again; each failure says what each
   read saw.
 - Not a product fault: the page shows the answer on its next read, as the route's comment says.
+- A read with no answer must have taken at least 1.4 s (the route's wait; a slower machine only makes it longer).
 - Checked: passes plain and with slowed git. Perturbed, each fails with its own message: a route that never sets the
-  answer, and a route that never starts a check (its budget set to 0).
+  answer, a route that never starts a check (its budget set to 0), and a route that stops waiting (LANDED_WAIT_MS 0).
 
 ## #10735 engine/runners.win32-gemini-grok.test.js, Grok install
 - Cause NOT measured (win32 only; cannot run here). Evidence: "timed out after 60000ms" at 73023 ms, so node's timer
@@ -32,12 +33,15 @@ its next failure says where the time went. No time limit raised.
 ## #10733 server.attachment-stream-6734.test.js, upload exactly at the cap
 - Cause, measured on a Mac only: the sender is the same process, so raw arrayBuffers counts chunks not yet collected.
   Mac: raw 8 to 16 MB while held after a collection is 0 to 2 MB. Windows' 49 MB is taken to be the same effect.
-- Change: a reading per 8 MB sent, collection first (12 readings at any speed); raw still printed; 48 MB unchanged.
-- Checked: three passes; a board that keeps every chunk reads 95 MB and fails.
+- Change: a reading per 8 MB sent, one when the sender ends and one when the board answers, each after a collection
+  (14 readings at any speed); raw still printed; 48 MB unchanged.
+- Checked: passes; a board that keeps every chunk reads 95 MB and fails; a board that reads the whole file back when
+  the upload ends reads 100 MB and fails.
 
 ## Not covered, stated
-- #10734: nothing asserts that the route answers within its 1.5 s. The old test did not either (a route that waited
-  for every check got its answer and passed); a timing assertion would bring back the machine-speed dependence.
+- #10734: nothing asserts that the route answers within its 1.5 s (an upper bound). The old test did not either (a
+  route that waited for every check got its answer and passed); a timing assertion would bring back the machine-speed
+  dependence. The lower bound (it waits at all) is asserted.
 - #10733: readings come at 12 points (each 8 MB sent), so a board holding a short burst over 48 MB between two
   readings would not be seen; one holding the upload is (95 MB, measured).
 
