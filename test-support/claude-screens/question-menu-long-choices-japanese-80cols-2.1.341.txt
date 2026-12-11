@@ -1,0 +1,15 @@
+────────────────────────────────────────────────────────────────────────────────
+  Ask · 配達
+
+  どのパンを先に届けますか？
+  ❯ 1. 来月から平日の朝早くに二番目のお店へ先にパンを届けてから一番目のお店を
+       三十分遅く開けます
+       配達の車は朝七時より前に二番目のお店へ行きます。
+    2. 東京
+       東京のお店でだけ朝のパンを売るという選択です。
+    3. Ship 🥐 croissants and 🍞 bread to the second shop before the first one
+       opens
+       Two trips.
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
