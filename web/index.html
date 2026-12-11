@@ -78242,7 +78242,7 @@ const TSK_GROUPS = [
   { k: 'decision', l: 'Needs Your Decision', c: 'var(--tsk-decision)',
     /* Not "your go-ahead" (review round 11): a trust wait never reaches the tasks route's roster today (the
        status route builds those rows offline), the same gap projects.js names; the rule covers it if it does. */
-    why: 'An agent needs you: a question it asked you, or a connection Kosmos could not restore. Also a task an agent put on hold until you answer, and a repeating task that missed a run: one you review, or one whose run did not happen because Kosmos was not running.' },
+    why: 'An agent needs you: a question it asked you, or a connection Kosmos could not restore. Also a task an agent put on hold until you answer, and a repeating task that missed a run, either one you review or one with no reviewer whose run did not happen while Kosmos was not running.' },
   { k: 'working', l: 'In progress', c: 'var(--tsk-working)',
     why: 'The agent’s own report names these as what it is working on.' },
   { k: 'assigned', l: 'Assigned but not started', c: 'var(--tsk-assigned)',
