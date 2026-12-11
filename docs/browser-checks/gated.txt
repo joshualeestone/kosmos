@@ -18,6 +18,7 @@ render-acct-modal-trap-7202
 render-acct-stop-focus-4271
 render-acct-stopmove-6214
 render-addmem-flash-2429
+render-adminday-10826
 render-agent-export-5581
 render-agent-files-3614
 render-agent-lines

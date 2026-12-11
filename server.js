@@ -26578,11 +26578,12 @@ const server = http.createServer(async (req, res) => {
         if (c) company = { name: c.name, chars: c.text.length, opening: c.text.slice(0, 240), kind: require('./engine/orgenroll').kindNow() };
       } catch { company = null; }
       /* kosmos#10826 item 4: the providers the company's policy allows, said on this screen too, so a member whose
-         company set only a provider rule is not told there are no policies. Absent when no list is in force. */
+         company set only a provider rule is not told there are no policies. Absent when no list is in force, and to the
+         screen only, as on /api/org (an agent caller is not sent the list there either). */
       let providers = null;
       try {
         const oe = require('./engine/orgenroll');
-        const allowed = oe.isEnrolledHere() ? orgAllowedProviders() : null;
+        const allowed = isViaScreen(req, {}) && oe.isEnrolledHere() ? orgAllowedProviders() : null;
         if (allowed) providers = { names: allowed.names, kind: oe.kindNow() };
       } catch { providers = null; }
       const extra = providers ? { providers } : {};

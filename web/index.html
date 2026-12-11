@@ -74858,6 +74858,8 @@ async function loadCreateExtras(kept) {   // kept: kosmos#8040, the picks to put
     const allowed = org && org.enrolled === true && Array.isArray(org.allowedProviders) ? org.allowedProviders : null;
     if (prov && allowed && !CREATE_PROVIDER_TOUCHED && !allowed.includes(prov.value)) {
       const open = Array.prototype.filter.call(prov.options, (o) => !o.disabled && allowed.includes(o.value));
+      // With no account on any allowed provider, the first one offered. Options another painter turned off are skipped
+      // (see the plan, adminday-10826.md, for why this does not turn options off itself).
       const pick = open.find((o) => CREATE_ACCOUNTS.some((x) => x && acctProvider(x) === o.value)) || open[0];
       if (pick) { prov.value = pick.value; applyCreateProviderUI(); }
     }

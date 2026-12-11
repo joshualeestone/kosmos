@@ -114,6 +114,15 @@ test('#10826 items 4 and 5: an enrolled computer gets the allowed providers on /
   assert.deepEqual(org.allowedProviderNames, [op.providerName('openai')]);
 });
 
+test('#10826 item 4: an agent caller (not the screen) is not sent the list on /api/policy; CONTROL: the screen is', async (t) => {
+  policyStub(t, ['openai']);
+  enroll('member');
+  const agent = await call('GET', '/api/policy', {});
+  assert.equal(agent.status, 200);
+  assert.equal('providers' in agent.json, false, 'a caller that is not the screen was sent the list');
+  assert.deepEqual((await call('GET', '/api/policy', SCREEN)).json.providers, { names: [op.providerName('openai')], kind: 'company' });
+});
+
 test('#10826 item 4: a family\'s list is said as the family\'s', async (t) => {
   policyStub(t, ['openai', 'anthropic']);
   enroll('member', 'family');

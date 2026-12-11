@@ -20,8 +20,9 @@ Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
 - Item 3 gates on the enrollment record's coordinator role (`rec.role === 'admin'`). The route's comment says the
   approval list escrowd keeps is seeded apart from that role, so the role still does not decide who may APPROVE; it
   only decides who is OFFERED a key. Rejected: hiding the block from everyone not on escrowd's list (the board cannot
-  read that list). Weakest part: someone seeded on escrowd's list whose coordinator role is member no longer sees the
-  Make button; they can be made an admin in the console. What would change my mind: a ruling that the escrowd list,
+  read that list). Weakest part: someone seeded on escrowd's list whose coordinator role is not admin (member,
+  reviewer or recovery; orgenroll.ROLES) no longer sees the Make button; they can be made an admin in the console.
+  The card asks for admins only, so reviewer and recovery are not offered either. What would change my mind: a ruling that the escrowd list,
   not the role, should decide who is offered.
   The POST (make) is not gated: there is no button for a member, and the role is not an authority for making.
 - Item 4 uses Add a provider's own sentence (acctPolicyNoteText), so the two screens never disagree, and shows it as
@@ -32,4 +33,6 @@ Items 1, 2 and 6 are the console's (kosmos-relay) and are not in this branch.
   state (vendor switches, Swarm gate, Antigravity, Muse), and a second gate on top of them is a larger change than the
   card asks for. A deliberate pick of a forbidden provider is left; create still refuses it saying why.
 - The iPhone app's AI Policies (ios/Kosmos/AIPoliciesLogic.swift) has the same "No policies here yet" and is not
-  changed here.
+  changed here. It is raised with Liu Kang in the hand-off for a card of its own.
+- /api/policy sends the list to the screen only (isViaScreen), as /api/org does.
+- Browser check: docs/browser-checks/render-adminday-10826.js (hermetic), items 4 and 5 with a no-list control.
