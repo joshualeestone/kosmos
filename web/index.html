@@ -62614,7 +62614,7 @@ function plusOrgMemberPaint(org) {
    Connect this computer and has no code. */
 function plusOrgMemberSay(t) {
   return String(t || '').replace(/Connect Account/g, 'Connect this computer')
-    .replace(/enter the family\u2019s join code again/g, 'press Connect this computer again');
+    .replace(/enter the family\u2019s join code again/g, 'press Connect this computer if it shows, or enter the family\u2019s join code');
 }
 /* Connect this computer: the words are fetched afresh with a one-time ticket (preview { member: true }), so the move is
    bound to what Kosmos+ says now. A company moves at once, with no code (#5791, as plusOrgConnect's move); a family's
@@ -62631,6 +62631,16 @@ async function plusOrgMemberConnect() {
     if (!p.ok) {
       msg.textContent = plusOrgMemberSay(p.because) || 'Kosmos+ could not say which company this account is in. Nothing changed on this computer.';
       if (p.code === 'org_not_member') { PLUS_ORG.member = null; plusOrgPaint(); plusOrgFocus('plus-org-code'); }
+      return;
+    }
+    // The offer on screen may be up to 10 minutes old: if Kosmos+ now names another company or family, say so and ask
+    // for the press again, rather than joining one the screen did not name.
+    const shown = PLUS_ORG.member;
+    if (!shown || !p.org || p.org.slug !== shown.slug) {
+      PLUS_ORG.member = p.org ? { name: p.org.name, slug: p.org.slug, kind: p.org.kind } : null;
+      PLUS_ORG.memberAt = Date.now();
+      plusOrgPaint();
+      msg.textContent = 'Kosmos+ now says which company or family this account is in, above. Nothing changed on this computer; press Connect this computer again to connect it.';
       return;
     }
     if (p.org && p.org.kind === 'family') { p.viaMember = true; plusOrgFamilyShow(null, p); return; }

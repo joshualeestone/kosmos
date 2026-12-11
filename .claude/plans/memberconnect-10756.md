@@ -26,3 +26,7 @@ The coordinator's status answers `member: true` with the org for an account whos
 
 ## Tests
 Engine: memberPreview and memberPeek against a fake remote (member, non-member, status without consent), and preview's org_already_member path unchanged. Server: `{ member: true }` issues a codeless ticket that enroll accepts; `{ member: true, peek: true }` issues none and leaves an existing ticket alone. Page: the member block's words, order and wiring (web test), and a browser check rendering it for a company and a family member.
+
+## Deferred in review
+
+- After a Leave whose confirmation has not reached Kosmos+ in 10 minutes (or after a join whose outcome is not known), the coordinator still answers member, so the offer can show under that line. GET /api/org does not report those states to the page. Accepted: the offer is then true (Kosmos+ still has the membership), it does not open the block on its own (memberDismissed), and pressing it goes through the engine's own enroll checks. Reporting those states would be a change to GET /api/org, out of this card's scope. What would change it: an enroll that goes through in one of those states and undoes a leave the person asked for.
