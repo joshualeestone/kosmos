@@ -22,6 +22,8 @@
  * never came; could not run. A version is marked passed only after a full run in which every screen came and read, and in
  * which the controls below held. Exit: 0 all read or nothing new, 1 a screen no longer reads, 2 anything else.
  *
+ * It is for a Mac: elsewhere the signature is not checked, and no job is installed.
+ *
  * WHAT IT CANNOT SEE: a screen Claude Code's server switches on for an account with no new version.
  *
  * The readers are those of the checkout it runs from. SEAMS (tests): CLAUDE_REDRAW_STATE, CLAUDE_REDRAW_MSG_CMD,
@@ -123,8 +125,9 @@ function sweep(now = Date.now(), root = TMP) {
     try {
       if (dir === live || fs.lstatSync(dir).uid !== process.getuid()) return false;
       let pid = 0;
-      try { pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch { /* cut off before it was written */ }
-      if (pid > 0 && !gone(pid) && now - fs.lstatSync(dir).birthtimeMs < STALE) return false;
+      try { pid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8')); } catch { /* cut off before it was written, or just made */ }
+      const age = now - fs.lstatSync(dir).mtimeMs;
+      if (pid > 0 ? !gone(pid) && age < STALE : age < 60000) return false;
       clear(dir);
       return true;
     } catch { return false; }
@@ -353,7 +356,7 @@ function messageFor(run, where) {
     out.push(`Claude Code ${run.version} draws ${bad.length} of ${total} screens in a way Kosmos does not read (${where}).`, ...lines(bad, (r) => r.bad.join('; ')));
     const first = bad.find((r) => r.beside) || bad[0];
     out.push('', first.beside ? `${first.title}, ${first.was} beside ${run.version}, changed rows marked *:` : `${first.title}, as ${run.version} draws it (no earlier drawing that read is kept):`,
-      '', only(fs.readFileSync(first.beside || first.file, 'utf8')).split('\n').slice(0, 30).join('\n').trimEnd());
+      '', (first.beside ? fs.readFileSync(first.beside, 'utf8') : only(fs.readFileSync(first.file, 'utf8'))).split('\n').slice(0, 30).join('\n').trimEnd());
   }
   if (gone.length) out.push(...(out.length ? [''] : []), `Claude Code ${run.version} (${where}): ${gone.length} of ${total} screens never came up, so nothing is known about them. This is not a pass.`, ...lines(gone, (r) => r.why || 'it was not drawn'));
   out.push('', `All drawings, named for test-support/claude-screens, with a .beside.txt for each changed one: ${path.dirname(run.screens[0].file)}`, `After a fix: node tools/claude-redraw.js --run ${run.version}`);
@@ -372,6 +375,7 @@ function say(text) {
     return true;
   } catch (e) {
     if (e.status === 7) return true;   // pasted and not yet submitted: sending again would paste it twice
+    // Anything else is tried again next turn, 8 too: part of it may have arrived, and twice is better than not at all.
     log('a message did not go: ' + String(e.message).split('\n')[0]);
     return false;
   }
@@ -384,7 +388,7 @@ function lock(now = Date.now()) {
   const file = path.join(stateDir(), 'lock');
   fs.mkdirSync(stateDir(), { recursive: true });
   for (let i = 0; i < 2; i += 1) {
-    try { fs.writeFileSync(file, String(process.pid), { flag: 'wx' }); return () => fs.rmSync(file, { force: true }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    try { fs.writeFileSync(file, String(process.pid), { flag: 'wx' }); return () => { try { if (fs.readFileSync(file, 'utf8') === String(process.pid)) fs.rmSync(file); } catch { /* gone already */ } }; } catch (e) { if (e.code !== 'EEXIST') throw e; }
     let pid = 0;
     let age = 0;
     try { pid = Number(fs.readFileSync(file, 'utf8')); age = now - fs.statSync(file).mtimeMs; } catch { continue; }
@@ -537,4 +541,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error('claude-redraw: could not run: ' + e.message); process.exitCode = 2; });
 }
 
-module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
+module.exports = { look, toRun, download, judge, verdict, both, say, lock, sweep, clear, signed, controls, keep, messageFor, sideBySide, runVersion, tick, alive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };

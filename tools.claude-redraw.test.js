@@ -61,6 +61,7 @@ test('a screen that does not read is said once, with the version, the screen, th
   assert.match(said[0], /Claude Code 2\.1\.350 draws 2 of 2 screens in a way Kosmos does not read \(the installer serves 2\.1\.345\)/);
   assert.match(said[0], /a question with three choices: no choices are read, so no buttons \(80 and 44 columns\)/);
   assert.match(said[0], /2\.1\.345 beside 2\.1\.350/);
+  assert.match(said[0], /BEFORE +\| NOW\n.*❯ SCREEN question +\| ❯ SCREEN question/);
   assert.match(said[0], /\* .*❯ 1\. Red\s+\|\s+◆ 1\) Red/, 'old and new on one row, marked');
   const file = path.join(process.env.CLAUDE_REDRAW_STATE, 'captures', '2.1.350', 'question-menu-2.1.350.txt');
   assert.equal(fs.existsSync(file), true);
@@ -82,6 +83,7 @@ test('a run that could not finish is never a pass: tried three times, then said,
       const r = await turn({ runFn, now: T0 + i * 900000 });
       assert.equal(r.code, 2, name);
       assert.equal(r.state.versions['2.1.350'].result, undefined, name);
+      assert.equal(r.said.length, i < 2 ? 0 : 1, `${name}: try ${i + 1}`);
       said.push(...r.said);
     }
     assert.equal(said.length, 1, name + ': after the third try');
@@ -308,9 +310,45 @@ test('one run at a time, and a dead one blocks nobody and leaves nothing behind'
   assert.equal(typeof again, 'function');
   again();
   assert.equal(fs.existsSync(lock), false);
+  const mine = w.lock();
+  fs.writeFileSync(lock, '1');          // taken over by another run
+  mine();
+  assert.equal(fs.existsSync(lock), true, 'a run never removes a lock that is not its own');
+  fs.rmSync(lock);
   const root = fs.mkdtempSync(path.join(dir, 'root-'));
+  fs.mkdirSync(path.join(root, 'claude-redraw-cccccc'));
+  assert.deepEqual(w.sweep(Date.now(), root), [], 'a run that has just made its folder');
+  assert.deepEqual(w.sweep(Date.now() + 120000, root), ['claude-redraw-cccccc']);
   for (const [n, pid] of [['claude-redraw-aaaaaa', '99999999'], ['claude-redraw-bbbbbb', String(process.pid)], ['claude-redraw-test-x', '99999999']]) { fs.mkdirSync(path.join(root, n)); fs.writeFileSync(path.join(root, n, 'pid'), pid); }
   assert.deepEqual(w.sweep(Date.now(), root), ['claude-redraw-aaaaaa']);
   assert.deepEqual(fs.readdirSync(root).sort(), ['claude-redraw-bbbbbb', 'claude-redraw-test-x']);
   assert.deepEqual(w.sweep(Date.now() + 4 * HOUR, root), ['claude-redraw-bbbbbb'], 'no run lasts that long');
+});
+
+test('a program that Anthropic did not sign is never run', { skip: process.platform !== 'darwin' ? 'macOS signatures' : false }, () => {
+  const own = path.join(dir, 'claude');
+  fs.writeFileSync(own, '#!/bin/sh\necho 2.1.350\n', { mode: 0o755 });
+  assert.throws(() => w.signed(own), /not signed by Anthropic/);
+  assert.throws(() => w.signed('/bin/ls'), /not signed by Anthropic/, 'signed, by somebody else');
+});
+
+const TMUX = ['/opt/homebrew/bin/tmux', '/usr/bin/tmux', '/usr/local/bin/tmux'].find((f) => fs.existsSync(f));
+test('clearing a run ends what it started', { skip: !TMUX || process.platform === 'win32' ? 'no tmux here' : false }, async () => {
+  const { execFileSync } = require('node:child_process');
+  const at = fs.mkdtempSync('/tmp/cr-');       // short: a socket path has a limit
+  const env = { ...process.env };
+  delete env.TMUX;
+  const pid = Number(execFileSync(TMUX, ['-S', path.join(at, 't44'), '-f', '/dev/null', 'new-session', '-d', '-P', '-F', '#{pane_pid}', 'sleep 60'], { env, encoding: 'utf8' }));
+  assert.doesNotThrow(() => process.kill(pid, 0));
+  w.clear(at);
+  let left = true;
+  for (let i = 0; i < 100 && left; i += 1) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { left = false; } }
+  assert.deepEqual([left, fs.existsSync(at)], [false, false]);
+});
+
+test('the drawing to put beside a new one is the newest that read, whatever was run last', () => {
+  fresh();
+  const state = { versions: {} };
+  for (const v of ['2.1.345', '2.1.337']) w.keep(good(v), state);
+  assert.equal(state.reads['question-80'], '2.1.345');
 });
