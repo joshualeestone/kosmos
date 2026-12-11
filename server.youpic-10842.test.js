@@ -98,5 +98,6 @@ test('kosmos#10842: the page asks for the version the board gives, learns a chan
   assert.ok(!/YOU_PIC_V \+= 1/.test(html), 'the page still counts its own version (0, 1, 2 on every page load), which a kept answer would serve stale on another window');
   assert.match(html, /setInterval\(\(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}, 60000\)/, 'another window does not learn a changed picture');
   assert.match(html, /visibilitychange', \(\) => \{ if \(!document\.hidden\) refreshYou\(true\); \}\)/, 'coming back to the window does not ask');
-  assert.match(ry, /if \(onlyIfChanged && had === YOU_PIC \+ '\/' \+ YOU_PIC_V\) return;/, 'a check with no change redraws anyway');
+  assert.match(ry, /if \(onlyIfChanged && \(had === null \|\| had === YOU_PIC \+ '\/' \+ YOU_PIC_V\)\) return;/, 'a check with no change (or a failed one) redraws anyway');
+  assert.ok(ry.indexOf('had = YOU_PIC') > ry.indexOf('await fetch'), 'YOU_PIC is read before the first await: the page calls refreshYou before its let has run (a TDZ throw)');
 });
