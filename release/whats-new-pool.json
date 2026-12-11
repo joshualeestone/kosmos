@@ -5185,7 +5185,7 @@
     },
     {
       "title": "Agents hear when a file they changed is changed",
-      "line": "When one agent changes a project file, the Claude agent that changed it last is now told at its next message, so it can read it again.",
+      "line": "When one agent changes a project file, the Claude agent that changed it last is told with one of its next messages, so it can read it again.",
       "icon": "swarm",
       "rank": 3,
       "since": "0.8.58",
