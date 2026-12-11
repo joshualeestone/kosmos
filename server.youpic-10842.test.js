@@ -118,6 +118,7 @@ function youPicPage(answers, opts = {}) {
   const ry = html.indexOf('async function refreshYou(');
   assert.ok(from >= 0 && to > from && ry > to, 'the picture functions moved');
   const src = html.slice(from, to) + html.slice(ry, html.indexOf('\n}\n', ry) + 3);
+  const clock = { now: 1000 };
   const calls = [];
   const made = [];
   const revoked = [];
@@ -127,12 +128,13 @@ function youPicPage(answers, opts = {}) {
     URL: { createObjectURL: () => { const u = 'blob:pic-' + made.length; made.push(u); return u; }, revokeObjectURL: (u) => revoked.push(u) },
     ...(opts.noAbort ? {} : { AbortController: class { constructor() { this.signal = {}; } abort() {} } }),
     setTimeout: () => 1,
+    Date: { now: () => clock.now },
     clearTimeout: () => {},
     paintYou: () => { paints += 1; },
   };
   vm.createContext(ctx);
-  vm.runInContext(src + '\nthis.refreshYou = refreshYou; this.youPicUrl = youPicUrl;', ctx);
-  return { ctx, calls, made, revoked, paints: () => paints };
+  vm.runInContext(src + '\nthis.refreshYou = refreshYou; this.youPicUrl = youPicUrl; this.keepYouPic = keepYouPic;', ctx);
+  return { ctx, calls, made, revoked, clock, paints: () => paints };
 }
 const picAnswer = (v, opts = {}) => (method, u) => {
   if (method === 'HEAD' && opts.gone && opts.gone()) return { status: 204, ok: true, headers: { get: () => null } };
@@ -172,6 +174,11 @@ test('kosmos#10842 WebKit: rows draw one kept copy per version; a change fetches
   const n = p.calls.length;
   await p.ctx.refreshYou(true);
   assert.equal(p.calls.length, n + 1, 'a failed download was tried again at the next check');
+  // Review 9: after 10 minutes it is tried again (a short offline moment must not leave it unkept all day).
+  failing = false;
+  p.clock.now += 600001;
+  await p.ctx.refreshYou(true);
+  assert.equal(p.ctx.youPicUrl(), 'blob:pic-2', 'a version that failed once was never kept again');
   // Removed: the copy is dropped, so a picture set again later never shows the removed one.
   failing = false;
   gone = true;
@@ -188,8 +195,12 @@ test('kosmos#10842 WebKit: rows draw one kept copy per version; a change fetches
   assert.equal(raced.ctx.youPicUrl(), '/api/you/avatar?v=' + v);
   // Overlapping checks of one version keep one copy (review 4 nit: no second download is kept).
   const two = youPicPage(picAnswer(() => v));
-  await Promise.all([two.ctx.refreshYou(), two.ctx.refreshYou()]);
-  assert.equal(two.made.length, 1, 'two overlapping checks kept two copies of one version');
+  await two.ctx.refreshYou();   // learns the version (and keeps one copy); then two downloads race for a new version
+  v = 'eeeeeeeeeeeeeeeeeeee';
+  vm.runInContext("YOU_PIC_V = 'eeeeeeeeeeeeeeeeeeee';", two.ctx);
+  await Promise.all([two.ctx.keepYouPic(), two.ctx.keepYouPic()]);
+  assert.equal(two.made.length, 2, 'two overlapping downloads of one version kept two copies');
+
   // Review 5: a browser with no AbortController (an old WebKit) still keeps the copy.
   const old = youPicPage(picAnswer(() => v), { noAbort: true });
   await old.ctx.refreshYou();
