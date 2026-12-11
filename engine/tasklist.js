@@ -176,7 +176,9 @@ function waitsWords(x, now = Date.now()) {
   if (x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt) return 'a mark that does not name you; your part is still open'
     + (x.projectPaused === true ? '; its project is paused' : '');
   // kosmos#10696 part 3: on a repeating task the mark is its one-off part's; the runs go on, so the next run is said.
-  if (typeof x.builtAt === 'string' && x.builtAt && (x.repeat || x.repeatWords)) return 'its one-off part is built and waits for the person; its runs go on' + (x.repeatNextWords ? ', next run ' + one(x.repeatNextWords) : '');
+  /* Review 4: what the mark waits on and since when, as builtWaitPhrase says it; never "and close", since closing a
+     repeating task ends its runs (kosmos#10704 is the person's way to accept the build without that). */
+  if (typeof x.builtAt === 'string' && x.builtAt && (x.repeat || x.repeatWords)) return 'its one-off part is built and ' + builtWaitPhrase(x).replace(' and close', '') + '; its runs go on' + (x.repeatNextWords ? ', next run ' + one(x.repeatNextWords) : '');
   if (typeof x.builtAt === 'string' && x.builtAt) return builtWaitPhrase(x);
   if (x.projectPaused === true) return 'waits on its project being resumed';
   if (x.repeatNextWords) return 'next run ' + one(x.repeatNextWords);
