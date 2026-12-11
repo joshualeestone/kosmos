@@ -18068,7 +18068,7 @@ window.kosmosMeasureScrollbarWidth();
          already in place, for a person who wants to change the rest. -->
     <div class="field" id="create-job-field" hidden>
       <label class="flabel" for="create-job">The job</label>
-      <div class="fhint">The Role above is its title. Here, in your own words: the work you hand it, how you like it done, and what finished looks like.</div>
+      <div class="fhint" id="create-job-hint">The Role above is its title. Here, in your own words: the work you hand it, how you like it done, and what finished looks like.</div>
       <div class="micwrap"><textarea id="create-job" rows="5" spellcheck="true" placeholder="For example: keep my bookkeeping up to date. Each Friday, match the week's receipts to the bank statement and tell me anything that does not add up."></textarea><button class="micbtn fieldmic" type="button" data-voice-for="create-job" data-voice-name="The job" data-voice-msg="create-job-note" aria-label="Talk instead of typing: The job" title="Talk instead of typing: The job" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
       <div class="fmsg" id="create-job-note" role="status" aria-live="polite"></div>
       <div class="fhint">Kosmos adds how every agent here works, so you do not have to. <button type="button" class="linkish" id="create-job-full">See the full instructions</button></div>
@@ -74016,6 +74016,10 @@ function swarmCreatePaint() {
   document.getElementById('create-instr-hint').textContent = swarm
     ? 'Describe what these agents do and how they should work. You can edit this later.'
     : 'Describe what this agent does and how it should work. You can edit this later.';
+  // kosmos#10833: and Describe it yourself's short job box, which is what an own swarm shows instead.
+  document.getElementById('create-job-hint').textContent = swarm
+    ? 'The Role above is their title. Here, in your own words: the work you hand these agents, how you like it done, and what finished looks like.'
+    : 'The Role above is its title. Here, in your own words: the work you hand it, how you like it done, and what finished looks like.';
   /* #3946 item 5: the normal model picker for a swarm too, with what a swarm cannot run on greyed (not hidden). */
   const mf = document.getElementById('create-model-field');
   if (mf) mf.hidden = false;
@@ -75749,6 +75753,8 @@ document.getElementById('create-go').addEventListener('click', async () => {
           // agent then asks what its job is, as an untouched editor always did).
           if (job) b.job = job;
         } else if (PICKED === 'own' && job && instr === ownWithJob(instrTemplate(), job)) {
+          // Equal after a name change too: the name handler rewrites the opener, the template's only {{NAME}} (pinned
+          // in engine/create.test.js). A second {{NAME}} would turn a renamed, unchanged text into `instructions`.
           // The full instructions opened but not changed: still the job, so the engine adds everything it adds to the
           // template (instructions a person edited skip some of it, create.js `wantInstructions === undefined`).
           b.job = job;

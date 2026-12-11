@@ -3187,8 +3187,15 @@ test('kosmos#10833: the web form\'s ownWithJob writes the same text as the engin
     assert.equal(webWithJob(roles.instructionsFor('own', 'Ada'), words), roles.withJob(roles.instructionsFor('own', 'Ada'), words));
   }
   assert.equal(webWithJob('No headings here.\n', 'w'), roles.withJob('No headings here.\n', 'w'));
-  assert.match(page, /if \(ownShort\(\)\) \{[\s\S]{0,400}?if \(job\) b\.job = job;\s*\} else if \(PICKED === 'own' && job && instr === ownWithJob\(instrTemplate\(\), job\)\) \{[\s\S]{0,400}?b\.job = job;\s*\} else if \(INSTR_DIRTY/, 'the short box does not send job, or sends instructions too');
+  // A shape check on the body builder (comments inside may grow, hence the wide windows); the boxes' behaviour is run
+  // for real in web.create-role-reset-1786.test.js.
+  assert.match(page, /if \(ownShort\(\)\) \{[\s\S]{0,900}?if \(job\) b\.job = job;\s*\} else if \(PICKED === 'own' && job && instr === ownWithJob\(instrTemplate\(\), job\)\) \{[\s\S]{0,900}?b\.job = job;\s*\} else if \(INSTR_DIRTY/, 'the short box does not send job, or sends instructions too');
   assert.match(page, /id="create-job-full">See the full instructions</, 'the link to the full instructions is gone');
+  // The form's "opened but unchanged" check survives a rename only while the name sits once, in the opener.
+  assert.equal(roles.byKey('own').instructions.split('{{NAME}}').length - 1, 1, 'the own template carries {{NAME}} other than once');
+  assert.ok(roles.byKey('own').instructions.startsWith('You are **{{NAME}}**,'), 'the own template no longer opens with the name');
+  // An own swarm sees the job box, so its hint speaks of the team too (#3946 item 12).
+  assert.match(page, /getElementById\('create-job-hint'\)\.textContent = swarm\s*\? 'The Role above is their title/, 'the job box\'s hint does not speak of a swarm');
 });
 
 test('an agent made onto a project is born with the block, so the later sync writes nothing (#323)', () => {
