@@ -1303,7 +1303,7 @@ function plainShape(run) {
   const segs = body.split('/').filter(Boolean);
   if (!segs.length || segs.some((seg) => seg.length > 200)) return false;
   const GIT_WORD = /^(?:tree|commit|commits|blob)$/;
-  const ABBR = /^(?:llm|llms|gpt|sql|ssh|http|https|html|npm|vpn|dns|tls|ssl|csv|tsv|jwt|sdk|crm|rss|cms|ssd|hdd|cpu|gpu|tpu|ram|url|urls|xml|json|yaml|toml|mvp|kpi|seo|ux|qa|cdn|dll|exe|vm|vms|nlp|cli|gui|ide|orm|smtp|imap|tcp|udp|ssr|spa|pwa|cms|erp|b2b|b2c|k8s|i18n|a11y|l10n|p2p|mp3|mp4|hdr|nft|nfts|lgtm|tldr|wip|eta|ceo|cto|cfo|hr|pr|prs|ci|cd|rss|vs|diy|faq|faqs|css|js|ts|grpc|gpg|gcc|llvm|zsh|bbc|cnn|nfl|nba)$/;
+  const ABBR = /^(?:llm|llms|gpt|sql|ssh|http|https|html|npm|vpn|dns|tls|ssl|csv|tsv|jwt|sdk|crm|rss|cms|ssd|hdd|cpu|gpu|tpu|ram|url|urls|xml|json|yaml|toml|mvp|kpi|seo|ux|qa|cdn|dll|exe|vm|vms|nlp|cli|gui|ide|orm|smtp|imap|tcp|udp|ssr|spa|pwa|erp|b2b|b2c|k8s|i18n|a11y|l10n|p2p|mp3|mp4|hdr|nft|nfts|lgtm|tldr|wip|eta|ceo|cto|cfo|hr|pr|prs|ci|cd|vs|diy|faq|faqs|css|js|ts|grpc|gpg|gcc|llvm|zsh|bbc|cnn|nfl|nba)$/;
   const PATH_NAME = /^(?:src|pkg|cmd|img|imgs|css|scss|js|ts|tsx|jsx|bin|etc|tmp|dist|www|cdn|svg|png|jpg|pdf|md|wp|amp)$/;
   let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let idSeen = false; let heavy = 0;
   const digitsOf = (p) => (p.match(/[0-9]/g) || []).length;
