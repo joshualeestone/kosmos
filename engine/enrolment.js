@@ -9,21 +9,30 @@
    that registration by writing `held` as its LAST step, removes it FIRST at every register, and removes
    it again once it fetches the certificate after the Allow (kosmos-relay crates/tunnel/src/setup.rs and
    renew.rs). So `held` stands in for the certificate files, never for the identity.
+   kosmos#10710: so does `hosted`, the latch install/setup.sh writes on a Kosmos Cloud box after its join. A box's
+   join keeps the registration when its one certificate request fails (kosmos-relay setup.rs, the cloud-only soft
+   certificate path), leaving the identity and no certificate. Counted as not set up, its tunnel never started, and
+   the tunnel is what asks again (renew.rs, at most every 10 minutes): the box stayed "being set up" for good, with
+   nothing retrying. With the latch, the tunnel starts, its session fetches the missing certificate, and a failed
+   fetch ends that session (cert-first-fetch) for the board to relaunch.
    ⚠️ COUPLING, stated because it crosses a repo: the file name `held` is kosmos-relay's. A tunnel that
    never writes it leaves this module answering exactly as before. */
 const ENROL_FILES = ['mac_id', 'address', 'tls.crt', 'tls.key'];
 const CERT_FILES = ['tls.crt', 'tls.key'];
 const HELD_FILE = 'held';
+const HOSTED_FILE = 'hosted';   // kosmos#10710: engine/cloudmachine.js LATCH, install/setup.sh _kosmos_cloud_join
 
-/** The enrolment files missing, given `exists(name)`: the certificate files are not missing while `held` is there. */
-function missingFor(exists) {
-  const held = exists(HELD_FILE);
+/** The enrolment files missing, given `exists(name)`: the certificate files are not missing while `held` or `hosted` is there. */
+/* kosmos#10710: `hosted` counts only on Linux, as engine/cloudmachine.js reads it, so a stray file on a Mac or PC changes
+   nothing. `platform` is a seam for tests. */
+function missingFor(exists, { platform = process.platform } = {}) {
+  const held = exists(HELD_FILE) || (platform === 'linux' && exists(HOSTED_FILE));
   return ENROL_FILES.filter((f) => !exists(f) && !(held && CERT_FILES.includes(f)));
 }
 
 /** Whether the folder is set up: nothing missing. */
-function enrolledBy(exists) {
-  return missingFor(exists).length === 0;
+function enrolledBy(exists, opts) {
+  return missingFor(exists, opts).length === 0;
 }
 
 /* kosmos#5871: which id names this computer NOW, given `read(name)` (the file's text, or null) and `mtimeOf(name)`
@@ -56,4 +65,4 @@ function currentMacIdBy(read, mtimeOf) {
   return id;
 }
 
-module.exports = { ENROL_FILES, CERT_FILES, HELD_FILE, IDENTITY_FILE, missingFor, enrolledBy, currentMacIdBy };
+module.exports = { ENROL_FILES, CERT_FILES, HELD_FILE, HOSTED_FILE, IDENTITY_FILE, missingFor, enrolledBy, currentMacIdBy };
