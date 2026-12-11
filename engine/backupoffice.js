@@ -1,0 +1,229 @@
+'use strict';
+/**
+ * kosmos#10780: an office file (Word, Excel, PowerPoint, and their OpenDocument kin) in a backup. They are zips, and
+ * engine/backupscan.js skipped every zip because its secret scan cannot read deflated bytes, so no office file was
+ * ever backed up. This opens one IN MEMORY, scans what is inside with the backup's own rules, and answers TAKE (the
+ * file byte for byte) or REFUSE (with a reason a person can read). Nothing inside is ever rewritten.
+ *
+ * FAIL CLOSED, the backup's rule: anything this reader does not fully understand refuses the file. In particular:
+ *  - The zip must be plain and whole: no zip64, no encryption, stored or deflate only, no archive or entry comment,
+ *    one disk, and its records must cover the file end to end with no gap, so there are no bytes the scan never saw.
+ *    Each local header must agree with its directory record, each entry must inflate to exactly its stated size, use
+ *    exactly its stored bytes, and match its CRC.
+ *  - Hard limits on the file, the entry count, each entry's size, the total size and the compression ratio, checked
+ *    from the directory BEFORE anything is inflated, and again by inflate's own output cap.
+ *  - It must be the office file its name says: [Content_Types].xml for docx/xlsx/pptx, a stored `mimetype` naming the
+ *    matching OpenDocument type for odt/ods/odp.
+ *  - An embedded object (a nested office file or zip, an OLE object, a macro project, ActiveX) is not opened: refused.
+ *  - Text parts are scanned twice, as written and with the markup removed (so a key split across two runs of text is
+ *    joined); other parts go through the backup's binary check. Anything that fires refuses the whole file.
+ */
+const zlib = require('node:zlib');
+const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
+
+const MAX_FILE = 100 * 1024 * 1024;        // the office file itself
+const MAX_ENTRIES = 5000;
+const MAX_ENTRY = 64 * 1024 * 1024;        // one part, inflated
+const MAX_TOTAL = 256 * 1024 * 1024;       // every part together, inflated
+const MAX_RATIO = 200;                     // inflated : stored, for any part over RATIO_FLOOR
+const RATIO_FLOOR = 1024 * 1024;
+const MAX_NAME = 1024;
+
+const OOXML = { docx: 1, xlsx: 1, pptx: 1 };
+const ODF = { odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', odp: 'application/vnd.oasis.opendocument.presentation' };
+/** The office endings this reader takes, lower case, no dot. */
+const OFFICE_EXTS = [...Object.keys(OOXML), ...Object.keys(ODF)];
+
+/* Plain words, for the person: what the backup list and the restore say about a file left out. */
+const WHY = {
+  notOffice: 'it is named like an office file but is not one Kosmos can read',
+  damaged: 'it is damaged or uses a zip feature Kosmos does not check (so it cannot be checked for passwords and keys)',
+  tooBig: 'it is larger than Kosmos checks inside (100 MB, or parts that unpack to more than 256 MB)',
+  encrypted: 'it is password protected, so Kosmos cannot check inside it',
+  embedded: 'it holds another file inside it (an embedded document, a macro or an object), which Kosmos does not open',
+  secret: 'something inside it looks like a password or key',
+  unchecked: 'part of it could not be fully checked for passwords and keys',
+};
+const refuse = (why) => ({ action: 'skip', why });
+
+const TEXT_PART = /(\.(xml|rels|txt|csv|json|rdf|svg|vml)|^mimetype)$/i;
+const EMBEDDED = /(^|\/)(embeddings|activeX|Object [^/]*|ObjectReplacements|Basic|Scripts)\/|vbaProject|vbaData|oleObject|\.(bin|ole|docx|xlsx|pptx|docm|xlsm|pptm|odt|ods|odp|zip|jar|exe|dll)$/i;
+// printerSettings*.bin (Excel on Windows writes one per sheet) is a plain DEVMODE record, not an object: binary-checked.
+const PRINTER = /(^|\/)printerSettings\/printerSettings\d*\.bin$/i;
+// A namespace declaration and its value, one linear pattern: the value is a schema name, never content.
+const XMLNS = /\sxmlns(:[A-Za-z_][\w.-]{0,60})?="[^"<>]{0,400}"/g;
+/* Labels the writing app generates, never typed by a person, that read as random runs (measured on 1,289 real files):
+   a bookmark's anchor name (Word's _Ref and _Toc ids, Google Docs' heading ids) and the app's own name and build
+   (LibreOffice writes its build hash). Their values are blanked in both views; the rest of the part is scanned. */
+const GENERATED = /(<w:bookmarkStart\b[^<>]{0,400}?\sw:name=")[^"<>]{0,400}"|(<(Application|meta:generator)>)[^<>]{0,400}(?=<\/)/g;
+const blankGenerated = (s) => s.replace(GENERATED, (m, bm, app) => (bm ? bm + '"' : app));
+const withheld = (t) => t === WITHHELD || t === UNCHECKED;
+const KEY_OPEN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/;
+
+/* The text of an XML part with its markup removed, one linear pass. Tags inside a line of text (a run, its text, its
+   formatting, a span) disappear, so a word split across two runs is joined; the end of any other element, and a
+   line or tab break, becomes a line break, so separate values (two cells, two properties) never run together.
+   Entities are decoded. */
+const INLINE = new Set(['r', 't', 'rPr', 'span', 'ins', 'del', 'smartTag', 'proofErr', 'bookmarkStart', 'bookmarkEnd', 'softHyphen', 'lang', 'noProof']);
+const BREAK = new Set(['br', 'tab', 'cr', 'line-break', 's']);
+function plainText(xml) {
+  return xml.replace(/<(\/?)(?:[A-Za-z_][\w.-]{0,60}:)?([A-Za-z_][\w.-]{0,60})?[^<>]*>/g, (m, close, name) => {
+    if (BREAK.has(name)) return '\n';
+    return close && !INLINE.has(name) ? '\n' : '';
+  })
+    .replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|amp|lt|gt|quot|apos);/g, (m, e) => {
+      if (e[0] !== '#') return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e];
+      const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return n <= 0x10ffff ? String.fromCodePoint(n) : '';
+    });
+}
+/* True when this text view is clean: nothing key-shaped fires and the search finished. */
+function textClean(s) {
+  if (KEY_OPEN.test(s)) return false;
+  const m = mask(s);
+  return !m.fired.length && !withheld(m.text);
+}
+
+/* Read the zip strictly. Returns { entries: [{ name, method, flags, crc, csize, usize, dataAt }] } or { why }. */
+function readZip(buf) {
+  const n = buf.length;
+  if (n < 22) return { why: WHY.damaged };
+  const eocd = n - 22;   // no archive comment: the end record is the last 22 bytes, exactly
+  if (buf.readUInt32LE(eocd) !== 0x06054b50 || buf.readUInt16LE(eocd + 20) !== 0) return { why: WHY.damaged };
+  if (buf.readUInt16LE(eocd + 4) !== 0 || buf.readUInt16LE(eocd + 6) !== 0) return { why: WHY.damaged };   // one disk
+  const count = buf.readUInt16LE(eocd + 10);
+  const cdSize = buf.readUInt32LE(eocd + 12);
+  const cdAt = buf.readUInt32LE(eocd + 16);
+  if (count !== buf.readUInt16LE(eocd + 8) || count === 0xffff || cdSize === 0xffffffff || cdAt === 0xffffffff) return { why: WHY.damaged };   // zip64
+  if (count > MAX_ENTRIES) return { why: WHY.tooBig };
+  if (cdAt + cdSize !== eocd) return { why: WHY.damaged };   // nothing between the directory and its end record
+  const entries = [];
+  const seen = new Set();
+  let at = cdAt;
+  let total = 0;
+  for (let k = 0; k < count; k++) {
+    if (at + 46 > eocd || buf.readUInt32LE(at) !== 0x02014b50) return { why: WHY.damaged };
+    const flags = buf.readUInt16LE(at + 8);
+    const method = buf.readUInt16LE(at + 10);
+    const crc = buf.readUInt32LE(at + 16);
+    const csize = buf.readUInt32LE(at + 20);
+    const usize = buf.readUInt32LE(at + 24);
+    const nameLen = buf.readUInt16LE(at + 28);
+    const extraLen = buf.readUInt16LE(at + 30);
+    const commentLen = buf.readUInt16LE(at + 32);
+    const disk = buf.readUInt16LE(at + 34);
+    const local = buf.readUInt32LE(at + 42);
+    if (flags & 0x0001 || flags & 0x0040) return { why: WHY.encrypted };
+    if (csize === 0xffffffff || usize === 0xffffffff || local === 0xffffffff) return { why: WHY.damaged };
+    if (commentLen || disk || (method !== 0 && method !== 8) || nameLen === 0 || nameLen > MAX_NAME) return { why: WHY.damaged };
+    if (at + 46 + nameLen + extraLen > eocd) return { why: WHY.damaged };
+    const nameBuf = buf.subarray(at + 46, at + 46 + nameLen);
+    const name = nameBuf.toString('utf8');
+    if (!Buffer.from(name, 'utf8').equals(nameBuf) || name.includes('\0') || name.includes('\\') || name.startsWith('/') || name.split('/').includes('..')) return { why: WHY.damaged };
+    const key = name.toLowerCase();
+    if (seen.has(key)) return { why: WHY.damaged };
+    seen.add(key);
+    if (usize > MAX_ENTRY) return { why: WHY.tooBig };
+    if (method === 0 && csize !== usize) return { why: WHY.damaged };
+    if (usize > RATIO_FLOOR && usize > csize * MAX_RATIO) return { why: WHY.tooBig };
+    total += usize;
+    if (total > MAX_TOTAL) return { why: WHY.tooBig };
+    entries.push({ name, method, flags, crc, csize, usize, local, extra: buf.subarray(at + 46 + nameLen, at + 46 + nameLen + extraLen) });
+    at += 46 + nameLen + extraLen;
+  }
+  if (at !== eocd) return { why: WHY.damaged };
+  // The entries, in file order, must tile [0, cdAt) exactly: local header, name, extra, data, optional descriptor.
+  const ordered = [...entries].sort((a, b) => a.local - b.local);
+  let pos = 0;
+  for (const e of ordered) {
+    if (e.local !== pos || pos + 30 > cdAt || buf.readUInt32LE(pos) !== 0x04034b50) return { why: WHY.damaged };
+    const lflags = buf.readUInt16LE(pos + 6);
+    const lmethod = buf.readUInt16LE(pos + 8);
+    const lcrc = buf.readUInt32LE(pos + 14);
+    const lcsize = buf.readUInt32LE(pos + 18);
+    const lusize = buf.readUInt32LE(pos + 22);
+    const lnameLen = buf.readUInt16LE(pos + 26);
+    const lextraLen = buf.readUInt16LE(pos + 28);
+    if (lflags !== e.flags || lmethod !== e.method) return { why: WHY.damaged };
+    const descriptor = (e.flags & 0x0008) !== 0;
+    if (!descriptor && (lcrc !== e.crc || lcsize !== e.csize || lusize !== e.usize)) return { why: WHY.damaged };
+    if (descriptor && !((lcrc === 0 && lcsize === 0 && lusize === 0) || (lcrc === e.crc && lcsize === e.csize && lusize === e.usize))) return { why: WHY.damaged };
+    if (pos + 30 + lnameLen + lextraLen > cdAt || buf.toString('utf8', pos + 30, pos + 30 + lnameLen) !== e.name) return { why: WHY.damaged };
+    e.localExtra = buf.subarray(pos + 30 + lnameLen, pos + 30 + lnameLen + lextraLen);
+    e.dataAt = pos + 30 + lnameLen + lextraLen;
+    pos = e.dataAt + e.csize;
+    if (pos > cdAt) return { why: WHY.damaged };
+    if (descriptor) {
+      // crc, csize, usize, with or without the optional signature in front.
+      const signed = pos + 16 <= cdAt && buf.readUInt32LE(pos) === 0x08074b50;
+      const d = signed ? pos + 4 : pos;
+      if (d + 12 > cdAt || buf.readUInt32LE(d) !== e.crc || buf.readUInt32LE(d + 4) !== e.csize || buf.readUInt32LE(d + 8) !== e.usize) return { why: WHY.damaged };
+      pos = d + 12;
+    }
+  }
+  if (pos !== cdAt) return { why: WHY.damaged };
+  return { entries };
+}
+
+/* One entry's bytes, inflated, or null when they are not exactly what the directory says. */
+function contentOf(buf, e) {
+  const raw = buf.subarray(e.dataAt, e.dataAt + e.csize);
+  let out;
+  if (e.method === 0) out = raw;
+  else {
+    try {
+      const r = zlib.inflateRawSync(raw, { maxOutputLength: Math.max(1, e.usize), info: true });
+      if (r.engine.bytesWritten !== raw.length) return null;   // stored bytes past the end of the deflate stream
+      out = r.buffer;
+    } catch { return null; }
+  }
+  if (out.length !== e.usize || (zlib.crc32(out) >>> 0) !== e.crc) return null;
+  return out;
+}
+
+/**
+ * Decide one office file. ext is its ending without the dot, lower case; binaryClean is backupscan's check for a
+ * non-text part. Returns { action: 'store', data: buf, redacted: [] } or { action: 'skip', why }. Never throws.
+ */
+function officeScan(ext, buf, binaryClean) {
+  try {
+    if (!OFFICE_EXTS.includes(ext)) return refuse(WHY.notOffice);
+    if (!Buffer.isBuffer(buf) || buf.length < 4 || buf.readUInt32LE(0) !== 0x04034b50) return refuse(WHY.notOffice);
+    if (buf.length > MAX_FILE) return refuse(WHY.tooBig);
+    const z = readZip(buf);
+    if (z.why) return refuse(z.why);
+    const names = new Set(z.entries.map((e) => e.name));
+    if (OOXML[ext] && !names.has('[Content_Types].xml')) return refuse(WHY.notOffice);
+    if (ODF[ext]) {
+      const first = z.entries.find((e) => e.local === 0);
+      const mt = first && first.name === 'mimetype' && first.method === 0 ? contentOf(buf, first) : null;
+      if (!mt || mt.toString('latin1') !== ODF[ext]) return refuse(WHY.notOffice);
+    }
+    for (const e of z.entries) {
+      // Bytes outside the parts: names and extra fields are read as text too, so nothing in the file goes unscanned.
+      for (const x of [e.extra, e.localExtra]) if (x && x.length && !binaryClean(x)) return refuse(WHY.secret);
+      if (!textClean(e.name)) return refuse(WHY.secret);
+      if (e.name.endsWith('/')) { if (e.usize) return refuse(WHY.damaged); continue; }
+      if (EMBEDDED.test(e.name) && !PRINTER.test(e.name)) return refuse(WHY.embedded);
+      const data = contentOf(buf, e);
+      if (!data) return refuse(WHY.damaged);
+      if (data.length >= 4 && data.readUInt32LE(0) === 0x04034b50) return refuse(WHY.embedded);   // a zip by its bytes, whatever it is called
+      if (TEXT_PART.test(e.name)) {
+        const text = data.toString('utf8');
+        if (!Buffer.from(text, 'utf8').equals(data)) return refuse(WHY.unchecked);   // not UTF-8: no guessing at the encoding
+        // As written, less the namespace names (schema addresses that read as a random run), and as plain text.
+        const kept = blankGenerated(text);
+        for (const view of [kept.replace(XMLNS, ''), plainText(kept)]) {
+          const m = mask(view);
+          if (withheld(m.text)) return refuse(WHY.unchecked);
+          if (m.fired.length || KEY_OPEN.test(view)) return refuse(WHY.secret);
+        }
+      } else if (!binaryClean(data)) return refuse(WHY.secret);
+    }
+    return { action: 'store', data: buf, redacted: [] };
+  } catch {
+    return refuse(WHY.unchecked);
+  }
+}
+
+module.exports = { officeScan, OFFICE_EXTS, WHY, plainText, MAX_FILE, MAX_ENTRIES, MAX_ENTRY, MAX_TOTAL, MAX_RATIO };
