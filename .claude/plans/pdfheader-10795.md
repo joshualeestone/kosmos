@@ -44,10 +44,22 @@ byte 0 again; fall back only on "not a PDF" (no object read). MINORs: prefix rea
 mentions a header is taken again (the byte-0 test); the export test is a behaviour test (isPdfBytes exported). Four
 mutants, all killed.
 
+## Review round 2 (Sonnet): converged
+No BLOCKER, no MAJOR. Keys in deflated streams behind PJL, MacBinary, BOM, HTTP and mail prefixes are all refused (the
+base stored four of them); clean twins taken. "notPdf" is reachable only with no object read; the prefix read cannot
+be skipped; export path consistent. MINORs, all in the safe direction and recorded below: PJL end-of-job trailer, a
+long random token in a mail prefix, and more PDF-syntax lines in notes. NIT: pdfHeaderAt is called twice (cheap: it
+reads 1,032 bytes).
+
 ## Known limits and costs
 - A header further in followed by deflate data and no PDF object at all is read as other bytes (hand-built; main does
   the same).
-- A note quoting `xref` or `trailer` lines right after a header mention is refused as damaged (safe direction).
+- A note quoting PDF syntax lines (`xref`, `trailer`, `startxref`, `N G obj`, a shell heredoc writing a PDF) after a
+  header mention is refused as damaged (safe direction; files with the header at byte 0 already behave this way).
+- Bytes after %%EOF make a PDF damaged: a MacBinary resource fork, and a PJL end-of-job trailer (`ESC%-12345X@PJL EOJ`)
+  on a printer job, so a clean PDF saved with one is refused (safe direction).
+- A prefix holding a long random token (a mail Message-ID, a DKIM signature) refuses the file under every rule, as the
+  base does under another reason.
 
 ## Weakest premise
 That the 1,024-byte window and the versioned form cover what ordinary programs write. Poppler and Acrobat use 1,024;
