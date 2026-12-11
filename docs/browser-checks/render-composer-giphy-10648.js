@@ -474,6 +474,17 @@ function chk(ok, label, extra) {
         topIn: top >= Math.max(list.getBoundingClientRect().top, 0) - 1, partIn: t.bottom <= bar.getBoundingClientRect().top + 1,
         top: Math.round(top), partBottom: Math.round(t.bottom), barTop: Math.round(bar.getBoundingClientRect().top) };
     }, part);
+    // CONTROL: with the placement switched off, the preview opens partly hidden, so the arm after it measures a move.
+    await q.evaluate(() => { window.KEEP_IN_VIEW_10723 = window.gifPreviewInView; window.gifPreviewInView = () => {}; });
+    await q.fill('#d-say', '/giphy wave');
+    await q.click('#d-send');
+    await q.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });
+    await q.waitForTimeout(700);
+    const unplaced = await placed('.gif-preview-acts');
+    chk(!(unplaced.topIn && unplaced.partIn), 'CONTROL: without the placement the preview opens partly hidden at this size', JSON.stringify(unplaced));
+    await q.click('.gif-preview [data-gif="cancel"]');
+    await q.waitForFunction(() => !document.querySelector('.gif-preview'), null, { timeout: 5000 });
+    await q.evaluate(() => { window.gifPreviewInView = window.KEEP_IN_VIEW_10723; });
     await q.fill('#d-say', '/giphy wave');
     await q.click('#d-send');
     await q.waitForSelector('.gif-preview .gif-preview-pic:not([hidden])', { timeout: 5000 });

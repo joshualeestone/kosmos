@@ -8338,7 +8338,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 /* Design review of #10723: on a phone the three buttons are 44 tall, as the agent chat's Post is; on a short screen the
    picture is capped lower, so the whole preview (its "Only you can see this" line first) fits above the box. */
 @media (pointer: coarse) { .gif-preview-acts .btn { min-height: 44px; } }
-@media (max-height: 700px) { .gif-preview-pic { max-height: 96px; } }
+@media (max-height: 700px) and (pointer: coarse) { .gif-preview-pic { max-height: 96px; } }
 html.kosmos-keyboard-up .gif-preview-pic { max-height: 96px; }   /* the keyboard shrinks only the visual viewport, which max-height cannot see */
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
                border: 1px solid var(--k-rule); border-radius: 100px; background: var(--k-surface);
@@ -49662,6 +49662,7 @@ function gifPreviewClose(key) {
   if (!st) return;
   GIF_PREVIEWS.delete(key);
   st.gone = true;
+  for (const off of st.offs || []) off();   // its listeners on the list and the viewport go with it
   if (st.el && st.el.parentNode) st.el.parentNode.removeChild(st.el);
 }
 /* A composer showing another agent or project: its previews for anyone else go (keys start 'talk:' or 'room:'). */
@@ -49680,20 +49681,22 @@ function gifPreviewList(el) {
   while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if ((o === 'auto' || o === 'scroll') && sc.scrollHeight > sc.clientHeight) return sc; sc = sc.parentElement; }
   return null;
 }
-function gifPreviewInView(el, box) {
+function gifPreviewInView(el, box, st) {
   if (!el.isConnected || el.gifMoved) return;
   // A person who has moved the keys elsewhere is left where they are: only while the keys are in the preview, its
   // composer, or nowhere.
   const a = document.activeElement;
-  if (a && a !== document.body && !el.contains(a) && !(box && box.contains(a))) return;
+  if (a && a !== document.body && !el.contains(a) && !box.contains(a)) return;
   const sc = gifPreviewList(el);
   if (!sc) return;
-  // Once the person scrolls the list themselves, it is theirs: no later picture, line or timer moves it back.
-  if (!el.gifWatched) {
-    el.gifWatched = true;
-    const mine = () => { if (el.isConnected) el.gifMoved = true; else { sc.removeEventListener('wheel', mine); sc.removeEventListener('touchmove', mine); } };
-    sc.addEventListener('wheel', mine, { passive: true });
-    sc.addEventListener('touchmove', mine, { passive: true });
+  // Once the person scrolls the list themselves (a wheel, a drag or a scroll key outside the preview and its box, so
+  // a tap that wobbles on Shuffle is not one), it is theirs: no later picture, line or keyboard change moves it back.
+  if (st && !st.watched) {
+    st.watched = true;
+    const mine = (e) => { if (e.type === 'wheel' || !(el.contains(e.target) || box.contains(e.target))) {
+      if (e.type !== 'keydown' || /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) el.gifMoved = true; } };
+    for (const t of ['wheel', 'touchmove', 'keydown']) sc.addEventListener(t, mine, { passive: true });
+    st.offs.push(() => { for (const t of ['wheel', 'touchmove', 'keydown']) sc.removeEventListener(t, mine); });
   }
   // The limit is the box where it is pinned over the list (a phone), else the list's own bottom edge (a computer).
   const limit = Math.min(box.getBoundingClientRect().top, sc.getBoundingClientRect().bottom);
@@ -49724,8 +49727,14 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     + '<button class="btn" type="button" data-gif="cancel">Cancel</button>'
     + '</div><p class="gif-preview-msg" role="status" aria-live="polite"></p>';
   box.parentNode.insertBefore(el, box);
-  const st = { key, el, words, offset: 0, gif: null, busy: false, gone: false, focused: false };
+  const st = { key, el, words, offset: 0, gif: null, busy: false, gone: false, focused: false, offs: [] };
   GIF_PREVIEWS.set(key, st);
+  // A phone keyboard going away (or coming) resizes the list and the picture's cap at its own pace: placed again then.
+  if (window.visualViewport) {
+    const again = () => { if (!st.gone && st.loaded) gifPreviewInView(el, box, st); };
+    visualViewport.addEventListener('resize', again);
+    st.offs.push(() => visualViewport.removeEventListener('resize', again));
+  }
   const pic = el.querySelector('.gif-preview-pic');
   // A picture the board could not fetch is hidden and cannot be sent; Shuffle finds another.
   pic.addEventListener('load', () => {
@@ -49739,8 +49748,8 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
       if (input && !input.value && (!a || a === document.body || a === openFocus || a === input || el.contains(a))) bSend.focus({ preventScroll: !!gifPreviewList(el) });   // a list is placed below, not by the browser; a room's page is left to the browser
     }
     // Placed now, and again once a phone keyboard that Send's focus put away has gone and the list has resized.
-    gifPreviewInView(el, box);
-    setTimeout(() => { if (!st.gone) gifPreviewInView(el, box); }, 400);
+    gifPreviewInView(el, box, st);
+    setTimeout(() => { if (!st.gone) gifPreviewInView(el, box, st); }, 400);
   });
   pic.addEventListener('error', () => {
     // Only the picture now shown: an error from one Shuffle already replaced is not this GIF's.
@@ -49769,7 +49778,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   };
   // A live region filled in the tick it is inserted is not announced: its words land a moment later.
   // Its words can be the only thing to act on (no GIF found, a search or picture that failed), so they are scrolled into view too.
-  const say = (t) => { setTimeout(() => { if (!st.gone) { msg.textContent = t; gifPreviewInView(el, box); } }, 60); };
+  const say = (t) => { setTimeout(() => { if (!st.gone) { msg.textContent = t; gifPreviewInView(el, box, st); } }, 60); };
   const look = async (offset) => {
     st.busy = true; settle();
     say('Looking for a GIF…');
