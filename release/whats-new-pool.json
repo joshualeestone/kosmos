@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.57",
+  "lastProd": "0.8.58",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5118,7 +5118,8 @@
       "status": "shown",
       "shownIn": "0.8.57",
       "shipped": {
-        "mac": "0.8.57"
+        "mac": "0.8.57",
+        "windows": "0.8.57"
       }
     },
     {
@@ -5145,7 +5146,8 @@
       "status": "shown",
       "shownIn": "0.8.57",
       "shipped": {
-        "mac": "0.8.57"
+        "mac": "0.8.57",
+        "windows": "0.8.57"
       }
     },
     {
@@ -5157,7 +5159,8 @@
       "status": "shown",
       "shownIn": "0.8.57",
       "shipped": {
-        "mac": "0.8.57"
+        "mac": "0.8.57",
+        "windows": "0.8.57"
       }
     },
     {
@@ -5169,7 +5172,11 @@
       ],
       "rank": 2,
       "since": "0.8.58",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.58",
+      "shipped": {
+        "mac": "0.8.58"
+      }
     },
     {
       "title": "A room post waits for an open question",
@@ -5180,7 +5187,11 @@
       ],
       "rank": 1,
       "since": "0.8.58",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.58",
+      "shipped": {
+        "mac": "0.8.58"
+      }
     },
     {
       "title": "Agents hear when a file they changed is changed",
@@ -5188,10 +5199,50 @@
       "icon": "swarm",
       "rank": 3,
       "since": "0.8.58",
+      "status": "shown",
+      "shownIn": "0.8.58",
+      "shipped": {
+        "mac": "0.8.58",
+        "windows": "0.8.58"
+      }
+    },
+    {
+      "title": "Answer Gemini and Grok by number",
+      "line": "When a Gemini or Grok agent asks you to choose, its page shows the question, and you can answer with the number of your choice.",
+      "icon": "spark",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 1,
+      "since": "0.8.59",
+      "status": "pending"
+    },
+    {
+      "title": "The Issue tile says why",
+      "line": "Press Issue on the Agents page, and it says above the agents why each one is listed. Press a name to open that agent.",
+      "icon": "swarm",
+      "rank": 2,
+      "since": "0.8.59",
+      "status": "pending"
+    },
+    {
+      "title": "Missed runs show on the project",
+      "line": "When a run missed while Kosmos was off waits on you, its project says Missed run. Press \"Leave it\" to skip that run.",
+      "icon": "tasks",
+      "rank": 3,
+      "since": "0.8.59",
+      "status": "pending"
+    },
+    {
+      "title": "Your initial beside your messages",
+      "line": "With a name and no photo, your own messages in rooms and direct messages now carry your initial.",
+      "icon": "chat",
+      "rank": 4,
+      "since": "0.8.59",
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.56",
+  "lastProdWin": "0.8.58",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"

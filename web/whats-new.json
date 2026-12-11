@@ -1,26 +1,28 @@
 {
-  "version": "0.8.58",
+  "version": "0.8.59",
   "highlights": [
     {
-      "icon": "chat",
-      "title": "A room post waits for an open question",
-      "line": "A post in a room to an agent with a question open no longer answers it. The room says the post waits, and the agent gets it when it can.",
-      "platforms": [
-        "mac"
-      ]
-    },
-    {
-      "icon": "chat",
-      "title": "Long file names keep their Allow and Deny",
-      "line": "A permission prompt for a long file name shows Allow and Deny again. On an older Claude Code, a narrow window shows a question's choices.",
+      "icon": "spark",
+      "title": "Answer Gemini and Grok by number",
+      "line": "When a Gemini or Grok agent asks you to choose, its page shows the question, and you can answer with the number of your choice.",
       "platforms": [
         "mac"
       ]
     },
     {
       "icon": "swarm",
-      "title": "Agents hear when a file they changed is changed",
-      "line": "When one agent changes a project file, the Claude agent that changed it last is told with one of its next messages, so it can read it again."
+      "title": "The Issue tile says why",
+      "line": "Press Issue on the Agents page, and it says above the agents why each one is listed. Press a name to open that agent."
+    },
+    {
+      "icon": "tasks",
+      "title": "Missed runs show on the project",
+      "line": "When a run missed while Kosmos was off waits on you, its project says Missed run. Press \"Leave it\" to skip that run."
+    },
+    {
+      "icon": "chat",
+      "title": "Your initial beside your messages",
+      "line": "With a name and no photo, your own messages in rooms and direct messages now carry your initial."
     }
   ]
 }
