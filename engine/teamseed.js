@@ -248,7 +248,8 @@ function lookFor(looks, group) {
 /** A look as { icon, colour } when both are shaped like names, else null. kosmos#9738: a module carries its own (its
  *  module.json `look`), checked by the same rule as a team heading's, so a module tile is not the plain square. */
 function lookOf(l) {
-  const name = (v) => typeof v === 'string' && LOOK_NAME.test(v);   // test() would read undefined as the word "undefined"
+  // test() would read undefined as the word "undefined"; 40 characters is far past any icon or colour name (review 2)
+  const name = (v) => typeof v === 'string' && v.length <= 40 && LOOK_NAME.test(v);
   return l && typeof l === 'object' && name(l.icon) && name(l.colour) ? { icon: l.icon, colour: l.colour } : null;
 }
 
@@ -290,8 +291,9 @@ function moduleAsTeam(key, c) {
   if (!m) return null;
   const roles = require('./roles');
   const role = typeof m.agent.role === 'string' && roles.byKey(m.agent.role) ? m.agent.role : MODULE_ROLE;
+  const look = lookOf(m.look);
   return { key: m.key, label: m.label, blurb: m.blurb, purpose: m.purpose, kind: 'module', rank: m.rank, project: m.project,
-    workflow: m.workflow, module: true, ...(lookOf(m.look) ? { look: lookOf(m.look) } : {}),
+    workflow: m.workflow, module: true, ...(look ? { look } : {}),
     members: [{ slot: m.agent.slot, role, title: m.agent.title, name: m.agent.name, focus: m.agent.focus, reportsTo: null, avatar: m.agent.avatar }] };
 }
 

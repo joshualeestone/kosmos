@@ -35,3 +35,9 @@ No BLOCKER or MAJOR. Page safety clean (marketIcon draws only names on its own l
 square). MINOR: a marker in the look leaves the module out (whole-entry rule): kept as the safe direction, wording and
 test corrected. NITs: the look is checked once in moduleAsTeam, so no unchecked look rides on the module object; the
 array guard that could never fire is gone.
+
+## Review round 2 (Sonnet): converged
+No BLOCKER, MAJOR or MINOR. Checked: every path after moduleAsTeam (only list() puts a look on the page), lookOf called
+twice cannot disagree (now once), lookFor unchanged for team headings, modules drawn in their own section so a module
+cannot take a heading's look. NITs taken: a look name is at most 40 characters (team headings too, through lookOf); a
+marker in the colour is tested as well as in the icon. Mutant on the cap killed.
