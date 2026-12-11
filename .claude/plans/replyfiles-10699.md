@@ -19,6 +19,10 @@ says plainly the others did not, so nothing is lost silently.
   made are discarded and nothing is sent, naming the file that was refused.
 - Both CLIs (install/kosmos, the Windows kosmos-cli.js) take `--file` repeatedly; the same path twice is refused.
 - The board's /api/reply and /api/post take `files`; the cleanup on a failed keep covers every copy.
+- What agents are told says so too: the reply paragraph (engine/dmfiles.js) teaches `--file` once per file, up to 10,
+  in one message, and the room's post line (engine/projects.js) says "up to 100 MB each ... up to 10 in one post".
+  Pinned on Mac and Windows text (engine/dmfiles.reply-file-6726.test.js, engine/projects.test.js); a wrong cap fails.
+- Two older pins follow the branch's own text: the reply help's "up to 100 MB each" and /api/post's attachedAll.
 
 ## Rejected
 - Sending only `files`: an older board would ignore it and send the words with no file at all, silently.
