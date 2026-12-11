@@ -88,7 +88,7 @@ kosmos_private_words_push() {
   # Paths that hold an entry are never printed: a hit inside one is reported without its path.
   local hitpaths
   hitpaths=$(printf '%s\n' "$out" | awk '$2 == "path" { print $3 }')
-  local where hit name line row m commit fline hitfile pline
+  local where hit name line row m commit fline hitfile pline nl inpath
   : > "$d/where"
   while IFS= read -r hit; do
     [ -n "$hit" ] || continue
@@ -97,7 +97,10 @@ kosmos_private_words_push() {
       added)
         m=$(sed -n "${line}p" "$d/map"); commit=${m%% *}; m=${m#* }; fline=${m%% *}; hitfile=${m#* }
         pline=$(awk -v s="$hitfile" '$0 == s { print NR; exit }' "$d/paths")
-        if printf '%s\n' "$hitpaths" | grep -qx "${pline:-x}"; then where="a line added in commit $commit, in a file whose path holds a listed entry too"
+        nl='
+'
+        case "$nl$hitpaths$nl" in *"$nl${pline:-x}$nl"*) inpath=1 ;; *) inpath=0 ;; esac
+        if [ "$inpath" = 1 ]; then where="a line added in commit $commit, in a file whose path holds a listed entry too"
         else where="$hitfile, line $fline (added in commit $commit)"; fi ;;
       message)
         commit=$(awk -v n="$line" 'NR <= n && /^@@commit / { c = $2 } NR == n { print c; exit }' "$d/msgs")
