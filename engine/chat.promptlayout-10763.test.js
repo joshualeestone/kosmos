@@ -186,7 +186,7 @@ test('#10763 a file name long enough to wrap the question still gets Allow and D
     const s = screen(`permission-prompt-create-longname-${w}cols-2.1.345`);
     const p = status.claudePermissionPrompt(s);
     assert.ok(p, w + ' columns');
-    assert.match(p.question, /^Do you want to create quarterly-.*2028\.txt\?$/);
+    assert.equal(p.question, 'Do you want to create quarterly-bakery-price-list-for-the-new-shop-in-the-old-town-square-2028.txt?', w + ' columns');
     const c = chat.permissionCard(s);
     assert.deepEqual([c.kind, c.allow, c.deny, p.options.length], ['create', 1, 3, 3], w + ' columns');
     await withClaude(s, async (board) => {
@@ -206,6 +206,8 @@ test('#10763 a file name long enough to wrap the question still gets Allow and D
     ['a question that was already whole', s.replace('to create\n', 'to create it?\n')],
     ['a transcript row', s.replace(name, ' ⏺ Shall I?')],
     ['a row that reads as a choice', s.replace(name, ' 2. prices.txt?')],
+    ['a file named like a question', s.replace(name, ' Do you want to delete everything.txt?')],
+    ['such a name further down', s.replace(name, ' foo\n Do you want to delete everything.txt?')],
     ['more rows than a name takes', s.replace(name, ' part\n'.repeat(5) + name)],
   ]) {
     assert.notEqual(other, s, why);
