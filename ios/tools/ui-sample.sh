@@ -462,8 +462,8 @@ rc=$?
 # Not past UI_SAMPLE_RETRY_BEFORE seconds into the script (10 minutes; the measured one, on a shared build, gave up
 # about 5 minutes into its job, run 47143471724; a run that builds the app itself, about 12 minutes on CI by ios.yml's own note, is usually past it and is not tried again): a second run
 # cut off at the job's limit would lose the summary below (kosmos#9346). The sum: about 5 minutes of the job before this
-# script, 10 here, then a whole half (35 at the longest measured, the UIKit 1/2 half may be longer) is 50 of the job's
-# 75, which leaves room for a longer half and one hung test (up to 14 on --uikit).
+# script, 10 here, then a whole half, in a job of 75 minutes. That fits the lazy halves (35 at the longest measured). It
+# may not fit a UIKit half, whose whole jobs have taken up to 66: there a late second try can be cut off at the limit.
 # Not limited: the simulator calls themselves. A delete or a boot that hangs holds the job to its limit, as the first
 # boot above already can.
 retried=""
@@ -654,7 +654,7 @@ if [ -n "${UI_SAMPLE_SHOTS:-}" ] && case " $classes " in *" DesignShotsUITests:"
   done
   # None copied is said where a person sees it (a warning on CI's run page): the upload ignores an empty folder.
   if ! ls "$UI_SAMPLE_SHOTS"/design-shot-*.png >/dev/null 2>&1; then
-    echo "::warning::ui-sample: no design shot was copied to $UI_SAMPLE_SHOTS, though DesignShotsUITests is on this run's list"
+    echo "${GITHUB_ACTIONS:+::warning title=ui-sample::}no design shot was copied to $UI_SAMPLE_SHOTS, though DesignShotsUITests is on this run's list"
   fi
 fi
 # Review 1: each class must have run exactly its own number, so one class gaining a test cannot hide another skipping one.
