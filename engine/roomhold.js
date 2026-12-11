@@ -230,9 +230,10 @@ function pausedByLimit(card) {
 }
 /* kosmos#10790: the same note for a post held by a question on the screen of an agent that is not Claude. Claude's menus
    stand inside a turn, so a turn end follows the answer; Codex's hook question stands at startup, before any turn, and
-   closing it wakes nobody. flushReleased's paused path then tells it once no menu is up. */
+   closing it wakes nobody. flushReleased's paused path then tells it once no menu is up. `sent`: the hold, or the floor's
+   refusal there (a person's post), after which the older held posts are put back and noted again. */
 function noWakeAfterMenu(sent, card) {
-  return Boolean(sent && sent.held === true && sent.heldBy === 'menu' && card && String(card.runner || 'claude') !== 'claude');
+  return Boolean(sent && ((sent.held === true && sent.heldBy === 'menu') || sent.menuOpen === true || sent.scrolled === true) && card && String(card.runner || 'claude') !== 'claude');
 }
 function notePaused(name, projectId, id) {
   if (!name || !projectId || !id) return false;
