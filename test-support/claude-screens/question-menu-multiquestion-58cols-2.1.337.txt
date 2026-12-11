@@ -1,0 +1,15 @@
+──────────────────────────────────────────────────────────
+←  ☐ Sign colour  ☐ Opening day  ✔ Submit  →
+
+Which colour for the sign?
+
+❯ 1. Red
+     A red sign.
+  2. Blue
+     A blue sign.
+  3. Type something.
+──────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to
+cancel

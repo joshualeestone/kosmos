@@ -3131,11 +3131,12 @@ const CLAUDE_ASK_HEADER = /^\s*Ask(?: · | {2,})\S/;
 const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S.*?)\s*$/;
 const CLAUDE_ASK_FREE = 'Type something else';
 const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
-/* kosmos#10763: a screen's rows, with this layout's footer on one row. A narrow window, or an editor with a long name, wraps
+/* kosmos#10763: a screen's rows, with the newer layout's footer on one row (kosmos#10770: and the older question menu's,
+   "Enter to select · ... · Esc to" / "cancel", measured on 2.1.337 from 70 to 26 columns). A narrow window, or an editor with a long name, wraps
    it anywhere ("... · esc to" / "cancel"), measured from 90 to 26 columns: its rows are joined into the first one and the
    others left blank, so every row keeps its number. Only the last rows of the screen, only from a row that starts as one
    of these footers does, and only when the joined row ends as they all do. */
-const CLAUDE_FOOTER_START = /^\s*(?:↑\/↓ to navigate|(?:enter|space) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
+const CLAUDE_FOOTER_START = /^\s*(?:Enter to select\b|↑\/↓ to navigate|(?:enter|space) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
 function claudeRows(text) {
   const lines = String(text == null ? '' : text).split('\n');
   let end = lines.length - 1;
@@ -3143,7 +3144,7 @@ function claudeRows(text) {
   for (let i = end - 1; i >= Math.max(0, end - 3) && lines[i].trim(); i -= 1) {
     if (!CLAUDE_FOOTER_START.test(lines[i])) continue;
     const joined = lines.slice(i, end + 1).map((l) => l.trim()).join(' ');
-    if (!/· esc to cancel$/.test(joined)) continue;
+    if (!/· [Ee]sc to cancel$/.test(joined)) continue;
     lines.fill('', i + 1, end + 1);
     lines[i] = '  ' + joined;
     break;
@@ -3259,6 +3260,9 @@ function claudeQuestionMenu(text) {
     if (CLAUDE_QMENU_FOOTER.test(lines[i])) { foot = i; break; }
   }
   if (foot < 0) return null;
+  /* kosmos#10770, measured on 2.1.337: with the highlight on the free row a digit is typed into the person's own words
+     ("4. 2") and answers nothing. The footer says "ctrl+g to edit in <editor>" only then, empty row or not. */
+  if (/·\s*ctrl\+g to edit\b/.test(lines[foot])) return null;
   const opts = [];
   let firstOpt = -1;
   let selected = 0;
@@ -3271,6 +3275,7 @@ function claudeQuestionMenu(text) {
       if (/[\u0000-\u001f\u007f]/.test(m[3])) return null;
       opts.unshift({ n: Number(m[2]), label: m[3] });
       if (m[1]) selected += 1;
+      if (m[1] && /^Type something\.?$/.test(m[3])) return null;   // the same, in a version whose footer does not say it
       firstOpt = i;
       continue;
     }
