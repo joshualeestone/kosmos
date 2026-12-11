@@ -1004,7 +1004,7 @@ function block() {
  *     checks (the editable-checks slice waits until after the beta).
  *  25. kosmos#4787 slice 1b: under `### Put the work on a task first`, a paragraph for work that comes back on a
  *     schedule: one task that repeats (`kosmos task repeat`, slice 1, #5389), a `kosmos task ran` after each run, and
- *     never marked built (the board refuses that for a repeating task). SAME HEADING: an agent holding an unedited
+ *     never marked built (the board refuses that for a repeating task; reversed by kosmos#10696 part 3). SAME HEADING: an agent holding an unedited
  *     copy of an earlier version is offered it through the consented dialog (doctrine-past, as v23 set up); one whose
  *     copy was edited, or has Windows line endings, is offered only missing headings, so not this. MEASURED before merge with claude -p on throwaway
  *     agents built from this block and a real Your projects section, a stand-in kosmos logging every call (every CLI
