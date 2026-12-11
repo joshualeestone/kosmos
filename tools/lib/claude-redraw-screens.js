@@ -63,7 +63,15 @@ function judgeTicks({ status }, text, asks = /^\s*Which breads\b/i) {
   for (const o of m.options) {
     const t = /^(Tick|Untick) (.+)$/.exec(o.label);
     if (!t) {
-      if (!/^(Submit|Next): /.test(o.label)) bad.push('a button that is not a row, Submit or Next: ' + show(`${o.n} ${o.label}`));
+      const sub = /^(Submit|Next): (.+)$/.exec(o.label);
+      if (!sub) { bad.push('a button that is not a row, Submit or Next: ' + show(`${o.n} ${o.label}`)); continue; }
+      // Review: its digit must never be typed as an answer (the walk presses only a button marked submit), it is the
+      // form's own last row, and it carries exactly the ticks the rows show (Submit with none ticked opens a review step).
+      const on = rows.filter((r) => r.on).map((r) => r.name);
+      if (o.submit !== true) bad.push('a ' + sub[1] + ' button not marked for the walk, so its digit could be typed: ' + show(`${o.n} ${o.label}`));
+      if (o.n !== m.count) bad.push(sub[1] + ' is not the form\'s last row: ' + show(`${o.n} ${o.label}`) + ' of ' + m.count);
+      if (!on.length) bad.push(sub[1] + ' is offered with nothing ticked');
+      if (sub[2] !== on.join('; ')) bad.push(sub[1] + ' names ' + show(sub[2]) + ' but the rows show ' + show(on));
       continue;
     }
     const row = rows[o.n - 1];

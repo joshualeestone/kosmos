@@ -178,6 +178,21 @@ test('kosmos#10769: the tick-several judge passes the tick buttons and refuses b
   assert.match(said({ ...real, options: [{ n: 1, label: 'Rye' }] }), /not a row, Submit or Next/);
   assert.match(said({ ...real, question: 'Which colour would you like? [[ ] Rye; [ ] Wheat; [ ] Spelt]' }), /not this form's own/);
   assert.match(said({ ...real, question: 'Which breads would you like to show?' }), /no row list/);
+  // Submit (review of the judge): only the walk's own button, on the last row, with the rows' own ticks.
+  const ticked = kept('question-menu-multiselect-submit-highlighted-2.1.345.txt');
+  const sub = readers.status.claudeAnswerableMenu(ticked);
+  assert.ok(sub && sub.options.some((o) => o.submit), 'CONTROL: the kept Submit drawing offers a Submit, or the arms below test nothing');
+  const saidT = (menu) => s.ticks.judge({ ...readers, status: { ...readers.status, claudeAnswerableMenu: () => menu } }, ticked).join(' | ');
+  const one = sub.options.find((o) => o.submit);
+  assert.match(saidT({ ...sub, options: [{ ...one, submit: undefined }] }), /not marked for the walk/);
+  assert.match(saidT({ ...sub, options: [{ ...one, n: 2 }] }), /not the form's last row/);
+  assert.match(saidT({ ...sub, options: [{ ...one, label: 'Submit: Rye; Wheat' }] }), /but the rows show/);
+  // Two rows ticked, as the reader joins them ('; '): passes. Built from the kept drawing with Wheat's box ticked too.
+  const two = ticked.replace(/\[ \] Wheat/, '[✔] Wheat');
+  const subTwo = readers.status.claudeAnswerableMenu(two);
+  assert.ok(subTwo && subTwo.options.some((o) => o.submit && o.label === 'Submit: Rye; Wheat'), 'CONTROL: two ticks read as one Submit: ' + JSON.stringify(subTwo && subTwo.options));
+  assert.deepEqual(s.ticks.judge(readers, two), [], 'a real two-tick Submit is refused by the judge');
+  assert.match(said({ ...real, options: [{ n: real.count, label: 'Submit: Rye', submit: true }] }), /nothing ticked/);
 });
 
 test('each judge passes the kept drawing of its own screen and refuses another one', () => {
