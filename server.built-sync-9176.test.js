@@ -68,12 +68,8 @@ function world(t, { changed = true, built = false } = {}) {
   projectsEngine.syncAgent = (who, roster, opts) => { synced.push([who, !!(opts && opts.byOther)]); return { state: projectsEngine.TOLD.TOLD, changed: true }; };
   // A new mark (waitsOnly false), so the route's whole new-mark path runs; the task message cap is 0, so nothing is typed.
   tasksEngine.setBuilt = () => ({ ok: true, changed, task: { ...task, builtAt: '2026-11-26T12:00:00Z', builtWho: ['mara'] } });
-  // A repeat rule on a built task drops the mark (as tasks.setRepeat does).
-  tasksEngine.setRepeat = (id, n, rule, opts = {}) => {
-    const { builtAt: _b, builtWho: _w, ...rest } = task;
-    if (opts.out) opts.out.droppedBuilt = !!task.builtAt;   // as the real one reports it (engine/builtmark-9176.test.js pins that)
-    return { ...rest, repeat: { every: 'day' } };
-  };
+  // kosmos#10696 part 3: a repeat rule keeps a built mark, as tasks.setRepeat does (engine/builtmark-9176.test.js pins that).
+  tasksEngine.setRepeat = () => ({ ...task, repeat: { every: 'day' } });
   tasksEngine.clearBuilt = () => ({ ok: true, changed, task });
   t.after(() => { Object.assign(projectsEngine, { readAll: real.readAll, syncAgent: real.syncAgent }); Object.assign(tasksEngine, { setBuilt: real.setBuilt, clearBuilt: real.clearBuilt, setRepeat: real.setRepeat }); board.restore(); });
   return { synced, mara: sendertoken.mint('mara').token };
@@ -100,11 +96,14 @@ test('#9176 CONTROL: a mark that changed nothing syncs nobody', async (t) => {
   assert.deepEqual(w.synced, []);
 });
 
-test('#9176 review 5: a repeat rule that drops a built mark re-syncs every holder', async (t) => {
+/* kosmos#10696 part 3 replaced #9176 review 5: a repeat rule keeps the built mark, so the holders' lists do not change
+   and nobody is re-synced for it. */
+test('#10696 part 3: a repeat rule on a built task keeps the mark and re-syncs nobody for it', async (t) => {
   const w = world(t, { built: true });
   const r = await call('POST', '/api/project/p9176/task/1/repeat', { headers: asAgent(w.mara), body: { every: 'day' } });
   assert.equal(r.code, 200, r.code + ' ' + r.text.slice(0, 200));
-  assert.deepEqual(w.synced.sort(), [['mara', false], ['otto', true]]);
+  assert.deepEqual(w.synced, []);
+  assert.ok(JSON.parse(r.text).task.builtAt, 'the answer still carries the mark');
 });
 
 test('#9176 review 5 CONTROL: a repeat rule on a task that was not built syncs nobody for the mark', async (t) => {
