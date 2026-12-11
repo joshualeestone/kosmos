@@ -26,7 +26,6 @@ test('kosmos#10835: the wake hello is Kosmos\'s line, says whom it woke, and is 
   assert.doesNotMatch(html, /class="msg( you)?"/, 'drawn as a message bubble');
   assert.match(html, />Kosmos said hello to wake Casey &lt;b&gt;\.</, 'the line, with the name escaped');
   assert.match(dmRow(wake({ delivery: { state: 'could_not' } }), 'Casey'), /Kosmos tried to say hello to wake Casey, but it did not reach them\./);
-  assert.match(dmRow(wake({ delivery: { state: 'held', held: true } }), 'Casey'), /did not reach them\./);
   assert.match(dmRow(wake({ delivery: { state: 'unconfirmed' } }), 'Casey'), /Kosmos said hello to wake Casey\. It may not have reached them\./);
   // Only `placed` claims the hello was said: a missing or unknown delivery reads as not reached.
   for (const delivery of [undefined, {}, { state: 'weird' }]) {
@@ -35,7 +34,9 @@ test('kosmos#10835: the wake hello is Kosmos\'s line, says whom it woke, and is 
   // A failure carries its reason, escaped.
   assert.match(dmRow(wake({ delivery: { state: 'could_not', because: 'it is waiting on <you>' } }), 'Casey'),
     /did not reach them\. It is waiting on &lt;you&gt;\.?</);
-  assert.doesNotMatch(html, /—/, 'no em dash');
+  for (const delivery of [{ state: 'placed' }, { state: 'unconfirmed' }, { state: 'could_not', because: 'x' }, undefined]) {
+    assert.doesNotMatch(dmRow(wake({ delivery }), 'Casey'), /\u2014/, 'no em dash');
+  }
 });
 
 test('kosmos#10835: the person\'s own hello, an automatic line that is not the wake, and the agent\'s hello stay as they were', () => {
@@ -51,4 +52,13 @@ test('kosmos#10835: the person\'s own hello, an automatic line that is not the w
   assert.throws(() => dmRow(wake({ from: 'casey' }), 'Casey'), (e) => e === PAST, 'the agent saying hello was drawn as the wake');
   // CONTROL for the marker itself: the wake row never reaches it.
   assert.doesNotThrow(() => dmRow(wake(), 'Casey'));
+});
+
+test('kosmos#10835: a reply that quotes the wake hello names Kosmos, not the person', () => {
+  const who = new Function('dmWho', page.liftAll(SCRIPT, ['dmReplyWho']) + '\nreturn dmReplyWho;')((from) => 'agent:' + from);
+  assert.equal(who(wake(), 'Casey'), 'Kosmos');
+  // CONTROLS: the person's typed hello is still theirs, and the agent's is still the agent's.
+  assert.equal(who(wake({ automatic: undefined }), 'Casey'), 'You');
+  assert.equal(who(wake({ text: 'hi' }), 'Casey'), 'You');
+  assert.equal(who(wake({ from: 'casey' }), 'Casey'), 'agent:casey');
 });

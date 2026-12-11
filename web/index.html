@@ -48160,7 +48160,12 @@ let DM_ROWS_OF = null;         // which agent DM_ROWS was painted for
 let DM_ROWS_NAME = '';         // that agent's display name
 let DM_ROWS_OLDER = 0;         // older messages the thread did not send (only the last 200 come)
 let DM_ROWS_OLDEST = null;     // the `at` of the oldest row the thread did send
-function dmReplyWho(m, name) { return m && m.from ? dmWho(m.from, name) : 'You'; }
+/* kosmos#10835: a reply to the wake hello quotes Kosmos, not the person (dmRow draws that row as Kosmos's line, and
+   recognises it by the same shape; inline in both, since tests lift each on its own). */
+function dmReplyWho(m, name) {
+  if (m && !m.from && m.automatic === true && m.text === 'hello' && !m.attachment && !(Array.isArray(m.attachments) && m.attachments.length)) return 'Kosmos';
+  return m && m.from ? dmWho(m.from, name) : 'You';
+}
 function dmReplyHead(m, name, adjacent) {
   if (!m || typeof m.replyTo !== 'string' || !m.replyTo) return '';
   const orig = DM_ROWS.get(m.replyTo);

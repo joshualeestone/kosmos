@@ -19,9 +19,11 @@ Addresses #10835.
 ## Known limits
 - A script on this computer that forwards the person's outside chats also posts `automatic: true` (#8864). A forwarded line that is exactly "hello" would be drawn as the wake.
 - The iPhone and Android apps draw their own conversation; this changes the web page (and the Mac app, which shows it). The phones are a follow-up.
-
 - A failed wake shows no Try again: the ordinary row's retry would resend a typed "hello" as the person's own message, which is the bug this fixes. Starting the agent again sends a fresh wake.
 - Decided (review round 2): the forwarded-"hello" case stays a known limit rather than adding a mark. No stored field tells the wake from a script's automatic "hello" (server.js keeps only `automatic`), a new request field would change the iPhone's pinned request (needs Liu Kang's go-ahead), and rows already stored would still need recognising by shape. What would change this: a script on this computer that routinely forwards a bare "hello", or a go-ahead for an iPhone-side mark, which is the follow-up to raise.
+
+- A reply that quotes the wake (the agent answering it, or the person replying to it) names Kosmos, not the person (`dmReplyWho`, same shape test).
+- The wake line has no time, like Kosmos's other quiet lines in the conversation.
 
 ## Tests
 - `web.wakehello-10835.test.js`: the wake row in each delivery state, escaped name, no em dash; controls that differ from the wake in one field each (typed, other words, a file, the agent's own hello) still go on to be drawn as messages. Negative control: disabling the branch turns both tests red.
