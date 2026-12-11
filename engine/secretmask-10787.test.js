@@ -130,3 +130,22 @@ test('#10787 review 1: a random id is still a key where the new allowances do no
     'see two-words-v2-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d',
   ]) assert.ok(kinds(t, PLAIN).includes('long_token'), t);
 });
+
+test('#10787 review 3: a site id, an unpadded date, a bill number and a PMC id are plain (CONTROL: the old rule reads each as a key)', () => {
+  for (const t of [
+    'see https://stackoverflow.com/questions/78123456/how-to-use-python3-asyncio',
+    'see https://www.theverge.com/2024/3/15/24101234/apple-macbook-air-m3-review',
+    'see https://www.dallasnews.com/news/politics/2024/03/15/texas-house-passes-bill-hb1234/',
+    'see https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1234567/figure/fig3',
+    'see https://www.redfin.com/TX/Dallas/123-Main-St-75201/home/12345678',
+  ]) { assert.deepEqual(kinds(t, PLAIN), [], t); assert.ok(kinds(t).includes('long_token'), 'control: ' + t); }
+});
+
+test('#10787 review 3: only one site id is free, and a random id stays a key (CONTROL: one id is plain)', () => {
+  assert.deepEqual(kinds('see https://stackoverflow.com/questions/78123456/how-to-use-python3-asyncio', PLAIN), []);
+  for (const t of [
+    'see https://stackoverflow.com/questions/78123456/91234567/how-to-use-python3-asyncio',
+    'see https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
+    'see https://app.example.com/projects/3f2a9c1e-7b4d-4e2a-9c1e-7b4d4e2a9c1e/tasks',
+  ]) assert.ok(kinds(t, PLAIN).includes('long_token'), t);
+});

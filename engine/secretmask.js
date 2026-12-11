@@ -1274,11 +1274,14 @@ function isPlainPath(run) {
    real on a false alarm (the backup leaves the whole file out) and asks for it with { plain: true }. Callers that only
    hide text from view keep the old rule: hiding a link there costs nothing. Every named key rule still runs first.
    A run is plain when, split at / and then at - and _, every piece is one of:
-     a word (3 to 20 letters, a sixth of them vowels, no 4 consonants in a row, no q without u), or Capitalized words
+     a word (3 to 20 letters, a sixth of them vowels, y counting as one inside a word, no 5 consonants in a row, no q
+       without u), or Capitalized words
        run together (GardenTools), or a word with a number of up to 3 digits after it (erc20);
-     a mark, at most 2 in a run and fewer than its words: one or two lowercase letters (as, ai), an acronym of 2 to 5
-       capitals (PDF), one or two letters with a number (r03, v2), or a number with a unit of up to 3 letters (500mi);
-     a number of up to 8 digits; a year (19xx, 20xx), a date or a timestamp (as isPlainPath reads one);
+     a mark, fewer than its words, and at most 2 (or up to 4 when words outnumber them 3 to 2): one or two lowercase
+       letters (as, ai) or a capital with one (St, Dr), three lowercase letters standing alone between slashes (pmc), an acronym of 2 to 5 capitals (PDF), one or two letters with a number of up to 4 digits (r03,
+       hb1234), capitals with a number (PMC1234567), or a number with a unit of up to 3 letters (500mi);
+     a number of up to 8 digits; a year (19xx, 20xx), a date or a timestamp (as isPlainPath reads one), /YYYY/MM/DD/ read
+       as one date; one whole segment of 5 to 9 digits (a site's id: questions/78123456), not counted;
      tree, commit, commits or blob (not counted as words), and one commit id (7 to 40 lowercase hex) right after one;
    with at least two words, at least four pieces in a slug with no /, and at most 8 digits, counting every digit but
    those of the first date and the commit id (review: Renet's attack on kosmos#10787). Residual: a secret cut into
@@ -1298,18 +1301,19 @@ function plainShape(run) {
   if (!segs.length || segs.some((seg) => seg.length > 200)) return false;
   const GIT_WORD = /^(?:tree|commit|commits|blob)$/;
   const PATH_NAME = /^(?:src|pkg|cmd|img|imgs|css|scss|js|ts|tsx|jsx|bin|etc|tmp|dist|www|cdn|svg|png|jpg|pdf|md|wp|amp)$/;
-  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false;
+  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let idSeen = false;
   const digitsOf = (p) => (p.match(/[0-9]/g) || []).length;
   for (const seg of segs) {
     if (!commitSeen && /^[0-9a-f]{7,40}$/.test(seg) && GIT_WORD.test(prev)) { commitSeen = true; prev = seg; pieces++; continue; }
+    if (!idSeen && /^[0-9]{5,9}$/.test(seg) && !isDate(seg)) { idSeen = true; prev = seg; pieces++; continue; }
     for (const p of seg.split(/[-_]/).filter(Boolean)) {
       pieces++;
       const wn = /^([A-Za-z]{3,20})([0-9]{1,3})$/.exec(p);
       if (GIT_WORD.test(p) || PATH_NAME.test(p)) { /* allowed, not counted as a word */ }
       else if (word(p)) words++;
       else if (wn && word(wn[1])) { words++; digits += wn[2].length; }
-      else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z]{2,5}$/.test(p)) marks++;
-      else if (/^[a-z]{1,2}[0-9]{1,3}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p)) { marks++; digits += digitsOf(p); }
+      else if (/^[a-z]{1,2}$/.test(p) || /^[A-Z][a-z]?$/.test(p) || /^[A-Z]{2,5}$/.test(p) || (p === seg && /^[a-z]{3}$/.test(p))) marks++;
+      else if (/^[a-z]{1,2}[0-9]{1,4}$/.test(p) || /^[0-9]{1,4}[a-z]{1,3}$/.test(p) || /^[A-Z]{2,5}[0-9]{1,8}$/.test(p)) { marks++; digits += digitsOf(p); }
       else if (isDate(p)) { if (dateSeen) digits += digitsOf(p); dateSeen = true; }
       else if (/^[0-9]{1,8}$/.test(p)) digits += p.length;
       else return false;
