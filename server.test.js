@@ -2831,6 +2831,8 @@ test('the roles route carries the copy the creation actually uses', async () => 
   const ownServed = JSON.parse(res.body).own;
   assert.ok(ownServed && ownServed.instructions === roles.byKey('own').instructions,
     "the third radio's prefill is not the engine's own example, so the words a person reads are not the words the agent boots from");
+  // kosmos#10833: the flag a client reads before it sends `job`; a board without it would drop the person's words.
+  assert.equal(ownServed.job, true, 'the roles route no longer says this board takes the job in the person\'s own words');
   for (const r of got) {
     const real = roles.byKey(r.key);
     assert.ok(real, `the route served a role '${r.key}' that cannot be created`);

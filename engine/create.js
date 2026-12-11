@@ -633,6 +633,12 @@ function teamBlockBody(brief) {
   return (/^#{1,6} /.test(body) ? '' : '## Your team\n\n') + body + '\n';
 }
 
+/* kosmos#10833: the own template with the person's job in it. Neutralised like a team brief, so words carrying a
+   kosmos marker cannot make a later splice find two spans. */
+function ownJobText(shown, job) {
+  return roles.withJob(roles.instructionsFor('own', shown), require('./projects').neutralise(job));
+}
+
 /* kosmos#8784: the name a "that name is taken" refusal gives. The existing agent's own display name when it has one (a
    second spelling, "Taylors Coach", is told about "Taylor's Coach", the name the board shows); otherwise what was typed,
    so a leftover folder with no profile keeps the person's capitals ("Josh", not the machine's "josh"). readIdentity
@@ -6613,6 +6619,9 @@ function createAgentInner(opts) {
   // its team brief is LAYERED INTO the role's standard instructions as its own block. It never replaces
   // them the way `instructions` (the person's own words, verbatim) does, so every standard block lands.
   const wantTeam = opts && opts.teamInstructions !== undefined ? opts.teamInstructions : undefined;
+  // kosmos#10833: the job in the person's own words ("Describe it yourself"), layered into the own template like a
+  // team brief, never replacing it. Own only, and never with `instructions` or a team brief.
+  const wantJob = opts && opts.job !== undefined ? opts.job : undefined;
   // Project ids the route already validated; used once, to compose the
   // projects block into the first write (#323). Never read from here again.
   const wantProjects = opts && Array.isArray(opts.projects)
@@ -6645,6 +6654,20 @@ function createAgentInner(opts) {
       teamBlockBody(wantTeam), require('./projects').TEAM_START, require('./projects').TEAM_END);
     if (Buffer.byteLength(composed, 'utf8') > require('./instructions').MAX_BYTES) {
       return { outcome: OUTCOME.REFUSED, because: 'this team member\'s brief is too long to fit in its instructions', steps };
+    }
+  }
+  if (wantJob !== undefined) {
+    if (roleKey !== 'own') {
+      return { outcome: OUTCOME.REFUSED, because: 'the job in your own words is only for an agent you describe yourself', steps };
+    }
+    if (wantInstructions !== undefined || wantTeam !== undefined) {
+      return { outcome: OUTCOME.REFUSED, because: 'give the job in your own words or the whole instructions, not both', steps };
+    }
+    if (typeof wantJob !== 'string' || !wantJob.trim()) {
+      return { outcome: OUTCOME.REFUSED, because: 'the job has to be words, or leave it out and the agent asks you for it', steps };
+    }
+    if (Buffer.byteLength(ownJobText(shown, wantJob), 'utf8') > require('./instructions').MAX_BYTES) {
+      return { outcome: OUTCOME.REFUSED, because: 'this job is too long to fit in its instructions, trim it a little', steps };
     }
   }
   if (wantInstructions !== undefined
@@ -7457,7 +7480,7 @@ function createAgentInner(opts) {
     // newline either way, matching what instructionsFor produces.
     let text = wantInstructions !== undefined
       ? wantInstructions.replace(/\n?$/, '\n')
-      : roles.instructionsFor(roleKey, shown);
+      : wantJob !== undefined ? ownJobText(shown, wantJob) : roles.instructionsFor(roleKey, shown);
     // #4557: the team brief goes INTO the role's text, first, so the blocks below land around it as they
     // do for any agent. Checked to fit before anything was made (above).
     if (wantTeam !== undefined) {
