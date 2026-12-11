@@ -113,6 +113,8 @@ function chk(ok, label, extra) {
           chk(s.value === '2031-05-06' && (s.words === 'none' || s.words === 'normal') && !/no date/.test(s.label), tag + 'a set date shows as a date', JSON.stringify(s));
           const set = await ink('#tk-due');
           chk(set > 60, tag + 'and is painted', 'spread ' + set);
+          const ink2 = await page.evaluate(() => { const d = document.getElementById('tk-due'); return [getComputedStyle(d).color, getComputedStyle(d.closest('.tmeta')).color]; });
+          chk(ink2[0] === ink2[1], tag + 'in its row\'s full text colour, not the quiet label\'s', ink2.join(' / '));
           tasks.setDue(p.id, 1, '');
           await page.evaluate(async () => { await pjReload(); });
           await page.waitForFunction(() => document.getElementById('tk-due').value === '', null, { timeout: 8000 });
@@ -130,7 +132,8 @@ function chk(ok, label, extra) {
           chk(h < 12, tag + 'and paints no time of its own', 'spread ' + h);
           await page.selectOption('#tk-hold-for', '');
           const gone = await page.evaluate(() => getComputedStyle(document.getElementById('tk-hold-at').parentElement, '::after').content);
-          chk(gone === 'none' || gone === 'normal', tag + 'and the words go when the field is hidden', gone);
+          const boxed = await page.evaluate(() => document.getElementById('tk-hold-at').parentElement.getClientRects().length);
+          chk((gone === 'none' || gone === 'normal') && boxed === 0, tag + 'and the words and their box go when the field is hidden', gone + ' ' + boxed);
           tasks.setOnHold(p.id, 1, false, { viaScreen: true });
 
           /* kosmos#10767, through the page's own row makers: the room and a direct message, sent and still sending. */
