@@ -102249,6 +102249,7 @@ const ASB_SEL = 'button, a[href], input:not([type="hidden"]), select, textarea, 
    The notice is a bordered box, measured whole; the working line spans its column, so it is measured by its client
    rects (its words and its face). An empty one is passed over. */
 const ASB_TEXT_SEL = '#d-dmoff, #d-busy';
+const ASB_TEXT_WHOLE = '#d-dmoff';   // of those, the ones measured by their whole box
 function asbTextRects(el) {
   if (!el.textContent.trim()) return [];
   const r = document.createRange();
@@ -102283,7 +102284,7 @@ function asbLift(el, follower) {
       if (q.closest('#asblayer, #tiplayer, [hidden]')) continue;
       const qb = q.getBoundingClientRect();
       if (!boxes.some((x) => hit(x, qb)) || getComputedStyle(q).visibility === 'hidden') continue;   // the cheap test first
-      const rects = q.id !== 'd-dmoff' ? asbTextRects(q) : q.textContent.trim() ? [qb] : [];
+      const rects = !q.matches(ASB_TEXT_WHOLE) ? asbTextRects(q) : q.textContent.trim() ? [qb] : [];
       for (const t of rects) if (boxes.some((x) => hit(x, t))) lift = Math.max(lift, vh - t.top + 12);
     }
     if (!lift) return;
