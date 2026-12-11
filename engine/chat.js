@@ -1305,10 +1305,10 @@ function readComposer(target, card) {
   if (!got.ran || got.status !== 0) return { ok: false };
   return status.composerText(got.out, { rows: true });
 }
-/* kosmos#10797: Codex's and Gemini's prompts are read too (status.promptText), only to follow a line of ours: was it taken
+/* kosmos#10797: Codex's, Gemini's and Grok's prompts are read too (status.promptText), only to follow a line of ours: was it taken
    after the Enter, and does one kept behind a question stand there whole again. What else stands in them is never judged
    or held back for, as before. Measured: both are empty 5 to 8 ms after an Enter, idle or at work. */
-const promptReadable = (card) => !!card && (card.runner === 'codex' || card.runner === 'gemini');
+const promptReadable = (card) => !!card && (card.runner === 'codex' || card.runner === 'gemini' || card.runner === 'grok');
 /* Only Claude Code's box is read this way; other runners draw their own and keep today's verdict. */
 const composerReadable = (card) => !!card && String(card.runner || 'claude') === 'claude';
 /* #6256 item 1: true only when a Claude Code card's input box is read and holds nothing (roomhold's retry of posts
@@ -3440,7 +3440,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     if (answer === 'key' || boxHasText || !questionOpenedMeanwhile(allowed.card, sessionName, roster, at)) return null;
     /* UNCONFIRMED, not COULD_NOT: the text is in the pane, and COULD_NOT means none of it is. */
     const verdict = { state: DELIVERY.UNCONFIRMED, unsubmitted: true, confirm: 'question', because: OPENED_MEANWHILE_BECAUSE + OPENED_NOT_KEPT, at, paneState, paneNote: noteFor(DELIVERY.UNCONFIRMED) };
-    if (!read) return { ...verdict, untold: true };   // a kept room post stays kept. Grok, Antigravity: their box cannot be read, so Kosmos cannot send the line from it later
+    if (!read) return { ...verdict, untold: true };   // a kept room post stays kept. Antigravity, Muse: their box cannot be read, so Kosmos cannot send the line from it later
     unsentSeq += 1;
     const seq = unsentSeq;
     rememberUnsent(target, { wire, at: Date.now(), seq, seen: '', ...(chip ? { chip, chipPid: panePidOf(target) } : {}) });   // pressed once the box is back and shows this line

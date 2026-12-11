@@ -31,5 +31,23 @@ test('#10797: no prompt is read where a question covers it, nor a line that was 
   // The line stands higher up as a sent one, and the program is at work: no prompt of its own below.
   assert.deepEqual(status.promptText('codex', '› ' + LINE + '\n\n• Working (3s)\n\n  gpt-5.4 default · ~/proj\n'), { ok: false });
   assert.equal(status.promptText('codex', '› ' + LINE + '\n\n• Done.\n\n› \x1b[2mAsk Codex to do anything\x1b[0m\n\n  gpt-5.4 default · ~/proj\n').text, '');
-  assert.deepEqual(status.promptText('grok', '› ' + LINE), { ok: false }, 'a provider with no reader');
+  assert.deepEqual(status.promptText('antigravity', '› ' + LINE), { ok: false }, 'a provider with no reader');
+});
+
+test('#10797: grok: an empty prompt, a line and a long one; its own suggestion is not a typed line; no prompt under a question', () => {
+  const line = '[from bob] please read the two files and say which of them is newer, then write one short line about it in this room';
+  for (const size of ['80x40', '44x40']) {
+    const g = (what) => read('grok', 'grok-screens/prompt-' + size + '-' + what + '-1.0.41.ansi');
+    for (const what of ['empty', 'suggestion']) assert.deepEqual([g(what).ok, g(what).text], [true, ''], size + ' ' + what);
+    assert.match(fs.readFileSync(at('grok-screens/prompt-' + size + '-suggestion-1.0.41.ansi'), 'utf8'), /\u276f [^\n]*Thank you, noted/, 'CONTROL: the suggestion is drawn there');
+    assert.deepEqual([g('line').text, g('line').cut], [line, false], size);
+    const long = g('long');
+    assert.ok(long.cut && long.text.length > 400 && /word60 is a longer part of this message,$/.test(long.text) && !/[\u2584\u2588\u2502]/.test(long.text), size + ': ' + JSON.stringify(long).slice(0, 300));
+  }
+  const all = fs.readFileSync(at('grok-screens/prompt-80x40-long-1.0.41.ansi'), 'utf8');
+  const whole = status.promptText('grok', all).text;
+  for (let c = 0x2581; c <= 0x2588; c += 1) assert.equal(status.promptText('grok', all.replace('\u2584', String.fromCharCode(c))).text, whole, 'the bar may begin with ' + String.fromCharCode(c));
+  const questions = fs.readdirSync(at('grok-screens')).filter((f) => /^question-(?!unfocused|draft)/.test(f));
+  assert.ok(questions.length > 8, 'CONTROL: the recorded questions were found');
+  for (const f of questions) assert.deepEqual(read('grok', 'grok-screens/' + f), { ok: false }, f);
 });
