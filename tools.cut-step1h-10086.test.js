@@ -285,9 +285,9 @@ for (const [sig, code] of [['TERM', 143], ['INT', 130]]) {
     const reader = stubReader(dir, `echo $$ > "${pidFile}"; exec sleep 300`);
     // The stand-in kill waits after the group kill until the reader is gone, so the second kill always finds nothing.
     // bash 3.2 now and then drops one INT under load (1 in 100, measured), so the signal is sent again, but only while the
-    // trap has not started. Only INT needs set -m: without it a background subshell ignores INT.
+    // trap has not started (its first act is a -TERM; the step's own checks are -0). Only INT needs set -m: without it a background subshell ignores INT.
     const script = `set -euo pipefail; . "${LIB}"
-kill() { : > "${started}"; builtin kill "$@" || return $?; case "$*" in "-TERM -- -"*) for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do builtin kill -0 "$pid" 2>/dev/null || { echo GONE; return 0; }; sleep 0.2; done;; esac; }
+kill() { if [ "$1" = -TERM ]; then : > "${started}"; fi; builtin kill "$@" || return $?; case "$*" in "-TERM -- -"*) for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do builtin kill -0 "$pid" 2>/dev/null || { echo GONE; return 0; }; sleep 0.2; done;; esac; }
 ${sig === 'INT' ? 'set -m; ' : ''}( cut_signin_dates 30 "${reader}" ) & p=$!; set +m
 for i in $(seq 1 50); do [ -s "${pidFile}" ] && break; sleep 0.2; done; sleep 0.5
 for k in 1 2 3 4; do builtin kill -${sig} "$p" 2>/dev/null || break; for i in $(seq 1 20); do [ -e "${started}" ] && break 2; sleep 0.2; done; done

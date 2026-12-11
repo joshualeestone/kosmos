@@ -90,6 +90,7 @@ test('every unlisted file that asks whether it is on a Mac is named here, with w
     'install.uninstall-gemini-8362.test.js': 'skips off macOS and Linux only',
     'install.uninstall-geminihooks-8364.test.js': 'skips off macOS and Linux only',
     'install.uninstall-unwire-5998.test.js': 'skips off macOS and Linux only',
+    'tools.cut-step1h-10086.test.js': 'one test, the ^C one, is for the Mac that cuts; the rest, its TERM twin included, run on both',
     'server.test.js': 'a helper reads the model from the job on Linux and from the plan on a Mac; every test runs on both',
   };
   const listed = new Set(ns.listedLines(fs.readFileSync(ns.MAC_ONLY_FILE, 'utf8')));

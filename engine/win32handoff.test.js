@@ -436,7 +436,7 @@ test('🛑 an OLD board serving a NEW page (a zip unpacked over the running inst
 });
 
 test('the default probe says "not answering" on a closed port', async () => {
-  const port = await serveOnce((q, s) => s.end(), async (p) => p); // bound, then closed
+  const port = await closedPort();
   const w = world({ starts: null });
   const opts = w.opts({ port });
   delete opts.probe;

@@ -31,9 +31,10 @@ Two new tests force that order, one for TERM and one for INT. Both fail on the o
 
 They free a `listen(0)` port and expect nothing to listen there. The system can hand the same number to the next server.
 Three of them went red that way or in the same pattern on 2026-12-10 (#10730); `win32relocate` has the same shape as
-`win32handoff`. They now use `test-support/closed-port.js`, which picks from below every system's hand-out range.
+`win32handoff`. They now use `test-support/closed-port.js`, which picks from below each system's usual
+hand-out range.
 
-The other places with the pattern are on branch `randomreds-10052`, after the release freeze. Splinter asked for this
+The other places with the pattern are on branch `randomreds-10052`, after the release freeze. Splinter (the PM) asked for this
 split, so that little changes the night before a cut.
 
 ## Weakest premise
@@ -47,7 +48,8 @@ gives 1. The order itself was forced here, not seen: 150 plain runs on this Mac 
   Node tests, no failures.
 - The two new tests, 20 at a time for 100 runs after review round 1: 100 passed.
 - Review round 1 (Opus) found that the INT test itself could go red under load, because bash 3.2 sometimes drops a
-  single INT. The test now repeats the signal. A real ^C can be lost the same way during this step, today and after
+  single INT. The test now repeats the signal until the trap
+  has started. A real ^C can be lost the same way during this step, today and after
   this change.
 - The first CI run (dd4f203c51) was red in two Linux jobs, both from the new tests. test-support.closed-port.test.js did
   not start with tmpscope. And both signal tests crashed bash 5.3.9 (exit 139): they used `set -m`, with which any signal
@@ -55,3 +57,5 @@ gives 1. The order itself was forced here, not seen: 150 plain runs on this Mac 
   The cut uses no `set -m` and runs on a Mac. TERM now runs without it everywhere; INT needs it, so it runs on a Mac only.
 - After that, on a hosted Linux runner (run 48721107336, 10 at a time): TERM passed 50 of 50, and failed 50 of 50 on the
   old script. On this Mac, both tests passed 100 of 100, 20 at a time.
+- Review round 3 (Opus) found that the repeat never happened: the step's own `kill -0` already counted as "started". Now
+  only a `-TERM` does. With the first signal dropped on purpose, both tests pass on the second.
