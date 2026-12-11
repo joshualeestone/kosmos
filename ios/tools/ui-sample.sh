@@ -144,7 +144,7 @@ classes="$classes TextSizeUITests:4"
 #   table, By agent and the history (1 check; plain arm only). Its own line, as above.
 classes="$classes UsageUITests:1"
 # kosmos#8959 slice D2a: ModelsUITests, Settings' AI Models row opening the native, read-only list: a section per
-#   provider, each row's pill in the page's words, and the footer that sends changes to the computer (1 check; lazy
+#   provider, each row's pill in the page's words, and the footer that sends changes to the computer (1 check; plain
 #   arm only). Its own line, mid-list after its #8959 siblings, so end-of-list additions do not collide with it.
 classes="$classes ModelsUITests:1"
 # kosmos#8959 slice D2b1: ConnUITests, Settings' Connections row opening the native, read-only list: each service's
@@ -180,7 +180,7 @@ classes="$classes TableBubbleUITests:2"
 #   mark (KOSMOS_SAMPLE_DIAG_ANSWER=kept), or the failure with Try again and Share instead (refused) (2 checks).
 classes="$classes ChatDiagSendUITests:2"
 # kosmos#9644: RoomDiagSendUITests, a project room's blank banner sends its report (Sent, or the failure with Try again and
-#   Share instead) (2 checks). Lazy arm only: rooms draw with the lazy list.
+#   Share instead) (2 checks). Plain arm only: a room draws with RoomView's own list, not the chat's.
 classes="$classes RoomDiagSendUITests:2"
 # kosmos#9833: DiagnosticSwitchUITests, a diagnostic note shows only while "Show diagnostic messages" is on: off shows
 # nothing, the same launch with it on shows the note under the word Diagnostic (the control), and a phone that never set
@@ -195,14 +195,14 @@ classes="$classes ChatCloseSeenUITests:3"
 # the keyboard already up and without it, draws them and never says it did not load; and a room whose posts are there at
 # the open is not rebuilt (3 checks). Each prints a UI-NOTE saying whether the list drew by itself or was rebuilt. The
 # fourth method is a probe, not a check: the first staging with the look switched off (KOSMOS_SAMPLE_ROOM_NOLOOK=1), which
-# only prints what the unrepaired room did and cannot fail on the product. Lazy arm only: rooms draw with the lazy list.
+# only prints what the unrepaired room did and cannot fail on the product. Plain arm only: a room draws with RoomView's own list, not the chat's.
 classes="$classes RoomSlowArrivalUITests:4"
 # kosmos#9644 (Josh on build 84, 12-05: a room's box dead after the keyboard went down, the list jumping as he sent, an
 # agent's post against the left edge): RoomQuickSendsUITests, four posts sent one after another in a short room with the
 # keyboard up and an agent answering each (KOSMOS_SAMPLE_ROOM_SEND, KOSMOS_SAMPLE_ROOM_ANSWER), then a drag and a tap on the
 # box. Three checks on the old room list as build 85 has it (build 84's room changes off, RoomView.build84; since
 # kosmos#9983 the way back under Settings > Diagnostics, a person's room being the new list), one that a sideways shift
-# of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS). Lazy arm only. Its three probes of build 84's
+# of the room's list is put back (KOSMOS_SAMPLE_SIDEWAYS). Plain arm only. Its three probes of build 84's
 # room were removed on 12-07 (kosmos#9644): with build 84's changes off they never reached their case.
 classes="$classes RoomQuickSendsUITests:4"
 skip=""

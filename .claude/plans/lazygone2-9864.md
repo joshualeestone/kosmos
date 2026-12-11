@@ -24,12 +24,13 @@ Deleting the old list (#9864's last step) is a later pull request, after this on
   branch is marked unreachable (it goes with the old list).
 - ios.uibuild-8993.test.js: its pin on the test-runner variables follows (`$uikitlist`).
 - ios/LogicTests/room/main.swift: the source pins follow the two ChatView lines.
-Follow-up, not here: seven classes (KeyboardSlide, StopAdding, SendMovesOnce, EndPull, UnsentDraft, TableBubble,
-ChatDiagSend) now run the same checks on both arms. Once both pass, one copy of each goes, to save hosted Mac minutes.
-The lazy list's rebuild checks then run nowhere, which is correct: no phone draws that list.
 - The plain arm is labelled "plain" (it was "lazy"). .github/workflows/ios.yml's comment on the uikit job says the same.
 - ios/LogicTests/room/main.swift: the pin that the sample default is gone reads uikitListChosen's own body for any
   mention of KOSMOS_SAMPLE_AGENTS, not one spelling.
+
+Follow-up, not here: seven classes (KeyboardSlide, StopAdding, SendMovesOnce, EndPull, UnsentDraft, TableBubble,
+ChatDiagSend) now run the same checks on both arms. Once both pass, one copy of each goes, to save hosted Mac minutes.
+The lazy list's rebuild checks then run nowhere, which is correct: no phone draws that list.
 
 
 ## Rebased
