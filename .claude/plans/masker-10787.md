@@ -93,3 +93,20 @@ with a hex token through (about 9 in 10 of random 16 to 32 hex keys after three 
 taken out; Notion and Medium links ending in a hex id are a known cost again (refused, named to the person). A test
 holds the keys and the two links. No MAJOR: passphrases from a word list (3,000 per layout), random lowercase chunks and
 the relaxed word test opened nothing; ordinary shapes still pass.
+
+## Review round 3 (Opus)
+
+No BLOCKER: 360,000 random keys in 18 shapes, 0 taken under plain where main refused them; real key formats (1Password
+secret keys, TOTP seeds, bech32 keys, webhooks) fail on their own pieces; 105,071 engine lines masked the same with no
+option as on main. Two MAJORs, ordinary links still refused, fixed:
+- A site id with any other digit in the slug went over the 8-digit cap (Stack Overflow, The Verge and other Vox
+  sites): one whole segment of 5 to 9 digits that is not a date is now free, like the first date. Unpadded /YYYY/M/D/
+  was tried and taken out again: those digits fit under the cap, so it changed no result.
+- Bill and figure numbers with 4 digits (hb1234), capitals with a number (PMC1234567), a capital with one letter (St)
+  and three lowercase letters standing alone between slashes (pmc) are marks now; a real-estate link with a house
+  number, ZIP and listing id passes with the free id. The lone-segment condition on three letters is a deliberate
+  narrowing with no observable effect today (main never refuses a run of letters with no digits), so its mutant
+  survives by construction.
+The reviewer's 360,000 keys, and rounds 1 and 2's probes, rerun after the fix: 0 through. 9 of 10 mutants killed. Known cost, added: links whose id is random (an Amazon
+ASIN, Figma, LinkedIn, Spotify, a UUID, a Zillow id) are refused, as a random-looking credential is. NITs: the comment
+now says what the word and mark rules do.
