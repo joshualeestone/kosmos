@@ -111,3 +111,11 @@ test('#10784 review 1: compressed text holding the masking placeholder is refuse
   refused(png([zTXt('Comment', 'password = ••••Hunter2Secret99xq')]));
   taken(png([zTXt('Comment', 'password = (none set)')]));
 });
+
+test('#10784 review 3: a PNG whose chunks would pass for UTF-16 text still has its deflated text read (CONTROL: the same file with clean text is taken)', () => {
+  const pad = chunk('prVt', Buffer.from('x'.repeat(5000), 'utf16le'));
+  const even = (b) => (b.length % 2 ? Buffer.concat([b, Buffer.from([0])]) : b);
+  refused(even(png([pad, zTXt('Comment', 'token ' + GH)])));
+  const ok = even(png([pad, zTXt('Comment', 'a clean note')]));
+  taken(ok);
+});

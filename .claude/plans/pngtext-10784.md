@@ -22,6 +22,8 @@ was taken whole (Renet's finding while attacking #10780). Plain `tEXt` and uncom
 
 ## What it does not do
 
+Inflated text is read under the picture's media rules, so the random-run rule (`long_token`) is set aside for it, exactly as for plain tEXt on main today. A key that only that rule finds (some Azure and SendGrid key shapes) is taken from compressed text as it is from plain text. Counting it here would refuse every PNG whose XMP carries ordinary document ids. Closing it for both chunk kinds is a separate change to the media rule, not part of reading compressed text.
+
 A file that has bytes after IEND, or past a length the walk cannot follow, is refused if those bytes contain the letters `zTXt` or `iTXt`, even when they are not a chunk (an appended archive, or a trailer that names them). That is deliberate: the walk did not read those bytes, so it cannot call them clean. None of the 2,413 measured PNGs was refused this way.
 
 Other formats with deflated metadata were not measured, and other deflated PNG chunks were left as they are:
@@ -54,3 +56,9 @@ Other formats with deflated metadata were not measured, and other deflated PNG c
 - An iTXt compression flag other than 0 or 1 is refused.
 - The check for the masking placeholder in the inflated text mirrors the one on the raw bytes. A mutant shows the masker already refuses that input, so it is defence in depth.
 - A test now covers a length that runs past the end of the file but is under the 2 GB limit.
+
+## Review round 3
+
+- A PNG whose chunks would pass for UTF-16 text (a crafted chunk in its first 8 KB) was decoded as UTF-16, so its deflated text was never read. A file with the PNG signature is now always read as a PNG. A test builds such a file: it was taken before this change and is refused now.
+- The random-run rule is set aside for inflated text, as it is for plain tEXt. This is now listed under "What it does not do".
+- The file's header comment now names the PNG exception to "deflated bytes cannot be read".

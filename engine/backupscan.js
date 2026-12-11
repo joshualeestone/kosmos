@@ -10,7 +10,8 @@
  *  2. By content: the scan, reusing engine/secretmask.js (the hardened detector the setup guide relies on),
  *     never a second set of patterns.
  *     - Compressed bytes (zip, gzip, zlib, bzip2, xz, zstd, 7z, a git pack, a PDF with Flate streams) are skipped
- *       by their magic, whatever the file is called: a scan cannot read deflated bytes.
+ *       by their magic, whatever the file is called: a scan cannot read deflated bytes. A PNG's deflated text
+ *       (zTXt, and iTXt with its compression flag) is the exception: it is inflated and read (kosmos#10784).
  *     - UTF-16 text (a BOM, or every other byte NUL) is decoded and scanned as text, and written back in the
  *       same encoding when something is removed.
  *     - Other text: PEM and PGP private-key blocks are cut whole first (they span lines), then the whole text
@@ -466,6 +467,11 @@ function scanFile(rel, buf) {
     if (!Buffer.isBuffer(buf)) return { action: 'skip', why: 'unreadable' };
     if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();
+    // A PNG is read as one, even when its chunks would pass for UTF-16 text: its deflated text is only read there (#10784)
+    if (pngTexts(buf) !== null) {
+      if (!binaryClean(buf)) return { action: 'skip', why: 'binary file holding something shaped like a credential, or that could not be checked' };
+      return { action: 'store', data: buf, redacted: [] };
+    }
     const u16 = utf16(buf);
     if (u16) {
       const bom = (u16 === 'le' && buf[0] === 0xff && buf[1] === 0xfe) || (u16 === 'be' && buf[0] === 0xfe && buf[1] === 0xff);
