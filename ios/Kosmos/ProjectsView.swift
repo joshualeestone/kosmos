@@ -490,6 +490,7 @@ final class RoomStore: ObservableObject {
         guard !item.text.isEmpty else { return }
         for f in files { client.unattach(f.id, for: Board.roomAttachKey(project)) }
         notes[project] = nil   // the last post's line goes at the next press, as on the board
+        heldLine[project] = nil
         pending[project, default: []].append(item)
         #if DEBUG
         if Self.sample {
@@ -691,7 +692,7 @@ final class RoomStore: ObservableObject {
             // kosmos#10858 review 2: a deleted post's held line goes with it, rather than waiting on a read that cannot find it.
             if let t = heldSay[project], t.id == row.id {
                 heldSay[project] = nil
-                if notes[project] == t.said { notes[project] = nil }
+                if notes[project] == t.said { notes[project] = nil; heldLine[project] = nil }
             }
             // Review 1: only when there is something to say, so the room's "not confirmed" line is kept otherwise.
             if let note = result == .gone ? Board.deleteGoneNote : Board.deletedNote(told: told, names: names) {

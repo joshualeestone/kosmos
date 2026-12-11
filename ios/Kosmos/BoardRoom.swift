@@ -1352,6 +1352,13 @@ extension Board {
         return HeldSay(id: id, held: held, outcomes: outcomes, note: n, said: said)
     }
 
+    // kosmos#10858 review 3: the search's "sent while searching" line stays beside the line under the box only when that
+    // line is the held line (it says where the post went, not whether it did). Any other line replaces it.
+    static func keepSearchLine(note: String?, heldLine: String?) -> Bool {
+        guard let note, let heldLine else { return false }
+        return note == heldLine
+    }
+
     // One read of the room, for the line under the box: the tracker to keep, the line to show, and whether it changed.
     // A tracker whose line is no longer the one shown (a newer post, a refusal, a delete note) is dropped, never replaces
     // it; a tracker with no post id is not followed.

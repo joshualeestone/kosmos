@@ -19,9 +19,10 @@
   re-read; `heldSayCheck` runs after every real read, only while `notes[project]` is still the tracker's line.
 
 ## Decided
-- Built on main, though #10852 (the server's `given`) is still open: the fields decode as optional, so until it lands
-  the held line shows and stays (as the board's did before #10827), and it starts following the post the moment the
-  server sends `given`. Reversible; nothing to coordinate.
+- Built on main, though #10852 (the server's `given`) is still open. Main already sends `waiting` and `missed`
+  (#10782), so until #10852 lands an agent given the post leaves `waiting` and is in no list: its clause goes quietly
+  (nothing claimed), and a missed post says so. Once the server sends `given`, the line says "has it now". Reversible;
+  nothing to coordinate.
 - Names in a receipt are in name order; the board keeps the answer's order, which a decoded dictionary does not have.
   Weakest premise: a reader comparing the phone and the board side by side sees the names in another order.
 - The iPhone still shows no receipt for a post that held nobody (placed / not confirmed / could not be reached). Out of
@@ -39,6 +40,11 @@
 - A held line keeps the search's "sent while searching" line under it (RoomStore.heldLine marks the held line).
 - Note edge cases as the board: an empty ambiguousNote with a pageNote says the pageNote; an empty result says nothing.
 - Deleting the held post drops its tracker and line.
+
+## Review 3 changes
+- `heldLine` is cleared at the next press and on delete; `Board.keepSearchLine` decides both places in the room and is
+  tested with a stale marker.
+- The held line and each change are spoken (onChange of heldLine), as the board's pjRoomAnnounce says them.
 
 ## Tests
 - ios/LogicTests/room (run-room.sh): the held line, two held with a note, no id, still waiting, a read without the

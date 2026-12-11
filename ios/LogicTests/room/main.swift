@@ -2866,8 +2866,14 @@ do {
     check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","pageNote":""}}"#) == .posted(note: nil),
           "an empty pageNote says nothing (no empty footnote)")
     let view = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
-    check(view.contains("if now, store.notes[project.id] != store.heldLine[project.id] { sentWhileSearching = false; hiddenBySearch = false }"),
-          "review 2: a held line does not end the search's line")
+    check(Board.keepSearchLine(note: "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can.",
+                               heldLine: "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can."), "the held line keeps the search line")
+    check(!Board.keepSearchLine(note: "Not posted. No.", heldLine: "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can."),
+          "a refusal after a held line (a stale marker) replaces the search line")
+    check(!Board.keepSearchLine(note: nil, heldLine: "x") && !Board.keepSearchLine(note: "x", heldLine: nil), "no line, or no held line: nothing kept")
+    check(view.contains("if now, !Board.keepSearchLine(note: store.notes[project.id], heldLine: store.heldLine[project.id]) { sentWhileSearching = false; hiddenBySearch = false }")
+          && view.contains("if sentWhileSearching, Board.keepSearchLine(note: note, heldLine: store.heldLine[project.id]) {"),
+          "review 2/3: both places in the room ask keepSearchLine")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)"), "the store follows the line through roomHeldStep")
     check(store.contains("heldSayCheck(project, rows: page.rows)"), "each read of the room follows the held line")
