@@ -227,6 +227,25 @@ test('#10772 a file whose own text asks "Do you want to" keeps its Allow and Den
   assert.equal(status.claudePermissionPrompt(own).question, 'Do you want to create notes-c.txt?');
 });
 
+test('#10772 the name on the card: no control character, and a break at a space stays a space', () => {
+  const s = screen('permission-prompt-create-2.1.345');
+  assert.equal(chat.permissionCard(s).target, 'notes-b.txt');
+  const bell = s.replace(/notes-b/g, 'no\u0007tes-b');
+  assert.notEqual(bell, s);
+  assert.equal(chat.permissionCard(bell).target, 'notes-b.txt');
+  const long = screen('permission-prompt-create-longname-44cols-2.1.345');
+  const spaced = long.replace('│ quarterly-bakery-price-list-for-the-new-', '│ quarterly price list for the');
+  assert.notEqual(spaced, long);
+  assert.equal(chat.permissionCard(spaced).target, 'quarterly price list for the shop-in-the-old-town-square-2028.txt');
+});
+
+test('#10772 words in the transcript above a box without its rules never take its buttons away', () => {
+  const s = screen('permission-prompt-create-2.1.345').split('\n').filter((l) => !/^\s*[╌─]{8,}\s*$/.test(l)).join('\n');
+  const want = labels(status.claudePermissionPrompt(s));
+  assert.ok(want);
+  assert.deepEqual(labels(status.claudePermissionPrompt('  Would you like to continue?\n' + s)), want);
+});
+
 test('#10763 a startup dialog with the web fetch footer is never offered as a permission prompt', () => {
   const fetch = screen('permission-prompt-fetch-2.1.345');
   const key = fetch.replace('Do you want to allow Claude to fetch this content?', 'Do you want to use this API key?');
