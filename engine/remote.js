@@ -994,7 +994,8 @@ function write(patch, opts) {
 const { ENROL_FILES, HELD_FILE, enrolledBy, currentMacIdBy } = require('./enrolment');
 const inState = (f) => fs.existsSync(path.join(STATE_DIR(), f));
 function enrolled() {
-  return enrolledBy(inState);
+  // kosmos#10710: a cloud box's join latch stands in for a certificate its join could not fetch.
+  return enrolledBy(inState, { hosted: require('./cloudmachine').latchCoversIdentity({ stateDir: STATE_DIR() }) });
 }
 
 function address() {

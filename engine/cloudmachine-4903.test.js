@@ -70,3 +70,27 @@ test('review 2: emptying the tunnel\'s state dir (Remove, or a fresh sign-in) ke
     if (prev === undefined) delete process.env.AGENT_WORKFORCE_TUNNEL_STATE; else process.env.AGENT_WORKFORCE_TUNNEL_STATE = prev;
   }
 });
+
+/* kosmos#10710: the latch stands in for a certificate only for the join's own registration: a real latch, on Linux, no
+   older than the identity. */
+test('#10710: latchCoversIdentity: the join (identity, then latch) is covered; a later identity, a link, a folder, a Mac are not', () => {
+  const { latchCoversIdentity } = require('./cloudmachine');
+  const at = (d, f, secs) => fs.utimesSync(path.join(d, f), secs, secs);
+  const T = 1796940000;
+  const join = () => { const d = dir(); fs.writeFileSync(path.join(d, 'mac_identity'), 'id\nkey\n'); fs.writeFileSync(path.join(d, 'mac_id'), 'id'); fs.writeFileSync(path.join(d, LATCH), ''); at(d, 'mac_identity', T); at(d, 'mac_id', T); at(d, LATCH, T + 1); return d; };
+  assert.equal(latchCoversIdentity({ platform: 'linux', stateDir: join() }), true, 'the join');
+  const same = join(); at(same, LATCH, T);
+  assert.equal(latchCoversIdentity({ platform: 'linux', stateDir: same }), true, 'written in the same second');
+  const later = join(); at(later, 'mac_identity', T + 60);
+  assert.equal(latchCoversIdentity({ platform: 'linux', stateDir: later }), false, 'a register after the join (a newer identity)');
+  const laterPair = join(); at(laterPair, 'mac_id', T + 60);
+  assert.equal(latchCoversIdentity({ platform: 'linux', stateDir: laterPair }), false, 'an older connector\'s register (a newer mac_id)');
+  const link = join(); fs.rmSync(path.join(link, LATCH)); fs.writeFileSync(path.join(link, 'elsewhere'), ''); fs.symlinkSync(path.join(link, 'elsewhere'), path.join(link, LATCH));
+  assert.equal(latchCoversIdentity({ platform: 'linux', stateDir: link }), false, 'a link is not the latch');
+  const folder = join(); fs.rmSync(path.join(folder, LATCH)); fs.mkdirSync(path.join(folder, LATCH));
+  assert.equal(latchCoversIdentity({ platform: 'linux', stateDir: folder }), false, 'a folder is not the latch');
+  assert.equal(latchCoversIdentity({ platform: 'darwin', stateDir: join() }), false, 'a Mac');
+  const none = dir(); fs.writeFileSync(path.join(none, 'mac_identity'), 'id\nkey\n');
+  assert.equal(latchCoversIdentity({ platform: 'linux', stateDir: none }), false, 'control: no latch');
+  assert.equal(latchCoversIdentity({ platform: 'linux' }), false, 'no state dir given');
+});

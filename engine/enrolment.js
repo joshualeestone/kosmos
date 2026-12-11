@@ -23,10 +23,10 @@ const HELD_FILE = 'held';
 const HOSTED_FILE = 'hosted';   // kosmos#10710: engine/cloudmachine.js LATCH, install/setup.sh _kosmos_cloud_join
 
 /** The enrolment files missing, given `exists(name)`: the certificate files are not missing while `held` or `hosted` is there. */
-/* kosmos#10710: `hosted` counts only on Linux, as engine/cloudmachine.js reads it, so a stray file on a Mac or PC changes
-   nothing. `platform` is a seam for tests. */
-function missingFor(exists, { platform = process.platform } = {}) {
-  const held = exists(HELD_FILE) || (platform === 'linux' && exists(HOSTED_FILE));
+/* kosmos#10710: `hosted` is the caller's answer from engine/cloudmachine.js latchCoversIdentity (a real latch, on Linux,
+   no older than the identity), never a bare existence check, so this module stays pure. */
+function missingFor(exists, { hosted = false } = {}) {
+  const held = exists(HELD_FILE) || hosted === true;
   return ENROL_FILES.filter((f) => !exists(f) && !(held && CERT_FILES.includes(f)));
 }
 
