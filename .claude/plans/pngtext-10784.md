@@ -122,3 +122,14 @@ Every line added in each round has a mutant that a test kills: 8 at first, then 
 - All 2,413 distinct PNGs on this Mac are taken, on main and on this branch; 725 of them carry zTXt or iTXt bytes. No file changed result.
 - The focused set (34 backup, scan, export and restore test files plus backupscan-10784) passes 956 of 956. Both browser gates return 0.
 - The loop did not converge. It stopped at round 9 because past round 8 only an open BLOCKER continues. Round 9's fixes are tested and their mutants are killed, but no blind reviewer has read them, so the proof says converged: false.
+
+## After Renet's attack (Splinter's ruling, 2026-12-11 08:06)
+
+The bar, in Splinter's words: backup protects a person from their own slip, not from somebody hiding a key on purpose.
+
+- Fixed, the one real leak: a key with no named shape (one only the random-run rule finds) in a PNG's text was taken, because the image exemption set that rule aside for every view of a picture. Text taken out of a PNG is text, so the text views (zTXt, iTXt, and now plain tEXt and uncompressed iTXt too) count every rule a .txt file gets, long_token included. Plain text counts against the same budget as inflated text.
+- Fixed, cheap: bytes after IEND that merely name a chunk type ("chunks: iTXt tEXt") refused the file. After IEND only a chunk header refuses it now: the type after a 4-byte length whose first byte is 0. Where the walk broke off before IEND, any mention still refuses, as before.
+- Known limits, deliberate hiding only (none of these is written by a tool by accident): a key deflated into a private chunk, eXIf, an extra IDAT or an APNG frame; a zlib or gzip blob after IEND that carries no chunk header; a deflated stream inside a tEXt body.
+- Left, rare and named: a zTXt with bytes after its zlib stream, and the PNG signature inside an IDAT (about 1 in 2^64 per position), are refused. A refused picture is named to the person by the left-out list that #10780's office slice adds; until that slice lands, main names no left-out file at all.
+- Tests: two new tests fail on the old code; with a budget test, 24 of 24 pass. 8 of 8 mutants killed. Renet's attack file: case 5 (the leak) refused, H3 taken, case 7 still refused.
+- Measured on the 2,413 distinct PNGs on this Mac: 2,412 taken, 1 refused that was taken before. It is a LibreOffice gallery background whose Source field is a web address ending in a long hyphenated slug, which long_token reads as a key (the same line in a .txt file is masked by the same rule; #10787's rules fire on it too). An app's own resource, not a person's picture, and it is named as left out.

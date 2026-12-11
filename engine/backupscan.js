@@ -358,8 +358,8 @@ const IGNORED_KINDS = { image: new Set(['long_token']), audio: new Set(['long_to
 /* kosmos#10784: a PNG's zTXt chunks, and iTXt chunks with the compression flag set, hold deflated text that the byte
    runs below never see, and so does its iCCP colour profile. Returns null for a file that is not a PNG; false for one
    that cannot be fully read (see the refusals below); else { text, profile }: the inflated text, one chunk per line,
-   and the inflated profile. Plain tEXt and uncompressed iTXt are already in the byte runs; a "Raw profile type" body in
-   any of them is also hex-decoded into the profile. */
+   and the inflated profile. Plain tEXt and uncompressed iTXt join the text too (they are also in the byte runs); a
+   "Raw profile type" body in any of them is also hex-decoded into the profile. */
 const PNG_SIG = Buffer.from('89504e470d0a1a0a', 'hex');
 const PNG_TEXT_MAX = 4 * 1024 * 1024;
 const PNG_TEXT_FLOOR = 1024 * 1024;
@@ -397,7 +397,10 @@ function pngTexts(bytes) {
     if (t.length) { const str = t.toString('latin1'); into.push(str); rawProfile(keyword, str); }
     return true;
   };
-  let at = 8;
+  // Plain tEXt and uncompressed iTXt text is text too, so it joins the inflated text and is read under every rule a
+  // text file gets, long_token included (Renet's attack; Splinter 08:06). It counts against the same budget.
+  const keep = (str) => { if (!str) return true; total += str.length; if (total > cap) return false; out.push(str); return true; };
+  let at = 8, ended = false;
   while (at + 12 <= bytes.length) {
     const len = bytes.readUInt32BE(at);
     const type = bytes.toString('latin1', at + 4, at + 8);
@@ -416,7 +419,7 @@ function pngTexts(bytes) {
       if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2), out, data.toString('latin1', 0, k))) return false;
     } else if (type === 'tEXt') {
       const k = data.indexOf(0);
-      if (k >= 0) rawProfile(data.toString('latin1', 0, k), data.toString('latin1', k + 1));
+      if (k >= 0) { const str = data.toString('latin1', k + 1); if (!keep(str)) return false; rawProfile(data.toString('latin1', 0, k), str); }
     } else if (type === 'iTXt') {
       const k = data.indexOf(0);
       if (k < 0 || k + 3 > data.length) return false;
@@ -426,15 +429,22 @@ function pngTexts(bytes) {
       if (tkw < 0) return false;
       const keyword = data.toString('latin1', 0, k);
       if (flag > 1 || (flag === 1 && (data[k + 2] !== 0 || !inflate(data.subarray(tkw + 1), out, keyword)))) return false;
-      if (flag === 0) rawProfile(keyword, data.toString('latin1', tkw + 1));
+      if (flag === 0) { const str = data.toString('latin1', tkw + 1); if (!keep(str)) return false; rawProfile(keyword, str); }
     }
     at = end;
-    if (type === 'IEND') break;
+    if (type === 'IEND') { ended = true; break; }
   }
-  // Bytes the walk did not read (after IEND, or past where it broke off) refuse the file only when a compressed chunk
-  // type is among them.
+  // Bytes the walk did not read refuse the file when a compressed chunk type is among them. Past where the walk broke
+  // off, any mention does (a chunk cut short is never read). After IEND, only a chunk's header does: the type after a
+  // 4-byte length whose first byte is 0 (under 16 MB, as every real chunk is, whether or not it fits), so a text
+  // trailer that merely names a type ("chunks: iTXt tEXt", a letter before the type) is taken (Renet's H3). Other deflated data put after IEND on purpose is a known limit.
   const rest = bytes.subarray(at);
-  if (['zTXt', 'iTXt', 'iCCP'].some((t) => rest.includes(t, 0, 'latin1'))) return false;
+  if (!ended && ['zTXt', 'iTXt', 'iCCP'].some((t) => rest.includes(t, 0, 'latin1'))) return false;
+  if (ended) for (const t of ['zTXt', 'iTXt', 'iCCP']) {
+    for (let i = rest.indexOf(t, 4, 'latin1'); i >= 0; i = rest.indexOf(t, i + 1, 'latin1')) {
+      if (rest[i - 4] === 0) return false;
+    }
+  }
   // a PNG inside what was inflated or decoded is refused as one inside a chunk is (review 9)
   const sig = PNG_SIG.toString('latin1');
   if (out.some((x) => x.includes(sig)) || profile.some((x) => x.includes(sig))) return false;
@@ -455,6 +465,7 @@ function binaryClean(bytes) {
   const latin = dropXmp(bytes.toString('latin1'));
   const noNul = latin.replace(/\0/g, '');
   const views = [runsOf(latin), runsOf(noNul)];
+  const textViews = new Set();
   // A key split by one control byte breaks a run (or drops a short prefix run): for non-media binaries, also read
   // the bytes with every non-printable byte deleted. Not for media: deleting them stitches image noise together.
   if (!media) views.push(latin.replace(/[^\x20-\x7e\t\n]/g, ''));
@@ -464,12 +475,14 @@ function binaryClean(bytes) {
     // kosmos#10784: the PNG's deflated text, as it is and with every non-printable byte deleted (review 1: a UTF-16
     // key, or one split by a NUL or control byte). Deleting is safe here: it is text, not image noise.
     if (pngText.text.includes(PLACEHOLDER_BYTES.toString('latin1'))) return false;   // the UTF-8 placeholder, as on the raw bytes
+    // Text, not pixels: these two views count every rule, long_token included, as a .txt file does (Splinter 08:06).
     const t = dropXmp(pngText.text);
-    views.push(t, t.replace(/[^\x20-\x7e\t\n]/g, ''));
+    textViews.add(views.push(t) - 1);
+    textViews.add(views.push(t.replace(/[^\x20-\x7e\t\n]/g, '')) - 1);
   }
-  for (const s of views) {
+  for (const [i, s] of views.entries()) {
     const m = mask(s);
-    const counted = m.fired.filter((f) => !(media && IGNORED_KINDS[media].has(f.kind)));
+    const counted = m.fired.filter((f) => textViews.has(i) || !(media && IGNORED_KINDS[media].has(f.kind)));
     // withheld: defence in depth (a withheld search also fires split_search_limit, which is counted)
     if (counted.length || withheld(m.text) || KEY_OPEN.test(s)) return false;
   }
