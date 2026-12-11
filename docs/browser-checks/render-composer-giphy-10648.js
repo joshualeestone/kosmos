@@ -179,7 +179,7 @@ function chk(ok, label, extra) {
         document.body.classList.toggle('plus-active', plusWas);
         return shown.join(',');
       }, [forced, Boolean(plus)]);
-      await p.emulateMedia({ colorScheme: 'light' });
+      await p.emulateMedia({ colorScheme: 'light' });   // the scheme this check runs in throughout (set at its start)
       return got;
     };
     const themes = { systemDark: await markIn('dark', null), forcedLight: await markIn('dark', 'light'), forcedDark: await markIn('light', 'dark'),
