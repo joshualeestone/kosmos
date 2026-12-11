@@ -21,24 +21,43 @@ mkdir -p "$T/private"
 printf '# a comment line\nunrelatedentry\n%s\n' "$W" > "$T/private/words"; chmod 600 "$T/private/words"
 export FLEET_PRIVATE_WORDS="$T/private/words" FLEET_PRIVATE_WORDS_LOG="$T/log/fleet-private-words.log"
 
-# The stand-in matcher: whole-word, case-folded, one `hit` line per entry per line, never the entry itself.
+# The stand-in matcher, close to the real one (Josh-Brain Tools/fleet/fleet-private-words.sh): whole entries,
+# case-folded, a letter or digit on neither side; each text is read raw AND with JSON/C escapes decoded, and a hit's
+# line is counted in the copy it was found in, so a literal \n earlier in a text moves the reported line, as it does
+# for the real one. One `hit` line per entry per line, never the entry itself.
+cat > "$T/matcher.py" <<'PY2'
+import sys, re
+L = sys.argv[1]
+entries = []
+for row, line in enumerate(open(L, encoding="utf-8"), 1):
+    w = line.strip()
+    if w and not w.startswith("#"):
+        entries.append((row, re.compile(r"(?<![^\W_])" + re.escape(w.casefold()) + r"(?![^\W_])")))
+esc = re.compile(r'\\(u[0-9a-fA-F]{4}|.)', re.S)
+def unesc(m):
+    c = m.group(1)
+    if c[0] == "u" and len(c) == 5: return chr(int(c[1:], 16))
+    return {"n": "\n", "t": "\t", "r": "\r"}.get(c, c)
+hits = 0
+a = sys.argv[2:]
+for i in range(0, len(a), 2):
+    raw = open(a[i + 1], encoding="utf-8", errors="replace").read()
+    seen = set()
+    for text in (raw.casefold(), esc.sub(unesc, raw).casefold()):
+        for row, rx in entries:
+            for m in rx.finditer(text):
+                n = text.count("\n", 0, m.start()) + 1
+                if (n, row) not in seen:
+                    seen.add((n, row)); hits += 1; print(f"hit {a[i]} {n} {row}")
+sys.exit(3 if hits else 0)
+PY2
 cat > "$T/matcher.sh" <<'SH'
 #!/bin/bash
 [ "${1:-}" = scan ] || exit 2; shift
 L="${FLEET_PRIVATE_WORDS:?}"
 [ -f "$L" ] || { echo "fleet-private-words: the private word list ($L) is missing" >&2; exit 4; }
-hits=0
-while [ "$#" -ge 2 ]; do
-  name=$1; f=$2; shift 2
-  [ -r "$f" ] || exit 2
-  row=0
-  while IFS= read -r w; do
-    row=$((row + 1))
-    case "$w" in ''|'#'*) continue ;; esac
-    while IFS=: read -r ln _; do echo "hit $name $ln $row"; hits=$((hits + 1)); done < <(grep -n -i -w -F -- "$w" "$f")
-  done < "$L"
-done
-[ "$hits" -gt 0 ] && exit 3 || exit 0
+[ "$#" -ge 2 ] || exit 2
+exec python3 -I "$(dirname "$0")/matcher.py" "$L" "$@"
 SH
 export FLEET_PRIVATE_WORDS_TOOL="$T/matcher.sh"
 
@@ -102,13 +121,13 @@ noword 'branch name'
 git checkout -qb path main
 mkdir -p "for-$W"; printf 'plain\n' > "for-$W/f.txt"; git add -A; git commit -qm 'a change'
 if hook path; then bad 'a path with a listed word was let through'
-elif grep -q 'refused: the path of a changed file holds entry 3' "$T/out"; then ok 'a changed path is refused, without the path'
+elif grep -q 'refused: the path of a file this push adds or changes holds entry 3' "$T/out"; then ok 'a changed path is refused, without the path'
 else bad 'refused, but not as the path: '"$(cat "$T/out")"; fi
 noword 'changed path'
 git checkout -qb pathline main
 mkdir -p "for-$W"; printf '%s inside\n' "$W" > "for-$W/g.txt"; git add -A; git commit -qm 'a change'
 hook pathline
-if grep -q 'a line added in commit [0-9a-f]*, in a file whose path holds a listed entry too' "$T/out"; then ok 'a hit inside a listed path is reported without the path'
+if grep -q 'a line added in commit [0-9a-f]*, in a file this message does not name' "$T/out"; then ok 'a hit inside a listed path is reported without the path'
 else bad 'a hit inside a listed path was not reported without its path: '"$(cat "$T/out")"; fi
 noword 'line inside a listed path'
 
@@ -163,6 +182,63 @@ noword 'unusable list'
 printf '#!/bin/bash\nexit 7\n' > "$T/broken.sh"
 if FLEET_PRIVATE_WORDS_TOOL="$T/broken.sh" hook addedline && grep -q 'the private word check failed (7): this push was NOT checked' "$T/out"
 then ok 'a failing matcher: the push goes, NOT checked, and says so'; else bad 'a failing matcher: '"$(cat "$T/out")"; fi
+
+# 13. Paths git would quote (a tab, a backslash): the hit is found, and nothing prints the word.
+git checkout -qb quoted main
+printf 'plain\n' > "$(printf 'q\t%s.txt' "$W")"; printf 'plain\n' > "back\\$W.txt"; git add -A; git commit -qm 'a change'
+if hook quoted; then bad 'a quoted path with a listed word was let through'
+elif grep -q 'refused: the path of a file this push adds or changes holds entry 3' "$T/out"; then ok 'a path git quotes is read as it is, and refused'
+else bad 'a quoted path was refused for another reason: '"$(cat "$T/out")"; fi
+noword 'quoted path'
+git checkout -qb quotedline main
+printf 'the %s demo\n' "$W" > "$(printf 'r\t%s.txt' "$W")"; git add -A; git commit -qm 'a change'
+hook quotedline
+if grep -q 'in a file this message does not name' "$T/out"; then ok 'a hit inside a quoted listed path is reported without the path'
+else bad 'a hit inside a quoted listed path: '"$(cat "$T/out")"; fi
+noword 'line inside a quoted path'
+
+# 14. Paths with no added lines are read too: an empty file, a binary file, a pure rename. A rename's content is not
+# read again (its twin passes though old.txt holds the word).
+for kind in empty binary rename; do
+  git checkout -qb "k-$kind" main
+  case "$kind" in
+    empty) mkdir -p "dir-$W"; : > "dir-$W/.keep" ;;
+    binary) printf '\000\001\002' > "pic-$W.png" ;;
+    rename) git mv old.txt "moved-$W.txt" ;;
+  esac
+  git add -A; git commit -qm 'a change'
+  if hook "k-$kind"; then bad "a listed word in the path of a $kind file was let through"
+  elif grep -q 'refused: the path of a file this push adds or changes' "$T/out"; then ok "the path of a $kind file is read"
+  else bad "a $kind file refused for another reason: $(cat "$T/out")"; fi
+  noword "$kind path"
+done
+git checkout -qb k-rename-twin main
+git mv old.txt moved.txt; git commit -qm 'a change'
+if hook k-rename-twin; then ok 'a pure rename does not read its content again'; else bad 'a pure rename read old content: '"$(cat "$T/out")"; fi
+
+# 15. An annotated tag's message is read; a tag with a clean message passes.
+git checkout -q main
+git tag -a v-dirty -m "release for the $W demo"; git tag -a v-clean -m 'a clean release'
+tagpush() { printf 'refs/tags/%s %s refs/tags/%s %s\n' "$1" "$(git rev-parse "$1")" "$1" "$Z" | bash .githooks/pre-push origin "$T/origin.git" > "$T/out" 2>&1; }
+if tagpush v-dirty; then bad 'an annotated tag message with a listed word was let through'
+elif grep -q 'refused: the message of a pushed annotated tag holds entry 3' "$T/out"; then ok 'an annotated tag message is read'
+else bad 'a tag refused for another reason: '"$(cat "$T/out")"; fi
+noword 'tag message'
+if tagpush v-clean; then ok 'an annotated tag with a clean message passes'; else bad 'a clean tag was refused: '"$(cat "$T/out")"; fi
+
+# 16. A literal \n earlier in the text moves the matcher's line count; the refusal still names the real place, once.
+git checkout -qb escapes main
+printf 'say("a\\nb\\nc")\nthe %s demo\n' "$W" > k.txt; git add k.txt; git commit -qm 'a change'
+hook escapes
+if grep -q 'refused: k.txt, line 2 (added in commit [0-9a-f]*) holds entry 3' "$T/out" && [ "$(grep -c 'refused:' "$T/out")" = 1 ]
+then ok 'a hit after a literal \n is placed at its real line, once'
+else bad 'a hit after a literal \n was misplaced or repeated: '"$(cat "$T/out")"; fi
+
+# 17. A push to a remote that was never fetched is measured against origin, not the whole history (old.txt, on origin,
+# holds the word).
+git init -q --bare "$T/other.git"; git remote add other "$T/other.git"
+printf 'refs/heads/clean %s refs/heads/clean %s\n' "$(git rev-parse clean)" "$Z" | bash .githooks/pre-push other "$T/other.git" > "$T/out" 2>&1
+if [ $? = 0 ]; then ok 'a push to an unfetched remote reads only what origin lacks'; else bad 'a push to an unfetched remote read old history: '"$(cat "$T/out")"; fi
 
 # 12. The scratch folder is removed on every path.
 if [ -n "$(ls -A "$T/tmp")" ]; then bad 'a scratch folder was left behind'; else ok 'no scratch folder is left behind'; fi
