@@ -117,3 +117,12 @@ test('#10771: a short Japanese choice above a long description keeps its words a
   const read = draw(70, [['Read https://example.com/a/long/path/that/goes/on/index.html now', 'Slow.'], ['None', 'No page.']]);
   assert.deepEqual(labels(read), ['Read https://example.com/a/long/path/that/goes/on/index.html now', 'None']);
 });
+test('#10771: symbols one column wide (✔, ™) in a description do not make the window look wider than it is', () => {
+  const want = 'Rewrite every old test for the new interface, with each file read once and then processed in order';
+  for (const rule of ['─'.repeat(80) + '\n', '']) {
+    const got = labels(rule + ['  Ask · Tests', '  Which one?', '  ❯ 1. Rewrite every old test for the new interface, with each file read once', '       and then processed in order',
+      '       ✔ a ✔ b ✔ c ✔ d ✔ e ✔ f ✔ g ✔ h ✔ i ✔ j and then everything else, in turn', '    2. None', '       Leave them.',
+      '    3. Type something else', '  ↑/↓ to navigate · enter to select · esc to cancel'].join('\n'));
+    assert.deepEqual(got, [want, 'None']);
+  }
+});

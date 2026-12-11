@@ -18,13 +18,14 @@ readers of the question took the first row as the choice, so the button lost the
 A whole choice that happens to fill its row, above a description with line breaks of its own, draws exactly the screen a
 two-row choice does. The description's first line is then added to the button's words. The number pressed is still right.
 
-Two smaller ones: a space is lost when a long address ends exactly at the window's edge; and a Japanese choice with a space
+Three smaller ones: a space is lost when a row is full to the edge and the two words at the break are together longer than a
+row (a long address); two long choices that read the same up to a "…" get no buttons, as before this change; and a Japanese choice with a space
 in it, broken at that space in a narrow window, can still read as ended there (2 of 95 widths drawn).
 
 Japanese and Chinese get more "…" than other languages, because a break between two of their characters looks like any other.
 
 ## Weakest premise
-That both layouts keep wrapping at words with the margins measured here (2.1.337 and 2.1.341, every width from 36 to 130).
+That both layouts keep wrapping at words with the margins measured here (2.1.337 and 2.1.341, every width from 36 to 130, and some to 200).
 If a later version wraps differently, the failure is a cut label or a description added to one; the number pressed is still right.
 
 ## Finished when
