@@ -1,0 +1,33 @@
+# nightly-10870: the two red checks of the 12-11 nightly full browser-check run
+
+Card kosmos#10870. Run 48831662707 on 829506f6a1 (hosted `macos-latest`). It was red on two checks.
+
+## render-composer-giphy-10648: fixed (a timing assumption in a new check)
+
+- The check was added in this window (e7256e4ae0), so 12-11 was its first night in the full run.
+- After Send, it waited for the room's row count to grow, then a fixed 400ms, then required the last row to carry the picture.
+- The first row to appear is the one marked "Sending..."; the board's kept row, with the picture, replaces it once the room holds it. On the hosted runner that took longer than 400ms, so the check read the "Sending..." row: "the room message names the GIF" passed and "shows the GIF as a picture" failed, twice in the same run.
+- **Change:** wait for the last row to carry the attachment's picture (up to 10s, with no error raised if it never comes); the existing checks still decide, so a picture that never comes still fails.
+- **Measured both ways on this Mac, with a control copy that delays every room POST by 1.2s (16 requests slowed in each run):**
+  - the old check fails exactly as the nightly did ("the room message shows the GIF as a picture");
+  - the new check passes;
+  - without the delay, both pass (58 of 58).
+
+## render-mobilenav-4823: diagnosis only
+
+- Red on 12-09, 12-10 and 12-11 at the scheduled hour; green in the 06:15 manual run. All on hosted `macos-latest`.
+- It fails "no page errors" with WebKit's "due to access control checks" cut-offs for /api/status, /api/tips and /api/setup-guide on remote.test, after LO1's Log out.
+- The #10226 filter is in the nightly's commit. Its pattern matches the exact message, and it is given the right port.
+- Every red run reports `ignored cut-offs=0`, so every cut-off arrives outside the window (the LO1 click until the new document, plus 250ms).
+- This Mac never reports them, even with the proxied polls slowed by 1.5s.
+- **Change:** a cut-off-shaped error now carries in the failure text how long after the LO1 click, and after the new document, it arrived. The next red night then says how far outside the window they land, which is what a fix needs.
+- Nothing is ignored that was not ignored before.
+- **Control:** a copy throws a cut-off-shaped error after the window closes. The check still fails, and the failure text reads "[794ms after the LO1 click, 254ms after the new document]".
+- **Rejected for now:**
+  - widening the window: a guess at a number with no measurement behind it;
+  - keying the filter on requests the old document started: it may be right, but it is unproven on the one machine that shows the failure.
+- **Weakest premise:** that the errors come from LO1 at all. The three URLs and the order match LO1, but the timing line is what will show it.
+
+## Not covered
+
+The card stays open. Its own rule says the first green scheduled night closes it, and mobilenav is not fixed here.
