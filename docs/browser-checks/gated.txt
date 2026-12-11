@@ -286,6 +286,7 @@ render-restarted-8979
 render-restarting-2019
 render-restore-dircheck-2615
 render-restore-refused-4976
+render-restored-agents-10783
 render-reviewerptr-6817
 render-richtext-2067
 render-richtext-room-2239
