@@ -22,7 +22,7 @@ const ROOT = __dirname;
    machine's test queue. A child that outlives its bound fails the test at once, naming what it ran. */
 const SPAWN_MS = 60000;
 function spawnBounded(cmd, args, opts = {}) {
-  const r = cp.spawnSync(cmd, args, { timeout: SPAWN_MS, ...opts });
+  const r = cp.spawnSync(cmd, args, { ...opts, timeout: opts.timeout || SPAWN_MS });
   if (r.error && r.error.code === 'ETIMEDOUT') {
     const said = args.slice(0, 4).map((a) => String(a).split('\n')[0].slice(0, 80)).join(' ');
     const tail = String(r.stderr || '').slice(-400).trim();
@@ -496,16 +496,17 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
 test('kosmos#10705: every child this file starts has a bound (a blocking spawn cannot be timed out by the runner)', () => {
   const src = fs.readFileSync(__filename, 'utf8');
   const lines = src.split('\n');
-  // Every way in to child_process is one of the two imports at the top, and `cp` is used only inside spawnBounded,
-  // so a destructured import, a second require or another cp method (execSync, spawn) all fail here.
-  assert.deepEqual(lines.filter((l) => l.includes("require('node:child_" + "process')")).map((l) => l.trim()),
-    ["const { execFileSync } = require('node:child_" + "process');", "const cp = require('node:child_" + "process');"], 'child_process is required only at the top');
-  assert.deepEqual(lines.filter((l) => /\bcp\.\w/.test(l)).map((l) => l.trim()), ['const r = c' + 'p.spawn' + 'Sync(cmd, args, { timeout: SPAWN_MS, ...opts });'], 'every spawn goes through spawnBounded');
+  const CP = new RegExp('child' + '_process'), USE = new RegExp('\\b' + 'c' + 'p' + '\\b'), RUBY = "stdio: ['ignore', 'pipe', " + "'pipe']";
+  assert.deepEqual(lines.filter((l) => CP.test(l)).map((l) => l.trim()),
+    ["const { execFileSync } = require('node:child" + "_process');", "const c" + "p = require('node:child" + "_process');"], 'child' + '_process is named only by the two imports at the top');
+  assert.deepEqual(lines.filter((l) => USE.test(l)).map((l) => l.trim()),
+    ["const c" + "p = require('node:child" + "_process');", 'const r = c' + 'p.spawn' + 'Sync(cmd, args, { ...opts, timeout: opts.timeout || SPAWN_MS });'], 'the module is used only inside spawnBounded');
   assert.equal(src.split('execFile' + 'Sync(').length - 1, 1, 'CONTROL: the one execFileSync, the ruby parse');
-  assert.match(src, /stdio: \['ignore', 'pipe', 'pipe'\], timeout: SPAWN_MS \}/, 'the ruby parse is bounded too');
-  // The bound acts: a child that outlives it fails the test at once, naming what it ran.
-  // 3 s for the child to start and write, on a loaded machine too; it sleeps far past that.
-  assert.throws(() => spawnBounded(process.execPath, ['-e', 'process.stderr.write("got this far\\n"); setTimeout(() => {}, 30000)'], { timeout: 3000 }),
+  const ruby = lines.filter((l) => l.includes(RUBY));
+  assert.equal(ruby.length, 1, 'CONTROL: the ruby parse options line');
+  assert.match(ruby[0], /timeout: SPAWN_MS/, 'the ruby parse is bounded too');
+  // A bash child (quick to start, on a loaded machine too) writes, then sleeps far past a 3 s bound.
+  assert.throws(() => spawnBounded('bash', ['-c', 'echo got this far >&2; exec sleep 30'], { timeout: 3000, encoding: 'utf8' }),
     /did not finish within 3s and was stopped \(kosmos#10705\); its last stderr: got this far/);
   assert.equal(spawnBounded(process.execPath, ['-e', 'process.exit(3)']).status, 3, 'CONTROL: a child that ends is returned as before');
 });
