@@ -2090,7 +2090,8 @@ struct RoomView: View {
             // The picture as it was when tapped (review 5): Remove takes the file off at once, and the sheet keeps
             // showing it while it slides away rather than going blank.
             AttachedPreview(name: open.name, preview: open.picture.large, caption: open.caption,
-                            setCaption: { client.caption($0, on: open.id, for: attachKey) }, remove: {
+                            setCaption: { client.caption($0, on: open.id, for: attachKey) },
+                            mark: { data in Task { await addMarked(data, original: open.name) } }, remove: {
                 client.unattach(open.id, for: attachKey)
                 RoomView.say("Removed \(open.name)")
             })
@@ -2192,6 +2193,17 @@ struct RoomView: View {
                 let type = item.supportedContentTypes.first { $0.conforms(to: .image) } ?? .jpeg
                 return (Board.photoName(at: at, ext: Board.imageExtension(data) ?? type.preferredFilenameExtension ?? "jpg", number: i + 1), data)
             }), epoch: epoch, to: project.id)
+        }
+    }
+
+    // kosmos#10471: a waiting picture's marked copy goes up as a photo does, beside the original, with a caption naming
+    // the original (which reaches the agent with the file, kosmos#10470).
+    private func addMarked(_ data: Data, original: String) async {
+        let epoch = client.chatEpoch
+        client.attachLine[attachKey] = nil
+        let name = Board.markedName(of: original)
+        if let id = await store.attach(.photo(load: { (name, data) }), epoch: epoch, to: project.id) {
+            client.caption(Board.markedCaption(original: original), on: id, for: attachKey)
         }
     }
 

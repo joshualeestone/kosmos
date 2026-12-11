@@ -1,4 +1,5 @@
 import SwiftUI
+import PencilKit
 
 // kosmos#7016 (slice 3b, part 2): a file an agent sent, as a card inside its bubble that opens in Quick Look, built to
 // Mona Lisa's slice 3b spec, section 3, and the board's pjAttachmentCard. What a row's files are and how they are named
@@ -212,9 +213,12 @@ struct AttachedPreview: View {
     let preview: Data
     var caption: String = ""
     var setCaption: (String) -> Void = { _ in }
+    // kosmos#10471: adds a marked copy (JPEG bytes) to the composer; nil hides "Mark the part you mean".
+    var mark: ((Data) -> Void)? = nil
     let remove: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var decoded: UIImage?
+    @State private var marking = false
     @State private var words = ""
     @State private var wordsRead = false
     // The danger red of the light theme in both: white on it is about 6.6:1, where the dark theme's lighter red
@@ -249,6 +253,19 @@ struct AttachedPreview: View {
                 Text("Sent with this picture, so the agent knows which one you mean.")
                     .font(.footnote).foregroundColor(Palette.secondary)
             }
+            if mark != nil, (decoded ?? UIImage(data: preview)) != nil {
+                Button { marking = true } label: {
+                    Label("Mark the part you mean", systemImage: "pencil.tip")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .foregroundColor(Palette.primary)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.card))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.separator, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Draws on a copy of this picture and adds the copy beside it")
+                .accessibilityIdentifier("attached-preview-mark")
+            }
             Button {
                 remove()
                 dismiss()
@@ -271,6 +288,127 @@ struct AttachedPreview: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .background(Palette.ground.ignoresSafeArea())
+        .fullScreenCover(isPresented: $marking) {
+            if let image = decoded ?? UIImage(data: preview) {
+                MarkPhotoView(image: image) { data in
+                    mark?(data)
+                    marking = false
+                    dismiss()
+                }
+            }
+        }
+    }
+}
+
+// kosmos#10471 (kosmos#10452 slice 3: the agent had to guess which part of a photo the question was about): a waiting
+// picture with a red pen over it. Attach hands back a JPEG of the picture with the marks drawn in, at the picture's own
+// pixel size; the original is not touched.
+struct MarkPhotoView: View {
+    let image: UIImage
+    let attach: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var drawing = PKDrawing()
+    // The size the canvas was laid out at, which the marks are scaled from.
+    @State private var canvas: CGSize = .zero
+
+    var body: some View {
+        NavigationView {
+            GeometryReader { geo in
+                let fitted = Self.fitted(image.size, in: geo.size)
+                ZStack {
+                    Image(uiImage: image).resizable()
+                        .frame(width: fitted.width, height: fitted.height)
+                        .accessibilityLabel("Picture")
+                    MarkCanvas(drawing: $drawing)
+                        .frame(width: fitted.width, height: fitted.height)
+                        .accessibilityLabel("Drawing area over the picture")
+                        .accessibilityIdentifier("mark-photo-canvas")
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .onAppear { canvas = fitted }
+                .onChange(of: fitted) { now in canvas = now }
+            }
+            .padding(16)
+            .background(Palette.ground.ignoresSafeArea())
+            .navigationTitle("Mark the part you mean")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Attach") {
+                        if let data = Self.markedJPEG(image, drawing: drawing, canvas: canvas) { attach(data) }
+                    }
+                    .disabled(drawing.strokes.isEmpty)
+                    .accessibilityIdentifier("mark-photo-attach")
+                }
+                ToolbarItem(placement: .bottomBar) {
+                    Button("Clear") { drawing = PKDrawing() }
+                        .disabled(drawing.strokes.isEmpty)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    // The largest size of the picture's shape that fits `space`.
+    static func fitted(_ size: CGSize, in space: CGSize) -> CGSize {
+        guard size.width > 0, size.height > 0, space.width > 0, space.height > 0 else { return .zero }
+        let scale = min(space.width / size.width, space.height / size.height)
+        return CGSize(width: size.width * scale, height: size.height * scale)
+    }
+
+    // The picture at its own pixel size with the marks over it, scaled from the canvas they were drawn on. Drawn in the
+    // light appearance, so the ink is the red that was shown, not a dark-mode variant of it.
+    static func markedJPEG(_ image: UIImage, drawing: PKDrawing, canvas: CGSize) -> Data? {
+        guard canvas.width > 0, canvas.height > 0 else { return nil }
+        let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        var out: Data?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            let marks = drawing.image(from: CGRect(origin: .zero, size: canvas), scale: size.width / canvas.width)
+            let drawn = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+                marks.draw(in: CGRect(origin: .zero, size: size))
+            }
+            out = drawn.jpegData(compressionQuality: 0.85)
+        }
+        return out
+    }
+}
+
+// The pen: finger or pencil, red, over a clear background, never scrolling.
+private struct MarkCanvas: UIViewRepresentable {
+    @Binding var drawing: PKDrawing
+
+    func makeUIView(context: Context) -> PKCanvasView {
+        let view = PKCanvasView()
+        view.drawingPolicy = .anyInput
+        view.tool = PKInkingTool(.pen, color: .systemRed, width: 6)
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isScrollEnabled = false
+        view.overrideUserInterfaceStyle = .light   // the red shown is the red drawn into the copy
+        view.drawing = drawing
+        view.delegate = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ view: PKCanvasView, context: Context) {
+        context.coordinator.drawing = $drawing
+        if view.drawing != drawing { view.drawing = drawing }   // Clear
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(drawing: $drawing) }
+
+    final class Coordinator: NSObject, PKCanvasViewDelegate {
+        var drawing: Binding<PKDrawing>
+        init(drawing: Binding<PKDrawing>) { self.drawing = drawing }
+        func canvasViewDrawingDidChange(_ view: PKCanvasView) {
+            if drawing.wrappedValue != view.drawing { drawing.wrappedValue = view.drawing }
+        }
     }
 }
 

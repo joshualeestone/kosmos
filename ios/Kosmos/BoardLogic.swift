@@ -2778,6 +2778,18 @@ enum Board {
         let one = s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
         return captionCut(one).trimmingCharacters(in: .whitespaces)
     }
+    // kosmos#10471: the name of a waiting picture's marked copy, "<stem> marked.jpg" (it is always a JPEG), so it sorts
+    // beside its original and says what it is.
+    static func markedName(of name: String) -> String {
+        let dot = name.lastIndex(of: ".").flatMap { $0 == name.startIndex ? nil : $0 }
+        let stem = dot.map { String(name[..<$0]) } ?? name
+        return (stem.trimmingCharacters(in: .whitespaces).isEmpty ? "photo" : stem) + " marked.jpg"
+    }
+    // kosmos#10471: the caption a marked copy carries, which reaches the agent with the file (kosmos#10470): what it is,
+    // and which file is the unmarked one. Kept within the Mac's limit as any caption is.
+    static func markedCaption(original: String) -> String {
+        captionClean("Marked to show the part the question is about; the unmarked photo is \(original).")
+    }
     // The captions of the files a message carries, by id; a file with none is left out.
     static func captions(of files: [Attached]) -> [String: String] {
         var out: [String: String] = [:]

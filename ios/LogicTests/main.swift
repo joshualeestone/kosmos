@@ -2162,6 +2162,16 @@ do {
     check(Board.captions(of: [captionBare]).isEmpty, "no caption written: nothing")
     check(Board.captionClean(String(repeating: "a", count: Board.captionMax + 40)).count == Board.captionMax, "a caption is cut at the Mac's limit")
     check(Board.captionClean(" \n\t ") == "", "only spaces is no caption")
+    // kosmos#10471: a marked copy's name and caption
+    check(Board.markedName(of: "IMG_2.jpg") == "IMG_2 marked.jpg", "a marked copy keeps its original's stem")
+    check(Board.markedName(of: "Photo 3.heic") == "Photo 3 marked.jpg", "a marked copy is a JPEG whatever the original was")
+    check(Board.markedName(of: "scan") == "scan marked.jpg" && Board.markedName(of: ".hidden") == ".hidden marked.jpg",
+          "a name with no extension, or only a leading dot, keeps the whole name")
+    check(Board.markedName(of: "") == "photo marked.jpg", "an empty name still gets one")
+    check(Board.markedCaption(original: "IMG_2.jpg") == "Marked to show the part the question is about; the unmarked photo is IMG_2.jpg.",
+          "the caption names the unmarked photo")
+    check(Board.markedCaption(original: String(repeating: "n", count: 400)).unicodeScalars.count == Board.captionMax,
+          "a long original name is cut at the Mac's caption limit")
     let captionFlags = String(repeating: "\u{1F1EB}\u{1F1F7}", count: Board.captionMax)   // each flag is one letter to a person, two to the Mac
     check(Board.captionClean(captionFlags).unicodeScalars.count == Board.captionMax && Board.captionCut("short") == "short", "the limit is counted as the Mac counts it")
     let captionSent = Board.sendRequest(mac: mac, session: "dana", text: "which one?", attachments: [id, captionOther], captions: Board.captions(of: [captionHinge, captionBare]))?

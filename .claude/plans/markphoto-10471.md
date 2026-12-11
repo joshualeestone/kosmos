@@ -1,0 +1,36 @@
+# markphoto-10471: mark part of a waiting photo on the iPhone (kosmos#10471, kosmos#10452 slice 3)
+
+## Why
+A feedback report: a photo arrived with a one-line question and the agent had to guess which part of the screen in it
+the person meant. Slice 1 (a smaller copy, #10456) and slice 2 (a caption, #10470) are on main.
+
+## The call
+- A waiting picture's preview (AttachedPreview, opened by tapping it on the composer) gets one more action, "Mark the
+  part you mean". It opens a full-screen view: the picture with a drawing layer over it (PencilKit, a red pen, finger or
+  pencil), Clear, Cancel and Attach.
+- Attach makes a JPEG of the picture with the marks drawn in, at the preview copy's size (at most 1600 px on its
+  longest side, already made for the composer), and adds it to the composer as a new file named "<stem> marked.jpg".
+  The original stays attached and unchanged.
+- The marked copy's caption (the #10470 caption, which reaches the agent with its file) says what it is and names the
+  original: `Marked to show the part the question is about; the unmarked photo is IMG_2.jpg.` So the agent's note
+  names the marked copy and the original, with no engine change.
+- Chats and rooms both.
+
+## Rejected
+- Replacing the original with the marked copy: the card wants both, and the original can hold detail the marks cover.
+- Marking at the original's full resolution: the composer only keeps a 1600 px copy; the agent gets the full original
+  anyway (and slice 1's smaller copy of it).
+- A new engine rule that recognises "marked" names: the caption already reaches the agent, so a name rule would be a
+  second copy of the same fact.
+- Shapes or tags (a circle tool, a text label): a free pen draws a circle, an arrow or a word; one tool, no menu.
+
+## Weakest premise
+That the marks land where they were drawn. The canvas is laid exactly over the fitted picture and the marks are scaled
+by the picture's width over the canvas's; the canvas is fixed for the session, but a rotation while marking would leave
+strokes where they were drawn on the old size. Not measured on a device here: the card's "measured in the app" is a
+device check (needs-device once merged).
+
+## Tests
+- LogicTests (run.sh): markedName and markedCaption (stem kept, extension replaced by .jpg, a name with no extension,
+  the caption kept under the Mac's limit with a long original name).
+- The app compiles for the simulator (xcodebuild -target Kosmos, iphonesimulator).
