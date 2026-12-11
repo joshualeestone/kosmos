@@ -2488,6 +2488,9 @@ const CODEX_HOOK_DIALOG_SENTENCE = 'it is waiting on a Codex hook approval: Code
 const CODEX_HOOK_PAGE_EVIDENCE = 'a Codex hook page is open';
 const CODEX_HOOK_PAGE_SENTENCE = 'one of Codex\u2019s hook pages is open on its screen, and a message typed there could be taken as keys that change them, so nothing '
   + 'was typed. Press Escape until it closes, in This agent\u2019s Terminal, under AI Settings on its page in Kosmos; then send this again.';
+/* The same on a page where hooks still wait for review: closing it all the way means going on without them, so it says so. */
+const CODEX_HOOK_PAGE_WAITS_SENTENCE = 'one of Codex\u2019s hook pages is open on its screen with hooks still waiting for review, so nothing '
+  + 'was typed. Choose there, in This agent\u2019s Terminal, under AI Settings on its page in Kosmos: Escape goes back a page, and on the list of hooks it goes on without them. Then send this again.';
 const CODEX_HOOK_LIST_SENTENCE = 'its Codex hook list is open on its screen, so nothing was typed: Codex waits for it to be '
   + 'closed. It is closed on its agent page in Kosmos (the box above the conversation), by the person; then send this again.';
 /* True when a card's evidence is this dialog's. Only the Codex hook branch of classify writes these rows as
@@ -2555,10 +2558,15 @@ function codexHookPageOpen(paneText) {
   if (!CODEX_HOOK_PAGE_FOOTERS.some((f) => ends.includes(f) || (last.length >= 8 && f.startsWith(last)))) return false;
   return CODEX_HOOK_PAGE_LINE.test(rows.slice(0, -1).join(''));
 }
-/* One of those pages with no buttons drawn for it: the person is sent to the window to close it. Never on the waiting list,
-   where Escape means going on without the hooks and the buttons offer that choice. */
-function codexHookPageBare(paneText) {
-  return codexHookPageOpen(paneText) && codexHookReview(paneText) === null && !codexHookTrustedTable(paneText);
+/* What the person is told about one of those pages with no buttons drawn for it, or null. `waits`: hooks there still need
+   review (one hook's page after its first was trusted, or the waiting list cut by a narrow window), and Escape on the
+   list means going on without them, so they are told that instead of "until it closes". */
+function codexHookPageWords(paneText) {
+  if (!codexHookPageOpen(paneText) || codexHookReview(paneText) !== null || codexHookTrustedTable(paneText)) return null;
+  const waits = /\d+hooks?needs?review/.test(String(paneText).replace(/\s+/g, ''));
+  return { waits, what: waits
+    ? ' with hooks still waiting for review; choose in its Terminal, where Escape on the list of hooks goes on without them'
+    : '; press Escape in its Terminal until it closes' };
 }
 /* #4607 (review round 1): the menu key is the number Codex prints beside the exact option, never its position (a
    Codex that reorders the menu would otherwise get "Trust all" when the person chose to continue without). Rows are
@@ -6070,7 +6078,7 @@ function classify(pane, paneText) {
       return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'its Codex hooks are trusted and their list is still open', evidence: 'Press enter to view hooks; esc to close' };
     }
     if (codexHookPageOpen(paneText)) {   // kosmos#10790
-      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'one of Codex\u2019s hook pages is open on its screen; press Escape in its Terminal until it closes', evidence: CODEX_HOOK_PAGE_EVIDENCE };
+      return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.SCRAPED, because: 'one of Codex\u2019s hook pages is open on its screen' + codexHookPageWords(paneText).what, evidence: CODEX_HOOK_PAGE_EVIDENCE };
     }
     const codexTail = paneText.split('\n').slice(-25).join('\n');
     if (CODEX_NEEDS_YOU_MARKERS.some((re) => re.test(codexTail))) {
@@ -12145,7 +12153,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   isCodexHookEvidence,
   CODEX_HOOK_DIALOG_SENTENCE,
   CODEX_HOOK_LIST_SENTENCE, // #4607
-  codexHookPageOpen, codexHookPageBare, CODEX_HOOK_PAGE_SENTENCE, // kosmos#10790
+  codexHookPageOpen, codexHookPageWords, CODEX_HOOK_PAGE_SENTENCE, CODEX_HOOK_PAGE_WAITS_SENTENCE, // kosmos#10790
   CODEX_STARTING_SENTENCE,
   CODEX_UNSEEN_SENTENCE,
   SELECTOR_GLYPHS,

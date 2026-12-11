@@ -135,17 +135,21 @@ const OPEN = [
 ];
 for (const [name, screen] of OPEN) {
   test(`#10790 a hook page without a choice (${name}): no message is typed, and no button is offered`, async () => {
+    const waits = /waiting/.test(name);
     assert.equal(status.codexHookSummary(screen), null);
     await withCodex(IDLE, (board) => {
       const t = arm([screen]);
       const v = chat.deliver('sam', 'just tell me', board.agents);
       assert.equal(v.state, chat.DELIVERY.COULD_NOT);
-      assert.equal(v.because, status.CODEX_HOOK_PAGE_SENTENCE);
+      assert.equal(v.because, waits ? status.CODEX_HOOK_PAGE_WAITS_SENTENCE : status.CODEX_HOOK_PAGE_SENTENCE);
+      assert.equal(/until it closes/.test(v.because), !waits, 'closing it all the way would go on without the waiting hooks');
       assert.deepEqual(t.typed(), []);
     });
     const board = fleet.install([fleet.agent('sam', { state: 'needs_you', runner: 'codex', command: 'node', screen })]);
     try {
-      assert.equal(board.agents[0].because, 'one of Codex\u2019s hook pages is open on its screen; press Escape in its Terminal until it closes');
+      assert.equal(board.agents[0].because, 'one of Codex\u2019s hook pages is open on its screen' + (waits
+        ? ' with hooks still waiting for review; choose in its Terminal, where Escape on the list of hooks goes on without them'
+        : '; press Escape in its Terminal until it closes'));
       const t = arm([screen]);
       const r = await chat.answerCodexHooks('sam', 'trust', board.agents, status.codexHookSummary(MENU));
       assert.equal(r.ok, false);
@@ -253,7 +257,28 @@ test('#10790 answer: a second try still being saved is not reported as done', as
     assert.match(r.because, /may still take effect/);
     assert.deepEqual(t.keys(), ['2', 'Enter']);
   });
+  // The screen not redrawn yet: the failure on it is the earlier try's.
+  const old = fs.readFileSync(path.join(SCREENS, 'hook-review-menu-trust-failed-0.149.1.txt'), 'utf8');
+  for (const [from, screens] of [[failed, [failed, failed, marked, marked]], [old, [old, old, old]]]) {
+    await withCodex(from, async (board) => {
+      arm(screens);
+      const r = await chat.answerCodexHooks('sam', 'trust', board.agents, status.codexHookSummary(from));
+      assert.match(r.because, /may still take effect/, JSON.stringify(r));
+    });
+  }
+  await withCodex(failed, async (board) => {
+    arm([failed, failed, marked, failed]);
+    const r = await chat.answerCodexHooks('sam', 'trust', board.agents, status.codexHookSummary(failed));
+    assert.match(r.because, /could not trust the hooks/, 'CONTROL: redrawn, and failed again');
+  });
 });
+
+test('#10790 answer: landing on another hook page is not reported as done', () => withCodex(TABLE, async (board) => {
+  const t = arm([TABLE, TABLE, PAGE(TURN, 'space/enter toggle \u00b7 esc back')]);
+  const r = await chat.answerCodexHooks('sam', 'skip', board.agents, status.codexHookSummary(TABLE));
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.deepEqual(t.keys(), ['Escape']);
+}));
 
 test('#10790 a footer word at the end of an agent\'s own sentence is not a hook page', () => {
   const page = (end) => '  Stop hooks\n  Turn hooks on or off. Your changes are saved automatically.\n\n' + end;

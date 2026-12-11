@@ -15,6 +15,8 @@ built. So the board did not see them, and a message was typed into them.
 - A test ties each provider Kosmos pins to the version its screens were last looked at on. For Gemini and Grok it only
   holds the version: no screen of theirs is recorded as a file, and the test says so.
 
+- Where hooks still wait on such a page, the person is told to choose there and what Escape on the list means, not to press
+  Escape until it closes: that would go on without them.
 - While the question, the list or a page is open, a person's room post is kept and told once when it has closed, and automatic
   lines are held (the keeping of kosmos#10782). A colleague's post held there is told by the minute's look once it has closed,
   since no turn end follows a question at startup (the look kosmos#9735 added for paused swarms). A swarm that is switched off with such a question open keeps the

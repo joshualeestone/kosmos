@@ -314,6 +314,20 @@ test('#10790: a colleague\'s post held by Codex\'s hook question is told once by
   } finally { board.restore(); }
 });
 
+test('#10790: a post held for another reason, whose turn-end line then meets the open question, is told by the minute\'s look', async () => {
+  for (const [runner, screen, noted] of [['codex', CODEX_OPEN['Codex hook page'], [PROJECT]], ['claude', OPEN.question, []]]) {
+    const { board, typed } = boardWith({ state: 'needs_you', screen, runner, command: runner });
+    try {
+      roomhold.hold('april', PROJECT, roomhold.addressedId('m77'));
+      await roomhold.flushOnIdle('april', { deliver: chat.deliverAutomaticAsync, roster: board.agents, shownOf: (p) => p, DELIVERY: chat.DELIVERY });
+      assert.deepEqual(typed(), []);
+      assert.deepEqual(roomhold.heldIn('april', PROJECT), [roomhold.addressedId('m77')], 'kept');
+      assert.deepEqual(roomhold.pausedProjects('april'), noted, runner);
+      roomhold.forget('april');
+    } finally { board.restore(); }
+  }
+});
+
 test('#10790 CONTROL: at Claude\'s menu a colleague\'s post waits for the turn end, as before', () => {
   assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'menu' }, { runner: 'claude' }), false);
   assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'menu' }, {}), false);
