@@ -1575,9 +1575,9 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .wn-tiles.one { grid-template-columns: minmax(0, 320px); justify-content: center; }
 /* An odd last tile spans both columns, so five highlights leave no empty cell beside the fifth (0.7.03 walk). */
 .wn-tiles:not(.one) > .wn-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.wn-tile { display: flex; gap: 12px; align-items: flex-start; background: var(--bg); border: 1px solid var(--border-strong);
+.wn-tile { --wn-ico: 40px; --wn-gap: 12px; display: flex; gap: var(--wn-gap); align-items: flex-start; background: var(--bg); border: 1px solid var(--border-strong);
   border-radius: 14px; padding: 14px; }
-.wn-ico { flex: none; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
+.wn-ico { flex: none; width: var(--wn-ico); height: var(--wn-ico); border-radius: 11px; display: grid; place-items: center;
   background: color-mix(in srgb, var(--gold-bright) 20%, var(--bg-elevated)); color: var(--gold-edge); }
 .wn-words b { display: block; font-size: .9375rem; margin: 1px 0 2px; color: var(--label); }
 .wn-words span { display: block; font-size: .84rem; line-height: 1.4; color: var(--label-2); }
@@ -1602,14 +1602,14 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
   :root:not([data-theme="light"]) .wn-badge .on-light { display: none; }
   :root:not([data-theme="light"]) .wn-badge .on-dark { display: inline; }
 }
-/* A narrow window: the words take the row beside the icon (52px = the icon and its gap), so the badge wraps under them;
+/* A narrow window: the words take the row beside the icon (the icon and its gap), so the badge wraps under them;
    the link stays the size of its artwork, so the empty row beside it is not a link and the focus ring hugs the badge. */
-@media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-words { flex-basis: calc(100% - 52px); } .wn-tile.wide .wn-badge { margin-left: 52px; } }
+@media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-words { flex-basis: calc(100% - var(--wn-ico) - var(--wn-gap)); } .wn-tile.wide .wn-badge { margin-left: calc(var(--wn-ico) + var(--wn-gap)); } }
 /* A file whose only item has the badge draws one 320px tile, too narrow for the words and the badge side by side at any
    window width, so the badge goes under the words there too. */
 .wn-tiles.one > .wn-tile.wide { flex-wrap: wrap; }
-.wn-tiles.one > .wn-tile.wide .wn-words { flex-basis: calc(100% - 52px); }
-.wn-tiles.one > .wn-tile.wide .wn-badge { margin-left: 52px; }
+.wn-tiles.one > .wn-tile.wide .wn-words { flex-basis: calc(100% - var(--wn-ico) - var(--wn-gap)); }
+.wn-tiles.one > .wn-tile.wide .wn-badge { margin-left: calc(var(--wn-ico) + var(--wn-gap)); }
 /* ⚠️ THE `.dbox` HALVES ARE NOT DECORATION, and the button they save is the one
    Josh named. `#d-send` (Send, on an agent) is a `.btn.uprime` INSIDE a `.dbox`,
    and the dialog skin above sets both a transparent fill (`.dbox .btn`, 0-2-0)
@@ -53472,6 +53472,15 @@ const WN_HTML = '<div class="rm-back" id="whatsnew">'
   + '<div class="wn-acts">'
   + '<a class="wn-more" id="wn-more" href="' + WN_VERSIONS_PAGE + '" target="_blank" rel="noreferrer noopener">See everything that changed<span class="vh"> (opens in your browser)</span></a></div>'
   + '</div></div>';
+/* kosmos#10681: an item with a badge is drawn first, whatever its place in the file: the tile layout pairs the rest after
+   a wide FIRST tile (engine/whatsnew.js allows one badge a file). Sorts in place, stably, so the others keep their order. */
+function wnLeadBadge(list) {
+  const lead = list.map((h) => (wnBadge(h) ? 1 : 0));
+  const order = list.map((h, i) => i).sort((a, b) => lead[b] - lead[a]);
+  const out = order.map((i) => list[i]);
+  out.forEach((h, i) => { list[i] = h; });
+  return list;
+}
 function wnOpen(version, highlights) {
   let back = document.getElementById('whatsnew');
   if (!back) {
@@ -53485,9 +53494,7 @@ function wnOpen(version, highlights) {
   document.getElementById('wn-title').textContent = 'Kosmos has been updated to ' + version;
   const tiles = document.getElementById('wn-tiles');
   const list = Array.isArray(highlights) ? highlights.filter((h) => h && typeof h === 'object').slice(0, WN_MAX_TILES) : [];
-  // kosmos#10681: an item with a badge is drawn first, whatever its place in the file: the tile layout pairs the rest
-  // after a wide FIRST tile (engine/whatsnew.js allows one badge a file). A stable sort keeps the others in order.
-  list.sort((x, y) => (wnBadge(y) ? 1 : 0) - (wnBadge(x) ? 1 : 0));
+  wnLeadBadge(list);
   tiles.innerHTML = list.map((h) => '<li class="wn-tile' + (wnBadge(h) ? ' wide' : '') + '"><span class="wn-ico">' + wnIcon(h.icon) + '</span>'
     + '<span class="wn-words"><b>' + esc(h.title) + '</b><span>' + esc(h.line) + '</span></span>' + wnBadge(h) + '</li>').join('');
   tiles.hidden = list.length === 0;   // defensive: whatsNewCheck opens the window only with highlights

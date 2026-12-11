@@ -61,9 +61,10 @@ test('kosmos#10681 review 3: one badge a file, and the window draws the badged i
   assert.deepEqual(whatsnew.problems({ version: '0.8.57', highlights: [h('A'), h('B', true)] }, '0.8.57'), []);
   const two = whatsnew.problems({ version: '0.8.57', highlights: [h('A', true), h('B', true)] }, '0.8.57');
   assert.deepEqual(two, ['more than one highlight carries a badge (one a file)']);
-  // The page's own sort, lifted: the badged one leads, the rest keep their order (CONTROL: no badge, no change).
-  const order = (list) => { const l = list.slice(); l.sort((x, y) => (wnBadge(y) ? 1 : 0) - (wnBadge(x) ? 1 : 0)); return l.map((x) => x.title); };
-  assert.match(SCRIPT, /list\.sort\(\(x, y\) => \(wnBadge\(y\) \? 1 : 0\) - \(wnBadge\(x\) \? 1 : 0\)\);/, 'wnOpen no longer leads with the badge');
+  // The page's own wnLeadBadge, lifted and run: the badged one leads, the rest keep their order (CONTROL: no badge, no change).
+  const wnLeadBadge = new Function('WN_APP_STORE', page.liftAll(SCRIPT, ['wnBadge', 'wnLeadBadge']) + '\nreturn wnLeadBadge;')(pageConst && pageConst[1]);
+  const order = (list) => wnLeadBadge(list.slice()).map((x) => x.title);
+  assert.ok(/wnLeadBadge\(list\);/.test(page.liftAll(SCRIPT, ['wnOpen'])), 'wnOpen does not lead with the badge');
   assert.deepEqual(order([h('A'), h('B'), h('C', true), h('D')]), ['C', 'A', 'B', 'D']);
   assert.deepEqual(order([h('A'), h('B'), h('C')]), ['A', 'B', 'C']);
 });
