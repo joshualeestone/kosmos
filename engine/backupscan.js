@@ -35,6 +35,7 @@
  * value, and never where in the file it sat (a position plus the file is a hint at the value).
  */
 const path = require('path');
+const zlib = require('zlib');
 const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
 
 const CONFIGISH = '(json|ya?ml|toml|ini|txt|conf|cfg|xml|properties|csv)';
@@ -353,10 +354,59 @@ function mediaKind(b) {
   return null;
 }
 const IGNORED_KINDS = { image: new Set(['long_token']), audio: new Set(['long_token']), code: new Set(['long_token']), font: new Set(['long_token', 'url_credential']) };
+/* kosmos#10784: a PNG's zTXt chunks, and iTXt chunks with the compression flag set, hold deflated text that the byte
+   runs below never see. Returns null for a file that is not a PNG, false for one whose text cannot be read (a chunk
+   that will not inflate, more text than PNG_TEXT_MAX, or such a chunk type in bytes the walk did not read), else the
+   inflated text, one chunk per line. Plain tEXt and uncompressed iTXt are already in the byte runs. */
+const PNG_SIG = Buffer.from('89504e470d0a1a0a', 'hex');
+const PNG_TEXT_MAX = 4 * 1024 * 1024;
+function pngTexts(bytes) {
+  if (bytes.length < 8 || !bytes.subarray(0, 8).equals(PNG_SIG)) return null;
+  const out = [];
+  let total = 0;
+  const inflate = (data) => {
+    let t;
+    try { t = zlib.inflateSync(data, { maxOutputLength: PNG_TEXT_MAX - total + 1 }); } catch { return false; }
+    total += t.length;
+    if (total > PNG_TEXT_MAX) return false;
+    out.push(t.toString('latin1'));
+    return true;
+  };
+  let at = 8;
+  while (at + 12 <= bytes.length) {
+    const len = bytes.readUInt32BE(at);
+    const type = bytes.toString('latin1', at + 4, at + 8);
+    const end = at + 12 + len;
+    if (len > 0x7fffffff || end > bytes.length) break;
+    const data = bytes.subarray(at + 8, at + 8 + len);
+    if (type === 'zTXt') {
+      const k = data.indexOf(0);
+      if (k < 0 || k + 2 > data.length || data[k + 1] !== 0 || !inflate(data.subarray(k + 2))) return false;
+    } else if (type === 'iTXt') {
+      const k = data.indexOf(0);
+      if (k < 0 || k + 3 > data.length) return false;
+      const flag = data[k + 1];
+      const lang = data.indexOf(0, k + 3);
+      const tkw = lang < 0 ? -1 : data.indexOf(0, lang + 1);
+      if (tkw < 0) return false;
+      if (flag === 1 && (data[k + 2] !== 0 || !inflate(data.subarray(tkw + 1)))) return false;
+    }
+    at = end;
+    if (type === 'IEND') break;
+  }
+  // Bytes the walk did not read (after IEND, or past where it broke off) refuse the file only when a compressed text
+  // chunk type is among them.
+  const rest = bytes.subarray(at);
+  if (rest.includes('zTXt', 0, 'latin1') || rest.includes('iTXt', 0, 'latin1')) return false;
+  return out.join('\n');
+}
+
 function binaryClean(bytes) {
   // Content holding the masking placeholder could hide a password behind it (secretmask trusts it): fail closed.
   if (bytes.includes(PLACEHOLDER_BYTES)) return false;
   const media = mediaKind(bytes);
+  const pngText = pngTexts(bytes);
+  if (pngText === false) return false;
   const runsOf = (s) => (s.match(/[\x20-\x7e\t]{8,}/g) || []).join('\n');
   // Adobe XMP in media writes xmpDM:key="..." attributes, which fire assigned_secret (8 of 42 system .mov files).
   // Only that attribute's NAME is removed, for media kinds: its value and the rest of the packet are still scanned,
@@ -368,6 +418,7 @@ function binaryClean(bytes) {
   // A key split by one control byte breaks a run (or drops a short prefix run): for non-media binaries, also read
   // the bytes with every non-printable byte deleted. Not for media: deleting them stitches image noise together.
   if (!media) views.push(latin.replace(/[^\x20-\x7e\t\n]/g, ''));
+  if (pngText) views.push(dropXmp(pngText));   // kosmos#10784: the PNG's deflated text, read as the image's other text is
   for (const s of views) {
     const m = mask(s);
     const counted = m.fired.filter((f) => !(media && IGNORED_KINDS[media].has(f.kind)));
