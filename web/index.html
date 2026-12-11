@@ -1577,8 +1577,10 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .wn-tiles:not(.one) > .wn-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .wn-tile { --wn-ico: 40px; --wn-gap: 12px; display: flex; gap: var(--wn-gap); align-items: flex-start; background: var(--bg); border: 1px solid var(--border-strong);
   border-radius: 14px; padding: 14px; }
-.wn-ico { flex: none; width: var(--wn-ico); height: var(--wn-ico); border-radius: 11px; display: grid; place-items: center;
+.wn-ico { flex: none; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
   background: color-mix(in srgb, var(--gold-bright) 20%, var(--bg-elevated)); color: var(--gold-edge); }
+/* kosmos#10681: the icon's size is the tile's --wn-ico, which the wrapped App Store badge lines up with. */
+.wn-tile .wn-ico { width: var(--wn-ico); height: var(--wn-ico); }
 .wn-words b { display: block; font-size: .9375rem; margin: 1px 0 2px; color: var(--label); }
 .wn-words span { display: block; font-size: .84rem; line-height: 1.4; color: var(--label-2); }
 .wn-acts { margin-top: 22px; text-align: left; }   /* Josh: the link bottom-left */
