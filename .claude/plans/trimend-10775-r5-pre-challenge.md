@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: trimend-10775-r5
-diff_hash: 3138fcc007ef0491877b7ad12cba80e845a1a8779e07c2f207474378dc7e8c1e
+diff_hash: 7093ee8c8930543da294612a473d4e18f1ccb0a41da4dd7809619c8701fa74fc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T16:41:39Z
+timestamp: 2026-12-11T23:48:55Z
 iterations: 5
 converged: true
 ---
@@ -29,3 +29,6 @@ converged: true
 ### Validation
 - After the rebase onto #10771's head 3acca27a40: engine/status.longblank-10775.test.js and engine/status.test.js 257 pass, 0 fail. Earlier full related run (status + chat): 1289 pass, 0 fail; the controls fail on the old code.
 - Diff includes #10771's commits until it merges (stacked); the hash covers origin/main...HEAD.
+
+## Rebase 12-11
+Rebased onto main after #10809 (its base) merged: only this card's 9 commits moved, no line changed by hand. engine/status*.test.js: 693 tests, 692 pass, 0 fail, 1 skipped.
