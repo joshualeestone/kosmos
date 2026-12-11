@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: cishots-7348
-diff_hash: 4aa09548c96f0f6e2bd9a29a70fef11eee036faa3dfa5fa4b9c0669b964f906e
+diff_hash: ba76c3b3bbb7ffb5c5a13fd0fa8658cac97c48209c2d65cf36587c002232afc9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T02:21:46Z
+timestamp: 2026-12-11T07:27:47Z
 iterations: 10
 converged: false
 ---
@@ -168,3 +168,6 @@ After iteration 10 only the plan changed (the measured brightness), and the bran
 - The export copies only design-shot attachments, never overwrites, cleans its temp folder and never changes the verdict (iterations 2 to 5)
 - The DEBUG-only theme change needs both sample variables and never reads the stored theme (iterations 4, 5)
 - The failed-read switch works with the room's real re-read loop and keeps its posts, as the real failure does (iteration 8)
+
+### After iteration 10
+Rebased onto main; the change under ios/ is line for line the same. One entry added to ALL_SKIP_OK in tools/windows-tests.js: the export script's test is for a Mac build script, so all its tests skip on Windows, and the Windows runner asks for that to be listed. No product code changed. The pre-PR check passed on this version.
