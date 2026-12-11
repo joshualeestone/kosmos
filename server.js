@@ -20446,9 +20446,9 @@ const server = http.createServer(async (req, res) => {
    */
   /* kosmos#10783: the agents a restore brought into this Kosmos, and starting one of them (engine/restoredagents.js). */
   if (pathname === '/api/restored-agents' && (req.method === 'GET' || req.method === 'HEAD')) {
-    /* ?quick=1: only whether this Kosmos was made by a restore, at once. The listing looks through every folder, which can
+    /* ?quick=1: only whether this Kosmos has restored agents still to be started, at once. The listing looks through every folder, which can
        take up to a minute, and the page says so meanwhile. */
-    if (new URL(req.url, ROUTING_BASE).searchParams.get('quick') === '1') { sendJson(res, 200, { restored: require('./engine/restoredagents').isHere() }); return; }
+    if (new URL(req.url, ROUTING_BASE).searchParams.get('quick') === '1') { sendJson(res, 200, { restored: require('./engine/restoredagents').waiting() }); return; }
     require('./engine/restoredagents').list()
       .then((out) => sendJson(res, 200, out))
       .catch(() => sendJson(res, 200, { restored: true, agents: [], shared: [], more: true, because: 'The restored agents could not be listed just now.' }));

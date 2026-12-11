@@ -1103,4 +1103,4 @@ function stopListings() {
 }
 
 module.exports = { memberTag, prepareRestoreWorld, finishRestoreWorld, finishBoard, listRestoredAgents, listRestoredAgentsInChild, startListings, stopListings, isRestoredWorld, worldName,
-  RESTORE_DIR, RESTORED_MARK, LIST_CHILD_TIMEOUT_MS };
+  RESTORE_DIR, RESTORED_MARK, BRIEFS, LIST_CHILD_TIMEOUT_MS };

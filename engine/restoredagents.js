@@ -15,6 +15,7 @@
  *   start(key, opts)    opts.accepted: the `sign` of what the person was shown. Listed again first, so what is accepted is
  *                       what is there now; a difference answers { ok: false, changed: true }.
  *                       { ok: true, name, displayName, started, unknownLastRun? } or { ok: false, because }
+ *   waiting()           true when a page should ask for the list: a restored Kosmos with agents that may still be started
  *   sign(agent, shared) what was shown as one string: the words, the listing's own lines, and what is shared by all
  */
 const fs = require('node:fs');
@@ -89,27 +90,27 @@ const MEANS = { '.claude': 'its Claude settings, which can hold commands that ru
   '.grok': 'its Grok settings, which can hold commands that run by themselves', '.opencode': 'its OpenCode settings, which can hold commands that run by themselves',
   '.envrc': 'commands a shell tool such as direnv may run in its folder', 'claude.local.md': 'more instructions it reads', 'node_modules': 'code its tools may run' };
 const meansOf = (line) => (Object.hasOwn(MEANS, line.toLowerCase()) ? MEANS[line.toLowerCase()] : null);
-const IMPORTS = / imports$/;
+const importsOf = (line) => require('./restoreworld').BRIEFS.find((b) => line === b + ' imports') || null;
 const FILES_SHOWN = 5;
-const LOOKUPS = 2000;   // per file, so a file made of @words cannot hold the board
+const LOOKUPS = 4000;                  // for one list, all agents together, so files made of @words cannot hold the board
+const READS = 8 * 1024 * 1024;         // and the bytes read for it
 /* The files its @words name that are there (a path outside its folder is named without a look: it may be on a disk that
    does not answer), or null when that could not be told. Every @ starts a word, so a name with an @ in it is found too. */
-function loaded(dir, brief) {
+function loaded(dir, brief, left) {
   let text;
   try {
     const file = path.join(dir, brief);
     const st = fs.lstatSync(file);
-    if (!st.isFile() || st.size > 256 * 1024) return null;
+    if (!st.isFile() || st.size > 256 * 1024 || (left.bytes -= st.size) < 0) return null;
     text = fs.readFileSync(file, 'utf8');
   } catch { return null; }
   const words = new Set();
   for (const run of text.matchAll(/[^\s]*@[^\s]*/gu)) {
     if (run[0].includes('\\') || run[0].length > 4096) return null;   // an escaped space: the name goes on past this word
     for (let at = run[0].indexOf('@'); at !== -1; at = run[0].indexOf('@', at + 1)) words.add(run[0].slice(at + 1));
-    if (words.size > LOOKUPS) return null;
+    if (words.size > left.looks) return null;
   }
   const found = new Set();
-  let looks = 0;
   for (const whole of words) {
     const tried = new Set();
     /* The word as written, then without what may only be the sentence's ("(@notes.md),"), and the same for what comes
@@ -117,7 +118,7 @@ function loaded(dir, brief) {
     for (let word of [whole, whole.split('#')[0]]) {
       while (word && !tried.has(word)) {
         tried.add(word);
-        if ((looks += 1) > LOOKUPS) return null;
+        if ((left.looks -= 1) < 0) return null;
         const at = path.resolve(dir, word);
         if (/^[~/\\]|^[A-Za-z]:/.test(word) || !(at + path.sep).startsWith(dir + path.sep)) { if (/[\p{L}\p{N}]/u.test(word)) found.add(word); break; }
         let there = false;
@@ -129,15 +130,15 @@ function loaded(dir, brief) {
   }
   return [...found];
 }
-function wordsFor(runs, dir) {
+function wordsFor(runs, dir, left) {
   const clean = (t) => Array.from(t.replace(/[\p{C}\p{Z}]+/gu, ' ')).slice(0, 80).join('');
   const out = [];
   for (const line of runs || []) {
-    if (IMPORTS.test(line)) {
-      const brief = line.replace(IMPORTS, '');
-      const files = dir ? loaded(dir, brief) : null;
+    const brief = importsOf(line);
+    if (brief) {
+      const files = dir ? loaded(dir, brief, left) : null;
       if (files && !files.length) continue;
-      out.push(files ? `its instructions (${brief}) load ${files.slice(0, FILES_SHOWN).map(clean).join(', ')}${files.length > FILES_SHOWN ? ' and more' : ''}` : `its instructions (${brief}) may load other files`);
+      out.push(files ? `its instructions (${brief}) load ${files.slice(0, FILES_SHOWN).map((f) => `"${clean(f)}"`).join(', ')}${files.length > FILES_SHOWN ? ' and more' : ''}` : `its instructions (${brief}) may load other files`);
     } else out.push(meansOf(line) ? `${line}: ${meansOf(line)}` : line);
   }
   return out;
@@ -161,16 +162,23 @@ async function list(deps = {}) {
   const isKnown = deps.known || known;
   const shared = got.shared.map((s) => ({ label: s.label, runs: wordsFor(s.runs) }));
   const agents = [];
+  const left = { looks: LOOKUPS, bytes: READS };
   for (const a of got.agents) {
     if (a.name && isKnown(a.name)) continue;
     if (isGuide(a)) continue;
     const providers = a.because ? [] : providersFor(a.brief, deps);
     const because = a.because || (got.more ? MORE : null) || (providers.length ? null : 'no provider on this computer can run it');
-    const mine = { key: because ? null : a.name, label: a.label, runs: wordsFor(a.runs, a.dir), because, providers: because ? [] : providers };
+    const mine = { key: because ? null : a.name, label: a.label, runs: wordsFor(a.runs, a.dir, left), because, providers: because ? [] : providers };
     agents.push(because ? mine : { ...mine, sign: sign({ ...mine, raw: a.runs }, shared) });
   }
+  if (!agents.length && !got.more) allStarted = true;
   return { restored: true, agents, shared, more: got.more === true, because: got.more ? MORE : null };
 }
+
+/* What a page asks as it loads: was this Kosmos made by a restore, and is any of its agents still to be listed. Once a
+   list of this board's run came back empty, no later page load looks through the folders again. */
+let allStarted = false;
+function waiting(deps = {}) { return !allStarted && isHere(deps); }
 
 /* Its earlier rooms: the restored list of rooms names its members, so it is told at birth which it is in. */
 function roomsOf(name) {
@@ -211,4 +219,4 @@ async function start(key, opts = {}, deps = {}) {
   } finally { starting.delete(key); }
 }
 
-module.exports = { list, start, sign, known, isHere, providersFor, MORE };
+module.exports = { list, start, sign, waiting, known, isHere, providersFor, MORE };
