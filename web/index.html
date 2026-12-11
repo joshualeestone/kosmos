@@ -7095,6 +7095,7 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
    due today. An empty one (.dt-empty, dtEmptyPaint) says so in words until it is focused; then the browser's own field
    shows, quieter, to be filled in. */
 .dt-box { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.dt-box > input { min-width: 0; max-width: 100%; }   /* the field shrinks with its box, inside the card, on a narrow phone */
 .tmeta > .dt-box { color: inherit; }   /* not the row's quiet label colour (.tmeta > span): a set date keeps the value's own */
 .dt-box:has(> input[hidden]) { display: none; }   /* a hidden field leaves no empty box, so no gap, in its row */
 .dt-empty:not(:focus) { color: transparent; }
@@ -81493,15 +81494,18 @@ async function saveTaskDue(value) {
 }
 document.getElementById('tk-due').addEventListener('change', (e) => { saveTaskDue(e.target.value); });
 /* kosmos#10766: an empty date field says it is empty, to the eye (.dt-empty) and to a screen reader (its name). */
-const DT_NAMES = { 'tk-due': ['Due date, optional', ': no date'], 'tk-hold-at': ['Until: the date and time this hold waits for', ': no date yet'] };
+const DT_NAMES = { 'tk-due': ['Due date, optional', 'No date'], 'tk-hold-at': ['Until: the date and time this hold waits for', 'No date yet'] };
 function dtEmptyPaint(el) {
   const none = !el.value;
   el.classList.toggle('dt-empty', none);
   const n = DT_NAMES[el.id];
-  const label = n ? n[0] + (none ? n[1] : '') : '';
+  /* A date only half filled in has no value either, and the browser says so (badInput): not the same as none. */
+  const words = !n ? '' : el.validity && el.validity.badInput ? 'Not finished' : n[1];
+  if (words && el.parentElement && el.parentElement.dataset.none !== words) el.parentElement.dataset.none = words;
+  const label = n ? n[0] + (none ? ': ' + words.toLowerCase() : '') : '';
   if (label && el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
 }
-for (const id of Object.keys(DT_NAMES)) for (const ev of ['input', 'change']) document.getElementById(id).addEventListener(ev, (e) => dtEmptyPaint(e.target));
+for (const id of Object.keys(DT_NAMES)) for (const ev of ['input', 'change', 'blur']) document.getElementById(id).addEventListener(ev, (e) => dtEmptyPaint(e.target));
 
 /* #4771: put the open task on hold, or take it off. The button acts on the state as last read from the server. */
 /* kosmos#4787 slice 1b: the task page's Repeats control. The stored rule fills the controls only when it changes (or
