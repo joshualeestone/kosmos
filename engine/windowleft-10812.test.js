@@ -156,7 +156,7 @@ const LEFT = ok(SERVES, line(900001, 1, 900001), line(900002, 900001, 900001));
 const LEFT_ALONE = ok(line(900001, 1, 900001), line(900002, 900001, 900001));   // their tmux server has gone
 
 test('#10812: the window\'s own group is read, and only for a window the tmux server itself started', () => {
-  const rows = windowleft.tableOf(ok(line(900000, 1, 900000), line(900001, 900000, 900001), line(900002, 900001, 900001), line(900003, 900001, 900003)));
+  const rows = windowleft.tableOf(ok(line(900000, 1, 900000), line(900001, 900000, 900001), line(900002, 900001, 900001), line(900003, 900001, 900003), line(900009, 1, 900009)));
   assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900000 gem')), rows), M);
   assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900001 900009 gem')), rows), [], 'a number that is not that server\'s window was taken for one');
   assert.deepEqual(windowleft.membersOf(windowleft.panesOf(ok('900003 900001 gem')), rows).map((m) => m.pid), [900003], 'control: the server is what decides');
