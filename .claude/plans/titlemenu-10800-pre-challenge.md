@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: titlemenu-10800
-diff_hash: 4e954ba9aa22f871536bce952e20c1e811b54f45c20455c461ab334a437d3380
+diff_hash: bb03344fece58b64a00969060392b8208c3864fdc7842582cf08fe2ec301f1e3
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T14:43:42Z
@@ -43,3 +43,6 @@ converged: true
 - ios/LogicTests/run.sh 3163/3163, run-room.sh 1327/1327 (each new check fails on the code before it: the first run of run.sh caught a trust prompt left silent).
 - Repo tests reading the iPhone files (13 files, 94 tests): pass after that fix.
 - UI tests: run on hosted Macs (the PR's sample-board jobs, and a throwaway shots run for light and dark); none on this Mac.
+
+### After the PR
+- [BLOCKER] (CI, shots run) RoomListUITests line 384 still tapped the removed magnifier: cannot find magnifier in scope. Fixed: the second open goes through the ... menu as the first does. A scan of every removed let in the UI tests finds no other name still used.
