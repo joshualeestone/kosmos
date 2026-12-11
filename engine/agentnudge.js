@@ -114,8 +114,9 @@ function openParts(session, projects, now = Date.now(), seen = null) {
         const subs = k.total > 0 && (k.built > 0 || Number(k.held) > 0) ? { subs: { done: k.done, built: k.built, held: Number(k.held) || 0, total: k.total, others, checks } } : {};
         out.push({ projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: x.sentence || '', givenAt, ...due, ...subs,
           /* kosmos#8067: a mark that does not free this agent (a colleague's, or an unnamed caller's) stays open work on purpose, so the line says it is marked. */
-          // kosmos#10696 part 3: a mark that covers this agent on a repeating task is about its build; the line is the run's.
-          ...(t.builtAt && !builtRepeat ? { marked: { by: markedBy, checks } } : {}),
+          /* kosmos#10696 part 3: on a repeating task the line is the run's, whoever marked it (review 7: a colleague's mark
+             too, since "mark it yourself and Kosmos stops nudging you" is not true while runs come due). */
+          ...(t.builtAt && !t.repeat ? { marked: { by: markedBy, checks } } : {}),
           /* kosmos#8137: the others still to finish, by the rule the screens show. */
           ...(() => {
             const w = tasks.whoIsLeft(t, new Set(Array.isArray(p.agents) ? p.agents : []));

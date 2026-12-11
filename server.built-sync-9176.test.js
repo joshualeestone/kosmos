@@ -101,8 +101,6 @@ test('#9176 CONTROL: a mark that changed nothing syncs nobody', async (t) => {
   assert.deepEqual(w.synced, []);
 });
 
-/* kosmos#10696 part 3 replaced #9176 review 5: a repeat rule keeps the built mark, so the holders' lists do not change
-   and nobody is re-synced for it. */
 /* kosmos#10696 part 3 review 3: the engine keeps the mark (engine/builtmark-9176.test.js), but each holder's line words
    a built task by whether it repeats (projects.blockBody), so a rule set on a built task re-syncs every holder. */
 test('#10696 part 3: a repeat rule set on a built task re-syncs every holder (their line now says its runs go on)', async (t) => {
@@ -118,6 +116,9 @@ test('#10696 part 3 review 4: clearing a rule on a built task re-syncs; the same
   const same = await call('POST', '/api/project/p9176/task/1/repeat', { headers: asAgent(w.mara), body: { every: 'day' } });
   assert.equal(same.code, 200, same.text.slice(0, 200));
   assert.deepEqual(w.synced, [], 'the same rule: nothing to re-sync');
+  const weekly = await call('POST', '/api/project/p9176/task/1/repeat', { headers: asAgent(w.mara), body: { every: 'week', on: 'mon' } });
+  assert.equal(weekly.code, 200, weekly.text.slice(0, 200));
+  assert.deepEqual(w.synced, [], 'review 7: still repeating, the wording is the same, so no re-sync');
   const cleared = await call('POST', '/api/project/p9176/task/1/repeat', { headers: asAgent(w.mara), body: { clear: true } });
   assert.equal(cleared.code, 200, cleared.text.slice(0, 200));
   assert.deepEqual(w.synced.sort(), [['mara', false], ['otto', true]], 'cleared: every holder re-synced');

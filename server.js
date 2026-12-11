@@ -31388,10 +31388,13 @@ const server = http.createServer(async (req, res) => {
           if (rule === null || body.every !== undefined) {
             /* kosmos#10696 part 3: a rule keeps a built mark, but the holders' instruction lines word a built task by whether
                it repeats (projects.blockBody), so a rule set or cleared on a built task re-syncs them (#9176's re-sync). */
-            const projBefore = projects.readAll().find((x) => x && x.id === id) || null;
-            const before = projBefore ? tasks.byNumber(projBefore, taskRepeat[2]) : null;
+            /* Review 7: read apart, so a failed read skips the re-sync and never blocks the rule. Read outside setRepeat's
+               write, so a mark landing in between is not re-synced here (its own mark route syncs it). Only starting or
+               stopping to repeat changes the holders' wording, so only that re-syncs. */
+            let before = null;
+            try { const pb = projects.readAll().find((x) => x && x.id === id); before = pb ? tasks.byNumber(pb, taskRepeat[2]) : null; } catch { before = null; }
             task = tasks.setRepeat(id, taskRepeat[2], rule, { person: viaScreen });
-            if (task && before && before.builtAt && JSON.stringify(before.repeat || null) !== JSON.stringify(task.repeat || null)) {
+            if (task && before && before.builtAt && !!before.repeat !== !!task.repeat) {
               try { tellEveryoneOn(task, null, { notice: { projectId: id, by: viaScreen ? null : by } }); } catch { /* the rule stands */ }
             }
           }

@@ -449,7 +449,30 @@ test('#10696 part 3: the tree lock counts a due run of a built repeating task, f
   assert.deepEqual(assigner.treeHeldBy(proj(), stored(p.id, made.number)).holders, ['ada'], 'a due run locks its tree');
   tasks.recordRun(p.id, made.number, 'ada', 'synced');
   assert.equal((assigner.treeHeldBy(proj(), stored(p.id, made.number)) || { holders: [] }).holders.length, 0, 'control: between runs no lock');
-  const one = tasks.create(p.id, { sentence: 'One-off', who: 'ada' });
-  tasks.setBuilt(p.id, one.number, { by: 'ada', note: 'done' });
-  assert.equal(assigner.stallable(stored(p.id, one.number)), false, 'control: a built one-off never moves');
+  // Review 7: the control that separates: the same due run on a task NOT built can move.
+  const plain = tasks.create(p.id, { sentence: 'Sync only', who: 'ada' });
+  tasks.setRepeat(p.id, plain.number, { every: 'hour' });
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === plain.number ? { ...t, repeatSetAt: new Date(Date.now() - 3 * 3600000).toISOString() } : t)) }));
+  assert.equal(assigner.stallable(stored(p.id, plain.number)), true, 'control: an unbuilt repeating task with a run due can move');
+});
+
+test('#10696 part 3 review 7: a colleague\'s mark on a repeating task adds no "mark it yourself and Kosmos stops nudging" line; control: a one-off', () => {
+  const nudge = require('./agentnudge');
+  const ago = new Date(Date.now() - 3 * 3600000).toISOString();
+  const p = projects.create({ name: 'Rep two ' + Math.random().toString(36).slice(2), agents: ['mara', 'otto'] });
+  const made = tasks.create(p.id, { sentence: 'Build then sync', who: 'mara' });
+  tasks.addPart(p.id, made.number, { sentence: 'Sync too', who: 'otto' });
+  tasks.setRepeat(p.id, made.number, { every: 'hour' });
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === made.number ? { ...t, repeatSetAt: ago } : t)) }));
+  tasks.setBuilt(p.id, made.number, { by: 'mara', note: 'built' });
+  const proj = () => projects.readAll().filter((x) => x.id === p.id);
+  const part = nudge.openParts('otto', proj()).find((x) => x.n === made.number);
+  assert.ok(part && part.dueWords, 'otto is nudged for the due run');
+  assert.equal(part.marked, undefined);
+  assert.doesNotMatch(nudge.nudgeText(part), /already marked built/);
+  const one = tasks.create(p.id, { sentence: 'One-off', who: 'mara' });
+  tasks.addPart(p.id, one.number, { sentence: 'Check too', who: 'otto' });
+  tasks.setBuilt(p.id, one.number, { by: 'mara', note: 'done' });
+  const onePart = nudge.openParts('otto', proj()).find((x) => x.n === one.number);
+  assert.ok(onePart && onePart.marked, 'control: on a one-off the colleague\'s mark is still said');
 });
