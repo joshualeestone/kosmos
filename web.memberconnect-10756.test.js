@@ -26,7 +26,7 @@ test('#10756: the offer sits above the code entry: what, then the other computer
 test('#10756: the words name the company or family and say the other computer stops, and a non-member keeps the old line', () => {
   const p = fn('function plusOrgMemberPaint(org)');
   assert.ok(p.length > 100, 'plusOrgMemberPaint is gone');
-  assert.match(p, /'Your Kosmos\+ account is in ' \+ name \+ '\.'/);
+  assert.match(p, /'Your Kosmos\+ account is in ' \+ org\.name \+ '\.'/);
   // Through plusOrgIn, so a family reads "your family's Kosmos" (kosmos#6565).
   assert.match(p, /plusOrgIn\(org, 'Connect this computer to make this Kosmos your work Kosmos\. If another computer is your work Kosmos now, it stops being one\.'\)/);
   assert.match(p, /fam \? ' A parent or guardian reads the family\\'s words first\.' : ''/);
@@ -41,9 +41,12 @@ test('#10756: the check is a peek with no ticket, throttled, and never while joi
   assert.match(k, /if \(PLUS_ORG\.busy \|\| PLUS_ORG_FAMILY\) return;/, 'it can run while a code or family words are in flight');
   assert.match(k, /PLUS_ORG_MEMBER_EVERY_MS/);
   assert.match(PAGE, /var PLUS_ORG_MEMBER_EVERY_MS = 10 \* 60 \* 1000;/);
-  assert.match(k, /else if \(k && k\.member === false\) PLUS_ORG\.member = null;/, 'an answer of not a member does not clear the offer');
+  assert.match(k, /else if \(k && k\.member === false\) PLUS_ORG\.member = null;/, 'an answer of not a member must clear the offer');
   // It runs from the read, and a joined Kosmos drops it.
   assert.match(fn('function plusOrgMaybe('), /if \(j && j\.enrolled === true\) PLUS_ORG\.member = null; else if \(j && typeof j === 'object'\) plusOrgMemberMaybe\(\);/);
+  // A peek asked before a sign-out (and maybe a sign-in as someone else) is dropped.
+  assert.match(k, /const gen = PLUS_ORG\.memberGen;[\s\S]*if \(PLUS_ORG\.memberGen !== gen\) return;/);
+  assert.match(PAGE, /PLUS_ORG\.memberDismissed = false; PLUS_ORG\.memberGen = \(PLUS_ORG\.memberGen \|\| 0\) \+ 1;/);
   // A peek that could not ask is asked again in a minute, not in 10.
   assert.match(k, /else PLUS_ORG\.memberAt = Date\.now\(\) - PLUS_ORG_MEMBER_EVERY_MS \+ 60 \* 1000;/);
   // A peek that lands while something is being joined is dropped and asked again.

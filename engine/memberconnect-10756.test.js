@@ -62,6 +62,10 @@ test('#10756: not a member, a status without the words, and an unreachable statu
   assert.equal(bare.ok, false, 'a status with no words offered a move');
   assert.equal(bare.code, undefined, 'a member whose answer was incomplete was called not a member');
   assert.equal(bare.org && bare.org.name, 'Acme', 'the refusal lost which company the read named');
+  const garbled = await org.memberPreview({ root: a, remote: remote({ member: true, org: { name: 'no id' }, role: 'member', consent: CONSENT }) });
+  assert.equal(garbled.ok, false); assert.equal(garbled.code, undefined, 'a member with a garbled org was called not a member');
+  const empty = await org.memberPreview({ root: a, remote: remote(null) });
+  assert.equal(empty.ok, false); assert.equal(empty.code, undefined, 'a status with no answer was called not a member');
   const down = await org.memberPreview({ root: a, remote: remote(null, { statusOk: false }) });
   assert.equal(down.ok, false); assert.equal(down.code, undefined, 'an unreachable status read as not a member');
   assert.equal(org.readEnrollment({ root: a }), null);
