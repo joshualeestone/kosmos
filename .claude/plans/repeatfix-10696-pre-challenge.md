@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: repeatfix-10696
-diff_hash: ad3e941c8bde1b5248f4a91d162183558d494ee2fd81069d4c51dd2b79795229
+diff_hash: ae705bccf309642ccbc2a41684c15276b5c5d42fffca8bf1ee586b372d6bbec7
 validation: local only (engine/repeatfix-10696.test.js 25/25, server.task-repeat-4787 20/20, cli.task-reviewer-4787 6/6, web.task-runpost-10696 4/4, and 43 related test files (grep of repeatdue|missedtell|taskrepeat|fieldsOf|showLines|tasklist|agentnudge) with 0 failures, on 9c6a0fb368); the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-10T23:44:16Z
@@ -58,3 +58,7 @@ The last suite ran on 9c6a0fb368 (the head this proof covers).
 
 ## After iteration 8 (CI, 2026-12-10 18:38 CST)
 - engine/repeatfix-10696.test.js Prompter-on test used the real clock and required "today"; CI at 00:28 UTC saw "yesterday". Widened to today|yesterday; reproduced under TZ=UTC (old regex red, new green). Test-only.
+
+#### After iteration 8 (CI, second run)
+- render-tasks-view-3559's #10696 step never saw its room post: engine/messages.js record() drops a post stamped before its project was made (#7185), and the check's project was made at its start. The step now dates the project back for its own duration and puts it back. Passed locally in America/Chicago and UTC (it had never run locally: the 0.8.56 cut forbade browser checks here).
+- cli.proof-visible-6358 (red on one Linux shard) passes here 9/9 and does not reach this PR's install/kosmos change (task repeat output only).
