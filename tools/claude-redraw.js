@@ -14,7 +14,8 @@
  *
  *   node tools/claude-redraw.js              look; run for a new version; say what must be said (the job runs this)
  *   node tools/claude-redraw.js --run <v>    run one version now and print the result; sends nothing
- *   node tools/claude-redraw.js --check-alive   for another job: says so when the last good look is over 3 hours old
+ *   node tools/claude-redraw.js --check-alive   for another job: says so when no turn has ended for over 3 hours, none could look for over
+ *                                               a day, or a message has waited over 3 hours
  *   node tools/claude-redraw.js --plist      print the LaunchAgent plist (every 15 minutes) for this checkout
  *   node tools/claude-redraw.js --install    write and load it; from the main checkout only
  *
@@ -151,11 +152,10 @@ async function drive({ binary, dir, width, readers }) {
   fs.mkdirSync(cfg, { recursive: true });
   fs.writeFileSync(path.join(cfg, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark' }));
   const all = screens(work);
-  const model = await standin.start(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, s.call])));
   const start = path.join(dir, String(width), 'start.sh');
   // It starts from an empty environment, so no account, setting or session of the caller reaches it. HOME stays the real
   // one, because macOS looks for a keychain there and asks the person when it finds none; its own files go to cfg.
-  fs.writeFileSync(start, ['#!/bin/bash',
+  const writeStart = () => fs.writeFileSync(start, ['#!/bin/bash',
     ['exec /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" USER="$USER" TERM="$TERM" TMUX="$TMUX" TMUX_PANE="$TMUX_PANE" LANG=en_US.UTF-8',
       `CLAUDE_CONFIG_DIR=${sh(cfg)} ANTHROPIC_BASE_URL=http://127.0.0.1:${model.port} ANTHROPIC_AUTH_TOKEN=stand-in`,
       'DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1',
@@ -179,11 +179,14 @@ async function drive({ binary, dir, width, readers }) {
     return { text: last || '', came: false };
   };
   const got = [];
+  const rest = (why) => { for (const id of Object.keys(all)) if (!got.some((g) => g.id === id)) got.push({ id, width, text: seen, came: false, pressed: null, why }); return got; };
+  const model = await standin.start(Object.fromEntries(Object.entries(all).map(([k, s]) => [k, s.call])));
   try {
+    writeStart();
     tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'r', '-x', String(width), '-y', String(ROWS), '-c', work, start);
     const trust = await settle((t) => wordsUp(t, TRUST.words) && /\S/.test(t), 45000);
     got.push({ id: 'trust', width, ...trust, pressed: null });
-    if (!trust.came) return got;
+    if (!trust.came) return rest('the folder question before it never came');
     for (let i = 0; i < 6 && !/❯\s*(?:\d\.\s*)?Yes/.test(draw()); i += 1) await key('Down');
     await key('Enter');
     const idle = await settle(atRest, 30000);
@@ -217,8 +220,7 @@ async function drive({ binary, dir, width, readers }) {
   } catch (e) {
     if (!got.length) throw e;         // it never started
     // It ended or got stuck half way: keep what was drawn, and say of the rest why it is not known.
-    for (const id of Object.keys(all)) if (!got.some((g) => g.id === id)) got.push({ id, width, text: seen, came: false, pressed: null, why: e.message.split('\n')[0] });
-    return got;
+    return rest(e.message.split('\n')[0]);
   } finally {
     try { killServerAt(TMUX, sock, { env, timeout: 15000, stdio: 'ignore' }); } catch { /* it never started, or is gone */ }
     await model.stop();
@@ -472,6 +474,7 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     writeState(state);
   }
   if (!send()) code = 2;
+  state.lastDone = now;             // what --check-alive goes by: a turn that began and died is not a living watch
   writeState(state);
   return code;
 }
@@ -481,8 +484,9 @@ function alive(now = Date.now()) {
   let s = null;
   try { s = JSON.parse(fs.readFileSync(path.join(stateDir(), 'state.json'), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') return 'the Claude Code screen watch has a damaged memory: ' + e.message; }   // left as it is: its next turn says it too
   if (!s || !s.lastTick) return 'the Claude Code screen watch has never run';
-  if (now - s.lastTick > STALE) return `the Claude Code screen watch stopped: its last turn was ${Math.floor((now - s.lastTick) / HOUR)} hours ago`;
-  if (s.lastTick - (s.lastLook || 0) > BLIND + STALE) return 'the Claude Code screen watch runs but has not been able to look for over a day';
+  const done = s.lastDone || s.firstTick || s.lastTick;
+  if (now - done > STALE) return `the Claude Code screen watch stopped: no turn of it has ended for ${Math.floor((now - done) / HOUR)} hours`;
+  if (s.lastTick - (s.lastLook || s.firstTick || s.lastTick) > BLIND + STALE) return 'the Claude Code screen watch runs but has not been able to look for over a day';
   const old = (s.unsaid || [])[0];
   if (old && now - old.at > STALE) return `the Claude Code screen watch has had a message it could not send for ${Math.floor((now - old.at) / HOUR)} hours: ${old.text.split('\n')[0]}`;
   return null;
