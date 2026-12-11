@@ -341,6 +341,7 @@ test('kosmos-relay#988: --seeds-only says before a cut which seed the next run t
   assert.match(r.out, new RegExp(SEED.replace(/[+.]/g, '\\$&') + ': 5 of 5 certificates in the last 7 days \\(used up\\)'));
   assert.match(r.out, /hello\+gate2@example\.com: 2 of 5 certificates in the last 7 days\n/);
   assert.match(r.out, /a seed is free: the next run takes hello\+gate2@example\.com\. Nothing was downloaded or recorded\./);
+  assert.doesNotMatch(r.out, /seed for this run/, 'it named a seed for a run that does not happen');
   assert.strictEqual(ledger.rows(ledgerOf(w)).length, before, 'the check added a row to the ledger');
   assert.deepStrictEqual(calls(w.boardLog), [], 'a board was started');
   assert.deepStrictEqual(calls(w.scLog), [], 'the mailbox was read');
@@ -354,7 +355,13 @@ test('kosmos-relay#988: --seeds-only with every seed used up says so in plain wo
   assert.strictEqual(r.code, 2, r.out);
   assert.match(r.out, /every seed given .* has had 5 certificates in the last 7 days.*the next one frees at \d{4}-\d\d-\d\dT/);
   assert.doesNotMatch(r.out, /a seed is free/, 'it claimed a free seed');
+  assert.match(r.out, /hello\+gate2@example\.com: 5 of 5 certificates in the last 7 days \(used up\)/, 'the counts were not printed before the stop');
+  assert.doesNotMatch(r.out, /seed for this run/, 'it named a seed for a run that does not happen');
+  assert.strictEqual(ledger.rows(ledgerOf(w)).length, 10, 'the check changed the ledger');
   assert.deepStrictEqual(calls(w.boardLog), [], 'a board was started');
+  assert.deepStrictEqual(calls(w.scLog), [], 'the mailbox was read');
+  assert.deepStrictEqual(leftovers(w), [], 'a work folder was made, so the download ran');
+  assert.ok(!fs.existsSync(recordOf(w)), 'a record was written');
 });
 
 test('#9026: runs older than a week do not count, and one seed alone works as before', { skip: SKIP_RELEASE_HOST }, async () => {

@@ -28,7 +28,8 @@
 #   kosmos-relay#988: --seeds-only answers, BEFORE a cut, whether a seed is free: each seed's certificates this week,
 #   and the one the next run takes (exit 0), or that every seed is used up and when the next frees (exit 2). It needs
 #   no pointer, downloads nothing and records nothing. Run it before the cut starts, so a full week of seeds is known
-#   then, never found at the promote.
+#   then, never found at the promote. Run it ON THE COMPUTER THAT RUNS THE GATE: the ledger is per machine, so
+#   anywhere else it answers from another computer's ledger.
 #   kosmos#9026: --seed may be given more than once. Each run registers under the seed's own address and Let's Encrypt
 #   issues at most 5 certificates for one name a week, so one seed runs the gate about five times a week. The run uses
 #   the seed used least in the last week (tools/lib/plus-seed-ledger.js, a ledger beside the records), and with every
@@ -89,15 +90,16 @@ command -v node >/dev/null 2>&1 || die "node is required"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LEDGER="$(node -e 'process.stdout.write(require("node:path").join(require(process.argv[1]).recordDir(), "seed-certs.jsonl"))' "$HERE/lib/plus-signin-record.js")" \
   || die "could not find where the seed ledger lives"
+# kosmos-relay#988: before the cut, every seed's count first, whether or not one is free.
+[ "$SEEDS_ONLY" = 1 ] && { node "$HERE/lib/plus-seed-ledger.js" status "$LEDGER" "${SEEDS[@]}" || die "the seed ledger could not be read"; }
 PICKED="$(node "$HERE/lib/plus-seed-ledger.js" pick "$LEDGER" "${SEEDS[@]}")"; prc=$?
 [ "$prc" = 0 ] || die "${PICKED:-the seed ledger could not be read}: nothing recorded"
 guard_seed "$PICKED"
 NSEEDS="$(printf '%s\n' "${SEEDS[@]}" | tr '[:upper:]' '[:lower:]' | sort -u | grep -c .)"
-[ "$NSEEDS" -gt 1 ] && say "seed for this run: $PICKED (the least used this week of $NSEEDS)"
+[ "$NSEEDS" -gt 1 ] && [ "$SEEDS_ONLY" = 0 ] && say "seed for this run: $PICKED (the least used this week of $NSEEDS)"
 if [ "$SEEDS_ONLY" = 1 ]; then
   # kosmos-relay#988: the before-the-cut answer. The pick above already stopped (exit 2, with when the next frees)
   # if every seed is used up; here at least one is free.
-  node "$HERE/lib/plus-seed-ledger.js" status "$LEDGER" "${SEEDS[@]}" || die "the seed ledger could not be read"
   say "a seed is free: the next run takes $PICKED. Nothing was downloaded or recorded."
   exit 0
 fi

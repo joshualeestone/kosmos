@@ -221,6 +221,7 @@ async function finish(a) {
   const steps = prog.steps.concat([{ id: 'code', result: 'pass' }]);
   let registerTried = false;
   let certRateLimited = '';
+  let nameStillHeld = '';
   // No answer at all (a timeout) BEFORE any register says nothing about the build: cancel, record
   // nothing. Once a register was tried it may have finished on the board after we gave up, so a
   // timeout is recorded as a failed step and the forget below still runs (review round 4).
@@ -276,6 +277,10 @@ async function finish(a) {
          below has passed it is setup: nothing recorded. */
       const why = String((reg.json && reg.json.error) || '');
       if (reg.status !== 0 && /HTTP 429 on \/v1\/mac\/cert|too many certificates/i.test(why)) certRateLimited = why;
+      /* kosmos-relay#988 review 1: a seed's one throwaway name, still registered on its account by an earlier run whose
+         retire did not finish (the board-only remove of kosmos#6389). The coordinator refuses it as in use on this
+         account, which says nothing about the build, so it is setup below, never a FAIL that refuses the promote. */
+      else if (reg.status !== 0 && !owned && /already in use by a computer on this account/i.test(why)) nameStillHeld = name;
       await fail('register', reg); throw new Error('register');
     }
     steps.push({ id: 'register', result: 'pass' });
@@ -315,6 +320,12 @@ async function finish(a) {
     await b.post('/api/remote/signin-cancel', {}, CLEANUP_MS);
   }
   const forgot = steps.find((s) => s.id === 'forget');
+  if (nameStillHeld && forgot && forgot.result === 'pass') {
+    try { fs.rmSync(progressPath(ptr.sha256), { force: true }); } catch { /* best effort */ }   // the attempt is over
+    setup('register was refused because this seed\'s test name ' + nameStillHeld + ' is still registered on the seed\'s account, '
+      + 'left by an earlier run whose retire did not finish. That says nothing about the build: nothing recorded. '
+      + 'Retire ' + nameStillHeld + ' on the seed\'s account (signed in to Kosmos+, the computers list), or run the gate with another seed.');
+  }
   if (certRateLimited && forgot && forgot.result === 'pass') {
     try { fs.rmSync(progressPath(ptr.sha256), { force: true }); } catch { /* best effort */ }   // the attempt is over
     setup('register was refused by a certificate authority limit, which says nothing about the build: nothing recorded. It is either this name\'s limit (another seed carries on now) or the whole domain\'s, shared by every seed and by real new computers (another seed would be refused too); this tool cannot tell which. Both clear on their own within a week. ' + certRateLimited);
