@@ -174,6 +174,11 @@ classes="$classes TableBubbleUITests:2"
 # kosmos#9634: ChatDiagSendUITests, the blank chat's banner sends its report with one tap: Sending, then Sent with a check
 #   mark (KOSMOS_SAMPLE_DIAG_ANSWER=kept), or the failure with Try again and Share instead (refused) (2 checks).
 classes="$classes ChatDiagSendUITests:2"
+# kosmos#8783 item 2 (kosmos#8954's test): FirstAgentUITests, the empty Agents tab's Make an agent both ways on the sample
+#   board: a set-up computer opens the native New Agent and the board note never shows; one not set up shows the note and
+#   goes to the board; each arm is the other's control (2 checks, each with a 4 s reading wait). Sized by this pull
+#   request's first run; in 2/2 (not named in lazyfirst), which ran 45 to 53 minutes against its 75.
+classes="$classes FirstAgentUITests:2"
 # kosmos#9644: RoomDiagSendUITests, a project room's blank banner sends its report (Sent, or the failure with Try again and
 #   Share instead) (2 checks). Lazy arm only: rooms draw with the lazy list.
 classes="$classes RoomDiagSendUITests:2"
