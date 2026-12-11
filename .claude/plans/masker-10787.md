@@ -107,6 +107,6 @@ option as on main. Two MAJORs, ordinary links still refused, fixed:
   number, ZIP and listing id passes with the free id. The lone-segment condition on three letters is a deliberate
   narrowing with no observable effect today (main never refuses a run of letters with no digits), so its mutant
   survives by construction.
-The reviewer's 360,000 keys, and rounds 1 and 2's probes, rerun after the fix: 0 through. 9 of 10 mutants killed. Known cost, added: links whose id is random (an Amazon
+The reviewer's 360,000 keys, and rounds 1 and 2's probes, rerun after the fix: 0 through. 7 of 8 mutants killed (the survivor is the lone-segment narrowing above). Known cost, added: links whose id is random (an Amazon
 ASIN, Figma, LinkedIn, Spotify, a UUID, a Zillow id) are refused, as a random-looking credential is. NITs: the comment
 now says what the word and mark rules do.
