@@ -65,7 +65,9 @@ const pptx = (text) => zip([TYPES, { name: 'ppt/slides/slide1.xml', data: `<p:sl
 const odt = (text, mimetype = 'application/vnd.oasis.opendocument.text') => zip([{ name: 'mimetype', data: mimetype, method: 0 },
   { name: 'content.xml', data: `<office:document-content><office:body><office:text><text:p>${text}</text:p></office:text></office:body></office:document-content>` },
   { name: 'META-INF/manifest.xml', data: '<manifest:manifest/>' }]);
-const scan = (ext, buf) => bo.officeScan(ext, buf, (b) => !/sk-ant-|ghp_/.test(b.toString('latin1')), bs.compressed, bs.pathDecision);
+const scan = (ext, buf) => bo.officeScan(ext, buf, bs.binaryClean, bs.compressed, bs.pathDecision);
+// A stand-in binary check that reads only two key shapes: for the one test that shows which check a part reached.
+const scanStub = (ext, buf) => bo.officeScan(ext, buf, (b) => !/sk-ant-|ghp_/.test(b.toString('latin1')), bs.compressed, bs.pathDecision);
 const taken = (r, buf) => { assert.equal(r.action, 'store', JSON.stringify(r)); if (buf) assert.ok(r.data.equals(buf), 'taken byte for byte'); };
 const refused = (r, why) => { assert.equal(r.action, 'skip', JSON.stringify(r)); if (why) assert.equal(r.why, why); };
 
@@ -341,7 +343,7 @@ test('#10780 review 6: a part whose bytes are text is read as text whatever its 
     refused(scan('docx', docx(docXml('cover'), [{ name, data: 'intro\n' + line + '\n' }])), bo.WHY.secret);
   }
   const bin = docx(docXml('cover'), [{ name: 'word/media/blob.dat', data: Buffer.concat([Buffer.from([0]), Buffer.from(line)]) }]);
-  taken(scan('docx', bin), bin);
+  taken(scanStub('docx', bin), bin);
   const M = 1024 * 1024;
   const big = (n) => Array.from({ length: n }, (_, i) => ({ name: `word/chunk${i}.htm`, data: prose(1.5 * M) }));
   refused(scan('docx', docx('<w:document/>', big(3))), bo.WHY.tooBig);   // 4.5 MB read as text by its bytes
@@ -351,4 +353,27 @@ test('#10780 review 6: an attribute value written with character references is r
   const body = '<w:document><w:body><w:p><w:fldSimple w:instr="pass&#119;ord: hunter2xyz9qv"/></w:p></w:body></w:document>';
   assert.ok(!bo.plainText(body).includes('hunter'), 'CONTROL: not in the plain view');
   refused(scan('docx', docx(body)), bo.WHY.secret);
+});
+
+test('#10780 review 7: UTF-16 text parts are decoded and scanned, with or without a byte-order mark, and a NUL never hides a key (CONTROL: clean UTF-16 customXml is taken)', () => {
+  const xml = (t) => `<?xml version="1.0"?><ds:datastoreItem><note>${t}</note></ds:datastoreItem>`;
+  const le = (s, bom) => Buffer.concat([bom ? Buffer.from([0xff, 0xfe]) : Buffer.alloc(0), Buffer.from(s, 'utf16le')]);
+  const be = (s) => Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(s, 'utf16le').swap16()]);
+  for (const data of [le(xml(GH), false), le(xml(GH), true), be(xml(GH)), le(xml(PEM), false)]) {
+    refused(bs.scanFile('a/report.docx', docx(docXml('cover'), [{ name: 'customXml/item1.xml', data }])), bo.WHY.secret);
+  }
+  const split = Buffer.from(docXml('token ' + GH.slice(0, 10) + '\0' + GH.slice(10)), 'utf8');
+  refused(bs.scanFile('a/report.docx', docx(split)), bo.WHY.unchecked);   // named as text, neither UTF-8 nor UTF-16
+  const blob = Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from('token ' + GH.slice(0, 10) + '\0' + GH.slice(10))]);
+  refused(bs.scanFile('a/report.docx', docx(docXml('cover'), [{ name: 'word/media/blob.dat', data: blob }])), bo.WHY.secret);
+  const ok = docx(docXml('cover'), [{ name: 'customXml/item1.xml', data: le(xml('quarterly figures'), true) }]);
+  taken(bs.scanFile('a/report.docx', ok), ok);
+});
+
+test('#10780 review 7: only the flag bits zip tools write are allowed (CONTROL: the UTF-8 name bit is taken)', () => {
+  const withFlags = (f) => { const b = docx(docXml('cover')); const c = firstCentral(b); b.writeUInt16LE(f, 6); b.writeUInt16LE(f, c + 8); return b; };
+  refused(scan('docx', withFlags(0x2000)), bo.WHY.damaged);
+  refused(scan('docx', withFlags(0x0010)), bo.WHY.damaged);
+  const ok = withFlags(0x0800);
+  taken(scan('docx', ok), ok);
 });
