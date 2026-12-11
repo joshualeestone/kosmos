@@ -201,7 +201,7 @@ chk "10371: a tag run on ANOTHER version commit of 9.9.9 on main does not count 
 chk "  saying which commit it ran and which this build was cut from" grep -qF "it ran $PIN, but this build was cut from $HS" "$T/out"
 chk "  and the CONTROL: the same run counts when the manifest names its commit -> 0" [ "$(run "$V" "$SHA" "$PIN")" = 0 ]
 chk "10371: a tag run does not count when no commit was given -> 1" [ "$(run "$V" "$SHA")" = 1 ]
-chk "  saying so" grep -qF "signed manifest gave no commit to compare it with" "$T/out"
+chk "  saying so" grep -qF "no commit was given to compare it with: the third argument" "$T/out"
 reset; pinned; art "linux-promote-check-$V-$SHA" "21:false" "22:false"; runj 21 success workflow_dispatch o/r "$HS" "archive/$V-app-commit" ".github/workflows/$PC"
 com "$HS" "[{\"sha\":\"$PAR\"}]" "[$(pfile 9.9.8 "$V")]"
 chk "10371: after a re-cut, the earlier cut's run does not hide this cut's beside it -> 0" [ "$(run "$V" "$SHA" "$PIN")" = 0 ]

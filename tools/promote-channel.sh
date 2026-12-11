@@ -92,6 +92,7 @@
 # Overrides (mainly for the test):
 #   KOSMOS_PROMOTE_GATE_CMD   the experience gate to run (default: bash <repo>/tools/staging-experience-check.sh)
 #   KOSMOS_PROMOTE_LINUX_CHECK_CMD   the Linux check-runs lookup (default: bash <repo>/tools/linux-check-runs.sh)
+#             called with <version> <linux sha256> and, when the build's manifest names it, the commit it was cut from
 #   KOSMOS_PROMOTE_BOARD_WAIT   seconds to wait for the gate's board to run V before the Mac gates (default 1800, or 600
 #             with --force, which already rests on a hand check; 0 = no wait). A board on the prod channel never takes V
 #             before the promote, so with one of those the wait only runs out: set 0.
@@ -394,6 +395,7 @@ if [ "$FAMILY" = mac ] && [ "$PROMOTE_LINUX" = yes ]; then
     # signature), and only when that manifest describes these bytes. A check run at a pinned cut's archive tag counts
     # only for that commit. Nothing read (an odd or dirty manifest) means no tag run counts; a run on main still does.
     _lc_commit="$(node -e 'try{const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));const a=m.app||{};if(m.version===process.argv[2]&&m.sha256===process.argv[3]&&a.dirty===false&&/^[0-9a-f]{40}$/.test(String(a.commit)))process.stdout.write(a.commit)}catch{}' "$SITE/dist/$(printf '%s' "$PROMOTE_LINUX_ARTS" | awk '{print $3}')" "$V" "$_lc_sha" 2>/dev/null || true)"
+    [ -n "$_lc_commit" ] || echo "promote-channel: note: no commit could be read from the Linux manifest for $V ($_lc_sha): it names another build, a dirty tree or no commit. A check run at an archive tag will not count; one on main still does." >&2
     $LINUX_CHECK_CMD "$V" "$_lc_sha" ${_lc_commit:+"$_lc_commit"}; _lc_rc=$?
     case "$_lc_rc" in
       0) LINUX_CHECK_SAID="linux check runs green for $_lc_sha" ;;

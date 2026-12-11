@@ -276,6 +276,7 @@ lcman() {   # <site> <version> <sha256> <dirty> <commit>: write the Linux manife
 LCC=dddddddddddddddddddddddddddddddddddddddd; asked() { [ "$(cat "$T/e2e/check.args")" = "$1" ]; }
 S="$(e2esite lc-pin 9.9.9)"; lcman "$S" 9.9.9 "$(lsha "$S")" false "$LCC"; e2e "$S" >/dev/null
 chk "10371: the lookup is also given the commit the manifest names" asked "9.9.9 $(lsha "$S") $LCC"
+chk "10371:   without that note" not grep -qF "no commit could be read" "$T/e2e/out.log"
 S="$(e2esite lc-pin2 9.9.9)"; lcman "$S" 9.9.9 "$LCC" false "$LCC"; e2e "$S" >/dev/null
 chk "10371: not when the manifest is for other bytes" asked "9.9.9 $(lsha "$S")"
 S="$(e2esite lc-pin3 9.9.9)"; lcman "$S" 9.9.8 "$(lsha "$S")" false "$LCC"; e2e "$S" >/dev/null
@@ -284,6 +285,7 @@ S="$(e2esite lc-pin4 9.9.9)"; lcman "$S" 9.9.9 "$(lsha "$S")" true "$LCC"; e2e "
 chk "10371: nor when it was cut from a dirty tree" asked "9.9.9 $(lsha "$S")"
 S="$(e2esite lc-pin5 9.9.9)"; lcman "$S" 9.9.9 "$(lsha "$S")" false "d d"; e2e "$S" >/dev/null
 chk "10371: nor when its commit is not a commit" asked "9.9.9 $(lsha "$S")"
+chk "10371: and the promote says why no commit went with it" grep -qF "no commit could be read from the Linux manifest for 9.9.9" "$T/e2e/out.log"
 S="$(e2esite lc-go2 9.9.9)"; e2e "$S" >/dev/null
 chk "7942: and the closing lines say the runs were green" grep -qF "linux check runs green for $(lsha "$S")" "$T/e2e/out.log"
 chk "7942: a lookup replaced by KOSMOS_PROMOTE_LINUX_CHECK_CMD is said loudly" grep -qF "!!! KOSMOS_PROMOTE_LINUX_CHECK_CMD is set" "$T/e2e/out.log"
