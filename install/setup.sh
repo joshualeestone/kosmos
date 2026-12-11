@@ -2270,14 +2270,16 @@ gemini_settings_undo_all() {
 }
 
 # kosmos#10841: the uninstall stops the agents Kosmos started, the session it runs in LAST.
-# _kt is the tmux every step below asks. KOSMOS_UNINSTALL_TMUX_SOCKET names a private server (tmux -S, TMUX ignored):
-# tests use it, so a test never reaches the real server, and it is the one way a sandboxed run may stop a session.
+# _kt is the tmux every step below asks, always with TMUX unset: the agents run on the server a plain tmux reaches
+# (the supervisor names no socket), and with TMUX set a run inside the person's own tmux server would ask THAT one.
+# KOSMOS_UNINSTALL_TMUX_SOCKET names a private server instead (tmux -S): tests use it, so a test never reaches a real
+# server, and it is the one way a sandboxed run may stop a session.
 _kt_bin=""
 _kt() {
   if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
     env -u TMUX "$_kt_bin" -S "$KOSMOS_UNINSTALL_TMUX_SOCKET" "$@"
   else
-    "$_kt_bin" "$@"
+    env -u TMUX "$_kt_bin" "$@"
   fi
 }
 # True only when the session carries @kosmos_agent naming ITSELF. "=$1:" is the exact form for show-options
@@ -2294,7 +2296,7 @@ uninstall() {
   # kosmos#10841: which sessions this run may stop, and which one it runs in, decided BEFORE anything is removed.
   # ⚠️ IN A SANDBOX NOTHING IS STOPPED, gated as the launchctl calls are: a sandbox redirects files, but tmux has no
   # sandbox, and a session sharing a name with a sandbox agent may be a real one. Only a named private socket lifts it.
-  _kt_bin=""; _kt_kill=no; _kt_self=""; _kt_self_owned=no; _kt_copy=""; _kt_stopped=0; _kt_left=""
+  _kt_bin=""; _kt_kill=no; _kt_sweep=no; _kt_self=""; _kt_self_owned=no; _kt_copy=""; _kt_stopped=0; _kt_left=""
   if [ -f "$KOSMOS_HOME/tmux/bin/tmux" ] && [ -x "$KOSMOS_HOME/tmux/bin/tmux" ]; then
     _kt_bin="$KOSMOS_HOME/tmux/bin/tmux"
     if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ] \
@@ -2302,15 +2304,26 @@ uninstall() {
       _kt_kill=yes
     fi
   fi
+  # The sweep (sessions with no job left, #156) cannot tell one install's agents from another's: the mark is only the
+  # agent's name. So it runs for the default install only (or on a named private server); a second install's
+  # uninstall stops only the sessions of its own jobs, which the job loop proves by the job's supervisor path.
+  if [ "$_kt_kill" = yes ] \
+    && { [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ] || [ "$KOSMOS_HOME" = "$(printf '%s' "$HOME/.local/share/kosmos" | /usr/bin/tr -s '/')" ]; }; then
+    _kt_sweep=yes
+  fi
   if [ "$_kt_kill" = yes ]; then
     # Inside tmux, this run's own session is stopped LAST, after everything else is gone: skipping it would leave
     # one agent running, the same fault in small. It must be told for certain. $TMUX_PANE is checked against what
     # tmux answers for it, because a stale pane id answers with rc 0 and an empty line (measured, tmux 3.5a).
+    # "Inside" means inside the server the agents run on: $TMUX names the socket of the server this run is in, and
+    # that server reports its own socket path. A run inside the person's own, separate tmux server is a run from
+    # Terminal as far as the agents are concerned. No agents' server running means nothing to stop, and nothing inside.
     _kt_inside=no
-    if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
-      [ "${TMUX:-}" != "" ] && [ "${TMUX%%,*}" = "$KOSMOS_UNINSTALL_TMUX_SOCKET" ] && _kt_inside=yes
-    elif [ -n "${TMUX:-}" ]; then
-      _kt_inside=yes
+    if [ -n "${TMUX:-}" ]; then
+      _kt_sock="$(_kt list-sessions -F '#{socket_path}' 2>/dev/null || true)"
+      _kt_sock="${_kt_sock%%
+*}"
+      [ -n "$_kt_sock" ] && [ "${TMUX%%,*}" = "$_kt_sock" ] && _kt_inside=yes
     fi
     if [ "$_kt_inside" = yes ]; then
       _kt_me=""
@@ -2918,7 +2931,7 @@ BOARDEOF
   # uninstall also asks tmux directly, and kills only sessions that name
   # THEMSELVES ours -- a user's `tmux new -s notes` carries no option and a
   # borrowed name fails the equality, the same two gates as above.
-  if [ "$_kt_kill" = yes ]; then
+  if [ "$_kt_sweep" = yes ]; then
     # 🛑 THE PIPELINE IS GUARDED, and the guard is load-bearing on EVERY
     # clean Mac: with no agents ever created there is no tmux server, so
     # `list-sessions` exits non-zero -- and under this script's pipefail
@@ -3809,8 +3822,9 @@ UNWIREEOF
   # marker that names THIS install (its tag is this KOSMOS_HOME), so a sandboxed uninstall never removes the real
   # install's marker, and it needs nothing the uninstall removed.
   sealed_icon_unmark || info "note: could not remove this account's note in $SEALED_USERS_DIR; another account's uninstall will keep the shared icon because of it"
-  # kosmos#10841: how many agents were stopped, which sessions were left, and this run's own session LAST.
-  if [ "$_kt_self_owned" = yes ]; then _agents_stopped=yes; _kt_stopped=$((_kt_stopped + 1)); fi
+  # kosmos#10841: how many agents were stopped, which sessions were left, and this run's own session LAST. The count
+  # is of stops that happened; the last one has not happened yet, so it is said as what is about to happen.
+  if [ "$_kt_self_owned" = yes ]; then _agents_stopped=yes; fi
   if [ "$_kt_stopped" -eq 1 ]; then
     info "stopped 1 running agent"
   elif [ "$_kt_stopped" -gt 1 ]; then

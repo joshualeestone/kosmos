@@ -127,7 +127,7 @@ test('FROM INSIDE: an uninstall run inside an owned session finishes, then stops
   const out = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '(no output)';
   assert.ok(gone, `the session the uninstall ran in was not stopped: ${out}`);
   assert.match(out, /stopping inside, the session this ran in, now/, `it did not reach its last step: ${out}`);
-  assert.match(out, /stopped 2 running agents/, `the count is wrong or missing: ${out}`);
+  assert.match(out, /stopped 1 running agent\n/, `the count must be of stops that happened (zed), not the one still to come: ${out}`);
   assert.deepEqual(sb.sessions(), ['bystander'], `the wrong sessions were stopped: ${out}`);
   assert.ok(!fs.existsSync(sb.home), `the Kosmos folder was not removed, so it did not finish: ${out}`);
   /* The tmux copy used for the last call is removed by that call. */
@@ -153,6 +153,22 @@ test('FROM INSIDE, CANNOT TELL: a stale TMUX_PANE stops the uninstall before it 
   assert.match(out, /cannot tell which session/, out);
   assert.ok(fs.existsSync(path.join(sb.home, 'app')), 'it removed files before refusing');
   assert.deepEqual(sb.sessions(), ['zed'], 'it stopped a session before refusing');
+});
+
+test('ANOTHER SERVER: a run inside a tmux server the agents are not on runs as from Terminal', { skip: SKIP }, (t) => {
+  /* $TMUX names a different server, with a pane id that means nothing on the agents' server: no refusal, no self. */
+  const sb = sandbox(t, ['zed'], 'guard');
+  sb.start('zed', 'zed');
+  sb.start('bystander', null);
+  const r = spawnSync('/bin/bash', [SETUP, '--uninstall'], {
+    encoding: 'utf8',
+    env: { ...sb.env, KOSMOS_UNINSTALL_TMUX_SOCKET: sb.sock, TMUX: `${sb.root}/someone-elses-socket,1,0`, TMUX_PANE: '%0' },
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+  assert.equal(r.status, 0, `it refused or failed inside another server: ${out}`);
+  assert.doesNotMatch(out, /cannot tell which session/, out);
+  assert.deepEqual(sb.sessions(), ['bystander'], `the agent on the agents' server was not stopped: ${out}`);
+  assert.match(out, /stopped 1 running agent\n/, out);
 });
 
 test('SANDBOX: without a named private socket nothing is asked of tmux and nothing is stopped', { skip: SKIP }, (t) => {
