@@ -2338,7 +2338,7 @@ const NEEDS_YOU_MARKERS = Object.freeze([
    than being rescued by a Codex glyph. Including › here made that test fail,
    which is the separation #249/#998 exist to keep. */
 const OPTION_LINE = /^\s*❯\s*\d+\.\s/;
-const ENDS_AT_QUESTION = /\?\s*(\([yYnN/]+\))?\s*$/;
+const ENDS_AT_QUESTION = /\?\s*(?:(\([yYnN/]+\))\s*)?$/;   // kosmos#10775: one \s* before $, not two in a row (same matches)
 
 
 /**
@@ -3394,7 +3394,7 @@ const CLAUDE_ASK_HEADER_MANY = /^\s*Ask {2,}\S.*\S {2,}Submit\s*$/;
 const CLAUDE_ASK_REVIEW_ROW = /^ {2}\S[^:]{0,80}: {1,}\S/;
 const CLAUDE_ASK_HEADER_ONE = /^\s*Ask · \S/;
 const CLAUDE_ASK_HEADER = /^\s*Ask(?: · | {2,})\S/;
-const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S.*?)\s*$/;
+const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S(?:.*\S)?)\s*$/;   // kosmos#10775: the words end at their last non-blank (same capture as \S.*?)
 const CLAUDE_ASK_FREE = 'Type something else';
 const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
 /* kosmos#10763: a screen's rows, with the newer layout's footer on one row (kosmos#10770: and the older question menu's,
@@ -3699,7 +3699,7 @@ function claudeAskCut(text) {
   }
   return rows > 0 && choices > 0 ? { rows, guess } : null;
 }
-const CLAUDE_QMENU_OPTION = /^\s*(?:([❯›])\s*)?(\d{1,2})\.\s+(\S.*?)\s*$/;
+const CLAUDE_QMENU_OPTION = /^\s*(?:([❯›])\s*)?(\d{1,2})\.\s+(\S(?:.*\S)?)\s*$/;   // kosmos#10775: as CLAUDE_ASK_OPTION
 /* `given`: the window's width, for a caller that holds only the question's own rows (chat.questionIn's `cols`, #10771). */
 function claudeQuestionMenu(text, given) {
   // Never the safeguards model-switch menu (#5051): it has its own reading and is never answered by a press.
@@ -5253,7 +5253,7 @@ function hasUnclosedParen(row) {
    📌 History, corrections, and the measurements behind every number above:
    `.claude/plans/panefixtures-1889.md`. */
 const BACKGROUND_AGENT_WAIT =
-  /^\s*✻\s*Waiting\s*for\s*.*background\s*agents?.*to\s*finish(?:\s*·[^\n]*)?\s*$/u;
+  /^\s*✻\s*Waiting\s*for(?:\s*[\n\r\u2028\u2029])?.*background\s*agents?.*to\s*finish(?:\s*·[^\n]*)?\s*$/u;   // kosmos#10775: \s*.* as one run (same matches)
 
 /* #1889. How far above the COMPOSER ROW the wait line may sit and still be the
    live status line rather than a quotation.
