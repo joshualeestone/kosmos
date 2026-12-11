@@ -697,10 +697,42 @@ test('--check-alive: told to the second reader at once when nobody else could be
   assert.equal(w.alive(T0 + 5 * HOUR), null);
 }));
 
-test('a quiet turn leaves a line in the log', () => {
-  const src = fs.readFileSync(path.join(__dirname, 'tools', 'claude-redraw.js'), 'utf8');
-  assert.match(src, /if \(out && !due\.length\) log\(`nothing new: /);
-  assert.match(src, /code = 2; log\(`\$\{v\}: still not run/);
+test('a message only the second reader got ends with that reader\'s answer', () => withBackup(async () => {
+  const said = [];
+  const at = (h) => w.tick({ now: T0 + h * HOUR, lookFn: async () => ({ ...OUT, next: '2.1.345' }), runFn: async (v) => good(v), sayFn: (t, to) => { said.push(to || 'first'); return to ? true : null; } });
+  w.writeState({ ...KNOWN, unsaid: [{ at: T0, text: 'screen A changed' }] });
+  for (const h of [0, 1]) await at(h);
+  assert.equal(said.filter((x) => x === 'second:0.0').length, 1);
+  seen(T0 + 1.5 * HOUR);
+  said.length = 0;
+  await at(2);
+  assert.deepEqual([said, w.readState().unsaid], [[], []]);
+}));
+
+test('an answer from before the message went, in the same long turn, is not its answer', () => withBackup(async () => {
+  const now = Date.now();
+  const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  w.writeState({ versions: { ...KNOWN.versions } });
+  await w.tick({ now, lookFn: async () => OUT, sayFn: () => true, runFn: async (v) => { wait(20); seen(Date.now()); wait(20); return { version: v, result: 'unread', screens: [drawn({ bad: ['x'] })] }; } });
+  const said = [];
+  await w.tick({ now: Date.now() + HOUR, lookFn: async () => OUT, sayFn: (t, to) => { said.push(to); return true; } });
+  assert.deepEqual(said, ['second:0.0']);
+}));
+
+test('a quiet turn leaves a line in the log, and so does one that waits', () => {
+  // In a process of its own, since nothing is logged under the test runner. Nothing is looked up and nothing is sent.
+  const go = (state) => {
+    fresh();
+    w.writeState(state);
+    const kid = { ...process.env };
+    delete kid.NODE_TEST_CONTEXT;
+    const r = require('node:child_process').spawnSync(process.execPath, ['-e', `const w = require(${JSON.stringify(path.join(__dirname, 'tools', 'claude-redraw.js'))});
+      w.tick({ lookFn: async () => (${JSON.stringify(OUT)}), runFn: async () => { throw new Error('not to be run'); }, sayFn: () => true });`], { encoding: 'utf8', timeout: 60000, env: kid });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  assert.match(go({ versions: { ...KNOWN.versions, '2.1.350': { result: 'read' } } }), /nothing new: the installer serves 2\.1\.345, npm has 2\.1\.341 and 2\.1\.350/);
+  assert.match(go({ versions: { ...KNOWN.versions, '2.1.350': { tries: 3, tried: Date.now(), first: Date.now() } } }), /2\.1\.350: still not run, 3 tries/);
 });
 
 test('--check-alive: the second reader hears of a dead watch after an hour without an answer', () => withBackup(async () => {

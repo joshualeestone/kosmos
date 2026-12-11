@@ -17,7 +17,7 @@
  *                                               nothing and remembers nothing, so an unmerged fix never counts as a pass
  *   node tools/claude-redraw.js --check-alive   for another job: says so when no turn has ended for over 3 hours, none could look for over
  *                                               a day, or a message has waited over 3 hours. gap-alarm.js calls it every hour
- *   node tools/claude-redraw.js --seen          whoever got a message says so; unsaid for an hour, it goes to the second reader
+ *   node tools/claude-redraw.js --seen          "I have read it"; a message without that for an hour goes to the second reader
  *   node tools/claude-redraw.js --plist      print the LaunchAgent plist (every 15 minutes) for this checkout
  *   node tools/claude-redraw.js --install    write and load it; from the main checkout only
  *
@@ -52,7 +52,7 @@ const UNSERVED = 6 * HOUR;        // announced and not there to download is norm
 const MANY = 8;                   // after this many tries it is a version that does not work, not a moment: 12 hours apart, said daily
 const BLIND = 24 * HOUR;          // "could not look" is an alarm of its own after this long
 const STALE = 3 * HOUR;           // --check-alive; also longer than any run, so an older folder or lock is a dead one's
-const ANSWER = 55 * 60000;         // an hour, less the minutes the job that asks may come early
+const ANSWER = 55 * 60000;        // an hour, less the minutes the job that asks may come early
 const PENDING = 72 * HOUR;        // a version nobody could judge is tried this long, also once a newer one is out
 const SIGNER = 'Q6L2SF6YDW';      // Anthropic's signing team, read from the installed 2.1.345
 const TMP = '/private/tmp';       // short, and no user name in a capture
@@ -403,8 +403,8 @@ function messageFor(run, where) {
 
 // What claude-msg answers when it pasted nothing: wrong call, no such pane, busy lock, the window is asking something, a wrong sender.
 const UNPASTED = [1, 2, 3, 5, 6, 9];
-/* Who is told. The two names here are what counts: --install writes them into the job's plist, and --check-alive, run by
-   another job, uses them too. The second reader gets a message only when the first has not answered it with --seen within
+/* Who is told. The two names here are what counts, unless the two variables are set: --install writes them into the job's
+   plist, and --check-alive, run by another job, uses them too. The second reader gets a message only when the first has not answered it with --seen within
    the hour, or could not be reached for that long. */
 const reader = () => process.env.CLAUDE_REDRAW_TO || 'pigeonpete:0.0';
 const backup = () => (process.env.CLAUDE_REDRAW_BACKUP === undefined ? 'claudebot-discord:0.0' : process.env.CLAUDE_REDRAW_BACKUP);
@@ -466,12 +466,12 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
       m['fails' + k] = (m['fails' + k] || 0) + 1;
       m['after' + k] = now + (m['fails' + k] < 3 ? 1 : 12) * HOUR;
     }
-    if (went !== null && !k) m.tried = tried;
+    if (went !== null) m['tried' + k] = tried;
     return went;
   };
   const send = () => {
     const seen = seenAt(now);
-    state.unsaid = (state.unsaid || []).filter((m) => !(m.tried < seen));   // an uncertain try that arrived after all
+    state.unsaid = (state.unsaid || []).filter((m) => !(m.tried < seen || m.tried2 < seen));   // answered by either reader
     state.open = (state.open || []).filter((m) => !(m.at < seen));
     for (const m of [...state.unsaid]) {
       const went = give(m, '', m.passed ? m.text : asking(m.text));
