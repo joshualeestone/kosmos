@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: iostools-batch
-diff_hash: 75e886fd47415cbee583d360ab572758d02266a57f0d9ed07927370b4a214143
+diff_hash: 5e8521977160342c93343b12af26170dfe2f2d4a083c0a3ef199e9191903b6cc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T03:52:41Z
+timestamp: 2026-12-11T07:04:28Z
 iterations: 1
 converged: true
 ---
@@ -33,3 +33,6 @@ signinlive-9727 (8 rounds, the cap, no blocker in any), talluikit-9919 (3), flak
 
 ### Strengths
 - [STRENGTH] The two ios.yml edits are in separate places, and the counter and route tests carry controls that can fail.
+
+### Rebased onto main after the review
+One conflict, in package.json's test:shell list: both sides added one test, and both are kept. No other line changed (range-diff), and ios/ is identical to the tree the iPhone jobs tested. The full validation ran before the rebase; after it the tests of the list and of this branch ran again.
