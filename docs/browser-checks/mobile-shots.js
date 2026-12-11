@@ -394,7 +394,7 @@ const GIF_SHOT_10648 = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1,
   0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]);
 async function giphyStubs10648(page) {
   await page.route('**/api/gifs/search', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-    ok: true, attribution: 'Powered by GIPHY', gif: { id: 'shot', title: 'high five',
+    ok: true, attribution: 'Powered by GIPHY', gif: { id: 'shot', title: 'high five', user: 'dancing_cat',   // #10648: the creator line shows
       preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/shot/200.gif'), width: 200, height: 150 },
       send: { url: 'https://media1.giphy.com/media/shot/giphy-downsized.gif', width: 480, height: 360 } } }) }).catch(() => {}));
   await page.route((u) => u.pathname === '/api/gifs/image', (r) => r.fulfill({ status: 200, contentType: 'image/gif', body: GIF_SHOT_10648 }).catch(() => {}));
@@ -2090,6 +2090,8 @@ const SCREENS = [
   { name: 'restart-line-7411-one', owner: 'Baron Draxum', noServiceWorker: true, go: (page) => restartLineGo(page, 'one', false) },
   { name: 'room-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyPreviewGo(page, data) },
   { name: 'agent-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyChatPreviewGo(page, data) },
+  // #10648: the same preview on Kosmos+'s navy surface (body.plus-active), where the dark-ground GIPHY mark shows in both themes.
+  { name: 'room-giphy-preview-plus-10648', owner: 'Angel', noServiceWorker: true, go: async (page, data) => { await giphyPreviewGo(page, data); await page.evaluate(() => document.body.classList.add('plus-active')); await page.waitForTimeout(200); } },
   { name: 'agent-perm-card', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, null) },
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
