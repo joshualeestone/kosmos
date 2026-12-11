@@ -31404,8 +31404,14 @@ const server = http.createServer(async (req, res) => {
             if (problem) throw new Error(problem);
           }
           if (rule === null || body.every !== undefined) {
-            // kosmos#10696 part 3: a rule keeps a built mark, so there is no dropped mark to re-sync holders for (#9176).
+            /* kosmos#10696 part 3: a rule keeps a built mark, but the holders' instruction lines word a built task by whether
+               it repeats (projects.blockBody), so a rule set or cleared on a built task re-syncs them (#9176's re-sync). */
+            const projBefore = projects.readAll().find((x) => x && x.id === id) || null;
+            const before = projBefore ? tasks.byNumber(projBefore, taskRepeat[2]) : null;
             task = tasks.setRepeat(id, taskRepeat[2], rule, { person: viaScreen });
+            if (task && before && before.builtAt && JSON.stringify(before.repeat || null) !== JSON.stringify(task.repeat || null)) {
+              try { tellEveryoneOn(task, null, { notice: { projectId: id, by: viaScreen ? null : by } }); } catch { /* the rule stands */ }
+            }
           }
           // Review 3: a time or day with no frequency would be dropped without a word (both CLIs refuse it too).
           if (rule !== null && body.every === undefined && (body.at !== undefined || body.on !== undefined || body.minute !== undefined)) throw new Error('a time or a day goes with how often: hourly, daily or weekly');

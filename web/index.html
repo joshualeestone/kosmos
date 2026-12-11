@@ -79836,7 +79836,8 @@ function tkPaintSubtasks(p, t, closed) {
   /* kosmos#5956: every subtask closed or built, some only built: ready for the person to check each one. */
   const ready = document.getElementById('tk-subs-built');
   if (ready) {
-    ready.hidden = !(kids.length && !kids.every(done) && kids.every((x) => done(x) || built(x)) && !closed);
+    // kosmos#10696 part 3: a built repeating subtask is not offered to close with the rest (closing it ends its runs).
+    ready.hidden = !(kids.length && !kids.every(done) && kids.every((x) => done(x) || (built(x) && !x.repeat)) && !closed);
     const said = document.getElementById('tk-subs-built-say');   // kosmos#8301: the action stays; the words do not say all
     if (said) said.textContent = (subsDropped ? 'The rest are built.' : 'All subtasks are built.') + ' Check each one first.';
   }
@@ -80657,7 +80658,8 @@ document.getElementById('tk-subs-closeall').addEventListener('click', async () =
   const p = pjById(PJ_CURRENT);
   const t = p && (p.tasks || []).find((x) => x.number === TK_OPEN);
   const done = (x) => (x.progress ? Boolean(x.progress.closed) : Boolean(x.closedAt));
-  const built = (x) => !done(x) && x.onHold !== true && typeof x.builtAt === 'string' && x.builtAt !== '';   // as tkPaintSubtasks
+  // as tkPaintSubtasks's close-all offer (kosmos#10696 part 3: never a repeating subtask, which would end its runs)
+  const built = (x) => !done(x) && x.onHold !== true && typeof x.builtAt === 'string' && x.builtAt !== '' && !x.repeat;
   const kids = t ? (p.tasks || []).filter((x) => x && x.parent === t.number).sort((a, b) => Number(a.number) - Number(b.number)) : [];
   const msg = document.getElementById('tk-msg');
   // The world may have moved since the paint (the poll): act only on the state the line was shown for.

@@ -373,3 +373,24 @@ test('kosmos#8552: a closed Tasks view row says how it closed, in the engine wor
   assert.doesNotMatch(lift(rowOf(d.number)), /tsk-closedhow/, 'CONTROL: an open row says nothing');
   assert.doesNotMatch(lift({ ...rowOf(a.number), landedCheck: 'missing' }), /tsk-closedhow/, 'a change the board cannot find is not said to exist');
 });
+
+/* kosmos#10696 part 3 review 3: a built repeating subtask reads Built, but the page never offers to close it with the
+   rest (closing it would end its runs; the engine's close --with-built leaves it too). */
+test('#10696 part 3: a built repeating subtask is Built but not offered for close-all, in the paint and the press; control: a built one-off', () => {
+  const els = { 'tk-subs': { innerHTML: '' }, 'tk-subs-done': { hidden: true }, 'tk-subs-built': { hidden: true }, 'tk-partof-row': { hidden: true }, 'tk-partof': { textContent: '', dataset: {} } };
+  const project = { tasks: [
+    { number: 1, sentence: 'Launch', parent: null, progress: { closed: false } },
+    { number: 2, sentence: 'Sync', parent: 1, progress: { closed: false }, builtAt: '2026-10-12T15:00:00Z', repeat: { every: 'hour' } },
+  ] };
+  const paint = () => new Function('document', 'esc', 'p', 't', page.liftAll(SCRIPT, ['tkPaintSubtasks']) + '\n; tkPaintSubtasks(p, t, false);')(
+    { getElementById: (id) => els[id] || null }, ESC, project, project.tasks[0]);
+  paint();
+  assert.match(els['tk-subs'].innerHTML, /data-sub="2">[\s\S]*?<span class="tksub-s">Built<\/span>/, 'it still reads Built');
+  assert.equal(els['tk-subs-built'].hidden, true, 'no close-all offer');
+  delete project.tasks[1].repeat;
+  paint();
+  assert.equal(els['tk-subs-built'].hidden, false, 'control: a built one-off is offered');
+  const rollup = PAGE_HTML_5956.slice(PAGE_HTML_5956.indexOf("getElementById('tk-subs-closeall').addEventListener"));
+  const handler = rollup.slice(0, rollup.indexOf('\n});\n'));
+  assert.match(handler, /const built = \(x\) => [^\n]*&& !x\.repeat;/, 'the press filters the same way');
+});
