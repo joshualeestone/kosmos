@@ -31,7 +31,7 @@ Follow-up to kosmos#10696 part 3 (#10706, on main 4c414f56f0): a repeating task 
    - Left for follow-up cards, not this PR: the iPhone control, its runs note and its counts (kosmos#10724); both CLIs' counts, the holder's words after an accept, and the kept commit's "Saved as change" line on the next build's row (kosmos#10725). The commit is kept because the card asks for it.
 
 ## Weakest premise
-After an accept the task has no builtAt, so a later close reads closedHow 'unbuilt' ("without being marked built") unless its commit is on a remote. That is true of the current mark and not of the history. It is left for a follow-up card, not changed here: closedHow is read from the mark at close (kosmos#8552), and changing what it reads is its own decision.
+After an accept the task has no builtAt, so a later close reads closedHow 'unbuilt' ("without being marked built") unless its commit is on a remote. That is true of the current mark and not of the history. It is left for a follow-up card (kosmos#10725), not changed here: closedHow is read from the mark at close (kosmos#8552), and changing what it reads is its own decision.
 
 ## What would change it
 If Kitty or the person wants agents to accept too (for example a supervisor agent), the route's screen-only refusal becomes a membership check like the mark's.

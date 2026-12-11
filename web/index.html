@@ -78726,23 +78726,24 @@ function tkCheckResults(t) {
         ? { replaced: { name: r.replaced.name, at: r.replaced.at } } : {}),
       // kosmos#10704: made by the time the person accepted the last build, so about that build (engine/tasks.js checkCounts).
       // Compared as times, as the engine's beforeAcceptOf does; a report with no readable time is the accepted build's.
-      ...(Number.isFinite(Date.parse(t.buildAcceptedAt)) && !(Date.parse(r.at) > Date.parse(t.buildAcceptedAt))
+      ...(Number.isFinite(Date.parse(t.buildAcceptedAt)) && !(typeof r.at === 'string' && Date.parse(r.at) > Date.parse(t.buildAcceptedAt))
         ? { beforeAccept: true } : {}) } : null;
   });
 }
 function tkCheckCount(t) {
   const r = tkCheckResults(t);
   // kosmos#9803: a report made before its file was replaced is counted apart, never met or not met (as both CLIs).
-  // kosmos#10704: a report made by the time the person accepted the last build is counted apart too.
-  const old = (x) => x && x.beforeAccept && !x.replaced;
+  // kosmos#10704: a report made by the time the person accepted the last build is counted apart too, and that wins over
+  // a replaced file, as the engine reads it (currentResultsOf): the accepted build is the later fact about it.
+  const old = (x) => x && x.beforeAccept;
   const accepted = r ? r.filter(old).length : 0;
   return r ? { total: r.length, reported: r.filter(Boolean).length, met: r.filter((x) => x && x.met && !x.replaced && !old(x)).length,
-    notMet: r.filter((x) => x && !x.met && !x.replaced && !old(x)).length, replaced: r.filter((x) => x && x.replaced).length,
+    notMet: r.filter((x) => x && !x.met && !x.replaced && !old(x)).length, replaced: r.filter((x) => x && x.replaced && !old(x)).length,
     ...(accepted ? { accepted } : {}) } : null;
 }
 /* kosmos#9803: the words after a report made before a delivered file was replaced. */
 function tkReplacedWords(r) {
-  if (!r || !r.replaced) return '';
+  if (!r || !r.replaced || r.beforeAccept) return '';   // kosmos#10704: a later accept is what its line says instead
   return ' (reported before ' + (r.replaced.name || 'the file') + ' was replaced, so not counted until it is reported again)';
 }
 /* kosmos#10697: a check's file as the card a message's file is drawn with (pjAttachmentCard: a click opens it full page,
@@ -80538,7 +80539,7 @@ function paintTaskPage() {
       const items = (results || []).map((r, i) => ({ check: String(t.doneWhen[i]),
         says: !r ? 'Not reported yet' : (r.by ? tkMemberName(p, r.by) : 'An agent') + ' says ' + (r.met ? 'met' : 'not met') + ': ' + r.how
           + (typeof tkReplacedWords === 'function' ? tkReplacedWords(r) : '')   // kosmos#9803; typeof: tests lift functions alone
-          + (r.beforeAccept && !r.replaced ? ' (reported before the build was accepted, so not counted until it is reported again)' : ''),   // kosmos#10704
+          + (r.beforeAccept ? ' (reported before the build was accepted, so not counted until it is reported again)' : ''),   // kosmos#10704
         movedTo: r && r.movedTo ? r.movedTo : null, file: r && r.file ? r.file : null }));
       /* #8668: the unmet checks of other tasks on this project that say their part moved HERE, worked out from theirs
          (the link is stored once, on the reporting task, as #6923's replaced-by is). Each names the task it came from. */
@@ -81701,24 +81702,31 @@ document.getElementById('tk-accept').addEventListener('click', async () => {
   const p = pjById(PJ_CURRENT);
   const t = p && (p.tasks || []).find((x) => x.number === TK_OPEN);
   if (!t) { leaveTaskPage(); return; }
-  if (t.closedAt || !t.repeat || !t.builtAt) { paintTaskPage(); return; }
+  // The same tests the paint uses to show the button (paintTaskPage's parentClosed), so a stale click repaints.
+  const closedNow = t.progress ? t.progress.closed : Boolean(t.closedAt);
+  if (closedNow || !t.repeat || !t.builtAt) { paintTaskPage(); return; }
   const btn = document.getElementById('tk-accept');
   const msg = document.getElementById('tk-msg');
+  // Still on this task's page after the awaits (as the close handler's here()): words and focus go nowhere else.
+  const here = () => PJ_CURRENT === p.id && TK_OPEN === t.number
+    && !document.getElementById('panel-projects').hidden && !document.getElementById('pj-task-view').hidden;
   btn.disabled = true;
   try {
     const res = await fetch('/api/project/' + encodeURIComponent(p.id) + '/task/' + t.number + '/built', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accept: true }),
     });
     const body = await res.json().catch(() => null);
-    if (!res.ok) { msg.textContent = (body && body.error) || 'we could not accept that build'; return; }
-    msg.textContent = body && body.changed === false ? 'Task ' + t.number + ' was not marked built.'
+    if (!res.ok) { if (here()) msg.textContent = (body && body.error) || 'we could not accept that build'; return; }
+    const said = body && body.changed === false ? 'Task ' + t.number + ' was not marked built.'
       : 'Build accepted. Task ' + t.number + ' keeps repeating.';
+    if (here()) msg.textContent = said;
     await pjReload();
+    if (!here()) return;
     paintTaskActivity(TK_OPEN);
     // The repaint hides the button that had focus, so focus goes to the top of the page, as the close does.
     if (btn.hidden) { const back = document.getElementById('tk-back'); if (back) back.focus(); }
   } catch {
-    msg.textContent = 'We could not reach Kosmos, so the build was not accepted.';
+    if (here()) msg.textContent = 'We could not reach Kosmos, so the build was not accepted.';
   } finally {
     btn.disabled = false;
   }
