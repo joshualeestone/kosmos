@@ -62,3 +62,12 @@ Other formats with deflated metadata were not measured, and other deflated PNG c
 - A PNG whose chunks would pass for UTF-16 text (a crafted chunk in its first 8 KB) was decoded as UTF-16, so its deflated text was never read. A file with the PNG signature is now always read as a PNG. A test builds such a file: it was taken before this change and is refused now.
 - The random-run rule is set aside for inflated text, as it is for plain tEXt. This is now listed under "What it does not do".
 - The file's header comment now names the PNG exception to "deflated bytes cannot be read".
+
+## Review round 2
+
+- No code change. The case where bytes after IEND merely contain the letters zTXt or iTXt was raised, and was kept as a deliberate refusal. It is written under "What it does not do".
+
+## Review round 4
+
+- scanFile now decides "this is a PNG" from the 8-byte signature alone, so the text is inflated once, in binaryClean, not twice.
+- The placeholder check compares strings, so 4 MB of text is not copied into a buffer first.
