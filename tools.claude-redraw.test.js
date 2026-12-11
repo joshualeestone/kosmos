@@ -426,3 +426,39 @@ test('the job reads with today\'s main, not with the checkout it runs from', () 
   fs.renameSync(up, up + '-gone');
   assert.throws(() => w.mainReaders(fs.mkdtempSync(path.join(dir, 'run-')), here), 'main that cannot be fetched is no run, not a run with old readers');
 });
+
+test('the readers of a commit of this repo load and read from the unpacked folder alone', () => {
+  const run = fs.mkdtempSync(path.join(dir, 'real-'));
+  const r = w.mainReaders(run, __dirname, 'HEAD');
+  assert.deepEqual(w.controls(r), []);
+  const from = Object.keys(require.cache).filter((f) => f.startsWith(fs.realpathSync(run)));
+  assert.ok(from.some((f) => f.endsWith(path.join('engine', 'status.js'))) && from.length > 5, 'CONTROL: they are the unpacked ones');
+});
+
+test('a version announced before it can be downloaded is waited for, and said when it never comes', async () => {
+  fresh();
+  w.writeState(KNOWN);
+  const get = async () => ({ ok: false, status: 404 });
+  const runFn = (v) => w.download(v, dir, get);
+  const said = [];
+  for (let at = T0; at < T0 + 5 * HOUR; at += 900000) said.push(...(await turn({ now: at, runFn })).said);
+  assert.deepEqual(said, []);
+  for (let at = T0 + 5 * HOUR; at < T0 + 8 * HOUR; at += 900000) said.push(...(await turn({ now: at, runFn })).said);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /COULD NOT RUN Claude Code 2\.1\.350.*no build list/s);
+  fresh();
+  w.writeState(KNOWN);
+  const broken = [];
+  for (let i = 0; i < 3; i += 1) broken.push(...(await turn({ now: T0 + i * 900000, runFn: (v) => w.download(v, dir, async () => ({ ok: false, status: 500 })) })).said);
+  assert.equal(broken.length, 1, 'CONTROL: any other answer counts at once');
+});
+
+test('a run by hand leaves a damaged memory for the job to say', () => {
+  fresh();
+  w.writeState(KNOWN);
+  const file = path.join(process.env.CLAUDE_REDRAW_STATE, 'state.json');
+  fs.writeFileSync(file, '{bad');
+  assert.deepEqual(w.readState({ look: true }), { versions: {} });
+  assert.equal(fs.readFileSync(file, 'utf8'), '{bad');
+  assert.equal(w.readState().unsaid.length, 1);
+});
