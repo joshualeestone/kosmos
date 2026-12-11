@@ -3292,8 +3292,9 @@ function safeguardsMenuAt(text) {
    Returns { at, question, options: [{ n, label }], count } or null. `at` is the header (or question) line; `options`
    are the answers (not "Type something." / "Chat about this"); `count` is every numbered entry. Refused (null), so
    nothing is answered by key on a guess: no footer within the last three non-blank lines, more than one question tab
-   (its multi-question form), a checkbox menu (multiSelect), numbering that is not 1..count in order, no highlighted
-   option, a control character in a label, or no question line. */
+   (its multi-question form, in this older layout; the newer one's is read step by step, kosmos#10769), a checkbox menu
+   (multiSelect), numbering that is not 1..count in order, no highlighted option, a control character in a label, or no
+   question line. */
 const CLAUDE_QMENU_FOOTER = /Enter to select\s*·.*Esc to cancel\s*$/;
 /* kosmos#10763: the layout Claude Code draws since 2.1.341 or a little earlier (captured on 2.1.341 and 2.1.345,
    test-support/claude-screens/*-2.1.345.txt): under a full-width rule a header "Ask · <header>" (a form with several
@@ -3302,7 +3303,18 @@ const CLAUDE_QMENU_FOOTER = /Enter to select\s*·.*Esc to cancel\s*$/;
    the only free-answer row, and "↑/↓ to navigate · enter to select · esc to cancel", which a narrow window cuts to
    "enter to select · esc to cancel". With the highlight on the free row the footer says "enter to submit" and a digit
    is typed into that answer, so that screen is never read as answerable. */
-const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to select · esc to cancel\s*$/;
+const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?enter to select · esc to cancel\s*$/;
+/* kosmos#10769: the same layout's form with several questions, one tab per question and a last "Submit" tab: "Ask  Sign
+   colour   Opening day   Submit", a tick after each answered name, and "←/→ to switch" in its footer
+   (test-support/claude-screens/question-menu-multiquestion*-2.1.345.txt). A digit answers the open question and opens
+   the next; the Submit tab lists the answers over "1. Submit answers" / "2. Cancel". The open tab is drawn in colour
+   only, so its name is not read: the form's identity is its header row (which ticks are drawn) with the question. So
+   any two tabs with the same words and the same choices, answered or not, read alike (reviews 1 and 5): a press meant
+   for one could land on the other (and change an answer already given there) if somebody at the computer switched
+   tabs between the page's read and the press. Nothing is final until the Submit tab, which lists every answer under
+   its tab's name before "Submit answers" is pressed. */
+const CLAUDE_ASK_HEADER_MANY = /^\s*Ask {2,}\S.*\S {2,}Submit\s*$/;
+const CLAUDE_ASK_REVIEW_ROW = /^ {2}\S[^:]{0,80}: {1,}\S/;
 const CLAUDE_ASK_HEADER_ONE = /^\s*Ask · \S/;
 const CLAUDE_ASK_HEADER = /^\s*Ask(?: · | {2,})\S/;
 const CLAUDE_ASK_OPTION = /^ {2}(❯| ) (\d{1,2})\. (\S.*?)\s*$/;
@@ -3313,7 +3325,7 @@ const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
    it anywhere ("... · esc to" / "cancel"), measured from 90 to 26 columns: its rows are joined into the first one and the
    others left blank, so every row keeps its number. Only the last rows of the screen, only from a row that starts as one
    of these footers does, and only when the joined row ends as they all do. */
-const CLAUDE_FOOTER_START = /^\s*(?:Enter to select\b|↑\/↓ to navigate|(?:enter|space) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
+const CLAUDE_FOOTER_START = /^\s*(?:Enter to select\b|↑\/↓ to navigate|←\/→ to switch|(?:enter|space) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
 function claudeRows(text) {
   const lines = String(text == null ? '' : text).split('\n');
   let end = lines.length - 1;
@@ -3366,7 +3378,8 @@ function claudeAskHeaderAt(lines, foot, re) {
    of more than one row is drawn behind "│" (measured with line breaks and a numbered list in it), so a numbered row of the
    question is never mistaken for choice 1; more than one row without it is not this layout. A long label
    is put together by claudeWholeLabel, as with the older layout; two labels that read the same are
-   refused, since a person could not tell them apart. */
+   refused, since a person could not tell them apart. The several-question form's header (kosmos#10769) is handed to
+   claudeAskManyStep, which reads one step of it by these same rules. */
 /* kosmos#10771: a choice too long for its row goes on in the next row, at the same indent its description has, so the
    rows alone do not say which is which. What does: Claude Code wraps at words, so when the next row's first word would have
    fitted on the row above, the row above ended there on purpose. So the label is every row down to the first such end. With
@@ -3408,8 +3421,12 @@ function claudeWholeLabel(row, label, under, limit) {
   return label + '…';
 }
 function claudeAskMenu(lines, foot, given) {
-  const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
-  if (at < 0) return null;
+  let at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_ONE);
+  if (at < 0) {
+    at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER_MANY);   // kosmos#10769
+    if (at < 0) return null;
+    return claudeAskManyStep(lines, at, foot, given);
+  }
   const opts = [];
   const asked = [];
   let selected = null;
@@ -3440,10 +3457,53 @@ function claudeAskMenu(lines, foot, given) {
   const question = asked.map((l) => l.replace(/^\s*│/, '').trim()).filter(Boolean).join(' ');
   return question ? { at, question, options, count: opts.length } : null;
 }
-/* kosmos#10763: the same one-question form when the window is too short for it: Claude Code leaves choices out ("↓ 4 more")
-   or the top of the form ("↑ 11 more lines"), just above its footer. Returns about how many rows are missing (a left-out
-   choice is counted as ASK_CHOICE_ROWS, and then `guess` is true), or null for anything else: engine/permgrow.js makes the
-   window taller by it. */
+/* kosmos#10769: one step of the several-question form, its header at row `at`: a question tab, read by the one-question
+   rules, or its Submit tab, whose rows above the choices are the answers ("Sign colour:  Red") and whose only choices
+   are "Submit answers" and "Cancel", the first highlighted, one answer row per tab and every tab ticked. `question`
+   carries the header row, so the same tab before and after a tick is never one question to the press that checks it
+   (two tabs with the same words are: see above). `many` marks it; `answered` counts the ticked tabs. */
+function claudeAskManyStep(lines, at, foot, given) {
+  const header = lines[at].trim().replace(/\s+/g, ' ');
+  const one = lines.slice();
+  one[at] = '  Ask · ' + header;   // read the tab by the one-question rules, under a header they accept
+  const tab = claudeAskMenu(one, foot, given);   // #10771: the window width, for a long choice
+  const ticked = (header.match(/✔/g) || []).length;
+  if (tab) return { ...tab, question: tab.question + ' [' + header + ']', many: true, answered: ticked };
+  const rows = [];
+  const opts = [];
+  let selected = null;
+  for (let i = at + 1; i < foot; i += 1) {
+    const l = lines[i];
+    if (!l.trim()) continue;
+    const m = CLAUDE_ASK_OPTION.exec(l);
+    if (m) {
+      opts.push({ n: Number(m[2]), label: m[3] });
+      if (m[1] === '❯') { if (selected !== null) return null; selected = opts.length; }
+    } else if (!opts.length && CLAUDE_ASK_REVIEW_ROW.test(l)) {
+      // eslint-disable-next-line no-control-regex
+      if (/[\u0000-\u001f\u007f]/.test(l)) return null;
+      rows.push(l.trim().replace(/:\s+/, ': '));
+    } else return null;
+  }
+  if (!rows.length || opts.length !== 2 || opts[0].n !== 1 || opts[0].label !== 'Submit answers'
+    || opts[1].n !== 2 || opts[1].label !== 'Cancel' || selected !== 1) return null;
+  // Review 1: one answer row per tab, and every tab ticked, so a Submit tab with a question unanswered is not offered.
+  const questionTabs = header.replace(/^Ask\s+/, '').replace(/\s+Submit$/, '').split(/\s*✔\s*/).filter(Boolean);
+  if (ticked !== rows.length || questionTabs.length !== rows.length) return null;
+  /* Review 2: and each answer row names its tab, in order, so a "✔" an agent wrote into a tab's name cannot stand in
+     for an answered tab. */
+  if (rows.some((r, k) => r.slice(0, r.indexOf(': ')) !== questionTabs[k])) return null;
+  /* Review 7: the identity joins the rows with "; ", so an answer that itself holds "; " could make two different sets of
+     answers read alike. Such a Submit tab is not offered. */
+  if (rows.some((r) => r.slice(r.indexOf(': ') + 2).includes(';'))) return null;
+  /* Review 2: "Cancel" throws every answer away, so it is not offered from a page; it stays a choice at the computer.
+     `count` is still 2: a press of 2 names no offered option and is refused before any key. */
+  return { at, question: 'Submit these answers? ' + rows.join('; ') + ' [' + header + ']', options: [opts[0]], count: 2, many: true, answered: ticked };
+}
+/* kosmos#10763: the same one-question form (a step of several too, kosmos#10769) when the window is too short for it:
+   Claude Code leaves choices out ("↓ 4 more") or the top of the form ("↑ 11 more lines"), just above its footer.
+   Returns about how many rows are missing (a left-out choice is counted as ASK_CHOICE_ROWS, and then `guess` is true),
+   or null for anything else: engine/permgrow.js makes the window taller by it. */
 const ASK_CHOICE_ROWS = 6;
 function claudeAskCut(text) {
   const lines = claudeRows(text);
@@ -3451,9 +3511,8 @@ function claudeAskCut(text) {
   while (foot > 0 && !lines[foot].trim()) foot -= 1;
   if (!CLAUDE_ASK_FOOTER.test(lines[foot])) return null;
   const at = claudeAskHeaderAt(lines, foot, CLAUDE_ASK_HEADER);
-  // Several questions: no buttons at any height. With its header out of sight and a footer this narrow it cannot be told
-  // from one question; engine/permgrow.js then makes the window taller once, sees the header, and puts the window back.
-  if (at >= 0 && !CLAUDE_ASK_HEADER_ONE.test(lines[at])) return null;
+  // kosmos#10769: one question, or one step of several (it has buttons too); any other header is not this form.
+  if (at >= 0 && !CLAUDE_ASK_HEADER_ONE.test(lines[at]) && !CLAUDE_ASK_HEADER_MANY.test(lines[at])) return null;
   let rows = 0;
   let guess = false;
   let choices = 0;
@@ -3550,10 +3609,10 @@ function claudeQuestionMenu(text, given) {
 }
 
 /* #5743: is ANY form of Claude Code's question menu on screen (single-select, multi-select, multi-question)? Wider than
-   claudeQuestionMenu, which answers only the single-select form by key: this one decides whether a message may be
-   typed at all, and every form takes a pasted line's Enter as a choice. The menu's footer within the last three
-   non-blank lines, and its own free-answer entry ("Type something" / "Chat about this") among the rows above it, which
-   is what tells it from a permission prompt drawn with the same footer. */
+   claudeQuestionMenu, which answers only the single-select form by key (a step of several too, kosmos#10769): this one
+   decides whether a message may be typed at all, and every form takes a pasted line's Enter as a choice. The menu's
+   footer within the last three non-blank lines, and its own free-answer entry ("Type something" / "Chat about this")
+   among the rows above it, which is what tells it from a permission prompt drawn with the same footer. */
 const CLAUDE_QMENU_FREE_ROW = /^\s*(?:[❯›]\s*)?\d{1,2}\.\s+(?:\[[ x✓✔]\]\s+)?(?:Type something(?:\.| else)?|Chat about this)\s*$/;
 /* kosmos#10763: any footer of the newer layout (its key hints are lower case and end in this), and its review step's row. */
 const CLAUDE_LOWER_FOOTER = /(?:^|·)\s*esc to cancel\s*$/;

@@ -25465,7 +25465,10 @@ const server = http.createServer(async (req, res) => {
           if (chose) chose = chat.cleanMessage(chose);
           if (menu && askedGiven && !chose) {   // #5406 slice C: words that failed their check are not "a changed question"
             // #6054 review 3: a permission prompt is answered only by a press, so typing its number is not offered there.
-            const typing = require('./engine/status').claudePermissionPrompt(asked.text) ? '' : '; you can also answer it by typing its number';
+            // kosmos#10769 review 5: nor on a step of several questions, where only a press of a page button answers.
+            const st = require('./engine/status');
+            const many = (() => { const q = st.claudeQuestionMenu(asked.text); return Boolean(q && q.many); })();
+            const typing = st.claudePermissionPrompt(asked.text) || many ? '' : '; you can also answer it by typing its number';
             const unchecked = new Error('we could not check that choice\'s words, so we did not send it. Its current question is on this page' + typing + '.');
             unchecked.status = 409;
             throw unchecked;
@@ -25709,7 +25712,7 @@ const server = http.createServer(async (req, res) => {
             /* #6054 review 1: a permission prompt is answered only by a press of its button, which carries the prompt's identity
                (`asked`): a typed digit names no command, and "1" is Yes on every prompt, so it could approve one the person
                never saw. Typed, it is words: delivery refuses it and points at the buttons. */
-            const opt = (/^\d$/.test(said) && (!cq.permission || askedGiven)) ? cq.options.find((o) => String(o.n) === said) : null;
+            const opt = (/^\d$/.test(said) && ((!cq.permission && !cq.many) || askedGiven)) ? cq.options.find((o) => String(o.n) === said) : null;
             /* A press is answered only as the option the live menu shows under that number, with the words the page
                drew for it: the two menu readers (optionsIn above, claudeQuestionMenu here) must agree. */
             if (opt && chose && chat.cleanMessage(opt.label) !== chose) {

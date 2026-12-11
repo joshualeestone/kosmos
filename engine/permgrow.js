@@ -60,8 +60,9 @@
  * QUESTIONS TOO (kosmos#10763, measured on 2.1.345): its one-question form leaves choices out of a short window ("↓ 4 more")
  * or its top ("↑ 11 more lines"), and draws whole once there is room, so the same wait, marks and limits apply to it. A
  * left-out choice has no known height, so the first growth is an estimate (status.claudeAskCut) and the next tick grows
- * again if it fell short. A form Kosmos has no buttons for (several questions, checkboxes) is not grown,
- * except once when its header is out of sight and it looks like one question; then it is put back.
+ * again if it fell short. A step of a several-question form is grown the same way (kosmos#10769). A form Kosmos has no
+ * buttons for (checkboxes) is not grown, except once when its header is out of sight and it looks like one question;
+ * then it is put back.
  *
  * NARROW WINDOWS TOO (kosmos#10786, widenOnce, at the end of this file). A terminal narrower than 80 columns that looks at
  * an agent narrows its window, and tmux leaves it so when that terminal closes (measured on tmux 3.6a). Nothing to do with
@@ -163,8 +164,8 @@ function hiddenRows(text) {
   return null;
 }
 
-/* kosmos#10763: what this sweep looks for: a permission prompt or a one-question form (cut or whole), whether it is drawn
-   whole, and which one it is. */
+/* kosmos#10763: what this sweep looks for: a permission prompt or a question form with buttons (one question, or a step
+   of several, kosmos#10769; cut or whole), whether it is drawn whole, and which one it is. */
 const hintGuessed = (text) => { const a = status.claudeAskCut(text); return Boolean(a && a.guess); };
 const promptUp = (text) => Boolean(status.claudePermissionPrompt(text) || status.claudeQuestionMenu(text) || status.claudeAskCut(text));
 const promptWhole = (text) => chat.permissionAnswerable(text) || Boolean(status.claudeQuestionMenu(text));
