@@ -55,6 +55,7 @@ const sendertoken = require('./sendertoken'); // #2323: a removed agent's token 
 const liveExec = require('./live-execution');
 const store = require('./store');
 const status = require('./status');
+const windowleft = require('./windowleft'); // kosmos#10812: a program that outlives its window
 const disruption = require('./disruption');
 
 const OUTCOME = { REMOVED: 'removed', RESTORED: 'restored', RESTARTED: 'restarted', REFUSED: 'refused', PARTIAL: 'partial' };
@@ -952,6 +953,36 @@ function closeWhy(sops) {
   if (!why) return '';
   return why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?]\)?$/.test(why) ? '' : '.') + ' ';
 }
+/* kosmos#10812: a program can outlive its window (Gemini CLI does), and closing the session says nothing about it. Its
+   processes are read before the close and what is left of them is ended some seconds after it: see windowleft.js for
+   which, and why not the background jobs an agent started. Only where the commands are real: a test's injected runner
+   scripts the calls it expects, and its answers describe no process that could be signalled. */
+function windowsAreReal() { return !runner && !DRY_RUN && liveExec.liveExecutionAllowed(); }
+function* windowBefore(tmux, session) {
+  if (!windowsAreReal()) return [];
+  const panes = windowleft.panesOf(yield { exec: [tmux, ['list-panes', '-s', '-t', `=${session}`, '-F', windowleft.PANE_FORMAT], { timeout: 5000 }] });
+  if (!panes.length) return [];
+  return windowleft.membersOf(panes, windowleft.tableOf(yield { exec: ['/bin/ps', [...windowleft.PS_ARGS], { timeout: 5000 }] }));
+}
+/* Not waited for: a stop answers as soon as the window is gone, as before, and a restart's new session needs nothing of
+   the old program's. The board's log says it when something was left. A board that quits within those seconds leaves it. */
+let windowWait = (ms) => new Promise((resolve) => { const t = setTimeout(resolve, ms); if (t.unref) t.unref(); });
+function setWindowWait(fn) { windowWait = fn; }   // test seam
+let windowLeftWork = Promise.resolve();   // the last one started, for a test to wait on
+function windowLeftDone() { return windowLeftWork; }
+function endWindowLeft(tmux, session, members) {
+  if (!members.length) return;
+  windowLeftWork = windowleft.endLeft(members, {
+    ps: () => execAsync('/bin/ps', [...windowleft.PS_ARGS], { timeout: 5000 }),
+    panes: () => execAsync(tmux, ['list-panes', '-a', '-F', windowleft.PANE_FORMAT], { timeout: 5000 }),
+    kill: (pid, sig) => process.kill(pid, sig),
+    wait: (ms) => windowWait(ms),
+  }).then((r) => {
+    if (r.ended) console.error(`stop: ${session}'s program was still running after its window closed; ended ${r.ended} process${r.ended === 1 ? '' : 'es'}${r.killed ? ` (${r.killed} by force)` : ''}`);
+    else if (r.why) console.error(`stop: ${session}: nothing it ran was ended after its window closed: ${r.why}`);
+    return r;
+  });
+}
 function sessionOps(platform, tmuxBin) {
   if ((platform || process.platform) === 'win32') {
     /* kosmos#7451: `because` keeps why the last close here failed, as one plain sentence chosen by win32stop's flags,
@@ -1013,6 +1044,7 @@ function sessionOps(platform, tmuxBin) {
   const tmux = tmuxBin || defaultTmux(platform);
   /* #6173: one body as steps (each tmux call yielded), driven synchronously for `end`. */
   function* endSteps(session) {
+    const before = yield* windowBefore(tmux, session);   // kosmos#10812
     // ⚠️ `=`-anchored, and the exit code carried: tmux answers 1 for a session
     // that is not there, which is success for our purposes.
     const r = yield { exec: [tmux, ['kill-session', '-t', `=${session}`]] };
@@ -1021,7 +1053,9 @@ function sessionOps(platform, tmuxBin) {
     // gone, and this is the check that stops a removal or a restart being
     // reported over a live agent.
     const still = yield { exec: [tmux, ['has-session', '-t', `=${session}`]] };
-    return Boolean(still && still.ok === false && still.code === 1);
+    const gone = Boolean(still && still.ok === false && still.code === 1);
+    if (gone) endWindowLeft(tmux, session, before);   // kosmos#10812
+    return gone;
   }
   return {
     win32: false,
@@ -3124,6 +3158,7 @@ module.exports = {
   RESTART_MAY_HAVE_CLOSED,   // kosmos#10029
   restartWhyAfterSave,   // kosmos#10029: server.js, accountmove.js
   closeWhy,   // kosmos#7451, tests
+  setWindowWait, windowLeftDone,   // kosmos#10812, tests
   plan,
   resolve,   // #8109: the same, saying when two or more agents answer to the name
   ambiguousRefusal,
