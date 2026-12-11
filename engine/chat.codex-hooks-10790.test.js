@@ -301,8 +301,9 @@ test('#10790 a screen still starting is refused, but nothing is said to be open 
    says here which version its screens were last looked at on, and how. Moving a pin turns this red: capture the new
    version's screens first, then change the line. `screens` null = nothing recorded; the line says what that leaves open. */
 const LOOKED_AT = {
-  openai: { version: '0.169.0', screens: ['menu', 'table', 'hook', 'table-trusted'] },
-  gemini: { version: '0.61.0', screens: null },   // its question box and quota lines: rows captured on 0.61.0, inside the tests of #4004 and #4034
+  openai: { version: '0.169.0', screens: ['menu', 'table', 'hook', 'table-trusted'].map((n) => `codex-screens/hook-review-${n}-80cols-0.169.0.txt`) },
+  // its quota lines: rows captured on 0.61.0, inside the tests of #4004 and #4034
+  gemini: { version: '0.61.0', screens: ['question', 'question-1of2', 'question-44cols', 'question-free-field', 'question-multiselect', 'question-prompt-below', 'after-words', 'after-escape-44cols'].map((n) => `gemini-screens/${n}-0.61.0.txt`) },
   grok: { version: '1.0.41', screens: null },     // no Grok screen is recorded; its state comes from its own reports
 };
 test('#10790: every provider Kosmos pins has had its screens looked at on the pinned version', () => {
@@ -318,8 +319,7 @@ test('#10790: every provider Kosmos pins has had its screens looked at on the pi
     }
     const rec = LOOKED_AT[provider];
     for (const s of (rec && rec.screens) || []) {
-      const f = path.join(SCREENS, `hook-review-${s}-80cols-${rec.version}.txt`);
-      assert.ok(fs.existsSync(f), `no capture of ${s} on ${rec.version}`);
+      assert.ok(s.endsWith(`-${rec.version}.txt`) && fs.existsSync(path.join(SCREENS, '..', s)), `no capture of ${s} on ${rec.version}`);
     }
   }
   assert.ok(pins >= 9, 'the pins were really read: ' + pins);

@@ -340,6 +340,7 @@ test('#10790 CONTROL: at Claude\'s menu a colleague\'s post waits for the turn e
   assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'cap' }, { runner: 'codex' }), false);
   assert.equal(roomhold.noWakeAfterMenu({ held: true, heldBy: 'menu' }, { runner: 'codex' }), true);
   assert.equal(roomhold.noWakeAfterMenu({ state: 'could_not', menuOpen: true }, { runner: 'claude' }), false);
+  for (const runner of ['claude', 'codex', 'gemini']) assert.equal(roomhold.noWakeAfterMenu({ state: 'could_not', scrolled: true }, { runner }), runner !== 'claude', runner);
 });
 
 test('#10782: a window scrolled back keeps the post, and a later one joins an earlier one whatever is in the way', async () => {

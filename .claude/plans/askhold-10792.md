@@ -36,7 +36,9 @@ there too, it did not arrive as the one answer it was meant to be.
 - Somebody who turned Gemini's `collapseDrawerDuringApproval` off has the prompt under the question. It is then taken for a
   question only while Gemini's own report says one is open; before the board's next look, a message can still get in.
 - A number answers whatever question with that many answers is open when it arrives; nothing ties it to the one the person saw.
-  A number sent again with Try again never answers.
+  A number sent again with Try again, or as a reply to an older message, never answers.
+- The line under a question on a project's page offers the numbers for every question, also for the forms where Kosmos
+  takes none. The number is then refused with the reason. The line is older than this change.
 - Antigravity: after a question closed with Escape, or with a draft in its prompt, the row its prompt is known by may be
   missing. Messages then wait, and say so, until the report ends or the prompt is empty again in the Terminal. No time limit
   on purpose: one would type into a question that is still open.

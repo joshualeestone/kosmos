@@ -12,8 +12,8 @@ built. So the board did not see them, and a message was typed into them.
 - Every other page of Codex's hook browser (one hook's page after a first Trust, the plain list, a list whose footer is cut)
   refuses a message too, and the card says which page is open. No button is drawn for them: Escape in the terminal closes
   them. This also closes the gap #4607 left for the plain list.
-- A test ties each provider Kosmos pins to the version its screens were last looked at on. For Gemini and Grok it only
-  holds the version: no screen of theirs is recorded as a file, and the test says so.
+- A test ties each provider Kosmos pins to the version its screens were last looked at on, and names the recorded files.
+  For Grok it only holds the version: no screen of its is recorded here, and the test says so.
 
 - Where hooks still wait on such a page, the person is told to choose there and what Escape on the list means, not to press
   Escape until it closes: that would go on without them.
