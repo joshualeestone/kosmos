@@ -26,7 +26,8 @@ function shellFns(names) {
 
 function run(unitsDir, stubBin, supervisor, extraEnv) {
   const fns = shellFns(['_kosmos_linux_remove_agent_units']);
-  return spawnSync('/bin/bash', ['-c', 'info() { printf "%s\\n" "$*"; }\n' + fns +
+  // set -eu, as setup.sh runs (line 102): a step that aborts the uninstall must fail here too.
+  return spawnSync('/bin/bash', ['-c', 'set -eu\ninfo() { printf "%s\\n" "$*"; }\n' + fns +
     '\n_agents_stopped=""\n_kosmos_linux_remove_agent_units "$1"\nprintf "stopped=%s\\n" "$_agents_stopped"', 'sh', supervisor], {
     env: Object.assign({ PATH: stubBin + ':/bin:/usr/bin', HOME: '/nowhere', AGENT_WORKFORCE_SYSTEMD_DIR: unitsDir }, extraEnv || {}),
     encoding: 'utf8',
@@ -54,10 +55,10 @@ test('the uninstall disables and removes its own agent units and leaves another 
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /stopped=yes/);
     assert.ok(!fs.existsSync(path.join(units, ours)), 'our unit is removed');
-    assert.ok(!fs.existsSync(path.join(units, 'default.target.wants', ours)) &&
-      !fs.lstatSync(path.join(units, 'default.target.wants')).isFile(), 'its enable link is removed');
+    // readdir, not existsSync: the link dangles once the unit file is gone, and existsSync follows it (review 1).
+    assert.deepEqual(fs.readdirSync(path.join(units, 'default.target.wants')), [], 'its enable link is removed');
     assert.ok(fs.existsSync(path.join(units, theirs)), 'another install\'s unit is left');
-    assert.match(r.stdout, /leaving the background service for Mona/);
+    assert.match(r.stdout, /leaving the background service for Mona: it does not run this install's supervisor/);
     const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
     assert.deepEqual(calls, ['--user disable --now ' + ours, '--user daemon-reload'], calls.join(' | '));
   } finally {
@@ -66,26 +67,69 @@ test('the uninstall disables and removes its own agent units and leaves another 
   }
 });
 
-test('a sandboxed run with only AGENT_WORKFORCE_LAUNCH set never calls systemctl, and still removes the sandbox\'s files', { skip: SKIP }, () => {
-  const units = fs.mkdtempSync(path.join(os.tmpdir(), 'unitstop-10846-sb-'));
+test('a sandboxed run with only AGENT_WORKFORCE_LAUNCH set reads only the sandbox\'s units folder and never calls systemctl', { skip: SKIP }, () => {
+  const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'unitstop-10846-sb-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'unitstop-10846-home-'));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'unitstop-10846-sbbin-'));
   try {
     const log = path.join(bin, 'calls');
     fs.writeFileSync(path.join(bin, 'systemctl'), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "' + log + '"\nexit 0\n', { mode: 0o755 });
     const ours = linuxjob.unitName('Leo');
-    fs.writeFileSync(path.join(units, ours), linuxjob.unitFor('Leo', '/usr/bin/claude', '/usr/bin/tmux', '', '', 'claude'));
-    // HOME points the default units folder at the sandbox, and AGENT_WORKFORCE_SYSTEMD_DIR is unset: the gate that
-    // keeps a sandboxed uninstall away from the real user manager.
+    const unit = linuxjob.unitFor('Leo', '/usr/bin/claude', '/usr/bin/tmux', '', '', 'claude');
+    // The sandbox's own folder, where linuxjob.defaultSystemdDir puts a sandbox's units (review 1).
+    const sbDir = path.join(sb, 'systemd', 'user');
+    fs.mkdirSync(sbDir, { recursive: true });
+    fs.writeFileSync(path.join(sbDir, ours), unit);
+    // The person's REAL folder, with a unit of the same name naming the same supervisor: it must not be read at all.
+    const realDir = path.join(home, '.config', 'systemd', 'user');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.writeFileSync(path.join(realDir, ours), unit);
     const fns = shellFns(['_kosmos_linux_remove_agent_units']);
-    fs.mkdirSync(path.join(units, '.config', 'systemd', 'user'), { recursive: true });
-    fs.renameSync(path.join(units, ours), path.join(units, '.config', 'systemd', 'user', ours));
-    const r = spawnSync('/bin/bash', ['-c', 'info() { :; }\n' + fns + '\n_kosmos_linux_remove_agent_units "$1"', 'sh', create.supervisorPath()], {
-      env: { PATH: bin + ':/bin:/usr/bin', HOME: units, AGENT_WORKFORCE_LAUNCH: units }, encoding: 'utf8' });
+    const r = spawnSync('/bin/bash', ['-c', 'set -eu\ninfo() { printf "%s\\n" "$*"; }\n' + fns + '\n_kosmos_linux_remove_agent_units "$1"', 'sh', create.supervisorPath()], {
+      env: { PATH: bin + ':/bin:/usr/bin', HOME: home, AGENT_WORKFORCE_LAUNCH: sb }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    assert.ok(!fs.existsSync(path.join(units, '.config', 'systemd', 'user', ours)), 'the sandbox\'s unit file is removed');
+    assert.ok(!fs.existsSync(path.join(sbDir, ours)), 'the sandbox\'s unit file is removed');
+    assert.ok(fs.existsSync(path.join(realDir, ours)), 'the real folder\'s unit is untouched');
+    assert.doesNotMatch(r.stdout, /leaving/, 'the real folder was read: ' + r.stdout);
     assert.ok(!fs.existsSync(log), 'systemctl was called: ' + (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''));
   } finally {
-    fs.rmSync(units, { recursive: true, force: true });
-    fs.rmSync(bin, { recursive: true, force: true });
+    for (const d of [sb, home, bin]) fs.rmSync(d, { recursive: true, force: true });
   }
+});
+
+for (const c of [
+  { why: 'the user bus is unreachable', rc: 1, err: 'Failed to connect to bus: No such file or directory', kept: true },
+  { why: 'systemd says it has no such unit (exit 5)', rc: 5, err: 'Failed to disable unit: something', kept: false },
+  { why: 'systemd says the unit file does not exist', rc: 1, err: 'Failed to disable unit: Unit file kosmos-agent-Leo.service does not exist.', kept: false },
+]) {
+  test('a failed stop keeps the unit only when the unit may still be running: ' + c.why, { skip: SKIP }, () => {
+    const units = fs.mkdtempSync(path.join(os.tmpdir(), 'unitstop-10846-f-'));
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'unitstop-10846-fbin-'));
+    try {
+      const log = path.join(bin, 'calls');
+      fs.writeFileSync(path.join(bin, 'systemctl'), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "' + log + '"\ncase "$*" in *disable*) echo \'' + c.err + '\' >&2; exit ' + c.rc + ';; esac\nexit 0\n', { mode: 0o755 });
+      const ours = linuxjob.unitName('Leo');
+      fs.writeFileSync(path.join(units, ours), linuxjob.unitFor('Leo', '/usr/bin/claude', '/usr/bin/tmux', '', '', 'claude'));
+      const r = run(units, bin, create.supervisorPath());
+      assert.equal(r.status, 0, 'the uninstall goes on under set -eu: ' + r.stderr);
+      assert.equal(fs.existsSync(path.join(units, ours)), c.kept, r.stdout);
+      if (c.kept) {
+        assert.match(r.stdout, /could not stop the background service for Leo, so it is kept/);
+        assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['--user disable --now ' + ours], 'no daemon-reload when nothing was removed');
+      } else {
+        assert.match(r.stdout, /removing the background service for Leo/);
+      }
+    } finally {
+      fs.rmSync(units, { recursive: true, force: true });
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
+  });
+}
+
+test('the uninstall calls the step on Linux with this install\'s supervisor (review 1: the lifted function alone does not prove the call)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'install', 'setup.sh'), 'utf8');
+  const sup = src.match(/^\s*_supervisor_ours="(.+)"$/m);
+  assert.ok(sup && /agent-supervisor\.sh$/.test(sup[1]), 'premise: setup.sh names this install\'s supervisor');
+  assert.match(src, /if \[ "\$\(uname -s\)" = "Linux" \]; then _kosmos_linux_remove_agent_units "\$_supervisor_ours"; fi/);
+  assert.ok(src.indexOf('_supervisor_ours="') < src.lastIndexOf('_kosmos_linux_remove_agent_units "$_supervisor_ours"'), 'the call comes after the supervisor is named');
 });
