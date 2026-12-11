@@ -928,8 +928,9 @@ function pasteToEnterMs(byteLen) {
  * are pasted back-to-back with nothing between them, so a split codepoint would
  * in fact reassemble — but keeping cuts on character boundaries matches
  * claude-msg, keeps each chunk independently valid UTF-8 (so a stray decode in
- * any consumer cannot corrupt it), and stays correct if bracketed-paste `-p`
- * (which WOULD insert markers between chunks) is ever enabled.
+ * any consumer cannot corrupt it), and stays correct with bracketed-paste `-p`
+ * (which DOES insert markers between chunks): Gemini gets that, cut by
+ * chunkMarked below.
  *
  * ⚠️ EXPORTED so the suite exercises THIS boundary logic rather than a copy of
  * it — the same reason claude-msg exposes its `--split-chunks` seam.
@@ -1026,9 +1027,34 @@ function bufferArg(chunk) {
    before: it was never late. Not for the others: Codex takes 8,340 characters whole without them (7 of 7), Claude Code
    folds a paste into a chip by rules of its own (kosmos#6717), and Grok, Antigravity and Muse were not measured. */
 const pasteMarked = (card) => !!card && card.runner === 'gemini';
+/* Gemini rewrites a marked piece in which EVERY word is the path of a file that exists, to "@path", and then reads the file
+   in or asks about it (0.61.0, parsePastedPaths: a word counts when it starts with / ~ . or a drive letter; quotes and
+   backslashes are taken off first). A piece of ours is a cut through a text, so a list of files would be caught. One word
+   that does not start so is enough to leave a piece alone, so each next piece starts with one; and a piece that itself starts
+   with a path is cut inside a word, which leaves half a path at its end. Where no such cut exists the plain one is taken. */
+const PATH_START = /^\s*(?:["'\\/~.]|[A-Za-z]:)/;
+function chunkMarked(str, maxBytes) {
+  const buf = Buffer.from(String(str == null ? '' : str), 'utf8');
+  const gap = (b) => b === 0x20 || b === 0x0a || b === 0x09;
+  const pathAt = (k) => PATH_START.test(buf.toString('utf8', k, k + 8));
+  const inWord = (k) => !gap(buf[k - 1]) && !gap(buf[k]);
+  const chunks = [];
+  let i = 0;
+  while (buf.length - i > maxBytes) {
+    const limit = i + maxBytes;
+    const last = (want, down) => { for (let k = limit; k > Math.max(i, limit - down); k -= 1) if ((buf[k] & 0xc0) !== 0x80 && !pathAt(k) && want(k)) return k; return 0; };
+    const end = (!pathAt(i) && last((k) => !inWord(k), WORD_BACKOFF)) || last(inWord, maxBytes) || last(() => true, maxBytes)
+      || i + Buffer.byteLength(chunkUtf8(buf.toString('utf8', i), maxBytes)[0]);
+    chunks.push(buf.toString('utf8', i, end));
+    i = end;
+  }
+  if (i < buf.length) chunks.push(buf.toString('utf8', i));
+  return chunks;
+}
 function* pasteWireSteps(target, wire, marked) {
-  const chunks = chunkUtf8(wire, PASTE_CHUNK_BYTES);
-  const marks = marked && chunks.length > 1 ? ['-p'] : [];
+  const plain = chunkUtf8(wire, PASTE_CHUNK_BYTES);
+  const marks = marked && plain.length > 1 ? ['-p'] : [];
+  const chunks = marks.length ? chunkMarked(wire, PASTE_CHUNK_BYTES) : plain;
   // ⚠️ DEFENSIVE: an empty wire pastes nothing, and if this returned "success"
   // deliver would press a BARE Enter — a submit into whatever is on screen, which
   // on a permission prompt takes the highlighted default. `messageProblem` +
@@ -6186,7 +6212,7 @@ module.exports = {
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, dmUnreadAll, dmUnread, DM_SEEN,
-  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
+  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
 

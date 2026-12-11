@@ -21,7 +21,7 @@ const fleet = require('../test-support/fleet');
 const { eventually } = require('../test-support/eventually');
 const { killServerAt } = require('../test-support/tmux-kill');
 const SKIP = require('../test-support/skip-on-win32').skipOnWin32('it asks a real tmux server of its own, and Kosmos runs no tmux on Windows');
-const { pasteWire } = chat._pasteForTest;
+const { pasteWire, pasteWireAsync, chunkMarked } = chat._pasteForTest;
 const TMUX_BIN = process.env.AGENT_WORKFORCE_TMUX_BIN || 'tmux';
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
@@ -63,6 +63,48 @@ test('#10813: a line of one piece goes to Gemini as before, and the other provid
     assert.ok(calls.length >= 7, runner + ': the text did not go in pieces: ' + JSON.stringify(verdict));
     assert.equal(calls.some((c) => c.includes('-p')), false, runner + ' was sent marks it was never measured with');
   }
+});
+
+test('#10813: the paste off the board\'s thread, the one a person\'s message takes, marks and cuts as the other does', async () => {
+  const run = async (paste) => {
+    const calls = [];
+    chat.setRunner((argv) => { calls.push(argv.map((a) => String(a).replace(/kosmos-msg-[\d-]+/, 'BUF'))); return done(); });
+    try { const r = paste('=gembot-discord:0.0', LONG, true); await r; } finally { chat.resetForTests(); }
+    return calls;
+  };
+  const off = await run(pasteWireAsync);
+  assert.ok(off.filter((c) => c[0] === 'paste-buffer').length >= 7);
+  assert.deepEqual(off.filter((c) => c[0] === 'paste-buffer' && !c.includes('-p')), []);
+  assert.deepEqual(off, await run(pasteWire));
+});
+
+/* Gemini's own rule (0.61.0, parsePastedPaths), with the files that exist given by hand: a marked piece in which every word
+   is a file becomes "@file", which Gemini then reads in or asks about. */
+function rewrites(piece, files) {
+  const words = []; let cur = ''; let mode = '';
+  for (let i = 0; i < piece.length; i += 1) {
+    const c = piece[i];
+    if (mode) { if (c === mode) mode = ''; else cur += c; } else if (c === ' ') { if (cur) words.push(cur); cur = ''; } else if (c === '"' || c === "'") mode = c; else if (c === '\\') { i += 1; cur += piece[i] || ''; } else cur += c;
+  }
+  if (cur) words.push(cur);
+  const file = (w) => /^([/~.]|[a-zA-Z]:|\\\\)/.test(w) && files.has(w);
+  return file(piece.trim()) || (words.length > 0 && words.every(file));
+}
+test('#10813: no marked piece is a list of files and nothing else, so Gemini rewrites none, and every text comes back whole', () => {
+  const files = Array.from({ length: 30 }, (_, i) => ['/Users/sam/Kosmos/Projects/Bakery/price-list-' + i + '.md', './notes/day ' + i + '.txt', 'C:/shop/' + i + '.csv', '~/r' + i][i % 4]);
+  const known = new Set(files);
+  const list = files.map((f) => (/ /.test(f) ? (f.length % 2 ? '"' + f + '"' : f.replace(/ /g, '\\ ')) : f)).join(' ');
+  const texts = ['please review these files: ' + list, list, list + ' please', ...Array.from({ length: 260 }, (_, n) => 'a'.repeat(n + 1) + ' ' + list), '\u6587\u4ef6\uff1a' + list + '\u5b8c'.repeat(200), '/'.repeat(600), '. '.repeat(300).trim()];
+  let plain = 0;
+  for (const text of texts) {
+    const pieces = chunkMarked(text, chat.PASTE_CHUNK_BYTES);
+    assert.equal(pieces.join(''), text);
+    assert.ok(pieces.every((p) => Buffer.byteLength(p) > 0 && Buffer.byteLength(p) <= chat.PASTE_CHUNK_BYTES), 'a piece is empty or too long');
+    assert.deepEqual(pieces.filter((p) => rewrites(p, known)), [], text.slice(0, 60));
+    plain += chat.chunkUtf8(text, chat.PASTE_CHUNK_BYTES).filter((p) => rewrites(p, known)).length;
+  }
+  assert.ok(plain > 50, 'CONTROL: the plain cuts do leave such pieces: ' + plain);
+  assert.deepEqual(chunkMarked(LONG, chat.PASTE_CHUNK_BYTES), chat.chunkUtf8(LONG, chat.PASTE_CHUNK_BYTES), 'ordinary words are cut where they always were');
 });
 
 test('#10813: through a real tmux the marks go round each piece, the text arrives whole, and a program that asked for none gets none', { skip: SKIP }, async (t) => {
