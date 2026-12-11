@@ -16477,7 +16477,16 @@ const server = http.createServer(async (req, res) => {
         if (pathname === '/api/org/preview') {
           // #5531 follow-up: { review: true } shows the words of the company this Kosmos already reports to, so a record
           // with no consent recorded here can accept them without leaving (accepted through enroll with no code).
-          r = body.review === true ? await oe.reviewHere() : await oe.preview(body.code);
+          /* kosmos#10756: { member: true } is a member moving this computer here with no code (Settings' Connect this
+             computer), ticketed as a move like preview's org_already_member path; with peek: true it only says whether
+             the account is in a company or family, and issues NO ticket, so a check for the offer never replaces a
+             ticket that a code or a family's words are waiting on. */
+          if (body.member === true && body.peek === true) {
+            const k = await oe.memberPeek();
+            sendJson(res, 200, k.member === true ? { ok: true, member: true, org: k.org } : { ok: false, member: k.member === false ? false : null });
+            return;
+          }
+          r = body.review === true ? await oe.reviewHere() : body.member === true ? await oe.memberPreview() : await oe.preview(body.code);
           /* A one-time ticket bound to WHAT was previewed: this code, or a member's move (no code). Enroll must carry
              the same ticket and the same code, so a join is always for the company whose consent was fetched. It is
              exactly as strong as isViaScreen, the board's check for every person-only setting: a caller that passes

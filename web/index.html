@@ -21764,7 +21764,14 @@ window.kosmosMeasureScrollbarWidth();
              Account joins. X Cancel closes it (it had no way out). -->
         <div id="plus-org-out" hidden>
           <div class="plus-org-outhead"><button type="button" class="plus-lost-link plus-org-cancel" id="plus-org-cancel"><span aria-hidden="true">&#x2715;</span> Cancel</button></div>
-          <p class="fhint">Enter the code your company or family gave you to connect this Kosmos.</p>
+          <!-- kosmos#10756: a member of a company or family whose work Kosmos is on another computer connects this one with
+               no code (plusOrgMemberPaint). The other computer stopping is said before the button. -->
+          <div id="plus-org-member" hidden>
+            <p class="fhint" id="plus-org-member-say"></p>
+            <p class="fhint" id="plus-org-member-other"></p>
+            <div class="frow"><button class="btn uprime" type="button" id="plus-org-member-connect">Connect this computer</button></div>
+          </div>
+          <p class="fhint" id="plus-org-code-hint">Enter the code your company or family gave you to connect this Kosmos.</p>
           <div class="frow">
             <input type="text" class="tk-inp" id="plus-org-code" autocomplete="off" spellcheck="false" maxlength="128" aria-label="Your company's or family's join code" placeholder="Join code">
             <button class="btn uprime" type="button" id="plus-org-check">Connect Account</button>
@@ -62580,14 +62587,15 @@ async function paintPlus() {
       if (go) go.hidden = true;
       for (const id of ['plus-forget-ask', 'plus-forget-kept']) { const e = document.getElementById(id); if (e) e.hidden = true; }   // review 1
     } }
-  { const og = document.getElementById('plus-org'); if (og) { og.hidden = r.enrolled !== true; if (!og.hidden) plusOrgMaybe(); } }   // #5531
+  { const og = document.getElementById('plus-org'); if (og) { og.hidden = r.enrolled !== true; if (!og.hidden) plusOrgMaybe(); else { PLUS_ORG.member = null; PLUS_ORG.memberAt = 0; PLUS_ORG.memberDismissed = false; } } }   // #5531; kosmos#10756: a signed-out computer forgets the account's membership
   { const pb = document.getElementById('pb'); if (pb) { if (r.enrolled === true) pbMaybe(); else if (!pb.hidden) { PB.st = null; pbPaint(); } } }   // kosmos#7404: hidden, and the code dropped
   paintDevices();
 }
 /* ---- #5531 (Enterprise E0.2): this Kosmos joining a company. The 5-second repaint above asks at most once a minute,
    and never while a call is out. */
 // open: the person opened the company block (10-08). dismissed: the company note they closed with Cancel (#5791).
-var PLUS_ORG = { at: 0, busy: false, state: null, open: false, dismissed: null, reviewAccepted: 0, wroteAt: 0, wordsRefused: false, carried: null };
+var PLUS_ORG = { at: 0, busy: false, state: null, open: false, dismissed: null, reviewAccepted: 0, wroteAt: 0, wordsRefused: false, carried: null,
+  member: null, memberAt: 0, memberDismissed: false };   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
 /* kosmos#6251: a sentence written for a company, said for a family when the org this board knows is one ("your
    company" becomes "your family", "its company's" becomes "its family's"), as engine/orgenroll.js inKind does for the
    engine's own sentences. kosmos#6565: and the joined line's "your work Kosmos for" becomes "in", so a family's
@@ -62625,6 +62633,7 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
     if (j && (j.enrolled !== true || j.wordsNeeded !== true)) PLUS_ORG.wordsRefused = false;
     const was = !!(PLUS_ORG.state && PLUS_ORG.state.enrolled === true);
     PLUS_ORG.state = j;
+    if (j && j.enrolled === true) PLUS_ORG.member = null; else plusOrgMemberMaybe();   // kosmos#10756
     if (typeof plusForgetRequiredOnRead === 'function') plusForgetRequiredOnRead();   // kosmos#6367
     const msg = document.getElementById('plus-org-msg');
     // A line about the old state ("not known yet", "left") must not sit under the new one (review 31).
@@ -62803,7 +62812,11 @@ function plusOrgPaint() {
   const fam = PLUS_ORG_FAMILY;
   if (fam && fam.p && ((fam.p.review === true && (!here || st.wordsNeeded !== true)) || (fam.p.review !== true && here))) plusOrgFamilyHide();
   const joining = !!(PLUS_ORG_FAMILY && PLUS_ORG_FAMILY.p && PLUS_ORG_FAMILY.p.review !== true);
-  const full = !!here || PLUS_ORG.open === true || msgOn || joining || (!!st.stoppedFor && st.stoppedFor !== PLUS_ORG.dismissed) || !!st.leaveRefused;
+  // kosmos#10756: a member whose work Kosmos is elsewhere is offered this computer, and the offer opens the block (until Cancel).
+  const member = !here && PLUS_ORG.member ? PLUS_ORG.member : null;
+  const full = !!here || PLUS_ORG.open === true || msgOn || joining || (!!st.stoppedFor && st.stoppedFor !== PLUS_ORG.dismissed) || !!st.leaveRefused
+    || (!!member && !PLUS_ORG.memberDismissed);
+  plusOrgMemberPaint(member);
   document.getElementById('plus-org-open').hidden = full;
   // #5791: the "Your company" title only over the joined view; the code entry has its X Cancel instead.
   document.getElementById('plus-org-title').hidden = !here;
@@ -63145,6 +63158,70 @@ async function plusOrgConnect() {
   // The engine's own answer (whether it reports yet), once busy is clear: plusOrgMaybe does nothing while busy (review 3).
   if (PLUS_ORG.at === 0 && PLUS_ORG.state && PLUS_ORG.state.enrolled === true) plusOrgMaybe();
 }
+/* kosmos#10756: is this account in a company or family whose work Kosmos is not this one? Asked through this Kosmos's
+   Kosmos+ connection (preview { member, peek }: the name and kind only, and no one-time ticket, so it never replaces one a
+   code or a family's words are waiting on). At most once every 10 minutes, never while something is being joined, and
+   a read that could not ask keeps what was known. */
+var PLUS_ORG_MEMBER_EVERY_MS = 10 * 60 * 1000;
+function plusOrgMemberMaybe() {
+  if (PLUS_ORG.busy || PLUS_ORG_FAMILY) return;
+  if (Date.now() - PLUS_ORG.memberAt < PLUS_ORG_MEMBER_EVERY_MS) return;
+  PLUS_ORG.memberAt = Date.now();
+  const askedAt = Date.now();
+  plusOrgPost('preview', { member: true, peek: true }).then((k) => {
+    if (askedAt < (PLUS_ORG.wroteAt || 0)) return;   // a join or leave since: its own read says what is true
+    if (PLUS_ORG.state && PLUS_ORG.state.enrolled === true) return;
+    if (k && k.ok === true && k.member === true && k.org) PLUS_ORG.member = k.org;
+    else if (k && k.member === false) PLUS_ORG.member = null;
+    plusOrgPaint();
+  });
+}
+/* The offer, above the code entry: which company or family, then that the other computer stops being the work Kosmos,
+   then the button. The code entry stays under it, for a code from another company or family. */
+function plusOrgMemberPaint(org) {
+  const box = document.getElementById('plus-org-member');
+  if (!box) return;
+  box.hidden = !org;
+  const hint = document.getElementById('plus-org-code-hint');
+  if (hint) hint.textContent = org ? 'Or enter a code from another company or family.' : 'Enter the code your company or family gave you to connect this Kosmos.';
+  if (!org) return;
+  const fam = org.kind === 'family';
+  const name = org.name || (fam ? 'a family account' : 'a company');
+  document.getElementById('plus-org-member-say').textContent = fam ? 'Your Kosmos+ account is in ' + name + ', a family account.' : 'Your Kosmos+ account is in ' + name + '.';
+  document.getElementById('plus-org-member-other').textContent = plusOrgIn(org, 'Connect this computer to make this Kosmos your work Kosmos. If another computer is your work Kosmos now, it stops being one.')
+    + (fam ? ' A parent or guardian reads the family\'s words first.' : '');
+}
+/* Connect this computer: the words are fetched afresh with a one-time ticket (preview { member: true }), so the move is
+   bound to what Kosmos+ says now. A company moves at once, with no code (#5791, as plusOrgConnect's move); a family's
+   words are shown first and Accept and join sends the move (plusOrgFamilyShow, plusOrgFamilyAccept). */
+async function plusOrgMemberConnect() {
+  const msg = document.getElementById('plus-org-msg');
+  if (PLUS_ORG.busy) return;
+  plusOrgFamilyHide();
+  msg.textContent = '';
+  const btn = document.getElementById('plus-org-member-connect');
+  PLUS_ORG.busy = true; btn.disabled = true;
+  try {
+    const p = await plusOrgPost('preview', { member: true });
+    if (!p.ok) {
+      msg.textContent = p.because || 'Kosmos+ could not say which company this account is in. Nothing changed on this computer.';
+      if (p.code === 'org_not_member') { PLUS_ORG.member = null; plusOrgPaint(); plusOrgFocus('plus-org-code'); }
+      return;
+    }
+    if (p.org && p.org.kind === 'family') { plusOrgFamilyShow(null, p); return; }
+    const r = await plusOrgPost('enroll', { accepted: true, ticket: p.ticket });
+    if (!r.ok) { msg.textContent = r.because || 'Connecting did not go through.'; return; }
+    PLUS_ORG.open = false;
+    PLUS_ORG.member = null;
+    PLUS_ORG.wroteAt = Date.now();
+    PLUS_ORG.state = { enrolled: true, org: r.org || p.org, role: r.role || p.role };
+    PLUS_ORG.at = 0;
+    plusOrgPaint();
+    const say = document.getElementById('plus-org-say');
+    if (say) { say.setAttribute('tabindex', '-1'); say.focus(); }
+  } finally { PLUS_ORG.busy = false; btn.disabled = false; }
+  if (PLUS_ORG.at === 0 && PLUS_ORG.state && PLUS_ORG.state.enrolled === true) plusOrgMaybe();
+}
 /* kosmos#6239: the family's words, as the coordinator served them, for a parent or guardian to read and accept. */
 function plusOrgFamilyShow(code, p) {
   PLUS_ORG_FAMILY = { code, p };
@@ -63311,6 +63388,7 @@ document.getElementById('plus-org-code').addEventListener('input', () => { if (P
 document.getElementById('plus-org-family').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); plusOrgFamilyNotNow(); } });
 function plusOrgCancel() {
   PLUS_ORG.open = false;
+  PLUS_ORG.memberDismissed = true;   // kosmos#10756: the offer no longer opens the block; the button still shows it
   plusOrgFamilyHide();   // kosmos#6239
   // The company note it closes stays closed (#5791 review 1): Cancel must close the pane, whatever opened it.
   PLUS_ORG.dismissed = (PLUS_ORG.state && PLUS_ORG.state.stoppedFor) || PLUS_ORG.dismissed || null;
@@ -63354,6 +63432,7 @@ async function plusOrgLeave() {
   plusOrgPaint();
 }
 document.getElementById('plus-org-check').addEventListener('click', plusOrgConnect);
+document.getElementById('plus-org-member-connect').addEventListener('click', plusOrgMemberConnect);   // kosmos#10756
 document.getElementById('plus-org-cancel').addEventListener('click', plusOrgCancel);
 document.getElementById('plus-org-open').addEventListener('click', () => { PLUS_ORG.open = true; plusOrgFamilyHide(); plusOrgPaint(); document.getElementById('plus-org-code').focus(); });
 document.getElementById('plus-org-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); plusOrgConnect(); } else if (e.key === 'Escape') { e.preventDefault(); plusOrgCancel(); } });
