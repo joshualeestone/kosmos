@@ -62837,7 +62837,7 @@ document.getElementById('plus-org-code').addEventListener('input', () => { if (P
 document.getElementById('plus-org-family').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); plusOrgFamilyNotNow(); } });
 function plusOrgCancel() {
   PLUS_ORG.open = false;
-  if (PLUS_ORG.member) PLUS_ORG.memberDismissed = PLUS_ORG.member.slug || '*';   // kosmos#10756: this offer no longer opens the block; the button still shows it
+  PLUS_ORG.memberDismissed = PLUS_ORG.member ? (PLUS_ORG.member.slug || '*') : '*';   // kosmos#10756: this offer no longer opens the block; the button still shows it
   plusOrgFamilyHide();   // kosmos#6239
   // The company note it closes stays closed (#5791 review 1): Cancel must close the pane, whatever opened it.
   PLUS_ORG.dismissed = (PLUS_ORG.state && PLUS_ORG.state.stoppedFor) || PLUS_ORG.dismissed || null;

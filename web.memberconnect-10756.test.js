@@ -51,7 +51,7 @@ test('#10756: the check is a peek with no ticket, throttled, and never while joi
   const notEnrolled = pp.indexOf('if (!r || r.enrolled !== true) {');
   const reset = pp.indexOf("Object.assign(PLUS_ORG, { member: null, memberAt: 0, memberDismissed: null, memberGen: (PLUS_ORG.memberGen || 0) + 1 })");
   assert.ok(notEnrolled > 0 && reset > notEnrolled && reset < pp.indexOf('state1.hidden = false;', notEnrolled), 'the sign-out reset is not in the not-enrolled branch');
-  assert.ok(reset < pp.indexOf("getElementById('plus-org')"), 'the sign-out reset sits after #plus-org is painted, which a sign-out never reaches');
+  assert.ok(reset < pp.indexOf("getElementById('plus-org')"), 'the sign-out reset is not before #plus-org is painted');
   assert.match(k, /if \(PLUS_ENROLLED !== true\) return;/);
   // A peek that could not ask is asked again in a minute, not in 10.
   assert.match(k, /else PLUS_ORG\.memberAt = Date\.now\(\) - PLUS_ORG_MEMBER_EVERY_MS \+ 60 \* 1000;/);
@@ -66,7 +66,7 @@ test('#10756: the offer opens the block until Cancel, and only while this Kosmos
   assert.match(paint, /const member = !here && PLUS_ORG\.member \? PLUS_ORG\.member : null;/);
   assert.match(paint, /\|\| \(!!member && PLUS_ORG\.memberDismissed !== member\.slug && PLUS_ORG\.memberDismissed !== '\*'\)/);
   assert.match(paint, /plusOrgMemberPaint\(member\);/);
-  assert.match(fn('function plusOrgCancel()'), /if \(PLUS_ORG\.member\) PLUS_ORG\.memberDismissed = PLUS_ORG\.member\.slug \|\| '\*';/);
+  assert.match(fn('function plusOrgCancel()'), /PLUS_ORG\.memberDismissed = PLUS_ORG\.member \? \(PLUS_ORG\.member\.slug \|\| '\*'\) : '\*';/);
 });
 
 test('#10756: Connect this computer fetches the words with a ticket, moves a company with no code, and shows a family its words first', () => {
