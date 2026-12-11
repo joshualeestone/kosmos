@@ -171,18 +171,45 @@ test('on win32 a Gemini or Grok that exists but carries no verified marker is no
 /* ------------------------------------------------------------------------- */
 /* The real Windows pipeline: tar.exe, the brotli expand, the .cmd launcher, and a real prove. */
 
-function winFixture(files) {
+function winFixture(files, mark = () => {}) {
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'fix-'));
   for (const [rel, bytes] of files) {
     const abs = path.join(dir, ...rel.split('/'));
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, bytes);
   }
+  mark('fixture files written');
   const tgz = path.join(dir, 'fixture.tgz');
   execFileSync(runners.tarBin('win32'), ['-czf', tgz, '-C', dir, 'package']);
+  mark('tar.exe -czf done');
   const integrity = 'sha512-' + crypto.createHash('sha512').update(fs.readFileSync(tgz)).digest('base64');
+  mark('hashed');
   return { tgz, integrity };
 }
+
+/* kosmos#10735: the Grok install test once ran 73 s against CI's 60 s limit (it usually takes about 4), and nothing
+   said which step was slow. It keeps a timeline: each fixture step, each install phase, and any stretch over a second
+   in which this file's event loop did not run (a synchronous step holding it). A time-out cancels the test, and node
+   then prints only its own "timed out" words, so the test after it carries the timeline into the failing-tests
+   section the CI log shows. */
+function timeline() {
+  const t0 = Date.now();
+  const steps = [];
+  const mark = (what) => steps.push((Date.now() - t0) + ' ms ' + what);
+  let last = Date.now();
+  const beat = setInterval(() => { const now = Date.now(); if (now - last > 1000) mark('event loop held ' + (now - last) + ' ms'); last = now; }, 100);
+  beat.unref();   // never what keeps the file running
+  let phase;
+  const watch = (job) => {
+    const look = setInterval(() => { if (job.phase !== phase) { phase = job.phase; mark('phase ' + phase); } }, 50);
+    look.unref();
+    job.settled.then(() => { clearInterval(look); mark('settled: ' + job.phase); }, () => { clearInterval(look); mark('settled with an error'); });
+  };
+  const stop = () => clearInterval(beat);
+  const said = () => steps.join(' | ') + (phase ? ' | phase at this reading: ' + phase : '');
+  return { mark, watch, stop, said };
+}
+const grokRecord = { cancelled: false, said: () => 'no record' };
 const downloadFrom = (src) => (url, file, job) => {
   const bytes = fs.readFileSync(src);
   job.totalBytes = bytes.length; job.receivedBytes = bytes.length;
@@ -190,21 +217,34 @@ const downloadFrom = (src) => (url, file, job) => {
   return Promise.resolve();
 };
 
-test('win32: Grok unpacks with tar.exe, expands grok.exe.br, proves, and is vouched for', { skip: !onWin && 'win32 only' }, async () => {
-  clear('grok');
-  // The "grok.exe" is a copy of this node.exe, compressed as the vendor ships it; the real
-  // prove runs it with --version, which node answers.
-  const { tgz, integrity } = winFixture([['package/bin/grok.exe.br', zlib.brotliCompressSync(fs.readFileSync(process.execPath), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } })]]);
-  const job = runners.install('grok', { legacyBin: LEGACY_GROK, download: downloadFrom(tgz), integrity });
-  await job.settled;
-  assert.equal(job.phase, 'installed', job.because || '');
-  assert.equal(job.proved, process.version, 'the expanded exe is the one that ran');
-  const r = runners.resolveBin('grok', { legacyBin: LEGACY_GROK });
-  assert.deepEqual({ present: r.present, managed: r.managed }, { present: true, managed: true });
-  assert.equal(r.bin, path.join(runners.managedRoot(), 'grok', 'pkg', 'bin', 'grok.exe'));
-  assert.equal(fs.existsSync(path.join(runners.managedRoot(), 'grok', 'pkg', 'bin', 'grok.exe.br')), false, 'the compressed copy is not kept');
-  assert.ok(fs.existsSync(runners.verifiedMarker('win32', 'grok')));
-  clear('grok');
+test('win32: Grok unpacks with tar.exe, expands grok.exe.br, proves, and is vouched for', { skip: !onWin && 'win32 only' }, async (t) => {
+  const tl = timeline();
+  grokRecord.said = tl.said;
+  t.signal.addEventListener('abort', () => { grokRecord.cancelled = true; tl.mark('cancelled'); });
+  try {
+    clear('grok');
+    tl.mark('cleared');
+    // The "grok.exe" is a copy of this node.exe, compressed as the vendor ships it; the real
+    // prove runs it with --version, which node answers.
+    const br = zlib.brotliCompressSync(fs.readFileSync(process.execPath), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } });
+    tl.mark('brotli compress done (' + br.length + ' bytes)');
+    const { tgz, integrity } = winFixture([['package/bin/grok.exe.br', br]], tl.mark);
+    const job = runners.install('grok', { legacyBin: LEGACY_GROK, download: downloadFrom(tgz), integrity });
+    tl.watch(job);
+    await job.settled;
+    assert.equal(job.phase, 'installed', (job.because || '') + '; ' + tl.said());
+    assert.equal(job.proved, process.version, 'the expanded exe is the one that ran; ' + tl.said());
+    const r = runners.resolveBin('grok', { legacyBin: LEGACY_GROK });
+    assert.deepEqual({ present: r.present, managed: r.managed }, { present: true, managed: true });
+    assert.equal(r.bin, path.join(runners.managedRoot(), 'grok', 'pkg', 'bin', 'grok.exe'));
+    assert.equal(fs.existsSync(path.join(runners.managedRoot(), 'grok', 'pkg', 'bin', 'grok.exe.br')), false, 'the compressed copy is not kept');
+    assert.ok(fs.existsSync(runners.verifiedMarker('win32', 'grok')));
+    clear('grok');
+  } finally { tl.stop(); }
+});
+
+test('win32: the Grok install test, if it was cancelled, says where its time went (kosmos#10735)', { skip: !onWin && 'win32 only' }, () => {
+  assert.equal(grokRecord.cancelled, false, 'the Grok install test was cancelled; its timeline: ' + grokRecord.said());
 });
 
 test('win32: Gemini installs as gemini.cmd, proved by running node on its bundle', { skip: !onWin && 'win32 only' }, async () => {
