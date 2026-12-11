@@ -124,6 +124,8 @@ load com.kosmos.board "$SANDBOX/home/Library/LaunchAgents/com.kosmos.board.plist
 load com.kosmos.agent.ann+myworld "$SANDBOX/worlds/launch/com.kosmos.agent.ann+myworld.plist"
 load com.kosmos.agent.gone+launch-aaaaaaaa "$SANDBOX/tmp/tbold.Ab12Cd/launch/com.kosmos.agent.gone+launch-aaaaaaaa.plist"
 mkdir -p "$SANDBOX/tmp/tblive.Ab12Ce/launch"; owner tmp/tblive.Ab12Ce $$ "$MYSTART"
+mkdir -p "$SANDBOX/tmp/tbnojob.Ab12Cg/bin"; owner tmp/tbnojob.Ab12Cg "$DEADPID" "$MYSTART"
+sup "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" nojob; sh "$SANDBOX/tmp/tbnojob.Ab12Cg/bin/loop.sh" & SUP4=$!; BG="$BG $SUP4"
 mkdir -p "$SANDBOX/tmp/tbdead.Ab12Cf/launch" "$SANDBOX/tmp/tbdead.Ab12Cf/bin"; owner tmp/tbdead.Ab12Cf "$DEADPID" "$MYSTART"
 load com.kosmos.agent.deadgone+launch-aeaeaeae "$SANDBOX/tmp/tbdead.Ab12Cf/launch/com.kosmos.agent.deadgone+launch-aeaeaeae.plist"
 sup "$SANDBOX/tmp/tbdead.Ab12Cf/bin/loop.sh" deadgone; sh "$SANDBOX/tmp/tbdead.Ab12Cf/bin/loop.sh" & SUP3=$!; BG="$BG $SUP3"
@@ -146,6 +148,7 @@ check "a scoped job whose job file is gone is unloaded" '! loaded com.kosmos.age
 check "a gone job file outside TMPDIR (another harness's folder) is left, and named" 'loaded com.kosmos.agent.away+launch-abababab && grep -q "left launchd job com.kosmos.agent.away+launch-abababab: its job file" "$SANDBOX/a3.log"'
 check "a job file gone from a LIVE run's folder: the job stays (it is that run's)" 'loaded com.kosmos.agent.livegone+launch-adadadad'
 check "a job file gone from a DEAD run's folder: unloaded, and that run's supervisor and tmux server are stopped" '! loaded com.kosmos.agent.deadgone+launch-aeaeaeae && ! kill -0 $SUP3 2>/dev/null && grep -qx "tmux -L tbsweep_tmp_tbdead.Ab12Cf-$$ kill-server" "$FAKE/calls"'
+check "a killed run with no job loaded still has its processes stopped and is marked swept" 'for _ in 1 2 3 4 5; do kill -0 $SUP4 2>/dev/null || break; sleep 1; done; ! kill -0 $SUP4 2>/dev/null && [ -e "$SANDBOX/tmp/tbnojob.Ab12Cg/tb.swept" ]'
 check "a gone job file not directly in a TMPDIR run folder is left" 'loaded com.kosmos.agent.deep+launch-acacacac'
 check "the decoy in the domain's endpoints block is never read as a job" '! booted com.kosmos.agent.decoy+launch-99999999'
 check "the killed run's work folder is named as left on disk" 'grep -q "left the killed run.s work folder $SANDBOX/w1 on disk" "$SANDBOX/a3.log"'
@@ -166,6 +169,9 @@ check "a named world's job is never booted out" 'loaded com.kosmos.agent.ann+myw
 check "the sweep reads the job's own path line, not a nested one" '! grep -q "/nested/not/this" "$SANDBOX/a3.log"'
 check "exactly four bootouts in the sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 4 ]'
 
+run_lib "$SANDBOX/a3b.log" 'tb_init'
+check "a second sweep does not name an already swept folder again" '! grep -q "tbnojob.Ab12Cg" "$SANDBOX/a3b.log"'
+
 # --- 4. TB_SWEEP_MATCH keeps the sweep to one exact label ----------------------------------------------------------
 reset_fake
 load com.kosmos.agent.one+launch-11111111 "$SANDBOX/tmp/tbg.Ab12C1/launch/com.kosmos.agent.one+launch-11111111.plist"
@@ -178,6 +184,10 @@ reset_fake; : > "$FAKE/list-fails"
 load com.kosmos.agent.gone+launch-aaaaaaaa "$SANDBOX/tmp/tbg.Ab12C3/launch/com.kosmos.agent.gone+launch-aaaaaaaa.plist"
 run_lib "$SANDBOX/a5.log" 'tb_init'
 check "no answer for the gui domain: nothing is booted out, and it is said" '! grep -q "^bootout" "$FAKE/calls" && grep -q "launchctl print gui/[0-9]* gave no answer" "$SANDBOX/a5.log"'
+
+reset_fake
+run_lib "$SANDBOX/a5b.log" 'tb_init'
+check "a domain that lists no jobs at all is said, not read as a clean sweep" 'grep -q "read no jobs at all from launchctl print gui/" "$SANDBOX/a5b.log"'
 
 # --- 6. not a Mac: launchctl is never called ----------------------------------------------------------------------
 reset_fake
@@ -221,6 +231,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=37; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=40
+EXPECTED=40; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=43
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
