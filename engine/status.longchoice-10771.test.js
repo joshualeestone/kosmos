@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#10771: the button for a long choice carries the whole choice, or ends in "…"; it never looks whole when it is not.
    Screens: real captures (Claude Code 2.1.341 and 2.1.337, four choices, the window made narrower with the question up). */
 const test = require('node:test');
