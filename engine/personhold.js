@@ -10,13 +10,13 @@
  * Its own file rather than another mark in roomhold's: a colleague's held post waits for turn ends, digests and quiet
  * rooms and is dropped when stale, and none of that is right for a request from the person, which is typed even mid-turn.
  *
- * An entry is { id, named, at, note?, fed?, claim?, told?, lost? }. `named`: the post @-named this agent; `note`: what
+ * An entry is { id, named, at, note?, fed?, claim?, told? }. `named`: the post @-named this agent; `note`: what
  * the live line would have carried after the words (the attached files' paths); `fed`: the room is shared outside this
  * computer; `claim`: a whole-room ask that one of them should claim. Its line says each, as a live arrival's does.
  * `told` is when it was told, or when the agent read it in the room; such an entry stays a day, because an answer is
  * waited for from that moment and not from the post's own time. An entry goes when the person deletes the post, when the
  * agent answered it, or when it left the project. One still untold a day later is too old to act on (the rule
- * messages.staleHeld has for an ask): it is not told, and `lost` lets the room say the agent never got it.
+ * messages.staleHeld has for an ask): it is not told, and reads as 'lost', so the room can say the agent never got it; after two weeks it goes.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,13 +30,15 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;   // as messages.HELD_ASKED_MAX_MS
 
 function fileFor(name) { return path.join(store.ROOT, 'roomhold', store.safeKey(String(name)) + '.person.json'); }
 
-function readAll(name) {
+function readAll(name, now = Date.now()) {
   const out = Object.create(null);
   try {
     const got = JSON.parse(fs.readFileSync(fileFor(name), 'utf8'));
     if (got && typeof got === 'object' && !Array.isArray(got)) {
       for (const p of Object.keys(got)) {
-        const list = (Array.isArray(got[p]) ? got[p] : []).filter((e) => e && typeof e.id === 'string' && /^m\d+$/.test(e.id));
+        /* Age is read here, not written by the telling, so it holds for an agent nothing looks at any more too. */
+        const list = (Array.isArray(got[p]) ? got[p] : []).filter((e) => e && typeof e.id === 'string' && /^m\d+$/.test(e.id)
+          && now - e.at <= FORGET_MS && !(e.told && now - e.told > MAX_AGE_MS));
         if (list.length) out[p] = list;
       }
     }
@@ -58,7 +60,7 @@ function keep(name, projectId, id, more = {}, at = Date.now()) {
   try {
     toldHere.delete(keyOf(name, projectId, id));
     const all = readAll(name);
-    const prior = (all[projectId] || []).filter((e) => e.id !== id && !(e.told && at - e.told > MAX_AGE_MS));
+    const prior = (all[projectId] || []).filter((e) => e.id !== id);
     all[projectId] = prior.concat({ id, named: more.named === true, at,
       ...(typeof more.note === 'string' && more.note ? { note: more.note } : {}),
       ...(more.fed === true ? { fed: true } : {}), ...(more.claim === true ? { claim: true } : {}) }).slice(-KEEP);
@@ -73,10 +75,11 @@ const toldAtOf = (name, projectId, e) => (Number.isFinite(e.told) ? e.told : tol
 function any(name) { try { return fs.existsSync(fileFor(name)) && Object.keys(readAll(name)).some((p) => waiting(name, p).length > 0); } catch { return false; } }
 /* Whether anything is kept for anybody, from the folder's names alone: the minute's look reads no roster otherwise. */
 function anyKept() { try { return fs.readdirSync(path.join(store.ROOT, 'roomhold')).some((f) => f.endsWith('.person.json')); } catch { return false; } }
-function waiting(name, projectId) { return (readAll(name)[projectId] || []).filter((e) => e.lost !== true && toldAtOf(name, projectId, e) === null); }
+const isLost = (e, now) => now - e.at > MAX_AGE_MS;
+function waiting(name, projectId, now = Date.now()) { return (readAll(name, now)[projectId] || []).filter((e) => !isLost(e, now) && toldAtOf(name, projectId, e) === null); }
 /* Every post of one project this agent has not been given: id -> 'waiting' or 'lost'. */
 function statesIn(name, projectId) {
-  return new Map((readAll(name)[projectId] || []).filter((e) => toldAtOf(name, projectId, e) === null).map((e) => [e.id, e.lost === true ? 'lost' : 'waiting']));
+  return new Map((readAll(name)[projectId] || []).filter((e) => toldAtOf(name, projectId, e) === null).map((e) => [e.id, isLost(e, Date.now()) ? 'lost' : 'waiting']));
 }
 /* For a caller with many posts, the file read once: by id, { toldAt } (ms, null while untold), or null when the post was
    never kept for it. */
@@ -94,7 +97,7 @@ function reached(name, projectId, ids, at = Date.now(), read = false) {
     const all = readAll(name);
     const mine = (all[projectId] || []).filter((e) => now.has(e.id) && !(read && e.note) && toldAtOf(name, projectId, e) === null);
     if (!mine.length) return;
-    for (const e of mine) { e.told = at; delete e.lost; delete e.note; toldHere.set(keyOf(name, projectId, e.id), at); }
+    for (const e of mine) { e.told = at; delete e.note; toldHere.set(keyOf(name, projectId, e.id), at); }
     writeAll(name, all);
     for (const e of mine) toldHere.delete(keyOf(name, projectId, e.id));
   } catch { /* toldHere has it while this board runs */ }
@@ -144,8 +147,9 @@ const beingTyped = new Set();   // posts whose line is on its way now: deleted a
 function isBeingTyped(name, projectId, id) { return beingTyped.has(keyOf(name, projectId, id)); }
 const telling = new Map();   // agents being told right now (a turn end and the minute's look can meet) -> that telling
 /* Tell one agent what is kept for it. `canTell(name)` answers whether it can be typed into now (no question open,
-   running, not at a limit); `deliver` is the gated typing path, whose refusal leaves everything kept; `inRoom(projectId,
-   id)` is true when agents can read that post in its room, false when not, null when the room could not be read. At most one line per call: what was typed may have changed
+   running, not at a limit); `deliver` is the gated typing path, whose refusal leaves everything kept; `inRoom(projectId)`
+   reads the room once and answers per post id: true when agents can read it there, false when not, null when the room
+   could not be read. At most one line per call: what was typed may have changed
    the screen this roster describes, so another project's, or the rest, waits for the next look. Never throws. */
 function tell(name, deps) {
   if (telling.has(name)) return telling.get(name);
@@ -155,9 +159,7 @@ function tell(name, deps) {
 }
 async function tellOnce(name, { deliver, roster, canTell, shownOf, stale, inRoom, DELIVERY, now = Date.now() }) {
   for (const projectId of Object.keys(readAll(name))) {
-    const ancient = (readAll(name)[projectId] || []).filter((e) => !(now - e.at <= FORGET_MS));
-    if (ancient.length) drop(name, projectId, ancient.map((e) => e.id));
-    let kept = waiting(name, projectId);
+    let kept = waiting(name, projectId, now);
     if (!kept.length) continue;
     const shown = shownOf(projectId);
     /* Only one it answered by its id. staleHeld's wider `answered` also holds posts it is assumed to have read before
@@ -165,19 +167,13 @@ async function tellOnce(name, { deliver, roster, canTell, shownOf, stale, inRoom
     let cited = null;
     try { cited = stale(projectId, kept.map((e) => e.id), name).cited; } catch { cited = null; }
     const done = kept.filter((e) => cited instanceof Set && cited.has(e.id));
-    const there = new Map(kept.map((e) => [e.id, shown ? inRoom(projectId, e.id) : true]));
+    const seen = shown ? inRoom(projectId) : () => true;   // the room read once for all of them
+    const there = new Map(kept.map((e) => [e.id, seen(e.id)]));
     const unread = kept.filter((e) => !done.includes(e) && there.get(e.id) !== true);
     // Not in the room agents read: still being delivered to others (wait), or never recorded, or archived since.
     const gone = unread.filter((e) => there.get(e.id) === false && !(now - e.at <= RECORD_MS));
     if (done.length || gone.length) drop(name, projectId, done.concat(gone).map((e) => e.id));
     kept = kept.filter((e) => !done.includes(e) && !unread.includes(e));
-    const old = kept.filter((e) => Number.isFinite(e.at) && now - e.at > MAX_AGE_MS);
-    if (old.length) {
-      const all = readAll(name);
-      for (const e of all[projectId] || []) if (old.some((o) => o.id === e.id)) e.lost = true;
-      writeAll(name, all);
-      kept = kept.filter((e) => !old.includes(e));
-    }
     // No name: its project's record could not be read just now. Kept; age above and forgetProject end it.
     if (!shown || !kept.length || canTell(name) !== true) continue;
     const batch = kept.slice(0, BATCH);
