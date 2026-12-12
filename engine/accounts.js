@@ -810,7 +810,8 @@ function forgetAccount(dir, usedBy) {
     const was = identityOf(clean);   // kosmos#10943: read before it is cleared, so the removal can be recorded
     const res = clearDefaultIdentity();
     if (!res.ok) return { ok: false, forgotten: false, because: res.because };
-    if (was) setRemovedDefault(was);
+    /* Review 2.3: whether the removal will stick, so the route never promises it when the record was not written. */
+    const sticks = !!was && setRemovedDefault(was);
     /* wasDefault:true lets the caller's messaging say the MAIN connection was
        removed; forgotten:true on both arms because from the person's view the
        primary is gone from the list whether or not there was an identity to
@@ -820,7 +821,7 @@ function forgetAccount(dir, usedBy) {
        "it was already signed out, nothing to clear" (false). No server/web caller
        branches on it yet; it is asserted by the tests and kept for a future
        messaging split (e.g. "signed out" vs "already signed out"). */
-    return { ok: true, forgotten: true, wasDefault: true, defaultCleared: res.already !== true, because: null };
+    return { ok: true, forgotten: true, wasDefault: true, defaultCleared: res.already !== true, sticks, because: null };
   }
 
   /* 🛑 REFUSED WHILE AN AGENT IS ON IT, AND THE AGENTS ARE NAMED. The agent's
@@ -1047,8 +1048,8 @@ function removeAccount(dir, usedBy) {
     const was = identityOf(clean);   // kosmos#10943 review 8: the Delete door records the removal too
     const res = clearDefaultIdentity();
     if (!res.ok) return { ok: false, removed: false, because: res.because };
-    if (was) setRemovedDefault(was);
-    return { ok: true, removed: true, wasDefault: true, defaultCleared: res.already !== true, because: null };
+    const sticks = !!was && setRemovedDefault(was);   // review 2.3
+    return { ok: true, removed: true, wasDefault: true, defaultCleared: res.already !== true, sticks, because: null };
   }
   const agents = (Array.isArray(usedBy) ? usedBy : []).filter((n) => typeof n === 'string' && n);
   if (agents.length) {
