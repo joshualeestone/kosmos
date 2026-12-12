@@ -97,7 +97,6 @@ final class KeyboardSlideUITests: XCTestCase {
     // older messages in view). The newest message must stay the same distance above the box as it grows a line at a time,
     // and again as it shrinks. Measured to the box itself (its top moves up a line at a time), within 4 pt.
     func testNewestStaysJustAboveTheBoxAsItGrowsAndShrinks() throws {
-        // kosmos#7817 (11-03): the follow is off in release builds (ChatView.followsBox); this turns it on to keep checking it.
         // kosmos#8221: traced, so a red on CI's UIKit arm prints what moved the list (ui-sample.sh prints the trace on a failure).
         let app = Self.launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_TRACE": "1"])
         let box = Self.box(app)
@@ -142,8 +141,8 @@ final class KeyboardSlideUITests: XCTestCase {
     }
 
     // kosmos#7817: a reader higher up is not pulled to the newest message as the box grows (only one at the newest is).
-    // A regression guard for the follow's own condition (it passes with the follow off too), and on the UIKit list
-    // (kosmos#8221) it passed without slice 3's place-keeping as well (11-08).
+    // On the UIKit list (kosmos#8221) it passed without slice 3's place-keeping as well (11-08); the old list's box follow
+    // went with that list (kosmos#9864).
     func testReadHigherUpStaysWhileTheBoxGrows() throws {
         let app = Self.launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_SCROLLUP": "40"])
         let box = Self.box(app)

@@ -4,7 +4,7 @@ import XCTest
 // (interactive dismissal), leaving the conversation drawn above the box.
 // Not here: the side lock (SideScrollLock, kosmos#7420). A sideways-swipe check was tried 11-08 and passed on the lazy list
 // with the lock off too (TEST_RUNNER_KOSMOS_SAMPLE_NOLOCK=1), so the simulator cannot show the drift and that check could not
-// fail. The UIKit list is a list layout as wide as itself with no sideways bounce; the lock stays on the lazy list.
+// fail. The UIKit list is a list layout as wide as itself with no sideways bounce; the lock went with the lazy list (kosmos#9864) and stays on rooms.
 final class ChatDragUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 

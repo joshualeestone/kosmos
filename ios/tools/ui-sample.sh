@@ -44,7 +44,6 @@ here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
 uikit=0
 # kosmos#9864: there is one chat list (the old lazy one is deleted); both arms draw it, --uikit picks only its class list.
-uikitlist=1
 shard=""
 build_only=""
 products=""
@@ -74,8 +73,6 @@ done
 # kosmos#8072: EndPullUITests, pulling a chat past its newest message: the dots, ending, staying put, a second pull (6 checks).
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
 # kosmos#9864: 3, all in a room: the two chat checks went with the old chat list, the only chat list that drew the ring.
-# kosmos#9864: on the new chat list (both arms) its two chat-only checks skip, named (that list draws no ring), and the
-# give-up check runs in a room.
 # kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front: plainly; through a brief
 #   reconnect with no agents; through Kosmos+ not answering; through a moment with no session to read; and one opened during
 #   the first connect stays open; and (review 2) one whose agent turns to an issue and moves in the list (6 checks). The no-session one fails with the fix off by the chat closing (control
@@ -213,7 +210,7 @@ if [ "$uikit" = 1 ]; then
   # kosmos#8221: KeyboardSlideUITests (6; kosmos#9864 deleted the old list's three rebuild checks).
   # kosmos#8221 slice 7: EarlierPagesUITests, earlier messages at the top of the UIKit list (2 checks, this arm only).
   # kosmos#8221 slice 8: LongPressKeyboardUITests (7) and DeleteMessageUITests (3), long press to copy or delete on the UIKit
-  #   list; each chat launch asserts the UIKit list drew it (UIKitListArm.assertDrawn). This arm only (by hand on the lazy).
+  #   list; each chat launch asserts the UIKit list drew it (UIKitListArm.assertDrawn). This arm only.
   # kosmos#8221 slice 9: EndPullUITests (6), the pull past the newest message, a message landing during it included.
   # kosmos#8221 slice 10: ChatSearchUITests (1) and ChatDragUITests (1), search and the drag that takes the keyboard down,
   #   each launch now asserting the UIKit list drew it. Neither is in the plain arm's list (the 260-message chat's blank, above).
@@ -222,7 +219,7 @@ if [ "$uikit" = 1 ]; then
   #   five: a slow scroll and an animated one with the main thread stalled, the stall grace alone, its control (both off),
   #   and a record-only animated arm without the grace.
   # kosmos#8283: ChatGapUITests (3), the room between the newest message and the box and the working line's place in it, at
-  #   the default and the largest text size, and the line seen from higher up. This arm only (the lazy list keeps its row).
+  #   the default and the largest text size, and the line seen from higher up. This arm only.
   # kosmos#8221 slice 12: A11yFocusUITests (12), assistive focus on a message off screen, before the newest, brings it on screen and
   #   moves the reader by where the list lands, in either order with VoiceOver's own scroll; one on screen, or the newest, changes nothing; two controls.
   # kosmos#8221 slice 18: A11yFocusUITests (2 more, 14), controls for the on-screen and newest rules (KOSMOS_SAMPLE_FOCUSNOONSCREEN, _FOCUSNONEWEST).
@@ -244,11 +241,11 @@ if [ "$uikit" = 1 ]; then
   #   moves nothing); two controls, a go-to told to move nothing and one allowed a single move on estimated places.
   classes="$classes GoToRowUITests:6"
   # kosmos#7420 (build 79): TenSendsUITests (1), ten sends in a row in a long varied chat, each message on screen before and
-  #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only: it skips itself on the lazy list.
+  #   after its send settles (Josh 13:44 on build 78: every send went blank). This arm only.
   classes="$classes TenSendsUITests:1"
   # kosmos#9644 slices 1 and 2: RoomListUITests (9), a project room on the UIKit list: its newest post stays on screen while
   #   typing with the keyboard up, five posts each stay on screen, and a post made from higher up is shown (Josh 19:32).
-  #   This arm only: it skips itself on the lazy list. (4) since Josh 12-05 07:09: a short room, five posts one after
+  #   This arm only. (4) since Josh 12-05 07:09: a short room, five posts one after
   #   another, the post sent and the one before it must not jump, and a left-hand post keeps its inset. (5) Josh's 12-05
   #   sequence: posts answered by an agent, a picture's preview, the box taking typing while an agent works.
   #   Slice 2: earlier pages land above the reader without moving them, a reply jumps to the post it answers, back from the
@@ -384,16 +381,14 @@ make_simulator() {
   xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b >/dev/null || { echo "FAIL  ui-sample: the simulator did not boot${1:+ (for the second try)}" >&2; exit 1; }
 }
 make_simulator
-if [ "$uikitlist" = 1 ]; then drawn="UIKit"; else drawn="lazy"; fi
-echo "ui-sample: ${dtype##*.} on ${runtime##*.}, the $arm arm's classes on the $drawn chat list"
+echo "ui-sample: ${dtype##*.} on ${runtime##*.}, the $arm arm's classes on the UIKit chat list"
 only=""; want=0
 for c in $classes; do only="$only -only-testing:KosmosUITests/${c%%:*}"; want=$((want + ${c##*:})); done
 log="$work/xcodebuild.log"
 # kosmos#8221 slice 14 (kosmos#9864: every run that draws the UIKit list, both arms): on the UIKit run, a test that runs past 7 minutes is stopped (failed by xcodebuild; the tally never
 # sees it, so it is named as TIMED OUT below, on a pass as well as a failure). With its retry
 # (-retry-tests-on-failure) one hang costs up to 14 minutes, which still fits each half's 75 (kosmos#8453); two hangs may not.
-allow=""
-if [ "$uikitlist" = 1 ]; then allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"; fi
+allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"
 # kosmos#9346: xcodebuild writes to $log, so until it ends the job's own output says nothing, and a job cancelled at its time
 # limit (a hang) never reaches the summary below that would name the test. So each test case's start and end is copied to
 # the output as it happens, every few seconds: a hang's last "started" line is the stuck test. Whole lines only (wc -l
