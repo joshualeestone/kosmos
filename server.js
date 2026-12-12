@@ -31277,7 +31277,7 @@ const server = http.createServer(async (req, res) => {
           ...(proof ? { file: { id: proof.id, name: proof.name, type: proof.type, size: proof.size, kind: proof.kind, ...(proof.incomplete === true ? { incomplete: true } : {}) } } : {}) });
         kept = Boolean(proof && out.changed);
         sendJson(res, 200, { task: taskForCaller(req, body, out.task), changed: out.changed, ...(proof && out.changed ? { attached: proof.name } : {}),
-          ...(out.closedCheck ? { checkOnClosed: true } : {}) });   // kosmos#10880 slice 2: reported again on a closed task
+          ...(out.closedCheck ? { checkOnClosed: true } : {}), ...(out.keptEarlier ? { checkKeptEarlier: true } : {}) });   // kosmos#10880 slice 2: reported on a closed task
       } catch (err) {
         if (proof && !kept) require('./engine/replyfile').discard(proof);
         const msg = String((err && err.message) || '');

@@ -9555,7 +9555,9 @@ KOSMOS_PIECES
               then _kmv=", moved to task $_kto"; else _kmv=" (this Kosmos did not record the link to task $_kto: update Kosmos for --moved-to)"; fi
             fi
             # kosmos#10880 slice 2: on a closed task the report is kept as a correction, and the task stays closed.
-            local _kclosed=""; case "$body" in *'"checkOnClosed":true'*) _kclosed=" Task $num is closed and stays closed; the earlier report is kept in its history." ;; esac
+            # The history is named only when the board says it kept a report (a first report after the close keeps none).
+            local _kclosed=""; case "$body" in *'"checkOnClosed":true'*) _kclosed=" Task $num is closed and stays closed."
+              case "$body" in *'"checkKeptEarlier":true'*) _kclosed=" Task $num is closed and stays closed; the earlier report is kept in its history." ;; esac ;; esac
             case "$body" in *'"changed":false'*) say "Check $_kn on task $num was already reported $_kword, in those words$_kmv." ;;
               *)
                 # kosmos#10697: the name the board kept the file under, said only when it says it kept one.
