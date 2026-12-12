@@ -156,7 +156,9 @@ test('#10083: the default writer puts it where traceFor reads it, and the diagno
   assert.ok(t && Array.isArray(t.entries) && t.entries.length === 3, 'read back from ' + ss.tracePath('homer'));
   assert.equal(ss.traceFor('nobody'), null);
   const file = diagnostics.build({ cards: cardsFor('homer', 'other'),
-    readStallTrace: (n) => ss.traceFor(n), now: new Date() });
+    // kosmos#10918: the rig's own time, not today's: the trace is made on the fixture's 12-05 clock, and one read a week
+    // later is (rightly) carried as old.
+    readStallTrace: (n) => ss.traceFor(n), now: new Date(Date.parse('2026-12-05T12:37:57.500Z') + 10 * 60 * 1000) });
   assert.deepEqual(file.agents[0].stallTrace.entries.map((x) => x.kind), ['started', 'wrote', 'deadline']);
   assert.equal(file.agents[1].stallTrace, null);
   const thrown = diagnostics.build({ cards: cardsFor('homer'), readStallTrace: () => { throw new Error('x'); } });
