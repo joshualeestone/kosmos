@@ -12,8 +12,9 @@ What can happen: an answer that took up to 10 s carries data that old, but was s
 the projects reading was stamped on arrival too (PJ_READ_AT). So a slow board answer read as fresher than it was.
 
 ## Change
-- The board poll records when the poll whose answer is in LAST was sent (LAST_ASKED_AT = pollStartAt). LAST_AT is
-  unchanged; other code reads it.
+- The board poll records when the poll whose answer is in LAST was sent (LAST_ASKED_AT = pollStartAt). For the first
+  poll, whose answer can be the start-up request's (EARLY_STATUS), it is that request's own send time (early.at).
+  LAST_AT is unchanged; other code reads it.
 - The projects poll records when it was sent (PJ_ASKED_AT, replacing PJ_READ_AT, its only reader being boardReadingStale).
 - boardReadingStale compares the two send times; the 15 s threshold is unchanged.
 

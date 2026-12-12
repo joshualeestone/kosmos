@@ -29906,7 +29906,8 @@ async function tick() {
     try { tskRosterChanged(); } catch (err) { console.error('[tasks view] repaint after a roster change failed', err); }
     try { tskDayPoll(); } catch { /* kosmos#9944: the Your day band's re-read never breaks the poll */ }
     LAST_AT = Date.now();  // #1150: the moment this sample reached the page
-    if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = pollStartAt;   // kosmos#10059
+    // kosmos#10059: the first poll's answer may be the start-up request's (EARLY_STATUS), sent before this poll.
+    if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = early && typeof early.at === 'number' ? early.at : pollStartAt;
     // kosmos#10843: who is working decides the restart line's main button; after LAST_AT, which agentStateOf reads.
     try { if (RLINE.line) paintRestartLine(); } catch { /* the line never breaks the poll */ }
     try { paintBoardMemory(data.boardMemory); } catch { /* kosmos#10380: a line in Settings never breaks the poll */ }
