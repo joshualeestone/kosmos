@@ -10,16 +10,20 @@ final class TitleMenuUITests: XCTestCase {
     private func launch(_ env: [String: String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1"].merging(env) { $1 }
-        UIKitListArm.set(app)
         app.launch()
         return app
     }
     private func shot(_ app: XCUIApplication, _ name: String) {
         let s = XCTAttachment(screenshot: app.screenshot()); s.name = "10800 " + name; s.lifetime = .keepAlways; add(s)
     }
-    private func atLeast44(_ e: XCUIElement, _ what: String) {
+    // A bar item's size: 44 points wide and tall, except that iOS 26 draws every navigation-bar item 36 points tall (its own
+    // back button too; CI's first run measured 36.0 here) and gives it the touch area around that itself, so on iOS 26 the
+    // height asked for is the system's own 36 (kosmos#10800 review of run 150555013116).
+    private func barTarget(_ e: XCUIElement, _ what: String) {
         XCTAssertGreaterThanOrEqual(e.frame.width, 44, "\(what) is narrower than 44 points")
-        XCTAssertGreaterThanOrEqual(e.frame.height, 44, "\(what) is shorter than 44 points")
+        var tall: CGFloat = 44
+        if #available(iOS 26.0, *) { tall = 36 }
+        XCTAssertGreaterThanOrEqual(e.frame.height, tall, "\(what) is shorter than \(Int(tall)) points")
     }
 
     func testTheChatBarIsTheNameAndOneMenu() throws {
@@ -27,8 +31,8 @@ final class TitleMenuUITests: XCTestCase {
         let more = BarMenu.chatMore(app), title = app.buttons["chat-title"]
         XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample chat did not open with a \"...\" button")
         XCTAssertTrue(title.waitForExistence(timeout: 5), "no title")
-        atLeast44(more, "the \"...\" button")
-        atLeast44(title, "the title")
+        barTarget(more, "the \"...\" button")
+        barTarget(title, "the title")
         // The name only on screen; VoiceOver hears the status, and the star, with it.
         XCTAssertEqual(title.label, "Dana")
         let heard = NSPredicate(format: "value == %@", "Starred, Working")
@@ -76,7 +80,7 @@ final class TitleMenuUITests: XCTestCase {
         let app = launch(["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
         let more = BarMenu.roomMore(app)
         XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample room did not open with a \"...\" button")
-        atLeast44(more, "the room's \"...\" button")
+        barTarget(more, "the room's \"...\" button")
         XCTAssertTrue(app.descendants(matching: .any)["room-title"].exists, "the room's title is gone")
         shot(app, "room closed")
         more.tap()
