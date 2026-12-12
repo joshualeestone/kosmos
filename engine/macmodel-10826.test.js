@@ -48,7 +48,7 @@ test('#10826 macModel: null off macOS (the read is not even tried), on a failed 
 
 test('#10826 the consent phrase: the proposed company line names the model; the agents lines (company and family) do not', () => {
   // The line put to Josh on the card (issuecomment-7639308500); the coordinator serves it and reads the same phrase.
-  const LINE = 'the model of this computer, such as Mac mini or MacBook Pro, shown beside its Kosmos+ address, never the name you gave this computer';
+  const LINE = 'the model of this computer, shown beside its Kosmos+ address, never the name you gave this computer';
   assert.equal(oe.NAMES_MODEL.test(LINE), true);
   // The agents line names the AI model each agent uses: that is not consent to send the computer's model.
   assert.equal(oe.NAMES_MODEL.test('agent names exactly as you typed them, the AI provider and model each uses, and once a day whether each is working, waiting or stopped'), false);
@@ -102,7 +102,7 @@ const sources = () => ({
   recordedRunner: () => 'claude',
 });
 const AGENTS_LINE = 'agent names exactly as you typed them, the AI provider and model each uses, and once a day whether each is working, waiting or stopped';
-const MODEL_LINE = 'the model of this computer, such as Mac mini or MacBook Pro, shown beside its Kosmos+ address, never the name you gave this computer';
+const MODEL_LINE = 'the model of this computer, shown beside its Kosmos+ address, never the name you gave this computer';
 
 async function sendOnce(t, reports, macModel) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-w-'));
