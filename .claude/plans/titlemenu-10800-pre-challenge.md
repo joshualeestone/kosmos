@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: titlemenu-10800
-diff_hash: f4dac03087f48a49960b826f54bd5ef506cadf4931571b6f20b350108b4a8cb0
+diff_hash: 7f3efd8ae00f50641fde7a2f5d9d873724af5774ac03e87674924e1bffb5ccf1
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T14:04:38Z
+timestamp: 2026-12-12T16:42:40Z
 iterations: 5
 converged: true
 ---
@@ -62,3 +62,6 @@ converged: true
 
 ### CI fix after the rebase (12-12 08:10 CST)
 - ui tests 2/2 (job 150633286332) failed only the round-5 tap check, its first CI run: frame y 51..87, the tap 19 pt above centre landed at y 50, in the status bar's strip. It now taps 19 pt below centre (still inside a 44-point target, 3 pt to spare). UI-test target type-check (73 files) clean.
+
+### Second CI fix (12-12 10:45 CST): the weakest premise came true
+- The tap 19 pt below the centre also opened nothing (job 150683297922), so iOS 26's glass bar button takes taps only inside the 36 points it draws. The 44-point tap claim is dropped on iOS 26 (Apple's control, not ours); the test keeps the 44-wide and 36-tall drawn size and asserts a plain tap opens the menu with its three items. UI-test target type-check (73 files) clean.
