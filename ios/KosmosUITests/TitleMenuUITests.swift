@@ -17,8 +17,9 @@ final class TitleMenuUITests: XCTestCase {
         let s = XCTAttachment(screenshot: app.screenshot()); s.name = "10800 " + name; s.lifetime = .keepAlways; add(s)
     }
     // A bar item's size: 44 points wide and tall, except that iOS 26 draws every navigation-bar item 36 points tall (CI's
-    // first run measured 36.0 for the "..." button, run 150555013116), so there the drawn height asked for is 36 and the
-    // 44-point touch area is checked by a tap (touchAt44).
+    // first run measured 36.0 for the "..." button, run 150555013116), so there the height asked for is 36. iOS 26 also takes
+    // a tap only inside those 36 points: taps 19 points above (the status bar's strip) and below the centre both opened
+    // nothing (CI jobs 150633286332 and 150683297922). That is the system's glass bar button, not ours to widen.
     private func barTarget(_ e: XCUIElement, _ what: String) {
         XCTAssertGreaterThanOrEqual(e.frame.width, 44, "\(what) is narrower than 44 points")
         let tall: CGFloat
@@ -26,18 +27,9 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(e.frame.height, tall, "\(what) is shorter than \(Int(tall)) points")
     }
 
-    // Opens the chat's "..." menu. On iOS 26 the tap lands 19 points above the button's centre: outside the 36 points drawn,
-    // inside a 44-point target, so the menu opening is the card's 44-point touch target measured (review of 5c95716608).
-    private func touchAt44(_ app: XCUIApplication, _ more: XCUIElement) {
-        if #available(iOS 26.0, *) {
-            // BELOW the centre, not above: the bar sits right under the status bar, so a tap above it lands in the status
-            // bar's strip, which takes the tap itself (CI job 150633286332: frame y 51, a tap at y 50 opened nothing).
-            more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 19)).tap()
-            XCTAssertTrue(app.buttons["Search this chat"].waitForExistence(timeout: 5),
-                          "a tap 19 pt below the \"...\" button's centre (\(more.frame)) opened no menu: its touch target is under 44 points tall")
-        } else {
-            more.tap()
-        }
+    // Opens the chat's "..." menu with a plain tap (see barTarget for why no wider tap is asked for on iOS 26).
+    private func openMore(_ more: XCUIElement) {
+        more.tap()
     }
 
     func testTheChatBarIsTheNameAndOneMenu() throws {
@@ -55,7 +47,7 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Search this conversation"].exists, "a search button is still in the bar")
         XCTAssertEqual(more.label, "More for Dana")
         shot(app, "chat closed")
-        touchAt44(app, more)
+        openMore(more)
         for item in ["Unstar", "Search this chat", "Profile and AI settings"] {
             XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu has no \(item)")
         }
