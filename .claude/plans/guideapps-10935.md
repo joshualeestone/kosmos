@@ -39,7 +39,9 @@ silently; the test pins the strings, not that they still answer. What would chan
 ## Review
 - Opus, round 1: no BLOCKER or MAJOR. Three MINORs taken: the phone line's source added above; a test that
   the section names no price and the phone part no Linux computer; a test pinning both refresh call sites.
+- Sonnet, round 2: no findings (converged).
 
 ## Checks
-- engine/guideapps-10935.test.js + server.guide-secrets-3769.test.js: 21 of 21.
+- engine/guideapps-10935.test.js + server.guide-secrets-3769.test.js: 23 of 23.
 - Mutants: dropping the section from the role fails test 1; making the refresh write nothing fails test 2.
+- Mutant: deleting the board-start call fails the call-site test.
