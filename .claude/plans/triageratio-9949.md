@@ -16,7 +16,10 @@ Addresses #9949 (the timing test failure reported on the card, 2026-12-10: run 4
   35,840 labels. The old pair sat near the 16 ms floor (ratio 1.44, mostly overhead), so one slow read was a large share.
 - Sized by cost (challenge iterations 1, 3, 4, 5, 6). Windows counts CPU time in steps of about 15.6 ms. With least of
   five, the shorter chain can read a whole step low and the longer a whole step high. If the shorter chain costs s steps,
-  the check needs ceil(2s) < 3 floor(s). That holds for every s of 3 or more and can fail for any s below 3. So the pair
+  at a real ratio of 2 the check needs ceil(2s) < 3 floor(s), which holds for every s of 3 or more (and for s from 2 to
+  2.5), and fails for s just under 3. At the longer lengths a rescaled run uses, the real ratio reads about 2.5 (table
+  below), where worst-case rounding can fail up to s just under 4; the 50 ms target puts an unscaled Mac-speed run at
+  ratio 2, where 3 steps is enough. So the pair
   is timed at 17,920 labels; if the shorter chain's own least-of-five reading is under 50 ms, the pair is timed once more,
   scaled by the power of two that reading says brings it to 50 ms, at most 16 times. Sizing from the measured reading
   rather than a separate sizing read (iteration 6) means noise in a sizing read can no longer skip the scaling, and on
@@ -48,14 +51,21 @@ stand-in 2199.7 / 8779.5 ms, ratio 3.99, fails.
 Real ratio by length on the Mac (least of five, one run): 17,920: 1.97; 35,840: 2.19; 71,680: 2.46; 143,360: 2.25;
 286,720: 2.25. Longer chains read above 2, so a rescaled run has less margin under 3 than an unscaled one.
 
-Test time on the Mac, the test run alone: 0.90 to 0.91 s over three runs (one pass). When the code really is quadratic
-the shorter chain is already over 50 ms, so there is one pass, costing about 25 times the shorter read (5 of each chain,
-the longer at four times): by that arithmetic about 3.4 s for the 137 ms stand-in (estimated, not run), far under the
-runner's test timeout.
+Test time on the Mac, the test run alone: 0.90 to 0.91 s over three runs (one pass). When the code really is quadratic,
+on a Mac-speed machine the shorter chain is already over 50 ms, so there is one pass, costing about 25 times the shorter
+read (5 of each chain, the longer at four times): by that arithmetic about 3.4 s for the 137 ms stand-in (estimated, not
+run). On a machine many times faster the rescale (which assumes linear cost) can scale a quadratic chain 8 or 16 times;
+the reviewer's estimate for a 16x machine is about 14 s. It still fails, and the runner's per-test limit is 600 s
+(tools/run-tests.sh).
+
+The likeliest real regression, the depth bound in rewriteAnsweredLabels removed (engine/feedback-triage.js, `d >= 4`),
+recurses once per label: measured in a scratch copy, 2,240 labels ran (76.3 ms) and 4,480 and 17,920 threw RangeError
+(maximum call stack). So it fails this test by overflow, as it already did at the old longer chain of 4,480 labels; the
+ratio catches a quadratic chain that does not recurse, as the stand-in shows.
 
 ## Weakest part
 
 The failure was seen once; "runner noise" is a reading, not proven. A rescaled run (a runner faster than the Mac) is
 measured where the real ratio reads about 2.2 to 2.6 rather than 2, so its margin under 3 is smaller; and the rescale is
-chosen from a reading that noise can only push up, so it can undershoot 50 ms. If the ratio fails again at these lengths, the code (or the runner's CPU
-accounting) needs a real look, not a longer chain.
+chosen from a reading that noise can only push up, so it can undershoot 50 ms. If the ratio fails again at these
+lengths, the code (or the runner's CPU accounting) needs a real look, not a longer chain.
