@@ -2,7 +2,7 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#10826 item 1 (Splinter, 2026-12-11: options (b) and (c)): the board sends this computer's MODEL identifier
- * (hw.model, such as "Mac16,11") in its rollup, only under accepted words that name "model of this computer", and never
+ * (hw.model, such as "Mac16,11") in its rollup, only under accepted words that name "the model of this computer", and never
  * the computer's own name.
  */
 const test = require('node:test');
@@ -46,7 +46,7 @@ test('#10826 macModel: null off macOS (the read is not even tried), on a failed 
   }
 });
 
-test('#10826 the consent phrase: the proposed company line names the model; earlier lines and a family\'s words do not', () => {
+test('#10826 the consent phrase: the proposed company line names the model; the agents lines (company and family) do not', () => {
   // The line put to Josh on the card (issuecomment-7639308500); the coordinator serves it and reads the same phrase.
   const LINE = 'the model of this computer, such as Mac mini or MacBook Pro, shown beside its Kosmos+ address, never the name you gave this computer';
   assert.equal(oe.NAMES_MODEL.test(LINE), true);
@@ -185,4 +185,36 @@ test('#10826 rollup: nothing due, nothing read', async (t) => {
   const again = await r.tick({ root, remote: c, sources: sources(), now: T + 60e3, macModel });
   assert.equal(again.sent, false, JSON.stringify(again));
   assert.equal(reads, 1, 'the model was read on a tick that sent nothing');
+});
+
+test('#10826 the other Kosmoses on the computer never send the model, even if a stray one reaches their body', async () => {
+  const sent = [];
+  const c = {
+    o: { otherWorlds: () => [{ id: 'beta', env: { K: 'beta' } }],
+      gatherIn: async () => ({ world: 'b'.repeat(32), enrolled: false, gathered: { agents: [], projects: [], lastActive: null, partial: false, computerModel: 'Mac16,11' } }) },
+    oe: { mayReport: () => true, readEnrollment: () => ({ world: 'a'.repeat(32), consentHash: 'h' }) },
+    eo: {}, rec: { world: 'a'.repeat(32), consentHash: 'h' }, accepted: { everyKosmosConsented: true, usageConsented: false, modelConsented: true },
+    pf: { fields: {} }, root: fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-o-')), now: Date.UTC(2026, 11, 11, 12), reason: 'daily', prev: {},
+    remote: { macRequest: async (m, route, body) => { sent.push(body); return { ok: true, data: { ok: true } }; } },
+  };
+  await r.sendOthers(c);
+  assert.equal(sent.length, 1, 'CONTROL: the other Kosmos was sent');
+  assert.equal('computerModel' in sent[0], false, 'another Kosmos\'s rollup carried the computer\'s model');
+});
+
+test('#10826 macModel: the real read on this Mac answers a model identifier (macOS only)', { skip: process.platform !== 'darwin' }, async (t) => {
+  mm.resetKept();
+  t.after(() => mm.resetKept());
+  const v = await mm.macModel();
+  assert.match(String(v), mm.MODEL_SHAPE, 'the real sysctl read did not give a model identifier: ' + v);
+});
+
+test('#10826 macModel: overlapping calls share one read', async (t) => {
+  mm.resetKept();
+  t.after(() => mm.resetKept());
+  let calls = 0;
+  const exec = async () => { calls++; await new Promise((res) => setTimeout(res, 20)); return 'Mac16,11'; };
+  const [a, b] = await Promise.all([mm.macModel({ platform: 'darwin', exec }), mm.macModel({ platform: 'darwin', exec })]);
+  assert.equal(a, 'Mac16,11'); assert.equal(b, 'Mac16,11');
+  assert.equal(calls, 1, 'two overlapping calls read twice');
 });
