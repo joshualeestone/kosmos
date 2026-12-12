@@ -32051,7 +32051,6 @@ const server = http.createServer(async (req, res) => {
       }
       // kosmos#8307 review 3: the page's own mark gets the task without this computer's file paths, as its list views do.
       // (A copy, made here so the answer below stays written as server.communitytaskdone-5313.test.js finds it.)
-      if (viaScreen) out.task = pageTask(out.task);   // kosmos#8318: the repository path too
       /* kosmos#10880: a file mark on a closed task records the files as delivered and leaves the task closed, so the answer
          says that in place of a built mark's words (the CLI prints `summary`). No double quote, backslash or control
          character in it: a file name is kept to its plain form. */
@@ -32063,6 +32062,7 @@ const server = http.createServer(async (req, res) => {
           + (rec.length ? ' Recorded as delivered: ' + plain(rec) + ' (each earlier mark is kept).' : '')
           + (same.length ? ' Unchanged since its last mark, so not recorded again: ' + plain(same) + '.' : '');
       }
+      if (viaScreen) out.task = pageTask(out.task);   // kosmos#8318: the repository path too
       // Review 6: the summary goes whenever there is one (the withdrawal sentence must not hang on `delivered` being set); still the last key.
       // kosmos#8934 review 8: waitingKnown tells a CLI this board keeps --waiting, so it names the option only to one that does.
       sendJson(res, 200, { task: out.task, changed: out.changed === true, waitingKnown: true, ...(out.closedFiles ? { filesOnClosed: true } : {}), ...(stillToFinish ? { stillToFinish } : {}), ...(delivered ? { delivered } : {}), ...(summary ? { summary } : {}) });
@@ -32070,9 +32070,10 @@ const server = http.createServer(async (req, res) => {
       // sweep never sees). After the response, and (kosmos#7649) awaited on its own chain, so it never holds the event loop; the
       // mark is already recorded, and the per-task dedup book makes a second built mark on the same
       // task send none.
-      if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !out.closedFiles && card) {   // kosmos#8934 review 4; kosmos#10880 review 1: not a task finished
+      if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && card) {   // kosmos#8934 review 4
         // kosmos#9945 review 3: nor for the same mark again, recorded only because new input arrived since the mark.
-        if (out.sameAgain !== true) promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
+        // kosmos#10880: nor for a file sent to a closed task, which finished nothing.
+        if (out.sameAgain !== true && !out.closedFiles) promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
       }
     }).catch((err) => {
       sendJson(res, 400, { error: String((err && err.message) || 'we could not read that request') });
