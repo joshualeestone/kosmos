@@ -304,17 +304,20 @@ test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', 
   }
 });
 
+const READS = 5;
+
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
    Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
    with the machine; it catches a quadratic chain, not a small slowdown. At least 16 ms is taken for the shorter chain: Windows counts CPU time in steps of about that.
-   Chains of 17,920 and 35,840 labels, timed in turn, least of five each (kosmos#9949 card: the plan file says why). */
+   Chains of 17,920 and 35,840 labels, timed in turn, least of READS each. Do not shorten them: the shorter chain must cost
+   at least three of those Windows steps (about 47 ms), or rounding alone can fail the check. */
 test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
   const t = require('./feedback-triage');
   const shorter = 'Any errors? None. '.repeat(17920);
   const longer = 'Any errors? None. '.repeat(35840);
   let one = Infinity;
   let two = Infinity;
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < READS; i += 1) {
     one = Math.min(one, cpuMs(() => t.classify(shorter)));
     two = Math.min(two, cpuMs(() => t.classify(longer)));
   }
@@ -331,7 +334,7 @@ function cpuMs(fn) {
 
 function leastCpuMs(fn) {
   let min = Infinity;
-  for (let i = 0; i < 5; i += 1) min = Math.min(min, cpuMs(fn));
+  for (let i = 0; i < READS; i += 1) min = Math.min(min, cpuMs(fn));
   return min;
 }
 

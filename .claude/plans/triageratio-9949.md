@@ -18,7 +18,7 @@ Addresses #9949 (the timing test failure reported on the card, 2026-12-10: run 4
   the shorter chain can read a whole step low and the longer a whole step high. If the shorter chain costs s steps, the
   check holds as long as ceil(2s) < 3 floor(s), which is true for every s of 3 or more (about 47 ms). At 8,960 labels the
   shorter chain costs 1.5 to 2 steps on the Mac, where the rounding alone could fail it (the reviewer put it near 13% a run
-  on a Mac-speed Windows runner). At 17,920 it costs about 3.7 steps on the Mac, and CI runners are slower, not faster.
+  on a Mac-speed Windows runner). At 17,920 it costs about 3.7 steps on the Mac, and a CI runner is assumed to be no faster than that.
 - In turn: the two chains are timed alternately inside one loop. What that buys is narrow: a slow stretch lasting the
   whole loop can no longer cover the five longer reads while sparing the shorter ones. It does not change the odds that
   one side's five reads are all slow.
