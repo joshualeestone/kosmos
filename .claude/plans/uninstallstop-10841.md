@@ -183,3 +183,15 @@ No BLOCKER. One WARNING, six NITs.
 - DECIDED (NIT): the "will be stopped" line prints after the board stops, as recorded under Decisions (after the last die).
 
 The review loop ran 16 rounds, past the 8-round cap (Splinter's rule), before this second reader.
+
+### PR CI (run 48896128098, head 71154c0730): two reds, both this branch's, fixed with no further review round
+- The "tmux is gone" line from the second reader's WARNING sat on the wrong `if`: it was the else of the `_kt_kill = yes`
+  check, so every run that stops nothing (Linux, a sandbox, a second install) also said Kosmos's tmux was gone. It is now
+  the else of the tmux gate itself. The SANDBOX test now also asserts that line is absent; red on 71154c0730, green now.
+- The SANDBOX test expected the sandbox line on Linux too, where the Linux line comes first; it now expects each
+  platform's own line (Linux CI read the output).
+- #5913's pin (install.sharedicon-5913.test.js, a file outside the validation subset) wants the shared-icon marker
+  removed last, just before `exit 0`; the #10841 count and left lines sat between them. They now print before the
+  marker goes, and the only thing after it is this run's own session stop, which ends the shell. The pin allows
+  exactly that one if-block, directly after the marker line. Controls: red on 71154c0730; red with one extra line
+  put after the marker; green on the fix.

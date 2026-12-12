@@ -2422,6 +2422,9 @@ uninstall() {
     else
       info "running agents are not stopped in a sandbox (only a named private tmux server may be used here)"
     fi
+  else
+    # Kosmos's own tmux is gone (a re-run after a cut run, or a half-removed install): nothing can be stopped here.
+    info "running agents are not stopped: Kosmos's tmux is no longer in $KOSMOS_HOME; end their tmux sessions by hand"
   fi
   if [ "$_kt_kill" = yes ]; then
     # Can this tmux ask the agents' server at all? A server started by another tmux answers "protocol version
@@ -2493,9 +2496,6 @@ uninstall() {
         _kt_self_id="$_kt_sid"
       fi
     fi
-  else
-    # Kosmos's own tmux is gone (a re-run after a cut run, or a half-removed install): nothing can be stopped here.
-    info "running agents are not stopped: Kosmos's tmux is no longer in $KOSMOS_HOME; end their tmux sessions by hand"
   fi
   # #5896 slice 2: the sealed icon is proven against this install's shipped copy, which the removal below deletes
   # before the icons are swept, so its requirement is read now.
@@ -4018,9 +4018,9 @@ UNWIREEOF
   # reads other accounts' markers only (the reader skips the icon owner's own). sealed_icon_unmark removes only a
   # marker that names THIS install (its tag is this KOSMOS_HOME), so a sandboxed uninstall never removes the real
   # install's marker, and it needs nothing the uninstall removed.
-  sealed_icon_unmark || info "note: could not remove this account's note in $SEALED_USERS_DIR; another account's uninstall will keep the shared icon because of it"
-  # kosmos#10841: how many agents were stopped, which sessions were left, and this run's own session LAST. The count
-  # is of stops that happened; the last one has not happened yet, so it is said as what is about to happen.
+  # kosmos#10841: how many agents were stopped and which sessions were left, said before the marker goes, so the marker
+  # is still the last thing removed; only this run's own session is stopped after it (below), because that stop ends
+  # this shell. The count is of stops that happened; the last one has not happened yet, so it is said as what is about to happen.
   if [ "$_kt_kill" = yes ] && [ "$_kt_stopped" -eq 0 ] && [ "$_kt_self_owned" != yes ] && [ -z "$_kt_left$_kt_other" ]; then
     info "found no running Kosmos agents to stop; if one still runs, end its tmux session by hand"
   elif [ "$_kt_stopped" -eq 1 ]; then
@@ -4035,6 +4035,8 @@ UNWIREEOF
   done <<KOSMOS_LEFT_LIST
 $_kt_left
 KOSMOS_LEFT_LIST
+  sealed_icon_unmark || info "note: could not remove this account's note in $SEALED_USERS_DIR; another account's uninstall will keep the shared icon because of it"
+  # kosmos#10841: this run's own session, LAST: the stop hangs up this shell, so nothing may come after it.
   if [ "$_kt_self_owned" = yes ]; then
     # Nothing is left to report a failure to: this window closes with the stop. The copied tmux finds its libraries
     # beside itself (tools/build-tmux-bundle.sh refuses any other load path), so it still runs once KOSMOS_HOME is gone.
