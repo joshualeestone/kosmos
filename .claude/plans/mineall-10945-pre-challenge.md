@@ -18,3 +18,14 @@ converged: true
 #### Iteration 1 (Sonnet)
 
 No findings: both CLIs parse the new form identically with the same refusal words; only `--mine --all [filter]` changes behaviour; `--mine --all --all`, `--mine --all --mine` and `--mine --all --every-project` are still refused; the bash edit is an elif, not a case, so the verb-parity guard is untouched.
+
+| What the reviewer checked | Result |
+|---|---|
+| Both CLIs take `--mine --all` out before the bare `--mine` branch | Same in both, form name `--mine --all` |
+| Refusal words after the new form | Name the form typed, as `--all --mine` does |
+| `--every-project` and `<project-id> --mine` branches | Unchanged |
+| Later stray-word checks (`--mine`, `--every-project`, a second `--all`) | Still refuse |
+| Windows dispatch to the across-projects list | Already routed by a leading `--mine`; no change needed |
+| New tests against main's CLIs | Fail, by reading; the author's mutant run measured 2 of 13 failing |
+| Guard tests run by the reviewer | verbs-parity 12, task-list-across 15, minebuilt 5, task-list-mine 13: all green |
+| Em dashes in added lines | 0 |
