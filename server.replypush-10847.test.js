@@ -230,7 +230,7 @@ test('a reply held for a Mac never replaces a newer one, nor buzzes after it', a
   try {
     // The hold ends inside the window: Ada's newer reply is gathered, Kai's has already buzzed.
     phonenotify.setReplyWindowForTests(5000);
-    phonenotify.setMacHoldForTests(3200);   // 2 s after Ada's third reply comes, 1.8 s before the window ends
+    phonenotify.setMacHoldForTests(3200);   // 2 s after Ada's third reply comes, about 1.8 s before the window ends
     const a = await reply('ada', 'One');
     macLeft();
     await reply('ada', 'Two'); await reply('kai', 'Two');   // held for the Mac
