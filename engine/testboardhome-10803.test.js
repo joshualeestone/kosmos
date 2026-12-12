@@ -263,9 +263,16 @@ test('kosmos#10803: TMPDIR or the board\'s own home pointed into ~/.claude, ~/.c
       fs.mkdirSync(t, { recursive: true });
       os.tmpdir = () => t;
       assert.equal(tbh.reachesRealHome(path.join(t, 'x.json'), { env: { AGENT_WORKFORCE_DATA: data } }), true, 'TMPDIR inside ' + dir + ' was exempt');
+      os.tmpdir = td;   // review 1: only the board's home points into the setting folder in this arm
       assert.equal(tbh.reachesRealHome(path.join(home, dir, 'settings.json'), { env: { AGENT_WORKFORCE_DATA: data, AGENT_WORKFORCE_HOME: path.join(home, dir) } }), true,
         'AGENT_WORKFORCE_HOME = ' + dir + ' made its settings the board\'s own');
     }
+    // ~/.claude.json is a file in the home: a folder setting that names it exempts nothing (review 1).
+    os.tmpdir = td;
+    const cj = path.join(home, '.claude.json');
+    assert.equal(tbh.reachesRealHome(cj, { env: { AGENT_WORKFORCE_DATA: data, AGENT_WORKFORCE_HOME: cj } }), true, 'AGENT_WORKFORCE_HOME = ~/.claude.json exempted it');
+    os.tmpdir = () => cj;
+    assert.equal(tbh.reachesRealHome(cj, { env: { AGENT_WORKFORCE_DATA: data } }), true, 'TMPDIR = ~/.claude.json exempted it');
     // CONTROLS: a temp folder elsewhere in the home is still temp, and a board home in another hidden folder is its own.
     const t2 = path.join(home, 'AppData', 'Local', 'Temp');
     fs.mkdirSync(t2, { recursive: true });
