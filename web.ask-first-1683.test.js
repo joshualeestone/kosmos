@@ -94,6 +94,9 @@ function world(fetchImpl, provider) {
   const box = { querySelectorAll: () => [btn] };
   const ctx = {
     box, msg, fetch: fetchImpl, console,
+    /* kosmos#10943: the handler reads paintAccounts' account list to tell the default Claude row from the others.
+       Empty here: none of these rows is the default, so every arm below is unchanged. */
+    list: [],
     paintAccounts: async () => {},
     /* 🔑 THE SAME KINDNESS THIS FIXTURE ALREADY DID FOR `forgetProvider`, one
        rebase later. #1659's handler cancels a pending announcement before it

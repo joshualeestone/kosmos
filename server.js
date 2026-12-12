@@ -19230,7 +19230,9 @@ const server = http.createServer(async (req, res) => {
      name" (there is no rename) and not "needs a different account" (the folder is
      there). Passed to withStopNote only when the row is the default. */
   const claudeDefaultRecovery = (one) =>
-    ` You can put ${one ? 'it' : 'them'} back from the removed list; ${one ? 'it runs' : 'they run'} on the main folder, which is kept, so signing in again reconnects ${one ? 'it' : 'them'}.`;
+    /* kosmos#10943 review 3: the main folder's sign-in is gone (and a removed account written back stays hidden), so an
+       agent put back there needs a Claude account signed in on it, or moving to another account, before it works. */
+    ` You can put ${one ? 'it' : 'them'} back from the removed list; ${one ? 'it runs' : 'they run'} on the main folder, which is kept but no longer signed in, so ${one ? 'it needs' : 'they need'} another Claude account before ${one ? 'it' : 'they'} can work.`;
 
   /**
    * Forget an OpenAI account (#1372).
@@ -20099,7 +20101,7 @@ const server = http.createServer(async (req, res) => {
                  even if a Claude session writes the same sign-in back, until they sign in again or press Show it. */
               ? 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
                 + 'Only its sign-in was cleared: the Claude folder and any history in it are kept. '
-                + 'If it signs in here again it stays hidden, and Show it under your Claude accounts brings it back.'
+                + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it under your Claude accounts.'
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')
