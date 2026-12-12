@@ -14,11 +14,11 @@
  * passed, never re-runs anything and never merges. A job that is only queued (no runner yet) is a
  * real wait and is left alone.
  *
- * A pending check is STALE when its job is not "completed" but GitHub says it finished anyway: the
- * job has a conclusion or a completed_at, or its run is "completed". It has been stale since the
- * job's completed_at, else the run's updated_at, else the job's started_at, and it is named once that
- * is --min-minutes old. (updated_at is when the run last changed, so a later event on the run only
- * delays the report.) A stale job with no time at all is named at once.
+ * A pending check is STALE when GitHub says its job finished anyway: the job is "completed", or has a
+ * conclusion or a completed_at, or its run is "completed". It has been stale since the job's
+ * completed_at, else the run's updated_at, and it is named once that is --min-minutes old.
+ * (updated_at is when the run last changed, so a later event on the run only delays the report.)
+ * A stale job with no time at all is named at once.
  *
  *   tools/stale-pending-check.sh <pr> [--repo owner/name] [--min-minutes N]
  *
@@ -39,11 +39,11 @@ const JOB_LINK = /\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#]|$)/;
 
 /** Is a pending check's job finished in GitHub's own record? Returns { stale, since } (since: ms or null). */
 function classify(job, run) {
-  if (!job || job.status === 'completed') return { stale: false, since: null };
+  if (!job) return { stale: false, since: null };
   const runDone = !!run && run.status === 'completed';
-  const finished = job.conclusion != null || job.completed_at != null || runDone;
+  const finished = job.status === 'completed' || job.conclusion != null || job.completed_at != null || runDone;
   if (!finished) return { stale: false, since: null };
-  const at = Date.parse(job.completed_at || '') || (runDone ? Date.parse(run.updated_at || '') : NaN) || Date.parse(job.started_at || '');
+  const at = Date.parse(job.completed_at || '') || Date.parse((run && run.updated_at) || '');
   return { stale: true, since: Number.isFinite(at) ? at : null };
 }
 
@@ -72,7 +72,7 @@ function check({ pr, repo, minMinutes, now, run }) {
     let runObj = null;
     // The run is read whenever the job carries no completed_at: it may be the only sign the job finished,
     // and otherwise the only time to measure from.
-    if (job.status !== 'completed' && job.completed_at == null) {
+    if (job.completed_at == null) {
       const runRes = run(['api', `repos/${repo}/actions/runs/${m[1]}`]);
       runObj = runRes.status === 0 ? parseJson(runRes.stdout) : undefined;
       if (!runObj || typeof runObj !== 'object' || typeof runObj.status !== 'string') { errors.push('could not read run ' + m[1] + ' (' + c.name + ')'); continue; }
@@ -83,7 +83,9 @@ function check({ pr, repo, minMinutes, now, run }) {
     // clock that will never start is the silence this exists to end.
     const minutes = v.since == null ? null : Math.floor((now - v.since) / 60000);
     if (minutes != null && minutes < minMinutes) continue;
-    stale.push({ name: String(c.name), link: String(c.link), minutes });
+    // Control characters are taken out, so a job name cannot break or forge an output line.
+    const clean = (v) => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ');
+    stale.push({ name: clean(c.name), link: clean(c.link), minutes });
   }
   const code = stale.length ? EXIT.STALE : errors.length ? EXIT.READ : EXIT.NONE;
   return { code, stale, errors };

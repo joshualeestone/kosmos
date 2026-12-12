@@ -46,9 +46,10 @@ test('classify: the 12-11 job is stale from its completed_at; a queued or runnin
   assert.deepEqual(spc.classify(REAL_JOB, REAL_RUN), { stale: true, since: DONE_AT });
   assert.deepEqual(spc.classify({ status: 'queued', conclusion: null, completed_at: null }, { status: 'queued' }), { stale: false, since: null }, 'a queued job is a real wait');
   assert.deepEqual(spc.classify({ status: 'in_progress', conclusion: null, completed_at: null }, { status: 'in_progress' }), { stale: false, since: null }, 'a running job is a real wait');
-  assert.deepEqual(spc.classify({ status: 'completed', conclusion: 'success', completed_at: REAL_JOB.completed_at }, REAL_RUN), { stale: false, since: null }, 'a completed job is not pending at all');
+  assert.deepEqual(spc.classify({ status: 'completed', conclusion: 'success', completed_at: REAL_JOB.completed_at }, REAL_RUN), { stale: true, since: DONE_AT }, 'a check still pending on a job GitHub calls completed is the same stale shape');
   // Each of the three signs alone makes it stale.
   assert.equal(spc.classify({ status: 'in_progress', conclusion: 'failure', completed_at: null }, null).stale, true, 'a conclusion alone');
+  assert.equal(spc.classify({ status: 'completed', conclusion: null, completed_at: null }, null).stale, true, 'a completed status alone');
   assert.equal(spc.classify({ status: 'in_progress', conclusion: null, completed_at: REAL_JOB.completed_at }, null).stale, true, 'a completed_at alone');
   assert.deepEqual(spc.classify({ status: 'queued', conclusion: null, completed_at: null }, REAL_RUN), { stale: true, since: Date.parse(REAL_RUN.updated_at) }, 'the run completed with the job never moved: stale from the run');
 });
@@ -119,17 +120,41 @@ test('check: a job that never moved while its run completed is named through che
   assert.deepEqual(r.stale, [{ name: 'test', link: LINK, minutes: 15 }]);
 });
 
-test('check: a job with a conclusion but no completed_at still waits the 15 minutes (from its start), and the run is read', () => {
+test('check: a job with a conclusion but no completed_at waits 15 minutes from the run\'s last change, not from its own start', () => {
+  // It ran 40 minutes and is only now being finalised: its start must not make it read as 40 minutes stale.
+  const changedAt = Date.parse(REAL_JOB.started_at) + 40 * MIN;
   const job = { status: 'in_progress', conclusion: 'success', completed_at: null, started_at: REAL_JOB.started_at };
   const g = fakeGh({
     [checksKey(1)]: { status: 8, stdout: [{ name: 'test', bucket: 'pending', link: LINK }] },
     [jobKey('150404917042')]: { stdout: job },
-    [runKey('48898751856')]: { stdout: { status: 'in_progress', updated_at: REAL_JOB.started_at } },
+    [runKey('48898751856')]: { stdout: { status: 'in_progress', updated_at: new Date(changedAt).toISOString() } },
   });
-  const startedAt = Date.parse(REAL_JOB.started_at);
-  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: startedAt + 60000, run: g.run }).code, spc.EXIT.NONE, 'a job finishing normally was named at once');
+  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: changedAt + MIN, run: g.run }).code, spc.EXIT.NONE, 'a job finishing normally was named at once');
   assert.ok(g.calls.includes(runKey('48898751856')), 'the run was not read for a job with no completed_at');
-  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: startedAt + 15 * MIN, run: g.run }).code, spc.EXIT.STALE);
+  const r = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: changedAt + 15 * MIN, run: g.run });
+  assert.equal(r.code, spc.EXIT.STALE);
+  assert.equal(r.stale[0].minutes, 15);
+});
+
+test('check: a check still pending on a job GitHub calls completed is named after 15 minutes from its completed_at', () => {
+  const g = fakeGh({
+    [checksKey(1)]: { status: 8, stdout: [{ name: 'test', bucket: 'pending', link: LINK }] },
+    [jobKey('150404917042')]: { stdout: { status: 'completed', conclusion: 'success', completed_at: REAL_JOB.completed_at } },
+  });
+  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT + 15 * MIN - 1, run: g.run }).code, spc.EXIT.NONE);
+  assert.deepEqual(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT + 15 * MIN, run: g.run }).stale, [{ name: 'test', link: LINK, minutes: 15 }]);
+});
+
+test('check: control characters in a check name or link cannot break the output line', () => {
+  const r = spc.check({
+    pr: '1', repo: REPO, minMinutes: 0, now: DONE_AT,
+    run: fakeGh({
+      [checksKey(1)]: { status: 8, stdout: [{ name: 'te\tst\nSTALE\tforged', bucket: 'pending', link: LINK + '?a\tb\nc' }] },
+      [jobKey('150404917042')]: { stdout: REAL_JOB },
+    }).run,
+  });
+  assert.equal(r.stale.length, 1);
+  assert.doesNotMatch(r.stale[0].name + r.stale[0].link, /[\t\n]/);
 });
 
 test('check: a stale job with no time anywhere is named at once, as minutes null', () => {
@@ -137,7 +162,8 @@ test('check: a stale job with no time anywhere is named at once, as minutes null
     pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT,
     run: fakeGh({
       [checksKey(1)]: { status: 8, stdout: [{ name: 'test', bucket: 'pending', link: LINK }] },
-      [jobKey('150404917042')]: { stdout: { status: 'in_progress', conclusion: 'success', completed_at: null, started_at: null } },
+      // A start time is not a finish time, so it is never the clock: 40 minutes since the start is not 40 minutes stale.
+      [jobKey('150404917042')]: { stdout: { status: 'in_progress', conclusion: 'success', completed_at: null, started_at: new Date(DONE_AT - 40 * MIN).toISOString() } },
       [runKey('48898751856')]: { stdout: { status: 'in_progress', updated_at: null } },
     }).run,
   });
@@ -164,19 +190,29 @@ test('the .sh wrapper end to end: stdout names the check and link, exit 3; usage
   ].join('\n'), { mode: 0o755 });
   const nodeDir = path.dirname(process.execPath);
   const script = path.join(__dirname, 'tools', 'stale-pending-check.sh');
-  const go = (args, binDir) => spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${binDir}:${nodeDir}:/usr/bin:/bin` } });
-  const r = go(['10884'], bin);
+  // No GitHub token, and for the no-gh arm a PATH holding only bash, dirname and node: on a Linux runner
+  // the real gh is in /usr/bin, and this test must never call GitHub.
+  const quiet = { ...process.env };
+  delete quiet.GH_TOKEN; delete quiet.GITHUB_TOKEN; delete quiet.GH_ENTERPRISE_TOKEN;
+  const go = (args, pathDirs) => spawnSync('/bin/bash', [script, ...args], { encoding: 'utf8', env: { ...quiet, PATH: pathDirs } });
+  const which = (cmd) => spawnSync('/bin/sh', ['-c', 'command -v ' + cmd], { encoding: 'utf8' }).stdout.trim();
+  const tools = path.join(dir, 'tools-only');
+  fs.mkdirSync(tools);
+  fs.symlinkSync(process.execPath, path.join(tools, 'node'));
+  fs.symlinkSync(which('dirname'), path.join(tools, 'dirname'));
+  fs.symlinkSync(which('bash'), path.join(tools, 'bash'));
+  const withGh = `${bin}:${tools}`;
+  const r = go(['10884'], withGh);
   assert.equal(r.status, 3, r.stderr);
   const [kind, name, link, minutes] = r.stdout.trim().split('\t');
   assert.deepEqual([kind, name, link], ['STALE', 'test', LINK]);
   assert.ok(Number(minutes) >= 15, 'minutes stale: ' + minutes);
-  assert.equal(go([], bin).status, 64);
-  assert.equal(go(['10884', '--min-minutes', 'x'], bin).status, 64);
-  assert.equal(go(['10884', '--min-minutes', ''], bin).status, 64, 'an empty --min-minutes was read as 0');
-  assert.equal(go(['10884', '--min-minutes', '0x10'], bin).status, 64, 'a hex --min-minutes was accepted');
-  assert.equal(go(['10884', '--repo', '../..'], bin).status, 64, 'a repo of dots was accepted');
-  assert.equal(go(['10884', '--min-minutes', '0'], bin).status, 3, 'a plain 0 was refused');
-  const empty = path.join(dir, 'nogh');
-  fs.mkdirSync(empty);
-  assert.equal(go(['10884'], empty).status, 2, 'with no gh at all it read as clean');
+  assert.equal(go([], withGh).status, 64);
+  assert.equal(go(['10884', '--min-minutes', 'x'], withGh).status, 64);
+  assert.equal(go(['10884', '--min-minutes', ''], withGh).status, 64, 'an empty --min-minutes was read as 0');
+  assert.equal(go(['10884', '--min-minutes', '0x10'], withGh).status, 64, 'a hex --min-minutes was accepted');
+  assert.equal(go(['10884', '--repo', '../..'], withGh).status, 64, 'a repo of dots was accepted');
+  assert.equal(go(['10884', '--min-minutes', '0'], withGh).status, 3, 'a plain 0 was refused');
+  assert.ok(!fs.existsSync(path.join(tools, 'gh')));
+  assert.equal(go(['10884'], tools).status, 2, 'with no gh at all it read as clean');
 });
