@@ -55,3 +55,6 @@ Phone size measured by hand only (the check runs at desktop size). The Mac app's
 - No blocker, no warning. Both remove handlers write the right words on every path; your remove keeps paintYou before refreshYou (server.youpic-10842.test.js 7/7).
 - NIT taken: "the connection dropped" only when the upload was tried and got no answer; any failure before it (fitPicture) reads "Kosmos could not read that picture"; the SyntaxError branch, dead since the body read stopped throwing, removed.
 - NITs kept: no arm for a failed DELETE or for your own remove during a save (the agent's is measured, same code shape); two timing margins (1 s and 2.7 s) on a slow runner, where a miss weakens an arm, never passes it falsely.
+
+## Surface gate
+Beyond #10932's four (carried by its commits): render-unread-edge-3743 and render-agentdm-3414 list the generic token `msg`, which this change uses as a variable name. Both run green on this branch (72 and 40 pass).
