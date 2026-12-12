@@ -307,13 +307,11 @@ test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', 
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
    Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
    with the machine; it catches a quadratic chain, not a small slowdown. At least 16 ms is taken for the shorter chain: Windows counts CPU time in steps of about that.
-   The chains are long (8,960 and 17,920 labels, about 27 and 55 ms on the fleet Mac) and the two are timed in turn, least
-   of five each: one slow moment on a CI runner is then a small share of a sample and tends to land on both, where 2,240
-   and 4,480 labels timed one after the other once read 3.4 on a linux runner with nothing slower in the code. */
+   Chains of 17,920 and 35,840 labels, timed in turn, least of five each (kosmos#9949 card: the plan file says why). */
 test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
   const t = require('./feedback-triage');
-  const shorter = 'Any errors? None. '.repeat(8960);
-  const longer = 'Any errors? None. '.repeat(17920);
+  const shorter = 'Any errors? None. '.repeat(17920);
+  const longer = 'Any errors? None. '.repeat(35840);
   let one = Infinity;
   let two = Infinity;
   for (let i = 0; i < 5; i += 1) {
