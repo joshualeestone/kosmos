@@ -11,7 +11,8 @@
 # Only for a push that sends HEAD's commit (a pushed ref whose tip is HEAD; the gates read origin/main...HEAD), and
 # only when that range changes web/; any other push pays nothing. Both gates pass when there is no origin/main.
 # A backup push to wip/ is not checked (review 3: unfinished work, backed up on purpose); a tag at HEAD is, annotated or not.
-# Skip once with `git push --no-verify`.
+# Never skipped with `git push --no-verify` on this fleet (Splinter, 10-18): it would also skip the private word
+# check below without writing its log. A gate's refusal says what to fix (a Browser-check trailer where it asks).
 # kosmos#10866: before those gates, every push is checked for an entry of the private word list (tools/lib/
 # private-words-push.sh); its own skip, logged, is FLEET_PRIVATE_WORDS_OK="<why>".
 #
@@ -74,7 +75,7 @@ for gate in browser-check-gate:kosmos_browser_check_gate browser-check-surface-g
   lib=${gate%%:*}; fn=${gate#*:}
   [ -f "$repo/tools/lib/$lib.sh" ] || continue
   if ! ( . "$repo/tools/lib/$lib.sh" && "$fn" ); then
-    echo "pre-push (#7192): refused by the $lib (the same check CI runs). Fix it as it says above, or skip once with git push --no-verify." >&2
+    echo "pre-push (#7192): refused by the $lib (the same check CI runs). Fix it as it says above (a Browser-check trailer where it asks for one); do not push with --no-verify." >&2
     [ "$stale" = 1 ] && echo "pre-push (#7192): origin main could not be fetched just now, so $base may be behind and the change above may include other people's commits. Run git fetch origin main and push again." >&2
     exit 1
   fi
