@@ -4429,6 +4429,32 @@ async function restartForMoveAsync(rawName, fromDir, deps = {}) {
   noteMoveOutcome(name, outcome, startedBefore, fromDir, deps, { after });
   return back;
 }
+/* kosmos#10943 review 3: agents whose move off the DEFAULT Claude account came back partial and whose session still
+   runs (engine/accountmoving.js; a note's `from` is null for the default, as noteMoveOutcome writes it), judged the
+   way the account list marks them moving: the same session as at the move means still running there, and no readable
+   session means not running (isMoving's own rule). Only an unexpected throw outside that counts as still running. */
+function agentsStillRunningOnDefault(deps = {}) {
+  const am = require('./engine/accountmoving');
+  let notes = {};
+  try { notes = am.notes(); } catch { return []; }   // unreadable reads as empty (accountmoving's own contract)
+  let roster;
+  const readDeps = () => {
+    if (deps.sessionOf || Array.isArray(deps.roster)) return deps;
+    if (roster === undefined) { try { roster = require('./engine/status').paneRoster(); } catch { roster = []; } }
+    return { ...deps, roster };
+  };
+  const out = [];
+  for (const [name, rec] of Object.entries(notes || {})) {
+    if (!rec || typeof rec !== 'object') continue;
+    let fromDefault = false;
+    try { fromDefault = rec.from == null || accounts.isDefaultDir(rec.from) === true; } catch { fromDefault = true; }
+    if (!fromDefault) continue;
+    let moving = true;
+    try { moving = am.isMoving(name, (x) => sessionStartFor(x, true, readDeps()), notes); } catch { moving = true; }
+    if (moving) out.push(name);
+  }
+  return out;
+}
 function noteMoveOutcome(name, outcome, startedBefore, fromDir, deps = {}, known = null) {
   try {
     const accountmoving = require('./engine/accountmoving');
@@ -19803,6 +19829,25 @@ const server = http.createServer(async (req, res) => {
             usedBy: [],
           });
           return;
+        }
+        /* kosmos#10943 review 3 (blocker): an agent moved off the DEFAULT whose session has not restarted yet still runs
+           on the default's sign-in, though its launch file (all the walk above reads) already names the new account.
+           Clearing the sign-in under it is what this card must never do, so the default is not removed until it
+           restarts. */
+        if (isDefault) {
+          const still = agentsStillRunningOnDefault();
+          if (still.length) {
+            const one = still.length === 1;
+            sendJson(res, 400, {
+              error: (one ? still[0] + ' was moved to another account but is still running on this one'
+                : still.join(', ') + ' were moved to another account but are still running on this one')
+                + ' until ' + (one ? 'it restarts' : 'they restart') + ', so this account was not removed. '
+                + 'Restart ' + (one ? 'it' : 'them') + ', then remove this account.',
+              stillMoving: still,
+              usedBy: [],
+            });
+            return;
+          }
         }
 
         /* #2570 option 2, DISCONNECT AND STOP. With no `stopAgents` in the body
@@ -36472,7 +36517,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _trustRestartAnswerForTest: trustRestartAnswer, _savedThenWhyForTest: savedThenWhy /* kosmos#10032 */, _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _communityValveWaitForTest: { wait: communityValveWait, allowance: communityAllowance, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefault /* kosmos#10943 */, projectAgentFiles /* kosmos#9843 */, withAgentFileFacts /* kosmos#9843 */, _trustRestartAnswerForTest: trustRestartAnswer, _savedThenWhyForTest: savedThenWhy /* kosmos#10032 */, _withAddMemberHintForTest: withAddMemberHint /* kosmos#9871 */, _sessionDirsForTest: { ..._sessionDirsForTest, cached: sessionDirsCached } /* kosmos#9486 slice 13 */, _communityValveWaitForTest: { wait: communityValveWait, allowance: communityAllowance, set: (k, times) => { if (times.length) communitySends.set(k, times.slice()); else communitySends.delete(k); } } /* kosmos#10151 */, _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
