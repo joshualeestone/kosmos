@@ -650,6 +650,7 @@ struct SignInView: View {
     /// kosmos#9670: the account's computers, asked one by one (BoardClient.askEachComputer); nil until the list is read.
     var allowList: AllowList? = nil
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -710,7 +711,7 @@ struct SignInView: View {
         guard case .code = model.step, !model.fixedEmail else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard case .code = model.step, !model.fixedEmail else { return }
-            withAnimation { proxy.scrollTo(Self.codeRowID, anchor: .bottom) }
+            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.codeRowID, anchor: .bottom) }
         }
     }
 
@@ -1133,7 +1134,7 @@ struct SignInView: View {
     /// kosmos#9727 (Josh 12-02: "they look like broken text links"): every other way on a step is a button, an outlined
     /// pill the width of the column, ink on the ground, 44pt tall. The name stays `link` for its many callers.
     private func link(_ label: String, action: @escaping () -> Void) -> some View { pill(label, action: action) }
-    /// An outlined pill; `filled` takes the card colour inside its outline, for the row's main way (New to Kosmos?).
+    /// An outlined pill; `filled` takes the card colour inside its outline, for the row's main way (New to Kosmos+?).
     /// `rounded`: Sign in's rounded rectangle instead of a capsule (kosmos#10937): Send again beside it, and New to Kosmos+?
     /// in the card above it, so the code step's buttons are one shape. Other steps keep their capsules.
     private func pill(_ label: String, filled: Bool = false, fill: Bool = false, rounded: Bool = false, action: @escaping () -> Void) -> some View {
