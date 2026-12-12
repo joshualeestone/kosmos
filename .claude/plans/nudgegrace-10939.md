@@ -73,3 +73,8 @@ the path that can; the report says only "about a minute before".
 - NIT, fixed: the file header names the repeating-task case beside kosmos#9513.
 - NIT, left: repeatfix-10696.test.js's comment on why it pins the clock is now partly stale; the pin is harmless and the
   file is outside this change.
+
+## Review round 7
+- WARNING, fixed by deletion: the header clause added in round 6 ("likewise" neither's lane) contradicted the Assigner,
+  which counts the task as open work. The clause is gone; the header is as on main.
+- NIT, fixed: "on both sides" dropped from the comment above openParts (the early case pins one side plus the Assigner).

@@ -22,8 +22,7 @@
  *    check-in, a low-confidence idle included (the Prompter reads it as unknown);
  *  - it holds an open part of a task in a live project where it is not switched off (openParts, the
  *    Assigner's hasOpenWork rule). An agent with none is the Assigner's lane, so the two never both
- *    poke one agent (an agent whose only open task waits for a check's day is neither's until then, kosmos#9513, and
- *    likewise a repeating task with no missed run yet, kosmos#10939);
+ *    poke one agent (an agent whose only open task waits for a check's day is neither's until then, kosmos#9513);
  *  - none of its open parts was given to it within the last interval (moved, or created on it), so
  *    an agent that was just told about its work is not told again.
  *
@@ -60,8 +59,8 @@ const SENTENCE_CAP = 160;
    can do nothing before a day to come (kosmos#9513, engine/checkdates.js: 90 days at most). The Assigner still reads that one
    as the agent's, so until the day it is neither nudged about it nor given other work in its place. And narrower for a
    repeating task with no missed run by taskrepeat.missedRuns (kosmos#10939): a due slot still inside its miss grace, or
-   one answered by an early run. Neither is nudged, and the Assigner counts both as open work (the #10939 tests pin both
-   cases on both sides). */
+   one answered by an early run. Neither is nudged, and the Assigner counts both as open work (the #10939 tests pin
+   both). */
 function openParts(session, projects, now = Date.now(), seen = null) {
   const tasks = require('./tasks');
   const out = [];
