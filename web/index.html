@@ -1015,6 +1015,9 @@ body:has(#panel-settings:not([hidden]) #s-sec-accounts:not([hidden])) #login-adv
              background: var(--bg-sunken); border: 0.5px solid var(--separator);
              display: flex; align-items: center; justify-content: center; }
 .detail-av img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
+/* kosmos#10932: a tap on the picture changes it, so it looks tappable while its "Change picture" is live. */
+#panel-detail .detail-av, #you-face { cursor: pointer; }
+#panel-detail:has(#d-file-btn:disabled) .detail-av, #panel-detail:has(#d-swarm:not([hidden])) .detail-av { cursor: default; }
 .detail-initials { font: 600 var(--text-title-3) var(--font-ui); color: var(--label-3); }
 /* #3385: #d-meta now carries the TITLE only (no provider/account/model), reading as the title
    line under the name -- a touch stronger than the old subtitle grey. */
@@ -75419,6 +75422,22 @@ document.getElementById('d-file-btn').addEventListener('click', () => {
 });
 document.getElementById('you-file-btn').addEventListener('click', () => {
   document.getElementById('you-file').click();
+});
+/* kosmos#10932 (Josh 12-12: "we're trying to click it and it's not allowing us to change the avatar"): a tap on the
+   picture itself changes it, as "Change picture" does, on the agent's page and on your own in Settings. The tap goes
+   through the button, so it is never live where the button is not: an untied or withdrawn agent's disabled button
+   (and the reason beside it) stays the answer. The agent's button is in its Profile section, so the tap shows that
+   section first (detailGo, which keeps the page; openDetail would rebuild it and drop typed instructions), where the
+   button's "Saved." or error lands. Not focusable: the button beside each picture is the keyboard and VoiceOver way,
+   and the faces stay out of the accessibility tree as before (#you-face's ruling). */
+document.querySelector('#panel-detail .detail-av').addEventListener('click', () => {
+  const btn = document.getElementById('d-file-btn');
+  if (!CURRENT || btn.disabled || !document.getElementById('d-swarm').hidden) return;   // a swarm's cluster is not a picture
+  if (detailSection('profile').hidden) detailGo('profile');
+  btn.click();
+});
+document.getElementById('you-face').addEventListener('click', () => {
+  document.getElementById('you-file-btn').click();
 });
 document.getElementById('create-avatar').addEventListener('change', async (e) => {
   // Held client-side: there is no agent yet to attach it to. Uploaded right
