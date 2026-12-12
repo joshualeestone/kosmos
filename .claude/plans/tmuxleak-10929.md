@@ -21,12 +21,19 @@ KILLs a file that outlives its TERM; this file did not stop on a TERM in the mea
   session closes, and tmux exits with its last session (`exit-empty`, on under `-f /dev/null`).
 - The two loops that wait for a session's mark before the uninstall starts (`inside`, `me`) exit when the test
   process is gone, so a kill there does not leave a session looping (or run an uninstall after the test).
+- Every fixture session starts `/bin/sh -c ...`, never the person's own `$SHELL` (`HOLD` is POSIX shell; a fish or csh
+  `$SHELL` could not parse it). Review 1.
+- THE HOLD PIN (new test, source text): no `exec cat` in the file, at least 5 `new-session` calls found (control), and
+  each starts `/bin/sh -c` with `HOLD` or `TEST_ALIVE`. Three mutated copies (a cat put back, the shell dropped, the
+  hold replaced by a plain cat) each fail with their own message; the real file passes. Review 1.
 
 Rejected: one detached watcher per server that runs `tmux -S <sock> kill-server` when the test dies. It covers every
 session in one place, but `engine/tmux-kill-socket-6857.test.js` refuses an `-S` kill-server anywhere but
 `killServerAt`, and that rule exists for good reason (#6851). Ending the sessions needs no kill-server at all.
 
-Not covered: the `kts-` temp folder a hard kill leaves (tmpscope documents it), and the `/tmp/us-*` folder of the
+Not covered: a kill that lands while a pane's own uninstall runs lets that uninstall finish against the private
+sandbox first, then the pane ends. The test pid could be reused by another process within the one-second check, which
+would keep the sessions up until that process ends; the window is that one second. The `kts-` temp folder a hard kill leaves (tmpscope documents it), and the `/tmp/us-*` folder of the
 stand-in server case. Both are folders, not running processes.
 
 ## Measured (Mortals, 12-12, main 3dd3652b6e)
@@ -37,5 +44,6 @@ stand-in server case. Both are folders, not running processes.
 | KILL test-file process, server up | 10 -> 11 | 10 -> 10 (twice) |
 | KILL node --test and file, server up | 11 -> 12 | 10 -> 10 (twice) |
 | TERM to the test-file process | did not stop the file | (unchanged) |
+| After review 1 (`/bin/sh`, pin): KILL with a server up | | 10 -> 10; whole file 23/23 |
 
 Guards: `engine/tmux-kill-socket-6857.test.js` and `tools.node-platform-10135.test.js` 12/12.
