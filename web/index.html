@@ -1614,23 +1614,27 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
    artwork as #10681 added it (web/icons/app-store-*.svg), unchanged: only its height is set. An X shows at its top right
    while the pointer is on it or the keyboard is in it, and hides it (sbadgeClose). Fixed, so it is no grid item of the
    consolidated layout. Above My Agents (5), below the tips and the setup assistant (44+) and every dialog (50+).
-   Never on a phone: not in the iPhone app (html.kapptabs), not on a narrow or touch screen, whatever the script did. */
+   Never on a phone: not in the iPhone app (html.kapptabs), not on a touch screen, whatever the script did.
+   Review 1: only where the bottom-left corner is free of controls that stay put. Below 1160 px (MY_AGENTS_MIN_WIDTH, the
+   width the board gives a side column) an agent's composer starts at the left edge, and with My Agents folded to 60 px
+   the composer starts under the badge; there it does not show. Content that scrolls clears it at the end of its scroll
+   (the body's 64 px bottom padding; My Agents' list gets its own, below). */
 .sbadge { position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; }
 .sbadge > a { display: inline-block; border-radius: 8px; }
 .sbadge > a img { height: 40px; width: auto; }
 .sbadge > a:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
-.sbadge-x { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; padding: 0; margin: 0;
+.sbadge-x { position: absolute; top: -12px; right: -12px; width: 24px; height: 24px; padding: 0; margin: 0;
   border: 2px solid var(--k-surface); border-radius: 50%; box-sizing: border-box; clip-path: circle(50% at 50% 50%);
-  background: var(--k-ink); color: var(--k-surface); font: 700 13px/16px system-ui, sans-serif; text-align: center;
+  background: var(--k-ink); color: var(--k-surface); font: 700 15px/20px system-ui, sans-serif; text-align: center;
   cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s; }
 /* Opacity, not visibility: a hidden element takes no focus, and WebKit (the Mac app) skips the link on Tab, so the X must
    stay reachable by the keyboard while unseen; focusing it shows it. pointer-events keeps an unseen X from a click. */
 .sbadge:hover .sbadge-x, .sbadge:focus-within .sbadge-x { opacity: 1; pointer-events: auto; }
 .sbadge-x:focus-visible { outline: none; border-color: var(--gold-bright); }   /* the clip cuts an outline (as .asb-close) */
-html.kapptabs .sbadge { display: none; }
-@media (max-width: 720px), (hover: none) { .sbadge { display: none; } }
+html.kapptabs .sbadge, body.myagents-folded .sbadge { display: none; }
+@media (max-width: 1159px), (hover: none) { .sbadge { display: none; } }
 /* The last row of My Agents scrolls clear of the badge. */
-@media (min-width: 721px) and (hover: hover) { html:not(.kapptabs) body.has-sbadge .myagents-list { padding-bottom: 72px; } }
+@media (min-width: 1160px) and (hover: hover) { html:not(.kapptabs) body.has-sbadge:not(.myagents-folded) .myagents-list { padding-bottom: 72px; } }
 /* A narrow window: the words take the row beside the icon (the icon and its gap), so the badge wraps under them;
    the link stays the size of its artwork, so the empty row beside it is not a link and the focus ring hugs the badge. */
 @media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-words { flex-basis: calc(100% - var(--wn-ico) - var(--wn-gap)); } .wn-tile.wide .wn-badge { margin-left: calc(var(--wn-ico) + var(--wn-gap)); } }
@@ -12836,6 +12840,9 @@ html.kapptabs #s-sec-plus :is(.plus-cx-row, .plus-foot), html.kapptabs #s-sec-pl
 html.kapptabs #s-sec-plus .plus-qr-box { border: 1px solid var(--k-rule); }
 html.kapptabs #s-sec-plus :is(.plus-qr figcaption, .plus-chip-say, .plus-chip-say b) { color: var(--k-ink); }
 html.kapptabs #s-sec-plus .plus-apps-say { color: var(--k-ink-2); }
+/* kosmos#10934 review 1: never the stores inside the iPhone app. Its App Store badge would lead to the app the person is in,
+   and Apple's rules (App Review 2.3.10) keep another platform's name and artwork out of an iOS app. */
+html.kapptabs #s-sec-plus .plus-apps { display: none; }
 html.kapptabs #s-sec-plus .plus-store:focus-visible { outline-color: var(--gold-edge); }
 html.kapptabs #s-sec-plus .plus-chip .btn { color: var(--k-ink); border-color: var(--k-rule); }
 html.kapptabs #s-sec-plus .devrow .btn { border-color: var(--k-rule); }

@@ -121,8 +121,10 @@ test('kosmos#10934: never on a phone or in the iPhone app, in the script and in 
   assert.match(SCRIPT, /\nif \(document\.readyState === 'loading'\) document\.addEventListener\('DOMContentLoaded', sbadgeInit\); else sbadgeInit\(\);\n/,
     'nothing starts the badge');
   // The CSS hides it whatever the script did: the iPhone app's mark, a narrow window, a screen with no hover.
-  assert.match(PAGE, /\nhtml\.kapptabs \.sbadge \{ display: none; \}\n/);
-  assert.match(PAGE, /\n@media \(max-width: 720px\), \(hover: none\) \{ \.sbadge \{ display: none; \} \}\n/);
+  assert.match(PAGE, /\nhtml\.kapptabs \.sbadge, body\.myagents-folded \.sbadge \{ display: none; \}\n/);
+  assert.match(PAGE, /\n@media \(max-width: 1159px\), \(hover: none\) \{ \.sbadge \{ display: none; \} \}\n/);
+  // The width is the board's own for a side column; if that moves, this one is asked about.
+  assert.match(SCRIPT, /\nconst MY_AGENTS_MIN_WIDTH = 1160;/);
   // The X shows on hover and keyboard focus only.
   assert.match(PAGE, /\.sbadge-x \{[^}]*opacity: 0; pointer-events: none;/);
   assert.doesNotMatch(PAGE.match(/\.sbadge-x \{[^}]*\}/)[0], /visibility/, 'a hidden X takes no keyboard focus');
@@ -156,6 +158,7 @@ test('kosmos#10934 (Josh 12-12 17:12): Settings, Kosmos+: both apps are out, so 
   assert.equal(els.android.href, 'https://play.google.com/store/apps/details?id=io.kosmos.app');
   assert.match(SCRIPT, /\nplusStoresPaint\(\);\n/, 'nothing sets the links');
   assert.doesNotMatch(PAGE, /\.plus-sash\b/, 'the ribbon CSS is still there');
+  assert.match(PAGE, /\nhtml\.kapptabs #s-sec-plus \.plus-apps \{ display: none; \}\n/, 'the stores show inside the iPhone app');
 });
 
 test('kosmos#10934: Google\'s badge is Google\'s own file, unmodified (its sha256 as downloaded from Google\'s badge page)', () => {

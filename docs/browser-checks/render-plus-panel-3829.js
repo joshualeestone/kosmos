@@ -289,6 +289,15 @@ const STATES = {
           chk(okBlock(cxPhone, true), `${t} #5787 at 390 wide: the code above the stores, both badges whole, no sideways scroll`, JSON.stringify(cxPhone));
           await phoneTouchOff();
           await page.setViewportSize(vp0); await page.waitForTimeout(300);
+          /* kosmos#10934 review 1: inside the iPhone app (html.kapptabs) the stores are not offered (Apple's rules keep another
+             platform's artwork out of an iOS app, and its own badge would lead to the app the person is in).
+             CONTROL: the same pane without the mark shows them, read just above and again after the mark is removed. */
+          const inApp = await page.evaluate(() => {
+            const shown = () => { const el = document.querySelector('#plus-chip .plus-apps'); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; };
+            document.documentElement.classList.add('kapptabs'); const marked = shown();
+            document.documentElement.classList.remove('kapptabs'); return { marked, after: shown() };
+          });
+          chk(!inApp.marked && inApp.after, `${t} kosmos#10934: inside the iPhone app the stores are not offered (CONTROL: shown again without the mark)`, JSON.stringify(inApp));
         }
         chk(!v.sectionText.includes(ADDR) && v.status === '', `${t} #4080: the machine's address is not on the pane, and no line repeats the box`, JSON.stringify({ status: v.status }));
         chk(v.swIsToggle && v.swShown && v.swOn === 'true', `${t} #4080: the switch shows, on`, JSON.stringify({ on: v.swOn, shown: v.swShown, toggle: v.swIsToggle }));

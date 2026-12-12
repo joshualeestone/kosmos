@@ -11,6 +11,7 @@
  *  - a click on the X removes the badge and keeps the time; a reload leaves it out; a close 31 days old shows it again;
  *  - dark (the system's): the white artwork shows and the black does not;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
+ *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, and My Agents folded: no badge on screen;
  *  - no page error.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-storebadge-10934.js
@@ -135,6 +136,20 @@ const settle = (page) => page.waitForFunction(() => { const i = document.querySe
       await settle(page);
       const r = await look(page);
       say(!r.present || !r.shown, tag + ' a phone: no badge on screen', JSON.stringify({ present: r.present, shown: r.shown }));
+      await ctx.close();
+    }
+    // Review 1: only where the corner is free. 1100 wide (below the board's 1160 side-column width): the composer starts at
+    // the left edge, so no badge. A wide touch screen with no hover (an iPad held sideways): no badge, the (hover: none)
+    // half on its own. My Agents folded to 60 px: no badge. CONTROL for all three: the 1280 desktop arm above shows it.
+    for (const [what, opts, after] of [
+      ['a window 1100 wide', { viewport: { width: 1100, height: 800 } }, null],
+      ['a 1280 touch screen with no hover', { viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: engine === 'chromium' }, null],
+      ['My Agents folded (body.myagents-folded)', {}, () => document.body.classList.add('myagents-folded')]]) {
+      const { ctx, page } = await open(browser, opts);
+      await settle(page);
+      if (after) await page.evaluate(after);
+      const r = await look(page);
+      say(!r.present || !r.shown, tag + ' ' + what + ': no badge on screen', JSON.stringify({ present: r.present, shown: r.shown }));
       await ctx.close();
     }
     // The iPhone app's mark, at desktop width (an iPad in the app is wide). The app marks the page (ShellLogic's mark
