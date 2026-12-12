@@ -4,7 +4,7 @@
     {
       "icon": "chat",
       "title": "Answer a form of several questions",
-      "line": "When an agent asks several questions in one form, or lets you tick several answers, its page shows a button for each step and a Submit.",
+      "line": "When a Claude agent asks several questions in one form, or lets you tick several answers, its page shows buttons for them and a Submit.",
       "platforms": [
         "mac"
       ]

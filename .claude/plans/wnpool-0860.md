@@ -18,3 +18,10 @@ The build also records prod 0.8.59 (Mac and Windows) and marks 0.8.59's four hig
 ## Weakest premise
 That #10788/#10885 are mac only. The form reader is engine/status.js on a tmux pane; Windows sessions are read another
 way. If Windows reads them too, the tag only hides a true line from Windows users; it says nothing false.
+
+## Review round 1
+- WARNING, fixed: highlight 1 read as any agent; the buttons are for a Claude agent's form only (#10788 and #10885
+  measured Claude Code 2.1.345, and another screen is refused). The line now says "a Claude agent".
+- WARNING, deferred: highlight 4 describes agent behaviour that #10804 has not yet watched on a real Windows PC. The
+  buttons (kosmos reply --option) are served since 0.8.59, and #10878 tells Windows agents to use them, so the line
+  describes what ships; the open check on #10804 is confirmation, not a missing piece. Splinter approved the line.
