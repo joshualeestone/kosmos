@@ -34,10 +34,11 @@ const REAL_TMUX = (() => {
   return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
 })();
 const SKIP = SKIP_POSIX_SHELL || (REAL_TMUX ? false : 'no tmux on this machine');
-/* kosmos#10929: what a fixture session runs, in place of `exec cat`. A hard kill (SIGKILL; tools/run-tests.sh sends one
-   to a file that outlives its TERM) skips every t.after, so a session that runs forever kept its private server up with
-   nothing left to end it. This one ends within a second of this test process, its session closes, and tmux exits with
-   its last session. TEST_ALIVE is the check, for the loops that wait before the uninstall starts. */
+/* kosmos#10929: what a fixture session runs once it has nothing else to do. A hard kill (SIGKILL; tools/run-tests.sh
+   sends one to a file that outlives its TERM) skips every t.after, so a session left running a cat kept its private
+   server up with nothing to end it. HOLD ends once this test process is gone; then its session closes, and tmux exits
+   with its last session. TEST_ALIVE is the same check, for the loops that wait before the uninstall starts. Run under
+   /bin/sh, never the person's own shell. THE HOLD PIN, below, keeps every new-session here on one of the two. */
 const TEST_ALIVE = `kill -0 ${process.pid} 2>/dev/null`;
 const HOLD = `while ${TEST_ALIVE}; do sleep 1; done`;
 
@@ -97,7 +98,7 @@ function sandbox(t, jobs, tmuxMode) {
   const tx = (...a) => spawnSync(REAL_TMUX, ['-S', sock, ...a], { encoding: 'utf8', env });
   t.after(() => { killServerAt(REAL_TMUX, sock); });
   const start = (name, mark) => {
-    assert.equal(tx('-f', '/dev/null', 'new-session', '-d', '-s', name, HOLD).status, 0, `${name} did not start`);
+    assert.equal(tx('-f', '/dev/null', 'new-session', '-d', '-s', name, '/bin/sh', '-c', HOLD).status, 0, `${name} did not start`);
     if (mark) assert.equal(tx('set-option', '-t', `=${name}:`, '@kosmos_agent', mark).status, 0, `${name} was not marked`);
   };
   const sessions = () => (tx('list-sessions', '-F', '#{session_name}').stdout || '').split('\n').filter(Boolean).sort();
@@ -272,7 +273,7 @@ test('THE REAL SERVER, NAMED: a socket setting that is the account\'s default se
   const uid = String(process.getuid());
   fs.mkdirSync(path.join(tmpdir, `tmux-${uid}`), { recursive: true, mode: 0o700 });
   const def = path.join(tmpdir, `tmux-${uid}`, 'default');
-  const up = spawnSync(REAL_TMUX, ['-S', def, '-f', '/dev/null', 'new-session', '-d', '-s', 'sam', HOLD], { encoding: 'utf8', env: sb.env });
+  const up = spawnSync(REAL_TMUX, ['-S', def, '-f', '/dev/null', 'new-session', '-d', '-s', 'sam', '/bin/sh', '-c', HOLD], { encoding: 'utf8', env: sb.env });
   assert.equal(up.status, 0, `the stand-in server did not start (${def.length} characters): ${up.stderr}`);
   spawnSync(REAL_TMUX, ['-S', def, 'set-option', '-t', '=sam:', '@kosmos_agent', 'sam'], { env: sb.env });
   t.after(() => killServerAt(REAL_TMUX, def));
@@ -506,4 +507,23 @@ test('ONLY ANOTHER INSTALL\'S AGENT: the run does not also say it found no runni
   assert.match(out, /leaving the background job for other/, `control: the other install's job was not recognised: ${out}`);
   assert.doesNotMatch(out, /found no running Kosmos agents/, `it said it found none beside the agent it left: ${out}`);
   assert.deepEqual(sb.sessions(), ['other'], out);
+});
+
+/* kosmos#10929: a fixture session must end with this test process, so a hard kill leaves no server behind. Every
+   new-session here starts /bin/sh with HOLD or TEST_ALIVE in its command, and nothing runs a cat that never exits.
+   A source pin: measured by hand once (a SIGKILL left one server before HOLD, none after), held here by text. */
+test('THE HOLD PIN: every fixture session here ends with the test process, never on a cat that runs forever', () => {
+  const src = fs.readFileSync(__filename, 'utf8');
+  assert.doesNotMatch(src, /exec\s+cat\b/, 'a fixture session runs a cat that outlives a killed test (#10929)');
+  const needle = "'new-" + "session'";
+  const sites = [];
+  for (let i = src.indexOf(needle); i !== -1; i = src.indexOf(needle, i + 1)) {
+    const end = src.indexOf('.status', i);
+    sites.push(src.slice(i, end === -1 ? i + 800 : end));
+  }
+  assert.ok(sites.length >= 5, `control: found only ${sites.length} new-session calls`);
+  for (const site of sites) {
+    assert.match(site, /'\/bin\/sh', '-c'/, `a fixture session runs in the person's own shell, not /bin/sh: ${site}`);
+    assert.match(site, /\b(HOLD|TEST_ALIVE)\b/, `a fixture session does not end with the test process: ${site}`);
+  }
 });
