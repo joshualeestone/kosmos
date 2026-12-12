@@ -681,6 +681,9 @@ struct SignInView: View {
             // field in one update, and then onChange(of: focused) never fires.
             .onChange(of: focused) { now in if now { showCodeRow(proxy) } }
             .onChange(of: model.step) { _ in showCodeRow(proxy) }
+            // Review 5: the space above the pad shrinks when the pad opens, so this one follows the pad itself, however
+            // slowly it opens; the timed ones above cover a pad that was already open.
+            .onChange(of: space.size.height) { _ in showCodeRow(proxy) }
             // Review 2: a failed verify or Send again puts an error line above the row and grows the column, with focus
             // and the step unchanged; bring the row back into view then too.
             .onChange(of: model.error) { now in if now != nil { showCodeRow(proxy) } }
@@ -760,11 +763,11 @@ struct SignInView: View {
             errorLine
             // "Send again", as the steps-sent screen says it: "Send the code again" wrapped to two lines at half width
             // (Mona m14532; the longer words were ours, from #7042, not Josh's). VoiceOver reads Sign in first, straight
-            // after the code; the eye reads the row as the email step's, outlined left, filled right. One shape for the
+            // after the code (and any error line); the eye reads the row as the email step's, outlined left, filled right. One shape for the
             // pair (Splinter 17:12): Send again is outlined in Sign in's rounded rectangle, not a capsule.
             HStack(spacing: 12) {
                 pill("Send again", fill: true, rounded: true, action: model.sendCode).disabled(model.busy)
-                primary("Sign in", action: model.verify).accessibilitySortPriority(1)
+                primary("Sign in", fill: true, action: model.verify).accessibilitySortPriority(1)
                     .buttonBorderShape(.roundedRectangle(radius: Self.pairRadius))
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -1164,12 +1167,14 @@ struct SignInView: View {
             .accessibilityIdentifier("signin-back")
         }
     }
-    private func primary(_ label: String, action: @escaping () -> Void) -> some View {
+    /// `fill`: as tall as the row it is in, beside a pill whose label wraps at a large text size (kosmos#10937).
+    private func primary(_ label: String, fill: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             // Busy, the button is disabled and iOS greys its fill: the card colour would vanish on it (review round 7).
             HStack { Spacer(); if model.busy { SweepDots(colour: Palette.secondary, label: label, scales: false) } else { Text(label) }; Spacer() }
                 // The app's tint is ink (near-white in dark), so the label takes the card colour to stay readable.
                 .foregroundColor(Palette.card).padding(.vertical, 6)
+                .frame(maxHeight: fill ? .infinity : nil)
         }
         .buttonStyle(.borderedProminent).disabled(model.busy)
     }
