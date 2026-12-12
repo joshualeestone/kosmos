@@ -48,7 +48,7 @@ function quoteOwnWords(text) { return '"' + String(text == null ? '' : text).rep
 
 /* kosmos#9188: the task LIST prints more marks than an agent's instructions do (install/kosmos and the Windows CLI
    taskList, engine/tasklist.js): before the words "[done]", "[not run]", "[replaced by N]", "[on hold ...]",
-   "[built ...]", "[project paused]"; after them "[added by X]", "[n/m subtasks done ...]", "[repeats ...]",
+   "[built ...]", "[new input since built]" (kosmos#9945, caught by "built"), "[project paused]"; after them "[added by X]", "[n/m subtasks done ...]", "[repeats ...]",
    "[waits for ...]", "[waits until ...]" or "[woke: ...]", "[m of n checks reported met]"; and a webhook's
    "[outside text from webhook ...]"; and the marks in parentheses listed at LIST_PHRASES.
    usesListMarkWord(text): usesMarkWord, or one of those marks' words, judged on the same folded copy, as whole words
