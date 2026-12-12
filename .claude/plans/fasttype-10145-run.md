@@ -23,3 +23,11 @@ this Mac runs no simulator.
 - The job log carries only "N of 8 lines came out wrong"; the per-round character positions are in the uploaded
   xcresult artifact. A PASS means 0 wrong in both boxes; a SKIPPED line would mean the flag did not reach the test.
 - The branch fails the repo's UI-class guard tests on purpose and must never merge: draft, titled DO NOT MERGE.
+
+## Review 2
+- A delete lost while clearing left "T" or "The", which the next round would have counted as a key lost at character
+  2 (the very signature sought). Clearing now requires an empty box (or its placeholder) and reports any leftover
+  separately, "not counted as typing".
+- A box that would not empty failed the test before its report was attached. Now it stops the rounds and reports.
+- The retry could turn a first failure green (FLAKY) and lose its count. On this branch: no retry, and every test
+  has 20 minutes on both arms.

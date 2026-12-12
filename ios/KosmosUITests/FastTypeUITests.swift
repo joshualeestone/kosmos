@@ -55,6 +55,7 @@ final class FastTypeUITests: XCTestCase {
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         var wrong: [String] = []
+        var leftovers: [String] = []   // review 2: a delete lost while clearing is not a key lost while typing
         for round in 1...rounds {
             field.typeText(line)
             // Settled: the box reads the line, or 2 s pass and what it reads then is the answer.
@@ -63,23 +64,30 @@ final class FastTypeUITests: XCTestCase {
                 let got = text(field)
                 wrong.append("round \(round): char \(firstDifference(got)), \(got.debugDescription)")
             }
-            clear(field)
+            if let left = clear(field) {
+                leftovers.append("after round \(round): clearing left \(left.debugDescription)")
+                if let still = clear(field) {   // one more try; a box that will not empty ends the run with what it has
+                    leftovers.append("after round \(round): still \(still.debugDescription), stopped")
+                    break
+                }
+            }
         }
         let report = "\(place): \(wrong.count) of \(rounds) lines came out wrong" + (wrong.isEmpty ? "" : "\n" + wrong.joined(separator: "\n"))
+            + (leftovers.isEmpty ? "" : "\nclearing (not counted as typing): " + leftovers.joined(separator: "; "))
         let a = XCTAttachment(string: report); a.name = "fasttype \(place)"; a.lifetime = .keepAlways; add(a)
         XCTAssertTrue(wrong.isEmpty, report)
     }
 
     // Empty the box, one delete at a time, so the clearing cannot itself race. A box holding nothing can read its
-    // placeholder, so the check is that none of the line's words are left; a stray letter left over shows up as the
-    // next round's first difference.
-    private func clear(_ field: XCUIElement) {
+    // placeholder (never a start of the line), so empty means: nothing, or no start of the line and none of its words.
+    // Review 2: a leftover ("T", "The") is returned, so it is reported as clearing and never read as the next round's
+    // lost key; nothing here fails the test before its report is attached.
+    private func clear(_ field: XCUIElement) -> String? {
         for _ in 0..<(text(field).count + 5) { field.typeText(XCUIKeyboardKey.delete.rawValue) }
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            let t = self.text(field); return !t.contains("quick") && !t.contains("lazy") && !t.contains("dog")
-        }, object: nil)
-        if XCTWaiter().wait(for: [gone], timeout: 5) != .completed {
-            XCTFail("the box did not empty between rounds (it reads \(text(field).debugDescription))")
+        let empty: (String) -> Bool = { t in
+            t.isEmpty || (!self.line.hasPrefix(t) && !t.contains("quick") && !t.contains("lazy") && !t.contains("dog"))
         }
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in empty(self.text(field)) }, object: nil)
+        return XCTWaiter().wait(for: [gone], timeout: 5) == .completed ? nil : text(field)
     }
 }

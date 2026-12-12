@@ -394,6 +394,8 @@ log="$work/xcodebuild.log"
 # (-retry-tests-on-failure) one hang costs up to 14 minutes, which still fits each half's 75 (kosmos#8453); two hangs may not.
 allow=""
 if [ "$uikit" = 1 ]; then allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"; fi
+# kosmos#10145 MEASUREMENT RUN ONLY: no retry (a retry hides the first count) and 20 minutes a test, on both arms.
+allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1200"
 # kosmos#9346: xcodebuild writes to $log, so until it ends the job's own output says nothing, and a job cancelled at its time
 # limit (a hang) never reaches the summary below that would name the test. So each test case's start and end is copied to
 # the output as it happens, every few seconds: a hang's last "started" line is the stuck test. Whole lines only (wc -l
@@ -434,10 +436,10 @@ follower=$!
 run_xcodebuild() {
   if [ -n "$run_file" ]; then
     ( cd "$here/.." && TEST_RUNNER_KOSMOS_FASTTYPE=1 TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
-        -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
+        $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   else
     ( cd "$here/.." && TEST_RUNNER_KOSMOS_FASTTYPE=1 TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikit" xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
-        -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
+        $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   fi
 }
 run_xcodebuild
