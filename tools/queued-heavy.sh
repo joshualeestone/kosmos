@@ -853,7 +853,11 @@ _qh_clear() {
 # ON under GitHub Actions (GITHUB_ACTIONS=true: a step's shell never outlives its job on purpose), or with
 # QUEUED_HEAVY_NEEDS_CALLER=1. OFF otherwise, and with QUEUED_HEAVY_NEEDS_CALLER=0: agents start waiters whose caller
 # is meant to go away (a detached run, a tool call that returns), and those must keep their place.
-# Only the WAIT is covered: once the command runs, stopping it is its caller's or --withdraw's business, as before.
+# kosmos#10906: the RUN too, on the main lane. A relay CI run cancelled on GitHub while its command ran left this
+# script, its watcher and the command's whole process tree alive under pid 1, holding the turn for 27 minutes (Liu Kang
+# ended it by hand). So the main turn's watcher (below) asks the same question every 5 s while the command runs, and a
+# gone caller ends the run through this script's own TERM: the EXIT trap stops the command's group (with its grace) and
+# releases the claim and the label, as a TERM from anyone would. A side turn is not covered (capped at SIDE_MIN anyway).
 # "Gone" is proven, never assumed: the pid answers "No such process", or it is alive with ANOTHER start time (reused).
 # A read that fails says nothing, and the run waits on. A run started by pid 1 has no caller to watch.
 QH_CALLER=""; QH_CALLER_START=""
@@ -1355,6 +1359,8 @@ _qh_end() {
   # TERM/INT/HUP alone it released the claim, left the command running and then stopped the watcher that would have.
   if [ -n "$CMD" ] && { [ "$LANE" = side ] || [ -z "$QH_DONE" ]; } && kill -0 -- "-$CMD" 2>/dev/null; then
     _g=20; [ "$LANE" = side ] || _g=$(( STOP_GRACE_S * 2 ))
+    # kosmos#10906: the watcher writes QH_ORPHAN before it TERMs this script for a gone caller; said once, here.
+    [ -n "${QH_ORPHAN:-}" ] && [ -s "$QH_ORPHAN" ] && echo "QUEUED-HEAVY $(date '+%H:%M:%S') the process that started this run (pid $QH_CALLER) has gone while its command ran; stopping it and releasing the turn (kosmos#10906): $WHAT"
     [ "$LANE" = side ] || echo "QUEUED-HEAVY $(date '+%H:%M:%S') STOPPING: $WHAT (this script is ending before its command did); TERM to its process group, KILL after ${STOP_GRACE_S}s"
     kill -TERM -- "-$CMD" 2>/dev/null
     # Review 7: a clock deadline, not a count of 0.5 s turns (under load each turn runs long, past the grace promised).
@@ -1367,7 +1373,7 @@ _qh_end() {
   # command group is stopped above), and a TERM into its trap-reset subshell made bash 3.2 warn on most side turns.
   _qh_stop_capper
   # Review 4: the stop file too, once the capper is gone (a yield in the window before could write it again).
-  rm -f ${QH_STOPPED:+"$QH_STOPPED"} ${QH_DESC:+"$QH_DESC"}
+  rm -f ${QH_STOPPED:+"$QH_STOPPED"} ${QH_DESC:+"$QH_DESC"} ${QH_ORPHAN:+"$QH_ORPHAN"}
   if [ "$LANE" = side ]; then kosmos_release_light_side; else kosmos_release_machine; fi   # a beside run holds no cookie: frees nothing
   [ -n "${QH_LABEL:-}" ] && rm -f "$QH_LABEL"   # #9118 item 1: the label goes with the claim
   if [ -n "${QH_BESIDE_ID:-}" ]; then   # kosmos#9139: after the command group is stopped, so the end is the real end
@@ -1663,9 +1669,22 @@ else
   # is gone (SIGKILLed, so no trap ran) it stops the command's group as _qh_end would, and exits. $$ is this script's
   # pid here. Review 2: the GROUP, not the leader: a leader that exits on a TERM while a member still cleans up would
   # end the watch, and a KILL of this script during the grace would then leave that member running unclaimed.
+  # kosmos#10906: the file the watcher marks before it TERMs this script for a gone caller (only with the watch on).
+  QH_ORPHAN=""
+  [ -n "$QH_CALLER" ] && { QH_ORPHAN="$(mktemp "${TMPDIR:-/tmp}/qh-orphan.XXXXXXXXXX" 2>/dev/null || mktemp /tmp/qh-orphan.XXXXXXXXXX)" || QH_ORPHAN=""; }
   ( trap - EXIT TERM INT HUP; trap '' PIPE
+    told=""
     while kill -0 -- "-$CMD" 2>/dev/null; do
       sleep 5 </dev/null >/dev/null 2>&1
+      # kosmos#10906: the caller gone while the command runs (a CI run cancelled on GitHub: the runner's worker goes and
+      # this script is handed to pid 1). One TERM to this script, whose trap exits through _qh_end: the command's group
+      # stopped with its grace, the claim and the label released. Once only (_qh_end ignores further TERMs anyway); the
+      # loop goes on, so a KILL of this script during that grace is still caught by the look below.
+      if [ -z "$told" ] && [ -n "$QH_CALLER" ] && case ",${QH_TEST_CALLER_BLIND:-}," in *,run,*) false ;; *) _qh_caller_gone ;; esac; then
+        told=1
+        [ -n "$QH_ORPHAN" ] && printf 'gone\n' > "$QH_ORPHAN" 2>/dev/null
+        kill -TERM "$$" 2>/dev/null
+      fi
       # Review 3: if this script was KILLed during its own grace, this TERMs again and gives a second full grace, and the
       # claim reads free meanwhile (its holder is dead). Review 5: that second TERM can cut a command's cleanup short if
       # the cleanup does not itself ignore TERM (run-tests.sh's does, after its first step).
