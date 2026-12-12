@@ -114,6 +114,16 @@ test('the activity says check-corrected with what it was', () => {
   const ev = evs.filter((e) => e && e.kind === 'check-corrected').pop();
   assert.ok(ev, 'CONTROL: the event was recorded: ' + JSON.stringify(evs.map((e) => e && e.kind)));
   assert.deepEqual([ev.check, ev.met, ev.wasMet, ev.how, ev.by], [2, true, false, 'they pass now', 'mona']);
+  assert.equal(require('./taskactphrase').phrase(ev), 'mona corrected done-when check 2 to met (was not met) after it closed: they pass now');
+});
+
+test('a first report on a closed task is worded as a report, not a correction', () => {
+  const n = closedTask();
+  tasks.setCheckResult(pid, n, 1, true, 'it loads', { by: 'mona', closedCheck: true });
+  const ev = events(n).filter((e) => e && e.kind === 'check-corrected').pop();
+  assert.ok(ev && !('wasMet' in ev), 'CONTROL: no earlier report: ' + JSON.stringify(ev));
+  assert.equal(get(n).doneWhenResults[0].earlier, undefined, 'nothing to keep');
+  assert.equal(require('./taskactphrase').phrase(ev), 'mona says done-when check 1 is met after it closed: it loads');
 });
 
 test('correcting one check keeps another check\'s earlier reports', () => {

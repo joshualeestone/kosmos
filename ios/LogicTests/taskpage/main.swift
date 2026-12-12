@@ -208,6 +208,10 @@ check(Board.activityPhrase(["kind": "edited", "fromTitle": "a", "title": "b"], n
 check(Board.activityPhrase(["kind": "edited"], name: named) == "Changed the task", "edited: no fields")
 check(Board.activityPhrase(["kind": "check-reported", "by": "mara", "check": 2, "met": true, "how": "node --test, 40 of 40"], name: named) == "Mara says done-when check 2 is met: node --test, 40 of 40", "check-reported: met, with how")
 check(Board.activityPhrase(["kind": "check-reported", "check": 1, "met": false], name: named) == "An agent says done-when check 1 is not met", "check-reported: unmet, nobody named")
+// kosmos#10880 slice 2: check-corrected, with what it was, and a first report made after the close.
+check(Board.activityPhrase(["kind": "check-corrected", "by": "mara", "check": 2, "met": true, "wasMet": false, "how": "the reason went away"], name: named) == "Mara corrected done-when check 2 to met (was not met) after it closed: the reason went away", "check-corrected: with what it was")
+check(Board.activityPhrase(["kind": "check-corrected", "by": "leo", "check": 3, "met": false, "wasMet": true], name: named) == "Leo corrected done-when check 3 to not met (was met) after it closed", "check-corrected: was met")
+check(Board.activityPhrase(["kind": "check-corrected", "check": 1, "met": false], name: named) == "An agent says done-when check 1 is not met after it closed", "check-corrected: a first report after the close")
 check(Board.activityPhrase(["kind": "edited"], name: named) != "edited", "CONTROL: edited no longer shows its bare kind")
 check(Board.activityPhrase(["kind": "run", "missedBefore": 1e300], name: { $0 }) == "Ran, after 1000000000 missed runs"
       && Board.activityPhrase(["kind": "undone", "files": 1e300], name: { $0 }) == "File changes undone (1000000000 files)",

@@ -121,7 +121,7 @@ function doneWhenWords(list) {
 }
 
 /* #8464 item 2: how each check went, as the agent reports it (`kosmos task check <p> <n> <i> met|unmet "<how>"`).
-   doneWhenResults is index-aligned with doneWhen: entry i is null (not reported) or { met, how, by, at, movedTo?, replaced?, file? } (replaced: { name, at }, kosmos#9803; file: see checkFileOf, kosmos#10697). A separate
+   doneWhenResults is index-aligned with doneWhen: entry i is null (not reported) or { met, how, by, at, movedTo?, replaced?, file?, afterClose?, earlier? } (replaced: { name, at }, kosmos#9803; file: see checkFileOf, kosmos#10697). A separate
    field, so doneWhen stays a list of strings and none of its readers change. It is an agent's REPORT, never a
    verification: every reader says the agent "says" or "reported" it, never that it is met. Nothing parses the built note (#5705). The results go when what
    they describe goes: a changed check drops its own result, a new list drops them all, and taking the built mark off,
@@ -2475,8 +2475,8 @@ function checkFileOf(f) {
  * #8464 item 2: an agent reports how one done-when check went. `check` is its number (1-based, as task list shows them),
  * `met` true or false, `how` one line of at most CHECK_HOW_MAX saying how it was checked. `by` is the reporting agent's
  * name, required: a report is an agent's word, and an unnamed one could be nobody's. The number is read inside the
- * write, against the checks as they are then. A closed task is refused (409), as is a task with no checks or no such
- * check. The same report again records nothing. Returns { task, changed }. Throws with a sentence and `err.status`.
+ * write, against the checks as they are then. A closed task is refused (409) unless `closedCheck` (below), as is a task with no checks or no such
+ * check. The same report again records nothing. Returns { task, changed, closedCheck? }. Throws with a sentence and `err.status`.
  * #8668: `movedTo`, a task number, says an UNMET check's part went to that task (another task on this project); the task
  * page shows the link on both tasks. Refused with met (a met check went nowhere), for this task itself, and (409) for a
  * task number with no task on this project.
