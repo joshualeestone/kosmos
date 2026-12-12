@@ -185,6 +185,12 @@ test('a Windows launch records the folder-trust line it newly wrote, replacing a
     // store.ROOT is read at load; this file's record must land in a temp store either way.
     assert.ok(path.resolve(store.ROOT).startsWith(path.resolve(os.tmpdir())), 'CONTROL: the store is a temp folder: ' + store.ROOT);
   }
+  // CI's Linux runner sets CLAUDE_CONFIG_DIR / AGENT_WORKFORCE_HOME, under which CONFIG() and the default-account file
+  // differ and recordLaunchWrite rightly records nothing (forgetReaches false). Pin the file both read, for this test.
+  const hadCfg = process.env.AGENT_WORKFORCE_CLAUDE_CONFIG;
+  process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(data, 'claude.json');
+  try {
+  assert.equal(trust.forgetReaches(null), true, 'CONTROL: the default-account file is the one CONFIG() names');
   // win32launch.recordShortTrust calls exactly this after every launch's trust write.
   const launch = { _recordShortTrustForTests: (sp, t) => trust.recordLaunchWrite(sp.name, t, sp.configDir || null) };
   trust.dropRecord('zz10803');
@@ -215,6 +221,9 @@ test('a Windows launch records the folder-trust line it newly wrote, replacing a
   launch._recordShortTrustForTests({ name: 'zz10803' }, { ok: true, already: true, key: path.join(data, 'w', 'zz10803') });
   assert.equal(trust.recordedWrite('zz10803'), null, 'a line that was already there is not ours to take back');
   trust.dropRecord('zz10803');
+  } finally {
+    if (hadCfg === undefined) delete process.env.AGENT_WORKFORCE_CLAUDE_CONFIG; else process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = hadCfg;
+  }
 });
 
 test('every Windows launch hands its trust write to recordLaunchWrite (the wiring the record test above relies on)', () => {
