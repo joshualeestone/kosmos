@@ -120,3 +120,28 @@ test('the built list carries closed tasks\' kept files only when asked (closedfi
   assert.equal(plain.status, 200);
   assert.equal('closedDelivered' in plain.json, false, 'not asked, so not sent');
 });
+
+test('review 6: the page\'s Tasks view and project view carry a closed task\'s kept files without their paths', async () => {
+  const n = tasks.create(projectId, { sentence: 'Write the brief', who: 'mona' }).number;
+  const first = await mark(n, asAgent('mona'), { files: [{ name: 'brief.md', fingerprint: A, file_path: FILE }] });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  tasks.close(projectId, n, { closedBy: 'person' });
+  const stored = tasks.byNumber(projects.readAll().find((x) => x.id === projectId), n);
+  assert.equal(stored.deliveredFiles[0].path, FILE, 'CONTROL: the stored task keeps the path, so a leak would show');
+  const view = await get(`/api/tasks?project=${projectId}&view=tasks`);
+  assert.equal(view.status, 200);
+  const shown = await get(`/api/project/${projectId}`);
+  assert.equal(shown.status, 200);
+  // The row wherever the response nests it: the task with this number and these words.
+  const find = (v) => {
+    if (!v || typeof v !== 'object') return null;
+    if (v.number === n && v.sentence === 'Write the brief') return v;
+    for (const k of Object.keys(v)) { const hit = find(v[k]); if (hit) return hit; }
+    return null;
+  };
+  for (const [what, j] of [['the Tasks view', view.json], ['the project view', shown.json]]) {
+    const row = find(j);
+    assert.ok(row && Array.isArray(row.deliveredFiles) && row.deliveredFiles[0].fingerprint === A, 'CONTROL: ' + what + ' carries the kept file');
+    assert.equal(JSON.stringify(j).includes(FILE), false, what + ' was sent a path on the agent\'s computer');
+  }
+});
