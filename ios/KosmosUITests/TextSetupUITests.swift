@@ -29,7 +29,7 @@ final class TextSetupUITests: XCTestCase {
         app.terminate()
         app = launch("code")
         // kosmos#10937: the rule is in the sentence that names the address, in a card above the boxes.
-        let rule = app.staticTexts.containing(NSPredicate(format: "label ENDSWITH %@", ", if it has a Kosmos+ account.")).firstMatch
+        let rule = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ", if it has a Kosmos+ account.")).firstMatch
         XCTAssertTrue(rule.waitForExistence(timeout: 10), "the code step does not say codes go only to addresses with an account")
         XCTAssertTrue(app.staticTexts["No code yet? Check the address for a typo, and look in spam."].exists, "the code step has no typo and spam check")
         let boxes = app.textFields["Six-digit code"], again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
@@ -38,8 +38,13 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertEqual(again.frame.midY, signIn.frame.midY, accuracy: 2, "Send again is not beside Sign in")
         // With the number pad up (the code field takes focus as the step opens), both stay above it. A simulator with a
         // hardware keyboard attached shows no pad; then there is nothing to be under.
+        // New to Kosmos+? is in the card, under the rule and above the boxes (Splinter 12-12 17:12).
+        let out0 = app.buttons["New to Kosmos+?"]
+        XCTAssertTrue(out0.exists && out0.frame.minY > rule.frame.maxY && out0.frame.maxY < boxes.frame.minY, "New to Kosmos+? is not in the card")
         let pad = app.keyboards.firstMatch
         if pad.waitForExistence(timeout: 3) {
+            Thread.sleep(forTimeInterval: 1.5)   // the pad's slide (and the view's scroll after it) has finished: frames at rest
+            XCTAssertLessThanOrEqual(out0.frame.maxY, pad.frame.minY + 1, "New to Kosmos+? is under the number pad")
             XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "Sign in is under the number pad")
             XCTAssertLessThanOrEqual(again.frame.maxY, pad.frame.minY + 1, "Send again is under the number pad")
         }

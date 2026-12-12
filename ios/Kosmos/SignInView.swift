@@ -676,10 +676,10 @@ struct SignInView: View {
             // kosmos#10937 (Mona m14532): at a large text size the column is taller than the space above the number pad;
             // when the code field takes focus, Sign in and Send again are scrolled into view above it. Once the pad is up:
             // the space shrinks as it opens, so a scroll made at the moment of focus would aim at the old height.
-            .onChange(of: focused) { now in
-                guard now, case .code = model.step, !model.fixedEmail else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { withAnimation { proxy.scrollTo(Self.codeRowID, anchor: .bottom) } }
-            }
+            // Review 1: on the step opening as well as on focus, since focus can stay true from the email field to the code
+            // field in one update, and then onChange(of: focused) never fires.
+            .onChange(of: focused) { now in if now { showCodeRow(proxy) } }
+            .onChange(of: model.step) { _ in showCodeRow(proxy) }
           }
         }
         // kosmos#9727: Back to the step before, never Close. Review 2: pinned at the top left like a navigation bar's,
@@ -698,6 +698,13 @@ struct SignInView: View {
     }
 
     private static let codeRowID = "signin-code-row"
+    private static let pairRadius: CGFloat = 12
+    /// After the pad has opened (about 0.25 s; twice that, to be past it): a scroll made as it starts aims at the old height.
+    /// If it lands early, the row may sit under the pad until the person scrolls; nothing else is lost.
+    private func showCodeRow(_ proxy: ScrollViewProxy) {
+        guard case .code = model.step, !model.fixedEmail else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { withAnimation { proxy.scrollTo(Self.codeRowID, anchor: .bottom) } }
+    }
 
     @ViewBuilder private var content: some View {
         switch model.step {
@@ -735,24 +742,26 @@ struct SignInView: View {
             .fixedSize(horizontal: false, vertical: true)
         case .code(let email) where !model.fixedEmail:
             // kosmos#10937 (Josh 12-12): the rule is in the card above the boxes, so it shows with the number pad up (the
-            // old footnote sat under it). Send the code again beside Sign in, so both stay above the pad on an iPhone SE.
-            // New to Kosmos+? stays below, where it was: inside the card it pushed Sign in under the pad on an SE (Mona).
+            // old footnote sat under it). New to Kosmos+? is in the card too, under the spam line (Splinter 12-12 17:12:
+            // it is the way forward for exactly the person this screen fails). Send again beside Sign in. On an iPhone SE
+            // the column is a little taller than the space above the pad, so the scroll below brings the row into view.
             title("Check your email")
             codeSentCard(email)
             codeField(submit: model.verify)
             errorLine
             // "Send again", as the steps-sent screen says it: "Send the code again" wrapped to two lines at half width
             // (Mona m14532; the longer words were ours, from #7042, not Josh's). VoiceOver reads Sign in first, straight
-            // after the code; the eye reads the row as the email step's, outlined left, filled right.
+            // after the code; the eye reads the row as the email step's, outlined left, filled right. One shape for the
+            // pair (Splinter 17:12): Send again is outlined in Sign in's rounded rectangle, not a capsule.
             HStack(spacing: 12) {
-                pill("Send again", fill: true, action: model.sendCode).disabled(model.busy)
+                pill("Send again", fill: true, rounded: true, action: model.sendCode).disabled(model.busy)
                 primary("Sign in", action: model.verify).accessibilitySortPriority(1)
+                    .buttonBorderShape(.roundedRectangle(radius: Self.pairRadius))
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .contain)
             .id(Self.codeRowID)
             if model.companyURL != nil { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
-            newHere
         case .code(let email):
             // A fresh sign-in (fixedEmail): the signed-in account's own address, so no card and no New to Kosmos+?.
             title("Check your email")
@@ -1043,15 +1052,17 @@ struct SignInView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "envelope").font(.body).foregroundColor(Palette.primary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-                (Text(SignIn.codeSentLead + " ").foregroundColor(Palette.secondary)
+                (Text(SignIn.codeSentLead).foregroundColor(Palette.secondary)
                     + Text(SignIn.wrappable(email: email)).fontWeight(.semibold).foregroundColor(Palette.primary)
                     + Text(SignIn.codeSentIfAccount).foregroundColor(Palette.secondary))
                     .font(.body).fixedSize(horizontal: false, vertical: true)
                 Text(SignIn.noCodeCheck).font(.subheadline).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                // Outlined, not filled: a filled pill vanishes on the card (Mona m14528).
+                pill(SignIn.newHere, rounded: true, action: model.startSignUp).disabled(model.busy).padding(.top, 2)
             }
             Spacer(minLength: 0)
         }
-        .padding(16)
+        .padding(.horizontal, 14).padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 12).fill(Palette.card))
     }
     private func footnote(_ text: String) -> some View {
@@ -1123,17 +1134,19 @@ struct SignInView: View {
     /// pill the width of the column, ink on the ground, 44pt tall. The name stays `link` for its many callers.
     private func link(_ label: String, action: @escaping () -> Void) -> some View { pill(label, action: action) }
     /// An outlined pill; `filled` takes the card colour inside its outline, for the row's main way (New to Kosmos?).
-    private func pill(_ label: String, filled: Bool = false, fill: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { pillLabel(label, filled: filled, fill: fill) }.buttonStyle(.plain)
+    /// `rounded`: Sign in's rounded rectangle instead of a capsule, beside or near it (kosmos#10937).
+    private func pill(_ label: String, filled: Bool = false, fill: Bool = false, rounded: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { pillLabel(label, filled: filled, fill: fill, rounded: rounded) }.buttonStyle(.plain)
     }
     /// `fill`: as tall as the row it is in (the email step's row, where one label can wrap and the other not).
-    private func pillLabel(_ label: String, filled: Bool = false, fill: Bool = false) -> some View {
-        Text(label).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary).multilineTextAlignment(.center)
+    private func pillLabel(_ label: String, filled: Bool = false, fill: Bool = false, rounded: Bool = false) -> some View {
+        let shape = rounded ? AnyShape(RoundedRectangle(cornerRadius: Self.pairRadius)) : AnyShape(Capsule())
+        return Text(label).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary).multilineTextAlignment(.center)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 44, maxHeight: fill ? .infinity : nil)
-            .background(Capsule().fill(filled ? Palette.card : Color.clear))
-            .overlay(Capsule().stroke(Palette.tertiary, lineWidth: 1.5))   // separator is 1.24:1, under the 3:1 an outline needs
-            .contentShape(Capsule())
+            .background(shape.fill(filled ? Palette.card : Color.clear))
+            .overlay(shape.stroke(Palette.tertiary, lineWidth: 1.5))   // separator is 1.24:1, under the 3:1 an outline needs
+            .contentShape(shape)
     }
     /// kosmos#9727: Back at the top left of every step that has a step before it (SignIn.back), in ink, as iOS draws it.
     @ViewBuilder private var backButton: some View {
