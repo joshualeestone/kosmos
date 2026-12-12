@@ -186,6 +186,20 @@ test('makeRunner: each gh call gets the smaller of its own timeout and what is l
   assert.equal(failed.status, -1);
 });
 
+test('check: --repo in another case still judges the job; a completed_at a little in the future is not hidden', () => {
+  const g = fakeGh({
+    [checksKey(1)]: { status: 8, stdout: [{ name: 'test', bucket: 'pending', link: LINK }] },
+    [jobKey('150404917042')]: { stdout: REAL_JOB },
+  });
+  const mixed = 'JoshuaLeeStone/Kosmos';
+  const run = (args) => g.run(args.map((a) => (a === mixed ? REPO : a.replace(mixed, REPO))));
+  const r = spc.check({ pr: '1', repo: mixed, minMinutes: 15, now: DONE_AT + 15 * MIN, run });
+  assert.equal(r.code, spc.EXIT.STALE, 'a mixed-case --repo hid a stale job: ' + JSON.stringify(r));
+  const skew = spc.check({ pr: '1', repo: REPO, minMinutes: 0, now: DONE_AT - 30000, run: g.run });
+  assert.equal(skew.code, spc.EXIT.STALE, 'a clock behind GitHub hid the job at --min-minutes 0');
+  assert.equal(skew.stale[0].minutes, 0);
+});
+
 test('check: control characters in a check name or link cannot break the output line', () => {
   const r = spc.check({
     pr: '1', repo: REPO, minMinutes: 0, now: DONE_AT,
@@ -219,6 +233,8 @@ test('check: a pending check that is not an Actions job (an outside check) is no
   const other = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT, run: fakeGh({ [checksKey(1)]: { status: 8, stdout: [{ name: 'x', bucket: 'pending', link: 'https://github.com/someone/else/actions/runs/1/job/2' }] } }).run });
   assert.equal(other.code, spc.EXIT.NONE, 'a job in another repository was read under --repo');
   assert.deepEqual(other.notes, ['pending check not judged (a job in another repository): x']);
+  const offHost = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT, run: fakeGh({ [checksKey(1)]: { status: 8, stdout: [{ name: 'y', bucket: 'pending', link: `https://other.host/${REPO}/actions/runs/1/job/2` }] } }).run });
+  assert.deepEqual(offHost.notes, ['pending check not judged (no job link): y'], 'a link on another host was read as a job');
 });
 
 test('the .sh wrapper end to end: stdout names the check and link, exit 3; usage is 64; a dead gh is 2', { skip: SKIP_SHEBANG }, () => {

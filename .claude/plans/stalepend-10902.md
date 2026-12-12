@@ -26,8 +26,10 @@ calls on its waiting branch. Baron wires the pool himself (his script, outside t
 - Control characters in a check name or link are replaced, so the output lines cannot be broken or forged.
 - Never treats a job as passed, never re-runs, never merges.
 - A queued or running job with none of those signs is a real wait and is left alone (tonight's macOS waits).
-- A pending check that is not an Actions job (an outside check), or is a job in another repository, is not judged,
-  and is named on stderr as not judged.
+- A job link must be `https://github.com/<owner>/<repo>/actions/runs/<run>/job/<job>`. A pending check whose link is not
+  (an outside check), or names another repository (compared without case), is not judged, and is named on stderr as
+  not judged.
+- Minutes stale never go below 0, so a local clock a little behind GitHub cannot hide a job.
 - A run read that fails is a failed read (exit 2), even when the job alone shows it finished: with no run there is no
   clock, and naming it at once would false-alarm on a job that is only now finishing. The pool asks again next pass.
 - Exit codes (Baron's ask): 0 none, 3 stale named, 2 could not read, 64 usage. A failed gh call is never 0. A stale

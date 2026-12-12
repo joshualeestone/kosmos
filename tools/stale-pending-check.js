@@ -39,7 +39,7 @@
 const { spawnSync } = require('node:child_process');
 
 const EXIT = { NONE: 0, READ: 2, STALE: 3, USAGE: 64 };
-const JOB_LINK = /\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#]|$)/;
+const JOB_LINK = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#]|$)/;
 const CALL_MS = 60000;
 const BUDGET_MS = 120000;
 
@@ -82,26 +82,26 @@ function check({ pr, repo, minMinutes, now, run }) {
     // Said on stderr, so exit 0 is never read as every pending check having been judged.
     if (!m) { notes.push('pending check not judged (no job link): ' + oneLine(c.name)); continue; }
     // A job in another repository cannot be read under --repo: not judged, rather than a failed read every pass.
-    if (!String(c.link).includes(`/${repo}/actions/runs/`)) { notes.push('pending check not judged (a job in another repository): ' + oneLine(c.name)); continue; }
-    const jobRes = run(['api', `repos/${repo}/actions/jobs/${m[2]}`]);
+    if (m[1].toLowerCase() !== repo.toLowerCase()) { notes.push('pending check not judged (a job in another repository): ' + oneLine(c.name)); continue; }
+    const jobRes = run(['api', `repos/${repo}/actions/jobs/${m[3]}`]);
     const job = jobRes.status === 0 ? parseJson(jobRes.stdout) : undefined;
-    if (!job || typeof job !== 'object' || typeof job.status !== 'string') { errors.push('could not read job ' + m[2] + ' (' + oneLine(c.name) + ')'); continue; }
+    if (!job || typeof job !== 'object' || typeof job.status !== 'string') { errors.push('could not read job ' + m[3] + ' (' + oneLine(c.name) + ')'); continue; }
     let runObj = null;
     // The run is read whenever the job carries no completed_at: it may be the only sign the job finished,
     // and otherwise the only time to measure from.
     if (job.completed_at == null) {
-      if (!runs.has(m[1])) {
-        const runRes = run(['api', `repos/${repo}/actions/runs/${m[1]}`]);
-        runs.set(m[1], runRes.status === 0 ? parseJson(runRes.stdout) : undefined);
+      if (!runs.has(m[2])) {
+        const runRes = run(['api', `repos/${repo}/actions/runs/${m[2]}`]);
+        runs.set(m[2], runRes.status === 0 ? parseJson(runRes.stdout) : undefined);
       }
-      runObj = runs.get(m[1]);
-      if (!runObj || typeof runObj !== 'object' || typeof runObj.status !== 'string') { errors.push('could not read run ' + m[1] + ' (' + oneLine(c.name) + ')'); continue; }
+      runObj = runs.get(m[2]);
+      if (!runObj || typeof runObj !== 'object' || typeof runObj.status !== 'string') { errors.push('could not read run ' + m[2] + ' (' + oneLine(c.name) + ')'); continue; }
     }
     const v = classify(job, runObj);
     if (!v.stale) continue;
     // A stale job with no time to measure from is named at once: it is stale, and waiting for a
     // clock that will never start is the silence this exists to end.
-    const minutes = v.since == null ? null : Math.floor((now - v.since) / 60000);
+    const minutes = v.since == null ? null : Math.max(0, Math.floor((now - v.since) / 60000));
     if (minutes != null && minutes < minMinutes) continue;
     stale.push({ name: oneLine(c.name), link: oneLine(c.link), minutes });
   }
