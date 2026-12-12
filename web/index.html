@@ -29997,6 +29997,7 @@ async function tick() {
     try { tskRosterChanged(); } catch (err) { console.error('[tasks view] repaint after a roster change failed', err); }
     try { tskDayPoll(); } catch { /* kosmos#9944: the Your day band's re-read never breaks the poll */ }
     LAST_AT = Date.now();  // #1150: the moment this sample reached the page
+    if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = pollStartAt;   // kosmos#10059
     // kosmos#10843: who is working decides the restart line's main button; after LAST_AT, which agentStateOf reads.
     try { if (RLINE.line) paintRestartLine(); } catch { /* the line never breaks the poll */ }
     try { paintBoardMemory(data.boardMemory); } catch { /* kosmos#10380: a line in Settings never breaks the poll */ }
@@ -46086,6 +46087,7 @@ let LAST = [];
  * comparing them cannot be wrong about clock skew.
  */
 let LAST_AT = 0;
+let LAST_ASKED_AT = 0;   // kosmos#10059: when the board poll whose answer is in LAST was sent (boardReadingStale)
 const ROOM_SPOKE_AT = new Map();
 /**
  * 🛑 #2660: THE SAME THING, FOR THE DIALOG BOX, BECAUSE #1150 ONLY EVER FIXED
@@ -76797,7 +76799,7 @@ let PJ_AGENTS_UNREADABLE = false;
 // could not look" -- and a caller filtering a stale-or-initial [] would render
 // "there is nothing" for "we could not see". pjAnswerFrom is that caller.
 let PJ_READ_FAILED = false;
-let PJ_READ_AT = 0;   // kosmos#10009: when the projects poll last answered (memberWithOneState)
+let PJ_ASKED_AT = 0;   // kosmos#10059: when the projects poll that last answered was sent (boardReadingStale)
 // Unsent words, parked per project AS TYPED (rounds 33-34). Since kosmos#9132
 // this map is kept in localStorage too (keptDrafts), so a reload keeps them. Sites
 // that clear the box programmatically (a send that took the text) also
@@ -77228,9 +77230,10 @@ function memberPresent(m) {
   return !!m && (m.present === true || (!boardReadingStale() && typeof boardCardOf === 'function' && !!boardCardOf(m.sessionName)));
 }
 /* Review 6/8: the board reading well behind the projects one (the board poll failing while projects answers). Neither
-   its state nor its presence is used then. */
+   its state nor its presence is used then. kosmos#10059: the two readings are compared by when each poll was SENT, so a
+   slow board answer counts as old as the moment it was asked. */
 function boardReadingStale() {
-  return typeof PJ_READ_AT !== 'undefined' && typeof LAST_AT !== 'undefined' && PJ_READ_AT - LAST_AT > ONE_STATE_STALE_MS;
+  return typeof PJ_ASKED_AT !== 'undefined' && typeof LAST_ASKED_AT !== 'undefined' && PJ_ASKED_AT - LAST_ASKED_AT > ONE_STATE_STALE_MS;
 }
 function boardCardOf(sessionName) {
   return typeof LAST !== 'undefined' && Array.isArray(LAST) ? (LAST.find((x) => x && x.sessionName === sessionName) || null) : null;
@@ -78691,6 +78694,7 @@ let PJ_GEN = 0;
 
 async function loadProjects() {
   const mine = ++PJ_GEN;
+  const askedAt = Date.now();   // kosmos#10059
   let got403 = false; // #2023: did THIS read get a 403 (not-signed-in), specifically?
   let gotSignedOut = false; // #718 state 3: did THIS read get the relay's signed-out 401?
   let reached = false; // #718 state 1: did THIS read get any answer at all?
@@ -78731,7 +78735,7 @@ async function loadProjects() {
       throw new Error(body.error || 'we cannot read your projects right now');
     }
     PROJECTS = body.projects || [];
-    if (typeof PJ_READ_AT !== 'undefined') PJ_READ_AT = Date.now();   // kosmos#10009
+    if (typeof PJ_ASKED_AT !== 'undefined') PJ_ASKED_AT = askedAt;   // kosmos#10059
     /* #5551 review: an agent page opened from a project names it; a rename (or a list that arrives late) repaints it. */
     /* typeof first: loadProjects is lifted and run alone by tests (web.projects-signed-out-718), where this global is absent. */
     if (typeof DETAIL_FROM_PROJECT !== 'undefined' && DETAIL_FROM_PROJECT && typeof detailBackPaint === 'function') detailBackPaint();
