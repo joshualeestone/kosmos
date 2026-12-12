@@ -24,7 +24,7 @@ let failedAt = null;    // when the last read failed (Date.now()), or null
 async function readOnce(run) {
   let out;
   try {
-    out = await run(SYSCTL, ['-n', 'hw.model'], { encoding: 'utf8', timeout: READ_MS, stdio: ['ignore', 'pipe', 'ignore'] });
+    out = await run(SYSCTL, ['-n', 'hw.model'], { encoding: 'utf8', timeout: READ_MS });
   } catch {
     return null;
   }

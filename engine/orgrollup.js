@@ -1058,13 +1058,6 @@ async function tick(opts) {
       repeatLastPolicy(g, st);
     }
   }
-  /* kosmos#10826 item 1: the model leaves only under words that name it (modelConsented, from NAMES_MODEL). Not part of
-     the signature, so it never makes a change send by itself. */
-  delete g.computerModel;
-  if (accepted.modelConsented === true) {
-    const model = await (o.macModel || require('./macmodel').macModel)();
-    if (model) g.computerModel = model;
-  }
   if (due && g.partial) {
     const since = Number.isFinite(st.partialSince) && st.partialSince <= now ? st.partialSince : null;
     if (since === null) { writeState(root, Object.assign({}, st, { enrolledAs, partialSince: now })); return { sent: false, because: 'the board could not be read in full; waiting before the daily' }; }
@@ -1081,6 +1074,16 @@ async function tick(opts) {
   /* kosmos#6842 slice 3: per-project use, on the daily send only (a change send would say when work finished), under words
      naming it. */
   if (due && accepted.projectUsageConsented === true) await readProjectUsage(src, g, o.projectUsageReadMs);
+  /* kosmos#10826 item 1: the computer's model, read only for a send and only under words that name it (modelConsented,
+     from NAMES_MODEL). Not part of the signature, so it never makes a change send by itself. A fault leaves it out and
+     never stops the send. */
+  delete g.computerModel;
+  if (accepted.modelConsented === true) {
+    try {
+      const model = await (o.macModel || require('./macmodel').macModel)();
+      if (model) g.computerModel = model;
+    } catch { /* left out */ }
+  }
   const body = build(Object.assign({ world: rec.world, at: new Date(now).toISOString(), reason: due ? 'daily' : 'change', nowMs: now }, g));
   /* #5532 (v1.5): the computer print pinned at enroll, made from this world's own record. Once a print is pinned the
      company refuses a rollup without it (a copy would just leave it out), so a read still retrying waits for the next

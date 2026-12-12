@@ -159,3 +159,30 @@ test('#10826 macModel: a good read is kept; a failed one is retried only after R
   assert.equal(await mm.macModel({ platform: 'darwin', exec: working, now: T0 + 2 * mm.RETRY_MS }), 'Mac16,11');
   assert.equal(good, 1, 'a good read was not kept');
 });
+
+test('#10826 rollup: a model read that throws leaves the field out and the report still goes', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-w-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const c = coordinator();
+  await oe.enroll('ACME-JOIN-1234', true, { root, remote: c });
+  accept(root, [AGENTS_LINE, MODEL_LINE]);
+  const res = await r.tick({ root, remote: c, sources: sources(), now: Date.UTC(2026, 11, 11, 12), macModel: async () => { throw new Error('boom'); } });
+  assert.equal(res.sent, true, JSON.stringify(res));
+  assert.equal('computerModel' in c.sent.filter((x) => x.route === r.ROUTE)[0].body, false);
+});
+
+test('#10826 rollup: nothing due, nothing read', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-w-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const c = coordinator();
+  await oe.enroll('ACME-JOIN-1234', true, { root, remote: c });
+  accept(root, [AGENTS_LINE, MODEL_LINE]);
+  let reads = 0;
+  const macModel = async () => { reads++; return 'Mac16,11'; };
+  const T = Date.UTC(2026, 11, 11, 12);
+  assert.equal((await r.tick({ root, remote: c, sources: sources(), now: T, macModel })).sent, true);
+  assert.equal(reads, 1);
+  const again = await r.tick({ root, remote: c, sources: sources(), now: T + 60e3, macModel });
+  assert.equal(again.sent, false, JSON.stringify(again));
+  assert.equal(reads, 1, 'the model was read on a tick that sent nothing');
+});

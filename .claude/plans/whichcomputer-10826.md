@@ -7,7 +7,7 @@ The console half is kosmos-relay branch whichcomputer-10826 (one relay push, aft
 
 ## What finished looks like
 - On macOS, the daily report (and any change report) carries `computerModel`, this computer's model identifier from
-  `sysctl -n hw.model` (for example "Mac16,11"), only when the accepted consent words name "model of this computer".
+  `sysctl -n hw.model` (for example "Mac16,11"), only when the accepted consent words name "the model of this computer".
 - Nothing else about the computer is read or sent: no ComputerName, no host name, no serial, no hardware id.
 - Off macOS, after any failed read, or for anything not shaped like a model identifier, the field is left out.
 - Tests pin each of those, and the existing body-shape tests still pass (words without the phrase send no model).
@@ -15,7 +15,7 @@ The console half is kosmos-relay branch whichcomputer-10826 (one relay push, aft
 ## Calls made
 - Carrier: the rollup only, not the enroll body. The rollup goes daily and after a join, so computers that joined
   before this ships report it too, and the enroll contract stays as it is. Rejected: enroll (would reach only new joins).
-- Gate: a new consent phrase, NAMES_MODEL = /\bmodel of this computer\b/i, read from the accepted words each time, as
+- Gate: a new consent phrase, NAMES_MODEL = /\bthe model of this computer\b/i, read from the accepted words each time, as
   NAMES_POLICY is. The coordinator reads the same phrase (consent_names_model) and refuses a model under words that do
   not name it. The line itself is Josh's to approve (Liu Kang, m9781); it is on the card (issuecomment-7639308500).
   This PR does not go to the merge pool before that OK.
