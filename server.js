@@ -786,7 +786,7 @@ function failoverRunnerOf(card) {
   try { const prov = store.readProfile(card.sessionName).provider; if (prov) return create.providerRunner(prov); } catch { /* no profile */ }
   return null;
 }
-function givePart(projectId, n, partId, who, { screen, roster, assigner, asyncDelivery, noPage, from, by } = {}) {
+function givePart(projectId, n, partId, who, { screen, roster, assigner, asyncDelivery, noPage, from, by, why } = {}) {
   if (!screen && !assigner) {
     const v = tasks.partValve();
     if (v.refused) return { ok: false, status: 429, because: v.because, retryAfterSecs: v.retryAfterSecs };
@@ -811,8 +811,8 @@ function givePart(projectId, n, partId, who, { screen, roster, assigner, asyncDe
   /* #5382: a failover move (`from`: the rate-limited agent the Assigner takes the part from) is refused unless the part is
      still on that agent and still open, not held and not built, at the moment of the write (tasks.assignPart). */
   const failoverFrom = assigner && typeof from === 'string' && from ? from : null;
-  const made = failoverFrom ? { via: 'assigner', onlyIfWho: failoverFrom, failover: true }
-    : assigner ? { via: 'assigner', onlyIfFree: true } : screen ? { via: 'screen' } : { via: 'process', by };   // #6103: `by`, the named caller (movedBy)
+  const made = failoverFrom ? { via: 'assigner', onlyIfWho: failoverFrom, failover: true, why }
+    : assigner ? { via: 'assigner', onlyIfFree: true, why } : screen ? { via: 'screen' } : { via: 'process', by };   // #6103: `by`, the named caller (movedBy); #10949: why
   let out;
   try { out = tasks.assignPart(projectId, n, partId, who, made); }
   catch (err) { require('./engine/agyquota').releaseCapStart(capSlot); throw err; }   // a write that threw gave nothing
@@ -35123,7 +35123,7 @@ function start(port = PORT) {
             readCommitment: (session) => commitments.read(session),
             readRunner: (card) => failoverRunnerOf(card),   // #5382: the runner the failover compares (null: unknown)
             readGoal: (project) => brief.readGoal(project && project.folder),
-            give: (projectId, n, partId, who, roster, from) => givePart(projectId, n, partId, who, { assigner: true, roster: sendRoster() || roster, from }),   // #7693: fresh at the send
+            give: (projectId, n, partId, who, roster, from, why) => givePart(projectId, n, partId, who, { assigner: true, roster: sendRoster() || roster, from, why }),   // #7693: fresh at the send; #10949: why
             ask: (session, text, roster) => chat.deliverAutomatic(session, text, sendRoster() || roster),   // #7693: fresh at the send
             DELIVERY: chat.DELIVERY,
           });

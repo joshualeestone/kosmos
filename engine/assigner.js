@@ -573,6 +573,20 @@ function failoverPick(session, runner, stalled, projects, movedParts, taken = ne
  * @param {number} o.now  ms clock
  * @returns {{toAssign: Array<object>, toAsk: Array<object>, next: object}}
  */
+/* #10949: why the Assigner chose this agent, recorded with the give (engine/tasks.js assignPart, the task's activity).
+   Kosmos's own facts only: how long it had been free, how many other members of the project were ready for work in
+   the same pass (a member whose role here is review only is not counted: it is never given the project's tasks), and
+   its role here as the member set it (null when none). The Assigner does not match role words to the task (#10949
+   option 2 is not built), so the role is said, never used. */
+function whyPicked(projectId, session, since, ready, projects, now) {
+  const p = projects.find((x) => x && x.id === projectId) || null;
+  const pr = require('./projects');
+  const members = new Set(p && Array.isArray(p.agents) ? p.agents : []);
+  const others = ready.filter((r) => r.a.sessionName !== session && members.has(r.a.sessionName)
+    && !pr.reviewOnlyHere(p, r.a.sessionName)).length;
+  return { freeMin: Math.max(0, Math.floor((now - since) / 60000)), others, role: p ? pr.roleHereOf(p, session) : null };
+}
+
 function step({ prev, roster, setting, records, commitments, goals, now, runners }) {
   const base = prev && prev.idleSince instanceof Map ? prev : emptyMemory();
   if (!setting || setting.on !== true) return { toAssign: [], toAsk: [], next: emptyMemory() };
@@ -620,6 +634,9 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
   }
   const stalled = setting.failover === true && ripe.size ? stalledParts(projects, ripe, runnerOf, now, limitedSince) : [];
   const movedParts = new Set();
+  /* #10949: every agent ready for work this pass, found before any is given work, so a pick can say how many other
+     members of its project were ready too. The same checks, in the same order, as when they ran inside the loop below. */
+  const ready = [];
   for (const a of Array.isArray(roster) ? roster : []) {
     if (!idleCard(a)) continue;
     const session = a.sessionName;
@@ -634,6 +651,10 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
     let held = null;
     try { held = require('./agyquota').heldForAgy(session, roster, now); } catch { held = null; }   // #4588 ask 3: the cap too
     if (held !== null) continue;
+    ready.push({ a, since });
+  }
+  for (const { a, since } of ready) {
+    const session = a.sessionName;
     /* #5382: work stalled on a rate-limited agent comes before the backlog: it was already started for somebody. */
     const heldBack = { young: false };   // #9168
     const moved = stalled.length ? failoverPick(session, runnerOf.get(session) || null, stalled, projects, movedParts, taken, now) : null;
@@ -648,7 +669,7 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
       else taken.add(choice.projectId + '#' + choice.n);
       if (choice.treeKey) taken.add(choice.treeKey);   // #5678: the tree is this agent's for the rest of the pass
       const { treeKey: _tk, ...given } = choice;
-      toAssign.push({ session, name: a.name || session, ...given });
+      toAssign.push({ session, name: a.name || session, ...given, why: whyPicked(choice.projectId, session, since, ready, projects, now) });
       log.push({ at: now, session });
       continue;
     }
@@ -694,7 +715,7 @@ function runOnce({ prev, roster, setting, records, commitments, goals, now, give
   const acted = [];
   for (const item of out.toAssign) {
     let res;
-    try { res = give(item.projectId, item.n, item.partId, item.session, item.from); } catch (err) { res = { ok: false, because: String((err && err.message) || err) }; }
+    try { res = give(item.projectId, item.n, item.partId, item.session, item.from, item.why); } catch (err) { res = { ok: false, because: String((err && err.message) || err) }; }
     const ok = Boolean(res && res.ok);
     if (!ok) {
       // Finds this give's own charge by (now, session): step charges each session at most once
@@ -798,7 +819,7 @@ function tick({ prev, now, readSetting, readRoster, readRecords, readCommitment,
     }
   }
   return runOnce({ prev, roster, setting, records, commitments: states, goals, now, DELIVERY, runners,
-    give: (projectId, n, partId, who, from) => give(projectId, n, partId, who, roster, from),
+    give: (projectId, n, partId, who, from, why) => give(projectId, n, partId, who, roster, from, why),
     ask: typeof ask === 'function' ? (session, text) => ask(session, text, roster) : undefined });
 }
 
