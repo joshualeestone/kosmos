@@ -18051,6 +18051,9 @@ window.kosmosMeasureScrollbarWidth();
             <option value="mistral" disabled>Mistral &middot; coming soon</option>
           </select>
         </div>
+        <!-- kosmos#10826 item 5: the AI providers the company's policy allows, said before the form is filled in, in Add a
+             provider's words (createPolicyNote). Hidden while there is no list. -->
+        <p class="fhint" id="create-policy-note" hidden></p>
         <!-- ⚠️ HIDDEN AT ONE ACCOUNT, SHOWN AT TWO OR MORE. Josh re-ruled #2097
              on 2026-09-04, superseding the earlier "shown even at one" note that
              stood here: a single-entry menu is a choice presented to someone who
@@ -38957,6 +38960,15 @@ function acctPolicyNote() {
     el.textContent = t; el.hidden = !t;
   }).catch(() => {});
 }
+/* kosmos#10826 item 5: the same line on New agent, under the provider menu, from an /api/policy answer (its `providers`,
+   sent only while a list is in force; null or no list hides the line). */
+function createPolicyNote(j) {
+  const el = document.getElementById('create-policy-note');
+  if (!el) return;
+  const p = j && j.providers && typeof j.providers === 'object' && Array.isArray(j.providers.names) ? j.providers : null;
+  const t = p ? acctPolicyNoteText({ enrolled: true, org: { kind: p.kind }, allowedProviderNames: p.names }) : '';
+  el.textContent = t; el.hidden = !t;
+}
 function closeAcctAdd() {
   ACCT_ADD_VISIT += 1;   // #3939 slice 3c-2: a late answer from this visit acts on nothing
   { const pn = document.getElementById('acct-policy-note'); if (pn) { pn.hidden = true; pn.textContent = ''; } }   // kosmos#8938: never carried into a Sign in again
@@ -54674,12 +54686,21 @@ async function paintPolicy() {
     const got = await (await fetch('/api/policy', { cache: 'no-store' })).json();
     /* #5534 slice 4: the company's AI policy, set in its Kosmos policy, comes first and cannot be changed here. */
     const company = got.company && typeof got.company === 'object' && typeof got.company.name === 'string' ? got.company : null;
+    /* kosmos#10826 item 4: the AI providers the company's policy allows (the board sends them only while a list is in
+       force), said here as a read-only entry too, so a member whose company set only that rule is not told there are
+       no policies. The words are Add a provider's own (acctPolicyNoteText). */
+    const providers = got.providers && typeof got.providers === 'object' && Array.isArray(got.providers.names) ? got.providers : null;
+    const rule = providers ? acctPolicyNoteText({ enrolled: true, org: { kind: providers.kind }, allowedProviderNames: providers.names }) : '';
+    const ruleOrg = { kind: providers && providers.kind };
     if (got.state !== 'saved') {
       const p = document.createElement('p'); p.className = 'fhint';
       p.textContent = got.state === 'unknown'
         ? pjSentence(got.because || 'we could not read the saved policies')
-        : (company ? plusOrgIn(company, 'Every agent gets your company\'s policy below; each one starts following it at its next restart.') : 'No policies here yet.');   // kosmos#6263
+        : company ? plusOrgIn(company, 'Every agent gets your company\'s policy below; each one starts following it at its next restart.')   // kosmos#6263
+        : rule ? plusOrgIn(ruleOrg, 'Your company sets which AI providers this Kosmos may use, below. There are no other policies here yet.')
+        : 'No policies here yet.';
       box.append(p);
+      if (rule) box.append(polProvidersCard(rule, ruleOrg));
       if (company) box.append(polCompanyCard(company));
       return;
     }
@@ -54692,6 +54713,7 @@ async function paintPolicy() {
       ? 'Every agent gets it; each one starts following it at its next restart.'
       : 'Every agent gets all of these; each one starts following them at its next restart.';
     box.append(lead);
+    if (rule) box.append(polProvidersCard(rule, ruleOrg));   // kosmos#10826 item 4: not handed to agents, so not counted above
     if (company) box.append(polCompanyCard(company));
     for (const p of list) box.append(polCard(p));
   } catch {
@@ -54711,6 +54733,19 @@ function polCompanyCard(c) {
   d.textContent = plusOrgIn(c, 'Set by your company in its Kosmos policy. Only your company can change or remove it.');   // kosmos#6263: c.kind, from the board
   const o = document.createElement('span'); o.className = 'fhint polopen';
   o.textContent = (c.opening || '') + (c.chars > 240 ? '…' : '');
+  card.append(head, d, o);
+  return card;
+}
+/* kosmos#10826 item 4: the company's AI provider rule, read-only like its policy entry, in Add a provider's words. */
+function polProvidersCard(rule, org) {
+  const card = document.createElement('div'); card.className = 'polcard polcompany';
+  const head = document.createElement('div'); head.className = 'polhead';
+  const n = document.createElement('b'); n.className = 'polname'; n.textContent = 'AI providers';
+  head.append(n);
+  const d = document.createElement('span'); d.className = 'fhint polfrom';
+  d.textContent = plusOrgIn(org, 'Set by your company in its Kosmos policy. Only your company can change or remove it.');
+  const o = document.createElement('span'); o.className = 'fhint polopen';
+  o.textContent = rule;
   card.append(head, d, o);
   return card;
 }
@@ -62950,7 +62985,7 @@ function plusOrgMaybe(keepMsg) {   // keepMsg: a refusal about the NEW state sta
 // company: whether the view is a company now. left: a count of the times it stopped being one, so a press that ends
 // after that writes neither its line nor its key into whatever view is there by then.
 // asideSaid (slice 3): the line is a successful set-aside's, which keeps the block up until another line replaces it.
-const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false, left: 0, asideSaid: false };
+const PLUS_ADMINKEY = { at: 0, busy: false, state: null, made: 0, readSaid: false, company: false, left: 0, asideSaid: false, member: false };
 function plusAdminKeyShow() {
   const box = document.getElementById('plus-org-adminkey');
   if (!box) return;
@@ -62968,7 +63003,10 @@ function plusAdminKeyShow() {
   if (s && (key || s.offer === true)) PLUS_ADMINKEY.asideSaid = false;
   const asideLine = PLUS_ADMINKEY.asideSaid && !PLUS_ADMINKEY.readSaid && document.getElementById('plus-org-adminkey-msg').textContent !== '';
   box.hidden = !((s && (s.offer === true || key || err || s.aside === true)) || pressLine || asideLine);
-  document.getElementById('plus-org-adminkey-what').hidden = !!key;
+  // kosmos#10826 item 3: a member's computer is not asked to make a key (s.member), even beside a stuck one.
+  // Held on PLUS_ADMINKEY, not read off s, so it holds while a set-aside's read is out (state null there).
+  if (s) PLUS_ADMINKEY.member = s.member === true;
+  document.getElementById('plus-org-adminkey-what').hidden = !!key || PLUS_ADMINKEY.member;
   document.getElementById('plus-org-adminkey-row').hidden = !(s && s.offer === true) || !!key;
   document.getElementById('plus-org-adminkey-make').disabled = PLUS_ADMINKEY.busy;
   // Slice 2: the server offers this only for a key that cannot be used here (s.aside), never beside a working one.
@@ -62991,7 +63029,7 @@ function plusAdminKeyMaybe(company) {
   // Review 3: a line about one company's key never waits under the next company's view.
   if (PLUS_ADMINKEY.company && !company) PLUS_ADMINKEY.left += 1;
   PLUS_ADMINKEY.company = !!company;
-  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; PLUS_ADMINKEY.asideSaid = false; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
+  if (!company) { box.hidden = true; PLUS_ADMINKEY.state = null; PLUS_ADMINKEY.at = 0; PLUS_ADMINKEY.asideSaid = false; PLUS_ADMINKEY.member = false; document.getElementById('plus-org-adminkey-msg').textContent = ''; return; }
   if (PLUS_ADMINKEY.busy || Date.now() - PLUS_ADMINKEY.at < 60000) { plusAdminKeyShow(); return; }
   PLUS_ADMINKEY.at = Date.now();
   const made = PLUS_ADMINKEY.made, left = PLUS_ADMINKEY.left;
@@ -75533,6 +75571,12 @@ async function loadCreateExtras(kept) {   // kept: kosmos#8040, the picks to put
      in. Caught in challenge-loop iteration 8: this call site was the one
      of four that never got this treatment. */
   if (asel) asel.innerHTML = '<option value="" disabled selected>Checking…</option>';
+  createPolicyNote(null);   // kosmos#10826 item 5: no line carried over from an earlier open
+  /* /api/policy, not /api/org: a GET of /api/org spends the one-time notes (stoppedFor, leaveRefused) that Settings,
+     Kosmos+ exists to show, and this form opens far more often than that screen. */
+  const polRead = fetch('/api/policy', { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+  // Said on its own, not only beside the default below, which a return in the block can skip.
+  polRead.then((j) => { if (gen === EXTRAS_GEN) createPolicyNote(j); });
   (async () => {
     let list = [];
     let known = false;
@@ -75629,6 +75673,20 @@ async function loadCreateExtras(kept) {   // kept: kosmos#8040, the picks to put
             && (!x.connection || x.connection.state !== 'none') && x.offerable !== false));
         if (only) { prov.value = only; applyCreateProviderUI(); }
       }
+    }
+    /* kosmos#10826 item 5: a company policy that limits the providers is said up front, and an untouched default on a
+       provider it does not allow moves to one it does (one with an account first), instead of the refusal coming only
+       at Create agent. A deliberate pick, or an import's, is left as it is: create still refuses it, saying why. */
+    // Bounded, so a slow board holds a kept form's restore (below) back by 3 s at most; a late answer still says the line.
+    const pol = await Promise.race([polRead, new Promise((r) => setTimeout(() => r(null), 3000))]);
+    if (gen !== EXTRAS_GEN) return;
+    const allowed = pol && pol.providers && Array.isArray(pol.providers.ids) ? pol.providers.ids : null;
+    if (prov && allowed && !CREATE_PROVIDER_TOUCHED && !allowed.includes(prov.value)) {
+      const open = Array.prototype.filter.call(prov.options, (o) => !o.disabled && allowed.includes(o.value));
+      // With no account on any allowed provider, the first one offered. Options another painter turned off are skipped
+      // (see the plan, adminday-10826.md, for why this does not turn options off itself).
+      const pick = open.find((o) => CREATE_ACCOUNTS.some((x) => x && acctProvider(x) === o.value)) || open[0];
+      if (pick) { prov.value = pick.value; applyCreateProviderUI(); }
     }
     if (kept) createKeptRestore(kept);
   })();

@@ -5676,6 +5676,23 @@ function webhookTrouble(err, what) {
   };
 }
 
+/* kosmos#8938, kosmos#10826: the AI providers the company's (or family's) policy in force here allows, as ids (the
+   create form's values) and in the provider menus' words (orgpolicy.providerName). Screen only, and only while a list is
+   in force that every id of can be named: null means nothing is said (no list, no policy, or an id with no menu name,
+   which cannot be said truthfully). current(), not inForce(): a read here must not apply a newly delivered bundle.
+   Callers ask only on a computer that is enrolled. */
+function orgAllowedProviders() {
+  try {
+    const op = require('./engine/orgpolicy');
+    const pol = op.current();
+    const list = pol && pol.providers_allowed;
+    if (!Array.isArray(list)) return null;
+    const ids = [...new Set(list.filter((p) => typeof p === 'string'))];
+    const names = ids.map(op.providerName);
+    if (names.includes(op.providerName(''))) return null;
+    return { ids, names: [...new Set(names)] };
+  } catch { return null; }
+}
 function sendJson(res, code, obj) {
   if (answeredAlready(res, 'sendJson ' + code)) return;
   // #7686 review 4: serialise BEFORE the head, so a value that cannot be written (circular, too large) throws with no
@@ -16368,16 +16385,8 @@ const server = http.createServer(async (req, res) => {
          refuse (#5534). Screen only, and only while a list is in force that every id of can be named; absent means
          nothing is said. current(), not
          inForce(): a read here must not apply a newly delivered bundle. */
-      let allowedProviderNames = null;
-      try {
-        const op = require('./engine/orgpolicy');
-        const pol = here ? op.current() : null;
-        const list = pol && pol.providers_allowed;
-        const ids = Array.isArray(list) ? [...new Set(list.filter((p) => typeof p === 'string'))] : null;
-        const names = ids ? ids.map(op.providerName) : null;
-        // An id with no menu name cannot be said truthfully, so then no list is sent and the page says nothing.
-        allowedProviderNames = names && !names.includes(op.providerName('')) ? [...new Set(names)] : null;
-      } catch { allowedProviderNames = null; }
+      const allowedNow = here ? orgAllowedProviders() : null;
+      const allowedProviderNames = allowedNow ? allowedNow.names : null;
       sendJson(res, 200, { enrolled: here, reporting: hasWords && !waitsForPrint, reportingWait: why, wordsNeeded, reportingRequired, backupLate, ...(handover ? { handover } : {}), ...(allowedProviderNames ? { allowedProviderNames } : {}),   // #5532: reports = accepted report lines and not waiting for a print (rollup reviews 10, 29, 31)
        // kosmos#8938: the words this computer accepted (the company's own lines: what it reports, what it may back up, what
        // it never sends), to the screen only, so Settings can show the member exactly those words.
@@ -16404,11 +16413,14 @@ const server = http.createServer(async (req, res) => {
     const adminKeyHere = () => {
       const oe = require('./engine/orgenroll');
       const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
-      // The record's coordinator role is not consulted: the admin list escrowd keeps is seeded apart from it.
+      // The record's coordinator role does not decide who may approve: the admin list escrowd keeps is seeded apart from
+      // it. kosmos#10826 item 3: it does decide who is OFFERED a key, so an ordinary member is not asked to make one (and
+      // not told to finish signing in for it). A key already kept here is shown whatever the role, so none is hidden.
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+      const admin = !!rec && rec.role === 'admin';
       // Review 2: the settings email is written at the email step, before its code is checked, so it names the
       // account only once this computer has finished signing in (remote.enrolled).
-      return { org, email: remote.enrolled() === true ? ((remote.read() || {}).email || '') : '' };
+      return { org, admin, email: remote.enrolled() === true ? ((remote.read() || {}).email || '') : '' };
     };
     const ak = require('./engine/adminkey');
     // Slice 3: whether this build can make a key at all; every line sent goes through ak.withoutMake with it.
@@ -16435,21 +16447,22 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET') {
       if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s admin key, from Settings' }); return; }
       try {
-        const { org, email } = adminKeyHere();
+        const { org, admin, email } = adminKeyHere();
         let kept = null, unreadable = null;
         try { kept = ak.read(); } catch (err) { unreadable = said(err); }
         // Review 6: a key whose file is gone is not shown, so its code and entry cannot be read out or sent.
         const gone = !!(kept && org && kept.org === org && !ak.keyFilePresent(kept));
         const key = kept && org && kept.org === org && !gone ? ak.view(kept) : null;
         const helper = canMake();
-        const offer = !!org && !kept && !unreadable && helper && !!email;
+        const offer = !!org && admin && !kept && !unreadable && helper && !!email;
         // What stands in the way, said in the company view only: a damaged record, a key kept for another company,
-        // or a sign-in not finished (only where a key could otherwise be made).
+        // or a sign-in not finished (only where a key could otherwise be made, so an admin's computer only).
         const error = !org ? null : unreadable ? unreadable : kept && kept.org !== org ? ak.SAY.otherOrg
-          : gone ? ak.SAY.keyGone : !kept && helper && !email ? ak.SAY.signIn : null;
+          : gone ? ak.SAY.keyGone : !kept && helper && admin && !email ? ak.SAY.signIn : null;
         // Slice 2: the three states only setting the key aside can clear, offered as such (asideable, below).
         const aside = asideable(error);
-        sendJson(res, 200, { offer, key, ...(error ? { error: ak.withoutMake(error, helper) } : {}), ...(aside ? { aside: true } : {}) });   // slice 3: no promise without kosmos-se
+        // kosmos#10826 item 3: `member` marks a company computer that is not an admin's, so the page does not ask it to make one.
+        sendJson(res, 200, { offer, key, ...(error ? { error: ak.withoutMake(error, helper, admin) } : {}), ...(aside ? { aside: true } : {}), ...(org && !admin ? { member: true } : {}) });   // slice 3: no promise without kosmos-se
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;
     }
@@ -16460,7 +16473,7 @@ const server = http.createServer(async (req, res) => {
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can make this computer\'s admin key, from Settings' }); return; }
         let here;
         try { here = adminKeyHere(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so no admin key was made.' }); return; }   // review 5
-        const { org, email } = here;
+        const { org, admin, email } = here;
         if (body.setAside === true) {
           // Slice 2: only from a stuck state, read again here, never from what the page last saw.
           const why = stuck(org);
@@ -16469,7 +16482,7 @@ const server = http.createServer(async (req, res) => {
             // Review 7: gone between the read and the move, so nothing was set aside: said as the refusal above, and the
             // page reads again.
             if (ak.setAside().moved === 0) { sendJson(res, 409, { ok: false, because: 'This computer has no admin key that needs setting aside.' }); return; }
-            sendJson(res, 200, { ok: true, because: ak.withoutMake(ak.SAY.aside, canMake()) });
+            sendJson(res, 200, { ok: true, because: ak.withoutMake(ak.SAY.aside, canMake(), admin) });
           }
           catch (err) {
             const busy = String(err && err.message) === ak.SAY.busy;
@@ -26724,9 +26737,20 @@ const server = http.createServer(async (req, res) => {
         // kosmos#6263: whose policy it is, so the page says a family's as the family's.
         if (c) company = { name: c.name, chars: c.text.length, opening: c.text.slice(0, 240), kind: require('./engine/orgenroll').kindNow() };
       } catch { company = null; }
+      /* kosmos#10826 item 4: the providers the company's policy allows, said on this screen too, so a member whose
+         company set only a provider rule is not told there are no policies. Absent when no list is in force, and to the
+         screen only, as on /api/org (an agent caller is not sent the list there either). */
+      let providers = null;
+      try {
+        const oe = require('./engine/orgenroll');
+        const allowed = isViaScreen(req, {}) && oe.isEnrolledHere() ? orgAllowedProviders() : null;
+        // ids too (kosmos#10826 item 5): New agent reads them HERE, not from /api/org, whose GET spends one-time notes.
+        if (allowed) providers = { names: allowed.names, ids: allowed.ids, kind: oe.kindNow() };
+      } catch { providers = null; }
+      const extra = providers ? { providers } : {};
       sendJson(res, 200, r.state === 'saved'
-        ? { state: 'saved', policies: policySummaries(r), because: null, company }
-        : { state: r.state, policies: [], because: r.because, company });
+        ? { state: 'saved', policies: policySummaries(r), because: null, company, ...extra }
+        : { state: r.state, policies: [], because: r.because, company, ...extra });
     } catch { sendJson(res, 500, { error: 'that record could not be read' }); }
     return;
   }

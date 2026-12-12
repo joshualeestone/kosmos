@@ -57,11 +57,21 @@ const SAY = {
   otherOrgNoMake: 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make admin keys.',
   unreadableNoMake: 'The admin key saved on this computer could not be read. Setting it aside takes it out of use here (it is kept, not deleted). This Kosmos cannot make admin keys.',
   keyGoneNoMake: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Setting it aside takes it out of use here. This Kosmos cannot make admin keys.',
+  // kosmos#10826 item 3: on a computer that is not an admin's, the same lines promise no new key either.
+  asideMember: 'The admin key is set aside. Only your company\'s admins make admin keys.',
+  otherOrgMember: 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted). Only your company\'s admins make admin keys.',
+  unreadableMember: 'The admin key saved on this computer could not be read. Setting it aside takes it out of use here (it is kept, not deleted). Only your company\'s admins make admin keys.',
+  keyGoneMember: 'The file of this computer\'s admin key is gone, so it cannot approve anything. Do not send its entry. Setting it aside takes it out of use here. Only your company\'s admins make admin keys.',
 };
 
 /* Slice 3: the same stuck-state line, said without the promise of a new key when this build cannot make one. Only the
    screen's copy changes: server.js still decides what is stuck (and what may be set aside) from the plain SAY line. */
-function withoutMake(line, canMake) {
+function withoutMake(line, canMake, admin = true) {
+  // kosmos#10826 item 3: a computer that is not an admin's is offered no key, so its lines promise none.
+  if (canMake && !admin) {
+    return line === SAY.otherOrg ? SAY.otherOrgMember : line === SAY.unreadable ? SAY.unreadableMember
+      : line === SAY.keyGone ? SAY.keyGoneMember : line === SAY.aside ? SAY.asideMember : line;
+  }
   if (canMake) return line;
   return line === SAY.otherOrg ? SAY.otherOrgNoMake : line === SAY.unreadable ? SAY.unreadableNoMake
     : line === SAY.keyGone ? SAY.keyGoneNoMake : line === SAY.aside ? SAY.asideNoMake : line;

@@ -308,3 +308,24 @@ test('#7892 slice 3 review 4: a success with no line of its own does not hold th
   await pressed;
   assert.equal(w.ctx.S.asideSaid, false);
 });
+
+test('#10826 item 3: a member\'s computer with a stuck key is not asked to make one (CONTROL: an admin\'s is)', async () => {
+  const w = world();
+  const stuck = 'This computer already has an admin key for another company. Setting it aside takes it out of use here (it is kept, not deleted). Only your company\'s admins make admin keys.';
+  await w.read({ offer: false, key: null, error: stuck, aside: true, member: true });
+  assert.equal(w.el('plus-org-adminkey').hidden, false, 'the stuck key is still said');
+  assert.equal(w.el('plus-org-adminkey-what').hidden, true, 'a member was asked to make an admin key');
+  assert.equal(w.el('plus-org-adminkey-row').hidden, true);
+  await w.read({ offer: false, key: null, error: stuck, aside: true });
+  assert.equal(w.el('plus-org-adminkey-what').hidden, false, 'premise: an admin\'s computer still says it');
+});
+
+test('#10826 item 3: while a member\'s set-aside read is out, the make line stays hidden (CONTROL: an admin\'s shows it)', async () => {
+  for (const [member, hidden] of [[true, true], [false, false]]) {
+    const w = world();
+    await w.read({ offer: false, key: null, error: 'stuck', aside: true, ...(member ? { member: true } : {}) });
+    w.ctx.S.state = null;   // as a set-aside's success leaves it while the next read is out
+    w.ctx.show();
+    assert.equal(w.el('plus-org-adminkey-what').hidden, hidden, member ? 'a member was asked to make a key' : 'premise');
+  }
+});

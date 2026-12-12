@@ -342,6 +342,7 @@ const SITE_COUNTS = {
   'render-acct-modal-trap-7202.js': [1, 1],
   'render-acct-stop-focus-4271.js': [1, 1],
   'render-addmem-flash-2429.js': [1, 0],
+  'render-adminday-10826.js': [1, 0],
   'render-adopt-1531.js': [1, 0],
   'render-agent-export-5581.js': [1, 0],
   'render-agent-pill-3958.js': [1, 0],
