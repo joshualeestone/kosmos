@@ -47,3 +47,29 @@ the default still runs on it. Slice 2 is what moves those agents off.
 ## Screens
 Button label and one hint line; asserted by rendering the row expression (web.account-qualifier). No shot: no
 existing screen seeds a signed-in Claude account and the leak guard stops on any email.
+
+## Slice 2 (same PR, per Splinter 17:29: slice 1 must not ship without it)
+- web/index.html, the Disconnect/Remove row handler: on the DEFAULT Claude row a refusal that names agents re-arms
+  as "Move N agents to <account> and remove?" when another Claude account is a bulk-move target
+  (`acctBulkTarget`, the same test Settings' Move uses). The next press runs `moveAccountAgents` (the existing bulk
+  move, Guide included: the server's move does not refuse it, only Settings' Move list leaves it out) and then
+  sends the removal again as a plain Remove, which the server re-checks. A move that leaves an agent behind is not
+  offered again; the line says what moved and that nothing was removed. With no account to take them it says to
+  sign one in first. The default row never gets the stop offer; non-default rows keep it unchanged.
+- Target choice: the first Claude account Move would accept, named in the button. Weakest premise: with several,
+  the person cannot pick in this press; Move on the row still lets them pick, then Remove.
+- Test: web.default-remove-move-10943.test.js runs the real handler (lifted by brace matching) against a fake row,
+  fetch and move: the whole three-press flow, a partial move, no target, and a CONTROL non-default row. Control: 3 of
+  4 fail on the page before slice 2.
+
+## Review round 1 (Opus, blind): 1 blocker, 4 warnings, 4 nits
+- BLOCKER docs/browser-checks/render-accounts-openai.js expected Disconnect on the default row: now asserts Remove,
+  its confirm and its spoken name.
+- W: a sign-in written back without its email ended the removal: now only a different, non-empty email ends it.
+- W: the stop path's recovery sentence promised reconnecting on the main folder: reworded (the folder is not signed in).
+- W: "if it signs in here again" contradicted Kosmos's own sign-in ending the removal: now names a Claude session.
+- W: first-run checked the removed account live and called it connected: it now skips a hidden default (test added).
+- N: the Delete door on the default records the removal too and says the same; the hint line says the account is
+  signed in again and hidden.
+- N, left: a failed write of the record is silent (it returns false); the record is per data folder, so a second
+  Kosmos world on the same home would not share it. Both noted on the card.
