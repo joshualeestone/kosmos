@@ -109,3 +109,16 @@ test('kosmos#10943 review 8: removing the default through the Delete door record
   signIn('owner@example.com');
   assert.equal(hasDefault(), false);
 });
+
+test('kosmos#10943 review 2.3: a removal that could not be recorded says so (sticks: false), and nothing is hidden', () => {
+  reset(); signIn('owner@example.com');
+  fs.mkdirSync(store.ROOT, { recursive: true });
+  fs.chmodSync(store.ROOT, 0o500);   // the data folder cannot be written
+  let got;
+  try { got = accounts.forgetAccount(DEF, []); } finally { fs.chmodSync(store.ROOT, 0o700); }
+  assert.equal(got.ok, true, 'the sign-in is still cleared');
+  assert.equal(got.sticks, false);
+  assert.equal(accounts.removedDefault(), null);
+  reset(); signIn('owner@example.com');
+  assert.equal(accounts.forgetAccount(DEF, []).sticks, true, 'CONTROL: a writable data folder records it');
+});

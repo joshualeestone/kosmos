@@ -20044,7 +20044,9 @@ const server = http.createServer(async (req, res) => {
               ? (gone.wasDefault
                   /* kosmos#10943 review 8: the Delete door records the removal too, so it says the same as Remove. The test
                      pin on "main Claude connection is removed" is kept as the sentence's opening. */
-                  ? 'The main Claude connection is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
+                  ? 'The main Claude connection is removed. ' + (gone.sticks === false
+                      ? 'We could not save that it was removed, so if a Claude session signs it back in, it will show again. '
+                      : 'Kosmos will not show it, check it or ask you to sign in to it again. ')
                     + 'Only its sign-in was cleared: the Claude folder and any history in it are kept.'
                   : 'That account is deleted from this computer. Its sign-in file is gone, and any history kept only under it goes with it.')
               : 'That account was already gone from this computer.',
@@ -20101,9 +20103,14 @@ const server = http.createServer(async (req, res) => {
                  false here and gets its own accurate sentence. */
               /* kosmos#10943: removed for good from the person's view: hidden, never checked or asked about again,
                  even if a Claude session writes the same sign-in back, until they sign in again or press Show it. */
-              ? 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
+              ? (out.sticks === false
+                /* Review 2.3: the removal could not be remembered (or there was no account to remember), so no promise
+                   that it stays removed. */
+                ? 'That account is off the list. Only its sign-in was cleared: the Claude folder and any history in it are kept. '
+                  + 'We could not save that it was removed, so if a Claude session on this computer signs it back in, it will show again.'
+                : 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
                 + 'Only its sign-in was cleared: the Claude folder and any history in it are kept. '
-                + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it under your Claude accounts.'
+                + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it under your Claude accounts.')
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')
