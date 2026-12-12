@@ -22,7 +22,8 @@
  *    check-in, a low-confidence idle included (the Prompter reads it as unknown);
  *  - it holds an open part of a task in a live project where it is not switched off (openParts, the
  *    Assigner's hasOpenWork rule). An agent with none is the Assigner's lane, so the two never both
- *    poke one agent (an agent whose only open task waits for a check's day is neither's until then, kosmos#9513);
+ *    poke one agent (an agent whose only open task waits for a check's day is neither's until then, kosmos#9513, and
+ *    likewise a repeating task with no missed run yet, kosmos#10939);
  *  - none of its open parts was given to it within the last interval (moved, or created on it), so
  *    an agent that was just told about its work is not told again.
  *

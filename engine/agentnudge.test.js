@@ -641,8 +641,14 @@ test('#10939: the nudge names the latest missed run, not one still in its grace;
   assert.equal(tr.waitingForNextRun(early, now), false, 'fixture: a run ten minutes early leaves the task not between runs');
   assert.equal(tr.missedRuns(early, now), null, 'fixture: a run ten minutes early answers its slot');
   assert.equal(nudge.openParts('ag', proj(early), now).length, 0, 'a slot answered by an early run was nudged');
-  assert.equal(require('./assigner').hasOpenWork('ag', [{ id: 'rp10939b', archived: false, tasks: [early] }]), true,
-    'the Assigner stopped counting an early-answered slot as open work (update the comment above openParts)');
+  // hasOpenWork reads the real clock, so it is asked at this test's clock (review 6).
+  tc.mock.timers.enable({ apis: ['Date'], now });
+  try {
+    assert.equal(require('./assigner').hasOpenWork('ag', [{ id: 'rp10939b', archived: false, tasks: [early] }]), true,
+      'the Assigner stopped counting an early-answered slot as open work (update the comment above openParts)');
+  } finally {
+    tc.mock.timers.reset();
+  }
 });
 
 /* #6421 (10-17 feedback): a delivered parent whose subtasks were built, not closed, was nudged with no reason. */

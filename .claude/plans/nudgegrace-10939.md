@@ -65,3 +65,11 @@ the path that can; the report says only "about a minute before".
 ## Review round 5
 - WARNING, fixed: the comment said the agent "is given no other work" in those windows; no test pins that, so the
   phrase is deleted. What stays is what the tests pin: not nudged, and hasOpenWork true. The Assigner side is #10944.
+
+## Review round 6
+- WARNING, fixed: the early-answered case asked hasOpenWork at the real clock while the rest of the test ran at a fixed
+  one, so the Assigner arm could pass for an unrelated reason. That assertion now runs under a mocked Date at the
+  test's clock (the pattern in repeatfix-10696.test.js).
+- NIT, fixed: the file header names the repeating-task case beside kosmos#9513.
+- NIT, left: repeatfix-10696.test.js's comment on why it pins the clock is now partly stale; the pin is harmless and the
+  file is outside this change.
