@@ -71,7 +71,7 @@ function cantTellOf(a) {
 /* `lastReport` (kosmos#7977): the agent's latest self-report for a "Can't tell" card, as the route makes it: { state, at }
    when it has one, { never: true } only when it has no record at all (never for a record that could not be read, review
    1), else null. Its state and time travel, never its words. */
-function rosterRow(a, lastReport, signin, now = Date.now(), update = null) {
+function rosterRow(a, lastReport, signin, now = Date.now(), update = null, copy = null) {
   const row = { name: a.name, role: (a.profile && a.profile.role) || a.role || null, state: a.cardWord || null };
   row.model = modelWordsOf(a);   // kosmos#8665: the card's model line, in its words
   /* kosmos#9977: the board's login notice (status loginAdvisories, #3532) for one of our own cards. Only the date, the
@@ -91,6 +91,14 @@ function rosterRow(a, lastReport, signin, now = Date.now(), update = null) {
   if (a.isNamedOurs === true && update && typeof update === 'object' && ver(update.running) && ver(update.installed)) {
     row.clientRunning = update.running;
     row.clientInstalled = update.installed;
+  }
+  /* kosmos#10781: which Claude Code it started on, Kosmos's held copy or the person's own, and why, as its last start
+     recorded it, as engine/heldclaude.js shown() gives it: only when the hold matters, so a board that never held is
+     unchanged. Falling back is never silent. */
+  if (a.isNamedOurs === true && copy && typeof copy === 'object' && ['held', 'own', 'unknown'].includes(copy.copy) && typeof copy.why === 'string') {
+    row.claudeCopy = copy.copy;
+    row.claudeCopyWhy = copy.why;
+    if (ver(copy.version)) row.claudeCopyVersion = copy.version;
   }
   if (row.state === CANT_TELL && a.isNamedOurs === true) {
     row.cantTell = cantTellOf(a);
@@ -152,6 +160,10 @@ function stateLines(a) {
     lines.push('  last report: ' + a.lastReportState.replace('_', ' ') + ' at ' + when(a.lastReportAt));
   } else if (a.cantTell && a.neverReported === true) lines.push('  it has never reported to this board');
   if (Number.isInteger(a.restartsLately)) lines.push('  restarted ' + a.restartsLately + ' times in the last half hour, stopping within minutes each time');
+  /* kosmos#10781: the data first; the words for a person come in a later slice. */
+  if (a.claudeCopy === 'held') lines.push('  it runs Kosmos\'s held Claude Code' + (typeof a.claudeCopyVersion === 'string' ? ' ' + oneLine(a.claudeCopyVersion) : ''));
+  else if (a.claudeCopy === 'own') lines.push('  it runs its own Claude Code, not Kosmos\'s held copy (' + oneLine(String(a.claudeCopyWhy || 'reason not known')) + ')');
+  else if (a.claudeCopy === 'unknown') lines.push('  which Claude Code it runs is not recorded' + (a.claudeCopyWhy && a.claudeCopyWhy !== 'not-recorded' ? ' (' + oneLine(String(a.claudeCopyWhy)) + ')' : ''));
   if (typeof a.clientRunning === 'string' && typeof a.clientInstalled === 'string') {   // kosmos#9977 slice 3
     lines.push('  it runs Claude Code ' + oneLine(a.clientRunning) + '; ' + oneLine(a.clientInstalled) + ' is installed and takes over when the agent restarts');
   }

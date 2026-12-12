@@ -198,7 +198,8 @@ test('#5516 review 2: the supervisor cleans the pane PATH with a function this t
   assert.match(block, /KOSMOS_GUARD_PANE_PATH="\$_guard_path"/, 'the guard is not given the same PATH');
   assert.match(block, /KOSMOS_GUARD_RUN_DIRS="\$\(dirname "\$CLAUDE"\):\$\(dirname "\$TMUX_BIN"\):\$_eng:\$\(dirname "\$NODE_BIN"\)"/, 'the guard is not given the claude, tmux, engine and node folders as the supervisor spells them');
   assert.match(block, /_ls_base="\$\{AGENT_WORKFORCE_DATA:-\$\{_app:-\}\}"/, 'the launch-secrets base is not the folder prepare_secret_entry writes');
-  assert.match(block, /KOSMOS_GUARD_CONFIG_DIRS="\$\{_ls_base:\+\$_ls_base\/launch-secrets\}"/, 'the guard is not given the launch-secrets folder, or is given a bare one');
+  assert.match(block, /KOSMOS_GUARD_CONFIG_DIRS="\$\{_ls_base:\+\$_ls_base\/launch-secrets\}(?::\$\(held_dir\))?"/,   // kosmos#10781: and the held Claude Code folder
+  'the guard is not given the launch-secrets folder, or is given a bare one');
   assert.match(block, /KOSMOS_GUARD_RUN_PROGS="\$CLAUDE:\$TMUX_BIN:\$NODE_BIN"/, 'the guard is not given the programs the supervisor starts');
   assert.ok(sup.includes('_launch_secret_dir="${AGENT_WORKFORCE_DATA:-$_app}/launch-secrets"'), 'the launch-secrets folder moved: the guard\'s spelling must follow it');
   // Review 20: the spelling evaluates right: a base gives base/launch-secrets, no base gives nothing (never /launch-secrets).

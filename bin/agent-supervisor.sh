@@ -219,10 +219,18 @@ pane_path_of_env() {
   done
   printf '%s' "$_p"
 }
+# 🛑 kosmos#10781: a program from Kosmos's held copy of Claude Code (a claude-held folder) ALWAYS runs with its updater off.
+# Measured 12-11: with it on, a held copy updates the person's own Claude Code and repoints their launcher within 15
+# seconds. Done here, where every pane is made, and keyed on the path of every word handed to new-session, not on the
+# hold's switch or on which arm called, so no route into a held copy can miss it. tmux takes -e before the command, so it
+# goes first. engine/heldclaude.supervisor-10781.test.js goes red without it, and pins that nothing else calls new-session.
 tmux_new_session() {
-  local _pp
+  local _pp _held_arg _held_env=()
   _pp="$(pane_path_of_env)"
-  if [ -n "$_pp" ]; then PATH="$_pp" "$TMUX_BIN" new-session "$@"; else "$TMUX_BIN" new-session "$@"; fi
+  for _held_arg in "$@"; do
+    case "$_held_arg" in */claude-held/*) _held_env=(-e "DISABLE_AUTOUPDATER=1"); break ;; esac
+  done
+  if [ -n "$_pp" ]; then PATH="$_pp" "$TMUX_BIN" new-session ${_held_env[@]+"${_held_env[@]}"} "$@"; else "$TMUX_BIN" new-session ${_held_env[@]+"${_held_env[@]}"} "$@"; fi
 }
 LOG="${5:-}"
 # The model this agent runs on, optional and NEW as of the create-agent
@@ -280,6 +288,13 @@ runs_file() {
   else _dir="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)/runs"; fi
   mkdir -p "$_dir" 2>/dev/null || return 1
   printf '%s\n' "$_dir/$_key.$1"
+}
+# kosmos#10781: Kosmos's held copies of Claude Code, under the same store root runs_file uses (the installed
+# supervisor lives in <store root>/bin), so the pick reads the folder the board reads. The token-only guard is handed this
+# same folder (KOSMOS_GUARD_CONFIG_DIRS), beside the one it works out itself (engine/setup-assistant.js launchPathDirs).
+held_dir() {
+  if [ -n "${AGENT_WORKFORCE_DATA:-}" ]; then printf '%s' "$AGENT_WORKFORCE_DATA/Kosmos/claude-held"
+  else printf '%s' "$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)/claude-held"; fi
 }
 # #5154 (bounded retries, slice A): one line per run of this agent, so the board can tell a crash LOOP (runs that end
 # on their own within minutes, again and again) from a healthy agent. The log above is trimmed at every start, so it
@@ -847,7 +862,7 @@ if [ -z "$adopt" ]; then
           # Review 8: and the folders of claude and tmux, which this script starts by absolute path (from the plist);
           # review 11: and the engine and node as THIS script spells them (the guard's own are resolved); review 13: and
           # the launch-secrets folder the pane entry reads its names from (the same spelling prepare_secret_entry uses).
-          KOSMOS_GUARD_PANE_PATH="$_guard_path" KOSMOS_GUARD_RUN_DIRS="$(dirname "$CLAUDE"):$(dirname "$TMUX_BIN"):$_eng:$(dirname "$NODE_BIN")" KOSMOS_GUARD_CONFIG_DIRS="${_ls_base:+$_ls_base/launch-secrets}" KOSMOS_GUARD_RUN_PROGS="$CLAUDE:$TMUX_BIN:$NODE_BIN" "$NODE_BIN" -e '
+          KOSMOS_GUARD_PANE_PATH="$_guard_path" KOSMOS_GUARD_RUN_DIRS="$(dirname "$CLAUDE"):$(dirname "$TMUX_BIN"):$_eng:$(dirname "$NODE_BIN")" KOSMOS_GUARD_CONFIG_DIRS="${_ls_base:+$_ls_base/launch-secrets}:$(held_dir)" KOSMOS_GUARD_RUN_PROGS="$CLAUDE:$TMUX_BIN:$NODE_BIN" "$NODE_BIN" -e '
             try {
               const out = require(process.argv[1]).refreshTokenOnlyGuards({ only: process.argv[2] });
               for (const u of out.unguarded) process.stderr.write("#4491: " + u.name + " is listed token-only but is NOT guarded: " + u.because + "\n");
@@ -2087,10 +2102,39 @@ if [ -z "$adopt" ]; then
     # even with no chat shim in this engine.
     PANE_ENV+=(-e "DISCORD_STATE_DIR=$_chat_pane")
     unset _chat_pane
+    # kosmos#10781: Kosmos's held copy of Claude Code, when this board holds one (engine/heldclaude.js picks, at every
+    # start, and records which copy and why). It prints nothing when it cannot answer, and the person's own copy (the
+    # job's path) starts as before: the hold never stops an agent from starting.
+    # A held copy also gets a settings file keeping the updater off: measured, the environment setting alone loses to a
+    # settings file that turns it on (the person's or the project's). It is the agent's own --settings (PERM_ARGS) with
+    # that one setting added, so the start still passes ONE --settings (Splinter 09:43). No file, no held copy.
+    HELD_ARGS=()
+    if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
+      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" "$(held_dir)" ${PERM_ARGS[1]+"${PERM_ARGS[1]}"} 2>/dev/null || true)"
+      _held_bin="${_held%%$'\n'*}"; _held_set=""
+      case "$_held" in *$'\n'"SETTINGS /"*) _held_set="${_held#*$'\n'SETTINGS }"; _held_set="${_held_set%%$'\n'*}" ;; esac
+      case "$_held_bin" in
+        "BIN /"*"/claude-held/"*) if [ -n "$_held_set" ] && [ -f "$_held_set" ]; then CLAUDE="${_held_bin#BIN }"; HELD_ARGS=(--settings "$_held_set"); PERM_ARGS=(); else _held="NOSET"; fi ;;
+        "BIN /"*) CLAUDE="${_held_bin#BIN }" ;;
+      esac
+      unset _held_bin _held_set
+    fi
+    # Review 2: no answer (node failed, or the engine has no heldclaude.js) means the person's own copy starts, so a record
+    # left from an earlier start would say otherwise. It goes; the board then says "not recorded" while the hold is on.
+    case "${_held:-}" in "BIN /"*) ;; NOSET)
+      # Review 4: the held copy was picked but its settings file was not there at launch: the person's own copy starts,
+      # and the board says why rather than "not recorded".
+      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && [ -d "$_hd/agents" ] && printf '{"copy":"own","version":null,"why":"held-settings-not-written","at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
+      unset _hd ;;
+    *)
+      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && rm -f "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
+      unset _hd ;;
+    esac
+    unset _held
     if [ -n "$MODEL" ]; then
-      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
+      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} ${HELD_ARGS[@]+"${HELD_ARGS[@]}"} --dangerously-skip-permissions --model "$MODEL" || exit 1
     else
-      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} --dangerously-skip-permissions || exit 1
+      launch_pane ${COMPAT_PREFIX[@]+"${COMPAT_PREFIX[@]}"} "$CLAUDE" ${MCP_ARGS[@]+"${MCP_ARGS[@]}"} ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} ${CHAT_ARGS[@]+"${CHAT_ARGS[@]}"} ${HELD_ARGS[@]+"${HELD_ARGS[@]}"} --dangerously-skip-permissions || exit 1
     fi
   fi
 fi
