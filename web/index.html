@@ -34521,15 +34521,16 @@ async function paintAccounts(opts) {
            #2420), so the key IS deleted, which is why the api-key title says so. */
         : '<button class="acct-disconnect" type="button" data-forget="' + esc(a.dir) + '" '
             + 'data-forget-provider="claude" '
-            + 'aria-label="Disconnect ' + who + ' (' + esc(qualName) + ')' + '" '
+            + 'aria-label="' + (a.isDefault ? 'Remove ' : 'Disconnect ') + who + ' (' + esc(qualName) + ')' + '" '
             + 'title="' + (a.isDefault
               /* #2684: the DEFAULT disconnect clears ONLY the oauth identity from
                  <HOME>/.claude.json; the folder + history are kept. */
-              ? 'Takes the main connection off the list. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept, so sign in again to reconnect it.'
+              /* kosmos#10943: the default row's control reads as removal, because to the person it is one. */
+              ? 'Removes this account from Kosmos: it is no longer shown, checked or asked about. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept, so signing in again brings it back.'
               : a.apiKey
               ? 'Takes this account off the list and erases its saved API key from this computer. Nothing else is deleted: its folder is moved aside and Kosmos stops looking inside it, so any history kept only there will not appear any more.'
               : 'Takes this account off the list. Its sign-in file stays on this computer, so nothing is deleted, and Kosmos stops looking inside it, so any history kept only there will not appear any more.')
-            + '">Disconnect</button>')
+            + '"' + (a.isDefault ? ' data-confirm="Remove it?">Remove' : '>Disconnect') + '</button>')
       /* #2264: DELETE AND REMOVE - the destructive third action. data-remove
          (not data-forget) so the removal handler tells delete from disconnect and
          sends remove:true; the provider rides the same data-forget-provider
@@ -35038,7 +35039,8 @@ async function paintAccounts(opts) {
     const targetDir = btn.dataset.forget || btn.dataset.remove;
     /* Delete says "for good" (it IS irreversible); Disconnect deliberately does
        not, because a rename survives and its success sentence says so. */
-    const CONFIRM = isRemove ? 'Delete for good?' : 'Disconnect?';
+    /* kosmos#10943: a row may name its own confirm (the default Claude row's Remove). */
+    const CONFIRM = (btn.dataset && btn.dataset.confirm) || (isRemove ? 'Delete for good?' : 'Disconnect?');
     /* #1683: ASK FIRST. Josh asked for exactly this in #770: "a
        Disconnect link at the bottom that asks first". It shipped without
        the asking half, so one click removed an account with no confirm.

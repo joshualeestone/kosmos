@@ -18048,8 +18048,12 @@ const server = http.createServer(async (req, res) => {
             try { autobalance.recent = autobalanceSweep.recent(AUTOBALANCE_RECORD); } catch { autobalance.recent = []; }
           }
         }
+        /* kosmos#10943: a removed default Claude account that is still signed in on the folder (a session wrote it
+           back) is hidden from the list; Settings offers to show it again. */
+        let claudeDefaultHidden = null;
+        try { claudeDefaultHidden = accounts.hiddenDefault(); } catch { claudeDefaultHidden = null; }
         sendJson(res, 200, { accounts: [...claude, ...openai, ...gemini, ...agySub, ...grok, ...qwen, ...compat, ...museSub], unlistedAccounts, unlistedComplete,
-          ...(autobalance ? { autobalance } : {}) });
+          ...(autobalance ? { autobalance } : {}), ...(claudeDefaultHidden ? { claudeDefaultHidden } : {}) });
       })
       .catch(() => sendJson(res, 500, { error: 'we could not read the accounts on this computer' }));
     return;
@@ -19632,6 +19636,12 @@ const server = http.createServer(async (req, res) => {
    * no runner argument reads the same way, through win32argv) -- so the filter
    * below cannot silently skip an old Claude agent. That one IS load-bearing.
    */
+  /* kosmos#10943: show a removed default Claude account again (Settings' "Show it"). It only ends the removal record;
+     nothing is signed in or changed in the Claude folder. */
+  if (pathname === '/api/accounts/claude/default/show' && req.method === 'POST') {
+    sendJson(res, 200, { ok: accounts.clearRemovedDefault() === true });
+    return;
+  }
   if (pathname === '/api/accounts/claude' && req.method === 'DELETE') {
     /* #2570: HOISTED OUT OF THE `.then` SO THE OUTER `.catch` CAN SEE IT.
        That catch answers "we could not read that request" for anything thrown
@@ -20085,8 +20095,11 @@ const server = http.createServer(async (req, res) => {
                  (unlike a secondary, which is renamed aside). So the secondary's
                  "sign-in file still here / history stops appearing" wording is
                  false here and gets its own accurate sentence. */
-              ? 'The main Claude connection is off the list. Only its sign-in was cleared '
-                + '-- the Claude folder and any history in it are kept -- so sign in again to reconnect it.'
+              /* kosmos#10943: removed for good from the person's view: hidden, never checked or asked about again,
+                 even if a Claude session writes the same sign-in back, until they sign in again or press Show it. */
+              ? 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
+                + 'Only its sign-in was cleared: the Claude folder and any history in it are kept, '
+                + 'so signing in again brings it back.'
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')
