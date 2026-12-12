@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: uninstallstop-10841
-diff_hash: afcce127de7a69fc17588680f8d060b09077a186392de0d774fd222ddf89d1af
+diff_hash: 9e3d4b4804e8e2ce57c7d2bf28de89770de14a40bf4b66489e1deb8b7ae88a03
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T23:13:17Z
@@ -162,3 +162,10 @@ deferral with its reason. Origin of every finding: BRANCH, except iteration 5's 
 ### Strengths
 - Every stop goes by session id after an exact, session-scope mark read; measured on a real tmux, not assumed (iterations 14, 15)
 - Every kill-path test runs against a real tmux on a private socket with TMUX unset, and the new ones were shown red on the code before (iteration 17)
+
+## After the PR: CI fix (27edb69d2f), re-stamped
+PR CI run 48896128098 was red in suite (node macOS) and suite (node linux 1/3), both this branch's: the #5913 marker
+pin (the count lines sat after the marker), the sandbox test's Linux line, and the "tmux is gone" line on the wrong if.
+Fixed in 27edb69d2f with controls (red on 71154c0730, green on the fix); details in the plan. No review round ran on
+the fix (the cap is reached; no BLOCKER). Validation through the queue at that diff: 561 tests, 560 pass, 0 fail,
+1 skipped, hash 9e3d4b4804e8. diff_hash re-stamped to match. converged stays false.
