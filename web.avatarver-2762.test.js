@@ -293,7 +293,7 @@ test('#2762: the number of avatar URLs on the page is PINNED', () => {
   // address: two fetches, no render (the line shows a blob: of the bytes read, never the URL); 15 -> 17.
   assert.equal(count, 17,
     'the page now has ' + count + ' avatar URLs, not 17. NOTE: this counts every occurrence, '
-    + 'including 12 fetch() calls and 6 /api/you/avatar lines, so an unrelated fetch moves it too; '
+    + 'including 13 fetch() lines (one is /api/avatars) and 6 /api/you/avatar lines, so an unrelated fetch moves it too; '
     + 'that is deliberate fail-closed noise rather than a hole. If you ADDED a RENDER: is it painted through '
     + 'setLive / setIfChanged / paintThreadInto? Then it needs `?v=` the avatar version, or it will '
     + 'keep showing the old picture after a profile-image update (#2698, #2762, #2770). If it is '

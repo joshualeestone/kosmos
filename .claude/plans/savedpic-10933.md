@@ -59,8 +59,15 @@ Phone size measured by hand only (the check runs at desktop size). The Mac app's
 ## Surface gate
 Beyond #10932's four (carried by its commits): render-unread-edge-3743 and render-agentdm-3414 list the generic token `msg`, which this change uses as a variable name. Both run green on this branch (72 and 40 pass).
 
-## Validation 1: five source-text pins, all updated
+## Validation 1: five source-text pins, all now met (two by changing the pinned tests, three by changing the code)
 - browser-checks-teardown-guard-6022: the check's three held-PUT route handlers now answer inside a try (abort in the catch), as the guard requires.
 - web.api-routes-3957: pictureLanded takes the caller's fetch (`ask`), so each read-back's URL is written out at its call site, not a variable (the unread-URL ceiling is unchanged).
 - web.avatarver-2762: the avatar-URL pin 15 -> 17, for the two read-back fetches (no render: the line shows a blob of the bytes read).
 - web.community-picture-4885: the fitPicture-before-PUT pin follows the PUT into its queue-releasing try; the community note pin follows the sentence into the confirmation (and pins its composition, which had no arm).
+
+## Review 5 (opus, blind, whole branch)
+- No blocker. Pins not loosened (the fitPicture-before-PUT pin is tighter); the read-back's signal is passed by both callers.
+- WARNING taken: when the read-back fails, the could-not-show-you sentence keeps #4885's community note.
+- WARNING taken: on the agent's page, a throw after the board took the picture says it could not be shown, not "not saved" (as your own picture already did).
+- NITs taken: the 2762 message counts 13 fetch lines (one is /api/avatars); this plan's validation heading.
+- NITs kept: d-remove leaves the last blob address until the next save (one per line); no arm for the 20 s timeout.

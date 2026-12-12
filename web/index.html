@@ -56855,7 +56855,8 @@ function pictureSaid(msg, src, words, note, failed, seq) {
     const why = String(failed).replace(/[.\s]+$/, '');
     msg.textContent = 'The picture was not saved: ' + why + '. Choose it again to try once more.';
   } else {
-    msg.textContent = 'The picture was sent, but Kosmos could not read it back to show you. If it does not appear, choose it again.';
+    msg.textContent = 'The picture was sent, but Kosmos could not read it back to show you. If it does not appear, choose it again.'
+      + (note ? ' ' + note : '');   // #4885's community note is true either way
   }
   if (msg.isConnected && msg.getClientRects().length) msg.scrollIntoView({ block: 'nearest' });
 }
@@ -56908,6 +56909,8 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
     // A dropped connection (TypeError) or an answer that is not the board's own (SyntaxError, a relay's error page)
     // gets plain words; the board's own refusals say what was wrong.
     done();   // never left holding the line's queue (a no-op once released)
+    // Taken by the board, then something after it failed: not "not saved", the could-not-show-you sentence.
+    if (res && res.ok) { if (CURRENT && CURRENT.sessionName === forAgent) pictureSaid(msg, null, '', '', null, seq); return; }
     const why = sent && !res && err instanceof TypeError ? 'the connection to your computer dropped'
       : !sent ? 'Kosmos could not read that picture'   // fitPicture: the browser could not decode or redraw it
       : (err.message || 'Kosmos could not save it');
