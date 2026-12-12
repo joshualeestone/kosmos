@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: titlemenu-10800
-diff_hash: 4f04d27fe8e7ef4ec947475a0b35bf569b90b302609f1b3e36a1cbf0fe24f5f5
+diff_hash: ee04b0465dcf43de75d7509a4d39a3d95da350e54528caa8db7dd0a5fc0a47e1
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T05:28:17Z
-iterations: 4
+timestamp: 2026-12-12T09:36:21Z
+iterations: 5
 converged: true
 ---
 
@@ -49,3 +49,9 @@ converged: true
 
 ### Rebase (12-11 23:4x) onto main eecca41f93
 - The red run (8d78963afb, base 519 behind) failed EarlierDeleteShiftUITests twice ("no page landed after the delete"); main passed it at 19:11. The ChatDrag test there failed once and passed (flaky). Rebased clean to learn whether the red holds on current main; logic tests 3189/3189 and room 1333/1333, app and UI-test typecheck exit 0.
+
+### CI red (run 150555013116, iOS 26.5) and round 5 (Sonnet) on the fix, 12-12 03:3x CST
+- Red: both new TitleMenuUITests measured the "..." button 36.0 pt tall against 44; iOS 26 draws every navigation-bar item 36 pt tall (the app asks minHeight 44).
+- Fix 5c95716608: bar items need 44 wide, and 36 tall on iOS 26 (44 before); UIKitListArm.set removed (#10909 deletes it; main draws the UIKit list without it, and main's CI has no list-0 arm).
+- Round 5 (Sonnet), no blocker. [WARNING] the relaxed height no longer tests the card's 44-point target: FIXED in ce1f12ad60, the chat menu on iOS 26 is opened by a tap 19 pt above the button's centre (outside 36, inside 44), so the menu opening measures the touch target. [WARNING] dropping set() changes a list-0 arm: no such arm runs on main (ui-sample.sh); the bar does not depend on the list. [NIT] let instead of var: FIXED.
+- UI-test target type-check (73 files): clean.
