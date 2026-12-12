@@ -478,7 +478,10 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
       cwd: ROOT, env: { ...withoutPath, PATH: stub + path.delimiter + basePath, GITHUB_ACTIONS: 'true', KOSMOS_TEST_PART: 'shell',
         // the forward under test does not depend on the suite wait; another agent's suite on the same Mac must not
         // hold this run past its timeout (as test-runner-scale-export-5727 runs it)
-        KOSMOS_IGNORE_MACHINE_CLAIM: '1', KOSMOS_TESTS_IGNORE_SUITE: '1', KOSMOS_TESTS_IGNORE_HARNESS: '1', ...env }, encoding: 'utf8', timeout: 120000,
+        KOSMOS_IGNORE_MACHINE_CLAIM: '1', KOSMOS_TESTS_IGNORE_SUITE: '1', KOSMOS_TESTS_IGNORE_HARNESS: '1',
+        // kosmos#10894: and its own run markers, so a cut or promote announced on this Mac (#10628) cannot hold it either:
+        // the filter above drops KOSMOS_ANNOUNCED_RUN, so the live announcement would hold it until the timeout.
+        KOSMOS_RUN_MARKER_DIR: path.join(stub, 'markers'), ...env }, encoding: 'utf8', timeout: 120000,
     });
     assert.equal(r.status, 0, `${JSON.stringify(env)}: exit ${r.status}: ${String(r.stderr || '').slice(-400)}${r.error ? ' (' + r.error.message + ')' : ''}`);
     return fs.readFileSync(log, 'utf8').split('\n').filter((l) => /shell-shard\.js/.test(l));
@@ -490,6 +493,12 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
     assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '1/1', KOSMOS_SHELL_PLATFORM: 'mac' }), [`${shardJs} run 1 1 mac`]);
     assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '2/2', KOSMOS_SHELL_PLATFORM: 'linux' }), [`${shardJs} run 2 2 linux`]);
     assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '1/2' }), [`${shardJs} run 1 2`], 'CONTROL: no platform, no fourth word');
+    // kosmos#10894: a live announcement in the HOME it would otherwise read does not hold it (red: held until the timeout).
+    const home = path.join(stub, 'home');
+    fs.mkdirSync(path.join(home, '.cache', 'kosmos-run-markers'), { recursive: true });
+    const now = Math.floor(Date.now() / 1000);
+    fs.writeFileSync(path.join(home, '.cache', 'kosmos-run-markers', 'release-announce'), `promote 9.9.99\n${now}\n${now + 900}\n`);
+    assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '1/1', KOSMOS_SHELL_PLATFORM: 'mac', HOME: home }), [`${shardJs} run 1 1 mac`]);
   } finally { fs.rmSync(stub, { recursive: true, force: true }); }
 });
 
