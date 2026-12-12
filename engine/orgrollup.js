@@ -20,7 +20,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { externalName } = require('./externalname');
 const usageprice = require('./usageprice');
-const { MODEL_SHAPE } = require('./macmodel');
+const macmodel = require('./macmodel');
+const { MODEL_SHAPE } = macmodel;
 
 const ROUTE = '/v1/mac/org/rollup';
 const VERSION = 1;
@@ -870,6 +871,8 @@ async function sendOthers(c) {
     // The company's policy is the computer's, reported by the enrolled Kosmos. Stripped BEFORE the signature below, so
     // the signature is of what is sent (board review 12: moving this after it would change every other Kosmos's).
     delete g.policyVersion; delete g.policyRefused; delete g.policyUsage;
+    // kosmos#10826 item 1: the computer's model too, which the enrolled Kosmos alone reports.
+    delete g.computerModel;
     const sig = signature(build(Object.assign({ world: got.world, nowMs: c.now, reason: 'change' }, g)));
     const reason = c.reason === 'daily' || missedPrev.has(got.world) ? 'daily' : c.reason;
     /* A partial read (board reviews 1 and 3): the company takes a Kosmos's statuses from its first daily of the day,
@@ -1080,7 +1083,7 @@ async function tick(opts) {
   delete g.computerModel;
   if (accepted.modelConsented === true) {
     try {
-      const model = await (o.macModel || require('./macmodel').macModel)();
+      const model = await (o.macModel || macmodel.macModel)();
       if (model) g.computerModel = model;
     } catch { /* left out */ }
   }

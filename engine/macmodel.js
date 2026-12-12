@@ -19,6 +19,7 @@ const RETRY_MS = 60 * 60 * 1000;
 
 let good = null;        // the identifier, once read
 let failedAt = null;    // when the last read failed (Date.now()), or null
+let inFlight = null;    // the read under way, so overlapping calls share it
 
 /* run(file, args, opts) answers the output (or a promise of it), or throws / rejects. */
 async function readOnce(run) {
@@ -46,11 +47,16 @@ async function macModel(o = {}) {
   if (good) return good;
   const now = typeof o.now === 'number' ? o.now : Date.now();
   if (failedAt !== null && now - failedAt < RETRY_MS) return null;
-  const v = await readOnce(typeof o.exec === 'function' ? o.exec : execFileText);
-  if (v) { good = v; failedAt = null; } else failedAt = now;
-  return v;
+  if (!inFlight) {
+    inFlight = readOnce(typeof o.exec === 'function' ? o.exec : execFileText).then((v) => {
+      if (v) { good = v; failedAt = null; } else failedAt = now;
+      inFlight = null;
+      return v;
+    });
+  }
+  return inFlight;
 }
 
-function resetKept() { good = null; failedAt = null; }
+function resetKept() { good = null; failedAt = null; inFlight = null; }
 
 module.exports = { macModel, MODEL_SHAPE, RETRY_MS, resetKept };
