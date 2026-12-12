@@ -22,10 +22,13 @@ KILLs a file that outlives its TERM; this file did not stop on a TERM in the mea
 - The two loops that wait for a session's mark before the uninstall starts (`inside`, `me`) exit when the test
   process is gone, so a kill there does not leave a session looping (or run an uninstall after the test).
 - Every fixture session starts `/bin/sh -c ...`, never the person's own `$SHELL` (`HOLD` is POSIX shell; a fish or csh
-  `$SHELL` could not parse it). Review 1.
+  `$SHELL` could not parse it). Challenge-loop review 1.
 - THE HOLD PIN (new test, source text): no `exec cat` in the file, at least 5 `new-session` calls found (control), and
   each starts `/bin/sh -c` with `HOLD` or `TEST_ALIVE`. Three mutated copies (a cat put back, the shell dropped, the
-  hold replaced by a plain cat) each fail with their own message; the real file passes. Review 1.
+  hold replaced by a plain cat) each fail with their own message; the real file passes. Challenge-loop review 1.
+  Review 2: quotes of any kind count as a new-session, a call with no `.status` before the next one fails rather than
+  being read past, and a cat, a sleep of 100 s or more, or a tail -f in a session command fails. The pin checks text,
+  not the kill itself; its name and comment say so.
 
 Rejected: one detached watcher per server that runs `tmux -S <sock> kill-server` when the test dies. It covers every
 session in one place, but `engine/tmux-kill-socket-6857.test.js` refuses an `-S` kill-server anywhere but
@@ -33,8 +36,9 @@ session in one place, but `engine/tmux-kill-socket-6857.test.js` refuses an `-S`
 
 Not covered: a kill that lands while a pane's own uninstall runs lets that uninstall finish against the private
 sandbox first, then the pane ends. The test pid could be reused by another process within the one-second check, which
-would keep the sessions up until that process ends; the window is that one second. The `kts-` temp folder a hard kill leaves (tmpscope documents it), and the `/tmp/us-*` folder of the
-stand-in server case. Both are folders, not running processes.
+would keep the sessions up until that process ends; the window is that one second. A hard kill still leaves the
+`kts-` temp folder (tmpscope documents it) and the stand-in server case's `/tmp/us-*` folder; both are folders, not
+running processes.
 
 ## Measured (Mortals, 12-12, main 3dd3652b6e)
 
