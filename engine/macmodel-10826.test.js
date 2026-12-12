@@ -55,6 +55,9 @@ test('#10826 the consent phrase: the proposed company line names the model; the 
   assert.equal(oe.NAMES_MODEL.test('the names of the agents on this computer exactly as they were typed, the AI provider and model each uses'), false);
   // "the" is part of the phrase: a line about an AI model of this computer's agents is not it.
   assert.equal(oe.NAMES_MODEL.test('the AI model of this computer\'s agents'), false);
+  // Only a line that starts with the phrase: a mention in passing, or a negation, is not consent.
+  assert.equal(oe.NAMES_MODEL.test('agent names, but never the model of this computer'), false);
+  assert.equal(oe.NAMES_MODEL.test('not the model of this computer'), false);
   // It must not be read as consent to usage reports either.
   assert.equal(/\b(tokens?|usage|costs?)\b/i.test(LINE), false, 'the model line would be read as consent to usage');
 });

@@ -299,11 +299,11 @@ const NAMES_CAP = /\bmonthly AI cap\b/i;
 const NAMES_PROJECT_USAGE = /\beach project's finished tasks\b/i;
 /* kosmos#10826 item 1: whether the accepted words name this computer's model, so the rollup may carry it (engine/
    macmodel.js: the model identifier only, never a name the person chose). The coordinator's consent_names_model
-   (kosmos-relay coordinator/src/org.rs) reads the same phrase. A match on the phrase, as NAMES_EVERY_KOSMOS is; "the" is
-   part of it, so a line about "the AI model of this computer's agents" does not count. Like the other phrases it cannot
-   see negation. The coordinator writes the words; its test the_model_is_accepted_exactly_when_the_consent_words_name_it
-   (kosmos-relay coordinator/src/org.rs) pins the line it serves. */
-const NAMES_MODEL = /\bthe model of this computer\b/i;
+   (kosmos-relay coordinator/src/org.rs) reads the same phrase. Only a line that STARTS with the phrase counts, so a line
+   that mentions it in passing ("never the model of this computer", "the AI model of this computer's agents") does not
+   consent to it. The coordinator's test the_model_is_accepted_exactly_when_the_consent_words_name_it pins the line it
+   serves. */
+const NAMES_MODEL = /^\s*the model of this computer\b/i;
 /* Keyed BY HASH, a few kept (rollup review 10): a join that fails, or one from a stale page, must not overwrite the
    words held for the hash an existing record carries. */
 const CONSENT_KEEP = 8;

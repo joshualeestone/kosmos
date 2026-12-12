@@ -15,7 +15,7 @@ The console half is kosmos-relay branch whichcomputer-10826 (one relay push, aft
 ## Calls made
 - Carrier: the rollup only, not the enroll body. The rollup goes daily and after a join, so computers that joined
   before this ships report it too, and the enroll contract stays as it is. Rejected: enroll (would reach only new joins).
-- Gate: a new consent phrase, NAMES_MODEL = /\bthe model of this computer\b/i, read from the accepted words each time, as
+- Gate: a new consent phrase, NAMES_MODEL = /^\s*the model of this computer\b/i (a line that starts with the phrase), read from the accepted words each time, as
   NAMES_POLICY is. The coordinator reads the same phrase (consent_names_model) and refuses a model under words that do
   not name it. The line itself is Josh's to approve (Liu Kang, m9781); it is on the card (issuecomment-7639308500).
   This PR does not go to the merge pool before that OK.

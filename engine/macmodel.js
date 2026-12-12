@@ -6,7 +6,7 @@
    those, guarded by engine/computerprint-5532.test.js).
 
    macOS only. null off macOS, on any failure, or for anything not shaped like a model identifier. A good read is kept
-   for the life of the process; after a failed one, a call within RETRY_MS (10 minutes) answers null without reading again.
+   for the life of the process (a tick run in a child process reads again); after a failed one, a call within RETRY_MS (10 minutes) answers null without reading again.
    The read runs asynchronously, so the board's server is never blocked on it. The rollup sends it only under accepted
    words that name "the model of this computer" (engine/orgenroll.js NAMES_MODEL). */
 const { execFile } = require('child_process');
