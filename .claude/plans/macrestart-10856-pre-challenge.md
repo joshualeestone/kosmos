@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: macrestart-10856
-diff_hash: 96de1639bdccdf4f9025eb2e1ab72c9ac01dffd635d510a9d4a17d2a48bd3157
-validation: passed (tools/pre-pr.sh 18:07 CST after the rebase onto main with #4347 merged: 572 test files and the gates, rc 0; focused after the rebase: 59 of 59 across the restart, What's New, reload, connect-restart and calmreload tests plus engine.reachable; earlier, on the #4347 base, 154 of 154 and the wider set 148 of 148; the expired-code mutant killed. Browser-check overrides in a6317ffd81: every flagged token is only read by script)
+diff_hash: 2d4da9af2302478809aa9e906c5a6fd3eea44cd89deae7c4380f5eba9d2144cf
+validation: passed (tools/pre-pr.sh 18:07 CST after the rebase onto main with #4347 merged: 572 test files and the gates, rc 0; focused after the rebase: 59 of 59 across the restart, What's New, reload, connect-restart and calmreload tests plus engine.reachable; earlier, on the #4347 base, 154 of 154 and the wider set 148 of 148; the expired-code mutant killed. Browser-check overrides in a6317ffd81: every flagged token is only read by script; render-reload-toast fixed for a break #4347 left on main (dark/stale failed on main too): passes on this branch and on main with the fix, light and dark; browser-check guards 145 of 145)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-12T00:07:48Z
+timestamp: 2026-12-12T01:24:21Z
 iterations: 2
 converged: true
 ---
