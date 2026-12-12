@@ -142,10 +142,19 @@ test('kosmos#10934 (Josh 12-12 17:12): Settings, Kosmos+: both apps are out, so 
   assert.ok(at > 0, 'no store block in the Kosmos+ panel');
   const block = PAGE.slice(at, PAGE.indexOf('</div>\n          </div>', at));
   assert.match(block, /<p class="plus-apps-say">The Kosmos apps for iPhone and Android are out\. The address above also works in any phone's browser\.<\/p>/);
-  assert.match(block, /<a class="plus-store" id="plus-store-ios" data-store="ios" href="https:\/\/apps\.apple\.com\/us\/app\/kosmos-ai-agent-manager\/id6824041543" target="_blank" rel="noopener noreferrer"><img src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
-  assert.match(block, /<a class="plus-store plus-store-play" id="plus-store-android" data-store="android" href="https:\/\/play\.google\.com\/store\/apps\/details\?id=io\.kosmos\.app" target="_blank" rel="noopener noreferrer"><img src="\/icons\/google-play-badge\.png" alt="Get it on Google Play" height="60">/);
+  assert.match(block, /<a class="plus-store" id="plus-store-ios" data-store="ios" target="_blank" rel="noopener noreferrer"><img src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
+  assert.match(block, /<a class="plus-store plus-store-play" id="plus-store-android" data-store="android" target="_blank" rel="noopener noreferrer"><img src="\/icons\/google-play-badge\.png" alt="Get it on Google Play" height="60">/);
   assert.doesNotMatch(block, /Coming soon|on their way|aria-disabled|plus-sash/i);
-  assert.doesNotMatch(SCRIPT, /plusStoresPaint|PLUS_STORE_LINKS/, 'the greyed-button code is still there');
+  assert.doesNotMatch(SCRIPT, /PLUS_STORE_LINKS/, 'the greyed-button constant is still there');
+  // The links, set by the page's own plusStoresPaint (the pane's markup carries no address), lifted and run.
+  assert.equal(constOf('PLAY_STORE'), "'https://play.google.com/store/apps/details?id=io.kosmos.app'");
+  const els = { ios: { tagName: 'A', href: '' }, android: { tagName: 'A', href: '' } };
+  const paint = new Function('document', 'WN_APP_STORE', 'PLAY_STORE', page.liftAll(SCRIPT, ['plusStoresPaint']) + '\nreturn plusStoresPaint;')(
+    { getElementById: (id) => els[id.replace('plus-store-', '')] || null }, STORE, 'https://play.google.com/store/apps/details?id=io.kosmos.app');
+  paint();
+  assert.equal(els.ios.href, STORE);
+  assert.equal(els.android.href, 'https://play.google.com/store/apps/details?id=io.kosmos.app');
+  assert.match(SCRIPT, /\nplusStoresPaint\(\);\n/, 'nothing sets the links');
   assert.doesNotMatch(PAGE, /\.plus-sash\b/, 'the ribbon CSS is still there');
 });
 

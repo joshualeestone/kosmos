@@ -51,10 +51,10 @@ test('#5787: the Scan to connect code is drawn in the page, never fetched', () =
   assert.equal(/<img|https?:\/\/[^"]*qr/i.test(fig), false, 'no image or QR service');
 });
 
-test('#5787: both store buttons ship greyed with "Coming soon", and no store link is set yet', () => {
+test('#5787, kosmos#10934 (both apps out, Josh 12-12 17:12): the two stores are live badges, no "Coming soon"; the links come from the script', () => {
   for (const key of ['ios', 'android']) {
-    assert.match(PAGE, new RegExp('<span class="plus-store" id="plus-store-' + key + '" data-store="' + key + '" aria-disabled="true">[\\s\\S]*?<i class="plus-sash">Coming soon</i></span>'));
+    assert.match(PAGE, new RegExp('<a class="plus-store[^"]*" id="plus-store-' + key + '" data-store="' + key + '" target="_blank" rel="noopener noreferrer"><img '));
   }
-  assert.match(PAGE, /const PLUS_STORE_LINKS = \{ ios: '', android: '' \};/);
-  assert.match(PAGE, /plusStoresPaint\(PLUS_STORE_LINKS\);/);
+  assert.doesNotMatch(PAGE, /<i class="plus-sash">Coming soon<\/i>/);
+  assert.match(PAGE, /\nplusStoresPaint\(\);\n/);
 });
