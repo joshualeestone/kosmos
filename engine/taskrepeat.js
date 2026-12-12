@@ -366,6 +366,17 @@ function firstUnanswered(t, now) {
     && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom)) slot = nextAfter(t.repeat, slot);
   return slot;
 }
+/* kosmos#10944: does this repeating task hold its agent's work right now? Not between runs (waitingForNextRun), and not
+   while the slot that is due was already answered by an early run (firstUnanswered, missedRuns' rule): an hourly run
+   reported at 09:50 answers 10:00, so from 10:00 to 11:00 nothing is owed, nothing is missed, and the agent is free for
+   other work. waitingForNextRun keeps its own answer (a 09:55 run leaves 10:00 due in its tests); the Assigner and the
+   Prompter's open-work list ask this instead, so they agree with the missed count. */
+function holdsNoWorkNow(t, now = Date.now()) {
+  if (!t || !t.repeat) return false;
+  if (waitingForNextRun(t, now)) return true;
+  const slot = firstUnanswered(t, now);
+  return slot !== null && slot > now;
+}
 function missedRuns(t, now = Date.now()) {
   if (!t || !t.repeat || t.isClosed === true || t.closedAt) return null;
   const grace = missGraceFor(t.repeat);
@@ -753,4 +764,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };

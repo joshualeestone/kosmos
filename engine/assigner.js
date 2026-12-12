@@ -151,7 +151,7 @@ function hasOpenWork(session, projects) {
     if (require('./projects').isPaused(p)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (tasks.isOnHold(t)) continue;
-      if (require('./taskrepeat').waitingForNextRun(t)) continue;   // #4787: between runs a repeating task holds no work
+      if (require('./taskrepeat').holdsNoWorkNow(t)) continue;   // #4787, kosmos#10944: between runs (or answered early) a repeating task holds no work
       const prog = tasks.progressOf(t);
       // kosmos#10696 part 3: a built mark on a repeating task covers its one-off part; a due run is still the holder's work.
       if (prog.closed || (tasks.builtFor(t, session) && !t.repeat)) continue;
@@ -168,7 +168,7 @@ function hasOpenWork(session, projects) {
    here either; in both cases its tree is free to the others. Its callers have
    already left out closed tasks and paused projects, hasOpenWork's other two checks (review 7). */
 function busyHold(p, t, who) {
-  if (tasks.isOnHold(t) || require('./taskrepeat').waitingForNextRun(t)) return false;
+  if (tasks.isOnHold(t) || require('./taskrepeat').holdsNoWorkNow(t)) return false;   // kosmos#10944: as hasOpenWork
   /* #7429 review 1: a review-only member holding ANY part (usually a review subtask; a build task a person gave it by
      hand counts the same) never takes the tree's other tasks, so it does not lock the tree away from builders, as a
      member switched off does not. The cost, accepted: a builder can then be on a tree beside it. */
@@ -495,7 +495,7 @@ function stallable(t, now = Date.now()) {
   /* kosmos#10696 part 3 review 3: a built task never moves, repeating or not: tasks.assignPart refuses the move, and a
      move that went through would drop the person's pending check. A due run of a built repeating task waits for its holder. */
   if (!t || typeof t.number !== 'number' || tasks.isOnHold(t) || t.builtAt || t.addedVia === 'webhook') return false;
-  if (require('./taskrepeat').waitingForNextRun(t, now)) return false;   // #4787: between runs a repeating task holds no work
+  if (require('./taskrepeat').holdsNoWorkNow(t, now)) return false;   // #4787, kosmos#10944: between runs (or answered early) no work
   return !tasks.progressOf(t).closed;
 }
 function stalledParts(projects, ripe, runnerOf, now = Date.now(), limitedSince = new Map()) {
