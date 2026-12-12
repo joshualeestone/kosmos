@@ -322,24 +322,28 @@ test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', 
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
    Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
    with the machine; it catches a quadratic chain, not a small slowdown. Windows counts CPU time in steps of about 16 ms,
-   and below three steps for the shorter chain rounding alone can fail the check, so the chain starts at BASE_LABELS and
-   is scaled by the power of two (at most 16) that one reading says brings it to SHORTER_MS. At the cap it can cost
-   less, and the shorter reading is then taken as at least 16 ms. The two are then timed in turn, least of READS each. */
+   and below three steps for the shorter chain rounding alone can fail the check. So the pair is timed at BASE_LABELS
+   (in turn, least of READS each), and if the shorter chain cost under SHORTER_MS it is timed once more, scaled by the
+   power of two (at most 16) that its own reading says brings it to SHORTER_MS (a reading of 0 goes to the cap). At the
+   cap it can still cost less, and the shorter reading is then taken as at least 16 ms. */
 const BASE_LABELS = 17920;
 const SHORTER_MS = 50;
 test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
   const t = require('./feedback-triage');
-  const base = 'Any errors? None. '.repeat(BASE_LABELS);
-  const first = leastCpuMs(() => t.classify(base));
-  const scale = first >= SHORTER_MS ? 1 : Math.min(16, 2 ** Math.ceil(Math.log2(SHORTER_MS / Math.max(first, 1))));
-  const labels = BASE_LABELS * scale;
-  const shorter = scale === 1 ? base : 'Any errors? None. '.repeat(labels);
-  const longer = 'Any errors? None. '.repeat(2 * labels);
-  let one = Infinity;
-  let two = Infinity;
-  for (let i = 0; i < READS; i += 1) {
-    one = Math.min(one, cpuMs(() => t.classify(shorter)));
-    two = Math.min(two, cpuMs(() => t.classify(longer)));
+  let labels = BASE_LABELS;
+  let one;
+  let two;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const shorter = 'Any errors? None. '.repeat(labels);
+    const longer = 'Any errors? None. '.repeat(2 * labels);
+    one = Infinity;
+    two = Infinity;
+    for (let i = 0; i < READS; i += 1) {
+      one = Math.min(one, cpuMs(() => t.classify(shorter)));
+      two = Math.min(two, cpuMs(() => t.classify(longer)));
+    }
+    if (one >= SHORTER_MS || labels >= BASE_LABELS * 16) break;
+    labels = Math.min(BASE_LABELS * 16, labels * 2 ** Math.ceil(Math.log2(SHORTER_MS / Math.max(one, 1))));
   }
   one = Math.max(16, one);
   assert.ok(two < 3 * one, 'a chain of ' + 2 * labels + ' labels cost ' + two.toFixed(1) + ' ms of work, the shorter one ' + one.toFixed(1) + ' ms');
