@@ -134,9 +134,9 @@ test('#10783: an @word in its instructions is a warning only when it names a fil
   fs.symlinkSync('/nowhere/at/all', path.join(dir, 'gone'));
   assert.match((await runs('@gone'))[0], /load "gone/, 'a link to nothing yet is named: it may not stay that way');
   assert.match((await runs('@my\\ file.md'))[0], /may load other files/);
-  // A whole path, cut short for the screen. On Windows a whole path starts with its drive and holds backslashes, which
-  // read as escapes here, so it is the general warning there: a warning either way, never none (kosmos#10913).
-  if (process.platform === 'win32') assert.match((await runs('@' + path.join(dir, 'notes.md')))[0], /^its instructions \(CLAUDE\.md\) (load "|may load other files)/);
+  // A whole path, cut short for the screen. On Windows a whole path holds backslashes, and a word with one makes the
+  // file's imports unreadable here (restoredagents loaded()), so it is the general warning there: never none (kosmos#10913).
+  if (process.platform === 'win32') assert.match((await runs('@' + path.join(dir, 'notes.md')))[0], /may load other files/);
   else assert.match((await runs('@' + path.join(dir, 'notes.md')))[0], /\) load "\//, 'a whole path, cut short for the screen');
   assert.match((await runs('see @../outside.md'))[0], /load "\.\.\/outside\.md/, 'outside its folder: named without a look');
   assert.match((await runs('see @~/x.md'))[0], /load "~\/x\.md/);
