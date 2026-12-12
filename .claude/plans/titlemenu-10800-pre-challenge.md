@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: titlemenu-10800
-diff_hash: bb03344fece58b64a00969060392b8208c3864fdc7842582cf08fe2ec301f1e3
+diff_hash: 4f04d27fe8e7ef4ec947475a0b35bf569b90b302609f1b3e36a1cbf0fe24f5f5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T14:43:42Z
+timestamp: 2026-12-12T05:28:17Z
 iterations: 4
 converged: true
 ---
@@ -46,3 +46,6 @@ converged: true
 
 ### After the PR
 - [BLOCKER] (CI, shots run) RoomListUITests line 384 still tapped the removed magnifier: cannot find magnifier in scope. Fixed: the second open goes through the ... menu as the first does. A scan of every removed let in the UI tests finds no other name still used.
+
+### Rebase (12-11 23:4x) onto main eecca41f93
+- The red run (8d78963afb, base 519 behind) failed EarlierDeleteShiftUITests twice ("no page landed after the delete"); main passed it at 19:11. The ChatDrag test there failed once and passed (flaky). Rebased clean to learn whether the red holds on current main; logic tests 3189/3189 and room 1333/1333, app and UI-test typecheck exit 0.
