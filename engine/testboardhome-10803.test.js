@@ -233,3 +233,21 @@ test('every Windows launch hands its trust write to recordLaunchWrite (the wirin
   const calls = src.split('recordShortTrust(s, trusted)').length - 1;
   assert.ok(calls >= 2, 'both launch paths call recordShortTrust after their trust write: ' + calls);
 });
+
+test('kosmos#10913: with temp inside the real home (Windows), a stand-in made in temp leaves temp exempt; the rest of the home stays refused', () => {
+  const home = tmp('kosmos-10913home-');
+  const temp = path.join(home, 'AppData', 'Local', 'Temp');
+  fs.mkdirSync(temp, { recursive: true });
+  const stand = fs.mkdtempSync(path.join(temp, 'standin-'));
+  const env = { AGENT_WORKFORCE_DATA: path.join(temp, 'kosmos-10913-data') };
+  const ui = os.userInfo, td = os.tmpdir;
+  os.userInfo = () => ({ homedir: home });
+  os.tmpdir = () => temp;
+  try {
+    tbh.setForTests({ realHome: stand, temp: '' });
+    const fixture = path.join(fs.mkdtempSync(path.join(temp, 'fixture-')), '.claude.json');
+    assert.equal(tbh.reachesRealHome(fixture, { env }), false, 'a fixture file in temp was refused because the stand-in lives in temp');
+    assert.equal(tbh.reachesRealHome(path.join(home, '.claude.json'), { env }), true, 'CONTROL: the real home outside temp is refused');
+    assert.equal(tbh.reachesRealHome(path.join(stand, '.claude.json'), { env }), true, 'CONTROL: the stand-in home itself is refused');
+  } finally { os.userInfo = ui; os.tmpdir = td; tbh.setForTests(null); }
+});
