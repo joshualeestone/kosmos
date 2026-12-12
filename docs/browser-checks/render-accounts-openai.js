@@ -289,6 +289,7 @@ let failed = 0;
            cannot tell "inert" from "natively disabled". */
         label: (b.innerText || '').trim(), disabled: !!b.disabled, forgets: !!b.dataset.forget,
         ariaDisabled: b.getAttribute('aria-disabled') === 'true',
+        name: b.getAttribute('aria-label') || '', confirm: b.dataset.confirm || null,   // kosmos#10943
         row: ((box && box.innerText) || '').replace(/\s+/g, ' ').trim(),
       };
     }),
@@ -328,8 +329,11 @@ let failed = 0;
     say('the NON-DEFAULT Claude account offers a live Disconnect (#1659)',
       otherRow.length > 0 && otherRow.every((b) => !b.disabled && !b.ariaDisabled && b.forgets && /^Disconnect$/.test(b.label)),
       JSON.stringify(otherRow));
-    say('#2684: the DEFAULT Claude account\'s Disconnect is now LIVE and wired (clears the oauth identity from ~/.claude.json, keeps the folder)',
-      defaultRow.length > 0 && defaultRow.every((b) => !b.disabled && !b.ariaDisabled && b.forgets && /^Disconnect$/.test(b.label)),
+    /* kosmos#10943: the default's control reads Remove (removing it sticks), with its own confirm and a spoken name
+       that starts with the visible word. The non-default arm above still reads Disconnect. */
+    say('#2684/#10943: the DEFAULT Claude account offers a live, wired Remove (clears its sign-in, keeps the folder)',
+      defaultRow.length > 0 && defaultRow.every((b) => !b.disabled && !b.ariaDisabled && b.forgets && /^Remove$/.test(b.label)
+        && b.confirm === 'Remove it?' && /^Remove main@example\.com/.test(b.name)),
       JSON.stringify(defaultRow));
   }
   /* #2264/#2684: "Delete and remove" is the destructive third action. It appears
