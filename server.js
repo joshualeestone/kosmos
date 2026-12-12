@@ -32028,8 +32028,9 @@ const server = http.createServer(async (req, res) => {
       // task's words; a tap opens the agent. phonenotify gates on the `ready` switch and a per-agent cooldown.
       // kosmos#8934 review 4, and review 8: not for work the mark says waits on a review or a release, which is not
       // waiting for the person's check (the notice's own words).
-      if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !out.closedFiles && !['review', 'release'].includes(out.task && out.task.builtWaitingOn) && card) {   // kosmos#10880 review 1: a closed task's file mark waits for nobody
-        if (out.sameAgain !== true) try {   // kosmos#9945 review 3: the same mark again is not new work waiting for a check
+      // kosmos#10880 review 1: nor for a closed task's file mark (closedFiles, checked below), which waits for nobody.
+      if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !['review', 'release'].includes(out.task && out.task.builtWaitingOn) && card) {
+        if (out.sameAgain !== true && !out.closedFiles) try {   // kosmos#9945 review 3: the same mark again is not new work waiting for a check
           const pj = projects.get(id, roster);
           phonenotify.happened({ kind: 'ready', id: 'built:' + id + ':' + taskBuilt[2] + ':' + Date.now(),
             agent: card.name || card.sessionName, session: card.sessionName, project: pj ? pj.name : null, levelProjectId: id });   // #7210, board-only

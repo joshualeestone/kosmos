@@ -1290,6 +1290,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let replacingNow = false;   // kosmos#9803 review 2: this mark is the one replacing it (its file is not stored yet)
   let closedFilesNow = null;   // kosmos#10880: { sent, recorded } names, for a file mark on a closed task
   let closedExtra = false;   // kosmos#10880 review 1: such a mark also sent --commit or --waiting
+  let closedFull = false;   // kosmos#10880 review 2: its new file names would not fit the record
   let stampedNow = null;   // kosmos#9803 review 5: { count, name } of the reports this mark set aside, for the reply
   let heldFile = false;   // kosmos#9803 review 7: the task already holds a file, so a mark that sends one may replace it
   let replacedNow = null;
@@ -1313,10 +1314,19 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
            has nowhere to go on a closed task, so such a mark is refused, not half-recorded. */
         if (closedFiles === true && Array.isArray(sentFiles) && !checkNames && !isPerson && who !== null) {
           if (commit != null || waitingOn != null) { closedExtra = true; throw NO_WRITE; }
+          /* Review 2: only an agent the task was given to (any of its parts), or one that sent one of its kept files, may add
+             to a closed task's record; another member's mark is refused as any mark on a closed task is. */
+          const mine = whoOf(t).includes(who) || (Array.isArray(t.deliveredFiles) && t.deliveredFiles.some((e) => e && e.by === who));
+          if (!mine) { closed = true; throw NO_WRITE; }
           const latest = (name) => (Array.isArray(t.deliveredFiles) ? t.deliveredFiles : []).filter((e) => e && e.name === name).pop();
           const fresh = sentFiles.filter((f) => { const l = latest(f.name); return !l || l.fingerprint !== f.fingerprint; });
           closedFilesNow = { sent: sentFiles.map((f) => f.name), recorded: fresh.map((f) => f.name) };
           if (!fresh.length) { changed = t; throw NO_WRITE; }
+          /* Review 2: a new file name is taken only while the record has room for it: past DELIVERED_KEEP files, history
+             goes first, but no file's only mark is ever pushed out by another file's. */
+          const names = new Set((Array.isArray(t.deliveredFiles) ? t.deliveredFiles : []).filter((e) => e && typeof e.name === 'string').map((e) => e.name));
+          for (const f of fresh) names.add(f.name);
+          if (names.size > DELIVERED_KEEP) { closedFull = true; throw NO_WRITE; }
           const kept = keptDelivered(t.deliveredFiles, fresh.map((f) => ({ ...f, by: who, ...(saidSomething ? { note: said } : {}) })), new Date().toISOString());
           changed = { ...t, deliveredFiles: kept };
           return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
@@ -1625,6 +1635,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   } catch (err) {
     if (err !== NO_WRITE) return { ok: false, because: String((err && err.message) || err), code: err && err.code };
   }
+  if (closedFull) return { ok: false, closed: true, because: `that task is closed and keeps at most ${DELIVERED_KEEP} delivered files, so a new file cannot be added to it: send again only files it already has` };
   if (closedExtra) return { ok: false, closed: true, because: 'that task is closed, so a mark on it records delivered files only: send the files without --commit or --waiting' };
   if (closedFilesNow) {
     // kosmos#10880 review 1: the task's activity says so, as any other change to it does.
