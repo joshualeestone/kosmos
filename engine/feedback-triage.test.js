@@ -322,17 +322,18 @@ test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', 
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
    Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
    with the machine; it catches a quadratic chain, not a small slowdown. Windows counts CPU time in steps of about 16 ms,
-   so the shorter chain is doubled from 17,920 labels until it costs at least SHORTER_MS (nearly four steps): below
-   three, rounding alone can fail the check. The two are then timed in turn, least of READS each. */
-const SHORTER_MS = 60;
+   and below three steps for the shorter chain rounding alone can fail the check, so the chain starts at BASE_LABELS and
+   is scaled by the power of two (at most 16) that one reading says brings it to SHORTER_MS. At the cap it can cost
+   less, and the shorter reading is then taken as at least 16 ms. The two are then timed in turn, least of READS each. */
+const BASE_LABELS = 17920;
+const SHORTER_MS = 50;
 test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
   const t = require('./feedback-triage');
-  let labels = 17920;
-  let shorter = 'Any errors? None. '.repeat(labels);
-  while (labels < 17920 * 16 && leastCpuMs(() => t.classify(shorter)) < SHORTER_MS) {
-    labels *= 2;
-    shorter = 'Any errors? None. '.repeat(labels);
-  }
+  const base = 'Any errors? None. '.repeat(BASE_LABELS);
+  const first = leastCpuMs(() => t.classify(base));
+  const scale = first >= SHORTER_MS ? 1 : Math.min(16, 2 ** Math.ceil(Math.log2(SHORTER_MS / Math.max(first, 1))));
+  const labels = BASE_LABELS * scale;
+  const shorter = scale === 1 ? base : 'Any errors? None. '.repeat(labels);
   const longer = 'Any errors? None. '.repeat(2 * labels);
   let one = Infinity;
   let two = Infinity;
@@ -340,6 +341,7 @@ test('#9949: a chain of answered labels twice as long costs about twice as much'
     one = Math.min(one, cpuMs(() => t.classify(shorter)));
     two = Math.min(two, cpuMs(() => t.classify(longer)));
   }
+  one = Math.max(16, one);
   assert.ok(two < 3 * one, 'a chain of ' + 2 * labels + ' labels cost ' + two.toFixed(1) + ' ms of work, the shorter one ' + one.toFixed(1) + ' ms');
 });
 
