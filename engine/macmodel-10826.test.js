@@ -58,6 +58,11 @@ test('#10826 the consent phrase: the proposed company line names the model; the 
   // Only a line that starts with the phrase: a mention in passing, or a negation, is not consent.
   assert.equal(oe.NAMES_MODEL.test('agent names, but never the model of this computer'), false);
   assert.equal(oe.NAMES_MODEL.test('not the model of this computer'), false);
+  // A possessive is about something of the computer's, not its model.
+  assert.equal(oe.NAMES_MODEL.test('The model of this computer\'s agents'), false);
+  assert.equal(oe.NAMES_MODEL.test('the model of this computer\u2019s AI'), false);
+  assert.equal(oe.NAMES_MODEL.test('the model of this computers'), false);
+  assert.equal(oe.NAMES_MODEL.test('The model of this computer.'), true);
   // It must not be read as consent to usage reports either.
   assert.equal(oe.NAMES_USAGE.test(LINE), false, 'the model line would be read as consent to usage');
 });
@@ -140,8 +145,11 @@ test('#10826 build: only a model identifier is ever put in the body', () => {
     assert.equal('computerModel' in r.build({ world: w, computerModel: bad }), false, JSON.stringify(bad));
   }
   assert.equal('computerModel' in r.build({ world: w }), false, 'a body with no model read carried the field');
-  // An agent's AI model is a different field and is not the computer's.
-  assert.equal('computerModel' in r.build({ world: w, agents: [{ name: 'A', model: 'claude-opus-5-5', state: 'idle' }] }), false);
+  // An agent's AI model is a different field: it is kept as it was beside the computer's.
+  const both = r.build({ world: w, computerModel: 'Mac16,11', agents: [{ name: 'A', model: 'claude-opus-5-5', state: 'idle' }] });
+  assert.equal(both.computerModel, 'Mac16,11');
+  assert.equal(both.agents.length, 1, 'CONTROL: the agent is in the body');
+  assert.equal(both.agents[0].model, 'claude-opus-5-5');
 });
 
 test('#10826 the model is not part of the change signature (a model alone never makes a change send)', () => {
@@ -194,14 +202,14 @@ test('#10826 rollup: nothing due, nothing read', async (t) => {
   assert.equal(reads, 1, 'the model was read on a tick that sent nothing');
 });
 
-test('#10826 the other Kosmoses on the computer never send the model, even if a stray one reaches their body', async () => {
+test('#10826 the other Kosmoses on the computer never send the model, even if a stray one reaches their body', async (t) => {
   const sent = [];
   const c = {
     o: { otherWorlds: () => [{ id: 'beta', env: { K: 'beta' } }],
       gatherIn: async () => ({ world: 'b'.repeat(32), enrolled: false, gathered: { agents: [], projects: [], lastActive: null, partial: false, computerModel: 'Mac16,11' } }) },
     oe: { mayReport: () => true, readEnrollment: () => ({ world: 'a'.repeat(32), consentHash: 'h' }) },
     eo: {}, rec: { world: 'a'.repeat(32), consentHash: 'h' }, accepted: { everyKosmosConsented: true, usageConsented: false, modelConsented: true },
-    pf: { fields: {} }, root: fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-o-')), now: Date.UTC(2026, 11, 11, 12), reason: 'daily', prev: {},
+    pf: { fields: {} }, root: (() => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-o-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; })(), now: Date.UTC(2026, 11, 11, 12), reason: 'daily', prev: {},
     remote: { macRequest: async (m, route, body) => { sent.push(body); return { ok: true, data: { ok: true } }; } },
   };
   await r.sendOthers(c);
