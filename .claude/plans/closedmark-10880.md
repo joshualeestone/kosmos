@@ -90,3 +90,13 @@ The person preferring the corrected-check half first (then slice 2 goes first).
   route already do), with a control that the same search finds it in both CLIs.
 - NITs left: the "again" in "sent X again after it closed" also reads for a first file sent after close (it is still
   a file sent after the task's work closed); the filter-then-pop lookup is at most 20 entries.
+
+## Review 5 (opus) changes
+
+- The 20-file refusal on a closed task counts only NEW names, so a record a close took past 20 still takes files it has.
+- A changed file mark on a closed task counts toward the built route's runaway breaker (it is a write all the same);
+  server.deliveredfiles-valve-10880.test.js runs it with a cap of 2. This reverses the review-1 call to leave it out.
+- An agent with no part in a closed task gets its own refusal words instead of the plain closed ones.
+- A close of a task that was already closed does not rewrite its kept files.
+- NITs left: "again" in the phrase (see review 4); deliveredRows' title fields; task show does not print kept files
+  (task files is where they are read; a follow-up if task show should).
