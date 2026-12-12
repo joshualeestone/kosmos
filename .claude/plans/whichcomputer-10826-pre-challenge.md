@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: whichcomputer-10826
-diff_hash: 20836f1748312c7e6b7721456fe3cf66ea849143f715438e4936f798ccf52a36
+diff_hash: baeae8cff449061a255707fd50b20627e08930de4edc6e275a0c2538025de119
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T02:45:15Z
-iterations: 9
+timestamp: 2026-12-12T15:17:28Z
+iterations: 10
 converged: false
 ---
 
@@ -136,3 +136,20 @@ The coordinator's full suite refused the proposed consent line for naming a plat
 
 ### Validation
 Final: tools validation helper, stack=typescript (type-check, lint-fix, test:pre-pr 1023 tests 1022 pass 0 fail 1 skipped, build) passed, hash 20836f174831 (revalidated after 06652fe62c). This is the scoped pre-PR set; CI runs the rest.
+
+### After CI went red (91079e6e35, rebased onto origin/main 12-12)
+CI on ae2b3e4e77 failed the platform guard (tools.node-platform-10135.test.js, tests 3 and 4, on node linux 1/3 and windows shard 4): engine/macmodel-10826.test.js has one test skipped off a Mac (the real `sysctl` read) and was not in tools/node-macos-only.txt. Fix: one entry under "Green on ubuntu only by skipping" ("1, 0", listed by reading). Control: with the line removed the guard fails the same two tests; with it, 10 of 10 pass. The branch was also rebased onto origin/main (456 commits behind; clean, no conflicts).
+
+#### Fresh blind reader on the fix (iteration 10)
+**Reviewer model:** opus (Liu m9831: reviewers on Opus 5.5 or Sonnet 5.5 only)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0
+- [STRENGTH] the node-macos-only entry: right section, accurate counts, precedent-matching note, sorted
+- [NIT] engine/orgenroll.js:307 -- NAMES_MODEL lookahead uses ASCII `\w`; coordinator may read words as Unicode (unmeasured; the coordinator serves the line itself)
+- [NIT] engine/macmodel.js:9, engine/orgrollup.js:995, plan -- lines past the block's wrap width
+- [NIT] engine/macmodel-10826.test.js:51 and :105 -- the consent line written twice (LINE, MODEL_LINE)
+- [NIT] engine/macmodel-10826.test.js:2, :13-14 -- tmpscope plus its own SANDBOX cleanup
+- [NIT] engine/macmodel.js:52 -- failedAt stamped at read start (up to READ_MS early)
+NITs left as recorded. converged stays false (the 8-round cap above still applies to this run).
+
+Validation after the fix and rebase: validation helper (queued-heavy turn 09:15) VALIDATION rc=0, AUDIT rc=0, test:pre-pr 1065 tests 1064 pass 0 fail. Scoped pre-PR set, not the full suite; CI runs the rest. Hash baeae8cff449.
