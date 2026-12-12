@@ -720,9 +720,9 @@ check(!chatSource.contains("uikitListChosen") && !chatSource.contains("uikitList
       && chatSource.contains("if let thread { conversationUIKit(thread) } else { noThreadView }"),
       "kosmos#9864: one chat list: no switch, no old (lazy) list, and a chat with a thread draws the UIKit list")
 // kosmos#7420 (build 79, review 5): the new list's blank check never reports under a finger or a fling, at the look and after
-// its confirm wait, and looks again once the scroll rests, as the lazy list's does.
-check(chatSource.contains("if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
-      && chatSource.contains("guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait"),
+// its confirm wait, and looks again once the scroll rests (personScrolling, only the old list's, went with it: kosmos#9864).
+check(chatSource.contains("if onScreen.isEmpty, visible, !diagDone, scrollBox.underFinger { diagLookAgain(); return }")
+      && chatSource.contains("guard !scrollBox.underFinger else { diagLookAgain(); return }   // a finger that arrived during the wait"),
       "kosmos#7420: the new list's blank check is never taken under a finger or a fling")
 let listTraceAt = chatSource.range(of: "Self.trace(\"list chosen: uikit\")")   // kosmos#9864: one list, the line kept for the record's readers
 let shownTraceAt = chatSource.range(of: "Self.trace(\"chat shown\")")
