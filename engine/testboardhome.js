@@ -108,8 +108,12 @@ function reachesRealHome(target, o) {
     if (inside(target, stand) && !exempt(temp)) return true;
   }
   /* This computer's own home is protected ALWAYS, even while a test names a stand-in (12-11: a test whose stand-in
-     replaced it wrote one line into the real agy settings). Its temp exemption is always the real temp folder. */
-  return inside(target, own) && !exempt(os.tmpdir());
+     replaced it wrote one line into the real agy settings). Its temp exemption is always the real temp folder, and
+     whether that folder holds a home is asked of this computer's own home only: a test's stand-in made inside temp
+     must not take temp's exemption away (kosmos#10913: on Windows temp is inside the real home, so every fixture file
+     there was refused once a stand-in lived in it). */
+  const realTemp = os.tmpdir();
+  return inside(target, own) && !(Boolean(realTemp) && !inside(own, realTemp) && inside(target, realTemp));
 }
 
 /* The sentence for a refusal: `what` names the files in plain words, `tool` picks the how-to (claude, codex or agy). */
