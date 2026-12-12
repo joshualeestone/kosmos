@@ -124,8 +124,9 @@ test('kosmos#10934: never on a phone or in the iPhone app, in the script and in 
   assert.match(PAGE, /\nhtml\.kapptabs \.sbadge \{ display: none; \}\n/);
   assert.match(PAGE, /\n@media \(max-width: 720px\), \(hover: none\) \{ \.sbadge \{ display: none; \} \}\n/);
   // The X shows on hover and keyboard focus only.
-  assert.match(PAGE, /\.sbadge-x \{[^}]*opacity: 0; visibility: hidden;/);
-  assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x, \.sbadge:focus-within \.sbadge-x \{ opacity: 1; visibility: visible; \}\n/);
+  assert.match(PAGE, /\.sbadge-x \{[^}]*opacity: 0; pointer-events: none;/);
+  assert.doesNotMatch(PAGE.match(/\.sbadge-x \{[^}]*\}/)[0], /visibility/, 'a hidden X takes no keyboard focus');
+  assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x, \.sbadge:focus-within \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
 });
 
 test('kosmos#10934: the dark theme swaps to the white artwork, as the What\'s New badge does', () => {
