@@ -163,6 +163,10 @@ tb_bootout_own() {
       "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
       if tb_loaded "$label"; then say "WARNING: launchd job $label is still loaded after bootout"; stuck=1; fi
     done <<<"$loaded"
+  else
+    # Unread, a job whose file is gone could still be loaded: not marked swept, so the next run's sweep looks again.
+    say "WARNING: could not list this account's launchd jobs, so one of this folder's with no file here may still be loaded; the next throwaway run's sweep looks again"
+    stuck=1
   fi
   return "$stuck"
 }
