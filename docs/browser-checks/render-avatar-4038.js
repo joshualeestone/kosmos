@@ -200,8 +200,10 @@ function solidPng(r, g, b) {
   };
   const agentAvatar = '**/api/agent/april/avatar*';
   await page.route(agentAvatar, async (route) => {
-    if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 1500));
-    return route.continue();
+    try {   // #6022: the answer inside a try, so a page closing first cannot crash the check
+      if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    } catch { await route.abort().catch(() => {}); }
   });
   await pickOnly(red);
   await page.waitForTimeout(500);
@@ -259,8 +261,10 @@ function solidPng(r, g, b) {
   /* Two saves in a row, the first one slower: the later save's confirmation stands. */
   let puts = 0;
   await page.route(agentAvatar, async (route) => {
-    if (route.request().method() === 'PUT' && ++puts === 1) await new Promise((r) => setTimeout(r, 3000));
-    return route.continue();
+    try {   // #6022: the answer inside a try, so a page closing first cannot crash the check
+      if (route.request().method() === 'PUT' && ++puts === 1) await new Promise((r) => setTimeout(r, 3000));
+      await route.continue();
+    } catch { await route.abort().catch(() => {}); }
   });
   await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
   await pickOnly(red);
@@ -287,8 +291,10 @@ function solidPng(r, g, b) {
      line says the picture was removed (review 3: without the queue the removal reached the board first and the save
      put a picture back under "Picture removed."). */
   await page.route(agentAvatar, async (route) => {
-    if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 2000));
-    return route.continue();
+    try {   // #6022: the answer inside a try, so a page closing first cannot crash the check
+      if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 2000));
+      await route.continue();
+    } catch { await route.abort().catch(() => {}); }
   });
   await pickOnly(green);
   await page.waitForTimeout(300);

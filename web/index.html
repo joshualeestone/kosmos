@@ -56790,17 +56790,17 @@ function cropPicture(file, verb) {
 
 /* kosmos#10933 (Josh 12-12: "when you ... hit Save, you get a better confirmation that that image was saved"): a saved
    picture is confirmed by the picture itself, and only once it has landed. pictureLanded asks the board for the
-   picture (no-store, so no kept copy answers) and compares it, byte for byte, with what was sent: the board stores
+   picture through the caller's `ask` (a no-store fetch, so no kept copy answers) and compares it, byte for byte, with what was sent: the board stores
    and serves the bytes unchanged (engine/store.js saveAvatar and engine/you.js savePicture write them as sent; the
    agent's GET route streams the file, yours sends it whole), so equal bytes mean this picture is the one saved. It
    answers a blob: address of those bytes, decoded, or null; the request gives up after 20 s rather than leave
    "Saving…" up (decoding the bytes, already here, is not timed). */
-async function pictureLanded(url, sent) {
+async function pictureLanded(ask, sent) {
   let src = null;
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 20000);
   try {
-    const r = await fetch(url, { cache: 'no-store', signal: stop.signal });
+    const r = await ask(stop.signal);   // the caller's fetch, its URL written out there (#3957 reads it)
     if (!r.ok) return null;
     const got = new Uint8Array(await r.arrayBuffer());
     const want = new Uint8Array(await sent.arrayBuffer());
@@ -56900,7 +56900,7 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
     // anything typed into the instruction box but not yet saved.
     refreshAvatar();
     // kosmos#10933: confirmed by the picture the board gives back, not by the upload's answer.
-    const shown = await pictureLanded('/api/agent/' + encodeURIComponent(forAgent) + '/avatar', pic);
+    const shown = await pictureLanded((signal) => fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar', { cache: 'no-store', signal }), pic);
     if (!CURRENT || CURRENT.sessionName !== forAgent) { if (shown) URL.revokeObjectURL(shown); return; }
     const who = (LAST.find((x) => x.sessionName === forAgent) || CURRENT).name || forAgent;
     pictureSaid(msg, shown, who + '\u2019s new picture is saved.', note, null, seq);
@@ -57367,7 +57367,7 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
     paintYou();   // review 7: shown at once, not after the HEAD
     await refreshYou();   // kosmos#10842: the new version comes from the board
     // kosmos#10933: confirmed by the picture the board gives back, not by the upload's answer.
-    pictureSaid(msg, await pictureLanded('/api/you/avatar', file), 'Your new picture is saved.', '', null, seq);
+    pictureSaid(msg, await pictureLanded((signal) => fetch('/api/you/avatar', { cache: 'no-store', signal }), file), 'Your new picture is saved.', '', null, seq);
   } catch {
     // Sent and taken, then something after it failed: not "not saved", the could-not-show-you sentence.
     if (res && res.ok) pictureSaid(msg, null, '', '', null, seq);
