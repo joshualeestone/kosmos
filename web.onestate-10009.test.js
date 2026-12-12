@@ -46,7 +46,7 @@ function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
   const stale = RAW.match(/^const ONE_STATE_STALE_MS = \d+;/m);
   assert.ok(stale, 'ONE_STATE_STALE_MS vanished from web/index.html');
   // eslint-disable-next-line no-new-func
-  return new Function('LAST', 'PROJECTS', 'LAST_AT', 'PJ_READ_AT', [
+  return new Function('LAST', 'PROJECTS', 'LAST_AT', 'LAST_ASKED_AT', 'PJ_ASKED_AT', [
     'const DM_SPOKE_AT = new Map();',
     stale[0],
     constBlock('ONE_STATE_FIELDS'),
@@ -58,7 +58,7 @@ function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
     pageFnSource('boardCardOf'),
     pageFnSource('memberWithOneState'),
     'return { memberWithOneState, memberPresent };',
-  ].join('\n'))(LAST, PROJECTS, times.lastAt == null ? Date.now() : times.lastAt, times.pjAt == null ? Date.now() : times.pjAt);
+  ].join('\n'))(LAST, PROJECTS, Date.now(), times.lastAt == null ? Date.now() : times.lastAt, times.pjAt == null ? Date.now() : times.pjAt);
 }
 const fleet = require('./test-support/fleet');
 const projects = require('./engine/projects');
@@ -234,4 +234,25 @@ test('kosmos#10009 rebase review 5: every card field the row\'s word, red and do
     const missing = [...read].filter((f) => !list.includes(f));
     assert.deepEqual(missing, [], name + ' reads fields the overlay never lays over');
   }
+});
+
+test('kosmos#10059: the two readings are compared by when each poll was SENT, so a slow board answer counts as old as its asking', () => {
+  const now = Date.now();
+  const m = member('a', { state: 'needs_you', needsYouHere: 'question' });
+  // A board poll sent 16 s before the projects poll, answering after it (a slow /api/status): its reading is the older.
+  const late = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 16000, pjAt: now });
+  assert.equal(late.memberWithOneState(m), m, 'a board reading asked 16 s before the projects one was laid over it');
+  const near = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 4000, pjAt: now });
+  assert.equal(near.memberWithOneState(m).state, 'idle', 'CONTROL: one asked 4 s before is laid over');
+});
+
+test('kosmos#10059: each poll stamps the moment it was sent, not the moment its answer landed', () => {
+  const tickSrc = pageFnSource('tick');
+  assert.match(tickSrc, /const pollStartAt = Date\.now\(\);/, 'tick no longer notes when its poll went out');
+  assert.match(tickSrc, /LAST_ASKED_AT = pollStartAt;/, 'the board reading is not stamped with its poll\'s send time');
+  const pj = pageFnSource('loadProjects');
+  const asked = pj.indexOf('const askedAt = Date.now();');
+  const sent = pj.indexOf("await fetch('/api/projects')");
+  assert.ok(asked !== -1 && sent !== -1 && asked < sent, 'the projects poll does not note its send time before it asks');
+  assert.match(pj, /PJ_ASKED_AT = askedAt;/, 'the projects reading is not stamped with its send time');
 });
