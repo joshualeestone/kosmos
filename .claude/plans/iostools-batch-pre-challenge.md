@@ -6,7 +6,7 @@ diff_hash: 5e8521977160342c93343b12af26170dfe2f2d4a083c0a3ef199e9191903b6cc
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T07:04:28Z
-iterations: 1
+iterations: 2
 converged: true
 ---
 
@@ -36,3 +36,9 @@ signinlive-9727 (8 rounds, the cap, no blocker in any), talluikit-9919 (3), flak
 
 ### Rebased onto main after the review
 One conflict, in package.json's test:shell list: both sides added one test, and both are kept. No other line changed (range-diff), and ios/ is identical to the tree the iPhone jobs tested. The full validation ran before the rebase; after it the tests of the list and of this branch ran again.
+
+#### Iteration 2 (opus, blind, whole branch): rebased after kosmos#9864
+- Rebased onto main after #9864 deleted the lazy chat list. #9919's part is cut to REOPENS 20 to 8 and its comment; the move to the UIKit job and the two lazy-list controls were dropped (main already runs the class on the UIKit list, and it would have run twice). The earlier lines above that say "same patch-id for all four", "uikit list 1/2" and "ios/ is identical to the tree the iPhone jobs tested" describe the branch before this rebase.
+- No blocker, no warning. Checked: no lazy-list control or list switch left in any changed code; ChatTallOpenUITests prints in plain 2/2 only (UI_SAMPLE_PRINT_CLASSES=1); package.json valid, test:shell keeps every main entry plus test-ui-flaky-count-10311.sh; the other three parts fit main's job names, route literal and Swift sources; signin-live passes bash -n and swiftc -typecheck.
+- Tests run by the reviewer: test-ui-flaky-count-10311, test-ci-ios-route-8993, test-ci-runner-setup-4601, ios.ui-halfstop-9889, server.ios-routes-6838, ios.privacy-manifest-7352, ios.ui-sample-shard-9582 and -8453: all pass.
+- NITs taken: the plan's finished-line and table row, and this proof's stale lines (noted here).

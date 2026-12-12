@@ -7,13 +7,13 @@ beside this file.
 | was | card | what it does | plan |
 |---|---|---|---|
 | PR #10058 | kosmos#9727 | a hand-run check of the iPhone sign-in against the real server, no simulator | signinlive-9727.md |
-| PR #10317 | kosmos#9919 | ChatTallOpenUITests runs on the UIKit list, with 8 re-opens in place of 20 | talluikit-9919.md |
+| PR #10317 | kosmos#9919 | 8 re-opens in place of 20 (since the 12-12 rebase only this: main's #9864 already runs the class on the UIKit list) | talluikit-9919.md (its move and its two controls were dropped on the rebase) |
 | PR #10315 | kosmos#10311 | the flake counter reads pull request runs and every attempt | flakyprs-10311.md |
 | PR #10400 | kosmos#8993 | iPhone logic builds on our own runners can be kept to one at a time; nothing changes until a variable is set | iosone-8993.md |
 
 ## Finished looks like
-- The pull request's UI run is green, and its "uikit list (sample board) 1/2" job shows the three ChatTallOpenUITests checks run and pass.
-- Each of the four changes is in this branch exactly as reviewed (the same patch-id, code files only).
+- The pull request's UI run is green, and its "ui tests (sample board) 2/2" job shows the three ChatTallOpenUITests checks run and pass (the half main's #9864 put them in).
+- Three of the four changes are in this branch exactly as reviewed (the same patch-id, code files only); #9919's is cut down to REOPENS 8, as the last section says.
 
 ## Rejected
 - Four pull requests: four UI runs of four hosted Mac jobs each, for changes no person sees.
