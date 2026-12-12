@@ -19,7 +19,10 @@ calls on its waiting branch. Baron wires the pool himself (his script, outside t
   read whenever the job has no completed_at). Named once 15 minutes stale (`--min-minutes`). A start time is never the
   clock: a long job that is only now being finalised would read as stale for its whole run. A stale job with no time
   at all is named at once.
-- Each gh call has a 60 s timeout, so a hung gh cannot hang the pool; a timeout is a failed read.
+- Each gh call has a 60 s timeout and one invocation a 2 minute budget, so a hung or slow gh cannot hang the pool;
+  a read cut off by either is a failed read. Checks that share a run read it once.
+- Only exit 0 means no stale check. Any exit other than 0 or 3 (64, a crash, node missing) means it could not tell;
+  the wrapper exits 2 when node is not on PATH.
 - Control characters in a check name or link are replaced, so the output lines cannot be broken or forged.
 - Never treats a job as passed, never re-runs, never merges.
 - A queued or running job with none of those signs is a real wait and is left alone (tonight's macOS waits).

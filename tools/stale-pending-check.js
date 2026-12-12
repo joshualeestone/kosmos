@@ -22,12 +22,14 @@
  *
  *   tools/stale-pending-check.sh <pr> [--repo owner/name] [--min-minutes N]
  *
- * stdout: one line per stale check: STALE<TAB><check name><TAB><job link><TAB><minutes stale>
+ * stdout: one line per stale check: STALE<TAB><check name><TAB><job link><TAB><minutes stale, or "unknown">
  * Exit 0: no stale check. Pending ones, if any, are real waits, younger than --min-minutes, or not
  *         GitHub Actions jobs (an outside check, which this cannot judge).
  * Exit 3: at least one stale check, each named on stdout.
  * Exit 2: could not read: a gh call failed or answered something unreadable. Never read as clean.
  * Exit 64: usage.
+ * Any other exit (node missing or crashed) also means it could not tell: only 0 is "no stale check".
+ * One invocation spends at most about 2 minutes on gh in all; a read past that is a failed read.
  * A stale finding wins over a read failure for another check (it is actionable); the failure is still
  * said on stderr.
  */
@@ -36,6 +38,13 @@ const { spawnSync } = require('node:child_process');
 
 const EXIT = { NONE: 0, READ: 2, STALE: 3, USAGE: 64 };
 const JOB_LINK = /\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#]|$)/;
+const CALL_MS = 60000;
+const BUDGET_MS = 120000;
+
+/** Control characters are taken out, so a check name or link cannot break or forge an output line. */
+function oneLine(text) {
+  return String(text).replace(/[\u0000-\u001f\u007f]/g, ' ');
+}
 
 /** Is a pending check's job finished in GitHub's own record? Returns { stale, since } (since: ms or null). */
 function classify(job, run) {
@@ -62,6 +71,7 @@ function check({ pr, repo, minMinutes, now, run }) {
   const checks = parseJson(run(['pr', 'checks', String(pr), '--repo', repo, '--json', 'name,bucket,link']).stdout);
   if (!Array.isArray(checks)) return { code: EXIT.READ, stale: [], errors: ['could not read the checks of #' + pr] };
   const stale = [];
+  const runs = new Map();   // run id -> parsed run, so checks that share a run read it once
   for (const c of checks) {
     if (!c || c.bucket !== 'pending') continue;
     const m = JOB_LINK.exec(String(c.link || ''));
@@ -73,8 +83,11 @@ function check({ pr, repo, minMinutes, now, run }) {
     // The run is read whenever the job carries no completed_at: it may be the only sign the job finished,
     // and otherwise the only time to measure from.
     if (job.completed_at == null) {
-      const runRes = run(['api', `repos/${repo}/actions/runs/${m[1]}`]);
-      runObj = runRes.status === 0 ? parseJson(runRes.stdout) : undefined;
+      if (!runs.has(m[1])) {
+        const runRes = run(['api', `repos/${repo}/actions/runs/${m[1]}`]);
+        runs.set(m[1], runRes.status === 0 ? parseJson(runRes.stdout) : undefined);
+      }
+      runObj = runs.get(m[1]);
       if (!runObj || typeof runObj !== 'object' || typeof runObj.status !== 'string') { errors.push('could not read run ' + m[1] + ' (' + c.name + ')'); continue; }
     }
     const v = classify(job, runObj);
@@ -83,12 +96,23 @@ function check({ pr, repo, minMinutes, now, run }) {
     // clock that will never start is the silence this exists to end.
     const minutes = v.since == null ? null : Math.floor((now - v.since) / 60000);
     if (minutes != null && minutes < minMinutes) continue;
-    // Control characters are taken out, so a job name cannot break or forge an output line.
-    const clean = (v) => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ');
-    stale.push({ name: clean(c.name), link: clean(c.link), minutes });
+    stale.push({ name: oneLine(c.name), link: oneLine(c.link), minutes });
   }
   const code = stale.length ? EXIT.STALE : errors.length ? EXIT.READ : EXIT.NONE;
   return { code, stale, errors };
+}
+
+/**
+ * The gh runner. A hung gh (network, an auth prompt) must not hang the pool that calls this: each call
+ * has a timeout, the whole invocation a budget, and a read cut off by either is a failed read.
+ */
+function makeRunner(spawn, clock, startedAt) {
+  return (args) => {
+    const left = BUDGET_MS - (clock() - startedAt);
+    if (left <= 0) return { status: -1, stdout: '' };
+    const r = spawn('gh', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: Math.min(CALL_MS, left) });
+    return { status: r.error ? -1 : r.status, stdout: r.stdout || '' };
+  };
 }
 
 function main(argv) {
@@ -104,17 +128,21 @@ function main(argv) {
     process.stderr.write('usage: tools/stale-pending-check.sh <pr> [--repo owner/name] [--min-minutes N]\n');
     return EXIT.USAGE;
   }
-  const run = (args) => {
-    // A hung gh (network, an auth prompt) must not hang the pool that calls this: a timeout is a failed read.
-    const r = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 60000 });
-    return { status: r.error ? -1 : r.status, stdout: r.stdout || '' };
-  };
-  const res = check({ pr, repo, minMinutes, now: Date.now(), run });
+  const startedAt = Date.now();
+  const run = makeRunner(spawnSync, Date.now, startedAt);
+  const res = check({ pr, repo, minMinutes, now: startedAt, run });
   for (const s of res.stale) process.stdout.write(`STALE\t${s.name}\t${s.link}\t${s.minutes == null ? 'unknown' : s.minutes}\n`);
   for (const e of res.errors) process.stderr.write(e + '\n');
   return res.code;
 }
 
-module.exports = { classify, check, main, EXIT };
+module.exports = { classify, check, main, makeRunner, EXIT, CALL_MS, BUDGET_MS };
 
-if (require.main === module) process.exitCode = main(process.argv.slice(2));
+if (require.main === module) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (err) {
+    process.stderr.write('could not tell: ' + (err && err.message) + '\n');
+    process.exitCode = EXIT.READ;
+  }
+}

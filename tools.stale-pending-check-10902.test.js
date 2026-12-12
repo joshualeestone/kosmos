@@ -91,6 +91,9 @@ test('check: a failed or unreadable read is exit 2, never 0', () => {
   const noRun = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now, run: fakeGh({ ...pending, [jobKey('150404917042')]: { stdout: { status: 'queued', conclusion: null, completed_at: null } } }).run });
   assert.equal(noRun.code, spc.EXIT.READ, 'a run that could not be read read as clean');
   assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now, run: fakeGh({ ...pending, [jobKey('150404917042')]: { status: 1, stdout: REAL_JOB } }).run }).code, spc.EXIT.READ, 'a failed gh api whose output still parsed read as an answer');
+  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now, run: fakeGh({ ...pending, [jobKey('150404917042')]: { stdout: {} } }).run }).code, spc.EXIT.READ, 'a job with no status read as an answer');
+  const queuedJob = { [jobKey('150404917042')]: { stdout: { status: 'queued', conclusion: null, completed_at: null } } };
+  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now, run: fakeGh({ ...pending, ...queuedJob, [runKey('48898751856')]: { status: 1, stdout: REAL_RUN } }).run }).code, spc.EXIT.READ, 'a failed run read whose output still parsed read as an answer');
 });
 
 test('check: one stale check wins over another check that could not be read, and the failure is still said', () => {
@@ -143,6 +146,36 @@ test('check: a check still pending on a job GitHub calls completed is named afte
   });
   assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT + 15 * MIN - 1, run: g.run }).code, spc.EXIT.NONE);
   assert.deepEqual(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT + 15 * MIN, run: g.run }).stale, [{ name: 'test', link: LINK, minutes: 15 }]);
+});
+
+test('check: two pending checks in one run read the run once, and both are named', () => {
+  const link2 = `https://github.com/${REPO}/actions/runs/48898751856/job/150404917043`;
+  const queued = { status: 'queued', conclusion: null, completed_at: null };
+  const g = fakeGh({
+    [checksKey(1)]: { status: 8, stdout: [{ name: 'test', bucket: 'pending', link: LINK }, { name: 'test 2', bucket: 'pending', link: link2 }] },
+    [jobKey('150404917042')]: { stdout: queued },
+    [jobKey('150404917043')]: { stdout: queued },
+    [runKey('48898751856')]: { stdout: REAL_RUN },
+  });
+  const r = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: Date.parse(REAL_RUN.updated_at) + 15 * MIN, run: g.run });
+  assert.equal(r.stale.length, 2);
+  assert.equal(g.calls.filter((k) => k === runKey('48898751856')).length, 1, 'the shared run was read more than once');
+});
+
+test('makeRunner: each gh call gets the smaller of its own timeout and what is left of the budget; past the budget no call runs', () => {
+  let clock = 1000;
+  const seen = [];
+  const spawn = (cmd, args, opts) => { seen.push({ cmd, timeout: opts.timeout }); return { status: 0, stdout: '[]' }; };
+  const run = spc.makeRunner(spawn, () => clock, 1000);
+  assert.deepEqual(run(['pr']), { status: 0, stdout: '[]' });
+  clock = 1000 + spc.BUDGET_MS - 5000;
+  run(['api']);
+  clock = 1000 + spc.BUDGET_MS;
+  assert.deepEqual(run(['api']), { status: -1, stdout: '' }, 'a call past the budget ran');
+  assert.deepEqual(seen, [{ cmd: 'gh', timeout: spc.CALL_MS }, { cmd: 'gh', timeout: 5000 }]);
+  // A spawn error (a timeout, a missing gh) is a failed read, never status 0.
+  const failed = spc.makeRunner(() => ({ error: new Error('ETIMEDOUT'), status: null, stdout: '[]' }), () => 0, 0)(['pr']);
+  assert.equal(failed.status, -1);
 });
 
 test('check: control characters in a check name or link cannot break the output line', () => {
@@ -215,4 +248,10 @@ test('the .sh wrapper end to end: stdout names the check and link, exit 3; usage
   assert.equal(go(['10884', '--min-minutes', '0'], withGh).status, 3, 'a plain 0 was refused');
   assert.ok(!fs.existsSync(path.join(tools, 'gh')));
   assert.equal(go(['10884'], tools).status, 2, 'with no gh at all it read as clean');
+  const noNode = path.join(dir, 'no-node');
+  fs.mkdirSync(noNode);
+  fs.symlinkSync(which('dirname'), path.join(noNode, 'dirname'));
+  const nn = go(['10884'], `${bin}:${noNode}`);
+  assert.equal(nn.status, 2, 'with no node it did not say could-not-tell: ' + nn.stderr);
+  assert.match(nn.stderr, /node not found/);
 });
