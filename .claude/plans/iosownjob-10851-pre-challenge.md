@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: iosownjob-10851
-diff_hash: 8d764d42fc4d86b70fca43b5f778b89b9bdd4005d0278adbf30c133b4401132b
-validation: passed (focused: ios/LogicTests/run-room.sh 1346 of 1346 at 15:18 CST, including 23 new #10851 checks; engine/ownjob-10851.test.js 3 of 3, proven red by a changed expected value. Stacked on ownjob-10833 (#10833, not yet merged): rebased onto main and the hash recomputed once it merges. No simulator on this Mac: the screen is checked on a hosted Mac (the iOS ask) and tools/pre-pr.sh runs before the PR)
+diff_hash: 96a07bc207331e5bac6353bd6e75a67c3ba40c0264d69adf8d48707e3e950a3a
+validation: passed (rebased onto main 70269a3b28 after #10833 merged as #10884, clean; tools/pre-pr.sh 00:21 CST 12-12: 68 test files and the gates, rc 0, after adding the #9104 tmpscope line its guard asked for; iPhone room logic suite 1352 of 1352; engine ownjob tests 11 of 11)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-11T21:19:24Z
+timestamp: 2026-12-12T06:22:28Z
 iterations: 2
 converged: true
 ---
