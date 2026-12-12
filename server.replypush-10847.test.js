@@ -213,9 +213,16 @@ test('a Mac in use that shows a reply opens no window, and drops what was gather
   } finally { phonenotify.setMacHoldForTests(12000); }
 });
 
-/* In use for one more second, as when the person has just left the Mac: a reply now waits for it, one after that does not. */
+/* The person is at the Mac, then leaves it. Each step is set by the test, not by real time running out: a slow
+   runner once took 1.3 s between two replies, so a Mac left "in use for one more second" stopped holding the
+   second reply (kosmos#10847 flake on Windows, 12-12). */
 function macLeft() {
-  phonenotify.setClock(() => Date.now() - 19000);   // the board's 20 s of "in use", nearly over
+  phonenotify.setClock(() => Date.now() - 10000);   // the board's 20 s of "in use", 10 s left: room for a slow runner
+  phonenotify.macInUse();
+  phonenotify.setClock(null);
+}
+function macGone() {
+  phonenotify.setClock(() => Date.now() - 2 * phonenotify.MAC_IN_USE_FRESH_MS);   // last seen long enough ago
   phonenotify.macInUse();
   phonenotify.setClock(null);
 }
@@ -228,6 +235,7 @@ test('a reply held for a Mac never replaces a newer one, nor buzzes after it', a
     macLeft();
     await reply('ada', 'Two'); await reply('kai', 'Two');   // held for the Mac
     assert.deepEqual(ids(), [a], 'fixture: a reply was not held for the Mac');
+    macGone();
     await wait(1200);
     const c = await reply('ada', 'Three');
     const k = await reply('kai', 'Three');
@@ -242,7 +250,8 @@ test('a reply held for a Mac never replaces a newer one, nor buzzes after it', a
     phonenotify.setMacHoldForTests(3800);
     const d = await reply('ada', 'Four');
     macLeft();
-    await reply('ada', 'Five');
+    await reply('ada', 'Five');   // held for the Mac
+    macGone();
     await wait(1200);
     const f = await reply('ada', 'Six');
     await wait(3200);
