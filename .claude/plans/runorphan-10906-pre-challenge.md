@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: runorphan-10906
-diff_hash: 7bda5c35d2d8b9a1916da9cdf2b14461c8365f3f10f091b429be23ac3db6f0d3
+diff_hash: 4b58ac305f5d1529f949cbea9878b6f838746f8328471329f826785b335dd895
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-12T06:38:40Z
@@ -29,5 +29,6 @@ converged: true
 
 ## Validation
 - tools/test-queued-heavy-4977.sh: 279 of 279 on the final code (bash -n on all three files clean).
+- tools/test-sleep-control-guard-6710.sh: passes (CI's first run was red on it; the arms' stand-in now waits with perl select, not a bare sleep).
 - The new look is what stops the run: blinded (QH_TEST_CALLER_BLIND=run), the orphaned turn runs on past two polls.
 - The watch off (QUEUED_HEAVY_NEEDS_CALLER=0, every agent's own run): unchanged.
