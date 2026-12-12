@@ -29,6 +29,10 @@ KILLs a file that outlives its TERM; this file did not stop on a TERM in the mea
   Review 2: quotes of any kind count as a new-session, a call with no `.status` before the next one fails rather than
   being read past, and a cat, a sleep of 100 s or more, or a tail -f in a session command fails. The pin checks text,
   not the kill itself; its name and comment say so.
+  Review 3: the `inside` and `me` sessions run `${cmd}`, defined on a line above the call, so the pin now reads that
+  `const cmd =` line, requires it to end on `${HOLD}`, and checks it for a never-ending command. Every site must reach
+  HOLD itself (TEST_ALIVE in a wait loop no longer satisfies it). Controls: either cmd ending on `tail -f` or a long
+  sleep fails.
 
 Rejected: one detached watcher per server that runs `tmux -S <sock> kill-server` when the test dies. It covers every
 session in one place, but `engine/tmux-kill-socket-6857.test.js` refuses an `-S` kill-server anywhere but
