@@ -108,3 +108,12 @@ The person preferring the corrected-check half first (then slice 2 goes first).
 - Deferred: an agent named in a kept file's `by` may add to the closed task after it leaves the task. Names are how the
   board knows every holder; a reused name inherits a holder's part the same way. The sender arm is tested.
 - Deferred: the "review N" comment markers follow this repo's convention (kosmos#NNNN review N).
+
+## Review 7 (opus) changes
+
+- deliveredRows sorts and reports by closedAtOf, so a task closed by its last part (no top-level closedAt) is not the
+  first left out under the 50-task limit.
+- A file sent again from a new path with the same contents is recorded, so task files checks where it is now.
+- The two CLI comments on task files say "built or closed", as the help does.
+- NITs left: a note sent with unchanged files is not kept or said; a reopen-build-close cycle can grow the record past
+  20 names (each cycle adds at most the mark's 20 files, and only the person cycles a task).

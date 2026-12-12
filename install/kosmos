@@ -8533,7 +8533,7 @@ cmd_task() {
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       _no_more_words "task show" 2 "Usage: kosmos task show <project-id> <task-number>   (the number is shown by kosmos task list)" "$@" ;;
     files)
-      # kosmos#8214: check each built task's delivered file again. Validated before the health check, as show is.
+      # kosmos#8214: check each built or closed task's delivered file again. Validated before the health check, as show is.
       [ -n "${1:-}" ] || { say "Usage: kosmos task files <project-id|--all>   (checks each built or closed task's delivered file again on this computer)"; exit 2; }
       [ "${1:-}" = --all ] || case "${1:-}" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task files" "Usage: kosmos task files <project-id|--all>   (checks each built or closed task's delivered file again on this computer)" "$1" ;; esac
       _no_more_words "task files" 1 "Usage: kosmos task files <project-id|--all>   (checks each built or closed task's delivered file again on this computer)" "$@" ;;
@@ -8765,7 +8765,7 @@ cmd_task() {
     printf '%s' "$_xbody" | "$_xnode" "$_xmod" across "$_xflag" "$_xproj" "$_xdays" ${_tmine:+mine} ${_tevery:+every}
     exit $?
   fi
-  # kosmos#8214: `task files <project-id|--all>`: each built task's delivered file fingerprinted again HERE, by
+  # kosmos#8214: `task files <project-id|--all>`: each built or closed task's delivered file fingerprinted again HERE, by
   # engine/tasklist.js filesLines (the one copy the Windows CLI runs too). Read-only: the board only lists the marks.
   if [ "$sub" = "files" ]; then
     local _fproj="" _fq _ftok="" _fbody _frc=0 _fnode _fmod

@@ -320,3 +320,26 @@ test('review 3: an unreadable kept entry takes no room in the count', () => {
   const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'new.md', fingerprint: C }], closedFiles: true });
   assert.equal(r.ok, true, 'the 20th real file fits: ' + r.because);
 });
+
+test('review 7: a task closed by its last part sorts by when its part closed, so the cap keeps it', () => {
+  const byParts = { projectId: pid, number: 91, sentence: 'by parts', deliveredFiles: [{ name: 'p.md', fingerprint: A, at: 'x' }],
+    parts: [{ id: 'p1', who: 'mona', closedAt: '2026-06-01T00:00:00.000Z' }] };
+  const old = { projectId: pid, number: 92, sentence: 'old', parts: [], closedAt: '2026-01-01T00:00:00.000Z',
+    deliveredFiles: [{ name: 'o.md', fingerprint: A, at: 'x' }] };
+  assert.ok(tasks.progressOf(byParts).closed && !byParts.closedAt, 'CONTROL: closed through its part, with no top-level closedAt');
+  const one = tasks.deliveredRows([old, byParts], { limit: 1 });
+  assert.deepEqual(one.rows.map((r) => r.number), [91]);
+  assert.equal(one.rows[0].closedAt, '2026-06-01T00:00:00.000Z');
+});
+
+test('review 7: the same file sent from a new path is recorded, so task files checks where it is now', () => {
+  const n = givenTo('mona', 'Deliver the moved file');
+  mark(n, { by: 'mona', files: [{ name: 'm.md', fingerprint: A, filePath: P_REPORT }] });
+  tasks.close(pid, n, { closedBy: 'person' });
+  const same = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'm.md', fingerprint: A, filePath: P_REPORT }], closedFiles: true });
+  assert.equal(same.changed, false, 'CONTROL: the same file at the same path records nothing');
+  const moved = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'm.md', fingerprint: A, filePath: P_DATA }], closedFiles: true });
+  assert.equal(moved.ok, true, moved.because);
+  const latest = tasks.deliveredRows([get(n)]).rows[0].files.find((e) => e.name === 'm.md');
+  assert.equal(latest.path, P_DATA);
+});
