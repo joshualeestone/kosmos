@@ -43,12 +43,6 @@ struct ChatView: View {
     // behind and never followed again. On iOS 18 only the person's own scroll (scroll phase interacting or decelerating)
     // moves atBottom; endVisible is the marker as it is, read when their scroll comes to rest.
     @State private var endVisible = true
-    // kosmos#7265 (iOS 17+, idAnchor): the message the list is anchored on; "end" keeps the newest in view.
-    @State private var positionId: String?
-    // kosmos#7420 (build 24): the list's identity; a new value rebuilds it, opened at its end (recoverEmpty's .rebuild). At
-    // most `rebuildsMax` a chat open and Board.rebuildSpacing (2 s) apart, so a list that stays empty cannot rebuild itself in a loop.
-    @State private var listEpoch = 0
-    @State private var rebuilds: [Date] = []
     // kosmos#8221: the chat drawn by the UIKit list (ChatList) instead of the lazy SwiftUI one (kosmos#7420, 12-01: five
     // build-78 captures showed the lazy list blanking on every route into its height estimate, which this list does not use).
     // kosmos#9857 (Josh 12-03, build 84): an agent's chat always opens on the new (UIKit) list; the Settings switch is gone
@@ -59,7 +53,6 @@ struct ChatView: View {
     @State private var uikitNewest = 0
     // kosmos#7645: where each drawn row is on the screen (iOS 26 and later), for the keyboard hold.
     @State private var rowTops = RowTops()
-    @State private var personScrolling = false
     #if DEBUG
     // kosmos#7609: set only by the DEBUG sample scroll-up once it has told the chat where the reader is; checks wait on it.
     @State private var sampleScrollRested = false
@@ -176,9 +169,6 @@ struct ChatView: View {
     // kept once), and where that send is. A report other than the one recorded here has not been sent: it reads ready.
     @State private var diagSendKey: (report: String, id: String)?
     @State private var diagSendState: Board.ChatDiagSend = .ready
-    // kosmos#7688 (2), review 1: the list was rebuilt, so the line says that rather than "did not draw properly". Words that
-    // stay true whatever happens after (rows can "appear" while the list stays black, and can leave again).
-    @State private var diagRebuilt = false
     @State private var diagDone = false   // once per open chat, even after the line is dismissed
     @State private var diagRetrying = false   // kosmos#7420 review 5: one look is waiting for a scroll or a finger to end
     @State private var diagShownOnce = false   // review 2: the record starts at the chat's first showing, not each return
@@ -440,7 +430,6 @@ struct ChatView: View {
                 // kosmos#8221 slice 5: which list draws it (one since kosmos#9864; the line stays, traces are read by it).
                 Self.trace("list chosen: uikit")
             } else { Self.trace("chat back") }
-            rebuilds = []   // kosmos#7420: the rebuild budget is per showing, so a chat kept alive under another tab gets it again
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { diagTick &+= 1 }
             epoch = client.chatEpoch
             // kosmos#7420: this conversation gets no banner while it shows.
@@ -455,7 +444,6 @@ struct ChatView: View {
             shifts.attach(send: shiftSender())
             openCount.shown(rowsDrawn: !onScreen.isEmpty)
             // kosmos#8072: pull past the newest message for a read. Only with the end marker showing and nobody searching.
-            endPull.restsAbove = 14.5   // Mona Lisa's B, set by measuring: 11.5 pt under the working line, 21.5 above the box, clear of its fade
             // kosmos#8283: on the UIKit list the working line's row is gone and the room under the newest message is the end
             // marker's alone: measured 11-09 at the true end of a long chat, at 14.5 the dots touched the newest message's time
             // line (-0.5 pt) with 21.5 pt above the box, so they rest 3 pt lower there.
@@ -523,7 +511,7 @@ struct ChatView: View {
         .onChange(of: earlier) { _ in recomputeHiddenHeads() }
         // Signed out, another account or another Mac: what this chat shows belongs to the one before, so it goes.
         .onChange(of: client.chatEpoch) { now in
-            diagDone = false; diagReport = nil; diagRebuilt = false   // kosmos#7420 review 1: another account or computer is a new chat
+            diagDone = false; diagReport = nil   // kosmos#7420 review 1: another account or computer is a new chat
             diagThreadAt = nil; diagEverDrew = false   // review 4
             diagSendKey = nil; diagSendState = .ready   // kosmos#9634: a send for the chat before is not this one's
             // kosmos#7575 review 1: what one computer saw is dropped, never sent to another's board (deliberately lost).
@@ -532,7 +520,7 @@ struct ChatView: View {
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's conversation starts clean
             epoch = now
             endSeen = false   // kosmos#7265 review 3: a rebuilt thread has not shown its end yet
-            positionId = nil; rowTops.reset(); personScrolling = false; endVisible = true; rebuilds = []   // kosmos#7265 review: a fresh chat's anchor
+            rowTops.reset(); endVisible = true   // kosmos#7265 review: a fresh chat's anchor
             thread = nil
             fullRead = false; threadTag = nil   // kosmos#7810
             replying = nil
@@ -626,16 +614,12 @@ struct ChatView: View {
 
     // One row of the conversation, with what the thread needs to know about it.
     private func row(_ item: Board.ChatItem) -> some View {
-        let epochAtDraw = listEpoch
         return itemView(item).id(item.id)
             .modifier(RowTop(id: item.id, rows: rowTops))   // kosmos#7645: the keyboard hold reads the reader's row by this
             // Which rows are on screen, so a page landing above keeps the one the reader is on. The eager rows all
             // appear and go together (kosmos#7265), so they count as on screen while any of them shows.
-            // kosmos#7420: a row of a list since rebuilt (listEpoch) counts no more: the new list's rows have the same ids, and
-            // an old row leaving after its new twin appeared would take the twin out of onScreen.
-            .onAppear { if epochAtDraw == listEpoch { onScreen.insert(item.id); openCount.rows(empty: false); if !diagEverDrew { diagEverDrew = true } } }
+            .onAppear { onScreen.insert(item.id); openCount.rows(empty: false); if !diagEverDrew { diagEverDrew = true } }
             .onDisappear {
-                guard epochAtDraw == listEpoch else { return }
                 onScreen.remove(item.id)
                 if onScreen.isEmpty { openCount.rows(empty: true) }
                 if onScreen.isEmpty { diagTick &+= 1 }   // kosmos#7420: the diagnostic's check, only when the last row leaves
@@ -655,7 +639,7 @@ struct ChatView: View {
     // the room at the end (the working line is drawn over the strip above the box, kosmos#8283). Kept at the newest message by
     // the list itself (ChatList); a reader higher up is told of new messages by the capsule. Later slices added earlier pages
     // (7), a reader's place as rows land above (3) and the pull past the end (9); build 79 added the blank check (diagCheckUIKit),
-    // which reports and never repairs. Not here, on purpose: the lazy list's keyboard settled looks and rebuilds.
+    // which reports and never repairs. The old (lazy) list's keyboard settled looks and rebuilds were deleted with it (kosmos#9864).
     @ViewBuilder private func conversationUIKit(_ thread: Board.Thread) -> some View {
         let loaded = Board.shownRows(earlier, thread: thread)
         let rows = Board.chatFilter(loaded, agentName: shown.name, query: query)
@@ -889,9 +873,9 @@ struct ChatView: View {
     // kosmos#7346: how far above the solid strip messages fade into it. The end marker and the New messages button
     // are both set from it, so changing it can never hide the newest message under the fade.
     static let fadeHeight: CGFloat = 18
-    // The list's padding above its first row and below the end marker; settledPutBack allows for it at the end (#7420).
+    // The list's padding above its first row and below the end marker (#7420).
     static let listPadV: CGFloat = 12
-    // TestFlight 37 review 1: how long a settled look waits to confirm a blank before rebuilding a reader higher up.
+    // TestFlight 37 review 1: how long the blank check waits to confirm a blank before it reports.
     static let blankConfirm: Double = 0.5
 
     // kosmos#7265: iOS 18 reports the scroll phase, which tells the person's scroll from rows moving under them.
@@ -940,11 +924,11 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
     }
 
-    // kosmos#7420 (build 79): the report's lines up to its recent events, the same for both lists, so a capture from either reads
-    // alike. "list" says which list drew the chat (two from build 79), beside the anchor, which only the lazy list uses.
+    // kosmos#7420 (build 79): the report's lines up to its recent events, kept in the shape the board reads.
+    // "list" names the list (one since kosmos#9864) and the anchor reads nil, so a capture reads as older ones did.
     private func diagLines(why: String, count: Int, newest: [String]) -> [String] {
         let info = Bundle.main.infoDictionary
-        let anchor = Board.anchorKind(positionId)
+        let anchor = Board.anchorKind(nil)   // kosmos#9864: the UIKit list names no anchor; the line keeps its place for the board
         return ["Kosmos iPhone chat diagnostic (kosmos#7420)",
                      "what: \(why)",
                      "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
@@ -958,8 +942,8 @@ struct ChatView: View {
                      ]
     }
 
-    // kosmos#7420 (build 79): the new list's blank check, so a blank there is not invisible. It reports and never repairs: the
-    // rebuild is the lazy list's repair, and nothing in this list lands by an estimate. Once per chat open (diagDone), after
+    // kosmos#7420 (build 79): the new list's blank check, so a blank there is not invisible. It reports and never repairs:
+    // nothing in this list lands by an estimate. Once per chat open (diagDone), after
     // the same looks as the lazy list's (diagCheckWaits) and blankConfirm again, so a list empty for an instant (a page of
     // earlier messages landing, the rows reconfigured) is never reported. Needs rows to have drawn in this open, or the
     // messages to have been here over endNeverShownAfter. onScreen counts hosted cells' onAppear, which prefetching can keep
@@ -976,7 +960,7 @@ struct ChatView: View {
         // blank: the same exemption as the lazy list's (Board.listBlank's endShowing and sending).
         let sendShowing = endVisible && !pending.isEmpty
         // Review 5: as on the lazy list, never under a finger or a fling (cells are being reconfigured); look again once it rests.
-        if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }
+        if onScreen.isEmpty, visible, !diagDone, scrollBox.underFinger { diagLookAgain(); return }
         guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !sendShowing, count > 0, thread != nil, diagEverDrew || settled else {
             if onScreen.isEmpty, visible, count > 0, !diagDone, Self.diagRing.last?.contains("diag: blank, not yet acting") != true {
                 Self.trace("diag: blank, not yet acting (uikit): drew \(diagEverDrew), end seen \(endSeen), app active \(scenePhase == .active), search \(searchMode)")
@@ -988,10 +972,9 @@ struct ChatView: View {
             guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),
                   !squeezeHeld,
                   !(thread?.rows.isEmpty ?? true) else { return }
-            guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait
+            guard !scrollBox.underFinger else { diagLookAgain(); return }   // a finger that arrived during the wait
             diagDone = true
             Self.trace("diag: no message on screen (uikit), reported, not repaired")
-            diagRebuilt = false
             diagReport = (diagLines(why: "no message on screen", count: count, newest: newest) + ["recent events:"] + Self.diagRing).joined(separator: "\n")
             announceDiag()
         }
@@ -1047,7 +1030,7 @@ struct ChatView: View {
         }
     }
 
-    private var diagWords: String { diagRebuilt ? "This conversation went blank and was rebuilt." : "This conversation did not draw properly." }
+    private var diagWords: String { "This conversation did not draw properly." }   // kosmos#9864: "was rebuilt" went with the old list
     private func announceDiag() { UIAccessibility.post(notification: .announcement, argument: diagWords + " A Send button above the messages sends the details to your computer, if you choose.") }
 
     // The line that offers it: what happened in plain words, and Send. Stacked at the largest text sizes (review 1).
@@ -1109,7 +1092,7 @@ struct ChatView: View {
         diagSendState = .sending
         let info = Bundle.main.infoDictionary
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: diagRebuilt, uikit: true, app: app,
+        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: false, uikit: true, app: app,
                                       ios: UIDevice.current.systemVersion, model: Board.deviceModel())
         let client = self.client, sentAt = epoch
         Self.trace("diag: sending the report")
@@ -3224,7 +3207,7 @@ extension Palette {
 
 extension ChatView {
     #if DEBUG
-    // kosmos#7265 (10-27): KOSMOS_SAMPLE_NOKEEP=1 turns off only carryDropped and the kept eager start, the control for them.
+    // kosmos#7265 (10-27): KOSMOS_SAMPLE_NOKEEP=1 turns off only carryDropped, the control for it.
     static let sampleNoKeep = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOKEEP"] == "1"
     #else
     static let sampleNoKeep = false
@@ -3777,7 +3760,7 @@ struct PositionTargets: ViewModifier {
 final class ScrollBox {
     weak var view: UIScrollView?
     weak var endPull: EndPullDriver?   // kosmos#8072: follows the list's scroll view, which a rebuild replaces
-    // UIKit's own reading, on every iOS (personScrolling is set only on 18 and later).
+    // UIKit's own reading, on every iOS.
     var underFinger: Bool { guard let sv = view else { return false }; return sv.isTracking || sv.isDragging || sv.isDecelerating }
     func reading() -> (line: String, place: String, end: Double)? {
         guard let sv = view else { return nil }
@@ -3793,20 +3776,6 @@ final class ScrollBox {
         guard let sv = view else { return nil }
         let i = sv.adjustedContentInset
         return (Double(sv.contentOffset.y + i.top), Double(sv.contentOffset.y + sv.bounds.height - i.bottom))
-    }
-    // kosmos#7420: how far the offset is short of the content's end, in points (0 at the end or past it); nil unread or not finite.
-    func shortOfEnd() -> Double? {
-        guard let sv = view, let r = reading() else { return nil }
-        let y = Double(sv.contentOffset.y)
-        guard y.isFinite, r.end.isFinite else { return nil }
-        return max(0, r.end - y)
-    }
-    // Outside either way it goes to the end, since the newest message follows. The end is read from the content's size now,
-    // which for lazy rows is an estimate; goNewest then goes to the newest message. Never under a finger. True when it moved it.
-    func backInside() -> Bool {
-        guard let sv = view, !underFinger, let r = reading(), r.place != "within" else { return false }
-        sv.contentOffset = CGPoint(x: -sv.adjustedContentInset.left, y: CGFloat(r.end))
-        return true
     }
 }
 

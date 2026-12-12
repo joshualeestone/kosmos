@@ -834,8 +834,18 @@ check(chatSource.contains("watch = scroll.observe(\\.contentOffset")
       && chatSource.contains("if self.shifts & (self.shifts - 1) == 0 {")
       && chatSource.contains("if sv.isDragging || sv.isDecelerating { self.putBack(sv); return }"),
       "kosmos#7420: the side lock (rooms only since kosmos#9864) puts a sideways scroll back to its rest (minus the left inset) and records it")
-check(chatSource.contains("guard let sv = view, !underFinger, let r = reading(), r.place != \"within\" else { return false }"),
-      "kosmos#7420: backInside never acts under a finger")
+check(!chatSource.contains("func backInside()") && !chatSource.contains("func shortOfEnd()"), "kosmos#9864: the old list's put-backs (backInside, shortOfEnd) went with it")
+// kosmos#9864 review 1: with the old list gone, the UIKit list's blank check is the chat's only blank detector, so its gates are pinned:
+// on screen, the app in front, not searching, once per open, nothing drawn, a send's bubble at the end not counted, rows there,
+// drawn once or the messages here past the clock; confirmed after blankConfirm, never under a finger or a keyboard squeeze.
+check(chatSource.contains("guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !sendShowing, count > 0, thread != nil, diagEverDrew || settled else {")
+      && chatSource.contains("let sendShowing = endVisible && !pending.isEmpty")
+      && chatSource.contains("DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {")
+      && chatSource.contains("guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),\n                  !squeezeHeld,")
+      && chatSource.contains("guard !scrollBox.underFinger else { diagLookAgain(); return }")
+      && chatSource.contains("Self.trace(\"diag: no message on screen (uikit), reported, not repaired\")")
+      && !chatSource.contains("recoverEmpty("),
+      "kosmos#9864: the chat's blank check reports only a settled, confirmed blank, never under a finger or a squeeze, and never repairs")
 check(chatSource.contains("Button { infoOpen = true } label: { title"), "kosmos#7424: the DM header's name and status open the info page, as the (i) button does")
 let roomSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
 // kosmos#8081: the room's shrinkable frame comes right before its keyboard rule (only comment lines between), so the room always
