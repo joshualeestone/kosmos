@@ -30,6 +30,10 @@ calls on its waiting branch. Baron wires the pool himself (his script, outside t
   (an outside check), or names another repository (compared without case), is not judged, and is named on stderr as
   not judged.
 - Minutes stale never go below 0, so a local clock a little behind GitHub cannot hide a job.
+- API cost, for Baron's wiring: about 1 + one per pending Actions job + one per run of a job with no completed_at
+  (each run once), on the shared token. Call it after a check has been pending a while (15 minutes, the same floor),
+  not on every poll. Reading runs first and only then their jobs would be cheaper but would miss the shape where the
+  job has a conclusion and the run is still going, so it is not done.
 - A run read that fails is a failed read (exit 2), even when the job alone shows it finished: with no run there is no
   clock, and naming it at once would false-alarm on a job that is only now finishing. The pool asks again next pass.
 - Exit codes (Baron's ask): 0 none, 3 stale named, 2 could not read, 64 usage. A failed gh call is never 0. A stale
