@@ -161,7 +161,7 @@ struct ChatView: View {
     @State private var endPull = EndPullDriver()   // kosmos#8072
     // kosmos#8283: the working line's height at this text size, read from its measuring copy (WorkingStrip), for endRoom.
     @State private var workingLineHeight: CGFloat = 16
-    // kosmos#7420: the scroll view the chat sits in (found by SideScrollLock), read only by the empty-list diagnostic.
+    // kosmos#7420: the scroll view the chat sits in (set by ChatList's scroller callback), read only by the empty-list diagnostic.
     @State private var scrollBox = ScrollBox()
     @State private var diagContentWidth: CGFloat = 0
     @State private var diagReport: String?
@@ -616,8 +616,7 @@ struct ChatView: View {
     private func row(_ item: Board.ChatItem) -> some View {
         return itemView(item).id(item.id)
             .modifier(RowTop(id: item.id, rows: rowTops))   // kosmos#7645: the keyboard hold reads the reader's row by this
-            // Which rows are on screen, so a page landing above keeps the one the reader is on. The eager rows all
-            // appear and go together (kosmos#7265), so they count as on screen while any of them shows.
+            // Which rows are on screen, so a page landing above keeps the one the reader is on. 
             .onAppear { onScreen.insert(item.id); openCount.rows(empty: false); if !diagEverDrew { diagEverDrew = true } }
             .onDisappear {
                 onScreen.remove(item.id)
@@ -670,7 +669,7 @@ struct ChatView: View {
         let sampleUp: String? = nil
         let sampleGo: (id: String, n: Int)? = nil
         #endif
-        // row() also records each row's place for the keyboard hold (RowTop), read in the lazy list's content space; a hosted
+        // row() also records each row's place for the keyboard hold (RowTop), read in a list's content space; a hosted
         // cell has no such space, so those positions are not to be used here. Its heights are the row's own size, which the
         // blank check's report reads (kosmos#7420, build 79).
         ChatList(ids: ids, cell: { id in
