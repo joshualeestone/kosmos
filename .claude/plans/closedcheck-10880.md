@@ -16,8 +16,9 @@ report stays on the record and in the activity. Same shape as slice 1's file mar
   - a met report may carry a file, as on an open task;
   - the new result keeps the one it replaces in `earlier` (newest first, at most CHECK_EARLIER_KEEP = 5), and says
     `afterClose: true`; the same report again records nothing;
-  - the activity records `check-corrected` {check, met, wasMet, how, by}: "<who> corrected done-when check N to met
-    (was not met) after it closed: <how>", in the engine, the page and the iPhone app.
+  - the activity records `check-corrected` {check, met, wasMet, how, by, fileId?, fileName?}: "<who> corrected done-when
+    check N to met (was not met) after it closed: <how>", in the engine, the page and the iPhone app. A check with no
+    earlier report has no wasMet and reads "<who> says done-when check N is met after it closed: <how>" (review 2).
 - The open-task path is unchanged: no `earlier`, no new kind.
 - server.js check route passes `closedCheck: body.closed_check === true` and answers `checkOnClosed: true`.
 - Both CLIs send `closed_check: true` and, on `checkOnClosed`, say the task stays closed and the earlier report is kept.
