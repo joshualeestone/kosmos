@@ -67,17 +67,8 @@ struct ChatView: View {
     // build-78 captures showed the lazy list blanking on every route into its height estimate, which this list does not use).
     // kosmos#9857 (Josh 12-03, build 84): an agent's chat always opens on the new (UIKit) list; the Settings switch is gone
     // and the value it stored is no longer read (the key is left in storage). Before the first read a chat shows
-    // noThreadView (Loading, or why it cannot load), which draws no list; the lazy list itself is drawn only in a Debug
-    // run with KOSMOS_SAMPLE_UIKITLIST=0 (kosmos#9864; rooms draw with RoomView's own list).
-    // Debug only, for UI checks: KOSMOS_SAMPLE_UIKITLIST=0 asks for the old (lazy) list. kosmos#9864: a sample run without
-    // it opens the new list, like every phone, so the Debug UI checks run on the list people see.
-    static func uikitListChosen() -> Bool {
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_UIKITLIST"] == "0" { return false }
-        #endif
-        return true
-    }
-    @State private var uikitList = ChatView.uikitListChosen()
+    // noThreadView (Loading, or why it cannot load), which draws no list. kosmos#9864: the old (lazy) list is deleted;
+    // rooms draw with RoomView's own list.
     // kosmos#8221: bumped to send the UIKit list to the newest message (a send, New messages).
     @State private var uikitNewest = 0
     // kosmos#7645: a keyboard put-back let the anchor go; true until a row is named again (keepAnchor keeps a page meanwhile).
@@ -376,9 +367,9 @@ struct ChatView: View {
                     LinearGradient(colors: [Palette.chatGround.opacity(0), Palette.chatGround], startPoint: .top, endPoint: .bottom)
                         .frame(height: ChatView.fadeHeight).offset(y: -ChatView.fadeHeight).allowsHitTesting(false).accessibilityHidden(true)
                 }
-                // kosmos#8283: on the UIKit list only; the lazy list keeps its working row (see conversationLazy).
+                // kosmos#8283: the working line, drawn over the strip above the box.
                 .overlay(alignment: .topLeading) {
-                    if uikitList { WorkingStrip(endPull: endPull, working: working, name: shown.name, lineHeight: $workingLineHeight) }
+                    WorkingStrip(endPull: endPull, working: working, name: shown.name, lineHeight: $workingLineHeight)
                 }
             }
         }
@@ -498,8 +489,8 @@ struct ChatView: View {
             // what came before), and a list blank from its first draw is checked too, since no row ever leaves it.
             if !diagShownOnce {
                 diagShownOnce = true; Self.diagRing = []; Self.trace("chat shown")
-                // kosmos#8221 slice 5: which list this open chose (the chat is drawn by it once its rows have come).
-                if uikitList { Self.trace("list chosen: uikit") } else { Self.trace("list chosen: lazy") }
+                // kosmos#8221 slice 5: which list draws it (one since kosmos#9864; the line stays, traces are read by it).
+                Self.trace("list chosen: uikit")
             } else { Self.trace("chat back") }
             rebuilds = []   // kosmos#7420: the rebuild budget is per showing, so a chat kept alive under another tab gets it again
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { diagTick &+= 1 }
@@ -520,7 +511,7 @@ struct ChatView: View {
             // kosmos#8283: on the UIKit list the working line's row is gone and the room under the newest message is the end
             // marker's alone: measured 11-09 at the true end of a long chat, at 14.5 the dots touched the newest message's time
             // line (-0.5 pt) with 21.5 pt above the box, so they rest 3 pt lower there.
-            if uikitList { endPull.restsAbove = 11.5 }
+            endPull.restsAbove = 11.5
             endPull.allowed = { endVisible && !searchMode }
             endPull.refresh = { _ = await read() }
             scrollBox.endPull = endPull
@@ -721,10 +712,10 @@ struct ChatView: View {
     // keyboard's settled looks, a blank's rebuild) can run after the thread lands and the new list is shown, when
     // scrollBox.view is the new list's. That work moves or rebuilds a list by the lazy list's rules, so it acts only while
     // the new list is not the one showing.
-    private var lazyListShowing: Bool { !(uikitList && thread != nil) }
+    private var lazyListShowing: Bool { thread == nil }   // kosmos#9864 step 1; its callers go in step 2
 
     @ViewBuilder private var conversation: some View {
-        if let thread { if uikitList { conversationUIKit(thread) } else { conversationLazy } } else { noThreadView }
+        if let thread { conversationUIKit(thread) } else { noThreadView }
     }
 
     // kosmos#8221 slice 1: the UIKit list. The same rows as the lazy list, in the same order, then the sends on their way and
@@ -890,412 +881,6 @@ struct ChatView: View {
         .onReceive(NotificationCenter.default.publisher(for: .chatScrollToEnd)) { _ in
             guard visible else { return }
             uikitNewest &+= 1
-        }
-    }
-
-    @ViewBuilder private var conversationLazy: some View {
-        if let thread {
-            // Day lines run across loaded pages, so a page that ends mid-day does not repeat that day's line.
-            // A search shows only the loaded rows it matches, day lines worked out over those (the board repaints the
-            // filtered rows the same way).
-            let loaded = Board.shownRows(earlier, thread: thread)
-            let rows = Board.chatFilter(loaded, agentName: shown.name, query: query)
-            // kosmos#7348: pendingBubbles draws each send still on its way as the row it will become.
-            let grouped = Board.chatItems(rows, pending: searching ? [] : pending, now: Date(), calendar: .current)
-            let items = grouped.items
-            let pendingLayout = grouped.places
-            // kosmos#7420: the list these markers are drawn in; a list since rebuilt (listEpoch) answers for nothing.
-            let drawnEpoch = listEpoch
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        // Earlier messages load by themselves when the person reaches the top (the board's
-                        // earlierNearTop); the line says only that a page is loading, or that one failed, with Try again.
-                        earlierFailedLine
-                        Color.clear.frame(height: 1).id("top")
-                            .onAppear { guard drawnEpoch == listEpoch else { return }; Self.trace("top appear"); topVisible = true; loadEarlier("top") }
-                            .onDisappear {
-                                guard drawnEpoch == listEpoch else { return }
-                                topVisible = false
-                                if !endSeen { Self.trace("top disappear") }   // only while it can matter to a blank: a reader's scrolling is not traced
-                                // The top leaving after the first layout proves the jump to the newest message
-                                // happened, even if the end marker was not reached (estimated row heights). Not when
-                                // it leaves because a reset took the conversation away (review 4).
-                                // self.thread, the chat's state: inside `if let thread` a bare `thread` is the
-                                // unwrapped copy and is never nil (review 7).
-                                if self.thread != nil { settledAtEnd = true }
-                            }
-                        if thread.rows.isEmpty && pending.isEmpty { empty }
-                        else if searching && rows.isEmpty && !loaded.isEmpty { noMatch }
-                        // kosmos#7265: on iOS 16 the newest rows are one eager stack (real heights, so the jump to "end"
-                        // lands); on iOS 17+ every row is lazy and the id anchor holds the place (see idAnchor).
-                        chatRows(items)
-                        pendingBubbles(pendingLayout)
-                        // kosmos#7348: the line always has its room, so its coming and going moves nothing (measured: 27 pt
-                        // when an agent picked up a message just sent). Hidden, so VoiceOver does not hear it, and drawn with
-                        // still dots, so no animation runs in every chat that is not working.
-                        // kosmos#8283: kept on this list. Without the row, a long chat did not open at its newest message on
-                        // iOS 26.5 (CI's runner and this Mac, 3 of 10; main 0 of 10; the row's room put back, 0 of 5).
-                        ZStack {
-                            if working { WorkingLine(name: shown.name) } else { WorkingLine(name: shown.name, animated: false).hidden() }
-                        }
-                        .padding(.top, 12).id("working")
-                        Color.clear.frame(height: ChatView.fadeHeight + 8).id("end")   // the fade plus 8 pt (kosmos#7346): at the end, the newest message sits clear of it
-                            .onAppear {
-                                guard drawnEpoch == listEpoch else { return }
-                                Self.trace("end appear (atBottom was \(atBottom), endSeen was \(endSeen))")
-                                if anchorOnEndAppear { anchorOnEndAppear = false; if positionId != "end", !personScrolling, !scrollBox.underFinger, !searchMode { positionId = "end" } }   // kosmos#9212
-                                endVisible = true
-                                rebuildHiding = false
-                                atBottom = true; unseenNew = false; endSeen = true
-                                // The first scroll has settled when the newest message is really on screen (not after
-                                // a time): from then on, reaching the top is the person scrolling up. Checked a turn
-                                // later, so the top's own disappearance from the same jump has landed first; a chat too
-                                // short to scroll still shows its top then, and loads by itself.
-                                if !settledAtEnd { DispatchQueue.main.async { settledAtEnd = true; loadEarlier("settled") } }
-                            }
-                            .onDisappear {
-                                guard drawnEpoch == listEpoch else { return }
-                                Self.trace("end disappear (personScrolling \(personScrolling))")
-                                endVisible = false
-                                if !Self.followsScrollPhase || personScrolling { atBottom = false }
-                            }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, ChatView.listPadV)
-                    // kosmos#7420 diagnostic: the stack's width (wider than the list is the shift-left Josh saw).
-                    .background(GeometryReader { g in
-                        Color.clear.onAppear { diagContentWidth = g.size.width }.onChange(of: g.size.width) { diagContentWidth = $0 }
-                    })
-                    // kosmos#7420 (Josh 10-28, builds 13 to 15): the list only scrolls up and down, so a sideways offset is put
-                    // back to its rest and written in the diagnostic's record (see SideScrollLock).
-                    .background(SideScrollLock(off: Self.sampleNoLock, box: scrollBox) { x, scrolling, isNew in
-                        // kosmos#7575: counted for the report sent when this chat closes (sendShiftReport). The rows are
-                        // walked only for a new largest offset, not on every shift (review 1: a cause that fires every frame).
-                        shifts.add(offset: Double(x), isNew: isNew, dragging: scrolling) {
-                            (Double(diagViewport.width), Double(diagContentWidth), diagKeyboard > 0,
-                             Board.chatRowKinds(items, onScreen: onScreen, working: working))
-                        }
-                    })
-                    // kosmos#7609: a reader higher up stays where they were when the keyboard comes up (iOS 26 moved them).
-                    // Exactly when the keyboard handler below does not keep the newest message in view.
-                    .background(KeyboardHold(hold: visible && !(atBottom || (searchOpen && openedAtNewest && !searching)), above: earlier.rows.count,
-                                              moves: "\(appMoves)|\(query)", rows: rowTops) {
-                        // kosmos#7645: on CI's runner the list was moved again after each put-back while the id anchor still
-                        // held its id, so a reader's place is let go here (Board.letGoAfterPutBack). Until a row is named again
-                        // the hold keeps the reader's row for its window; after it nothing holds the place but the offset where it
-                        // was left, and a page landing above is kept by keepAnchor. Why: .claude/plans/kbsidelock-7645.md.
-                        if Self.idAnchor, Board.letGoAfterPutBack(positionId) {
-                            positionId = nil; anchorLetGo = true; Self.trace("keyboard hold: anchor let go")
-                            // Whether SwiftUI names a row again by itself (round 2 on CI: it did not); kept so the record keeps saying.
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Self.trace("keyboard hold: anchor after let go \(Board.anchorKind(positionId))") }
-                        }
-                        // Review 3: iOS 26's jump may have shown the end (atBottom true) before it was put back; the end's
-                        // disappearance clears atBottom only under a person's scroll, so the reader's place is read again.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if atBottom && !endVisible { atBottom = false; Self.trace("keyboard hold: not at the newest after all") } }
-                    } onRowLost: { id, f in
-                        // kosmos#7609 (CI, 10-31): the reader's message not drawn at did-show while the rows above were measured
-                        // again (content 14008 to 15249 pt): put back by its last reading it landed off the screen. Placed by its id
-                        // instead, with the anchor let go first, whatever it holds: the hold runs only for a reader away from the newest,
-                        // so an "end" here is stale and would pull the list back under the scroll (after a put-back "end" stays, since
-                        // nothing scrolls then).
-                        if Self.idAnchor { positionId = nil; anchorLetGo = true; Self.trace("keyboard hold: anchor let go for the placing") }
-                        DispatchQueue.main.async { proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: f)); Self.trace("keyboard hold: placed by id") }
-                    })
-                    .modifier(PositionTargets(on: Self.idAnchor))
-                    .modifier(ContentSpace())   // kosmos#7645: rows read their place in the content by this (iOS 26 and later)
-                }
-                .modifier(PositionById(on: Self.idAnchor, id: $positionId))
-                .opacity(rebuildHiding ? 0 : 1)
-                .allowsHitTesting(!rebuildHiding)
-                .accessibilityHidden(rebuildHiding)
-                .id(listEpoch)   // kosmos#7420: a new epoch is a new list (recoverEmpty's .rebuild)
-                .scrollDismissesKeyboard(.interactively)
-                // kosmos#9089 (measured 11-26: counting every rest silenced the open's looks, the list's own settling rests
-                // too): only a scroll in the person's phases (PersonScroll sets personScrolling for interacting,
-                // decelerating and tracking, never for animating) counts as their move.
-                .onChange(of: personScrolling) { now in if now { personMoves &+= 1; anchorOnEndAppear = false } }   // kosmos#9212: their scroll, not the open, names the anchor from here
-                .modifier(PersonScroll(scrolling: $personScrolling) {
-                    // Their scroll has come to rest: they are at the newest message exactly when the end shows.
-                    atBottom = endVisible
-                    if endVisible { unseenNew = false }
-                    Self.trace("person scroll rested, atBottom \(endVisible)")
-                    // kosmos#7645: whether the reader's own scroll names a row again after a let-go (it ends the let-go) is not measured.
-                    if anchorLetGo { Self.trace("anchor after a scroll while let go \(Board.anchorKind(positionId))") }
-                })
-                // While a page loads the line floats over the thread's top edge and takes no room, so nothing moves
-                // (the board's paintOlderLine).
-                .kosmosTopFade(ground: Palette.chatGround)   // kosmos#7346: rows fade under the solid top bar; the banner and search above stay clear
-                .overlay(alignment: .top) { earlierLoadingLine }
-                #if DEBUG
-                .overlay(alignment: .bottomTrailing) {
-                    if sampleScrollRested {
-                        Color.clear.frame(width: 1, height: 1)
-                            .allowsHitTesting(false)
-                            .accessibilityElement().accessibilityLabel("sample scroll rested").accessibilityIdentifier("sample-scroll-rested")
-                    }
-                    if let sampleRebuilds {
-                        Color.clear.frame(width: 1, height: 1)
-                            .allowsHitTesting(false)
-                            .accessibilityElement().accessibilityLabel("sample rebuilt \(sampleRebuilds)").accessibilityIdentifier("sample-rebuilt")
-                    }
-                }
-                #endif
-                // kosmos#7420 diagnostic: the list's size, and a check whenever no message is on screen.
-                .background(GeometryReader { g in
-                    Color.clear.onAppear { let before = squeezed; diagViewport = g.size; squeezeChanged(from: before) }
-                        .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); squeezeChanged(from: before) }
-                })
-                // Review 1: driven by a tick bumped only when the last row leaves (row()), never by reading onScreen here,
-                // which would redraw the whole chat on every row that scrolls in or out. Checked at 0.5 s and again at 1.5 s.
-                .onChange(of: diagTick) { _ in
-                    for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheck(proxy, count: items.count, newest: Board.newestRowIds(items)) } }
-                }
-                // Review 1: a row wider than the list, measured in one pass (diagContentWidth carries the list's width beside it)
-                // and still so 0.3 s later, so a rotation or resize between two readers cannot fire it.
-                .onChange(of: diagWide) { wide in
-                    guard wide else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if diagWide { diagCapture(proxy, why: "a row wider than the screen", count: items.count, newest: Board.newestRowIds(items), recover: false) } }
-                }
-                // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
-                .modifier(BlankListRing(isBlank: {
-                    !personScrolling && !scrollBox.underFinger && !squeezeHeld && Board.listBlank(rows: self.thread?.rows.count ?? 0, drawn: onScreen.count, endShowing: endSeen && endVisible, sending: !pending.isEmpty, visible: visible, searching: searchMode)
-                }, tryAgain: {
-                    rebuilds = []; atBottom = true
-                    recoverEmpty(proxy, forceRebuild: true)   // the person asked, and what else it does has just failed for 10 s
-                }))
-                // Review 4 and 5: the list first existing (the messages arrived) starts the never-drawn clock, and a check runs
-                // once it has passed. Here, not an onChange inside this branch, which never sees its own creation.
-                .onAppear {
-                    diagThreadAt = Date(); diagEverDrew = !onScreen.isEmpty
-                    openCount.messagesArrived(rowsDrawn: !onScreen.isEmpty)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
-                }
-                .onAppear {
-                    // kosmos#7265: the eager stack starts at this row for as long as the chat stays open.
-                    let firstEager = Board.eagerStart(items, from: nil, eager: Self.eagerTail)
-                    if eagerFrom == nil, firstEager < items.count { eagerFrom = items[firstEager].id }
-                    // kosmos#9212: to the end by a scroll, the anchor named only once the end has appeared (sampleAnchorAtOpen's note).
-                    // A chat short enough that its end appeared before this ran is anchored at once: its rows are already drawn.
-                    if Self.idAnchor, !Self.sampleAnchorAtOpen {
-                        appMoves &+= 1; proxy.scrollTo("end", anchor: .bottom)
-                        if endSeen { positionId = "end" } else { anchorOnEndAppear = true }
-                    }
-                    else { goNewest(proxy) }
-                    landOnNewest(proxy)   // kosmos#9089
-                    #if DEBUG
-                    // Screenshots and checks only: KOSMOS_SAMPLE_SCROLLTOP=1 scrolls to the top 3 s after opening, as a
-                    // person would (nothing in the simulator can scroll here).
-                    // kosmos#7265: KOSMOS_SAMPLE_SCROLLUP=<n> scrolls 3 s after opening so the n-th row from the end is at the
-                    // top, as a reader scrolled up would be, to see whether later reads move it.
-                    if let up = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLLUP"].flatMap(Int.init), up > 0, items.count > up {
-                        let target = items[items.count - up].id
-                        sampleScrollRested = false
-                        // Counts as the person's own scroll (nothing in the simulator can drag).
-                        // With the id anchor, a person's scroll moves the anchor; a scrollTo alone would not, so move it too.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                            if Self.idAnchor { positionId = target } else { proxy.scrollTo(target, anchor: .top) }
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.6) { sampleScrollRest(tries: 0) }
-                    }
-                    // kosmos#7420: KOSMOS_SAMPLE_REBUILD=1 runs the empty-list recovery 3 s after opening, the reader at the newest
-                    // (so the real decision gives .rebuild), then shows a marker with the rebuilds counted. The cause (rows not drawn within
-                    // the content) is not reproduced here; this checks the chat after a rebuild.
-                    // =<seconds> sets the delay ("1" is 3 s), so a check can bring the keyboard up and down first (Josh's third
-                    // build-24 report went empty right after the keyboard came down).
-                    // kosmos#7688 (4): =afterhide runs it 1 s after the keyboard has gone down (keyboardDidHide), not on a clock,
-                    // so a slow runner cannot fire it before the keyboard is down.
-                    if let v = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REBUILD"], !Self.sampleRebuildDone,
-                       v == "afterhide" || (Double(v) ?? 0) > 0 {
-                        Self.sampleRebuildDone = true
-                        if v == "afterhide" {
-                            var seen: NSObjectProtocol?
-                            // Review 1: then once the finger is off and the drag has stopped (at most 4 s more), or the
-                            // recovery would see a scroll under the finger and not rebuild.
-                            func whenStill(_ left: Int) {
-                                if left > 0 && (personScrolling || scrollBox.underFinger) {
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { whenStill(left - 1) }
-                                } else {
-                                    if left == 0 { Self.trace("debug rebuild: still scrolling after 4 s, ran anyway") }   // review 2
-                                    sampleRebuild(proxy)
-                                }
-                            }
-                            seen = NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in
-                                if let s = seen { NotificationCenter.default.removeObserver(s); seen = nil }
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { whenStill(16) }
-                            }
-                        } else {
-                            let n = Double(v) ?? 1
-                            DispatchQueue.main.asyncAfter(deadline: .now() + (n == 1 ? 3 : n)) { sampleRebuild(proxy) }
-                        }
-                    }
-                    if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLLTOP"] == "1" {
-                        // Twice: the first reaches the top and loads a page; the second shows what landed above.
-                        for at in [3.0, 6.0] {
-                            // With the id anchor a person's scroll moves the anchor, so the hook moves it too.
-                            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
-                                if Self.idAnchor { positionId = "top"; atBottom = false } else { withAnimation { proxy.scrollTo("top", anchor: .top) } }
-                            }
-                        }
-                    }
-                    #endif
-                }
-                .onChange(of: positionId) { id in if id != nil { anchorLetGo = false } }   // kosmos#7645: a row named again ends the let-go
-                // The place kept after a page lands above: the row that was first stays at the top.
-                .onChange(of: keepAnchor) { id in
-                    guard let id else { return }
-                    // The id anchor already keeps the reader's message in place as a page lands above (kosmos#7265). Once a
-                    // keyboard put-back has let it go (kosmos#7645) there is none, so the row is kept as on iOS 16.
-                    if !Board.keepPageByScroll(idAnchor: Self.idAnchor, letGo: anchorLetGo, anchor: positionId) { keepAnchor = nil; return }
-                    Self.trace("keepAnchor scrollTo a message")   // kosmos#7420 review 1: no message id in the record
-                    proxy.scrollTo(id, anchor: .top)
-                    // kosmos#7645: after a let-go on iOS 17+ this scroll runs beside the id anchor; whether SwiftUI then names a row
-                    // in the binding (the .bottom anchor taking over) is not measured: the record says.
-                    if Self.idAnchor, anchorLetGo { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Self.trace("keepAnchor: anchor after \(Board.anchorKind(positionId))") } }
-                    keepAnchor = nil
-                }
-                .onChange(of: keepAtEndTick) { _ in
-                    // kosmos#7420 review 5: a read that left the same newest row at a drawn end moves nothing. The settled look
-                    // stays, so a read that left the list blank or past its end is still put right.
-                    // Review 8: self.thread, the chat's state: a bare `thread` here is the previous body's copy, from before this read.
-                    if Self.idAnchor, let now = self.thread, quietFollowKey == Board.followKey(now) {
-                        Self.trace("keepAtEnd: the newest row unchanged and drawn, not moved")
-                        settleAtNewest(proxy, boxMoved: false)
-                        return
-                    }
-                    Self.trace("keepAtEnd scrollTo end")
-                    // kosmos#7420 (build 33, 18:59): the whole window replaced the small first page and was measured again
-                    // after this; the content shrank under the offset and left it past the end. Settle and look again.
-                    if Self.idAnchor { goNewest(proxy); settleAtNewest(proxy, boxMoved: false); return }
-                    if !Self.sampleNoKeep {
-                        // iOS 16: after the new rows have laid out, and once more a beat later (the else is the debug control).
-                        DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { proxy.scrollTo("end", anchor: .bottom) }
-                    } else {
-                        proxy.scrollTo("end", anchor: .bottom)
-                    }
-                }
-                .onChange(of: Board.followKey(thread)) { key in
-                    if Self.idAnchor, quietFollowKey == key { return }   // review 5: older rows landing; the newest is the same
-                    follow(proxy)
-                }
-                .onChange(of: working) { now in if now { follow(proxy) } }
-                // Only a message just sent scrolls down; one settling into its row does not move the person's place.
-                // While searching too, unlike the board's jumpToOwnSend: the phone keeps the sent bubble on screen below
-                // what matched, and it is the send's only feedback.
-                .onChange(of: pending.count) { n in
-                    // kosmos#8038: a send writes a line, so a capture can say whether a blank came at a send. Its length, never its words.
-                    if visible {
-                        if n > lastPendingCount { Self.trace("send: \(pending.last?.text.count ?? 0) chars, pending \(pending.count) (atBottom \(atBottom), end \(endVisible))") }
-                        else if n < lastPendingCount { Self.trace("pending down to \(pending.count)") }
-                    }
-                    if n > lastPendingCount { goNewest(proxy, animated: true) }
-                    lastPendingCount = n
-                }
-                // The keyboard shrinks the thread; one that was at the newest message stays there (the spec).
-                // Whether it was at the newest message is read before the keyboard shrinks the thread (which hides the
-                // end marker), and acted on once it is up.
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
-                    // kosmos#7420 review: a keyboard coming up cancels the looks a did-hide left, or one runs mid-animation on a passing
-                    // reading and can spend a rebuild; its own did-show asks again once it is up.
-                    kbSettleTick &+= 1
-                    let before = squeezed; diagKeyboard = Self.keyboardCover(n)   // kosmos#9955: on screen or not
-                    squeezeChanged(from: before)   // a frame that now covers nothing ends it too
-                    // kosmos#7609: a chat kept alive under another tab records nothing to keep, so the flag can only ever
-                    // say "keep" for the chat on screen, as the handler below that acts on it requires.
-                    guard visible else { keepNewestInView = false; return }
-                    Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
-                    keepNewestInView = atBottom || (searchOpen && openedAtNewest && !searching)
-                }
-                // kosmos#7817 (Josh 11-02): the box growing or shrinking a line as he typed moved the conversation elsewhere.
-                // Anything in the strip counts (a wrap, the line above the box, the emoji panel, a reply or file row). A
-                // reader at the newest message is kept there (when followsBox is on); one higher up is left alone.
-                // kosmos#7817 (Josh 11-03, build 29): on his phone this follow landed past every drawn row of a long chat (content
-                // reported 124690 pt against 19498 rebuilt), a blank list, worse than the jump it fixed. Off until that
-                // overshoot is reproduced and fixed (followsBox); the jump comes back meanwhile.
-                .onChange(of: stripHeight) { _ in
-                    guard visible, atBottom, !searching, !personScrolling, !scrollBox.underFinger else { return }
-                    guard Self.followsBox else {
-                        // kosmos#7420 (Josh's phone, build 33, 18:51): unfollowed, two lines of growth left the list on a stretch
-                        // its estimate had no rows for. Once the layout settles, the settled look rebuilds a blank list or brings the newest
-                        // back if its end is gone (settledPutBack).
-                        if Self.diagRing.last?.hasSuffix("box height changed, settling at the newest") != true { Self.trace("box height changed, settling at the newest") }
-                        settleAtNewest(proxy, boxMoved: true)
-                        return
-                    }
-                    Self.trace("box height changed, to the newest")
-                    if Self.idAnchor { appMoves &+= 1; proxy.scrollTo("end", anchor: .bottom); positionId = "end" } else { goNewest(proxy) }
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    // kosmos#7817 (Josh 11-03 09:27, build 30): did-show came three times in 0.3 s as the keyboard went 380, 608,
-                    // 380, and the chat was left past its end, blank. Once did-show has been quiet, a list past its end is put
-                    // back (settledPutBack); asked on every did-show of the chat on screen, since past the end is nobody's place.
-                    if visible { settleAtNewest(proxy, boxMoved: true) }
-                    // Only the chat on screen: another tab can keep a chat alive under it.
-                    guard keepNewestInView, visible else { return }
-                    // kosmos#7420 (Josh 11-04 08:26, "jumping around ... when I type"): a list already at its end is not moved
-                    // again; the keyboard's height flips (345, 380, 608) each sent a did-show and each one scrolled.
-                    // Build 43 (Josh 11-04 21:11): shortOfEnd reads 0 past the end too, so a list 387 pt past its end, nothing drawn, was
-                    // called "at the newest already" and left blank until a later look. Past the end is never at the newest, unless a finger or a fling is on it: that is a bounce, and is not moved.
-                    if scrollBox.reading()?.place != "past the end" || scrollBox.underFinger, let s = scrollBox.shortOfEnd(), s <= Double(Self.listPadV) + 4 { Self.trace("keyboard shown, at the newest already"); return }
-                    Self.trace("keyboard shown, to the newest")
-                    // kosmos#7344: re-setting an anchor that already reads "end" does not move the thread, so scroll to it.
-                    // Not animated under the anchor, as goNewest is (the side lock, #7574, relies on that).
-                    if Self.idAnchor { proxy.scrollTo("end", anchor: .bottom); positionId = "end" } else { goNewest(proxy, animated: true) }
-                }
-                // kosmos#8045: the tray rising with no keyboard takes the list's room as a keyboard would, so a reader at the newest
-                // stays there. With a keyboard up the list does not move at all.
-                .onChange(of: trayOpen) { open in
-                    guard visible else { return }
-                    if open {
-                        guard !trayFromKeyboard, atBottom, !searchMode else { return }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            guard trayOpen, visible, !personScrolling else { return }   // a reader's finger is never moved
-                            if Self.idAnchor { proxy.scrollTo("end", anchor: .bottom); positionId = "end" } else { goNewest(proxy, animated: true) }
-                        }
-                    } else if !composerFocused {
-                        // Going down with no keyboard takes the same room a keyboard going down does: the same look (#7420).
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if !trayOpen, visible { settleAtNewest(proxy, boxMoved: false) } }
-                    }
-                }
-                // Only the chat on screen traces it (another tab can keep a chat alive under it); the keyboard value is cleared either way.
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                    // kosmos#7817/#7420: a keyboard going down (on screen or not) cancels every settled look still waiting.
-                    kbSettleTick &+= 1; boxAskedAt = nil
-                    let before = squeezed; diagKeyboard = 0   // kosmos#9955: cleared on screen or not
-                    if visible { Self.trace("keyboard down") }
-                    squeezeChanged(from: before)
-                }
-                // kosmos#7420 (build 48, Josh 11-05 08:26): the blank came as the keyboard went down, and the will-hide above cancels
-                // the looks, so nothing looked at the list afterwards. Its bottom inset falls by the keyboard's height, which can leave
-                // it past its end with nothing drawn. The same looks as a did-show: they move only a list past its end or with
-                // nothing drawn, never a drawn list (boxMoved false) or one under a finger.
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-                    if visible { Self.trace("keyboard gone, looking"); settleAtNewest(proxy, boxMoved: false) }
-                }
-                .onReceive(NotificationCenter.default.publisher(for: .chatScrollToEnd)) { _ in
-                    guard visible else { return }
-                    goNewest(proxy, animated: true)
-                }
-                #if DEBUG
-                // kosmos#7420, KOSMOS_SAMPLE_WALK=1: the walk's steps count as a reader's scroll, as a drag's do.
-                .onReceive(NotificationCenter.default.publisher(for: .sampleWalking)) { n in
-                    // Only the walk under this chat's own list: the notice carries that list's RowTops.
-                    guard let from = n.object as? RowTops, from === rowTops else { return }
-                    let phase = n.userInfo?["phase"] as? String ?? "end"
-                    if phase == "newest" { if visible { goNewest(proxy, animated: true) }; return }
-                    let walking = phase == "start"
-                    guard visible || !walking else { return }
-                    personScrolling = walking
-                    if walking { personMoves &+= 1 }   // kosmos#9089
-                    // A scroll by code leaves the id anchor naming "end", and SwiftUI puts the list back there on its next
-                    // update (measured: from 5166 to 28435 on the poll); a finger's scroll moves the anchor, so let it go.
-                    if personScrolling { atBottom = false; positionId = nil; anchorLetGo = true; anchorOnEndAppear = false; rowTops.walkTaken = true }
-                }
-                #endif
-            }
-        } else {
-            noThreadView   // kosmos#9864: not reached (conversation draws noThreadView itself with no thread); goes with this list
         }
     }
 
@@ -1562,7 +1147,7 @@ struct ChatView: View {
     // back (Josh 11-05 12:57). The never-drew clock starts again, and a check runs once it has passed.
     private func diagBackInFront() {
         // kosmos#7420 (build 79, review 6): the new list can set endSeen before any row draws, so it is looked at again regardless.
-        guard visible, diagThreadAt != nil, uikitList || !endSeen, onScreen.isEmpty else { return }
+        guard visible, diagThreadAt != nil, onScreen.isEmpty else { return }
         diagThreadAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
     }
@@ -1577,7 +1162,7 @@ struct ChatView: View {
                      "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
                      "list \(Int(diagViewport.width))x\(Int(diagViewport.height)), stack width \(Int(diagContentWidth)), keyboard \(Int(diagKeyboard))",
                      "messages \(count), on screen \(onScreen.count), end showing \(endVisible), top showing \(topVisible), at newest \(atBottom)",
-                     "chat list \(uikitList ? "uikit" : "lazy"), anchor \(anchor), id anchor \(Self.idAnchor), searching \(searchMode), keyboard focus \(composerFocused)",
+                     "chat list uikit, anchor \(anchor), id anchor \(Self.idAnchor), searching \(searchMode), keyboard focus \(composerFocused)",
                      scrollBox.reading()?.line ?? "scroll: no scroll view found",
                      // kosmos#7420 (12-01): build 76 missed the end by 2407 pt, and by 2244 pt after a rebuild whose estimate was six times
                      // smaller, so the miss looks like the newest rows' own heights. The line gives their heights as last recorded, or that none was.
@@ -1923,7 +1508,7 @@ struct ChatView: View {
         guard let body = openCount.finish(hasRows: !(thread?.rows.isEmpty ?? true), excused: excused, app: app) else { return }
         // kosmos#8221 slice 6: a UIKit-list showing goes to its own path and the board counts it apart from the lazy list's.
         // Its rows report through row() inside reused hosted cells; measured faithful 11-08 (plan uikitlist-s6-8221, step 1).
-        let client = self.client, sentAt = epoch, uikit = uikitList
+        let client = self.client, sentAt = epoch, uikit = true
         Task { @MainActor in
             guard sentAt == client.chatEpoch else { return }
             var task = UIBackgroundTaskIdentifier.invalid
@@ -1997,7 +1582,7 @@ struct ChatView: View {
         diagSendState = .sending
         let info = Bundle.main.infoDictionary
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: diagRebuilt, uikit: uikitList, app: app,
+        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: diagRebuilt, uikit: true, app: app,
                                       ios: UIDevice.current.systemVersion, model: Board.deviceModel())
         let client = self.client, sentAt = epoch
         Self.trace("diag: sending the report")
@@ -2368,15 +1953,13 @@ struct ChatView: View {
             // Review 2: atBottom starts true and clears only after the end marker has shown, so the top showing (the
             // reader is up there) rules it out.
             if atBottom && endSeen && !topVisible && !searching { quietFollowKey = nil; keepAtEndTick += 1 }   // review: not while searching
-            // kosmos#8221 slice 7: the UIKit list keeps the reader's place itself (ChatList's hold, slice 3); keepAnchor
-            // scrolls the lazy list's proxy, which is not there.
-            else if !uikitList, case .page(let rows, _, _) = read, !rows.isEmpty { keepAnchor = anchor }
+            // kosmos#8221 slice 7: the UIKit list keeps the reader's place itself (ChatList's hold, slice 3).
             // kosmos#8221 slice 16: the rows landed above the reader, who is held where they were. The list says whether the
             // top still shows only on the next turn of the main loop, and a read resuming before that asked for the next page
             // with no swipe (measured: "earlier ask from read" in the same instant as a page landed). So no page is asked for
             // until the list has said where the top is (topRead). Backstop: rows the list never draws
             // (all hidden) bring no report, so the hold lets go after 1 s.
-            if uikitList, !Self.sampleNoTopFix, case .page(let rows, _, _) = read, !rows.isEmpty {
+            if !Self.sampleNoTopFix, case .page(let rows, _, _) = read, !rows.isEmpty {
                 earlierLanding = true
                 earlierLandings += 1
                 Self.trace("earlier hold on", ring: false)
@@ -2685,7 +2268,7 @@ struct ChatView: View {
         }
         .buttonStyle(.plain)
         // Above the fade (kosmos#7346); on the UIKit list, above the working line at a large text size too (kosmos#8283).
-        .padding(.bottom, uikitList ? endRoom : 8 + ChatView.fadeHeight)
+        .padding(.bottom, endRoom)
     }
 
     // MARK: - Sending
