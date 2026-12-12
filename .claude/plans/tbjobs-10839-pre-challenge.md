@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: tbjobs-10839
-diff_hash: a8bd3bc7aa0f29cea94961e04eef0b67dfa977dca6a5e36ea136fad3fe7a0c7a
+diff_hash: 905b76cf29f1c184747c6acec170d4fb328ee3a54298701150b361a29fbfa862
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T00:59:21Z
-iterations: 18
+timestamp: 2026-12-12T02:41:30Z
+iterations: 19
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 16 review rounds, then 2 fresh blind readers on the final diff (18 passes): one before the rebase, and one on the rebased diff, which Liu Kang asked for (m9777).
+**Iterations:** 16 review rounds, then 3 fresh blind readers (19 passes): one before the rebase, and one on the rebased diff, which Liu Kang asked for (m9777).
 **Converged:** No. The 8-round cap was reached (Splinter's rule, relayed by Liu Kang m9716/m9734); this loop ran to 16, past it. Round 16 was the first with no new finding. Per the cap rule, a fresh blind reader (opus) then read the final diff, and its WARNING was fixed (96030c83e4, now 641f8c187e). The branch was then held for the Mac and Windows rule with Angel, agreed on #10839 (comments 7639241115 and 7639255147), and rebased onto current main. A second fresh blind reader (sonnet) read the rebased diff, and its WARNING was fixed (dc815e23c5).
 **Reviewer models:** alternating opus (odd rounds) and sonnet (even rounds). The final readers were opus (before the rebase) and sonnet (after it).
 **Finding counts:** rounds 1-10 are recorded below by the fixes made (their commits); exact per-round counts were not kept through a context handoff, so none are claimed. Rounds 11-16 and the final reader are itemised.
@@ -127,3 +127,12 @@ The commit ids in iterations 1 to 16 and the first final reader are from before 
 - [WARNING] the gone-file rule for a folder with no owner record --> NOT AN ISSUE: a live board keeps its job file, so a job whose file is gone has no live board; this is the plan's recorded decision
 - [NIT] case pattern depth, process match on command line, the seam variable, trap order --> deferred: each is covered by a later check or is test-only
 
+#### Third fresh reader (CI fix after the PR opened, Liu Kang m9804)
+**Reviewer model:** opus. It read only commit 1f1ba97485.
+CI's sleep-control guard (#6710) refused `sleep 1 & wait $!` in the test's fake supervisor (shell shard 1/2 on PR #10893). 1f1ba97485 replaces it with perl's select, which keeps the same interruptible wait.
+- [NIT] each running stand-in starts a perl process every second --> NOT AN ISSUE: the old sleep did the same, and the killed sh pid is unchanged
+- [NIT] the live arm's `sh -c 'sleep 600'` owner stand-in passes the guard through its sh -c blind spot --> DEFERRED: it runs only in the opt-in live arm, never in CI. Pattern kills are banned on the box, and changing it would void the recorded live run.
+Re-checked after the fix:
+- guard test green;
+- the #10839 test green, 51 of 51 (live arm skipped, and it does not use the supervisor stand-in, so the live result on dc815e23c5 stands);
+- validation clean on this diff (pre-pr: 567 pass, 0 fail, 1 skipped).
