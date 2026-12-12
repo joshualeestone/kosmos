@@ -30,9 +30,11 @@ final class TitleMenuUITests: XCTestCase {
     // inside a 44-point target, so the menu opening is the card's 44-point touch target measured (review of 5c95716608).
     private func touchAt44(_ app: XCUIApplication, _ more: XCUIElement) {
         if #available(iOS 26.0, *) {
-            more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: -19)).tap()
+            // BELOW the centre, not above: the bar sits right under the status bar, so a tap above it lands in the status
+            // bar's strip, which takes the tap itself (CI job 150633286332: frame y 51, a tap at y 50 opened nothing).
+            more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 19)).tap()
             XCTAssertTrue(app.buttons["Search this chat"].waitForExistence(timeout: 5),
-                          "a tap 19 pt above the \"...\" button's centre (\(more.frame)) opened no menu: its touch target is under 44 points tall")
+                          "a tap 19 pt below the \"...\" button's centre (\(more.frame)) opened no menu: its touch target is under 44 points tall")
         } else {
             more.tap()
         }
