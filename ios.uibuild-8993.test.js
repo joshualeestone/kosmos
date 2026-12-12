@@ -71,7 +71,7 @@ function testRuns(src = SH) {
   };
   return { shared: grab(/xcodebuild test-without-building -xctestrun/), built: grab(/xcodebuild test -project Kosmos\.xcodeproj/) };
 }
-const VARS = /TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="\$uikitlist"/; // kosmos#9864: both arms pass uikitlist (the list), not uikit (the class list).
+const VARS = /TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 xcodebuild /; // kosmos#9864: one chat list, so no list variable (it was TEST_RUNNER_KOSMOS_UIKITLIST).
 
 test('the shared-products run passes exactly the test arguments a built run does (CI now always takes it)', () => {
   const { shared, built } = testRuns();
@@ -81,7 +81,7 @@ test('the shared-products run passes exactly the test arguments a built run does
   const builtTail = after(built, '-project Kosmos.xcodeproj -scheme Kosmos');
   assert.equal(sharedTail, builtTail, 'the same destination, retry, classes, skips, time limits, derived data and result bundle');
   assert.match(sharedTail, /^-destination "id=\$udid" \\? ?-retry-tests-on-failure -test-iterations 2 \$only \$skip \$allow -derivedDataPath "\$work\/dd" -resultBundlePath "\$work\/result\.xcresult"/);
-  for (const [name, line] of [['shared', shared], ['built', built]]) assert.match(line, VARS, `${name}: the three test-runner variables`);
+  for (const [name, line] of [['shared', shared], ['built', built]]) assert.match(line, VARS, `${name}: the two test-runner variables`);
   // CONTROL: the same comparison on the script with one argument added to the shared line alone, on a line of its own.
   const mutated = testRuns(SH.replace('-xctestrun "$run_file" -destination', '-xctestrun "$run_file" -parallel-testing-enabled YES \\\n      -destination'));
   assert.notEqual(after(mutated.shared, '-xctestrun "$run_file"'), after(mutated.built, '-project Kosmos.xcodeproj -scheme Kosmos'));
@@ -89,7 +89,7 @@ test('the shared-products run passes exactly the test arguments a built run does
 
 test('a failure note reads the app from wherever it was tested, never only from a folder the shared run never made', () => {
   const finds = SH.split('\n').filter((l) => /find "[^"]*" -maxdepth 2 -name Kosmos\.app/.test(l));
-  assert.ok(finds.length >= 3, 'premise: the failure notes look the app up');
+  assert.ok(finds.length >= 2, 'premise: the failure notes look the app up');   // kosmos#9864: 2 (the rebuild check's note went with the old list)
   for (const l of finds) assert.match(l, /find "\$appdir"/, l.trim());
   assert.match(SH, /if \[ -n "\$run_file" \]; then appdir="\$\(dirname "\$run_file"\)"; else appdir="\$work\/dd\/Build\/Products"; fi/);
 });
