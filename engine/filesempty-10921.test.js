@@ -2,7 +2,9 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#10921: `kosmos task files` printed a summary line with counts when something was built, and only a sentence when
    nothing was, so a script that read the summary line stopped as if the format had changed. Every answer now ends in the
-   same summary line, with zeros when nothing was checked. One pattern, as a script would write it, reads both. */
+   same summary line, with zeros when nothing was checked. One pattern, as a script would write it, reads both. (Review 1:
+   a run whose only checked files are closed tasks' says "N closed tasks with a delivered file", #10880's shape, which
+   this pattern does not cover; noted in the plan, not changed here.) */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const tasklist = require('./tasklist');
