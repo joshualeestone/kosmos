@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: revising2-9945
-diff_hash: e23f20ae5906a3a9c058f2279a1b21d4a777fddce46e0d080e7c257af447c335
+diff_hash: 92339e98e0463c065e047967e0c4fcccb62e11a79d3a804d7da6b81f4cf453c6
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T03:50:22Z
-iterations: 7
+iterations: 8
 converged: true
 ---
 
@@ -58,3 +58,9 @@ converged: true
 - No blocker, warning or convention. The Mac and Windows long lists printed the same lines for 5,400 generated rows. Converged.
 - [NIT] two comments did not name the new words or the read they cost --> FIXED
 - After it: full validation passed (1461 of 1477, 0 failed, 16 skipped); all 30 iPhone logic suites passed on the same Swift code.
+
+#### Iteration 8 (opus, blind): the hand-resolved rebase line
+- Checked that the resolved line keeps main's `...deliveredRows` in main's position and the branch's mapping, with nothing else changed: confirmed, and the branch's server.js change before and after the rebase differs only on that line.
+- Checked that inputOf, builtRead and activityOf cannot meet the new delivered-files path: deliveredRows is built from the scoped rows before any mapping, and `kosmos task files` asks no order, so inputOf reads nothing there.
+- Checked that main changed nothing else in the handler the branch relies on: lastActivityOf's third argument, builtInputSinceOf, listing, listOrder, mineCaller and heldByCaller are all present.
+- No blocker, no warning, no nit. server.tasks-builtinput-9945 and server.deliveredfiles-10880 ran 17 tests, all pass.
