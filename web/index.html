@@ -1616,8 +1616,10 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .sbadge-x { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; padding: 0; margin: 0;
   border: 2px solid var(--k-surface); border-radius: 50%; box-sizing: border-box; clip-path: circle(50% at 50% 50%);
   background: var(--k-ink); color: var(--k-surface); font: 700 13px/16px system-ui, sans-serif; text-align: center;
-  cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .12s; }
-.sbadge:hover .sbadge-x, .sbadge:focus-within .sbadge-x { opacity: 1; visibility: visible; }
+  cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s; }
+/* Opacity, not visibility: a hidden element takes no focus, and WebKit (the Mac app) skips the link on Tab, so the X must
+   stay reachable by the keyboard while unseen; focusing it shows it. pointer-events keeps an unseen X from a click. */
+.sbadge:hover .sbadge-x, .sbadge:focus-within .sbadge-x { opacity: 1; pointer-events: auto; }
 .sbadge-x:focus-visible { outline: none; border-color: var(--gold-bright); }   /* the clip cuts an outline (as .asb-close) */
 html.kapptabs .sbadge { display: none; }
 @media (max-width: 720px), (hover: none) { .sbadge { display: none; } }
