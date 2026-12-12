@@ -86,7 +86,7 @@ async function providers(page) {
   await page.evaluate(() => { if (!document.getElementById('acct-add-modal').hidden) closeAcctAdd(); });
   return { out, note, under };
 }
-const untouched = (out) => out.claude.text === 'Anthropic Claude' && out.openai.text === 'OpenAI' && out.google.text === 'Google Gemini' && out.xai.text === 'xAI Grok'
+const untouched = (out) => out.claude.text === 'Anthropic Claude' && out.openai.text === 'OpenAI (ChatGPT)' && out.google.text === 'Google Gemini' && out.xai.text === 'xAI Grok'
   && !out.claude.disabled && !out.openai.disabled && !out.google.disabled && !out.xai.disabled;
 async function youMenu(page) {
   await page.evaluate(() => { document.documentElement.setAttribute('data-fed-member', ''); showTab('agents'); });
