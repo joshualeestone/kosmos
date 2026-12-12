@@ -241,13 +241,54 @@ function apiKeyStored(dir) {
   try { return fs.existsSync(keyFile); } catch { return false; }
 }
 
+/* kosmos#10943: A REMOVED DEFAULT ACCOUNT STAYS REMOVED. The default folder (~/.claude) is Claude Code's home, so
+   removing its account only clears the sign-in (#2684). That alone did not stick for the person: a Claude session still
+   running on the folder can write its sign-in back, and then the row, its live check and its "sign in again" all
+   return. So removing it also records WHICH account was removed, in Kosmos's own data folder, and while the default
+   holds that same account `list()` leaves it out, which is what every live check, notice and move target reads.
+   It ends when a different account is in the folder (cleared the first time `list()` sees one), when Kosmos's own
+   Sign in again on the default completes, or when the person undoes it in Settings (clearRemovedDefault). */
+function removedDefaultFile() { return path.join(require('./store').ROOT, 'claude-default-removed.json'); }
+function removedDefault() {
+  try {
+    const r = JSON.parse(fs.readFileSync(removedDefaultFile(), 'utf8'));
+    return r && typeof r === 'object' && typeof r.email === 'string' && r.email ? r : null;
+  } catch { return null; }
+}
+function sameRemovedAccount(who, r) {
+  if (!who || !r || typeof who.email !== 'string') return false;
+  if (who.email.toLowerCase() !== r.email.toLowerCase()) return false;
+  /* One email can sign in to two organizations (kosmos#7152): when both sides name one, they must match. */
+  return !(who.organizationUuid && r.organizationUuid && who.organizationUuid !== r.organizationUuid);
+}
+function setRemovedDefault(who) {
+  if (!who || typeof who.email !== 'string' || !who.email) return false;
+  const file = removedDefaultFile();
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ email: who.email, organizationUuid: who.organizationUuid || null, at: new Date().toISOString() }) + '\n', { mode: 0o600 });
+    fs.renameSync(tmp, file);
+    return true;
+  } catch { return false; }
+}
+function clearRemovedDefault() {
+  try { fs.rmSync(removedDefaultFile(), { force: true }); return true; } catch { return false; }
+}
+
 function list() {
   const out = [];
+  const removed = removedDefault();
   const seen = new Set();
   const add = (dir, isDefault) => {
     if (seen.has(dir)) return;
     seen.add(dir);
     const who = identityOf(dir);
+    /* kosmos#10943: the default holding the account the person removed is left out; a different one ends the removal. */
+    if (isDefault === true && removed && who) {
+      if (sameRemovedAccount(who, removed)) return;
+      clearRemovedDefault();
+    }
     /* #2420: a directory with a stored api-key but NO oauthAccount is a
        first-class api-key Claude account that `identityOf` (which reads
        oauthAccount only) cannot see. The default account is never one of these
@@ -754,8 +795,10 @@ function forgetAccount(dir, usedBy) {
             + 'Move them to another account or remove them first.',
       };
     }
+    const was = identityOf(clean);   // kosmos#10943: read before it is cleared, so the removal can be recorded
     const res = clearDefaultIdentity();
     if (!res.ok) return { ok: false, forgotten: false, because: res.because };
+    if (was) setRemovedDefault(was);
     /* wasDefault:true lets the caller's messaging say the MAIN connection was
        removed; forgotten:true on both arms because from the person's view the
        primary is gone from the list whether or not there was an identity to
@@ -1031,5 +1074,5 @@ function removeAccount(dir, usedBy) {
 function forgetAccountFreeing(dir, usedBy) { const out = forgetAccount(dir, usedBy); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 function removeAccountFreeing(dir, usedBy) { const out = removeAccount(dir, usedBy); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 
-module.exports = { homeDir, wireDefaultHooks, claudeVersionForFolder, defaultFolderClaudeVersion, list, listLive, checkRowLive, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing, FORGOTTEN_PREFIX, identityOf, prepare, dirForLabel, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
+module.exports = { homeDir, removedDefault, clearRemovedDefault /* kosmos#10943 */, wireDefaultHooks, claudeVersionForFolder, defaultFolderClaudeVersion, list, listLive, checkRowLive, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing, FORGOTTEN_PREFIX, identityOf, prepare, dirForLabel, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
   get HOME_FOR_TEST() { return homeDir(); } };
