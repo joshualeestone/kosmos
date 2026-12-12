@@ -27,3 +27,10 @@ That a programmatic .click() on the button, from a tap on the picture, keeps the
 - WARNING kept, written down: the withdrawn and untied arms pass on main too (a disabled button opens nothing); they guard a later handler that skips the button. The check's header says so.
 - NIT taken: the handler's comment says the disabled guard only keeps such a page from moving.
 - Not measured: that a cancelled picker leaves the page on its section. Reasoned from the change event, which a cancel does not fire; Playwright cannot cancel a file chooser.
+
+## Review 2 (sonnet, blind, whole branch)
+- No blocker. Listener order checked: the upload's handler runs first and captures its agent and the editor's opener before the new listener moves the section; the editor's own focus wins.
+- WARNING kept, written down: after a face tap, the editor returns focus to what was focused before (perhaps in the section now hidden). Only a pointer reaches the face (not focusable; the faces stay out of the accessibility tree), and the button's path is unchanged.
+- NIT taken: a cancelled picker now clears the flag (`cancel` on the input) rather than the comment calling a stale flag harmless.
+- NIT taken: a comment says the agent page has one picture element.
+- NIT kept: a second choice the editor drops while one is open still shows Profile; the editor is a full-screen sheet, so the page behind it is not seen until it closes.

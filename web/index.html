@@ -75432,20 +75432,23 @@ document.getElementById('you-file-btn').addEventListener('click', () => {
    openDetail would rebuild it and drop typed instructions). Not focusable: the button beside each picture is the
    keyboard and VoiceOver way, and the faces stay out of the accessibility tree as before (#you-face's ruling). */
 let FACE_PICK = false;
+// The agent page has one picture (.detail-av, holding #d-img, #d-initials and #d-swarm).
 document.querySelector('#panel-detail .detail-av').addEventListener('click', () => {
   const btn = document.getElementById('d-file-btn');
   if (!CURRENT || btn.disabled || !document.getElementById('d-swarm').hidden) return;   // a swarm's cluster is not a picture
   FACE_PICK = true;
   btn.click();
 });
-/* A change fires only when a picture was chosen (a cancelled picker fires none), and it runs after the upload's own
-   change handler, which has already cleared the input, so the files are not read here. A flag left by a cancelled
-   tap is harmless: the next change comes from the Profile section, where detailGo is not needed. */
+/* A change fires only when a picture was chosen, and it runs after the upload's own change handler, which has already
+   cleared the input, so the files are not read here. A cancelled picker fires `cancel` instead, which clears the flag.
+   Focus: the picture editor returns focus to what was focused before the tap, which may be in the section this hides;
+   only a pointer reaches the face (it is not focusable), and the button's own path is unchanged. */
 document.getElementById('d-file').addEventListener('change', () => {
   if (!FACE_PICK) return;
   FACE_PICK = false;
   if (detailSection('profile').hidden) detailGo('profile');
 });
+document.getElementById('d-file').addEventListener('cancel', () => { FACE_PICK = false; });
 document.getElementById('you-face').addEventListener('click', () => {
   document.getElementById('you-file-btn').click();
 });
