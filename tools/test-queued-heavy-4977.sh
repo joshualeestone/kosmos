@@ -1533,7 +1533,7 @@ end10196 $OS $(cat $S/o10196-nogha.pid 2>/dev/null); wait $OS 2>/dev/null
 run10906() {
   local n=$1; shift
   mkdir -p $S/m10906-$n; rm -f $S/r10906-$n.pid $S/r10906-$n.log $S/r10906-$n.cmd
-  ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10906-$n "$@" && exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/sh -c '/bin/bash "$1" "$4" sh -c "echo \$\$ > $5; echo STARTED-$4; exec sleep 120" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/r10906-$n.log $S/r10906-$n.pid "r10906-$n" $S/r10906-$n.cmd ) </dev/null >/dev/null 2>&1 & RS=$!; BG="$BG $RS"
+  ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10906-$n "$@" && exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/sh -c '/bin/bash "$1" "$4" sh -c "echo \$\$ > $5; echo STARTED-$4; exec perl -e select\(undef,undef,undef,120\)" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/r10906-$n.log $S/r10906-$n.pid "r10906-$n" $S/r10906-$n.cmd ) </dev/null >/dev/null 2>&1 & RS=$!; BG="$BG $RS"
   until_true 30 '[ -s $S/r10906-'$n'.cmd ] && grep -q "STARTED-r10906-'$n'" $S/r10906-'$n'.log && [ -e $S/m10906-'$n'/machine-claim ]'; RQ=$?
   RW=$(cat $S/r10906-$n.pid 2>/dev/null); RC=$(cat $S/r10906-$n.cmd 2>/dev/null); BG="$BG $RW"
   RL=1; [ -e $S/m10906-$n/qh-label.$RW ] && RL=0   # review 1: the label was there, so its absence later means something
