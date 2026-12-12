@@ -21698,7 +21698,9 @@ window.kosmosMeasureScrollbarWidth();
       <!-- #5787 (Josh, 2026-10-10 14:07 and 14:15): the box became the connect block, the first thing on the pane after
            sign-in and on every visit: line art of a desktop, a laptop and a phone; his #4744 sentence with Copy, still
            on one line; a "Scan to connect" code; and the App Store and Google Play badges. kosmos#10934 (Josh 12-12 17:12):
-           both apps are out, so the greyed "Coming soon" buttons became each store's own badge, linking to its listing. The code holds only the login.kosmosplus.com address, the
+           both apps are out, so the greyed "Coming soon" buttons became each store's own badge, linking to its listing.
+           The links are set by plusStoresPaint, as they always were: no address is written in this pane's markup
+           (web.plus-route and web.plus-tab guard that).  The code holds only the login.kosmosplus.com address, the
            public address, so a photo of this screen gives nothing away. It is drawn here, not fetched: generated once
            with the qrcode package (version 3, error correction M, no quiet zone; the white box below is the margin).
            Regenerate it only if the address changes. -->
@@ -21723,8 +21725,8 @@ window.kosmosMeasureScrollbarWidth();
           <div class="plus-apps">
             <p class="plus-apps-say">The Kosmos apps for iPhone and Android are out. The address above also works in any phone's browser.</p>
             <div class="plus-stores">
-              <a class="plus-store" id="plus-store-ios" data-store="ios" href="https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543" target="_blank" rel="noopener noreferrer"><img src="/icons/app-store-black.svg" alt="Download on the App Store" height="40"><span class="vh"> (opens in your browser)</span></a>
-              <a class="plus-store plus-store-play" id="plus-store-android" data-store="android" href="https://play.google.com/store/apps/details?id=io.kosmos.app" target="_blank" rel="noopener noreferrer"><img src="/icons/google-play-badge.png" alt="Get it on Google Play" height="60"><span class="vh"> (opens in your browser)</span></a>
+              <a class="plus-store" id="plus-store-ios" data-store="ios" target="_blank" rel="noopener noreferrer"><img src="/icons/app-store-black.svg" alt="Download on the App Store" height="40"><span class="vh"> (opens in your browser)</span></a>
+              <a class="plus-store plus-store-play" id="plus-store-android" data-store="android" target="_blank" rel="noopener noreferrer"><img src="/icons/google-play-badge.png" alt="Get it on Google Play" height="60"><span class="vh"> (opens in your browser)</span></a>
             </div>
           </div>
         </div>
@@ -62920,6 +62922,17 @@ function plusChipFit() {
   // The class change is deferred a frame so it does not resize the observed box inside its own callback.
   if (chip && typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(plusChipFit)).observe(chip); }
 { const b = document.getElementById('plus-copy'); if (b) b.addEventListener('click', plusCopyAddress); }
+/* #5787, kosmos#10934 (Josh 12-12 17:12: both apps are out): the store badges in the Kosmos+ pane link to each store's
+   listing, set here rather than written in the pane, which carries no address. Apple's is What's New's own constant. */
+const PLAY_STORE = 'https://play.google.com/store/apps/details?id=io.kosmos.app';
+function plusStoresPaint() {
+  const links = { ios: WN_APP_STORE, android: PLAY_STORE };
+  for (const key of ['ios', 'android']) {
+    const a = document.getElementById('plus-store-' + key);
+    if (a && a.tagName === 'A') a.href = links[key];
+  }
+}
+plusStoresPaint();
 
 async function paintPlus() {
   /* #4744: a Copy failure's note belongs to the box. Whatever this paint does next (including an early return),
