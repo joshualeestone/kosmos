@@ -20,7 +20,7 @@ final class TaskPageActionsUITests: XCTestCase {
         // Its group (Built but waiting) sits below the tiles and four groups, so on a small phone it is scrolled to.
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Pages 1 to 8")).firstMatch
         XCTAssertTrue(app.staticTexts.firstMatch.waitForExistence(timeout: 20), "the Tasks list did not draw")
-        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+        untilDone(8, { row.exists && row.isHittable }) { app.swipeUp() }
         XCTAssertTrue(row.exists && row.isHittable, "no sample task 4 on Tasks")
         row.tap()
         XCTAssertTrue(app.navigationBars["Task 4"].waitForExistence(timeout: 20), "task 4's page did not open")
@@ -44,7 +44,7 @@ final class TaskPageActionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Clear the due date"].exists, "no due date to clear on a task that has one")
         XCTAssertTrue(app.buttons["Put on hold"].exists, "no Put on hold on an open task (kosmos#8958 slice B2)")
         let say = box(app)
-        for _ in 0..<6 where !say.isHittable { app.swipeUp() }
+        untilDone(6, { say.isHittable }) { app.swipeUp() }
         XCTAssertTrue(say.isHittable, "no message box within reach on the task")
         XCTAssertTrue(app.buttons["Send this message on the task"].exists, "no Send")
         shot(app, "task page actions")
@@ -54,7 +54,7 @@ final class TaskPageActionsUITests: XCTestCase {
     func testAMessageIsSent() throws {
         let app = try openTask()
         let say = box(app)
-        for _ in 0..<6 where !say.isHittable { app.swipeUp() }
+        untilDone(6, { say.isHittable }) { app.swipeUp() }
         XCTAssertTrue(say.waitForExistence(timeout: 10), "no message box")
         say.tap()
         say.typeText("Check the captions")
@@ -64,7 +64,7 @@ final class TaskPageActionsUITests: XCTestCase {
         waitForExpectations(timeout: 10)
         // Any element: an activity row is one combined accessibility element, whatever type XCTest reports it as.
         let inActivity = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Check the captions")).firstMatch
-        for _ in 0..<4 where !inActivity.exists { app.swipeDown() }
+        untilDone(4, { inActivity.exists }) { app.swipeDown() }
         XCTAssertTrue(inActivity.waitForExistence(timeout: 15), "the message is not in the task's activity")
         shot(app, "message sent")
     }
@@ -96,7 +96,7 @@ final class TaskPageActionsUITests: XCTestCase {
     func testRepeatIsChangedAndSaved() throws {
         let app = try openTask()
         let line = app.descendants(matching: .any)["taskpage.repeat.line"]
-        for _ in 0..<4 where !(line.exists && line.isHittable) { app.swipeUp() }
+        untilDone(4, { line.exists && line.isHittable }) { app.swipeUp() }
         XCTAssertTrue(line.waitForExistence(timeout: 10), "no repeat line on a task that repeats")
         XCTAssertTrue(line.label.contains("Repeats every day at 9am and 5pm"), "the line is not the stored rule: \(line.label)")
         let save = app.buttons["taskpage.repeat.save"]
@@ -129,22 +129,22 @@ final class TaskPageActionsUITests: XCTestCase {
     func testMinutesTypedThenSavedAreTheOnesSaved() throws {
         let app = try openTask(slowDraw: 150)
         let every = app.buttons["taskpage.repeat.every"]
-        for _ in 0..<6 where !(every.exists && every.isHittable && every.frame.maxY < app.frame.height * 0.5) { app.swipeUp(velocity: .slow) }
+        untilDone(6, { every.exists && every.isHittable && every.frame.maxY < app.frame.height * 0.5 }) { app.swipeUp(velocity: .slow) }
         every.tap()
         let some = app.buttons["Every so many minutes"]
         XCTAssertTrue(some.waitForExistence(timeout: 10), "no minutes choice")
         some.tap()
         let minutes = app.textFields["taskpage.repeat.minutes"]
         XCTAssertTrue(minutes.waitForExistence(timeout: 10), "no minutes box")
-        for _ in 0..<20 where some.exists { usleep(200_000) }
+        untilDone(20, { !(some.exists) }) { usleep(200_000) }
         minutes.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard in the minutes box")
         let was = minutes.value as? String ?? ""
         minutes.typeText("45")
-        for _ in 0..<40 where minutes.value as? String != was + "45" { usleep(250_000) }
+        untilDone(40, { !(minutes.value as? String != was + "45") }) { usleep(250_000) }
         XCTAssertEqual(minutes.value as? String, was + "45", "the box lost what was typed")
         let save = app.buttons["taskpage.repeat.save"]
-        for _ in 0..<4 where !(save.exists && save.isHittable) { app.swipeUp(velocity: .slow) }
+        untilDone(4, { save.exists && save.isHittable }) { app.swipeUp(velocity: .slow) }
         save.tap()
         let line = app.descendants(matching: .any)["taskpage.repeat.line"]
         expectation(for: NSPredicate(format: "label CONTAINS %@", "every " + was + "45 minutes"), evaluatedWith: line)
@@ -156,14 +156,14 @@ final class TaskPageActionsUITests: XCTestCase {
     func testADoneTaskShowsItsReceipt() throws {
         let app = try openTask()
         let done = app.buttons["Mark as done"]
-        for _ in 0..<4 where !(done.exists && done.isHittable) { app.swipeUp() }
+        untilDone(4, { done.exists && done.isHittable }) { app.swipeUp() }
         XCTAssertTrue(done.exists, "no Mark as done")
         XCTAssertFalse(app.staticTexts["Edited 2 files, ran 12 commands, 1.2M tokens, $2.50 at API prices."].exists, "an open task shows a receipt")
         done.tap()
         let line = app.staticTexts["Edited 2 files, ran 12 commands, 1.2M tokens, $2.50 at API prices."]
         XCTAssertTrue(line.waitForExistence(timeout: 20), "no receipt on a task marked done")
         let files = app.buttons["2 files, Dana"]
-        for _ in 0..<6 where !(files.exists && files.isHittable) { app.swipeUp() }
+        untilDone(6, { files.exists && files.isHittable }) { app.swipeUp() }
         XCTAssertTrue(files.isHittable, "no files under the agent's work")
         XCTAssertFalse(app.staticTexts["captions.md"].exists, "the files are open before they are asked for")
         files.tap()
@@ -179,13 +179,13 @@ final class TaskPageActionsUITests: XCTestCase {
     func testAFinishedTasksFilesAreUndone() throws {
         let app = try openTask()
         let done = app.buttons["Mark as done"]
-        for _ in 0..<4 where !(done.exists && done.isHittable) { app.swipeUp() }
+        untilDone(4, { done.exists && done.isHittable }) { app.swipeUp() }
         XCTAssertTrue(done.exists, "no Mark as done")
         let offer = app.buttons["Undo this task\u{2019}s file changes"]
         XCTAssertFalse(offer.exists, "an open task offers an undo")
         done.tap()
         XCTAssertTrue(offer.waitForExistence(timeout: 20), "no undo under a done task's receipt")
-        for _ in 0..<6 where !offer.isHittable { app.swipeUp() }
+        untilDone(6, { offer.isHittable }) { app.swipeUp() }
         offer.tap()
         func file(_ name: String) -> XCUIElement { app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
         XCTAssertTrue(file("captions.md").waitForExistence(timeout: 10), "the list did not open")
@@ -207,7 +207,7 @@ final class TaskPageActionsUITests: XCTestCase {
         expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: prices)
         waitForExpectations(timeout: 5)
         let go = app.buttons["Undo the chosen files"]
-        for _ in 0..<4 where !(go.exists && go.isHittable) { app.swipeUp() }
+        untilDone(4, { go.exists && go.isHittable }) { app.swipeUp() }
         go.tap()
         let said = app.staticTexts["Undone: 3 files. The versions from before the undo are saved in /Users/sam/Kosmos/undo-saved/2026-11-24."]
         XCTAssertTrue(said.waitForExistence(timeout: 15), "what was undone is not said")
@@ -222,7 +222,7 @@ final class TaskPageActionsUITests: XCTestCase {
     func testAddSubtaskIsForThisTask() throws {
         let app = try openTask()
         let add = app.buttons["Add subtask"]
-        for _ in 0..<8 where !(add.exists && add.isHittable) { app.swipeUp() }
+        untilDone(8, { add.exists && add.isHittable }) { app.swipeUp() }
         XCTAssertTrue(add.exists && add.isHittable, "no Add subtask")
         add.tap()
         XCTAssertTrue(app.navigationBars["New task"].waitForExistence(timeout: 10), "New task did not open")
@@ -233,7 +233,7 @@ final class TaskPageActionsUITests: XCTestCase {
         XCTAssertTrue(sheet.firstMatch.waitForExistence(timeout: 10), "the task's project is not shown")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Project")).firstMatch.exists, "Project can be picked")
         let partOf = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "#4 Pages 1 to 8")).firstMatch
-        for _ in 0..<4 where !partOf.exists { app.swipeUp() }
+        untilDone(4, { partOf.exists }) { app.swipeUp() }
         XCTAssertTrue(partOf.waitForExistence(timeout: 10), "Part of is not this task")
         shot(app, "add subtask")
         app.buttons["Cancel"].tap()
@@ -248,25 +248,25 @@ final class TaskPageActionsUITests: XCTestCase {
         XCTAssertEqual(app.navigationBars["Task 4"].buttons.count, 1, "the bar has more than its way back")
         func said(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch }
         let first = said("Check 1: Every caption matches the price sheet. Dana says met: checked all eight pages")
-        for _ in 0..<6 where !(first.exists && first.isHittable) { app.swipeUp() }
+        untilDone(6, { first.exists && first.isHittable }) { app.swipeUp() }
         XCTAssertTrue(first.exists, "the first check, and what Dana says")
         XCTAssertTrue(said("Check 2: The proofs are signed off. Dana says not met: eli has the proofs").exists, "the second")
         shot(app, "done when")
         let wake = app.staticTexts["Waits for PR #12 in acme/catalogue to merge."]
-        for _ in 0..<6 where !(wake.exists && wake.isHittable) { app.swipeUp() }
+        untilDone(6, { wake.exists && wake.isHittable }) { app.swipeUp() }
         XCTAssertTrue(wake.exists, "no wake line")
         shot(app, "wake line")
         let moved = app.buttons["Moved to task 8"]
-        for _ in 0..<8 where !(moved.exists && moved.isHittable) { app.swipeDown() }
+        untilDone(8, { moved.exists && moved.isHittable }) { app.swipeDown() }
         moved.tap()
         XCTAssertTrue(app.navigationBars["Task 8"].waitForExistence(timeout: 15), "the task it moved to did not open")
         let there = app.buttons["Check 2 of task 4, reported not met there"]
         XCTAssertTrue(there.waitForExistence(timeout: 10), "what moved here is not said there")
-        for _ in 0..<6 where !there.isHittable { app.swipeUp() }
+        untilDone(6, { there.isHittable }) { app.swipeUp() }
         shot(app, "moved here")
         // Its folded runs open to show each, and close.
         let fold = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "2 runs found nothing new")).firstMatch
-        for _ in 0..<8 where !(fold.exists && fold.isHittable) { app.swipeUp() }
+        untilDone(8, { fold.exists && fold.isHittable }) { app.swipeUp() }
         app.swipeUp()   // off the bottom edge: the runs open under it, and only what is on screen is there to find
         XCTAssertTrue(fold.isHittable, "the folded row went off the screen")
         fold.tap()
@@ -281,17 +281,17 @@ final class TaskPageActionsUITests: XCTestCase {
         waitForExpectations(timeout: 10)
         // The task it replaced, from its state line; and the one that replaced that, from its activity.
         let nine = app.buttons["Open task 9"]
-        for _ in 0..<16 where !(nine.exists && nine.isHittable) { app.swipeDown() }
+        untilDone(16, { nine.exists && nine.isHittable }) { app.swipeDown() }
         XCTAssertTrue(nine.exists && nine.isHittable, "its state line has no link to the task it replaced")
         nine.tap()
         XCTAssertTrue(app.navigationBars["Task 9"].waitForExistence(timeout: 15), "the task it replaced did not open")
         XCTAssertTrue(app.buttons["Open task 8"].waitForExistence(timeout: 10), "its state line does not open the one that replaced it")
-        for _ in 0..<6 where app.buttons.matching(NSPredicate(format: "label == %@", "Open task 8")).count < 2 { app.swipeUp() }
+        untilDone(6, { !(app.buttons.matching(NSPredicate(format: "label == %@", "Open task 8")).count < 2) }) { app.swipeUp() }
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", "Open task 8")).count, 2, "nor does its activity")
         shot(app, "replaced")
         app.navigationBars["Task 9"].buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Task 8"].waitForExistence(timeout: 10), "no way back")
-        for _ in 0..<16 where !(there.exists && there.isHittable) { app.swipeUp() }
+        untilDone(16, { there.exists && there.isHittable }) { app.swipeUp() }
         there.tap()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.navigationBars["Task 8"])
         waitForExpectations(timeout: 15)
@@ -303,13 +303,13 @@ final class TaskPageActionsUITests: XCTestCase {
     func testAHoldSaysWhatItWaitsForAndWhy() throws {
         let app = try openTask(slowDraw: 150)
         let put = app.buttons["Put on hold"]
-        for _ in 0..<6 where !(put.exists && put.isHittable) { app.swipeUp() }
+        untilDone(6, { put.exists && put.isHittable }) { app.swipeUp() }
         put.tap()
         XCTAssertTrue(app.buttons["Take off hold"].waitForExistence(timeout: 15), "it is not on hold")
         let kind = app.descendants(matching: .any).matching(identifier: "taskpage.hold.for").firstMatch
         XCTAssertTrue(kind.waitForExistence(timeout: 10), "no form on a held task")
         let save = app.buttons["taskpage.hold.save"]
-        for _ in 0..<6 where !(save.exists && save.isHittable) { app.swipeUp() }
+        untilDone(6, { save.exists && save.isHittable }) { app.swipeUp() }
         XCTAssertFalse(save.isEnabled, "Save is on with nothing changed")
         kind.tap()
         let another = app.buttons["Another task to close"]
@@ -327,36 +327,36 @@ final class TaskPageActionsUITests: XCTestCase {
         eight.tap()
         // A tap made as the menu closes is taken by the menu, and one by the tab bar's edge by neither: wait, and bring the box up.
         let menu = app.buttons["Choose a task"]
-        for _ in 0..<20 where menu.exists { usleep(200_000) }
+        untilDone(20, { !(menu.exists) }) { usleep(200_000) }
         let why = app.textFields["taskpage.hold.why"]
-        for _ in 0..<4 where !(why.exists && why.isHittable && why.frame.maxY < app.frame.height * 0.75) { app.swipeUp(velocity: .slow) }
+        untilDone(4, { why.exists && why.isHittable && why.frame.maxY < app.frame.height * 0.75 }) { app.swipeUp(velocity: .slow) }
         why.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard in the box for why")
         why.typeText("Waiting on prices\n")
-        for _ in 0..<4 where !(save.exists && save.isHittable) { app.swipeUp() }
+        untilDone(4, { save.exists && save.isHittable }) { app.swipeUp() }
         XCTAssertTrue(save.isEnabled, "Save is off with a whole change")
         shot(app, "hold form")
         save.tap()
         XCTAssertTrue(app.staticTexts["Saved."].waitForExistence(timeout: 15), "it does not say it was saved")
         XCTAssertFalse(save.isEnabled, "Save is still on")
         let waits = app.staticTexts["Waiting for task 8 to close."]
-        for _ in 0..<4 where !(waits.exists && waits.isHittable) { app.swipeDown() }
+        untilDone(4, { waits.exists && waits.isHittable }) { app.swipeDown() }
         XCTAssertTrue(waits.exists && app.staticTexts["Why: Waiting on prices"].exists, "the page does not say it")
         shot(app, "held, waiting for a task")
         // A date and time: the picker, with a first time that can be saved.
-        for _ in 0..<6 where !(kind.exists && kind.isHittable) { app.swipeUp() }
+        untilDone(6, { kind.exists && kind.isHittable }) { app.swipeUp() }
         kind.tap()
         let dated = app.buttons["A date and time"]
         XCTAssertTrue(dated.waitForExistence(timeout: 10), "no choices the second time")
         dated.tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "taskpage.hold.at").firstMatch.waitForExistence(timeout: 10), "no date and time")
-        for _ in 0..<4 where !(save.exists && save.isHittable) { app.swipeUp() }
+        untilDone(4, { save.exists && save.isHittable }) { app.swipeUp() }
         XCTAssertTrue(save.isEnabled, "the first time cannot be saved")
         shot(app, "hold until a time")
         save.tap()
         XCTAssertTrue(app.staticTexts["Saved."].waitForExistence(timeout: 15), "a time does not say it was saved")
         // The box keeps 200 characters, and shows no more than it keeps.
-        for _ in 0..<4 where !(why.exists && why.isHittable) { app.swipeUp() }
+        untilDone(4, { why.exists && why.isHittable }) { app.swipeUp() }
         why.tap()
         why.typeText(String(repeating: "x", count: 190) + "\n")
         // Each a draw or two later, so each is waited for: what is asked is what the box settles on.
@@ -365,7 +365,7 @@ final class TaskPageActionsUITests: XCTestCase {
         app.buttons["Cancel the change to this hold"].tap()
         XCTAssertTrue(settles { why.value as? String == "Waiting on prices" }, "Cancel does not bring back what is kept: \(why.value ?? "nil")")
         let kept = app.staticTexts["Why: Waiting on prices"]
-        for _ in 0..<4 where !(kept.exists && kept.isHittable) { app.swipeDown() }
+        untilDone(4, { kept.exists && kept.isHittable }) { app.swipeDown() }
         let until = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Waiting until ")).firstMatch
         XCTAssertTrue(until.waitForExistence(timeout: 15), "the page does not say the time")
         XCTAssertTrue(app.staticTexts["Why: Waiting on prices"].exists, "the reason went when only the wait was changed")
@@ -374,7 +374,7 @@ final class TaskPageActionsUITests: XCTestCase {
     func testAPartIsAddedGivenAndDone() throws {
         let app = try openTask()
         let field = app.textFields["Add a part to this task"]
-        for _ in 0..<8 where !(field.exists && field.isHittable) { app.swipeUp() }
+        untilDone(8, { field.exists && field.isHittable }) { app.swipeUp() }
         XCTAssertTrue(field.exists && field.isHittable, "no Add a part")
         field.tap()
         field.typeText("Proofread")
@@ -383,7 +383,7 @@ final class TaskPageActionsUITests: XCTestCase {
         XCTAssertTrue(words.waitForExistence(timeout: 15), "the part is not in the list")
         let done = app.buttons["Done, Proofread"]
         XCTAssertTrue(done.waitForExistence(timeout: 10), "no Done on the part")
-        for _ in 0..<4 where !done.isHittable { app.swipeUp() }
+        untilDone(4, { done.isHittable }) { app.swipeUp() }
         let menus = app.buttons.matching(NSPredicate(format: "label == %@", "Change who is on this part"))
         XCTAssertEqual(menus.count, 2, "each part has its menu")
         shot(app, "parts")

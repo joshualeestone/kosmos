@@ -19,7 +19,7 @@ final class DeleteAccountUITests: XCTestCase {
     private func reachRow(_ app: XCUIApplication) -> XCUIElement {
         let row = app.buttons["settings-delete-account"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Delete Account row in Settings")
-        for _ in 0..<8 where !row.isHittable { app.swipeUp() }
+        untilDone(8, { row.isHittable }) { app.swipeUp() }
         XCTAssertTrue(row.isHittable, "the Delete Account row could not be reached")
         return row
     }
@@ -52,7 +52,7 @@ final class DeleteAccountUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "the app did not come back")
         // Settings itself, not a screen pushed over it: the Account rows are where they were.
         let account = app.buttons["settings-account"]
-        for _ in 0..<8 where !account.exists { app.swipeDown() }
+        untilDone(8, { account.exists }) { app.swipeDown() }
         XCTAssertTrue(account.waitForExistence(timeout: 10), "the Account row is gone after the website")
         XCTAssertTrue(app.buttons["settings-sign-out"].exists, "Sign out is gone after the website")
     }

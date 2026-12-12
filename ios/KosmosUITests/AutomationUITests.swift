@@ -123,7 +123,7 @@ final class AutomationUITests: XCTestCase {
         shot(app, "automation-mine")
         // Closed again, so the screens below are where the rest of the test expects them: back UP to the fold first.
         let foldAgain = app.descendants(matching: .any).matching(foldIs).firstMatch
-        for _ in 0..<4 where !(foldAgain.exists && foldAgain.isHittable) { app.swipeDown() }
+        untilDone(4, { foldAgain.exists && foldAgain.isHittable }) { app.swipeDown() }
         XCTAssertTrue(foldAgain.isHittable, "could not get back to the fold to close it")
         foldAgain.tap()
 

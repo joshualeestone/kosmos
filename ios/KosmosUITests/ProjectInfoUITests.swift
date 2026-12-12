@@ -98,11 +98,11 @@ final class ProjectInfoUITests: XCTestCase {
         // carries the labelled hand-off first, so the absence below is about a page that is there.
         // (No web-view check: the sample board admits no computer, so the board page could not open here either way.)
         let handoff = app.buttons["project-outside-members"]
-        for _ in 0..<4 where !handoff.exists { app.swipeUp() }
+        untilDone(4, { handoff.exists }) { app.swipeUp() }
         XCTAssertTrue(handoff.waitForExistence(timeout: 5), "no labelled hand-off")
         XCTAssertFalse(app.buttons["Open on your computer\u{2019}s board"].exists, "the general board row is still there")
         let add = app.buttons["project-add-member"]
-        for _ in 0..<4 where !(add.exists && add.isHittable) { app.swipeUp() }
+        untilDone(4, { add.exists && add.isHittable }) { app.swipeUp() }
         XCTAssertTrue(add.waitForExistence(timeout: 5), "no Add a member")
         shot(app, "project-members")
         add.tap()
@@ -123,7 +123,7 @@ final class ProjectInfoUITests: XCTestCase {
         dismissDialog(app)
         XCTAssertTrue(app.buttons["Remove from this project"].waitForNonExistence(timeout: 5), "the Remove question stayed after Cancel")
         let archive = app.buttons["project-archive"]
-        for _ in 0..<4 where !(archive.exists && archive.isHittable) { app.swipeUp() }
+        untilDone(4, { archive.exists && archive.isHittable }) { app.swipeUp() }
         XCTAssertTrue(archive.waitForExistence(timeout: 5), "no Archive project")
         archive.tap()
         // Review 1: the question's own words (the row's button is also called Archive project, so a button count proves nothing).

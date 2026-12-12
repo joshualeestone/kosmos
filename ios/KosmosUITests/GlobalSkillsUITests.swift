@@ -50,7 +50,7 @@ final class GlobalSkillsUITests: XCTestCase {
         add.tap()
         XCTAssertTrue(app.staticTexts["Added. Every agent picks it up at its next restart."].waitForExistence(timeout: 5), "the page's added sentence is missing")
         let added = app.staticTexts["Meeting notes"]
-        for _ in 0..<8 where !added.exists { app.swipeDown() }   // the list is above the form
+        untilDone(8, { added.exists }) { app.swipeDown() }   // the list is above the form
         XCTAssertTrue(added.exists, "the added skill is not in the list")
         shot(app, "global-skills-added")
     }
@@ -60,7 +60,7 @@ final class GlobalSkillsUITests: XCTestCase {
     }
 
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8) {
-        for _ in 0..<swipes where !(element.exists && element.isHittable) { app.swipeUp() }
+        untilDone(swipes, { element.exists && element.isHittable }) { app.swipeUp() }
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

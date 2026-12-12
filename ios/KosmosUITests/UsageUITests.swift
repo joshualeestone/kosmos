@@ -47,7 +47,7 @@ final class UsageUITests: XCTestCase {
         XCTAssertTrue(model.label.hasPrefix("claude-opus-5-5"), model.label)
         let donut = app.descendants(matching: .any)["usage-donut"]
         // A container may never read as hittable, so this stops once it exists rather than swiping past it.
-        for _ in 0..<8 where !donut.exists { app.swipeUp() }
+        untilDone(8, { donut.exists }) { app.swipeUp() }
         XCTAssertTrue(donut.exists, "the donut is missing")
         shot(app, "usage-donut")
 
@@ -62,7 +62,7 @@ final class UsageUITests: XCTestCase {
     }
 
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8) {
-        for _ in 0..<swipes where !(element.exists && element.isHittable) { app.swipeUp() }
+        untilDone(swipes, { element.exists && element.isHittable }) { app.swipeUp() }
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

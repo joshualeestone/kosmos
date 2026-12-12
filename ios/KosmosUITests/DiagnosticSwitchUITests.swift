@@ -50,7 +50,7 @@ final class DiagnosticSwitchUITests: XCTestCase {
         let sw = app.switches["settings-show-diagnostics"]
         let top = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your name and picture come from")).firstMatch
         XCTAssertTrue(top.waitForExistence(timeout: 10) || sw.exists, "Settings did not draw")
-        for _ in 0..<8 where !(sw.exists && sw.isHittable) { app.swipeUp() }
+        untilDone(8, { sw.exists && sw.isHittable }) { app.swipeUp() }
         XCTAssertTrue(sw.waitForExistence(timeout: 10) && sw.isHittable, "no Show diagnostic messages switch in Settings")
         return sw
     }
@@ -59,7 +59,7 @@ final class DiagnosticSwitchUITests: XCTestCase {
     // (measured 11-08, NewChatListSwitchUITests). Swiping back down brings the full bar back.
     private func backToAgents(_ app: XCUIApplication) {
         let agents = app.tabBars.buttons["Agents"]
-        for _ in 0..<6 where !agents.exists { app.swipeDown() }
+        untilDone(6, { agents.exists }) { app.swipeDown() }
         XCTAssertTrue(agents.waitForExistence(timeout: 5), "no Agents tab to go back to")
         agents.tap()
     }
