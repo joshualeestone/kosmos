@@ -32,3 +32,9 @@ report stays on the record and in the activity. Same shape as slice 1's file mar
 That the reporter rule (holder, or this check's last reporter) is wide enough. A reviewer who reported the check but
 holds no part is admitted only through the "last reporter" arm; a second reviewer correcting a first reviewer's report
 is refused. What would change it: a card showing a reviewer locked out.
+
+## Review notes
+- A reopen clears every check report, the kept earlier ones with them (kosmos#8464: a reopen is new work), so an
+  ordinary report on a reopened task never meets a kept history. Keeping it across a reopen would change #8464.
+- The web copy of the check-corrected phrase is run against the same fixtures by engine/taskactphrase.test.js.
+
