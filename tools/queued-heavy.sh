@@ -1357,10 +1357,11 @@ _qh_end() {
   # ended on its own keeps what it left in its group running, as a main turn always has. Review 3: keyed on that, not
   # on which signal arrived: an ALRM (a perl alarm deadline), USR1 or USR2 also ends bash (QUIT does not: non-interactive bash ignores it) through this trap, and keyed on
   # TERM/INT/HUP alone it released the claim, left the command running and then stopped the watcher that would have.
+  # kosmos#10906: the watcher writes QH_ORPHAN before it TERMs this script for a gone caller; said once, here, whether or
+  # not the command's group is still there to stop (review 1).
+  [ -n "${QH_ORPHAN:-}" ] && [ -s "$QH_ORPHAN" ] && echo "QUEUED-HEAVY $(date '+%H:%M:%S') the process that started this run (pid $QH_CALLER) has gone while its command ran; stopping it and releasing the turn (kosmos#10906): $WHAT"
   if [ -n "$CMD" ] && { [ "$LANE" = side ] || [ -z "$QH_DONE" ]; } && kill -0 -- "-$CMD" 2>/dev/null; then
     _g=20; [ "$LANE" = side ] || _g=$(( STOP_GRACE_S * 2 ))
-    # kosmos#10906: the watcher writes QH_ORPHAN before it TERMs this script for a gone caller; said once, here.
-    [ -n "${QH_ORPHAN:-}" ] && [ -s "$QH_ORPHAN" ] && echo "QUEUED-HEAVY $(date '+%H:%M:%S') the process that started this run (pid $QH_CALLER) has gone while its command ran; stopping it and releasing the turn (kosmos#10906): $WHAT"
     [ "$LANE" = side ] || echo "QUEUED-HEAVY $(date '+%H:%M:%S') STOPPING: $WHAT (this script is ending before its command did); TERM to its process group, KILL after ${STOP_GRACE_S}s"
     kill -TERM -- "-$CMD" 2>/dev/null
     # Review 7: a clock deadline, not a count of 0.5 s turns (under load each turn runs long, past the grace promised).
@@ -1577,6 +1578,8 @@ fi
 # Review 4: the queue's own wait settings were for THIS script's wait; the command (a page layer, say) must wait on a
 # side turn on its own terms, not inherit KOSMOS_NO_WAIT and refuse beside one. The lib names them.
 unset ${KOSMOS_WAIT_CONTROL_VARS:-KOSMOS_NO_WAIT} 2>/dev/null
+# kosmos#10906 review 1: the two caller seams, kept (unexported) for the run's watcher before the line below unsets them.
+QH_RUN_CALLER_BLIND="${QH_TEST_CALLER_BLIND:-}"; QH_RUN_GONE_BLIND="${QH_TEST_GONE_BLIND:-}"
 unset KOSMOS_WAIT_KEEP_MARK KOSMOS_SIDE_CAPABLE KOSMOS_SIDE_AWARE QH_TEST_LOSE_TAKES QH_TEST_LOST_PAUSE_S QH_TEST_PS QH_TEST_PS_NAME QH_TEST_CWD QH_TEST_MOVE_FAIL QH_TEST_RESTORE_FAIL QH_CALLER_NOTE QUEUED_HEAVY_NEEDS_CALLER QH_TEST_CALLER_BLIND QH_TEST_CALLER_START QH_TEST_GONE_BLIND KOSMOS_WAIT_SLEEP   # review 5: a command that queues on its own must not claim to be one of these
 if [ "$LANE" = side ]; then
   # Round 20 (Opus): the stop file and the descendants list exist BEFORE the command starts, so a full disk refuses the
@@ -1673,14 +1676,14 @@ else
   QH_ORPHAN=""
   [ -n "$QH_CALLER" ] && { QH_ORPHAN="$(mktemp "${TMPDIR:-/tmp}/qh-orphan.XXXXXXXXXX" 2>/dev/null || mktemp /tmp/qh-orphan.XXXXXXXXXX)" || QH_ORPHAN=""; }
   ( trap - EXIT TERM INT HUP; trap '' PIPE
-    told=""
+    told=""; QH_TEST_GONE_BLIND="$QH_RUN_GONE_BLIND"   # review 1: _qh_caller_gone reads its seam by that name
     while kill -0 -- "-$CMD" 2>/dev/null; do
       sleep 5 </dev/null >/dev/null 2>&1
       # kosmos#10906: the caller gone while the command runs (a CI run cancelled on GitHub: the runner's worker goes and
       # this script is handed to pid 1). One TERM to this script, whose trap exits through _qh_end: the command's group
       # stopped with its grace, the claim and the label released. Once only (_qh_end ignores further TERMs anyway); the
       # loop goes on, so a KILL of this script during that grace is still caught by the look below.
-      if [ -z "$told" ] && [ -n "$QH_CALLER" ] && case ",${QH_TEST_CALLER_BLIND:-}," in *,run,*) false ;; *) _qh_caller_gone ;; esac; then
+      if [ -z "$told" ] && [ -n "$QH_CALLER" ] && case ",$QH_RUN_CALLER_BLIND," in *,run,*) false ;; *) _qh_caller_gone ;; esac; then
         told=1
         [ -n "$QH_ORPHAN" ] && printf 'gone\n' > "$QH_ORPHAN" 2>/dev/null
         kill -TERM "$$" 2>/dev/null
@@ -1695,12 +1698,16 @@ else
         # kosmos#9139 review 4: a beside run's end, which the killed wrapper could not write.
         [ -n "$QH_BESIDE_ID" ] && command -v kosmos_note_beside_run >/dev/null 2>&1 && kosmos_note_beside_run end "$QH_BESIDE_ID"
         _qh_slot_release   # review 5: the killed wrapper's slot (it names the wrapper's pid, which is $$ here too)
+        [ -n "$QH_ORPHAN" ] && rm -f "$QH_ORPHAN"   # kosmos#10906 review 1: the killed wrapper never reaches _qh_end
         exit 0
       fi
     done ) </dev/null >/dev/null 2>&1 &
   CAPPER=$!; set +m
   disown "$CAPPER" 2>/dev/null   # review 2: bash would print a "Killed: 9" job report for it in every main turn's log
   wait "$CMD"; rc=$?; QH_DONE=1   # the command ended on its own (a trapped signal exits from inside the wait instead)
+  # kosmos#10906 review 1: the watcher's TERM for a gone caller can land in the instant after the command ended (before
+  # QH_DONE=1 above, the next statement, is checked). _qh_end then stops only what is still in the group, as for any
+  # TERM there; the rc may read 143 instead of the command's. Accepted: that caller is gone and reads no rc.
   _qh_stop_capper
 fi
 if [ -n "$QH_BESIDE" ]; then echo "QUEUED-HEAVY $(date '+%H:%M:%S') END (ran beside the queue) rc=$rc: $WHAT"
