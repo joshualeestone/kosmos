@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: acceptbuild-10704
-diff_hash: 3fa435ea839ed9c747d70a99b2e0f8a7330e43e072fbd5873132d2929d388cdf
-validation: passed
+diff_hash: 8eaf5e64c0730293b940a06a8173a52903df2ca4916d9b09f591c9891f3b77a6
+validation: passed (tools/pre-pr.sh 19:34 CST 12-11 after the rebase onto main e03ae04b28 (clean, no conflicts): 637 test files and the gates, rc 0; focused after the rebase: its own tests and the guards 66 of 66, the task and repeat family 120 of 120, the iPhone task page logic suite 1241 of 1241)
 subdir_audit: passed
-timestamp: 2026-12-11T04:47:02Z
+timestamp: 2026-12-12T01:35:07Z
 iterations: 8
 converged: true
 ---
