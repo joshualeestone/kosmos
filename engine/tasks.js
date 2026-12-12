@@ -2478,7 +2478,7 @@ function checkFileOf(f) {
  * `met` true or false, `how` one line of at most CHECK_HOW_MAX saying how it was checked. `by` is the reporting agent's
  * name, required: a report is an agent's word, and an unnamed one could be nobody's. The number is read inside the
  * write, against the checks as they are then. A closed task is refused (409) unless `closedCheck` (below), as is a task with no checks or no such
- * check. The same report again records nothing. Returns { task, changed, closedCheck? }. Throws with a sentence and `err.status`.
+ * check. The same report again records nothing. Returns { task, changed, closedCheck?, keptEarlier? }. Throws with a sentence and `err.status`.
  * #8668: `movedTo`, a task number, says an UNMET check's part went to that task (another task on this project); the task
  * page shows the link on both tasks. Refused with met (a met check went nowhere), for this task itself, and (409) for a
  * task number with no task on this project.
@@ -2514,7 +2514,7 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   let changed = null;
   let didChange = false;
   let afterClose = false;
-  let keptEarlier = false;   // a report was there before this one, so it is kept in `earlier`
+  let keptEarlier = false;   // after the close, a report was there before this one, so it is kept in `earlier`
   let wasMet = null;
   try {
   projects.mutate(projectId, (p) => {
@@ -2538,13 +2538,15 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
     // kosmos#10704: so is one made by the time the person accepted the last build (checkCounts no longer counts it).
     // After the close there is no next build to report fresh for, so the same words again record nothing.
     const beforeAccept = !afterClose && beforeAcceptOf(t, was);
-    if (!proof && was && !beforeAccept && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
+    // After the close --moved-to is refused, so an unmet report keeps the move it already had: the other task's link stays.
+    const movedNow = moved !== null ? moved : afterClose && !met && was && Number.isSafeInteger(was.movedTo) && was.movedTo > 0 ? was.movedTo : null;
+    if (!proof && was && !beforeAccept && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === movedNow) { changed = t; throw NO_WRITE; }
     didChange = true;
     wasMet = was && typeof was.met === 'boolean' ? was.met : null;
     // kosmos#10880 slice 2: after a close, the report it replaces stays on the record (without its own history).
     keptEarlier = Boolean(afterClose && was);
     const earlier = afterClose && was ? [(({ earlier: _e, ...rest }) => rest)(was), ...(Array.isArray(was.earlier) ? was.earlier : [])].slice(0, CHECK_EARLIER_KEEP) : null;
-    changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}),
+    changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(movedNow !== null ? { movedTo: movedNow } : {}), ...(proof ? { file: proof } : {}),
       ...(afterClose ? { afterClose: true } : {}), ...(earlier && earlier.length ? { earlier } : {}) } : r)) };
     return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
   });

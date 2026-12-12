@@ -21,7 +21,7 @@ report stays on the record and in the activity. Same shape as slice 1's file mar
     earlier report has no wasMet and reads "<who> says done-when check N is met after it closed: <how>" (review 2).
 - The open-task path is unchanged: no `earlier`, no new kind.
 - server.js check route passes `closedCheck: body.closed_check === true` and answers `checkOnClosed: true`.
-- Both CLIs send `closed_check: true` and, on `checkOnClosed`, say the task stays closed and the earlier report is kept.
+- Both CLIs send `closed_check: true` and, on `checkOnClosed`, say the task stays closed, and on `checkKeptEarlier` that the earlier report is kept.
 
 ## Rejected
 
@@ -45,3 +45,5 @@ is refused. What would change it: a card showing a reviewer locked out.
   the CLIs name the history only then (review 4).
 - Readers: the kept reports show in the activity and the stored result; task show and the page's check rows do not
   list them yet. That is a later slice of #10880 if a reader needs it.
+- An unmet report corrected after the close keeps the move it had (--moved-to is refused there), so the other task's
+  "moved here" link stays; corrected to met, the check moved nothing and the link goes (review 6).

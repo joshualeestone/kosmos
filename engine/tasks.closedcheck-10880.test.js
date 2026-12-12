@@ -107,6 +107,20 @@ test('a first report on a closed task says nothing was kept; a correction says o
   assert.deepEqual([corr.closedCheck, corr.keptEarlier], [true, true]);
 });
 
+test('an unmet check corrected after the close keeps its move, so the other task keeps its link', () => {
+  const n = closedTask();
+  const o = tasks.create(pid, { sentence: 'Where the rest went, kept ' + n }).number;
+  const at = new Date().toISOString();
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === n
+    ? { ...t, doneWhenResults: [null, { met: false, how: 'two tests fail', by: 'mona', at, movedTo: o }] } : t)) }));
+  tasks.setCheckResult(pid, n, 2, false, 'two tests fail, see task ' + o, { by: 'mona', closedCheck: true });
+  assert.equal(get(n).doneWhenResults[1].movedTo, o, 'still moved');
+  const same = tasks.setCheckResult(pid, n, 2, false, 'two tests fail, see task ' + o, { by: 'mona', closedCheck: true });
+  assert.equal(same.changed, false, 'the same report again records nothing');
+  tasks.setCheckResult(pid, n, 2, true, 'they pass now', { by: 'mona', closedCheck: true });
+  assert.equal(get(n).doneWhenResults[1].movedTo, undefined, 'met: nothing moved');
+});
+
 test('the earlier reports are capped at five', () => {
   const n = closedTask();
   for (let i = 0; i < 8; i += 1) tasks.setCheckResult(pid, n, 2, i % 2 === 0, 'report ' + i, { by: 'mona', closedCheck: true });
