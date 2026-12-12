@@ -60,15 +60,17 @@ function afterIdle(w, extraMs = 0) {
 
 const addTask = (pid, sentence) => tasks.create(pid, { sentence, made: { via: 'screen' } });
 
-test('a pick carries why: minutes free, the other ready members of ITS project (not a reviewer, not another project), its role', () => {
-  const w = world(['pm', 'dev', 'qa', 'away']);
+test('a pick carries why: minutes free, the other ready members of ITS project (not a reviewer, not swarm-off, not another project), its role', () => {
+  const w = world(['pm', 'dev', 'qa', 'away', 'far']);
   try {
     const p = projects.create({ name: 'Why Test ' + (++seq) });
     for (const n of ['pm', 'dev', 'qa']) projects.addAgent(p.id, w.key[n], w.cards);
     const other = projects.create({ name: 'Why Other ' + seq });
-    projects.addAgent(other.id, w.key.away, w.cards);   // ready, but on another project: not counted
+    projects.addAgent(other.id, w.key.far, w.cards);   // ready, but on another project: not counted
     projects.setRoleHere(p.id, w.key.pm, 'project management');
     projects.setRoleHere(p.id, w.key.qa, 'review only');   // never given this project's tasks: not counted
+    projects.addAgent(p.id, w.key.away, w.cards);
+    projects.setSwarmOn(p.id, w.key.away, false);   // round 1: its swarm work here is off, so pick never gives it these
     addTask(p.id, 'fix the database');
     const out = afterIdle(w, 3 * 60 * 1000);
     assert.equal(out.toAssign.length, 1, 'one task, one give: ' + JSON.stringify(out.toAssign));
@@ -76,13 +78,14 @@ test('a pick carries why: minutes free, the other ready members of ITS project (
     const mins = Math.floor((a.IDLE_MS + 3 * 60 * 1000) / 60000);
     const role = item.session === w.key.pm ? 'project management' : null;
     assert.deepEqual(item.why, { freeMin: mins, others: 1, role }, 'the why for ' + item.session);
-    // CONTROL: the reviewer and the other project's agent are counted once they qualify, so the count can move.
+    // CONTROL: each excluded member is counted once it qualifies, so every exclusion can move the count.
     projects.setRoleHere(p.id, w.key.qa, '');
-    projects.addAgent(p.id, w.key.away, w.cards);
+    projects.setSwarmOn(p.id, w.key.away, true);
+    projects.addAgent(p.id, w.key.far, w.cards);
     const again = afterIdle(w);
     const one = again.toAssign.find((x) => x.projectId === p.id);
     assert.ok(one, 'CONTROL: the task is still given: ' + JSON.stringify(again.toAssign));
-    assert.equal(one.why.others, 3, 'CONTROL: every other ready member now counts');
+    assert.equal(one.why.others, 4, 'CONTROL: every other ready member now counts');
   } finally { w.restore(); }
 });
 
@@ -97,7 +100,7 @@ test('the only ready member says so (others 0), and a member with no role says n
   } finally { w.restore(); }
 });
 
-test('runOnce hands the why to give; a give with no why still works (the CLI path is unchanged)', () => {
+test('runOnce hands the why to give as its sixth argument', () => {
   const w = world(['g1']);
   try {
     const p = projects.create({ name: 'Why Give ' + (++seq) });
@@ -139,7 +142,22 @@ test('an Assigner give writes the why into the task\'s activity; a screen give w
     assert.equal(screen.ok, true, JSON.stringify(screen));
     const srow = lastAssigned(pid, n);
     assert.equal(srow.who, w.key.r2);
-    for (const k of ['via', 'freeMin', 'others', 'role']) assert.equal(k in srow, false, 'a screen give recorded ' + k);
+    for (const k of ['via', 'freeMin', 'others', 'role', 'noRole']) assert.equal(k in srow, false, 'a screen give recorded ' + k);
+  } finally { w.restore(); }
+});
+
+test('an Assigner give with no why records only via, and its words claim nothing (round 1); role null records noRole', () => {
+  const { w, pid, n } = freshTask('Why None', ['n1', 'n2']);
+  try {
+    assert.equal(tasks.assignPart(pid, n, 1, w.key.n1, { via: 'assigner', onlyIfFree: true }).ok, true);
+    const row = lastAssigned(pid, n);
+    assert.equal(row.via, 'assigner');
+    for (const k of ['freeMin', 'others', 'role', 'noRole', 'back']) assert.equal(k in row, false, 'kept ' + k + ' with no why');
+    assert.equal(phrase(row, () => 'N1'), 'The Assigner put N1 on a part');
+    assert.equal(tasks.assignPart(pid, n, 1, null, { via: 'screen' }).ok, true);
+    assert.equal(tasks.assignPart(pid, n, 1, w.key.n2, { via: 'assigner', onlyIfFree: true, why: { freeMin: 3, others: 0, role: null } }).ok, true);
+    const nrow = lastAssigned(pid, n);
+    assert.equal(nrow.noRole, true, 'CONTROL: the Assigner said no role: ' + JSON.stringify(nrow));
   } finally { w.restore(); }
 });
 
@@ -150,7 +168,7 @@ test('malformed why values are left out, never written as words', () => {
     assert.equal(got.ok, true, JSON.stringify(got));
     const row = lastAssigned(pid, n);
     assert.equal(row.via, 'assigner');
-    for (const k of ['freeMin', 'others', 'role']) assert.equal(k in row, false, 'kept a bad ' + k + ': ' + JSON.stringify(row));
+    for (const k of ['freeMin', 'others', 'role', 'noRole']) assert.equal(k in row, false, 'kept a bad ' + k + ': ' + JSON.stringify(row));
   } finally { w.restore(); }
 });
 
@@ -163,11 +181,16 @@ test('a failover move records who it came from; a take-back records back, not a 
     const mrow = lastAssigned(pid, n);
     assert.equal(mrow.from, w.key.lim);
     assert.equal(mrow.freeMin, 20);
-    const back = tasks.assignPart(pid, n, 1, w.key.lim, { via: 'assigner', onlyIfWho: w.key.fresh, keepBuilt: true });
+    // CONTROL (round 1): keepBuilt alone is not a take-back; only the explicit flag is.
+    const kb = tasks.assignPart(pid, n, 1, w.key.lim, { via: 'assigner', onlyIfWho: w.key.fresh, keepBuilt: true });
+    assert.equal(kb.ok, true, JSON.stringify(kb));
+    assert.equal('back' in lastAssigned(pid, n), false, 'keepBuilt alone read as a take-back');
+    assert.equal(tasks.assignPart(pid, n, 1, w.key.fresh, { via: 'screen' }).ok, true);
+    const back = tasks.assignPart(pid, n, 1, w.key.lim, { via: 'assigner', onlyIfWho: w.key.fresh, keepBuilt: true, takeBack: true });
     assert.equal(back.ok, true, JSON.stringify(back));
     const brow = lastAssigned(pid, n);
     assert.equal(brow.back, true);
-    for (const k of ['freeMin', 'others', 'role', 'from']) assert.equal(k in brow, false, 'a take-back recorded ' + k);
+    for (const k of ['freeMin', 'others', 'role', 'noRole', 'from']) assert.equal(k in brow, false, 'a take-back recorded ' + k);
   } finally { w.restore(); }
 });
 
@@ -176,11 +199,11 @@ test('the words: a pick, the only member, one and several others, a failover mov
   const say = (ev, opts) => phrase(ev, (sn) => names[sn] || null, opts);
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 22, others: 0, role: 'project management' }),
     'The Assigner put Leo on a part: free for 22 minutes, the only member of this project ready for work. Its role here: project management');
-  assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1, others: 1 }),
+  assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1, others: 1, noRole: true }),
     'The Assigner put Leo on a part: free for 1 minute, 1 other member was ready too. No role set here');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 30, others: 3, role: 'backend' }),
     'The Assigner put Leo on a part: free for 30 minutes, 3 other members were ready too. Its role here: backend');
-  assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, others: 0 }),
+  assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, others: 0, noRole: true }),
     'The Assigner moved a part to Leo from Mara, which had hit its usage limit: free for 20 minutes, the only member of this project ready for work. No role set here');
   assert.equal(say({ kind: 'assigned', who: 'mara-discord', via: 'assigner', back: true }),
     'Mara put back on a part: the Assigner could not reach the agent it had just given it to');

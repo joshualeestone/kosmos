@@ -559,6 +559,21 @@ function failoverPick(session, runner, stalled, projects, movedParts, taken = ne
   return null;
 }
 
+/* #10949: why the Assigner chose this agent, recorded with the give (engine/tasks.js assignPart, the task's activity).
+   Kosmos's own facts only: how long it had been free, how many other members of the project were ready for work in
+   the same pass (a member whose role here is review only, or whose swarm work here is off, is not counted: pick never gives it the
+   project's tasks), and
+   its role here as the member set it (null when none). The Assigner does not match role words to the task (#10949
+   option 2 is not built), so the role is said, never used. */
+function whyPicked(projectId, session, since, ready, projects, now) {
+  const p = projects.find((x) => x && x.id === projectId) || null;
+  const pr = require('./projects');
+  const members = new Set(p && Array.isArray(p.agents) ? p.agents : []);
+  const others = ready.filter((r) => r.a.sessionName !== session && members.has(r.a.sessionName)
+    && !pr.reviewOnlyHere(p, r.a.sessionName) && !isSwarmOff(p, r.a.sessionName)).length;
+  return { freeMin: Math.max(0, Math.floor((now - since) / 60000)), others, role: p ? pr.roleHereOf(p, session) : null };
+}
+
 /**
  * One Assigner step. Pure apart from two reads: agyquota.heldForAgy records the Antigravity quota pool's reset in that
  * module's memory (POOL_MEMO, #4588 PR B) and reads the Gemini cap setting from disk (#4588 ask 3).
@@ -571,22 +586,9 @@ function failoverPick(session, runner, stalled, projects, movedParts, taken = ne
  *   (tick's commitmentsFree: nothing stated), which counts like 'clear'
  * @param {Map<string,string>} [o.goals]  project id -> BRIEF.md goal (phase 3); absent = none
  * @param {number} o.now  ms clock
- * @returns {{toAssign: Array<object>, toAsk: Array<object>, next: object}}
+ * @returns {{toAssign: Array<object>, toAsk: Array<object>, next: object}}  each toAssign item carries `why`
+ *   (whyPicked, #10949), which runOnce passes to give as its sixth argument
  */
-/* #10949: why the Assigner chose this agent, recorded with the give (engine/tasks.js assignPart, the task's activity).
-   Kosmos's own facts only: how long it had been free, how many other members of the project were ready for work in
-   the same pass (a member whose role here is review only is not counted: it is never given the project's tasks), and
-   its role here as the member set it (null when none). The Assigner does not match role words to the task (#10949
-   option 2 is not built), so the role is said, never used. */
-function whyPicked(projectId, session, since, ready, projects, now) {
-  const p = projects.find((x) => x && x.id === projectId) || null;
-  const pr = require('./projects');
-  const members = new Set(p && Array.isArray(p.agents) ? p.agents : []);
-  const others = ready.filter((r) => r.a.sessionName !== session && members.has(r.a.sessionName)
-    && !pr.reviewOnlyHere(p, r.a.sessionName)).length;
-  return { freeMin: Math.max(0, Math.floor((now - since) / 60000)), others, role: p ? pr.roleHereOf(p, session) : null };
-}
-
 function step({ prev, roster, setting, records, commitments, goals, now, runners }) {
   const base = prev && prev.idleSince instanceof Map ? prev : emptyMemory();
   if (!setting || setting.on !== true) return { toAssign: [], toAsk: [], next: emptyMemory() };

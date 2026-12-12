@@ -751,18 +751,20 @@ function viaOf(made) {
   return 'screen';
 }
 /* #10949: an Assigner give says why, in the task's activity: via 'assigner', how long the agent had been free (minutes),
-   how many other members of the project were ready (engine/assigner.js whyPicked), its role here when it has one, and,
-   for a #5382 failover move, who the part came from. Only well-formed values are kept; anything else is left out, so a
+   how many other members of the project were ready (engine/assigner.js whyPicked), its role here when it has one (or
+   noRole when the Assigner read none), and, for a #5382 failover move, who the part came from. Only well-formed values are kept; anything else is left out, so a
    bad value never becomes words. Nothing for any other give. */
 function assignerWhy(made) {
   if (!made || made.via !== 'assigner') return {};
   // A take-back (server.js givePart: the agent could not be reached) is not a pick, so it says that instead.
-  if (made.keepBuilt === true) return { via: 'assigner', back: true };
+  if (made.takeBack === true) return { via: 'assigner', back: true };
   const out = { via: 'assigner' };
-  const w = made.why && typeof made.why === 'object' ? made.why : {};
-  if (Number.isSafeInteger(w.freeMin) && w.freeMin >= 0) out.freeMin = w.freeMin;
-  if (Number.isSafeInteger(w.others) && w.others >= 0) out.others = w.others;
-  if (typeof w.role === 'string' && w.role.trim()) out.role = w.role.trim();
+  const w = made.why && typeof made.why === 'object' ? made.why : null;
+  if (w && Number.isSafeInteger(w.freeMin) && w.freeMin >= 0) out.freeMin = w.freeMin;
+  if (w && Number.isSafeInteger(w.others) && w.others >= 0) out.others = w.others;
+  // `noRole` only when the Assigner said so (role null); a missing or malformed role says nothing about it.
+  if (w && typeof w.role === 'string' && w.role.trim()) out.role = w.role.trim();
+  else if (w && w.role === null) out.noRole = true;
   if (made.failover === true && typeof made.onlyIfWho === 'string' && made.onlyIfWho) out.from = made.onlyIfWho;
   return out;
 }
