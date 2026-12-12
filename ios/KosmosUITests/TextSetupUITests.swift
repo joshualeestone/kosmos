@@ -39,29 +39,29 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(again.exists && signIn.exists, "Send again or Sign in is missing")
         XCTAssertEqual(again.frame.midY, signIn.frame.midY, accuracy: 2, "Send again is not beside Sign in")
         XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "Send again and Sign in are not one height (a wrapped label)")
-        // With the number pad up (the code field takes focus as the step opens), both stay above it. A simulator with a
-        // hardware keyboard attached shows no pad; then there is nothing to be under.
         // New to Kosmos+? is in the card, under the rule and above the boxes (Splinter 12-12 17:12).
         let out0 = app.buttons["New to Kosmos+?"]
         let check = app.staticTexts["No code yet? Check the address for a typo, and look in spam."]
         XCTAssertTrue(out0.exists && out0.frame.minY > check.frame.maxY && out0.frame.maxY < boxes.frame.minY, "New to Kosmos+? is not in the card, under the check")
+        // With the number pad up (the code field takes focus as the step opens), all three stay above it. ui-sample.sh
+        // refuses a simulator with a hardware keyboard, so no pad is a failure, not a skip; CI pads have taken over 10 s
+        // to show (KeyboardSlideUITests, kosmos#7872), so the wait is 20.
         let pad = app.keyboards.firstMatch
-        if pad.waitForExistence(timeout: 3) {
+        if !pad.waitForExistence(timeout: 20) { keep(app, "code-no-pad"); XCTFail("the number pad did not show on the code step") }
+        else {
             Thread.sleep(forTimeInterval: 1.5)   // the pad's slide (and the view's scroll after it) has finished: frames at rest
             XCTAssertLessThanOrEqual(out0.frame.maxY, pad.frame.minY + 1, "New to Kosmos+? is under the number pad")
             XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "Sign in is under the number pad")
             XCTAssertLessThanOrEqual(again.frame.maxY, pad.frame.minY + 1, "Send again is under the number pad")
             // Review 3: not under the pad, and not scrolled off the top either (the scroll moves the column up). The top
             // is the Back bar's bottom: content scrolls under that bar, never past the window's own edge.
-            let top = app.buttons["signin-back"].frame.maxY
+            let back = app.buttons["signin-back"]
+            XCTAssertTrue(back.exists, "no Back bar to measure the top against")
+            let top = back.frame.maxY
             for (el, what) in [(out0, "New to Kosmos+?"), (again, "Send again"), (signIn, "Sign in")] {
                 XCTAssertTrue(el.isHittable && el.frame.minY >= top, "\(what) is not in view with the number pad up")
             }
             keep(app, "code-pad-up")
-        } else {
-            // A hardware keyboard shows no pad: say so in the results, so a skipped check is not read as a pass.
-            let note = XCTAttachment(string: "no software keyboard on this simulator: the above-the-pad checks did not run")
-            note.name = "pad-check-skipped"; note.lifetime = .keepAlways; add(note)
         }
         let out = app.buttons[label]
         XCTAssertTrue(out.exists, "the code step offers no way to make an account")
@@ -85,12 +85,12 @@ final class TextSetupUITests: XCTestCase {
         let app = launch("code", largeText: true)
         let signIn = app.buttons["Sign in"], again = app.buttons["Send again"], pad = app.keyboards.firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 10) && again.exists, "the code step is not showing")
-        guard pad.waitForExistence(timeout: 3) else {
-            let note = XCTAttachment(string: "no software keyboard on this simulator: the scroll check did not run")
-            note.name = "pad-check-skipped"; note.lifetime = .keepAlways; add(note); return
-        }
+        guard pad.waitForExistence(timeout: 20) else { keep(app, "code-large-text-no-pad"); return XCTFail("the number pad did not show") }
         Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and the view's scroll after it have finished
-        let top = app.buttons["signin-back"].frame.maxY
+        let back = app.buttons["signin-back"]
+        XCTAssertTrue(back.exists, "no Back bar to measure the top against")
+        let top = back.frame.maxY
+        XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "at large text Send again and Sign in are not one height")
         for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
             XCTAssertTrue(el.isHittable && el.frame.maxY <= pad.frame.minY + 1 && el.frame.minY >= top, "\(what) is not in view above the number pad")
         }
