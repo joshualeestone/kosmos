@@ -20,7 +20,7 @@ final class ChatTallOpenUITests: XCTestCase {
         // within the 5 s that ChatOpensAtNewestUITests allows, then again once the list is still.
         let early = newest(app).waitForExistence(timeout: 5)
         print("UI-NOTE kosmos#9089 \(when): newest drawn within 5 s: \(early)\(early ? " at \(Int(newest(app).frame.minY))" : "")")
-        // Past the open's last look (1.6 s, ChatView.openLandLooks), so the stillness read below cannot fall between two
+        // Past the old list's last open look (1.6 s; openLandLooks went with that list, kosmos#9864), kept as a margin, so the stillness read below cannot fall between two
         // looks and read a list that is about to move (review 2: a false red, never a false green).
         Thread.sleep(forTimeInterval: 2.0)
         let firstLook = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); firstLook.name = when + ", at 5 s"; firstLook.lifetime = .keepAlways; add(firstLook)
@@ -68,7 +68,7 @@ final class ChatTallOpenUITests: XCTestCase {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
         let dana = app.collectionViews.matching(identifier: "agents-list").firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Dana")).firstMatch
         for i in 1...Self.REOPENS {
-            Thread.sleep(forTimeInterval: 2.0)   // past the open's last look (1.6 s, ChatView.openLandLooks)
+            Thread.sleep(forTimeInterval: 2.0)   // past 1.6 s, the old list's last open look (kosmos#9864 removed it), kept as a margin
             XCTAssertTrue(back.waitForExistence(timeout: 10), "re-open \(i): no Back button")
             back.tap()
             expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: composer(app)); waitForExpectations(timeout: 10)

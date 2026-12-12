@@ -1,6 +1,6 @@
 import XCTest
 
-// kosmos#8221 slice 2, item 8, on both lists (UIKitListArm). A drag down the conversation takes the keyboard down with it
+// kosmos#8221 slice 2, item 8, on the UIKit list (one since kosmos#9864). A drag down the conversation takes the keyboard down with it
 // (interactive dismissal), leaving the conversation drawn above the box.
 // Not here: the side lock (SideScrollLock, kosmos#7420). A sideways-swipe check was tried 11-08 and passed on the lazy list
 // with the lock off too (TEST_RUNNER_KOSMOS_SAMPLE_NOLOCK=1), so the simulator cannot show the drift and that check could not
