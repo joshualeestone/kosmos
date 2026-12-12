@@ -1,0 +1,137 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10934 (Josh, 12-12 16:56): Apple's "Download on the App Store" badge, kept up at the bottom left of the desktop
+ * app, with an X on hover that hides it. A close is a rest of SBADGE_BACK_MS, then it comes back. Never on a phone or in
+ * the iPhone app. The page's own functions are lifted and run against a small stand-in document; each test has an arm
+ * that can fail.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const nodePath = require('node:path');
+const page = require('./test-support/page');
+
+const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+const SCRIPT = page.scriptOf(PAGE);
+const STORE = 'https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543';
+const DAY = 24 * 60 * 60 * 1000;
+const constOf = (name) => { const m = SCRIPT.match(new RegExp('\\nconst ' + name + ' = ([^;]+);')); return m && m[1]; };
+
+/* A stand-in for the few document calls the badge makes: enough to see what it adds, where, and what the X does. */
+function fakeDom() {
+  const byId = new Map();
+  const classes = new Set();
+  const body = {
+    children: [],
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+    appendChild(el) { this.children.push(el); if (el.id) byId.set(el.id, el); el.parentNode = this; return el; },
+  };
+  const document = {
+    body,
+    readyState: 'complete',
+    getElementById: (id) => byId.get(id) || null,
+    createElement() {
+      const el = {
+        className: '', id: '', innerHTML: '', listeners: {}, parentNode: null,
+        querySelector(sel) {
+          if (sel !== '#sbadge-x' || !/id="sbadge-x"/.test(this.innerHTML)) return null;
+          if (!this.x) this.x = { listeners: {}, addEventListener(t, f) { this.listeners[t] = f; } };
+          return this.x;
+        },
+        remove() { if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter((c) => c !== this); } byId.delete(this.id); },
+      };
+      return el;
+    },
+  };
+  return { document, body, classes };
+}
+function fakeStorage(init) {
+  const m = new Map(Object.entries(init || {}));
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), map: m };
+}
+function lift(env) {
+  const names = ['sbadgeClosedRecently', 'sbadgeClose', 'sbadgeInit'];
+  const src = page.liftAll(SCRIPT, names);
+  return new Function('document', 'localStorage', 'WN_APP_STORE', 'SBADGE_KEY', 'SBADGE_BACK_MS', 'wnOnPhone', 'Date',
+    src + '\nreturn { ' + names.join(', ') + ' };')(
+    env.document, env.localStorage, STORE, 'kosmos.storeBadge.closedAt', 30 * DAY, env.wnOnPhone, env.Date || Date);
+}
+
+test('kosmos#10934: the constants: the key, 30 days, and the same App Store address as What\'s New', () => {
+  assert.equal(constOf('SBADGE_KEY'), "'kosmos.storeBadge.closedAt'");
+  assert.equal(constOf('SBADGE_BACK_MS'), '30 * 24 * 60 * 60 * 1000');
+  assert.equal(constOf('WN_APP_STORE'), "'" + STORE + "'");
+});
+
+test('kosmos#10934: a close rests the badge for 30 days, then it comes back; a bad or future time is no close', () => {
+  const now = Date.UTC(2026, 11, 12, 23, 0, 0);
+  const at = (v) => lift({ document: fakeDom().document, localStorage: fakeStorage(v === undefined ? {} : { 'kosmos.storeBadge.closedAt': v }) }).sbadgeClosedRecently(now);
+  assert.equal(at(undefined), false, 'never closed');
+  assert.equal(at(String(now - DAY)), true, 'closed yesterday');
+  assert.equal(at(String(now - 29 * DAY)), true, 'closed 29 days ago');
+  assert.equal(at(String(now - 30 * DAY)), false, 'CONTROL: 30 days on, it is back');
+  assert.equal(at(String(now + DAY)), false, 'a time in the future (a clock set back) is no close');
+  assert.equal(at('soon'), false, 'an unreadable value is no close');
+  const throwing = { getItem() { throw new Error('blocked'); } };
+  assert.equal(lift({ document: fakeDom().document, localStorage: throwing }).sbadgeClosedRecently(now), false, 'storage that throws: shown');
+});
+
+test('kosmos#10934: on a desktop it adds one badge, Apple\'s artwork linked to the App Store, with its X', () => {
+  const dom = fakeDom();
+  const f = lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => false });
+  f.sbadgeInit();
+  assert.equal(dom.body.children.length, 1);
+  const el = dom.body.children[0];
+  assert.equal(el.id, 'sbadge'); assert.equal(el.className, 'sbadge');
+  assert.ok(dom.classes.has('has-sbadge'));
+  assert.match(el.innerHTML, new RegExp('^<a href="' + STORE.replace(/[.?/]/g, '\\$&') + '" target="_blank" rel="noreferrer noopener">'));
+  assert.match(el.innerHTML, /<img class="on-light" src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
+  assert.match(el.innerHTML, /<img class="on-dark" src="\/icons\/app-store-white\.svg" alt="Download on the App Store" height="40">/);
+  assert.match(el.innerHTML, /<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the App Store badge">&times;<\/button>$/);
+  f.sbadgeInit();
+  assert.equal(dom.body.children.length, 1, 'a second run adds no second badge');
+});
+
+test('kosmos#10934: the X hides it and keeps the time; the next launch then leaves it out (CONTROL: not closed, shown)', () => {
+  const store = fakeStorage();
+  const now = Date.UTC(2026, 11, 12, 23, 0, 0);
+  class FixedDate extends Date { static now() { return now; } }
+  const dom = fakeDom();
+  const f = lift({ document: dom.document, localStorage: store, wnOnPhone: () => false, Date: FixedDate });
+  f.sbadgeInit();
+  const x = dom.body.children[0].querySelector('#sbadge-x');
+  assert.equal(typeof x.listeners.click, 'function', 'the X has no click');
+  x.listeners.click();
+  assert.equal(dom.body.children.length, 0, 'the badge is still there after its X');
+  assert.ok(!dom.classes.has('has-sbadge'));
+  assert.equal(store.map.get('kosmos.storeBadge.closedAt'), String(now));
+  const next = fakeDom();
+  lift({ document: next.document, localStorage: store, wnOnPhone: () => false, Date: FixedDate }).sbadgeInit();
+  assert.equal(next.body.children.length, 0, 'the next launch showed it again inside the 30 days');
+  const fresh = fakeDom();
+  lift({ document: fresh.document, localStorage: fakeStorage(), wnOnPhone: () => false, Date: FixedDate }).sbadgeInit();
+  assert.equal(fresh.body.children.length, 1, 'CONTROL: never closed, shown');
+});
+
+test('kosmos#10934: never on a phone or in the iPhone app, in the script and in the CSS', () => {
+  const dom = fakeDom();
+  lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => true }).sbadgeInit();
+  assert.equal(dom.body.children.length, 0, 'wnOnPhone() said phone and the badge was added');
+  assert.match(SCRIPT, /\nif \(document\.readyState === 'loading'\) document\.addEventListener\('DOMContentLoaded', sbadgeInit\); else sbadgeInit\(\);\n/,
+    'nothing starts the badge');
+  // The CSS hides it whatever the script did: the iPhone app's mark, a narrow window, a screen with no hover.
+  assert.match(PAGE, /\nhtml\.kapptabs \.sbadge \{ display: none; \}\n/);
+  assert.match(PAGE, /\n@media \(max-width: 720px\), \(hover: none\) \{ \.sbadge \{ display: none; \} \}\n/);
+  // The X shows on hover and keyboard focus only.
+  assert.match(PAGE, /\.sbadge-x \{[^}]*opacity: 0; visibility: hidden;/);
+  assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x, \.sbadge:focus-within \.sbadge-x \{ opacity: 1; visibility: visible; \}\n/);
+});
+
+test('kosmos#10934: the dark theme swaps to the white artwork, as the What\'s New badge does', () => {
+  assert.match(PAGE, /\n\.wn-badge \.on-dark, \.sbadge \.on-dark \{ display: none; \}\n/);
+  assert.match(PAGE, /:root:not\(\[data-theme="light"\]\) \.sbadge \.on-light \{ display: none; \}/);
+  assert.match(PAGE, /:root:not\(\[data-theme="light"\]\) \.sbadge \.on-dark \{ display: inline; \}/);
+  assert.match(PAGE, /:root\[data-theme="dark"\] \.sbadge \.on-light \{ display: none; \}/);
+  assert.match(PAGE, /:root\[data-theme="dark"\] \.sbadge \.on-dark \{ display: inline; \}/);
+});
