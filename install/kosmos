@@ -9380,7 +9380,15 @@ KOSMOS_PIECES
             local told; told=$(printf '%s' "$body" | sed -n 's/.*"summary":"\([^"]*\)".*/\1/p')
             # kosmos#10880: a file mark on a closed task records the files as delivered and leaves the task closed: the
             # board's summary says which, and nothing below (the built mark's words and checks) applies.
-            case "$body" in *'"filesOnClosed":true'*) say "${told:-Task $num is closed, so it stays closed.}"; return 0 ;; esac
+            # Review 3: the per-file lines too, so a path that was not sent is still said (task files cannot check that file).
+            case "$body" in *'"filesOnClosed":true'*)
+              say "${told:-Task $num is closed, so it stays closed.}"
+              for _fi in ${fps[@]+"${!fps[@]}"}; do
+                say "Fingerprint sent: ${fps[$_fi]} for ${files[$_fi]}"
+                [ "${#fps[@]}" -gt 1 ] || [ -n "${abss[$_fi]}" ] || say "Its path was not sent (Kosmos keeps only a plain local path: absolute, with no . or .. in it, no control characters, not a network path, and 1024 characters at most), so kosmos task files cannot check this mark."
+                [ "${#fps[@]}" -eq 1 ] || [ -n "${abss[$_fi]}" ] || say "The path of ${files[$_fi]} was not sent (Kosmos keeps only a plain local path: absolute, with no . or .. in it, no control characters, not a network path, and 1024 characters at most), so kosmos task files cannot check it."
+              done
+              return 0 ;; esac
             # kosmos#8137: marking covers only the marker, so say who else still has their part open (none from an older board).
             local _left; _left=$(printf '%s' "$body" | sed -n 's/.*"stillToFinish":"\([^"]*\)".*/\1/p')
             # kosmos#8934: what it waits on, when the board recorded it (an older board drops a field it does not know).

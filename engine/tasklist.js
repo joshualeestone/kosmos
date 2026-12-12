@@ -921,8 +921,9 @@ function filesLines(body, opts = {}) {
     const fileCount = tally.matches + tally.changed + tally.missing + tally.unreadable + tally.nopath + tally.elsewhere + tally.unchecked;
     // kosmos#10880: closed tasks' files are named apart, so the built count keeps its meaning.
     const counted = checked + closedChecked;
-    const whose = closedChecked ? checked + ' built and ' + closedChecked + ' closed task' + (counted === 1 ? '' : 's')
-      : checked + ' built task' + (checked === 1 ? '' : 's');
+    // Review 3: each half says its own count ("1 built task and 2 closed tasks"), and a half with none is left out.
+    const half = (k, word) => k + ' ' + word + ' task' + (k === 1 ? '' : 's');
+    const whose = [checked ? half(checked, 'built') : '', closedChecked ? half(closedChecked, 'closed') : ''].filter(Boolean).join(' and ');
     lines.push(whose + ' with a delivered file ' + (every ? 'across your projects' : where)
       + (fileCount !== counted ? ' (' + fileCount + ' files)' : '') + ': ' + bits.join(', ') + '.'
       + (noFile ? ' ' + noFile + ' more built without --file.' : '') + withdrawnWords);
