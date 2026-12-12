@@ -3076,7 +3076,7 @@ async function taskCheck(ctx, args) {
       ctx.out(r.json.changed === false ? 'Check ' + which + ' on task ' + num + ' was already reported ' + word + ', in those words' + moved + '.'
         : 'Reported check ' + which + ' on task ' + num + ' on ' + project + ' as ' + word + moved + kept + '.'
           // kosmos#10880 slice 2, as install/kosmos: on a closed task the report is kept as a correction.
-          + (r.json.checkOnClosed === true ? ' Task ' + num + ' is closed and stays closed; the earlier report is kept in its history.' : '')
+          + (r.json.checkOnClosed === true ? ' Task ' + num + ' is closed and stays closed' + (r.json.checkKeptEarlier === true ? '; the earlier report is kept in its history.' : '.') : '')
           + ' It reads as your word, not a verification. See them with: kosmos task show ' + project + ' ' + num);
       done.push(which);
       continue;

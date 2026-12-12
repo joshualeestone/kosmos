@@ -89,6 +89,24 @@ test('a kept report keeps its moved-to and replaced marks', () => {
   assert.equal(r[1].movedTo, undefined, 'the new report moved nothing');
 });
 
+test('after an accepted build, the same report again on the closed task still records nothing', () => {
+  const n = closedTask();
+  tasks.setCheckResult(pid, n, 2, true, 'they pass now', { by: 'mona', closedCheck: true });
+  const later = new Date(Date.now() + 60000).toISOString();
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === n ? { ...t, buildAcceptedAt: later } : t)) }));
+  const again = tasks.setCheckResult(pid, n, 2, true, 'they pass now', { by: 'mona', closedCheck: true });
+  assert.equal(again.changed, false);
+  assert.equal(get(n).doneWhenResults[1].earlier.length, 1, 'no duplicate kept');
+});
+
+test('a first report on a closed task says nothing was kept; a correction says one was', () => {
+  const n = closedTask();
+  const first = tasks.setCheckResult(pid, n, 1, true, 'it loads', { by: 'mona', closedCheck: true });
+  assert.deepEqual([first.closedCheck, first.keptEarlier], [true, undefined]);
+  const corr = tasks.setCheckResult(pid, n, 2, true, 'they pass now', { by: 'mona', closedCheck: true });
+  assert.deepEqual([corr.closedCheck, corr.keptEarlier], [true, true]);
+});
+
 test('the earlier reports are capped at five', () => {
   const n = closedTask();
   for (let i = 0; i < 8; i += 1) tasks.setCheckResult(pid, n, 2, i % 2 === 0, 'report ' + i, { by: 'mona', closedCheck: true });

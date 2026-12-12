@@ -40,3 +40,8 @@ is refused. What would change it: a card showing a reviewer locked out.
 - The web copy of the check-corrected phrase is run against the same fixtures by engine/taskactphrase.test.js.
 - A kept report keeps its own moved-to and replaced marks (review 3). A file sent after the close stamps `replaced` on the
   current report only: each kept report already carries the file it was checked on, so none reads against the new one.
+- After the close, the same report again records nothing even when a build was accepted (the #10704 fresh-report rule
+  is for a next build, and a closed task has none). The board answers checkKeptEarlier only when a report was kept, so
+  the CLIs name the history only then (review 4).
+- Readers: the kept reports show in the activity and the stored result; task show and the page's check rows do not
+  list them yet. That is a later slice of #10880 if a reader needs it.

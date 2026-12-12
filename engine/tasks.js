@@ -2514,6 +2514,7 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   let changed = null;
   let didChange = false;
   let afterClose = false;
+  let keptEarlier = false;   // a report was there before this one, so it is kept in `earlier`
   let wasMet = null;
   try {
   projects.mutate(projectId, (p) => {
@@ -2535,11 +2536,13 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
     // kosmos#9803: the same words again after a file was replaced is a new report (of the new file), so it is written.
     // kosmos#10697: a report with a file is always written: the file is new (each one sent is stored apart).
     // kosmos#10704: so is one made by the time the person accepted the last build (checkCounts no longer counts it).
-    const beforeAccept = beforeAcceptOf(t, was);
+    // After the close there is no next build to report fresh for, so the same words again stay nothing (review 4).
+    const beforeAccept = !afterClose && beforeAcceptOf(t, was);
     if (!proof && was && !beforeAccept && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
     didChange = true;
     wasMet = was && typeof was.met === 'boolean' ? was.met : null;
     // kosmos#10880 slice 2: after a close, the report it replaces stays on the record (without its own history).
+    keptEarlier = Boolean(afterClose && was);
     const earlier = afterClose && was ? [(({ earlier: _e, ...rest }) => rest)(was), ...(Array.isArray(was.earlier) ? was.earlier : [])].slice(0, CHECK_EARLIER_KEEP) : null;
     changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}),
       ...(afterClose ? { afterClose: true } : {}), ...(earlier && earlier.length ? { earlier } : {}) } : r)) };
@@ -2550,7 +2553,7 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   }
   if (didChange && afterClose) taskchat.record(projectId, changed.number, { kind: 'check-corrected', check, met, ...(wasMet !== null ? { wasMet } : {}), how: said, by: who, ...(proof ? { fileId: proof.id, fileName: proof.name } : {}) });
   else if (didChange) taskchat.record(projectId, changed.number, { kind: 'check-reported', check, met, how: said, by: who, ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { fileId: proof.id, fileName: proof.name } : {}) });
-  return { task: changed, changed: didChange, ...(afterClose ? { closedCheck: true } : {}) };
+  return { task: changed, changed: didChange, ...(afterClose ? { closedCheck: true } : {}), ...(keptEarlier ? { keptEarlier: true } : {}) };
 }
 
 /**

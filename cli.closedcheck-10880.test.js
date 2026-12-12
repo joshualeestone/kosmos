@@ -97,6 +97,11 @@ for (const [which, run, skip] of [['Windows', win, false], ['Mac', mac, process.
     assert.deepEqual(r.earlier.map((x) => [x.met, x.how]), [[false, 'two tests fail']]);
     assert.ok(stored(n).closedAt, 'still closed');
 
+    const firstAfter = await run(['task', 'check', projectId, String(n), '1', 'met', 'it loads'], { token: tok });
+    assert.equal(firstAfter.code, 0, firstAfter.out + firstAfter.err);
+    assert.ok(firstAfter.out.includes('as met. Task ' + n + ' is closed and stays closed. It reads'), firstAfter.out);
+    assert.doesNotMatch(firstAfter.out, /kept in its history/, 'a first report after the close keeps nothing');
+
     const zed = await run(['task', 'check', projectId, String(n), '2', 'unmet', 'not for me'], { token: tokenOf('zed') });
     assert.notEqual(zed.code, 0);
     assert.match(zed.out + zed.err, /only an agent it was given to, or the one whose report this check carries/);
