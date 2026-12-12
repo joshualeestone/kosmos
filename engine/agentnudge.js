@@ -58,8 +58,9 @@ const SENTENCE_CAP = 160;
    narrowed to live projects because it must name a part the agent can pick up. Narrower too for a task on which the agent
    can do nothing before a day to come (kosmos#9513, engine/checkdates.js: 90 days at most). The Assigner still reads that one
    as the agent's, so until the day it is neither nudged about it nor given other work in its place. And narrower for a
-   repeating task whose due run is still inside its miss grace (kosmos#10939): the Assigner counts it as open work from the
-   slot, so in the grace the agent is given no other work and is not yet nudged (the #10939 test pins both). */
+   repeating task with no missed run by taskrepeat.missedRuns (kosmos#10939): a due slot still inside its miss grace, or
+   one answered by an early run. The Assigner counts both as open work, so meanwhile the agent is given no other work and
+   is not nudged (the #10939 tests pin both cases). */
 function openParts(session, projects, now = Date.now(), seen = null) {
   const tasks = require('./tasks');
   const out = [];
@@ -94,9 +95,9 @@ function openParts(session, projects, now = Date.now(), seen = null) {
              its miss grace is not yet owed. The nudge defers to taskrepeat.missedRuns, as repeatdue.owed does, both for
              whether a run is owed and for which run it names (its lastAt, and "earlier ones" from its count). */
           const missed = slot !== null ? tr.missedRuns(t, now) : null;
-          if (slot !== null && !missed) continue;
+          if (slot !== null && (!missed || missed.lastAt === null)) continue;   // repeatdue.owed skips the same
           if (slot !== null) {
-            const at = missed.lastAt === null ? slot : missed.lastAt;
+            const at = missed.lastAt;
             /* kosmos#5920: the doctrine's per-run deadline for the latest due run, named so a retry that drags on knows
                when to record what it has and move on (taskrepeat.recordBy; none when it has already passed). */
             const by = tr.recordBy(t.repeat, at, now);

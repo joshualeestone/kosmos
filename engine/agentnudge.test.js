@@ -549,8 +549,8 @@ test('#4787: a due repeating task is nudged with its due run and the record verb
   // Review 1: after a long gap, the LATEST due run, with "and earlier ones" (the reviewer's line names the latest too).
   const longAgo = new Date(now - 72 * 3600 * 1000).toISOString();
   const gap = { number: 6, sentence: 'Long gap', who: 'ag', repeat: { every: 'hour', minute: 0 }, repeatSetAt: longAgo, createdAt: longAgo, lastRunAt: longAgo };
-  const g = nudge.openParts('ag', proj(gap))[0];
-  assert.equal(g.dueWords, tr.whenWords(tr.missedRuns(gap).lastAt), 'after a gap the line names an old run, not the latest missed one');
+  const g = nudge.openParts('ag', proj(gap), now)[0];
+  assert.equal(g.dueWords, tr.whenWords(tr.missedRuns(gap, now).lastAt, now), 'after a gap the line names an old run, not the latest missed one');
   assert.notEqual(g.dueWords, tr.whenWords(tr.dueSlot(gap)), 'CONTROL: the oldest unrun slot reads differently');
   assert.match(nudge.nudgeText(g), /\), and earlier ones, has not been reported/);
   // Review 2: exactly one slot outstanding (the previous day's run was reported): no "and earlier ones". kosmos#10939: a
@@ -634,6 +634,15 @@ test('#10939: the nudge names the latest missed run, not one still in its grace;
   assert.equal(o.length, 1, 'CONTROL: repeatdue does not owe the missed run');
   assert.equal(parts[0].dueWords, o[0].words, 'the nudge and repeatdue name different runs');
   assert.equal(o[0].earlier, false, 'CONTROL: repeatdue calls one missed run several');
+  // Round 4: a run reported ten minutes early answers its slot. Five minutes after that slot the task is not between
+  // runs (the Assigner still counts it as open work), but nothing is missed, so it is not nudged (the comment above
+  // openParts names this case).
+  const early = { ...t, lastRunAt: '2026-12-12T22:50:00Z' };
+  assert.equal(tr.waitingForNextRun(early, now), false, 'fixture: a run ten minutes early leaves the task not between runs');
+  assert.equal(tr.missedRuns(early, now), null, 'fixture: a run ten minutes early answers its slot');
+  assert.equal(nudge.openParts('ag', proj(early), now).length, 0, 'a slot answered by an early run was nudged');
+  assert.equal(require('./assigner').hasOpenWork('ag', [{ id: 'rp10939b', archived: false, tasks: [early] }]), true,
+    'the Assigner stopped counting an early-answered slot as open work (update the comment above openParts)');
 });
 
 /* #6421 (10-17 feedback): a delivered parent whose subtasks were built, not closed, was nudged with no reason. */

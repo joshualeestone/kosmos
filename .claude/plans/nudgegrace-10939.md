@@ -21,7 +21,7 @@ future) is unchanged: open work with the plain line.
 
 ## Not changed
 The grace length itself (the report asked for 15 to 30 minutes; the shared rule gives 15 for hourly and daily jobs).
-The assigner's view of open work (`tasks.js` hasOpenWork) is a separate path, not touched here.
+The assigner's view of open work (`engine/assigner.js` hasOpenWork) is a separate path, not touched here.
 
 ## Weakest premise
 That the report's early nudge came from this path. repeatdue cannot fire inside its grace by construction, so this is
@@ -52,3 +52,12 @@ the path that can; the report says only "about a minute before".
 - WARNING, fixed: the fall-back skip returned as a pass; it now calls t.skip with its reason.
 - NIT, fixed: the fixed-clock test assumes a zone a whole number of hours off UTC; elsewhere it skips with a reason
   (measured under Asia/Kolkata: skipped 1, fail 0).
+
+## Review round 4
+- WARNING, fixed: the comment above openParts named only the grace case. A slot answered by an early run (up to 15
+  minutes before it) also has no missed run, so the nudge waits for the next slot plus its grace, while the Assigner
+  (whose due rule has no early window) counts the agent busy meanwhile. The comment names both cases and the #10939
+  fixed-clock test pins the early one on both sides. The Assigner's gap predates this branch; it is a follow-up card.
+- WARNING, recorded: realStalls (the person's check-in) reads openParts too, so it also leaves out a run in its grace
+  or answered early. That is intended: it agrees with repeatdue and the missed count.
+- NITs fixed: no dead lastAt fallback (skip as repeatdue.owed does); one clock in the gap test.
