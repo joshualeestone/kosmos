@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: iostools-batch
-diff_hash: 5e8521977160342c93343b12af26170dfe2f2d4a083c0a3ef199e9191903b6cc
+diff_hash: 80693f13074d27d388c4cebf3ae59a7f899548c630e1ec1bdd95b70490e14086
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T07:04:28Z
