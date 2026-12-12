@@ -24,7 +24,7 @@
  *
  * stdout: one line per stale check: STALE<TAB><check name><TAB><job link><TAB><minutes stale, or "unknown">
  * Exit 0: no stale check. Pending ones, if any, are real waits, younger than --min-minutes, or not
- *         GitHub Actions jobs (an outside check, which this cannot judge).
+ *         GitHub Actions jobs (an outside check, which this cannot judge; each is named on stderr).
  * Exit 3: at least one stale check, each named on stdout.
  * Exit 2: could not read: a gh call failed or answered something unreadable. Never read as clean.
  * Exit 64: usage.
@@ -69,13 +69,16 @@ function check({ pr, repo, minMinutes, now, run }) {
   // gh pr checks exits non-zero (8) while checks are pending and still prints the JSON, so the
   // answer is "did we get a JSON array", never the exit code.
   const checks = parseJson(run(['pr', 'checks', String(pr), '--repo', repo, '--json', 'name,bucket,link']).stdout);
-  if (!Array.isArray(checks)) return { code: EXIT.READ, stale: [], errors: ['could not read the checks of #' + pr] };
+  if (!Array.isArray(checks)) return { code: EXIT.READ, stale: [], errors: ['could not read the checks of #' + pr], notes: [] };
   const stale = [];
+  const notes = [];
   const runs = new Map();   // run id -> parsed run, so checks that share a run read it once
   for (const c of checks) {
     if (!c || c.bucket !== 'pending') continue;
     const m = JOB_LINK.exec(String(c.link || ''));
-    if (!m) continue; // not a GitHub Actions job (an outside check): nothing here to compare
+    // Not a link to an Actions job (an outside check, or a link of another shape): nothing here to compare.
+    // Said on stderr, so exit 0 is never read as every pending check having been judged.
+    if (!m) { notes.push('pending check not judged (no job link): ' + oneLine(c.name)); continue; }
     const jobRes = run(['api', `repos/${repo}/actions/jobs/${m[2]}`]);
     const job = jobRes.status === 0 ? parseJson(jobRes.stdout) : undefined;
     if (!job || typeof job !== 'object' || typeof job.status !== 'string') { errors.push('could not read job ' + m[2] + ' (' + c.name + ')'); continue; }
@@ -99,7 +102,7 @@ function check({ pr, repo, minMinutes, now, run }) {
     stale.push({ name: oneLine(c.name), link: oneLine(c.link), minutes });
   }
   const code = stale.length ? EXIT.STALE : errors.length ? EXIT.READ : EXIT.NONE;
-  return { code, stale, errors };
+  return { code, stale, errors, notes };
 }
 
 /**
@@ -132,7 +135,7 @@ function main(argv) {
   const run = makeRunner(spawnSync, Date.now, startedAt);
   const res = check({ pr, repo, minMinutes, now: startedAt, run });
   for (const s of res.stale) process.stdout.write(`STALE\t${s.name}\t${s.link}\t${s.minutes == null ? 'unknown' : s.minutes}\n`);
-  for (const e of res.errors) process.stderr.write(e + '\n');
+  for (const e of res.errors.concat(res.notes)) process.stderr.write(e + '\n');
   return res.code;
 }
 

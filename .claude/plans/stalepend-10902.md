@@ -26,7 +26,9 @@ calls on its waiting branch. Baron wires the pool himself (his script, outside t
 - Control characters in a check name or link are replaced, so the output lines cannot be broken or forged.
 - Never treats a job as passed, never re-runs, never merges.
 - A queued or running job with none of those signs is a real wait and is left alone (tonight's macOS waits).
-- A pending check that is not an Actions job (an outside check) is not judged.
+- A pending check that is not an Actions job (an outside check) is not judged, and is named on stderr as not judged.
+- A run read that fails is a failed read (exit 2), even when the job alone shows it finished: with no run there is no
+  clock, and naming it at once would false-alarm on a job that is only now finishing. The pool asks again next pass.
 - Exit codes (Baron's ask): 0 none, 3 stale named, 2 could not read, 64 usage. A failed gh call is never 0. A stale
   finding wins over a read failure on another check, and the failure is still said on stderr.
 - Output (Baron's ask): `STALE<TAB>check name<TAB>job link<TAB>minutes` per stale check.

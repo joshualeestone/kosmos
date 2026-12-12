@@ -207,6 +207,7 @@ test('check: a stale job with no time anywhere is named at once, as minutes null
 test('check: a pending check that is not an Actions job (an outside check) is not judged', () => {
   const r = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT, run: fakeGh({ [checksKey(1)]: { status: 8, stdout: [{ name: 'vercel', bucket: 'pending', link: 'https://vercel.com/x' }] } }).run });
   assert.equal(r.code, spc.EXIT.NONE);
+  assert.deepEqual(r.notes, ['pending check not judged (no job link): vercel'], 'an unjudged pending check was skipped in silence');
 });
 
 test('the .sh wrapper end to end: stdout names the check and link, exit 3; usage is 64; a dead gh is 2', { skip: SKIP_SHEBANG }, () => {
