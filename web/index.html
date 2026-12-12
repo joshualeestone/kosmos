@@ -34528,7 +34528,7 @@ async function paintAccounts(opts) {
               /* #2684: the DEFAULT disconnect clears ONLY the oauth identity from
                  <HOME>/.claude.json; the folder + history are kept. */
               /* kosmos#10943: the default row's control reads as removal, because to the person it is one. */
-              ? 'Removes this account from Kosmos: it is no longer shown, checked or asked about. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept. If it signs in here again it stays hidden until you press Show it under your Claude accounts.'
+              ? 'Removes this account from Kosmos: it is no longer shown, checked or asked about. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept. If a Claude session on this computer signs it back in, it stays hidden until you press Show it under your Claude accounts.'
               : a.apiKey
               ? 'Takes this account off the list and erases its saved API key from this computer. Nothing else is deleted: its folder is moved aside and Kosmos stops looking inside it, so any history kept only there will not appear any more.'
               : 'Takes this account off the list. Its sign-in file stays on this computer, so nothing is deleted, and Kosmos stops looking inside it, so any history kept only there will not appear any more.')
@@ -34579,7 +34579,7 @@ async function paintAccounts(opts) {
   /* kosmos#10943: one quiet line, only while a removed default account is being hidden, so the way back is findable
      and never nags. It names no address: it is the person's own removal, and the line sits on a page others may see. */
   box.innerHTML = accountGroupsHtml(list, acctRowHtml)
-    + (hiddenDef ? '<p class="dhint acct-hidden-default" style="margin:10px 0 0;">1 Claude account removed from this computer. '
+    + (hiddenDef ? '<p class="dhint acct-hidden-default" style="margin:10px 0 0;">A Claude account you removed is signed in on this computer again, and is hidden. '
       + '<button type="button" class="linkish" data-show-hidden-default>Show it</button></p>' : '');
   const showHid = box.querySelector('[data-show-hidden-default]');
   if (showHid) {

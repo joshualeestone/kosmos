@@ -147,7 +147,13 @@ async function state() {
      `.catch` is attached AT CREATION, so a rejection can never be unhandled while
      it sits here unawaited. */
   const willInstallSoon = connect.willInstall().catch(() => null);
-  const live = await subscription.checkLive();
+  /* kosmos#10943 review 5: a default account the person removed is not this computer's connection, even when a Claude
+     session has written it back. It is neither checked live nor reported as connected. */
+  let removedHere = null;
+  try { removedHere = require('./accounts').hiddenDefault(); } catch { removedHere = null; }
+  const live = removedHere
+    ? { state: subscription.STATE.NONE, plan: null, checkedLive: false, because: 'the main Claude account here was removed' }
+    : await subscription.checkLive();
   /* ⚠️ THE PLAN NAME STILL COMES FROM THE FILE, AND ONLY WHEN THE LIVE CHECK
      SAID YES. `checkLive()` returns `plan: null` on purpose: `claude auth
      status` says "max" where `check()` says "claude_max", and that module
