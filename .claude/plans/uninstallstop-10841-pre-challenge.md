@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: uninstallstop-10841
-diff_hash: 9e3d4b4804e8e2ce57c7d2bf28de89770de14a40bf4b66489e1deb8b7ae88a03
+diff_hash: 1335614f49f85cbf6e611096948b3c7ee57a451b2e1cc3095a6c1c5d490936ab
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T23:13:17Z
@@ -169,3 +169,9 @@ pin (the count lines sat after the marker), the sandbox test's Linux line, and t
 Fixed in 27edb69d2f with controls (red on 71154c0730, green on the fix); details in the plan. No review round ran on
 the fix (the cap is reached; no BLOCKER). Validation through the queue at that diff: 561 tests, 560 pass, 0 fail,
 1 skipped, hash 9e3d4b4804e8. diff_hash re-stamped to match. converged stays false.
+
+## Second CI fix (49114837eb), re-stamped
+PR CI run 48910078537 (head 090a8536d6) was red in suite (node linux 1/3) and windows shard 1 on one test: the
+platform guard (tools.node-platform-10135.test.js) wants a test file that asks whether it is on a Mac named with why.
+Named in its READ list (every test runs on both); red without the entry, green with it. Validation through the queue
+at that diff: 571 tests, 570 pass, 0 fail, 1 skipped, hash 1335614f49f8. diff_hash re-stamped. converged stays false.
