@@ -284,7 +284,7 @@ test('#5531 review 1: the company name and consent lines are cleaned as outside 
   const p = await org.preview('ACME-JOIN-1234', { root: a, remote: sly });
   assert.equal(p.ok, true);
   assert.equal(p.org.name.includes(RLO) || p.org.name.includes(ZWSP), false, 'a bidi override or zero-width character reached the page: ' + JSON.stringify(p.org.name));
-  assert.ok(p.consent.reports.length <= 12, 'an unbounded list: ' + p.consent.reports.length);
+  assert.ok(p.consent.reports.length <= 24, 'an unbounded list: ' + p.consent.reports.length);   // 24 since kosmos#10903 (40 served)
   assert.ok(p.consent.reports[0].length <= 300, 'an unbounded line');
   assert.equal(org.codeOf('409 {"org_id":"org_1","because":"org_already_member"}'), 'org_already_member', 'a field named org_id was read as the error');
 });
