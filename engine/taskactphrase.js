@@ -65,6 +65,9 @@ function phrase(ev, nameOfMember, opts) {
     // #8464 item 2: an agent's report on one check. Its word, never a verification, so it reads "says".
     case 'check-reported': { const who = nameOf(ev.by) || 'An agent'; return who + ' says done-when check ' + (Number(ev.check) >= 1 ? Number(ev.check) : '?') + (ev.met === true ? ' is met' : ' is not met') + (ev.how ? ': ' + own(ev.how) : '')
       + (ev.met === false && Number.isSafeInteger(ev.movedTo) && ev.movedTo > 0 ? (/[.!?]$/.test(String(ev.how || '')) ? ' ' : '. ') + 'Moved to task ' + ev.movedTo : ''); }   // #8668
+    // kosmos#10880 slice 2: a check reported again after its task closed, with what it was.
+    case 'check-corrected': { const who = nameOf(ev.by) || 'An agent'; return who + ' corrected done-when check ' + (Number(ev.check) >= 1 ? Number(ev.check) : '?')
+      + (ev.met === true ? ' to met' : ' to not met') + (ev.wasMet === true ? ' (was met)' : ev.wasMet === false ? ' (was not met)' : '') + ' after it closed' + (ev.how ? ': ' + own(ev.how) : ''); }
     // kosmos#7180: a hold that waits for something says what (ev.until: "task #12" or a time).
     case 'hold-set': return (ev.via === 'agent' ? 'Put on hold by an agent' : 'Put on hold')
       + (typeof ev.until === 'string' && ev.until ? ' until ' + own(/^task #\d+$/.test(ev.until) ? ev.until + ' is closed' : when(ev.until))

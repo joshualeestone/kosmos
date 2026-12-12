@@ -9541,7 +9541,7 @@ KOSMOS_PIECES
         local rc=0 body
         body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/check" \
           -H 'content-type: application/json' \
-          --data "{\"check\":$_kn,\"met\":$_kmet,\"how\":$_khow$_kmoved$_kfj,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
+          --data "{\"check\":$_kn,\"met\":$_kmet,\"how\":$_khow$_kmoved$_kfj,\"closed_check\":true,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
         local _kwhat="report that check"; [ "$_kcount" -le 1 ] || _kwhat="report check $_kn"
         if [ "$rc" -ne 0 ]; then say_unreached "$_kwhat" "$rc" write; [ -z "$_kstop" ] || say "${_kstop# }"; exit 1; fi
         case "$body" in
@@ -9554,6 +9554,8 @@ KOSMOS_PIECES
               if printf '%s' "$body" | KOSMOS_K_CHECK="$_kn" KOSMOS_K_TO="$_kto" "$NODE" -e 'let d;try{d=JSON.parse(require("fs").readFileSync(0,"utf8"))}catch{process.exit(1)}const r=d&&d.task&&Array.isArray(d.task.doneWhenResults)?d.task.doneWhenResults[Number(process.env.KOSMOS_K_CHECK)-1]:null;process.exit(r&&r.movedTo===Number(process.env.KOSMOS_K_TO)?0:1)' 2>/dev/null
               then _kmv=", moved to task $_kto"; else _kmv=" (this Kosmos did not record the link to task $_kto: update Kosmos for --moved-to)"; fi
             fi
+            # kosmos#10880 slice 2: on a closed task the report is kept as a correction, and the task stays closed.
+            local _kclosed=""; case "$body" in *'"checkOnClosed":true'*) _kclosed=" Task $num is closed and stays closed; the earlier report is kept in its history." ;; esac
             case "$body" in *'"changed":false'*) say "Check $_kn on task $num was already reported $_kword, in those words$_kmv." ;;
               *)
                 # kosmos#10697: the name the board kept the file under, said only when it says it kept one.
@@ -9564,7 +9566,7 @@ KOSMOS_PIECES
                   if [ -n "$_kaname" ]; then _kmv="$_kmv, with $_kaname kept as its proof"
                   else _kmv="$_kmv (this Kosmos did not keep the file: update Kosmos for --file)"; fi
                 fi
-                say "Reported check $_kn on task $num on ${project:-the project} as $_kword$_kmv. It reads as your word, not a verification. See them with: kosmos task show ${project:-<project-id>} $num" ;; esac
+                say "Reported check $_kn on task $num on ${project:-the project} as $_kword$_kmv.$_kclosed It reads as your word, not a verification. See them with: kosmos task show ${project:-<project-id>} $num" ;; esac
             _kdone="${_kdone:+$_kdone, }$_kn" ;;
           '{"error":'*)
             local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')

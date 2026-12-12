@@ -467,6 +467,12 @@ extension Board {
             return who + " says done-when check " + check + (ev["met"] as? Bool == true ? " is met" : " is not met")
                 + (s("how").map { ": " + $0 } ?? "")
                 + (isFalse(ev["met"]) ? integer(ev["movedTo"]).flatMap { $0 > 0 ? (s("how").flatMap(\.last).map { ".!?".contains($0) } == true ? " " : ". ") + "Moved to task \($0)" : nil } ?? "" : "")
+        case "check-corrected":   // kosmos#10880 slice 2: a check reported again after its task closed
+            let who = nameOf("by") ?? "An agent"
+            let check = integer(ev["check"]).flatMap { $0 >= 1 ? "\($0)" : nil } ?? "?"
+            let was = ev["wasMet"] as? Bool == true ? " (was met)" : isFalse(ev["wasMet"]) ? " (was not met)" : ""
+            return who + " corrected done-when check " + check + (ev["met"] as? Bool == true ? " to met" : " to not met") + was + " after it closed"
+                + (s("how").map { ": " + $0 } ?? "")
         case "edited":
             let who = person ? "You" : nameOf("by")
             var bits: [String] = []
