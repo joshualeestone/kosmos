@@ -574,6 +574,9 @@ extension Board {
         case "built":
             let who = person ? "You" : nameOf("by")
             return (who.map { $0 + " marked it built" } ?? "Marked built") + (s("note").map { ": " + $0 } ?? "")
+        case "files-delivered":   // kosmos#10880: a file sent again after its task closed
+            let who = nameOf("by") ?? "An agent"
+            return who + " sent " + (s("files") ?? "a file") + " again after it closed" + (s("note").map { ": " + $0 } ?? "")
         case "unbuilt":
             if s("reason") == "new work" { return "No longer built: there is new work on it" }
             if s("reason") == "it repeats" { return (person ? "You made it repeat" : "Made to repeat") + ", so it is no longer built" }

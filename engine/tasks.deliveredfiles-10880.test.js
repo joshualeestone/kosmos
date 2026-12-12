@@ -36,6 +36,13 @@ function freshTask() {
 const get = (n) => tasks.byNumber(projects.readAll().find((x) => x.id === pid), n);
 const mark = (n, opts) => { const r = tasks.setBuilt(pid, n, opts); assert.equal(r.ok, true, r.because); return r; };
 const two = () => [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }, { name: 'data.csv', fingerprint: B, filePath: P_DATA }];
+// A task given to `who`, written straight to the store: this project has no members to give it through tasks.create.
+const givenTo = (who, sentence) => {
+  const n = freshTask();
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === n ? { ...t, who, sentence } : t)) }));
+  assert.deepEqual(tasks.whoOf(get(n)), [who], 'CONTROL: the task reads as given to ' + who);
+  return n;
+};
 
 test('a close keeps the delivered files, with their paths, and drops the built mark', () => {
   const n = freshTask();
@@ -106,8 +113,8 @@ test('the same file again on a closed task records nothing', () => {
   assert.equal(get(n).deliveredFiles.length, 1);
 });
 
-test('a closed task with no kept files takes a first file mark', () => {
-  const n = freshTask();
+test('a closed task with no kept files takes a first file mark from an agent it was given to', () => {
+  const n = givenTo('mona', 'Deliver the sheet');
   tasks.close(pid, n, { closedBy: 'person' });
   const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'data.csv', fingerprint: B }], closedFiles: true });
   assert.equal(r.ok, true, r.because);
@@ -213,4 +220,31 @@ test('review 1: a close keeps the files filesOf reads, not a stale list an older
     builtFingerprint: B, builtFilePath: P_DATA, builtFingerprintBy: 'mona' } : t)) }));
   tasks.close(pid, n, { closedBy: 'person' });
   assert.deepEqual(get(n).deliveredFiles.map((e) => [e.fingerprint, e.path]), [[B, P_DATA]]);
+});
+
+test('review 2: only an agent the task was given to, or that sent one of its files, may add to a closed task', () => {
+  const n = givenTo('mona', 'Deliver the slides');
+  mark(n, { by: 'ivy', files: [{ name: 'slides.pdf', fingerprint: A }] });
+  tasks.close(pid, n, { closedBy: 'person' });
+  const stranger = tasks.setBuilt(pid, n, { by: 'zed', files: [{ name: 'slides.pdf', fingerprint: C }], closedFiles: true });
+  assert.equal(stranger.ok, false);
+  assert.equal(stranger.because, 'that task is closed already, so it is not waiting on anything');
+  assert.equal(tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'slides.pdf', fingerprint: C }], closedFiles: true }).ok, true, 'its holder');
+  assert.equal(tasks.setBuilt(pid, n, { by: 'ivy', files: [{ name: 'slides.pdf', fingerprint: B }], closedFiles: true }).ok, true, 'a sender of one of its files');
+  assert.equal(get(n).deliveredFiles.length, 3);
+});
+
+test('review 2: a new file name past the cap is refused, and no file loses its only mark', () => {
+  const n = givenTo('mona', 'Deliver the archive');
+  const many = Array.from({ length: 20 }, (_, i) => ({ name: 'f' + i + '.md', fingerprint: 'sha256:' + (i % 10).toString().repeat(64) }));
+  mark(n, { by: 'mona', files: many });
+  tasks.close(pid, n, { closedBy: 'person' });
+  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'new.md', fingerprint: A }], closedFiles: true });
+  assert.equal(r.ok, false);
+  assert.match(r.because, /keeps at most 20 delivered files, so a new file cannot be added/);
+  const again = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'f0.md', fingerprint: C }], closedFiles: true });
+  assert.equal(again.ok, true, 'a file it already has still takes a new mark');
+  const kept = get(n).deliveredFiles;
+  assert.equal(kept.length, 20);
+  for (const f of many) assert.ok(kept.some((e) => e.name === f.name), f.name + ' lost its only mark');
 });

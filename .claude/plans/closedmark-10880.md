@@ -55,3 +55,16 @@ The person preferring the corrected-check half first (then slice 2 goes first).
 - The built list's query is `closedfiles=1` and its key `closedDelivered` (`delivered` already names who was told).
 - Deferred: a bound on how many closed rows `task files --all` reads. Each row is one small object; the sweep already
   opens one file per row, so the cost is the files, which the person asked to check.
+
+## Review 2 (sonnet) changes
+
+- Only an agent the task was given to (any part), or one that sent one of its kept files, may add to a closed task's
+  record; any other member is refused with the closed words, as before.
+- A new file name past DELIVERED_KEEP (20) is refused on a closed task, so no file's only mark is pushed out; a file it
+  already has still takes a new mark (history goes first).
+- The iPhone app's activity phrases (ios/Kosmos/TaskPageLogic.swift) get files-delivered too; ios.board-parity-7084
+  checks them word for word against the page.
+- Deferred, checked: other readers leaking deliveredFiles paths. Every list and page view goes through
+  withoutLocalPaths (projects.js withParts, pageTask), the one strip, which now covers deliveredFiles.
+- The phone-notice guard line in server.js is kept byte for byte (server.builtwaiting-8934 pins it); the closed-task
+  check sits on the inner line.
