@@ -257,7 +257,7 @@ test('review 2: only an agent the task was given to, or that sent one of its fil
   tasks.close(pid, n, { closedBy: 'person' });
   const stranger = tasks.setBuilt(pid, n, { by: 'zed', files: [{ name: 'slides.pdf', fingerprint: C }], closedFiles: true });
   assert.equal(stranger.ok, false);
-  assert.equal(stranger.because, 'that task is closed already, so it is not waiting on anything');
+  assert.equal(stranger.because, 'that task is closed, and only an agent it was given to, or one that sent one of its files, can add a file to it');
   assert.equal(tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'slides.pdf', fingerprint: C }], closedFiles: true }).ok, true, 'its holder');
   assert.equal(tasks.setBuilt(pid, n, { by: 'ivy', files: [{ name: 'slides.pdf', fingerprint: B }], closedFiles: true }).ok, true, 'a sender of one of its files');
   assert.equal(get(n).deliveredFiles.length, 3);
@@ -302,6 +302,12 @@ test('review 3: a close never drops a file\'s only mark, even past the cap', () 
   const kept = get(n).deliveredFiles;
   assert.equal(kept.length, 30, 'every file keeps its latest mark');
   for (const f of first.concat(second)) assert.ok(kept.some((e) => e.name === f.name), f.name);
+  // Review 5: past the cap, a file it already has still takes a new mark; a new name is still refused.
+  const again = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'a0.md', fingerprint: C }], closedFiles: true });
+  assert.equal(again.ok, true, again.because);
+  const fresh = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'new.md', fingerprint: C }], closedFiles: true });
+  assert.equal(fresh.ok, false);
+  assert.match(fresh.because, /keeps at most 20 delivered files/);
 });
 
 test('review 3: an unreadable kept entry takes no room in the count', () => {

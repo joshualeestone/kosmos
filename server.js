@@ -31953,7 +31953,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, code, { error: out.because });
         return;
       }
-      if (!viaScreen && out.changed && !out.closedFiles) builtMarks.push(Date.now());   // kosmos#10880 review 1: not a built mark
+      if (!viaScreen && out.changed) builtMarks.push(Date.now());   // kosmos#10880 review 5: a closed task's file mark counts too (a write all the same)
       /* kosmos#9176 review 4: each holder's instruction block shows a task built for that holder (projects.blockBody), so a
          set or a clear that changed the mark re-syncs every holder; owesNotice decides who is owed a re-read. */
       if (out.changed && !out.closedFiles) { try { tellEveryoneOn(out.task, null, { notice: { projectId: id, by } }); } catch { /* the mark stands; the next sync catches up */ } }   // kosmos#10880 review 1: a closed task's built state did not change

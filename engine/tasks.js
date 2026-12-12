@@ -1306,6 +1306,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let closedFilesNow = null;   // kosmos#10880: { sent, recorded } names, for a file mark on a closed task
   let closedExtra = false;   // kosmos#10880 review 1: such a mark also sent --commit or --waiting
   let closedFull = false;   // kosmos#10880 review 2: its new file names would not fit the record
+  let closedNotYours = false;   // kosmos#10880 review 5: a file mark on a closed task by an agent that has no part in it
   let stampedNow = null;   // kosmos#9803 review 5: { count, name } of the reports this mark set aside, for the reply
   let heldFile = false;   // kosmos#9803 review 7: the task already holds a file, so a mark that sends one may replace it
   let replacedNow = null;
@@ -1332,7 +1333,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
           /* Review 2: only an agent the task was given to (any of its parts), or one that sent one of its kept files, may add
              to a closed task's record; another member's mark is refused as any mark on a closed task is. */
           const mine = whoOf(t).includes(who) || (Array.isArray(t.deliveredFiles) && t.deliveredFiles.some((e) => e && e.by === who));
-          if (!mine) { closed = true; throw NO_WRITE; }
+          if (!mine) { closedNotYours = true; throw NO_WRITE; }
           const latest = (name) => (Array.isArray(t.deliveredFiles) ? t.deliveredFiles : []).filter((e) => e && e.name === name).pop();
           const fresh = sentFiles.filter((f) => { const l = latest(f.name); return !l || l.fingerprint !== f.fingerprint; });
           closedFilesNow = { sent: sentFiles.map((f) => f.name), recorded: fresh.map((f) => f.name) };
@@ -1340,9 +1341,11 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
           /* Review 2: a new file name is taken only while the record has room for it: past DELIVERED_KEEP files, history
              goes first, but no file's only mark is ever pushed out by another file's. */
           // Review 3: counted through keptDelivered, the filter the stored list goes through, so an unreadable entry takes no room.
+          // Review 5: only a NEW name is refused, so a record already past the cap (a close can take it there) still takes
+          // files it has.
           const names = new Set((keptDelivered(t.deliveredFiles, [], null) || []).map((e) => e.name));
-          for (const f of fresh) names.add(f.name);
-          if (names.size > DELIVERED_KEEP) { closedFull = true; throw NO_WRITE; }
+          const newNames = new Set(fresh.map((f) => f.name).filter((nm) => !names.has(nm)));
+          if (newNames.size && names.size + newNames.size > DELIVERED_KEEP) { closedFull = true; throw NO_WRITE; }
           const kept = keptDelivered(t.deliveredFiles, fresh.map((f) => ({ ...f, by: who, ...(saidSomething ? { note: said } : {}) })), new Date().toISOString());
           changed = { ...t, deliveredFiles: kept };
           return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
@@ -1651,6 +1654,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   } catch (err) {
     if (err !== NO_WRITE) return { ok: false, because: String((err && err.message) || err), code: err && err.code };
   }
+  if (closedNotYours) return { ok: false, closed: true, because: 'that task is closed, and only an agent it was given to, or one that sent one of its files, can add a file to it' };
   if (closedFull) return { ok: false, closed: true, because: `that task is closed and keeps at most ${DELIVERED_KEEP} delivered files, so a new file cannot be added to it: send again only files it already has` };
   if (closedExtra) return { ok: false, closed: true, because: 'that task is closed, so a mark on it records delivered files only: send the files without --commit or --waiting' };
   if (closedFilesNow) {
@@ -1916,7 +1920,7 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     if (!after) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514: reopened, so nothing to tell about its end
     /* #3951: closing is the person's "it is live": the built mark goes with it, and a reopen does not restore it.
        kosmos#10880: its delivered files are kept first, as deliveredFiles, so a file check still sees them. */
-    if (after) keepDeliveredOnClose(changed, t);
+    if (after && !before) keepDeliveredOnClose(changed, t);   // review 5: a close that changes nothing rewrites nothing
     if (after) changed = withoutBuilt(changed);
     if (before && !after) changed = withoutResults(withoutLanded(changed));   // #7508: a reopen is new work, so the old commit goes (#8464: and the check reports)
     // #4771: nor does a hold: a reopen must not come back silently held, its control hidden while it was closed.
