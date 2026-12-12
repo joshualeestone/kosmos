@@ -570,7 +570,8 @@ function whyPicked(projectId, session, since, ready, projects, now) {
   const members = new Set(p && Array.isArray(p.agents) ? p.agents : []);
   const others = ready.filter((r) => r.a.sessionName !== session && members.has(r.a.sessionName)
     && !pr.reviewOnlyHere(p, r.a.sessionName) && !isSwarmOff(p, r.a.sessionName)).length;
-  return { freeMin: Math.max(0, Math.floor((now - since) / 60000)), others, role: p ? pr.roleHereOf(p, session) : null };
+  // No project read: nothing is said about the role (null would read as "No role set here").
+  return { freeMin: Math.max(0, Math.floor((now - since) / 60000)), others, ...(p ? { role: pr.roleHereOf(p, session) } : {}) };
 }
 
 /**
