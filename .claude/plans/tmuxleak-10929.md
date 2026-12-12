@@ -1,0 +1,41 @@
+# tmuxleak-10929: the #10841 uninstall test leaves a private tmux server running when it is hard-killed
+
+Card: kosmos#10929 (claimed:raiden). Test-only.
+
+## Finished means
+
+A SIGKILL of `install.uninstall-stopagents-10841.test.js` at any point leaves no tmux server behind, measured as the
+count of tmux servers (parent 1, command a tmux binary) before and after; and the file is still 22/22 green.
+
+## Cause
+
+Every fixture session ran `exec cat`, which never exits, and the file ends each server in `t.after`
+(`killServerAt`). A SIGKILL skips `t.after`, so the server stayed up with nothing to end it. `tools/run-tests.sh`
+KILLs a file that outlives its TERM; this file did not stop on a TERM in the measurement below.
+
+## Change
+
+`install.uninstall-stopagents-10841.test.js`:
+- `TEST_ALIVE` (`kill -0 <this test process>`) and `HOLD` (`while TEST_ALIVE; do sleep 1; done`).
+- All five `exec cat` keep-alives become `HOLD`: the session exits within a second of the test process, its
+  session closes, and tmux exits with its last session (`exit-empty`, on under `-f /dev/null`).
+- The two loops that wait for a session's mark before the uninstall starts (`inside`, `me`) exit when the test
+  process is gone, so a kill there does not leave a session looping (or run an uninstall after the test).
+
+Rejected: one detached watcher per server that runs `tmux -S <sock> kill-server` when the test dies. It covers every
+session in one place, but `engine/tmux-kill-socket-6857.test.js` refuses an `-S` kill-server anywhere but
+`killServerAt`, and that rule exists for good reason (#6851). Ending the sessions needs no kill-server at all.
+
+Not covered: the `kts-` temp folder a hard kill leaves (tmpscope documents it), and the `/tmp/us-*` folder of the
+stand-in server case. Both are folders, not running processes.
+
+## Measured (Mortals, 12-12, main 3dd3652b6e)
+
+| Run | Before fix | After fix |
+|---|---|---|
+| Whole file | 10 -> 10, 22/22 | 10 -> 10, 22/22 |
+| KILL test-file process, server up | 10 -> 11 | 10 -> 10 (twice) |
+| KILL node --test and file, server up | 11 -> 12 | 10 -> 10 (twice) |
+| TERM to the test-file process | did not stop the file | (unchanged) |
+
+Guards: `engine/tmux-kill-socket-6857.test.js` and `tools.node-platform-10135.test.js` 12/12.
