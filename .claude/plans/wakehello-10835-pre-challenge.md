@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: wakehello-10835
-diff_hash: 954b43cc792e7334ddb16b1758a41995bde4e06666518f994704d52550ea27cc
+diff_hash: fa445980080914f8ce1c1ba98ab1db40795d670668ba179a766711e68c65397e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T01:08:25Z
+timestamp: 2026-12-12T01:09:46Z
 iterations: 7
 converged: true
 ---
@@ -112,4 +112,6 @@ Self-generated counts were not measured with the blame lookup during this run ex
 - Cause: the control changes the board with a bare BOARD.replace, which takes the FIRST match in the whole page. The two wakeHello lines this branch adds carry the same no-files clause earlier than dmFailedLine, so the swap landed there and the pin saw no change.
 - Fix (b09bab9b2a): the control makes each board change inside the named function (dmFailedLine, dmRetrySend) and asserts the function holds the words. Test-only; web/index.html unchanged.
 - Checked: the file passes on this branch (2 of 2) and on main's page (2 of 2); with the helper made a no-op the control goes red (1 failed), so it can still fail. No other test does a first-match swap on the wake line's clauses (git grep, with a positive control on origin/main).
-- Not re-run through a fresh blind reader: the change is one test file outside the feature; Raiden is asked to read it on the PR.
+- Fresh blind reader on b09bab9's diff (Liu Kang, m9787): **Sonnet 5.5** (a different model from the loop's), given the code only. No BLOCKER, WARNING or CONVENTION. One NIT: the guard checked the words were present, not that they occur once.
+- Raiden also read b09bab9 (m9788): sound, no blocker. One NIT: a string replacement reads $ patterns; use callbacks. His suggested line is used as given, with the inner replace made a callback too.
+- Both NITs fixed in 3e782b2d1d: the helper asserts the words occur exactly once in the function, and both replaces take callbacks. Re-checked: 2 of 2 on the branch and on main's page; with the helper a no-op the control still goes red (1 failed).
