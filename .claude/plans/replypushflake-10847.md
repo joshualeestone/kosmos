@@ -9,12 +9,12 @@ macLeft() marked the Mac in use 19 s ago, so it stayed "in use" for 1 more secon
 ## The change (test only)
 - macLeft() leaves 10 s of "in use" instead of 1 (written from MAC_IN_USE_FRESH_MS), room for a stall of up to 10 s between the two held replies.
 - macGone() ends "in use" explicitly (last seen twice MAC_IN_USE_FRESH_MS ago), called right after the held replies, where the old fixture relied on the second running out during the following wait(1200).
-- Both scenarios of the test call it; the waits and hold lengths are unchanged, so the ordering each scenario checks is the same.
+- Both scenarios of the test call it. Scenario 1's hold, window and last wait were lengthened in review (below); scenario 2's are unchanged. Each scenario checks the same order as before.
 
 ## Measured
 - A 1.5 s pause planted between the two held replies: main's file fails with the flake's exact message; this branch passes.
 - With macGone() removed from this branch, the test fails at "fixture: the Mac still counted as in use": the new helper is what ends it.
-- The whole file: 10 of 10 pass.
+- The whole file: its 10 tests pass, in each of 5 runs in a row (after review 2).
 
 ## Weakest premise
 That the Windows failure was only this race. The log shows exactly the second reply 1.3 s later, which this explains; another cause would show something else.
@@ -23,3 +23,9 @@ That the Windows failure was only this race. The log shows exactly the second re
 - NIT taken: a second race in scenario 1. Ada's held reply was released after 2.2 s while her third reply comes at about 1.2 s, so a stall over 1 s would release it first. The hold is now 3.2 s: 2 s of margin, and still inside the 4 s window, so the scenario checks the same order. Scenario 2 already had about 2.6 s.
 - WARNING taken: the test's finally resets the Mac, so a failure inside it cannot leave 10 s of "in use" behind (beforeEach also resets it).
 - NITs taken: macLeft is written from MAC_IN_USE_FRESH_MS; this plan says "10 s", not "any runner".
+
+## Review 2 (opus, blind, whole branch): no blocker
+- WARNING taken: review 1's 3.2 s hold left only 0.8 s before the 4 s window ended, so a stall there would silently turn scenario 1 into scenario 2's case (still green, less covered). The window is now 5 s (1.8 s margin, as before the branch), and the last wait 5300 ms so the check still comes 1.5 s after the gathered reply goes.
+- WARNING taken: this plan no longer says the hold lengths are unchanged.
+- NITs taken: the comment says "in use" is set by the test (the hold and the window still run on real time); the run count is stated.
+- NIT left: scenario 2's last check runs about 600 ms after the held reply's release. That predates this branch and cannot cause a flake; a late timer could only hide a bug, so it is noted, not changed.
