@@ -88,6 +88,9 @@ function openParts(session, projects, now = Date.now(), seen = null) {
         if (t.repeat) {
           const tr = require('./taskrepeat');
           const slot = tr.dueSlot(t);
+          /* kosmos#10939 (12-12 feedback: nudged a minute before the agent's own timer for the run): a due slot still inside
+             its miss grace is not yet owed, by taskrepeat.missedRuns, the rule repeatdue and the missed count use. */
+          if (slot !== null && !tr.missedRuns(t, now)) continue;
           if (slot !== null) {
             const latest = tr.latestAtOrBefore(t.repeat, slot, Date.now());
             const at = latest === null ? slot : latest;
