@@ -184,6 +184,8 @@ test('makeRunner: each gh call gets the smaller of its own timeout and what is l
   // A spawn error (a timeout, a missing gh) is a failed read, never status 0.
   const failed = spc.makeRunner(() => ({ error: new Error('ETIMEDOUT'), status: null, stdout: '[]' }), () => 0, 0)(['pr']);
   assert.equal(failed.status, -1);
+  const killed = spc.makeRunner(() => ({ status: null, signal: 'SIGTERM', stdout: '[]' }), () => 0, 0)(['pr']);
+  assert.equal(killed.status, -1, 'a gh killed by a signal read as a finished call');
   // And a checks read the runner cut off is a failed read, even when what it got so far parses.
   const cut = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT, run: () => ({ status: -1, stdout: '[]' }) });
   assert.equal(cut.code, spc.EXIT.READ, 'a cut-off checks read read as clean');

@@ -25,6 +25,8 @@
  * stdout: one line per stale check: STALE<TAB><check name><TAB><job link><TAB><minutes stale, or "unknown">
  * Exit 0: no stale check. Pending ones, if any, are real waits, younger than --min-minutes, or not
  *         GitHub Actions jobs (an outside check, which this cannot judge; each is named on stderr).
+ *         Exit 0 is never permission to merge: checks may still be pending, and only the pool's own
+ *         pending test decides that.
  * Exit 3: at least one stale check, each named on stdout.
  * Exit 2: could not read: a gh call failed or answered something unreadable. Never read as clean.
  * Exit 64: usage.
@@ -119,7 +121,8 @@ function makeRunner(spawn, clock, startedAt) {
     const left = BUDGET_MS - (clock() - startedAt);
     if (left <= 0) return { status: -1, stdout: '' };
     const r = spawn('gh', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: Math.min(CALL_MS, left) });
-    return { status: r.error ? -1 : r.status, stdout: r.stdout || '' };
+    // A spawn error, or a gh killed by a signal (status null), is a cut-off call.
+    return { status: r.error || r.status == null ? -1 : r.status, stdout: r.stdout || '' };
   };
 }
 
