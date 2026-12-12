@@ -288,6 +288,21 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
   assert.match(day.candidates[0].text, /slow to open/);
 });
 
+const READS = 5;
+
+function cpuMs(fn) {
+  const a = process.cpuUsage();
+  fn();
+  const b = process.cpuUsage(a);
+  return (b.user + b.system) / 1000;
+}
+
+function leastCpuMs(fn) {
+  let min = Infinity;
+  for (let i = 0; i < READS; i += 1) min = Math.min(min, cpuMs(fn));
+  return min;
+}
+
 /* #9949: a run of spaces (or newlines) after each full stop made the answered-label pattern backtrack (40 KB: 0.5 to
    5 s). Classifying 40 KB of letters costs well under 16 ms, so the 16 ms floor sets the line: this is a budget of
    64 ms of CPU time (least of five), about a hundred times the linear cost, which catches backtracking and not a small
@@ -306,24 +321,33 @@ test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', 
 
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
    Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
-   with the machine; it catches a quadratic chain, not a small slowdown. At least 16 ms is taken for the shorter chain: Windows counts CPU time in steps of about that. */
+   with the machine; it catches a quadratic chain, not a small slowdown (unbounded recursion overflows the stack at
+   these lengths instead, which fails the test as well). Windows counts CPU time in steps of about 16 ms, and with too
+   few steps in the shorter chain rounding alone can fail the check. So the pair is timed at CHAIN_BASE_LABELS, in
+   turn, least of READS each; if the shorter chain cost under CHAIN_SHORTER_MS, the pair is timed once more at the
+   power of two (at most 16) that reading says reaches it. The shorter reading is taken as at least 16 ms. */
+const CHAIN_BASE_LABELS = 17920;
+const CHAIN_SHORTER_MS = 50;
 test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
   const t = require('./feedback-triage');
-  const one = Math.max(16, leastCpuMs(() => t.classify('Any errors? None. '.repeat(2240))));
-  const two = leastCpuMs(() => t.classify('Any errors? None. '.repeat(4480)));
-  assert.ok(two < 3 * one, 'a chain twice as long cost ' + two.toFixed(1) + ' ms of work, the shorter one ' + one.toFixed(1) + ' ms');
-});
-
-function leastCpuMs(fn) {
-  let min = Infinity;
-  for (let i = 0; i < 5; i += 1) {
-    const a = process.cpuUsage();
-    fn();
-    const b = process.cpuUsage(a);
-    min = Math.min(min, (b.user + b.system) / 1000);
+  let labels = CHAIN_BASE_LABELS;
+  let one;
+  let two;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const shorter = 'Any errors? None. '.repeat(labels);
+    const longer = 'Any errors? None. '.repeat(2 * labels);
+    one = Infinity;
+    two = Infinity;
+    for (let i = 0; i < READS; i += 1) {
+      one = Math.min(one, cpuMs(() => t.classify(shorter)));
+      two = Math.min(two, cpuMs(() => t.classify(longer)));
+    }
+    if (pass === 1 || one >= CHAIN_SHORTER_MS) break;
+    labels = Math.min(CHAIN_BASE_LABELS * 16, labels * 2 ** Math.ceil(Math.log2(CHAIN_SHORTER_MS / Math.max(one, 1))));
   }
-  return min;
-}
+  one = Math.max(16, one);
+  assert.ok(two < 3 * one, 'a chain of ' + 2 * labels + ' labels cost ' + two.toFixed(1) + ' ms of work, the shorter one ' + one.toFixed(1) + ' ms');
+});
 
 test('#4415: the daily digest strips the pulled frontmatter, so no install id reaches #admin', () => {
   const t = require('./feedback-triage');
