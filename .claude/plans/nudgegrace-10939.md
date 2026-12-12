@@ -35,3 +35,12 @@ the path that can; the report says only "about a minute before".
   grace), so the comment describes something a test guards.
 - WARNING, deferred (correct as is): a run reported early answers its slot, so the next nudge waits for the next slot
   plus its grace. That is the shared rule, and it removes a false nudge that existed before.
+
+## Review round 2
+- WARNING, fixed: the gate asked missedRuns whether a run was owed, but the line still named the latest slot, which can
+  itself be inside its grace ("Its scheduled run (5pm), and earlier ones, has not been reported" at 5:05pm). The line now
+  names missedRuns' lastAt and says "earlier ones" from its count, as repeatdue.owed does. A fixed-clock test pins it
+  and checks the nudge and repeatdue name the same run; a mutant (the old latest-slot naming) fails it.
+- WARNING, fixed: the new "a minute ago" fixture misreads in the repeated fall-back hour; the test checks its own slot
+  first and skips that hour, as the #4787 fixture's comment warns.
+- NITs: recordBy and whenWords take the caller's now too; a stale assertion message corrected.

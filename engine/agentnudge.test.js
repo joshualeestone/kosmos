@@ -522,11 +522,12 @@ test('#4787: a due repeating task is nudged with its due run and the record verb
   const text = nudge.nudgeText(due[0]);
   const tr = require('./taskrepeat');
   const t3 = proj({ number: 3, sentence: 'Hourly check', who: 'ag', repeat: { every: 'hour', minute: 0 }, repeatSetAt: hourAgo, createdAt: hourAgo })[0].tasks[0];
-  const latest = tr.latestAtOrBefore(t3.repeat, tr.dueSlot(t3), Date.now());
+  // kosmos#10939: the run named is the latest MISSED one (taskrepeat.missedRuns' lastAt, as repeatdue names), not a slot still in its grace.
+  const latest = tr.missedRuns(t3).lastAt;
   assert.equal(due[0].dueWords, tr.whenWords(latest), 'the line does not name the latest due run');
   // kosmos#5920: the hourly task above may be checked in the last quarter of an hour, when its deadline has passed and none
   // is named, so it only pins that a passed deadline is never named (when the clock says so).
-  if (tr.recordBy(t3.repeat, tr.latestAtOrBefore(t3.repeat, tr.dueSlot(t3), Date.now())) === null) {
+  if (tr.recordBy(t3.repeat, tr.missedRuns(t3).lastAt) === null) {
     assert.equal('byWords' in due[0], false, 'a deadline already past is named');
     assert.match(text, /has not been reported: run it now, then record it with kosmos task ran rp4787 3 \(add --unchanged if it found nothing new\)\./);
   }
@@ -549,7 +550,7 @@ test('#4787: a due repeating task is nudged with its due run and the record verb
   const longAgo = new Date(now - 72 * 3600 * 1000).toISOString();
   const gap = { number: 6, sentence: 'Long gap', who: 'ag', repeat: { every: 'hour', minute: 0 }, repeatSetAt: longAgo, createdAt: longAgo, lastRunAt: longAgo };
   const g = nudge.openParts('ag', proj(gap))[0];
-  assert.equal(g.dueWords, tr.whenWords(tr.latestAtOrBefore(gap.repeat, tr.dueSlot(gap), Date.now())), 'after a gap the line names an old run, not the latest');
+  assert.equal(g.dueWords, tr.whenWords(tr.missedRuns(gap).lastAt), 'after a gap the line names an old run, not the latest missed one');
   assert.notEqual(g.dueWords, tr.whenWords(tr.dueSlot(gap)), 'CONTROL: the oldest unrun slot reads differently');
   assert.match(nudge.nudgeText(g), /\), and earlier ones, has not been reported/);
   // Review 2: exactly one slot outstanding (the previous day's run was reported): no "and earlier ones". kosmos#10939: a
@@ -558,7 +559,7 @@ test('#4787: a due repeating task is nudged with its due run and the record verb
   const one = { number: 8, sentence: 'One due', who: 'ag', repeat: { every: 'day', at: hhmm }, repeatSetAt: longAgo, createdAt: longAgo,
     lastRunAt: new Date(slotD - 24 * 3600 * 1000 + 60 * 1000).toISOString() };
   const o = nudge.openParts('ag', proj(one))[0];
-  assert.ok(o && o.dueWords, 'fixture: the current hour is due');
+  assert.ok(o && o.dueWords, 'fixture: the daily slot twenty minutes ago is due');
   assert.equal(o.dueEarlier, undefined, 'one outstanding run was called several');
   assert.doesNotMatch(nudge.nudgeText(o), /earlier ones/, 'one outstanding run said "and earlier ones"');
   // Review 1: no usable project id: placeholders, never a command missing its arguments.
@@ -588,6 +589,10 @@ test('#10939: a repeating task is not nudged inside its miss grace; it is once t
       repeatSetAt: new Date(now - 3 * 3600000).toISOString(), createdAt: new Date(now - 3 * 3600000).toISOString() };
   };
   const early = daily(1);
+  // In the repeated hour on fall-back day "a minute ago" as a wall time can read as the FIRST of the two, an hour back
+  // (the #4787 fixture above names the same trap): there the fixture is not what it says, so that hour is skipped.
+  const s0 = tr.dueSlot(early, now);
+  if (s0 === null || Math.abs(now - 60000 - s0) > 90000) return;
   assert.equal(tr.waitingForNextRun(early, now), false, 'fixture: a minute after its slot the task is not between runs');
   assert.equal(tr.missedRuns(early, now), null, 'fixture: a minute after its slot the run is inside its miss grace');
   assert.equal(nudge.openParts('ag', proj(early), now).length, 0, 'a run a minute past its slot was nudged as not reported');
@@ -603,6 +608,29 @@ test('#10939: a repeating task is not nudged inside its miss grace; it is once t
   const repeatdue = require('./repeatdue');
   assert.equal(repeatdue.owed(proj(early), now, []).length, 0, 'repeatdue owes a run inside its grace');
   assert.equal(repeatdue.owed(proj(late), now, []).length, 1, 'CONTROL: repeatdue does not owe a run past its grace');
+});
+
+/* kosmos#10939 review 2: the run NAMED is the latest missed one, not a later slot still in its grace, and "and earlier
+   ones" counts missed runs only, as repeatdue names them. A fixed clock: an hourly job last run at 21:05Z, read at 23:05Z,
+   has 22:00Z missed and 23:00Z five minutes old. */
+test('#10939: the nudge names the latest missed run, not one still in its grace; repeatdue names the same', () => {
+  const tr = require('./taskrepeat');
+  const repeatdue = require('./repeatdue');
+  const now = Date.parse('2026-12-12T23:05:00Z');
+  const proj = (t) => [{ id: 'rp10939b', name: 'Repeats', agents: ['ag'], tasks: [t] }];
+  const t = { number: 4, sentence: 'Hourly check', who: 'ag', repeat: { every: 'hour', minute: 0 },
+    repeatSetAt: '2026-12-12T18:00:00Z', createdAt: '2026-12-12T18:00:00Z', lastRunAt: '2026-12-12T21:05:00Z' };
+  const m = tr.missedRuns(t, now);
+  assert.ok(m && m.count === 1 && m.lastAt === Date.parse('2026-12-12T22:00:00Z'), 'fixture: one missed run, at 22:00Z: ' + JSON.stringify(m));
+  assert.equal(tr.latestAtOrBefore(t.repeat, tr.dueSlot(t, now), now), Date.parse('2026-12-12T23:00:00Z'), 'fixture: the latest slot is 23:00Z, in its grace');
+  const parts = nudge.openParts('ag', proj(t), now);
+  assert.equal(parts.length, 1, 'fixture: the missed run is not nudged');
+  assert.equal(parts[0].dueWords, tr.whenWords(m.lastAt, now), 'the nudge named a run still inside its grace');
+  assert.equal(parts[0].dueEarlier, undefined, 'one missed run was called several ("and earlier ones")');
+  const o = repeatdue.owed(proj(t), now, []);
+  assert.equal(o.length, 1, 'CONTROL: repeatdue does not owe the missed run');
+  assert.equal(parts[0].dueWords, o[0].words, 'the nudge and repeatdue name different runs');
+  assert.equal(o[0].earlier, false, 'CONTROL: repeatdue calls one missed run several');
 });
 
 /* #6421 (10-17 feedback): a delivered parent whose subtasks were built, not closed, was nudged with no reason. */
