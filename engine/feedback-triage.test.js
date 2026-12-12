@@ -322,10 +322,10 @@ test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', 
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
    Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
    with the machine; it catches a quadratic chain, not a small slowdown (unbounded recursion overflows the stack at
-   these lengths instead, which fails the test as well). Windows counts CPU time in steps of about 16 ms, and below
-   three steps for the shorter chain rounding alone can fail the check. So the pair is timed at CHAIN_BASE_LABELS, in
+   these lengths instead, which fails the test as well). Windows counts CPU time in steps of about 16 ms, and with too
+   few steps in the shorter chain rounding alone can fail the check. So the pair is timed at CHAIN_BASE_LABELS, in
    turn, least of READS each; if the shorter chain cost under CHAIN_SHORTER_MS, the pair is timed once more at the
-   power of two (at most 16) that reading says reaches it. At the cap the shorter reading is taken as at least 16 ms. */
+   power of two (at most 16) that reading says reaches it. The shorter reading is taken as at least 16 ms. */
 const CHAIN_BASE_LABELS = 17920;
 const CHAIN_SHORTER_MS = 50;
 test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
@@ -342,7 +342,7 @@ test('#9949: a chain of answered labels twice as long costs about twice as much'
       one = Math.min(one, cpuMs(() => t.classify(shorter)));
       two = Math.min(two, cpuMs(() => t.classify(longer)));
     }
-    if (pass === 1 || one >= CHAIN_SHORTER_MS || labels >= CHAIN_BASE_LABELS * 16) break;
+    if (pass === 1 || one >= CHAIN_SHORTER_MS) break;
     labels = Math.min(CHAIN_BASE_LABELS * 16, labels * 2 ** Math.ceil(Math.log2(CHAIN_SHORTER_MS / Math.max(one, 1))));
   }
   one = Math.max(16, one);

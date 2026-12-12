@@ -16,10 +16,12 @@ Addresses #9949 (the timing test failure reported on the card, 2026-12-10: run 4
   35,840 labels. The old pair sat near the 16 ms floor (ratio 1.44, mostly overhead), so one slow read was a large share.
 - Sized by cost (challenge iterations 1, 3, 4, 5, 6). Windows counts CPU time in steps of about 15.6 ms. With least of
   five, the shorter chain can read a whole step low and the longer a whole step high. If the shorter chain costs s steps,
-  at a real ratio of 2 the check needs ceil(2s) < 3 floor(s), which holds for every s of 3 or more (and for s from 2 to
-  2.5), and fails for s just under 3. At the longer lengths a rescaled run uses, the real ratio reads about 2.5 (table
-  below), where worst-case rounding can fail up to s just under 4; the 50 ms target puts an unscaled Mac-speed run at
-  ratio 2, where 3 steps is enough. So the pair
+  at a real ratio r the check needs ceil(r s) < 3 floor(s). At r = 2 (the unscaled 17,920-label pair) that holds for
+  every s of 3 or more (and for s from 2 to 2.5) and fails for s just under 3. A rescaled run measures where the real
+  ratio is about 2.5 (table below), and at r = 2.5 it holds in every case only from about 5 steps (78 ms): it can fail
+  for s just under 5 or 6 when every longer read rounds up (post-cap reader, measured counterexamples s = 4.9 and 5.9).
+  That needs all five longer reads to round up, so it is a thin case, not a likely red; raising the target would not
+  remove it, because the ratio depends on length, not on the target. So the pair
   is timed at 17,920 labels; if the shorter chain's own least-of-five reading is under 50 ms, the pair is timed once more,
   scaled by the power of two that reading says brings it to 50 ms, at most 16 times. Sizing from the measured reading
   rather than a separate sizing read (iteration 6) means noise in a sizing read can no longer skip the scaling, and on
