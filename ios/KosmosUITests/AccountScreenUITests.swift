@@ -14,7 +14,7 @@ final class AccountScreenUITests: XCTestCase {
         defer { app.terminate() }
         let row = app.buttons["settings-sign-out"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Sign out row in Settings")
-        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        untilDone(6, { row.isHittable }) { app.swipeUp() }
         row.tap()
         XCTAssertTrue(app.navigationBars["Kosmos+ account"].waitForExistence(timeout: 10), "the account screen did not open")
         let out = app.buttons["account-sign-out"]
@@ -33,7 +33,7 @@ final class AccountScreenUITests: XCTestCase {
         defer { app.terminate() }
         let row = app.buttons["settings-account"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Your Kosmos+ account row in Settings")
-        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        untilDone(6, { row.isHittable }) { app.swipeUp() }
         row.tap()
 
         XCTAssertTrue(app.navigationBars["Kosmos+ account"].waitForExistence(timeout: 10), "the native account screen did not open")
@@ -71,7 +71,7 @@ final class AccountScreenUITests: XCTestCase {
         // The plan line sits at the top: scroll back up to it. Review 4: full swipes, up to 25 (a pull to refresh at the
         // top only reads the sample again), and the row must be on screen, not only built.
         let plan = app.staticTexts["account-plan"]
-        for _ in 0..<25 where !(plan.exists && plan.isHittable) { app.swipeDown() }
+        untilDone(25, { plan.exists && plan.isHittable }) { app.swipeDown() }
         // The sample answers as an active plan; reading /v1/account/me is LogicTests/account's (planLine, standingNote,
         // planAnswer). The label is the spoken form, so the drawn words (Account.planActive) are checked there too.
         XCTAssertTrue(plan.waitForExistence(timeout: 3) && plan.isHittable, "the plan section does not show its line after scrolling to the top")
@@ -134,7 +134,7 @@ final class AccountScreenUITests: XCTestCase {
         defer { app.terminate() }
         let row = app.buttons["settings-account"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Your Kosmos+ account row in Settings")
-        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        untilDone(6, { row.isHittable }) { app.swipeUp() }
         row.tap()
         XCTAssertTrue(app.navigationBars["Kosmos+ account"].waitForExistence(timeout: 10), "the native account screen did not open")
 
@@ -178,7 +178,7 @@ final class AccountScreenUITests: XCTestCase {
         defer { app.terminate() }
         let row = app.buttons["settings-account"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Your Kosmos+ account row in Settings")
-        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        untilDone(6, { row.isHittable }) { app.swipeUp() }
         row.tap()
         XCTAssertTrue(app.navigationBars["Kosmos+ account"].waitForExistence(timeout: 10), "the native account screen did not open")
 
@@ -244,7 +244,7 @@ final class AccountScreenUITests: XCTestCase {
 
     /// Scrolls until `element` exists and can be tapped (rows below the fold are not built until they come near).
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8) {
-        for _ in 0..<swipes where !(element.exists && element.isHittable) { app.swipeUp() }
+        untilDone(swipes, { element.exists && element.isHittable }) { app.swipeUp() }
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

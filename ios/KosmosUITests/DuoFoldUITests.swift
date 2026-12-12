@@ -22,7 +22,7 @@ final class DuoFoldUITests: DuoPanesCase {
         // kosmos#8956 made the page one scrolling screen with Members below what it is for and its settings, so on a folded
         // or landscape screen the members can start below the fold (train 2, run 47431774469). Up the page, in its own half,
         // a quarter of the screen at a time, slowly and held, so the page never coasts past them.
-        for _ in 0..<8 where !(member.exists && member.isHittable) {
+        untilDone(8, { member.exists && member.isHittable }) {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.7))
             from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.45)),
                        withVelocity: .slow, thenHoldForDuration: 0.3)
@@ -48,7 +48,7 @@ final class DuoFoldUITests: DuoPanesCase {
         // A task opened from the project's page keeps the tabs hidden, as the rest of a project does (a change on purpose:
         // the task page used to bring them back; Josh 11-03, no nav inside a project).
         let inProject = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Choose the cover photo'")).firstMatch
-        for _ in 0..<4 where !(inProject.exists && inProject.isHittable) { app.swipeUp() }
+        untilDone(4, { inProject.exists && inProject.isHittable }) { app.swipeUp() }
         XCTAssertTrue(inProject.waitForExistence(timeout: 10), "CONTROL: the project's page lists no task to open")
         inProject.tap()
         XCTAssertTrue(app.navigationBars["Task 7"].waitForExistence(timeout: 10), "CONTROL: the task did not open from the project's page")

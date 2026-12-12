@@ -36,7 +36,7 @@ final class AgentActionsUITests: XCTestCase {
             if ai.waitForExistence(timeout: 5) { ai.tap() }
         }
         XCTAssertTrue(app.staticTexts["Runs on"].waitForExistence(timeout: 10), "AI Settings did not open")
-        for _ in 0..<4 where !(restart.exists && restart.isHittable) { app.swipeUp() }
+        untilDone(4, { restart.exists && restart.isHittable }) { app.swipeUp() }
         XCTAssertTrue(restart.exists && restart.isHittable, "AI Settings has no Restart")
         // CONTROL: before the tap, no restart dialog is up, so the check after it can tell.
         let restartTitle = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Restart ' AND label ENDSWITH '?'")).firstMatch
@@ -55,7 +55,7 @@ final class AgentActionsUITests: XCTestCase {
 
         // Remove, at the foot of the page, below the fresh start.
         let remove = app.buttons["Remove this agent\u{2026}"]
-        for _ in 0..<4 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        untilDone(4, { remove.exists && remove.isHittable }) { app.swipeUp() }
         XCTAssertTrue(remove.exists && remove.isHittable, "AI Settings has no Remove this agent")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'restart it, or remove it.'")).firstMatch.exists,
                        "the board row still promises restart and remove there")

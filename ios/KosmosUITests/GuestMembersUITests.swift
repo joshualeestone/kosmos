@@ -44,7 +44,7 @@ final class GuestMembersUITests: XCTestCase {
     }
 
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 6) {
-        for _ in 0..<swipes where !(element.exists && element.isHittable) { app.swipeUp() }
+        untilDone(swipes, { element.exists && element.isHittable }) { app.swipeUp() }
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
