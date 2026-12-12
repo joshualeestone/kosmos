@@ -8307,6 +8307,8 @@ cmd_task() {
       # kosmos#9477: --every-project (also `--all --every-project`) is --all over every project; the word is taken out too.
       if [ "${1:-}" = "--every-project" ]; then _tevery=1; _tform="--every-project"; shift; set -- --all "$@"
       elif [ "${1:-}" = "--all" ] && [ "${2:-}" = "--every-project" ]; then _tevery=1; _tform="--every-project"; shift 2; set -- --all "$@"
+      # kosmos#10945: `--mine --all ...` is the same list as `--all --mine ...`; --all was read as the filter after --mine.
+      elif [ "${1:-}" = "--mine" ] && [ "${2:-}" = "--all" ]; then _tmine=1; _tform="--mine --all"; shift 2; set -- --all "$@"
       elif [ "${1:-}" = "--mine" ]; then _tmine=1; _tform="--mine"; shift; set -- --all "$@"
       elif [ "${1:-}" = "--all" ] && [ "${2:-}" = "--mine" ]; then _tmine=1; _tform="--all --mine"; shift 2; set -- --all "$@"
       # kosmos#8867: `<project-id> --mine ...` is that project's list kept to this agent's tasks. It was taken as the
