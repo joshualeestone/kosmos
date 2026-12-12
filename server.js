@@ -27675,7 +27675,7 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#10880: a closed task's delivered files (deliveredFiles, kept at close and by a file mark after it), for
          `kosmos task files`: the latest mark of each file, per closed task in scope. In their own key, so a CLI from
          before it reads the built rows as it always did. The paths stay: task files opens them, as it does builtFiles'. */
-      const deliveredRows = closedFilesAsked && listOnly === 'built' ? { closedDelivered: tasks.deliveredRows(scoped) } : {};
+      const deliveredRows = closedFilesAsked && listOnly === 'built' ? (({ rows: d, more }) => ({ closedDelivered: d, ...(more ? { closedDeliveredMore: more } : {}) }))(tasks.deliveredRows(scoped)) : {};
       const builtMine = mineCaller && listOnly === 'open' ? { builtMine: tasks.inListOrder(scoped, 'built', mineWho).length } : {};
       sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...deliveredRows, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
       return;

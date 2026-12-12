@@ -930,6 +930,8 @@ function filesLines(body, opts = {}) {
     if (tally.changed || tally.missing) lines.push('A file changed or missing since the mark: send it again with kosmos task built <project-id> <task-number> --file <path>, or say why it changed.');
     lines.push('Checked on this computer: a mark made on another computer can read missing here.');
   }
+  // kosmos#10880 review 4: the board sends the most recently closed tasks' files only, and says how many it left out.
+  if (Number.isInteger(body.closedDeliveredMore) && body.closedDeliveredMore > 0) lines.push(body.closedDeliveredMore + ' older closed task' + (body.closedDeliveredMore === 1 ? '' : 's') + ' with a delivered file ' + (body.closedDeliveredMore === 1 ? 'was' : 'were') + ' not checked: only the most recently closed are.');
   if (Number.isInteger(body.count) && body.count !== tasks.length) lines.push('The board counted ' + body.count + ' but sent ' + tasks.length + ': check again to see them all.');
   return { lines, rc: 0 };
 }
