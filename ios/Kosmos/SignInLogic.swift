@@ -537,13 +537,22 @@ enum SignIn {
     /// as the board's own sign-up link does (web/index.html, "Nothing yet? Check the address above for a typo, and look
     /// in spam.").
     /// kosmos#9727: the email step's right button (Josh 15:53: no account is made here, so it does not say "Create").
-    static let newHere = "New to Kosmos?"
+    /// kosmos#10937 (Josh 12-12 17:06): with the plus, "New to Kosmos+?".
+    static let newHere = "New to Kosmos+?"
     /// kosmos#9727: the email step's left button: a passkey on this iPhone, or App Review's password while its window is
     /// open (passwords exist for no other account). Nil leaves "New to Kosmos?" alone in the row.
     static func otherWay(passkeys: Bool, reviewDoor: Bool) -> String? {
         reviewDoor ? "Sign in with password" : passkeys ? "Use a passkey" : nil
     }
-    static let noCodeWithoutAccount = "No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account."
+    /// kosmos#10937 (Josh 12-12: the old footnote was too easy to miss; it sat under the number pad). The code step's own
+    /// sentence carries the rule, in a card above the code boxes: "We sent a six-digit code to <address>, if it has a
+    /// Kosmos+ account." It is true for every address and the same for every address, so it says nothing about whether
+    /// this one has an account (kosmos#2664). The view sets the address in bold between the two halves.
+    static let codeSentLead = "We sent a six-digit code to"
+    static let codeSentIfAccount = ", if it has a Kosmos+ account."
+    /// The whole sentence as VoiceOver reads it (the bold address is part of one Text).
+    static func codeSentWords(email: String) -> String { "\(codeSentLead) \(wrappable(email: email))\(codeSentIfAccount)" }
+    static let noCodeCheck = "No code yet? Check the address for a typo, and look in spam."
 
     // kosmos#9727 (Josh 12-02): no web page anywhere in signing in. Each case the page used to take is said here instead.
     /// The address's company signs it in with its own page. Apple's sheet that shows it needs iOS 17.4 (review 1: an

@@ -6230,8 +6230,17 @@ check(SignIn.back(from: .code(email: "e"), fixedEmail: true) == nil && SignIn.ba
 check(SignIn.typedCode("123 456") == "123456" && SignIn.typedCode("Your code: 987654.") == "987654" && SignIn.typedCode("12345678") == "123456"
       && SignIn.typedCode("١٢٣") == "" && SignIn.typedCode("") == "", "kosmos#9727: a paste fills all six boxes, digits only")
 check(SignIn.otherWay(passkeys: false, reviewDoor: true) == "Sign in with password" && SignIn.otherWay(passkeys: true, reviewDoor: false) == "Use a passkey"
-      && SignIn.otherWay(passkeys: false, reviewDoor: false) == nil && SignIn.newHere == "New to Kosmos?",
-      "kosmos#9727: the email step's row: password in a review window, else a passkey, else only New to Kosmos?")
+      && SignIn.otherWay(passkeys: false, reviewDoor: false) == nil && SignIn.newHere == "New to Kosmos+?",
+      "kosmos#9727: the email step's row: password in a review window, else a passkey, else only New to Kosmos+? (kosmos#10937)")
+// kosmos#10937: the code step's sentence carries the rule, the same words for every address (kosmos#2664): only the
+// address itself differs between two addresses, and nothing says whether this one has an account.
+do {
+    let a = SignIn.codeSentWords(email: "ada@example.com"), b = SignIn.codeSentWords(email: "bo@example.org")
+    check(a == "We sent a six-digit code to ada@\u{200B}example.\u{200B}com, if it has a Kosmos+ account."
+          && a.replacingOccurrences(of: SignIn.wrappable(email: "ada@example.com"), with: "X") == b.replacingOccurrences(of: SignIn.wrappable(email: "bo@example.org"), with: "X"),
+          "kosmos#10937: the code step says codes go only to an account, in the same words for every address")
+    check(SignIn.noCodeCheck == "No code yet? Check the address for a typo, and look in spam.", "kosmos#10937: the check under it")
+}
 
 section("sign-in: the document-start script puts the token where the sign-in page keeps it, as a string, never as script")
 do {

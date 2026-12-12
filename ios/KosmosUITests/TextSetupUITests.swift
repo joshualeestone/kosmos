@@ -22,20 +22,33 @@ final class TextSetupUITests: XCTestCase {
     // make one. The same line for every address. Since (b) slice 1, tapping it opens the app's own sign-up step: no web
     // view, and the app stays in front. Nothing is sent by the tap.
     func testANewPersonHasAWayOutOnTheEmailAndCodeSteps() {
-        let label = "New to Kosmos?"   // kosmos#9727: a button, no longer a blue line
+        let label = "New to Kosmos+?"   // kosmos#9727: a button, no longer a blue line; kosmos#10937: with the plus
         var app = launch("email")
         XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 10), "the email step offers no way to make an account")
         keep(app, "email-new-here")
         app.terminate()
         app = launch("code")
-        XCTAssertTrue(app.staticTexts["No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account."].waitForExistence(timeout: 10),
-                      "the code step does not say why a new address gets no code")
+        // kosmos#10937: the rule is in the sentence that names the address, in a card above the boxes.
+        let rule = app.staticTexts.containing(NSPredicate(format: "label ENDSWITH %@", ", if it has a Kosmos+ account.")).firstMatch
+        XCTAssertTrue(rule.waitForExistence(timeout: 10), "the code step does not say codes go only to addresses with an account")
+        XCTAssertTrue(app.staticTexts["No code yet? Check the address for a typo, and look in spam."].exists, "the code step has no typo and spam check")
+        let boxes = app.textFields["Six-digit code"], again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
+        XCTAssertLessThan(rule.frame.maxY, boxes.frame.minY, "the rule is not above the code boxes")
+        XCTAssertTrue(again.exists && signIn.exists, "Send again or Sign in is missing")
+        XCTAssertEqual(again.frame.midY, signIn.frame.midY, accuracy: 2, "Send again is not beside Sign in")
+        // With the number pad up (the code field takes focus as the step opens), both stay above it. A simulator with a
+        // hardware keyboard attached shows no pad; then there is nothing to be under.
+        let pad = app.keyboards.firstMatch
+        if pad.waitForExistence(timeout: 3) {
+            XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "Sign in is under the number pad")
+            XCTAssertLessThanOrEqual(again.frame.maxY, pad.frame.minY + 1, "Send again is under the number pad")
+        }
         let out = app.buttons[label]
         XCTAssertTrue(out.exists, "the code step offers no way to make an account")
         keep(app, "code-new-here")
         out.tap()
         XCTAssertTrue(app.staticTexts["Check your email"].waitForNonExistence(timeout: 10), "tapping it did not leave the sign-in screen")
-        XCTAssertTrue(app.staticTexts["New to Kosmos?"].waitForExistence(timeout: 10), "New to Kosmos? did not open")
+        XCTAssertTrue(app.staticTexts["New to Kosmos+?"].waitForExistence(timeout: 10), "New to Kosmos+? did not open")
         XCTAssertTrue(app.buttons["Email me the steps"].exists, "New to Kosmos? has no Email me the steps")
         XCTAssertFalse(app.webViews.firstMatch.exists, "a web view opened")
         XCTAssertEqual(app.state, .runningForeground, "it left the app")
@@ -50,7 +63,7 @@ final class TextSetupUITests: XCTestCase {
     // fills at once; a company's first sign-in asks for the terms on the app's own screen.
     func testTheSignInScreenIsButtonsAndSixBoxes() {
         var app = launch("review")
-        let password = app.buttons["Sign in with password"], create = app.buttons["New to Kosmos?"]
+        let password = app.buttons["Sign in with password"], create = app.buttons["New to Kosmos+?"]
         XCTAssertTrue(create.waitForExistence(timeout: 10) && password.exists, "the row's two buttons are not both there")
         XCTAssertEqual(password.frame.midY, create.frame.midY, accuracy: 2, "the two buttons are not in one row")
         XCTAssertLessThan(password.frame.minX, create.frame.minX, "the password button is not on the left")
@@ -104,7 +117,7 @@ final class TextSetupUITests: XCTestCase {
     // steps; then the address they went to, with Sign in, Send again and Back. Nothing on either screen sells.
     func testNewToKosmosEmailsTheStepsAndMakesNoAccount() {
         var app = launch("newhere")
-        XCTAssertTrue(app.staticTexts["New to Kosmos?"].waitForExistence(timeout: 10), "New to Kosmos? is not showing")
+        XCTAssertTrue(app.staticTexts["New to Kosmos+?"].waitForExistence(timeout: 10), "New to Kosmos+? is not showing")
         XCTAssertTrue(app.textFields["Email address"].exists && app.buttons["Email me the steps"].exists, "no email field or send button")
         XCTAssertFalse(app.buttons["Send code"].exists || app.buttons["Agree to the terms"].exists, "it still signs up (a code or terms box)")
         keep(app, "new-here")
