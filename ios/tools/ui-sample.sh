@@ -81,7 +81,8 @@ done
 # kosmos#8959: TextSetupUITests, "Use text messages instead" opening the number screen (no web page) and back, and the
 #   texted-code and refused-number screens, (kosmos#9615) the way out for a new person on the email and code
 #   steps, and (kosmos#9727) the sign-in drawn natively: buttons not links, Back not Close, the six code boxes, the
-#   email with the setup steps (7 checks; the count was left at 3 when this branch added four, and CI's count caught it).
+#   email with the setup steps (7 checks; the count was left at 3 when this branch added four, and CI's count caught it);
+#   (kosmos#10937) the code row scrolled above the number pad at a large text size (8).
 # kosmos#8959 slice B1a: AccountScreenUITests, Settings' account row opening the native account screen, its rows and the
 #   Retire sheet (1 check; no chat list, so this plain-arm run only). Slice B1b: the second step offered, set up and on (1 more).
 #   Slice B1c: passkeys (Remove asks first, Add) and a sign-in from a new place (Not me asks first) (1 more).
@@ -90,7 +91,7 @@ done
 #   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this plain-arm run only).
 # kosmos#9815: a class in ios/KosmosUITests/ that is not on this list (or the --uikit one) must be on
 #   ios/tools/ui-not-on-ci.txt with its reason, or ios.ui-classes-on-ci-9815.test.js fails.
-classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:6 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:3 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:6 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
+classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:6 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:3 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:6 TextSetupUITests:8 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest

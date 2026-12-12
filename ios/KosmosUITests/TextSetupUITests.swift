@@ -7,9 +7,10 @@ import XCTest
 final class TextSetupUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
-    private func launch(_ sample: String) -> XCUIApplication {
+    private func launch(_ sample: String, largeText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["KOSMOS_SAMPLE_SIGNIN"] = sample
+        if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
         app.launch()
         return app
     }
@@ -31,11 +32,13 @@ final class TextSetupUITests: XCTestCase {
         // kosmos#10937: the rule is in the sentence that names the address, in a card above the boxes.
         let rule = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ", if it has a Kosmos+ account.")).firstMatch
         XCTAssertTrue(rule.waitForExistence(timeout: 10), "the code step does not say codes go only to addresses with an account")
+        XCTAssertTrue(rule.label.hasPrefix("We sent a six-digit code to "), "the rule's sentence does not start with what the code was sent to")
         XCTAssertTrue(app.staticTexts["No code yet? Check the address for a typo, and look in spam."].exists, "the code step has no typo and spam check")
         let boxes = app.textFields["Six-digit code"], again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
         XCTAssertLessThan(rule.frame.maxY, boxes.frame.minY, "the rule is not above the code boxes")
         XCTAssertTrue(again.exists && signIn.exists, "Send again or Sign in is missing")
         XCTAssertEqual(again.frame.midY, signIn.frame.midY, accuracy: 2, "Send again is not beside Sign in")
+        XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "Send again and Sign in are not one height (a wrapped label)")
         // With the number pad up (the code field takes focus as the step opens), both stay above it. A simulator with a
         // hardware keyboard attached shows no pad; then there is nothing to be under.
         // New to Kosmos+? is in the card, under the rule and above the boxes (Splinter 12-12 17:12).
@@ -48,8 +51,9 @@ final class TextSetupUITests: XCTestCase {
             XCTAssertLessThanOrEqual(out0.frame.maxY, pad.frame.minY + 1, "New to Kosmos+? is under the number pad")
             XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "Sign in is under the number pad")
             XCTAssertLessThanOrEqual(again.frame.maxY, pad.frame.minY + 1, "Send again is under the number pad")
-            // Review 3: not under the pad, and not scrolled off the top either (the scroll moves the column up).
-            let top = app.windows.firstMatch.frame.minY
+            // Review 3: not under the pad, and not scrolled off the top either (the scroll moves the column up). The top
+            // is the Back bar's bottom: content scrolls under that bar, never past the window's own edge.
+            let top = app.buttons["signin-back"].frame.maxY
             for (el, what) in [(out0, "New to Kosmos+?"), (again, "Send again"), (signIn, "Sign in")] {
                 XCTAssertTrue(el.isHittable && el.frame.minY >= top, "\(what) is not in view with the number pad up")
             }
@@ -73,6 +77,24 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Close this page"].exists, "a Close bar is showing")
         app.buttons["signin-back"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to Kosmos+"].waitForExistence(timeout: 5), "Back did not return to the sign-in screen")
+    }
+
+    // kosmos#10937 (Mona m14532): at a large text size the column is taller than the space above the number pad on
+    // every iPhone CI uses, so this is where the scroll that brings Send again and Sign in into view is tested.
+    func testTheCodeRowScrollsAboveThePadAtLargeText() {
+        let app = launch("code", largeText: true)
+        let signIn = app.buttons["Sign in"], again = app.buttons["Send again"], pad = app.keyboards.firstMatch
+        XCTAssertTrue(signIn.waitForExistence(timeout: 10) && again.exists, "the code step is not showing")
+        guard pad.waitForExistence(timeout: 3) else {
+            let note = XCTAttachment(string: "no software keyboard on this simulator: the scroll check did not run")
+            note.name = "pad-check-skipped"; note.lifetime = .keepAlways; add(note); return
+        }
+        Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and the view's scroll after it have finished
+        let top = app.buttons["signin-back"].frame.maxY
+        for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
+            XCTAssertTrue(el.isHittable && el.frame.maxY <= pad.frame.minY + 1 && el.frame.minY >= top, "\(what) is not in view above the number pad")
+        }
+        keep(app, "code-large-text-pad-up")
     }
 
     // kosmos#9727 (Josh 12-02): the email step's buttons in one row, no blue links; the code is six boxes that a paste
