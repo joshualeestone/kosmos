@@ -20098,8 +20098,8 @@ const server = http.createServer(async (req, res) => {
               /* kosmos#10943: removed for good from the person's view: hidden, never checked or asked about again,
                  even if a Claude session writes the same sign-in back, until they sign in again or press Show it. */
               ? 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
-                + 'Only its sign-in was cleared: the Claude folder and any history in it are kept, '
-                + 'so signing in again brings it back.'
+                + 'Only its sign-in was cleared: the Claude folder and any history in it are kept. '
+                + 'If it signs in here again it stays hidden, and Show it under your Claude accounts brings it back.'
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')

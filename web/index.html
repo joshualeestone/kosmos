@@ -33919,6 +33919,7 @@ async function paintAccounts(opts) {
   if (msg && !followUp) msg.textContent = 'Checking your accounts…';
   let list = [];
   let abRead = null;   // kosmos#7152 slice 2: what auto-balance would do, from this read
+  let hiddenDef = null;   // kosmos#10943: a removed default Claude account the list is hiding, from this read
   acctReadOpen = mine; acctReadOpenAt = Date.now();   // #6176: a read is out, so a look on window return does not start a second one beside it
   try {
     const res = await fetch('/api/accounts?agents=1', { cache: 'no-store' });   // #6108: only Settings asks for each account's agents
@@ -33927,6 +33928,7 @@ async function paintAccounts(opts) {
     const body = (await res.json()) || {};
     list = body.accounts || [];
     abRead = body.autobalance || null;   // kosmos#7152 slice 2 (review 9: this read's own, not a page-wide global)
+    hiddenDef = body.claudeDefaultHidden && typeof body.claudeDefaultHidden === 'object' ? body.claudeDefaultHidden : null;
     if (acctReadOpen === mine) acctReadOpen = 0;
     if (mine !== ACCT_EPOCH) return;
   } catch {
@@ -34526,7 +34528,7 @@ async function paintAccounts(opts) {
               /* #2684: the DEFAULT disconnect clears ONLY the oauth identity from
                  <HOME>/.claude.json; the folder + history are kept. */
               /* kosmos#10943: the default row's control reads as removal, because to the person it is one. */
-              ? 'Removes this account from Kosmos: it is no longer shown, checked or asked about. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept, so signing in again brings it back.'
+              ? 'Removes this account from Kosmos: it is no longer shown, checked or asked about. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept. If it signs in here again it stays hidden until you press Show it under your Claude accounts.'
               : a.apiKey
               ? 'Takes this account off the list and erases its saved API key from this computer. Nothing else is deleted: its folder is moved aside and Kosmos stops looking inside it, so any history kept only there will not appear any more.'
               : 'Takes this account off the list. Its sign-in file stays on this computer, so nothing is deleted, and Kosmos stops looking inside it, so any history kept only there will not appear any more.')
@@ -34574,7 +34576,26 @@ async function paintAccounts(opts) {
      attribute and value, so a person tabbing through the rows does not lose their place. */
   const fEl = followUp && box.contains(document.activeElement) ? document.activeElement : null;
   const fAttr = fEl ? [...fEl.attributes].find((x) => x.name.startsWith('data-')) : null;
-  box.innerHTML = accountGroupsHtml(list, acctRowHtml);
+  /* kosmos#10943: one quiet line, only while a removed default account is being hidden, so the way back is findable
+     and never nags. It names no address: it is the person's own removal, and the line sits on a page others may see. */
+  box.innerHTML = accountGroupsHtml(list, acctRowHtml)
+    + (hiddenDef ? '<p class="dhint acct-hidden-default" style="margin:10px 0 0;">1 Claude account removed from this computer. '
+      + '<button type="button" class="linkish" data-show-hidden-default>Show it</button></p>' : '');
+  const showHid = box.querySelector('[data-show-hidden-default]');
+  if (showHid) {
+    showHid.addEventListener('click', async () => {
+      showHid.disabled = true;
+      try {
+        const r = await fetch('/api/accounts/claude/default/show', { method: 'POST' });
+        if (!r.ok) throw new Error('no');
+        paintAccounts();
+      } catch {
+        showHid.disabled = false;
+        acctCancelSay();   // #1659: every writer to this line cancels a pending announcement first
+        if (msg) msg.textContent = 'We could not show that account again. Try once more.';
+      }
+    });
+  }
   loginAdvSyncCovered();   // #5407: a notice whose row now says the same thing steps aside here
   if (fAttr) {
     const back = [...box.querySelectorAll('[' + fAttr.name + ']')].find((x) => x.getAttribute(fAttr.name) === fAttr.value);
