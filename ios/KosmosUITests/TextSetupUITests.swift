@@ -37,8 +37,6 @@ final class TextSetupUITests: XCTestCase {
         let boxes = app.textFields["Six-digit code"], again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
         XCTAssertLessThan(rule.frame.maxY, boxes.frame.minY, "the rule is not above the code boxes")
         XCTAssertTrue(again.exists && signIn.exists, "Send again or Sign in is missing")
-        XCTAssertEqual(again.frame.midY, signIn.frame.midY, accuracy: 2, "Send again is not beside Sign in")
-        XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "Send again and Sign in are not one height (a wrapped label)")
         // New to Kosmos+? is in the card, under the rule and above the boxes (Splinter 12-12 17:12).
         let out0 = app.buttons["New to Kosmos+?"]
         let check = app.staticTexts["No code yet? Check the address for a typo, and look in spam."]
@@ -50,6 +48,9 @@ final class TextSetupUITests: XCTestCase {
         if !pad.waitForExistence(timeout: 20) { keep(app, "code-no-pad"); XCTFail("the number pad did not show on the code step") }
         else {
             Thread.sleep(forTimeInterval: 1.5)   // the pad's slide (and the view's scroll after it) has finished: frames at rest
+            // Review 7: the pair read at rest, after the scrolls, not while the pad slides in.
+            XCTAssertEqual(again.frame.midY, signIn.frame.midY, accuracy: 2, "Send again is not beside Sign in")
+            XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "Send again and Sign in are not one height (a wrapped label)")
             XCTAssertLessThanOrEqual(out0.frame.maxY, pad.frame.minY + 1, "New to Kosmos+? is under the number pad")
             XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "Sign in is under the number pad")
             XCTAssertLessThanOrEqual(again.frame.maxY, pad.frame.minY + 1, "Send again is under the number pad")
@@ -91,7 +92,7 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(back.exists, "no Back bar to measure the top against")
         let top = back.frame.maxY
         // The column must have been too tall for the space, or this test checks nothing: the title has scrolled under
-        // the Back bar. Without the scroll, the title stays in view and the buttons sit under the pad.
+        // the Back bar (this proves the overflow, not the scroll; the checks below, buttons above the pad, test that).
         XCTAssertLessThan(app.staticTexts["Check your email"].frame.minY, top, "the column fit at this size, so the scroll was not tested")
         XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "at large text Send again and Sign in are not one height")
         for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
