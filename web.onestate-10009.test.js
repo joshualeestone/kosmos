@@ -41,7 +41,8 @@ function constBlock(name) {
   return m[0];
 }
 
-/* The overlay with a given board poll (LAST) and known projects; nothing else from the page. */
+/* The overlay with a given board poll (LAST) and known projects; nothing else from the page. times.askedAt is when the
+   board poll in LAST was sent (LAST_ASKED_AT), times.pjAt when the projects poll was (PJ_ASKED_AT); LAST_AT is now. */
 function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
   const stale = RAW.match(/^const ONE_STATE_STALE_MS = \d+;/m);
   assert.ok(stale, 'ONE_STATE_STALE_MS vanished from web/index.html');
@@ -58,7 +59,7 @@ function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
     pageFnSource('boardCardOf'),
     pageFnSource('memberWithOneState'),
     'return { memberWithOneState, memberPresent };',
-  ].join('\n'))(LAST, PROJECTS, Date.now(), times.lastAt == null ? Date.now() : times.lastAt, times.pjAt == null ? Date.now() : times.pjAt);
+  ].join('\n'))(LAST, PROJECTS, Date.now(), times.askedAt == null ? Date.now() : times.askedAt, times.pjAt == null ? Date.now() : times.pjAt);
 }
 const fleet = require('./test-support/fleet');
 const projects = require('./engine/projects');
@@ -156,9 +157,9 @@ test('kosmos#10009: laid over once (the notice and the row both ask)', () => {
 test('kosmos#10009 review 6: a board reading well behind the projects one is not laid over (the board poll failing)', () => {
   const now = Date.now();
   const m = member('a', { state: 'needs_you', needsYouHere: 'question' });
-  const stale = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 60000, pjAt: now });
+  const stale = overlay([card('a', { state: 'idle' })], undefined, { askedAt: now - 60000, pjAt: now });
   assert.equal(stale.memberWithOneState(m), m, 'a minute-old board card was laid over a fresh projects reading');
-  const fresh = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 2000, pjAt: now });
+  const fresh = overlay([card('a', { state: 'idle' })], undefined, { askedAt: now - 2000, pjAt: now });
   assert.equal(fresh.memberWithOneState(m).state, 'idle', 'CONTROL: a board reading one poll behind is laid over');
 });
 
@@ -212,9 +213,9 @@ test('kosmos#10009 review 7: out of step, the member is marked pending, so the n
 test('kosmos#10009 review 8: a stale board reading does not make an off-roster member present either', () => {
   const now = Date.now();
   const m = member('a', { present: false, tied: false, state: 'unknown' });
-  const stale = overlay([card('a', { state: 'stopped', running: false })], undefined, { lastAt: now - 60000, pjAt: now });
+  const stale = overlay([card('a', { state: 'stopped', running: false })], undefined, { askedAt: now - 60000, pjAt: now });
   assert.equal(stale.memberPresent(m), false, 'a minute-old board card made a member we cannot see read as present');
-  const fresh = overlay([card('a', { state: 'stopped', running: false })], undefined, { lastAt: now - 2000, pjAt: now });
+  const fresh = overlay([card('a', { state: 'stopped', running: false })], undefined, { askedAt: now - 2000, pjAt: now });
   assert.equal(fresh.memberPresent(m), true, 'CONTROL: a fresh board card does');
 });
 
@@ -236,20 +237,20 @@ test('kosmos#10009 rebase review 5: every card field the row\'s word, red and do
   }
 });
 
-test('kosmos#10059: the two readings are compared by when each poll was SENT, so a slow board answer counts as old as its asking', () => {
+test('kosmos#10059: the 15 s rule is applied to the two send times (a board poll asked 16 s before the projects poll is stale)', () => {
   const now = Date.now();
   const m = member('a', { state: 'needs_you', needsYouHere: 'question' });
   // A board poll sent 16 s before the projects poll, answering after it (a slow /api/status): its reading is the older.
-  const late = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 16000, pjAt: now });
+  const late = overlay([card('a', { state: 'idle' })], undefined, { askedAt: now - 16000, pjAt: now });
   assert.equal(late.memberWithOneState(m), m, 'a board reading asked 16 s before the projects one was laid over it');
-  const near = overlay([card('a', { state: 'idle' })], undefined, { lastAt: now - 4000, pjAt: now });
+  const near = overlay([card('a', { state: 'idle' })], undefined, { askedAt: now - 4000, pjAt: now });
   assert.equal(near.memberWithOneState(m).state, 'idle', 'CONTROL: one asked 4 s before is laid over');
 });
 
 test('kosmos#10059: each poll stamps the moment it was sent, not the moment its answer landed', () => {
   const tickSrc = pageFnSource('tick');
   assert.match(tickSrc, /const pollStartAt = Date\.now\(\);/, 'tick no longer notes when its poll went out');
-  assert.match(tickSrc, /LAST_ASKED_AT = pollStartAt;/, 'the board reading is not stamped with its poll\'s send time');
+  assert.match(tickSrc, /LAST_ASKED_AT = early && typeof early\.at === 'number' \? early\.at : pollStartAt;/, 'the board reading is not stamped with its poll\'s send time (or the start-up request\'s, for the first poll)');
   const pj = pageFnSource('loadProjects');
   const asked = pj.indexOf('const askedAt = Date.now();');
   const sent = pj.indexOf("await fetch('/api/projects')");
