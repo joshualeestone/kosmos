@@ -591,6 +591,9 @@ test('#10939: a repeating task is not nudged inside its miss grace; it is once t
   assert.equal(tr.waitingForNextRun(early, now), false, 'fixture: a minute after its slot the task is not between runs');
   assert.equal(tr.missedRuns(early, now), null, 'fixture: a minute after its slot the run is inside its miss grace');
   assert.equal(nudge.openParts('ag', proj(early), now).length, 0, 'a run a minute past its slot was nudged as not reported');
+  // The Assigner still counts it as open work from the slot (the comment above openParts says so; this pins it).
+  assert.equal(require('./assigner').hasOpenWork('ag', [{ id: 'rp10939', archived: false, tasks: [early] }]), true,
+    'the Assigner stopped counting a due run in its grace as open work (update the comment above openParts)');
   const late = daily(20);
   assert.ok(tr.missedRuns(late, now), 'fixture: twenty minutes after its slot the run is missed');
   const parts = nudge.openParts('ag', proj(late), now);

@@ -57,7 +57,9 @@ const SENTENCE_CAP = 160;
    task, or one this agent marked built, holds nothing; agentnudge.test.js holds the two to agreement),
    narrowed to live projects because it must name a part the agent can pick up. Narrower too for a task on which the agent
    can do nothing before a day to come (kosmos#9513, engine/checkdates.js: 90 days at most). The Assigner still reads that one
-   as the agent's, so until the day it is neither nudged about it nor given other work in its place. */
+   as the agent's, so until the day it is neither nudged about it nor given other work in its place. And narrower for a
+   repeating task whose due run is still inside its miss grace (kosmos#10939): the Assigner counts it as open work from the
+   slot, so in the grace the agent is given no other work and is not yet nudged (the #10939 test pins both). */
 function openParts(session, projects, now = Date.now(), seen = null) {
   const tasks = require('./tasks');
   const out = [];
@@ -67,7 +69,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
     let tree = null;   // #6421: built once per project, only when one of this agent's open parts is found
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (tasks.isOnHold(t)) continue;
-      if (require('./taskrepeat').waitingForNextRun(t)) continue;   // #4787: between runs a repeating task holds no work
+      if (require('./taskrepeat').waitingForNextRun(t, now)) continue;   // #4787: between runs a repeating task holds no work
       const prog = tasks.progressOf(t);
       // kosmos#10696 part 3: a built repeating task is still nudged for a due run (waitingForNextRun above skips it between runs).
       if (prog.closed || (tasks.builtFor(t, session) && !t.repeat)) continue;   // kosmos#10696 part 3, as assigner.hasOpenWork
@@ -87,12 +89,12 @@ function openParts(session, projects, now = Date.now(), seen = null) {
         let due = {};
         if (t.repeat) {
           const tr = require('./taskrepeat');
-          const slot = tr.dueSlot(t);
+          const slot = tr.dueSlot(t, now);
           /* kosmos#10939 (12-12 feedback: nudged a minute before the agent's own timer for the run): a due slot still inside
-             its miss grace is not yet owed, by taskrepeat.missedRuns, the rule repeatdue and the missed count use. */
+             its miss grace is not yet owed: the nudge defers to taskrepeat.missedRuns, which repeatdue.owed calls too. */
           if (slot !== null && !tr.missedRuns(t, now)) continue;
           if (slot !== null) {
-            const latest = tr.latestAtOrBefore(t.repeat, slot, Date.now());
+            const latest = tr.latestAtOrBefore(t.repeat, slot, now);
             const at = latest === null ? slot : latest;
             /* kosmos#5920: the doctrine's per-run deadline for the latest due run, named so a retry that drags on knows
                when to record what it has and move on (taskrepeat.recordBy; none when it has already passed). */

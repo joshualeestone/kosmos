@@ -26,3 +26,12 @@ The assigner's view of open work (`tasks.js` hasOpenWork) is a separate path, no
 ## Weakest premise
 That the report's early nudge came from this path. repeatdue cannot fire inside its grace by construction, so this is
 the path that can; the report says only "about a minute before".
+
+## Review round 1
+- WARNING, fixed: openParts mixed the caller's `now` with `Date.now()` (waitingForNextRun, dueSlot, latestAtOrBefore);
+  all three now take `now`, so one clock decides due and missed.
+- WARNING, fixed: the comment above openParts said it uses the Assigner's rule; for a repeating task inside its miss
+  grace it no longer does. The comment says so, and the #10939 test pins the Assigner's side (hasOpenWork true in the
+  grace), so the comment describes something a test guards.
+- WARNING, deferred (correct as is): a run reported early answers its slot, so the next nudge waits for the next slot
+  plus its grace. That is the shared rule, and it removes a false nudge that existed before.
