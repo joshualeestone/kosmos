@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: 1329-acceptance
-diff_hash: 891b31d9dd2d1957fec028fa66bd18a57fff096edec4ce298943763862b35d34
+diff_hash: 887b3ee374c99102d5844e27d465bbb2c0b8adb0183563f088348b301b8bc79d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-09-07T18:21:24Z
+timestamp: 2026-12-12T00:10:23Z
 iterations: 2
 converged: true
 ---
@@ -74,3 +74,6 @@ None.
   ~/.claude / ~/.codex / ~/.gemini are never read.
 - The header accurately separates classification (this file's lane) from location/reach (#2414) and
   documents the SCAN_SKIP neutral-folder footgun so the fixtures are actually reached.
+
+### CI fix (after the PR): suite (node linux 2/3)
+- [BLOCKER] The launch-record test read null on Linux CI: the runner sets CLAUDE_CONFIG_DIR, under which CONFIG() and the default-account file differ, so recordLaunchWrite rightly recorded nothing. FIXED: the test pins AGENT_WORKFORCE_CLAUDE_CONFIG (restored at the end) and asserts forgetReaches as a CONTROL. Old test under CLAUDE_CONFIG_DIR: 1 fail, the same TypeError; new: 13/13, plain and under CLAUDE_CONFIG_DIR with AGENT_WORKFORCE_HOME.
