@@ -217,7 +217,7 @@ test('a Mac in use that shows a reply opens no window, and drops what was gather
    runner once took 1.3 s between two replies, so a Mac left "in use for one more second" stopped holding the
    second reply (kosmos#10847 flake on Windows, 12-12). */
 function macLeft() {
-  phonenotify.setClock(() => Date.now() - 10000);   // the board's 20 s of "in use", 10 s left: room for a slow runner
+  phonenotify.setClock(() => Date.now() - (phonenotify.MAC_IN_USE_FRESH_MS - 10000));   // 10 s of "in use" left: room for a slow runner
   phonenotify.macInUse();
   phonenotify.setClock(null);
 }
@@ -230,7 +230,7 @@ test('a reply held for a Mac never replaces a newer one, nor buzzes after it', a
   try {
     // The hold ends inside the window: Ada's newer reply is gathered, Kai's has already buzzed.
     phonenotify.setReplyWindowForTests(4000);
-    phonenotify.setMacHoldForTests(2200);
+    phonenotify.setMacHoldForTests(3200);   // ends inside the window, 2 s after Ada's third reply comes
     const a = await reply('ada', 'One');
     macLeft();
     await reply('ada', 'Two'); await reply('kai', 'Two');   // held for the Mac
@@ -256,7 +256,7 @@ test('a reply held for a Mac never replaces a newer one, nor buzzes after it', a
     const f = await reply('ada', 'Six');
     await wait(3200);
     assert.deepEqual(ids(), [d, f], 'a held reply buzzed after the newer, gathered one');
-  } finally { phonenotify.setReplyWindowForTests(WINDOW); phonenotify.setMacHoldForTests(12000); }
+  } finally { phonenotify.setReplyWindowForTests(WINDOW); phonenotify.setMacHoldForTests(12000); phonenotify.resetMacForTests(); }
 });
 
 test('after a push that failed the next reply goes at once, and one already gathered goes at the end', async () => {
