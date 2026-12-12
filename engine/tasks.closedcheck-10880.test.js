@@ -66,6 +66,15 @@ test('with closedCheck the holder corrects the check; the task stays closed and 
   assert.equal(get(n).doneWhenResults[1].earlier[0].earlier, undefined);
 });
 
+test('a reopen clears the reports, the kept earlier ones with them (kosmos#8464)', () => {
+  const n = closedTask();
+  tasks.setCheckResult(pid, n, 2, true, 'they pass now', { by: 'mona', closedCheck: true });
+  assert.equal(get(n).doneWhenResults[1].earlier.length, 1, 'CONTROL: one report kept');
+  tasks.reopen(pid, n, { person: true, why: 'one more thing' });
+  assert.equal(tasks.progressOf(get(n)).closed, false, 'CONTROL: reopened');
+  assert.equal(get(n).doneWhenResults, undefined);
+});
+
 test('the earlier reports are capped at five', () => {
   const n = closedTask();
   for (let i = 0; i < 8; i += 1) tasks.setCheckResult(pid, n, 2, i % 2 === 0, 'report ' + i, { by: 'mona', closedCheck: true });
