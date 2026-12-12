@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: winsandbox-10803-s2
-diff_hash: b202e4b852323907c174dfd0589b2768eb1793eb1b88561ef3a31aeec69c0014
+diff_hash: 156aeb0901652769a7b2916b09e0bb1a565e1e38299701bec36db2623588cdde
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T23:41:52Z
+timestamp: 2026-12-12T00:10:35Z
 iterations: 4
 converged: true
 ---
@@ -95,3 +95,6 @@ Converged: round 4 has no BLOCKER and its one WARNING is in the inert direction 
   board (own data folder) would have written the runner's real ~/.claude.json. Fixed in the test, which now gives its
   board its own trust file and settings file under its temp root. Checked with the gate's own functions: with them,
   both targets stay in the temp root; without them, both reach the home (control).
+
+### CI fix (after the PR): suite (node linux 2/3)
+- [BLOCKER] The launch-record test read null on Linux CI: the runner sets CLAUDE_CONFIG_DIR, under which CONFIG() and the default-account file differ, so recordLaunchWrite rightly recorded nothing. FIXED: the test pins AGENT_WORKFORCE_CLAUDE_CONFIG (restored at the end) and asserts forgetReaches as a CONTROL. Old test under CLAUDE_CONFIG_DIR: 1 fail, the same TypeError; new: 13/13, plain and under CLAUDE_CONFIG_DIR with AGENT_WORKFORCE_HOME.
