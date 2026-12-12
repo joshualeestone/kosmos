@@ -2340,7 +2340,7 @@ function driveInfoFor(ctx) {
   } catch (_) { return null; }
 }
 
-/* kosmos#8214, as install/kosmos cmd_task files: each built task's delivered file fingerprinted again on this computer,
+/* kosmos#8214, as install/kosmos cmd_task files: each built or closed task's delivered file fingerprinted again on this computer,
    from the board's built list (with the agent's own token, as task list), printed by engine/tasklist.js filesLines, the
    one copy both CLIs run. Read-only. */
 async function taskFiles(ctx, args) {

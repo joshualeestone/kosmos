@@ -1213,7 +1213,8 @@ function deliveredRows(rows, { limit = CLOSED_DELIVERED_MAX } = {}) {
     if (!kept) continue;
     const latest = new Map();
     for (const e of kept) latest.set(e.name, e);   // oldest first, so the last of each name wins
-    out.push({ projectId: t.projectId, number: t.number, sentence: t.sentence, closedAt: t.closedAt || null,
+    // Review 7: closedAtOf, so a task closed by its last part (no top-level closedAt) sorts by when it closed.
+    out.push({ projectId: t.projectId, number: t.number, sentence: t.sentence, closedAt: closedAtOf(t),
       ...(t.addedVia ? { addedVia: t.addedVia } : {}), ...(t.addedBy ? { addedBy: t.addedBy } : {}),
       ...(Array.isArray(t.whoNames) ? { whoNames: t.whoNames } : {}), files: Array.from(latest.values()) });
   }
@@ -1335,7 +1336,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
           const mine = whoOf(t).includes(who) || (Array.isArray(t.deliveredFiles) && t.deliveredFiles.some((e) => e && e.by === who));
           if (!mine) { closedNotYours = true; throw NO_WRITE; }
           const latest = (name) => (Array.isArray(t.deliveredFiles) ? t.deliveredFiles : []).filter((e) => e && e.name === name).pop();
-          const fresh = sentFiles.filter((f) => { const l = latest(f.name); return !l || l.fingerprint !== f.fingerprint; });
+          // Review 7: a file sent from a new path is recorded too (it was moved), so task files checks where it is now.
+          const fresh = sentFiles.filter((f) => { const l = latest(f.name); return !l || l.fingerprint !== f.fingerprint || (f.path && f.path !== l.path); });
           closedFilesNow = { sent: sentFiles.map((f) => f.name), recorded: fresh.map((f) => f.name) };
           if (!fresh.length) { changed = t; throw NO_WRITE; }
           /* Review 2: a new file name is taken only while the record has room for it: past DELIVERED_KEEP files, history
