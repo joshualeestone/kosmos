@@ -51,3 +51,6 @@ Built on top of slice 1 (branch revising-9945, pull request #9986), which gives 
 
 #### Iteration 6
 - [NIT] Clean. Taken: the own-message comment now names the twin-key edge (a named token whose key another agent shares is not matched to a row stored under the key, so its own message can still light its row; mine=1 has the same rule); a test title that claimed more than its body.
+
+## Rebase onto main 12-12, one line resolved by hand
+server.js conflicted on the task list's sendJson line: main (kosmos#10880) added `...deliveredRows,` where this branch wraps each row with inputOf. The resolved line keeps both, main's field in main's place. Every other file's change is byte-identical to before (same patch id); server.js differs from the pre-rebase change only on that line, by main's field. Tests on the rebased tree: this branch's four builtinput suites (62 tests) and #10880's three (8 tests) pass.
