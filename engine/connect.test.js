@@ -3604,3 +3604,44 @@ test('#9604: dropping the exec seam first still leaves nothing able to run for r
   const got = await connect.runForTests('/bin/echo', ['x'], {});
   assert.equal(got.dryRun, true, 'run() executed a real program after the seam was taken away');
 });
+
+/* kosmos#10943: a sign-in the person finishes on the DEFAULT folder ends a removal of the default account, so the
+   account they removed comes back when they deliberately sign in to it again. The control: a sign-in finished on a
+   labelled account leaves the removal in place. */
+function markDefaultRemoved() {
+  const file = nodePath.join(require('./store').ROOT, 'claude-default-removed.json');
+  fs.mkdirSync(nodePath.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ email: 'owner@example.com', organizationUuid: null, at: new Date().toISOString() }));
+  return file;
+}
+
+driverTest('kosmos#10943: a finished sign-in on the default ends a removal of the default account', async () => {
+  const accounts = require('./accounts');
+  markDefaultRemoved();
+  assert.ok(accounts.removedDefault(), 'the removal must be in place first, or this asserts nothing');
+  const term = fakeTerminal();
+  connect.setRunner(term.runner);
+  connect.setDryRun(false);
+  await connect.start();
+  await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
+  assert.ok(accounts.removedDefault(), 'starting a sign-in alone must not end it');
+  writeClaudeConfig(CONNECTED_CONFIG);
+  await until(() => connect.state().phase === connect.PHASE.CONNECTED, 5000);
+  assert.equal(accounts.removedDefault(), null);
+});
+
+driverTest('kosmos#10943 CONTROL: a finished sign-in on a labelled account leaves the default removed', async () => {
+  const accounts = require('./accounts');
+  const file = markDefaultRemoved();
+  const term = fakeTerminal();
+  connect.setRunner(term.runner);
+  connect.setDryRun(false);
+  const dir = nodePath.join(SANDBOX, '.claude-labelled-10943');
+  fs.mkdirSync(dir, { recursive: true });
+  await connect.start({ configDir: dir });
+  await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
+  fs.writeFileSync(nodePath.join(dir, '.claude.json'), JSON.stringify(CONNECTED_CONFIG));
+  await until(() => connect.state().phase === connect.PHASE.CONNECTED, 5000);
+  assert.ok(accounts.removedDefault(), 'a sign-in on another account must not bring the removed default back');
+  fs.rmSync(file, { force: true });
+});
