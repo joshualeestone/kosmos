@@ -75,6 +75,20 @@ test('a reopen clears the reports, the kept earlier ones with them (kosmos#8464)
   assert.equal(get(n).doneWhenResults, undefined);
 });
 
+test('a kept report keeps its moved-to and replaced marks', () => {
+  const n = closedTask();
+  const o = tasks.create(pid, { sentence: 'Where the rest went ' + n }).number;
+  const at = new Date().toISOString();
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === n
+    ? { ...t, doneWhenResults: [{ met: true, how: 'it loads', by: 'mona', at, replaced: { name: 'a.png', at } }, { met: false, how: 'two tests fail', by: 'mona', at, movedTo: o }] } : t)) }));
+  tasks.setCheckResult(pid, n, 1, false, 'it does not load now', { by: 'mona', closedCheck: true });
+  tasks.setCheckResult(pid, n, 2, true, 'they pass now', { by: 'mona', closedCheck: true });
+  const r = get(n).doneWhenResults;
+  assert.deepEqual(r[0].earlier[0].replaced, { name: 'a.png', at });
+  assert.equal(r[1].earlier[0].movedTo, o);
+  assert.equal(r[1].movedTo, undefined, 'the new report moved nothing');
+});
+
 test('the earlier reports are capped at five', () => {
   const n = closedTask();
   for (let i = 0; i < 8; i += 1) tasks.setCheckResult(pid, n, 2, i % 2 === 0, 'report ' + i, { by: 'mona', closedCheck: true });

@@ -153,6 +153,8 @@ function earlierResultsOf(list) {
   const out = list.filter((r) => r && typeof r === 'object' && typeof r.met === 'boolean' && typeof r.how === 'string')
     .slice(0, CHECK_EARLIER_KEEP)
     .map((r) => ({ met: r.met, how: r.how, by: typeof r.by === 'string' ? r.by : null, at: typeof r.at === 'string' ? r.at : null,
+      ...(r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? { movedTo: r.movedTo } : {}),
+      ...(replacedMark(r.replaced) ? { replaced: replacedMark(r.replaced) } : {}),
       ...(r.met === true && checkFileOf(r.file) ? { file: checkFileOf(r.file) } : {}), ...(r.afterClose === true ? { afterClose: true } : {}) }));
   return out.length ? out : null;
 }

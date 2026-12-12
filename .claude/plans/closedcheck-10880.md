@@ -38,4 +38,5 @@ is refused. What would change it: a card showing a reviewer locked out.
 - A reopen clears every check report, the kept earlier ones with them (kosmos#8464: a reopen is new work), so an
   ordinary report on a reopened task never meets a kept history. Keeping it across a reopen would change #8464.
 - The web copy of the check-corrected phrase is run against the same fixtures by engine/taskactphrase.test.js.
-
+- A kept report keeps its own moved-to and replaced marks (review 3). A file sent after the close stamps `replaced` on the
+  current report only: each kept report already carries the file it was checked on, so none reads against the new one.
