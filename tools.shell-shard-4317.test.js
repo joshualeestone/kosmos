@@ -498,7 +498,17 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
     fs.mkdirSync(path.join(home, '.cache', 'kosmos-run-markers'), { recursive: true });
     const now = Math.floor(Date.now() / 1000);
     fs.writeFileSync(path.join(home, '.cache', 'kosmos-run-markers', 'release-announce'), `promote 9.9.99\n${now}\n${now + 900}\n`);
-    assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '1/1', KOSMOS_SHELL_PLATFORM: 'mac', HOME: home }), [`${shardJs} run 1 1 mac`]);
+    // KOSMOS_WAIT_MAX_S 0: were it held, the run gives up at once and the assertion quotes why, not a timeout.
+    assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '1/1', KOSMOS_SHELL_PLATFORM: 'mac', HOME: home, KOSMOS_WAIT_MAX_S: '0' }), [`${shardJs} run 1 1 mac`]);
+    // CONTROL: the same run reading that folder is held by the announcement, so the arm above can fail.
+    const held = spawnBounded('bash', [path.join(ROOT, 'tools', 'run-tests.sh')], {
+      cwd: ROOT, env: { ...withoutPath, PATH: stub + path.delimiter + basePath, GITHUB_ACTIONS: 'true', KOSMOS_TEST_PART: 'shell',
+        KOSMOS_IGNORE_MACHINE_CLAIM: '1', KOSMOS_TESTS_IGNORE_SUITE: '1', KOSMOS_TESTS_IGNORE_HARNESS: '1', KOSMOS_WAIT_MAX_S: '0',
+        KOSMOS_SHELL_SHARD: '1/1', HOME: home, KOSMOS_RUN_MARKER_DIR: path.join(home, '.cache', 'kosmos-run-markers') },
+      encoding: 'utf8', timeout: 120000,
+    });
+    assert.notEqual(held.status, 0, 'CONTROL: a run reading the announced folder is held');
+    assert.match(String(held.stdout || '') + String(held.stderr || ''), /is announced on this machine/, 'CONTROL: and says why');
   } finally { fs.rmSync(stub, { recursive: true, force: true }); }
 });
 
