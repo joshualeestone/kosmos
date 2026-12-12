@@ -1385,6 +1385,32 @@ enum Board {
         return tone(a) == .needsYou && (word == "Idle" || word == "Working") ? "Issue" : word
     }
 
+    // kosmos#10800 (Josh 12-11 07:59): the chat's title shows the agent's name only, so a state the chat says nowhere
+    // else gets a line where its banner is. Working has its own line above the box; idle, and a blocked "Waiting" that
+    // does not need the person (#7342, Josh: it tells him nothing), say nothing, as before on the row. A Question or a
+    // permission says nothing while its card is in the chat (`cardShown`), and its word when it is not. Everything else
+    // that needs the person (not running, can't tell, a trust prompt, keeps stopping, a rate limit, a sign-in issue,
+    // a lost connection, Issue), and a restart, a reconnect or a crash loop, is said.
+    static func chatStateLine(_ a: Agent, cardShown: Bool) -> String? {
+        let word = toneWord(a)
+        switch tone(a) {
+        case .working: return nil
+        case .asked: return cardShown ? nil : "Status: \(word)"
+        case .needsYou:
+            if cardShown && (word == "Needs permission" || word == "Question") { return nil }
+            return "Status: \(word)"
+        case .quiet:
+            // Keyed on the state, not the word: the Mac words a restart its own way ("Switching to Opus"). Any other quiet
+            // word, including one the Mac adds later, stays unsaid, as calm as Idle.
+            // A trust prompt waits on the person whatever tone the board gave it (its row pill is the blue asks).
+            // Review 1: two quiet words reach the phone only as the Mac's own words (engine/cardlabel.js labelOf, #9422,
+            // #10422, #7786) and only the title said them, so they are named here.
+            // Review 2: and "Can't tell", which the Mac sends quiet for a state it does not know.
+            let quietSaid = word == "Not reporting" || word == "Not started yet" || word == "Can't tell"
+            return a.state == "restarting" || a.reconnecting || a.crashLooping || a.needsTrust || quietSaid ? "Status: \(word)" : nil
+        }
+    }
+
     static func pill(_ a: Agent) -> Pill? {
         let p = statePill(a)
         if p == .asks { return p }
@@ -3340,6 +3366,14 @@ enum Board {
     }
     // The agent's state is a wait on the person (needs_you, question, approval), and it is neither crash looping nor failed
     // to restart.
+    // kosmos#10800 review 3: whether the chat itself already says this agent is asking: its buttons (liveChoices), or the
+    // row for a question or permission with no buttons that says where to answer (askingNow, kosmos#8952). Then the
+    // banner does not say the Question or Needs permission word again (chatStateLine's cardShown).
+    static func chatSaysTheAsk(_ t: Thread, agent a: Agent) -> Bool {
+        if liveChoices(t) != nil { return true }
+        guard let last = t.rows.last(where: { $0.wayThrough == .question || $0.wayThrough == .permission }) else { return false }
+        return askingNow(last, in: t.rows, waiting: waitsOnAnswer(a), approval: a.awaitingApproval)
+    }
     static func waitsOnAnswer(_ a: Agent) -> Bool {
         ["needs_you", "question", "approval"].contains(a.state) && !a.crashLooping && !a.restartFailed
     }

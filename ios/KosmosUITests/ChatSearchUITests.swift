@@ -34,7 +34,7 @@ final class ChatSearchUITests: XCTestCase {
         XCTAssertTrue(newest.waitForExistence(timeout: 20), "CONTROL: the long chat did not open at its newest message")
         KeyboardSlideUITests.settle(newest)
 
-        app.buttons["Search this conversation"].firstMatch.tap()
+        BarMenu.choose(app, more: BarMenu.chatMore(app), item: "Search this chat")   // kosmos#10800: in the "..." menu
         let field = app.textFields["Search this conversation"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field after the search button")
         // The field is focused a turn after it shows: type only once the keyboard is up.
