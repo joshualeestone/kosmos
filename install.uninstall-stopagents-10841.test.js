@@ -34,6 +34,12 @@ const REAL_TMUX = (() => {
   return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
 })();
 const SKIP = SKIP_POSIX_SHELL || (REAL_TMUX ? false : 'no tmux on this machine');
+/* kosmos#10929: what a fixture session runs, in place of `exec cat`. A hard kill (SIGKILL; tools/run-tests.sh sends one
+   to a file that outlives its TERM) skips every t.after, so a session that runs forever kept its private server up with
+   nothing left to end it. This one ends within a second of this test process, its session closes, and tmux exits with
+   its last session. TEST_ALIVE is the check, for the loops that wait before the uninstall starts. */
+const TEST_ALIVE = `kill -0 ${process.pid} 2>/dev/null`;
+const HOLD = `while ${TEST_ALIVE}; do sleep 1; done`;
 
 /* A sandboxed install, the shape install.uninstall-litter-1547.test.js uses, with agent jobs for `jobs`. Its tmux is
    a wrapper: `guard` passes a call only when it names a socket (-S), `refuse` records any call and fails it. */
@@ -91,7 +97,7 @@ function sandbox(t, jobs, tmuxMode) {
   const tx = (...a) => spawnSync(REAL_TMUX, ['-S', sock, ...a], { encoding: 'utf8', env });
   t.after(() => { killServerAt(REAL_TMUX, sock); });
   const start = (name, mark) => {
-    assert.equal(tx('-f', '/dev/null', 'new-session', '-d', '-s', name, 'exec cat').status, 0, `${name} did not start`);
+    assert.equal(tx('-f', '/dev/null', 'new-session', '-d', '-s', name, HOLD).status, 0, `${name} did not start`);
     if (mark) assert.equal(tx('set-option', '-t', `=${name}:`, '@kosmos_agent', mark).status, 0, `${name} was not marked`);
   };
   const sessions = () => (tx('list-sessions', '-F', '#{session_name}').stdout || '').split('\n').filter(Boolean).sort();
@@ -131,9 +137,9 @@ test('FROM INSIDE: an uninstall run inside an owned session finishes, then stops
   const log = path.join(sb.root, 'inside.out');
   const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
   /* The pane runs the uninstall itself, with the socket named; tmux sets TMUX and TMUX_PANE in it. */
-  const cmd = `KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; echo "RC=$?" >> ${q(log)}; exec cat`;
+  const cmd = `KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; echo "RC=$?" >> ${q(log)}; ${HOLD}`;
   assert.equal(sb.tx('new-session', '-d', '-s', 'inside', '/bin/sh', '-c',
-    `while [ "$(${q(REAL_TMUX)} -S ${q(sb.sock)} show-options -t =inside: -v @kosmos_agent 2>/dev/null)" != inside ]; do sleep 0.1; done; ${cmd}`).status, 0,
+    `while [ "$(${q(REAL_TMUX)} -S ${q(sb.sock)} show-options -t =inside: -v @kosmos_agent 2>/dev/null)" != inside ]; do ${TEST_ALIVE} || exit; sleep 0.1; done; ${cmd}`).status, 0,
     'the inside session did not start');
   assert.equal(sb.tx('set-option', '-t', '=inside:', '@kosmos_agent', 'inside').status, 0, 'inside was not marked');
 
@@ -266,7 +272,7 @@ test('THE REAL SERVER, NAMED: a socket setting that is the account\'s default se
   const uid = String(process.getuid());
   fs.mkdirSync(path.join(tmpdir, `tmux-${uid}`), { recursive: true, mode: 0o700 });
   const def = path.join(tmpdir, `tmux-${uid}`, 'default');
-  const up = spawnSync(REAL_TMUX, ['-S', def, '-f', '/dev/null', 'new-session', '-d', '-s', 'sam', 'exec cat'], { encoding: 'utf8', env: sb.env });
+  const up = spawnSync(REAL_TMUX, ['-S', def, '-f', '/dev/null', 'new-session', '-d', '-s', 'sam', HOLD], { encoding: 'utf8', env: sb.env });
   assert.equal(up.status, 0, `the stand-in server did not start (${def.length} characters): ${up.stderr}`);
   spawnSync(REAL_TMUX, ['-S', def, 'set-option', '-t', '=sam:', '@kosmos_agent', 'sam'], { env: sb.env });
   t.after(() => killServerAt(REAL_TMUX, def));
@@ -323,7 +329,7 @@ test('INSIDE AN UNMARKED SESSION WITH AN AGENT\'S NAME: it is named as left, and
   const done = path.join(sb.root, 'sam.done');
   const q = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`;
   assert.equal(sb.tx('new-session', '-d', '-s', 'sam', '/bin/sh', '-c',
-    `KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; : > ${q(done)}; exec cat`).status, 0,
+    `KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; : > ${q(done)}; ${HOLD}`).status, 0,
     'the session did not start');
   for (let i = 0; i < 900 && !fs.existsSync(done); i++) spawnSync('/bin/sleep', ['0.1']);
   const out = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '(no output)';
@@ -388,9 +394,9 @@ test('TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE both rem
   sb.start('bystander', null);
   const log = path.join(sb.root, 'me.out');
   const q = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`;
-  const cmd = `env -u TMUX -u TMUX_PANE KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; exec cat`;
+  const cmd = `env -u TMUX -u TMUX_PANE KOSMOS_UNINSTALL_TMUX_SOCKET=${q(sb.sock)} /bin/bash ${q(SETUP)} --uninstall > ${q(log)} 2>&1; ${HOLD}`;
   assert.equal(sb.tx('new-session', '-d', '-s', 'me', '/bin/sh', '-c',
-    `while [ "$(${q(REAL_TMUX)} -S ${q(sb.sock)} show-options -t =me: -v @kosmos_agent 2>/dev/null)" != me ]; do sleep 0.1; done; ${cmd}`).status, 0,
+    `while [ "$(${q(REAL_TMUX)} -S ${q(sb.sock)} show-options -t =me: -v @kosmos_agent 2>/dev/null)" != me ]; do ${TEST_ALIVE} || exit; sleep 0.1; done; ${cmd}`).status, 0,
     'the session did not start');
   assert.equal(sb.tx('set-option', '-t', '=me:', '@kosmos_agent', 'me').status, 0, 'me was not marked');
   let gone = false;
