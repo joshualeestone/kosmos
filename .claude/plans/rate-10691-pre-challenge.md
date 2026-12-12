@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: rate-10691
-diff_hash: 26e177205969d6a801ce743a1fa6faa2f162a29ca45f59cce77870798763f5fa
+diff_hash: e59df455f731de8a6b8eccaaee27c10c0ab220e01cc6eecd7d90554393609cc3
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-11T00:33:31Z
@@ -139,3 +139,6 @@ converged: false
 - The tolerant decoder keeps askedAt across app versions, tested with a mutant
 
 Rebased 2026-12-12T21:51:12Z onto main da3b52ee02: the 534 changed lines are identical (cmp) to the reviewed ones; only diff context moved, so the hash was restamped.
+
+#### Iteration 9 (sonnet, the f253383bc6 fix alone, 2026-12-12T22:30:37Z)
+CI's switched Release build (KOSMOS_STORE_SHOTS) failed: reviewSettingUp and reviewFailing sat inside that #if's #else. f253383bc6 moves them above it. Measured on this Mac: the switched Release build succeeds and check-no-shots-flag.sh fails on it (VERDICT: FAIL, the found-it line present), as CI requires. Blind round on the commit: 0 BLOCKER, 0 WARNING, 1 NIT kept (the new comment's wording reads awkwardly; it is accurate, and #6262 is the card check-no-shots-flag.sh names). The reviewer also confirmed every other symbol the branch added compiles in all four configurations.
