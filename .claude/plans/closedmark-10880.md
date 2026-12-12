@@ -100,3 +100,11 @@ The person preferring the corrected-check half first (then slice 2 goes first).
 - A close of a task that was already closed does not rewrite its kept files.
 - NITs left: "again" in the phrase (see review 4); deliveredRows' title fields; task show does not print kept files
   (task files is where they are read; a follow-up if task show should).
+
+## Review 6 (sonnet) changes
+
+- A route test: the page's Tasks view (view=tasks) and the project view serve a closed task's kept files with no path
+  anywhere in the response; it goes red with the deliveredFiles strip switched off.
+- Deferred: an agent named in a kept file's `by` may add to the closed task after it leaves the task. Names are how the
+  board knows every holder; a reused name inherits a holder's part the same way. The sender arm is tested.
+- Deferred: the "review N" comment markers follow this repo's convention (kosmos#NNNN review N).
