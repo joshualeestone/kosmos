@@ -513,7 +513,7 @@ test('ONLY ANOTHER INSTALL\'S AGENT: the run does not also say it found no runni
 /* kosmos#10929: a fixture session must end with this test process, so a hard kill leaves no server behind. That was
    measured by hand (a SIGKILL left one server before HOLD, none after); this pin holds the file to the shape that was
    measured, by its text: every new-session starts /bin/sh on a command that reaches HOLD, and none runs a cat, a long
-   sleep or a tail -f. A command written as ${cmd} is read from its nearest `const cmd =` line above the call. It cannot
+   sleep or a tail -f. A command written as ${cmd} is read from the nearest `const cmd =` line above the call, inside the same test. It cannot
    see a session started some other way (a helper in another file, an argument list built at run time, a command held
    in a name other than cmd). */
 test('THE HOLD PIN: every new-session here starts /bin/sh on a command that reaches HOLD, and none runs a command that may not end', () => {
@@ -528,13 +528,14 @@ test('THE HOLD PIN: every new-session here starts /bin/sh on a command that reac
     let site = src.slice(i, end);
     if (site.includes('${cmd}')) {
       const d = src.lastIndexOf('const cmd = ', i);
-      assert.ok(d !== -1, `a new-session runs \${cmd} with no const cmd above it: ${site}`);
+      const testStart = src.lastIndexOf('\ntest(', i);
+      assert.ok(d !== -1 && d > testStart, `a new-session runs \${cmd} with no const cmd above it in the same test: ${site}`);
       const def = src.slice(d, src.indexOf('\n', d));
       assert.match(def, /\$\{HOLD\}`;$/, `a fixture session's cmd does not end on HOLD: ${def}`);
       site += '\n' + def;
     }
     assert.match(site, /'\/bin\/sh', '-c'/, `a fixture session runs in the person's own shell, not /bin/sh: ${site}`);
     assert.match(site, /\bHOLD\b/, `a fixture session does not end with the test process: ${site}`);
-    assert.doesNotMatch(site, /\bcat\b|\bsleep\s+\d{3,}|\btail\s+-f\b/, `a fixture session runs a command that may not end (a cat, a long sleep or a tail -f): ${site}`);
+    assert.doesNotMatch(site, /\bcat\b|\bsleep\s+\d{3,}|\btail\s+-f\b/, `a fixture session's text names a command that may not end (a cat, a long sleep or a tail -f): ${site}`);
   });
 });
