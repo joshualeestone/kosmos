@@ -1,28 +1,31 @@
 {
-  "version": "0.8.59",
+  "version": "0.8.60",
   "highlights": [
     {
-      "icon": "spark",
-      "title": "Answer Gemini and Grok by number",
-      "line": "When a Gemini or Grok agent asks you to choose, its page shows the question, and you can answer with the number of your choice.",
+      "icon": "chat",
+      "title": "Answer a form of several questions",
+      "line": "When an agent asks several questions in one form, or lets you tick several answers, its page shows a button for each step and a Submit.",
       "platforms": [
         "mac"
       ]
     },
     {
-      "icon": "swarm",
-      "title": "The Issue tile says why",
-      "line": "Press Issue on the Agents page, and it says above the agents why each one is listed. Press a name to open that agent."
+      "icon": "tasks",
+      "title": "Accept a repeating task's build",
+      "line": "A built repeating task shows \"Accept the build\" beside \"Mark as done\": you take the build, and the task keeps repeating."
     },
     {
-      "icon": "tasks",
-      "title": "Missed runs show on the project",
-      "line": "When a run missed while Kosmos was off waits on you, its project says Missed run. Press \"Leave it\" to skip that run."
+      "icon": "spark",
+      "title": "Updates finish by themselves",
+      "line": "After an update, the page in front of you reloads itself once nothing could be lost: no draft, no open box, nothing running."
     },
     {
       "icon": "chat",
-      "title": "Your initial beside your messages",
-      "line": "With a name and no photo, your own messages in rooms and direct messages now carry your initial."
+      "title": "Choices as buttons on Windows",
+      "line": "On Windows, an agent that needs you to choose offers the answers as buttons on its reply.",
+      "platforms": [
+        "windows"
+      ]
     }
   ]
 }

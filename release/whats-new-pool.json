@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.58",
+  "lastProd": "0.8.59",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5214,7 +5214,11 @@
       ],
       "rank": 1,
       "since": "0.8.59",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.59",
+      "shipped": {
+        "mac": "0.8.59"
+      }
     },
     {
       "title": "The Issue tile says why",
@@ -5222,7 +5226,12 @@
       "icon": "swarm",
       "rank": 2,
       "since": "0.8.59",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.59",
+      "shipped": {
+        "mac": "0.8.59",
+        "windows": "0.8.59"
+      }
     },
     {
       "title": "Missed runs show on the project",
@@ -5230,7 +5239,12 @@
       "icon": "tasks",
       "rank": 3,
       "since": "0.8.59",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.59",
+      "shipped": {
+        "mac": "0.8.59",
+        "windows": "0.8.59"
+      }
     },
     {
       "title": "Your initial beside your messages",
@@ -5238,10 +5252,62 @@
       "icon": "chat",
       "rank": 4,
       "since": "0.8.59",
+      "status": "shown",
+      "shownIn": "0.8.59",
+      "shipped": {
+        "mac": "0.8.59",
+        "windows": "0.8.59"
+      }
+    },
+    {
+      "title": "Answer a form of several questions",
+      "line": "When an agent asks several questions in one form, or lets you tick several answers, its page shows a button for each step and a Submit.",
+      "icon": "chat",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 1,
+      "since": "0.8.60",
+      "status": "pending"
+    },
+    {
+      "title": "Accept a repeating task's build",
+      "line": "A built repeating task shows \"Accept the build\" beside \"Mark as done\": you take the build, and the task keeps repeating.",
+      "icon": "tasks",
+      "rank": 2,
+      "since": "0.8.60",
+      "status": "pending"
+    },
+    {
+      "title": "Updates finish by themselves",
+      "line": "After an update, the page in front of you reloads itself once nothing could be lost: no draft, no open box, nothing running.",
+      "icon": "spark",
+      "rank": 3,
+      "since": "0.8.60",
+      "status": "pending"
+    },
+    {
+      "title": "Choices as buttons on Windows",
+      "line": "On Windows, an agent that needs you to choose offers the answers as buttons on its reply.",
+      "icon": "chat",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 4,
+      "since": "0.8.60",
+      "status": "pending"
+    },
+    {
+      "title": "A closed task still takes its files",
+      "line": "On a closed task, kosmos task built --file records a file and kosmos task check corrects a check; earlier reports are kept.",
+      "icon": "tasks",
+      "rank": 184,
+      "notesOnly": true,
+      "since": "0.8.60",
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.58",
+  "lastProdWin": "0.8.59",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
