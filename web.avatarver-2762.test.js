@@ -289,9 +289,11 @@ test('#2762: the number of avatar URLs on the page is PINNED', () => {
   // address (its own arm above), and the page asks /api/avatars once; 17 render addresses became calls; 26 -> 14.
   // kosmos#10842: the person's picture is fetched once per version and kept as a blob: copy (keepYouPic), one fetch,
   // no render (the rows draw the copy through youPicUrl); 14 -> 15.
-  assert.equal(count, 15,
-    'the page now has ' + count + ' avatar URLs, not 15. NOTE: this counts every occurrence, '
-    + 'including 10 fetch() calls and 5 /api/you/avatar lines, so an unrelated fetch moves it too; '
+  // kosmos#10933: a saved picture is confirmed by reading it back, the agent's and yours, at the bare (no-store)
+  // address: two fetches, no render (the line shows a blob: of the bytes read, never the URL); 15 -> 17.
+  assert.equal(count, 17,
+    'the page now has ' + count + ' avatar URLs, not 17. NOTE: this counts every occurrence, '
+    + 'including 12 fetch() calls and 6 /api/you/avatar lines, so an unrelated fetch moves it too; '
     + 'that is deliberate fail-closed noise rather than a hole. If you ADDED a RENDER: is it painted through '
     + 'setLive / setIfChanged / paintThreadInto? Then it needs `?v=` the avatar version, or it will '
     + 'keep showing the old picture after a profile-image update (#2698, #2762, #2770). If it is '

@@ -37,7 +37,8 @@ test('#4885: Settings > Community says each agent\'s picture goes with it, and t
 test('#4885: every path that stores an agent\'s picture passes it through fitPicture first', () => {
   // The detail panel's file input, the create flow's pending picture, and a team member's portrait or mark.
   // #6722: the panel's picture is the editor's cut (`cut`), still fitted before it is stored.
-  assert.match(HTML, /const pic = await fitPicture\(cut\);[^\n]*\n\s*const res = await fetch\('\/api\/agent\/' \+ encodeURIComponent\(forAgent\) \+ '\/avatar',\n\s*\{ method: 'PUT', headers: \{ 'content-type': pic\.type \|\| cut\.type \}, body: pic \}\);/);
+  // kosmos#10933: the PUT now sits in a try that releases the line's save queue; still fitted first, and only that.
+  assert.match(HTML, /const pic = await fitPicture\(cut\);[^\n]*\n\s*try \{\n\s*sent = true;\n\s*res = await fetch\('\/api\/agent\/' \+ encodeURIComponent\(forAgent\) \+ '\/avatar',\n\s*\{ method: 'PUT', headers: \{ 'content-type': pic\.type \|\| cut\.type \}, body: pic \}\);/);
   assert.match(HTML, /const up = await fitPicture\(chosen\);/);
   assert.match(HTML, /blob = await fitPicture\(blob\);[^\n]*\n\s*const res = await fetch\('\/api\/agent\/' \+ encodeURIComponent\(name\) \+ '\/avatar', \{ method: 'PUT'/);
   // A tripwire, not a proof: it counts PUTs written in this one form, so a fourth written the same way trips it.
@@ -172,7 +173,10 @@ test('#4885: a quiet re-read that fails leaves the screen as it was; a page-load
 });
 
 test('#4885: the agent page says when a chosen picture could not be fitted for the community', () => {
-  assert.match(HTML, /const unsendable = !PICTURE_FITS\.has\(pic\)\s*&& \(pic\.size > PICTURE_MAX_BYTES \|\| !\['image\/png', 'image\/jpeg', 'image\/webp'\]\.includes\(pic\.type\)\);\s*msg\.textContent = unsendable \? 'Saved\. Kosmos could not fit this picture for the community, so it will not show there\.' : 'Saved\.';/);
+  // kosmos#10933: the sentence now follows the read-back confirmation ("<name>'s new picture is saved. <note>").
+  assert.match(HTML, /const unsendable = !PICTURE_FITS\.has\(pic\)\s*&& \(pic\.size > PICTURE_MAX_BYTES \|\| !\['image\/png', 'image\/jpeg', 'image\/webp'\]\.includes\(pic\.type\)\);\s*const note = unsendable \? 'Kosmos could not fit this picture for the community, so it will not show there\.' : '';/);
+  assert.match(HTML, /pictureSaid\(msg, shown, who \+ '\\u2019s new picture is saved\.', note, null, seq\);/);
+  assert.match(HTML, /said\.textContent = note \? words \+ ' ' \+ note : words;/);
   // fitPicture vouches for what it returns kept or redrawn, and only that.
   const fit = lift('fitPicture');
   assert.equal((fit.match(/PICTURE_FITS\.add\(/g) || []).length, 2, 'fitPicture vouches for something other than a kept or redrawn picture');
