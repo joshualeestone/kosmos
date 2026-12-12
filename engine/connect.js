@@ -371,6 +371,12 @@ function writeState(next) {
      Every write of connected counts, the already-signed-in answer to a start included (a terminal sign-in, then
      Sign in again in Kosmos); both writers are a person's action, never a poll. */
   if (next && next.phase === PHASE.CONNECTED) { try { loginexpiry.loginChanged(); } catch { /* never breaks the flow */ } }
+  /* kosmos#10943: a sign-in a person finished on the DEFAULT folder (no configDir: the default is signed in with no
+     override) ends a removal of the default account, even when it is the same account: signing in again is how they
+     ask for it back. A Claude session writing its old sign-in back never comes through here. */
+  if (next && next.phase === PHASE.CONNECTED) {
+    try { const acc = require('./accounts'); if (!dirNow || acc.isDefaultDir(dirNow)) acc.clearRemovedDefault(); } catch { /* never breaks the flow */ }
+  }
   try {
     fs.mkdirSync(path.dirname(STATE_FILE()), { recursive: true });
     require('./store').saveFlushed(STATE_FILE(), JSON.stringify(mem, null, 2));   // #5434 slice 21: flushed before the rename (a unique temp, removed on failure; the folder after on POSIX)
