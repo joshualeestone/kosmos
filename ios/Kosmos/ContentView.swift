@@ -70,6 +70,11 @@ struct ContentView: View {
     @State private var pendingTells: [String: (host: String, projects: [String], picture: AgentPicture.Pending, at: Date)] = [:]   // by session
     // kosmos#7418: an agent's chat a tapped notification asked for, handed to the Agents tab to open.
     @State private var agentRequest: PushBridge.AgentTarget?
+    // kosmos#10691: a setup screen over the app (new agent, new project, an invite, a fresh sign-in), and a failure now.
+    // Outside the screenshot build's #if, which both builds compile around (kosmos#6262's switched build).
+    private var reviewSettingUp: Bool { newAgentOpen || newProjectOpen || board.inviteStep != nil || fresh.model != nil }
+    private var reviewFailing: Bool { shell.failure != nil || board.phase.failedForReviewAsk }
+
     // kosmos#7030: a signed-in launch opens on Today, native (Mona Lisa's slice 4 ruling settles #6846's open question).
     // The App Store screenshot build
     // (ios/store/shoot-app.sh) photographs board screens in the web view, opened by address, so it lights the tab
@@ -81,10 +86,6 @@ struct ContentView: View {
     // Not signed in yet (a first launch): open on Today, the board, where the sign-in is (the spec's "today's sign-in
     // flow"). Read once per launch (a static), not on every redraw. A launch before first unlock reads no session and
     // opens on Today, the safe side.
-    // kosmos#10691: a setup screen over the app (new agent, new project, an invite, a fresh sign-in), and a failure now.
-    private var reviewSettingUp: Bool { newAgentOpen || newProjectOpen || board.inviteStep != nil || fresh.model != nil }
-    private var reviewFailing: Bool { shell.failure != nil || board.phase.failedForReviewAsk }
-
     private static let startTab: Tab = {
         #if DEBUG
         // The Agents tab's sample screenshots (KOSMOS_SAMPLE_AGENTS=1, a Debug build only) open on Agents, signed in or not.
