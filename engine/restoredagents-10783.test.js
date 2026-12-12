@@ -16,7 +16,11 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const worlds = require('./worlds');
 const rw = require('./restoreworld');
 const ra = require('./restoredagents');
-test.after(() => fs.rmSync(ROOT, { recursive: true, force: true }));
+/* kosmos#10913: on Windows a test process never reads the real Task Scheduler (win32job.run refuses), so the real
+   "known" check could only answer "unsure" and the list came back empty. A stand-in scheduler holds no agent's task. */
+const win32job = require('./win32job');
+win32job.setRunner((args) => (args[0] === '/Query' ? { ok: false, out: 'ERROR: The system cannot find the file specified.' } : { ok: true, out: '' }));
+test.after(() => { win32job.setRunner(null); fs.rmSync(ROOT, { recursive: true, force: true }); });
 
 const row = (name, more) => ({ folder: name, label: name, from: 'workers', name, dir: '/x/' + name, brief: 'CLAUDE.md', runs: [], because: null, ...more });
 function restored(listing) {
@@ -130,7 +134,10 @@ test('#10783: an @word in its instructions is a warning only when it names a fil
   fs.symlinkSync('/nowhere/at/all', path.join(dir, 'gone'));
   assert.match((await runs('@gone'))[0], /load "gone/, 'a link to nothing yet is named: it may not stay that way');
   assert.match((await runs('@my\\ file.md'))[0], /may load other files/);
-  assert.match((await runs('@' + path.join(dir, 'notes.md')))[0], /\) load "\//, 'a whole path, cut short for the screen');
+  // A whole path, cut short for the screen. On Windows a whole path starts with its drive and holds backslashes, which
+  // read as escapes here, so it is the general warning there: a warning either way, never none (kosmos#10913).
+  if (process.platform === 'win32') assert.match((await runs('@' + path.join(dir, 'notes.md')))[0], /^its instructions \(CLAUDE\.md\) (load "|may load other files)/);
+  else assert.match((await runs('@' + path.join(dir, 'notes.md')))[0], /\) load "\//, 'a whole path, cut short for the screen');
   assert.match((await runs('see @../outside.md'))[0], /load "\.\.\/outside\.md/, 'outside its folder: named without a look');
   assert.match((await runs('see @~/x.md'))[0], /load "~\/x\.md/);
   // A name with an @ or a # in it.
