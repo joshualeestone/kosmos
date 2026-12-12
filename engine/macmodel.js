@@ -47,7 +47,8 @@ async function macModel(o = {}) {
   if (typeof o.run === 'function') return readOnce(o.run);
   if (good) return good;
   const now = typeof o.now === 'number' ? o.now : Date.now();
-  if (failedAt !== null && now - failedAt < RETRY_MS) return null;
+  // A clock that went back since the failure (now < failedAt) reads again rather than waiting for it to catch up.
+  if (failedAt !== null && now >= failedAt && now - failedAt < RETRY_MS) return null;
   if (!inFlight) {
     inFlight = readOnce(typeof o.exec === 'function' ? o.exec : execFileText).then((v) => {
       if (v) { good = v; failedAt = null; } else failedAt = now;

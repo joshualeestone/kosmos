@@ -301,7 +301,8 @@ const NAMES_PROJECT_USAGE = /\beach project's finished tasks\b/i;
    macmodel.js: the model identifier only, never a name the person chose). The coordinator's consent_names_model
    (kosmos-relay coordinator/src/org.rs) reads the same phrase. A match on the phrase, as NAMES_EVERY_KOSMOS is; "the" is
    part of it, so a line about "the AI model of this computer's agents" does not count. Like the other phrases it cannot
-   see negation; the coordinator writes the words and never puts the phrase in a line that says it is not sent. */
+   see negation. The coordinator writes the words; its test the_model_is_accepted_exactly_when_the_consent_words_name_it
+   (kosmos-relay coordinator/src/org.rs) pins the line it serves. */
 const NAMES_MODEL = /\bthe model of this computer\b/i;
 /* Keyed BY HASH, a few kept (rollup review 10): a join that fails, or one from a stale page, must not overwrite the
    words held for the hash an existing record carries. */
