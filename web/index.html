@@ -75440,7 +75440,10 @@ document.querySelector('#panel-detail .detail-av').addEventListener('click', () 
   btn.click();
 });
 /* A change fires only when a picture was chosen, and it runs after the upload's own change handler, which has already
-   cleared the input, so the files are not read here. A cancelled picker fires `cancel` instead, which clears the flag.
+   cleared the input, so the files are not read here. A cancelled picker leaves the flag set, on purpose: `cancel` is
+   not used to clear it, because the Mac app answers a second tap while its picker is open with a refusal that WebKit
+   reports as `cancel`, which would clear the flag while the first picker is still open. A flag left set acts only
+   when Profile is hidden, and the only other way to this input's change, "Change picture", is inside Profile.
    Focus: the picture editor returns focus to what was focused before the tap, which may be in the section this hides;
    only a pointer reaches the face (it is not focusable), and the button's own path is unchanged. */
 document.getElementById('d-file').addEventListener('change', () => {
@@ -75448,7 +75451,6 @@ document.getElementById('d-file').addEventListener('change', () => {
   FACE_PICK = false;
   if (detailSection('profile').hidden) detailGo('profile');
 });
-document.getElementById('d-file').addEventListener('cancel', () => { FACE_PICK = false; });
 document.getElementById('you-face').addEventListener('click', () => {
   document.getElementById('you-file-btn').click();
 });
