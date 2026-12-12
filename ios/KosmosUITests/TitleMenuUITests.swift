@@ -16,14 +16,26 @@ final class TitleMenuUITests: XCTestCase {
     private func shot(_ app: XCUIApplication, _ name: String) {
         let s = XCTAttachment(screenshot: app.screenshot()); s.name = "10800 " + name; s.lifetime = .keepAlways; add(s)
     }
-    // A bar item's size: 44 points wide and tall, except that iOS 26 draws every navigation-bar item 36 points tall (its own
-    // back button too; CI's first run measured 36.0 here) and gives it the touch area around that itself, so on iOS 26 the
-    // height asked for is the system's own 36 (kosmos#10800 review of run 150555013116).
+    // A bar item's size: 44 points wide and tall, except that iOS 26 draws every navigation-bar item 36 points tall (CI's
+    // first run measured 36.0 for the "..." button, run 150555013116), so there the drawn height asked for is 36 and the
+    // 44-point touch area is checked by a tap (touchAt44).
     private func barTarget(_ e: XCUIElement, _ what: String) {
         XCTAssertGreaterThanOrEqual(e.frame.width, 44, "\(what) is narrower than 44 points")
-        var tall: CGFloat = 44
-        if #available(iOS 26.0, *) { tall = 36 }
+        let tall: CGFloat
+        if #available(iOS 26.0, *) { tall = 36 } else { tall = 44 }
         XCTAssertGreaterThanOrEqual(e.frame.height, tall, "\(what) is shorter than \(Int(tall)) points")
+    }
+
+    // Opens the chat's "..." menu. On iOS 26 the tap lands 19 points above the button's centre: outside the 36 points drawn,
+    // inside a 44-point target, so the menu opening is the card's 44-point touch target measured (review of 5c95716608).
+    private func touchAt44(_ app: XCUIApplication, _ more: XCUIElement) {
+        if #available(iOS 26.0, *) {
+            more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: -19)).tap()
+            XCTAssertTrue(app.buttons["Search this chat"].waitForExistence(timeout: 5),
+                          "a tap 19 pt above the \"...\" button's centre (\(more.frame)) opened no menu: its touch target is under 44 points tall")
+        } else {
+            more.tap()
+        }
     }
 
     func testTheChatBarIsTheNameAndOneMenu() throws {
@@ -41,7 +53,7 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Search this conversation"].exists, "a search button is still in the bar")
         XCTAssertEqual(more.label, "More for Dana")
         shot(app, "chat closed")
-        more.tap()
+        touchAt44(app, more)
         for item in ["Unstar", "Search this chat", "Profile and AI settings"] {
             XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu has no \(item)")
         }
