@@ -20042,8 +20042,10 @@ const server = http.createServer(async (req, res) => {
                secondary path carries would be false here. */
             because: gone.removed
               ? (gone.wasDefault
-                  ? 'The main Claude connection is removed. Only its sign-in was cleared '
-                    + '-- the Claude folder and any history in it are kept -- so sign in again to reconnect it.'
+                  /* kosmos#10943 review 8: the Delete door records the removal too, so it says the same as Remove. The test
+                     pin on "main Claude connection is removed" is kept as the sentence's opening. */
+                  ? 'The main Claude connection is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
+                    + 'Only its sign-in was cleared: the Claude folder and any history in it are kept.'
                   : 'That account is deleted from this computer. Its sign-in file is gone, and any history kept only under it goes with it.')
               : 'That account was already gone from this computer.',
             accounts: accounts.list(),

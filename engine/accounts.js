@@ -1044,8 +1044,10 @@ function removeAccount(dir, usedBy) {
             + 'Move them to another account or remove them first.',
       };
     }
+    const was = identityOf(clean);   // kosmos#10943 review 8: the Delete door records the removal too
     const res = clearDefaultIdentity();
     if (!res.ok) return { ok: false, removed: false, because: res.because };
+    if (was) setRemovedDefault(was);
     return { ok: true, removed: true, wasDefault: true, defaultCleared: res.already !== true, because: null };
   }
   const agents = (Array.isArray(usedBy) ? usedBy : []).filter((n) => typeof n === 'string' && n);

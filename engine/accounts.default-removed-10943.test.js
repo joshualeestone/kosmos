@@ -102,3 +102,10 @@ test('kosmos#10943 review 1: a sign-in written back without its email neither sh
   signIn('owner@example.com');
   assert.equal(hasDefault(), false, 'so the email landing later keeps it hidden');
 });
+
+test('kosmos#10943 review 8: removing the default through the Delete door records it the same way', () => {
+  reset(); signIn('owner@example.com');
+  assert.equal(accounts.removeAccount(DEF, []).ok, true);
+  signIn('owner@example.com');
+  assert.equal(hasDefault(), false);
+});
