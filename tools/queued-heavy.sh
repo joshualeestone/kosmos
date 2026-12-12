@@ -1701,7 +1701,10 @@ else
         [ -n "$QH_ORPHAN" ] && rm -f "$QH_ORPHAN"   # kosmos#10906 review 1: the killed wrapper never reaches _qh_end
         exit 0
       fi
-    done ) </dev/null >/dev/null 2>&1 &
+    done
+    # kosmos#10906 review 2: a wrapper KILLed in the same moment its command's group ended leaves the loop here; a live
+    # wrapper still reads the file in _qh_end, so it goes only when the wrapper is really gone.
+    [ -n "$QH_ORPHAN" ] && _qh_wrapper_gone "$$" && rm -f "$QH_ORPHAN" ) </dev/null >/dev/null 2>&1 &
   CAPPER=$!; set +m
   disown "$CAPPER" 2>/dev/null   # review 2: bash would print a "Killed: 9" job report for it in every main turn's log
   wait "$CMD"; rc=$?; QH_DONE=1   # the command ended on its own (a trapped signal exits from inside the wait instead)
