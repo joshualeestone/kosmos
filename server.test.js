@@ -7241,6 +7241,11 @@ test('the tab icons are served as images, and a wrong icon path cannot fall thro
     assert.match(String(res.body).slice(0, 400), /<svg[\s>]/, f + ' is not the SVG');
   }
   assert.equal((await req('/icons/app-store-red.svg')).status, 404, 'a third badge name fell through');
+  // kosmos#10934: Google's Play badge, its PNG (the eight bytes every PNG starts with).
+  const gp = await req('/icons/google-play-badge.png');
+  assert.equal(gp.status, 200); assert.equal(gp.type, 'image/png');
+  assert.ok(Buffer.from(gp.body, 'latin1').subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) || String(gp.body).startsWith('\ufffdPNG'), 'not a PNG');
+  assert.equal((await req('/icons/google-play-badge.svg')).status, 404, 'another spelling of the Play badge fell through');
   const miss = await req('/icons/kosmos-64.png');
   assert.equal(miss.status, 404);
   assert.match(JSON.parse(miss.body).error, /no such icon/);
