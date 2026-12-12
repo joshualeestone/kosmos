@@ -75,6 +75,18 @@ function real(p) {
   }
 }
 
+/* kosmos#10803 (review of #10913): is `root` inside one of the setting folders directly under `home` that the writers this
+   rule guards reach (.claude and .claude-<account>, .codex, .gemini)? Such a folder is never temp or the board's own: a
+   tester who points TMPDIR or AGENT_WORKFORCE_HOME at ~/.claude would otherwise open the real settings to the board. Only
+   these names, so a test board kept in another hidden folder (~/.kosmos-test) still writes its own. Case-blind like inside. */
+const SETTING_DIRS = /^\.(claude|codex|gemini)(-|$)/;
+function inSettingsOf(root, home) {
+  if (!root || !home) return false;
+  const rel = path.relative(real(home).toLowerCase(), real(root).toLowerCase());
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  return SETTING_DIRS.test(rel.split(path.sep)[0]);
+}
+
 /* Is `p` the folder `root` or inside it? Case-blind, as Windows and the Mac's default disk are. */
 function inside(p, root) {
   if (!p || !root) return false;
@@ -96,9 +108,10 @@ function reachesRealHome(target, o) {
   if (!own) { try { own = os.homedir() || null; } catch { own = null; } }   // review 2: a service account's userInfo can throw
   const stand = opts.realHome !== undefined ? opts.realHome : homeForTests;
   const homes = [own, stand].filter(Boolean);
-  /* A folder that holds a home (the home itself, or C:\Users) is never "the board's own" or "temp": a tester who sets
-     AGENT_WORKFORCE_HOME, TEMP or TMPDIR to the real home must not switch the rule off (review 1). */
-  const holdsAHome = (root) => homes.some((h) => inside(h, root));
+  /* A folder that holds a home (the home itself, or C:\Users), or sits in one of its setting folders (inSettingsOf), is
+     never "the board's own" or "temp": a tester who sets AGENT_WORKFORCE_HOME, TEMP or TMPDIR to the real home, or to
+     ~/.claude, must not switch the rule off (review 1; kosmos#10803). */
+  const holdsAHome = (root) => homes.some((h) => inside(h, root) || inSettingsOf(root, h));
   const ownRoot = OWN_ROOT_KEYS.some((k) => e[k] && !holdsAHome(e[k]) && inside(target, e[k]));
   if (ownRoot) return false;
   if (!own || stand === null) return true;   // no home to compare with: fail closed, but only outside the board's own folders
@@ -113,7 +126,7 @@ function reachesRealHome(target, o) {
      must not take temp's exemption away (kosmos#10913: on Windows temp is inside the real home, so every fixture file
      there was refused once a stand-in lived in it). */
   const realTemp = os.tmpdir();
-  return inside(target, own) && !(Boolean(realTemp) && !inside(own, realTemp) && inside(target, realTemp));
+  return inside(target, own) && !(Boolean(realTemp) && !inside(own, realTemp) && !inSettingsOf(realTemp, own) && inside(target, realTemp));
 }
 
 /* The sentence for a refusal: `what` names the files in plain words, `tool` picks the how-to (claude, codex or agy). */

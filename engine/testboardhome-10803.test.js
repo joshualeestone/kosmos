@@ -251,3 +251,33 @@ test('kosmos#10913: with temp inside the real home (Windows), a stand-in made in
     assert.equal(tbh.reachesRealHome(path.join(stand, '.claude.json'), { env }), true, 'CONTROL: the stand-in home itself is refused');
   } finally { os.userInfo = ui; os.tmpdir = td; tbh.setForTests(null); }
 });
+
+test('kosmos#10803: TMPDIR or the board\'s own home pointed into ~/.claude, ~/.codex or ~/.gemini opens nothing; another hidden folder is still the board\'s own', () => {
+  const home = tmp('kosmos-10803dot-');
+  const ui = os.userInfo, td = os.tmpdir;
+  os.userInfo = () => ({ homedir: home });
+  try {
+    const data = path.join(tmp('kosmos-10803dotdata-'));
+    for (const dir of ['.claude', '.claude-work', '.codex', '.gemini']) {
+      const t = path.join(home, dir, 'tmp');
+      fs.mkdirSync(t, { recursive: true });
+      os.tmpdir = () => t;
+      assert.equal(tbh.reachesRealHome(path.join(t, 'x.json'), { env: { AGENT_WORKFORCE_DATA: data } }), true, 'TMPDIR inside ' + dir + ' was exempt');
+      assert.equal(tbh.reachesRealHome(path.join(home, dir, 'settings.json'), { env: { AGENT_WORKFORCE_DATA: data, AGENT_WORKFORCE_HOME: path.join(home, dir) } }), true,
+        'AGENT_WORKFORCE_HOME = ' + dir + ' made its settings the board\'s own');
+    }
+    // CONTROLS: a temp folder elsewhere in the home is still temp, and a board home in another hidden folder is its own.
+    const t2 = path.join(home, 'AppData', 'Local', 'Temp');
+    fs.mkdirSync(t2, { recursive: true });
+    os.tmpdir = () => t2;
+    assert.equal(tbh.reachesRealHome(path.join(t2, 'x.json'), { env: { AGENT_WORKFORCE_DATA: data } }), false, 'CONTROL: the ordinary temp folder');
+    const mine = path.join(home, '.kosmos-test');
+    assert.equal(tbh.reachesRealHome(path.join(mine, '.claude', 'settings.json'), { env: { AGENT_WORKFORCE_DATA: data, AGENT_WORKFORCE_HOME: mine } }), false,
+      'CONTROL: a board home in another hidden folder writes its own settings');
+    // The same through a test's stand-in home.
+    os.tmpdir = td;
+    const stand = tmp('kosmos-10803dotstand-');
+    assert.equal(tbh.reachesRealHome(path.join(stand, '.codex', 'x'), { env: { AGENT_WORKFORCE_DATA: data }, realHome: stand, temp: path.join(stand, '.codex') }), true,
+      'a temp inside the stand-in\'s .codex was exempt');
+  } finally { os.userInfo = ui; os.tmpdir = td; }
+});
