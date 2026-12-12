@@ -680,6 +680,9 @@ struct SignInView: View {
             // field in one update, and then onChange(of: focused) never fires.
             .onChange(of: focused) { now in if now { showCodeRow(proxy) } }
             .onChange(of: model.step) { _ in showCodeRow(proxy) }
+            // Review 2: a failed verify or Send again puts an error line above the row and grows the column, with focus
+            // and the step unchanged; bring the row back into view then too.
+            .onChange(of: model.error) { now in if now != nil { showCodeRow(proxy) } }
           }
         }
         // kosmos#9727: Back to the step before, never Close. Review 2: pinned at the top left like a navigation bar's,
@@ -700,10 +703,15 @@ struct SignInView: View {
     private static let codeRowID = "signin-code-row"
     private static let pairRadius: CGFloat = 12
     /// After the pad has opened (about 0.25 s; twice that, to be past it): a scroll made as it starts aims at the old height.
-    /// If it lands early, the row may sit under the pad until the person scrolls; nothing else is lost.
+    /// If it lands early, the row may sit under the pad until the person scrolls; nothing else is lost. The step is read
+    /// again when the timer fires, so a step left in that half second is not scrolled. Two triggers can queue two scrolls
+    /// for one opening (the step, then focus); both aim at the same place, so the second does nothing visible.
     private func showCodeRow(_ proxy: ScrollViewProxy) {
         guard case .code = model.step, !model.fixedEmail else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { withAnimation { proxy.scrollTo(Self.codeRowID, anchor: .bottom) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard case .code = model.step, !model.fixedEmail else { return }
+            withAnimation { proxy.scrollTo(Self.codeRowID, anchor: .bottom) }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -1119,14 +1127,6 @@ struct SignInView: View {
                 .accessibilityLabel("Error: \(error)")
                 .id(error)   // a new error is a new line, so it is announced too
                 .onAppear { UIAccessibility.post(notification: .announcement, argument: error) }
-        }
-    }
-    // kosmos#9615: the way in for a person with no account. Since (b) slice 1 it opens the app's own sign-up step
-    // (startSignUp), not the web page, so it carries no hand-off note. Never on a fresh sign-in (fixedEmail), which
-    // signs one known person in again and has no account to make.
-    @ViewBuilder private var newHere: some View {
-        if !model.fixedEmail {
-            link(SignIn.newHere, action: model.startSignUp).disabled(model.busy)
         }
     }
 

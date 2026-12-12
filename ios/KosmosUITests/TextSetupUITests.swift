@@ -54,7 +54,7 @@ final class TextSetupUITests: XCTestCase {
         out.tap()
         XCTAssertTrue(app.staticTexts["Check your email"].waitForNonExistence(timeout: 10), "tapping it did not leave the sign-in screen")
         XCTAssertTrue(app.staticTexts["New to Kosmos+?"].waitForExistence(timeout: 10), "New to Kosmos+? did not open")
-        XCTAssertTrue(app.buttons["Email me the steps"].exists, "New to Kosmos? has no Email me the steps")
+        XCTAssertTrue(app.buttons["Email me the steps"].exists, "New to Kosmos+? has no Email me the steps")
         XCTAssertFalse(app.webViews.firstMatch.exists, "a web view opened")
         XCTAssertEqual(app.state, .runningForeground, "it left the app")
         keep(app, "code-new-here-tapped")
@@ -133,7 +133,7 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertFalse(app.textFields["Six-digit code"].exists, "the sent screen asks for a code")
         keep(app, "steps-sent")
         app.buttons["signin-back"].tap()
-        XCTAssertTrue(app.buttons["Email me the steps"].waitForExistence(timeout: 5), "Back did not return to New to Kosmos?")
+        XCTAssertTrue(app.buttons["Email me the steps"].waitForExistence(timeout: 5), "Back did not return to New to Kosmos+?")
     }
 
     // kosmos#9615 (b) slice 2, kept by kosmos#9727 (review 7): an account with no computer yet sees what a computer is for, a link to send to it, and that
