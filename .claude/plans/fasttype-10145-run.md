@@ -43,3 +43,8 @@ this Mac runs no simulator.
   Each box's placeholder is now named: "Message Spring catalogue" (room), "Message Dana" (chat), as the app draws them.
 - Reading the result: a wrong word at a space is the simulator's autocorrect, not a lost key; a lost or doubled key
   shows as a character difference inside a word (the test quotes what the box read).
+
+## Review 5
+- No blocker. Accepted: a clean run leaves no count in the job log. It needs none: a PASS with no SKIPPED line can
+  only mean every round ran with 0 wrong, since a stop or a clearing leftover now fails the test.
+- Accepted: a key arriving more than 2 s late counts as lost (the question is what a person sees in that time).
