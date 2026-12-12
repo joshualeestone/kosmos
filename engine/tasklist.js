@@ -911,6 +911,9 @@ function filesLines(body, opts = {}) {
   if (!checked && !closedChecked) {
     lines.push(tasks.length ? 'No built task ' + where + ' names a delivered file' + (noFile ? ' (' + noFile + ' built without --file).' : '.') + withdrawnWords
       : 'No built tasks ' + where + '.');
+    /* kosmos#10921: the same summary line as when something was checked, with zeros, so a script that reads it finds it
+       whatever the count. It says nothing was opened, not that every file matched. */
+    lines.push('0 built tasks with a delivered file ' + (every ? 'across your projects' : where) + ': 0 match, 0 changed, 0 missing.');
   } else {
     const bits = [tally.matches + ' match', tally.changed + ' changed', tally.missing + ' missing'];
     if (tally.unreadable) bits.push(tally.unreadable + ' cannot be read');

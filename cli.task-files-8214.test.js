@@ -223,9 +223,11 @@ test('#8214 filesLines: the Linux, unreadable-mount-table, other-case, Windows a
   assert.equal(tasklist.filesLines({ tasks: [row(1, { builtFilePath: '/m' })] }, { project: 'files', compare }).rc, 1, 'an unfiltered list was read as the built one');
   assert.equal(tasklist.filesLines(null, { project: 'files', compare }).rc, 1);
   // Nothing built, and built with no file.
-  assert.deepEqual(tasklist.filesLines({ listState: 'built', tasks: [] }, { project: 'files', compare }).lines, ['No built tasks in files.']);
+  // kosmos#10921: each also prints the summary line, with zeros, so a script reading it finds the same shape.
+  assert.deepEqual(tasklist.filesLines({ listState: 'built', tasks: [] }, { project: 'files', compare }).lines,
+    ['No built tasks in files.', '0 built tasks with a delivered file in files: 0 match, 0 changed, 0 missing.']);
   assert.deepEqual(tasklist.filesLines({ listState: 'built', tasks: [{ number: 1, builtAt: 'x' }] }, { project: 'files', compare }).lines,
-    ['No built task in files names a delivered file (1 built without --file).']);
+    ['No built task in files names a delivered file (1 built without --file).', '0 built tasks with a delivered file in files: 0 match, 0 changed, 0 missing.']);
 });
 
 // ── Windows: tools/windows/kosmos-cli.js ────────────────────────────────────
