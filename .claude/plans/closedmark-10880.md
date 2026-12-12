@@ -80,3 +80,13 @@ The person preferring the corrected-check half first (then slice 2 goes first).
 - Both CLIs print the per-file "Fingerprint sent" and path-not-sent lines on a closed-task mark too.
 - Deferred NIT: the note is kept on each file entry of a multi-file mark. task files does not print it, and one
   entry per file keeps each file's record whole when older entries are dropped.
+
+## Review 4 (sonnet) changes
+
+- The closed-task rows on the built list are the 50 most recently closed (CLOSED_DELIVERED_MAX), newest first; the
+  board sends closedDeliveredMore when it left some out, and task files says how many were not checked. This replaces
+  the review-1 deferral of the unbounded rows.
+- A test pins that no page or app source asks for closedfiles (the rows carry local paths, as the built rows on this
+  route already do), with a control that the same search finds it in both CLIs.
+- NITs left: the "again" in "sent X again after it closed" also reads for a first file sent after close (it is still
+  a file sent after the task's work closed); the filter-then-pop lookup is at most 20 entries.

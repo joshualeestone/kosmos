@@ -147,7 +147,7 @@ test('deliveredRows gives each closed task with kept files, latest mark of each 
   tasks.setBuilt(pid, closedOne, { by: 'mona', files: [{ name: 'report.md', fingerprint: C, filePath: P_REPORT }], closedFiles: true });
   const builtOne = freshTask();
   mark(builtOne, { by: 'mona', files: [{ name: 'data.csv', fingerprint: B, filePath: P_DATA }] });
-  const rows = tasks.deliveredRows(tasks.allTasks());
+  const rows = tasks.deliveredRows(tasks.allTasks()).rows;
   const mine = rows.find((r) => r.number === closedOne);
   assert.ok(mine, 'the closed task is listed');
   assert.deepEqual(mine.files.map((e) => [e.name, e.fingerprint, e.path]), [['report.md', C, P_REPORT]]);
@@ -172,6 +172,35 @@ test('task files checks closed tasks\' files beside built ones, says which are c
   assert.doesNotMatch(older, /closed/);
   const onlyClosed = tasklist.filesLines({ listState: 'built', tasks: [], count: 0, closedDelivered: [closed] }, opts).lines.join('\n');
   assert.match(onlyClosed, /^1 closed task with a delivered file in p: 0 match, 1 changed, 0 missing\./m);
+  assert.doesNotMatch(onlyClosed, /not checked/);
+  // Review 4: the board says how many older closed tasks it left out, and task files says so.
+  const cut = tasklist.filesLines({ listState: 'built', tasks: [], count: 0, closedDelivered: [closed], closedDeliveredMore: 3 }, opts).lines.join('\n');
+  assert.match(cut, /^3 older closed tasks with a delivered file were not checked: only the most recently closed are\.$/m);
+});
+
+test('review 4: deliveredRows gives the most recently closed tasks first, at most CLOSED_DELIVERED_MAX, and counts the rest', () => {
+  const row = (n, closedAt) => ({ projectId: pid, number: n, sentence: 's' + n, parts: [], closedAt,
+    deliveredFiles: [{ name: 'f.md', fingerprint: A, at: closedAt }] });
+  const closedRows = [row(1, '2026-01-01T00:00:00.000Z'), row(2, '2026-03-01T00:00:00.000Z'), row(3, '2026-02-01T00:00:00.000Z')];
+  assert.ok(closedRows.every((t) => tasks.progressOf(t).closed), 'CONTROL: the hand-built rows read as closed');
+  const all = tasks.deliveredRows(closedRows);
+  assert.deepEqual(all.rows.map((r) => r.number), [2, 3, 1]);
+  assert.equal(all.more, 0);
+  const two = tasks.deliveredRows(closedRows, { limit: 2 });
+  assert.deepEqual(two.rows.map((r) => r.number), [2, 3]);
+  assert.equal(two.more, 1);
+  assert.equal(tasks.CLOSED_DELIVERED_MAX, 50);
+});
+
+test('review 4: no page or app source asks for closed tasks\' files (closedfiles), whose rows carry local paths', () => {
+  const root = path.join(__dirname, '..');
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  for (const f of ['web/index.html', 'ios/Kosmos/TasksLogic.swift', 'ios/Kosmos/TodayLogic.swift', 'ios/Kosmos/TaskPageLogic.swift']) {
+    assert.doesNotMatch(read(f), /closedfiles/i, f);
+  }
+  // CONTROL: the same search finds it where it is sent, the two CLIs.
+  assert.match(read('install/kosmos'), /closedfiles=1/);
+  assert.match(read('tools/windows/kosmos-cli.js'), /closedfiles=1/);
 });
 
 test('review 1: a closed-task file mark with --commit or --waiting is refused, and records nothing', () => {

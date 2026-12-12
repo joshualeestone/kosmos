@@ -1201,8 +1201,11 @@ function keepDeliveredOnClose(changed, t) {
   if (kept) changed.deliveredFiles = kept;
 }
 /* kosmos#10880: the closed tasks among `rows` (allTasks rows) that kept delivered files, for `kosmos task files`: each with
-   the latest mark of each file (by name), and what the files lines print of a task (its words, how it was added). */
-function deliveredRows(rows) {
+   the latest mark of each file (by name), and what the files lines print of a task (its words, how it was added).
+   Review 4: the CLOSED_DELIVERED_MAX most recently closed only (task files opens each file), with how many more there
+   were, so a long-lived board's history does not grow every check. { rows, more }. */
+const CLOSED_DELIVERED_MAX = 50;
+function deliveredRows(rows, { limit = CLOSED_DELIVERED_MAX } = {}) {
   const out = [];
   for (const t of Array.isArray(rows) ? rows : []) {
     if (!t || !progressOf(t).closed) continue;
@@ -1214,7 +1217,8 @@ function deliveredRows(rows) {
       ...(t.addedVia ? { addedVia: t.addedVia } : {}), ...(t.addedBy ? { addedBy: t.addedBy } : {}),
       ...(Array.isArray(t.whoNames) ? { whoNames: t.whoNames } : {}), files: Array.from(latest.values()) });
   }
-  return out;
+  out.sort((a, b) => String(b.closedAt || '').localeCompare(String(a.closedAt || '')));   // newest first; no date last
+  return { rows: out.slice(0, limit), more: Math.max(0, out.length - limit) };
 }
 
 /**
@@ -3941,7 +3945,7 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
   return out.slice(0, 3);
 }
 
-module.exports = { deliveredRows /* kosmos#10880 */, builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEEP, pairSaidCounts /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
+module.exports = { deliveredRows /* kosmos#10880 */, CLOSED_DELIVERED_MAX, builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEEP, pairSaidCounts /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
