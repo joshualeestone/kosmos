@@ -56,7 +56,9 @@ final class FastTypeUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         var wrong: [String] = []
         var leftovers: [String] = []   // review 2: a delete lost while clearing is not a key lost while typing
+        var ran = 0
         for round in 1...rounds {
+            ran = round
             field.typeText(line)
             // Settled: the box reads the line, or 2 s pass and what it reads then is the answer.
             let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.text(field) == self.line }, object: nil)
@@ -72,21 +74,22 @@ final class FastTypeUITests: XCTestCase {
                 }
             }
         }
-        let report = "\(place): \(wrong.count) of \(rounds) lines came out wrong" + (wrong.isEmpty ? "" : "\n" + wrong.joined(separator: "\n"))
+        let report = "\(place): \(wrong.count) of \(ran) lines came out wrong" + (wrong.isEmpty ? "" : "\n" + wrong.joined(separator: "\n"))
             + (leftovers.isEmpty ? "" : "\nclearing (not counted as typing): " + leftovers.joined(separator: "; "))
         let a = XCTAttachment(string: report); a.name = "fasttype \(place)"; a.lifetime = .keepAlways; add(a)
-        XCTAssertTrue(wrong.isEmpty, report)
+        print("fasttype " + report.replacingOccurrences(of: "\n", with: " | "))   // review 3: also in xcodebuild's log, beside the attachment
+        XCTAssertTrue(wrong.isEmpty && leftovers.isEmpty, report)   // a leftover fails too, so the result bundle is uploaded
     }
 
     // Empty the box, one delete at a time, so the clearing cannot itself race. A box holding nothing can read its
-    // placeholder (never a start of the line), so empty means: nothing, or no start of the line and none of its words.
+    // placeholder, so empty means: nothing, or exactly that placeholder.
     // Review 2: a leftover ("T", "The") is returned, so it is reported as clearing and never read as the next round's
     // lost key; nothing here fails the test before its report is attached.
     private func clear(_ field: XCUIElement) -> String? {
         for _ in 0..<(text(field).count + 5) { field.typeText(XCUIKeyboardKey.delete.rawValue) }
-        let empty: (String) -> Bool = { t in
-            t.isEmpty || (!self.line.hasPrefix(t) && !t.contains("quick") && !t.contains("lazy") && !t.contains("dog"))
-        }
+        // Review 3: empty is nothing, or exactly the box's own placeholder; any other text ("Te", "Thee", " ") is a leftover.
+        let placeholder = field.placeholderValue ?? ""
+        let empty: (String) -> Bool = { t in t.isEmpty || (!placeholder.isEmpty && t == placeholder) }
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in empty(self.text(field)) }, object: nil)
         return XCTWaiter().wait(for: [gone], timeout: 5) == .completed ? nil : text(field)
     }

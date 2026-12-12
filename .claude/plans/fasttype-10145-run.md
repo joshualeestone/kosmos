@@ -31,3 +31,9 @@ this Mac runs no simulator.
 - A box that would not empty failed the test before its report was attached. Now it stops the rounds and reports.
 - The retry could turn a first failure green (FLAKY) and lose its count. On this branch: no retry, and every test
   has 20 minutes on both arms.
+
+## Review 3
+- The emptiness rule called "Te" or "Thee" empty (only a start of the line or its words counted as left over). Empty
+  is now nothing, or exactly the box's own placeholder (field.placeholderValue).
+- The report counts the rounds actually run, and a clearing leftover fails the test too, so its result bundle is
+  uploaded; the report is also printed into xcodebuild's log.
