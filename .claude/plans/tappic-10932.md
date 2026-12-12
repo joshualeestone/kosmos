@@ -13,7 +13,7 @@ Josh 12-12, on his phone: "we're trying to click it and it's not allowing us to 
 - Not focusable, no role: the buttons stay the keyboard and VoiceOver way, and #you-face keeps its aria-hidden ruling.
 
 ## Test
-render-avatar-4038.js gains the arms: on April's page opened on Talk, a click on her face shows Profile, opens the picker, saves, and the picture reaches the page; a withdrawn and an untied agent's face open nothing; your face in Settings opens your picker and saves. Against main's page the three positive arms fail (measured), the rest pass.
+render-avatar-4038.js gains the arms: on April's page opened on Talk, a click on her face shows Profile, opens the picker, saves, and the picture reaches the page; a withdrawn and an untied agent's face open nothing; your face in Settings opens your picker and saves. Against main's page (measured, the branch's check run there): the three arms that click a picture and need a picker fail (her picker opens; it opens with the page left on her conversation; your picker opens); the arms after a chosen picture are not reached there; the withdrawn and untied arms pass, as they do on main.
 
 ## Not explained, not in scope
 Josh's restart made it work. Neither candidate (the agent shown untied in a long-lived window, or an editor left half-open) was reproduced; the card says so.
@@ -41,3 +41,9 @@ That a programmatic .click() on the button, from a tap on the picture, keeps the
 - NIT taken: the arm "stays on her conversation" now needs the picker open, so it fails on main as the other positive arms do.
 - NIT taken: the check's header and this plan say the check runs at desktop size and phone size was measured by hand.
 - NIT taken: the comment no longer states that a cancelled picker fires `cancel` unqualified.
+
+## Review 4 (sonnet, blind, whole branch): converged
+- No blocker. Traced every way #d-file's change can fire (the button, its label, the face tap; nothing dispatches it in code; a cleared value fires none; the Mac app's refused second panel sets no files): a leftover flag meets a change only while Profile shows, where it moves nothing.
+- WARNING taken: the comment marks the Mac-app `cancel` refusal as reasoned, not measured.
+- NIT taken: this plan states which arms fail on main, as measured.
+- NITs kept: the withdrawn and untied arms cannot catch a misfiring flag (they pass on main too); the pointer cursor shows before an agent is open (no agent, no click effect); phone size and the Mac app's activation are measured by hand or not at all (the weakest premise above).
