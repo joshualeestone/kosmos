@@ -5,7 +5,7 @@ Card: kosmos#10929 (claimed:raiden). Test-only.
 ## Finished means
 
 A SIGKILL of `install.uninstall-stopagents-10841.test.js` at any point leaves no tmux server behind, measured as the
-count of tmux servers (parent 1, command a tmux binary) before and after; and the file is still 22/22 green.
+count of tmux servers (parent 1, command a tmux binary) before and after; and the whole file is still green (22 tests before, 23 with THE HOLD PIN).
 
 ## Cause
 
@@ -33,6 +33,9 @@ KILLs a file that outlives its TERM; this file did not stop on a TERM in the mea
   `const cmd =` line, requires it to end on `${HOLD}`, and checks it for a never-ending command. Every site must reach
   HOLD itself (TEST_ALIVE in a wait loop no longer satisfies it). Controls: either cmd ending on `tail -f` or a long
   sleep fails.
+  Review 4: the `const cmd =` line must sit in the same test as the call (after the nearest `test(` above it).
+  Control: with the `me` test's line renamed, the pin fails; before this change it read the `inside` test's line and
+  passed.
 
 Rejected: one detached watcher per server that runs `tmux -S <sock> kill-server` when the test dies. It covers every
 session in one place, but `engine/tmux-kill-socket-6857.test.js` refuses an `-S` kill-server anywhere but
@@ -48,7 +51,7 @@ running processes.
 
 | Run | Before fix | After fix |
 |---|---|---|
-| Whole file | 10 -> 10, 22/22 | 10 -> 10, 22/22 |
+| Whole file | 10 -> 10, 22/22 (before the pin) | 10 -> 10, 22/22 (before the pin) |
 | KILL test-file process, server up | 10 -> 11 | 10 -> 10 (twice) |
 | KILL node --test and file, server up | 11 -> 12 | 10 -> 10 (twice) |
 | TERM to the test-file process | did not stop the file | (unchanged) |
