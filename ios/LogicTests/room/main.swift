@@ -694,8 +694,8 @@ check(listGeometrySource.contains("atTop = sv.contentOffset.y <= -sv.adjustedCon
 check(chatSource.contains("}, atTop: { now in") && chatSource.contains("            topVisible = now\n            if now { loadEarlier(\"top\") }"),
       "kosmos#8221 slice 7: the UIKit list's top asks for earlier messages")
 check(chatSource.contains("case \"earlier-failed\": return AnyView(earlierFailedLine)")
-      && chatSource.components(separatedBy: ".overlay(alignment: .top) { earlierLoadingLine }").count - 1 == 2,
-      "kosmos#8221 slice 7: the failed line is a UIKit cell and the loading line floats over both lists")
+      && chatSource.components(separatedBy: ".overlay(alignment: .top) { earlierLoadingLine }").count - 1 == 1,
+      "kosmos#8221 slice 7: the failed line is a UIKit cell and the loading line floats over the list")
 check(listGeometrySource.contains("if above == [\"earlier-failed\"], Set(before[..<was]).isSubset(of: Set(now[..<at])), atTop {")
       && listGeometrySource.contains("list.contentOffset = CGPoint(x: 0, y: -list.adjustedContentInset.top)"),
       "kosmos#8221 slice 7 review 1: a failed page's line arriving above a reader at the top shows at the top")
@@ -705,8 +705,7 @@ check(chatSource.contains("}, scroller: { view in") && chatSource.contains("    
       "kosmos#8221 slice 9: the UIKit list's scroll view gets the pull past the newest message")
 check(listGeometrySource.contains("Set(before[..<was]) != Set(now[..<at])"),
       "kosmos#8221 slice 7 review 2: the place is kept on any change in the rows above the reader, added or removed")
-check(chatSource.contains("else if !uikitList, case .page(let rows, _, _) = read, !rows.isEmpty { keepAnchor = anchor }"),
-      "kosmos#8221 slice 7: keepAnchor stays the lazy list's")
+check(!chatSource.contains("keepAnchor"), "kosmos#9864: no keepAnchor: the UIKit list keeps the reader's place itself (ChatList's hold)")
 check(listGeometrySource.contains("\"y \\(Int(sv.contentOffset.y)), end \\(Int(maxY(sv))), size \\(Int(sv.contentSize.height)), height \\(Int(sv.bounds.height)), inset \\(Int(sv.adjustedContentInset.bottom))\""), "kosmos#8221: the UIKit list's geometry in the record is five point values and nothing else")
 // kosmos#9857 (build 84): the Settings "New chat list" switch is gone. An agent's chat always opens on the new list in a
 // Release build, whatever the phone stored; nothing reads or writes the old key, and the Chat section is gone.
@@ -716,36 +715,29 @@ check(settingsViewSource.contains("struct SettingsView: View") && !settingsViewS
 check(!chatSource.contains("kosmos.chat.uikitlist") && !chatSource.contains("uikitListKey"), "kosmos#9857: the chat never reads the old switch's key")
 let chosenAt = chatSource.range(of: "static func uikitListChosen() -> Bool {")
 let chosenBody = chosenAt.map { String(chatSource[$0.upperBound...].prefix(400)) } ?? ""
-check(chosenAt != nil && chosenBody.contains("        #endif\n        return true\n    }") && !chosenBody.contains("UserDefaults"),
-      "kosmos#9857: uikitListChosen reads no storage, and outside a Debug sample run it chooses the new list")
+check(!chatSource.contains("uikitListChosen") && !chatSource.contains("uikitList ") && !chatSource.contains("conversationLazy")
+      && !chatSource.contains("lazyListShowing") && !chatSource.contains("KOSMOS_SAMPLE_UIKITLIST")
+      && chatSource.contains("if let thread { conversationUIKit(thread) } else { noThreadView }"),
+      "kosmos#9864: one chat list: no switch, no old (lazy) list, and a chat with a thread draws the UIKit list")
 // kosmos#7420 (build 79, review 5): the new list's blank check never reports under a finger or a fling, at the look and after
 // its confirm wait, and looks again once the scroll rests, as the lazy list's does.
 check(chatSource.contains("if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
       && chatSource.contains("guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait"),
       "kosmos#7420: the new list's blank check is never taken under a finger or a fling")
-// kosmos#7420 (build 79, Mona Lisa's read): the lazy list's queued work (settled looks, a blank's rebuild) never acts once the
-// new list is the one drawn, and lazyListShowing says which is drawn by the same condition as `conversation`.
-check(chatSource.contains("private var lazyListShowing: Bool { !(uikitList && thread != nil) }")
-      && chatSource.contains("if let thread { if uikitList { conversationUIKit(thread) } else { conversationLazy } } else { noThreadView }")
-      && chatSource.contains("boxMoved: Bool, again: Bool = false) {\n        guard lazyListShowing else {")
-      && chatSource.contains("forceRebuild: Bool = false) {\n        guard lazyListShowing else {"),
-      "kosmos#7420: the lazy list's settled looks and rebuild act only while the lazy list is drawn")
-check(chatSource.contains("@State private var uikitList = ChatView.uikitListChosen()") && !chatSource.contains("static let uikitList ="), "kosmos#8221 slice 5: the list is chosen once per chat open, not per draw")
-let listTraceAt = chatSource.range(of: "if uikitList { Self.trace(\"list chosen: uikit\") } else { Self.trace(\"list chosen: lazy\") }")
+let listTraceAt = chatSource.range(of: "Self.trace(\"list chosen: uikit\")")   // kosmos#9864: one list, the line kept for the record's readers
 let shownTraceAt = chatSource.range(of: "Self.trace(\"chat shown\")")
 check(listTraceAt != nil && shownTraceAt != nil && shownTraceAt!.upperBound < listTraceAt!.lowerBound
       && chatSource[shownTraceAt!.upperBound..<listTraceAt!.lowerBound].count < 200, "kosmos#8221 slice 5: right after chat shown, the record says which list this open chose")
-check(!chatSource.contains("guard !uikitList else { openCount.reset(); return }") && chatSource.contains("let client = self.client, sentAt = epoch, uikit = uikitList")
+check(!chatSource.contains("guard !uikitList else { openCount.reset(); return }") && chatSource.contains("let client = self.client, sentAt = epoch, uikit = true")
       && chatSource.contains("Board.chatOpenRequest(mac: $0, body: body, uikit: uikit)"),
-      "kosmos#8221 slice 6: a UIKit-list showing is sent, to the UIKit path, and a lazy one to the lazy path")
-check(!chosenBody.contains("KOSMOS_SAMPLE_AGENTS") && chatSource.contains("environment[\"KOSMOS_SAMPLE_UIKITLIST\"] == \"0\" { return false }"), "kosmos#9864: a Debug sample run opens the new list unless it asks for the old one")
+      "kosmos#8221 slice 6: a showing is sent to the UIKit path (the one list since kosmos#9864)")
 // kosmos#7420: Self.heightLine is admitted by name, so its body is pinned: Int(...) point values, a count and fixed words.
 check(chatSource.contains("\"content \\(Int(size)), y \\(Int(sv.contentOffset.y)), drawn \\(at.count), from \\(Int(first)) to \\(Int(last)), past last \\(Int(size - last))\""), "kosmos#7420: the height line in the record is points and a count and nothing else")
 // kosmos#7645: Self.numbers(sv) is admitted by name, so its body is pinned here: three Int(...) point values and fixed words. Change
 // this line with that function.
 check(chatSource.contains("\"y \\(Int(sv.contentOffset.y)), content \\(Int(sv.contentSize.height)), showing \\(Int(sv.bounds.height - sv.adjustedContentInset.top - sv.adjustedContentInset.bottom))\""), "kosmos#7645: the hold's numbers in the record are three point values and nothing else")
 // kosmos#8038: a send writes a line for the chat on screen, so a capture can place a blank at a send. Its length, never its words.
-check(chatSource.contains("if visible {\n                        if n > lastPendingCount { Self.trace(\"send: \\(pending.last?.text.count ?? 0) chars, pending \\(pending.count)")
+check(chatSource.contains("if visible {\n                if n > lastPendingCount { Self.trace(\"send: \\(pending.last?.text.count ?? 0) chars, pending \\(pending.count)")
       && chatSource.contains("Self.trace(\"pending down to \\(pending.count)\")"), "kosmos#8038: a send and a drop in the pending count each write a trace line, for the chat on screen")
 var tracedValues: [String] = []
 for l in traceLines {
@@ -803,28 +795,29 @@ check(chatSource.contains("let f = n.userInfo?[UIResponder.keyboardFrameEndUserI
 // sooner, since a did-show can come 3.4 s late on CI.
 check(chatSource.contains("if let k = self.saved, Date().timeIntervalSince(k.at) >= Self.staleAfter {"),
       "kosmos#7609: an orphaned will-show reading is replaced by the next keyboard's, not kept")
-check(chatSource.contains("Board.endNeverShown(endSeen: endSeen") && chatSource.contains("!topVisible || neverShown")
-      && chatSource.contains("Board.settledBlankActs(endVisible: endVisible") && chatSource.contains("if phase == .active { diagBackInFront() }")
-      && chatSource.contains("diagThreadAt = now   // the new list has its own 2 s")
-      && chatSource.contains("} else if atBottom {\n                            Self.trace(\"keyboard settled: within, nothing drawn, rebuilt\")") && chatSource.contains("if neverShown, diagEverDrew {") && chatSource.contains("if atBottom, diagEverDrew, !endSeen {"),
-      "kosmos#7420: the settled look and diagCheck read one rule for a list whose end never showed, a top marker cannot hold it off, and a rebuild restarts its clock")
-check(chatSource.contains("diagThreadAt = Date(); diagEverDrew = !onScreen.isEmpty") && !chatSource.contains(".onChange(of: thread == nil)"),
-      "review 5: the never-drawn clock starts when the list first exists, not in an onChange that never sees its own creation")
+check(chatSource.contains("if phase == .active { diagBackInFront() }"),
+      "kosmos#7420: a chat back in front with nothing drawn is looked at again (the old list's settled rule went with it, kosmos#9864)")
 // kosmos#8072: a chat's pull past its end reads the thread, and only with the end marker showing.
 check(chatSource.contains("endPull.allowed = { endVisible && !searchMode }") && chatSource.contains("endPull.refresh = { _ = await read() }")
       && chatSource.contains("box?.endPull?.attach(to: scroll)") && chatSource.contains("scrollBox.endPull = endPull"),
       "kosmos#8072: the chat's end pull is wired to a real read, and is armed only with the end showing")
 // kosmos#7420: the count's call sites, since Board.ChatOpenCount's own tests pass with any of these gone.
-check(chatSource.contains("onScreen.insert(item.id); openCount.rows(empty: false)") && chatSource.contains("if onScreen.isEmpty { openCount.rows(empty: true) }")
-      && chatSource.contains("rebuilds.append(now)\n            openCount.rebuilt()") && chatSource.contains("if !infoOpen { sendOpenCount() }")
-      && chatSource.contains("if visible { sendOpenCount() } else { openCount.reset() }") && chatSource.contains("if phase == .active, visible { openCount.shown(rowsDrawn: !onScreen.isEmpty) }")
-      && chatSource.contains("shifts.attach(send: shiftSender())\n            openCount.shown(rowsDrawn: !onScreen.isEmpty)") && chatSource.contains("openCount.reset(); if visible { openCount.shown(rowsDrawn: false) }")
-      && chatSource.contains("openCount.messagesArrived(rowsDrawn: !onScreen.isEmpty)") && chatSource.contains("let excused = searchMode || (endSeen && endVisible && !pending.isEmpty)"),
-      "kosmos#7420: rows, rebuilds, a close and going to the background all reach the chat's count")
-check(chatSource.contains("guard visible, scenePhase == .active, !searchMode, onScreen.isEmpty") && chatSource.contains("if onScreen.isEmpty { diagTick &+= 1 }")
-      && !chatSource.contains(".onChange(of: onScreen.isEmpty)"), "review 1: the check runs only for the chat on screen, and never makes the chat redraw per row")
-check(chatSource.contains("if diagRing.count > 80") && chatSource.contains("onScreen.isEmpty, !endVisible || neverShown, !topVisible || neverShown, count > 0, thread != nil") && chatSource.contains("ShareLink(item: report"),
-      "kosmos#7420: a bounded record, the blank check, and a share the person chooses (nothing sent by itself)")
+check(chatSource.contains("onScreen.insert(item.id); openCount.rows(empty: false)")
+      && chatSource.contains("if onScreen.isEmpty { openCount.rows(empty: true) }")
+      && chatSource.contains("if !infoOpen { sendOpenCount() }")
+      && chatSource.contains("if visible { sendOpenCount() } else { openCount.reset() }")
+      && chatSource.contains("if phase == .active, visible { openCount.shown(rowsDrawn: !onScreen.isEmpty) }")
+      && chatSource.contains("shifts.attach(send: shiftSender())\n            openCount.shown(rowsDrawn: !onScreen.isEmpty)")
+      && chatSource.contains("openCount.reset(); if visible { openCount.shown(rowsDrawn: false) }")
+      && chatSource.contains("openCount.messagesArrived(rowsDrawn: !onScreen.isEmpty)")
+      && chatSource.contains("let excused = searchMode || (endSeen && endVisible && !pending.isEmpty)"),
+      "kosmos#7420: rows, a close and going to the background all reach the chat's count (rebuilds went with the old list, kosmos#9864)")
+check(chatSource.contains("if onScreen.isEmpty { diagTick &+= 1 }")
+      && !chatSource.contains(".onChange(of: onScreen.isEmpty)"),
+      "review 1: the check runs only for the chat on screen, and never makes the chat redraw per row")
+check(chatSource.contains("if diagRing.count > 80")
+      && chatSource.contains("ShareLink(item: report"),
+      "kosmos#7420: a bounded record and a share the person chooses (nothing sent by itself)")
 // kosmos#7420 (Josh 10-28, builds 13 to 15): the chat's list is locked against a sideways offset (every row 16 pt left).
 // kosmos#7575: it also tells the chat of each shift (the trailing closure), for the report sent to the board.
 // Review 4: the lock's own flags, which the pure decision (Board.sideShiftStep) is handed: remembered before the move
@@ -835,72 +828,14 @@ check(chatSource.contains("if window == nil { wasShifted = shifted }   // kosmos
       && chatSource.contains("if resumed { self.wasShifted = false }")
       && chatSource.contains("if step.event == .grew { self.onShift?(x, sv.isDragging || sv.isDecelerating, false) }"),
       "kosmos#7575 review 4: the lock keeps wasShifted across a window move and marks the first reading after it")
-check(chatSource.contains(".background(SideScrollLock(off: Self.sampleNoLock, box: scrollBox) { x, scrolling, isNew in") && chatSource.contains("watch = scroll.observe(\\.contentOffset") && chatSource.contains("let x = sv.contentOffset.x + sv.adjustedContentInset.left") && chatSource.contains("if abs(sv.contentOffset.x - rest) > 0.5 { sv.contentOffset.x = rest }") && chatSource.contains("if self.shifts & (self.shifts - 1) == 0 {") && chatSource.contains("if sv.isDragging || sv.isDecelerating { self.putBack(sv); return }") && chatSource.contains("static let sampleNoLock = false"), "kosmos#7420: a sideways scroll of the chat is put back to its rest (minus the left inset) and recorded (the lock is on in Release)")
-check(chatSource.contains("if recover, diagDone { recoverEmpty(proxy, later: true); return }") && chatSource.contains("let scrolling = personScrolling || scrollBox.underFinger") && chatSource.contains("let decided = Board.emptyRecovery(later: later, place: scrollBox.reading()?.place, scrolling: scrolling, atNewest: atBottom, canRebuild: !Self.sampleNoRebuild)") && chatSource.contains("guard let sv = view, !underFinger, let r = reading(), r.place != \"within\" else { return false }") && chatSource.contains("if positionId != \"end\", !personScrolling, !scrollBox.underFinger { positionId = \"end\" }"), "kosmos#7420: empty-list recovery is decided by Board.emptyRecovery with the person's scroll in it, backInside never acts under a finger, and the newest is never re-named over a person's scroll")
-// kosmos#7420 (build 48, 11-05): the will-hide cancels the looks, and a did-hide starts them again, not saying the box moved, so a
-// drawn list is not moved. The did-hide comes after the will-hide's cancel, or it would cancel itself.
-check(chatSource.contains(".onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in\n                    if visible { Self.trace(\"keyboard gone, looking\"); settleAtNewest(proxy, boxMoved: false) }\n                }")
-      && chatSource.contains("publisher(for: UIResponder.keyboardWillShowNotification)) { n in\n                    // kosmos#7420 review: a keyboard coming up cancels the looks a did-hide left, or one runs mid-animation on a passing\n                    // reading and can spend a rebuild; its own did-show asks again once it is up.\n                    kbSettleTick &+= 1")
-      && chatSource.contains("else if !again { Self.trace(\"keyboard settled: within, drawn, left\") }")
-      && chatSource.contains("kbSettleTick &+= 1; boxAskedAt = nil\n                    let before = squeezed; diagKeyboard = 0   // kosmos#9955: cleared on screen or not\n                    if visible { Self.trace(\"keyboard down\") }"),
-      "kosmos#7420: a keyboard that has gone down is looked at once more")
-// kosmos#7817 (11-03 09:27, build 30 blanked on the keyboard): the keyboard-shown scroll is as before, and on every did-show
-// of the chat on screen a settled check puts a list past its end back, never in a search or another chat or list.
-check(chatSource.contains("guard keepNewestInView, visible else { return }\n                    // kosmos#7420 (Josh 11-04 08:26, \"jumping around ... when I type\"): a list already at its end is not moved\n                    // again; the keyboard's height flips (345, 380, 608) each sent a did-show and each one scrolled.\n                    // Build 43 (Josh 11-04 21:11): shortOfEnd reads 0 past the end too, so a list 387 pt past its end, nothing drawn, was\n                    // called \"at the newest already\" and left blank until a later look. Past the end is never at the newest, unless a finger or a fling is on it: that is a bounce, and is not moved.\n                    if scrollBox.reading()?.place != \"past the end\" || scrollBox.underFinger, let s = scrollBox.shortOfEnd(), s <= Double(Self.listPadV) + 4 { Self.trace(\"keyboard shown, at the newest already\"); return }\n                    Self.trace(\"keyboard shown, to the newest\")\n                    // kosmos#7344: re-setting an anchor that already reads \"end\" does not move the thread, so scroll to it.\n                    // Not animated under the anchor, as goNewest is (the side lock, #7574, relies on that).\n                    if Self.idAnchor { proxy.scrollTo(\"end\", anchor: .bottom); positionId = \"end\" } else { goNewest(proxy, animated: true) }"),
-      "kosmos#7817: the keyboard-shown scroll still runs at did-show (the hold for a reader higher up relies on it)")
-check(chatSource.contains("if visible { settleAtNewest(proxy, boxMoved: true) }\n                    // Only the chat on screen: another tab can keep a chat alive under it.\n                    guard keepNewestInView, visible else { return }")
-      && chatSource.contains("static let keyboardSettleLooks: [Double] = [keyboardSettle, 1.2]") && chatSource.contains("static let keyboardSettle: Double = 0.3")
-      && chatSource.contains("private func settleAtNewest(_ proxy: ScrollViewProxy, boxMoved: Bool) {\n        kbSettleTick &+= 1\n        // Review 6: a thread read inside a box change's looks replaces them, and keeps that the box moved.\n        if boxMoved { boxAskedAt = Date() }\n        let moved = boxMoved || (boxAskedAt.map { Date().timeIntervalSince($0) < Self.boxAskCarries } ?? false)\n        let tick = kbSettleTick, chatAt = epoch, listAt = listEpoch, boxMoved = moved\n        for at in Self.keyboardSettleLooks {\n            DispatchQueue.main.asyncAfter(deadline: .now() + at) { settledPutBack(proxy, tick: tick, chatAt: chatAt, listAt: listAt, boxMoved: boxMoved) }"),
-      "kosmos#7817: every did-show of the chat on screen asks the settled put-back, before the keep-the-newest guard")
-check(chatSource.contains("rebuildHiding = !Self.sampleNoRebuildHide") && chatSource.contains("endVisible = true\n                                rebuildHiding = false")
-      && chatSource.contains(".opacity(rebuildHiding ? 0 : 1)\n                .allowsHitTesting(!rebuildHiding)\n                .accessibilityHidden(rebuildHiding)")
-      && chatSource.contains("asyncAfter(deadline: .now() + Self.rebuildHideAfterLastAsk) {\n                    guard listEpoch == listAt else { return }")
-      && chatSource.contains("endVisible = true; rebuildHiding = false; rebuilds = []"),
-      "kosmos#7420: a rebuilt list is hidden and untouchable until the end shows, so the oldest rows are not flashed")
-check(chatSource.contains("guard tick == kbSettleTick, epoch == chatAt, listEpoch == listAt, visible, !searching, scenePhase == .active else { return }\n        let place = scrollBox.reading()?.place ?? \"unread\"\n        guard place == \"past the end\" else {")
-      && chatSource.contains("} else if place != \"within\" { Self.trace(\"keyboard settled: \\(place)\") }")
-      && chatSource.contains("if scrollBox.underFinger { Self.trace(\"keyboard settled: past the end, under a finger\"); return }\n        let wrote = scrollBox.backInside()\n        if wrote { Self.trace(\"keyboard settled: past the end, put back at its end\") }\n        goNewest(proxy)\n        // As recoverEmpty: a direct offset write may have made SwiftUI name a row in the binding; put the end back after it.\n        if wrote, Self.idAnchor { DispatchQueue.main.async { if positionId != \"end\", !personScrolling, !scrollBox.underFinger { positionId = \"end\" } } }"),
-      "kosmos#7817: a list past its end is put back (twice looked at, never under a finger), and an outside reading is recorded")
-// kosmos#7420 (Josh's phone, builds 33, 34 and 37): within the content and nobody scrolling, the settled look rebuilds a
-// list with nothing drawn, at the newest at once and for a reader higher up once it is still blank a moment on (TestFlight
-// 37), and takes a drawn list whose newest is not showing back to it by id at the newest only; a finger is left alone. The rebuild never
-// runs with the end showing, the app not active, a chat with no rows, one still opening that has drawn nothing, or inside a
-// rebuild's own grace. The allowance at the end is the list's own padding (listPadV), which the stack uses.
-check(chatSource.contains("let short = scrollBox.shortOfEnd() ?? 0\n") && chatSource.contains("            if place == \"within\", (boxMoved && !endVisible) || onScreen.isEmpty {\n                if atBottom || (onScreen.isEmpty && !Self.sampleNoRebuild), !personScrolling, !scrollBox.underFinger {\n                    // Review 6: a list just rebuilt is laying out and goes to its newest itself; neither arm acts in its grace.\n                    if let at = rebuilds.last, Date().timeIntervalSince(at) < Board.rebuildGrace { return }\n                    if onScreen.isEmpty, squeezeHeld { Self.trace(\"keyboard settled: within, nothing drawn, keyboard leaves the list no height\"); return }   // kosmos#9955: no rebuild spent; the look after the squeeze checks it\n                    if onScreen.isEmpty {") && chatSource.contains("guard scenePhase == .active, !(thread?.rows.isEmpty ?? true),\n                              Board.settledBlankActs(endVisible: endVisible, endSeen: endSeen, everDrew: diagEverDrew, messagesFor: diagThreadAt.map { Date().timeIntervalSince($0) }) else {\n                            Self.trace(\"keyboard settled: within, nothing drawn\"); return\n                        }\n                        if atBottom, diagEverDrew, !endSeen {\n")
-      && chatSource.contains("Self.trace(\"keyboard settled: within, nothing drawn, still blank, rebuilt\")\n                                recoverEmpty(proxy, keepPlace: true)")
-      && chatSource.contains("!endVisible, !personScrolling, !scrollBox.underFinger, scenePhase == .active,\n                                      !(thread?.rows.isEmpty ?? true), !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false)")
-      && chatSource.contains("if !later && !keepPlace { goNewest(proxy) }")
-      && chatSource.contains("if keepPlace, decided != .rebuild { Self.trace(\"diag: empty, a reader higher up left (no rebuild)\"); return }\n        switch forceRebuild ? .rebuild : decided {")
-      && chatSource.contains("            positionId = nil\n            // TestFlight 37 review 1:") && chatSource.contains("            atBottom = true\n            listEpoch &+= 1") && chatSource.contains("Self.trace(\"keyboard settled: the newest not showing (short \\(Int(short)) pt), back to it\")\n                        // As did-show (#7344): an anchor already reading \"end\" is scrolled to, not only set again.\n                        if Self.idAnchor { proxy.scrollTo(\"end\", anchor: .bottom); positionId = \"end\" } else { goNewest(proxy) }\n                        // Review 7: an id scroll against an estimate can land past the end (build 29's follow); look once more.\n                        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardSettle) {\n                            settledPutBack(proxy, tick: tick, chatAt: chatAt, listAt: listAt, boxMoved: false, again: true)")
-      && chatSource.contains("guard place == \"past the end\" else {\n            if again { return }")
-      // Review 5: a later blank for a reader higher up is rebuilt once it holds still; a look under a scroll comes back and
-      // never moves anyone; a rebuild clears the top marker; a read that moves nothing is told apart by its followKey.
-      && chatSource.contains("if recover, diagDone, !atBottom, scrollBox.reading()?.place == \"within\" {")
-      && chatSource.contains("Self.trace(\"diag: a later blank, a reader higher up, still blank\")\n                recoverEmpty(proxy, keepPlace: true)")
-      && chatSource.components(separatedBy: "if personScrolling || scrollBox.underFinger { diagLookAgain(); return }").count == 4
-      && chatSource.contains("endVisible = false; topVisible = false; onScreen = []")
-      && chatSource.contains("if Self.idAnchor, let now = self.thread, quietFollowKey == Board.followKey(now) {")
-      && chatSource.contains("if Self.idAnchor, quietFollowKey == key { return }")
-      && chatSource.contains("quietFollowKey = quiet ? Board.followKey(fresh) : nil\n                thread = fresh")
-      && chatSource.contains("if atBottom && endSeen && !topVisible && !searching { quietFollowKey = nil; keepAtEndTick += 1 }")
-      && chatSource.contains("if Self.idAnchor { goNewest(proxy); settleAtNewest(proxy, boxMoved: false); return }")
-      && chatSource.contains(".padding(.vertical, ChatView.listPadV)") && chatSource.contains("static let listPadV: CGFloat = 12") && chatSource.contains("static let boxAskCarries: Double = 1.5"),
-      "kosmos#7420: a blank at the newest is put back by id once settled, and the whole window landing at the newest asks the settled look")
-check(chatSource.contains("UIResponder.keyboardWillHideNotification)) { _ in\n                    // kosmos#7817/#7420: a keyboard going down (on screen or not) cancels every settled look still waiting.\n                    kbSettleTick &+= 1; boxAskedAt = nil\n"),
-      "kosmos#7817: a keyboard going down cancels a put-back still waiting, on screen or not")
-// kosmos#7609 (main run 41700157014): the sample scroll-up rests once the end has gone (polled, 5 s at most), not on a clock.
-check(chatSource.contains("DispatchQueue.main.asyncAfter(deadline: .now() + 3.6) { sampleScrollRest(tries: 0) }")
-      && chatSource.contains("if endVisible, tries < 25 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { sampleScrollRest(tries: tries + 1) }; return }"),
-      "kosmos#7609: the sample scroll-up's rest waits for the end to leave the screen")
-// kosmos#7817 (11-03, build 29 blanked a long chat): a release build never follows the box's growth; only the Debug switch does.
-check(chatSource.contains("    static let followsBox: Bool = {\n        #if DEBUG\n        return ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_BOXFOLLOW\"] == \"1\"\n        #else\n        return false\n        #endif\n    }()"),
-      "kosmos#7817: the box follow is off in a release build")
-check(chatSource.contains(".onChange(of: stripHeight) { _ in\n                    guard visible, atBottom, !searching, !personScrolling, !scrollBox.underFinger else { return }\n                    guard Self.followsBox else {") && chatSource.contains("Self.trace(\"box height changed, settling at the newest\") }\n                        settleAtNewest(proxy, boxMoved: true)\n                        return"),
-      "kosmos#7817/#7420: the box follow asks followsBox before it moves anything; unfollowed, a box change at the newest asks the settled look")
-// kosmos#7420 review 1: the rebuild's control switch is read by recoverEmpty in every build, so its Release value stands
-// outside the DEBUG-only sample block (nested inside it, its #else could never compile and Release would not build).
-check(chatSource.contains("    #endif\n    // kosmos#7420: KOSMOS_SAMPLE_NOREBUILD=1 (Debug) is the control: the recovery never rebuilds. Release reads false.\n    #if DEBUG\n    static let sampleNoRebuild = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_NOREBUILD\"] == \"1\"\n    #else\n    static let sampleNoRebuild = false\n    #endif"),
-      "kosmos#7420: sampleNoRebuild has a Release value outside the DEBUG-only block")
+check(chatSource.contains("watch = scroll.observe(\\.contentOffset")
+      && chatSource.contains("let x = sv.contentOffset.x + sv.adjustedContentInset.left")
+      && chatSource.contains("if abs(sv.contentOffset.x - rest) > 0.5 { sv.contentOffset.x = rest }")
+      && chatSource.contains("if self.shifts & (self.shifts - 1) == 0 {")
+      && chatSource.contains("if sv.isDragging || sv.isDecelerating { self.putBack(sv); return }"),
+      "kosmos#7420: the side lock (rooms only since kosmos#9864) puts a sideways scroll back to its rest (minus the left inset) and records it")
+check(chatSource.contains("guard let sv = view, !underFinger, let r = reading(), r.place != \"within\" else { return false }"),
+      "kosmos#7420: backInside never acts under a finger")
 check(chatSource.contains("Button { infoOpen = true } label: { title"), "kosmos#7424: the DM header's name and status open the info page, as the (i) button does")
 let roomSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
 // kosmos#8081: the room's shrinkable frame comes right before its keyboard rule (only comment lines between), so the room always
@@ -922,8 +857,6 @@ check(roomSource.contains("let period = still ? 1.6 : 1.1, low: Float = still ? 
 check(roomSource.contains("withTransaction(t) { up = false }"), "kosmos#7427 review 3: WaveDots (the control) restarts when the line scrolls back into view")
 check(chatSource.contains("#else\n            LayerWaveDots(still: !animated)") && !chatSource.contains("repeatForever(autoreverses: true)) { bright = true }") && agentsSource.contains("WorkingDots(color: Palette.pillWord(pill))"), "kosmos#7427: the chat's working line and the Agents pill use the wave, not a pulse in unison")
 check(roomSource.contains("still: still || reduceMotion)"), "kosmos#7427: the dots are still under Reduce Motion")
-check(chatSource.contains("WorkingLine(name: shown.name, animated: false).hidden()") && roomSource.contains("still: still || reduceMotion)"),
-      "kosmos#7348: the working line's kept room is drawn with still dots, so no animation runs in every chat that is not working")
 // kosmos#8283: on the UIKit list the working line takes no row (an idle chat had an empty row under its newest message); it is
 // drawn over the strip above the box only while the agent works (plus one hidden copy with still dots, #7348, that measures
 // it), taken away while the pull's dots rest in the same room (watched by that view alone, so the list is not drawn again
@@ -933,7 +866,7 @@ let dotsDriverSource = (try? String(contentsOf: repo.appendingPathComponent("ios
 check(chatSource.contains("if working && !endPull.dotsUp {\n                WorkingLine(name: name).lineLimit(1)")
       && chatSource.contains("WorkingLine(name: name, animated: false).lineLimit(1).hidden()")
       && chatSource.contains("@ObservedObject var endPull: EndPullDriver")
-      && chatSource.contains("if uikitList { WorkingStrip(endPull: endPull, working: working, name: shown.name, lineHeight: $workingLineHeight) }")
+      && chatSource.contains("WorkingStrip(endPull: endPull, working: working, name: shown.name, lineHeight: $workingLineHeight)")
       && dotsDriverSource.contains("@Published private(set) var dotsUp = false")
       && dotsDriverSource.contains("if seen != dotsSeen { dotsSeen = seen; noteDots() }")
       && dotsDriverSource.contains("dotsSeen = false\n        noteDots()")
@@ -941,14 +874,10 @@ check(chatSource.contains("if working && !endPull.dotsUp {\n                Work
       && chatSource.contains("private var endRoom: CGFloat { max(ChatView.fadeHeight + 8, workingLineHeight + 10) }")
       && chatSource.contains("case \"end\": return AnyView(Color.clear.frame(height: endRoom)")
       && !chatSource.contains("\"working\", \"end\"")
-      // The lazy list: its row, its end and its follow as before.
-      && chatSource.contains(".padding(.top, 12).id(\"working\")")
-      && chatSource.contains("Color.clear.frame(height: ChatView.fadeHeight + 8).id(\"end\")")
-      && chatSource.contains(".onChange(of: working) { now in if now { follow(proxy) } }")
-      // The UIKit list: the agent starting to work raises no "New messages"; the capsule sits above the line at a large text size.
-      && chatSource.components(separatedBy: ".onChange(of: working)").count - 1 == 1
-      && chatSource.contains(".padding(.bottom, uikitList ? endRoom : 8 + ChatView.fadeHeight)"),
-      "kosmos#8283: the working line is drawn over the strip above the box on the UIKit list, and kept as a row on the lazy list")
+      // The agent starting to work raises no "New messages" (nothing follows it); the capsule sits above the line at a large text size.
+      && !chatSource.contains(".onChange(of: working)")
+      && chatSource.contains(".padding(.bottom, endRoom)"),
+      "kosmos#8283: the working line is drawn over the strip above the box (the old list's kept row went with it, kosmos#9864)")
 check(agentsSource.contains(".id(agent.session)"), "review 1: a notice for another agent while a chat is open starts that chat afresh, not the old one renamed")
 if let a = content.range(of: ".onChange(of: pushManager.accountChanges)"), let c = content.range(of: "agentRequest = nil; roomRequest = nil") {
     check(a.lowerBound < c.lowerBound && content.distance(from: a.lowerBound, to: c.lowerBound) < 400, "review 1: a sign-out drops a chat or room a notice asked for")
@@ -2060,7 +1989,8 @@ let attachSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos
 let boardLogicSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/BoardLogic.swift"), encoding: .utf8)) ?? ""
 let roomViewSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
 // kosmos#8053 review 3: the room's ring once sat inside a Debug block, so TestFlight had none and every Debug check was green.
-for (name, src) in [("chat", chatSource), ("room", roomViewSrc)] {
+// kosmos#9864: rooms only; the chat's ring went with the old (lazy) list.
+for (name, src) in [("room", roomViewSrc)] {
     let before = src.components(separatedBy: "BlankListRing(isBlank:")[0]
     check(src.contains("BlankListRing(isBlank:") && before.components(separatedBy: "#if DEBUG").count == before.components(separatedBy: "#endif").count,
           "kosmos#8053: the \(name)'s ring is outside every Debug block, so a Release build has it")
@@ -2371,12 +2301,6 @@ do {
     check(!P.tapAnswerStands(epochAtTap: 3, epochNow: 3, unlocked: false), "review 1: locked while reading: nothing opens over the lock")
 }
 
-// kosmos#9212: the open names no anchor over a re-opened list's estimated rows (the app froze): it scrolls to the end and
-// the end marker's appearance names "end"; until then goNewest only scrolls.
-check(chatSource.contains("if anchorOnEndAppear { anchorOnEndAppear = false; if positionId != \"end\", !personScrolling, !scrollBox.underFinger, !searchMode { positionId = \"end\" } }")
-      && chatSource.contains("if anchorOnEndAppear { proxy.scrollTo(\"end\", anchor: .bottom); return }")
-      && chatSource.contains("appMoves &+= 1; proxy.scrollTo(\"end\", anchor: .bottom)\n                        if endSeen { positionId = \"end\" } else { anchorOnEndAppear = true }"),
-      "kosmos#9212: a re-opened chat's anchor is named by its end appearing, never in the update that builds the list")
 
 print("")
 section("kosmos#9424: a combined reply names every post it answers")
