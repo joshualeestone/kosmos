@@ -1332,4 +1332,5 @@ module.exports = {
   worldId, siblingId, SIBLING_ID_FILE, STOPPED_FILE, holdsEnrollment, WORLD_ID, readEnrollment, leavePending, joinUnknown, joinUnknownAge, mayReport, SETTLE_AFTER_MS, stoppedFor, stoppedKind, clearStopped, leaveRefusedFor, leaveRefusedKind, clearLeaveRefused, consentHash, isEnrolledHere, cleanConsent, preview, memberPreview, memberPeek, enroll, leave, refresh, memberCheck, CONSENT_FILE, acceptedConsent, acceptedNever,
   consentWithdrawn, reacceptWords, reportPrint, reviewHere,
   NAMES_MODEL,   // kosmos#10826
+  NAMES_USAGE,   // kosmos#10826 (its test checks the model line is not read as usage)
 };

@@ -992,7 +992,7 @@ async function tick(opts) {
   if (st.failAt && now - st.failAt < RETRY_AFTER_FAIL_MS) return { sent: false, because: 'waiting after a failure' };
   // A run holding the lock: no read now (board review 9), it is checked again, and taken, before the send.
   if (runLockHeld(root, now)) return { sent: false, because: 'another rollup of this Kosmos is still running' };
-  /* The daily send has its own clock (rollup review 11): a change send carries no agent status or AI model, so it must not push
+  /* The daily send has its own clock (rollup review 11): a change send carries no agent status or AI model (the computer's model goes on both), so it must not push
      the next daily (the only send that does) further out on a board that changes every day. Older state without it
      falls back to lastAt once. It is also due on a new UTC day (review 15): the company takes statuses from the first
      daily send of each UTC day, and a rolling 24 hours would drift past a whole day. */
