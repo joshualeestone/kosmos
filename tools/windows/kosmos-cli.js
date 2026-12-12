@@ -2354,7 +2354,7 @@ async function taskFiles(ctx, args) {
   let tasklist;
   try { tasklist = ctx.engine('tasklist'); } catch { tasklist = null; }   // kosmos#8227: as task built --file loads it
   if (!tasklist || typeof tasklist.filesLines !== 'function') { ctx.err('This install of Kosmos cannot check delivered files yet; update Kosmos.'); return 1; }
-  const r = await ctx.call('GET', '/api/tasks?' + (every ? 'all=1' : 'project=' + projectSlug(project)) + '&state=built&delivered=1');   // kosmos#10880: closed tasks' kept files too
+  const r = await ctx.call('GET', '/api/tasks?' + (every ? 'all=1' : 'project=' + projectSlug(project)) + '&state=built&closedfiles=1');   // kosmos#10880: closed tasks' kept files too
   if (!r.reached) return ctx.unreachable('list the built tasks');
   if (ctx.refusedBy(r)) {
     if (every && /^say which project/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --all, so it did not list what was asked. Update Kosmos.'); return 1; }
@@ -2787,7 +2787,7 @@ async function taskBuilt(ctx, args) {
   }
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/built', { note, clear, from_pane: '', ...(fingerprint ? { fingerprint } : {}), ...(filePath ? { file_path: filePath } : {}),
     // kosmos#9105: every file with its name (none when the one file has no usable name), and the files a check names.
-    ...(sent.length && sent[0].name ? { files: sent.map((x) => ({ name: x.name, fingerprint: x.fingerprint, ...(x.filePath ? { file_path: x.filePath } : {}) })) } : {}),
+    ...(sent.length && sent[0].name ? { files: sent.map((x) => ({ name: x.name, fingerprint: x.fingerprint, ...(x.filePath ? { file_path: x.filePath } : {}) })), closed_files: true } : {}),   // kosmos#10880: closed_files, this CLI reads the closed-task answer
     ...(checkNames ? { check: checkNames } : {}),
     ...(commit ? { commit } : {}), ...(waiting ? { waiting_on: waiting } : {}) });
   if (!r.reached) {

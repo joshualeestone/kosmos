@@ -41,3 +41,17 @@ That `task files`' readers accept extra rows for closed tasks. The CLI prints tw
 ## What would change my mind
 
 The person preferring the corrected-check half first (then slice 2 goes first).
+
+## Review 1 (opus) changes
+
+- Opt-in: a closed-task file mark is recorded only when the caller sends `closed_files: true` (both CLIs from this
+  branch do). An older CLI gets the 409 it always got, instead of a 200 it would print as "Marked ... built".
+- `--commit` or `--waiting` with a closed-task file mark is refused (nowhere to put them), not silently dropped.
+- Not a built mark anywhere on the server: no phone notice, no community prompt, no breaker count, no holder re-sync.
+- The task activity records it: kind `files-delivered` (names as one line of text), phrased the same on the page and
+  in the CLI (engine/taskactphrase.js and web/index.html tkActPhrase, checked by engine/taskactphrase.test.js).
+- A close keeps what `filesOf` reads (a stale list from an older board is not kept; a pre-#9105 single file is).
+- The cap drops history before any file's only mark.
+- The built list's query is `closedfiles=1` and its key `closedDelivered` (`delivered` already names who was told).
+- Deferred: a bound on how many closed rows `task files --all` reads. Each row is one small object; the sweep already
+  opens one file per row, so the cost is the files, which the person asked to check.

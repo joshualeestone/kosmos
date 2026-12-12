@@ -831,10 +831,10 @@ function filesLines(body, opts = {}) {
   const tally = { matches: 0, changed: 0, missing: 0, unreadable: 0, nopath: 0, elsewhere: 0, unchecked: 0 };
   let noFile = 0;
   let withdrawnAll = 0;   // kosmos#9105: built with files, every one withdrawn since
-  /* kosmos#10880: and the files closed tasks delivered (the board's `delivered` rows, from a board that keeps them), each
+  /* kosmos#10880: and the files closed tasks delivered (the board's `closedDelivered` rows, from a board that keeps them), each
      read as a built row whose files are the latest mark of each, its task line saying it is closed. A board from before
      sends none, and this reads as it always did. */
-  const closedRows = Array.isArray(body.delivered) ? body.delivered.filter((r) => r && typeof r === 'object' && Array.isArray(r.files)) : [];
+  const closedRows = Array.isArray(body.closedDelivered) ? body.closedDelivered.filter((r) => r && typeof r === 'object' && Array.isArray(r.files)) : [];
   let closedChecked = 0;
   const rows = tasks.map((found) => ({ found, closed: false }))
     .concat(closedRows.map((r) => ({ found: r, closed: true })));
@@ -849,6 +849,7 @@ function filesLines(body, opts = {}) {
         ? require('./builtfiles').filesOf({ ...found, builtAt: found.builtAt || true }) : [];
     const current = listed.filter((e) => PRINT_RE.test(e.fingerprint || ''));
     // Withdrawn only when the files read are withdrawn ones: a list an older board left behind (stale) is no file.
+    // A closed row with no current file adds nothing: it is in the list only for its files, and the built counts are about built rows.
     if (!current.length) { if (closed) continue; if (listed.length) withdrawnAll += 1; else noFile += 1; continue; }
     if (closed) closedChecked += 1;
     lines.push((every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + titleOf(x) + (closed ? '  (closed)' : ''));
