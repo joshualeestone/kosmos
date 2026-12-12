@@ -19,7 +19,7 @@ The console half is kosmos-relay branch whichcomputer-10826 (one relay push, aft
   NAMES_POLICY is. The coordinator reads the same phrase (consent_names_model) and refuses a model under words that do
   not name it. The line itself is Josh's to approve (Liu Kang, m9781); it is on the card (issuecomment-7639308500).
   This PR does not go to the merge pool before that OK.
-- Source: `sysctl -n hw.model`, by absolute path, with a timeout, asynchronously (kept once read; retried an hour after a failure). Rejected: system_profiler
+- Source: `sysctl -n hw.model`, by absolute path, with a timeout, asynchronously (kept once read; retried 10 minutes after a failure). Rejected: system_profiler
   (prints the serial and the hardware UUID, and the hardware-read guard in engine/computerprint-5532.test.js bans it),
   ioreg (same guard). The identifier is turned into a name ("Mac mini") on the console, so a new Mac needs only a
   coordinator deploy.
@@ -30,8 +30,10 @@ The console half is kosmos-relay branch whichcomputer-10826 (one relay push, aft
   model belongs to the computer, which the enrolled Kosmos's report already names.
 - Named `computerModel`, not `model`, so it cannot be read as an agent's AI model (agents[].model). The phrase is
   "the model of this computer" with "the", so a line about an AI model "of this computer" does not count.
-- A good read is kept for the process; a failed read is retried after an hour (RETRY_MS), and the read is asynchronous.
-- Not narrowed: MODEL_SHAPE accepts any letters then major,minor. The value only ever comes from sysctl hw.model.
+- A good read is kept for the process; a failed read is retried after 10 minutes (RETRY_MS), and the read is asynchronous.
+- MODEL_SHAPE accepts only Apple's model prefixes (Mac, Macmini, MacBook, MacBookAir, MacBookPro, MacPro, iMac, iMacPro,
+  VirtualMac) then major,minor, so nothing else can leave as the model. Apple names every Mac since 2022 "MacNN,N", so
+  the list should not need upkeep; a new prefix would be left out (no model sent), the safe direction.
 
 ## Weakest part
 - The identifier-to-name table lives on the console and must be kept up to date as Apple ships new Macs; an unknown

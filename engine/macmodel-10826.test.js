@@ -37,11 +37,11 @@ test('#10826 macModel: null off macOS (the read is not even tried), on a failed 
   assert.equal(await mm.macModel({ platform: 'darwin', run: () => { throw new Error('ETIMEDOUT'); } }), null);
   assert.equal(await mm.macModel({ platform: 'darwin', run: () => Promise.reject(new Error('ETIMEDOUT')) }), null);
   // A computer's own name, a path, a long string, an empty answer: none is a model identifier.
-  for (const bad of ['', 'Jo\'s Mac mini', 'Mac16,11 extra', '/Users/jo', 'Mac16', 'a'.repeat(40) + '1,1', 'Mac16,11,2', 'MacBook Pro']) {
+  for (const bad of ['', 'Jo\'s Mac mini', 'Mac16,11 extra', '/Users/jo', 'Mac16', 'a'.repeat(40) + '1,1', 'Mac16,11,2', 'MacBook Pro', 'Josh1,2', 'mac16,11', 'iPhone15,2']) {
     assert.equal(await mm.macModel({ platform: 'darwin', run: () => bad }), null, JSON.stringify(bad));
   }
   // CONTROL: the shapes Macs really report pass.
-  for (const ok of ['Mac16,11', 'Macmini9,1', 'MacBookPro18,3', 'MacBookAir10,1', 'iMac21,1', 'MacPro7,1', 'iMacPro1,1']) {
+  for (const ok of ['Mac16,11', 'Macmini9,1', 'MacBookPro18,3', 'MacBookAir10,1', 'MacBook10,1', 'iMac21,1', 'MacPro7,1', 'iMacPro1,1', 'VirtualMac2,1']) {
     assert.equal(await mm.macModel({ platform: 'darwin', run: () => ok + '\n' }), ok, ok);
   }
 });
