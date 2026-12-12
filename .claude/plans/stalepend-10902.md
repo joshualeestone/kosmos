@@ -14,9 +14,13 @@ the same as a slow one. A person noticed by hand; an empty commit got a fresh ru
 A report-only repo tool, `tools/stale-pending-check.sh <pr>` (logic in `tools/stale-pending-check.js`), that the pool
 calls on its waiting branch. Baron wires the pool himself (his script, outside the repo).
 
-- Stale = a pending check whose Actions job is not `completed` but has a conclusion or a completed_at, or whose run is
-  `completed`. Stale since the job's completed_at, else the run's updated_at. Named once 15 minutes stale
-  (`--min-minutes`).
+- Stale = a pending check whose Actions job GitHub says finished: the job is `completed`, or has a conclusion or a
+  completed_at, or its run is `completed`. Stale since the job's completed_at, else the run's updated_at (the run is
+  read whenever the job has no completed_at). Named once 15 minutes stale (`--min-minutes`). A start time is never the
+  clock: a long job that is only now being finalised would read as stale for its whole run. A stale job with no time
+  at all is named at once.
+- Each gh call has a 60 s timeout, so a hung gh cannot hang the pool; a timeout is a failed read.
+- Control characters in a check name or link are replaced, so the output lines cannot be broken or forged.
 - Never treats a job as passed, never re-runs, never merges.
 - A queued or running job with none of those signs is a real wait and is left alone (tonight's macOS waits).
 - A pending check that is not an Actions job (an outside check) is not judged.
@@ -35,5 +39,10 @@ completed_at, its run never completed either) is not caught.
 ## Tests
 
 `tools.stale-pending-check-10902.test.js`: the real 12-11 job and run as fixture; queued and running jobs left alone;
-the 15-minute edge; every read failure is exit 2; the .sh wrapper end to end with a stub gh. Mutations of each rule go
-red. Live: #10898's queued macOS job reads 0, a nonexistent PR reads 2, and the real job classifies stale.
+the 15-minute edge for each clock; every read failure is exit 2; the .sh wrapper end to end with a stub gh, on a PATH
+with no real gh and no GitHub token. Each rule was mutated by hand during review and the tests went red (recorded in
+the proof file). Live on 12-11: #10898's queued macOS job read 0, a nonexistent PR read 2, and the real job
+classified stale (220 minutes).
+
+Not done: a `bash -n` line for the wrapper in package.json `test:shell`. The merge pool holds any PR that changes
+`test:shell` while its freeze is on, and the node test runs the wrapper end to end.
