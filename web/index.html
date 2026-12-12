@@ -29984,7 +29984,7 @@ async function tick() {
 
     const lim = new URLSearchParams(location.search).get('limit');
     LAST = data.agents;
-    // kosmos#10059: the first poll's answer may be the start-up request's (EARLY_STATUS), sent before this poll.
+    // kosmos#10059: the first poll's answer may be the one the page asked for at start-up (early), sent before this poll.
     if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = early && typeof early.at === 'number' ? early.at : pollStartAt;
     /* kosmos#9827: in the Mac app, an agent's new direct message becomes the app's own notification (macNoticeTell).
        HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
