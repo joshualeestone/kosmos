@@ -297,6 +297,14 @@ const NAMES_CAP = /\bmonthly AI cap\b/i;
    used, by AI model, with their estimated cost), so the daily rollup may carry projectUsage. The coordinator's
    names_project_usage (kosmos-relay coordinator/src/org.rs) reads the same phrase. A match on the phrase, as NAMES_EVERY_KOSMOS is. */
 const NAMES_PROJECT_USAGE = /\beach project's finished tasks\b/i;
+/* kosmos#10826 item 1: whether the accepted words name this computer's model, so the rollup may carry it (engine/
+   macmodel.js: the model identifier only, never a name the person chose). The coordinator's consent_names_model
+   (kosmos-relay coordinator/src/org.rs) reads the same phrase. Only a line that STARTS with the phrase counts, so a line
+   that mentions it in passing ("never the model of this computer", "the AI model of this computer's agents") does not
+   consent to it. The coordinator's test the_model_is_accepted_exactly_when_the_consent_words_name_it pins the line it
+   serves. */
+// Not followed by a letter, digit or apostrophe: "the model of this computer's agents" is about something else.
+const NAMES_MODEL = /^\s*the model of this computer(?![\w'\u2019])/i;
 /* Keyed BY HASH, a few kept (rollup review 10): a join that fails, or one from a stale page, must not overwrite the
    words held for the hash an existing record carries. */
 const CONSENT_KEEP = 8;
@@ -337,7 +345,8 @@ function acceptedConsent(opts) {
        usage line alone covers this Kosmos's own. The coordinator's words are pinned by kosmos-relay
        coordinator/tests/api.rs (the company consent hash) and tools/family-e2e-6239.js here. */
     everyKosmosUsageConsented: reports.some((l) => NAMES_EVERY_KOSMOS.test(l) && NAMES_USAGE.test(l)), capConsented: reports.some((l) => NAMES_CAP.test(l)),
-    projectUsageConsented: reports.some((l) => NAMES_PROJECT_USAGE.test(l) && NAMES_USAGE.test(l)) };
+    projectUsageConsented: reports.some((l) => NAMES_PROJECT_USAGE.test(l) && NAMES_USAGE.test(l)),
+    modelConsented: reports.some((l) => NAMES_MODEL.test(l)) };
 }
 /* kosmos#8938: the never lines of the words accepted here (what the company's words say is never sent), for the
    member's own Settings; [] when there are none or no words are on record. The same record acceptedConsent reads.
@@ -1323,4 +1332,6 @@ module.exports = {
   cleanRecoveries, MAX_RECOVERIES, // kosmos#5536
   worldId, siblingId, SIBLING_ID_FILE, STOPPED_FILE, holdsEnrollment, WORLD_ID, readEnrollment, leavePending, joinUnknown, joinUnknownAge, mayReport, SETTLE_AFTER_MS, stoppedFor, stoppedKind, clearStopped, leaveRefusedFor, leaveRefusedKind, clearLeaveRefused, consentHash, isEnrolledHere, cleanConsent, preview, memberPreview, memberPeek, enroll, leave, refresh, memberCheck, CONSENT_FILE, acceptedConsent, acceptedNever,
   consentWithdrawn, reacceptWords, reportPrint, reviewHere,
+  NAMES_MODEL,   // kosmos#10826
+  NAMES_USAGE,   // kosmos#10826 (its test checks the model line is not read as usage)
 };

@@ -20,6 +20,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { externalName } = require('./externalname');
 const usageprice = require('./usageprice');
+const macmodel = require('./macmodel');
+const { MODEL_SHAPE } = macmodel;
 
 const ROUTE = '/v1/mac/org/rollup';
 const VERSION = 1;
@@ -348,6 +350,9 @@ function build(input) {
     ...(usageOk(i.policyUsage) ? { policyUsage: { used: i.policyUsage.used, cap: i.policyUsage.cap, warn: i.policyUsage.warn, over: i.policyUsage.over, month: i.policyUsage.month } } : {}),
     lastActive: notAfterTomorrow(day(i.lastActive), nowMs),   // the day only: "when you were last active", not a timeline (review 5)
     backup: { lastOk: iso(i.backupLastOk) },
+    /* kosmos#10826 item 1: the computer's hardware model identifier (engine/macmodel.js, such as "Mac16,11"), not an AI
+       model; only when the tick read it under words naming it. Anything not shaped like one is left out. */
+    ...(typeof i.computerModel === 'string' && MODEL_SHAPE.test(i.computerModel) ? { computerModel: i.computerModel } : {}),
     agents, projects, usage,
     ...(projectUsage ? { projectUsage } : {}),   // kosmos#6842: absent means not reported, [] means none
     /* Contract v1.1 (PigeonPete): while usage is not read (the words do not name it, or no reader scoped to this world),
@@ -866,6 +871,8 @@ async function sendOthers(c) {
     // The company's policy is the computer's, reported by the enrolled Kosmos. Stripped BEFORE the signature below, so
     // the signature is of what is sent (board review 12: moving this after it would change every other Kosmos's).
     delete g.policyVersion; delete g.policyRefused; delete g.policyUsage;
+    // kosmos#10826 item 1: the computer's model too, which the enrolled Kosmos alone reports.
+    delete g.computerModel;
     const sig = signature(build(Object.assign({ world: got.world, nowMs: c.now, reason: 'change' }, g)));
     const reason = c.reason === 'daily' || missedPrev.has(got.world) ? 'daily' : c.reason;
     /* A partial read (board reviews 1 and 3): the company takes a Kosmos's statuses from its first daily of the day,
@@ -985,7 +992,7 @@ async function tick(opts) {
   if (st.failAt && now - st.failAt < RETRY_AFTER_FAIL_MS) return { sent: false, because: 'waiting after a failure' };
   // A run holding the lock: no read now (board review 9), it is checked again, and taken, before the send.
   if (runLockHeld(root, now)) return { sent: false, because: 'another rollup of this Kosmos is still running' };
-  /* The daily send has its own clock (rollup review 11): a change send carries no status or model, so it must not push
+  /* The daily send has its own clock (rollup review 11): a change send carries no agent status or AI model (the computer's model goes on both), so it must not push
      the next daily (the only send that does) further out on a board that changes every day. Older state without it
      falls back to lastAt once. It is also due on a new UTC day (review 15): the company takes statuses from the first
      daily send of each UTC day, and a rolling 24 hours would drift past a whole day. */
@@ -1070,6 +1077,16 @@ async function tick(opts) {
   /* kosmos#6842 slice 3: per-project use, on the daily send only (a change send would say when work finished), under words
      naming it. */
   if (due && accepted.projectUsageConsented === true) await readProjectUsage(src, g, o.projectUsageReadMs);
+  /* kosmos#10826 item 1: the computer's model, read only for a send and only under words that name it (modelConsented,
+     from NAMES_MODEL). Not part of the signature, so it never makes a change send by itself. A fault leaves it out and
+     never stops the send. */
+  delete g.computerModel;
+  if (accepted.modelConsented === true) {
+    try {
+      const model = await (o.macModel || macmodel.macModel)();
+      if (model) g.computerModel = model;
+    } catch { /* left out */ }
+  }
   const body = build(Object.assign({ world: rec.world, at: new Date(now).toISOString(), reason: due ? 'daily' : 'change', nowMs: now }, g));
   /* #5532 (v1.5): the computer print pinned at enroll, made from this world's own record. Once a print is pinned the
      company refuses a rollup without it (a copy would just leave it out), so a read still retrying waits for the next
