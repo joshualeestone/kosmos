@@ -106,6 +106,45 @@ test('check: one stale check wins over another check that could not be read, and
   assert.deepEqual(r.errors, ['could not read job 8 (other)']);
 });
 
+test('check: a job that never moved while its run completed is named through check(), timed from the run', () => {
+  const g = fakeGh({
+    [checksKey(1)]: { status: 8, stdout: [{ name: 'test', bucket: 'pending', link: LINK }] },
+    [jobKey('150404917042')]: { stdout: { status: 'queued', conclusion: null, completed_at: null, started_at: null } },
+    [runKey('48898751856')]: { stdout: REAL_RUN },
+  });
+  const ranAt = Date.parse(REAL_RUN.updated_at);
+  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: ranAt + 15 * MIN - 1, run: g.run }).code, spc.EXIT.NONE, 'named before 15 minutes after the run completed');
+  const r = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: ranAt + 15 * MIN, run: g.run });
+  assert.equal(r.code, spc.EXIT.STALE);
+  assert.deepEqual(r.stale, [{ name: 'test', link: LINK, minutes: 15 }]);
+});
+
+test('check: a job with a conclusion but no completed_at still waits the 15 minutes (from its start), and the run is read', () => {
+  const job = { status: 'in_progress', conclusion: 'success', completed_at: null, started_at: REAL_JOB.started_at };
+  const g = fakeGh({
+    [checksKey(1)]: { status: 8, stdout: [{ name: 'test', bucket: 'pending', link: LINK }] },
+    [jobKey('150404917042')]: { stdout: job },
+    [runKey('48898751856')]: { stdout: { status: 'in_progress', updated_at: REAL_JOB.started_at } },
+  });
+  const startedAt = Date.parse(REAL_JOB.started_at);
+  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: startedAt + 60000, run: g.run }).code, spc.EXIT.NONE, 'a job finishing normally was named at once');
+  assert.ok(g.calls.includes(runKey('48898751856')), 'the run was not read for a job with no completed_at');
+  assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: startedAt + 15 * MIN, run: g.run }).code, spc.EXIT.STALE);
+});
+
+test('check: a stale job with no time anywhere is named at once, as minutes null', () => {
+  const r = spc.check({
+    pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT,
+    run: fakeGh({
+      [checksKey(1)]: { status: 8, stdout: [{ name: 'test', bucket: 'pending', link: LINK }] },
+      [jobKey('150404917042')]: { stdout: { status: 'in_progress', conclusion: 'success', completed_at: null, started_at: null } },
+      [runKey('48898751856')]: { stdout: { status: 'in_progress', updated_at: null } },
+    }).run,
+  });
+  assert.equal(r.code, spc.EXIT.STALE);
+  assert.deepEqual(r.stale, [{ name: 'test', link: LINK, minutes: null }]);
+});
+
 test('check: a pending check that is not an Actions job (an outside check) is not judged', () => {
   const r = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT, run: fakeGh({ [checksKey(1)]: { status: 8, stdout: [{ name: 'vercel', bucket: 'pending', link: 'https://vercel.com/x' }] } }).run });
   assert.equal(r.code, spc.EXIT.NONE);
@@ -133,6 +172,10 @@ test('the .sh wrapper end to end: stdout names the check and link, exit 3; usage
   assert.ok(Number(minutes) >= 15, 'minutes stale: ' + minutes);
   assert.equal(go([], bin).status, 64);
   assert.equal(go(['10884', '--min-minutes', 'x'], bin).status, 64);
+  assert.equal(go(['10884', '--min-minutes', ''], bin).status, 64, 'an empty --min-minutes was read as 0');
+  assert.equal(go(['10884', '--min-minutes', '0x10'], bin).status, 64, 'a hex --min-minutes was accepted');
+  assert.equal(go(['10884', '--repo', '../..'], bin).status, 64, 'a repo of dots was accepted');
+  assert.equal(go(['10884', '--min-minutes', '0'], bin).status, 3, 'a plain 0 was refused');
   const empty = path.join(dir, 'nogh');
   fs.mkdirSync(empty);
   assert.equal(go(['10884'], empty).status, 2, 'with no gh at all it read as clean');

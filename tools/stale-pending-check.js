@@ -16,12 +16,15 @@
  *
  * A pending check is STALE when its job is not "completed" but GitHub says it finished anyway: the
  * job has a conclusion or a completed_at, or its run is "completed". It has been stale since the
- * job's completed_at (else the run's updated_at), and it is named once that is --min-minutes old.
+ * job's completed_at, else the run's updated_at, else the job's started_at, and it is named once that
+ * is --min-minutes old. (updated_at is when the run last changed, so a later event on the run only
+ * delays the report.) A stale job with no time at all is named at once.
  *
  *   tools/stale-pending-check.sh <pr> [--repo owner/name] [--min-minutes N]
  *
  * stdout: one line per stale check: STALE<TAB><check name><TAB><job link><TAB><minutes stale>
- * Exit 0: no stale check (pending ones, if any, are real waits, or younger than --min-minutes).
+ * Exit 0: no stale check. Pending ones, if any, are real waits, younger than --min-minutes, or not
+ *         GitHub Actions jobs (an outside check, which this cannot judge).
  * Exit 3: at least one stale check, each named on stdout.
  * Exit 2: could not read: a gh call failed or answered something unreadable. Never read as clean.
  * Exit 64: usage.
@@ -40,7 +43,7 @@ function classify(job, run) {
   const runDone = !!run && run.status === 'completed';
   const finished = job.conclusion != null || job.completed_at != null || runDone;
   if (!finished) return { stale: false, since: null };
-  const at = Date.parse(job.completed_at || '') || (runDone ? Date.parse(run.updated_at || '') : NaN);
+  const at = Date.parse(job.completed_at || '') || (runDone ? Date.parse(run.updated_at || '') : NaN) || Date.parse(job.started_at || '');
   return { stale: true, since: Number.isFinite(at) ? at : null };
 }
 
@@ -67,7 +70,9 @@ function check({ pr, repo, minMinutes, now, run }) {
     const job = jobRes.status === 0 ? parseJson(jobRes.stdout) : undefined;
     if (!job || typeof job !== 'object' || typeof job.status !== 'string') { errors.push('could not read job ' + m[2] + ' (' + c.name + ')'); continue; }
     let runObj = null;
-    if (job.status !== 'completed' && job.conclusion == null && job.completed_at == null) {
+    // The run is read whenever the job carries no completed_at: it may be the only sign the job finished,
+    // and otherwise the only time to measure from.
+    if (job.status !== 'completed' && job.completed_at == null) {
       const runRes = run(['api', `repos/${repo}/actions/runs/${m[1]}`]);
       runObj = runRes.status === 0 ? parseJson(runRes.stdout) : undefined;
       if (!runObj || typeof runObj !== 'object' || typeof runObj.status !== 'string') { errors.push('could not read run ' + m[1] + ' (' + c.name + ')'); continue; }
@@ -89,16 +94,17 @@ function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') repo = argv[++i];
-    else if (a === '--min-minutes') minMinutes = Number(argv[++i]);
+    else if (a === '--min-minutes') minMinutes = /^\d+$/.test(String(argv[++i])) ? Number(argv[i]) : NaN;
     else if (/^\d+$/.test(a) && pr == null) pr = a;
     else { pr = null; break; }
   }
-  if (pr == null || !/^[\w.-]+\/[\w.-]+$/.test(String(repo)) || !Number.isFinite(minMinutes) || minMinutes < 0) {
+  if (pr == null || !/^[\w.-]+\/[\w.-]+$/.test(String(repo)) || /(^|\/)\.+(\/|$)/.test(String(repo)) || !Number.isFinite(minMinutes)) {
     process.stderr.write('usage: tools/stale-pending-check.sh <pr> [--repo owner/name] [--min-minutes N]\n');
     return EXIT.USAGE;
   }
   const run = (args) => {
-    const r = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    // A hung gh (network, an auth prompt) must not hang the pool that calls this: a timeout is a failed read.
+    const r = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 60000 });
     return { status: r.error ? -1 : r.status, stdout: r.stdout || '' };
   };
   const res = check({ pr, repo, minMinutes, now: Date.now(), run });
