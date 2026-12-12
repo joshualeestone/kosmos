@@ -658,6 +658,7 @@ struct SignInView: View {
         // scrolls. The space shrinks to above the keyboard when it opens, so the column re-centres there and the box it
         // is typing into stays in sight (ScrollView also scrolls a focused field into view).
         GeometryReader { space in
+          ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     content
@@ -672,6 +673,14 @@ struct SignInView: View {
                 .frame(minHeight: space.size.height, alignment: .center)
             }
             .scrollDismissesKeyboard(.interactively)
+            // kosmos#10937 (Mona m14532): at a large text size the column is taller than the space above the number pad;
+            // when the code field takes focus, Sign in and Send again are scrolled into view above it. Once the pad is up:
+            // the space shrinks as it opens, so a scroll made at the moment of focus would aim at the old height.
+            .onChange(of: focused) { now in
+                guard now, case .code = model.step, !model.fixedEmail else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { withAnimation { proxy.scrollTo(Self.codeRowID, anchor: .bottom) } }
+            }
+          }
         }
         // kosmos#9727: Back to the step before, never Close. Review 2: pinned at the top left like a navigation bar's,
         // not inside the centred column, where it moved with each step's height. Review 3: an inset, not an overlay, so
@@ -687,6 +696,8 @@ struct SignInView: View {
         // Josh 2026-11-06 18:18: the desktop first run's floating dots behind it (FloatingDots.swift).
         .background(ZStack { Palette.ground; FloatingDots() }.ignoresSafeArea())
     }
+
+    private static let codeRowID = "signin-code-row"
 
     @ViewBuilder private var content: some View {
         switch model.step {
@@ -722,7 +733,28 @@ struct SignInView: View {
             }
             // The row as tall as its taller pill, and no taller: both fill it (a wrapped label beside a one-line one).
             .fixedSize(horizontal: false, vertical: true)
+        case .code(let email) where !model.fixedEmail:
+            // kosmos#10937 (Josh 12-12): the rule is in the card above the boxes, so it shows with the number pad up (the
+            // old footnote sat under it). Send the code again beside Sign in, so both stay above the pad on an iPhone SE.
+            // New to Kosmos+? stays below, where it was: inside the card it pushed Sign in under the pad on an SE (Mona).
+            title("Check your email")
+            codeSentCard(email)
+            codeField(submit: model.verify)
+            errorLine
+            // "Send again", as the steps-sent screen says it: "Send the code again" wrapped to two lines at half width
+            // (Mona m14532; the longer words were ours, from #7042, not Josh's). VoiceOver reads Sign in first, straight
+            // after the code; the eye reads the row as the email step's, outlined left, filled right.
+            HStack(spacing: 12) {
+                pill("Send again", fill: true, action: model.sendCode).disabled(model.busy)
+                primary("Sign in", action: model.verify).accessibilitySortPriority(1)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .contain)
+            .id(Self.codeRowID)
+            if model.companyURL != nil { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
+            newHere
         case .code(let email):
+            // A fresh sign-in (fixedEmail): the signed-in account's own address, so no card and no New to Kosmos+?.
             title("Check your email")
             VStack(alignment: .leading, spacing: 2) {
                 line("We sent a six-digit code to")
@@ -733,16 +765,8 @@ struct SignInView: View {
             codeField(submit: model.verify)
             errorLine
             primary("Sign in", action: model.verify)
-            VStack(spacing: 8) {   // kosmos#9727: outlined pills need a gap
-                // Review 1: not on a fresh sign-in: a company sign-in can come back as whoever signs in there.
-                if model.companyURL != nil && !model.fixedEmail { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
-                link("Send the code again", action: model.sendCode).disabled(model.busy)
-            }
-            // kosmos#9615: the same for every address, so it says nothing about whether this one has an account.
-            if !model.fixedEmail {
-                footnote(SignIn.noCodeWithoutAccount)
-                newHere
-            }
+            // Review 1: no company link on a fresh sign-in: a company sign-in can come back as whoever signs in there.
+            link("Send the code again", action: model.sendCode).disabled(model.busy)
         case .password:
             title("Sign in with a password")
             line("For the App Review account. Everyone else signs in with a code sent by email.")
@@ -1013,6 +1037,22 @@ struct SignInView: View {
     }
     private func line(_ text: String) -> some View {
         Text(text).font(.body).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+    /// kosmos#10937: a native card (Palette.card, radius 12, no outline, as the allow list's), Mona's look review m14528.
+    private func codeSentCard(_ email: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "envelope").font(.body).foregroundColor(Palette.primary).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                (Text(SignIn.codeSentLead + " ").foregroundColor(Palette.secondary)
+                    + Text(SignIn.wrappable(email: email)).fontWeight(.semibold).foregroundColor(Palette.primary)
+                    + Text(SignIn.codeSentIfAccount).foregroundColor(Palette.secondary))
+                    .font(.body).fixedSize(horizontal: false, vertical: true)
+                Text(SignIn.noCodeCheck).font(.subheadline).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.card))
     }
     private func footnote(_ text: String) -> some View {
         Text(text).font(.footnote).foregroundColor(Palette.tertiary).fixedSize(horizontal: false, vertical: true)

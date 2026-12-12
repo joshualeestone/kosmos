@@ -90,7 +90,7 @@ enum SignUp {
         }
     }
 
-    static let newTitle = "New to Kosmos?"
+    static let newTitle = "New to Kosmos+?"   // kosmos#10937 (Josh 12-12 17:06): with the plus
     static let newIntro = "Kosmos runs your agents on a computer, so you set it up there first. Type your email address and we will send you the steps."
     static let sendSteps = "Email me the steps"
     static let sentTitle = "Check your email"
