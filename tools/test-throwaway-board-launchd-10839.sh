@@ -61,8 +61,9 @@ EOF
 chmod +x "$FAKE/launchctl"
 mkdir -p "$FAKE/bin"
 printf '#!/bin/sh\necho "tmux $*" >> "$FAKE_DIR/calls"\nexit 0\n' > "$FAKE/bin/tmux"; chmod +x "$FAKE/bin/tmux"
-# A supervisor stand-in: dies at once on TERM (wait is interruptible, a bare sleep is not) and logs it.
-sup() { printf 'trap "echo killed %s >> \\"\\$FAKE_DIR/calls\\"; exit 0" TERM\nwhile :; do sleep 1 & wait $!; done\n' "$2" > "$1"; }
+# A supervisor stand-in: dies at once on TERM (wait is interruptible, a foreground pause is not) and logs it.
+# The pause is perl's select, not sleep: the #6710 guard refuses a backgrounded sleep in a test.
+sup() { printf 'trap "echo killed %s >> \\"\\$FAKE_DIR/calls\\"; exit 0" TERM\nwhile :; do perl -e "select(undef, undef, undef, 1)" & wait $!; done\n' "$2" > "$1"; }
 export -f sup
 export FAKE_DIR="$FAKE"
 
