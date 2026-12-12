@@ -78,18 +78,27 @@ test('the phone\'s failed line and Try again match the board\'s dmFailedLine and
   assert.deepEqual(pinProblems(BOARD, SWIFT), []);
 });
 
+/* A change made inside one board function only. A bare BOARD.replace changes the FIRST match in the whole page, and
+   another function can carry the same words earlier (kosmos#10835's wake shape has the no-files clause), which left the
+   pin as it was and turned this control red for the wrong reason. */
+function inBoardFunction(name, from, to) {
+  const fn = boardFunction(BOARD, name);
+  assert.ok(fn.includes(from), name + ' holds the words the control changes');
+  return BOARD.replace(fn, fn.replace(from, to));
+}
+
 test('CONTROL: the pin goes red when either side changes alone', () => {
-  const words = pinProblems(BOARD.replace("(flying ? 'sending\\u2026' : 'try again')", "(flying ? 'sending\\u2026' : 'retry')"), SWIFT);
+  const words = pinProblems(inBoardFunction('dmFailedLine', "(flying ? 'sending\\u2026' : 'try again')", "(flying ? 'sending\\u2026' : 'retry')"), SWIFT);
   assert.ok(words.some((p) => /board no longer has "try again"/.test(p)), words.join('; '));
   const rule = pinProblems(BOARD, SWIFT.replace('&& replyTo == nil', ''));
   assert.ok(rule.some((p) => /phone no longer has the no-reply condition/.test(p)), rule.join('; '));
   const retryable = pinProblems(BOARD, SWIFT.replace('&& retryable &&', '&& !retryable &&'));
   assert.ok(retryable.some((p) => /phone no longer has the retryable condition/.test(p)), retryable.join('; '));
-  const files = pinProblems(BOARD.replace('&& !(Array.isArray(m.attachments) && m.attachments.length)', '&& (Array.isArray(m.attachments) && m.attachments.length)'), SWIFT);
+  const files = pinProblems(inBoardFunction('dmFailedLine', '&& !(Array.isArray(m.attachments) && m.attachments.length)', '&& (Array.isArray(m.attachments) && m.attachments.length)'), SWIFT);
   assert.ok(files.some((p) => /board no longer has the no-files condition/.test(p)), files.join('; '));
   const newest = pinProblems(BOARD, SWIFT.replace('let canRetry = row.canSendAgain && newest', 'let canRetry = row.canSendAgain'));
   assert.ok(newest.some((p) => /phone no longer has the newest-only condition/.test(p)), newest.join('; '));
-  const route = pinProblems(BOARD.replace('retry_of: at })', 'reply_to: at })'), SWIFT);
+  const route = pinProblems(inBoardFunction('dmRetrySend', 'retry_of: at })', 'reply_to: at })'), SWIFT);
   assert.ok(route.some((p) => /retry_of/.test(p)), route.join('; '));
   assert.ok(pinProblems('', SWIFT).includes('dmFailedLine was not found in web/index.html'), 'a board without the function is reported, not passed');
 });
