@@ -1856,6 +1856,9 @@ async function taskListAcross(ctx, args) {
   let form = '--all';   // kosmos#8867: how the refusals below name the form
   if (args[0] === '--every-project') { every = true; form = '--every-project'; args = ['--all', ...args.slice(1)]; }
   else if (args[0] === '--all' && args[1] === '--every-project') { every = true; form = '--every-project'; args = ['--all', ...args.slice(2)]; }
+  /* kosmos#10945, as install/kosmos: `--mine --all ...` is the same list as `--all --mine ...`; --all was read as the
+     filter after --mine and refused. */
+  else if (args[0] === '--mine' && args[1] === '--all') { mine = true; form = '--mine --all'; args = ['--all', ...args.slice(2)]; }
   else if (args[0] === '--mine') { mine = true; form = '--mine'; args = ['--all', ...args.slice(1)]; }
   else if (args[0] === '--all' && args[1] === '--mine') { mine = true; form = '--all --mine'; args = ['--all', ...args.slice(2)]; }
   /* kosmos#8867, as install/kosmos: `<project-id> --mine ...` is that project's list kept to this agent's tasks, read on

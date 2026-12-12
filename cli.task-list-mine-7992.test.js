@@ -265,7 +265,8 @@ async function win(argv, who) {
   return { code, out, err: err.join('\n') };
 }
 test('Windows: --mine and --all --mine list only this agent\'s tasks; without an agent token it refuses before asking', async () => {
-  for (const args of [['--mine'], ['--all', '--mine']]) {
+  // kosmos#10945: --mine --all is the same list too; it was refused, --all read as the filter after --mine.
+  for (const args of [['--mine'], ['--all', '--mine'], ['--mine', '--all']]) {
     const r = await win(['task', 'list', ...args], 'mara');
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(r.out, MARA_OPEN(), args.join(' '));
@@ -273,6 +274,11 @@ test('Windows: --mine and --all --mine list only this agent\'s tasks; without an
   const built = await win(['task', 'list', '--mine', '--built'], 'mara');
   assert.equal(built.code, 0, built.err);
   assert.deepEqual(unstamp(built.out), [A + '  #' + N['a-mara-ready'] + '  built  mara  Task a-mara-ready  (' + ACT() + '; waits on a review and close since <T>)  (not seen by the person since built)', '1 built task of yours across 1 project.']);
+  const builtAll = await win(['task', 'list', '--mine', '--all', '--built'], 'mara');
+  assert.equal(builtAll.code, 0, builtAll.err);
+  assert.deepEqual(builtAll.out, built.out, '--mine --all --built is not the --mine --built list');
+  const twice = await win(['task', 'list', '--mine', '--all', '--all'], 'mara');
+  assert.equal(twice.code, 2, 'a second --all is still a word --all does not take');
   const none = await win(['task', 'list', '--mine'], null);
   assert.equal(none.code, 2);
   assert.match(none.err, /needs an agent's token/);
@@ -298,7 +304,7 @@ function mac(args, who) {
 test('Mac: the same forms print the same lines as Windows; without an agent token it refuses before asking', async () => {
   // kosmos#8378: on Windows the Mac CLI runs by its shebang line, which Windows cannot do, so only the Windows CLI is read there.
   if (!SKIP_POSIX_SHELL) {
-    for (const args of [['--mine'], ['--all', '--mine']]) {
+    for (const args of [['--mine'], ['--all', '--mine'], ['--mine', '--all']]) {   // kosmos#10945: --mine --all too
       const r = await mac(['task', 'list', ...args], 'otto');
       assert.equal(r.code, 0, r.out);
       assert.deepEqual(r.out.trimEnd().split('\n'), [A + '  #' + N['a-otto'] + '  open  otto  Task a-otto  (' + ACT() + ')', C + '  #' + N['c-otto'] + '  open  otto  Task c-otto  (' + ACT() + ')', '2 open tasks of yours across 2 projects.'], args.join(' '));
@@ -306,6 +312,11 @@ test('Mac: the same forms print the same lines as Windows; without an agent toke
     const stale = await mac(['task', 'list', '--mine', '--stale', '3'], 'mara');
     assert.equal(stale.code, 0, stale.out);
     assert.deepEqual(stale.out.trimEnd().split('\n'), ['No open task of yours has been quiet for 3 days or more.']);
+    const mb = await mac(['task', 'list', '--mine', '--built'], 'mara');
+    const mab = await mac(['task', 'list', '--mine', '--all', '--built'], 'mara');
+    assert.equal(mab.code, 0, mab.out);
+    assert.equal(mab.out, mb.out, '--mine --all --built is not the --mine --built list');
+    assert.equal((await mac(['task', 'list', '--mine', '--all', '--all'], 'mara')).code, 2, 'a second --all is still refused');
     const none = await mac(['task', 'list', '--mine'], null);
     assert.equal(none.code, 2, none.out);
     assert.match(none.out, /needs an agent's token/);
