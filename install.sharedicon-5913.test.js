@@ -353,7 +353,14 @@ test('#5913 review 2: open and uninstall wiring (text only, every platform)', ()
   const sweep = SETUP.indexOf('shared_sealed_stays "$SYS_APP_DIR/Kosmos.app"', un);   // #5912 merged: the sweep asks shared_sealed_stays
   // Merge review 2: the marker goes LAST, just before the uninstall's exit 0 (a failed uninstall keeps it).
   const exit0 = SETUP.indexOf('\n  exit 0\n}', un);
-  assert.ok(refusal !== -1 && sweep > refusal && unmark > sweep && exit0 > unmark && SETUP.slice(unmark, exit0).split('\n').length <= 3,
+  // kosmos#10841: the one thing allowed after the marker is the stop of the run's own session, because that stop ends
+  // the shell; it is one if-block that runs nothing that can fail the uninstall, and it follows the marker line directly.
+  const selfStop = SETUP.indexOf('\n  # kosmos#10841: this run\'s own session, LAST', un);
+  const tail = selfStop > unmark && selfStop < exit0 ? SETUP.slice(selfStop, exit0) : '';
+  const lastAct = tail ? selfStop : exit0;
+  assert.ok(!tail || (/^\n  # [^\n]*\n  if \[ "\$_kt_self_owned" = yes \]; then\n/.test(tail) && tail.endsWith('\n  fi') && tail.split('\n  fi\n').length === 1),
+    `something other than the #10841 session stop sits between the marker and exit 0: ${tail}`);
+  assert.ok(refusal !== -1 && sweep > refusal && unmark > sweep && exit0 > unmark && SETUP.slice(unmark, lastAct).split('\n').length <= (tail ? 1 : 3),
     `uninstall order wrong (refusal ${refusal}, sweep ${sweep}, unmark ${unmark}, exit ${exit0})`);
 });
 

@@ -357,7 +357,10 @@ test('SANDBOX: without a named private socket nothing is asked of tmux and nothi
   assert.equal(sb.tmuxCalls(), '', `a sandboxed uninstall called tmux: ${sb.tmuxCalls()}`);
   assert.deepEqual(sb.sessions(), ['zed'], 'a sandboxed uninstall stopped a session');
   assert.doesNotMatch(out, /will be stopped|stopped \d+ running agent/, 'a sandboxed uninstall said it stops agents');
-  assert.match(out, /running agents are not stopped in a sandbox/, 'a sandboxed uninstall did not say it stops nothing');
+  // On Linux nothing is stopped at all yet (kosmos#10846), and that line comes first.
+  const said = process.platform === 'darwin' ? /running agents are not stopped in a sandbox/ : /running agents are not stopped on Linux yet/;
+  assert.match(out, said, `a sandboxed uninstall did not say it stops nothing: ${out}`);
+  assert.doesNotMatch(out, /tmux is no longer in/, `with its tmux in place it said the tmux was gone: ${out}`);
 });
 
 test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothing is stopped (SOURCE pin)', () => {
