@@ -42,7 +42,7 @@ const checksKey = (pr) => `pr checks ${pr} --repo ${REPO} --json name,bucket,lin
 const jobKey = (id) => `api repos/${REPO}/actions/jobs/${id}`;
 const runKey = (id) => `api repos/${REPO}/actions/runs/${id}`;
 
-test('classify: the 12-11 job is stale from its completed_at; a queued or running job is not; a completed one is not', () => {
+test('classify: the 12-11 job is stale from its completed_at; a queued or running job is not; a completed one still pending is', () => {
   assert.deepEqual(spc.classify(REAL_JOB, REAL_RUN), { stale: true, since: DONE_AT });
   assert.deepEqual(spc.classify({ status: 'queued', conclusion: null, completed_at: null }, { status: 'queued' }), { stale: false, since: null }, 'a queued job is a real wait');
   assert.deepEqual(spc.classify({ status: 'in_progress', conclusion: null, completed_at: null }, { status: 'in_progress' }), { stale: false, since: null }, 'a running job is a real wait');
@@ -90,6 +90,12 @@ test('check: a failed or unreadable read is exit 2, never 0', () => {
   assert.match(noJob.errors[0], /150404917042/);
   const noRun = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now, run: fakeGh({ ...pending, [jobKey('150404917042')]: { stdout: { status: 'queued', conclusion: null, completed_at: null } } }).run });
   assert.equal(noRun.code, spc.EXIT.READ, 'a run that could not be read read as clean');
+  // A job that already shows a conclusion still needs its run for a clock: a failed run read is a failed read,
+  // never "stale at once", which would false-alarm on a job that is only now finishing.
+  const concluded = { [jobKey('150404917042')]: { stdout: { status: 'in_progress', conclusion: 'success', completed_at: null } } };
+  const noClock = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now, run: fakeGh({ ...pending, ...concluded }).run });
+  assert.equal(noClock.code, spc.EXIT.READ, 'a concluded job whose run could not be read was named');
+  assert.deepEqual(noClock.stale, []);
   assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now, run: fakeGh({ ...pending, [jobKey('150404917042')]: { status: 1, stdout: REAL_JOB } }).run }).code, spc.EXIT.READ, 'a failed gh api whose output still parsed read as an answer');
   assert.equal(spc.check({ pr: '1', repo: REPO, minMinutes: 15, now, run: fakeGh({ ...pending, [jobKey('150404917042')]: { stdout: {} } }).run }).code, spc.EXIT.READ, 'a job with no status read as an answer');
   const queuedJob = { [jobKey('150404917042')]: { stdout: { status: 'queued', conclusion: null, completed_at: null } } };
@@ -108,6 +114,8 @@ test('check: one stale check wins over another check that could not be read, and
   assert.equal(r.code, spc.EXIT.STALE);
   assert.equal(r.stale.length, 1);
   assert.deepEqual(r.errors, ['could not read job 8 (other)']);
+  const forged = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT, run: fakeGh({ [checksKey(1)]: { status: 8, stdout: [{ name: 'a\nSTALE\tb', bucket: 'pending', link: other } ] } }).run });
+  assert.doesNotMatch(forged.errors.join(''), /\n/, 'a check name broke an error line');
 });
 
 test('check: a job that never moved while its run completed is named through check(), timed from the run', () => {
@@ -208,6 +216,9 @@ test('check: a pending check that is not an Actions job (an outside check) is no
   const r = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT, run: fakeGh({ [checksKey(1)]: { status: 8, stdout: [{ name: 'vercel', bucket: 'pending', link: 'https://vercel.com/x' }] } }).run });
   assert.equal(r.code, spc.EXIT.NONE);
   assert.deepEqual(r.notes, ['pending check not judged (no job link): vercel'], 'an unjudged pending check was skipped in silence');
+  const other = spc.check({ pr: '1', repo: REPO, minMinutes: 15, now: DONE_AT, run: fakeGh({ [checksKey(1)]: { status: 8, stdout: [{ name: 'x', bucket: 'pending', link: 'https://github.com/someone/else/actions/runs/1/job/2' }] } }).run });
+  assert.equal(other.code, spc.EXIT.NONE, 'a job in another repository was read under --repo');
+  assert.deepEqual(other.notes, ['pending check not judged (a job in another repository): x']);
 });
 
 test('the .sh wrapper end to end: stdout names the check and link, exit 3; usage is 64; a dead gh is 2', { skip: SKIP_SHEBANG }, () => {
