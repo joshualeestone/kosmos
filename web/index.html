@@ -33622,7 +33622,7 @@ async function acctStopClick(stopBtn) {
   acctCancelSay();
   if (panelSay) { panelSay.textContent = ''; setTimeout(() => { panelSay.textContent = out.said; }, 150); }
 }
-async function moveAccountAgents(fromDir, toDir, names, onProgress, stoppedAtClick) {
+async function moveAccountAgents(fromDir, toDir, names, onProgress, stoppedAtClick, report) {
   let moved = 0; const movedStopped = [];
   const wasStopped = stoppedAtClick instanceof Set ? stoppedAtClick : new Set();
   const restarting = new Map(), misses = new Map(), silent = [];   // reason -> names, so one sentence is said once
@@ -33703,6 +33703,9 @@ async function moveAccountAgents(fromDir, toDir, names, onProgress, stoppedAtCli
     : t);
   for (const [why, who] of misses) parts.push('Not moved (' + who.join(', ') + '): ' + end(who.length === 1 ? oneStopped(why) : why));
   if (silent.length) parts.push('No answer yet for ' + silent.join(', ') + '. Check ' + (silent.length === 1 ? 'its' : 'their') + ' account in a moment.');
+  /* kosmos#10943 review 2.2: whether EVERY agent is on the new account now (restarted there, or saved there while
+     stopped), for a caller that must not act until they all are. Not restarted yet, not moved, or no answer: false. */
+  if (report && typeof report === 'object') report.allMoved = !!last && moved + movedStopped.length === names.length;
   return parts.join(' ');
 }
 
@@ -35174,11 +35177,18 @@ async function paintAccounts(opts) {
         if (moveTo) {
           const mv = moveTo;
           moveTo = null; triedMove = true;
-          btn.textContent = 'Moving…';
+          btn.textContent = 'Moving…'; armLabel(true);   // review 2.6: the spoken name follows the visible words
+          const report = { allMoved: false };
           try {
             movedSaid = String(await moveAccountAgents(String(targetDir), mv.dir, mv.names,
-              (done, all) => { btn.textContent = 'Moving ' + done + ' of ' + all + '…'; }, mv.stopped) || '');
+              (done, all) => { btn.textContent = 'Moving ' + done + ' of ' + all + '…'; armLabel(true); }, mv.stopped, report) || '');
           } catch { movedSaid = 'We could not finish moving the agents.'; }
+          /* Review 2.2: remove only once EVERY agent is on the new account. One still restarting would otherwise be left
+             running on a folder whose sign-in was just cleared. */
+          if (!report.allMoved) {
+            throw new Error((movedSaid ? movedSaid + ' ' : '') + 'This account was not removed, because not every agent has finished moving. '
+              + 'Press Remove again once they have.');
+          }
         }
         const provider = marked;
         const res = await fetch('/api/accounts/' + provider, {
@@ -35223,8 +35233,10 @@ async function paintAccounts(opts) {
         /* kosmos#10943: the default Claude row offers to move its agents to another signed-in Claude account and then
            remove, never to stop them. With no account that can take them, it says to sign one in first. */
         if (blocking.length && isDefaultClaude) {
+          /* Review 2.5: only an account Move would accept AND that was checked live as connected; the move route
+             re-checks at the press, and a refusal there leaves nothing removed (allMoved is false). */
           const target = triedMove ? null : list.find((r) => r && !r.isDefault && String(r.provider || '') === 'anthropic'
-            && acctBulkTarget(r, String(targetDir)));
+            && acctBulkTarget(r, String(targetDir)) && !!r.connection && r.connection.state === 'connected');
           const one = blocking.length === 1;
           if (target) {
             const cards = blocking.map((n) => (LAST || []).find((c) => c && c.sessionName === n) || { sessionName: n });

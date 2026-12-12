@@ -24,10 +24,10 @@ function loopSource() {
 }
 
 const DEF = '/h/.claude';
-const HERS = { dir: '/h/.claude-hers', provider: 'anthropic', isDefault: false, email: 'hers@example.com', bulkTargetable: true };
+const HERS = { dir: '/h/.claude-hers', provider: 'anthropic', isDefault: false, email: 'hers@example.com', bulkTargetable: true, connection: { state: 'connected' } };
 const MINE = { dir: DEF, provider: 'anthropic', isDefault: true, email: 'old@example.com' };
 
-function rig({ list, responses, moveSays = 'Moved Ada and Guide to hers@example.com.', row = 'default' }) {
+function rig({ list, responses, moveSays = 'Moved Ada and Guide to hers@example.com.', row = 'default', allMoved = true }) {
   const listeners = {};
   const btn = {
     dataset: row === 'default' ? { forget: DEF, forgetProvider: 'claude', confirm: 'Remove it?' } : { forget: HERS.dir, forgetProvider: 'claude' },
@@ -52,7 +52,12 @@ function rig({ list, responses, moveSays = 'Moved Ada and Guide to hers@example.
     box, msg, list, fetch,
     LAST: [{ sessionName: 'Ada', name: 'Ada', state: 'idle' }, { sessionName: 'Guide', name: 'Guide', state: 'idle', isGuide: true }],
     acctCancelSay() {}, paintAccounts: async () => { paints += 1; },
-    moveAccountAgents: async (from, to, names, onProgress, stopped) => { moves.push({ from, to, names, stopped }); if (onProgress) onProgress(names.length, names.length); return moveSays; },
+    moveAccountAgents: async (from, to, names, onProgress, stopped, report) => {
+      moves.push({ from, to, names, stopped });
+      if (onProgress) onProgress(names.length, names.length);
+      if (report) report.allMoved = allMoved;
+      return moveSays;
+    },
     acctBulkTarget: (x, fromDir) => !!x && !!x.dir && x.dir !== fromDir && x.bulkTargetable === true,
     acctPrimaryName: (a) => a.email,
     acctModelRisks: () => ({ models: [], unknown: [], unknownIds: [], top: null }),
@@ -91,14 +96,31 @@ test('kosmos#10943: the default row offers move-then-remove, and the next press 
   assert.equal(r.msg.textContent, 'Moved Ada and Guide to hers@example.com. That account is removed.');
 });
 
-test('kosmos#10943: a move that leaves an agent behind is not offered again, and nothing is removed', async () => {
+test('kosmos#10943: a move that the server still sees an agent behind is not offered again, and nothing is removed', async () => {
+  // The move reported every agent moved, but the server's re-check still names one (it was added meanwhile).
   const r = rig({ list: [MINE, HERS], responses: [REFUSED, { status: 400, body: { error: 'Guide is set up to run on this account.', usedBy: ['Guide'] } }],
-    moveSays: 'Moved Ada to hers@example.com. Guide could not be moved.' });
+    moveSays: 'Moved 2 agents.' });
   await r.press(); await r.press(); await r.press();
   assert.equal(r.moves.length, 1);
   assert.equal(r.btn.textContent, 'Remove', 'back at rest, not re-armed with a second move');
-  assert.equal(r.msg.textContent, 'Moved Ada to hers@example.com. Guide could not be moved. Guide is set up to run on this account. So this account was not removed.');
+  assert.equal(r.msg.textContent, 'Moved 2 agents. Guide is set up to run on this account. So this account was not removed.');
   assert.equal(r.paints(), 0);
+});
+
+test('kosmos#10943 review 2.2: a move with an agent not yet on the new account sends NO removal', async () => {
+  const r = rig({ list: [MINE, HERS], responses: [REFUSED], allMoved: false, moveSays: 'Moved 1 agent. Not restarted yet (Guide).' });
+  await r.press(); await r.press(); await r.press();
+  assert.equal(r.moves.length, 1);
+  assert.equal(r.sent.length, 1, 'only the first refused Remove went out; nothing was removed after the move');
+  assert.equal(r.btn.textContent, 'Remove');
+  assert.equal(r.msg.textContent, 'Moved 1 agent. Not restarted yet (Guide). This account was not removed, because not every agent has finished moving. Press Remove again once they have.');
+});
+
+test('kosmos#10943 review 2.5: an account not checked live as connected is never the target', async () => {
+  const r = rig({ list: [MINE, { ...HERS, connection: { state: 'rejected' } }], responses: [REFUSED] });
+  await r.press(); await r.press();
+  assert.equal(r.moves.length, 0);
+  assert.match(r.msg.textContent, /Sign in another Claude account on this computer first/);
 });
 
 test('kosmos#10943: with no other account that can take them, it says to sign one in, and offers no stop', async () => {
