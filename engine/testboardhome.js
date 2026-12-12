@@ -78,8 +78,9 @@ function real(p) {
 /* kosmos#10803 (review of #10913): is `root` inside one of the setting folders directly under `home` that the writers this
    rule guards reach (.claude and .claude-<account>, .codex, .gemini)? Such a folder is never temp or the board's own: a
    tester who points TMPDIR or AGENT_WORKFORCE_HOME at ~/.claude would otherwise open the real settings to the board. Only
-   these names, so a test board kept in another hidden folder (~/.kosmos-test) still writes its own. Case-blind like inside. */
-const SETTING_DIRS = /^\.(claude|codex|gemini)(-|$)/;
+   these names, so a test board kept in another hidden folder (~/.kosmos-test) still writes its own; one kept in
+   ~/.claude-<x>, ~/.codex-<x> or ~/.gemini-<x> is refused, as those names are the tools' own. Case-blind like inside. */
+const SETTING_DIRS = /^\.(claude|codex|gemini)([-.]|$)/;   // review 1: [-.] takes ~/.claude.json itself too
 function inSettingsOf(root, home) {
   if (!root || !home) return false;
   const rel = path.relative(real(home).toLowerCase(), real(root).toLowerCase());
