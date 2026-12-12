@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: titlemenu-10800
-diff_hash: 2e0573eff716c016e7ccbe858e9afe4bd244f12e75886ec2c22b0c82a6b060a3
+diff_hash: f4dac03087f48a49960b826f54bd5ef506cadf4931571b6f20b350108b4a8cb0
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T11:58:18Z
+timestamp: 2026-12-12T14:04:38Z
 iterations: 5
 converged: true
 ---
@@ -59,3 +59,6 @@ converged: true
 ### Rebase onto main adfd2b5391 (after #10909 deleted the old chat list), 12-12 05:58 CST
 - One recurring conflict in ios/Kosmos/ChatView.swift beside listPadV: this branch's moreSymbol and titleRoomTaken kept, #10909's reworded comment kept.
 - No use of a name #10909 removed. All logic runners pass (room 1347/1347), release type-check clean, UI-test target type-check (73 files) clean.
+
+### CI fix after the rebase (12-12 08:10 CST)
+- ui tests 2/2 (job 150633286332) failed only the round-5 tap check, its first CI run: frame y 51..87, the tap 19 pt above centre landed at y 50, in the status bar's strip. It now taps 19 pt below centre (still inside a 44-point target, 3 pt to spare). UI-test target type-check (73 files) clean.
