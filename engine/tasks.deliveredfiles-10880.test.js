@@ -84,7 +84,7 @@ test('a file mark on a closed task records the file as delivered, keeps the earl
   mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
   tasks.close(pid, n, { closedBy: 'person' });
   const closedAt = get(n).closedAt;
-  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'report.md', fingerprint: C, filePath: P_REPORT }], note: 'fixed a typo after it closed' });
+  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'report.md', fingerprint: C, filePath: P_REPORT }], note: 'fixed a typo after it closed', closedFiles: true });
   assert.equal(r.ok, true, r.because);
   assert.equal(r.changed, true);
   assert.deepEqual(r.closedFiles, { sent: ['report.md'], recorded: ['report.md'] });
@@ -99,7 +99,7 @@ test('the same file again on a closed task records nothing', () => {
   const n = freshTask();
   mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
   tasks.close(pid, n, { closedBy: 'person' });
-  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
+  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }], closedFiles: true });
   assert.equal(r.ok, true, r.because);
   assert.equal(r.changed, false);
   assert.deepEqual(r.closedFiles, { sent: ['report.md'], recorded: [] });
@@ -109,7 +109,7 @@ test('the same file again on a closed task records nothing', () => {
 test('a closed task with no kept files takes a first file mark', () => {
   const n = freshTask();
   tasks.close(pid, n, { closedBy: 'person' });
-  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'data.csv', fingerprint: B }] });
+  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'data.csv', fingerprint: B }], closedFiles: true });
   assert.equal(r.ok, true, r.because);
   assert.deepEqual(get(n).deliveredFiles.map((e) => [e.name, e.fingerprint]), [['data.csv', B]]);
 });
@@ -119,8 +119,10 @@ test('other marks on a closed task are still refused: no file, a check, the pers
   mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A }] });
   tasks.close(pid, n, { closedBy: 'person' });
   const words = 'that task is closed already, so it is not waiting on anything';
-  for (const opts of [{ by: 'mona', note: 'done' }, { by: 'zed', check: ['report.md'] },
-    { person: true, files: [{ name: 'report.md', fingerprint: C }] }, { files: [{ name: 'report.md', fingerprint: C }] }]) {
+  for (const opts of [{ by: 'mona', note: 'done', closedFiles: true }, { by: 'zed', check: ['report.md'], closedFiles: true },
+    { person: true, files: [{ name: 'report.md', fingerprint: C }], closedFiles: true }, { files: [{ name: 'report.md', fingerprint: C }], closedFiles: true },
+    // Review 1: a caller that does not ask for it (an older CLI) keeps the refusal it always had.
+    { by: 'mona', files: [{ name: 'report.md', fingerprint: C }] }]) {
     const r = tasks.setBuilt(pid, n, opts);
     assert.equal(r.ok, false, JSON.stringify(opts));
     assert.equal(r.closed, true, JSON.stringify(opts) + ': ' + r.because);
@@ -135,7 +137,7 @@ test('deliveredRows gives each closed task with kept files, latest mark of each 
   const closedOne = freshTask();
   mark(closedOne, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
   tasks.close(pid, closedOne, { closedBy: 'person' });
-  tasks.setBuilt(pid, closedOne, { by: 'mona', files: [{ name: 'report.md', fingerprint: C, filePath: P_REPORT }] });
+  tasks.setBuilt(pid, closedOne, { by: 'mona', files: [{ name: 'report.md', fingerprint: C, filePath: P_REPORT }], closedFiles: true });
   const builtOne = freshTask();
   mark(builtOne, { by: 'mona', files: [{ name: 'data.csv', fingerprint: B, filePath: P_DATA }] });
   const rows = tasks.deliveredRows(tasks.allTasks());
@@ -152,7 +154,7 @@ test('task files checks closed tasks\' files beside built ones, says which are c
     builtFiles: [{ name: 'a', fingerprint: A, path: '/built/a' }] };
   const closed = { projectId: 'p', number: 2, sentence: 'Report two', closedAt: 'y', files: [{ name: 'b', fingerprint: B, path: '/closed/b', at: 'z' }] };
   const opts = { project: 'p', compare, platform: 'darwin', automounts: new Set() };
-  const out = tasklist.filesLines({ listState: 'built', tasks: [built], count: 1, delivered: [closed] }, opts);
+  const out = tasklist.filesLines({ listState: 'built', tasks: [built], count: 1, closedDelivered: [closed] }, opts);
   assert.equal(out.rc, 0);
   const text = out.lines.join('\n');
   assert.match(text, /#1 {2}Report one\n {4}matches {2}\/built\/a/);
@@ -161,6 +163,54 @@ test('task files checks closed tasks\' files beside built ones, says which are c
   const older = tasklist.filesLines({ listState: 'built', tasks: [built], count: 1 }, opts).lines.join('\n');
   assert.match(older, /1 built task with a delivered file in p: 1 match, 0 changed, 0 missing\./);
   assert.doesNotMatch(older, /closed/);
-  const onlyClosed = tasklist.filesLines({ listState: 'built', tasks: [], count: 0, delivered: [closed] }, opts).lines.join('\n');
+  const onlyClosed = tasklist.filesLines({ listState: 'built', tasks: [], count: 0, closedDelivered: [closed] }, opts).lines.join('\n');
   assert.match(onlyClosed, /0 built and 1 closed task with a delivered file in p: 0 match, 1 changed, 0 missing\./);
+});
+
+test('review 1: a closed-task file mark with --commit or --waiting is refused, and records nothing', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A }] });
+  tasks.close(pid, n, { closedBy: 'person' });
+  for (const extra of [{ commit: { sha: 'a'.repeat(40), repo: '/r', onRemote: true } }, { waitingOn: 'person' }]) {
+    const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'report.md', fingerprint: C }], closedFiles: true, ...extra });
+    assert.equal(r.ok, false, JSON.stringify(extra));
+    assert.match(r.because, /records delivered files only: send the files without --commit or --waiting/);
+  }
+  assert.equal(get(n).deliveredFiles.length, 1);
+});
+
+test('review 1: the task activity records a closed-task file mark', () => {
+  const taskchat = require('./taskchat');
+  const n = freshTask();
+  mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A }] });
+  tasks.close(pid, n, { closedBy: 'person' });
+  tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'report.md', fingerprint: C }], note: 'after close', closedFiles: true });
+  const evs = JSON.stringify(taskchat.read ? taskchat.read(pid, n) : taskchat.activity(pid, n));
+  assert.match(evs, /"kind":"files-delivered"/);
+  assert.match(evs, /"files":"report.md"/);
+  assert.equal(require('./taskactphrase').phrase({ kind: 'files-delivered', by: 'mona', files: 'report.md', note: 'after close' }, {}), 'mona sent report.md again after it closed: after close');
+});
+
+test('review 1: the cap drops history before any file\'s only mark', () => {
+  const n = freshTask();
+  const names = ['a.md', 'b.md', 'c.md', 'd.md', 'e.md'];
+  mark(n, { by: 'mona', files: names.map((x, i) => ({ name: x, fingerprint: 'sha256:' + String(i).repeat(64) })) });
+  tasks.close(pid, n, { closedBy: 'person' });
+  for (let i = 0; i < 30; i += 1) {
+    const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'a.md', fingerprint: 'sha256:' + (i % 2 ? 'e' : 'f').repeat(64) }], closedFiles: true });
+    assert.equal(r.ok, true, r.because);
+  }
+  const kept = get(n).deliveredFiles;
+  assert.equal(kept.length, 20);
+  for (const x of names) assert.ok(kept.some((e) => e.name === x), x + ' lost its only mark');
+});
+
+test('review 1: a close keeps the files filesOf reads, not a stale list an older board left behind', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A, filePath: P_REPORT }] });
+  // An older board's new mark: it rewrites the single-file fields and builtAt, and leaves builtFiles as it found it.
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === n ? { ...t, builtAt: new Date(Date.now() + 1000).toISOString(),
+    builtFingerprint: B, builtFilePath: P_DATA, builtFingerprintBy: 'mona' } : t)) }));
+  tasks.close(pid, n, { closedBy: 'person' });
+  assert.deepEqual(get(n).deliveredFiles.map((e) => [e.fingerprint, e.path]), [[B, P_DATA]]);
 });

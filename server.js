@@ -27482,11 +27482,11 @@ const server = http.createServer(async (req, res) => {
     let quietRaw = null;
     let every = false;   // kosmos#9477: with all=1, an agent's list is every project, the ones it is not on marked
     let mine = false;   // kosmos#7992: with all=1, only the tasks the calling agent holds, across the projects it is on
-    let delivered = false;   // kosmos#10880: with state=built, also the files closed tasks delivered (`kosmos task files`)
+    let closedFilesAsked = false;   // kosmos#10880: with state=built, also the files closed tasks delivered (`kosmos task files`)
     try {
       const q = new URL(req.url, ROUTING_BASE).searchParams;
       mine = q.get('mine') === '1';
-      delivered = q.get('delivered') === '1';
+      closedFilesAsked = q.get('closedfiles') === '1';
       every = q.get('every') === '1';
       listOrder = q.get('order') === 'state';
       listOnly = q.get('state') || null;
@@ -27675,7 +27675,7 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#10880: a closed task's delivered files (deliveredFiles, kept at close and by a file mark after it), for
          `kosmos task files`: the latest mark of each file, per closed task in scope. In their own key, so a CLI from
          before it reads the built rows as it always did. The paths stay: task files opens them, as it does builtFiles'. */
-      const deliveredRows = delivered && listOnly === 'built' ? { delivered: tasks.deliveredRows(scoped) } : {};
+      const deliveredRows = closedFilesAsked && listOnly === 'built' ? { closedDelivered: tasks.deliveredRows(scoped) } : {};
       const builtMine = mineCaller && listOnly === 'open' ? { builtMine: tasks.inListOrder(scoped, 'built', mineWho).length } : {};
       sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...deliveredRows, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
       return;
@@ -31988,17 +31988,19 @@ const server = http.createServer(async (req, res) => {
              as fingerprint and file_path for a board from before #9105, so here the list wins and those are not passed. */
           ...(!viaScreen && body.files != null ? { files: body.files, fingerprint: null, filePath: null } : {}),
           // kosmos#9105: the files a checker's mark checks, by name (without it, every one).
-          check: !viaScreen && body.check != null ? body.check : null });
+          check: !viaScreen && body.check != null ? body.check : null,
+          // kosmos#10880 review 1: a CLI that knows the closed-task answer says so; without it a closed task is refused as before.
+          closedFiles: !viaScreen && body.closed_files === true });
       if (!out.ok) {
         const code = out.person || out.notPerson ? 403 : out.closed ? 409 : out.code === 'UNREADABLE' ? 500
           : (/no project by that name|no task by that number/.test(out.because) ? 404 : 400);
         sendJson(res, code, { error: out.because });
         return;
       }
-      if (!viaScreen && out.changed) builtMarks.push(Date.now());
+      if (!viaScreen && out.changed && !out.closedFiles) builtMarks.push(Date.now());   // kosmos#10880 review 1: not a built mark
       /* kosmos#9176 review 4: each holder's instruction block shows a task built for that holder (projects.blockBody), so a
          set or a clear that changed the mark re-syncs every holder; owesNotice decides who is owed a re-read. */
-      if (out.changed) { try { tellEveryoneOn(out.task, null, { notice: { projectId: id, by } }); } catch { /* the mark stands; the next sync catches up */ } }
+      if (out.changed && !out.closedFiles) { try { tellEveryoneOn(out.task, null, { notice: { projectId: id, by } }); } catch { /* the mark stands; the next sync catches up */ } }   // kosmos#10880 review 1: a closed task's built state did not change
       let delivered = null;
       let summary = null;
       /* #6330: an agent's new mark (not a clear, not the same mark again, recorded or not) tells the people the work goes to, through the
@@ -32070,7 +32072,7 @@ const server = http.createServer(async (req, res) => {
       // task's words; a tap opens the agent. phonenotify gates on the `ready` switch and a per-agent cooldown.
       // kosmos#8934 review 4, and review 8: not for work the mark says waits on a review or a release, which is not
       // waiting for the person's check (the notice's own words).
-      if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !['review', 'release'].includes(out.task && out.task.builtWaitingOn) && card) {
+      if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !out.closedFiles && !['review', 'release'].includes(out.task && out.task.builtWaitingOn) && card) {   // kosmos#10880 review 1: a closed task's file mark waits for nobody
         if (out.sameAgain !== true) try {   // kosmos#9945 review 3: the same mark again is not new work waiting for a check
           const pj = projects.get(id, roster);
           phonenotify.happened({ kind: 'ready', id: 'built:' + id + ':' + taskBuilt[2] + ':' + Date.now(),
@@ -32097,7 +32099,7 @@ const server = http.createServer(async (req, res) => {
          says that in place of a built mark's words (the CLI prints `summary`). No double quote, backslash or control
          character in it: a file name is kept to its plain form. */
       if (out.closedFiles) {
-        const plain = (xs) => xs.map((x) => String(x).replace(/["\\\u0000-\u001f\u007f]/g, '')).join(', ');
+        const plain = (xs) => xs.map((x) => String(x).replace(/["\\\u0000-\u001f\u007f]/g, '').replace(/\p{Cf}/gu, '')).join(', ');
         const rec = out.closedFiles.recorded || [];
         const same = (out.closedFiles.sent || []).filter((x) => !rec.includes(x));
         summary = 'Task ' + out.task.number + ' is closed, so it stays closed and is not marked built.'
@@ -32111,7 +32113,7 @@ const server = http.createServer(async (req, res) => {
       // sweep never sees). After the response, and (kosmos#7649) awaited on its own chain, so it never holds the event loop; the
       // mark is already recorded, and the per-task dedup book makes a second built mark on the same
       // task send none.
-      if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && card) {   // kosmos#8934 review 4
+      if (!viaScreen && body.clear !== true && out.changed && out.waitsOnly !== true && !out.closedFiles && card) {   // kosmos#8934 review 4; kosmos#10880 review 1: not a task finished
         // kosmos#9945 review 3: nor for the same mark again, recorded only because new input arrived since the mark.
         if (out.sameAgain !== true) promptCommunityOnTaskDone({ projectId: id, taskNumber: taskBuilt[2], session: card.sessionName, name: card.name || card.sessionName, trigger: 'built', roster });
       }

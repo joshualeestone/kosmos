@@ -63,6 +63,8 @@ const EVENTS = [
   { kind: 'closed' }, { kind: 'closed', replacedBy: 7 }, { kind: 'closed', notRun: true }, { kind: 'not-run' }, { kind: 'closed', via: 'parent', parent: 3 }, { kind: 'replaced', replacedBy: 7 }, { kind: 'undone', files: 1 }, { kind: 'undone', files: 4 }, { kind: 'undone' }, { kind: 'reopened' },
   { kind: 'reopened', by: 'mara-discord', why: 'it came back' }, { kind: 'reopened', person: true }, { kind: 'reopened', person: true, why: 'closed by mistake' }, { kind: 'reopened', by: 'leo-discord' },   // #6157
   { kind: 'built', person: true, note: 'shipped' }, { kind: 'built', by: 'mara-discord' }, { kind: 'built' },
+  // kosmos#10880: a file sent again after its task closed, named or not, with a note or none.
+  { kind: 'files-delivered', by: 'mara-discord', files: 'report.md, data.csv', note: 'typo' }, { kind: 'files-delivered' },
   { kind: 'unbuilt', reason: 'new work' }, { kind: 'unbuilt', reason: 'it repeats', person: true }, { kind: 'unbuilt', reason: 'it repeats' },
   { kind: 'unbuilt', by: 'leo-discord' }, { kind: 'unbuilt', person: true }, { kind: 'unbuilt' },
   { kind: 'build-accepted', person: true }, { kind: 'build-accepted' },   // kosmos#10704

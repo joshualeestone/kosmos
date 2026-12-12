@@ -135,6 +135,8 @@ function phrase(ev, nameOfMember, opts) {
     case 'reopened': { const who = ev.person ? YOU : nameOf(ev.by); return (who ? who + ' put it back' : 'Put back') + (ev.why ? ': ' + own(ev.why) : ''); }   // #6157
     /* #3951: who marked it built and what was left; and why the mark went. */
     case 'built': { const who = ev.person ? YOU : nameOf(ev.by); return (who ? who + ' marked it built' : 'Marked built') + (ev.note ? ': ' + own(ev.note) : ''); }
+    // kosmos#10880: a file sent again after the task closed, recorded as delivered; the task stays closed.
+    case 'files-delivered': { const who = nameOf(ev.by) || 'An agent'; const names = typeof ev.files === 'string' ? own(ev.files) : ''; return who + ' sent ' + (names || 'a file') + ' again after it closed' + (ev.note ? ': ' + own(ev.note) : ''); }
     case 'unbuilt': { if (ev.reason === 'new work') return 'No longer built: there is new work on it';
       if (ev.reason === 'it repeats') return (ev.person ? YOU + ' made it repeat' : 'Made to repeat') + ', so it is no longer built';   // #4787
       const who = ev.person ? YOU : nameOf(ev.by); return who ? who + ' took the built mark off' : 'Built mark taken off'; }

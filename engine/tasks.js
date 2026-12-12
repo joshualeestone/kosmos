@@ -1196,7 +1196,12 @@ function keptDelivered(had, files, at) {
   for (const e of (Array.isArray(files) ? files : []).map((x) => deliveredEntry(x, x && typeof x.at === 'string' && x.at ? x.at : at)).filter(Boolean)) {
     if (!out.some((o) => o.name === e.name && o.fingerprint === e.fingerprint && o.at === e.at)) out.push(e);
   }
-  while (out.length > DELIVERED_KEEP) out.shift();
+  /* Review 1: history goes first. While over the cap, the oldest entry whose file has a newer entry is dropped; only when
+     every entry is some file's latest is the oldest dropped, so one file re-marked often never pushes out another's only mark. */
+  while (out.length > DELIVERED_KEEP) {
+    const old = out.findIndex((e, i) => out.some((o, j) => j > i && o.name === e.name));
+    out.splice(old >= 0 ? old : 0, 1);
+  }
   return out.length ? out : null;
 }
 /* kosmos#10880: the closed tasks among `rows` (allTasks rows) that kept delivered files, for `kosmos task files`: each with
@@ -1258,7 +1263,7 @@ function deliveredRows(rows) {
  * change to a mark the person made, checked inside the write (review round 9: it was read before it). A closed
  * task is refused: closing already cleared the mark.
  */
-function setBuilt(projectId, n, { by = null, person = false, note = '', refusePersonMark = false, fingerprint = null, commit = null, filePath = null, waitingOn = null, files = null, check = null } = {}) {
+function setBuilt(projectId, n, { by = null, person = false, note = '', refusePersonMark = false, fingerprint = null, commit = null, filePath = null, waitingOn = null, files = null, check = null, closedFiles = false } = {}) {
   // kosmos#8934: checked before anything is read, so an unknown value writes nothing.
   if (waitingOn != null && waitingOn !== '' && waitingOn !== WAITING_NONE && !WAITING_ON.includes(waitingOn)) return { ok: false, because: 'what a built task waits on is person, review, release or none' };
   const dropWaits = waitingOn === WAITING_NONE;
@@ -1300,6 +1305,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let replacedSaid = '';   // kosmos#9803: reports made before a file was replaced (or by this mark), the file's name
   let replacingNow = false;   // kosmos#9803 review 2: this mark is the one replacing it (its file is not stored yet)
   let closedFilesNow = null;   // kosmos#10880: { sent, recorded } names, for a file mark on a closed task
+  let closedExtra = false;   // kosmos#10880 review 1: such a mark also sent --commit or --waiting
   let stampedNow = null;   // kosmos#9803 review 5: { count, name } of the reports this mark set aside, for the reply
   let heldFile = false;   // kosmos#9803 review 7: the task already holds a file, so a mark that sends one may replace it
   let replacedNow = null;
@@ -1318,7 +1324,11 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
            them on deliveredFiles, kept as history (the earlier mark of each file stays), and leaves the task closed and
            its built mark off. A file whose latest kept mark has the same fingerprint is not recorded again. Any other
            mark on a closed task (no files, a check, the person's) is still refused below. */
-        if (Array.isArray(sentFiles) && !checkNames && !isPerson && who !== null) {
+        /* Review 1: only a caller that asks for it (closedFiles, sent by a CLI that knows this answer), so a CLI from before
+           keeps its refusal rather than printing "Marked ... built" for a task that stays closed. A --commit or --waiting
+           has nowhere to go on a closed task, so such a mark is refused, not half-recorded. */
+        if (closedFiles === true && Array.isArray(sentFiles) && !checkNames && !isPerson && who !== null) {
+          if (commit != null || waitingOn != null) { closedExtra = true; throw NO_WRITE; }
           const latest = (name) => (Array.isArray(t.deliveredFiles) ? t.deliveredFiles : []).filter((e) => e && e.name === name).pop();
           const fresh = sentFiles.filter((f) => { const l = latest(f.name); return !l || l.fingerprint !== f.fingerprint; });
           closedFilesNow = { sent: sentFiles.map((f) => f.name), recorded: fresh.map((f) => f.name) };
@@ -1632,7 +1642,13 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   } catch (err) {
     if (err !== NO_WRITE) return { ok: false, because: String((err && err.message) || err), code: err && err.code };
   }
-  if (closedFilesNow) return { ok: true, task: changed, changed: closedFilesNow.recorded.length > 0, closedFiles: closedFilesNow };   // kosmos#10880
+  if (closedExtra) return { ok: false, closed: true, because: 'that task is closed, so a mark on it records delivered files only: send the files without --commit or --waiting' };
+  if (closedFilesNow) {
+    // kosmos#10880 review 1: the task's activity says so, as any other change to it does.
+    if (closedFilesNow.recorded.length) taskchat.record(projectId, changed.number, { kind: 'files-delivered', by: who, files: closedFilesNow.recorded.join(', '),   // one line of names: the log keeps text
+       ...(saidSomething ? { note: said } : {}) });
+    return { ok: true, task: changed, changed: closedFilesNow.recorded.length > 0, closedFiles: closedFilesNow };   // kosmos#10880
+  }
   if (closed) return { ok: false, closed: true, because: 'that task is closed already, so it is not waiting on anything' };
   /* Review 2: reporting the checks before this mark cannot help (the new file is not stored yet, so the mark would
      stamp the fresh reports again), so this mark is asked for a note, and the checks for after it. */
@@ -1923,7 +1939,8 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     if (!after) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514: reopened, so nothing to tell about its end
     /* #3951: closing is the person's "it is live": the built mark goes with it, and a reopen does not restore it.
        kosmos#10880: its delivered files are kept first, as deliveredFiles, so a file check still sees them. */
-    if (after) { const kept = keptDelivered(t.deliveredFiles, t.builtFiles, t.builtFilesAt); if (kept) changed.deliveredFiles = kept; }
+    // Review 1: through filesOf, the one reader of a mark's current files (a stale list, or a pre-#9105 single file).
+    if (after) { const kept = keptDelivered(t.deliveredFiles, filesOf(t), t.builtFilesAt || t.builtAt); if (kept) changed.deliveredFiles = kept; }
     if (after) changed = withoutBuilt(changed);
     if (before && !after) changed = withoutResults(withoutLanded(changed));   // #7508: a reopen is new work, so the old commit goes (#8464: and the check reports)
     // #4771: nor does a hold: a reopen must not come back silently held, its control hidden while it was closed.

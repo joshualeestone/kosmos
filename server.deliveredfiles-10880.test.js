@@ -3,8 +3,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 
 /**
  * kosmos#10880: a file mark on a closed task, over the board's route, records the file as delivered, leaves the task
- * closed, tells nobody, and answers filesOnClosed with a summary the CLIs print. The built list's delivered rows (with
- * delivered=1) carry the closed task's kept files, with their paths, for `kosmos task files`; without delivered=1 there
+ * closed, tells nobody, and answers filesOnClosed with a summary the CLIs print. The built list's closedDelivered rows (with
+ * closedfiles=1) carry the closed task's kept files, with their paths, for `kosmos task files`; without closedfiles=1 there
  * are none. engine/tasks.deliveredfiles-10880.test.js has the store's side.
  *
  * ⚠️ SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
@@ -77,7 +77,11 @@ test('a file mark on a closed task is recorded as delivered, leaves it closed, a
   assert.equal(first.status, 200, JSON.stringify(first.json));
   tasks.close(projectId, n, { closedBy: 'person' });
 
-  const r = await mark(n, asAgent('mona'), { files: [{ name: 'report.md', fingerprint: C, file_path: FILE }], note: 'a typo after it closed' });
+  // Review 1: a CLI from before this (it does not send closed_files) keeps the refusal it always had.
+  const older = await mark(n, asAgent('mona'), { files: [{ name: 'report.md', fingerprint: C, file_path: FILE }] });
+  assert.equal(older.status, 409, JSON.stringify(older.json));
+  assert.match(older.json.error, /closed already/);
+  const r = await mark(n, asAgent('mona'), { files: [{ name: 'report.md', fingerprint: C, file_path: FILE }], note: 'a typo after it closed', closed_files: true });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.filesOnClosed, true);
   assert.equal(r.json.changed, true);
@@ -90,29 +94,29 @@ test('a file mark on a closed task is recorded as delivered, leaves it closed, a
   assert.equal(t.builtAt, undefined);
   assert.deepEqual(t.deliveredFiles.map((e) => e.fingerprint), [A, C]);
 
-  const again = await mark(n, asAgent('mona'), { files: [{ name: 'report.md', fingerprint: C, file_path: FILE }] });
+  const again = await mark(n, asAgent('mona'), { files: [{ name: 'report.md', fingerprint: C, file_path: FILE }], closed_files: true });
   assert.equal(again.status, 200);
   assert.equal(again.json.changed, false);
   assert.match(again.json.summary, /Unchanged since its last mark, so not recorded again: report\.md\./);
 
   // A mark with no file is still refused, as before.
-  const plain = await mark(n, asAgent('mona'), { note: 'done' });
+  const plain = await mark(n, asAgent('mona'), { note: 'done', closed_files: true });
   assert.equal(plain.status, 409);
   assert.match(plain.json.error, /closed already/);
 });
 
-test('the built list carries closed tasks\' kept files only when asked (delivered=1), with their paths', async () => {
+test('the built list carries closed tasks\' kept files only when asked (closedfiles=1), with their paths', async () => {
   const n = tasks.create(projectId, { sentence: 'Ship the sheet', who: 'mona' }).number;
   await mark(n, asAgent('mona'), { files: [{ name: 'report.md', fingerprint: A, file_path: FILE }] });
   tasks.close(projectId, n, { closedBy: 'person' });
-  const asked = await get(`/api/tasks?project=${projectId}&state=built&delivered=1`, asAgent('mona'));
+  const asked = await get(`/api/tasks?project=${projectId}&state=built&closedfiles=1`, asAgent('mona'));
   assert.equal(asked.status, 200, JSON.stringify(asked.json));
   assert.equal(asked.json.listState, 'built');
-  const row = (asked.json.delivered || []).find((x) => x.number === n);
-  assert.ok(row, 'the closed task is in delivered: ' + JSON.stringify(asked.json.delivered));
+  const row = (asked.json.closedDelivered || []).find((x) => x.number === n);
+  assert.ok(row, 'the closed task is in closedDelivered: ' + JSON.stringify(asked.json.closedDelivered));
   assert.deepEqual(row.files.map((e) => [e.name, e.fingerprint, e.path]), [['report.md', A, FILE]]);
   assert.equal(asked.json.tasks.some((x) => x.number === n), false, 'not a built row');
   const plain = await get(`/api/tasks?project=${projectId}&state=built`, asAgent('mona'));
   assert.equal(plain.status, 200);
-  assert.equal('delivered' in plain.json, false, 'not asked, so not sent');
+  assert.equal('closedDelivered' in plain.json, false, 'not asked, so not sent');
 });
