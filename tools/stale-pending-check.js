@@ -30,6 +30,8 @@
  * Exit 64: usage.
  * Any other exit (node missing or crashed) also means it could not tell: only 0 is "no stale check".
  * One invocation spends at most about 2 minutes on gh in all; a read past that is a failed read.
+ * Cost: one gh call for the checks, one per pending Actions job, and one per run of a job with no
+ * completed_at (each run read once), so a pool that calls this often spends API rate on it.
  * A stale finding wins over a read failure for another check (it is actionable); the failure is still
  * said on stderr.
  */
@@ -79,9 +81,11 @@ function check({ pr, repo, minMinutes, now, run }) {
     // Not a link to an Actions job (an outside check, or a link of another shape): nothing here to compare.
     // Said on stderr, so exit 0 is never read as every pending check having been judged.
     if (!m) { notes.push('pending check not judged (no job link): ' + oneLine(c.name)); continue; }
+    // A job in another repository cannot be read under --repo: not judged, rather than a failed read every pass.
+    if (!String(c.link).includes(`/${repo}/actions/runs/`)) { notes.push('pending check not judged (a job in another repository): ' + oneLine(c.name)); continue; }
     const jobRes = run(['api', `repos/${repo}/actions/jobs/${m[2]}`]);
     const job = jobRes.status === 0 ? parseJson(jobRes.stdout) : undefined;
-    if (!job || typeof job !== 'object' || typeof job.status !== 'string') { errors.push('could not read job ' + m[2] + ' (' + c.name + ')'); continue; }
+    if (!job || typeof job !== 'object' || typeof job.status !== 'string') { errors.push('could not read job ' + m[2] + ' (' + oneLine(c.name) + ')'); continue; }
     let runObj = null;
     // The run is read whenever the job carries no completed_at: it may be the only sign the job finished,
     // and otherwise the only time to measure from.
@@ -91,7 +95,7 @@ function check({ pr, repo, minMinutes, now, run }) {
         runs.set(m[1], runRes.status === 0 ? parseJson(runRes.stdout) : undefined);
       }
       runObj = runs.get(m[1]);
-      if (!runObj || typeof runObj !== 'object' || typeof runObj.status !== 'string') { errors.push('could not read run ' + m[1] + ' (' + c.name + ')'); continue; }
+      if (!runObj || typeof runObj !== 'object' || typeof runObj.status !== 'string') { errors.push('could not read run ' + m[1] + ' (' + oneLine(c.name) + ')'); continue; }
     }
     const v = classify(job, runObj);
     if (!v.stale) continue;
