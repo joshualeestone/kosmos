@@ -56878,9 +56878,11 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
   const seq = pictureSaveTurn(msg);   // a later save's answer wins over this one's
   const done = await pictureQueue(msg);   // and reaches the board after it, so the board ends on the picture confirmed
   let res = null;
+  let sent = false;   // the upload was tried: only then can a TypeError be a dropped connection
   try {
     const pic = await fitPicture(cut);   // #4885
     try {
+      sent = true;
       res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar',
         { method: 'PUT', headers: { 'content-type': pic.type || cut.type }, body: pic });
     } finally { done(); }
@@ -56906,9 +56908,9 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
     // A dropped connection (TypeError) or an answer that is not the board's own (SyntaxError, a relay's error page)
     // gets plain words; the board's own refusals say what was wrong.
     done();   // never left holding the line's queue (a no-op once released)
-    const why = !res && err instanceof TypeError ? 'the connection to your computer dropped'
-      : err instanceof DOMException ? 'Kosmos could not read that picture'   // fitPicture: the browser could not decode it
-      : err instanceof SyntaxError ? 'your computer gave an answer Kosmos could not read' : (err.message || 'Kosmos could not save it');
+    const why = sent && !res && err instanceof TypeError ? 'the connection to your computer dropped'
+      : !sent ? 'Kosmos could not read that picture'   // fitPicture: the browser could not decode or redraw it
+      : (err.message || 'Kosmos could not save it');
     if (CURRENT && CURRENT.sessionName === forAgent) pictureSaid(msg, null, '', '', why, seq);
   }
 });
