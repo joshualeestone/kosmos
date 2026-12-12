@@ -299,8 +299,9 @@ const NAMES_CAP = /\bmonthly AI cap\b/i;
 const NAMES_PROJECT_USAGE = /\beach project's finished tasks\b/i;
 /* kosmos#10826 item 1: whether the accepted words name this computer's model, so the rollup may carry it (engine/
    macmodel.js: the model identifier only, never a name the person chose). The coordinator's consent_names_model
-   (kosmos-relay coordinator/src/org.rs) reads the same phrase. A match on the phrase, as NAMES_EVERY_KOSMOS is. */
-const NAMES_MODEL = /\bmodel of this computer\b/i;
+   (kosmos-relay coordinator/src/org.rs) reads the same phrase. A match on the phrase, as NAMES_EVERY_KOSMOS is; "the" is
+   part of it, so a line about "the AI model of this computer's agents" does not count. */
+const NAMES_MODEL = /\bthe model of this computer\b/i;
 /* Keyed BY HASH, a few kept (rollup review 10): a join that fails, or one from a stale page, must not overwrite the
    words held for the hash an existing record carries. */
 const CONSENT_KEEP = 8;

@@ -5,22 +5,26 @@
    person's own name (option (a), not taken), and never a serial or hardware id (engine/computerprint.js alone reads
    those, guarded by engine/computerprint-5532.test.js).
 
-   macOS only. null off macOS, on any failure, or for anything not shaped like a model identifier. Read once per process
-   (the model of a computer does not change while it runs). The rollup sends it only under accepted words that name
-   "model of this computer" (engine/orgenroll.js NAMES_MODEL). */
-const { execFileSync } = require('child_process');
+   macOS only. null off macOS, on any failure, or for anything not shaped like a model identifier. A good read is kept
+   for the life of the process; after a failed one the next call within RETRY_MS answers null without reading again.
+   The read runs asynchronously, so the board's server is never blocked on it. The rollup sends it only under accepted
+   words that name "the model of this computer" (engine/orgenroll.js NAMES_MODEL). */
+const { execFile } = require('child_process');
 
 // Letters, then major,minor: "Mac16,11", "Macmini9,1", "MacBookPro18,3", "iMac21,1".
 const MODEL_SHAPE = /^[A-Za-z]{2,24}[0-9]{1,3},[0-9]{1,3}$/;
 const SYSCTL = '/usr/sbin/sysctl';
 const READ_MS = 2000;
+const RETRY_MS = 60 * 60 * 1000;
 
-let cached;   // undefined: not read yet in this process
+let good = null;        // the identifier, once read
+let failedAt = null;    // when the last read failed (Date.now()), or null
 
-function readOnce(run) {
+/* run(file, args, opts) answers the output (or a promise of it), or throws / rejects. */
+async function readOnce(run) {
   let out;
   try {
-    out = run(SYSCTL, ['-n', 'hw.model'], { encoding: 'utf8', timeout: READ_MS, stdio: ['ignore', 'pipe', 'ignore'] });
+    out = await run(SYSCTL, ['-n', 'hw.model'], { encoding: 'utf8', timeout: READ_MS, stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
     return null;
   }
@@ -28,12 +32,25 @@ function readOnce(run) {
   return MODEL_SHAPE.test(s) ? s : null;
 }
 
-/* o.platform and o.run are for tests: a test passing o.run reads afresh and leaves the process's cached value alone. */
-function macModel(o = {}) {
-  if ((o.platform || process.platform) !== 'darwin') return null;
-  if (typeof o.run === 'function') return readOnce(o.run);
-  if (cached === undefined) cached = readOnce(execFileSync);
-  return cached;
+function execFileText(file, args, opts) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { encoding: opts.encoding, timeout: opts.timeout }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  });
 }
 
-module.exports = { macModel, MODEL_SHAPE };
+/* o.platform, o.run, o.exec and o.now are for tests. o.run reads afresh and leaves the kept state alone; o.exec stands
+   in for sysctl while keeping it, so the retry rule can be tested (resetKept clears it). */
+async function macModel(o = {}) {
+  if ((o.platform || process.platform) !== 'darwin') return null;
+  if (typeof o.run === 'function') return readOnce(o.run);
+  if (good) return good;
+  const now = typeof o.now === 'number' ? o.now : Date.now();
+  if (failedAt !== null && now - failedAt < RETRY_MS) return null;
+  const v = await readOnce(typeof o.exec === 'function' ? o.exec : execFileText);
+  if (v) { good = v; failedAt = null; } else failedAt = now;
+  return v;
+}
+
+function resetKept() { good = null; failedAt = null; }
+
+module.exports = { macModel, MODEL_SHAPE, RETRY_MS, resetKept };

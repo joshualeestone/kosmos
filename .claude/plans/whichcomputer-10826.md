@@ -6,7 +6,7 @@ board sends the model only, never a name the person chose; (a), the computer's o
 The console half is kosmos-relay branch whichcomputer-10826 (one relay push, after this).
 
 ## What finished looks like
-- On macOS, the daily report (and any change report) carries `model`, this computer's model identifier from
+- On macOS, the daily report (and any change report) carries `computerModel`, this computer's model identifier from
   `sysctl -n hw.model` (for example "Mac16,11"), only when the accepted consent words name "model of this computer".
 - Nothing else about the computer is read or sent: no ComputerName, no host name, no serial, no hardware id.
 - Off macOS, after any failed read, or for anything not shaped like a model identifier, the field is left out.
@@ -19,13 +19,19 @@ The console half is kosmos-relay branch whichcomputer-10826 (one relay push, aft
   NAMES_POLICY is. The coordinator reads the same phrase (consent_names_model) and refuses a model under words that do
   not name it. The line itself is Josh's to approve (Liu Kang, m9781); it is on the card (issuecomment-7639308500).
   This PR does not go to the merge pool before that OK.
-- Source: `sysctl -n hw.model`, by absolute path, with a timeout, read once per process. Rejected: system_profiler
+- Source: `sysctl -n hw.model`, by absolute path, with a timeout, asynchronously (kept once read; retried an hour after a failure). Rejected: system_profiler
   (prints the serial and the hardware UUID, and the hardware-read guard in engine/computerprint-5532.test.js bans it),
   ioreg (same guard). The identifier is turned into a name ("Mac mini") on the console, so a new Mac needs only a
   coordinator deploy.
 - The model is not part of the report signature: it never changes on one computer, and adding it would send a change
   report from every board on the day this ships.
 - Families: their words do not change, so a family board never sends it.
+- Only the enrolled Kosmos's own rollup carries it; the other Kosmoses on the same computer (sendOthers) do not. The
+  model belongs to the computer, which the enrolled Kosmos's report already names.
+- Named `computerModel`, not `model`, so it cannot be read as an agent's AI model (agents[].model). The phrase is
+  "the model of this computer" with "the", so a line about an AI model "of this computer" does not count.
+- A good read is kept for the process; a failed read is retried after an hour (RETRY_MS), and the read is asynchronous.
+- Not narrowed: MODEL_SHAPE accepts any letters then major,minor. The value only ever comes from sysctl hw.model.
 
 ## Weakest part
 - The identifier-to-name table lives on the console and must be kept up to date as Apple ships new Macs; an unknown

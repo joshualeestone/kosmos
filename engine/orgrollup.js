@@ -349,9 +349,9 @@ function build(input) {
     ...(usageOk(i.policyUsage) ? { policyUsage: { used: i.policyUsage.used, cap: i.policyUsage.cap, warn: i.policyUsage.warn, over: i.policyUsage.over, month: i.policyUsage.month } } : {}),
     lastActive: notAfterTomorrow(day(i.lastActive), nowMs),   // the day only: "when you were last active", not a timeline (review 5)
     backup: { lastOk: iso(i.backupLastOk) },
-    /* kosmos#10826 item 1: this computer's model identifier (engine/macmodel.js), only when the tick read it under words
-       naming it; anything not shaped like one is left out. */
-    ...(typeof i.model === 'string' && MODEL_SHAPE.test(i.model) ? { model: i.model } : {}),
+    /* kosmos#10826 item 1: the computer's hardware model identifier (engine/macmodel.js, such as "Mac16,11"), not an AI
+       model; only when the tick read it under words naming it. Anything not shaped like one is left out. */
+    ...(typeof i.computerModel === 'string' && MODEL_SHAPE.test(i.computerModel) ? { computerModel: i.computerModel } : {}),
     agents, projects, usage,
     ...(projectUsage ? { projectUsage } : {}),   // kosmos#6842: absent means not reported, [] means none
     /* Contract v1.1 (PigeonPete): while usage is not read (the words do not name it, or no reader scoped to this world),
@@ -989,7 +989,7 @@ async function tick(opts) {
   if (st.failAt && now - st.failAt < RETRY_AFTER_FAIL_MS) return { sent: false, because: 'waiting after a failure' };
   // A run holding the lock: no read now (board review 9), it is checked again, and taken, before the send.
   if (runLockHeld(root, now)) return { sent: false, because: 'another rollup of this Kosmos is still running' };
-  /* The daily send has its own clock (rollup review 11): a change send carries no status or model, so it must not push
+  /* The daily send has its own clock (rollup review 11): a change send carries no agent status or AI model, so it must not push
      the next daily (the only send that does) further out on a board that changes every day. Older state without it
      falls back to lastAt once. It is also due on a new UTC day (review 15): the company takes statuses from the first
      daily send of each UTC day, and a rolling 24 hours would drift past a whole day. */
@@ -1060,10 +1060,10 @@ async function tick(opts) {
   }
   /* kosmos#10826 item 1: the model leaves only under words that name it (modelConsented, from NAMES_MODEL). Not part of
      the signature, so it never makes a change send by itself. */
-  delete g.model;
+  delete g.computerModel;
   if (accepted.modelConsented === true) {
-    const model = (o.macModel || require('./macmodel').macModel)();
-    if (model) g.model = model;
+    const model = await (o.macModel || require('./macmodel').macModel)();
+    if (model) g.computerModel = model;
   }
   if (due && g.partial) {
     const since = Number.isFinite(st.partialSince) && st.partialSince <= now ? st.partialSince : null;

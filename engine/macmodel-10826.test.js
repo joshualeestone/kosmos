@@ -19,29 +19,30 @@ const mm = require('./macmodel');
 const r = require('./orgrollup');
 const oe = require('./orgenroll');
 
-test('#10826 macModel: reads hw.model by absolute path, and nothing else', () => {
+test('#10826 macModel: reads hw.model by absolute path, and nothing else', async () => {
   const calls = [];
   const run = (file, args, opts) => { calls.push({ file, args, opts }); return 'Mac16,11\n'; };
-  assert.equal(mm.macModel({ platform: 'darwin', run }), 'Mac16,11');
+  assert.equal(await mm.macModel({ platform: 'darwin', run }), 'Mac16,11');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].file, '/usr/sbin/sysctl');
   assert.deepEqual(calls[0].args, ['-n', 'hw.model'], 'something other than the model identifier was read');
   assert.ok(calls[0].opts.timeout > 0, 'the read has no timeout');
 });
 
-test('#10826 macModel: null off macOS (the read is not even tried), on a failed read, and for anything not a model identifier', () => {
+test('#10826 macModel: null off macOS (the read is not even tried), on a failed read, and for anything not a model identifier', async () => {
   let ran = 0;
   const run = () => { ran++; return 'Mac16,11'; };
-  for (const platform of ['win32', 'linux']) assert.equal(mm.macModel({ platform, run }), null, platform);
+  for (const platform of ['win32', 'linux']) assert.equal(await mm.macModel({ platform, run }), null, platform);
   assert.equal(ran, 0, 'the read ran off macOS');
-  assert.equal(mm.macModel({ platform: 'darwin', run: () => { throw new Error('ETIMEDOUT'); } }), null);
+  assert.equal(await mm.macModel({ platform: 'darwin', run: () => { throw new Error('ETIMEDOUT'); } }), null);
+  assert.equal(await mm.macModel({ platform: 'darwin', run: () => Promise.reject(new Error('ETIMEDOUT')) }), null);
   // A computer's own name, a path, a long string, an empty answer: none is a model identifier.
   for (const bad of ['', 'Jo\'s Mac mini', 'Mac16,11 extra', '/Users/jo', 'Mac16', 'a'.repeat(40) + '1,1', 'Mac16,11,2', 'MacBook Pro']) {
-    assert.equal(mm.macModel({ platform: 'darwin', run: () => bad }), null, JSON.stringify(bad));
+    assert.equal(await mm.macModel({ platform: 'darwin', run: () => bad }), null, JSON.stringify(bad));
   }
   // CONTROL: the shapes Macs really report pass.
   for (const ok of ['Mac16,11', 'Macmini9,1', 'MacBookPro18,3', 'MacBookAir10,1', 'iMac21,1', 'MacPro7,1', 'iMacPro1,1']) {
-    assert.equal(mm.macModel({ platform: 'darwin', run: () => ok + '\n' }), ok, ok);
+    assert.equal(await mm.macModel({ platform: 'darwin', run: () => ok + '\n' }), ok, ok);
   }
 });
 
@@ -52,6 +53,8 @@ test('#10826 the consent phrase: the proposed company line names the model; earl
   // The agents line names the AI model each agent uses: that is not consent to send the computer's model.
   assert.equal(oe.NAMES_MODEL.test('agent names exactly as you typed them, the AI provider and model each uses, and once a day whether each is working, waiting or stopped'), false);
   assert.equal(oe.NAMES_MODEL.test('the names of the agents on this computer exactly as they were typed, the AI provider and model each uses'), false);
+  // "the" is part of the phrase: a line about an AI model of this computer's agents is not it.
+  assert.equal(oe.NAMES_MODEL.test('the AI model of this computer\'s agents'), false);
   // It must not be read as consent to usage reports either.
   assert.equal(/\b(tokens?|usage|costs?)\b/i.test(LINE), false, 'the model line would be read as consent to usage');
 });
@@ -109,32 +112,50 @@ test('#10826 rollup: the model goes only under words that name it', async (t) =>
   const named = await sendOnce(t, [AGENTS_LINE, MODEL_LINE], 'Mac16,11');
   assert.equal(named.res.sent, true, JSON.stringify(named.res));
   assert.equal(named.rollups.length, 1);
-  assert.equal(named.rollups[0].body.model, 'Mac16,11', 'the daily rollup did not carry the model under words naming it');
+  assert.equal(named.rollups[0].body.computerModel, 'Mac16,11', 'the daily rollup did not carry the model under words naming it');
   // Without the line, the model is not even read, and the body has no model field.
   const unnamed = await sendOnce(t, [AGENTS_LINE], 'Mac16,11');
   assert.equal(unnamed.res.sent, true, JSON.stringify(unnamed.res));
-  assert.equal('model' in unnamed.rollups[0].body, false, 'the model was sent under words that do not name it');
+  assert.equal('computerModel' in unnamed.rollups[0].body, false, 'the model was sent under words that do not name it');
   assert.equal(unnamed.reads, 0, 'the model was read under words that do not name it');
 });
 
 test('#10826 rollup: no model read (off macOS, a failed read) leaves the field out, and the report still goes', async (t) => {
   const none = await sendOnce(t, [AGENTS_LINE, MODEL_LINE], null);
   assert.equal(none.res.sent, true);
-  assert.equal('model' in none.rollups[0].body, false);
+  assert.equal('computerModel' in none.rollups[0].body, false);
 });
 
 test('#10826 build: only a model identifier is ever put in the body', () => {
   const w = 'a'.repeat(32);
-  assert.equal(r.build({ world: w, model: 'Mac16,11' }).model, 'Mac16,11');
+  assert.equal(r.build({ world: w, computerModel: 'Mac16,11' }).computerModel, 'Mac16,11');
   for (const bad of ['Jo\'s MacBook Pro', 'Mac16,11 /Users/jo', '', 42, null]) {
-    assert.equal('model' in r.build({ world: w, model: bad }), false, JSON.stringify(bad));
+    assert.equal('computerModel' in r.build({ world: w, computerModel: bad }), false, JSON.stringify(bad));
   }
-  assert.equal('model' in r.build({ world: w }), false, 'a body with no model read carried the field');
+  assert.equal('computerModel' in r.build({ world: w }), false, 'a body with no model read carried the field');
+  // An agent's AI model is a different field and is not the computer's.
+  assert.equal('computerModel' in r.build({ world: w, agents: [{ name: 'A', model: 'claude-opus-5-5', state: 'idle' }] }), false);
 });
 
 test('#10826 the model is not part of the change signature (a model alone never makes a change send)', () => {
   const w = 'a'.repeat(32);
   const a = r.build({ world: w, reason: 'change' });
-  const b = r.build({ world: w, reason: 'change', model: 'Mac16,11' });
+  const b = r.build({ world: w, reason: 'change', computerModel: 'Mac16,11' });
   assert.equal(r.signature(a), r.signature(b));
+});
+
+test('#10826 macModel: a good read is kept; a failed one is retried only after RETRY_MS', async (t) => {
+  mm.resetKept();
+  t.after(() => mm.resetKept());
+  let calls = 0;
+  const failing = async () => { calls++; throw new Error('ETIMEDOUT'); };
+  const T0 = 1_000_000;
+  assert.equal(await mm.macModel({ platform: 'darwin', exec: failing, now: T0 }), null);
+  assert.equal(await mm.macModel({ platform: 'darwin', exec: failing, now: T0 + mm.RETRY_MS - 1 }), null);
+  assert.equal(calls, 1, 'a failed read was retried before RETRY_MS');
+  let good = 0;
+  const working = async () => { good++; return 'Mac16,11\n'; };
+  assert.equal(await mm.macModel({ platform: 'darwin', exec: working, now: T0 + mm.RETRY_MS }), 'Mac16,11', 'a failed read was never retried');
+  assert.equal(await mm.macModel({ platform: 'darwin', exec: working, now: T0 + 2 * mm.RETRY_MS }), 'Mac16,11');
+  assert.equal(good, 1, 'a good read was not kept');
 });
