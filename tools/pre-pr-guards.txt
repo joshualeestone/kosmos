@@ -52,6 +52,7 @@ tools.browser-checks-quiet-4253.test.js
 tools.browser-checks-wired.test.js
 tools.every-test-runs.test.js
 tools.no-phone-home-4253.test.js
+tools.node-platform-10135.test.js   # kosmos#10952: a new test that asks which platform it is on must be in tools/node-macos-only.txt
 tools.ps-execpolicy-6569.test.js
 tools.pwsh-cache-6352.test.js
 tools.pwsh-cache-9024.test.js
