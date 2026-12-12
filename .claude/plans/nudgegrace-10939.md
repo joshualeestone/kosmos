@@ -61,3 +61,7 @@ the path that can; the report says only "about a minute before".
 - WARNING, recorded: realStalls (the person's check-in) reads openParts too, so it also leaves out a run in its grace
   or answered early. That is intended: it agrees with repeatdue and the missed count.
 - NITs fixed: no dead lastAt fallback (skip as repeatdue.owed does); one clock in the gap test.
+
+## Review round 5
+- WARNING, fixed: the comment said the agent "is given no other work" in those windows; no test pins that, so the
+  phrase is deleted. What stays is what the tests pin: not nudged, and hasOpenWork true. The Assigner side is #10944.
