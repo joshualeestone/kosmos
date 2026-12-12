@@ -54746,6 +54746,17 @@ function sbadgeInit() {
   document.body.classList.add('has-sbadge');
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sbadgeInit); else sbadgeInit();
+/* #5787, kosmos#10934 (Josh 12-12 17:12: both apps are out): the store badges in the Kosmos+ pane link to each store's
+   listing, set here rather than written in the pane, which carries no address. Apple's is What's New's own constant. */
+const PLAY_STORE = 'https://play.google.com/store/apps/details?id=io.kosmos.app';
+function plusStoresPaint() {
+  const links = { ios: WN_APP_STORE, android: PLAY_STORE };
+  for (const key of ['ios', 'android']) {
+    const a = document.getElementById('plus-store-' + key);
+    if (a && a.tagName === 'A') a.href = links[key];
+  }
+}
+plusStoresPaint();
 rebootNoteCheck();   // #5359
 damagedFilesCheck();   // kosmos#7248
 runFolderCheck();   // kosmos#1765
@@ -62922,17 +62933,6 @@ function plusChipFit() {
   // The class change is deferred a frame so it does not resize the observed box inside its own callback.
   if (chip && typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(plusChipFit)).observe(chip); }
 { const b = document.getElementById('plus-copy'); if (b) b.addEventListener('click', plusCopyAddress); }
-/* #5787, kosmos#10934 (Josh 12-12 17:12: both apps are out): the store badges in the Kosmos+ pane link to each store's
-   listing, set here rather than written in the pane, which carries no address. Apple's is What's New's own constant. */
-const PLAY_STORE = 'https://play.google.com/store/apps/details?id=io.kosmos.app';
-function plusStoresPaint() {
-  const links = { ios: WN_APP_STORE, android: PLAY_STORE };
-  for (const key of ['ios', 'android']) {
-    const a = document.getElementById('plus-store-' + key);
-    if (a && a.tagName === 'A') a.href = links[key];
-  }
-}
-plusStoresPaint();
 
 async function paintPlus() {
   /* #4744: a Copy failure's note belongs to the box. Whatever this paint does next (including an early return),
