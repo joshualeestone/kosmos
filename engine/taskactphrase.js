@@ -48,7 +48,7 @@ function phrase(ev, nameOfMember, opts) {
         if (Number.isSafeInteger(ev.freeMin) && ev.freeMin >= 0) why.push('free for ' + ev.freeMin + (ev.freeMin === 1 ? ' minute' : ' minutes'));
         if (Number.isSafeInteger(ev.others) && ev.others >= 0) why.push(ev.others === 0 ? 'the only member of this project ready for work' : ev.others + (ev.others === 1 ? ' other member was' : ' other members were') + ' ready too');
         return (from ? 'The Assigner moved a part to ' + who + ' from ' + from + ', which had hit its usage limit' : 'The Assigner put ' + who + ' on a part')
-          + (why.length ? ': ' + why.join(', ') : '') + '. ' + (typeof ev.role === 'string' && ev.role ? 'Its role here: ' + own(ev.role) : 'No role set here');
+          + (why.length ? ': ' + why.join(', ') : '') + (typeof ev.role === 'string' && ev.role ? '. Its role here: ' + own(ev.role) : ev.noRole === true ? '. No role set here' : '');
       }
       return who ? who + ' put on a part' : 'A part left with nobody on it';
     }

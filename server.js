@@ -845,7 +845,7 @@ function givePart(projectId, n, partId, who, { screen, roster, assigner, asyncDe
       require('./engine/agyquota').releaseCapStart(capSlot);
       // keepBuilt: a task marked built meanwhile is not un-built by moving the part back; it goes to nobody instead.
       const takeBack = (to) => {
-        try { return tasks.assignPart(projectId, n, partId, to, { via: 'assigner', onlyIfWho: who, keepBuilt: true }); }
+        try { return tasks.assignPart(projectId, n, partId, to, { via: 'assigner', onlyIfWho: who, keepBuilt: true, takeBack: true }); }
         catch (err) { return { ok: false, because: String((err && err.message) || err) }; }
       };
       let back = takeBack(failoverFrom);
