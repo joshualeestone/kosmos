@@ -92,3 +92,13 @@ test('kosmos#10943: removing a default with no sign-in records nothing and fails
   assert.equal(got.ok, true);
   assert.equal(accounts.removedDefault(), null);
 });
+
+test('kosmos#10943 review 1: a sign-in written back without its email neither shows nor ends the removal', () => {
+  reset(); signIn('owner@example.com');
+  accounts.forgetAccount(DEF, []);
+  fs.writeFileSync(CFG, JSON.stringify({ oauthAccount: { organizationUuid: 'org-1' } }));   // email not written yet
+  assert.equal(hasDefault(), false);
+  assert.ok(accounts.removedDefault(), 'the removal is still recorded');
+  signIn('owner@example.com');
+  assert.equal(hasDefault(), false, 'so the email landing later keeps it hidden');
+});

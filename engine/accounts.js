@@ -295,6 +295,10 @@ function list() {
     /* kosmos#10943: the default holding the account the person removed is left out; a different one ends the removal. */
     if (isDefault === true && removed && who) {
       if (sameRemovedAccount(who, removed)) return;
+      /* Review 1: only a DIFFERENT account ends the removal. A sign-in written back without its email yet (a session
+         writing its account in pieces) is not shown and does not end it, or the email landing a moment later would
+         bring the removed account back. */
+      if (typeof who.email !== 'string' || !who.email) return;
       clearRemovedDefault();
     }
     /* #2420: a directory with a stored api-key but NO oauthAccount is a
