@@ -50,3 +50,8 @@ Phone size measured by hand only (the check runs at desktop size). The Mac app's
 - NITs taken: the browser's own decode error becomes "Kosmos could not read that picture"; an unreadable body on a taken picture is not "not saved"; an empty refusal word falls back; the two-saves arm waits for the answer, not a fixed 5 s; this plan's "fails on main" sentence and pictureSaid's signature corrected.
 - NIT kept: a save started for agent A takes a turn on the shared line even when the page has moved to B, so B's own pending answer is dropped (B's picture still shows on its page).
 - Arm added for the removal: a removal pressed during a save waits for it; the board ends with no picture (404) and the line says "Picture removed.". With the removal's queue taken out, the board ends with the picture (200) under "Picture removed." (measured red). The arm's first form read the board before the held upload landed and passed both ways; it now reads after.
+
+## Review 4 (sonnet, blind, whole branch): converged
+- No blocker, no warning. Both remove handlers write the right words on every path; your remove keeps paintYou before refreshYou (server.youpic-10842.test.js 7/7).
+- NIT taken: "the connection dropped" only when the upload was tried and got no answer; any failure before it (fitPicture) reads "Kosmos could not read that picture"; the SyntaxError branch, dead since the body read stopped throwing, removed.
+- NITs kept: no arm for a failed DELETE or for your own remove during a save (the agent's is measured, same code shape); two timing margins (1 s and 2.7 s) on a slow runner, where a miss weakens an arm, never passes it falsely.
