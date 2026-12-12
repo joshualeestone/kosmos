@@ -56898,12 +56898,15 @@ function cropPicture(file, verb) {
 /* kosmos#10933 (Josh 12-12: "when you ... hit Save, you get a better confirmation that that image was saved"): a saved
    picture is confirmed by the picture itself, and only once it has landed. pictureLanded asks the board for the
    picture (no-store, so no kept copy answers) and compares it, byte for byte, with what was sent: the board stores
-   and serves the bytes unchanged (engine/store.js saveAvatar, engine/you.js; both GET routes stream the file), so
-   equal bytes mean this picture is the one saved. It answers a blob: address of those bytes, decoded, or null. */
+   and serves the bytes unchanged (engine/store.js saveAvatar and engine/you.js savePicture write them as sent; the
+   agent's GET route streams the file, yours sends it whole), so equal bytes mean this picture is the one saved. It
+   answers a blob: address of those bytes, decoded, or null, and gives up after 20 s rather than leave "Saving…" up. */
 async function pictureLanded(url, sent) {
   let src = null;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 20000);
   try {
-    const r = await fetch(url, { cache: 'no-store' });
+    const r = await fetch(url, { cache: 'no-store', signal: stop.signal });
     if (!r.ok) return null;
     const got = new Uint8Array(await r.arrayBuffer());
     const want = new Uint8Array(await sent.arrayBuffer());
@@ -56917,12 +56920,18 @@ async function pictureLanded(url, sent) {
   } catch {
     if (src) URL.revokeObjectURL(src);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
+/* Each save on a line takes a turn; only the latest turn may write the line, so a slower earlier save (whose read-back
+   may even have met the later picture) never overwrites the later one's answer. */
+function pictureSaveTurn(msg) { msg.__picSeq = (msg.__picSeq || 0) + 1; return msg.__picSeq; }
 /* The line under "Change picture": the new picture and the words when it landed; a plain sentence with the next step
    when it did not (`failed`: why the upload was refused), or when it was sent but could not be read back. It stays
    until it is replaced, and is brought into view (a phone keeps it below the editor that just closed). */
-function pictureSaid(msg, src, words, note, failed) {
+function pictureSaid(msg, src, words, note, failed, seq) {
+  if (seq !== undefined && seq !== msg.__picSeq) { if (src) URL.revokeObjectURL(src); return; }
   if (msg.__picSrc) { URL.revokeObjectURL(msg.__picSrc); msg.__picSrc = null; }
   msg.replaceChildren();
   if (src) {
@@ -56960,6 +56969,7 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
   // They pressed Save for forAgent, so it uploads to forAgent even if the panel moved on while the editor was open;
   // only the messages below are kept to forAgent's own panel.
   if (CURRENT && CURRENT.sessionName === forAgent) msg.textContent = 'Saving the picture…';
+  const seq = pictureSaveTurn(msg);   // a later save's answer wins over this one's
   try {
     const pic = await fitPicture(cut);   // #4885
     const res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar',
@@ -56981,9 +56991,13 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
     const shown = await pictureLanded('/api/agent/' + encodeURIComponent(forAgent) + '/avatar', pic);
     if (!CURRENT || CURRENT.sessionName !== forAgent) { if (shown) URL.revokeObjectURL(shown); return; }
     const who = (LAST.find((x) => x.sessionName === forAgent) || CURRENT).name || forAgent;
-    pictureSaid(msg, shown, who + '\u2019s new picture is saved.', note);
+    pictureSaid(msg, shown, who + '\u2019s new picture is saved.', note, null, seq);
   } catch (err) {
-    if (CURRENT && CURRENT.sessionName === forAgent) pictureSaid(msg, null, '', '', err.message);
+    // A dropped connection (TypeError) or an answer that is not the board's own (SyntaxError, a relay's error page)
+    // gets plain words; the board's own refusals say what was wrong.
+    const why = err instanceof TypeError ? 'the connection to your computer dropped'
+      : err instanceof SyntaxError ? 'your computer gave an answer Kosmos could not read' : err.message;
+    if (CURRENT && CURRENT.sessionName === forAgent) pictureSaid(msg, null, '', '', why, seq);
   }
 });
 
@@ -57419,19 +57433,20 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
   const file = await cropPicture(chosen);   // #6722: null means they cancelled; nothing changes
   if (!file) return;
   msg.textContent = 'Saving your picture…';
+  const seq = pictureSaveTurn(msg);
   try {
     const res = await fetch('/api/you/avatar', {
       method: 'PUT', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file,
     });
     const out = await res.json().catch(() => null);
-    if (!res.ok) { pictureSaid(msg, null, '', '', (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'Kosmos could not save it')); return; }
+    if (!res.ok) { pictureSaid(msg, null, '', '', (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'Kosmos could not save it'), seq); return; }
     YOU_PIC = true; YOU_PIC_V = '0'; YOU_PIC_SAVES += 1;   // never kept, if the HEAD below fails (review 3)
     paintYou();   // review 7: shown at once, not after the HEAD
     await refreshYou();   // kosmos#10842: the new version comes from the board
     // kosmos#10933: confirmed by the picture the board gives back, not by the upload's answer.
-    pictureSaid(msg, await pictureLanded('/api/you/avatar', file), 'Your new picture is saved.', '');
+    pictureSaid(msg, await pictureLanded('/api/you/avatar', file), 'Your new picture is saved.', '', null, seq);
   } catch {
-    pictureSaid(msg, null, '', '', 'the connection to your computer dropped');
+    pictureSaid(msg, null, '', '', 'the connection to your computer dropped', seq);
   } finally {
     /* ⚠️ CLEARED EITHER WAY. A file input keeps its selection, so choosing the
        same file twice fires no change event at all -- which is exactly what

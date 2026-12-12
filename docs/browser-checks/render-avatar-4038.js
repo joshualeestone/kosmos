@@ -212,7 +212,7 @@ function solidPng(r, g, b) {
   const rowColour = await colourOf('#d-msg .picsaved img');
   chk(isRed(rowColour), '(#10933) beside the words, the new picture itself (red), as the board gives it back', JSON.stringify(rowColour));
   chk(await page.evaluate(() => { const i = document.querySelector('#d-msg .picsaved img'); return !!i && /^blob:/.test(i.getAttribute('src') || ''); }),
-    '(#10933) the picture shown is the bytes read back, not an address the page could have kept');
+    '(#10933) the picture shown is a blob of bytes, not an address the page could have kept (that they are the bytes read back: the arm below)');
   await page.unroute(agentAvatar);
   /* Read back wrong: the board answers the picture's address with other bytes (the earlier green). The save went
      through, but nothing confirms it, so the page says so and shows no picture. */
@@ -247,6 +247,29 @@ function solidPng(r, g, b) {
     '(#10933) a refused save says so plainly, with the next step, and shows no picture', JSON.stringify(refusedA));
   await page.waitForTimeout(800);
   chk(await page.evaluate(() => document.getElementById('d-img').getAttribute('src')) === beforeRefused, '(#10933) and April\'s page keeps the picture it had');
+  await page.unroute(agentAvatar);
+  /* A dropped connection says so in plain words, not the engine's "Failed to fetch" / "Load failed". */
+  await page.route(agentAvatar, (route) => route.request().method() === 'PUT' ? route.abort('connectionreset') : route.continue());
+  await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
+  await pickOnly(green);
+  await page.waitForFunction(() => /not saved/.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+  chk(await page.evaluate(() => document.getElementById('d-msg').textContent) === 'The picture was not saved: the connection to your computer dropped. Choose it again to try once more.',
+    '(#10933) a dropped connection is said in plain words', JSON.stringify(await page.evaluate(() => document.getElementById('d-msg').textContent)));
+  await page.unroute(agentAvatar);
+  /* Two saves in a row, the first one slower: the later save's confirmation stands. */
+  let puts = 0;
+  await page.route(agentAvatar, async (route) => {
+    if (route.request().method() === 'PUT' && ++puts === 1) await new Promise((r) => setTimeout(r, 3000));
+    return route.continue();
+  });
+  await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
+  await pickOnly(red);
+  await page.waitForTimeout(300);
+  await pickOnly(blue);
+  await page.waitForTimeout(5000);
+  const twoSaves = await page.evaluate(() => document.getElementById('d-msg').textContent);
+  const lastRow = await colourOf('#d-msg .picsaved img');
+  chk(twoSaves === 'April\u2019s new picture is saved.' && isBlue(lastRow), '(#10933) of two saves in a row, the later one\'s confirmation stands', JSON.stringify([twoSaves, lastRow]));
   await page.unroute(agentAvatar);
   await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
 
@@ -315,17 +338,17 @@ function solidPng(r, g, b) {
     const youRowColour = await colourOf('#you-msg .picsaved img');
     chk(isYellow(youRowColour), '(#10933) your confirmation shows your new picture itself', JSON.stringify(youRowColour));
     chk(await page.evaluate(() => { const r = document.getElementById('you-msg').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }),
-      '(#10933) and it is in view');
+      '(#10933) and it is in view (at this desktop size; phone size measured by hand)');
     /* A refused save says so plainly, with the next step, and shows no picture. */
     await page.route('**/api/you/avatar', (route) => route.request().method() === 'PUT'
-      ? route.fulfill({ status: 413, contentType: 'application/json', body: JSON.stringify({ error: 'image is larger than 5MB' }) })
+      ? route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'that picture is larger than 5MB' }) })
       : route.continue());
     const [refCh] = await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }), page.click('#you-file-btn')]);
     await refCh.setFiles(red);
     if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
     await page.waitForFunction(() => /not saved/.test(document.getElementById('you-msg').textContent), null, { timeout: 8000 }).catch(() => {});
     const refused = await page.evaluate(() => ({ t: document.getElementById('you-msg').textContent, img: !!document.querySelector('#you-msg img') }));
-    chk(refused.t === 'The picture was not saved: image is larger than 5MB. Choose it again to try once more.' && !refused.img,
+    chk(refused.t === 'The picture was not saved: that picture is larger than 5MB. Choose it again to try once more.' && !refused.img,
       '(#10933) a refused save of your picture says so, with the next step, and shows no picture', JSON.stringify(refused));
     await page.unroute('**/api/you/avatar');
   }
