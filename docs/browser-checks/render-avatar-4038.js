@@ -1,14 +1,18 @@
 'use strict';
-// Browser-check-surface: d-file-btn d-file d-img d-msg d-untied d-withdrawn cropmodal crop-go avatarKey detail-av you-face you-file-btn you-msg detailGo
+// Browser-check-surface: pictureLanded pictureSaid picsaved d-file-btn d-file d-img d-msg d-untied d-withdrawn cropmodal crop-go avatarKey detail-av you-face you-file-btn you-msg detailGo
 
 /**
  * #4038 (Josh, 2026-09-26: "Change picture for an agent doesn't seem to be working"). A sandboxed board:
- *  - a tied agent (April): "Change picture" opens the picker; a chosen PNG (solid red) is saved ("Saved.") and REACHES
+ *  - a tied agent (April): "Change picture" opens the picker; a chosen PNG (solid red) is saved ("April's new picture is saved.") and REACHES
  *    the picture on her page and on her card on the board (read by pixel colour, not by src, so a stale image fails);
  *    choosing the same file again saves again (the input is cleared each time);
  *  - an untied agent (a stranger's pane): the button is disabled, the reason is on the page, and no picker opens.
  *  - back on a tied agent the button is live and names no reason (aria-describedby is set only while disabled);
  *  - April leaves the board while her page is open: disabled, naming #d-withdrawn; she returns: live, no stale reason.
+ *  - kosmos#10933: a saved picture is confirmed by the picture itself, read back from the board (a blob of the bytes it
+ *    gives back, equal to those sent), beside "April's new picture is saved." / "Your new picture is saved."; "Saving the
+ *    picture..." while it is in flight; a refused save says why and what to do, shows no picture and keeps the old one; a
+ *    picture read back as other bytes is never confirmed.
  *  - kosmos#10932 (at this check's desktop size; phone size, by tap in Chromium and WebKit, was measured by hand on
  *    the branch): a click on the PICTURE changes it as the button does: on April's page opened on its conversation it
  *    opens the picker with the page left where it is, shows her Profile section once a picture is chosen, and the
@@ -100,9 +104,9 @@ function solidPng(r, g, b) {
     const editor = await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false);
     chk(editor, `(${round}) the picture editor opens for the chosen picture`);
     if (editor) await page.click('#crop-go');
-    await page.waitForFunction(() => /Saved\./.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => /new picture is saved|not saved|could not read/.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
     const msg = await page.evaluate(() => document.getElementById('d-msg').textContent);
-    chk(msg === 'Saved.', `(${round}) the chosen picture is saved`, JSON.stringify(msg));
+    chk(msg === 'April\u2019s new picture is saved.', `(${round}) the chosen picture is saved, and the page says so (#10933)`, JSON.stringify(msg));
     await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
   }
   await page.waitForTimeout(800);
@@ -142,15 +146,15 @@ function solidPng(r, g, b) {
     const [ch] = await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }), page.click('#d-file-btn')]);
     await ch.setFiles(file);
     if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
-    await page.waitForFunction(() => /Saved\./.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => /new picture is saved|not saved|could not read/.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
     const m = await page.evaluate(() => document.getElementById('d-msg').textContent);
     await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
     return m;
   };
   chk(isRed(await colourOf('#d-img')), 'CONTROL (#9672): April\'s page shows the red picture before the blue one');
   const redSrc = await page.evaluate(() => document.getElementById('d-img').getAttribute('src'));
-  chk(await pickAndSave(blue) === 'Saved.', '(#9672) a different picture is saved');
-  /* "Saved." is written before the save's own poll, so wait for the ADDRESS to change and that picture to load. */
+  chk(await pickAndSave(blue) === 'April\u2019s new picture is saved.', '(#9672) a different picture is saved');
+  /* The confirmation is read back from the picture's own address, not from the save's poll, so wait for the ADDRESS to change and that picture to load. */
   await page.waitForFunction((old) => { const i = document.getElementById('d-img'); return i.getAttribute('src') !== old && i.complete && i.naturalWidth > 0; }, redSrc, { timeout: 8000 }).catch(() => {});
   const blueColour = await colourOf('#d-img');
   chk(isBlue(blueColour), '(#9672) a different picture reaches April\'s page', JSON.stringify(blueColour));
@@ -179,13 +183,72 @@ function solidPng(r, g, b) {
       return real.call(this, u, o);
     };
   });
-  chk(await pickAndSave(green) === 'Saved.', '(#9672) a picture saved while every poll fails still says Saved.');
+  chk(await pickAndSave(green) === 'April\u2019s new picture is saved.', '(#9672) a picture saved while every poll fails is still confirmed (#10933: read back from its own address)');
   await page.waitForTimeout(1500);
   chk(isBlue(await colourOf('#d-img')), 'CONTROL (#9672): with the save\'s own poll failed, the page still shows the old (blue) picture');
   await page.evaluate(() => { window.__fail9672 = false; });
   let greenColour = null;
   for (let i = 0; i < 30 && !isGreen(greenColour); i++) { await page.waitForTimeout(500); greenColour = await colourOf('#d-img'); }
   chk(isGreen(greenColour), '(#9672) once polls answer again, the new picture reaches April\'s page without reopening it', JSON.stringify(greenColour));
+
+  /* kosmos#10933: a saved picture is confirmed by the picture itself, read back from the board, and only once it has
+     landed. The PUT is held for a moment so the in-between words can be read. */
+  const pickOnly = async (file) => {
+    const [ch] = await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }), page.click('#d-file-btn')]);
+    await ch.setFiles(file);
+    if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
+  };
+  const agentAvatar = '**/api/agent/april/avatar*';
+  await page.route(agentAvatar, async (route) => {
+    if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 1500));
+    return route.continue();
+  });
+  await pickOnly(red);
+  await page.waitForTimeout(500);
+  const during = await page.evaluate(() => ({ t: document.getElementById('d-msg').textContent, img: !!document.querySelector('#d-msg img') }));
+  chk(during.t === 'Saving the picture\u2026' && !during.img, '(#10933) while the save is in flight it says so, with no picture yet', JSON.stringify(during));
+  await page.waitForFunction(() => /new picture is saved|not saved|could not read/.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+  chk(await page.evaluate(() => document.getElementById('d-msg').textContent) === 'April\u2019s new picture is saved.', '(#10933) then it says April\'s new picture is saved');
+  const rowColour = await colourOf('#d-msg .picsaved img');
+  chk(isRed(rowColour), '(#10933) beside the words, the new picture itself (red), as the board gives it back', JSON.stringify(rowColour));
+  chk(await page.evaluate(() => { const i = document.querySelector('#d-msg .picsaved img'); return !!i && /^blob:/.test(i.getAttribute('src') || ''); }),
+    '(#10933) the picture shown is the bytes read back, not an address the page could have kept');
+  await page.unroute(agentAvatar);
+  /* Read back wrong: the board answers the picture's address with other bytes (the earlier green). The save went
+     through, but nothing confirms it, so the page says so and shows no picture. */
+  /* window.fetch, as the #9672 arm does: the page's service worker answers its picture GETs, which a route never sees. */
+  const greenB64 = fs.readFileSync(green).toString('base64');
+  await page.evaluate((b64) => {
+    const real = window.__realFetch10933 = window.fetch;
+    window.fetch = function (u, o) {
+      if (/\/api\/agent\/april\/avatar$/.test(String(u && u.url ? u.url : u)) && (!o || !o.method || o.method === 'GET')) {
+        const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        return Promise.resolve(new Response(bin, { status: 200, headers: { 'content-type': 'image/png' } }));
+      }
+      return real.call(this, u, o);
+    };
+  }, greenB64);
+  await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });   // not the last arm's words
+  await pickOnly(blue);
+  await page.waitForFunction(() => /new picture is saved|not saved|could not read/.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+  const mism = await page.evaluate(() => ({ t: document.getElementById('d-msg').textContent, img: !!document.querySelector('#d-msg img') }));
+  chk(mism.t === 'The picture was sent, but Kosmos could not read it back to show you. If it does not appear, choose it again.' && !mism.img,
+    '(#10933) a picture read back as something else is never confirmed', JSON.stringify(mism));
+  await page.evaluate(() => { window.fetch = window.__realFetch10933; });
+  /* Refused: plain words with the next step, no picture, and the old picture stays. */
+  const beforeRefused = await page.evaluate(() => document.getElementById('d-img').getAttribute('src'));
+  await page.route(agentAvatar, (route) => route.request().method() === 'PUT'
+    ? route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'that has to be a PNG, JPEG, WebP or GIF' }) })
+    : route.continue());
+  await pickOnly(green);
+  await page.waitForFunction(() => /not saved/.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+  const refusedA = await page.evaluate(() => ({ t: document.getElementById('d-msg').textContent, img: !!document.querySelector('#d-msg img') }));
+  chk(refusedA.t === 'The picture was not saved: that has to be a PNG, JPEG, WebP or GIF. Choose it again to try once more.' && !refusedA.img,
+    '(#10933) a refused save says so plainly, with the next step, and shows no picture', JSON.stringify(refusedA));
+  await page.waitForTimeout(800);
+  chk(await page.evaluate(() => document.getElementById('d-img').getAttribute('src')) === beforeRefused, '(#10933) and April\'s page keeps the picture it had');
+  await page.unroute(agentAvatar);
+  await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
 
   /* Withdrawn, driven live: April leaves the board while her page is open, then comes back. */
   /* kosmos#10932: whether a click on the agent's picture opens a picker (forced, so a disabled look cannot hide it). */
@@ -225,8 +288,8 @@ function solidPng(r, g, b) {
     await page.waitForFunction(() => !detailSection('profile').hidden, null, { timeout: 4000 }).catch(() => {});
     chk(await page.evaluate(() => !detailSection('profile').hidden), '(#10932) once a picture is chosen her Profile section shows, where its message lands');
     if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
-    await page.waitForFunction(() => /Saved\./.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
-    chk(await page.evaluate(() => document.getElementById('d-msg').textContent) === 'Saved.', '(#10932) the picture chosen from a click on the face is saved');
+    await page.waitForFunction(() => /new picture is saved|not saved|could not read/.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    chk(await page.evaluate(() => document.getElementById('d-msg').textContent) === 'April\u2019s new picture is saved.', '(#10932) the picture chosen from a click on the face is saved');
     await page.waitForFunction((old) => { const i = document.getElementById('d-img'); return i.getAttribute('src') !== old && i.complete && i.naturalWidth > 0; }, beforeSrc, { timeout: 8000 }).catch(() => {});
     const y = await colourOf('#d-img');
     chk(isYellow(y), '(#10932) and reaches April\'s page', JSON.stringify(y));
@@ -246,8 +309,25 @@ function solidPng(r, g, b) {
   if (youChooser) {
     await youChooser.setFiles(yellow);
     if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
-    await page.waitForFunction(() => /Saved\./.test(document.getElementById('you-msg').textContent), null, { timeout: 8000 }).catch(() => {});
-    chk(await page.evaluate(() => document.getElementById('you-msg').textContent) === 'Saved.', '(#10932) your picture chosen from a click on it is saved');
+    await page.waitForFunction(() => /new picture is saved|not saved|could not read/.test(document.getElementById('you-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    chk(await page.evaluate(() => document.getElementById('you-msg').textContent) === 'Your new picture is saved.', '(#10932) your picture chosen from a click on it is saved');
+    /* kosmos#10933: the confirmation shows the picture itself, as the board gives it back (yellow), in view. */
+    const youRowColour = await colourOf('#you-msg .picsaved img');
+    chk(isYellow(youRowColour), '(#10933) your confirmation shows your new picture itself', JSON.stringify(youRowColour));
+    chk(await page.evaluate(() => { const r = document.getElementById('you-msg').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }),
+      '(#10933) and it is in view');
+    /* A refused save says so plainly, with the next step, and shows no picture. */
+    await page.route('**/api/you/avatar', (route) => route.request().method() === 'PUT'
+      ? route.fulfill({ status: 413, contentType: 'application/json', body: JSON.stringify({ error: 'image is larger than 5MB' }) })
+      : route.continue());
+    const [refCh] = await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }), page.click('#you-file-btn')]);
+    await refCh.setFiles(red);
+    if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
+    await page.waitForFunction(() => /not saved/.test(document.getElementById('you-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    const refused = await page.evaluate(() => ({ t: document.getElementById('you-msg').textContent, img: !!document.querySelector('#you-msg img') }));
+    chk(refused.t === 'The picture was not saved: image is larger than 5MB. Choose it again to try once more.' && !refused.img,
+      '(#10933) a refused save of your picture says so, with the next step, and shows no picture', JSON.stringify(refused));
+    await page.unroute('**/api/you/avatar');
   }
   chk(errors.length === 0, 'no page errors', JSON.stringify(errors.slice(0, 2)));
 

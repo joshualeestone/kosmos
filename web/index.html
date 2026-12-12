@@ -1296,6 +1296,9 @@ select:focus-visible { outline: 2px solid var(--label); outline-offset: 1px; }
 @keyframes acct-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .acct-ok-big { animation: none; } }
 .fmsg.is-connected, .dhint.is-connected { color: var(--ok, #1f7a4d); font-weight: 600; }
+/* kosmos#10933: a saved picture is confirmed by the picture itself, read back from the board, beside the words. */
+.picsaved { display: flex; align-items: center; gap: var(--space-3, 10px); color: var(--label, inherit); }
+.picsaved img { width: 44px; height: 44px; flex: none; border-radius: 50%; object-fit: cover; }
 .dwarn-m { color: var(--danger, #b3261e); font-weight: 700; margin-right: 6px; }
 /* #2164: the OpenAI key step's marker, parallel to .dwarn-m but NEUTRAL. Josh
    asked for the same "nice checkbox and formatted text" the Claude connect
@@ -14846,7 +14849,7 @@ window.kosmosMeasureScrollbarWidth();
         <button class="btn" id="d-remove" type="button">Remove picture</button>
       <input type="file" id="d-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
     </div>
-    <div class="fmsg" id="d-msg"></div>
+    <div class="fmsg" id="d-msg" role="status"></div>
   </div>
   <!-- 🛑 THE ID IS `d-rename`, NOT `d-name`, AND THAT COST A REAL CATCH.
        `d-name` was ALREADY TAKEN by the heading at the top of this page
@@ -56892,6 +56895,55 @@ function cropPicture(file, verb) {
   }, true);
 })();
 
+/* kosmos#10933 (Josh 12-12: "when you ... hit Save, you get a better confirmation that that image was saved"): a saved
+   picture is confirmed by the picture itself, and only once it has landed. pictureLanded asks the board for the
+   picture (no-store, so no kept copy answers) and compares it, byte for byte, with what was sent: the board stores
+   and serves the bytes unchanged (engine/store.js saveAvatar, engine/you.js; both GET routes stream the file), so
+   equal bytes mean this picture is the one saved. It answers a blob: address of those bytes, decoded, or null. */
+async function pictureLanded(url, sent) {
+  let src = null;
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const got = new Uint8Array(await r.arrayBuffer());
+    const want = new Uint8Array(await sent.arrayBuffer());
+    if (got.length !== want.length) return null;
+    for (let i = 0; i < got.length; i += 1) if (got[i] !== want[i]) return null;
+    src = URL.createObjectURL(new Blob([got], { type: sent.type || r.headers.get('content-type') || '' }));
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return src;
+  } catch {
+    if (src) URL.revokeObjectURL(src);
+    return null;
+  }
+}
+/* The line under "Change picture": the new picture and the words when it landed; a plain sentence with the next step
+   when it did not (`failed`: why the upload was refused), or when it was sent but could not be read back. It stays
+   until it is replaced, and is brought into view (a phone keeps it below the editor that just closed). */
+function pictureSaid(msg, src, words, note, failed) {
+  if (msg.__picSrc) { URL.revokeObjectURL(msg.__picSrc); msg.__picSrc = null; }
+  msg.replaceChildren();
+  if (src) {
+    msg.__picSrc = src;
+    const row = document.createElement('span');
+    row.className = 'picsaved';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = src;
+    const said = document.createElement('span');
+    said.textContent = note ? words + ' ' + note : words;
+    row.append(img, said);
+    msg.append(row);
+  } else if (failed) {
+    const why = String(failed).replace(/[.\s]+$/, '');
+    msg.textContent = 'The picture was not saved: ' + why + '. Choose it again to try once more.';
+  } else {
+    msg.textContent = 'The picture was sent, but Kosmos could not read it back to show you. If it does not appear, choose it again.';
+  }
+  if (msg.isConnected && msg.getClientRects().length) msg.scrollIntoView({ block: 'nearest' });
+}
 document.getElementById('d-file').addEventListener('change', async (e) => {
   const f = e.target.files && e.target.files[0];
   /* #4038: cleared at once, so choosing the SAME file again (after a failure, or to redo it) fires change again; left
@@ -56907,7 +56959,7 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
   if (!cut) return;
   // They pressed Save for forAgent, so it uploads to forAgent even if the panel moved on while the editor was open;
   // only the messages below are kept to forAgent's own panel.
-  if (CURRENT && CURRENT.sessionName === forAgent) msg.textContent = 'Saving…';
+  if (CURRENT && CURRENT.sessionName === forAgent) msg.textContent = 'Saving the picture…';
   try {
     const pic = await fitPicture(cut);   // #4885
     const res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar',
@@ -56920,12 +56972,19 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
     // Said only when the board will not send it (over the cap, or not a PNG, JPEG or WebP), so the sentence is true.
     const unsendable = !PICTURE_FITS.has(pic)
       && (pic.size > PICTURE_MAX_BYTES || !['image/png', 'image/jpeg', 'image/webp'].includes(pic.type));
-    msg.textContent = unsendable ? 'Saved. Kosmos could not fit this picture for the community, so it will not show there.' : 'Saved.';
+    const note = unsendable ? 'Kosmos could not fit this picture for the community, so it will not show there.' : '';
     await tick();
     // Only the picture. openDetail would re-run the whole panel and throw away
     // anything typed into the instruction box but not yet saved.
     refreshAvatar();
-  } catch (err) { if (CURRENT && CURRENT.sessionName === forAgent) msg.textContent = err.message; }
+    // kosmos#10933: confirmed by the picture the board gives back, not by the upload's answer.
+    const shown = await pictureLanded('/api/agent/' + encodeURIComponent(forAgent) + '/avatar', pic);
+    if (!CURRENT || CURRENT.sessionName !== forAgent) { if (shown) URL.revokeObjectURL(shown); return; }
+    const who = (LAST.find((x) => x.sessionName === forAgent) || CURRENT).name || forAgent;
+    pictureSaid(msg, shown, who + '\u2019s new picture is saved.', note);
+  } catch (err) {
+    if (CURRENT && CURRENT.sessionName === forAgent) pictureSaid(msg, null, '', '', err.message);
+  }
 });
 
 document.getElementById('d-remove').addEventListener('click', async () => {
@@ -57359,18 +57418,20 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
   if (!chosen) return;
   const file = await cropPicture(chosen);   // #6722: null means they cancelled; nothing changes
   if (!file) return;
+  msg.textContent = 'Saving your picture…';
   try {
     const res = await fetch('/api/you/avatar', {
       method: 'PUT', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file,
     });
     const out = await res.json().catch(() => null);
-    if (!res.ok) { msg.textContent = (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'we could not save that picture'); return; }
-    msg.textContent = 'Saved.';
+    if (!res.ok) { pictureSaid(msg, null, '', '', (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'Kosmos could not save it')); return; }
     YOU_PIC = true; YOU_PIC_V = '0'; YOU_PIC_SAVES += 1;   // never kept, if the HEAD below fails (review 3)
     paintYou();   // review 7: shown at once, not after the HEAD
     await refreshYou();   // kosmos#10842: the new version comes from the board
+    // kosmos#10933: confirmed by the picture the board gives back, not by the upload's answer.
+    pictureSaid(msg, await pictureLanded('/api/you/avatar', file), 'Your new picture is saved.', '');
   } catch {
-    msg.textContent = 'we could not save that picture';
+    pictureSaid(msg, null, '', '', 'the connection to your computer dropped');
   } finally {
     /* ⚠️ CLEARED EITHER WAY. A file input keeps its selection, so choosing the
        same file twice fires no change event at all -- which is exactly what
