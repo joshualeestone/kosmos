@@ -377,10 +377,17 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
         const before = asb.style.bottom, bub0 = box(asb), nudge0 = box(nudgeEl);
         const el = document.getElementById(id);
         el.textContent = t; el.hidden = false;
-        // toTop (the short-window arm): the person has scrolled the notice up to the window's top. Every scroller's
-        // place is kept and put back after the measure, so the later arms see the page as it was.
+        // toTop (the short-window arm): the person has scrolled the notice up to the window's top. scrollIntoView
+        // alone stops below the sticky header (the page's scroll-padding-top), so the scroller that moved is then
+        // scrolled on by what is left, as a wheel would. Every scroller's place is kept and put back after the
+        // measure, so the later arms see the page as it was.
         const kept = [];
-        if (toTop) { for (let e = el.parentElement; e; e = e.parentElement) kept.push([e, e.scrollTop]); el.scrollIntoView({ block: 'start' }); }
+        if (toTop) {
+          for (let e = el.parentElement; e; e = e.parentElement) kept.push([e, e.scrollTop]);
+          el.scrollIntoView({ block: 'start' });
+          const moved = kept.find(([e, y]) => e.scrollTop !== y);
+          if (moved) moved[0].scrollTop += el.getBoundingClientRect().top;
+        }
         const line0 = box(el), words0 = words(el);
         const pre = { boxHit: hits(bub0, line0) || hits(nudge0, line0), wordsHit: words0.some((w) => hits(bub0, w) || hits(nudge0, w)),
           inView: !!line0 && line0.t >= 0 && line0.b <= innerHeight, atTop: !!line0 && line0.t >= 0 && line0.t <= 8 };
@@ -426,8 +433,9 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
          "Need help?" stay wholly on screen. Measured (two closing runs): on this page the notice is laid out at a fixed
          place from the top (y 192 at 300px and at 160px alike), below a short window, so neither a longer notice nor a
          shorter window brings it up. A person scrolls it up: the arm scrolls the notice to the window's top and asks
-         about 300px against a cap of about 236. Fourteen reasons tall, because the room to scroll grows with the notice:
-         eight (244px) gave only 80px of scroll and stopped its top at 112. */
+         about 300px against a cap of about 236. scrollIntoView alone stopped its top at 112 at eight reasons and at
+         fourteen alike (the page's scroll-padding-top keeps it below the sticky header), so the arm scrolls on from
+         there. Fourteen reasons keep the notice taller than the window once it is at the top. */
       await page.setViewportSize({ width: 1280, height: 300 });
       await page.waitForTimeout(300);
       const sh = await arm('d-dmoff', Array(14).fill(REASON).join(' '), true);
