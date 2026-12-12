@@ -83,8 +83,8 @@ test('the phone\'s failed line and Try again match the board\'s dmFailedLine and
    pin as it was and turned this control red for the wrong reason. */
 function inBoardFunction(name, from, to) {
   const fn = boardFunction(BOARD, name);
-  assert.ok(fn.includes(from), name + ' holds the words the control changes');
-  return BOARD.replace(fn, fn.replace(from, to));
+  assert.equal(fn.split(from).length, 2, name + ' holds the words the control changes, once');
+  return BOARD.replace(fn, () => fn.replace(from, () => to));   // callbacks: no $ pattern in either text is read
 }
 
 test('CONTROL: the pin goes red when either side changes alone', () => {
