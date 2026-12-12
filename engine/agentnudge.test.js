@@ -557,7 +557,8 @@ test('#4787: a due repeating task is nudged with its due run and the record verb
   // daily slot twenty minutes ago, so it is past its miss grace at any minute of the hour (an hourly slot is not, in the
   // first quarter of each hour).
   const one = { number: 8, sentence: 'One due', who: 'ag', repeat: { every: 'day', at: hhmm }, repeatSetAt: longAgo, createdAt: longAgo,
-    lastRunAt: new Date(slotD - 24 * 3600 * 1000 + 60 * 1000).toISOString() };
+    // Yesterday's slot by the calendar, not 24 hours back (a spring-forward day is 23 hours long).
+    lastRunAt: new Date(new Date(back.getFullYear(), back.getMonth(), back.getDate() - 1, back.getHours(), back.getMinutes()).getTime() + 60 * 1000).toISOString() };
   const o = nudge.openParts('ag', proj(one))[0];
   assert.ok(o && o.dueWords, 'fixture: the daily slot twenty minutes ago is due');
   assert.equal(o.dueEarlier, undefined, 'one outstanding run was called several');
@@ -578,7 +579,7 @@ test('#4787: a due repeating task is nudged with its due run and the record verb
 /* kosmos#10939 (12-12 feedback: an agent was nudged that its scheduled run "has not been reported" about a minute before
    its own timer for the run was due): a due slot still inside its miss grace is not yet open work, by the rule repeatdue
    and the missed count use (taskrepeat.missedRuns), so the three never disagree about one run. */
-test('#10939: a repeating task is not nudged inside its miss grace; it is once the grace has passed', () => {
+test('#10939: a repeating task is not nudged inside its miss grace; it is once the grace has passed', (tc) => {
   const tr = require('./taskrepeat');
   const proj = (t) => [{ id: 'rp10939', name: 'Repeats', agents: ['ag'], tasks: [t] }];
   const now = Date.now();
@@ -592,7 +593,7 @@ test('#10939: a repeating task is not nudged inside its miss grace; it is once t
   // In the repeated hour on fall-back day "a minute ago" as a wall time can read as the FIRST of the two, an hour back
   // (the #4787 fixture above names the same trap): there the fixture is not what it says, so that hour is skipped.
   const s0 = tr.dueSlot(early, now);
-  if (s0 === null || Math.abs(now - 60000 - s0) > 90000) return;
+  if (s0 === null || Math.abs(now - 60000 - s0) > 90000) { tc.skip('the repeated fall-back hour: "a minute ago" reads as the first of the two'); return; }
   assert.equal(tr.waitingForNextRun(early, now), false, 'fixture: a minute after its slot the task is not between runs');
   assert.equal(tr.missedRuns(early, now), null, 'fixture: a minute after its slot the run is inside its miss grace');
   assert.equal(nudge.openParts('ag', proj(early), now).length, 0, 'a run a minute past its slot was nudged as not reported');
@@ -613,10 +614,12 @@ test('#10939: a repeating task is not nudged inside its miss grace; it is once t
 /* kosmos#10939 review 2: the run NAMED is the latest missed one, not a later slot still in its grace, and "and earlier
    ones" counts missed runs only, as repeatdue names them. A fixed clock: an hourly job last run at 21:05Z, read at 23:05Z,
    has 22:00Z missed and 23:00Z five minutes old. */
-test('#10939: the nudge names the latest missed run, not one still in its grace; repeatdue names the same', () => {
+test('#10939: the nudge names the latest missed run, not one still in its grace; repeatdue names the same', (tc) => {
   const tr = require('./taskrepeat');
   const repeatdue = require('./repeatdue');
   const now = Date.parse('2026-12-12T23:05:00Z');
+  // The hourly slots fall on :00Z only where this zone is a whole number of hours off UTC.
+  if (new Date(now).getMinutes() !== 5) { tc.skip('this time zone is not a whole number of hours off UTC'); return; }
   const proj = (t) => [{ id: 'rp10939b', name: 'Repeats', agents: ['ag'], tasks: [t] }];
   const t = { number: 4, sentence: 'Hourly check', who: 'ag', repeat: { every: 'hour', minute: 0 },
     repeatSetAt: '2026-12-12T18:00:00Z', createdAt: '2026-12-12T18:00:00Z', lastRunAt: '2026-12-12T21:05:00Z' };
