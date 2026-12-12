@@ -650,6 +650,7 @@ struct SignInView: View {
     /// kosmos#9670: the account's computers, asked one by one (BoardClient.askEachComputer); nil until the list is read.
     var allowList: AllowList? = nil
     @FocusState private var focused: Bool
+    @State private var spaceHeight: CGFloat = 0   // the last height above the pad, to tell the pad opening from closing
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
@@ -682,8 +683,14 @@ struct SignInView: View {
             .onChange(of: focused) { now in if now { showCodeRow(proxy) } }
             .onChange(of: model.step) { _ in showCodeRow(proxy) }
             // Review 5: the space above the pad shrinks when the pad opens, so this one follows the pad itself, however
-            // slowly it opens; the timed ones above cover a pad that was already open.
-            .onChange(of: space.size.height) { _ in showCodeRow(proxy) }
+            // slowly it opens; the timed ones above cover a pad that was already open. Review 6: only when it SHRANK, so
+            // a person dismissing the pad (or scrolling up to read the card after) is not pulled back to the row.
+            .onChange(of: space.size.height) { now in
+                let shrank = spaceHeight > 0 && now < spaceHeight
+                spaceHeight = now
+                if shrank { showCodeRow(proxy, after: 0.1) }
+            }
+            .onAppear { spaceHeight = space.size.height }
             // Review 2: a failed verify or Send again puts an error line above the row and grows the column, with focus
             // and the step unchanged; bring the row back into view then too.
             .onChange(of: model.error) { now in if now != nil { showCodeRow(proxy) } }
@@ -710,9 +717,10 @@ struct SignInView: View {
     /// If it lands early, the row may sit under the pad until the person scrolls; nothing else is lost. The step is read
     /// again when the timer fires, so a step left in that half second is not scrolled. Two triggers can queue two scrolls
     /// for one opening (the step, then focus); both aim at the same place, so the second does nothing visible.
-    private func showCodeRow(_ proxy: ScrollViewProxy) {
+    /// A person who starts scrolling within that half second can be moved back to the row once; after it, nothing moves.
+    private func showCodeRow(_ proxy: ScrollViewProxy, after delay: Double = 0.5) {
         guard case .code = model.step, !model.fixedEmail else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard case .code = model.step, !model.fixedEmail else { return }
             withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.codeRowID, anchor: .bottom) }
         }
@@ -738,13 +746,13 @@ struct SignInView: View {
             errorLine
             primary("Send code", action: model.sendCode)
             // kosmos#9727 (Josh 12-02): two buttons in one row, no blue text links. Left, outlined: App Review's password
-            // while its window is open (kosmos#7357), or a passkey Kosmos+ offers (kosmos#7050); right, New to Kosmos?. A
+            // while its window is open (kosmos#7357), or a passkey Kosmos+ offers (kosmos#7050); right, New to Kosmos+?. A
             // company that signs its people in with its own page needs no button: Send code opens it (Apple's sheet).
             HStack(spacing: 12) {
                 if let other = SignIn.otherWay(passkeys: model.passkeys, reviewDoor: model.reviewDoor) {
                     pill(other, fill: true, action: model.reviewDoor ? model.usePassword : model.passkeySignIn).disabled(model.busy)
                 } else {
-                    // Review 4: an empty left half, so New to Kosmos? stays on the right (Josh's layout) and does not
+                    // Review 4: an empty left half, so New to Kosmos+? stays on the right (Josh's layout) and does not
                     // jump when a passkey or the review door is found a moment later.
                     Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
                 }
@@ -765,6 +773,8 @@ struct SignInView: View {
             // (Mona m14532; the longer words were ours, from #7042, not Josh's). VoiceOver reads Sign in first, straight
             // after the code (and any error line); the eye reads the row as the email step's, outlined left, filled right. One shape for the
             // pair (Splinter 17:12): Send again is outlined in Sign in's rounded rectangle, not a capsule.
+            // Review 6: the company link above the row, so it stays in view when the row is scrolled to just above the pad.
+            if model.companyURL != nil { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
             HStack(spacing: 12) {
                 pill("Send again", fill: true, rounded: true, action: model.sendCode).disabled(model.busy)
                 primary("Sign in", fill: true, action: model.verify).accessibilitySortPriority(1)
@@ -773,7 +783,6 @@ struct SignInView: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .contain)
             .id(Self.codeRowID)
-            if model.companyURL != nil { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
         case .code(let email):
             // A fresh sign-in (fixedEmail): the signed-in account's own address, so no card and no New to Kosmos+?.
             title("Check your email")
@@ -1070,7 +1079,7 @@ struct SignInView: View {
                     .font(.body).fixedSize(horizontal: false, vertical: true)
                 Text(SignIn.noCodeCheck).font(.subheadline).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 // Outlined, not filled: a filled pill vanishes on the card (Mona m14528).
-                pill(SignIn.newHere, rounded: true, action: model.startSignUp).disabled(model.busy).padding(.top, 2)
+                pill(SignIn.newHere, rounded: true, action: model.startSignUp).disabled(model.busy).padding(.top, 2)   // 8 from the check line, as the mockup Mona reviewed
             }
             Spacer(minLength: 0)
         }

@@ -90,6 +90,9 @@ final class TextSetupUITests: XCTestCase {
         let back = app.buttons["signin-back"]
         XCTAssertTrue(back.exists, "no Back bar to measure the top against")
         let top = back.frame.maxY
+        // The column must have been too tall for the space, or this test checks nothing: the title has scrolled under
+        // the Back bar. Without the scroll, the title stays in view and the buttons sit under the pad.
+        XCTAssertLessThan(app.staticTexts["Check your email"].frame.minY, top, "the column fit at this size, so the scroll was not tested")
         XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "at large text Send again and Sign in are not one height")
         for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
             XCTAssertTrue(el.isHittable && el.frame.maxY <= pad.frame.minY + 1 && el.frame.minY >= top, "\(what) is not in view above the number pad")
@@ -116,6 +119,7 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertGreaterThan(field.frame.height, 50, "the code field does not cover the large boxes")
         // Review 6: the step opens focused, so the keyboard's code suggestion needs no tap. Before any tap here.
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the code step did not open with the keyboard up")
+        Thread.sleep(forTimeInterval: 1.5)   // kosmos#10937: the step's scroll after the pad opens has finished before the press
         // A paste fills all six at once (done-when 7). No typing fallback: if Paste never shows, this fails.
         UIPasteboard.general.string = "Your code: 482 913"
         field.tap()
