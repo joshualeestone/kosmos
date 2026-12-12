@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: wakehello-10835
-diff_hash: e4b3a9c9eb813a8023ce85a62666805d9fcdf659c6754c750be3feb3c35ce8c6
+diff_hash: 954b43cc792e7334ddb16b1758a41995bde4e06666518f994704d52550ea27cc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T18:24:49Z
+timestamp: 2026-12-12T01:08:25Z
 iterations: 7
 converged: true
 ---
@@ -91,6 +91,7 @@ Self-generated counts were not measured with the blame lookup during this run ex
 | 7 | 5 | WARNING | web/index.html dmRow/dmReplyWho | BRANCH | predicate stated twice | FIXED | b45522a |
 | 8 | 5 | CONVENTION | web/index.html | BRANCH | raw 'hello' literal | DEFERRED | iOS test pins the literal |
 | 9 | 6 | BLOCKER | final-validation | BRANCH | test file must load tmpscope first | FIXED | fb200d5 |
+| 10 | CI | BLOCKER | ios.dmfailed-7136.test.js CONTROL | BRANCH | the wake shape's no-files clause came earlier in the page, so the control's first-match BOARD.replace changed it instead of dmFailedLine and the pin stayed green (CI suite node linux 1/3, run 48847021585) | FIXED | b09bab9b2a |
 
 ### NITs (non-blocking, across all iterations)
 - [NIT] web/index.html paintTalkThread: the wake still counts as the person's newest row for DM_NEWEST_MINE_AT, so a failed earlier message loses Try again after a wake (pre-existing; iteration 7)
@@ -105,3 +106,10 @@ Self-generated counts were not measured with the blame lookup during this run ex
 - Only placed claims the hello was said; unknown reads as not reached; reason and name escaped (iterations 6, 7)
 - Single-field controls prove the typed, other-word, file and agent hellos still draw as messages (iterations 4, 7)
 - No em dashes in the diff (iterations 2, 7)
+
+### After the loop: CI red (2026-12-11)
+- CI on 19e202b failed one test: ios.dmfailed-7136.test.js, CONTROL. It passes on current main and failed on this branch alone.
+- Cause: the control changes the board with a bare BOARD.replace, which takes the FIRST match in the whole page. The two wakeHello lines this branch adds carry the same no-files clause earlier than dmFailedLine, so the swap landed there and the pin saw no change.
+- Fix (b09bab9b2a): the control makes each board change inside the named function (dmFailedLine, dmRetrySend) and asserts the function holds the words. Test-only; web/index.html unchanged.
+- Checked: the file passes on this branch (2 of 2) and on main's page (2 of 2); with the helper made a no-op the control goes red (1 failed), so it can still fail. No other test does a first-match swap on the wake line's clauses (git grep, with a positive control on origin/main).
+- Not re-run through a fresh blind reader: the change is one test file outside the feature; Raiden is asked to read it on the PR.
