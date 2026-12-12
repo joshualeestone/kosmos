@@ -151,3 +151,25 @@ test('#9984: the agent page\'s own Move asks the board to watch the new session,
   assert.match(one, /body: JSON\.stringify\(\{ dir: want, watch: true \}\)/, 'the one-agent move no longer asks for the watch');
   assert.match(one, /msg\.textContent = out\.because \|\| 'Moved\.'/, 'the engine\'s sentence is no longer shown verbatim');
 });
+
+/* kosmos#10943 review 3: the report the default row's move-then-remove waits on. allMoved is true only when EVERY named
+   agent is on the new account (changed, or saved while stopped); a partial, a refusal, no answer or a failed request
+   each make it false, so the page sends no removal. */
+test('kosmos#10943: report.allMoved is true only when every agent is on the new account', async () => {
+  const run = async (answers, names, stopped) => {
+    const { fn } = moveWith(answers); const report = {};
+    await fn('/acct/busy', '/acct/spare', names, null, stopped || new Set(), report);
+    return report.allMoved;
+  };
+  const done = (agents) => [{ status: 202, body: { id: 'r', done: true, agents } }];
+  const notRunning = 'We saved spare, but could not start it again: Bo is not running, so there is nothing to restart.';
+  assert.equal(await run(done([agent('al', 'changed'), agent('bo', 'changed')]), ['al', 'bo']), true);
+  assert.equal(await run(done([agent('al', 'changed'), agent('bo', 'partial', notRunning)]), ['al', 'bo'], new Set(['bo'])), true,
+    'saved while stopped counts as moved');
+  assert.equal(await run(done([agent('al', 'changed'), agent('bo', 'partial', 'its window did not close.')]), ['al', 'bo']), false,
+    'still running on the old account');
+  assert.equal(await run(done([agent('al', 'changed'), agent('bo', 'refused', 'no')]), ['al', 'bo']), false);
+  assert.equal(await run([{ status: 202, body: { id: 'r', done: true, agents: [agent('al', 'changed')] } }], ['al', 'bo']), false, 'no answer for bo');
+  assert.equal(await run([{ status: 409, body: { outcome: 'refused', because: 'busy' } }], ['al']), false, 'the request was refused');
+  assert.equal(await run([{ abort: true }], ['al']), false, 'the request timed out');
+});

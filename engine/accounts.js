@@ -261,6 +261,13 @@ function sameRemovedAccount(who, r) {
   /* One email can sign in to two organizations (kosmos#7152): when both sides name one, they must match. */
   return !(who.organizationUuid && r.organizationUuid && who.organizationUuid !== r.organizationUuid);
 }
+/* Review 3 W1: ONE rule for "the default is being hidden", read by list() and hiddenDefault() alike, so a hidden row
+   always has its Show it line. Hidden: the removed account itself, or a sign-in with no email yet (a session writing
+   its account in pieces), which cannot be told apart from it. */
+function hidesDefault(who, r) {
+  if (!who || !r) return false;
+  return sameRemovedAccount(who, r) || typeof who.email !== 'string' || !who.email;
+}
 function setRemovedDefault(who) {
   if (!who || typeof who.email !== 'string' || !who.email) return false;
   const file = removedDefaultFile();
@@ -278,7 +285,7 @@ function hiddenDefault() {
   const r = removedDefault();
   if (!r) return null;
   const who = identityOf(path.join(homeDir(), '.claude'));
-  return sameRemovedAccount(who, r) ? { email: who.email, organization: who.organization || null } : null;
+  return hidesDefault(who, r) ? { email: who.email || null, organization: who.organization || null } : null;
 }
 function clearRemovedDefault() {
   try { fs.rmSync(removedDefaultFile(), { force: true }); return true; } catch { return false; }
@@ -294,11 +301,8 @@ function list() {
     const who = identityOf(dir);
     /* kosmos#10943: the default holding the account the person removed is left out; a different one ends the removal. */
     if (isDefault === true && removed && who) {
-      if (sameRemovedAccount(who, removed)) return;
-      /* Review 1: only a DIFFERENT account ends the removal. A sign-in written back without its email yet (a session
-         writing its account in pieces) is not shown and does not end it, or the email landing a moment later would
-         bring the removed account back. */
-      if (typeof who.email !== 'string' || !who.email) return;
+      /* Review 1: only a DIFFERENT account (a non-empty email that is not the removed one) ends the removal. */
+      if (hidesDefault(who, removed)) return;
       clearRemovedDefault();
     }
     /* #2420: a directory with a stored api-key but NO oauthAccount is a
@@ -811,7 +815,7 @@ function forgetAccount(dir, usedBy) {
     const res = clearDefaultIdentity();
     if (!res.ok) return { ok: false, forgotten: false, because: res.because };
     /* Review 2.3: whether the removal will stick, so the route never promises it when the record was not written. */
-    const sticks = !!was && setRemovedDefault(was);
+    const sticks = was ? setRemovedDefault(was) : null;   // review 3 W4: null = nothing to record, false = the write failed
     /* wasDefault:true lets the caller's messaging say the MAIN connection was
        removed; forgotten:true on both arms because from the person's view the
        primary is gone from the list whether or not there was an identity to
@@ -1048,7 +1052,7 @@ function removeAccount(dir, usedBy) {
     const was = identityOf(clean);   // kosmos#10943 review 8: the Delete door records the removal too
     const res = clearDefaultIdentity();
     if (!res.ok) return { ok: false, removed: false, because: res.because };
-    const sticks = !!was && setRemovedDefault(was);   // review 2.3
+    const sticks = was ? setRemovedDefault(was) : null;   // review 2.3; null = nothing to record (review 3 W4)
     return { ok: true, removed: true, wasDefault: true, defaultCleared: res.already !== true, sticks, because: null };
   }
   const agents = (Array.isArray(usedBy) ? usedBy : []).filter((n) => typeof n === 'string' && n);
