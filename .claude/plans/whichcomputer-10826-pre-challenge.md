@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: whichcomputer-10826
-diff_hash: 199b8fe14bc3cf5feac2b6892088184d7c284bc8f5a3bbeb686f4c149e670856
+diff_hash: 20836f1748312c7e6b7721456fe3cf66ea849143f715438e4936f798ccf52a36
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T01:37:33Z
+timestamp: 2026-12-12T02:45:15Z
 iterations: 9
 converged: false
 ---
@@ -131,5 +131,8 @@ None. The consent line itself is Josh's to approve (card comment 7639308500); th
 - Read only for a send and only under words naming it; out of the change signature, so no fleet-wide change send on ship day (iterations 2 to 9)
 - Tests carry controls: zero reads under other words, the CONTROL that the other Kosmos was sent, the CONTROL that a change send is a change (iterations 3 to 9)
 
+### After the proof (06652fe62c)
+The coordinator's full suite refused the proposed consent line for naming a platform ("such as Mac mini or MacBook Pro"; the desktop app runs on Windows too). The examples were dropped there, and this branch's test copy of the line follows it. Test-only change, no code change on the board side; revalidated below. The revised line is on the card for Josh (issuecomment-7641778763).
+
 ### Validation
-Final: tools validation helper, stack=typescript (type-check, lint-fix, test:pre-pr 1023 tests 1022 pass 0 fail 1 skipped, build) passed, hash 199b8fe14bc3. This is the scoped pre-PR set; CI runs the rest.
+Final: tools validation helper, stack=typescript (type-check, lint-fix, test:pre-pr 1023 tests 1022 pass 0 fail 1 skipped, build) passed, hash 20836f174831 (revalidated after 06652fe62c). This is the scoped pre-PR set; CI runs the rest.
