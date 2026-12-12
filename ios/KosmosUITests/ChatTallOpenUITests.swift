@@ -4,8 +4,6 @@ import XCTest
 // after going back to Agents and opening it again. On 11-25 build 73 opened it above the newest, 3 of 3, while the same
 // 20 messages one line each (short20, the control here) opened on the newest 3 of 3. On the UIKit list, the one chat list since kosmos#9864.
 // Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1, as ChatOpensAtNewestUITests is.
-// kosmos#9919: CI runs this class on the UIKit list only. The two controls below (NOOPENLAND, ANCHORATOPEN) change the
-// lazy list's code, so they can make a check fail only on a run with the lazy list.
 final class ChatTallOpenUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
