@@ -72,6 +72,8 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     const members = cards.map((c) => Object.assign({ sessionName: c.sessionName, name: c.name, nameDerived: true, present: true, tied: true }, proj[c.sessionName]));
     LAST = cards;
     LAST_AT = now - 10000;
+    // kosmos#10059: the board reading is aged by when its poll was sent: 10 s before the projects one, still laid over.
+    if (typeof LAST_ASKED_AT !== 'undefined') { LAST_ASKED_AT = now - 10000; PJ_ASKED_AT = now; }
     DM_SPOKE_AT.set('quill', { learnedAt: now });
     PROJECTS = [{ id: 'p10009', name: 'Ten', agents: members }];
     PJ_CURRENT = 'p10009';
