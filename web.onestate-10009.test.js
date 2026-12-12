@@ -251,6 +251,13 @@ test('kosmos#10059: each poll stamps the moment it was sent, not the moment its 
   const tickSrc = pageFnSource('tick');
   assert.match(tickSrc, /const pollStartAt = Date\.now\(\);/, 'tick no longer notes when its poll went out');
   assert.match(tickSrc, /LAST_ASKED_AT = early && typeof early\.at === 'number' \? early\.at : pollStartAt;/, 'the board reading is not stamped with its poll\'s send time (or the start-up request\'s, for the first poll)');
+  // Stamped with the reading it describes, before any painter reads boardReadingStale off the new LAST: between the
+  // two lines there is only a comment and the typeof guard.
+  const set = tickSrc.indexOf('LAST = data.agents;');
+  const stamp = tickSrc.indexOf('LAST_ASKED_AT = ');
+  assert.ok(set !== -1 && stamp > set, 'LAST_ASKED_AT is not set after LAST');
+  const between = tickSrc.slice(set + 'LAST = data.agents;'.length, stamp).replace(/\/\/[^\n]*/g, '').replace(/\s+/g, '');
+  assert.equal(between, "if(typeofLAST_ASKED_AT!=='undefined')", 'code runs between storing LAST and stamping its send time');
   const pj = pageFnSource('loadProjects');
   const asked = pj.indexOf('const askedAt = Date.now();');
   const sent = pj.indexOf("await fetch('/api/projects')");
