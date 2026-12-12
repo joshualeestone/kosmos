@@ -26,13 +26,11 @@ final class GoToRowUITests: XCTestCase {
     }
 
     private func go(mode: String, largeText: Bool = false, passes: Int? = nil) throws -> Report {
-        guard UIKitListArm.on else { throw XCTSkip("the go-to is the UIKit list's (the lazy list scrolls by its own proxy)") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1",
                                  "KOSMOS_SAMPLE_GOTO": "6", "KOSMOS_SAMPLE_GOTO_MODE": mode]
         if let passes { app.launchEnvironment["KOSMOS_SAMPLE_GOTO_PASSES"] = String(passes) }
         if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
-        UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
         let marker = app.descendants(matching: .any).matching(identifier: "sample-a11y-scroll").firstMatch

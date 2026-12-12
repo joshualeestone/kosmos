@@ -43,7 +43,6 @@ final class EarlierDroppedUITests: XCTestCase {
         app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1"
         if control { app.launchEnvironment["KOSMOS_SAMPLE_NODROPFIX"] = "1" }
         EarlierStart.set(app)   // kosmos#9889: near the top to begin with
-        UIKitListArm.set(app)
         app.launch()
         return app
     }
@@ -105,18 +104,15 @@ final class EarlierDroppedUITests: XCTestCase {
     }
 
     func testAReaderUpInDroppedPagesGoesToTheTopOfWhatRemains() throws {
-        if !UIKitListArm.on { throw XCTSkip("the UIKit list's handling of dropped earlier pages (kosmos#8221 slice 14)") }
         try readerGoesToTheTop(.moved)
     }
 
     // kosmos#8221 slice 16: the same reader, the pages dropped by a delete instead (slice 14 measured only the moved answer).
     func testADeleteUnderAReaderUpInEarlierPagesPutsThemAtTheTopOfWhatRemains() throws {
-        if !UIKitListArm.on { throw XCTSkip("the UIKit list's handling of dropped earlier pages (kosmos#8221 slice 16)") }
         try readerGoesToTheTop(.delete)
     }
 
     func testControlADeleteWithoutTheFixLeavesTheReaderElsewhere() throws {
-        if !UIKitListArm.on { throw XCTSkip("the UIKit list's handling of dropped earlier pages (kosmos#8221 slice 16)") }
         try readerLandsElsewhere(.delete)
     }
 
@@ -147,7 +143,6 @@ final class EarlierDroppedUITests: XCTestCase {
     }
 
     func testControlWithoutTheFixTheReaderLandsElsewhere() throws {
-        if !UIKitListArm.on { throw XCTSkip("the UIKit list's handling of dropped earlier pages (kosmos#8221 slice 14)") }
         try readerLandsElsewhere(.moved)
     }
 

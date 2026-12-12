@@ -25,7 +25,6 @@ final class EarlierPagesUITests: XCTestCase {
         app.launchEnvironment["KOSMOS_SAMPLE_OLDER_DELAY"] = delay
         app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1"   // the list's atTop and scroll ends, to read what a run did
         if !byHand { EarlierStart.set(app) }   // kosmos#9889: near the top to begin with; byHand keeps the whole climb
-        UIKitListArm.set(app)
         app.launch()
         return app
     }
@@ -42,7 +41,6 @@ final class EarlierPagesUITests: XCTestCase {
     }
 
     func testReachingTheTopLoadsEarlierMessagesAndKeepsThePlace() throws {
-        if !UIKitListArm.on { throw XCTSkip("the lazy list loads the page before its top shows (kosmos#8221 slice 7); this reads the UIKit list's top") }
         let app = Self.launch(byHand: true)   // kosmos#9889: the one check that climbs the whole chat by hand
         XCTAssertTrue(Self.label(app, "Message 260 of 260").waitForExistence(timeout: 20), "the long chat did not open at its newest message")
         let first = Self.label(app, "Message 41 of 260")
@@ -82,7 +80,6 @@ final class EarlierPagesUITests: XCTestCase {
     // the content grown by the page), its oldest message. Here the page lands 1 s after it is asked for, which is inside a
     // drag (each drag is about 1.5 s with the finger down), so it lands under the finger.
     func testAPageLandingUnderTheFingerKeepsThePlace() throws {
-        if !UIKitListArm.on { throw XCTSkip("the lazy list loads the page before its top shows (kosmos#8221 slice 7); this reads the UIKit list's top") }
         let app = Self.launch(delay: "1")
         XCTAssertTrue(EarlierStart.opened(app), "the long chat did not open")
         let first = Self.label(app, "Message 41 of 260")

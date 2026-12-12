@@ -10,7 +10,6 @@ final class EndPullUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_PULL_SECONDS": "4"]
         for (k, v) in extra { app.launchEnvironment[k] = v }
-        UIKitListArm.set(app)   // kosmos#8221 slice 9: measured on either list (TEST_RUNNER_KOSMOS_UIKITLIST)
         app.launch()
         UIKitListArm.assertDrawn(app)
         return app
@@ -103,32 +102,21 @@ final class EndPullUITests: XCTestCase {
         // kosmos#10477: the dots are still up here, or the checks below would blame the app (a working line back, a -inf place)
         // for a read that simply ended first on a loaded simulator.
         XCTAssertTrue(dots(app).exists, "the dots went before their place was read, " + waited)
-        if UIKitListArm.on {
-            // kosmos#8283: on the UIKit list the working line is drawn over the strip above the box, in the room the dots rest in,
-            // so it is taken away while they show. The dots rest clear of the newest message above them (its whole bubble, the
-            // time line under it included), and of the box and its 18 pt fade below.
-            XCTAssertFalse(working.exists, "the working line shows under the dots")
-            let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You' AND label CONTAINS 'Message 260 of 260'")).firstMatch
-            XCTAssertTrue(bubble.exists, "CONTROL: the newest message's bubble was not found")
-            let dot = dots(app).frame, above = dot.minY - bubble.frame.maxY, below = Self.box(app).frame.minY - dot.maxY
-            let said = "\(above) under the newest message's bubble, \(below) above the box"
-            print("UI-NOTE kosmos#8283 uikit: dots " + said)
-            // 1 pt: at the true end they rest about 2.5 pt under it (restsAbove 11.5); measured 11-09, -0.5 at 14.5.
-            XCTAssertGreaterThanOrEqual(above, 1, "the dots touch the newest message: " + said)
-            XCTAssertGreaterThanOrEqual(below, 18, "the box's fade cuts the dots: " + said)
-            // kosmos#7609: and not stuck high, which the allowance above cannot see.
-            XCTAssertLessThanOrEqual(above, 40, "the list did not come back to its end: " + said)
-            XCTAssertLessThanOrEqual(below, 40, "the list did not come back to its end: " + said)
-        } else {
-            // The lazy list keeps its working line's row (kosmos#8283): clear of the working line, and of the box and its fade.
-            XCTAssertTrue(working.exists, "CONTROL: no working line, so this checks no gap")
-            let dot = dots(app).frame, above = dot.minY - working.frame.maxY, below = Self.box(app).frame.minY - dot.maxY
-            XCTAssertGreaterThanOrEqual(above, 8, "the dots hang off the working line: \(above) above, \(below) below")
-            XCTAssertGreaterThanOrEqual(below, 18, "the box's fade cuts the dots: \(above) above, \(below) below")
-            // kosmos#7609: and not stuck high, which the allowance above cannot see: the true landing has 11.5 above and 21.5 below.
-            XCTAssertLessThanOrEqual(above, 40, "the list did not come back to its end: \(above) above, \(below) below")
-            XCTAssertLessThanOrEqual(below, 40, "the list did not come back to its end: \(above) above, \(below) below")
-        }
+        // kosmos#8283: on the UIKit list the working line is drawn over the strip above the box, in the room the dots rest in,
+        // so it is taken away while they show. The dots rest clear of the newest message above them (its whole bubble, the
+        // time line under it included), and of the box and its 18 pt fade below.
+        XCTAssertFalse(working.exists, "the working line shows under the dots")
+        let bubble = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'You' AND label CONTAINS 'Message 260 of 260'")).firstMatch
+        XCTAssertTrue(bubble.exists, "CONTROL: the newest message's bubble was not found")
+        let dot = dots(app).frame, above = dot.minY - bubble.frame.maxY, below = Self.box(app).frame.minY - dot.maxY
+        let said = "\(above) under the newest message's bubble, \(below) above the box"
+        print("UI-NOTE kosmos#8283 uikit: dots " + said)
+        // 1 pt: at the true end they rest about 2.5 pt under it (restsAbove 11.5); measured 11-09, -0.5 at 14.5.
+        XCTAssertGreaterThanOrEqual(above, 1, "the dots touch the newest message: " + said)
+        XCTAssertGreaterThanOrEqual(below, 18, "the box's fade cuts the dots: " + said)
+        // kosmos#7609: and not stuck high, which the allowance above cannot see.
+        XCTAssertLessThanOrEqual(above, 40, "the list did not come back to its end: " + said)
+        XCTAssertLessThanOrEqual(below, 40, "the list did not come back to its end: " + said)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "end-pull-dots-long"; shot.lifetime = .keepAlways; add(shot)
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: dots(app))
         wait(for: [gone], timeout: 30)

@@ -1,25 +1,14 @@
 import XCTest
 
-// kosmos#8221: which list draws the chat in a check: the UIKit list (ChatList) unless TEST_RUNNER_KOSMOS_UIKITLIST=0 asks
-// for the old lazy SwiftUI list (kosmos#9864; it was the other way round before). Set just before launch, after any whole-dictionary assignment of the launch environment.
-// A check of something the UIKit list does not have yet skips itself on that arm (XCTSkip), so a UIKit run's failures are
-// all about what it does have. A launch that opens a project room is unaffected by the list choice.
-// Both ios/tools/ui-sample.sh arms run the UIKit list since kosmos#9864; --uikit (CI's "uikit list (sample board)" jobs)
-// picks the classes written to switch lists, and its header names them.
+// kosmos#8221: the chat list in the checks. kosmos#9864: the old (lazy) list is deleted, so every check draws the UIKit
+// list (ChatList); there is no arm to choose. The name stays, for the helpers below, which many checks call.
+// ios/tools/ui-sample.sh --uikit (CI's "uikit list (sample board)" jobs) picks the classes written for this list; its header names them.
 enum UIKitListArm {
-    // kosmos#9864: the UIKit list unless TEST_RUNNER_KOSMOS_UIKITLIST=0 asks for the old one.
-    static var on: Bool { ProcessInfo.processInfo.environment["KOSMOS_UIKITLIST"] != "0" }
-    static func set(_ app: XCUIApplication) {
-        // Both arms set it, so a check that calls this picks its list. A sample run that does not call it opens the UIKit
-        // list too (ChatView.uikitListChosen, kosmos#9864), as every phone has since kosmos#9857.
-        app.launchEnvironment["KOSMOS_SAMPLE_UIKITLIST"] = on ? "1" : "0"
-    }
-    // kosmos#8221 slice 8: on the UIKit arm, that the chat really is drawn by the UIKit list (ChatList's identifier), so a
-    // pass on this arm is never the lazy list's pass under another name. A launch that opens no chat need not call it.
+    // kosmos#8221 slice 8: that the chat really is drawn by the UIKit list (ChatList's identifier), so a pass is never
+    // another screen's under this name. A launch that opens no chat need not call it.
     static func assertDrawn(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        guard on else { return }
         let list = app.descendants(matching: .any).matching(identifier: "chat-list-uikit").firstMatch
-        XCTAssertTrue(list.waitForExistence(timeout: 20), "the UIKit arm opened a chat not drawn by the UIKit list", file: file, line: line)
+        XCTAssertTrue(list.waitForExistence(timeout: 20), "the chat opened is not drawn by the UIKit list", file: file, line: line)
     }
     // kosmos#8221 (CI flake, 11-12): a check whose sample acts by itself a few seconds after the chat opens (A11YSCROLL,
     // A11YFOCUS) cannot ask for the newest row only AFTER that: the action scrolls it off, and a UIKit row off screen does

@@ -10,11 +10,9 @@ final class TenSendsUITests: XCTestCase {
 
     func testTenSendsInALongChatEachStaysOnScreen() throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied",
                                  "KOSMOS_SAMPLE_SEND_SLOW": "1"]
-        UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
         let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch

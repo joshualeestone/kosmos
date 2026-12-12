@@ -13,12 +13,10 @@ final class A11yActionsUITests: XCTestCase {
 
     private func run(on text: String, fixOff: Bool = false) throws -> (XCUIApplication, Report) {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
-        guard UIKitListArm.on else { throw XCTSkip("the lazy list draws no hosted cells (UIKit list only)") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana",
                                  "KOSMOS_SAMPLE_A11YACTIONS": "6", "KOSMOS_SAMPLE_A11YACTIONS_TEXT": text]
         if fixOff { app.launchEnvironment["KOSMOS_SAMPLE_NOCELLACTIONS"] = "1" }
-        UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
         let marker = app.descendants(matching: .any).matching(identifier: "sample-a11y-scroll").firstMatch

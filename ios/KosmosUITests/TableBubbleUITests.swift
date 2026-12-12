@@ -10,7 +10,6 @@ final class TableBubbleUITests: XCTestCase {
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_TABLE": "1"]
-        UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
         return app

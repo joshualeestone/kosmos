@@ -2,7 +2,7 @@ import XCTest
 
 // kosmos#9089: a short chat of tall replies (KOSMOS_SAMPLE_LONG=tall20) opens on its newest message, the first time and
 // after going back to Agents and opening it again. On 11-25 build 73 opened it above the newest, 3 of 3, while the same
-// 20 messages one line each (short20, the control here) opened on the newest 3 of 3. Both chat lists (UIKitListArm).
+// 20 messages one line each (short20, the control here) opened on the newest 3 of 3. On the UIKit list, the one chat list since kosmos#9864.
 // Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1, as ChatOpensAtNewestUITests is.
 final class ChatTallOpenUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
@@ -38,9 +38,6 @@ final class ChatTallOpenUITests: XCTestCase {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": sample]
-        // TEST_RUNNER_KOSMOS_NOOPENLAND=1: the app without the open's second look, the control (kosmos#9089).
-        if ProcessInfo.processInfo.environment["KOSMOS_NOOPENLAND"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOOPENLAND"] = "1" }
-        UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
         shownWhole(app, "\(sample), first open")
@@ -65,9 +62,6 @@ final class ChatTallOpenUITests: XCTestCase {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "tall20"]
-        // TEST_RUNNER_KOSMOS_ANCHORATOPEN=1: the anchor named as the list is built, as before the fix: the control.
-        if ProcessInfo.processInfo.environment["KOSMOS_ANCHORATOPEN"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_ANCHORATOPEN"] = "1" }
-        UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
         XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "the chat did not open at launch")

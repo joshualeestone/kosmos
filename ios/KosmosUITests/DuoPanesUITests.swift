@@ -12,7 +12,6 @@ class DuoPanesCase: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1"].merging(env) { $1 }
-        UIKitListArm.set(app)
         if let regular { app.launchEnvironment["KOSMOS_SAMPLE_REGULAR"] = regular }
         app.launch()
         return app
@@ -100,7 +99,6 @@ final class DuoPanesUITests: DuoPanesCase {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana"]
-        UIKitListArm.set(app)
         app.launch()
         XCTAssertTrue(box(app).waitForExistence(timeout: 40), "Dana's chat did not open")
         sleep(2)

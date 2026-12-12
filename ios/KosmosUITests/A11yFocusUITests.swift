@@ -11,14 +11,12 @@ final class A11yFocusUITests: XCTestCase {
     private struct Report { let found: Bool; let atEnd: Bool; let onScreen: Bool; let agrees: Bool; let pins: Int; let moved: Int; let kind: String; let label: String }
 
     private func focus(mode: String, fixOff: Bool = false, ruleOff: String? = nil, busy: String? = nil) throws -> Report {
-        guard UIKitListArm.on else { throw XCTSkip("the lazy list has no pin to the end (UIKit list only)") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1",
                                  "KOSMOS_SAMPLE_A11YFOCUS": "6", "KOSMOS_SAMPLE_A11YFOCUS_MODE": mode]
         if fixOff { app.launchEnvironment["KOSMOS_SAMPLE_NOFOCUSFOLLOW"] = "1" }
         if let rule = ruleOff { app.launchEnvironment[rule] = "1" }
         if let busy { app.launchEnvironment["KOSMOS_SAMPLE_A11YFOCUS_BUSY"] = busy }
-        UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
         let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch

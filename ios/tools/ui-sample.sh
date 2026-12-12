@@ -22,9 +22,8 @@
 # before, said in one line, so a runner with another Xcode is slower, never red for it.
 #
 # --uikit (kosmos#8221): the classes written to switch lists, run on the UIKit chat list, the list every phone draws
-# for an agent's chat since kosmos#9857 (build 84). Since kosmos#9864 the plain run draws that list too
-# (TEST_RUNNER_KOSMOS_UIKITLIST=1 on both). Only classes that switch lists; the full list and each slice's reason
-# are at "classes=" below (KeyboardSlideUITests runs less its three rebuild checks: the UIKit list never rebuilds).
+# for an agent's chat since kosmos#9857 (build 84), and the only chat list since kosmos#9864 deleted the old one.
+# Only classes written for it; the full list and each slice's reason are at "classes=" below.
 # ChatOpensAtNewest and NewMessages stay by hand on a Mac, for the reason ChatOpensAtNewest does below; ChatSearch and
 # ChatDrag, also 260-message classes, run on this arm since slice 10 (the UIKit list draws that chat without the blank).
 # Two of its checks open a project room, which draws the same either way: 12 of the 14 reach the UIKit list.
@@ -44,9 +43,7 @@ set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 keep=0
 uikit=0
-# kosmos#9864: both arms draw an agent's chat with the new (UIKit) list, as every phone does since kosmos#9857; --uikit picks
-# only its class list. There is no switch back: most classes never pass a list to the app, so a switch here could not
-# make them draw the old one. The old list is seen only from Xcode, with KOSMOS_SAMPLE_UIKITLIST=0, until it is deleted.
+# kosmos#9864: there is one chat list (the old lazy one is deleted); both arms draw it, --uikit picks only its class list.
 uikitlist=1
 shard=""
 build_only=""
@@ -69,12 +66,14 @@ done
 # Each class and how many tests it holds: a filter that matches nothing also exits 0, so the count is what proves a run.
 # kosmos#7420: KeyboardSlideUITests is 7 (its three rebuild checks and the composer-growth guard joined it; all 7 passed on
 # CI's runner on PR #7692 before this count was raised, the job failing only on the count). kosmos#7817: 9 (the box
-# growing and shrinking at the newest message, and a reader higher up while it grows).
+# growing and shrinking at the newest message, and a reader higher up while it grows). kosmos#9864: 6, the three rebuild
+# checks went with the old (lazy) list, the only one that rebuilt.
 # kosmos#7945 follow-up: LaunchHandoverUITests measures that the Connecting wait's ring sits at the screen's centre, where
 # the launch screen draws it, on the Agents tab and on Projects, and at the largest text size (3 checks).
 # kosmos#7348: SendMovesOnceUITests, a send paced as a real Mac answers does not step as it settles, nor as the agent picks it up (3 checks).
 # kosmos#8072: EndPullUITests, pulling a chat past its newest message: the dots, ending, staying put, a second pull (6 checks).
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
+# kosmos#9864: 3, all in a room: the two chat checks went with the old chat list, the only chat list that drew the ring.
 # kosmos#9864: on the new chat list (both arms) its two chat-only checks skip, named (that list draws no ring), and the
 # give-up check runs in a room.
 # kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front: plainly; through a brief
@@ -94,7 +93,7 @@ done
 #   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this plain-arm run only).
 # kosmos#9815: a class in ios/KosmosUITests/ that is not on this list (or the --uikit one) must be on
 #   ios/tools/ui-not-on-ci.txt with its reason, or ios.ui-classes-on-ci-9815.test.js fails.
-classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:6 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
+classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:6 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:3 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:6 TextSetupUITests:7 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
@@ -211,9 +210,7 @@ skip=""
 arm="plain"
 if [ "$uikit" = 1 ]; then
   arm="UIKit"
-  # kosmos#8221: KeyboardSlideUITests is 9 less its three rebuild checks, left out rather than run as skips, so a green run
-  # carries no skip warning that is always there and a new skip still stands out. A renamed rebuild check is no longer
-  # left out, skips itself, and the class count (7 of 6) turns the run red: check these names first.
+  # kosmos#8221: KeyboardSlideUITests (6; kosmos#9864 deleted the old list's three rebuild checks).
   # kosmos#8221 slice 7: EarlierPagesUITests, earlier messages at the top of the UIKit list (2 checks, this arm only).
   # kosmos#8221 slice 8: LongPressKeyboardUITests (7) and DeleteMessageUITests (3), long press to copy or delete on the UIKit
   #   list; each chat launch asserts the UIKit list drew it (UIKitListArm.assertDrawn). This arm only (by hand on the lazy).
@@ -238,9 +235,6 @@ if [ "$uikit" = 1 ]; then
   # kosmos#8221 slice 17: EarlierDeleteShiftUITests (2), after a delete the next page is asked from the window as it is (no
   #   message drawn twice); one control.
   classes="KeyboardSlideUITests:6 StopAddingUITests:2 SendMovesOnceUITests:3 ComposerSendUITests:3 EarlierPagesUITests:2 LongPressKeyboardUITests:7 DeleteMessageUITests:3 EndPullUITests:6 ChatSearchUITests:1 ChatDragUITests:1 A11yScrollUITests:12 ChatGapUITests:3 A11yFocusUITests:16 A11yActionsUITests:3 EarlierDroppedUITests:4 EarlierDoubleAskUITests:2 EarlierDeleteShiftUITests:2 ChatDiagSendUITests:2"   # kosmos#9634: the banner on the new list too
-  for t in testRebuiltListShowsTheNewestMessage testRebuiltShortChatShowsTheNewestMessage testRebuiltAfterTheKeyboardWentDown; do
-    skip="$skip -skip-testing:KosmosUITests/KeyboardSlideUITests/$t"
-  done
   # kosmos#8958: UnsentDraftUITests (3), the unsent draft's row on the UIKit list too. On its own line, as above.
   classes="$classes UnsentDraftUITests:3"
   # kosmos#9639: TableBubbleUITests on the UIKit list too (2 checks).
@@ -288,14 +282,6 @@ lazyopener="AIPoliciesUITests"
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
 lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
-# kosmos#9864: the plain run draws the UIKit list too, so KeyboardSlideUITests's three rebuild checks (the old list's,
-#   which skip themselves on the UIKit list) are left out there as well, and the class counts 6, as on the --uikit arm.
-if [ "$uikit" = 0 ] && [ "$uikitlist" = 1 ]; then
-  classes=$(printf '%s\n' $classes | sed 's/^KeyboardSlideUITests:9$/KeyboardSlideUITests:6/' | tr '\n' ' '); classes="${classes% }"
-  for t in testRebuiltListShowsTheNewestMessage testRebuiltShortChatShowsTheNewestMessage testRebuiltAfterTheKeyboardWentDown; do
-    skip="$skip -skip-testing:KosmosUITests/KeyboardSlideUITests/$t"
-  done
-fi
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
@@ -447,10 +433,10 @@ follower=$!
 # shellcheck disable=SC2086  # $only, $skip and $allow are lists of separate arguments
 run_xcodebuild() {
   if [ -n "$run_file" ]; then
-    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikitlist" xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   else
-    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_UIKITLIST="$uikitlist" xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   fi
 }
@@ -723,19 +709,6 @@ if grep -q -E "^Test Case '-\[KosmosUITests\.($dm_check|$room_check|$room_newest
     sed 's/^/    /' "$data/Documents/trace.txt"
   else
     echo "  (no scroll trace from the app)"
-  fi
-fi
-# kosmos#7767: a rebuild check's failure says what the check saw when it stopped waiting.
-if grep -q -E "^Test Case '-\[KosmosUITests\.KeyboardSlideUITests testRebuilt[A-Za-z]*\]' failed" "$log"; then
-  app="$(find "$appdir" -maxdepth 2 -name Kosmos.app -type d 2>/dev/null | head -1)"
-  bid="$([ -n "$app" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
-  data="$([ -n "$bid" ] && xcrun simctl get_app_container "$udid" "$bid" data 2>/dev/null)"
-  if [ -n "$data" ] && [ -s "$data/Documents/trace.txt" ]; then
-    said="$(grep -E 'debug rebuild|diag: empty' "$data/Documents/trace.txt" || true)"
-    echo "  the rebuild hook's lines:"
-    if [ -n "$said" ]; then printf '%s\n' "$said" | sed 's/^/    /'; else echo "    (none in the trace)"; fi
-  else
-    echo "  (no trace from the app for the rebuild check)"
   fi
 fi
 # kosmos#8221 slice 15: an earlier-pages check's failure says how each page ask ended (EarlierDroppedUITests' control
