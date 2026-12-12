@@ -250,8 +250,9 @@ final class TextSizeUITests: XCTestCase {
     private func inSettings(_ app: XCUIApplication, _ act: (XCUIElement) -> Void) {
         app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings'")).firstMatch.tap()
         // The list builds rows near the screen only, so the row exists once it is scrolled to (it sits below the account).
-        // The list first: Settings shows no navigation bar, so asking for one first cost the full 10 s each visit (#10924).
-        XCTAssertTrue(app.collectionViews.firstMatch.waitForExistence(timeout: 10) || app.navigationBars.firstMatch.waitForExistence(timeout: 10), "Settings did not open")
+        // #10924: wait for something only Settings draws. It shows no navigation bar, so asking for one cost the full 10 s
+        // each visit; and any list would match the Agents list this tap leaves, before Settings has drawn.
+        XCTAssertTrue(app.buttons["settings-account"].waitForExistence(timeout: 10) || element(app, "settings-text-size-row").waitForExistence(timeout: 2), "Settings did not open")
         let row = element(app, "settings-text-size-row")
         untilDone(12, { row.exists && row.isHittable }) { app.swipeUp(); _ = row.waitForExistence(timeout: 1) }
         XCTAssertTrue(row.exists && row.isHittable, "the Text size row could not be reached in Settings")
