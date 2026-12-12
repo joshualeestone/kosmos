@@ -1,0 +1,83 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273: CI fails a run that leaves them)
+
+/**
+ * kosmos#10944: a repeating task whose due slot an EARLY run already answered holds no work, for the Assigner as for
+ * the missed count. An hourly run reported at 09:50 answers 10:00 (taskrepeat.firstUnanswered, missedRuns' rule), so
+ * from 10:00 to 11:00 nothing is owed and the agent is free for other work; before this the Assigner counted it busy.
+ * waitingForNextRun keeps its own answer (its tests pin a 09:55 run as leaving 10:00 due); the Assigner asks
+ * holdsNoWorkNow instead.
+ *
+ * ⚠️ SANDBOX BOTH ROOTS BEFORE REQUIRING anything that reads them.
+ *
+ *   node --test engine/assignerslot-10944.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-slot-data-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-slot-proj-'));
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const projects = require('../engine/projects');
+const tasks = require('../engine/tasks');
+const r = require('../engine/taskrepeat');
+const assigner = require('../engine/assigner');
+
+const HOURLY = { every: 'hour', minute: 0 };
+const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).getTime();
+const iso = (ms) => new Date(ms).toISOString();
+const MIN = 60000;
+
+test('kosmos#10944: an hourly run 10 minutes before its slot answers it: no work until the next slot', () => {
+  const t = { repeat: HOURLY, repeatSetAt: iso(at(2026, 10, 6, 6, 0)), lastRunAt: iso(at(2026, 10, 6, 9, 50)) };
+  const now = at(2026, 10, 6, 10, 5);
+  assert.equal(r.missedRuns(t, now), null, 'the missed count says 10:00 was answered');
+  assert.equal(r.waitingForNextRun(t, now), false, 'waitingForNextRun keeps its answer: 10:00 due (its pins)');
+  assert.equal(r.holdsNoWorkNow(t, now), true, 'answered early: holds no work at 10:05');
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 59)), true, 'nor at 10:59');
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 11, 0)), false, 'CONTROL: the 11:00 slot is work again');
+});
+
+test('kosmos#10944: a run outside the early window (20 minutes before) leaves the slot due, as before', () => {
+  const t = { repeat: HOURLY, repeatSetAt: iso(at(2026, 10, 6, 6, 0)), lastRunAt: iso(at(2026, 10, 6, 9, 40)) };
+  const now = at(2026, 10, 6, 10, 5);
+  assert.equal(r.holdsNoWorkNow(t, now), false, '09:40 answers 09:00, so 10:00 is due');
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 9, 45)), true, 'CONTROL: between runs it holds none');
+  assert.equal(r.holdsNoWorkNow({ sentence: 'one-off' }, now), false, 'CONTROL: a task that does not repeat is not freed by this');
+});
+
+test('kosmos#10944: a run made before the rule was set answers nothing, so its slot stays due', () => {
+  const t = { repeat: HOURLY, repeatSetAt: iso(at(2026, 10, 6, 9, 55)), lastRunAt: iso(at(2026, 10, 6, 9, 50)) };
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 5)), false);
+});
+
+/* The Assigner reads the real clock, so the slot is built from it: the latest hourly slot at or before now, with the
+   run 10 minutes before it (inside the 15-minute early window) or 20 minutes before (outside it). */
+function hourlyTaskRanBefore(minutesBefore) {
+  const now = Date.now();
+  const slot = r.latestAtOrBefore(HOURLY, now - 6 * 3600000, now);
+  const p = projects.create({ name: 'Slot ' + Math.random().toString(36).slice(2), agents: ['ada'] });
+  const made = tasks.create(p.id, { sentence: 'Hourly check', who: 'ada' });
+  tasks.setRepeat(p.id, made.number, HOURLY);
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === made.number
+    ? { ...t, repeatSetAt: iso(now - 6 * 3600000), lastRunAt: iso(slot - minutesBefore * MIN) } : t)) }));
+  return { p, n: made.number };
+}
+
+test('kosmos#10944: the Assigner offers the agent other work while an early run has answered the slot', () => {
+  const { p, n } = hourlyTaskRanBefore(10);
+  const proj = () => projects.readAll().filter((x) => x.id === p.id);
+  const t = proj()[0].tasks.find((x) => x.number === n);
+  assert.equal(r.waitingForNextRun(t), false, 'precondition: the old test calls this slot due');
+  assert.equal(assigner.hasOpenWork('ada', proj()), false, 'answered early: ada is not busy, so she can be given other work');
+  assert.equal(assigner.stallable(t), false, 'and nothing of it is moved to another agent as stalled');
+});
+
+test('kosmos#10944: CONTROL: a slot the last run did not answer keeps the agent busy', () => {
+  const { p } = hourlyTaskRanBefore(20);
+  const proj = () => projects.readAll().filter((x) => x.id === p.id);
+  assert.equal(assigner.hasOpenWork('ada', proj()), true, 'the due run keeps ada busy');
+});
