@@ -41,7 +41,7 @@ function execFileText(file, args, opts) {
 }
 
 /* o.platform, o.run, o.exec and o.now are for tests. o.run reads afresh and leaves the kept state alone; o.exec stands
-   in for sysctl while keeping it, so the retry rule can be tested (resetKept clears it). */
+   in for sysctl while keeping it, so the retry rule can be tested (resetModelForTests clears it). */
 async function macModel(o = {}) {
   if ((o.platform || process.platform) !== 'darwin') return null;
   if (typeof o.run === 'function') return readOnce(o.run);
@@ -59,6 +59,6 @@ async function macModel(o = {}) {
   return inFlight;
 }
 
-function resetKept() { good = null; failedAt = null; inFlight = null; }
+function resetModelForTests() { good = null; failedAt = null; inFlight = null; }
 
-module.exports = { macModel, MODEL_SHAPE, RETRY_MS, resetKept };
+module.exports = { macModel, MODEL_SHAPE, RETRY_MS, resetModelForTests };

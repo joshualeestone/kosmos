@@ -152,8 +152,8 @@ test('#10826 the model is not part of the change signature (a model alone never 
 });
 
 test('#10826 macModel: a good read is kept; a failed one is retried only after RETRY_MS', async (t) => {
-  mm.resetKept();
-  t.after(() => mm.resetKept());
+  mm.resetModelForTests();
+  t.after(() => mm.resetModelForTests());
   let calls = 0;
   const failing = async () => { calls++; throw new Error('ETIMEDOUT'); };
   const T0 = 1_000_000;
@@ -210,8 +210,8 @@ test('#10826 the other Kosmoses on the computer never send the model, even if a 
 });
 
 test('#10826 macModel: the real read on this Mac answers a model identifier (macOS only)', { skip: process.platform !== 'darwin' }, async (t) => {
-  mm.resetKept();
-  t.after(() => mm.resetKept());
+  mm.resetModelForTests();
+  t.after(() => mm.resetModelForTests());
   // The raw read itself, so a broken wrapper cannot pass as "not an Apple identifier".
   const raw = require('node:child_process').execFileSync('/usr/sbin/sysctl', ['-n', 'hw.model'], { encoding: 'utf8' }).trim();
   assert.ok(raw.length > 0, 'sysctl hw.model answered nothing');
@@ -222,8 +222,8 @@ test('#10826 macModel: the real read on this Mac answers a model identifier (mac
 });
 
 test('#10826 macModel: overlapping calls share one read', async (t) => {
-  mm.resetKept();
-  t.after(() => mm.resetKept());
+  mm.resetModelForTests();
+  t.after(() => mm.resetModelForTests());
   let calls = 0;
   const exec = async () => { calls++; await new Promise((res) => setTimeout(res, 20)); return 'Mac16,11'; };
   const [a, b] = await Promise.all([mm.macModel({ platform: 'darwin', exec }), mm.macModel({ platform: 'darwin', exec })]);
@@ -232,8 +232,8 @@ test('#10826 macModel: overlapping calls share one read', async (t) => {
 });
 
 test('#10826 macModel: a clock that went back after a failure reads again at once', async (t) => {
-  mm.resetKept();
-  t.after(() => mm.resetKept());
+  mm.resetModelForTests();
+  t.after(() => mm.resetModelForTests());
   let calls = 0;
   const T0 = 10_000_000;
   assert.equal(await mm.macModel({ platform: 'darwin', exec: async () => { calls++; throw new Error('x'); }, now: T0 }), null);
