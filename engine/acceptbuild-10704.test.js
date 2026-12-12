@@ -25,6 +25,14 @@ const taskchat = require('../engine/taskchat');
 const { phrase } = require('./taskactphrase');
 
 const stored = (id, n) => tasks.byNumber(projects.readAll().find((x) => x.id === id), n);
+/* kosmos#10911: a report counts as fresh only when it is strictly later than the accept (beforeAcceptOf), and a report
+   written in the same millisecond reads as the accepted build's, the safe side. A test that means "a report made after
+   the accept" waits until the clock has passed the accept's own stamp, rather than hoping the two land a millisecond apart. */
+function afterAccept(id, n) {
+  const at = Date.parse(stored(id, n).buildAcceptedAt);
+  assert.ok(Number.isFinite(at), 'CONTROL: the accept stamped buildAcceptedAt');
+  while (Date.now() <= at) { /* at most a millisecond */ }
+}
 const LANDED = { landedCommit: 'a'.repeat(40), landedRepo: '/tmp/repo.git', landedOnRemote: true, landedBy: 'ada', landedAt: '2026-12-10T10:00:00.000Z' };
 const RESULTS = { doneWhenResults: [{ check: 1, met: true, how: 'node --test, 4 of 4', by: 'ada', at: '2026-12-10T10:01:00.000Z' }] };
 
@@ -134,6 +142,7 @@ test('#10704: a check met before the accept does not let the next bare mark thro
   assert.match(bare.because, /the reports on it were about the build the person accepted/, 'the refusal says why');
   assert.equal(tasks.setBuilt(p.id, n, { by: 'ada', note: 'ran it again, clean' }).ok, true, 'with a note it goes through');
   tasks.acceptBuilt(p.id, n, { person: true });
+  afterAccept(p.id, n);
   assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'node --test, 4 of 4', { by: 'ada' }).changed, true, 'the same words again are a new report');
   assert.equal(tasks.setBuilt(p.id, n, { by: 'ada' }).ok, true, 'a report made after the accept counts');
 });
@@ -148,6 +157,7 @@ test('#10704: a report with no time counts as the accepted build\'s', () => {
   assert.deepEqual(tasks.checkCounts(stored(p.id, n)), { total: 1, reported: 1, met: 1 }, 'CONTROL: before the accept it counts');
   tasks.acceptBuilt(p.id, n, { person: true });
   assert.deepEqual(tasks.checkCounts(stored(p.id, n)), { total: 1, reported: 0, met: 0 });
+  afterAccept(p.id, n);
   assert.equal(tasks.setCheckResult(p.id, n, 1, true, 'ran it', { by: 'ada' }).changed, true, 'the same words again are written');
   assert.deepEqual(tasks.checkCounts(stored(p.id, n)), { total: 1, reported: 1, met: 1 });
 });
