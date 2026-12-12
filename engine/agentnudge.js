@@ -91,15 +91,17 @@ function openParts(session, projects, now = Date.now(), seen = null) {
           const tr = require('./taskrepeat');
           const slot = tr.dueSlot(t, now);
           /* kosmos#10939 (12-12 feedback: nudged a minute before the agent's own timer for the run): a due slot still inside
-             its miss grace is not yet owed: the nudge defers to taskrepeat.missedRuns, which repeatdue.owed calls too. */
-          if (slot !== null && !tr.missedRuns(t, now)) continue;
+             its miss grace is not yet owed. The nudge defers to taskrepeat.missedRuns, as repeatdue.owed does, both for
+             whether a run is owed and for which run it names (its lastAt, and "earlier ones" from its count). */
+          const missed = slot !== null ? tr.missedRuns(t, now) : null;
+          if (slot !== null && !missed) continue;
           if (slot !== null) {
-            const latest = tr.latestAtOrBefore(t.repeat, slot, now);
-            const at = latest === null ? slot : latest;
+            const at = missed.lastAt === null ? slot : missed.lastAt;
             /* kosmos#5920: the doctrine's per-run deadline for the latest due run, named so a retry that drags on knows
                when to record what it has and move on (taskrepeat.recordBy; none when it has already passed). */
-            const by = tr.recordBy(t.repeat, at);
-            due = { dueWords: tr.whenWords(at), ...(at > slot ? { dueEarlier: true } : {}), ...(by !== null ? { byWords: tr.whenWords(by) } : {}) };
+            const by = tr.recordBy(t.repeat, at, now);
+            const earlier = missed.count > 1 || missed.more === true;
+            due = { dueWords: tr.whenWords(at, now), ...(earlier ? { dueEarlier: true } : {}), ...(by !== null ? { byWords: tr.whenWords(by, now) } : {}) };
             /* kosmos#10696 review 7: with the Prompter on this is the holder's due line, so it asks about a holder's room
                post in the run's window too, as engine/repeatdue.js does with the Prompter off. */
             // Review 8: once per task (not per part), and against the caller's clock.
