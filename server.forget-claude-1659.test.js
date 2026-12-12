@@ -192,7 +192,7 @@ test('#2684 route: the DEFAULT is removed by clearing its sign-in, and the folde
   const r = board(({ home }) => account(home, 'default'));
   assert.equal(r.code, 200, 'body: ' + JSON.stringify(r.json));
   assert.equal(r.json.forgotten, true);
-  assert.match(String(r.json.because), /main Claude connection is off the list/);
+  assert.match(String(r.json.because), /That account is removed\. Kosmos will not show it, check it or ask you to sign in to it again/);   // kosmos#10943
   assert.match(String(r.json.because), /the Claude folder and any history in it are kept/);
   assert.ok(fs.existsSync(r.target), 'the .claude folder is KEPT (only the sign-in is cleared)');
   assert.ok(!JSON.parse(fs.readFileSync(nodePath.join(r.home, '.claude.json'), 'utf8')).oauthAccount,

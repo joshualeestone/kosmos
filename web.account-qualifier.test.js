@@ -269,7 +269,7 @@ test('#2684: the default row renders a LIVE Disconnect (identity-clear) and keep
   assert.ok(ai > -1, 'the Claude disconnect button is gone from acctRowHtml');
   const start = PAGE.lastIndexOf("'<button class=\"acct-disconnect\"", ai);
   assert.ok(start > -1 && ai - start < 200, 'could not find the Claude disconnect button opener');
-  const endTok = ">Disconnect</button>'";
+  const endTok = "+ '</button>'";   // kosmos#10943: the label is a branch now (Remove on the default, Disconnect elsewhere)
   const endAt = PAGE.indexOf(endTok, ai);
   assert.ok(endAt > start, 'the Claude disconnect button does not close as expected');
   const body = PAGE.slice(start, endAt + endTok.length);
@@ -288,8 +288,14 @@ test('#2684: the default row renders a LIVE Disconnect (identity-clear) and keep
     'the DEFAULT row lost its data-forget, so its live Disconnect cannot fire');
   assert.match(onDefault, /data-forget-provider="claude"/, 'the DEFAULT Disconnect lost its provider marker');
   // its title states the #2684 kept-folder consequence, not the old refusal.
-  assert.match(onDefault, /main connection off the list/,
-    'the DEFAULT title no longer states the identity-clear (folder kept)');
+  assert.match(onDefault, /Removes this account from Kosmos: it is no longer shown, checked or asked about/,
+    'the DEFAULT title no longer states what removing it does (kosmos#10943)');
+  // kosmos#10943: the default row's control reads as removal, and its spoken name says so too (WCAG 2.5.3).
+  assert.match(onDefault, />Remove<\/button>$/, 'the DEFAULT row lost its Remove label');
+  assert.match(onDefault, /data-confirm="Remove it\?"/, 'the DEFAULT row lost its own confirm');
+  assert.match(onDefault, /aria-label="Remove main@example\.com \(Claude\)"/, 'the DEFAULT row\'s spoken name does not match Remove');
+  assert.match(onOther, />Disconnect<\/button>$/, 'CONTROL: a NON-default row must still read Disconnect');
+  assert.ok(!/data-confirm=/.test(onOther), 'CONTROL: a NON-default row keeps the shared confirm');
   assert.match(onDefault, /the Claude folder and any history in it are kept/,
     'the DEFAULT title no longer promises the folder + history are kept');
   assert.ok(!/does not remove this computer/.test(onDefault),
@@ -306,7 +312,8 @@ test('#2684: the default row renders a LIVE Disconnect (identity-clear) and keep
 });
 
 test('EVERY Disconnect control carries the qualifier, escaped, or one branch keeps the whole defect', () => {
-  const qualified = (PAGE.match(/aria-label="Disconnect ' \+ who \+ ' \(' \+ esc\(qualName\) \+ '\)'/g) || []).length;
+  /* kosmos#10943: the Claude branch names its verb by row (Remove on the default), so either spelling counts. */
+  const qualified = (PAGE.match(/aria-label="(Disconnect '|' \+ \(a\.isDefault \? 'Remove ' : 'Disconnect '\)) \+ who \+ ' \(' \+ esc\(qualName\) \+ '\)'/g) || []).length;
   const controls = (PAGE.match(/class="acct-disconnect"/g) || []).length;
   // #2684 removed the disabled-default branch, leaving two live Disconnect branches (OpenAI, Claude).
   assert.ok(controls >= 2,

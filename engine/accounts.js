@@ -272,6 +272,14 @@ function setRemovedDefault(who) {
     return true;
   } catch { return false; }
 }
+/* kosmos#10943: the removed account the default folder holds right now, which list() is hiding, or null. Settings
+   offers to show it again only while something is hidden: a record with nothing signed in behind it hides nothing. */
+function hiddenDefault() {
+  const r = removedDefault();
+  if (!r) return null;
+  const who = identityOf(path.join(homeDir(), '.claude'));
+  return sameRemovedAccount(who, r) ? { email: who.email, organization: who.organization || null } : null;
+}
 function clearRemovedDefault() {
   try { fs.rmSync(removedDefaultFile(), { force: true }); return true; } catch { return false; }
 }
@@ -1074,5 +1082,5 @@ function removeAccount(dir, usedBy) {
 function forgetAccountFreeing(dir, usedBy) { const out = forgetAccount(dir, usedBy); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 function removeAccountFreeing(dir, usedBy) { const out = removeAccount(dir, usedBy); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 
-module.exports = { homeDir, removedDefault, clearRemovedDefault /* kosmos#10943 */, wireDefaultHooks, claudeVersionForFolder, defaultFolderClaudeVersion, list, listLive, checkRowLive, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing, FORGOTTEN_PREFIX, identityOf, prepare, dirForLabel, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
+module.exports = { homeDir, removedDefault, hiddenDefault, clearRemovedDefault /* kosmos#10943 */, wireDefaultHooks, claudeVersionForFolder, defaultFolderClaudeVersion, list, listLive, checkRowLive, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing, FORGOTTEN_PREFIX, identityOf, prepare, dirForLabel, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
   get HOME_FOR_TEST() { return homeDir(); } };
