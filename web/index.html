@@ -1599,11 +1599,30 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .wn-badge { flex: none; display: inline-block; line-height: 0; border-radius: 8px; }
 .wn-badge img { height: 40px; width: auto; }
 .wn-badge:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
-.wn-badge .on-dark { display: none; }
+.wn-badge .on-dark, .sbadge .on-dark { display: none; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .wn-badge .on-light { display: none; }
-  :root:not([data-theme="light"]) .wn-badge .on-dark { display: inline; }
+  :root:not([data-theme="light"]) .wn-badge .on-light, :root:not([data-theme="light"]) .sbadge .on-light { display: none; }
+  :root:not([data-theme="light"]) .wn-badge .on-dark, :root:not([data-theme="light"]) .sbadge .on-dark { display: inline; }
 }
+/* kosmos#10934 (Josh 12-12 16:56): Apple's App Store badge, kept up at the bottom left of the desktop app. Apple's
+   artwork as #10681 added it (web/icons/app-store-*.svg), unchanged: only its height is set. An X shows at its top right
+   while the pointer is on it or the keyboard is in it, and hides it (sbadgeClose). Fixed, so it is no grid item of the
+   consolidated layout. Above My Agents (5), below the tips and the setup assistant (44+) and every dialog (50+).
+   Never on a phone: not in the iPhone app (html.kapptabs), not on a narrow or touch screen, whatever the script did. */
+.sbadge { position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; }
+.sbadge > a { display: inline-block; border-radius: 8px; }
+.sbadge > a img { height: 40px; width: auto; }
+.sbadge > a:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
+.sbadge-x { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; padding: 0; margin: 0;
+  border: 2px solid var(--k-surface); border-radius: 50%; box-sizing: border-box; clip-path: circle(50% at 50% 50%);
+  background: var(--k-ink); color: var(--k-surface); font: 700 13px/16px system-ui, sans-serif; text-align: center;
+  cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .12s; }
+.sbadge:hover .sbadge-x, .sbadge:focus-within .sbadge-x { opacity: 1; visibility: visible; }
+.sbadge-x:focus-visible { outline: none; border-color: var(--gold-bright); }   /* the clip cuts an outline (as .asb-close) */
+html.kapptabs .sbadge { display: none; }
+@media (max-width: 720px), (hover: none) { .sbadge { display: none; } }
+/* The last row of My Agents scrolls clear of the badge. */
+@media (min-width: 721px) and (hover: hover) { html:not(.kapptabs) body.has-sbadge .myagents-list { padding-bottom: 72px; } }
 /* A narrow window: the words take the row beside the icon (the icon and its gap), so the badge wraps under them;
    the link stays the size of its artwork, so the empty row beside it is not a link and the focus ring hugs the badge. */
 @media (max-width: 560px) { .wn-tile.wide { flex-wrap: wrap; } .wn-tile.wide .wn-words { flex-basis: calc(100% - var(--wn-ico) - var(--wn-gap)); } .wn-tile.wide .wn-badge { margin-left: calc(var(--wn-ico) + var(--wn-gap)); } }
@@ -12505,8 +12524,8 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 :root[data-theme="dark"] { --label-2: rgba(255,255,255,0.87); --separator: rgba(255,255,255,0.45); }
 }
 
-:root[data-theme="dark"] .wn-badge .on-light { display: none; }
-:root[data-theme="dark"] .wn-badge .on-dark { display: inline; }
+:root[data-theme="dark"] .wn-badge .on-light, :root[data-theme="dark"] .sbadge .on-light { display: none; }
+:root[data-theme="dark"] .wn-badge .on-dark, :root[data-theme="dark"] .sbadge .on-dark { display: inline; }
 
 @media (max-width: 56rem) {
 :root[data-theme="dark"] .apphead .tab.on { background: rgba(245,245,244,.08); }
@@ -54579,6 +54598,39 @@ async function whatsNewCheck() {
   }
 }
 whatsNewCheck();
+/* kosmos#10934: the App Store badge at the bottom left (CSS beside .wn-badge). A close is remembered on this computer
+   for SBADGE_BACK_MS, then the badge comes back: Josh asked for it to be present the whole time, with the X for a person
+   who does not want it now, so a close is a rest, not a removal. Kept in localStorage (this board's, per computer);
+   nothing is sent anywhere. A stored time in the future (a clock set back) counts as no close. */
+const SBADGE_KEY = 'kosmos.storeBadge.closedAt';
+const SBADGE_BACK_MS = 30 * 24 * 60 * 60 * 1000;
+function sbadgeClosedRecently(now) {
+  let t = 0;
+  try { t = Number(localStorage.getItem(SBADGE_KEY)) || 0; } catch { return false; }
+  return t > 0 && t <= now && now - t < SBADGE_BACK_MS;
+}
+function sbadgeClose() {
+  try { localStorage.setItem(SBADGE_KEY, String(Date.now())); } catch { /* not kept: it comes back next launch */ }
+  const el = document.getElementById('sbadge');
+  if (el) el.remove();
+  document.body.classList.remove('has-sbadge');
+}
+function sbadgeInit() {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (typeof wnOnPhone === 'function' && wnOnPhone()) return;   // the iPhone app, a phone: the CSS hides it there too
+  if (document.getElementById('sbadge') || sbadgeClosedRecently(Date.now())) return;
+  const el = document.createElement('div');
+  el.className = 'sbadge'; el.id = 'sbadge';
+  el.innerHTML = '<a href="' + WN_APP_STORE + '" target="_blank" rel="noreferrer noopener">'
+    + '<img class="on-light" src="/icons/app-store-black.svg" alt="Download on the App Store" height="40">'
+    + '<img class="on-dark" src="/icons/app-store-white.svg" alt="Download on the App Store" height="40">'
+    + '<span class="vh"> (opens in your browser)</span></a>'
+    + '<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the App Store badge">&times;</button>';
+  el.querySelector('#sbadge-x').addEventListener('click', sbadgeClose);
+  document.body.appendChild(el);
+  document.body.classList.add('has-sbadge');
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sbadgeInit); else sbadgeInit();
 rebootNoteCheck();   // #5359
 damagedFilesCheck();   // kosmos#7248
 runFolderCheck();   // kosmos#1765
