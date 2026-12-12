@@ -2536,7 +2536,7 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
     // kosmos#9803: the same words again after a file was replaced is a new report (of the new file), so it is written.
     // kosmos#10697: a report with a file is always written: the file is new (each one sent is stored apart).
     // kosmos#10704: so is one made by the time the person accepted the last build (checkCounts no longer counts it).
-    // After the close there is no next build to report fresh for, so the same words again stay nothing (review 4).
+    // After the close there is no next build to report fresh for, so the same words again record nothing.
     const beforeAccept = !afterClose && beforeAcceptOf(t, was);
     if (!proof && was && !beforeAccept && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
     didChange = true;
