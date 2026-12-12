@@ -48,6 +48,20 @@ test('#10935 a new guide knows the desktop and phone apps, their links and what 
   assert.ok(!roles.byKey('pm').instructions.includes(roles.GUIDE_APPS_HEADING), 'CONTROL: the section is the guide\'s own');
 });
 
+test('#10935 the section claims no more than was measured: no price, and the phone part names no Linux computer', () => {
+  const section = roles.GUIDE_APPS_LINES.join('\n');
+  assert.ok(!/\$\s*\d/.test(section), 'the section names a price');
+  const phone = section.slice(section.indexOf('A phone app'));
+  assert.ok(phone.length > 0 && phone.includes('Mac or Windows PC'), 'CONTROL: the phone part was found');
+  assert.ok(!/linux/i.test(phone), 'the phone part claims a Linux computer works with the phone apps');
+});
+
+test('#10935 the board start and an adopted guide both run the refresh', () => {
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.match(src('server.js'), /setupAssistant\.refreshGuideApps\(\)/, 'the board start no longer adds the section to an existing guide');
+  assert.match(src('engine/setup-assistant.js'), /refreshGuideApps\(\{ name \}\)/, 'an adopted guide no longer gets the section');
+});
+
 test('#10935 a guide born before this gets the section once, after its own lines; another agent is untouched', () => {
   const GUIDE = 'guidebot';
   const OTHER = 'helperbot';
