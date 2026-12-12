@@ -34,3 +34,5 @@ changes to the chat list (pull requests #9983 and #10470), so THIS HEAD'S OWN RU
 
 ## Not measured locally
 No simulator run here: the arm takes over an hour and the hosted Mac is the machine that matters.
+
+> Overtaken on 12-12: in the batch branch iostools-batch, rebased after kosmos#9864 deleted the lazy list, only REOPENS 20 to 8 remains of this change. See iostools-batch.md.
