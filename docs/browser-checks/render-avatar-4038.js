@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-surface: d-file-btn d-file d-img d-msg d-untied d-withdrawn cropmodal crop-go avatarKey
+// Browser-check-surface: d-file-btn d-file d-img d-msg d-untied d-withdrawn cropmodal crop-go avatarKey detail-av you-face you-file-btn you-msg detailGo
 
 /**
  * #4038 (Josh, 2026-09-26: "Change picture for an agent doesn't seem to be working"). A sandboxed board:
@@ -9,6 +9,9 @@
  *  - an untied agent (a stranger's pane): the button is disabled, the reason is on the page, and no picker opens.
  *  - back on a tied agent the button is live and names no reason (aria-describedby is set only while disabled);
  *  - April leaves the board while her page is open: disabled, naming #d-withdrawn; she returns: live, no stale reason.
+ *  - kosmos#10932: a click on the PICTURE changes it as the button does: on April's page opened on its conversation it
+ *    shows her Profile section and opens the picker, and the picture saved that way reaches her page; on a withdrawn or
+ *    untied agent it opens nothing; and your own picture in Settings opens your picker and saves.
  *
  * Run: NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-avatar-4038.js [shotsDir]
  */
@@ -182,16 +185,64 @@ function solidPng(r, g, b) {
   chk(isGreen(greenColour), '(#9672) once polls answer again, the new picture reaches April\'s page without reopening it', JSON.stringify(greenColour));
 
   /* Withdrawn, driven live: April leaves the board while her page is open, then comes back. */
+  /* kosmos#10932: whether a click on the agent's picture opens a picker (forced, so a disabled look cannot hide it). */
+  const faceOpens = async () => {
+    let opened = false;
+    await Promise.all([page.waitForEvent('filechooser', { timeout: 1500 }).then(() => { opened = true; }).catch(() => {}),
+      page.click('#panel-detail .detail-av', { force: true, timeout: 1500 }).catch(() => {})]);
+    return opened;
+  };
   const btnState = () => page.evaluate(() => ({ btn: document.getElementById('d-file-btn').disabled,
     desc: document.getElementById('d-file-btn').getAttribute('aria-describedby'), shown: !document.getElementById('d-withdrawn').hidden }));
   fleet.install([fleet.stranger('outsider')]);
   await page.waitForFunction(() => !document.getElementById('d-withdrawn').hidden, null, { timeout: 15000 }).catch(() => {});
   const gone = await btnState();
   chk(gone.shown && gone.btn === true && gone.desc === 'd-withdrawn', 'a withdrawn agent\'s button is disabled and names the withdrawn sentence', JSON.stringify(gone));
+  chk(!(await faceOpens()), '(#10932) a click on a withdrawn agent\'s picture opens no picker');
   fleet.install([fleet.agent('april', { state: 'idle', displayName: 'April', role: 'a researcher' }), fleet.stranger('outsider')]);
   await page.waitForFunction(() => document.getElementById('d-withdrawn').hidden, null, { timeout: 15000 }).catch(() => {});
   const returned = await btnState();
   chk(!returned.shown && returned.btn === false && returned.desc === null, 'when she is back the button is live and names no stale reason', JSON.stringify(returned));
+  /* kosmos#10932: the picture itself. Opened on her conversation (not Profile, where the button is), a click on her
+     face shows the Profile section and opens the picker; the picture chosen that way is saved and reaches her page. */
+  const isYellow = (c) => !!c && c[0] > 180 && c[1] > 180 && c[2] < 80;
+  const yellow = path.join(SANDBOX, 'yellow.png'); fs.writeFileSync(yellow, solidPng(230, 220, 20));
+  await page.evaluate(() => openDetail('april', 'talk'));
+  await page.waitForTimeout(1200);
+  chk(await page.evaluate(() => detailSection('profile').hidden), 'CONTROL (#10932): April\'s page is opened on a section other than Profile');
+  const beforeSrc = await page.evaluate(() => document.getElementById('d-img').getAttribute('src'));
+  let faceChooser = null;
+  await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }).then((c) => { faceChooser = c; }).catch(() => {}),
+    page.click('#panel-detail .detail-av', { timeout: 3000 }).catch(() => {})]);
+  chk(!!faceChooser, '(#10932) a click on April\'s picture opens the picker');
+  chk(await page.evaluate(() => !detailSection('profile').hidden), '(#10932) and shows her Profile section, where its message lands');
+  if (faceChooser) {
+    await faceChooser.setFiles(yellow);
+    if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
+    await page.waitForFunction(() => /Saved\./.test(document.getElementById('d-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    chk(await page.evaluate(() => document.getElementById('d-msg').textContent) === 'Saved.', '(#10932) the picture chosen from a click on the face is saved');
+    await page.waitForFunction((old) => { const i = document.getElementById('d-img'); return i.getAttribute('src') !== old && i.complete && i.naturalWidth > 0; }, beforeSrc, { timeout: 8000 }).catch(() => {});
+    const y = await colourOf('#d-img');
+    chk(isYellow(y), '(#10932) and reaches April\'s page', JSON.stringify(y));
+  }
+  await page.evaluate(() => openDetail('outsider', 'talk'));
+  await page.waitForTimeout(1200);
+  chk(await page.evaluate(() => document.getElementById('d-file-btn').disabled), 'CONTROL (#10932): the untied agent\'s button is disabled');
+  chk(!(await faceOpens()), '(#10932) a click on an untied agent\'s picture opens no picker');
+  /* Your own picture, in Settings. */
+  await page.evaluate(() => showTab('settings'));
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => document.getElementById('you-face').scrollIntoView({ block: 'center' }));
+  let youChooser = null;
+  await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }).then((c) => { youChooser = c; }).catch(() => {}),
+    page.click('#you-face', { timeout: 3000 }).catch(() => {})]);
+  chk(!!youChooser, '(#10932) a click on your own picture in Settings opens your picker');
+  if (youChooser) {
+    await youChooser.setFiles(yellow);
+    if (await page.waitForSelector('#cropmodal:not([hidden])', { timeout: 5000 }).then(() => true, () => false)) await page.click('#crop-go');
+    await page.waitForFunction(() => /Saved\./.test(document.getElementById('you-msg').textContent), null, { timeout: 8000 }).catch(() => {});
+    chk(await page.evaluate(() => document.getElementById('you-msg').textContent) === 'Saved.', '(#10932) your picture chosen from a click on it is saved');
+  }
   chk(errors.length === 0, 'no page errors', JSON.stringify(errors.slice(0, 2)));
 
   await browser.close();
