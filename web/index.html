@@ -12836,9 +12836,7 @@ html.kapptabs #s-sec-plus :is(.plus-cx-row, .plus-foot), html.kapptabs #s-sec-pl
 html.kapptabs #s-sec-plus .plus-qr-box { border: 1px solid var(--k-rule); }
 html.kapptabs #s-sec-plus :is(.plus-qr figcaption, .plus-chip-say, .plus-chip-say b) { color: var(--k-ink); }
 html.kapptabs #s-sec-plus .plus-apps-say { color: var(--k-ink-2); }
-html.kapptabs #s-sec-plus .plus-store { border-color: var(--k-rule); background: var(--k-sunk); color: var(--k-ink-2); }
-html.kapptabs #s-sec-plus a.plus-store { color: var(--k-ink); border-color: var(--k-rule); }
-html.kapptabs #s-sec-plus .plus-sash { background: var(--k-ink); color: var(--k-bg); }
+html.kapptabs #s-sec-plus .plus-store:focus-visible { outline-color: var(--gold-edge); }
 html.kapptabs #s-sec-plus .plus-chip .btn { color: var(--k-ink); border-color: var(--k-rule); }
 html.kapptabs #s-sec-plus .devrow .btn { border-color: var(--k-rule); }
 html.kapptabs #s-sec-plus :is(.plus-remove-link, .plus-remove-link:hover, #pb-restore-msg, #pb-job) { color: var(--danger); }
@@ -12984,18 +12982,15 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus .plus-qr figcaption { margin-top: 6px; font: 600 .8125rem var(--font-ui); color: #E6EBF7; }
 #s-sec-plus .plus-apps { flex: 1 1 auto; min-width: 0; }
 #s-sec-plus .plus-apps-say { margin: 0 0 10px; font-size: .8125rem; line-height: 1.45; color: #B8C2DA; }
-#s-sec-plus .plus-stores { display: flex; flex-direction: column; gap: 8px; }
-/* Greyed until the store lists the app. The ribbon's words fit inside the button and clear the store's name (measured
-   by render-plus-panel-3829 at 1400 and 390; #A3ADC6 is 4.67:1 on the pane's lightest navy). On the 60px button, measured on this page's own styles: 32 degrees, top 20px,
-   right -34px keeps the words 3 to 4px inside every edge (38 and 36 degrees ran them past the top or the right edge).. */
-#s-sec-plus .plus-store { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 92px 0 14px;
-  border: 1px solid rgba(255,255,255,.14); border-radius: 12px; background: rgba(255,255,255,.04); color: #A3ADC6; font: 600 .9rem var(--font-ui); text-decoration: none; }
-#s-sec-plus .plus-store small { display: block; font-weight: 500; font-size: .72rem; line-height: 1.1; }
-#s-sec-plus .plus-store-name { line-height: 1.15; }
-#s-sec-plus .plus-sash { position: absolute; top: 20px; right: -34px; width: 150px; text-align: center; transform: rotate(32deg); background: #E6EBF7; color: #18223f;
-  font: normal 700 .6rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; padding: 5px 0; }
-#s-sec-plus a.plus-store { color: #E6EBF7; border-color: rgba(255,255,255,.25); }
-#s-sec-plus a.plus-store .plus-sash { display: none; }
+#s-sec-plus .plus-stores { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+/* kosmos#10934: each store's own badge, unmodified: Apple's black (#10681's file) and Google's, both black with a grey edge,
+   so they read on the navy and on the app's light and dark grounds alike. Google's file carries a clear margin of its own,
+   41 of 250 px on each side, so it is drawn 60 px high with 10 px trimmed round it: its badge is 40 px, as Apple's is (Google's
+   rules: no smaller than another store's badge beside it). */
+#s-sec-plus .plus-store { display: inline-block; line-height: 0; border-radius: 8px; }
+#s-sec-plus .plus-store img { display: block; height: 40px; width: auto; }
+#s-sec-plus .plus-store-play img { height: 60px; margin: -10px; }
+#s-sec-plus .plus-store:focus-visible { outline: 2px solid #E6EBF7; outline-offset: 2px; }
 @media (max-width: 480px) {
   #s-sec-plus .plus-cx-row { flex-direction: column; align-items: stretch; }
   #s-sec-plus .plus-qr { display: flex; align-items: center; gap: 12px; text-align: left; }
@@ -21702,8 +21697,8 @@ window.kosmosMeasureScrollbarWidth();
            with Open. -->
       <!-- #5787 (Josh, 2026-10-10 14:07 and 14:15): the box became the connect block, the first thing on the pane after
            sign-in and on every visit: line art of a desktop, a laptop and a phone; his #4744 sentence with Copy, still
-           on one line; a "Scan to connect" code; and the App Store and Google Play buttons, greyed with "Coming soon"
-           until each store lists the app (PLUS_STORE_LINKS). The code holds only the login.kosmosplus.com address, the
+           on one line; a "Scan to connect" code; and the App Store and Google Play badges. kosmos#10934 (Josh 12-12 17:12):
+           both apps are out, so the greyed "Coming soon" buttons became each store's own badge, linking to its listing. The code holds only the login.kosmosplus.com address, the
            public address, so a photo of this screen gives nothing away. It is drawn here, not fetched: generated once
            with the qrcode package (version 3, error correction M, no quiet zone; the white box below is the margin).
            Regenerate it only if the address changes. -->
@@ -21726,10 +21721,10 @@ window.kosmosMeasureScrollbarWidth();
             <figcaption>Scan to connect</figcaption>
           </figure>
           <div class="plus-apps">
-            <p class="plus-apps-say">The Kosmos apps for phones are on their way. Until then, the address above works in any phone's browser.</p>
+            <p class="plus-apps-say">The Kosmos apps for iPhone and Android are out. The address above also works in any phone's browser.</p>
             <div class="plus-stores">
-              <span class="plus-store" id="plus-store-ios" data-store="ios" aria-disabled="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.8-3-.8C7 7.4 5.6 8.3 4.8 9.7c-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 2.8 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.7-2.2c.9-1.3 1.2-2.5 1.2-2.6 0 0-2.3-.9-2.3-3.8zM14.2 5.8c.6-.8 1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg><span class="plus-store-name"><small>Download on the</small>App Store</span><i class="plus-sash">Coming soon</i></span>
-              <span class="plus-store" id="plus-store-android" data-store="android" aria-disabled="true"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3.5v17l14-8.5z"/></svg><span class="plus-store-name"><small>Get it on</small>Google Play</span><i class="plus-sash">Coming soon</i></span>
+              <a class="plus-store" id="plus-store-ios" data-store="ios" href="https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543" target="_blank" rel="noopener noreferrer"><img src="/icons/app-store-black.svg" alt="Download on the App Store" height="40"><span class="vh"> (opens in your browser)</span></a>
+              <a class="plus-store plus-store-play" id="plus-store-android" data-store="android" href="https://play.google.com/store/apps/details?id=io.kosmos.app" target="_blank" rel="noopener noreferrer"><img src="/icons/google-play-badge.png" alt="Get it on Google Play" height="60"><span class="vh"> (opens in your browser)</span></a>
             </div>
           </div>
         </div>
@@ -62925,23 +62920,6 @@ function plusChipFit() {
   // The class change is deferred a frame so it does not resize the observed box inside its own callback.
   if (chip && typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(plusChipFit)).observe(chip); }
 { const b = document.getElementById('plus-copy'); if (b) b.addEventListener('click', plusCopyAddress); }
-/* #5787: the phone apps' store pages. Empty until the app is live in that store (Android: Play internal testing today,
-   #4090; iOS: waiting on Apple, #3643). A set link turns that button from the greyed "Coming soon" into a real link
-   that opens the store; nothing else changes. */
-const PLUS_STORE_LINKS = { ios: '', android: '' };
-function plusStoresPaint(links) {
-  for (const key of ['ios', 'android']) {
-    const el = document.getElementById('plus-store-' + key);
-    const url = links && typeof links[key] === 'string' && /^https:\/\//.test(links[key]) ? links[key] : '';
-    if (!el || !url || el.tagName === 'A') continue;
-    const a = document.createElement('a');
-    a.className = el.className; a.id = el.id; a.dataset.store = key;
-    a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    while (el.firstChild) a.appendChild(el.firstChild);
-    el.replaceWith(a);
-  }
-}
-plusStoresPaint(PLUS_STORE_LINKS);
 
 async function paintPlus() {
   /* #4744: a Copy failure's note belongs to the box. Whatever this paint does next (including an early return),

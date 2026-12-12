@@ -136,3 +136,20 @@ test('kosmos#10934: the dark theme swaps to the white artwork, as the What\'s Ne
   assert.match(PAGE, /:root\[data-theme="dark"\] \.sbadge \.on-light \{ display: none; \}/);
   assert.match(PAGE, /:root\[data-theme="dark"\] \.sbadge \.on-dark \{ display: inline; \}/);
 });
+
+test('kosmos#10934 (Josh 12-12 17:12): Settings, Kosmos+: both apps are out, so each store is its own badge, live; no Coming soon', () => {
+  const at = PAGE.indexOf('<div class="plus-apps">');
+  assert.ok(at > 0, 'no store block in the Kosmos+ panel');
+  const block = PAGE.slice(at, PAGE.indexOf('</div>\n          </div>', at));
+  assert.match(block, /<p class="plus-apps-say">The Kosmos apps for iPhone and Android are out\. The address above also works in any phone's browser\.<\/p>/);
+  assert.match(block, /<a class="plus-store" id="plus-store-ios" data-store="ios" href="https:\/\/apps\.apple\.com\/us\/app\/kosmos-ai-agent-manager\/id6824041543" target="_blank" rel="noopener noreferrer"><img src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
+  assert.match(block, /<a class="plus-store plus-store-play" id="plus-store-android" data-store="android" href="https:\/\/play\.google\.com\/store\/apps\/details\?id=io\.kosmos\.app" target="_blank" rel="noopener noreferrer"><img src="\/icons\/google-play-badge\.png" alt="Get it on Google Play" height="60">/);
+  assert.doesNotMatch(block, /Coming soon|on their way|aria-disabled|plus-sash/i);
+  assert.doesNotMatch(SCRIPT, /plusStoresPaint|PLUS_STORE_LINKS/, 'the greyed-button code is still there');
+  assert.doesNotMatch(PAGE, /\.plus-sash\b/, 'the ribbon CSS is still there');
+});
+
+test('kosmos#10934: Google\'s badge is Google\'s own file, unmodified (its sha256 as downloaded from Google\'s badge page)', () => {
+  const buf = fs.readFileSync(nodePath.join(__dirname, 'web', 'icons', 'google-play-badge.png'));
+  assert.equal(require('node:crypto').createHash('sha256').update(buf).digest('hex'), 'f72611e2df8e88204009fd896d05d5e8e83c77009c63943bbffa169559934849');
+});

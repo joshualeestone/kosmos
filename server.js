@@ -33473,6 +33473,16 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
+  /* kosmos#10934: Google's "Get it on Google Play" badge, its own file unmodified (Google's badge page, en_badge_web_generic.png),
+     for the Settings Kosmos+ panel beside Apple's. One name, like the badges above. */
+  if (pathname === '/icons/google-play-badge.png' && (req.method === 'GET' || req.method === 'HEAD')) {
+    fs.readFile(path.join(__dirname, 'web', 'icons', 'google-play-badge.png'), (err, buf) => {
+      if (err) { sendJson(res, 404, { error: 'no such icon' }); return; }
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+      res.end(req.method === 'HEAD' ? undefined : buf);
+    });
+    return;
+  }
   /* The bundled picture of Josh (#3660): the hosted setup assistant's face in the bubble while no guide agent
      exists to carry it (a guide's own picture comes from /api/agent/<name>/avatar). */
   if (pathname === '/icons/setup-guide-avatar.jpg' && (req.method === 'GET' || req.method === 'HEAD')) {
