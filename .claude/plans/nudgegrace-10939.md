@@ -44,3 +44,11 @@ the path that can; the report says only "about a minute before".
 - WARNING, fixed: the new "a minute ago" fixture misreads in the repeated fall-back hour; the test checks its own slot
   first and skips that hour, as the #4787 fixture's comment warns.
 - NITs: recordBy and whenWords take the caller's now too; a stale assertion message corrected.
+
+## Review round 3
+- WARNING, fixed: the "one outstanding run" fixture stepped back 24 hours for yesterday's slot; on a spring-forward
+  day that lands an hour early, outside the early window, and reads as two missed runs. Yesterday's slot now comes from
+  the calendar. Measured on 2027-03-14 (Chicago): the old fixture gives dueEarlier true, the new one does not.
+- WARNING, fixed: the fall-back skip returned as a pass; it now calls t.skip with its reason.
+- NIT, fixed: the fixed-clock test assumes a zone a whole number of hours off UTC; elsewhere it skips with a reason
+  (measured under Asia/Kolkata: skipped 1, fail 0).
