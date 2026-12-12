@@ -246,15 +246,15 @@ test('a reply held for a Mac never replaces a newer one, nor buzzes after it', a
     // The hold ends after the window: the gathered one has gone.
     sent = [];
     phonenotify.resetCooldownForTests();
-    phonenotify.setReplyWindowForTests(3000);
-    phonenotify.setMacHoldForTests(3800);
+    phonenotify.setReplyWindowForTests(4000);   // Six, at about 1.2 s, is gathered with 2.8 s to spare
+    phonenotify.setMacHoldForTests(4800);   // ends 0.8 s after the window
     const d = await reply('ada', 'Four');
     macLeft();
     await reply('ada', 'Five');   // held for the Mac
     macGone();
     await wait(1200);
     const f = await reply('ada', 'Six');
-    await wait(3200);
+    await wait(4600);   // about 1 s after the held reply's release
     assert.deepEqual(ids(), [d, f], 'a held reply buzzed after the newer, gathered one');
   } finally { phonenotify.setReplyWindowForTests(WINDOW); phonenotify.setMacHoldForTests(12000); phonenotify.resetMacForTests(); }
 });

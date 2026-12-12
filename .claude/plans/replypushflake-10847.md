@@ -7,9 +7,9 @@ server.replypush-10847.test.js, "a reply held for a Mac never replaces a newer o
 macLeft() marked the Mac in use 19 s ago, so it stayed "in use" for 1 more second of real time. The two replies meant to be held for it come one after another; on a slow runner the second came after that second ran out, was not held, and buzzed at once.
 
 ## The change (test only)
-- macLeft() leaves 10 s of "in use" instead of 1 (written from MAC_IN_USE_FRESH_MS), room for a stall of up to 10 s between the two held replies.
+- macLeft() leaves 10 s of "in use" instead of 1 (written from MAC_IN_USE_FRESH_MS): the held replies must all be made within those 10 s, in total.
 - macGone() ends "in use" explicitly (last seen twice MAC_IN_USE_FRESH_MS ago), called right after the held replies, where the old fixture relied on the second running out during the following wait(1200).
-- Both scenarios of the test call it. Scenario 1's hold, window and last wait were lengthened in review (below); scenario 2's are unchanged. Each scenario checks the same order as before.
+- Both scenarios of the test call it. Both scenarios' hold, window and last wait were lengthened in review (below). Each scenario checks the same order as before.
 
 ## Measured
 - A 1.5 s pause planted between the two held replies: main's file fails with the flake's exact message; this branch passes.
@@ -29,3 +29,8 @@ That the Windows failure was only this race. The log shows exactly the second re
 - WARNING taken: this plan no longer says the hold lengths are unchanged.
 - NITs taken: the comment says "in use" is set by the test (the hold and the window still run on real time); the run count is stated.
 - NIT left: scenario 2's last check runs about 600 ms after the held reply's release. That predates this branch and cannot cause a flake; a late timer could only hide a bug, so it is noted, not changed.
+
+## Review 3 (sonnet, blind, whole branch): no blocker
+- WARNING taken (it predates this branch, but it is this card's kind of failure): scenario 2's 3 s window left Six only 1.8 s, so a stall would send it at once, green but no longer the "gathered, then the hold ends after the window" case. The window is now 4 s (2.8 s to spare), the hold 4.8 s (still after the window), and the last wait 4.6 s (about 1 s after the release, where it was 0.6 s).
+- NIT taken: the 10 s of "in use" is a total for the held replies, not a gap between two; the bullet says so.
+- NIT left: none of scenario 1's remaining margins is under 1.5 s; a stall over 2 s before Ada's third reply would test a different case, accepted.
