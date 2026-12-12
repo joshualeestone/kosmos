@@ -5288,7 +5288,7 @@
     },
     {
       "title": "Choices as buttons on Windows",
-      "line": "On Windows, an agent that needs you to choose offers the answers as buttons on its reply.",
+      "line": "On Windows, an agent that needs you to choose can offer the answers as buttons on its reply.",
       "icon": "chat",
       "platforms": [
         "windows"

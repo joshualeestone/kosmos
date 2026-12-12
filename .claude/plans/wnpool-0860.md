@@ -25,3 +25,9 @@ way. If Windows reads them too, the tag only hides a true line from Windows user
 - WARNING, deferred: highlight 4 describes agent behaviour that #10804 has not yet watched on a real Windows PC. The
   buttons (kosmos reply --option) are served since 0.8.59, and #10878 tells Windows agents to use them, so the line
   describes what ships; the open check on #10804 is confirmation, not a missing piece. Splinter approved the line.
+
+## Review round 2
+- WARNING, fixed: the same highlight 4 concern, raised again independently. The line now says an agent "can offer" the
+  answers as buttons, which is what the code guarantees; it no longer states agent behaviour as certain.
+- NITs kept: the version limit on highlight 1 does not fit 140 characters; the notesOnly rank tie changes nothing; no
+  item in the pool carries a linux tag (Linux notes read mac's list in the window anyway).
