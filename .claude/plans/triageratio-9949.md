@@ -5,8 +5,9 @@ Addresses #9949 (the timing test failure reported on the card, 2026-12-10: run 4
 
 ## Finished means
 
-- `engine/feedback-triage.test.js` "a chain of answered labels twice as long costs about twice as much" times chains of
-  17,920 and 35,840 labels, in turn, least of five each; the 3x line and the 16 ms floor are unchanged.
+- `engine/feedback-triage.test.js` "a chain of answered labels twice as long costs about twice as much" times a chain of
+  at least 17,920 labels and one twice as long, in turn, least of five each; the shorter chain is doubled (up to 16 times)
+  until it costs at least 50 ms. The 3x line is unchanged; the 16 ms floor is gone (the shorter chain is never near it).
 - A quadratic stand-in at the real cost level still fails the check (control below), and the real code passes.
 - Test only: no change to engine/feedback-triage.js.
 
@@ -14,16 +15,20 @@ Addresses #9949 (the timing test failure reported on the card, 2026-12-10: run 4
 
 - Longer chains. Fleet Mac, least-of-five CPU ms: 9.0 / 13.3 / 27.3 / 54.7 / 114.5 for 2,240 / 4,480 / 8,960 / 17,920 /
   35,840 labels. The old pair sat near the 16 ms floor (ratio 1.44, mostly overhead), so one slow read was a large share.
-- Why 17,920 and not 8,960 (challenge iteration 1): Windows counts CPU time in steps of about 15.6 ms. With least of five,
-  the shorter chain can read a whole step low and the longer a whole step high. If the shorter chain costs s steps, the
-  check holds as long as ceil(2s) < 3 floor(s), which is true for every s of 3 or more (about 47 ms). At 8,960 labels the
-  shorter chain costs 1.5 to 2 steps on the Mac, where the rounding alone could fail it (the reviewer put it near 13% a run
-  on a Mac-speed Windows runner). At 17,920 it costs about 3.7 steps on the Mac, and a CI runner is assumed to be no faster than that.
+- Sized by cost, not by a fixed length (challenge iterations 1 and 3): Windows counts CPU time in steps of about 15.6 ms.
+  With least of five, the shorter chain can read a whole step low and the longer a whole step high. If the shorter chain
+  costs s steps, the check holds as long as ceil(2s) < 3 floor(s), which is true for every s of 3 or more (about 47 ms)
+  and can fail between 2.5 and 3. A fixed 17,920 labels costs about 3.5 to 3.7 steps on the Mac, so a runner about 20%
+  faster would fall back below 3. The test therefore doubles the chain until the shorter one costs at least 50 ms, which
+  makes the margin a property of the test rather than an assumption about the runner. The cap (16 times, 286,720
+  labels) only matters on a machine 16 times faster than the Mac.
 - In turn: the two chains are timed alternately inside one loop. What that buys is narrow: a slow stretch lasting the
   whole loop can no longer cover the five longer reads while sparing the shorter ones. It does not change the odds that
-  one side's five reads are all slow.
+  one side's five reads are all slow. `process.cpuUsage()` counts the whole process, so background GC set off by the
+  longer chain can be charged to the next shorter read; that pushes the ratio down (toward passing), never up.
 - Rejected: raising the 3x line (would weaken the quadratic catch, which reads about 4); a bigger floor (on a fast runner
-  it would hide a quadratic chain whose shorter sample costs less than the floor).
+  it would hide a quadratic chain whose shorter sample costs less than the floor); a fixed longer length (pays the cost on
+  every machine, and is still an assumption about the slowest).
 
 ## Control (run 2026-12-11 on the fleet Mac)
 
@@ -35,6 +40,7 @@ quadratic chain only when the shorter chain costs under 16 ms, which the real co
 
 ## Weakest part
 
-The failure was seen once; "runner noise" is a reading, not proven. The Windows argument assumes a Windows runner is no
-faster than the fleet Mac. If the ratio fails again at these lengths, the code (or the runner's CPU accounting) needs a
+The failure was seen once; "runner noise" is a reading, not proven. The sizing loop reads the shorter chain's cost once
+(least of five) before the measured loop, so a run that is slow during sizing and fast during measurement could still
+sit under 50 ms; that needs a five-read slow spell followed by a five-read fast one. If the ratio fails again at these lengths, the code (or the runner's CPU accounting) needs a
 real look, not a longer chain.

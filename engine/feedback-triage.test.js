@@ -288,6 +288,21 @@ test('#9949: a negative answer to "is anything wrong?" after the problem word is
   assert.match(day.candidates[0].text, /slow to open/);
 });
 
+const READS = 5;
+
+function cpuMs(fn) {
+  const a = process.cpuUsage();
+  fn();
+  const b = process.cpuUsage(a);
+  return (b.user + b.system) / 1000;
+}
+
+function leastCpuMs(fn) {
+  let min = Infinity;
+  for (let i = 0; i < READS; i += 1) min = Math.min(min, cpuMs(fn));
+  return min;
+}
+
 /* #9949: a run of spaces (or newlines) after each full stop made the answered-label pattern backtrack (40 KB: 0.5 to
    5 s). Classifying 40 KB of letters costs well under 16 ms, so the 16 ms floor sets the line: this is a budget of
    64 ms of CPU time (least of five), about a hundred times the linear cost, which catches backtracking and not a small
@@ -304,39 +319,26 @@ test('#9949: a long run of spaces or newlines stays inside a fixed CPU budget', 
   }
 });
 
-const READS = 5;
-
 /* #9949: each answered label checks the rest of the item, so following every label in a chain would be quadratic.
    Twice the chain must cost under three times as much (linear is about two, quadratic about four), so the line moves
-   with the machine; it catches a quadratic chain, not a small slowdown. At least 16 ms is taken for the shorter chain: Windows counts CPU time in steps of about that.
-   Chains of 17,920 and 35,840 labels, timed in turn, least of READS each. Do not shorten them: the shorter chain must cost
-   at least three of those Windows steps (about 47 ms), or rounding alone can fail the check. */
+   with the machine; it catches a quadratic chain, not a small slowdown. Windows counts CPU time in steps of about 16 ms,
+   so the shorter chain is doubled from 17,920 labels until it costs at least SHORTER_MS (more than three steps): below
+   three, rounding alone can fail the check. The two are then timed in turn, least of READS each. */
+const SHORTER_MS = 50;
 test('#9949: a chain of answered labels twice as long costs about twice as much', () => {
   const t = require('./feedback-triage');
-  const shorter = 'Any errors? None. '.repeat(17920);
-  const longer = 'Any errors? None. '.repeat(35840);
+  let labels = 17920;
+  while (labels < 17920 * 16 && leastCpuMs(() => t.classify('Any errors? None. '.repeat(labels))) < SHORTER_MS) labels *= 2;
+  const shorter = 'Any errors? None. '.repeat(labels);
+  const longer = 'Any errors? None. '.repeat(2 * labels);
   let one = Infinity;
   let two = Infinity;
   for (let i = 0; i < READS; i += 1) {
     one = Math.min(one, cpuMs(() => t.classify(shorter)));
     two = Math.min(two, cpuMs(() => t.classify(longer)));
   }
-  one = Math.max(16, one);
-  assert.ok(two < 3 * one, 'a chain twice as long cost ' + two.toFixed(1) + ' ms of work, the shorter one ' + one.toFixed(1) + ' ms');
+  assert.ok(two < 3 * one, 'a chain of ' + 2 * labels + ' labels cost ' + two.toFixed(1) + ' ms of work, the shorter one ' + one.toFixed(1) + ' ms');
 });
-
-function cpuMs(fn) {
-  const a = process.cpuUsage();
-  fn();
-  const b = process.cpuUsage(a);
-  return (b.user + b.system) / 1000;
-}
-
-function leastCpuMs(fn) {
-  let min = Infinity;
-  for (let i = 0; i < READS; i += 1) min = Math.min(min, cpuMs(fn));
-  return min;
-}
 
 test('#4415: the daily digest strips the pulled frontmatter, so no install id reaches #admin', () => {
   const t = require('./feedback-triage');
