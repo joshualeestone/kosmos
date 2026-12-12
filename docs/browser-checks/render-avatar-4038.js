@@ -271,6 +271,17 @@ function solidPng(r, g, b) {
   const lastRow = await colourOf('#d-msg .picsaved img');
   chk(twoSaves === 'April\u2019s new picture is saved.' && isBlue(lastRow), '(#10933) of two saves in a row, the later one\'s confirmation stands', JSON.stringify([twoSaves, lastRow]));
   await page.unroute(agentAvatar);
+  /* And the board ends on that picture: the later save is sent only after the earlier one is answered (review 2:
+     without the queue the slow red upload landed last, so the board kept red while the line confirmed blue). */
+  const boardHas = await page.evaluate(async () => {
+    const b = await (await fetch('/api/agent/april/avatar?probe=' + Date.now(), { cache: 'no-store' })).blob();
+    const i = new Image(); i.src = URL.createObjectURL(b); await i.decode();
+    const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    const d = x.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+    return [d[0], d[1], d[2]];
+  });
+  chk(isBlue(boardHas), '(#10933) and the board ends on the picture confirmed (blue), not the slower earlier one', JSON.stringify(boardHas));
   await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
 
   /* Withdrawn, driven live: April leaves the board while her page is open, then comes back. */

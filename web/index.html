@@ -56793,7 +56793,8 @@ function cropPicture(file, verb) {
    picture (no-store, so no kept copy answers) and compares it, byte for byte, with what was sent: the board stores
    and serves the bytes unchanged (engine/store.js saveAvatar and engine/you.js savePicture write them as sent; the
    agent's GET route streams the file, yours sends it whole), so equal bytes mean this picture is the one saved. It
-   answers a blob: address of those bytes, decoded, or null, and gives up after 20 s rather than leave "Saving…" up. */
+   answers a blob: address of those bytes, decoded, or null; the request gives up after 20 s rather than leave
+   "Saving…" up (decoding the bytes, already here, is not timed). */
 async function pictureLanded(url, sent) {
   let src = null;
   const stop = new AbortController();
@@ -56820,6 +56821,18 @@ async function pictureLanded(url, sent) {
 /* Each save on a line takes a turn; only the latest turn may write the line, so a slower earlier save (whose read-back
    may even have met the later picture) never overwrites the later one's answer. */
 function pictureSaveTurn(msg) { msg.__picSeq = (msg.__picSeq || 0) + 1; return msg.__picSeq; }
+/* The saves on a line reach the board one at a time, in the order they were made: a save waits for the one before it
+   to be answered before it sends. Without it, a slow first upload could land after a quick second one, leaving the
+   board on the first picture while the line confirmed the second. Resolves to a release, safe to call twice. */
+async function pictureQueue(msg) {
+  const before = msg.__picQueue || Promise.resolve();
+  let release;
+  const mine = new Promise((r) => { release = r; });
+  msg.__picQueue = before.then(() => mine);
+  await before;
+  let freed = false;
+  return () => { if (!freed) { freed = true; release(); } };
+}
 /* The line under "Change picture": the new picture and the words when it landed; a plain sentence with the next step
    when it did not (`failed`: why the upload was refused), or when it was sent but could not be read back. It stays
    until it is replaced, and is brought into view (a phone keeps it below the editor that just closed). */
@@ -56863,14 +56876,18 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
   // only the messages below are kept to forAgent's own panel.
   if (CURRENT && CURRENT.sessionName === forAgent) msg.textContent = 'Saving the picture…';
   const seq = pictureSaveTurn(msg);   // a later save's answer wins over this one's
+  const done = await pictureQueue(msg);   // and reaches the board after it, so the board ends on the picture confirmed
+  let res = null;
   try {
     const pic = await fitPicture(cut);   // #4885
-    const res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar',
-      { method: 'PUT', headers: { 'content-type': pic.type || cut.type }, body: pic });
+    try {
+      res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar',
+        { method: 'PUT', headers: { 'content-type': pic.type || cut.type }, body: pic });
+    } finally { done(); }
     const out = await res.json();
     if (!CURRENT || CURRENT.sessionName !== forAgent) return;
     // Say what to do, never surface an exception name.
-    if (!res.ok) throw new Error(out.error || 'that did not work');
+    if (!res.ok) throw new Error((out && out.error) || 'Kosmos could not save it');
     // #4885: a picture that could not be fitted is kept as chosen, but the community will not take it.
     // Said only when the board will not send it (over the cap, or not a PNG, JPEG or WebP), so the sentence is true.
     const unsendable = !PICTURE_FITS.has(pic)
@@ -56888,8 +56905,9 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
   } catch (err) {
     // A dropped connection (TypeError) or an answer that is not the board's own (SyntaxError, a relay's error page)
     // gets plain words; the board's own refusals say what was wrong.
-    const why = err instanceof TypeError ? 'the connection to your computer dropped'
-      : err instanceof SyntaxError ? 'your computer gave an answer Kosmos could not read' : err.message;
+    done();   // never left holding the line's queue (a no-op once released)
+    const why = !res && err instanceof TypeError ? 'the connection to your computer dropped'
+      : err instanceof SyntaxError ? 'your computer gave an answer Kosmos could not read' : (err.message || 'Kosmos could not save it');
     if (CURRENT && CURRENT.sessionName === forAgent) pictureSaid(msg, null, '', '', why, seq);
   }
 });
@@ -56898,6 +56916,7 @@ document.getElementById('d-remove').addEventListener('click', async () => {
   if (!CURRENT) return;
   const forAgent = CURRENT.sessionName;
   const msg = document.getElementById('d-msg');
+  pictureSaveTurn(msg);   // kosmos#10933: a save still answering never writes over what this says
   const res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar', { method: 'DELETE' });
   if (!CURRENT || CURRENT.sessionName !== forAgent) return;
   // It reported "Removed." whatever came back, so a refusal read as a success.
@@ -57327,10 +57346,14 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
   if (!file) return;
   msg.textContent = 'Saving your picture…';
   const seq = pictureSaveTurn(msg);
+  const done = await pictureQueue(msg);
+  let res = null;
   try {
-    const res = await fetch('/api/you/avatar', {
-      method: 'PUT', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file,
-    });
+    try {
+      res = await fetch('/api/you/avatar', {
+        method: 'PUT', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file,
+      });
+    } finally { done(); }
     const out = await res.json().catch(() => null);
     if (!res.ok) { pictureSaid(msg, null, '', '', (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'Kosmos could not save it'), seq); return; }
     YOU_PIC = true; YOU_PIC_V = '0'; YOU_PIC_SAVES += 1;   // never kept, if the HEAD below fails (review 3)
@@ -57339,7 +57362,9 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
     // kosmos#10933: confirmed by the picture the board gives back, not by the upload's answer.
     pictureSaid(msg, await pictureLanded('/api/you/avatar', file), 'Your new picture is saved.', '', null, seq);
   } catch {
-    pictureSaid(msg, null, '', '', 'the connection to your computer dropped', seq);
+    // Sent and taken, then something after it failed: not "not saved", the could-not-show-you sentence.
+    if (res && res.ok) pictureSaid(msg, null, '', '', null, seq);
+    else pictureSaid(msg, null, '', '', 'the connection to your computer dropped', seq);
   } finally {
     /* ⚠️ CLEARED EITHER WAY. A file input keeps its selection, so choosing the
        same file twice fires no change event at all -- which is exactly what
@@ -57349,6 +57374,7 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
 });
 document.getElementById('you-remove').addEventListener('click', async () => {
   const msg = document.getElementById('you-msg');
+  pictureSaveTurn(msg);   // kosmos#10933: as on the agent's page
   try {
     const res = await fetch('/api/you/avatar', { method: 'DELETE' });
     if (!res.ok) { msg.textContent = 'we could not remove it'; return; }
