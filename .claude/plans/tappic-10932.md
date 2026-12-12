@@ -47,3 +47,6 @@ That a programmatic .click() on the button, from a tap on the picture, keeps the
 - WARNING taken: the comment marks the Mac-app `cancel` refusal as reasoned, not measured.
 - NIT taken: this plan states which arms fail on main, as measured.
 - NITs kept: the withdrawn and untied arms cannot catch a misfiring flag (they pass on main too); the pointer cursor shows before an agent is open (no agent, no click effect); phone size and the Mac app's activation are measured by hand or not at all (the weakest premise above).
+
+## Surface gate
+Four checks read ids this change touches. Run on the branch: render-dm-sideways-3969 (83 pass), render-swarm-ui-3564 (116 pass), render-avatar-crop-6722 (66 pass), all rc 0. render-detail-signedout-8662 needs the driver's rich board and was not run here; it shares only the `panel-detail` token (this change adds a click on the picture inside it, not on the signed-out note or the Model section it reads). CI's browser-check selection runs it.
