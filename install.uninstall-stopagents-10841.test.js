@@ -36,7 +36,7 @@ const REAL_TMUX = (() => {
 const SKIP = SKIP_POSIX_SHELL || (REAL_TMUX ? false : 'no tmux on this machine');
 /* kosmos#10929: what a fixture session runs once it has nothing else to do. A hard kill (SIGKILL; tools/run-tests.sh
    sends one to a file that outlives its TERM) skips every t.after, so a session left running a cat kept its private
-   server up with nothing to end it. HOLD ends once this test process is gone; then its session closes, and tmux exits
+   server up with nothing to end it. HOLD checks every second and ends once this test process is gone; then its session closes, and tmux exits
    with its last session. TEST_ALIVE is the same check, for the loops that wait before the uninstall starts. Run under
    /bin/sh, never the person's own shell. THE HOLD PIN, below, keeps every new-session here on one of the two. */
 const TEST_ALIVE = `kill -0 ${process.pid} 2>/dev/null`;
@@ -509,21 +509,23 @@ test('ONLY ANOTHER INSTALL\'S AGENT: the run does not also say it found no runni
   assert.deepEqual(sb.sessions(), ['other'], out);
 });
 
-/* kosmos#10929: a fixture session must end with this test process, so a hard kill leaves no server behind. Every
-   new-session here starts /bin/sh with HOLD or TEST_ALIVE in its command, and nothing runs a cat that never exits.
-   A source pin: measured by hand once (a SIGKILL left one server before HOLD, none after), held here by text. */
-test('THE HOLD PIN: every fixture session here ends with the test process, never on a cat that runs forever', () => {
+/* kosmos#10929: a fixture session must end with this test process, so a hard kill leaves no server behind. That was
+   measured by hand (a SIGKILL left one server before HOLD, none after); this pin holds the file to the shape that was
+   measured, by its text: every new-session starts /bin/sh with HOLD or TEST_ALIVE, and none runs a cat, a long sleep
+   or a tail -f. It cannot see a session started some other way (a helper in another file, an argument list built at
+   run time). */
+test('THE HOLD PIN: every new-session here starts /bin/sh on HOLD or TEST_ALIVE, and none runs a command that never ends', () => {
   const src = fs.readFileSync(__filename, 'utf8');
   assert.doesNotMatch(src, /exec\s+cat\b/, 'a fixture session runs a cat that outlives a killed test (#10929)');
-  const needle = "'new-" + "session'";
-  const sites = [];
-  for (let i = src.indexOf(needle); i !== -1; i = src.indexOf(needle, i + 1)) {
+  const starts = [...src.matchAll(/['"`]new-session['"`]/g)].map((m) => m.index);
+  assert.ok(starts.length >= 5, `control: found only ${starts.length} new-session calls`);
+  starts.forEach((i, k) => {
+    const next = k + 1 < starts.length ? starts[k + 1] : src.length;
     const end = src.indexOf('.status', i);
-    sites.push(src.slice(i, end === -1 ? i + 800 : end));
-  }
-  assert.ok(sites.length >= 5, `control: found only ${sites.length} new-session calls`);
-  for (const site of sites) {
+    assert.ok(end !== -1 && end < next, `a new-session call with no .status before the next one, so its command cannot be read: ${src.slice(i, i + 200)}`);
+    const site = src.slice(i, end);
     assert.match(site, /'\/bin\/sh', '-c'/, `a fixture session runs in the person's own shell, not /bin/sh: ${site}`);
     assert.match(site, /\b(HOLD|TEST_ALIVE)\b/, `a fixture session does not end with the test process: ${site}`);
-  }
+    assert.doesNotMatch(site, /\bcat\b|\bsleep\s+\d{3,}|\btail\s+-f\b/, `a fixture session runs a command that never ends: ${site}`);
+  });
 });
