@@ -17,7 +17,6 @@ final class NewMessagesUITests: XCTestCase {
         app.launchEnvironment["KOSMOS_SAMPLE_LONG"] = "1"
         app.launchEnvironment["KOSMOS_SAMPLE_GROW"] = "1"
         for (k, v) in env { app.launchEnvironment[k] = v }
-        UIKitListArm.set(app)   // kosmos#8221: the list under test
         app.launch()
         return app
     }
@@ -206,7 +205,6 @@ final class NewMessagesUITests: XCTestCase {
     }
 
     private func scrollWithNoFinger(_ env: [String: String]) throws {
-        if !UIKitListArm.on { throw XCTSkip("KOSMOS_SAMPLE_SCROLLBY is in the UIKit list's hook only (kosmos#8221)") }
         var env = env; env["KOSMOS_SAMPLE_SCROLLUP"] = "40"; env["KOSMOS_SAMPLE_SCROLLBY"] = "300"
         let app = Self.launch(env)
         let rested = app.descendants(matching: .any).matching(identifier: "sample-scroll-rested").firstMatch

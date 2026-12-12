@@ -35,66 +35,6 @@ final class KeyboardSlideUITests: XCTestCase {
         Self.assertAbove(newest, box, app.keyboards.firstMatch)
     }
 
-    // kosmos#7420 (build 24): a list found empty within its content at the newest message is rebuilt, opened at its end.
-    // KOSMOS_SAMPLE_REBUILD runs that recovery 3 s after opening (its marker carries how many rebuilds there were); the cause
-    // (rows not drawn within the content, on a phone) is not reproduced here. After it, the chat still opens at its newest
-    // message above the box, and keeps it there when the keyboard comes up.
-    func testRebuiltListShowsTheNewestMessage() throws {
-        if UIKitListArm.on { throw XCTSkip("the UIKit list never rebuilds (kosmos#8221); the rebuild belongs to the lazy list") }
-        let app = Self.launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_REBUILD": "1", "KOSMOS_SAMPLE_TRACE": "1"])
-        let box = Self.box(app)
-        let rebuilt = app.descendants(matching: .any).matching(identifier: "sample-rebuilt").firstMatch
-        Self.assertRebuiltOnce(rebuilt, "the list")
-        let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
-        XCTAssertTrue(newest.waitForExistence(timeout: 10) && newest.isHittable, "the rebuilt list did not show the newest message")
-        Self.settle(newest)
-        XCTAssertLessThanOrEqual(newest.frame.maxY, box.frame.minY, "the newest message was not above the box after the rebuild")
-        try Self.keyboardUp(app, box, newest, shot: "rebuilt-keyboard-up", test: self)
-        Self.assertAbove(newest, box, app.keyboards.firstMatch)
-    }
-
-    // kosmos#7420 (build 24, Josh's second report): the same empty-within failure on a SHORT chat (13 messages), so the
-    // rebuild is checked on Dana's short sample chat too: its newest message above the box after one rebuild.
-    func testRebuiltShortChatShowsTheNewestMessage() throws {
-        if UIKitListArm.on { throw XCTSkip("the UIKit list never rebuilds (kosmos#8221); the rebuild belongs to the lazy list") }
-        let app = Self.launch(["KOSMOS_SAMPLE_REBUILD": "1", "KOSMOS_SAMPLE_TRACE": "1"])
-        let box = Self.box(app)
-        let rebuilt = app.descendants(matching: .any).matching(identifier: "sample-rebuilt").firstMatch
-        Self.assertRebuiltOnce(rebuilt, "the short chat")
-        let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Pages 9 to 12 need the new photos'")).firstMatch
-        XCTAssertTrue(newest.waitForExistence(timeout: 10) && newest.isHittable, "the rebuilt short chat did not show its newest message")
-        Self.settle(newest)
-        XCTAssertLessThanOrEqual(newest.frame.maxY, box.frame.minY, "the newest message was not above the box after the rebuild")
-        try Self.keyboardUp(app, box, newest, shot: "rebuilt-short-keyboard-up", test: self)
-        Self.assertAbove(newest, box, app.keyboards.firstMatch)
-    }
-
-    // kosmos#7420 (build 24, Josh's third report): empty right after the keyboard came DOWN. The keyboard goes up and then
-    // down at the newest message, then the recovery runs (KOSMOS_SAMPLE_REBUILD=afterhide, once the keyboard is down): one rebuild,
-    // and the newest message on screen above the box.
-    func testRebuiltAfterTheKeyboardWentDown() throws {
-        if UIKitListArm.on { throw XCTSkip("the UIKit list never rebuilds (kosmos#8221); the rebuild belongs to the lazy list") }
-        // kosmos#7688 (4): the rebuild runs 1 s after the keyboard is down (keyboardDidHide), not on a 14 s clock.
-        let app = Self.launch(["KOSMOS_SAMPLE_REBUILD": "afterhide", "KOSMOS_SAMPLE_TRACE": "1"])
-        let box = Self.box(app)
-        let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Pages 9 to 12 need the new photos'")).firstMatch
-        XCTAssertTrue(newest.waitForExistence(timeout: 10), "Dana's newest message did not show")
-        Self.settle(newest)
-        try Self.keyboardUp(app, box, newest, shot: "rebuild-down-keyboard-up", test: self)
-        // Down, as a person's drag down the conversation does (the chat dismisses the keyboard interactively): from the
-        // middle of the conversation to the bottom of the screen.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
-        let down = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
-        XCTAssertEqual(XCTWaiter().wait(for: [down], timeout: 5), .completed, "the keyboard did not go down")
-        let rebuilt = app.descendants(matching: .any).matching(identifier: "sample-rebuilt").firstMatch
-        XCTAssertFalse(rebuilt.exists, "the rebuild marker showed before the keyboard was down (a keyboard-did-hide came early, before this drag)")
-        Self.assertRebuiltOnce(rebuilt, "the chat after the keyboard went down")
-        XCTAssertTrue(newest.waitForExistence(timeout: 10) && newest.isHittable, "the rebuilt chat did not show its newest message")
-        Self.settle(newest)
-        XCTAssertLessThanOrEqual(newest.frame.maxY, box.frame.minY, "the newest message was not above the box after the rebuild")
-    }
-
     // kosmos#7420 (build 24, Josh's fourth report): empty after the message box grew a line at a time as he typed (the
     // shown height 412 -> 390 -> 368 -> 346, no keyboard event). No debug hook: the box grows to about four lines at the
     // newest message of the long chat, and a message must still be drawn, whether it never went empty or the chat's own
@@ -159,7 +99,7 @@ final class KeyboardSlideUITests: XCTestCase {
     func testNewestStaysJustAboveTheBoxAsItGrowsAndShrinks() throws {
         // kosmos#7817 (11-03): the follow is off in release builds (ChatView.followsBox); this turns it on to keep checking it.
         // kosmos#8221: traced, so a red on CI's UIKit arm prints what moved the list (ui-sample.sh prints the trace on a failure).
-        let app = Self.launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_BOXFOLLOW": "1", "KOSMOS_SAMPLE_TRACE": "1"])
+        let app = Self.launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_TRACE": "1"])
         let box = Self.box(app)
         let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
         XCTAssertTrue(newest.waitForExistence(timeout: 15), "the long chat did not open at its newest message")
@@ -205,7 +145,7 @@ final class KeyboardSlideUITests: XCTestCase {
     // A regression guard for the follow's own condition (it passes with the follow off too), and on the UIKit list
     // (kosmos#8221) it passed without slice 3's place-keeping as well (11-08).
     func testReadHigherUpStaysWhileTheBoxGrows() throws {
-        let app = Self.launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_SCROLLUP": "40", "KOSMOS_SAMPLE_BOXFOLLOW": "1"])
+        let app = Self.launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_SCROLLUP": "40"])
         let box = Self.box(app)
         let rows = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label ENDSWITH ' of 260.'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15), "no sample rows")
@@ -237,19 +177,11 @@ final class KeyboardSlideUITests: XCTestCase {
         app.launchEnvironment["KOSMOS_SAMPLE_AGENTS"] = "1"
         app.launchEnvironment["KOSMOS_SAMPLE_OPEN"] = "dana"
         for (k, v) in env { app.launchEnvironment[k] = v }
-        UIKitListArm.set(app)   // kosmos#8221: the list under test
         app.launch()
         return app
     }
 
     // The message box by its own label (ChatView's composer), whatever kind of element it is drawn as.
-    // kosmos#7420: exactly one rebuild. The marker says how many, so none (the recovery did not run) and two (the rebuild's
-    // own gap read as empty) read differently on a CI failure.
-    private static func assertRebuiltOnce(_ marker: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(marker.waitForExistence(timeout: 30), "\(what): the rebuild marker never showed", file: file, line: line)
-        XCTAssertEqual(marker.label, "sample rebuilt 1", "\(what): not rebuilt exactly once", file: file, line: line)
-    }
-
     private static func box(_ app: XCUIApplication) -> XCUIElement {
         let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 30), "no message box")

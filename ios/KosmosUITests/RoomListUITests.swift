@@ -11,7 +11,6 @@ final class RoomListUITests: XCTestCase {
     // Opened on its newest post, then the box tapped and twelve words typed one at a time with the keyboard up: after every
     // word the newest post is still drawn above the box. A room that blanks on typing fails at the word it blanked on.
     func testRoomOnTheNewListKeepsItsNewestPostWhileTyping() throws {
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self)
         let newest = Self.post(list, 150)
         let opened = Self.onScreenWithin(10, newest, list, box)
@@ -31,7 +30,6 @@ final class RoomListUITests: XCTestCase {
 
     // Five posts in a row with the keyboard up: each is on screen once posted, and still 2 s later.
     func testRoomOnTheNewListShowsEachPost() throws {
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self)
         box.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
@@ -58,7 +56,6 @@ final class RoomListUITests: XCTestCase {
     // reach my own new message". Scrolled well up the room (the newest post off screen), then a post: it is on screen at once
     // and still 2 s later (no late move takes it away; the sample keeps it on its way, KOSMOS_SAMPLE_ROOM_KEEPPOST).
     func testRoomOnTheNewListGoesToMyPostFromHigherUp() throws {
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self)
         let newest = Self.post(list, 150)
         XCTAssertTrue(Self.onScreenWithin(10, newest, list, box).0, "the room did not open on its newest post")
@@ -102,7 +99,6 @@ final class RoomListUITests: XCTestCase {
     // the one his build draws: the control, which must fail on a "jumped" or inset line, not on "too few readings".
     func testRoomShortRoomQuickPostsHoldStill() throws {
         let old = ProcessInfo.processInfo.environment["KOSMOS_UITEST_ROOMLIST_OLD"] == "1"
-        if !old { guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") } }
         let (app, list, box) = try Self.open(self, long: "3", newList: !old)
         let theirs = Self.post(list, 3, of: 3)
         XCTAssertTrue(theirs.waitForExistence(timeout: 10), "the short room's newest post (Post 3 of 3.) is not drawn")
@@ -179,7 +175,6 @@ final class RoomListUITests: XCTestCase {
     // not made yet when the post first shows) is not here.
     func testRoomJoshSequenceStaysLoadedAndTakesTyping() throws {
         let old = ProcessInfo.processInfo.environment["KOSMOS_UITEST_ROOMLIST_OLD"] == "1"
-        if !old { guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") } }
         let (app, list, box) = try Self.open(self, long: "3", newList: !old,
                                              extra: ["KOSMOS_SAMPLE_ROOM_REPLY": "1", "KOSMOS_SAMPLE_ROOM_WORKING": "1"])
         let loading = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Loading the conversation'")).firstMatch
@@ -266,7 +261,6 @@ final class RoomListUITests: XCTestCase {
     // to 50). Swiped up to the top of the first page: the earlier page lands above the reader, who stays where they were (the
     // post they were reading is still on screen once it has landed, and 2 s later), and swiping on reaches the room's first post.
     func testRoomOnTheNewListReadsEarlierPagesInPlace() throws {
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self, paged: true)
         XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
         // Before any swipe only the newest page is there: the check below is about a page that arrives, not one held all along.
@@ -303,7 +297,6 @@ final class RoomListUITests: XCTestCase {
     // kosmos#9644 slice 2: in the paged room the newest post answers post 101, the first page's oldest. Its "the message this
     // answers" jump takes the reader there: post 101 on screen, and still 2 s later (no late move back to the newest).
     func testRoomOnTheNewListJumpsToTheMessageAReplyAnswers() throws {
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self, paged: true)
         XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
         let target = Self.post(list, 101)
@@ -323,7 +316,6 @@ final class RoomListUITests: XCTestCase {
     // Back to the room: the reader is at the boundary row they left from (on screen, and still 2 s later), not at the newest
     // post. Control: KOSMOS_SAMPLE_NOARCHIVEBACK=1 (back at the newest, as before) must fail it.
     func testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary() throws {
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self, archive: true)
         XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
         let boundary = list.staticTexts["Older messages are archived."]
@@ -358,7 +350,6 @@ final class RoomListUITests: XCTestCase {
     // 2. Swiped up in the results, Cancel is back at the newest post. Control: KOSMOS_SAMPLE_NOSEARCHBACK=1.
     // 3. A search for one post shows it alone; more letters that match nothing show the no-match line with the words typed.
     func testRoomOnTheNewListSearchesOnTheSameList() throws {
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self)
         let newest = Self.post(list, 150)
         XCTAssertTrue(Self.onScreenWithin(10, newest, list, box).0, "the room did not open on its newest post")
@@ -411,7 +402,6 @@ final class RoomListUITests: XCTestCase {
         // The control arm, passed through from the runner's environment (TEST_RUNNER_ prefix stripped by xcodebuild).
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOARCHIVEBACK"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOARCHIVEBACK"] = "1" }
         for k in ["KOSMOS_SAMPLE_NOSEARCHNEWEST", "KOSMOS_SAMPLE_NOSEARCHBACK"] where ProcessInfo.processInfo.environment[k] == "1" { app.launchEnvironment[k] = "1" }
-        UIKitListArm.set(app)
         app.launch()
         let list = newList ? app.collectionViews["room-list-uikit"] : app.windows.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 30), newList ? "the room was not drawn by the UIKit list" : "no window")

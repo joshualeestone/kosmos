@@ -13,14 +13,12 @@ final class A11yScrollUITests: XCTestCase {
     private struct Report { let pins: Int; let atEnd: Bool; let moved: Int; let window: Bool; let dragged: Bool; let short: Int; let graced: Bool; let label: String }
 
     private func scrollUp(mode: String, fixOff: Bool = false, windowByClock: Bool = false, noStallGrace: Bool = false) throws -> Report {
-        guard UIKitListArm.on else { throw XCTSkip("the lazy list has no pin to the end (UIKit list only)") }
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1",
                                  "KOSMOS_SAMPLE_A11YSCROLL": "6", "KOSMOS_SAMPLE_A11YSCROLL_MODE": mode]
         if fixOff { app.launchEnvironment["KOSMOS_SAMPLE_NOPERSONSCROLL"] = "1" }
         if windowByClock { app.launchEnvironment["KOSMOS_SAMPLE_WINDOWBYCLOCK"] = "1" }   // kosmos#8442: the control arm
         if noStallGrace { app.launchEnvironment["KOSMOS_SAMPLE_NOSTALLGRACE"] = "1" }   // kosmos#8442 review 2: the control arm
-        UIKitListArm.set(app)
         app.launch()
         UIKitListArm.assertDrawn(app)
         let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch

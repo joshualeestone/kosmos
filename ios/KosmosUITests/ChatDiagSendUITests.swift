@@ -13,7 +13,6 @@ final class ChatDiagSendUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_DIAG": "1",
                                  "KOSMOS_SAMPLE_DIAG_ANSWER": answer]
-        UIKitListArm.set(app)   // kosmos#8221: runs on either list (TEST_RUNNER_KOSMOS_UIKITLIST)
         app.launch()
         UIKitListArm.assertDrawn(app)
         return app

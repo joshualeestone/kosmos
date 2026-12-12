@@ -390,7 +390,7 @@ struct SettingsView: View {
     }
 
     // kosmos#9857 (Josh 12-03, build 84): the Chat section held only the New chat list switch, which is gone; an agent's
-    // chat always opens on the new list (ChatView.uikitListChosen).
+    // chat always opens on the new list (the old one is deleted, kosmos#9864).
 
     // #8625 (App Store guideline 1.2): who is blocked, and Unblock. Shown once read; a failed read shows nothing rather
     // than an empty list that would read as "no one".

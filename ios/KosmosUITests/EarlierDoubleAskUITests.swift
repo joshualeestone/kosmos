@@ -26,7 +26,6 @@ final class EarlierDoubleAskUITests: XCTestCase {
         app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1"
         if control { app.launchEnvironment["KOSMOS_SAMPLE_NOTOPFIX"] = "1" }
         EarlierStart.set(app)   // kosmos#9889: near the top to begin with
-        UIKitListArm.set(app)
         app.launch()
         return app
     }
@@ -61,7 +60,6 @@ final class EarlierDoubleAskUITests: XCTestCase {
     }
 
     func testAPageLandingIsNotAskedAgainBeforeTheListSaysWhereTheTopIs() throws {
-        if !UIKitListArm.on { throw XCTSkip("the UIKit list's earlier pages (kosmos#8221 slice 16)") }
         let app = Self.launch(control: false)
         let seen = toTheTop(app)
         Self.pastTheFirstPage(seen)
@@ -82,7 +80,6 @@ final class EarlierDoubleAskUITests: XCTestCase {
     }
 
     func testControlWithoutTheFixThePageIsAskedAgainAsItLands() throws {
-        if !UIKitListArm.on { throw XCTSkip("the UIKit list's earlier pages (kosmos#8221 slice 16)") }
         let app = Self.launch(control: true)
         let seen = toTheTop(app)
         Self.pastTheFirstPage(seen)

@@ -40,7 +40,6 @@ final class DuoFoldUITests: DuoPanesCase {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"]
-        UIKitListArm.set(app)
         app.launch()
         XCTAssertTrue(app.buttons["room-info"].waitForExistence(timeout: 30), "the room did not open")
         XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "an upright phone shows the tabs in a project's room")

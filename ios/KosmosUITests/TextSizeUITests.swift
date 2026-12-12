@@ -198,8 +198,7 @@ final class TextSizeUITests: XCTestCase {
     // open happens only in two panes, which this one-column simulator does not show.
     private func chatLaunch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1",
-                                 "KOSMOS_SAMPLE_UIKITLIST": "1"]
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1"]
         app.launch()
         return app
     }

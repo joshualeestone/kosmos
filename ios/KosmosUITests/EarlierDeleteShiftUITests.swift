@@ -34,7 +34,6 @@ final class EarlierDeleteShiftUITests: XCTestCase {
         app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1"
         if control { app.launchEnvironment["KOSMOS_SAMPLE_NOREADFIRST"] = "1" }
         EarlierStart.set(app)   // kosmos#9889: near the top to begin with
-        UIKitListArm.set(app)
         app.launch()
         return app
     }
@@ -89,7 +88,6 @@ final class EarlierDeleteShiftUITests: XCTestCase {
     }
 
     func testAfterADeleteTheNextPageIsAskedFromTheWindowAsItIs() throws {
-        if !UIKitListArm.on { throw XCTSkip("the UIKit list's earlier pages (kosmos#8221 slice 17)") }
         let app = Self.launch(control: false)
         deleteUnderTheReader(app)
         // Review 1: a page was asked for after the delete and landed. Position 36 comes only with it: the pages before the drop
@@ -102,7 +100,6 @@ final class EarlierDeleteShiftUITests: XCTestCase {
     }
 
     func testControlWithoutTheFixTheMovedMessageIsDrawnTwice() throws {
-        if !UIKitListArm.on { throw XCTSkip("the UIKit list's earlier pages (kosmos#8221 slice 17)") }
         let app = Self.launch(control: true)
         deleteUnderTheReader(app)
         XCTAssertEqual(Self.count(app, Self.moved), 2, "CONTROL: with the fix off the moved message is not drawn twice, so this check cannot see the defect")
