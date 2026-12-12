@@ -266,7 +266,8 @@ function solidPng(r, g, b) {
   await pickOnly(red);
   await page.waitForTimeout(300);
   await pickOnly(blue);
-  await page.waitForTimeout(5000);
+  await page.waitForFunction(() => /new picture is saved|not saved|could not read/.test(document.getElementById('d-msg').textContent), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(500);   // a late answer from the first save would land in this time
   const twoSaves = await page.evaluate(() => document.getElementById('d-msg').textContent);
   const lastRow = await colourOf('#d-msg .picsaved img');
   chk(twoSaves === 'April\u2019s new picture is saved.' && isBlue(lastRow), '(#10933) of two saves in a row, the later one\'s confirmation stands', JSON.stringify([twoSaves, lastRow]));
@@ -282,6 +283,25 @@ function solidPng(r, g, b) {
     return [d[0], d[1], d[2]];
   });
   chk(isBlue(boardHas), '(#10933) and the board ends on the picture confirmed (blue), not the slower earlier one', JSON.stringify(boardHas));
+  /* A removal pressed while a save is still out: it waits for that save, so the board ends with no picture and the
+     line says the picture was removed (review 3: without the queue the removal reached the board first and the save
+     put a picture back under "Picture removed."). */
+  await page.route(agentAvatar, async (route) => {
+    if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 2000));
+    return route.continue();
+  });
+  await pickOnly(green);
+  await page.waitForTimeout(300);
+  await page.click('#d-remove');
+  await page.waitForFunction(() => /removed/.test(document.getElementById('d-msg').textContent), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(3000);   // past the held upload, so the board is read after both have reached it
+  const afterRemove = await page.evaluate(async () => ({
+    said: document.getElementById('d-msg').textContent,
+    board: (await fetch('/api/agent/april/avatar?probe=' + Date.now(), { cache: 'no-store' })).status,
+  }));
+  chk(afterRemove.said === 'Picture removed.' && afterRemove.board === 404,
+    '(#10933) a removal pressed during a save waits for it: the board ends with no picture, and the line says so', JSON.stringify(afterRemove));
+  await page.unroute(agentAvatar);
   await page.evaluate(() => { document.getElementById('d-msg').textContent = ''; });
 
   /* Withdrawn, driven live: April leaves the board while her page is open, then comes back. */

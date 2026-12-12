@@ -15,13 +15,13 @@ Josh 12-12 16:55: "when you update a user profile avatar and you hit Save, you g
 
 ## The change (web/index.html)
 - pictureLanded(url, sent): fetch the picture's own address with cache: no-store, compare the bytes with what was sent (the board stores and serves them unchanged: engine/store.js saveAvatar, engine/you.js savePicture write them as sent; the agent's GET route streams the file, yours sends it whole), and answer a blob: address of those bytes once an Image decoded them; null otherwise.
-- pictureSaid(msg, src, words, note, failed): writes the row (picture + words, with #4885's community note after the words when it applies), the refusal sentence, or the could-not-read-back sentence; revokes the last blob address; scrolls into view.
+- pictureSaid(msg, src, words, note, failed, seq): writes only for the latest turn on the line; writes the row (picture + words, with #4885's community note after the words when it applies), the refusal sentence, or the could-not-read-back sentence; revokes the last blob address; scrolls into view.
 - The agent and you upload handlers call them; #d-msg gains role=status (#you-msg has it).
 - CSS .picsaved: a 44 pt round picture beside the words.
 
 ## Test (docs/browser-checks/render-avatar-4038.js)
 Existing "Saved." assertions now read the new words. New arms: in-flight words with no picture (the PUT held 1.5 s); then the words and the red picture in the row, as a blob of the read-back bytes; read back as other bytes (window.fetch answers the picture's address with the earlier green; the page's service worker answers its picture GETs, which a route never sees) is never confirmed; a refused agent save (400) says why and keeps the old picture; your own: the yellow picture in the row, in view (at desktop size); a refused save (400, the route's own words) says why. Also: a dropped connection is said in plain words; of two saves in a row with the first slower, the later one's confirmation stands.
-Against main's page (no #10932, no #10933): every #10933 arm fails (measured).
+Against main's page (no #10932, no #10933), measured: every #10933 arm that reads the new line or the read-back fails; "keeps the picture it had" passes there too (a regression guard); your own picture's arms do not run there (main's face opens no picker).
 
 ## Weakest premise
 That the board serves the stored bytes unchanged at the bare address. True today for both routes (read in server.js); a future resize or re-encode on GET would make every save read as "could not read it back". That failure is loud (every save says so), not silent, and the check would go red.
@@ -43,3 +43,10 @@ Phone size measured by hand only (the check runs at desktop size). The Mac app's
 - NITs taken: a removal takes a turn, so a save still answering never writes over "Picture removed."; the timeout comment says the request is timed, not the decode; "the connection dropped" only when no answer came (a null body or a code error no longer reads as a dropped connection); an empty refusal falls back to "Kosmos could not save it"; on your picture, a throw after the board took it says it could not be shown, not "not saved".
 - NITs kept: no arm for the #4885 community note's composition (read correct); the "keeps the picture it had" arm passes on main too (a regression guard); a stub restore runs only if its arm reaches it.
 - Weakest premise added: a PUT that never answers holds the line's later saves until the browser gives it up.
+
+## Review 3 (opus, blind)
+- No blocker. The queue is released on every path in both handlers (fitPicture throwing, the PUT, the agent switch, an unreadable body); no deadlock; "Saving..." is written before the wait.
+- WARNING taken: a removal joins the queue too, so a save made before it reaches the board before it (it took a turn, but could overtake a waiting save). A failed DELETE on the agent's page says "That picture could not be removed." as before.
+- NITs taken: the browser's own decode error becomes "Kosmos could not read that picture"; an unreadable body on a taken picture is not "not saved"; an empty refusal word falls back; the two-saves arm waits for the answer, not a fixed 5 s; this plan's "fails on main" sentence and pictureSaid's signature corrected.
+- NIT kept: a save started for agent A takes a turn on the shared line even when the page has moved to B, so B's own pending answer is dropped (B's picture still shows on its page).
+- Arm added for the removal: a removal pressed during a save waits for it; the board ends with no picture (404) and the line says "Picture removed.". With the removal's queue taken out, the board ends with the picture (200) under "Picture removed." (measured red). The arm's first form read the board before the held upload landed and passed both ways; it now reads after.

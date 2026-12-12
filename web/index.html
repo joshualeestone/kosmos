@@ -56991,7 +56991,7 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
       res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar',
         { method: 'PUT', headers: { 'content-type': pic.type || cut.type }, body: pic });
     } finally { done(); }
-    const out = await res.json();
+    const out = await res.json().catch(() => null);   // a taken picture is not "not saved" for an unreadable body
     if (!CURRENT || CURRENT.sessionName !== forAgent) return;
     // Say what to do, never surface an exception name.
     if (!res.ok) throw new Error((out && out.error) || 'Kosmos could not save it');
@@ -57014,6 +57014,7 @@ document.getElementById('d-file').addEventListener('change', async (e) => {
     // gets plain words; the board's own refusals say what was wrong.
     done();   // never left holding the line's queue (a no-op once released)
     const why = !res && err instanceof TypeError ? 'the connection to your computer dropped'
+      : err instanceof DOMException ? 'Kosmos could not read that picture'   // fitPicture: the browser could not decode it
       : err instanceof SyntaxError ? 'your computer gave an answer Kosmos could not read' : (err.message || 'Kosmos could not save it');
     if (CURRENT && CURRENT.sessionName === forAgent) pictureSaid(msg, null, '', '', why, seq);
   }
@@ -57023,8 +57024,12 @@ document.getElementById('d-remove').addEventListener('click', async () => {
   if (!CURRENT) return;
   const forAgent = CURRENT.sessionName;
   const msg = document.getElementById('d-msg');
-  pictureSaveTurn(msg);   // kosmos#10933: a save still answering never writes over what this says
-  const res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar', { method: 'DELETE' });
+  pictureSaveTurn(msg);   // kosmos#10933: a save still answering never writes over what this says,
+  const done = await pictureQueue(msg);   // and a save made before this reaches the board before it
+  let res;
+  try { res = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/avatar', { method: 'DELETE' }); }
+  catch { res = null; } finally { done(); }
+  if (!res) { if (CURRENT && CURRENT.sessionName === forAgent) msg.textContent = 'That picture could not be removed.'; return; }
   if (!CURRENT || CURRENT.sessionName !== forAgent) return;
   // It reported "Removed." whatever came back, so a refusal read as a success.
   if (!res.ok) { msg.textContent = 'That picture could not be removed.'; return; }
@@ -57462,7 +57467,7 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
       });
     } finally { done(); }
     const out = await res.json().catch(() => null);
-    if (!res.ok) { pictureSaid(msg, null, '', '', (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'Kosmos could not save it'), seq); return; }
+    if (!res.ok) { pictureSaid(msg, null, '', '', (typeof cloudWords === 'function' ? cloudWords : (x) => x)((out && out.error) || 'Kosmos could not save it') || 'Kosmos could not save it', seq); return; }
     YOU_PIC = true; YOU_PIC_V = '0'; YOU_PIC_SAVES += 1;   // never kept, if the HEAD below fails (review 3)
     paintYou();   // review 7: shown at once, not after the HEAD
     await refreshYou();   // kosmos#10842: the new version comes from the board
@@ -57482,8 +57487,10 @@ document.getElementById('you-file').addEventListener('change', async (e) => {
 document.getElementById('you-remove').addEventListener('click', async () => {
   const msg = document.getElementById('you-msg');
   pictureSaveTurn(msg);   // kosmos#10933: as on the agent's page
+  const done = await pictureQueue(msg);
   try {
-    const res = await fetch('/api/you/avatar', { method: 'DELETE' });
+    let res;
+    try { res = await fetch('/api/you/avatar', { method: 'DELETE' }); } finally { done(); }
     if (!res.ok) { msg.textContent = 'we could not remove it'; return; }
     msg.textContent = '';
     YOU_PIC = false; YOU_PIC_V = '0';
