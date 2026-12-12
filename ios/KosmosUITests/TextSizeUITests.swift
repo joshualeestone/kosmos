@@ -250,10 +250,14 @@ final class TextSizeUITests: XCTestCase {
     private func inSettings(_ app: XCUIApplication, _ act: (XCUIElement) -> Void) {
         app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings'")).firstMatch.tap()
         // The list builds rows near the screen only, so the row exists once it is scrolled to (it sits below the account).
-        // #10924: wait for something only Settings draws. It shows no navigation bar, so asking for one cost the full 10 s
-        // each visit; and any list would match the Agents list this tap leaves, before Settings has drawn.
-        XCTAssertTrue(app.buttons["settings-account"].waitForExistence(timeout: 10) || element(app, "settings-text-size-row").waitForExistence(timeout: 2), "Settings did not open")
+        // #10924: wait, up to 10 s, until Settings has drawn: the profile's footer at its top, or the Text size row when it
+        // opens scrolled there. Not an assertion: Settings opened part way down shows neither, and the swipes below and
+        // their own assertion decide. It replaced a wait for a navigation bar Settings never shows (the full 10 s a
+        // visit) and a check any list passed, the Agents list this tap leaves included.
+        let top = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Your name and picture come from your computer")).firstMatch
         let row = element(app, "settings-text-size-row")
+        let drawnBy = Date().addingTimeInterval(10)
+        while !(top.exists || row.exists) && Date() < drawnBy { Thread.sleep(forTimeInterval: 0.3) }
         untilDone(12, { row.exists && row.isHittable }) { app.swipeUp(); _ = row.waitForExistence(timeout: 1) }
         XCTAssertTrue(row.exists && row.isHittable, "the Text size row could not be reached in Settings")
         act(row)
