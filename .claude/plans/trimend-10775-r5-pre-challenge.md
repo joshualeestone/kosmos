@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: trimend-10775-r5
-diff_hash: 7093ee8c8930543da294612a473d4e18f1ccb0a41da4dd7809619c8701fa74fc
+diff_hash: 68475e993dbe2f3e48e31154c86c0a09d4e14d2ff6ca89ea309186646871c4dc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T23:48:55Z
+timestamp: 2026-12-12T01:18:08Z
 iterations: 5
 converged: true
 ---
@@ -32,3 +32,6 @@ converged: true
 
 ## Rebase 12-11
 Rebased onto main after #10809 (its base) merged: only this card's 9 commits moved, no line changed by hand. engine/status*.test.js: 693 tests, 692 pass, 0 fail, 1 skipped.
+
+### Rebase 2 (12-11 19:2x): onto main 2bfba7c425
+- Two conflicts, both the module.exports line in engine/status.js: kept main's line (promptText, #10797) and added this branch's one export each (trimEndFrame, BACKGROUND_AGENT_WAIT). All 63 engine/status*.test.js files: 699 tests, 698 pass, 0 fail.
