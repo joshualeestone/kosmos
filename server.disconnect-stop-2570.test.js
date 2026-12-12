@@ -691,6 +691,9 @@ test('#2570: a PARTIAL and a REFUSAL in one batch names BOTH, not just the parti
 
 test('#2684: the Claude DELETE door removes the default by clearing its identity, keeping the folder', async () => {
   installRunner();
+  /* kosmos#10943: an earlier test here removed this same default account, and a removal is remembered on purpose (the
+     same account written back stays hidden). This test is about a fresh default, so it starts with none recorded. */
+  require('./engine/accounts').clearRemovedDefault();
   const dir = nodePath.join(HOME, '.claude');
   fs.mkdirSync(nodePath.join(dir, 'projects'), { recursive: true });
   fs.writeFileSync(nodePath.join(dir, 'projects', 'keep.jsonl'), '{"kept":true}\n');
