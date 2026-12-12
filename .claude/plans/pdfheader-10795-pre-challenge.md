@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: pdfheader-10795
-diff_hash: 05a6dc0870172d1f8418592b0b94d30edfb1f273bfe0cffe4303cc4eee0d5a5d
-validation: passed (tools/pre-pr.sh 15:46 CST: 613 test files and the gates, rc 0; focused: 1542 tests across 74 backup, scan, export, restore, masker and attachment files, 1532 pass, 10 skipped, 0 fail, plus engine.reachable; 610 real PDFs unchanged (481 taken, 108 secret, 7 fontText, 7 tooBig, 4 damaged, 2 embedded, 1 encrypted); the later-header sweep over 3,415,979 files found 2 source files, both stored; mutants 6 then 4, all killed. Stacked on pdfbackup-10780 (#10840) at f28b54c3cd, rebased onto main after #10829 merged; this branch rebased onto it with no line of its own changed)
+diff_hash: 303a65ba1387d2d85b83c8f14563ad9519d04b2d4eb67965338ce70f3e500e04
+validation: passed (tools/pre-pr.sh 15:46 CST: 613 test files and the gates, rc 0; focused: 1542 tests across 74 backup, scan, export, restore, masker and attachment files, 1532 pass, 10 skipped, 0 fail, plus engine.reachable; 610 real PDFs unchanged (481 taken, 108 secret, 7 fontText, 7 tooBig, 4 damaged, 2 embedded, 1 encrypted); the later-header sweep over 3,415,979 files found 2 source files, both stored; mutants 6 then 4, all killed. Stacked on pdfbackup-10780 (#10840) at f28b54c3cd, rebased onto main after #10829 merged; this branch rebased onto it with no line of its own changed; rebased onto main ae581f3b5b after #10840 merged, no line changed: its own tests and engine.reachable 17 of 17, the backup family 730 of 730)
 subdir_audit: passed (no subdir CLAUDE.md changed)
-timestamp: 2026-12-12T00:10:32Z
+timestamp: 2026-12-12T05:03:12Z
 iterations: 2
 converged: true
 ---
