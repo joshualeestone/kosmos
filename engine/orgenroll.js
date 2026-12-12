@@ -303,7 +303,8 @@ const NAMES_PROJECT_USAGE = /\beach project's finished tasks\b/i;
    that mentions it in passing ("never the model of this computer", "the AI model of this computer's agents") does not
    consent to it. The coordinator's test the_model_is_accepted_exactly_when_the_consent_words_name_it pins the line it
    serves. */
-const NAMES_MODEL = /^\s*the model of this computer\b/i;
+// Not followed by a letter, digit or apostrophe: "the model of this computer's agents" is about something else.
+const NAMES_MODEL = /^\s*the model of this computer(?![\w'\u2019])/i;
 /* Keyed BY HASH, a few kept (rollup review 10): a join that fails, or one from a stale page, must not overwrite the
    words held for the hash an existing record carries. */
 const CONSENT_KEEP = 8;
