@@ -624,7 +624,6 @@ struct ChatView: View {
 
     // MARK: - The conversation
 
-
     // One row of the conversation, with what the thread needs to know about it.
     private func row(_ item: Board.ChatItem) -> some View {
         let epochAtDraw = listEpoch
@@ -647,7 +646,6 @@ struct ChatView: View {
     // strip (4 pt above it) with 6 pt clear of the message, whichever is more. 26 pt either way at the default size (the line
     // is 16); at the largest text the line covered 30 pt of the newest message without this (measured 11-09).
     private var endRoom: CGFloat { max(ChatView.fadeHeight + 8, workingLineHeight + 10) }
-
 
     @ViewBuilder private var conversation: some View {
         if let thread { conversationUIKit(thread) } else { noThreadView }
@@ -873,10 +871,6 @@ struct ChatView: View {
             .id(p.id)
     }
 
-
-
-
-
     // kosmos#7265 (measured on the simulator 10-27, sim7265/r12 and r13): on iOS 17 and later the chat is anchored on a
     // message id (SwiftUI's scroll position) instead of on positions. Rows above the reader are drawn lazily with
     // estimated heights, and every read re-estimated them, so the view wandered (226, then 256, then 238 in one run) and
@@ -892,7 +886,6 @@ struct ChatView: View {
         #endif
     }()
 
-
     // kosmos#7346: how far above the solid strip messages fade into it. The end marker and the New messages button
     // are both set from it, so changing it can never hide the newest message under the fade.
     static let fadeHeight: CGFloat = 18
@@ -903,7 +896,6 @@ struct ChatView: View {
 
     // kosmos#7265: iOS 18 reports the scroll phase, which tells the person's scroll from rows moving under them.
     static var followsScrollPhase: Bool { if #available(iOS 18.0, *) { return true } else { return false } }
-
 
     // kosmos#9955: called after each write that can start or end a squeeze, with the value read just before it, so each
     // change is acted on once (a will-show and a size change for one keyboard each see the other's write).
@@ -1004,22 +996,6 @@ struct ChatView: View {
             announceDiag()
         }
     }
-
-
-    #if DEBUG
-    #endif
-
-    #if DEBUG
-    // kosmos#7609 (main run 41700157014): on a slow runner the end still showed 0.6 s after the sample's scroll, so the rest
-    // read atBottom true and the check measured a reader at the newest. The rest waits for the end to go: every 0.2 s, 5 s at most.
-    private func sampleScrollRest(tries: Int) {
-        if endVisible, tries < 25 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { sampleScrollRest(tries: tries + 1) }; return }
-        atBottom = endVisible; sampleScrollRested = true; Self.trace("debug scroll-up rested, atBottom \(endVisible)")
-    }
-    #endif
-
-
-
 
     // kosmos#7575: when this chat open had a sideways shift, one report to the person's board (numbers and kind words,
     // never text), then nothing more until the chat opens again. One try, nothing kept on the phone.
@@ -1211,7 +1187,6 @@ struct ChatView: View {
             seenInFlight = false
         }
     }
-
 
     // kosmos#7089: the field under the bar, styled as the composer's box. The x and Cancel both empty it and put it away.
     private var searchBar: some View {
