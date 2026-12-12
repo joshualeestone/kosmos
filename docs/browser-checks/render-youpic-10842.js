@@ -17,6 +17,9 @@
  *      download at the new version, and the rows draw the new copy.
  *   5. CONTROL: with the download refused (500), the rows draw from the board's route, so arm 2's blob: read can fail.
  *
+ * SCOPE: service workers are blocked, so this proves the rows draw from one held copy (the mechanism), not WebKit's
+ * service-worker refetch itself (the cause, measured by hand with the picture route slowed; see the change's plan).
+ *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-youpic-10842.js
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
@@ -86,9 +89,13 @@ const ROUTE = /\/api\/you\/avatar(\?|$)/;
         const open = async (refuse) => {
           const ctx = await browser.newContext({ viewport: { width: 1360, height: 1000 }, serviceWorkers: 'block' });
           const page = await ctx.newPage();
-          const log = { gets: [], errs: [] };
+          const log = { gets: [], heads: 0, errs: [] };
           page.on('pageerror', (e) => log.errs.push(e.message));
-          page.on('request', (r) => { if (r.method() === 'GET' && ROUTE.test(r.url())) log.gets.push(r.resourceType() + ' ' + r.url().replace(URL, '')); });
+          page.on('request', (r) => {
+            if (!ROUTE.test(r.url())) return;
+            if (r.method() === 'HEAD') log.heads += 1;
+            else if (r.method() === 'GET') log.gets.push(r.resourceType() + ' ' + r.url().replace(URL, ''));
+          });
           if (refuse) await page.route(ROUTE, (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 500, body: 'off' }) : r.continue()));
           await page.goto(URL, { waitUntil: 'load' });
           await page.waitForFunction(() => typeof dmRow === 'function' && typeof refreshYou === 'function');
@@ -126,10 +133,10 @@ const ROUTE = /\/api\/you\/avatar(\?|$)/;
         await a.page.waitForTimeout(800);   // a late second download lands in the log
         chk(!!h1.blob && h1.v !== '0' && /^blob:/.test(h1.blob), tag + 'kept: the version is known and a blob: copy of it is held', JSON.stringify(h1));
         /* By design (review 4 of the change): the page paints at once from the board route, never behind the download, so
-           one image request at the version is expected beside the one copy download (a fetch). */
-        const once = (gets, v) => gets.filter((u) => u === 'fetch /api/you/avatar?v=' + v).length === 1
-          && gets.filter((u) => u.startsWith('image ')).length <= 1 && gets.every((u) => u.endsWith('v=' + v));
-        chk(once(a.log.gets, h1.v), tag + 'kept: from ONE copy download at that version (and at most one first paint from the route)', JSON.stringify(a.log.gets));
+           image requests at the version (the header, the rail, a row: as many as paint before the copy lands, no-store, so
+           not merged) are expected; the claim is ONE copy download (a fetch), and nothing at any other version. */
+        const once = (gets, v) => gets.filter((u) => u === 'fetch /api/you/avatar?v=' + v).length === 1 && gets.every((u) => u.endsWith('v=' + v));
+        chk(once(a.log.gets, h1.v), tag + 'kept: from ONE copy download at that version', JSON.stringify(a.log.gets));
 
         // 2. STEADY
         const before = a.log.gets.length;
@@ -137,13 +144,14 @@ const ROUTE = /\/api\/you\/avatar(\?|$)/;
         await a.page.waitForTimeout(800);
         chk(rows.length === 4 && rows.every((x) => x.src === h1.blob), tag + 'steady: every own picture (direct message and room, sent and sending) is the held copy', JSON.stringify(rows.map((x) => (x.src || '').slice(0, 40))));
         chk(rows.length === 4 && rows.every((x) => x.ok), tag + 'steady: each one decodes', JSON.stringify(rows));
-        chk(a.log.gets.length === before, tag + 'steady: three redraws made no download of the picture', JSON.stringify(a.log.gets.slice(before)));
+        chk(a.log.gets.length === before, tag + 'steady: three redraws asked the board for nothing (with the src read above, the redraws never left the copy)', JSON.stringify(a.log.gets.slice(before)));
 
         // 3. UNCHANGED
-        const b0 = a.log.gets.length;
+        const b0 = a.log.gets.length, hd0 = a.log.heads;
         await a.page.evaluate(() => refreshYou(true));
         await a.page.waitForTimeout(800);
         const h3 = await held(a.page);
+        chk(a.log.heads > hd0, tag + 'unchanged: the minute check did ask the board (a HEAD)', String(a.log.heads - hd0));
         chk(a.log.gets.length === b0 && h3.blob === h1.blob, tag + 'unchanged: the minute check downloads nothing and keeps the same copy', JSON.stringify({ gets: a.log.gets.slice(b0), h3 }));
 
         // 4. A NEW PICTURE (changed elsewhere: this page did not make the PUT)
@@ -154,7 +162,7 @@ const ROUTE = /\/api\/you\/avatar(\?|$)/;
         await a.page.waitForTimeout(800);
         chk(!!h4.blob && h4.blob !== h1.blob && h4.v !== h1.v, tag + 'a new picture: a new copy is held at a new version', JSON.stringify({ h1, h4 }));
         const got4 = a.log.gets.slice(b4);
-        chk(once(got4, h4.v), tag + 'a new picture: from one copy download at the new version (and at most one first paint)', JSON.stringify(got4));
+        chk(once(got4, h4.v), tag + 'a new picture: from one copy download at the new version', JSON.stringify(got4));
         const rows4 = await draw(a.page, 1);
         chk(rows4.length === 4 && rows4.every((x) => x.src === h4.blob && x.ok), tag + 'a new picture: the rows draw the new copy', JSON.stringify(rows4.map((x) => (x.src || '').slice(0, 40))));
         chk(a.log.errs.length === 0, tag + 'no page errors', a.log.errs.join(' | ').slice(0, 300));
@@ -162,7 +170,8 @@ const ROUTE = /\/api\/you\/avatar(\?|$)/;
 
         // 5. CONTROL
         const c = await open(true);
-        await c.page.waitForTimeout(3000);   // the page's HEAD and its refused download
+        // The page's HEAD and its refused download: keepYouPic records the failure, so wait for that, not a fixed time.
+        await c.page.waitForFunction(() => !!(keepYouPic.failed && keepYouPic.failed.v === YOU_PIC_V), null, { timeout: 15000 }).catch(() => {});
         const hc = await held(c.page);
         const rowsc = await draw(c.page, 1);
         chk(hc.v !== '0' && !hc.blob, tag + 'control: with the download refused, no copy is held', JSON.stringify(hc));
