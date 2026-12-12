@@ -388,6 +388,7 @@ struct ChatView: View {
         // Mona Lisa's review: the tab bar would stack under the composer and take about 170pt, so it hides here.
         .hidesTabBarInOneColumn()
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this chat
+        .messageLinksHost()   // kosmos#10605: the one Links sheet of this chat
         .environment(\.paneWidth, bubbleWidth)   // kosmos#9002: in two panes, the pane this chat is in; on a phone the screen, as always
         .background(GeometryReader { g in
             Color.clear.onAppear { contentWidth = g.size.width }.onChange(of: g.size.width) { contentWidth = $0 }
@@ -3483,6 +3484,7 @@ struct ChatBubble: View {
     // kosmos#7864: the picture of the row's link preview, once the client has it through the Mac.
     var previewImage: CGImage? = nil
     @Environment(\.openURL) private var openURL
+    @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's Links sheet
 
     private var mine: Bool { row.who == .person }
 
@@ -3523,8 +3525,8 @@ struct ChatBubble: View {
         .accessibilityAction { if failed?.canRetry == true { sendAgain() } }
         // The board keeps the Mac's reason to the line's tooltip; here it is heard after the message.
         .accessibilityHint(failed?.because ?? "")
-        // The bubble is read as one element, so its links are offered as actions (one per link, named by its site, and
-        // numbered when there is more than one).
+        // The bubble is read as one element, so its links are offered as one action that lists them, each its own stop
+        // (kosmos#10605: an action per link put 60 actions ahead of Reply on a 60-link table).
         .accessibilityActions { linkActions }
         .accessibilityActions { replyActions }
     }
@@ -3554,21 +3556,10 @@ struct ChatBubble: View {
         return said
     }
 
-    private var linkActions: some View {
-        let links = Board.messageLinks(row.text)
-        // kosmos#7864: the preview card is inside this one element, so its address is an action here too, named from the
-        // card, unless one of the message's own links already opens that site.
-        let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
-        let card = row.preview.flatMap { p in links.contains { hostKey($0) == hostKey(p.url) } ? nil : p }
-        return Group {
-            ForEach(Array(links.enumerated()), id: \.offset) { i, url in
-                let number = links.count > 1 ? "\(i + 1) " : ""
-                Button("Open link \(number)to \(url.host ?? url.absoluteString)") { openURL(url) }
-            }
-            // Named from the address it opens, never from the page's own site name, which a page can make up.
-            if let card { Button("Open link to \(Board.linkHost(card.url))") { openURL(card.url) } }
-        }
-    }
+    // kosmos#7864: the preview card is inside this one element, so its address is a choice here too (Board.messageLinkChoices).
+    private var linkChoices: [Board.LinkChoice] { Board.messageLinkChoices(row.text, preview: row.preview) }
+
+    private var linkActions: some View { MessageLinksSheet.action(linkChoices, open: openLinks, each: { openURL($0) }) }
 
     // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
     // a pending one too, review 2).
@@ -3577,8 +3568,60 @@ struct ChatBubble: View {
     }
 }
 
+// kosmos#10605: a message's links, each its own VoiceOver stop named as its action was ("Open link 3 to x.example"),
+// showing the site and the full address (heard as the value), as the Android chat's links sheet does: a "Links" heading
+// and Done. A tap closes the sheet and opens the link. Presented once per chat or room (MessageLinksHost), never by a
+// row, which a lazy list can drop or a sending row's kept row can replace while the sheet is up.
+struct MessageLinksSheet: View {
+    let choices: [Board.LinkChoice]
+    let open: (URL) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(Array(choices.enumerated()), id: \.offset) { _, c in
+                Button {
+                    open(c.url)   // the host opens it once the sheet has gone
+                    dismiss()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Board.linkHost(c.url)).foregroundColor(Palette.link)
+                        Text(c.url.absoluteString).font(.caption).foregroundColor(Palette.secondary).lineLimit(2)   // heard whole, as the value
+                    }
+                }
+                .accessibilityLabel(c.name)
+                // Review 1: sixty links to one site would otherwise all sound alike; the address tells them apart.
+                .accessibilityValue(c.url.absoluteString)
+                // Review 5: Voice Control matches what is on screen, the host, as well as the spoken name.
+                .accessibilityInputLabels([Text(c.name), Text(Board.linkHost(c.url))])
+                .listRowBackground(Palette.ground)
+            }
+            .scrollContentBackground(.hidden)
+            .background(Palette.ground.ignoresSafeArea())
+            .navigationTitle(Board.linksTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            // Review 1: Done where the app's other Done-only sheet has it (WebFileView).
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    // The one VoiceOver action, Board.linksActionName, on a message with any link. A @ViewBuilder of Buttons, as
+    // replyActions is, for .accessibilityActions. Review 2: where no MessageLinksHost is above (a view added later, a
+    // preview), each link is its own action as before, opened with [each], so no link is ever left unreachable.
+    @ViewBuilder static func action(_ choices: [Board.LinkChoice], open: (([Board.LinkChoice]) -> Void)?,
+                                    each: @escaping (URL) -> Void) -> some View {
+        if let open {
+            if !choices.isEmpty { Button(Board.linksActionName) { open(choices) } }
+        } else {
+            ForEach(Array(choices.enumerated()), id: \.offset) { _, c in Button(c.name) { each(c.url) } }
+        }
+    }
+}
+
 // A message the person sent from this chat, until the conversation holds the row the Mac kept for it.
 struct PendingBubble: View {
+    @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's Links sheet
+    @Environment(\.openURL) private var openURL   // review 2: each link's own action where no Links sheet is above
     let item: Board.PendingSend
     let widthShare: CGFloat
     // The not-sent line as it reads now (it follows the agent's status, so a retry opens once it runs again).
@@ -3649,10 +3692,14 @@ struct PendingBubble: View {
         .accessibilityLabel(spokenLabel)
         .accessibilityIdentifier("pending-send")
         .accessibilityAction { if item.failed && line.canRetry { retry() } }
+        // kosmos#10605: its links too, as the sent bubble offers them (sending or failed, a link was not reachable at all).
+        .accessibilityActions { MessageLinksSheet.action(linkChoices, open: openLinks, each: { openURL($0) }) }
         // Delete only where the long-press menu offers it.
         .accessibilityActions { deleteAction }
         .accessibilityActions { dropReplyAction }
     }
+
+    private var linkChoices: [Board.LinkChoice] { Board.messageLinkChoices(words, preview: nil) }
 
     @ViewBuilder private var menu: some View {
         Button { UIPasteboard.general.string = item.text } label: { Label("Copy", systemImage: "doc.on.doc") }
@@ -3800,7 +3847,9 @@ struct MessageBody: View {
 // sideways inside the bubble. No ViewThatFits; no column width or row height is read from the width a layout pass offers
 // (FitWidth reads it only to size the bubble).
 struct MessageTableView: View {
-    @Environment(\.openURL) private var openURL
+    @Environment(\.openMessageLinks) private var openLinks   // kosmos#10605: the chat's or room's Links sheet
+    @Environment(\.openURL) private var openURL   // review 2: each link's own action where no Links sheet is above
+    @Environment(\.messageLinksOwnedAbove) private var ownedAbove   // review 3: a room post offers them for the whole post
     @Environment(\.paneWidth) private var paneWidth   // kosmos#9696: the bubble's budget comes from the pane, as its width does
     @Environment(\.legibilityWeight) private var legibility   // kosmos#9696: Bold Text draws every word heavier
     let table: Board.MessageTable
@@ -3838,13 +3887,10 @@ struct MessageTableView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Board.tableSpoken(drawn, cell: { $0 }))
         // Review 2: hidden children take their links with them, and a room post (merged with .combine) has no list of its
-        // own, so each link in a cell is offered here as an action, as a chat bubble names them. A chat bubble ignores its
-        // children, so there these are dropped and its own list (from the whole message) is the one heard.
-        .accessibilityActions {
-            ForEach(Array(links.enumerated()), id: \.offset) { i, url in
-                Button("Open link \(links.count > 1 ? "\(i + 1) " : "")to \(url.host ?? url.absoluteString)") { openURL(url) }
-            }
-        }
+        // own, so the cells' links are offered here, as one action that opens the room's Links sheet (kosmos#10605: an
+        // action per link put sixty ahead of everything else on a sixty-link table). A chat bubble ignores its children,
+        // so there this is dropped and its own action (from the whole message) is the one heard.
+        .accessibilityActions { if !ownedAbove { MessageLinksSheet.action(Board.linkChoices(links), open: openLinks, each: { openURL($0) }) } }
     }
 
     // kosmos#9696: each column's floor (Board.tableColumnFloors), its words measured in the fonts SwiftUI draws them in:

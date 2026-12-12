@@ -218,6 +218,7 @@ struct ChatList: UIViewRepresentable {
             guard let cell else { return }
             let env = environment
             let open = ChatList.sampleNoCellActions ? nil : env.openMessageActions
+            let openLinks = ChatList.sampleNoCellActions ? nil : env.openMessageLinks   // kosmos#10605: the chat's Links sheet
             c.contentConfiguration = UIHostingConfiguration {
                 // The long-press sheet's host is the chat's (messageActionsHost); a hosted cell does not inherit SwiftUI's
                 // environment, so the values the bubbles read are carried in.
@@ -226,6 +227,7 @@ struct ChatList: UIViewRepresentable {
                 // 8 pt as such a send became its two rows). The lazy list's stack has no spacing either.
                 VStack(alignment: .leading, spacing: 0) { cell(id) }
                     .environment(\.openMessageActions, open)
+                    .environment(\.openMessageLinks, openLinks)
                     .environment(\.shownMessageActions, env.shownMessageActions)
                     .environment(\.paneWidth, env.paneWidth)   // kosmos#9002: a bubble's width is its pane's
                     .environment(\.dynamicTypeSize, env.dynamicTypeSize)   // kosmos#9832: the app's text size, which a hosted cell does not inherit

@@ -28,6 +28,11 @@ struct FilesBubble: View {
     // would never be), through the chat's one sheet.
     var sheet: MessageActionTarget? = nil
     @Environment(\.openMessageActions) private var openSheet
+    // kosmos#10605 review 3: the words above the cards are hidden from VoiceOver (the bubble's label says them), so their
+    // links are an action on the first card, through the chat's Links sheet. Only the words' links: this bubble
+    // draws no preview card (review 4), so none is offered.
+    @Environment(\.openMessageLinks) private var openLinks
+    @Environment(\.openURL) private var openURL
 
     // One file at a time: while one is on its way, the others are drawn off.
     private var busy: Bool { states.values.contains(.loading) }
@@ -41,12 +46,17 @@ struct FilesBubble: View {
                     .accessibilityHidden(spoken != nil)
             }
             // By position as well as id: a row that names one file twice still draws two cards.
-            ForEach(Array(files.enumerated()), id: \.offset) { _, f in
+            ForEach(Array(files.enumerated()), id: \.offset) { i, f in
                 FileCard(file: f, thumbnail: thumbnails[f.id], state: states[f.id] ?? .ready,
                          waiting: busy && states[f.id] != .loading, open: { open(f) })
                     .accessibilityActions {
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, a in Button(a.name, action: a.run) }
                         if let sheet, let openSheet { Button("Message actions") { openSheet(sheet) } }
+                        // Review 6: on the first card only (three cards were three same actions), and only while the
+                        // words are hidden: shown, they are read with their own links and their table's action.
+                        if i == 0 && spoken != nil {
+                            MessageLinksSheet.action(Board.messageLinkChoices(text, preview: nil), open: openLinks, each: { openURL($0) })
+                        }
                     }
             }
         }

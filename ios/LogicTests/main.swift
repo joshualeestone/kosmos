@@ -1597,6 +1597,37 @@ do {
           "the link covers the address, not its pipes")
 }
 
+section("native chat: the links VoiceOver can open from a message (kosmos#10605)")
+do {
+    let names = { (s: String, p: Board.LinkPreview?) in Board.messageLinkChoices(s, preview: p).map(\.name) }
+    let card = { (u: String) in Board.LinkPreview(url: URL(string: u)!, site: "Made Up", title: "T", description: nil, image: nil) }
+    check(names("no links here", nil).isEmpty, "a message with no link offers none")
+    check(names("see https://example.com/q3", nil) == ["Open link to example.com"], "one link is not numbered")
+    check(names("[a](https://a.example) then http://b.example/x", nil) == ["Open link 1 to a.example", "Open link 2 to b.example"],
+          "two links are numbered, in order, named by host")
+    check(Board.messageLinkChoices("[a](https://a.example/p)", preview: nil).map(\.url.absoluteString) == ["https://a.example/p"],
+          "each choice opens its own address")
+    check(names("plain words", card("https://c.example:8443/x")) == ["Open link to c.example:8443"],
+          "the preview card's address is offered, named by its host and port, never the page's site name")
+    check(names("[a](https://www.c.example/y)", card("https://C.example/x")) == ["Open link to www.c.example"],
+          "no second choice for a card whose site a message link already opens (case and www. aside)")
+    check(names("[a](https://a.example) and http://b.example", card("https://c.example/x"))
+          == ["Open link 1 to a.example", "Open link 2 to b.example", "Open link 3 to c.example"],
+          "review 1: the card is numbered on after the message's links, one list")
+    check(names("see https://x.example:8443/a", nil) == ["Open link to x.example:8443"],
+          "review 1: a message link keeps its port in its name, as the sheet shows its host")
+    check(Board.linkChoices([URL(string: "https://t.example/1")!, URL(string: "https://t.example/2")!]).map(\.name)
+          == ["Open link 1 to t.example", "Open link 2 to t.example"], "a room table's links are named the same way")
+    check(Board.linkChoices([]).isEmpty, "review 3: a table with no link offers no choice")
+    check(names("", card("https://c.example/x")) == ["Open link to c.example"],
+          "review 3: an outside room post (no linked words) still offers its card")
+    check(Board.linksActionName == "Links in this message" && Board.linksTitle == "Links", "the Android chat's words")
+    let table = (1...60).map { "| row \($0) | https://t\($0).example |" }.joined(separator: "\n")
+    let many = Board.messageLinkChoices("| a | b |\n|---|---|\n" + table, preview: nil)
+    check(many.count == 60 && many.first?.name == "Open link 1 to t1.example" && many.last?.name == "Open link 60 to t60.example",
+          "a 60-link table gives all 60 choices, numbered")
+}
+
 section("native chat: a question's buttons and a permission card (kosmos#7016)")
 do {
     func thread(_ json: String) -> Board.Thread? { Board.parseThread(Data(json.utf8)) }

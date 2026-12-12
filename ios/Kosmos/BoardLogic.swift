@@ -2200,6 +2200,30 @@ enum Board {
         guard let words = p.description else { return head }
         return head + ". " + (words.count > 160 ? String(words.prefix(160)) + "\u{2026}" : words)
     }
+    // kosmos#10605: the links VoiceOver can open from one message, in order, each with the name its button says: the
+    // message's own links, then the preview card's address unless one of the message's links already opens that site.
+    // Numbered when there is more than one, named by the address's host and port (linkHost, as the sheet shows it).
+    // Built here so the names are tested, and so every place that offers them names them alike: a sent bubble, a sending
+    // or failed one, a files message's cards, a whole room post, and a table where no Links sheet is above.
+    struct LinkChoice: Equatable {
+        let name: String
+        let url: URL
+    }
+    // The one VoiceOver action that lists a message's links, however many, so Reply and the reactions are not pushed under
+    // one action per link; and the heading of the sheet it opens. The Android chat's words (kosmos#8046, tablelinks-8046).
+    static let linksActionName = "Links in this message"
+    static let linksTitle = "Links"
+    static func linkChoices(_ urls: [URL]) -> [LinkChoice] {
+        urls.enumerated().map { i, url in LinkChoice(name: "Open link \(urls.count > 1 ? "\(i + 1) " : "")to \(linkHost(url))", url: url) }
+    }
+    static func messageLinkChoices(_ text: String, preview: LinkPreview?) -> [LinkChoice] {
+        let links = messageLinks(text)
+        let hostKey = { (u: URL) in (u.host ?? "").lowercased().replacingOccurrences(of: #"^www\."#, with: "", options: .regularExpression) }
+        // Named from the address it opens, never from the page's own site name, which a page can make up.
+        let card = preview.flatMap { p in links.contains { hostKey($0) == hostKey(p.url) } ? nil : p.url }
+        return linkChoices(links + (card.map { [$0] } ?? []))
+    }
+
     // An address's own host, with its port when it has one.
     static func linkHost(_ url: URL) -> String {
         let host = url.host ?? url.absoluteString

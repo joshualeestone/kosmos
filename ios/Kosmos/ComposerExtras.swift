@@ -913,6 +913,52 @@ struct MessageActionsHost: ViewModifier {
     }
 }
 
+// kosmos#10605: the one Links sheet of a chat or a room. A message's "Links in this message" action asks for it with
+// .openMessageLinks; held here, not by the row, so a lazy list dropping the row, or a sending row replaced by its kept
+// row, cannot close it while VoiceOver is in it. The keyboard goes first, as for the actions sheet (#7530).
+private struct MessageLinksOpenKey: EnvironmentKey { static let defaultValue: (([Board.LinkChoice]) -> Void)? = nil }
+// Review 3: set by a room post, which offers one Links action for the whole post (its text, its tables and its card),
+// so a table inside it adds none of its own (two tables would be two same-named actions, each with half the links).
+private struct MessageLinksOwnedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var openMessageLinks: (([Board.LinkChoice]) -> Void)? {
+        get { self[MessageLinksOpenKey.self] }
+        set { self[MessageLinksOpenKey.self] = newValue }
+    }
+    var messageLinksOwnedAbove: Bool {
+        get { self[MessageLinksOwnedKey.self] }
+        set { self[MessageLinksOwnedKey.self] = newValue }
+    }
+}
+struct MessageLinksTarget: Identifiable {
+    let id = UUID()
+    let choices: [Board.LinkChoice]
+}
+struct MessageLinksHost: ViewModifier {
+    @State private var target: MessageLinksTarget?
+    @State private var chosen: URL?   // review 3: opened once the sheet has gone, so nothing it presents meets the sheet
+    @Environment(\.openURL) private var openURL
+    func body(content: Content) -> some View {
+        content
+            .environment(\.openMessageLinks) { choices in
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                target = MessageLinksTarget(choices: choices)
+            }
+            .sheet(item: $target, onDismiss: { if let u = chosen { chosen = nil; openURL(u) } }) { t in
+                MessageLinksSheet(choices: t.choices, open: { chosen = $0 })
+                    .modifier(LinksSheetGround())
+                    .appTextSize()
+            }
+    }
+}
+// The app's sheet surface where the system offers it, iOS 16.4 and later: SheetGround's background, without its
+// small-height interaction, which belongs to the actions sheet's two heights.
+private struct LinksSheetGround: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) { content.presentationBackground(Palette.ground) } else { content }
+    }
+}
+
 // On a message view: a long press opens the host's sheet for it. High priority, so lifting the finger after it cannot
 // also tap a file card, a reply header or a link inside the bubble; a short tap still goes to them, and a scroll still
 // wins (the press fails once the finger moves). The system's half second (review 1).
@@ -976,6 +1022,7 @@ extension View {
                                                                 report: report, block: block, blockName: blockName) }))
     }
     func messageActionsHost() -> some View { modifier(MessageActionsHost()) }
+    func messageLinksHost() -> some View { modifier(MessageLinksHost()) }   // kosmos#10605
     func messageActionsAccessibility(mine: Set<String>, react: ((String) -> Void)?, reply: (() -> Void)?, text: String,
                                      delete: (() -> Void)? = nil) -> some View {
         modifier(MessageActionsAccessibility(target: { MessageActionTarget(mine: mine, react: react, reply: reply, text: text, delete: delete) }))
