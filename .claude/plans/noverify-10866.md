@@ -12,5 +12,10 @@ header comment says the same. tools/test-prepush-gates-7192.sh asserts the refus
 - A logged skip for the browser-check gates: they refuse only what CI refuses, so a skip only moves the red to CI.
 
 ## Weakest premise
-That nothing else on the fleet prints the old line. A grep of tools/ found only the hook and two test pushes into a
-throwaway repo (which skip on purpose and stay).
+That nothing else offers --no-verify. A grep of the worktree found the hook, two test pushes into a throwaway
+repo (which skip on purpose and stay), a comparison comment in tools/lib/private-words-push.sh, unrelated test data in
+server.task-near-6083.test.js, and older plan files describing the old behaviour.
+
+## Review notes
+Rounds 1 and 2 each found the bracketed hint after "Fix it as it says above" untrue for one of the two gates, in
+opposite ways. It is deleted rather than reworded a third time: each gate's own refusal already says what to fix.
