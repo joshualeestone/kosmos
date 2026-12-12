@@ -34,3 +34,6 @@ That the Windows failure was only this race. The log shows exactly the second re
 - WARNING taken (it predates this branch, but it is this card's kind of failure): scenario 2's 3 s window left Six only 1.8 s, so a stall would send it at once, green but no longer the "gathered, then the hold ends after the window" case. The window is now 4 s (2.8 s to spare), the hold 4.8 s (still after the window), and the last wait 4.6 s (about 1 s after the release, where it was 0.6 s).
 - NIT taken: the 10 s of "in use" is a total for the held replies, not a gap between two; the bullet says so.
 - NIT left: none of scenario 1's remaining margins is under 1.5 s; a stall over 2 s before Ada's third reply would test a different case, accepted.
+
+## Review 4 (opus, blind, whole branch): converged
+- No blocker, no warning. NIT taken: the scenario 1 hold comment says "about 1.8 s", since the window is counted from the first reply.
