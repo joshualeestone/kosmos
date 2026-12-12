@@ -36,3 +36,10 @@ Phone size measured by hand only (the check runs at desktop size). The Mac app's
 - WARNING taken: the read-back gives up after 20 s, so "Saving..." is never left up.
 - NITs taken: the comment and this plan say the agent's route streams and yours sends whole; the refused-save fixture uses the route's own words and status; two labels no longer claim more than they measure.
 - NITs kept: "Choose it again" after "no agent by that name" (the page never sends one); blob addresses on the remove and switch paths are revoked at the next save (one per line at most); a throw after a successful PUT of your picture would say "not saved" (paintYou and refreshYou do not throw on their own).
+
+## Review 2 (sonnet, blind)
+- No blocker. WARNING taken: overlapping saves reached the board in arrival order, so a slow first upload could land last and the board keep it while the line confirmed the second. Now the saves on a line are sent one at a time in the order made (pictureQueue: a save waits for the one before it to be answered). Arm added: the board itself ends on the confirmed picture; red with the queue taken out (measured).
+- WARNING kept, written down: save on A, save on B, back to A before A answers: A's answer is dropped (a later turn exists), so A's line stays blank; A's picture shows on its page.
+- NITs taken: a removal takes a turn, so a save still answering never writes over "Picture removed."; the timeout comment says the request is timed, not the decode; "the connection dropped" only when no answer came (a null body or a code error no longer reads as a dropped connection); an empty refusal falls back to "Kosmos could not save it"; on your picture, a throw after the board took it says it could not be shown, not "not saved".
+- NITs kept: no arm for the #4885 community note's composition (read correct); the "keeps the picture it had" arm passes on main too (a regression guard); a stub restore runs only if its arm reaches it.
+- Weakest premise added: a PUT that never answers holds the line's later saves until the browser gives it up.
