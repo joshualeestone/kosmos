@@ -65,6 +65,8 @@ async function win(argv, { token = null, cwd } = {}) {
   const code = await cli.main(argv, {
     env: {}, url: base, ...(cwd ? { cwd: () => cwd } : {}),
     hook: { resolveUrl: () => base, readBoardToken: () => null, agentToken: () => token },
+    // kosmos#10915: the drive's kind from the seam, not one PowerShell call that a busy runner can fail (its rules: 8227's test).
+    driveInfo: () => ({ kind: 'local', share: null }),
     out: (s) => out.push(s), err: (s) => err.push(s),
   });
   return { code, out: out.join('\n'), err: err.join('\n') };
