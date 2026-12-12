@@ -59,8 +59,8 @@ const SENTENCE_CAP = 160;
    can do nothing before a day to come (kosmos#9513, engine/checkdates.js: 90 days at most). The Assigner still reads that one
    as the agent's, so until the day it is neither nudged about it nor given other work in its place. And narrower for a
    repeating task with no missed run by taskrepeat.missedRuns (kosmos#10939): a due slot still inside its miss grace, or
-   one answered by an early run. The Assigner counts both as open work, so meanwhile the agent is given no other work and
-   is not nudged (the #10939 tests pin both cases). */
+   one answered by an early run. Neither is nudged, and the Assigner counts both as open work (the #10939 tests pin both
+   cases on both sides). */
 function openParts(session, projects, now = Date.now(), seen = null) {
   const tasks = require('./tasks');
   const out = [];
