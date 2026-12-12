@@ -31273,10 +31273,11 @@ const server = http.createServer(async (req, res) => {
       try {
         const by = who.card ? who.card.sessionName : null;
         // #4733, as the built note: the setup guide's words are masked before they are stored.
-        const out = tasks.setCheckResult(id, taskCheck[2], body.check, body.met, typeof body.how === 'string' ? guideMasked(by, body.how) : body.how, { by, movedTo: body.movedTo === undefined ? null : body.movedTo,   // #8668
+        const out = tasks.setCheckResult(id, taskCheck[2], body.check, body.met, typeof body.how === 'string' ? guideMasked(by, body.how) : body.how, { by, movedTo: body.movedTo === undefined ? null : body.movedTo, closedCheck: body.closed_check === true,   // #8668; kosmos#10880 slice 2
           ...(proof ? { file: { id: proof.id, name: proof.name, type: proof.type, size: proof.size, kind: proof.kind, ...(proof.incomplete === true ? { incomplete: true } : {}) } } : {}) });
         kept = Boolean(proof && out.changed);
-        sendJson(res, 200, { task: taskForCaller(req, body, out.task), changed: out.changed, ...(proof && out.changed ? { attached: proof.name } : {}) });
+        sendJson(res, 200, { task: taskForCaller(req, body, out.task), changed: out.changed, ...(proof && out.changed ? { attached: proof.name } : {}),
+          ...(out.closedCheck ? { checkOnClosed: true } : {}) });   // kosmos#10880 slice 2: reported again on a closed task
       } catch (err) {
         if (proof && !kept) require('./engine/replyfile').discard(proof);
         const msg = String((err && err.message) || '');

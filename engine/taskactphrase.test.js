@@ -65,6 +65,7 @@ const EVENTS = [
   { kind: 'built', person: true, note: 'shipped' }, { kind: 'built', by: 'mara-discord' }, { kind: 'built' },
   // kosmos#10880: a file sent again after its task closed, named or not, with a note or none.
   { kind: 'files-delivered', by: 'mara-discord', files: 'report.md, data.csv', note: 'typo' }, { kind: 'files-delivered' },
+  { kind: 'check-corrected', by: 'mara-discord', check: 2, met: true, wasMet: false, how: 'the reason went away' }, { kind: 'check-corrected', check: 1, met: false }, { kind: 'check-corrected', by: 'leo-discord', check: 3, met: true, wasMet: true, how: 'rechecked.' },
   { kind: 'unbuilt', reason: 'new work' }, { kind: 'unbuilt', reason: 'it repeats', person: true }, { kind: 'unbuilt', reason: 'it repeats' },
   { kind: 'unbuilt', by: 'leo-discord' }, { kind: 'unbuilt', person: true }, { kind: 'unbuilt' },
   { kind: 'build-accepted', person: true }, { kind: 'build-accepted' },   // kosmos#10704

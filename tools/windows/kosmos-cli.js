@@ -3052,7 +3052,7 @@ async function taskCheck(ctx, args) {
     const stop = (groups.length > 1
       ? (done.length ? ' Recorded before it: check ' + done.join(', ') + '.' : '') + (rest.length ? ' Not sent: check ' + rest.join(', ') + '.' : '')
       : '') + (built ? ' Task ' + num + ' was not marked built.' : '');
-    const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/check', { check: Number(which), met, how, ...(movedTo !== null ? { movedTo } : {}), ...(file !== null ? { file } : {}), from_pane: '' });
+    const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/check', { check: Number(which), met, how, ...(movedTo !== null ? { movedTo } : {}), ...(file !== null ? { file } : {}), closed_check: true, from_pane: '' });   // kosmos#10880 slice 2
     if (!r.reached) {
       const rc = r.timedOut ? maybe(ctx.err, file !== null
         ? 'Kosmos was slow to answer and we stopped waiting. It may have been done: check with kosmos task show ' + project + ' ' + num + ' before sending it again, since each file sent is kept as a new copy.'
@@ -3074,7 +3074,10 @@ async function taskCheck(ctx, args) {
         : typeof r.json.attached === 'string' && r.json.attached ? ', with ' + r.json.attached + ' kept as its proof'
         : ' (this Kosmos did not keep the file: update Kosmos for --file)';
       ctx.out(r.json.changed === false ? 'Check ' + which + ' on task ' + num + ' was already reported ' + word + ', in those words' + moved + '.'
-        : 'Reported check ' + which + ' on task ' + num + ' on ' + project + ' as ' + word + moved + kept + '. It reads as your word, not a verification. See them with: kosmos task show ' + project + ' ' + num);
+        : 'Reported check ' + which + ' on task ' + num + ' on ' + project + ' as ' + word + moved + kept + '.'
+          // kosmos#10880 slice 2, as install/kosmos: on a closed task the report is kept as a correction.
+          + (r.json.checkOnClosed === true ? ' Task ' + num + ' is closed and stays closed; the earlier report is kept in its history.' : '')
+          + ' It reads as your word, not a verification. See them with: kosmos task show ' + project + ' ' + num);
       done.push(which);
       continue;
     }

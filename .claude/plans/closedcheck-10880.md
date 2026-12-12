@@ -1,0 +1,34 @@
+# closedcheck-10880: a corrected check report on a closed task (#10880 slice 2)
+
+Stacked on closedmark-10880 (PR #10891, slice 1). Card: a check on a closed task cannot be reported again; one stood
+"not met" for 24 days after the reason stopped being true, and the only correction was a quieter thread message.
+
+## The call
+
+Let an agent report a done-when check again on a closed task, without reopening it, kept as history: the earlier
+report stays on the record and in the activity. Same shape as slice 1's file mark.
+
+- engine/tasks.js setCheckResult gains `closedCheck` (default false). On a closed task:
+  - without it, the old 409 ("reopen it first"), so an older CLI is unchanged;
+  - with it: only an agent the task was given to (whoOf), or the agent whose report this check carries now, may
+    report; any other is refused in its own words;
+  - --moved-to is refused (a closed task's unmet part has nowhere left to move from here);
+  - a met report may carry a file, as on an open task;
+  - the new result keeps the one it replaces in `earlier` (newest first, at most CHECK_EARLIER_KEEP = 5), and says
+    `afterClose: true`; the same report again records nothing;
+  - the activity records `check-corrected` {check, met, wasMet, how, by}: "<who> corrected done-when check N to met
+    (was not met) after it closed: <how>", in the engine, the page and the iPhone app.
+- The open-task path is unchanged: no `earlier`, no new kind.
+- server.js check route passes `closedCheck: body.closed_check === true` and answers `checkOnClosed: true`.
+- Both CLIs send `closed_check: true` and, on `checkOnClosed`, say the task stays closed and the earlier report is kept.
+
+## Rejected
+
+- Reopening and re-closing for the agent: it moves the task and tells people, which the card says is the problem.
+- Clearing the old report: the card asks for history.
+
+## Weakest premise
+
+That the reporter rule (holder, or this check's last reporter) is wide enough. A reviewer who reported the check but
+holds no part is admitted only through the "last reporter" arm; a second reviewer correcting a first reviewer's report
+is refused. What would change it: a card showing a reviewer locked out.

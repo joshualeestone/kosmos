@@ -141,8 +141,20 @@ function checkResultsOf(t) {
       ? { met: r.met, how: r.how, by: typeof r.by === 'string' ? r.by : null, at: typeof r.at === 'string' ? r.at : null,
         ...(r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? { movedTo: r.movedTo } : {}),
         ...(replacedMark(r.replaced) ? { replaced: replacedMark(r.replaced) } : {}),   // kosmos#9803
-        ...(r.met === true && checkFileOf(r.file) ? { file: checkFileOf(r.file) } : {}) } : null;   // kosmos#10697
+        ...(r.met === true && checkFileOf(r.file) ? { file: checkFileOf(r.file) } : {}),   // kosmos#10697
+        ...(r.afterClose === true ? { afterClose: true } : {}),   // kosmos#10880 slice 2
+        ...(earlierResultsOf(r.earlier) ? { earlier: earlierResultsOf(r.earlier) } : {}) } : null;
   });
+}
+/* kosmos#10880 slice 2: the reports a check carried before it was reported again after its task closed, newest first, each
+   read as a result is (no history of its own), at most CHECK_EARLIER_KEEP. Null when there are none. */
+function earlierResultsOf(list) {
+  if (!Array.isArray(list)) return null;
+  const out = list.filter((r) => r && typeof r === 'object' && typeof r.met === 'boolean' && typeof r.how === 'string')
+    .slice(0, CHECK_EARLIER_KEEP)
+    .map((r) => ({ met: r.met, how: r.how, by: typeof r.by === 'string' ? r.by : null, at: typeof r.at === 'string' ? r.at : null,
+      ...(r.met === true && checkFileOf(r.file) ? { file: checkFileOf(r.file) } : {}), ...(r.afterClose === true ? { afterClose: true } : {}) }));
+  return out.length ? out : null;
 }
 /* kosmos#9803: a report made before a delivered file was replaced says so. setBuilt stamps { name, at } on every report
    the task holds when a mark replaces one of its files (the file's name, '' for one sent without a name, and when), so
@@ -2469,8 +2481,13 @@ function checkFileOf(f) {
  * page shows the link on both tasks. Refused with met (a met check went nowhere), for this task itself, and (409) for a
  * task number with no task on this project.
  * kosmos#10697: `file`, a met check's file as checkFileOf takes it; refused on an unmet check.
+ * kosmos#10880 slice 2: `closedCheck`, a CLI that knows it says so, lets an agent the task was given to, or the agent whose
+ * report the check carries now, report a check again on a CLOSED task without reopening it. The new result keeps the one it
+ * replaces in `earlier` (newest first, at most CHECK_EARLIER_KEEP) and says `afterClose`; the activity says
+ * `check-corrected`. --moved-to is refused there. Without `closedCheck` a closed task is refused as before.
  */
-function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = null, file = null } = {}) {
+const CHECK_EARLIER_KEEP = 5;
+function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = null, file = null, closedCheck = false } = {}) {
   const fail = (msg, status) => { const e = new Error(msg); if (status) e.status = status; return e; };
   if (typeof check !== 'number' || !Number.isInteger(check) || check < 1) throw fail('the check number has to be 1 or more, as kosmos task list shows them');
   if (typeof met !== 'boolean') throw fail('say whether the check is met or unmet');
@@ -2494,11 +2511,15 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
   if (/^<[^<>]*>$/.test(said)) throw fail('that is still the placeholder, so nothing was reported. Say in your own words how you checked it');
   let changed = null;
   let didChange = false;
+  let afterClose = false;
+  let wasMet = null;
   try {
   projects.mutate(projectId, (p) => {
     const t = byNumber(p, n);
     if (!t) throw new Error('there is no task by that number on this project');
-    if (progressOf(t).closed) throw fail('that task is done, so its checks can no longer be reported; reopen it first', 409);
+    afterClose = progressOf(t).closed;
+    if (afterClose && closedCheck !== true) throw fail('that task is done, so its checks can no longer be reported; reopen it first', 409);
+    if (afterClose && moved !== null) throw fail('that task is closed, so a check on it cannot be moved to another task; report it met or not met', 409);
     const results = checkResultsOf(t);
     if (!results) throw fail('that task has no done-when checks to report on', 409);
     // kosmos#8828 item 3: name the checks it does have, so the right number is in the error itself.
@@ -2506,20 +2527,28 @@ function setCheckResult(projectId, n, check, met, how, { by = null, movedTo = nu
     if (moved !== null && moved === t.number) throw fail('a check cannot be moved to its own task; name the task the unmet part went to');
     if (moved !== null && !byNumber(p, moved)) throw fail('there is no task ' + moved + ' on this project for the unmet part to have moved to', 409);
     const was = results[check - 1];
+    if (afterClose && !whoOf(t).includes(who) && !(was && was.by === who)) {
+      throw fail('that task is closed, and only an agent it was given to, or the one whose report this check carries, can report it again', 409);
+    }
     // kosmos#9803: the same words again after a file was replaced is a new report (of the new file), so it is written.
     // kosmos#10697: a report with a file is always written: the file is new (each one sent is stored apart).
     // kosmos#10704: so is one made by the time the person accepted the last build (checkCounts no longer counts it).
     const beforeAccept = beforeAcceptOf(t, was);
     if (!proof && was && !beforeAccept && !was.replaced && !was.file && was.met === met && was.how === said && was.by === who && (was.movedTo || null) === moved) { changed = t; throw NO_WRITE; }
     didChange = true;
-    changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}) } : r)) };
+    wasMet = was && typeof was.met === 'boolean' ? was.met : null;
+    // kosmos#10880 slice 2: after a close, the report it replaces stays on the record (without its own history).
+    const earlier = afterClose && was ? [(({ earlier: _e, ...rest }) => rest)(was), ...(Array.isArray(was.earlier) ? was.earlier : [])].slice(0, CHECK_EARLIER_KEEP) : null;
+    changed = { ...t, doneWhenResults: results.map((r, i) => (i === check - 1 ? { met, how: said, by: who, at: new Date().toISOString(), ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { file: proof } : {}),
+      ...(afterClose ? { afterClose: true } : {}), ...(earlier && earlier.length ? { earlier } : {}) } : r)) };
     return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
   });
   } catch (err) {
     if (err !== NO_WRITE) throw err;
   }
-  if (didChange) taskchat.record(projectId, changed.number, { kind: 'check-reported', check, met, how: said, by: who, ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { fileId: proof.id, fileName: proof.name } : {}) });
-  return { task: changed, changed: didChange };
+  if (didChange && afterClose) taskchat.record(projectId, changed.number, { kind: 'check-corrected', check, met, ...(wasMet !== null ? { wasMet } : {}), how: said, by: who, ...(proof ? { fileId: proof.id, fileName: proof.name } : {}) });
+  else if (didChange) taskchat.record(projectId, changed.number, { kind: 'check-reported', check, met, how: said, by: who, ...(moved !== null ? { movedTo: moved } : {}), ...(proof ? { fileId: proof.id, fileName: proof.name } : {}) });
+  return { task: changed, changed: didChange, ...(afterClose ? { closedCheck: true } : {}) };
 }
 
 /**
