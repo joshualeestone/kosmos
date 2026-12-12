@@ -29,6 +29,11 @@ test('#5874: the page and the engine know the same event kinds', () => {
 const EVENTS = [
   { kind: 'created' }, { kind: 'created', who: 'mara-discord', parent: 3, doneWhen: 'tests pass' }, { kind: 'created', who: 'nobody-known' },
   { kind: 'assigned', who: 'leo-discord' }, { kind: 'assigned' },
+  // #10949: an Assigner give says why; a failover move; a take-back with and without a holder.
+  { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 22, others: 0, role: 'project management' },
+  { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1, others: 1 }, { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 9, others: 4, role: 'docs' },
+  { kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, others: 0 },
+  { kind: 'assigned', who: 'mara-discord', via: 'assigner', back: true }, { kind: 'assigned', via: 'assigner', back: true },
   { kind: 'part-added', sentence: 'write the docs' }, { kind: 'part-added' }, { kind: 'part-closed' }, { kind: 'part-reopened' },
   { kind: 'due-set', dueDate: '2026-10-20' }, { kind: 'due-set' }, { kind: 'due-cleared' },
   { kind: 'done-when-set', person: true, doneWhen: 'it builds' }, { kind: 'done-when-set', by: 'mara-discord' }, { kind: 'done-when-set' },

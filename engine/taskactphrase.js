@@ -38,7 +38,20 @@ function phrase(ev, nameOfMember, opts) {
   const nameOf = (sn) => (sn ? (typeof nameOfMember === 'function' ? nameOfMember(sn) : sn) || sn : null);
   switch (ev.kind) {
     case 'created': { const who = nameOf(ev.who); return (who ? 'Created and given to ' + who : 'Created') + (ev.parent ? ', under task ' + ev.parent : '') + (ev.doneWhen ? '. Done when: ' + own(ev.doneWhen) : ''); }
-    case 'assigned': { const who = nameOf(ev.who); return who ? who + ' put on a part' : 'A part left with nobody on it'; }
+    case 'assigned': {
+      const who = nameOf(ev.who);
+      // #10949: an Assigner give says why it chose (engine/tasks.js assignerWhy), or that it took the part back.
+      if (ev.via === 'assigner' && ev.back === true) return (who ? who + ' put back on a part' : 'A part left with nobody on it') + ': the Assigner could not reach the agent it had just given it to';
+      if (ev.via === 'assigner' && who) {
+        const from = nameOf(ev.from);
+        const why = [];
+        if (Number.isSafeInteger(ev.freeMin) && ev.freeMin >= 0) why.push('free for ' + ev.freeMin + (ev.freeMin === 1 ? ' minute' : ' minutes'));
+        if (Number.isSafeInteger(ev.others) && ev.others >= 0) why.push(ev.others === 0 ? 'the only member of this project ready for work' : ev.others + (ev.others === 1 ? ' other member was' : ' other members were') + ' ready too');
+        return (from ? 'The Assigner moved a part to ' + who + ' from ' + from + ', which had hit its usage limit' : 'The Assigner put ' + who + ' on a part')
+          + (why.length ? ': ' + why.join(', ') : '') + '. ' + (typeof ev.role === 'string' && ev.role ? 'Its role here: ' + own(ev.role) : 'No role set here');
+      }
+      return who ? who + ' put on a part' : 'A part left with nobody on it';
+    }
     case 'part-added': return 'A part added' + (ev.sentence ? ': ' + own(ev.sentence) : '');
     case 'part-closed': return 'A part marked done';
     case 'part-reopened': return 'A part put back';
