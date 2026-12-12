@@ -1134,7 +1134,8 @@ struct SignInView: View {
     /// pill the width of the column, ink on the ground, 44pt tall. The name stays `link` for its many callers.
     private func link(_ label: String, action: @escaping () -> Void) -> some View { pill(label, action: action) }
     /// An outlined pill; `filled` takes the card colour inside its outline, for the row's main way (New to Kosmos?).
-    /// `rounded`: Sign in's rounded rectangle instead of a capsule, beside or near it (kosmos#10937).
+    /// `rounded`: Sign in's rounded rectangle instead of a capsule (kosmos#10937): Send again beside it, and New to Kosmos+?
+    /// in the card above it, so the code step's buttons are one shape. Other steps keep their capsules.
     private func pill(_ label: String, filled: Bool = false, fill: Bool = false, rounded: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { pillLabel(label, filled: filled, fill: fill, rounded: rounded) }.buttonStyle(.plain)
     }

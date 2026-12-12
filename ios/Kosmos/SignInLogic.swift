@@ -550,7 +550,8 @@ enum SignIn {
     /// this one has an account (kosmos#2664). The view sets the address in bold between the two halves.
     static let codeSentLead = "We sent a six-digit code to "   // its space is the view's too: one join, here
     static let codeSentIfAccount = ", if it has a Kosmos+ account."
-    /// The whole sentence as VoiceOver reads it (the bold address is part of one Text).
+    /// The whole sentence, joined from the same three parts the view joins (it cannot call this: the address is bold
+    /// there). It checks the words, not the view's join; the UI test reads the view's end and its check line.
     static func codeSentWords(email: String) -> String { codeSentLead + wrappable(email: email) + codeSentIfAccount }
     static let noCodeCheck = "No code yet? Check the address for a typo, and look in spam."
 

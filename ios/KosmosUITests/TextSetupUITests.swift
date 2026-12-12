@@ -40,13 +40,24 @@ final class TextSetupUITests: XCTestCase {
         // hardware keyboard attached shows no pad; then there is nothing to be under.
         // New to Kosmos+? is in the card, under the rule and above the boxes (Splinter 12-12 17:12).
         let out0 = app.buttons["New to Kosmos+?"]
-        XCTAssertTrue(out0.exists && out0.frame.minY > rule.frame.maxY && out0.frame.maxY < boxes.frame.minY, "New to Kosmos+? is not in the card")
+        let check = app.staticTexts["No code yet? Check the address for a typo, and look in spam."]
+        XCTAssertTrue(out0.exists && out0.frame.minY > check.frame.maxY && out0.frame.maxY < boxes.frame.minY, "New to Kosmos+? is not in the card, under the check")
         let pad = app.keyboards.firstMatch
         if pad.waitForExistence(timeout: 3) {
             Thread.sleep(forTimeInterval: 1.5)   // the pad's slide (and the view's scroll after it) has finished: frames at rest
             XCTAssertLessThanOrEqual(out0.frame.maxY, pad.frame.minY + 1, "New to Kosmos+? is under the number pad")
             XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "Sign in is under the number pad")
             XCTAssertLessThanOrEqual(again.frame.maxY, pad.frame.minY + 1, "Send again is under the number pad")
+            // Review 3: not under the pad, and not scrolled off the top either (the scroll moves the column up).
+            let top = app.windows.firstMatch.frame.minY
+            for (el, what) in [(out0, "New to Kosmos+?"), (again, "Send again"), (signIn, "Sign in")] {
+                XCTAssertTrue(el.isHittable && el.frame.minY >= top, "\(what) is not in view with the number pad up")
+            }
+            keep(app, "code-pad-up")
+        } else {
+            // A hardware keyboard shows no pad: say so in the results, so a skipped check is not read as a pass.
+            let note = XCTAttachment(string: "no software keyboard on this simulator: the above-the-pad checks did not run")
+            note.name = "pad-check-skipped"; note.lifetime = .keepAlways; add(note)
         }
         let out = app.buttons[label]
         XCTAssertTrue(out.exists, "the code step offers no way to make an account")
