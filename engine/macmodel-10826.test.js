@@ -205,8 +205,13 @@ test('#10826 the other Kosmoses on the computer never send the model, even if a 
 test('#10826 macModel: the real read on this Mac answers a model identifier (macOS only)', { skip: process.platform !== 'darwin' }, async (t) => {
   mm.resetKept();
   t.after(() => mm.resetKept());
+  // The raw read itself, so a broken wrapper cannot pass as "not an Apple identifier".
+  const raw = require('node:child_process').execFileSync('/usr/sbin/sysctl', ['-n', 'hw.model'], { encoding: 'utf8' }).trim();
+  assert.ok(raw.length > 0, 'sysctl hw.model answered nothing');
   const v = await mm.macModel();
-  assert.match(String(v), mm.MODEL_SHAPE, 'the real sysctl read did not give a model identifier: ' + v);
+  // On Apple hardware it is the identifier; a virtual machine from another vendor ("VMware7,1") is left out.
+  if (mm.MODEL_SHAPE.test(raw)) assert.equal(v, raw);
+  else { t.diagnostic('not an Apple model identifier here: ' + raw); assert.equal(v, null); }
 });
 
 test('#10826 macModel: overlapping calls share one read', async (t) => {
@@ -217,4 +222,30 @@ test('#10826 macModel: overlapping calls share one read', async (t) => {
   const [a, b] = await Promise.all([mm.macModel({ platform: 'darwin', exec }), mm.macModel({ platform: 'darwin', exec })]);
   assert.equal(a, 'Mac16,11'); assert.equal(b, 'Mac16,11');
   assert.equal(calls, 1, 'two overlapping calls read twice');
+});
+
+test('#10826 macModel: a clock that went back after a failure reads again at once', async (t) => {
+  mm.resetKept();
+  t.after(() => mm.resetKept());
+  let calls = 0;
+  const T0 = 10_000_000;
+  assert.equal(await mm.macModel({ platform: 'darwin', exec: async () => { calls++; throw new Error('x'); }, now: T0 }), null);
+  assert.equal(await mm.macModel({ platform: 'darwin', exec: async () => { calls++; return 'Mac16,11'; }, now: T0 - 3_600_000 }), 'Mac16,11');
+  assert.equal(calls, 2, 'a clock gone back kept the model out');
+});
+
+test('#10826 rollup: a change send carries the model too', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'macmodel-10826-w-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const c = coordinator();
+  await oe.enroll('ACME-JOIN-1234', true, { root, remote: c });
+  accept(root, [AGENTS_LINE, MODEL_LINE]);
+  const macModel = async () => 'Mac16,11';
+  const T = Date.UTC(2026, 11, 11, 12);
+  assert.equal((await r.tick({ root, remote: c, sources: sources(), now: T, macModel })).reason, 'daily');
+  const more = Object.assign(sources(), { survey: () => ({ ok: true, agents: [{ name: 'newbie', folder: '/g', job: null, profile: true }] }) });
+  const res = await r.tick({ root, remote: c, sources: more, now: T + 11 * 60e3, macModel });
+  assert.equal(res.reason, 'change', 'CONTROL: the second tick is a change send: ' + JSON.stringify(res));
+  const bodies = c.sent.filter((x) => x.route === r.ROUTE).map((x) => x.body);
+  assert.equal(bodies[bodies.length - 1].computerModel, 'Mac16,11');
 });
