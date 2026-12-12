@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: titlemenu-10800
-diff_hash: ee04b0465dcf43de75d7509a4d39a3d95da350e54528caa8db7dd0a5fc0a47e1
+diff_hash: 2e0573eff716c016e7ccbe858e9afe4bd244f12e75886ec2c22b0c82a6b060a3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T09:36:21Z
+timestamp: 2026-12-12T11:58:18Z
 iterations: 5
 converged: true
 ---
@@ -55,3 +55,7 @@ converged: true
 - Fix 5c95716608: bar items need 44 wide, and 36 tall on iOS 26 (44 before); UIKitListArm.set removed (#10909 deletes it; main draws the UIKit list without it, and main's CI has no list-0 arm).
 - Round 5 (Sonnet), no blocker. [WARNING] the relaxed height no longer tests the card's 44-point target: FIXED in ce1f12ad60, the chat menu on iOS 26 is opened by a tap 19 pt above the button's centre (outside 36, inside 44), so the menu opening measures the touch target. [WARNING] dropping set() changes a list-0 arm: no such arm runs on main (ui-sample.sh); the bar does not depend on the list. [NIT] let instead of var: FIXED.
 - UI-test target type-check (73 files): clean.
+
+### Rebase onto main adfd2b5391 (after #10909 deleted the old chat list), 12-12 05:58 CST
+- One recurring conflict in ios/Kosmos/ChatView.swift beside listPadV: this branch's moreSymbol and titleRoomTaken kept, #10909's reworded comment kept.
+- No use of a name #10909 removed. All logic runners pass (room 1347/1347), release type-check clean, UI-test target type-check (73 files) clean.
