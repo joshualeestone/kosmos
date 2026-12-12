@@ -86,6 +86,11 @@ async function seenIsCurrent() {
           SERVED_VERSION = s === 'stale' ? '9.9.9' : null;
           const meta = document.querySelector('meta[name="kosmos-version"]');
           if (meta && s === 'stale') meta.setAttribute('content', '0.0.1');
+          /* kosmos#10856 (a break #4347 left on main): a stale page that is quiet now reloads itself once
+             (updateSafeReload), even in front, and this check's page is quiet, so the reload took the chip away
+             (dark/stale failed on main 2bfba7c425). The chip is what a page shows once it has already reloaded
+             itself for that version, so the check says so, with the same key updateSafeReload writes. */
+          if (s === 'stale') sessionStorage.setItem('kosmos-auto-reloaded', '9.9.9');
           /* #758: ENGINE_STALE outranks both states this check drives (#338,
              by design -- a server behind the code on disk makes an update
              offer or a stale page moot). The page's own poll set it from a
