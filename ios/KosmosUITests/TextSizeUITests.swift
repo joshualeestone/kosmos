@@ -28,6 +28,14 @@ final class TextSizeUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    /* At most `times` steps, stopping as soon as `done()` is true (kosmos#10924). Not `for _ in 0..<n where !done()`: a
+       Swift `where` filters each pass and never ends the loop, so it asked the simulator `done()` on every remaining
+       pass after the answer was already yes, about 1 to 2 s a time on a CI runner. */
+    private func untilDone(_ times: Int, _ done: () -> Bool, _ step: () -> Void) {
+        var n = 0
+        while n < times && !done() { n += 1; step() }
+    }
+
     // The row is one stepper to accessibility, with no child buttons a test can reach, so the test taps the real minus
     // (left end) and plus (right end) where a finger would. Its value is read from the stepper.
     private func press(_ row: XCUIElement, up: Bool, in app: XCUIApplication) {
@@ -178,13 +186,13 @@ final class TextSizeUITests: XCTestCase {
         let value = size.value as? String ?? ""
         if taps > 0 { XCTAssertNotEqual(value, "100% (default)", "taps on plus did not change the size") }
         let row = app.buttons["settings-account"]
-        for _ in 0..<8 where !row.isHittable { app.swipeUp() }
-        for _ in 0..<14 where !row.isHittable { app.swipeDown() }
+        untilDone(8, { row.isHittable }) { app.swipeUp() }
+        untilDone(14, { row.isHittable }) { app.swipeDown() }
         XCTAssertTrue(row.isHittable, "no Your Kosmos+ account row in Settings")
         row.tap()
         let retire = app.buttons["Retire studio"]
         XCTAssertTrue(retire.waitForExistence(timeout: 10), "no Retire on the account screen")
-        for _ in 0..<6 where !retire.isHittable { app.swipeUp() }
+        untilDone(6, { retire.isHittable }) { app.swipeUp() }
         retire.tap()
         let words = app.staticTexts["Type K7QX to retire studio; it will stop answering."]
         XCTAssertTrue(words.waitForExistence(timeout: 5), "the Retire sheet did not open")
@@ -211,11 +219,19 @@ final class TextSizeUITests: XCTestCase {
         let m = message(app, n)
         let win = app.windows.firstMatch.frame
         let step = win.height / 3
+        /* kosmos#10924: one search of the chat a pass. Each look at a message searches all 260 of them (about 3.4 s on a CI
+           runner), and asking isHittable and then for a snapshot made it two. A row drawn wholly inside the middle band of
+           the window is clear of the navigation bar above and the message box below, so its snapshot alone says it is
+           reached, and the same snapshot gives its height. Every message in this sample chat is one line
+           (KOSMOS_SAMPLE_LONG=1), far shorter than the band. */
+        let band = win.insetBy(dx: 0, dy: win.height * 0.2)
         var seen: CGRect? = nil   // the row's last frame, for the side to look on if it is lost again
         var passes = 0
-        while passes < 15 && !m.isHittable {   // stops at the first hittable look
-            passes += 1
+        while passes < 16 {
             let f = (try? m.snapshot())?.frame ?? .zero
+            if !f.isEmpty, band.contains(f) { return f.height }   // reached
+            passes += 1
+            if passes == 16 { break }
             if !f.isEmpty { seen = f }
             let lost: CGFloat = (seen.map { $0.midY > win.midY } ?? false) ? -step : step
             let dy = f.isEmpty ? lost : max(-step, min(step, win.midY - f.midY))
@@ -223,15 +239,8 @@ final class TextSizeUITests: XCTestCase {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        guard m.isHittable else {
-            print("TEXTSIZE message \(n) not reached; last frame seen \(seen.map { "\($0)" } ?? "none")")
-            return nil
-        }
-        guard let shot = try? m.snapshot() else {
-            print("TEXTSIZE message \(n) was hittable but could not be read a moment later")
-            return nil
-        }
-        return shot.frame.height
+        print("TEXTSIZE message \(n) not reached; last frame seen \(seen.map { "\($0)" } ?? "none")")
+        return nil
     }
     private func leaveChat(_ app: XCUIApplication) {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
@@ -241,14 +250,15 @@ final class TextSizeUITests: XCTestCase {
     private func inSettings(_ app: XCUIApplication, _ act: (XCUIElement) -> Void) {
         app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings'")).firstMatch.tap()
         // The list builds rows near the screen only, so the row exists once it is scrolled to (it sits below the account).
-        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10) || app.collectionViews.firstMatch.waitForExistence(timeout: 10), "Settings did not open")
+        // The list first: Settings shows no navigation bar, so asking for one first cost the full 10 s each visit (#10924).
+        XCTAssertTrue(app.collectionViews.firstMatch.waitForExistence(timeout: 10) || app.navigationBars.firstMatch.waitForExistence(timeout: 10), "Settings did not open")
         let row = element(app, "settings-text-size-row")
-        for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp(); _ = row.waitForExistence(timeout: 1) }
+        untilDone(12, { row.exists && row.isHittable }) { app.swipeUp(); _ = row.waitForExistence(timeout: 1) }
         XCTAssertTrue(row.exists && row.isHittable, "the Text size row could not be reached in Settings")
         act(row)
         // Run 12: after scrolling Settings down the tab bar was gone from the tree; scrolling back up brings it.
         let agents = app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Agents'")).firstMatch
-        for _ in 0..<8 where !(agents.exists && agents.isHittable) { app.swipeDown(); _ = agents.waitForExistence(timeout: 1) }
+        untilDone(8, { agents.exists && agents.isHittable }) { app.swipeDown(); _ = agents.waitForExistence(timeout: 1) }
         XCTAssertTrue(agents.exists && agents.isHittable, "no Agents tab after Settings")
         agents.tap()
     }
