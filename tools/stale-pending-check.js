@@ -68,9 +68,10 @@ function parseJson(text) {
  */
 function check({ pr, repo, minMinutes, now, run }) {
   const errors = [];
-  // gh pr checks exits non-zero (8) while checks are pending and still prints the JSON, so the
-  // answer is "did we get a JSON array", never the exit code.
-  const checks = parseJson(run(['pr', 'checks', String(pr), '--repo', repo, '--json', 'name,bucket,link']).stdout);
+  // gh pr checks may exit 8 while checks are pending and still print the JSON, so its exit code is not
+  // the answer; a call the runner cut off (status -1: a timeout, the budget, no gh) is a failed read.
+  const checksRes = run(['pr', 'checks', String(pr), '--repo', repo, '--json', 'name,bucket,link']);
+  const checks = checksRes.status === -1 ? undefined : parseJson(checksRes.stdout);
   if (!Array.isArray(checks)) return { code: EXIT.READ, stale: [], errors: ['could not read the checks of #' + pr], notes: [] };
   const stale = [];
   const notes = [];
