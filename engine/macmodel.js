@@ -6,16 +6,17 @@
    those, guarded by engine/computerprint-5532.test.js).
 
    macOS only. null off macOS, on any failure, or for anything not shaped like a model identifier. A good read is kept
-   for the life of the process; after a failed one the next call within RETRY_MS answers null without reading again.
+   for the life of the process; after a failed one, a call within RETRY_MS (10 minutes) answers null without reading again.
    The read runs asynchronously, so the board's server is never blocked on it. The rollup sends it only under accepted
    words that name "the model of this computer" (engine/orgenroll.js NAMES_MODEL). */
 const { execFile } = require('child_process');
 
-// Letters, then major,minor: "Mac16,11", "Macmini9,1", "MacBookPro18,3", "iMac21,1".
-const MODEL_SHAPE = /^[A-Za-z]{2,24}[0-9]{1,3},[0-9]{1,3}$/;
+// One of Apple's model prefixes, then major,minor: "Mac16,11", "Macmini9,1", "MacBookPro18,3", "iMac21,1", and
+// "VirtualMac2,1" in a virtual machine. Nothing else passes, so no other string can leave the computer as the model.
+const MODEL_SHAPE = /^(?:Mac|Macmini|MacBook|MacBookAir|MacBookPro|MacPro|iMac|iMacPro|VirtualMac)[0-9]{1,3},[0-9]{1,3}$/;
 const SYSCTL = '/usr/sbin/sysctl';
 const READ_MS = 2000;
-const RETRY_MS = 60 * 60 * 1000;
+const RETRY_MS = 10 * 60 * 1000;
 
 let good = null;        // the identifier, once read
 let failedAt = null;    // when the last read failed (Date.now()), or null
