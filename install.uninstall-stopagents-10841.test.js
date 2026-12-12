@@ -36,9 +36,10 @@ const REAL_TMUX = (() => {
 const SKIP = SKIP_POSIX_SHELL || (REAL_TMUX ? false : 'no tmux on this machine');
 /* kosmos#10929: what a fixture session runs once it has nothing else to do. A hard kill (SIGKILL; tools/run-tests.sh
    sends one to a file that outlives its TERM) skips every t.after, so a session left running a cat kept its private
-   server up with nothing to end it. HOLD checks every second and ends once this test process is gone; then its session closes, and tmux exits
-   with its last session. TEST_ALIVE is the same check, for the loops that wait before the uninstall starts. Run under
-   /bin/sh, never the person's own shell. THE HOLD PIN, below, keeps every new-session here on one of the two. */
+   server up with nothing to end it. HOLD checks every second and ends once this test process is gone; then its
+   session closes, and tmux exits with its last session. TEST_ALIVE is the same check, for the loops that wait before
+   the uninstall starts. Run under /bin/sh, never the person's own shell. THE HOLD PIN, below, holds every new-session
+   here to HOLD. */
 const TEST_ALIVE = `kill -0 ${process.pid} 2>/dev/null`;
 const HOLD = `while ${TEST_ALIVE}; do sleep 1; done`;
 
@@ -511,10 +512,11 @@ test('ONLY ANOTHER INSTALL\'S AGENT: the run does not also say it found no runni
 
 /* kosmos#10929: a fixture session must end with this test process, so a hard kill leaves no server behind. That was
    measured by hand (a SIGKILL left one server before HOLD, none after); this pin holds the file to the shape that was
-   measured, by its text: every new-session starts /bin/sh with HOLD or TEST_ALIVE, and none runs a cat, a long sleep
-   or a tail -f. It cannot see a session started some other way (a helper in another file, an argument list built at
-   run time). */
-test('THE HOLD PIN: every new-session here starts /bin/sh on HOLD or TEST_ALIVE, and none runs a command that never ends', () => {
+   measured, by its text: every new-session starts /bin/sh on a command that reaches HOLD, and none runs a cat, a long
+   sleep or a tail -f. A command written as ${cmd} is read from its nearest `const cmd =` line above the call. It cannot
+   see a session started some other way (a helper in another file, an argument list built at run time, a command held
+   in a name other than cmd). */
+test('THE HOLD PIN: every new-session here starts /bin/sh on a command that reaches HOLD, and none runs a command that may not end', () => {
   const src = fs.readFileSync(__filename, 'utf8');
   assert.doesNotMatch(src, /exec\s+cat\b/, 'a fixture session runs a cat that outlives a killed test (#10929)');
   const starts = [...src.matchAll(/['"`]new-session['"`]/g)].map((m) => m.index);
@@ -523,9 +525,16 @@ test('THE HOLD PIN: every new-session here starts /bin/sh on HOLD or TEST_ALIVE,
     const next = k + 1 < starts.length ? starts[k + 1] : src.length;
     const end = src.indexOf('.status', i);
     assert.ok(end !== -1 && end < next, `a new-session call with no .status before the next one, so its command cannot be read: ${src.slice(i, i + 200)}`);
-    const site = src.slice(i, end);
+    let site = src.slice(i, end);
+    if (site.includes('${cmd}')) {
+      const d = src.lastIndexOf('const cmd = ', i);
+      assert.ok(d !== -1, `a new-session runs \${cmd} with no const cmd above it: ${site}`);
+      const def = src.slice(d, src.indexOf('\n', d));
+      assert.match(def, /\$\{HOLD\}`;$/, `a fixture session's cmd does not end on HOLD: ${def}`);
+      site += '\n' + def;
+    }
     assert.match(site, /'\/bin\/sh', '-c'/, `a fixture session runs in the person's own shell, not /bin/sh: ${site}`);
-    assert.match(site, /\b(HOLD|TEST_ALIVE)\b/, `a fixture session does not end with the test process: ${site}`);
-    assert.doesNotMatch(site, /\bcat\b|\bsleep\s+\d{3,}|\btail\s+-f\b/, `a fixture session runs a command that never ends: ${site}`);
+    assert.match(site, /\bHOLD\b/, `a fixture session does not end with the test process: ${site}`);
+    assert.doesNotMatch(site, /\bcat\b|\bsleep\s+\d{3,}|\btail\s+-f\b/, `a fixture session runs a command that may not end (a cat, a long sleep or a tail -f): ${site}`);
   });
 });
