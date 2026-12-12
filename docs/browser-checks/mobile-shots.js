@@ -2937,7 +2937,7 @@ const SCREENS = [
     await page.mouse.move(1, 1);
   } },
   /* #5787 (Mona Lisa): the connected Kosmos+ pane, where every sign-in now lands: the connect block (line art, the
-     address with Copy, the Scan to connect code, the store buttons greyed with Coming soon) at the top. */
+     address with Copy, the Scan to connect code, the App Store and Google Play badges, live since kosmos#10934) at the top. */
   { name: 'plus-connected', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await orgConnected(page, false); await at(page, '?tab=settings&sec=plus');
     await page.waitForSelector('#plus-chip .plus-store', { state: 'visible', timeout: 10000 });
     await page.evaluate(() => scrollTo(0, 0));
