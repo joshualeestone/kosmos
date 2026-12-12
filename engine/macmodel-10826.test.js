@@ -59,7 +59,7 @@ test('#10826 the consent phrase: the proposed company line names the model; the 
   assert.equal(oe.NAMES_MODEL.test('agent names, but never the model of this computer'), false);
   assert.equal(oe.NAMES_MODEL.test('not the model of this computer'), false);
   // It must not be read as consent to usage reports either.
-  assert.equal(/\b(tokens?|usage|costs?)\b/i.test(LINE), false, 'the model line would be read as consent to usage');
+  assert.equal(oe.NAMES_USAGE.test(LINE), false, 'the model line would be read as consent to usage');
 });
 
 /* A coordinator that enrolls this world, answers status and takes rollups (as orgrollup-5532.test.js's). */
@@ -116,6 +116,10 @@ test('#10826 rollup: the model goes only under words that name it', async (t) =>
   assert.equal(named.res.sent, true, JSON.stringify(named.res));
   assert.equal(named.rollups.length, 1);
   assert.equal(named.rollups[0].body.computerModel, 'Mac16,11', 'the daily rollup did not carry the model under words naming it');
+  // A line mentioning the phrase in passing, or negating it, does not turn it on through acceptedConsent either.
+  const passing = await sendOnce(t, [AGENTS_LINE, 'agent names, but never the model of this computer'], 'Mac16,11');
+  assert.equal(passing.reads, 0, 'a negated mention read the model');
+  assert.equal('computerModel' in passing.rollups[0].body, false);
   // Without the line, the model is not even read, and the body has no model field.
   const unnamed = await sendOnce(t, [AGENTS_LINE], 'Mac16,11');
   assert.equal(unnamed.res.sent, true, JSON.stringify(unnamed.res));

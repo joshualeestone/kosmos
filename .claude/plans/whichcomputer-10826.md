@@ -43,3 +43,7 @@ The console half is kosmos-relay branch whichcomputer-10826 (one relay push, aft
 - New engine/macmodel-10826.test.js (the read, its gates, and the rollup field under and without the phrase).
 - Existing org tests (orgrollup-*, orgenroll-*, computerprint-5532) unchanged and passing.
 - Pre-PR validation through the queue (queued-heavy).
+- The board's NAMES_MODEL and the coordinator's names_model are the same test (leading space trimmed, any case, the line
+  starts with the phrase as whole words), checked by reading both on 2026-12-11. The coordinator refuses a whole rollup
+  that carries the model under words that do not name it, so the two must stay in step; the coordinator's
+  the_model_is_accepted_exactly_when_the_consent_words_name_it pins the served line.
