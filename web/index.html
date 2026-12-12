@@ -75424,17 +75424,27 @@ document.getElementById('you-file-btn').addEventListener('click', () => {
   document.getElementById('you-file').click();
 });
 /* kosmos#10932 (Josh 12-12: "we're trying to click it and it's not allowing us to change the avatar"): a tap on the
-   picture itself changes it, as "Change picture" does, on the agent's page and on your own in Settings. The tap goes
-   through the button, so it is never live where the button is not: an untied or withdrawn agent's disabled button
-   (and the reason beside it) stays the answer. The agent's button is in its Profile section, so the tap shows that
-   section first (detailGo, which keeps the page; openDetail would rebuild it and drop typed instructions), where the
-   button's "Saved." or error lands. Not focusable: the button beside each picture is the keyboard and VoiceOver way,
-   and the faces stay out of the accessibility tree as before (#you-face's ruling). */
+   picture itself changes it, as "Change picture" does, on the agent's page and on your own in Settings. The tap
+   presses the button, so the button's own rules hold (a disabled button, an untied or withdrawn agent's, opens
+   nothing; the guard here only keeps such a page from moving). The page stays where it is while the picker is open,
+   so a stray tap on the small picture in a conversation costs nothing if the picker is cancelled; once a picture is
+   CHOSEN, the agent's Profile section is shown, where the button's "Saved." or error lands (detailGo keeps the page;
+   openDetail would rebuild it and drop typed instructions). Not focusable: the button beside each picture is the
+   keyboard and VoiceOver way, and the faces stay out of the accessibility tree as before (#you-face's ruling). */
+let FACE_PICK = false;
 document.querySelector('#panel-detail .detail-av').addEventListener('click', () => {
   const btn = document.getElementById('d-file-btn');
   if (!CURRENT || btn.disabled || !document.getElementById('d-swarm').hidden) return;   // a swarm's cluster is not a picture
-  if (detailSection('profile').hidden) detailGo('profile');
+  FACE_PICK = true;
   btn.click();
+});
+/* A change fires only when a picture was chosen (a cancelled picker fires none), and it runs after the upload's own
+   change handler, which has already cleared the input, so the files are not read here. A flag left by a cancelled
+   tap is harmless: the next change comes from the Profile section, where detailGo is not needed. */
+document.getElementById('d-file').addEventListener('change', () => {
+  if (!FACE_PICK) return;
+  FACE_PICK = false;
+  if (detailSection('profile').hidden) detailGo('profile');
 });
 document.getElementById('you-face').addEventListener('click', () => {
   document.getElementById('you-file-btn').click();

@@ -7,7 +7,7 @@ On an agent's page and on your own profile in Settings, a tap on the picture ope
 Josh 12-12, on his phone: "we're trying to click it and it's not allowing us to change the avatar", for a new agent's default picture and for his own. Measured on a throwaway board at phone size (Chromium Pixel 7, WebKit iPhone 14): neither picture had a click handler; only the buttons opened the picker, and the agent's button is not on its page as it opens (it is in the Profile section).
 
 ## The change (web/index.html)
-- The agent page's `.detail-av` click: if the page has an agent, its "Change picture" is live and no swarm cluster stands in for the picture, it shows the Profile section with detailGo (which keeps the page; openDetail would rebuild it and drop typed instructions) and clicks the button, so the button's own rules and messages apply.
+- The agent page's `.detail-av` click: if the page has an agent, its "Change picture" is live and no swarm cluster stands in for the picture, it clicks the button, so the button's own rules apply. The page stays where it is while the picker is open; when a picture is chosen (the input's change, which a cancelled picker never fires) it shows the Profile section with detailGo (which keeps the page; openDetail would rebuild it and drop typed instructions), where the button's "Saved." or error lands.
 - `#you-face` click: clicks "Change picture" beside it.
 - A pointer cursor on both while live; the default cursor on a disabled agent's or a swarm's picture.
 - Not focusable, no role: the buttons stay the keyboard and VoiceOver way, and #you-face keeps its aria-hidden ruling.
@@ -20,3 +20,10 @@ Josh's restart made it work. Neither candidate (the agent shown untied in a long
 
 ## Weakest premise
 That a programmatic .click() on the button, from a tap on the picture, keeps the user activation the file picker needs in every engine. Measured in Chromium and WebKit through Playwright (real taps at phone size); not measured in the Mac app's own web view or on a real iPhone.
+
+## Review 1 (opus, blind)
+- WARNING taken: a tap on the small picture in a conversation moved the page to Profile even if the picker was then cancelled. Now the page moves only once a picture is chosen.
+- WARNING taken with it: detailGo's focus (and its keyboard ring) now follows a chosen picture, not a bare tap.
+- WARNING kept, written down: the withdrawn and untied arms pass on main too (a disabled button opens nothing); they guard a later handler that skips the button. The check's header says so.
+- NIT taken: the handler's comment says the disabled guard only keeps such a page from moving.
+- Not measured: that a cancelled picker leaves the page on its section. Reasoned from the change event, which a cancel does not fire; Playwright cannot cancel a file chooser.
