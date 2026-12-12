@@ -22,6 +22,16 @@ reads the summary line found none and stopped as if the format had changed.
 - cli.task-files-8214.test.js: its two pinned empty outputs now include the zero line.
 - Mutant: with the new line removed, both empty-case tests fail and the control passes.
 
+## Review 1 (Opus): converged, no BLOCKER or MAJOR
+- Confirmed: the zero line matches the non-empty line's wording for one project and --all; the only pins of the old
+  output were the two in cli.task-files-8214.test.js; the exit code is unchanged and error paths never reach it.
+- Named, not changed (MINOR, older than this): when only closed tasks' files were checked, the line starts
+  "N closed task(s) with a delivered file" (#10880's pinned shape), which a pattern for "built tasks" misses.
+- Named (NIT): with files, the "built without --file" and "since withdrawn" counts trail the summary line; with none they
+  stay on the sentence, so a pattern anchored at "missing.$" reads the zero line but not a line with those trailers.
+- Named (NIT): when nothing was checked but older closed tasks were left out, the zero line is followed by the line that
+  says how many were not checked.
+
 ## Weakest premise
 That scripts read the summary line by this shape. The card's report says its scripts looked for the summary line; a
 script that matched the exact sentence for the empty case still finds it, since it is kept.
