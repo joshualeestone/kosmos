@@ -694,7 +694,7 @@ const WEBVIEW2_SLOTS = {
   ICoreWebView2WebResourceResponse: ['aafcc94f-fa27-48fd-97df-830ef75aaec9', ['get_Content']],
   ICoreWebView2Settings: ['e562e4f0-d7fa-43ac-8d71-c05150499f00', ['get_IsScriptEnabled', 'put_IsScriptEnabled',
     'get_IsWebMessageEnabled', 'put_IsWebMessageEnabled', 'get_AreDefaultScriptDialogsEnabled', 'put_AreDefaultScriptDialogsEnabled',
-    'get_IsStatusBarEnabled', 'put_IsStatusBarEnabled']],
+    'get_IsStatusBarEnabled', 'put_IsStatusBarEnabled', 'get_AreDevToolsEnabled', 'put_AreDevToolsEnabled']],
   ICoreWebView2NavigationStartingEventArgs: ['5b495469-e119-438a-9b18-7604f25f2e49', ['get_Uri', 'get_IsUserInitiated',
     'get_IsRedirected', 'get_RequestHeaders', 'get_Cancel', 'put_Cancel', 'get_NavigationId']],
   ICoreWebView2NewWindowRequestedEventArgs: ['34acb11c-fc37-4418-9132-f9c21d1eafb9', ['get_Uri', 'put_NewWindow', 'get_NewWindow', 'put_Handled']],
