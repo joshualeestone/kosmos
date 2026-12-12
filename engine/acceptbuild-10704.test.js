@@ -31,7 +31,8 @@ const stored = (id, n) => tasks.byNumber(projects.readAll().find((x) => x.id ===
 function afterAccept(id, n) {
   const at = Date.parse(stored(id, n).buildAcceptedAt);
   assert.ok(Number.isFinite(at), 'CONTROL: the accept stamped buildAcceptedAt');
-  while (Date.now() <= at) { /* at most a millisecond */ }
+  // At most a millisecond on a clock that moves; a frozen clock fails here by name rather than as a test timeout.
+  for (let i = 0; Date.now() <= at; i += 1) assert.ok(i < 1e8, 'the clock did not move past the accept');
 }
 const LANDED = { landedCommit: 'a'.repeat(40), landedRepo: '/tmp/repo.git', landedOnRemote: true, landedBy: 'ada', landedAt: '2026-12-10T10:00:00.000Z' };
 const RESULTS = { doneWhenResults: [{ check: 1, met: true, how: 'node --test, 4 of 4', by: 'ada', at: '2026-12-10T10:01:00.000Z' }] };

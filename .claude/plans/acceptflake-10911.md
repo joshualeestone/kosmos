@@ -20,6 +20,14 @@ accepted build's. Two sites: line 138 (the one CI caught) and line 151 (same pat
 A probe clock (1 ms per 50 reads, then per 500) forces the writes into one millisecond. The old file fails at both sites,
 the new one passes 8 of 8 each time. On the real clock the file and engine.reachable pass 16 of 16.
 
+## Review 1 (Sonnet): converged, no BLOCKER or MAJOR
+- Confirmed: both stamps come from `new Date().toISOString()`, so after the wait the report is at least a millisecond later.
+- Confirmed: keeping the strict `>` is the safe side.
+- Taken (NIT): the wait is capped and fails by name ("the clock did not move past the accept") instead of hanging. Measured
+  under a frozen probe clock.
+- Checked by me: server.acceptbuild-10704.test.js stubs acceptBuilt and writes no report, and web.acceptbuild-10704.test.js
+  calls neither, so the two engine sites are the only ones.
+
 ## Weakest premise
-A busy wait in a test. It ends after at most a millisecond on any clock that moves; on a frozen clock it would hang
-rather than pass, which is the right failure.
+A busy wait in a test. It ends within a millisecond on any clock that moves forward. A wall clock stepped backwards inside
+that millisecond could still race, which a test can live with.
