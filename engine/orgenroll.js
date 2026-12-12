@@ -48,7 +48,7 @@ const STOPPED_FILE = 'org-stopped.json';   // { at, name, kind } (kind since #65
 const LEAVE_PENDING_FILE = 'org-leave-pending';   // a leave the company has not confirmed yet; retried on start and hourly
 const NAME_MAX = 120;      // a company name or slug, as the page shows it
 const LINE_MAX = 300;      // one consent line
-const LINES_MAX = 12;      // lines in one consent list
+const LINES_MAX = 24;      // lines in one consent list (kosmos#10903: was 12; a list cut here records no consent, see servedHash)
 const WORLD_ID = /^[0-9a-f]{32}$/;
 /* A code is typed or pasted by a person (or comes from the join link's #code=). Kept to a bounded, plain shape so
    nothing else is ever signed and sent in its place. */
