@@ -5091,6 +5091,10 @@ class BoardWindowForm : System.Windows.Forms.Form
         webView.get_Settings(out settings);
         // No link preview in the corner: this is an app window, not a browser.
         settings.put_IsStatusBarEnabled(0);
+        // kosmos-relay#917: match the Mac app, no developer tools in the shipped window (F12, Ctrl+Shift+I and the
+        // menu's Inspect item all go with this setting). A developer turns them back on for one run with
+        // KOSMOS_WEBVIEW_DEVTOOLS=1 in the environment Kosmos starts from; anything else leaves them off.
+        settings.put_AreDevToolsEnabled(Environment.GetEnvironmentVariable("KOSMOS_WEBVIEW_DEVTOOLS") == "1" ? 1 : 0);
         long token;
         webView.add_NavigationStarting(new NavigationStarting(this), out token);
         webView.add_NewWindowRequested(new NewWindowRequested(this), out token);
@@ -7340,6 +7344,9 @@ public interface ICoreWebView2Settings
     void _unused_put_AreDefaultScriptDialogsEnabled();
     void _unused_get_IsStatusBarEnabled();
     void put_IsStatusBarEnabled(int isStatusBarEnabled);
+    // kosmos-relay#917: the next two slots in WebView2.h's ICoreWebView2Settings, in its order.
+    void _unused_get_AreDevToolsEnabled();
+    void put_AreDevToolsEnabled(int areDevToolsEnabled);
 }
 
 [ComImport, Guid("5b495469-e119-438a-9b18-7604f25f2e49"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
