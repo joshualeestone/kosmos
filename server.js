@@ -20155,7 +20155,7 @@ const server = http.createServer(async (req, res) => {
                   + 'We could not save that it was removed, so if a Claude session on this computer signs it back in, it will show again.'
                 : 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
                 + 'Only its sign-in was cleared: the Claude folder and any history in it are kept. '
-                + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it under your Claude accounts.')
+                + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it at the bottom of your accounts.')
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')

@@ -34534,7 +34534,7 @@ async function paintAccounts(opts) {
               /* #2684: the DEFAULT disconnect clears ONLY the oauth identity from
                  <HOME>/.claude.json; the folder + history are kept. */
               /* kosmos#10943: the default row's control reads as removal, because to the person it is one. */
-              ? 'Removes this account from Kosmos: it is no longer shown, checked or asked about. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept. If a Claude session on this computer signs it back in, it stays hidden until you press Show it under your Claude accounts.'
+              ? 'Removes this account from Kosmos. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept. If a Claude session on this computer signs it back in, Kosmos keeps it hidden until you press Show it at the bottom of your accounts.'
               : a.apiKey
               ? 'Takes this account off the list and erases its saved API key from this computer. Nothing else is deleted: its folder is moved aside and Kosmos stops looking inside it, so any history kept only there will not appear any more.'
               : 'Takes this account off the list. Its sign-in file stays on this computer, so nothing is deleted, and Kosmos stops looking inside it, so any history kept only there will not appear any more.')
@@ -34593,7 +34593,8 @@ async function paintAccounts(opts) {
       showHid.disabled = true;
       try {
         const r = await fetch('/api/accounts/claude/default/show', { method: 'POST' });
-        if (!r.ok) throw new Error('no');
+        const o = await r.json().catch(() => null);
+        if (!r.ok || !o || o.ok !== true) throw new Error('no');   // review 3: a 200 that did not clear it is a failure too
         paintAccounts();
       } catch {
         showHid.disabled = false;
@@ -35253,7 +35254,8 @@ async function paintAccounts(opts) {
                 ? ' ' + acctModelWarn(target, cards, (c) => (c && (c.name || c.sessionName)) || 'an agent', acctPrimaryName(target)) : '';
               msg.textContent = String((out && out.error) || 'Agents are set up to run on this account.')
                 + ' Press again to move ' + (one ? 'it' : 'them') + ' to ' + acctPrimaryName(target)
-                + ', the same as Move does, and then remove this account.' + warn;
+                + ', the same as Move does, and then remove this account. Running agents restart on '
+                + acctPrimaryName(target) + '.' + warn;
               if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
             }
             btn.focus({ preventScroll: true });
@@ -35345,7 +35347,7 @@ async function paintAccounts(opts) {
           btn.focus({ preventScroll: true });
           return;
         }
-        if (!res.ok) throw new Error((out && out.error) || 'We could not remove that account.');
+        if (!res.ok) throw new Error((movedSaid ? movedSaid + ' ' : '') + ((out && out.error) || 'We could not remove that account.'));   // kosmos#10943 review 3: what moved is still said
         stopFor = null;
         /* 🛑 THE REPAINT MUST COME FIRST, AND THIS ORDER IS THE WHOLE
            PROMISE OF THE CARD. paintAccounts() opens by writing "Checking your
