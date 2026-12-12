@@ -1,7 +1,7 @@
 # tappic-10932: a tap on a picture changes it (kosmos#10932)
 
 ## Finished looks like
-On an agent's page and on your own profile in Settings, a tap on the picture opens the same picker as "Change picture", and the picture chosen that way is saved and shown, at desktop and phone size. Where the button is disabled (an untied or withdrawn agent), a tap on the picture opens nothing.
+On an agent's page and on your own profile in Settings, a tap on the picture opens the same picker as "Change picture", and the picture chosen that way is saved and shown, at desktop and phone size (the browser check runs at desktop size; phone size was measured by hand by tap, Chromium Pixel 7 and WebKit iPhone 14). Where the button is disabled (an untied or withdrawn agent), a tap on the picture opens nothing.
 
 ## Why
 Josh 12-12, on his phone: "we're trying to click it and it's not allowing us to change the avatar", for a new agent's default picture and for his own. Measured on a throwaway board at phone size (Chromium Pixel 7, WebKit iPhone 14): neither picture had a click handler; only the buttons opened the picker, and the agent's button is not on its page as it opens (it is in the Profile section).
@@ -34,3 +34,10 @@ That a programmatic .click() on the button, from a tap on the picture, keeps the
 - NIT taken: a cancelled picker now clears the flag (`cancel` on the input) rather than the comment calling a stale flag harmless.
 - NIT taken: a comment says the agent page has one picture element.
 - NIT kept: a second choice the editor drops while one is open still shows Profile; the editor is a full-screen sheet, so the page behind it is not seen until it closes.
+
+## Review 3 (opus, blind, whole branch)
+- No blocker. No existing test asserts a click on either picture does nothing (web.you-face-1183, web.avatar-crop-surfaces-3117, render-dm-chatfirst-718 checked).
+- WARNING taken: the `cancel` listener from review 2 is removed. In the Mac app a second tap while the picker is open is refused, and WebKit reports the refusal as `cancel`, which cleared the flag while the first picker stayed open (so Profile never showed). A flag left set acts only when Profile is hidden, which the button's own path never is.
+- NIT taken: the arm "stays on her conversation" now needs the picker open, so it fails on main as the other positive arms do.
+- NIT taken: the check's header and this plan say the check runs at desktop size and phone size was measured by hand.
+- NIT taken: the comment no longer states that a cancelled picker fires `cancel` unqualified.

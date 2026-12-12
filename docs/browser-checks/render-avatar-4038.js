@@ -9,7 +9,8 @@
  *  - an untied agent (a stranger's pane): the button is disabled, the reason is on the page, and no picker opens.
  *  - back on a tied agent the button is live and names no reason (aria-describedby is set only while disabled);
  *  - April leaves the board while her page is open: disabled, naming #d-withdrawn; she returns: live, no stale reason.
- *  - kosmos#10932: a click on the PICTURE changes it as the button does: on April's page opened on its conversation it
+ *  - kosmos#10932 (at this check's desktop size; phone size, by tap in Chromium and WebKit, was measured by hand on
+ *    the branch): a click on the PICTURE changes it as the button does: on April's page opened on its conversation it
  *    opens the picker with the page left where it is, shows her Profile section once a picture is chosen, and the
  *    picture saved that way reaches her page; your own picture in Settings opens your picker and saves. On a withdrawn
  *    or untied agent it opens nothing (those two arms guard only a later handler that skips the button: a disabled
@@ -217,8 +218,8 @@ function solidPng(r, g, b) {
   await Promise.all([page.waitForEvent('filechooser', { timeout: 4000 }).then((c) => { faceChooser = c; }).catch(() => {}),
     page.click('#panel-detail .detail-av', { timeout: 3000 }).catch(() => {})]);
   chk(!!faceChooser, '(#10932) a click on April\'s picture opens the picker');
-  chk(await page.evaluate(() => detailSection('profile').hidden && !detailSection('talk').hidden),
-    '(#10932) the page stays on her conversation while the picker is open');
+  chk(!!faceChooser && await page.evaluate(() => detailSection('profile').hidden && !detailSection('talk').hidden),
+    '(#10932) the picker is open and the page stays on her conversation');
   if (faceChooser) {
     await faceChooser.setFiles(yellow);
     await page.waitForFunction(() => !detailSection('profile').hidden, null, { timeout: 4000 }).catch(() => {});
