@@ -91209,6 +91209,7 @@ async function loadRoom() {
       body = await res.json();
       if (mine !== PJ_ROOM_GEN) return;
       if (!res.ok) throw new Error(body.error || 'we could not read the room');
+      if (typeof pjHeldSayCheck === 'function') pjHeldSayCheck(body.rows);   // kosmos#10827 (guarded: tests lift loadRoom alone)
       body.__whole = true;   // a keystroke paints from this body only (review 7)
       if (typeof pjBlockedNoteSet === 'function') pjBlockedNoteSet(body);   // #8631 (guarded: tests lift loadRoom alone)
     } else {
@@ -91216,6 +91217,7 @@ async function loadRoom() {
       const win = PJ_WIN.gen;
       body = await pjWinRead(PJ_CURRENT, PJ_WIN_PAGE, null);
       if (mine !== PJ_ROOM_GEN || win !== PJ_WIN.gen) return;
+      if (typeof pjHeldSayCheck === 'function') pjHeldSayCheck(body.rows);   // kosmos#10827: before the returns below that paint nothing (guarded, as above)
       // #8631: the live part's line, set before the window decides whether to repaint; while the archive is showing, the
       // archive's own read sets it, and this one is kept for when the reader goes back to the room.
       PJ_WIN.hiddenLive = body.hiddenBlocked;
@@ -91569,7 +91571,9 @@ async function pjPostSend(attachment) {
     /* The headline carries the aggregate: "Posted." over a partial
        delivery would say more on the audio channel than the engine did. */
     const allPlaced = Object.values(d.outcomes || {}).every((v) => v === 'placed' || v === 'held');
-    pjRoomAnnounce((allPlaced ? 'Posted. ' : 'Posted, not to everyone. ') + pjReceiptSentence(d.outcomes || {}, p) + (ambig ? ' ' + ambig : ''));
+    const receipt = (allPlaced ? 'Posted. ' : 'Posted, not to everyone. ') + pjReceiptSentence(d.outcomes || {}, p) + (ambig ? ' ' + ambig : '');
+    pjRoomAnnounce(receipt);
+    PJ_HELD_SAY = pjHeldSayFrom(sentProject, d, receipt, ambig);   // kosmos#10827: the room's reads take "has not got it yet" back
     if (PJ_CURRENT === sentProject) await loadRoom();
     /* #6168: kept. The read above normally drew the kept row in its place already; if it did not (the read failed, or
        the person left the project), the pending row goes now rather than lingering as "Sending…". */
@@ -91591,13 +91595,80 @@ async function pjPostSend(attachment) {
   }
 }
 
+/* kosmos#10827: "<agent> has not got it yet" is said once, when the post is answered, and nothing took it back: the post
+   reached the agent a moment later and the line still said it had not. So the page remembers the post the line is
+   about and which agents it named, and each room read (every 5 seconds while the room is open) reads that post's
+   `given`, `waiting` and `missed` lists (the /room route, kosmos#10782). An agent in `given` has it now; one in
+   `missed` is said as the post says it; one in none of them is no longer on record (taken off the project, say), so
+   its clause is only dropped, with nothing claimed about it.
+   ⚠️ Only while the line is still the one this receipt wrote: a later announcement (another post, a reply strip)
+   is never replaced by an older post's news. */
+let PJ_HELD_SAY = null;   // { project, id, held: [still waiting], outcomes, note, said: the line as last written }
+function pjHeldSayFrom(project, d, said, note) {
+  const outcomes = (d && d.outcomes) || {};
+  const held = Object.keys(outcomes).filter((n) => outcomes[n] === 'held');
+  if (!held.length || !d || typeof d.id !== 'string' || !d.id) return null;
+  return { project, id: d.id, held, outcomes: { ...outcomes }, note: typeof note === 'string' ? note : '', said };
+}
+/* Pure: what the line becomes after a read of `rows`, or null when nothing changed. `text` '' clears the line; `track`
+   null ends the watching. A read that does not hold the post (scrolled past the window) changes nothing. */
+function pjHeldSayNext(track, rows, p) {
+  if (!track || !Array.isArray(rows)) return null;
+  const row = rows.find((r) => r && r.kind === 'post' && r.id === track.id);
+  if (!row) return null;
+  const list = (k) => (Array.isArray(row[k]) ? row[k] : []);
+  const still = track.held.filter((n) => list('waiting').includes(n));
+  if (still.length === track.held.length) return null;
+  const names = (xs) => pjJoinNames(xs.map((n) => pjNameOf(p, n)));
+  const got = track.held.filter((n) => !still.includes(n) && list('given').includes(n));
+  const lost = track.held.filter((n) => !still.includes(n) && !got.includes(n) && list('missed').includes(n));
+  /* The rest of the post's own receipt stays (who could not be reached, an ambiguous @-word), recomputed without the
+     agents this read settled, so a mixed post keeps its failure clauses. */
+  const outcomes = Object.fromEntries(Object.entries(track.outcomes || {}).filter(([n]) => !track.held.includes(n) || still.includes(n)));
+  const whole = Object.values(outcomes).every((v) => v === 'placed' || v === 'held');
+  const rest = pjReceiptSentence(outcomes, p);
+  const bits = [];
+  /* The headline leads, as it did in the receipt; a post that missed an agent did not reach everyone either. */
+  if ((rest && !whole) || lost.length) bits.push('Posted, not to everyone.');
+  if (got.length) bits.push(names(got) + (got.length === 1 ? ' has it now.' : ' have it now.'));
+  if (lost.length) bits.push('This did not reach ' + names(lost) + ' within a day.');
+  if (rest) bits.push(rest);
+  if (track.note) bits.push(track.note);
+  const text = bits.join(' ');
+  return { text, track: still.length ? { ...track, held: still, said: text } : null };
+}
+function pjHeldSayCheck(rows) {
+  try {
+    const t = PJ_HELD_SAY;
+    if (!t || t.project !== PJ_CURRENT) return;   // another room is open: its line is that room's; back here, this one resumes
+    if (PJ_ROOM_SAY_LAST !== t.said) { PJ_HELD_SAY = null; return; }   // something newer was said; this one is over
+    const proj = pjById(t.project);
+    if (!proj) return;   // the project list is being replaced; the next read looks again
+    const next = pjHeldSayNext(t, rows, proj);
+    if (!next) return;
+    PJ_HELD_SAY = next.track;
+    if (next.text) { pjRoomAnnounce(next.text); return; }
+    /* Nothing true is left to say: the line goes quietly (an empty live region announces nothing). */
+    const say = document.getElementById('pj-room-say');
+    if (PJ_ROOM_SAY_TIMER) { clearTimeout(PJ_ROOM_SAY_TIMER); PJ_ROOM_SAY_TIMER = null; }
+    if (say) say.textContent = '';
+    PJ_ROOM_SAY_LAST = '';
+  } catch {
+    PJ_HELD_SAY = null;   // never let this line break the room's read; the room paints as before
+  }
+}
+
 /* The room's announcer: same repeat-still-announces contract as
    pjAnnounce (round 33 -- an identical second verdict must not read as
    "nothing happened"), on the room's own live region. */
 let PJ_ROOM_SAY_TIMER = null;
+let PJ_ROOM_SAY_LAST = null;   // kosmos#10827: what the announcer was last given, so a later line is never overwritten
+/* kosmos#10827: pjHeldSayCheck tells its own line from a newer one by PJ_ROOM_SAY_LAST, so anything that writes
+   #pj-room-say goes through here, or sets PJ_ROOM_SAY_LAST itself as pjHeldSayCheck's quiet clear does. */
 function pjRoomAnnounce(text) {
   const say = document.getElementById('pj-room-say');
   if (!say) return;
+  PJ_ROOM_SAY_LAST = text;
   if (PJ_ROOM_SAY_TIMER) { clearTimeout(PJ_ROOM_SAY_TIMER); PJ_ROOM_SAY_TIMER = null; }
   if (say.textContent === text) {
     say.textContent = '';
