@@ -1167,7 +1167,8 @@ function withoutBuilt(t) {
    it, so the files are first kept here, on deliveredFiles: one entry per file mark, { name, fingerprint, path?, by?, at }
    (`at` when it was marked, null if unknown), oldest first. Not one of BUILT_FIELDS, so a reopen keeps it. A withdrawn
    file (no fingerprint) is not kept. An entry already there (same name, fingerprint and time) is not added twice, and
-   at most DELIVERED_KEEP are kept, the oldest dropped first. Returns the list, or null when there is nothing to keep. */
+   past DELIVERED_KEEP the oldest entries of a file that has a later one are dropped. Returns the list, or null when there
+   is nothing to keep. */
 const DELIVERED_KEEP = 20;
 function deliveredEntry(e, at) {
   if (!e || typeof e !== 'object' || typeof e.name !== 'string' || !e.name) return null;
@@ -1262,7 +1263,8 @@ function deliveredRows(rows, { limit = CLOSED_DELIVERED_MAX } = {}) {
  * `builtAt` clears the row's "New input", whoever makes it: another agent's mark does too. A wait-only correction
  * does not restamp and does not clear.) `refusePersonMark` refuses a
  * change to a mark the person made, checked inside the write (review round 9: it was read before it). A closed
- * task is refused: closing already cleared the mark.
+ * task is refused (closing already cleared the mark), except an agent's file mark sent with `closedFiles`
+ * (kosmos#10880), which is recorded on deliveredFiles and leaves the task closed.
  */
 function setBuilt(projectId, n, { by = null, person = false, note = '', refusePersonMark = false, fingerprint = null, commit = null, filePath = null, waitingOn = null, files = null, check = null, closedFiles = false } = {}) {
   // kosmos#8934: checked before anything is read, so an unknown value writes nothing.
