@@ -37,3 +37,9 @@ this Mac runs no simulator.
   is now nothing, or exactly the box's own placeholder (field.placeholderValue).
 - The report counts the rounds actually run, and a clearing leftover fails the test too, so its result bundle is
   uploaded; the report is also printed into xcodebuild's log.
+
+## Review 4
+- placeholderValue reads "" while the box still holds words, so reading it once could call an emptied box a leftover.
+  Each box's placeholder is now named: "Message Spring catalogue" (room), "Message Dana" (chat), as the app draws them.
+- Reading the result: a wrong word at a space is the simulator's autocorrect, not a lost key; a lost or doubled key
+  shows as a character difference inside a word (the test quotes what the box read).

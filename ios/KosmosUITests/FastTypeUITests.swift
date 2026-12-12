@@ -32,14 +32,14 @@ final class FastTypeUITests: XCTestCase {
         let app = try launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
         let field = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 30), "no room message box")
-        measure(app, field, where: "room")
+        measure(app, field, where: "room", empty: "Message Spring catalogue")
     }
 
     func testAChatBoxKeepsEveryKeyAtFullSpeed() throws {
         let app = try launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana"])
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 30), "no chat message box")
-        measure(app, field, where: "chat")
+        measure(app, field, where: "chat", empty: "Message Dana")
     }
 
     private func text(_ field: XCUIElement) -> String { (field.value as? String) ?? "" }
@@ -51,7 +51,7 @@ final class FastTypeUITests: XCTestCase {
         return min(a.count, b.count) + 1
     }
 
-    private func measure(_ app: XCUIApplication, _ field: XCUIElement, where place: String) {
+    private func measure(_ app: XCUIApplication, _ field: XCUIElement, where place: String, empty placeholder: String) {
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
         var wrong: [String] = []
@@ -66,9 +66,9 @@ final class FastTypeUITests: XCTestCase {
                 let got = text(field)
                 wrong.append("round \(round): char \(firstDifference(got)), \(got.debugDescription)")
             }
-            if let left = clear(field) {
+            if let left = clear(field, placeholder) {
                 leftovers.append("after round \(round): clearing left \(left.debugDescription)")
-                if let still = clear(field) {   // one more try; a box that will not empty ends the run with what it has
+                if let still = clear(field, placeholder) {   // one more try; a box that will not empty ends the run with what it has
                     leftovers.append("after round \(round): still \(still.debugDescription), stopped")
                     break
                 }
@@ -85,11 +85,11 @@ final class FastTypeUITests: XCTestCase {
     // placeholder, so empty means: nothing, or exactly that placeholder.
     // Review 2: a leftover ("T", "The") is returned, so it is reported as clearing and never read as the next round's
     // lost key; nothing here fails the test before its report is attached.
-    private func clear(_ field: XCUIElement) -> String? {
+    private func clear(_ field: XCUIElement, _ placeholder: String) -> String? {
         for _ in 0..<(text(field).count + 5) { field.typeText(XCUIKeyboardKey.delete.rawValue) }
         // Review 3: empty is nothing, or exactly the box's own placeholder; any other text ("Te", "Thee", " ") is a leftover.
-        let placeholder = field.placeholderValue ?? ""
-        let empty: (String) -> Bool = { t in t.isEmpty || (!placeholder.isEmpty && t == placeholder) }
+        // Review 4: the placeholder is named by the caller, as placeholderValue reads "" while the box still holds words.
+        let empty: (String) -> Bool = { t in t.isEmpty || t == placeholder }
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in empty(self.text(field)) }, object: nil)
         return XCTWaiter().wait(for: [gone], timeout: 5) == .completed ? nil : text(field)
     }
