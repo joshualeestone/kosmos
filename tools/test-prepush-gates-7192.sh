@@ -155,7 +155,7 @@ elif git --git-dir="$T/origin.git" rev-parse -q --verify refs/heads/web-bad >/de
 elif ! grep -q 'pre-push (#7192): refused by the browser-check-gate' "$T/out"; then bad 'the real push failed, but not by this hook: '"$(cat "$T/out")"
 else ok 'a real push of the bad branch is refused and origin does not get it'; fi
 # kosmos#10866 follow-up: the refusal never offers --no-verify (fleet rule; it would skip the logged word check too).
-if grep -q 'skip once with git push --no-verify' "$T/out"; then bad 'the refusal offers --no-verify'
+if grep -i -- '--no-verify' "$T/out" | grep -vq 'do not push with --no-verify'; then bad 'the refusal offers --no-verify'
 elif ! grep -q 'do not push with --no-verify' "$T/out"; then bad 'the refusal does not say not to use --no-verify: '"$(cat "$T/out")"
 else ok 'the refusal says what to fix and not to use --no-verify'; fi
 git checkout -q web-surface
