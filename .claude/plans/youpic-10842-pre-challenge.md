@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: youpic-10842
-diff_hash: aa6720f1d91f9afa5c8523dc33939e2585ca31cca26437e55fe47fc2108a3c6f
+diff_hash: 0dcf63a53b3c87d6fe7df2f9ce15924611dc9bb4908cb49c38560bf2105b10d4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T18:13:00Z
+timestamp: 2026-12-12T00:42:54Z
 iterations: 10
 converged: true
 ---
@@ -59,3 +59,8 @@ Measured on a throwaway board with the picture route slowed to 2 s: WebKit blank
 ### Iteration 10 (Opus): No issues found (0 blockers, 0 should-fix), 1 nit
 - [NIT] taken: an answer at another version waits 10 minutes too.
 Converged. Every fix above has a test that was seen red without it. Picture-related tests: 461 run, 460 pass, 0 fail.
+
+### Browser check (12-11, after CI's #1720 gate red): render-youpic-10842.js
+- Rebased on main. Added the browser check the plan promised: Chromium and WebKit, one held copy per version, three redraws draw only it, the minute check asks and downloads nothing, a picture changed elsewhere is held anew from one download, CONTROL with the download refused. 30 of 30; perturbing youPicUrl to skip the copy turns 4 red.
+- Review 1 (Sonnet): 0 blockers. [WARNING] an image-count bound could flake as several places paint from the route first: FIXED, only copy downloads are counted. [WARNING] the no-download count adds little beside the src read: label says so. [WARNING] service workers blocked: scope stated. [NIT] the minute check must be seen to ask: FIXED (HEAD counted). [NIT] fixed 3 s wait in the control: FIXED (waits for the recorded refusal).
+- Surface gate: render-chart-picture-9498.js (45/45) and render-avatar-bundle-9672.js (12/12) run green here; per-check trailers. Both gates rc 0; tools.shell-shard-4317 and the branch's tests 64/64.
