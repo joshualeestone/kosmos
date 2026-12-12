@@ -195,3 +195,6 @@ The review loop ran 16 rounds, past the 8-round cap (Splinter's rule), before th
   marker goes, and the only thing after it is this run's own session stop, which ends the shell. The pin allows
   exactly that one if-block, directly after the marker line. Controls: red on 71154c0730; red with one extra line
   put after the marker; green on the fix.
+- Second PR CI run (48910078537, head 090a8536d6): the per-platform line above made this test file ask whether it runs
+  on a Mac, which tools.node-platform-10135.test.js requires to be listed or named with why. Every test in it runs on
+  both, so it is named in that test's READ list. Red there without the entry, green with it.
