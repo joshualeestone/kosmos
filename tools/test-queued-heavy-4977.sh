@@ -1536,12 +1536,13 @@ run10906() {
   ( cd /tmp && export KOSMOS_RUN_MARKER_DIR=$S/m10906-$n "$@" && exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/sh -c '/bin/bash "$1" "$4" sh -c "echo \$\$ > $5; echo STARTED-$4; exec sleep 120" > "$2" 2>&1 & echo $! > "$3"; wait' x $QH $S/r10906-$n.log $S/r10906-$n.pid "r10906-$n" $S/r10906-$n.cmd ) </dev/null >/dev/null 2>&1 & RS=$!; BG="$BG $RS"
   until_true 30 '[ -s $S/r10906-'$n'.cmd ] && grep -q "STARTED-r10906-'$n'" $S/r10906-'$n'.log && [ -e $S/m10906-'$n'/machine-claim ]'; RQ=$?
   RW=$(cat $S/r10906-$n.pid 2>/dev/null); RC=$(cat $S/r10906-$n.cmd 2>/dev/null); BG="$BG $RW"
+  RL=1; [ -e $S/m10906-$n/qh-label.$RW ] && RL=0   # review 1: the label was there, so its absence later means something
 }
 run10906 on QUEUED_HEAVY_NEEDS_CALLER=1
 kill -KILL $RS 2>/dev/null; wait $RS 2>/dev/null
 until_true 30 '! kill -0 $RC 2>/dev/null && ! kill -0 $RW 2>/dev/null'; rg=$?
 o="$(cat $S/r10906-on.log)"
-ok "#10906: a turn whose caller goes while its command runs stops the command, says so, and releases the claim and the label" '[ "$RQ" = 0 ] && [ "$rg" = 0 ] && [[ "$o" == *"has gone while its command ran; stopping it and releasing the turn (kosmos#10906): r10906-on"* ]] && [ ! -e $S/m10906-on/machine-claim ] && [ ! -e $S/m10906-on/qh-label.$RW ]'
+ok "#10906: a turn whose caller goes while its command runs stops the command, says so, and releases the claim and the label" '[ "$RQ" = 0 ] && [ "$RL" = 0 ] && [ "$rg" = 0 ] && [[ "$o" == *"has gone while its command ran; stopping it and releasing the turn (kosmos#10906): r10906-on"* ]] && [ ! -e $S/m10906-on/machine-claim ] && [ ! -e $S/m10906-on/qh-label.$RW ]'
 # The new look ALONE is what stops it: blinded (test seam), the turn and its command live on past two watcher polls.
 run10906 blind QUEUED_HEAVY_NEEDS_CALLER=1 QH_TEST_CALLER_BLIND=run
 kill -KILL $RS 2>/dev/null; wait $RS 2>/dev/null; sleep 12
