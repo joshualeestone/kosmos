@@ -26,3 +26,8 @@ That the middle band is a fair stand-in for isHittable for these rows. A row nea
 - BLOCKER taken: review 1's wait for the account row would fail on the chat test, whose Settings opens at the top, where the account row (below profile, notifications and computers) may not be built yet. The wait is now for the profile's footer, the first thing Settings draws, or the Text size row, and it is a wait, not an assertion: a later visit may open Settings part way down, where neither is built.
 - WARNING taken: this plan's review-1 line no longer reads as if "only Settings has it" were enough.
 - NITs: height() and untilDone confirmed; nothing to change.
+
+## Review 3 (opus, blind, whole branch): converged
+- No blocker, no warning. Confirmed: the footer prefix matches SettingsView exactly; all three Settings visits reach the row as before; height() takes 16 looks and 15 drags as before and reads the same snapshot height; untilDone keeps every step count.
+- NIT kept: a visit that opens part way down Settings still waits the full 10 s (no worse than before).
+- NIT kept: the 20% band is not measured against the real bar heights; it decides which frame is accepted, not the height read.
