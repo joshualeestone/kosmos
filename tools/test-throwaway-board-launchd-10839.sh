@@ -108,6 +108,15 @@ check "tb_stop boots out before its process sweep (launchd cannot restart what t
 check "tb_stop marks its folder swept, so a kept folder is never taken for a killed run's" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); [ -e "$W/tb.swept" ]'
 check "tb_init wrote the owner record (pid, start, sock)" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1.log"); grep -q "^pid=[0-9]" "$W/tb.owner" && grep -q "^start=." "$W/tb.owner" && grep -q "^sock=tbtest-" "$W/tb.owner"'
 
+# --- 1b. a stop that cannot read the job list does not mark its folder swept, so the next sweep looks again ---------
+reset_fake
+run_lib "$SANDBOX/a1b.log" '
+  tb_init
+  mkdir -p "$WORK/launch"
+  : > "$FAKE_DIR/list-fails"
+  tb_stop; echo "WORK=$WORK"'
+check "a stop whose job list cannot be read leaves its folder unmarked, and says so" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a1b.log"); [ -n "$W" ] && [ ! -e "$W/tb.swept" ] && grep -q "could not list this account.s launchd jobs" "$SANDBOX/a1b.log"'
+
 # --- 2. a job that will not unload is reported, not hidden ---------------------------------------------------------
 reset_fake
 run_lib "$SANDBOX/a2.log" '
@@ -256,6 +265,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=50; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=53
+EXPECTED=51; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=54
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
