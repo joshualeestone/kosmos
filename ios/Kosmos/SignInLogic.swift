@@ -532,10 +532,10 @@ enum SignIn {
     }
 
     /// kosmos#9615: Kosmos+ sends no sign-in code to an address without an account (so nobody can learn which addresses
-    /// have one). The email and code steps therefore offer every address alike "New to Kosmos?" (since kosmos#9727, the
-    /// setup steps by email; no account is made on the iPhone). The code-step line gives the typo and spam check first,
-    /// as the board's own sign-up link does (web/index.html, "Nothing yet? Check the address above for a typo, and look
-    /// in spam.").
+    /// have one). The email and code steps therefore offer every address alike "New to Kosmos+?" (since kosmos#9727, the
+    /// setup steps by email; no account is made on the iPhone). On the code step it sits in the card, under the rule and
+    /// the typo and spam check (kosmos#10937), as the board's own sign-up link follows its check (web/index.html,
+    /// "Nothing yet? Check the address above for a typo, and look in spam.").
     /// kosmos#9727: the email step's right button (Josh 15:53: no account is made here, so it does not say "Create").
     /// kosmos#10937 (Josh 12-12 17:06): with the plus, "New to Kosmos+?".
     static let newHere = "New to Kosmos+?"
