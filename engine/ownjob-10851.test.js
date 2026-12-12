@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 const roles = require('./roles');
 
 const file = path.join(__dirname, '..', 'test-support', 'ownjob-10851-cases.json');
