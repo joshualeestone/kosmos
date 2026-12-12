@@ -2798,7 +2798,16 @@ async function taskBuilt(ctx, args) {
     // #6330: the board's own sentence about who was told of the mark (none from an older board).
     const told = typeof r.json.summary === 'string' && r.json.summary.trim() ? ' ' + r.json.summary.trim() : '';
     // kosmos#10880, as install/kosmos: a file mark on a closed task leaves it closed; the summary says what was recorded.
-    if (r.json.filesOnClosed === true) { ctx.out((told.trim() || 'Task ' + num + ' is closed, so it stays closed.')); return 0; }
+    // Review 3: with the per-file lines too, so a path that was not sent is still said (task files cannot check that file).
+    if (r.json.filesOnClosed === true) {
+      ctx.out((told.trim() || 'Task ' + num + ' is closed, so it stays closed.'));
+      const each = sent.length > 1 ? sent : (fingerprint ? [{ file, fingerprint, filePath, pathWhy }] : []);
+      for (const x of each) {
+        ctx.out('Fingerprint sent: ' + x.fingerprint + ' for ' + x.file);
+        if (!x.filePath) ctx.out((each.length > 1 ? 'The path of ' + x.file : 'Its path') + ' was not sent (' + (x.pathWhy || 'Kosmos keeps only a plain local path: absolute, with no . or .. in it, no control characters, not a network path, and 1024 characters at most') + '), so kosmos task files cannot check ' + (each.length > 1 ? 'it.' : 'this mark.'));
+      }
+      return 0;
+    }
     // kosmos#8137, as install/kosmos: marking covers only the marker, so say who else still has their part open.
     const left = typeof r.json.stillToFinish === 'string' && r.json.stillToFinish.trim() ? ' Your part only. ' + r.json.stillToFinish.trim() : '';
     // kosmos#8934: what it waits on, only when the board's answer carries it.

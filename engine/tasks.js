@@ -633,6 +633,7 @@ function writeParts(projectId, n, fn, { dropBuilt = false, by = null } = {}) {
     if (closedNow && !progressOf(t).closed) setClosedHow(changed, t, p);   // kosmos#8552: as setClosed, before the mark goes
     if (!closedNow) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514
     if ((forWork || closedNow) && t.builtAt) {
+      if (closedNow) keepDeliveredOnClose(changed, t);   // kosmos#10880 review 3: a task closed by its last part keeps its files too
       changed = withoutBuilt(changed);
       droppedForWork = forWork && !closedNow;
     }
@@ -1196,13 +1197,23 @@ function keptDelivered(had, files, at) {
   for (const e of (Array.isArray(files) ? files : []).map((x) => deliveredEntry(x, x && typeof x.at === 'string' && x.at ? x.at : at)).filter(Boolean)) {
     if (!out.some((o) => o.name === e.name && o.fingerprint === e.fingerprint && o.at === e.at)) out.push(e);
   }
-  /* Review 1: history goes first. While over the cap, the oldest entry whose file has a newer entry is dropped; only when
-     every entry is some file's latest is the oldest dropped, so one file re-marked often never pushes out another's only mark. */
+  /* Review 1, review 3: only history is dropped. While over the cap, the oldest entry whose file has a newer entry goes;
+     a file's latest mark is never dropped, so no file loses its only mark. The list can pass the cap only by holding
+     more than DELIVERED_KEEP files at once, which a file mark on a closed task cannot cause (it is refused, see setBuilt)
+     and a close can, by at most BUILT_FILES_MAX new files each time the task is reopened, built and closed again. */
   while (out.length > DELIVERED_KEEP) {
     const old = out.findIndex((e, i) => out.some((o, j) => j > i && o.name === e.name));
-    out.splice(old >= 0 ? old : 0, 1);
+    if (old < 0) break;
+    out.splice(old, 1);
   }
   return out.length ? out : null;
+}
+/* kosmos#10880 review 3: both ways a task closes (setClosed, and writeParts when its last part closes) keep its files
+   here, before the built mark goes, through filesOf: the one reader of a mark's current files (a stale list an older
+   board left behind is not read; a pre-#9105 single file is). `t` is the task before the close, `changed` the one written. */
+function keepDeliveredOnClose(changed, t) {
+  const kept = keptDelivered(t.deliveredFiles, filesOf(t), t.builtFilesAt || t.builtAt);
+  if (kept) changed.deliveredFiles = kept;
 }
 /* kosmos#10880: the closed tasks among `rows` (allTasks rows) that kept delivered files, for `kosmos task files`: each with
    the latest mark of each file (by name), and what the files lines print of a task (its words, how it was added). */
@@ -1340,7 +1351,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
           if (!fresh.length) { changed = t; throw NO_WRITE; }
           /* Review 2: a new file name is taken only while the record has room for it: past DELIVERED_KEEP files, history
              goes first, but no file's only mark is ever pushed out by another file's. */
-          const names = new Set((Array.isArray(t.deliveredFiles) ? t.deliveredFiles : []).filter((e) => e && typeof e.name === 'string').map((e) => e.name));
+          // Review 3: counted through keptDelivered, the filter the stored list goes through, so an unreadable entry takes no room.
+          const names = new Set((keptDelivered(t.deliveredFiles, [], null) || []).map((e) => e.name));
           for (const f of fresh) names.add(f.name);
           if (names.size > DELIVERED_KEEP) { closedFull = true; throw NO_WRITE; }
           const kept = keptDelivered(t.deliveredFiles, fresh.map((f) => ({ ...f, by: who, ...(saidSomething ? { note: said } : {}) })), new Date().toISOString());
@@ -1950,8 +1962,7 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     if (!after) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514: reopened, so nothing to tell about its end
     /* #3951: closing is the person's "it is live": the built mark goes with it, and a reopen does not restore it.
        kosmos#10880: its delivered files are kept first, as deliveredFiles, so a file check still sees them. */
-    // Review 1: through filesOf, the one reader of a mark's current files (a stale list, or a pre-#9105 single file).
-    if (after) { const kept = keptDelivered(t.deliveredFiles, filesOf(t), t.builtFilesAt || t.builtAt); if (kept) changed.deliveredFiles = kept; }
+    if (after) keepDeliveredOnClose(changed, t);
     if (after) changed = withoutBuilt(changed);
     if (before && !after) changed = withoutResults(withoutLanded(changed));   // #7508: a reopen is new work, so the old commit goes (#8464: and the check reports)
     // #4771: nor does a hold: a reopen must not come back silently held, its control hidden while it was closed.

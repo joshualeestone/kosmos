@@ -68,3 +68,15 @@ The person preferring the corrected-check half first (then slice 2 goes first).
   withoutLocalPaths (projects.js withParts, pageTask), the one strip, which now covers deliveredFiles.
 - The phone-notice guard line in server.js is kept byte for byte (server.builtwaiting-8934 pins it); the closed-task
   check sits on the inner line.
+
+## Review 3 (opus) changes
+
+- A task closed by its last part (writeParts, via setPartClosed) keeps its files as deliveredFiles too, through the
+  same keepDeliveredOnClose helper setClosed uses, so the two close paths cannot drift.
+- keptDelivered's cap drops only history: a file's latest mark is never dropped. The list can exceed 20 only when a
+  close carries new names (a reopen, build and close again); a closed-task file mark that would do so is refused.
+- The closed-task name count goes through keptDelivered, so an unreadable entry takes no room.
+- task files' total names each half: "1 built task and 1 closed task", and leaves out a half with none.
+- Both CLIs print the per-file "Fingerprint sent" and path-not-sent lines on a closed-task mark too.
+- Deferred NIT: the note is kept on each file entry of a multi-file mark. task files does not print it, and one
+  entry per file keeps each file's record whole when older entries are dropped.

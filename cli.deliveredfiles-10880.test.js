@@ -100,6 +100,9 @@ for (const [which, run, skip] of [['Windows', win, false], ['Mac', mac, process.
     assert.equal(again.code, 0, again.out + again.err);
     assert.match(again.out, new RegExp('Task ' + n + ' is closed, so it stays closed and is not marked built\\. Recorded as delivered: ' + name.replace(/\./g, '\\.')));
     assert.doesNotMatch(again.out, /Marked task/);
+    // Review 3: the per-file lines are said here too (the path-not-sent line shares them; this file's path was sent).
+    assert.ok(again.out.includes('Fingerprint sent: ' + sha('version two') + ' for ' + name), again.out);
+    assert.doesNotMatch(again.out, /was not sent/);
     assert.deepEqual(stored(n).deliveredFiles.map((e) => e.fingerprint), [sha('version one'), sha('version two')]);
     assert.ok(stored(n).closedAt);
 

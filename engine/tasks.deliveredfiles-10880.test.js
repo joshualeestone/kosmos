@@ -166,12 +166,12 @@ test('task files checks closed tasks\' files beside built ones, says which are c
   const text = out.lines.join('\n');
   assert.match(text, /#1 {2}Report one\n {4}matches {2}\/built\/a/);
   assert.match(text, /#2 {2}Report two {2}\(closed\)\n {4}CHANGED since it was marked {2}\/closed\/b/);
-  assert.match(text, /1 built and 1 closed tasks with a delivered file in p: 1 match, 1 changed, 0 missing\./);
+  assert.match(text, /1 built task and 1 closed task with a delivered file in p: 1 match, 1 changed, 0 missing\./);
   const older = tasklist.filesLines({ listState: 'built', tasks: [built], count: 1 }, opts).lines.join('\n');
   assert.match(older, /1 built task with a delivered file in p: 1 match, 0 changed, 0 missing\./);
   assert.doesNotMatch(older, /closed/);
   const onlyClosed = tasklist.filesLines({ listState: 'built', tasks: [], count: 0, closedDelivered: [closed] }, opts).lines.join('\n');
-  assert.match(onlyClosed, /0 built and 1 closed task with a delivered file in p: 0 match, 1 changed, 0 missing\./);
+  assert.match(onlyClosed, /^1 closed task with a delivered file in p: 0 match, 1 changed, 0 missing\./m);
 });
 
 test('review 1: a closed-task file mark with --commit or --waiting is refused, and records nothing', () => {
@@ -247,4 +247,41 @@ test('review 2: a new file name past the cap is refused, and no file loses its o
   const kept = get(n).deliveredFiles;
   assert.equal(kept.length, 20);
   for (const f of many) assert.ok(kept.some((e) => e.name === f.name), f.name + ' lost its only mark');
+});
+
+test('review 3: a task closed by its last part keeps its files too', () => {
+  const n = givenTo('mona', 'Deliver the poster');
+  mark(n, { by: 'mona', files: [{ name: 'poster.pdf', fingerprint: A, filePath: P_REPORT }] });
+  const parts = tasks.partsOf(get(n));
+  assert.ok(parts.length >= 1, 'CONTROL: the task has a part to close');
+  for (const pt of parts) tasks.setPartClosed(pid, n, pt.id, new Date().toISOString(), {});
+  const t = get(n);
+  assert.equal(tasks.progressOf(t).closed, true, 'CONTROL: closed through its parts, not tasks.close');
+  assert.equal(t.builtAt, undefined, 'the built mark went with the close');
+  assert.deepEqual((t.deliveredFiles || []).map((e) => [e.name, e.fingerprint]), [['poster.pdf', A]]);
+});
+
+test('review 3: a close never drops a file\'s only mark, even past the cap', () => {
+  const n = givenTo('mona', 'Deliver the bundle');
+  const first = Array.from({ length: 15 }, (_, i) => ({ name: 'a' + i + '.md', fingerprint: A }));
+  mark(n, { by: 'mona', files: first });
+  tasks.close(pid, n, { closedBy: 'person' });
+  tasks.reopen(pid, n, { person: true });
+  const second = Array.from({ length: 15 }, (_, i) => ({ name: 'b' + i + '.md', fingerprint: B }));
+  mark(n, { by: 'mona', files: second });
+  tasks.close(pid, n, { closedBy: 'person' });
+  const kept = get(n).deliveredFiles;
+  assert.equal(kept.length, 30, 'every file keeps its latest mark');
+  for (const f of first.concat(second)) assert.ok(kept.some((e) => e.name === f.name), f.name);
+});
+
+test('review 3: an unreadable kept entry takes no room in the count', () => {
+  const n = givenTo('mona', 'Deliver the set');
+  const nineteen = Array.from({ length: 19 }, (_, i) => ({ name: 'f' + i + '.md', fingerprint: A }));
+  mark(n, { by: 'mona', files: nineteen });
+  tasks.close(pid, n, { closedBy: 'person' });
+  projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === n
+    ? { ...t, deliveredFiles: t.deliveredFiles.concat([{ name: 'junk.md', fingerprint: 'not-a-print', by: 'mona', at: null }]) } : t)) }));
+  const r = tasks.setBuilt(pid, n, { by: 'mona', files: [{ name: 'new.md', fingerprint: C }], closedFiles: true });
+  assert.equal(r.ok, true, 'the 20th real file fits: ' + r.because);
 });
