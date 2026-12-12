@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: tbjobs-10839
-diff_hash: 905b76cf29f1c184747c6acec170d4fb328ee3a54298701150b361a29fbfa862
+diff_hash: ecaf2d787521f4fd51bd7657805e177f527bc3bf48d90e799b0ba319df6ff7aa
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T02:41:30Z
+timestamp: 2026-12-12T03:17:30Z
 iterations: 19
 converged: false
 ---
@@ -136,3 +136,13 @@ Re-checked after the fix:
 - guard test green;
 - the #10839 test green, 51 of 51 (live arm skipped, and it does not use the supervisor stand-in, so the live result on dc815e23c5 stands);
 - validation clean on this diff (pre-pr: 567 pass, 0 fail, 1 skipped).
+
+#### Second rebase (Liu Kang m9811)
+- Why: the PR conflicted with main in package.json's test:shell line.
+- Base: rebased onto ce2d0ec0ff.
+- package.json: keeps main's two new entries and this branch's three, with main's order unchanged.
+- range-diff: 20 commits `=`. The 2 that touch that line differ only there.
+- Other files: their diff is identical to before the rebase.
+- Validation: clean again on this diff (567 pass, 0 fail, 1 skipped).
+- Reader: none, per m9811, since this is a package.json line merge.
+- Commit ids above this section are from before the rebase.
