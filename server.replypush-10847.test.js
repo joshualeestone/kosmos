@@ -213,7 +213,7 @@ test('a Mac in use that shows a reply opens no window, and drops what was gather
   } finally { phonenotify.setMacHoldForTests(12000); }
 });
 
-/* The person is at the Mac, then leaves it. Each step is set by the test, not by real time running out: a slow
+/* The person is at the Mac, then leaves it. "In use" is set by the test, not left to real time running out: a slow
    runner once took 1.3 s between two replies, so a Mac left "in use for one more second" stopped holding the
    second reply (kosmos#10847 flake on Windows, 12-12). */
 function macLeft() {
@@ -229,8 +229,8 @@ function macGone() {
 test('a reply held for a Mac never replaces a newer one, nor buzzes after it', async () => {
   try {
     // The hold ends inside the window: Ada's newer reply is gathered, Kai's has already buzzed.
-    phonenotify.setReplyWindowForTests(4000);
-    phonenotify.setMacHoldForTests(3200);   // ends inside the window, 2 s after Ada's third reply comes
+    phonenotify.setReplyWindowForTests(5000);
+    phonenotify.setMacHoldForTests(3200);   // 2 s after Ada's third reply comes, 1.8 s before the window ends
     const a = await reply('ada', 'One');
     macLeft();
     await reply('ada', 'Two'); await reply('kai', 'Two');   // held for the Mac
@@ -240,7 +240,7 @@ test('a reply held for a Mac never replaces a newer one, nor buzzes after it', a
     const c = await reply('ada', 'Three');
     const k = await reply('kai', 'Three');
     assert.deepEqual(ids(), [a, k], 'fixture: the Mac still counted as in use');
-    await wait(4300);
+    await wait(5300);
     assert.deepEqual(ids(), [a, k, c], 'an older reply replaced the newest, or buzzed after it');
 
     // The hold ends after the window: the gathered one has gone.
