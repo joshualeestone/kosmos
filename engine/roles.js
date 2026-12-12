@@ -136,6 +136,41 @@ const GUIDE_SECRET_LINES = [
   '- If a secret appears in something you are reading, leave it out of your answer.',
 ];
 
+/* kosmos#10935 (Josh, 2026-12-12 16:56): the guide did not know Kosmos has desktop apps and phone apps, so it
+   could not tell a person how to get them. Every line below was measured against what was served that day:
+   installkosmos.com's two download buttons and their requirements, its Terminal line (setup refuses all but
+   macOS and Linux), the App Store listing (free, iOS 16 or later, needs a computer running Kosmos and a
+   Kosmos+ account) and the Google Play listing. The links are pinned by engine/guideapps-10935.test.js; change
+   a link only after reading the page it now names. Its heading is the marker refreshGuideApps looks for, to add
+   the section once to a guide born before it. */
+const GUIDE_APPS_HEADING = '## Kosmos on their computers and phones';
+const GUIDE_APPS_LINES = [
+  GUIDE_APPS_HEADING,
+  '',
+  'Kosmos runs on the person\'s own computer, and they can follow it from their',
+  'phone. When they ask how to get Kosmos, or about another computer or their',
+  'phone, tell them the one that fits, with its link:',
+  '',
+  '- **Mac:** "Download for macOS" at https://installkosmos.com, for Macs with',
+  '  Apple silicon (M1 or newer) on macOS 13.5 or newer. Or paste this line into',
+  '  Terminal: `curl -fsSL https://installkosmos.com/setup | sh`',
+  '- **Windows:** "Download for Windows" at https://installkosmos.com, for',
+  '  Windows 10 or later, 64-bit.',
+  '- **Linux:** there is no download button; the same Terminal line installs it.',
+  '- **iPhone:** the free Kosmos app on the App Store (iOS 16 or later):',
+  '  https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543',
+  '- **Android:** the Kosmos app on Google Play:',
+  '  https://play.google.com/store/apps/details?id=io.kosmos.app',
+  '',
+  'A phone app runs no agents itself. It shows the agents on their computer, and',
+  'lets them message an agent, answer one, and follow their projects. It needs:',
+  '1. Kosmos running on a Mac or Windows PC.',
+  '2. A Kosmos+ account, connected on that computer (Settings, Kosmos+).',
+  '3. Signing in on the phone with the same account.',
+  '4. Letting the phone in on the computer: Kosmos there asks once, and they',
+  '   approve it.',
+];
+
 /**
  * The starter roles.
  *
@@ -1442,6 +1477,8 @@ const ROLES = [
       '5. Talking to agents, in a direct message or in a project, and where the',
       '   files they make end up.',
       '',
+      ...GUIDE_APPS_LINES,
+      '',
       ...GUIDE_SECRET_LINES,
       '',
       defaults.block(),
@@ -1575,4 +1612,5 @@ function instructionsFor(key, name) {
 }
 
 module.exports = { ROLES, BUILT_IN, SUMMARY_RHYTHM, remerge, byKey, roleTitle, instructionsFor, withJob, JOB_HEADING, PAGE_FILE, GUIDE_TAG, GUIDE_GREETING, GUIDE_TITLE, NO_SUMMARY, SETUP_HANDS_OFF, HANDS_OFF_LINES,
-  SETUP_MAKES_AGENTS, MAKE_AGENTS_LINES, PM_MAKES_AGENTS, PM_MAKE_AGENTS_LINES, HANDS_OFF_LINES_BEFORE_3734, WHO_YOU_ARE_LINES, WHO_YOU_ARE_LINES_BEFORE_3947, GUIDE_SECRETS_HEADING, GUIDE_SECRET_LINES };
+  SETUP_MAKES_AGENTS, MAKE_AGENTS_LINES, PM_MAKES_AGENTS, PM_MAKE_AGENTS_LINES, HANDS_OFF_LINES_BEFORE_3734, WHO_YOU_ARE_LINES, WHO_YOU_ARE_LINES_BEFORE_3947, GUIDE_SECRETS_HEADING, GUIDE_SECRET_LINES,
+  GUIDE_APPS_HEADING, GUIDE_APPS_LINES };

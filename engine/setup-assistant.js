@@ -3115,6 +3115,23 @@ function refreshGuideGuards({ name = guideName(), isGuide = isGuideFolder } = {}
   return out;
 }
 
+/* kosmos#10935, for a guide made before it: add the section on Kosmos's desktop and phone apps to its instructions
+   if it has none (its heading is the marker), at the end, keeping every line it has. Once at board start; the
+   running guide reads it from its next session. true when the section was added. */
+function refreshGuideApps({ name = guideName(), isGuide = isGuideFolder } = {}) {
+  if (!name || !isGuide(name)) return false;
+  const roles = require('./roles');
+  const instructions = require('./instructions');
+  let cur;
+  try { cur = instructions.read(name); } catch { return false; }
+  if (!cur || !cur.exists || typeof cur.text !== 'string' || cur.text.includes(roles.GUIDE_APPS_HEADING)) return false;
+  try {
+    const text = cur.text.replace(/\n*$/, '\n\n') + roles.GUIDE_APPS_LINES.join('\n') + '\n';
+    instructions.write(name, text, cur.version, undefined, { who: 'kosmos', because: 'Kosmos told the setup guide about its desktop and phone apps' });
+    return true;
+  } catch { return false; }
+}
+
 /* Is this agent's folder the one the seed made for the guide? */
 function isGuideFolder(agentName) {
   const dir = guideFolder(agentName);
@@ -3277,10 +3294,11 @@ function adoptExisting(deps) {
 
 /* kosmos#8484: what a guide made before this board ran may have missed (the board can stop after the create and
    before the post-create steps): the guide's guards and secrets line (refreshGuideGuards, which the board also runs at
-   every start), and its picture when it has none. A picture already there is never replaced. Best-effort. */
+   every start), the section on its apps (refreshGuideApps, kosmos#10935), and its picture when it has none. A picture already there is never replaced. Best-effort. */
 function finishAdoptedGuide(name, avatarDir) {
   const out = { guarded: false, avatarCopied: false };
   try { out.guarded = refreshGuideGuards({ name }).guarded === true; } catch { /* the start-time refresh tries again */ }
+  try { refreshGuideApps({ name }); } catch { /* the start-time refresh tries again */ }
   try { if (!store.avatarPath(name)) out.avatarCopied = copyGuideAvatar(name, avatarDir); } catch { /* initials */ }
   return out;
 }
@@ -3798,6 +3816,7 @@ module.exports = {
   launchPathDirs,
   managedSettingsPresent,
   refreshGuideGuards,
+  refreshGuideApps,
   armExistingInstall,
   listedModels,
   hostedOffered,
