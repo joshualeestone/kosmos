@@ -22,3 +22,6 @@ beside this file.
 ## Weakest premise
 That the four do not touch each other. Two edit ios.yml (different steps) and one edits ui-sample.sh; a review of the whole batch looks for it.
 If the run goes red, the four branches still exist and can be split out again.
+
+## Rebased onto main 12-12, after kosmos#9864
+Main deleted the lazy chat list (#9864): every UI check draws the UIKit list, and ChatTallOpenUITests already runs in the plain job there, with its UIKitListArm.assertDrawn. So the #9919 part of this branch shrinks to its one remaining change, REOPENS 20 to 8 (and the ui-sample.sh comment that named 20). Dropped as moot: moving the class to the UIKit job (it would have run twice) and the two lazy-list controls (NOOPENLAND, ANCHORATOPEN), whose app side is gone with the lazy list. package.json: main and this branch each added a test to test:shell; both kept. The other three parts (#10058, #10315, #10400) rebased with no line changed.
