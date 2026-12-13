@@ -161,12 +161,13 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertLessThanOrEqual(boxes.frame.maxY, pad.frame.minY + 1, "on its side the code boxes end under the pad (boxes end \(Int(boxes.frame.maxY)), pad \(Int(pad.frame.minY)))")
         // The boxes' top below the Back bar is pinned only where the space is at least 150 pt (the iPhone 17e measured
         // 177): there the boxes and the row, about 139 pt on the 17e, fit with some margin. On a smaller space they may go
-        // partly under the bar, the trade the plan names, so it is not a red.
+        // partly under the bar, the trade the plan names, so it is not a red; wholly under it still is.
         let space = pad.frame.minY - back.frame.maxY
         if space >= 150 {
             XCTAssertGreaterThanOrEqual(boxes.frame.minY, back.frame.maxY, "on its side, with \(Int(space)) pt above the pad, the code boxes start under the Back bar (boxes \(Int(boxes.frame.minY)), top \(Int(back.frame.maxY)))")
         } else {
             XCTContext.runActivity(named: "on its side only \(Int(space)) pt above the pad on this iPhone: the boxes' top is not checked") { _ in }
+            XCTAssertGreaterThan(boxes.frame.maxY, back.frame.maxY, "on its side the code boxes are wholly under the Back bar (boxes end \(Int(boxes.frame.maxY)), top \(Int(back.frame.maxY)))")
         }
         assertRowAbovePad(app.buttons["Send again"], app.buttons["Sign in"], pad: pad, top: back.frame.maxY)
         keep(app, "code-side-pad-up")
