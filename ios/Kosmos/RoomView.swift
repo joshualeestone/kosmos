@@ -755,7 +755,7 @@ struct RoomView: View {
     // kosmos#7062: a post's file, fetched from the computer and shown by filePreview, exactly as the chat opens one
     // (ChatView.openFile), one file at a time.
     private func openFile(_ f: Board.Attachment) {
-        guard !fileStates.values.contains(.loading), previewURL == nil else { return }
+        guard f.gone == nil, !fileStates.values.contains(.loading), previewURL == nil else { return }   // kosmos#11014
         fileStates[f.id] = .loading
         let opened = client.chatEpoch
         Task {
@@ -2611,7 +2611,8 @@ struct RoomBubble: View {
             }
             // The post is read as one element and its cards are not buttons in it, so each file is an action on it
             // (kosmos#7062), saying what the card would: opening, another file opening, failed, or opens on the board.
-            ForEach(Array(row.attachments.enumerated()), id: \.offset) { _, f in
+            // kosmos#11014: not for a file the Mac no longer holds (the post's label reads the card's words for it).
+            ForEach(Array(row.attachments.enumerated()).filter { $0.element.gone == nil }, id: \.offset) { _, f in
                 Button(fileActionName(f)) { openFile(f) }
             }
             // kosmos#10605 (review 3): the post's links, its text's and its tables' and the preview card's (kosmos#7864
@@ -2719,7 +2720,11 @@ struct RoomBubble: View {
                 .padding(.top, words.isEmpty ? 0 : 2)
                 .accessibilityElement(children: .ignore)
                 // kosmos#9016: an incomplete file is said here too (the cards inside are not read on their own)
-                .accessibilityLabel("Files: " + row.attachments.map { $0.incomplete ? $0.name + " (" + Board.incompleteWords + ")" : $0.name }.joined(separator: ", "))
+                .accessibilityLabel("Files: " + row.attachments.map { f in
+                    // kosmos#11014: a file the Mac no longer holds is said so, as its card does.
+                    let why = [f.incomplete ? Board.incompleteWords : nil, Board.goneWords(f)].compactMap { $0 }
+                    return why.isEmpty ? f.name : f.name + " (" + why.joined(separator: ", ") + ")"
+                }.joined(separator: ", "))
             }
         }
         // kosmos#7347 (Josh 10-27, Mona Lisa): 10 pt by 14 pt around the words, the Mac board's proportion.

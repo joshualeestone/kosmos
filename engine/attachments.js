@@ -383,10 +383,12 @@ function read(id) {
  *  file is no longer in the project's store it comes back with `gone`: 'backup' when the file's record is there and the
  *  file is not (a restore whose backup left the file out: records are backed up, the file was refused), else 'removed'.
  *  One stat or two per file, in this project's own folder, never the store-wide walk read() does. Never throws. */
-function withPresence(field, projectId) {
+/* kosmos#11014: `scope` 'agent' reads an agent's direct-message store (owner = the agent's name), as resolveForMessage
+   does; anything else is the project store, so the room route's two-argument call is unchanged. */
+function withPresence(field, projectId, scope) {
   try {
     if (!field || typeof field !== 'object' || !/^[0-9a-f]{24}$/.test(String(field.id || ''))) return field;
-    const dir = path.join(ownerDir('project', projectId), field.id);
+    const dir = path.join(ownerDir(scope === 'agent' ? 'agent' : 'project', projectId), field.id);
     // The common case, the file is there: one stat. The record is read only for a file that is missing.
     if (typeof field.name === 'string' && field.name && fs.existsSync(path.join(dir, safeName(field.name)))) return field;
     let rec;

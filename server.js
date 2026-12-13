@@ -6249,7 +6249,14 @@ function dmServeRows(rows, name, card) {
     const { reactionsTold, ...rest } = m;
     return Array.isArray(m.reactions) ? { ...rest, reactions: chat.dmReactionPills(m) } : rest;
   });
-  return withPreviews(reacted);
+  /* kosmos#11014: a file this chat no longer holds (left out of a backup, or taken away) is marked `gone`, as a room's
+     post is (kosmos#10780), so neither the page nor the iPhone offers to open it. */
+  const present = reacted.map((m) => (m && (m.attachment || Array.isArray(m.attachments)) ? {
+    ...m,
+    ...(m.attachment && typeof m.attachment === 'object' ? { attachment: attachments.withPresence(m.attachment, name, 'agent') } : {}),
+    ...(Array.isArray(m.attachments) ? { attachments: m.attachments.map((a) => attachments.withPresence(a, name, 'agent')) } : {}),
+  } : m));
+  return withPreviews(present);
 }
 /* The setup guide's words with anything shaped like a secret masked (engine/secretmask.js).
    Logs that a mask fired and which kinds, never the value. Any other agent's text passes unchanged. */
