@@ -325,7 +325,7 @@ test('#10069: under App icon, a refusal says the Dock shows no count, only while
   tog.attr = 'true'; api();
   assert.equal(els['wb-refused'].hidden, false, 'switched back on: it shows again');
   // Every place the count switch is painted repaints the line.
-  const painted = (SCRIPT.match(/paintSwitch\('wb-toggle', [^)]*\);[^\n]*\n\s*wbRefusedPaint\(\);/g) || []).length;
+  const painted = (SCRIPT.match(/paintSwitch\('wb-toggle', [^)]*\);[^\n]*\n\s*if \(typeof wbRefusedPaint === 'function'\) wbRefusedPaint\(\);/g) || []).length;
   assert.equal(painted, (SCRIPT.match(/paintSwitch\('wb-toggle'/g) || []).length, 'each paint of wb-toggle is followed by wbRefusedPaint()');
 });
 

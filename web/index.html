@@ -31677,7 +31677,7 @@ async function readWaitingBadge() {
     if (mine !== WB_EPOCH) return;
     if (!r || typeof r.waitingBadge !== 'boolean') throw new Error('no setting');   // an older board
     paintSwitch('wb-toggle', r.waitingBadge);
-    wbRefusedPaint();
+    if (typeof wbRefusedPaint === 'function') wbRefusedPaint();   // kosmos#10069 (absent where a test lifts this function alone)
     if (wbMsg) wbMsg.textContent = '';
   } catch {
     if (mine !== WB_EPOCH) return;
@@ -31686,7 +31686,7 @@ async function readWaitingBadge() {
     const tog = document.getElementById('wb-toggle');
     const hadFocus = !!tog && typeof document !== 'undefined' && document.activeElement === tog;
     paintSwitch('wb-toggle', null);
-    wbRefusedPaint();
+    if (typeof wbRefusedPaint === 'function') wbRefusedPaint();   // kosmos#10069 (absent where a test lifts this function alone)
     if (wbMsg) wbMsg.textContent = 'We could not read this setting just now. Open Settings again to retry.';
     if (hadFocus && wbMsg && typeof wbMsg.focus === 'function') wbMsg.focus();
   }
@@ -31713,7 +31713,7 @@ async function saveWaitingBadge() {
     if (mine !== WB_EPOCH) return;
     if (!res.ok || !out || typeof out.waitingBadge !== 'boolean') throw new Error('not saved');
     paintSwitch('wb-toggle', out.waitingBadge);   // what the board stored, not the click
-    wbRefusedPaint();
+    if (typeof wbRefusedPaint === 'function') wbRefusedPaint();   // kosmos#10069 (absent where a test lifts this function alone)
     if (wbMsg) wbMsg.textContent = '';
   } catch {
     if (mine === WB_EPOCH) {
