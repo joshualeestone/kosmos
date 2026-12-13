@@ -4,14 +4,16 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 
 ## The four points
 
-1. **Room above the pad: measured, not fixed here; follow-up kosmos#10986.** Two ways of aiming the scroll 8 pt below the row
-   were built and measured on a local simulator (padding under the id taken back outside it; a 1 pt mark overlaid on the
-   row, placed 8 pt below it by an alignment guide); with each, the row still ended flush with the pad on its side. The
-   run that would have shown why (the same scroll upright) was stopped at Splinter's request (21:36: no simulator on the
-   fleet Mac while Josh uses Kosmos), so the cause is not known and the attempt is taken out rather than shipped
-   untested. Also measured: upright, an iOS 27.0 pad is drawn about 17 pt above the frame XCTest reports for it (a
-   screenshot showed a row flush with the drawn pad 17 pt clear of the frame), so an upright test cannot see the gap;
-   on its side the two agree. The follow-up measures through CI's iPhone jobs.
+1. **Room above the pad: 12 pt of real padding under the row (after CI measured it under the pad); the rest stays on
+   kosmos#10986.** Two earlier ways of aiming the scroll 8 pt below the row were built on a local simulator (iOS 27.0):
+   padding under the id taken back outside it, and a 1 pt mark overlaid on the row and placed by an alignment guide.
+   With each the row still ended flush with the pad on its side. CI's probe later showed why neither could work: the
+   mark's frame read flush with the row, so the guide moved nothing, and neither try added layout space. Also measured
+   on iOS 27.0: upright, the pad is drawn about 17 pt above the frame XCTest reports for it, so an upright test cannot
+   see the gap; on its side the two agree. #10986 keeps a test that pins the gap and the gap upright.
+   Effects of the padding, reasoned and not measured: the column is 12 pt taller in every case, so the gap to Not now
+   grows from 16 to 28 pt, a step short enough to sit centred moves up about 6 pt, and on its side the boxes need 12 pt
+   more room under the Back bar (the side test's pinned case now starts at 170 pt of space, from 150).
 2. **Landscape: the skip is removed, not firmed up.** The card asked for a firmer landscape test for the skip review 7
    added (no scroll under 300 pt above the pad), on the premise that the row at the bottom edge would push the code boxes
    off the top. Measured on an iPhone 17e simulator at the default text size, with the skip removed: the boxes stay
@@ -25,7 +27,7 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    the size class (built first, then measured: it kept the harm) and by width against height (an iPhone SE upright with
    the pad and its suggestion bar up is wider than the space is tall, so it would read as landscape).
    Weakest premise: one simulator size and one sample. Reasoned, not measured: on its side the space above the pad is
-   about 177 pt on an iPhone 17e, and a company's sign-in link (about 50 pt) or an error line between the boxes and the
+   about 177 pt on an iPhone 17e on iOS 27.0 (194 on CI's iOS 26.5), and a company's sign-in link (about 50 pt) or an error line between the boxes and the
    row, or a smaller iPhone or a larger text size, would push the focused boxes partly under the Back bar. They keep
    focus, so typing still lands, and Sign in stays reachable, which is the trade made here.
    A side effect seen in the measuring: in one local run the large-text test, run after a landscape test, launched
@@ -45,8 +47,8 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 A new UI test opens the code step upright, waits for the pad, turns the device on its side, and checks the code boxes
 are in view and Send again and Sign in are not under the pad. It checks where the row ends up after a turn, not which
 trigger moved it (the turn's, or a later pad resize at the new width, which can also fire). It always requires
-the row and the boxes to end above the pad; the boxes' top below the Back bar only where the space is at least 150 pt
-(the iPhone 17e has about 177), so a smaller CI iPhone is not a red for the trade named above; below that the boxes
+the row and the boxes to end above the pad; the boxes' top below the Back bar only where the space is at least 170 pt
+(the iPhone 17e has about 177 on iOS 27.0, 194 on iOS 26.5), so a smaller CI iPhone is not a red for the trade named above; below that the boxes
 must still end below the Back bar (partly under it is the trade, wholly under it is a red). Every test in the class now starts upright (setUp): besides the large-text launch above, in another local run
 testTheSignInScreenIsButtonsAndSixBoxes launched on its side and hung. ui-sample.sh's count for TextSetupUITests goes from 8 to 9.
 

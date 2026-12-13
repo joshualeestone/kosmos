@@ -168,11 +168,12 @@ final class TextSetupUITests: XCTestCase {
         print("UI-NOTE kosmos#10946 on its side: boxes \(pt(boxes.frame.minY))-\(pt(boxes.frame.maxY)); Send again ends \(again.exists ? pt(again.frame.maxY) : -1); pad \(pt(pad.frame.minY)); Back bar ends \(pt(back.frame.maxY)); scroll view \(sv.exists ? "\(pt(sv.frame.minY))-\(pt(sv.frame.maxY))" : "absent")")
         XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
         XCTAssertLessThanOrEqual(boxes.frame.maxY, pad.frame.minY + 1, "on its side the code boxes end under the pad (boxes end \(Int(boxes.frame.maxY)), pad \(Int(pad.frame.minY)))")
-        // The boxes' top below the Back bar is pinned only where the space is at least 150 pt (the iPhone 17e measured
-        // 177): there the boxes and the row, about 139 pt on the 17e, fit with some margin. On a smaller space they may go
-        // partly under the bar, the trade the plan names, so it is not a red; wholly under it still is.
+        // The boxes' top below the Back bar is pinned only where the space is at least 170 pt (the iPhone 17e measured 177
+        // on iOS 27.0 and 194 on CI's iOS 26.5): there the boxes, the row and the 12 pt under it, about 151 pt on iOS 27.0
+        // and 131 on iOS 26.5, fit with some margin. On a smaller space they may go partly under the bar, the trade the
+        // plan names, so it is not a red; wholly under it still is.
         let space = pad.frame.minY - back.frame.maxY
-        if space >= 150 {
+        if space >= 170 {
             XCTAssertGreaterThanOrEqual(boxes.frame.minY, back.frame.maxY, "on its side, with \(Int(space)) pt above the pad, the code boxes start under the Back bar (boxes \(Int(boxes.frame.minY)), top \(Int(back.frame.maxY)))")
         } else {
             XCTContext.runActivity(named: "on its side only \(Int(space)) pt above the pad on this iPhone: the boxes' top is not checked") { _ in }
