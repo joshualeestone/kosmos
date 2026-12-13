@@ -1,0 +1,38 @@
+# runfile-10979: a run names a file in the project folder as its proof
+
+Card: kosmos#10979 (split from #10936 ask 6, agent feedback 12-12).
+
+## Problem
+A run of a repeating task (`kosmos task ran`) is the agent's word: a note, a reading, or "nothing new". An agent asked
+that a run could point at a file it wrote in the project's folder, with Kosmos itself confirming the file changed during
+that run, so the run reads as checked rather than taken on trust.
+
+## Change
+- CLI (install/kosmos and tools/windows/kosmos-cli.js): `kosmos task ran <project> <n> ... --file <path>`. The CLI turns
+  the path into an absolute one from its own working folder and sends it as `file`. It never sends a time.
+- Board (server.js, the ran route): `file` must be a string. The board finds the project's folder, takes the path
+  relative to it, and refuses (400, nothing recorded) a path outside the folder or one that resolveListedFile's gates
+  refuse (a symlink, a hidden or scratch name, a folder). It reads the file's modified time itself (lstat) and passes
+  `{ name, mtimeMs }` to recordRun. A file that is not there is refused with a sentence.
+- Engine (engine/tasks.js recordRun): `opts.file = { name, mtimeMs }`. The run's window starts at the previous run
+  (lastRunAt) or, for a first run, when the task was made (createdAt), and ends at the report (plus a minute for clock
+  skew). The run keeps `file: { name, at, inRun }` on the task (lastRunFile) and on its history event.
+- Words, the same on the page (web/index.html tkActPhrase), the CLI (engine/taskactphrase.js) and the phone
+  (ios/Kosmos/TaskPageLogic.swift): after the run's other words, "; checked <name>, changed <time>, during this run" or
+  "; checked <name>, last changed <time>, before this run".
+
+## Not changed
+- The file's contents are never read or shown.
+- Done-when checks on any task already take an attached file (#10697); untouched.
+- A run with no --file is exactly as before.
+
+## Tests
+- engine: recordRun with a file inside the window, before it, a first run (createdAt), and the history event.
+- server: the route refuses a path outside the folder, a symlink, a missing file; records a good one with the board's
+  own time (a time the caller sends is ignored).
+- CLI: --file sends an absolute path; refused shapes.
+- page / phone / CLI phrase parity (the #9203 fixture guard and the iOS parity test get a run-with-file fixture).
+
+## Weakest premise
+That a file's modified time says the run made it. A tool can set a file's time, and copying can keep an old one. The
+words say what Kosmos saw ("changed during this run"), not that the run did the work.
