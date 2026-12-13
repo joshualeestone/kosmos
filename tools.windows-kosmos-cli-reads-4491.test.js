@@ -72,7 +72,7 @@ test('#11022 Windows agent teams lists the teams, takes one word, says why there
   assert.match(miss.out, /No team matches "zebra"/);
   const none = await run(['agent', 'teams'], () => ({ status: 503, body: { error: 'the ready-made teams have not downloaded yet' } }));
   assert.equal(none.code, 1);
-  assert.match(none.err, /Kosmos could not list the teams: the ready-made teams have not downloaded yet\./);
+  assert.match(none.err, /Could not list the teams: the ready-made teams have not downloaded yet\./);
   const odd = await run(['agent', 'teams'], () => ({ body: { something: 'else' } }));
   assert.equal(odd.code, 1);
   assert.match(odd.err, /could not read when listing the teams/);

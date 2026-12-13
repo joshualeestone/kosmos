@@ -8467,8 +8467,9 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
   'POST /api/feedback/run']);   // kosmos#10272: an agent's own feedback verbs, run for the agent its token names (the handler derives it)   // kosmos#8519: the read is the disk only; the write names the caller (resolveAgentSender)   // overview: #4581, `kosmos project list`; undo/keep: #5153 (Baron's review), owner-checked in its handler; toolfail: #6071, its handler resolves the caller token-first (resolveAgentSender)
 /* kosmos#11022: `kosmos agent teams` (GET /api/teams/seeded) joins, a READ, for the reasons GET /api/roles is here
    (#4491 slice 4): it is the product's own text (the ready-made teams and modules as the downloaded, signature-checked
-   catalogue gives them), and nothing in it is a person's work or a credential. It can make the board download the
-   catalogue, at most once in ten minutes, as the roles read can. WHO GAINS: a caller with a valid token and no board
+   catalogue gives them), and nothing in it is a person's work or a credential. On that token alone it can make the
+   board download the catalogue at most once in ten minutes, as the roles read can (its handler uses the catalogue's
+   unforced refresh for such a caller; the person's call still forces one when none is held). WHO GAINS: a caller with a valid token and no board
    token (a Windows agent; a setup guide on a Mac), which can now list what the person could add. GET only: the key is
    `METHOD pathname`, so HEAD, one team's detail (GET /api/teams/seeded/<key>) and making a team (POST .../specs) stay
    behind the board token. */
@@ -12886,7 +12887,12 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { teams: r.teams });
       } catch { if (!res.headersSent) sendJson(res, 500, { error: 'we could not list the teams' }); }
     };
-    teamseed.refresh().then(answer, answer);
+    /* kosmos#11022: a caller holding only an agent token (`kosmos agent teams`) gets the catalogue's own refresh, which
+       keeps its ten-minute gap even on a board that holds no catalogue, as GET /api/roles does. teamseed.refresh forces
+       a download whenever none is held, because the person opened the Team screen to get the teams; an agent's loop must
+       not turn that into one download per call. */
+    if (agentTokenOnlyCaller(req) !== null) catalogue.refresh().then(answer, answer);
+    else teamseed.refresh().then(answer, answer);
     return;
   }
   {
