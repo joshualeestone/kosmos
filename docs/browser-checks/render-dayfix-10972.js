@@ -1,4 +1,4 @@
-// Browser-check-surface: tk-title-fix tk-title-fix-row tk-repeat-line tk-repeat-msg tkPaintRepeat repeatTitleFix
+// Browser-check-surface: tk-title-fix tk-title-fix-row tk-repeat-line tk-repeat-msg tkPaintRepeat repeatTitleFix tkRepeatDirty expect_sentence
 'use strict';
 /**
  * A repeating task whose title names another weekday, fixed in one step on the task's page (kosmos#10972).
@@ -7,7 +7,10 @@
  *  - F1 "Monday report" repeating on Fridays: the repeat line says the clash, and a button under it offers
  *    "Change the title to “Friday report”"; it is a real button the keyboard reaches,
  *  - F2 pressing it changes the title (the page's head reads "Friday report"), says "Title changed", and the clash and the
- *    button are gone; the task's activity records the edit,
+ *    button are gone; the task's activity records the edit; the keyboard's place moves to the "Title changed" line,
+ *  - F6 a title changed elsewhere since the page painted: pressing the stale button changes nothing (the newer words
+ *    stand) and says so,
+ *  - F7 choosing another day in the repeat controls, unsaved, hides the button; choosing the stored day back shows it,
  *  - F3 CONTROL "Tuesday and Thursday sync" on Fridays: the clash is said, but there is no button (no single safe edit),
  *  - F4 CONTROL "Friday report" on Fridays: no clash and no button,
  *  - F5 light 1400 and dark 390, no sideways scroll and no page errors. Screenshots go to $SHOTS when it is set.
@@ -75,6 +78,8 @@ function chk(ok, label, extra) {
       tasks.setRepeat(pj.id, 2, FRI);
       tasks.create(pj.id, { sentence: 'Friday report', who: 'ada' });
       tasks.setRepeat(pj.id, 3, FRI);
+      tasks.create(pj.id, { sentence: 'Monday digest', who: 'ada' });
+      tasks.setRepeat(pj.id, 4, FRI);
       const openTask = async (page, n) => {
         await page.evaluate(async ([pid, num]) => { if (await tskGoToProject(pid)) openTaskPage(num); }, [pj.id, n]);
         await page.waitForFunction((num) => typeof TK_OPEN !== 'undefined' && TK_OPEN === num && !document.getElementById('tk-repeat-line').hidden, n, { timeout: 6000 }).catch(() => {});
@@ -103,7 +108,28 @@ function chk(ok, label, extra) {
       chk(stored === 'Friday report', `${tag} F2 the board holds the new title`, stored);
       const act = await page.evaluate(() => document.getElementById('tk-activity').textContent);
       chk(/Friday report/.test(act), `${tag} F2 the task's activity records the edit`, act.slice(0, 200));
+      const focusOn = await page.evaluate(() => document.activeElement && document.activeElement.id);
+      chk(focusOn === 'tk-repeat-msg', `${tag} F2 the keyboard's place moves to the words that say it changed`, String(focusOn));
       if (shots) await page.screenshot({ path: path.join(shots, `dayfix-${theme}-${width}-after.png`), fullPage: false });
+
+      // F7: an unsaved day in the repeat controls hides the button; the stored day back shows it.
+      await openTask(page, 4);
+      const shown4 = (await looks(page)).shown;
+      await page.selectOption('#tk-repeat-day', 'tue');
+      await page.waitForTimeout(150);
+      const dirty = (await looks(page)).shown;
+      await page.selectOption('#tk-repeat-day', 'fri');
+      await page.waitForTimeout(150);
+      const back = (await looks(page)).shown;
+      chk(shown4 && !dirty && back, `${tag} F7 an unsaved day hides the button, the stored day shows it again`, JSON.stringify({ shown4, dirty, back }));
+      // F6: the title changes elsewhere (an agent's edit) after the page painted; the stale button changes nothing.
+      tasks.setText(pj.id, 4, { sentence: 'Monday digest (Q4)' }, { by: null });
+      await page.click('#tk-title-fix');
+      await page.waitForFunction(() => /the title changed since/.test(document.getElementById('tk-repeat-msg').textContent), null, { timeout: 6000 }).catch(() => {});
+      const stale = await looks(page);
+      const kept = projects.get(pj.id).tasks.find((t) => t.number === 4).sentence;
+      chk(kept === 'Monday digest (Q4)' && /the title changed since/.test(stale.msg), `${tag} F6 a stale fix changes nothing and says so; the newer words stand`, JSON.stringify({ kept, stale }));
+      chk(stale.shown && stale.text === 'Change the title to \u201cFriday digest (Q4)\u201d', `${tag} F6 the button now offers the fix for the newer words`, JSON.stringify(stale));
 
       await openTask(page, 2);
       const two = await looks(page);

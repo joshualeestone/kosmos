@@ -595,6 +595,11 @@ function titleDayClash(sentence, rule) {
 const TITLE_FIX_MAX = 200;
 function titleDayFix(sentence, rule) {
   if (!titleDayClash(sentence, rule)) return '';
+  // Round 1: a title holding a control character (a tab, an escape) is saved changed by the edit (setText makes them
+  // spaces), and one holding a format character (a direction override) is not safe to print to a terminal, so no fix is
+  // offered for either; the clash is still said. The zero-width joiners an emoji or a name needs stay. What is offered
+  // can therefore be printed exactly as it is (both CLIs and kosmos task show do).
+  if (/[\p{Cc}\p{Cf}]/u.test(sentence.replace(/[\u200c\u200d]/g, ''))) return '';
   const named = new Set([...sentence.matchAll(TITLE_DAY_RE)].map((m) => m[1].toLowerCase()));
   if (named.size !== 1) return '';
   const to = DAY_NAMES[normalise(rule).day];
@@ -607,12 +612,15 @@ function titleDayFix(sentence, rule) {
 }
 
 /* kosmos#10972: the line an agent reads after "Check the day" (the repeat answer in both CLIs, and kosmos task show):
-   the edit to run, with the title in single quotes, which bash, zsh and PowerShell all take literally. A title holding
-   a single quote has no such spelling in every shell, so then the line gives the title and the command's shape. */
+   the edit to run, with the title in single quotes, which bash, zsh and PowerShell take literally. PowerShell also ends
+   a single-quoted string at the curly single quotes (U+2018 to U+201B), so a title holding any of those, or a plain ',
+   has no one spelling safe in every shell (round 1 ran a command from such a title in pwsh): then the line gives the
+   title and the command's shape. */
+const FIX_LINE_QUOTES = /['\u2018-\u201b]/;
 function titleFixLine(project, number, fixed) {
   if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return '';
   const p = String(project || '<project-id>');
-  if (fixed.includes("'")) return 'To fix the title, change it to: ' + fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title "<new title>")';
+  if (FIX_LINE_QUOTES.test(fixed)) return 'To fix the title, change it to: ' + fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title "<new title>")';
   return "To fix the title: kosmos task edit " + p + ' ' + number + " --title '" + fixed + "'";
 }
 

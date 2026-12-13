@@ -31375,7 +31375,9 @@ const server = http.createServer(async (req, res) => {
       if (refusal) { sendJson(res, refusal[0], { error: refusal[1] }); return; }
       try {
         const out = tasks.setText(id, taskText[2], { sentence: body.sentence, detail: body.detail },
-          { by: who.card ? who.card.sessionName : null, person: viaScreen });
+          { by: who.card ? who.card.sessionName : null, person: viaScreen,
+            // kosmos#10972: the title the edit was worked out from, when the caller names one (the page's title fix).
+            expectSentence: typeof body.expect_sentence === 'string' ? body.expect_sentence : undefined });
         /* Each assignee's instruction block lists its tasks by title (projects.syncAgent), as create and close keep it;
            a new title is told there too. The edit stands whatever the sync does. */
         if (out.titleChanged) {

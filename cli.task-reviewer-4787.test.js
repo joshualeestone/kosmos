@@ -160,12 +160,12 @@ test('#10696 part 2: the title-day words are said after a saved rule (Mac and Wi
   assert.doesNotMatch(w.out, /Check the day/, 'control');
 });
 
-/* kosmos#10972: after "Check the day", both CLIs print the board's line that runs the fix, exactly (a quote and a $ in
+/* kosmos#10972: after "Check the day", both CLIs print the board's line that runs the fix, exactly (a quote, a $ and backslashes in
    it survive the Mac CLI's JSON reading); without title_fix_line (control) they print only the clash. */
 test('kosmos#10972: the title fix line is printed after the clash (Mac and Windows); control: none without it', async () => {
   const CLASH = { ...OK, words: 'every Friday at 9am', title_clash: 'The title says Monday, but it repeats on Fridays.' };
-  const LINE = 'To fix the title: kosmos task edit p1 3 --title \'a "Friday" $HOME report\'';
-  const FIX = { ...CLASH, title_fix: 'a "Friday" $HOME report', title_fix_line: LINE };
+  const LINE = 'To fix the title: kosmos task edit p1 3 --title \'a "Friday" $HOME C:\\new\\t report\'';
+  const FIX = { ...CLASH, title_fix: 'a "Friday" $HOME C:\\new\\t report', title_fix_line: LINE };
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (!SKIP_POSIX_SHELL) {
     await withBoard(() => [200, FIX], async (env) => {

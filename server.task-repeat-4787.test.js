@@ -491,8 +491,12 @@ test('kosmos#10972: the repeat answer and the task list carry the title fix; con
   assert.equal(r.json.title_fix_line, `To fix the title: kosmos task edit ${projectId} ${n} --title 'Friday report'`);
   const list = await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json();
   assert.equal(list.tasks.find((t) => t.number === n).repeatTitleFix, 'Friday report');
+  // Round 1: an edit naming the title it was worked out from is refused once that title has changed.
+  r = await post(`/api/project/${projectId}/task/${n}/text`, { sentence: 'Friday report', expect_sentence: 'Monday report (old)' }, screen);
+  assert.equal(r.status, 409, JSON.stringify(r.json));
+  assert.match(r.json.error, /the title changed since/);
   // The fix is a title edit like any other: through the route the page uses, the clash and the fix are gone.
-  r = await post(`/api/project/${projectId}/task/${n}/text`, { sentence: 'Friday report' }, screen);
+  r = await post(`/api/project/${projectId}/task/${n}/text`, { sentence: 'Friday report', expect_sentence: 'Monday report' }, screen);
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const after = (await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json()).tasks.find((t) => t.number === n);
   assert.equal(after.repeatTitleClash, undefined);

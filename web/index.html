@@ -19255,7 +19255,7 @@ window.kosmosMeasureScrollbarWidth();
           </span>
         </div>
         <div class="tk-repeat-actions"><button class="btn" id="tk-repeat-save" type="button" aria-label="Save how this task repeats" disabled>Save</button></div>
-        <p class="fmsg" id="tk-repeat-msg" aria-live="polite" style="margin:2px 0 0;"></p>
+        <p class="fmsg" id="tk-repeat-msg" aria-live="polite" tabindex="-1" style="margin:2px 0 0;"></p>
         <p class="dhint" id="tk-repeat-line" style="margin:4px 0 0;" hidden></p>
         <!-- kosmos#10972: when the title names a weekday the rule never runs on, the one-step fix: the title with the
              rule's day in it (the board works it out: taskrepeat.titleDayFix), saved as a title edit is. -->
@@ -82656,6 +82656,10 @@ function tkRepeatDirty(t) {
   // Hourly from this screen runs on the hour; a rule an agent set at another minute still reads as unchanged.
   const choice = tkRepeatChoice();
   if (save) save.disabled = choice.needsTime === true || JSON.stringify(choice) === JSON.stringify(tkRepeatStoredChoice(t));
+  // kosmos#10972: the title fix names the stored rule's day, so it is hidden while the controls hold an unsaved change.
+  const fixRow = document.getElementById('tk-title-fix-row');
+  const fixBtn = document.getElementById('tk-title-fix');
+  if (fixRow && fixBtn) fixRow.hidden = !fixBtn.dataset.fix || !!(save && !save.disabled);
   const msg = document.getElementById('tk-repeat-msg');
   if (msg && choice.needsTime === true) {
     msg.textContent = document.getElementById('tk-repeat-every').value === 'minutes' ? 'Say how many minutes' : 'Choose a time';   // kosmos#6893
@@ -82698,18 +82702,23 @@ function tkPaintRepeat(p, t) {
   // kosmos#10972: the title fix beside "Check the day", only while the board offers one (a closed task has none).
   const fix = t.repeat && said && typeof t.repeatTitleFix === 'string' ? t.repeatTitleFix : '';
   const fixBtn = document.getElementById('tk-title-fix');
-  if (fixBtn.dataset.fix !== fix) { fixBtn.dataset.fix = fix; fixBtn.textContent = fix ? 'Change the title to \u201c' + fix + '\u201d' : ''; }
-  document.getElementById('tk-title-fix-row').hidden = !fix;
+  const fixRow = document.getElementById('tk-title-fix-row');
+  if (fixBtn && fixRow) {
+    if (fixBtn.dataset.fix !== fix) { fixBtn.dataset.fix = fix; fixBtn.textContent = fix ? 'Change the title to \u201c' + fix + '\u201d' : ''; }
+    // Hidden while the repeat controls hold an unsaved change (round 1): tkRepeatDirty, which they call, keeps it so.
+    const save = document.getElementById('tk-repeat-save');
+    fixRow.hidden = !fix || !!(save && !save.disabled);
+  }
   tkPaintReviewer(p, t);
 }
 /* kosmos#10972: the fix is a title edit like any other (the /text route; kept in the task's activity). It saves the
-   title the button shows, the one the board offered when it was painted, so a title changed since is never overwritten by
-   a fix worked out for older words: the board's next paint offers a fresh one, or none. */
+   title the button shows and names the title it was worked out from (expect_sentence), so the board refuses it if the
+   title has changed since; the next paint then offers a fresh fix, or none. */
 document.getElementById('tk-title-fix').addEventListener('click', async () => {
   const [p, t] = tkOpenTask();
   const btn = document.getElementById('tk-title-fix');
   const fix = btn.dataset.fix || '';
-  if (!p || !t || !fix || t.repeatTitleFix !== fix) return;
+  if (!p || !t || !fix || t.repeatTitleFix !== fix || btn.disabled) return;
   const msg = document.getElementById('tk-repeat-msg');
   const key = p.id + '#' + t.number;
   if (msg) { msg.textContent = ''; msg.dataset.task = key; }
@@ -82717,15 +82726,20 @@ document.getElementById('tk-title-fix').addEventListener('click', async () => {
   let res; let out;
   try {
     res = await fetch('/api/project/' + encodeURIComponent(p.id) + '/task/' + encodeURIComponent(t.number) + '/text', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentence: fix }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentence: fix, expect_sentence: t.sentence }),
     });
     out = await res.json().catch(() => null);
   } catch { res = null; }
-  btn.disabled = false;
   const here = () => { const [p2, t2] = tkOpenTask(); return p2 && t2 && p2.id + '#' + t2.number === key; };
-  if (!res || !res.ok) { if (here() && msg) msg.textContent = (out && out.error) || 'we could not change the title'; return; }
+  // Disabled through the reload too, so a second press cannot send the same edit again (round 1).
   try { await pjReload(); } catch { /* the poll catches up */ }
-  if (here() && msg) msg.textContent = 'Title changed';
+  btn.disabled = false;
+  if (!res || !res.ok) { if (here() && msg) msg.textContent = (out && out.error) || 'we could not change the title'; return; }
+  if (here() && msg) {
+    msg.textContent = 'Title changed';
+    // The button has gone with the clash; the keyboard's place moves to the words that say what happened (round 1).
+    if (document.activeElement === btn || document.activeElement === document.body) msg.focus();
+  }
   if (here()) paintTaskActivity(t.number);   // the edit is in the task's activity
 });
 /* kosmos#4787 slice 3: the reviewer choice, shown only for a task that repeats (stored, not merely chosen). The options
