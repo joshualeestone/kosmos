@@ -29,6 +29,7 @@ const fleet = require('./test-support/fleet');
 const messages = require('./engine/messages');
 const projects = require('./engine/projects');
 const roompins = require('./engine/roompins');
+const roomarchive = require('./engine/roomarchive');
 const sendertoken = require('./engine/sendertoken');
 
 const TOK = 'BOARDTOKEN_11035_0123456789abcdef';
@@ -46,7 +47,10 @@ test.before(async () => {
   assert.ok(minted.ok, JSON.stringify(minted));
   LEO_TOKEN = minted.token;
   projects.readAll();
-  projects.writeAll([{ id: ROOM, name: 'Room', agents: [WHO, 'mara'], createdAt: new Date().toISOString() }]);
+  projects.writeAll([
+    { id: ROOM, name: 'Room', agents: [WHO, 'mara'], createdAt: '2020-01-01T00:00:00.000Z' },   // dated back for the old post below (#7185)
+    { id: 'away-11035', name: 'Away', agents: ['mara'], createdAt: new Date().toISOString() },
+  ]);
 });
 test.after(() => { try { server.close(); } catch { /* closed */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
@@ -102,4 +106,48 @@ test('#11035: CONTROL: a post with no pin answers as before and pins nothing; a 
   assert.equal(c.json.delivery && c.json.delivery.state, 'checked', c.text);
   assert.equal(Object.prototype.hasOwnProperty.call(c.json, 'pinned'), false);
   assert.deepEqual(roompins.pinsFor(ROOM), []);
+}));
+
+async function pinCall(project, verb, body, headers) {
+  const res = await fetch(base + '/api/project/' + project + '/room/' + verb, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = {};
+  try { json = JSON.parse(text); } catch { /* left {} */ }
+  return { code: res.status, json, text };
+}
+const AS_LEO = () => ({ 'x-kosmos-agent-token': LEO_TOKEN });
+const AS_SCREEN = { 'x-kosmos-board-token': TOK, 'sec-fetch-site': 'same-origin' };
+
+test('#11035: an agent on the project pins by its token and is recorded by name; an agent not on it is refused', () => withLeo(async () => {
+  const p = await post({ text: 'the cut is 0.8.61' });
+  assert.ok(p.json.delivery && p.json.delivery.id, p.text);
+  const r = await pinCall(ROOM, 'pin', { post: p.json.delivery.id, kind: 'cut' }, AS_LEO());
+  assert.equal(r.code, 200, r.text);
+  assert.equal(r.json.pin.by, WHO);
+  const away = await pinCall('away-11035', 'pin', { post: p.json.delivery.id }, AS_LEO());
+  assert.equal(away.code, 403, away.text);
+  assert.match(away.json.error, /not on this project/);
+  const unpinAway = await pinCall('away-11035', 'unpin', { kind: 'status' }, AS_LEO());
+  assert.equal(unpinAway.code, 403, unpinAway.text);
+  assert.deepEqual((await pinCall(ROOM, 'unpin', { kind: 'cut' }, AS_LEO())).json, { ok: true, cleared: true });
+}));
+
+test('#11035 review 1: an agent cannot pin a post the person archived; the person can', () => withLeo(async () => {
+  // A post three days old: the person's archive never takes the last day.
+  const row = { kind: 'post', id: 'm900001', project: ROOM, from: 'mara', to: [], text: 'an old decision', at: new Date(Date.now() - 3 * 864e5).toISOString(), outcomes: {} };
+  fs.appendFileSync(messages.LOG_FILE, JSON.stringify(row) + '\n');
+  assert.ok(roomRows().some((x) => x.id === row.id), 'the old post is in the room');
+  // The person archives everything up to and including that post.
+  assert.equal(roomarchive.setMarker(ROOM, new Date(Date.parse(row.at) + 1).toISOString()).ok, true);
+  try {
+    const agent = await pinCall(ROOM, 'pin', { post: row.id }, AS_LEO());
+    assert.equal(agent.code, 403, agent.text);
+    assert.match(agent.json.error, /archive, which agents do not read/);
+    assert.deepEqual(roompins.pinsFor(ROOM), []);
+    const person = await pinCall(ROOM, 'pin', { post: row.id }, AS_SCREEN);
+    assert.equal(person.code, 200, person.text);
+    assert.equal(person.json.pin.by, 'the person');
+  } finally { roomarchive.clearMarker(ROOM); roompins.clearProject(ROOM); }
 }));

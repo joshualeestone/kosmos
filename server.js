@@ -8512,6 +8512,8 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
 /* #6994: `kosmos records` joins: the read (GET .../records) answers the same for every caller, as .../overview does;
    the writes (POST .../records, .../records/remove, .../records/label) name the caller (processCaller) and refuse an
    agent that is not on the project (notOnProjectRefusal). */
+/* kosmos#11035: room pin and unpin (POST .../room/pin, .../room/unpin) name the caller (processCaller) and refuse an agent
+   that is not on the project (notOnProjectRefusal). */
 /* kosmos#10592: `kosmos task review` (POST .../task/<n>/review) joins on check's terms: its handler names the caller
    (token, else pane), refuses an agent that is not on the project, and refuses the screen and an unnamed caller. */
 const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \/api\/project\/[^/]+\/records$/, /^POST \/api\/project\/[^/]+\/records(?:\/(?:remove|label))?$/, /^GET \/api\/project\/[^/]+\/task\/\d+\/activity$/, /^POST \/api\/agent\/[^/]+\/instruction-add$/, /^POST \/api\/project\/[^/]+\/role$/, /^POST \/api\/project\/[^/]+\/room\/(?:pin|unpin)$/, /^POST \/api\/project\/[^/]+\/task\/\d+\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text|review)$/, /^POST \/api\/project\/[^/]+\/tasks$/, /^GET \/api\/project\/[^/]+\/overview$/, /^GET \/api\/project\/[^/]+\/room$/, /^DELETE \/api\/agent\/[^/]+\/removal$/];
@@ -29571,7 +29573,7 @@ const server = http.createServer(async (req, res) => {
               out.push('[' + p.kind + '] pinned' + (p.by ? ' by ' + oneLinePlain(p.by) : '')
                 + (p.setAt ? ' ' + messages.roomClock(p.setAt, zone) : '') + ':');
               if (row) out.push(...rowLines(row).map((l) => '  ' + l));
-              else out.push('  post ' + p.id + ' is not in this room.');
+              else out.push(rec.ok === false ? '  post ' + p.id + ' could not be read just now.' : '  post ' + p.id + ' is not in this room.');
             }
             pinnedBlock = PINNED_HEAD + '\n' + out.join('\n') + '\n\n';
           }
@@ -31831,9 +31833,21 @@ const server = http.createServer(async (req, res) => {
       let rec;
       try { rec = messages.record(); } catch { rec = null; }
       if (!rec || !Array.isArray(rec.rows)) { sendJson(res, 503, { error: 'we could not read the room just now, so ' + notDone }); return; }
-      if (!rec.rows.some((r) => r && r.kind === 'post' && r.id === post && r.project === id)) {
+      const roomRows = rec.rows.filter((m) => m && m.project === id && ['post', 'valve', 'note', 'external', 'refused'].includes(m.kind))
+        .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+      const at = roomRows.findIndex((r) => r.kind === 'post' && r.id === post);
+      if (at < 0) {
+        // As the by-id read: a room log that could not be read in full cannot say a post is not there.
+        if (rec.ok === false) { sendJson(res, 503, { error: 'Kosmos could not read all of this room, so ' + notDone }); return; }
         sendJson(res, 404, { error: 'post ' + post + ' is not in this room' });
         return;
+      }
+      /* An agent does not pull an archived post back into what agents read (the archive confirm's promise, kept by the
+         by-id read too). The person may: the archive is theirs. A pin set before the archive stays, as the person chose. */
+      if (caller.card) {
+        let archived = 0;
+        try { archived = roomarchive.archivedCount(roomRows, roomarchive.markerFor(id), Date.now()); } catch { archived = 0; }
+        if (at < archived) { sendJson(res, 403, { error: 'post ' + post + ' is in this room\'s archive, which agents do not read, so ' + notDone }); return; }
       }
       try { out = roompins.setPin(id, { kind: body.kind, id: post, by }); }
       catch { sendJson(res, 503, { error: 'we could not read the pins just now, so ' + notDone }); return; }
