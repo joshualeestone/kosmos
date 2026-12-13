@@ -9463,7 +9463,8 @@ KOSMOS_PIECES
       case "$body" in
         '{"task":'*)
           # kosmos#10968: the board says what a set or a clear replaced (its checks, quoted with no double quote in them).
-          local _was; _was=$(printf '%s' "$body" | sed -n 's/.*"replacedSaid":"\([^"]*\)".*/\1/p')
+          # A check may hold a backslash, which JSON sends doubled: undo that, so the line reads as the Windows CLI's (review 1).
+          local _was; _was=$(printf '%s' "$body" | sed -n 's/.*"replacedSaid":"\([^"]*\)".*/\1/p' | sed 's/\\\\/\\/g')
           if [ "$clear" = true ]; then say "Took the done-when checks off task $num on ${project:-the project}.${_was:+ $_was}"
           elif [ -n "$_one" ]; then say "Done-when check $_one on task $num on ${project:-the project} now reads as you wrote it. See them with: kosmos task list ${project:-<project-id>}"
           else say "Task $num on ${project:-the project} is done when its checks are met.${_was:+ $_was} See them with: kosmos task list ${project:-<project-id>}"; fi ;;

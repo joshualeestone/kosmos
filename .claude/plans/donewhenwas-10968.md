@@ -26,6 +26,12 @@ That seeing what was replaced, after the fact, is enough. The report asked to se
 tried; the reply comes after it. The old checks can be set back with one command, and the reports are named as lost,
 so the harm is visible and recoverable, but it is not prevented.
 
+## Review
+- Opus, round 1: one MAJOR, fixed. A backslash in a replaced check reached install/kosmos JSON-escaped and printed
+  doubled, where the Windows CLI printed it once. install/kosmos now undoes the doubling; the CLI test's sentence holds
+  a backslash, and dropping the fix fails the Mac test. Its other checks found nothing (said is filled once and only
+  in the right cases; the count is the reports actually dropped; no guard pins the old lines).
+
 ## Checks
 - engine/donewhenwas-10968.test.js, cli.task-donewhen-5152.test.js, engine/tasks.checklisted-8828.test.js,
   server.task-check-8464.test.js: 25 + 1 (the new board test), all pass.

@@ -60,7 +60,8 @@ test('#10968 a one-check change adds nothing (it names its own check already)', 
 });
 
 /* Both CLIs print the board's sentence after their own; with none in the answer they print exactly what they did. */
-const WAS = "It replaced 1. 'old check'. 1 report made against them was dropped.";
+/* Review 1: a backslash in a check reaches the CLIs JSON-escaped; both must print it once. */
+const WAS = "It replaced 1. 'old check in C:\\temp'. 1 report made against them was dropped.";
 function stub(answer, fn) {
   const server = http.createServer((req, res) => {
     if (req.method === 'POST') {
