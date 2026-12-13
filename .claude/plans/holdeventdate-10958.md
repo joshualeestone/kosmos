@@ -17,5 +17,12 @@ Either part alone is unchanged. `{ task, at }` and any other pair stay refused.
 7. install/kosmos and tools/windows/kosmos-cli.js: accept --until-event with --until; their list marks and the line after
    a hold say both.
 
-## Not changed
-The iPhone app: it reads the event and drops the date (true, partial). Follow-up card if it should show the date.
+8. The iPhone app (ios/Kosmos/TaskPageLogic.swift): the two activity phrases, the task page line, and the stored
+   choice (an event is read before `at`, so the form never shows the pair as a time hold and Save sends it back whole).
+
+## A call changed in flight
+The design comment on the card said the iPhone app would be left alone. It could not be: ios/LogicTests/taskpage runs
+every event in engine/taskactphrase.test.js through both the page's renderer and the phone's and requires the same
+words, so the new record shapes either go into that list with a phone change, or stay out and leave the phone's parity
+held only by the list not having them (#7184's trap). And the phone read `at` before `event`, so its form would have
+shown the pair as a plain time hold. The phone tests run with swiftc (ios/LogicTests/run-taskpage.sh), never a simulator.

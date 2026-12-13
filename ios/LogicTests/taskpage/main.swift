@@ -1483,6 +1483,15 @@ do {
         check(!Board.holdReady(ev, stored: h.stored, now: Date()), "an event is never chosen over another wait")
     } else { check(false, "the task fixture parses") }
     check(Board.holdForChoices(stored: Board.HoldChoice()) == [.nothing, .task, .at], "no hold condition: the three")
+    // kosmos#10958: an event with a date to ask again says both, from the Mac's reading; the form shows no time for it.
+    let pair = #","onHoldUntil":{"event":"the PR to merge","at":"2026-11-25T09:30:00.000Z"},"holdUntil":{"kind":"event","words":"the PR to merge","at":"2026-11-25T09:30:00.000Z","met":false}"#
+    check(lines(pair)?.count == 1 && lines(pair)?.first?.hasPrefix("Waiting for: the PR to merge. To be asked about again Wed") == true && lines(pair)?.first?.contains("9:30") == true && lines(pair)?.first?.hasSuffix(".") == true, "an event and its date to ask again")
+    check(lines(pair.replacingOccurrences(of: "false", with: "true")) == ["Waiting for: the PR to merge. Its date to ask again has passed, so this can come off hold if that has happened."], "its date passed, in the Mac's reading")
+    if let h = heldPage(pair)?.hold {
+        let body = Board.taskHoldSaveBody(h.stored, base: h.stored, now: h)
+        let sent = body["until"] as? [String: Any]
+        check(h.stored.kind == .event && h.stored.at == nil && sent?["event"] as? String == "the PR to merge" && sent?["at"] as? String == "2026-11-25T09:30:00.000Z", "Save on the phone keeps the event and its date as they are, never as a time hold")
+    } else { check(false, "the pair fixture parses") }
     check(lines(#","onHoldUntil":{"task":5},"holdUntil":{"words":"task #5 is closed","met":true}"#, others: closed5) == ["Task 5 is closed, so this can come off hold."], "it closed, in the Mac's reading")
     check(lines(onTask5, others: closed5) == ["Waiting for task 5 to close."], "met is the Mac's word, never worked out here")
     check(lines(onTask5) == ["Task 5 is no longer on this project, so this can come off hold."], "it is gone from the project")

@@ -570,6 +570,7 @@ extension Board {
                 what += " until " + (until.range(of: #"^task #[0-9]+$"#, options: .regularExpression) != nil ? until + " is closed" : timed(until))
             } else if let event = s("untilEvent") {
                 what += ", waiting for " + event   // kosmos#10951: an outside event, never read as a time
+                if let ask = s("untilEventAt") { what += " (to be asked about again on " + timed(ask) + ")" }   // kosmos#10958
             } else if isTrue(ev["untilCleared"]) { what += ", no longer waiting for anything" }
             // kosmos#7788: an agent's hold that waits on the person, or one that stopped waiting on them.
             return what + (isTrue(ev["forPerson"]) ? ", waiting on you" : isTrue(ev["forPersonCleared"]) ? ", no longer waiting on you" : "")
@@ -610,6 +611,11 @@ extension Board {
             let who = nameOf("told") ?? "its owner"
             // kosmos#7180: told because what the hold waited for happened, not because of the room's posts.
             if let met = s("met") {
+                // kosmos#10958: an event with a date to ask again came due on its date; Kosmos cannot see the event itself.
+                if let event = s("metEvent") {
+                    return "Its date to ask again passed (" + timed(met) + "), waiting for " + event + "; "
+                        + (isFalse(ev["reached"]) ? "Kosmos could not reach " + who : who + " was asked whether it can come off hold")
+                }
                 return "What its hold waited for happened (" + timed(met) + "); "
                     + (isFalse(ev["reached"]) ? "Kosmos could not reach " + who : who + " was told it can come off hold")
             }
@@ -1032,6 +1038,8 @@ extension Board {
         // read as a task or a time. The form reads it as `.event` (kosmos#10964): an unchanged Save sends it back whole, and
         // choosing Nothing in particular clears it.
         var untilEvent: String? = nil
+        // kosmos#10958: that event's date to ask again about it, in the Mac's reading (holdUntil.at); met is untilMet.
+        var untilEventAt: Date? = nil
     }
     static func holdMinute(_ d: Date) -> Date { Date(timeIntervalSince1970: (d.timeIntervalSince1970 / 60).rounded(.down) * 60) }
     // The task number in the Mac's "task #12 is closed", the board's /^task #(\d+) is closed$/.
@@ -1047,7 +1055,7 @@ extension Board {
         let words = text(read?["words"])
         var stored = HoldChoice(why: text(t["onHoldBecause"]) ?? "")
         if let n = integer(raw?["task"]) { stored.kind = .task; stored.task = n }
-        else if text(raw?["event"]) != nil { stored.kind = .event }   // kosmos#10964: in the board's order (tkHoldStoredChoice)
+        else if text(raw?["event"]) != nil { stored.kind = .event }   // kosmos#10964: in the board's order (tkHoldStoredChoice); kosmos#10958: an event's date to ask again is never read as a time
         else if let at = text(raw?["at"]).flatMap(Tasks.parseISO) { stored.kind = .at; stored.at = holdMinute(at) }
         let named = text(raw?["event"]) == nil ? words.flatMap(holdUntilTask) : nil   // kosmos#10951: an event never names a task
         return TaskHold(
@@ -1059,7 +1067,7 @@ extension Board {
                 guard let n = integer(x["number"]), n != number else { return nil }
                 let its = (x["onHoldUntil"] as? [String: Any]).flatMap { integer($0["task"]) }
                 return HoldTask(number: n, words: holdTidy(text(x["sentence"]) ?? ""), closed: closed(x), waitsHere: x["onHold"] as? Bool == true && its == number)
-            }, untilEvent: text(raw?["event"]))
+            }, untilEvent: text(raw?["event"]), untilEventAt: text(raw?["event"]) == nil ? nil : text(read?["at"]).flatMap(Tasks.parseISO))
     }
 
     // Words as the board and the engine tidy them (/\s+/g to one space, trimmed), so a stray space is no change.
@@ -1205,7 +1213,10 @@ extension Board.TaskPage {
             lines.append("Suggested: " + s + (s.last.map { ".!?".contains($0) } == true ? "" : "."))
         }
         if let event = h.untilEvent {
-            lines.append("Waiting for: " + event + (event.last.map { ".!?".contains($0) } == true ? "" : "."))   // kosmos#10951
+            lines.append("Waiting for: " + event + (event.last.map { ".!?".contains($0) } == true ? "" : ".")   // kosmos#10951
+                // kosmos#10958: and its date to ask again, as the board's page says it (tkPaintHold).
+                + (h.untilEventAt.map { h.untilMet ? " Its date to ask again has passed, so this can come off hold if that has happened."
+                    : " To be asked about again " + Self.holdWhen($0, calendar: calendar) + "." } ?? ""))
         } else if let words = h.untilWords {
             if let n = Board.holdUntilTask(words) {
                 lines.append(h.untilGone ? "Task \(n) is no longer on this project, so this can come off hold."
