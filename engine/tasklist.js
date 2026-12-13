@@ -510,7 +510,7 @@ function showLines(body, num, project) {
   if (!x.isClosed && typeof x.repeatRunPostWords === 'string' && x.repeatRunPostWords) field('Was it run?', one(x.repeatRunPostWords));
   if (!x.isClosed && typeof x.repeatTitleClash === 'string' && x.repeatTitleClash) field('Check the day', one(x.repeatTitleClash));
   // kosmos#10972: the one-step fix beside it.
-  if (!x.isClosed && x.repeatTitleClash && typeof x.repeatTitleFix === 'string' && x.repeatTitleFix) field('Fix the title', one(require('./taskrepeat').titleFixLine(project, n, x.repeatTitleFix).replace(/^To fix the title(, change it to)?: /, '')));
+  if (!x.isClosed && x.repeatTitleClash && typeof x.repeatTitleFix === 'string' && x.repeatTitleFix) field('Fix the title', require('./taskrepeat').titleFixLine(project, n, typeof found.repeatTitleFix === 'string' && !/[\p{Cc}\p{Cf}]/u.test(found.repeatTitleFix.replace(/[\u200c\u200d]/g, '')) ? found.repeatTitleFix : x.repeatTitleFix).replace(/^To fix the title(, change it to)?: /, ''));   // round 1: unscrubbed, so a double space is printed as the edit sets it; titleDayFix offers none with a control or format character
   /* kosmos#8669: what the task waits for (kosmos task wake), or what it woke on and who was told, in the board's words. */
   if (!x.isClosed && x.wakeWords) field('Wake', one(x.wakeWords) + (x.wakeProblem ? ' (not checked just now: ' + one(x.wakeProblem) + ')' : ''));
   if (!x.isClosed && x.wakeMetWords) {

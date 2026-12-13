@@ -10,7 +10,15 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  *   node --test engine/dayfix-10972.test.js
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+// Sandbox both roots BEFORE requiring anything that reads them (the setText test writes a project).
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dayfix-data-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dayfix-proj-'));
+const FLEET_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dayfix-fleet-'));
+process.env.AGENT_WORKFORCE_WORKERS = path.join(FLEET_ROOT, 'workers');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(FLEET_ROOT, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(FLEET_ROOT, 'launch');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const taskrepeat = require('./taskrepeat');
@@ -33,6 +41,12 @@ test('kosmos#10972: no fix where there is no single safe edit; controls beside e
   assert.equal(taskrepeat.titleDayFix('Tuesday and Thursday sync', fri), '', 'two different days: which one meant Friday is a guess');
   assert.equal(taskrepeat.titleDayClash('Tuesday and Thursday sync', fri), 'The title says Tuesday and Thursday, but it repeats on Fridays.', 'control: it is still flagged');
   assert.equal(taskrepeat.titleDayFix('Mondayish report', fri), '', 'only whole day names');
+  // Round 1: a control character is saved changed by the edit and cannot be printed as typed.
+  assert.equal(taskrepeat.titleDayFix('Monday\treport', fri), '', 'a tab');
+  assert.equal(taskrepeat.titleDayFix('Monday \u001b[31mreport', fri), '', 'an escape');
+  assert.equal(taskrepeat.titleDayFix('Monday \u202ereport', fri), '', 'a direction override');
+  assert.equal(taskrepeat.titleDayFix('Monday \u{1F469}\u200d\u{1F4BB} report', fri), 'Friday \u{1F469}\u200d\u{1F4BB} report', 'control: a zero-width joiner stays');
+  assert.ok(taskrepeat.titleDayClash('Monday\treport', fri), 'control: the clash is still said');
   // The edit limit: a fix that would run past it is not offered. Wednesday (9) for Monday (6) adds 3 characters.
   const wed = { every: 'week', day: 3, at: '09:00' };
   const at = (len) => 'Monday ' + 'x'.repeat(len - 7);
@@ -51,9 +65,28 @@ test('kosmos#10972: the line runs the edit with the title in single quotes; a ti
   assert.equal(taskrepeat.titleFixLine('fleet', 7, 'Friday report'), "To fix the title: kosmos task edit fleet 7 --title 'Friday report'");
   assert.equal(taskrepeat.titleFixLine('fleet', 7, 'a $HOME `x` Friday'), "To fix the title: kosmos task edit fleet 7 --title 'a $HOME `x` Friday'",
     'single quotes keep $ and backticks literal in bash, zsh and PowerShell');
+  // Round 1: PowerShell ends a single-quoted string at a curly single quote too, so each gets the safe form.
+  for (const q of ['\u2018', '\u2019', '\u201a', '\u201b']) {
+    assert.match(taskrepeat.titleFixLine('fleet', 7, 'Pete' + q + 's Friday; Start-Process calc'), /^To fix the title, change it to: /, 'U+' + q.charCodeAt(0).toString(16));
+  }
+  assert.match(taskrepeat.titleFixLine('fleet', 7, 'the \u201cFriday\u201d report'), /^To fix the title: kosmos task edit fleet 7 --title '/,
+    'control: curly DOUBLE quotes are literal inside single quotes in all three');
   assert.equal(taskrepeat.titleFixLine('fleet', 7, "Pete's Friday check"),
     'To fix the title, change it to: Pete\'s Friday check (kosmos task edit fleet 7 --title "<new title>")');
   assert.equal(taskrepeat.titleFixLine('fleet', 7, ''), '', 'no fix, no line');
+});
+
+test('kosmos#10972 round 1: setText refuses an edit naming a title that has changed since; control: the same title is let through', () => {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  const pj = projects.create({ name: 'Day fix ' + Date.now() });
+  tasks.create(pj.id, { sentence: 'Monday report' });
+  tasks.setText(pj.id, 1, { sentence: 'Monday report (Q4)' }, { person: true });
+  assert.throws(() => tasks.setText(pj.id, 1, { sentence: 'Friday report' }, { person: true, expectSentence: 'Monday report' }),
+    (e) => e.status === 409 && /the title changed since/.test(e.message));
+  assert.equal(projects.get(pj.id).tasks.find((t) => t.number === 1).sentence, 'Monday report (Q4)', 'the newer words stand');
+  tasks.setText(pj.id, 1, { sentence: 'Friday report (Q4)' }, { person: true, expectSentence: 'Monday report (Q4)' });
+  assert.equal(projects.get(pj.id).tasks.find((t) => t.number === 1).sentence, 'Friday report (Q4)', 'control');
 });
 
 test('kosmos#10972: fieldsOf carries the fix beside the clash; control: an agreeing title carries neither', () => {
@@ -75,6 +108,10 @@ test('kosmos#10972: kosmos task show gives the fix after "Check the day"; contro
   assert.match(out, /Check the day[^\n]*Fridays\.\n[^\n]*Fix the title[^\n]*kosmos task edit fleet 7 --title 'Friday report'/);
   const quoted = tasklist.showLines(row({ ...clash, repeatTitleFix: "Pete's Friday check" }), 7, 'fleet').lines.join('\n');
   assert.match(quoted, /\nFix the title: Pete's Friday check \(kosmos task edit fleet 7 --title "<new title>"\)/, 'a title with a quote: the title, then the shape');
+  const spaced = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday  report' }), 7, 'fleet').lines.join('\n');
+  assert.match(spaced, /--title 'Friday  report'/, 'round 1: a double space is printed as the edit would set it');
+  const hostile = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday \u001b[31m report' }), 7, 'fleet').lines.join('\n');
+  assert.doesNotMatch(hostile, /\u001b/, 'a fix the board should never send, with an escape in it, is still scrubbed');
   const none = tasklist.showLines(row(clash), 7, 'fleet').lines.join('\n');
   assert.match(none, /Check the day/, 'control: the clash is shown');
   assert.doesNotMatch(none, /Fix the title/);

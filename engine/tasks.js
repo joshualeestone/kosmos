@@ -2348,7 +2348,7 @@ function setDue(projectId, n, dueDate) {
  * did (the assignees' instruction blocks list the title, so the route updates them then). Throws with a sentence (a 404
  * for no such task, else a 400).
  */
-function setText(projectId, n, { sentence, detail } = {}, { by = null, person = false } = {}) {
+function setText(projectId, n, { sentence, detail } = {}, { by = null, person = false, expectSentence } = {}) {
   if (sentence === undefined && detail === undefined) throw new Error('say the new title, the new detail, or both');
   // A title is one line wherever it is shown, so line breaks and control characters become spaces (the CLIs already do),
   // and the title is checked AFTER that, so one made only of control characters is refused as empty.
@@ -2367,6 +2367,13 @@ function setText(projectId, n, { sentence, detail } = {}, { by = null, person = 
   projects.mutate(projectId, (p) => {
     const t = byNumber(p, n);
     if (!t) throw new Error('there is no task by that number on this project');
+    /* kosmos#10972 round 1: an edit worked out from the title as it was (the page's title fix) names that title; if it
+       has changed since, the edit is refused rather than putting older words over newer ones. Checked inside the write. */
+    if (typeof expectSentence === 'string' && t.sentence !== expectSentence) {
+      const e = new Error('the title changed since you looked; look at it again');
+      e.status = 409;
+      throw e;
+    }
     /* A task the person wrote, or whose words they have since changed, is not an AGENT's to reword: an agent does not
        rewrite what it was asked to do. Checked inside the write. An unnamed caller is let through: the person's own
        terminal is one (`kosmos task edit` with no agent token). */
