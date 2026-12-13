@@ -628,7 +628,7 @@ test('#10958 Windows task hold: --until beside --until-event is the event\'s dat
   const t = await run(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges', '--until', '2026-12-20'], ok);
   assert.equal(t.code, 0, t.err);
   assert.deepEqual(t.calls[0].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' } });
-  assert.match(t.out, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does; it asks you again at 2026-12-20T00:00:00\.000Z\./);
+  assert.match(t.out, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does; Kosmos asks its owner again at 2026-12-20T00:00:00\.000Z\./);
   const b = await run(['task', 'hold', 'p1', '3', '--until', '2026-12-20', '--for-you', '--until-event', 'the PR merges', '--because', 'price first'], () => ({ body: { task: { number: 3, onHold: true, onHoldUntil: stored, onHoldForPerson: true } } }));
   assert.equal(b.code, 0, b.err);
   assert.deepEqual(b.calls[0].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' }, because: 'price first', forPerson: true });

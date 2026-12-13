@@ -207,7 +207,7 @@ function chk(ok, label, extra) {
       tasks.setOnHold(p.id, 3, true, { until: { event: 'the PR merges', at: askAt } });
       await page.evaluate(async () => { await pjReload(); });
       await waitText(page, '#tk-hold-until', /^Waiting for: the PR merges\./);
-      chk(/^Waiting for: the PR merges\. To be asked about again .+\.$/.test(await text(page, '#tk-hold-until')) && await page.inputValue('#tk-hold-for') === 'event',
+      chk(/^Waiting for: the PR merges\. To be asked about again on .+\.$/.test(await text(page, '#tk-hold-until')) && await page.inputValue('#tk-hold-for') === 'event',
         `${tag} an event with a date says both, and the Wait-for select shows the event`, JSON.stringify([await text(page, '#tk-hold-until'), await page.inputValue('#tk-hold-for')]));
       await page.fill('#tk-hold-why-in', 'after the review');   // Save is enabled only by a change; the reason is that change
       await page.click('#tk-hold-save');

@@ -83099,7 +83099,7 @@ function tkPaintHoldUntil(p, t) {
       // kosmos#10958: and the date to ask again about it, from the board's reading (u.at, u.met), never this page's clock.
       + (typeof u.at === 'string' && Number.isFinite(Date.parse(u.at))
         ? (u.met === true ? ' Its date to ask again has passed, so this can come off hold if that has happened.'
-          : ' To be asked about again ' + esc(tkHoldWhen(Date.parse(u.at))) + '.') : '')
+          : ' To be asked about again on ' + esc(tkHoldWhen(Date.parse(u.at))) + '.') : '')
     : m ? (gone ? 'Task ' + n + ' is no longer on this project, so this can come off hold.'
       : u.met === true ? 'Task ' + n + ' is closed, so this can come off hold.' : 'Waiting for task ' + n + ' to close.')
     : Number.isFinite(at) ? (u.met === true ? 'That time has passed, so this can come off hold.' : 'Waiting until ' + esc(tkHoldWhen(at)) + '.')

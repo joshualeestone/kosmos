@@ -2751,7 +2751,7 @@ function taskHoldAs(want) {
       else if (until && until.event && until.at) {
         // kosmos#10958: the date as the board stored it (UTC), as for --until alone.
         const on = r.json.task.onHoldUntil && typeof r.json.task.onHoldUntil.at === 'string' ? r.json.task.onHoldUntil.at : until.at;
-        ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does; it asks you again at ' + on + '.');
+        ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does; Kosmos asks its owner again at ' + on + '.');
       } else if (until && until.event) ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does.');
       else if (until) {
         // The time as the board stored it (UTC), not as typed: a bare date is midnight UTC.

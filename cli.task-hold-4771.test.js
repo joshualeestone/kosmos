@@ -175,7 +175,7 @@ test('#10958 Mac CLI: --until beside --until-event is the event\'s date to ask a
     assert.equal(r.code, 0, r.stdout + r.stderr);
     assert.deepEqual(writes[0].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' } });
     // The date said back is the board's stored one, as for --until alone.
-    assert.match(r.stdout, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does; it asks you again at 2026-12-20T00:00:00\.000Z\./);
+    assert.match(r.stdout, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does; Kosmos asks its owner again at 2026-12-20T00:00:00\.000Z\./);
     // The other order, with --because after both and --for-you between them.
     const b = await runCli(['task', 'hold', 'p1', '3', '--until', '2026-12-20', '--for-you', '--until-event', 'the PR merges', '--because', 'price first'], env);
     assert.equal(b.code, 0, b.stdout + b.stderr);
