@@ -137,13 +137,18 @@ final class TextSetupUITests: XCTestCase {
     /// Send again and Sign in in view and not under the pad. kosmos#10946: upright, an iOS 27.0 pad is drawn about 17 pt
     /// above the frame XCTest reports for it (a screenshot showed a row flush with the drawn pad 17 pt clear of the frame),
     /// so "not under the frame" upright still allows a row up to about 17 pt under the pad as drawn: the upright callers
-    /// cannot see a row partly covered by the pad's top. On its side the two agree, so the landscape caller can.
-    private func assertRowAbovePad(_ again: XCUIElement, _ signIn: XCUIElement, pad: XCUIElement, top: CGFloat,
+    /// cannot see a row partly covered by the pad's top. On its side the two agree, so the landscape caller can, and it
+    /// also asks for `gap` points of room between the row and the pad (kosmos#10986).
+    private func assertRowAbovePad(_ again: XCUIElement, _ signIn: XCUIElement, pad: XCUIElement, top: CGFloat, gap: CGFloat = 0,
                                    file: StaticString = #filePath, line: UInt = #line) {
         for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
             XCTAssertTrue(el.isHittable && el.frame.minY >= top, "\(what) is not in view with the number pad up", file: file, line: line)
-            XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY + 1,
-                                     "\(what) is under the number pad (it ends \(Int((el.frame.maxY - pad.frame.minY).rounded())) pt below its top)", file: file, line: line)
+            let room = pad.frame.minY - el.frame.maxY
+            if gap > 0 {
+                XCTAssertGreaterThanOrEqual(room, gap, "\(what) has only \(Int(room.rounded())) pt above the number pad, not \(Int(gap))", file: file, line: line)
+            } else {
+                XCTAssertGreaterThanOrEqual(room, -1, "\(what) is under the number pad (it ends \(Int((-room).rounded())) pt below its top)", file: file, line: line)
+            }
         }
     }
 
@@ -179,7 +184,9 @@ final class TextSetupUITests: XCTestCase {
             XCTContext.runActivity(named: "on its side only \(pt(space)) pt above the pad on this iPhone: the boxes' top is not checked") { _ in }
             XCTAssertGreaterThan(boxes.frame.maxY, back.frame.maxY, "on its side the code boxes are wholly under the Back bar (boxes end \(pt(boxes.frame.maxY)), top \(pt(back.frame.maxY)))")
         }
-        assertRowAbovePad(app.buttons["Send again"], app.buttons["Sign in"], pad: pad, top: back.frame.maxY)
+        // kosmos#10986: at least 6 pt above the pad on its side. CI's iPhone 17e on iOS 26.5 measured 8 (row 218, pad 226,
+        // ios run 49081566702) with the 12 pt under the row in SignInView.swift.
+        assertRowAbovePad(app.buttons["Send again"], app.buttons["Sign in"], pad: pad, top: back.frame.maxY, gap: 6)
         keep(app, "code-side-pad-up")
     }
 
