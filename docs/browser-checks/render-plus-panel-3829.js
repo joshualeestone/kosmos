@@ -266,7 +266,8 @@ const STATES = {
               const s = box(st), img = st.querySelector('img');
               return { id: st.id, tag: st.tagName, href: st.getAttribute('href'), rel: st.getAttribute('rel'), target: st.getAttribute('target'),
                 alt: img ? img.getAttribute('alt') : '', src: img ? img.getAttribute('src') : '', loaded: !!(img && img.complete && img.naturalWidth > 0),
-                h: Math.round(s.height), w: Math.round(s.width) };
+                h: Math.round(s.height), w: Math.round(s.width),
+                art: img ? Math.round((img.getBoundingClientRect().height - (st.classList.contains('plus-store-play') ? 20 : 0)) * 10) / 10 : 0 };
             });
             const q = qr ? box(qr) : null, cap = document.querySelector('#plus-qr figcaption'), sr = stores.length ? document.getElementById(stores[0].id).getBoundingClientRect() : null;
             return { art: !!(art && box(art).height > 20), qr: q ? { w: Math.round(q.width), h: Math.round(q.height), bg: getComputedStyle(qr).backgroundColor, label: (qr.querySelector('svg') || {}).getAttribute && qr.querySelector('svg').getAttribute('aria-label') } : null,
@@ -276,12 +277,12 @@ const STATES = {
           };
           const okBlock = (c, phone) => c.art && c.qr && c.qr.w === c.qr.h && c.qr.w >= 104 && c.qr.bg === 'rgb(255, 255, 255)' && /login\.kosmosplus\.com/.test(c.qr.label || '')
             && c.cap === 'Scan to connect' && c.stores.length === 2 && !c.soon && /apps for iPhone and Android are out/.test(c.say)
-            && c.stores.every((x) => x.tag === 'A' && x.rel === 'noopener noreferrer' && x.target === '_blank' && x.loaded && Math.abs(x.h - 40) <= 1)
+            && c.stores.every((x) => x.tag === 'A' && x.rel === 'noopener noreferrer' && x.target === '_blank' && x.loaded && Math.abs(x.h - 44) <= 1 && Math.abs(x.art - 40) <= 0.5)
             && c.stores[0].href === 'https://apps.apple.com/us/app/kosmos-ai-agent-manager/id6824041543' && c.stores[0].alt === 'Download on the App Store' && c.stores[0].src === '/icons/app-store-black.svg'
             && c.stores[1].href === 'https://play.google.com/store/apps/details?id=io.kosmos.app' && c.stores[1].alt === 'Get it on Google Play' && c.stores[1].src === '/icons/google-play-badge.png'
             && !c.wide && (phone ? c.qrAbove : c.qrBeside);
           const cxWide = await page.evaluate(CX);
-          chk(okBlock(cxWide, false), `${t} #5787: the connect block: line art, a white "Scan to connect" code for login.kosmosplus.com beside the App Store and Google Play badges (each store's artwork, loaded, 40 px, a link to its listing; no "Coming soon")`, JSON.stringify(cxWide));
+          chk(okBlock(cxWide, false), `${t} #5787: the connect block: line art, a white "Scan to connect" code for login.kosmosplus.com beside the App Store and Google Play badges (each store's artwork, loaded, its artwork 40 px in a 44 px tap target, a link to its listing; no "Coming soon")`, JSON.stringify(cxWide));
           const vp0 = page.viewportSize();
           const phoneTouchOff = await phoneAt(page, { width: 390, height: vp0.height });   // kosmos#9783: a phone is narrow AND touch since #9608
           await page.waitForTimeout(300);

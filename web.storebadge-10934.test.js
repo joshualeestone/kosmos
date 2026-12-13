@@ -86,8 +86,10 @@ test('kosmos#10934: on a desktop it adds one badge, Apple\'s artwork linked to t
   assert.equal(el.id, 'sbadge'); assert.equal(el.className, 'sbadge');
   assert.ok(dom.classes.has('has-sbadge'));
   assert.match(el.innerHTML, new RegExp('^<a href="' + STORE.replace(/[.?/]/g, '\\$&') + '" target="_blank" rel="noreferrer noopener">'));
-  assert.match(el.innerHTML, /<img class="on-light" src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
-  assert.match(el.innerHTML, /<img class="on-dark" src="\/icons\/app-store-white\.svg" alt="Download on the App Store" height="40">/);
+  // Mona Lisa's review: Apple's black badge in both themes, the only artwork (the same as the Kosmos+ pane's).
+  assert.match(el.innerHTML, /<img src="\/icons\/app-store-black\.svg" alt="Download on the App Store" height="40">/);
+  assert.equal((el.innerHTML.match(/<img /g) || []).length, 1);
+  assert.doesNotMatch(el.innerHTML, /app-store-white/);
   assert.match(el.innerHTML, /<button type="button" class="sbadge-x" id="sbadge-x" aria-label="Hide the App Store badge">&times;<\/button>$/);
   f.sbadgeInit();
   assert.equal(dom.body.children.length, 1, 'a second run adds no second badge');
@@ -131,12 +133,14 @@ test('kosmos#10934: never on a phone or in the iPhone app, in the script and in 
   assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x, \.sbadge:focus-within \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
 });
 
-test('kosmos#10934: the dark theme swaps to the white artwork, as the What\'s New badge does', () => {
-  assert.match(PAGE, /\n\.wn-badge \.on-dark, \.sbadge \.on-dark \{ display: none; \}\n/);
-  assert.match(PAGE, /:root:not\(\[data-theme="light"\]\) \.sbadge \.on-light \{ display: none; \}/);
-  assert.match(PAGE, /:root:not\(\[data-theme="light"\]\) \.sbadge \.on-dark \{ display: inline; \}/);
-  assert.match(PAGE, /:root\[data-theme="dark"\] \.sbadge \.on-light \{ display: none; \}/);
-  assert.match(PAGE, /:root\[data-theme="dark"\] \.sbadge \.on-dark \{ display: inline; \}/);
+test('kosmos#10934 design review: the pinned badge is the black one in both themes, and the X sits outside its clear space', () => {
+  assert.doesNotMatch(PAGE, /\.sbadge \.on-(light|dark)/, 'a theme swap is back on the pinned badge');
+  // What's New keeps its own swap (#10681), untouched.
+  assert.match(PAGE, /\n\.wn-badge \.on-dark \{ display: none; \}\n/);
+  // The wrapper reaches 34 px (the 24 px X plus Apple's 10 px clear space) above and right of the badge; the X sits there.
+  assert.match(PAGE, /\n\.sbadge \{ position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; padding: 34px 34px 0 0; pointer-events: none; \}\n/);
+  assert.match(PAGE, /\n\.sbadge-x \{ position: absolute; top: 0; right: 0; width: 24px; height: 24px;/);
+  assert.match(PAGE, /#s-sec-plus \.plus-store \{ display: inline-block; line-height: 0; border-radius: 8px; padding: 2px 0; \}/, 'the pane\'s badge links are not 44 px tall');
 });
 
 test('kosmos#10934 (Josh 12-12 17:12): Settings, Kosmos+: both apps are out, so each store is its own badge, live; no Coming soon', () => {
