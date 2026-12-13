@@ -149,7 +149,7 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     fs.writeFileSync(thread, '{not json\n');
     const unread = await (await get('?as=text', tok)).text();
     assert.match(unread, /conversation with them could not be read/, unread);
-    assert.doesNotMatch(unread, /Nothing of yours|they have written/, unread);
+    assert.doesNotMatch(unread, /Nothing of yours|no direct message of yours is waiting/, unread);
     fs.rmSync(thread, { force: true });
 
     // Reports are read by the fleet fixture too: leave none behind for the next test.
