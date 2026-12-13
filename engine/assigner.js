@@ -273,7 +273,7 @@ function treeHeldBy(p, t) {
   const root = tasks.rootIn(tree, t);
   return { root, holders: [...(holdersOf.get(root) || [])] };
 }
-function whoMayGet(p, t, now = Date.now()) {   // kosmos#10956 review 1: the step's clock, as pick has (kosmos#10944)
+function whoMayGet(p, t, now = Date.now()) {   // kosmos#10956: the tree-holder map reads the step's clock, as pick's does (kosmos#10944); willMove reads its own in both
   if (!p || p.archived === true || require('./projects').isPaused(p)) return [];
   const tree = tasks.treeOf(p);
   const holdersOf = tasks.treeHolders(p, tree, (x, who) => busyHold(p, x, who, now));
