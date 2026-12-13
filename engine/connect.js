@@ -1658,7 +1658,17 @@ async function start(opts) {
      This flag skips that one early exit; every other guard on the flow (install
      confirm, binary probe, the launch itself) is unchanged, and a non-reauth
      start still refuses exactly what it refused before. */
-  const reauth = opts != null && opts.reauth === true;
+  /* kosmos#10943 review 4: the default folder holds an account the person removed (a Claude session wrote it back).
+     A press of Connect there asks for a FRESH sign-in, possibly to another account, so it runs as a re-auth: the
+     already-signed-in shortcut is skipped (it would restore the removed account with no sign-in at all), and the flow
+     finishes only on a login it saw complete, never on the old credential that is still live (the #1922 guard). */
+  let removedHere = null;
+  try {
+    const acc = require('./accounts');
+    const cd = opts && opts.configDir;
+    removedHere = (!cd || acc.isDefaultDir(cd) === true) ? acc.hiddenDefault() : null;
+  } catch { removedHere = null; }
+  const reauth = (opts != null && opts.reauth === true) || !!removedHere;
   /* kosmos#8728: a sign-in started from a remote session (Kosmos+) must not open a browser on THIS computer's screen,
      where nobody is looking and where a press of Authorize would sign in whichever claude.ai account that browser
      holds (claude's self-opened link carries a localhost callback). The person uses the link the page shows and pastes

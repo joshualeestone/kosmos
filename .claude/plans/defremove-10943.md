@@ -73,3 +73,41 @@ existing screen seeds a signed-in Claude account and the leak guard stops on any
   signed in again and hidden.
 - N, left: a failed write of the record is silent (it returns false); the record is per data folder, so a second
   Kosmos world on the same home would not share it. Both noted on the card.
+
+## Review round 2 (Sonnet, blind): 0 blockers, 4 warnings
+- W2: the removal went out after a partial move: moveAccountAgents fills report.allMoved, and the page removes only
+  when every agent is on the new account (test: a partial move sends no removal).
+- W3: an unrecorded removal still promised to stick: forget/remove return `sticks`, and the sentence says it will
+  show again when the record could not be saved (test: a read-only data folder).
+- W5: the target must be checked live as connected, not only accepted by Move.
+- N: the spoken name follows "Moving N of M".
+- W4, left: "never asks you to sign in to it" is about that account; the banner still asks for A Claude account
+  when it was the only one, which is right.
+
+## Review round 3 (Opus, blind): 1 blocker, 4 warnings, 5 nits
+- BLOCKER: after a partial move the server re-check reads only launch files, which already name the new account,
+  so a second Remove could clear the sign-in under a running session. The Claude DELETE route now refuses on the
+  default while engine/accountmoving.js marks an agent moved off it as still running there
+  (server.default-moving-10943.test.js; agentsStillRunningOnDefault).
+- W1: one rule (hidesDefault) for list() and hiddenDefault(), so a hidden row always has its Show it line.
+- W2: report.allMoved is tested on the real moveAccountAgents (web.account-bulkmove-6173.test.js; fails on the page
+  before the report existed).
+- W3: Show it is at the bottom of the accounts list, and the copy says so.
+- W4: `sticks` is null when there was nothing to record, false only when the write failed.
+- Nits: what moved is still said when the removal later fails; the confirm says running agents restart; a show
+  that did not clear is a failure; the title no longer promises unconditionally.
+- Nit 5, left on purpose: the DELETE route still accepts stopAgents on the default (stop, then clear the sign-in).
+  That is #2684's shipped design, pinned by three tests in server.disconnect-stop-2570.test.js; the page no longer
+  offers it. Overturning it is a separate card's call, not this one's.
+
+## Review round 4 (Sonnet, blind): 0 blockers, 3 warnings
+- W2: Connect on a removed default that a session wrote back took the already-signed-in shortcut and restored it
+  with no sign-in. engine/connect.js start() now runs it as a re-auth: a real sign-in, finished only on a login it
+  saw complete (the #1922 guard), never on the old credential that is still live. Test plus control in
+  engine/connect.test.js.
+- W3: triedMove is no longer reset by the catch: a move that did not clear the way is not offered again on that
+  button (test).
+- W1, left on purpose: engine/authprobe.js and engine/loginexpiry.js still read the default folder, but only for
+  agents that run on it. Removal is refused while any agent does; an agent put there later runs on that folder,
+  and its sign-in state is real. Muting those reads would leave a stale "signed out" on an agent that works.
+- Nit, left: the record's `at` is for whoever reads the file by hand.

@@ -35416,7 +35416,9 @@ async function paintAccounts(opts) {
            nobody was asked about. The blur handler already clears it, and this
            path calls btn.focus() below, so no blur ever comes to save it. */
         armed = false; stopFor = null; btn.textContent = REST; btn.classList.remove('armed'); armLabel(false);
-        moveTo = null; movedSaid = ''; triedMove = false;   // kosmos#10943: a later press starts fresh, and asks again
+        moveTo = null; movedSaid = '';   // kosmos#10943: a later press starts fresh, and asks again
+        /* triedMove is NOT reset (review 4): a move that did not clear the way is not offered again on this button. It
+           ends with the row: the repaint after a removal, or any repaint, builds a fresh button. */
         /* 🛑 AND FOCUS COMES BACK TO THE BUTTON, WHICH THE SUCCESS PATH GETS AND
            THIS ONE DID NOT. `btn.disabled = true` at the top of this handler
            dropped focus to `<body>` before the request went out, so without this a
