@@ -9,8 +9,10 @@
  *  - W2 CONTROL a project named with one long word (57 characters; names stop at 60): its heading already had its
  *    own rule (one line with an ellipsis on a computer, wrapped on a phone), and the new rule leaves that as it was:
  *    no sideways scroll, inside the window,
- *  - W3 CONTROL an ordinary title keeps one line where it fits (the wrap only breaks inside a word when it must),
+ *  - W3 CONTROL an ordinary title keeps one line,
  *  - W4 light 1400 and dark 390, no page errors.
+ * W1 needs three lines or more: on main the word already drops to a second line at the space, and overflows there.
+ * Chromium only, default layout and look (overflow-wrap: anywhere is used widely in the page already).
  * On main W1 scrolls the page sideways (332 px at 1400 wide, 1342 px at 390, measured for #10981).
  *
  * Not part of `npm test` -- it needs a browser. See README.md in this directory.
@@ -81,7 +83,7 @@ function chk(ok, label, extra) {
       await page.waitForFunction(() => typeof TK_OPEN !== 'undefined' && TK_OPEN === 1 && /reportsweekly/.test(document.getElementById('tk-title').textContent), null, { timeout: 6000 }).catch(() => {});
       await page.waitForTimeout(200);
       const t1 = await heading(page, 'tk-title');
-      chk(/^Monday report/.test(t1.text) && t1.lines > 1 && t1.own <= 0 && t1.right <= t1.vw && t1.page <= 0, `${tag} W1 a long unbroken task title wraps in its heading; no sideways scroll`, JSON.stringify(t1));
+      chk(/^Monday report/.test(t1.text) && t1.lines >= 3 && t1.own <= 0 && t1.right <= t1.vw && t1.page <= 0, `${tag} W1 a long unbroken task title wraps in its heading; no sideways scroll`, JSON.stringify(t1));
       if (shots) await page.screenshot({ path: path.join(shots, `titlewrap-${theme}-${width}-task.png`), fullPage: false });
 
       await page.evaluate(async (pid) => { if (await tskGoToProject(pid)) openTaskPage(2); }, pj.id);
