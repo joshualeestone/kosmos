@@ -1181,7 +1181,7 @@ async function verbPost(ctx, args) {
       if (pin !== null) { ctx.err('Give --pin once.'); return 2; }
       const a = args.shift();
       pin = a === '--pin' ? (args.shift() || '') : a.slice('--pin='.length);
-      if (!pin) { ctx.err('--pin takes a word, like merge-hold.'); return 2; }
+      if (!pin || (a === '--pin' && pin.startsWith('--'))) { ctx.err('--pin takes a word, like merge-hold.'); return 2; }
       continue;
     }
     if (args[0] === '--stdin') { fromStdin = true; args.shift(); continue; }
@@ -1255,7 +1255,11 @@ async function verbPost(ctx, args) {
   /* kosmos#11035, as install/kosmos: after a post that went with --pin, whether it was pinned. */
   const sayPostPin = (r, say) => {
     const p = r.json && r.json.pinned && typeof r.json.pinned === 'object' ? r.json.pinned : null;
-    if (!p) return;
+    if (!p) {
+      // A board older than --pin ignores the word and posts it unpinned, answering no pinned key.
+      if (pin !== null) say('It was not pinned: this Kosmos is older than --pin. Update Kosmos, then kosmos room pin ' + project + ' <post-id> --kind ' + pin + '.');
+      return;
+    }
     if (typeof p.because === 'string') { say('It was not pinned: ' + p.because + '. kosmos room pin ' + project + ' <post-id> --kind ' + p.kind + ' pins it.'); return; }
     say('Pinned as ' + p.kind + ': kosmos room ' + project + ' shows it first.' + (typeof p.replaced === 'string' ? ' It replaces ' + p.replaced + '.' : ''));
   };

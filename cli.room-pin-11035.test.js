@@ -170,3 +170,18 @@ test('#11035: post --pin sends the word and says it was pinned; a failed pin say
     assert.doesNotMatch(r.out, /[Pp]inned/);
   });
 });
+
+test('#11035 review 1: a board older than --pin posts it unpinned, and the CLI says so; --pin does not take a flag as its word', { skip: SKIP_POSIX_SHELL }, async () => {
+  await withStub({ [POST]: { json: { delivery: { state: 'placed', id: 'm80' } } } }, async (port) => {
+    const r = await cli(port, ['post', '--pin', 'merge-hold', 'fleet', 'hello']);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /Posted to fleet\./);
+    assert.match(r.out, /It was not pinned: this Kosmos is older than --pin\. Update Kosmos, then kosmos room pin fleet <post-id> --kind merge-hold\./);
+  });
+  await withStub({}, async (port, seen) => {
+    const r = await cli(port, ['post', '--pin', '--stdin', 'fleet']);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /--pin takes a word, like merge-hold\./);
+    assert.equal(seen.filter((s) => s.method === 'POST').length, 0);
+  });
+});

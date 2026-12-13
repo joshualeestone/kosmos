@@ -4052,7 +4052,7 @@ cmd_post() {
       --check) check_only=1; shift ;;
       --send-anyway) send_anyway=1; shift ;;
       --no-reply) no_reply=1; shift ;;
-      --pin) [ "$_pin_given" = 0 ] || { say "Give --pin once."; exit 2; }; _pin_given=1; _pin="${2:-}"; shift 2 2>/dev/null || shift; [ -n "$_pin" ] || { say "--pin takes a word, like merge-hold."; exit 2; } ;;
+      --pin) [ "$_pin_given" = 0 ] || { say "Give --pin once."; exit 2; }; _pin_given=1; _pin="${2:-}"; shift 2 2>/dev/null || shift; case "$_pin" in ''|--*) say "--pin takes a word, like merge-hold."; exit 2 ;; esac ;;
       --pin=*) [ "$_pin_given" = 0 ] || { say "Give --pin once."; exit 2; }; _pin_given=1; _pin="${1#--pin=}"; shift; [ -n "$_pin" ] || { say "--pin takes a word, like merge-hold."; exit 2; } ;;
       --stdin)    from_stdin=1; shift ;;
       --new)      new_post=1; shift ;;
@@ -4290,7 +4290,11 @@ cmd_post() {
       body="${body%,\"pinned\":*}}" ;;
   esac
   _say_post_pin() {
-    [ -n "$_ppin" ] || return 0
+    if [ -z "$_ppin" ]; then
+      # A board older than --pin ignores the word and posts it unpinned, answering no pinned key.
+      if [ "$_pin_given" = 1 ]; then say "It was not pinned: this Kosmos is older than --pin. Update Kosmos, then kosmos room pin $project <post-id> --kind $_pin."; fi
+      return 0
+    fi
     local _pk _pw _pr
     _pk=$(printf '%s' "$_ppin" | sed -n 's/^{"kind":"\([^"]*\)".*/\1/p')
     _pw=$(printf '%s' "$_ppin" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
