@@ -635,7 +635,7 @@ test('#10958 Windows task hold: --until beside --until-event is the event\'s dat
   const v = await run(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges', '--because', '--until'], ok);
   assert.equal(v.code, 0, v.err);
   assert.deepEqual(v.calls[0].body, { onHold: true, until: { event: 'the PR merges' }, because: '--until' });
-  for (const args of [['--until-event', 'x', '--until'], ['--until-event', 'x', '--until', 'next week'], ['--until-event', 'x', '--until', '2026-12-20', '--until-task', '5']]) {
+  for (const args of [['--until-event', 'x', '--until'], ['--until-event', 'x', '--until', 'next week'], ['--until-event', 'x', '--until', '2026-12-20', '--until-task', '5'], ['--until-event', 'x', '--until', '2026-12-20', '--until', '2026-12-21']]) {
     const r = await run(['task', 'hold', 'p1', '3', ...args]);
     assert.equal(r.code, 2, args.join(' ') + ': ' + r.err);
     assert.equal(r.calls.length, 0, args.join(' ') + ' was sent');
