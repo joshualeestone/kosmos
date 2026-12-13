@@ -66,14 +66,14 @@ test('kosmos#10972: the fix limit is the title edit limit (tasks.js SENTENCE_MAX
 test('kosmos#10972: the line runs the edit with the title in single quotes; a title with one gives the title and the shape', () => {
   // Task 63: the lead words name the shells and what cmd.exe needs (it splits a single-quoted title at spaces), before
   // the command, so the line still ends with the command (review 2: a note after it is a bash syntax error if pasted).
-  const RUN = 'To fix the title (in bash, zsh or PowerShell; in cmd.exe, put the title in double quotes): ';
+  const RUN = 'To fix the title (in bash, zsh or PowerShell; in cmd.exe, use double quotes in place of the single quotes): ';
   assert.equal(taskrepeat.titleFixLine('fleet', 7, 'Friday report'), RUN + "kosmos task edit fleet 7 --title 'Friday report'");
   assert.equal(taskrepeat.titleFixBody('fleet', 7, 'Friday report').body, "kosmos task edit fleet 7 --title 'Friday report'", 'the body is the command alone');
   assert.equal(taskrepeat.titleFixLine('fleet', 7, 'a $HOME `x` Friday'), RUN + "kosmos task edit fleet 7 --title 'a $HOME `x` Friday'",
     'single quotes keep $ and backticks literal in bash, zsh and PowerShell');
   // Task 63: the project id is printed bare, so an id that is not a plain slug gets the type-it form for both.
   for (const id of ['my project', 'a&b', '-x', "it's"]) {
-    assert.match(taskrepeat.titleFixLine(id, 7, 'Friday report'), /^To fix the title, change it to: Friday report \(kosmos task edit <the project id /, JSON.stringify(id));
+    assert.match(taskrepeat.titleFixLine(id, 7, 'Friday report'), /^To fix the title, change it to: Friday report \(kosmos task edit <the project id, quoted for your shell> 7 --title <the new title, quoted for your shell>\)$/, JSON.stringify(id));
   }
   assert.equal(taskrepeat.titleFixLine('', 7, 'Friday report'), taskrepeat.titleFixLine(null, 7, 'Friday report'), 'an empty id reads as none');
   assert.equal(taskrepeat.titleFixLine(null, 7, 'Friday report'),
@@ -142,7 +142,7 @@ test('kosmos#10972: kosmos task show gives the fix after "Check the day"; contro
   const out = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday report' }), 7, 'fleet').lines.join('\n');
   assert.match(out, /Check the day[^\n]*Fridays\.\n[^\n]*Fix the title[^\n]*kosmos task edit fleet 7 --title 'Friday report'/);
   // Task 63: the run form's shells are in the label, and the line ends with the command.
-  assert.match(out, /\nFix the title \(in bash, zsh or PowerShell; in cmd\.exe, put the title in double quotes\): kosmos task edit fleet 7 --title 'Friday report'(\n|$)/);
+  assert.match(out, /\nFix the title \(in bash, zsh or PowerShell; in cmd\.exe, use double quotes in place of the single quotes\): kosmos task edit fleet 7 --title 'Friday report'(\n|$)/);
   const quoted = tasklist.showLines(row({ ...clash, repeatTitleFix: "Pete's Friday check" }), 7, 'fleet').lines.join('\n');
   assert.match(quoted, /\nFix the title: Pete's Friday check \(kosmos task edit fleet 7 --title <the new title, quoted for your shell>\)/, 'a title with a quote: the title, then the shape');
   const spaced = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday  report' }), 7, 'fleet').lines.join('\n');

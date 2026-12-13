@@ -633,18 +633,19 @@ function titleDayFix(sentence, rule) {
    project id is printed bare, so a missing id, or one that is not a plain slug, gets the type-it form too. */
 const FIX_LINE_UNSAFE = /['"\\\u2018-\u201b&|<>^%!]|^-/;
 const FIX_LINE_ID = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
-const FIX_LINE_SHELLS_LABEL = 'Fix the title (in bash, zsh or PowerShell; in cmd.exe, put the title in double quotes)';
+const FIX_LINE_SHELLS = 'in bash, zsh or PowerShell; in cmd.exe, use double quotes in place of the single quotes';
+const FIX_LINE_SHELLS_LABEL = 'Fix the title (' + FIX_LINE_SHELLS + ')';
 function titleFixBody(project, number, fixed, { personWords = false } = {}) {
   if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return { kind: '', body: '' };
   // Round 7: the body itself says to ask, since kosmos task show prints it without the line's lead words.
   if (personWords) return { kind: 'person', body: fixed + " (ask the person: they wrote this title, and the button on the task's page changes it in one step)" };
   const p = String(project || '');
-  const idWords = !p ? '<the project id>' : !FIX_LINE_ID.test(p) ? '<the project id ' + p + ', quoted for your shell>' : '';
+  const idWords = !p ? '<the project id>' : !FIX_LINE_ID.test(p) ? '<the project id, quoted for your shell>' : '';
   if (idWords) return { kind: 'type', body: fixed + ' (kosmos task edit ' + idWords + ' ' + number + ' --title <the new title, quoted for your shell>)' };
   if (FIX_LINE_UNSAFE.test(fixed)) return { kind: 'type', body: fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title <the new title, quoted for your shell>)' };
   return { kind: 'run', body: 'kosmos task edit ' + p + ' ' + number + " --title '" + fixed + "'" };
 }
-const FIX_LINE_LEAD = { run: 'To f' + FIX_LINE_SHELLS_LABEL.slice(1) + ': ', type: 'To fix the title, change it to: ', person: 'To fix the title, change it to: ' };
+const FIX_LINE_LEAD = { run: 'To fix the title (' + FIX_LINE_SHELLS + '): ', type: 'To fix the title, change it to: ', person: 'To fix the title, change it to: ' };
 function titleFixLine(project, number, fixed, opts) {
   const { kind, body } = titleFixBody(project, number, fixed, opts);
   return body ? FIX_LINE_LEAD[kind] + body : '';
