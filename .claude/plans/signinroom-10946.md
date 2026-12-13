@@ -14,8 +14,9 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    on its side the two agree. The follow-up measures through CI's iPhone jobs.
 2. **Landscape: the skip is removed, not firmed up.** The card asked for a firmer landscape test for the skip review 7
    added (no scroll under 300 pt above the pad), on the premise that the row at the bottom edge would push the code boxes
-   off the top. Measured on an iPhone 17e simulator, at the default and an accessibility text size, with the skip
-   removed: the boxes stay below the Back bar (80 pt and 99 pt, the bar at 42 and 32), and with the skip in place Send
+   off the top. Measured on an iPhone 17e simulator at the default text size, with the skip removed: the boxes stay
+   below the Back bar (80 pt, the bar at 42); an accessibility-size reading is not cited, as its numbers did not add up
+   against the default one and were not re-measured. With the skip in place Send
    again ended under the pad (235 pt, the pad at 219). The number pad has no return key and six digits do not submit, so Sign
    in is the only way on. So the row now scrolls into view in landscape too, and again when the iPhone turns with the
    code field focused (a turn is not read as the pad opening, so nothing else is sure to; the pad's new height on the
@@ -34,7 +35,7 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    the bold address. The UI test now checks the whole label (the sample address with its break points), so a drift in
    the view's join fails it.
 4. **The CI iPhone's fit.** The default-text test assumed New to Kosmos+? fits above the pad on the CI iPhone (the
-   smallest the selected Xcode offers). Now it reads whether the step fits (the title still below the Back bar) and checks
+   newest "e" model ui-sample.sh finds, or else the newest plain iPhone). Now it reads whether the step fits (the title still below the Back bar) and checks
    New to Kosmos+? in view only then; Send again and Sign in are checked on every iPhone. Where the step does not fit, the
    row is scrolled into view by design, and the large-text test covers that. So the default-text fit is no longer
    pinned on any iPhone: that is the trade the card asked for (a smaller CI iPhone is not a red). On the not-fit branch

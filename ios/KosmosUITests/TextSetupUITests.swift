@@ -8,7 +8,7 @@ final class TextSetupUITests: XCTestCase {
     // kosmos#10946: upright before each test. In local runs a later test still launched on its side after a test that
     // turned the device (one launched mid-turn, one hung), so every test starts from portrait rather than trusting that.
     override func setUp() { super.setUp(); continueAfterFailure = false; upright() }
-    override func tearDown() { upright(); super.tearDown() }   // as DuoPanesUITests
+    override func tearDown() { upright(); super.tearDown() }   // portrait as DuoPanesUITests does, plus a wait
     /// Sets portrait and, when the device was not already upright, gives the turn time to finish before the next launch.
     private func upright() {
         guard XCUIDevice.shared.orientation != .portrait else { return }
