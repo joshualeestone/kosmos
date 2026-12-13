@@ -1164,14 +1164,22 @@ until_true 40 'grep -q "RUNNING BESIDE" $S/mcap14.out'; kill -KILL "$PK" 2>/dev/
 # kosmos#5727: the KILLED run's own end line, not any end line, and in the log or a pending file (a writer that loses
 # the lock writes one, folded in later). "Any E line" passed without the watcher's note: with the watcher slow, the
 # second capped run broke the dead run's slot, ran, and wrote an E of its own (measured: a 35 s sleep before the note
-# left this arm green). And the EVENT, not 30 s of wall clock from the KILL (run 48761259977: the note came the second
-# that ran out): the watcher writes the note and then frees the slot, and the second run cannot end before it has run,
-# so its end bounds the wait (its own alarm, 90 s, bounds that); 30 s more covers a watcher that is still writing.
-id14=$(cat $S/mcap14/beside-runs.log $S/mcap14/beside-runs.log.pending.* 2>/dev/null | sed -n 's/^S \([^ ]*\) [0-9]* cap-killed.*/\1/p' | head -1)
-wait "$PK2"; rk2=$?
-until_true 30 '[ -n "$id14" ] && cat $S/mcap14/beside-runs.log $S/mcap14/beside-runs.log.pending.* 2>/dev/null | grep -qF "E $id14 "'; e14=$?
+# left this arm green). And not 30 s of wall clock from the KILL (run 48761259977: the note came the second that ran
+# out): the wait starts once the second run has ended (its own alarm, 90 s, bounds that), and 30 s more is what bounds
+# the note. Review 1: the second run's end is only where the wait starts, not proof the note is written: the watcher's
+# TERM ends the command's leader at once, so the second run can break the slot, run and end during the watcher's grace,
+# before its KILL and the note (a couple of seconds at most).
+# Every file the reader reads (kosmos_beside_runs_since): the log, and a line still pending, being written or folded in.
+bl14() { cat $S/mcap14/beside-runs.log $S/mcap14/beside-runs.log.pending.* $S/mcap14/beside-runs.log.pending-tmp.* $S/mcap14/beside-runs.log.folding.* 2>/dev/null; }
+id14of() { bl14 | sed -n "s/^S \([^ ]*\) [0-9]* cap-killed.*/\1/p" | head -1; }   # the killed run's id, from its start line
+end14() { [ -n "$id14" ] && bl14 | grep -qF "E $id14 "; }   # that run's end line, in any of the files
+id14=""; until_true 5 'id14=$(id14of); [ -n "$id14" ]'
+wait "$PK2"; rk2=$?   # pipe-status-ok
+until_true 30 end14; e14=$?   # pipe-status-ok
 ok "#9139: a SIGKILLed beside wrapper's watcher writes ITS end note (${id14:-no start line found}; the holder's summary does not read it as still going)" '[ "$e14" = 0 ]'
-ea14=$(sed -n 's/^E queued-heavy-[0-9]*-[0-9]* \([0-9]*\)$/\1/p' $S/mcap14/beside-runs.log | head -1); sb14=$(sed -n 's/^S queued-heavy-[0-9]*-[0-9]* \([0-9]*\) cap-after-kill$/\1/p' $S/mcap14/beside-runs.log | tail -1)
+# Review 1: the killed run's own end too, wherever it is: the first E in the log can be the second run's own (when the
+# watcher's note went to a pending file while the second run's start held the lock).
+ea14=$( [ -n "$id14" ] && bl14 | sed -n "s/^E $id14 \([0-9]*\)\$/\1/p" | head -1); sb14=$(sed -n 's/^S queued-heavy-[0-9]*-[0-9]* \([0-9]*\) cap-after-kill$/\1/p' $S/mcap14/beside-runs.log | tail -1)
 ok "#9139: after a SIGKILLed wrapper, the next capped run waits for its command to stop (end ${ea14:-?}, next start ${sb14:-?}) and the slot is freed" '[ "$rk2" = 0 ] && [ -n "$ea14" ] && [ -n "$sb14" ] && [ "$sb14" -ge "$ea14" ] && grep -q "another run is already beside the holder" $S/mcap14b.out && grep -q AK-RAN $S/mcap14b.out && [ ! -e $S/mcap14/queued-heavy-beside.slot ]'
 # Review 5: ONE beside run at a time. A second capped run waits while the first is beside the holder and goes beside
 # only after the first ends (both used to go at once: three heavy runs on the box).
