@@ -11,12 +11,14 @@ Card: kosmos#10971, split from #10942 item 6.
 - `engine/feedbackday.js`:
   - `readCommunityItems(names)` reads the agent's items through `communitystatus.itemsReader()`, the same reader `kosmos community status` uses. It reads once and asks it for each of the agent's names. Each item's state is therefore worked out with the full context: the community switch, the agent's key, held items, and whether the agent took it back itself (kosmos#10879).
   - One read serves every call for 5 seconds (keyed on the reader function too): the nudge's planner calls `hadDay` once per agent on a tick, and each read parses every community record and the board's posts and comments.
-  - `communityActivity` counts the items made on the day, by state, and an item seen under two names counts once.
-  - `communityShort` names a state by the leading clause of status's own words (`wordsFor`): the text before the first `:`, `;` or `. `. Counts are joined with "; ", because some of those words hold a comma. A test checks every state in both tables has words, and pins pairs that mean different things (sent and unconfirmed, the person's removal and the agent's own, waiting and never going) to different words. The two withheld states both read "not sent", which names nobody.
+  - `communityActivity` counts the items made on the day, by state, and an item seen under two names counts once. "Made" is when the agent wrote it (`made`, below): a held post the person releases the next day counts on the day it was written, not the release day.
+  - The cached reader is let go once stale (an unref'd timer), so a long-lived server does not keep every agent's community keys in memory between ticks.
+  - `communityShort` names a state by the leading clause of status's own words (`wordsFor`): the text before the first `:`, `;`, `. `, `, and ` or `, so `. So every state that will never go reads "not sent", and none reads as a whole sentence. Counts are joined with "; ", because some of those words hold a comma. A test checks every state in both tables has words, and pins pairs that mean different things (sent and unconfirmed, the person's removal and the agent's own, waiting and never going) to different words. The two withheld states both read "not sent", which names nobody.
   - `digest` adds one section, "Community posts and comments you made today", with a Posts line and a Comments line. It says "none" when there were none, and "could not read" when the records cannot be read.
   - `hadDay` counts a community-only day, failing open on an unreadable read, as its other sources do.
   - The empty-day hint ("Nothing here today...") also requires the community section to be empty.
-- `engine/feedbacknudge.js`: the no-day reason names community posts too.
+- `engine/communitystatus.js`: each item also carries `made`, when it was written (`receivedAt`, else `releasedAt`). `at` is unchanged (when it went public), so `kosmos community status` is unchanged.
+- `engine/feedbacknudge.js`: the no-day reason names community posts and comments too.
 - Both CLIs call `digest` locally (the Mac CLI through the engine, the Windows CLI at tools/windows/kosmos-cli.js), so neither CLI changes.
 
 ## Rejected
@@ -31,14 +33,18 @@ The agent key on a community post (`card.sessionName`, set by the POST route; co
 
 ## Tests
 
-- New `engine/feedbackday-community-10971.test.js` (8 tests):
+- New `engine/feedbackday-community-10971.test.js` (10 tests):
   - counts by state, today only, with no title;
-  - for every state in both word tables, the short words are the start of status's own;
+  - every state in both word tables has short words; pairs that mean different things read differently; every never-going state reads "not sent"; none runs past 70 characters;
   - an item read under two names counts once;
   - none, null and a throw;
   - `--date`;
   - the real reader is asked once per name;
   - `hadDay`, including its fail-open cases;
-  - the empty-day hint.
-- Each of four mutations made the new tests fail.
-- Related test files (feedbackday, communitymine, hadDay, feedbacknudge): 589 of 589 pass. `communitystatus` and the #6862 word-table guard: 55 of 55.
+  - the empty-day hint;
+  - one read serves three agents, and a new reader is read afresh;
+  - a held post released the next day counts on the day it was written.
+- `engine/communitystatus.test.js`: an item's `made` is when it was written and `at` still when it went public.
+- Each of seven mutations made the new tests fail.
+- Related suites (feedbackday, feedbacknudge, every test naming communitystatus, the #6862 word-table guard): 1066 of 1066 pass.
+- Existing day-view tests that do not inject `readCommunity` read a throwaway root, not the real one: measured in a `node --test` process, `store.ROOT` is a per-process temp home (store.js's test-process guard).

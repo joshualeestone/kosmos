@@ -189,7 +189,7 @@ function plan(o) {
      check that throws counts as a day (asked as before). Absent (tests of the rest of the planner), every card has one. */
   const hasDay = typeof o.hasDay === 'function' ? o.hasDay : () => true;
   const cards = worked.filter((c) => { try { return hasDay(c) !== false; } catch { return true; } });
-  if (!cards.length) return { act: 'none', noDay: true, because: 'nobody who worked today has a day of their own to report on (no conversation with their person, task change, room post or community post)' };
+  if (!cards.length) return { act: 'none', noDay: true, because: 'nobody who worked today has a day of their own to report on (no conversation with their person, task change, room post or community post or comment)' };
   return { act: 'nudge', cards, because: 'today has no report' };
 }
 
