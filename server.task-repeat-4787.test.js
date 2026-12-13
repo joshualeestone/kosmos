@@ -494,8 +494,16 @@ test('kosmos#10972: the repeat answer and the task list carry the title fix; con
   const ra = await post(`/api/project/${projectId}/task/${byAgent}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
   assert.equal(ra.status, 200, JSON.stringify(ra.json));
   assert.equal(ra.json.title_fix_line, `To fix the title: kosmos task edit ${projectId} ${byAgent} --title 'Friday sync'`, 'control: an agent\'s words get the command');
+  // After the rebase review: a webhook's title is outside text, so its repeat answer says the clash and offers no line.
+  const byHook = tasks.create(projectId, { sentence: 'Monday digest', made: { via: 'webhook', by: 'calendar' } }).number;
+  const rh = await post(`/api/project/${projectId}/task/${byHook}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
+  assert.equal(rh.status, 200, JSON.stringify(rh.json));
+  assert.ok(rh.json.title_clash, 'a webhook task: the clash is said');
+  assert.equal(rh.json.title_fix, undefined);
+  assert.equal(rh.json.title_fix_line, undefined, 'but no fix line for its outside words');
   const list = await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json();
   assert.equal(list.tasks.find((t) => t.number === n).repeatTitleFix, 'Friday report');
+  assert.equal(list.tasks.find((t) => t.number === byHook).addedVia, 'webhook', 'precondition: it is a webhook task');
   assert.equal(list.tasks.find((t) => t.number === n).addedVia, 'screen', 'round 3: the task rows carry addedVia, which kosmos task show reads to say ask the person');
   // Round 1: an edit naming the title it was worked out from is refused once that title has changed.
   r = await post(`/api/project/${projectId}/task/${n}/text`, { sentence: 'Friday report', expect_sentence: 'Monday report (old)' }, screen);

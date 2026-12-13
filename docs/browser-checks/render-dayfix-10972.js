@@ -13,7 +13,7 @@
  *  - F7 choosing another day in the repeat controls, unsaved, hides the button, and so does a half-made change (the time
  *    cleared); the stored rule back shows it,
  *  - F8 the title's own edit form open hides the button; Cancel shows it again,
- *  - F9 a title with a long unbroken run wraps inside the button, which stays inside the window,
+ *  - F9 a title with a long unbroken run wraps inside the button, and the page does not scroll sideways,
  *  - F3 CONTROL "Tuesday and Thursday sync" on Fridays: the clash is said, but there is no button (no single safe edit),
  *  - F4 CONTROL "Friday report" on Fridays: no clash and no button,
  *  - F5 light 1400 and dark 390, no sideways scroll and no page errors. Screenshots go to $SHOTS when it is set.
@@ -167,10 +167,9 @@ function chk(ok, label, extra) {
 
       await openTask(page, 5);
       const long = await looks(page);
-      /* The button alone: the page's title heading (#tk-title) overflows with such a title on main too, a separate card
-         (kosmos#10981), so the page's scroll width would judge that, not this button. */
-      const wide5 = await page.evaluate(() => { const el = document.getElementById('tk-title-fix'); const b = el.getBoundingClientRect(); const box = document.getElementById('tk-repeat-row').closest('section, .card, div').getBoundingClientRect(); return { own: el.scrollWidth - el.clientWidth, btnRight: Math.round(b.right), boxRight: Math.round(box.right), vw: innerWidth }; });
-      chk(long.shown && wide5.own <= 0 && wide5.btnRight <= wide5.vw, `${tag} F9 a long unbroken title wraps inside the button (no overflow of its own, inside the window)`, JSON.stringify(wide5));
+      // The page's own title heading wraps such a title since kosmos#10981, so the page as a whole is measured too.
+      const wide5 = await page.evaluate(() => { const el = document.getElementById('tk-title-fix'); const b = el.getBoundingClientRect(); return { own: el.scrollWidth - el.clientWidth, btnRight: Math.round(b.right), page: document.documentElement.scrollWidth - innerWidth, vw: innerWidth }; });
+      chk(long.shown && wide5.own <= 0 && wide5.btnRight <= wide5.vw && wide5.page <= 0, `${tag} F9 a long unbroken title wraps inside the button; no sideways scroll`, JSON.stringify(wide5));
 
       await openTask(page, 2);
       const two = await looks(page);

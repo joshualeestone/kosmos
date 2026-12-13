@@ -131,6 +131,10 @@ test('kosmos#10972: kosmos task show gives the fix after "Check the day"; contro
   assert.doesNotMatch(hostile, /\u001b/, 'a fix the board should never send, with an escape in it, is still scrubbed');
   const person = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday report', addedVia: 'screen' }), 7, 'fleet').lines.join('\n');
   assert.match(person, /\nFix the title: Friday report \(ask the person: they wrote this title, and the button on the task's page changes it in one step\)/, 'round 3: the person\'s words');
+  // After the rebase review: a webhook's title is outside text; no fix line hands it to an agent bare.
+  const outside = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday report', addedVia: 'webhook', addedBy: 'calendar' }), 7, 'fleet').lines.join('\n');
+  assert.match(outside, /Check the day/, 'a webhook task: the clash is still shown');
+  assert.doesNotMatch(outside, /Fix the title/, 'but no fix line for its outside words');
   const none = tasklist.showLines(row(clash), 7, 'fleet').lines.join('\n');
   assert.match(none, /Check the day/, 'control: the clash is shown');
   assert.doesNotMatch(none, /Fix the title/);

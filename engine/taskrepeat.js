@@ -640,6 +640,11 @@ function titleFixLine(project, number, fixed, opts) {
 }
 /* The words are the person's: as setText's refusal reads them. */
 const personWordsOf = (t) => !!t && (t.addedVia === 'screen' || t.textByPerson === true);
+/* kosmos#10972, after the rebase review: a webhook's task title is outside text, which Kosmos everywhere else prints
+   marked as such (tasklist's titleOf). A fix line would hand it to an agent bare, as a ready-to-run command in Kosmos's
+   own voice, so the agent-facing places (the repeat answer, kosmos task show) offer no fix for it. The person's button
+   on the page stays: they see the exact new title before they press. */
+const outsideWordsOf = (t) => !!t && t.addedVia === 'webhook';
 
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
    own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
@@ -822,4 +827,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody, personWordsOf };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody, personWordsOf, outsideWordsOf };
