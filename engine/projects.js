@@ -4237,6 +4237,9 @@ function blockBody(projects, sessionName) {
        tells no holder not to build: a part added after the accept is that holder's work all the same (review 1). */
     const accepted = (t) => (t.repeat && !(typeof t.builtAt === 'string' && t.builtAt) && !require('./tasks').progressOf(t).closed
       && typeof t.buildAcceptedAt === 'string' && Number.isFinite(Date.parse(t.buildAcceptedAt))
+      // Review 2: and under the rule it has now. A rule set (or changed) after the accept is a new life: removing the rule
+      // or closing deletes repeat but not the stamp, so a rule set again later must not revive the old accept.
+      && !(Date.parse(t.repeatSetAt || '') > Date.parse(t.buildAcceptedAt))
       ? (p.id ? ` [built and accepted: your person accepted its last build; its runs go on, record each with \`${cliShown} task ran ${oneLine(String(p.id))} ${Number(t.number)}\`]`
         : ' [built and accepted: your person accepted its last build; its runs go on]') : '');
     /* kosmos#9179: a task's own words cannot pass for a mark of the board's: a title that uses a mark word at all is

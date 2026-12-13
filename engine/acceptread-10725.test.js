@@ -130,3 +130,12 @@ test('review 1: an accept made through the engine reaches the holder\'s block (a
   const after = lineOf(blockOf(), name, t.number);
   assert.match(after, /\[built and accepted: your person accepted its last build; its runs go on/, after);
 });
+
+test('review 2: an accept from before the current repeat rule was set is not read as this rule\'s; CONTROL: a rule set before the accept is', () => {
+  const base = { sentence: 'Import then sync hourly', parts: [{ id: 1, who: 'ada' }], repeat: { every: 'hour' }, buildAcceptedAt: ACC };
+  const list = [{ number: 1, ...base, repeatSetAt: '2026-12-11T08:00:00.000Z' }, { number: 2, ...base, repeatSetAt: '2026-12-09T08:00:00.000Z' }, { number: 3, ...base }];
+  const body = projects.blockBody([{ id: 'live', name: 'Live', folder: '/tmp/live', tasks: list }], 'ada');
+  assert.doesNotMatch(lineOf(body, 'Live', 1), /accepted/, 'rule set again after the accept: ' + lineOf(body, 'Live', 1));
+  assert.match(lineOf(body, 'Live', 2), /\[built and accepted:/, 'CONTROL: rule set before the accept');
+  assert.match(lineOf(body, 'Live', 3), /\[built and accepted:/, 'a task with no rule time (older data) still reads it');
+});
