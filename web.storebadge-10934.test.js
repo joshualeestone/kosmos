@@ -137,9 +137,10 @@ test('kosmos#10934 design review: the pinned badge is the black one in both them
   assert.doesNotMatch(PAGE, /\.sbadge \.on-(light|dark)/, 'a theme swap is back on the pinned badge');
   // What's New keeps its own swap (#10681), untouched.
   assert.match(PAGE, /\n\.wn-badge \.on-dark \{ display: none; \}\n/);
-  // The wrapper reaches 34 px (the 24 px X plus Apple's 10 px clear space) above and right of the badge; the X sits there.
-  assert.match(PAGE, /\n\.sbadge \{ position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; padding: 34px 34px 0 0; pointer-events: none; \}\n/);
-  assert.match(PAGE, /\n\.sbadge-x \{ position: absolute; top: 0; right: 0; width: 24px; height: 24px;/);
+  // The wrapper reaches 34 px (the 24 px X plus Apple's 10 px clear space) to the badge's right; the X sits there,
+  // centred on the badge's 40 px height (top 8 px).
+  assert.match(PAGE, /\n\.sbadge \{ position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; padding: 0 34px 0 0; pointer-events: none; \}\n/);
+  assert.match(PAGE, /\n\.sbadge-x \{ position: absolute; top: 8px; right: 0; width: 24px; height: 24px;/);
   assert.match(PAGE, /#s-sec-plus \.plus-store \{ display: inline-block; line-height: 0; border-radius: 8px; padding: 2px 0; \}/, 'the pane\'s badge links are not 44 px tall');
 });
 

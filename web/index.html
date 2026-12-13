@@ -1611,7 +1611,7 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
   :root:not([data-theme="light"]) .wn-badge .on-dark { display: inline; }
 }
 /* kosmos#10934 (Josh 12-12 16:56): Apple's App Store badge, kept up at the bottom left of the desktop app. Apple's
-   artwork as #10681 added it (web/icons/app-store-*.svg), unchanged: only its height is set. An X shows at its top right
+   artwork as #10681 added it (web/icons/app-store-black.svg), unchanged: only its height is set. An X shows at its right
    while the pointer is on it or the keyboard is in it, and hides it (sbadgeClose). Fixed, so it is no grid item of the
    consolidated layout. Above My Agents (5), below the tips and the setup assistant (44+) and every dialog (50+).
    Never on a phone: not in the iPhone app (html.kapptabs), not on a touch screen, whatever the script did.
@@ -1621,16 +1621,16 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
    (the body's 64 px bottom padding; My Agents' list gets its own, below). */
 /* Mona Lisa's design review: Apple's black badge in both themes (its own grey edge carries it on a dark ground), the same
    artwork as the Kosmos+ pane's, so one screen never shows two different Apple badges. And the X sits OUTSIDE the badge's
-   clear space (a quarter of its height, 10 px, on every side; nothing over the artwork): the wrapper reaches 34 px above
-   and to the right of the badge (the 24 px X plus that 10 px), and the X sits in that corner. The wrapper takes the pointer
-   only while it is hovered or holds the focus (the link always does), so the pointer can cross the gap to the X, and at
-   rest the empty corner blocks nothing under it. */
-.sbadge { position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; padding: 34px 34px 0 0; pointer-events: none; }
+   clear space (a quarter of its height, 10 px; nothing over the artwork): to the badge's right, centred on its height, so
+   it stays in the badge's own strip at the bottom of the window and reads as its close, not as part of a card above. The
+   wrapper reaches 34 px to the right (the 24 px X plus that 10 px). It takes the pointer only while it is hovered or holds
+   the focus (the link always does), so the pointer can cross the gap to the X, and at rest the gap blocks nothing. */
+.sbadge { position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; padding: 0 34px 0 0; pointer-events: none; }
 .sbadge:hover, .sbadge:focus-within { pointer-events: auto; }
 .sbadge > a { display: inline-block; border-radius: 8px; pointer-events: auto; }
 .sbadge > a img { height: 40px; width: auto; }
 .sbadge > a:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
-.sbadge-x { position: absolute; top: 0; right: 0; width: 24px; height: 24px; padding: 0; margin: 0;
+.sbadge-x { position: absolute; top: 8px; right: 0; width: 24px; height: 24px; padding: 0; margin: 0;
   border: 2px solid var(--k-surface); border-radius: 50%; box-sizing: border-box; clip-path: circle(50% at 50% 50%);
   background: var(--k-ink); color: var(--k-surface); font: 700 15px/20px system-ui, sans-serif; text-align: center;
   cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s; }

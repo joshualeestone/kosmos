@@ -7,11 +7,11 @@
  * does not route file:// requests), no board, in Chromium and WebKit:
  *  - 1280x800, light: the badge sits 16 px from the left and bottom edges, links to the App Store listing, and its black
  *    artwork has loaded at 40 px high; the X is not shown;
- *  - the pointer on the badge shows the X at its top right; Tab reaches the badge, then the X (the X shows on focus);
+ *  - the pointer on the badge shows the X at its right; Tab reaches the badge, then the X (the X shows on focus);
  *  - a click on the X removes the badge and keeps the time; a reload leaves it out; a close 31 days old shows it again;
  *  - dark (the system's): the same black Apple badge (Mona Lisa's review: one Apple badge on a screen);
- *  - the X sits beyond the badge's top right, outside Apple's 10 px clear space; the pointer can cross to it; at rest the
- *    wrapper's empty corner takes no click;
+ *  - the X sits to the badge's right, 10 px clear (Apple's clear space), centred on its height; the pointer can cross to
+ *    it; at rest the gap takes no click;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
  *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, and My Agents folded: no badge on screen;
  *  - no page error.
@@ -58,11 +58,11 @@ const look = (page) => page.evaluate(() => {
   const x = document.getElementById('sbadge-x');
   const xs = getComputedStyle(x), xr = x.getBoundingClientRect();
   const imgs = [...b.querySelectorAll('img')].map((i) => ({ src: i.getAttribute('src'), shown: getComputedStyle(i).display !== 'none', loaded: i.complete && i.naturalWidth > 0, h: i.getBoundingClientRect().height }));
-  // What a click at the middle of the wrapper's empty corner (above the badge, left of the X) lands on.
-  const ex = r.left + 8, ey = r.top - 17, under = document.elementFromPoint(ex, ey);
+  // What a click in the wrapper's gap between the badge and the X lands on.
+  const ex = r.right + 5, ey = r.top + r.height / 2, under = document.elementFromPoint(ex, ey);
   return { present: true, shown: cs.display !== 'none' && r.width > 0, left: r.left, bottom: innerHeight - r.bottom, right: r.right, top: r.top,
     href: a.getAttribute('href'), xShown: Number(xs.opacity) > 0.5 && xs.pointerEvents !== 'none',
-    xL: xr.left, xB: xr.bottom, xCx: xr.left + xr.width / 2, xCy: xr.top + xr.height / 2, imgs,
+    xL: xr.left, xB: xr.bottom, xT: xr.top, xCx: xr.left + xr.width / 2, xCy: xr.top + xr.height / 2, imgs,
     cornerFree: !(under && under.closest('#sbadge')) };
 });
 const settle = (page) => page.waitForFunction(() => { const i = document.querySelector('#sbadge img'); return !i || i.complete; }, null, { timeout: 15000 }).catch(() => {});
@@ -86,13 +86,13 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
         say(Math.abs(r.left - 16) <= 1 && Math.abs(r.bottom - 16) <= 1, tag + ' it sits 16 px from the left and the bottom', 'left ' + r.left + ', bottom ' + r.bottom);
         say(r.href === STORE, tag + ' it links to the App Store listing', r.href);
         say(black(r), tag + ' light: Apple\'s black badge, loaded, 40 px high', JSON.stringify(r.imgs));
-        say(r.cornerFree, tag + ' at rest, the empty corner above the badge takes no click (the page under it does)');
+        say(r.cornerFree, tag + ' at rest, the gap beside the badge takes no click (the page under it does)');
         say(!r.xShown, tag + ' the X is hidden until the pointer or the keyboard comes');
         await page.hover('#sbadge > a');
         await page.waitForTimeout(250);
         const h = await look(page);
-        say(h.xShown && h.xL >= h.right + 10 - 0.5 && h.xB <= h.top - 10 + 0.5 && h.xL <= h.right + 12 && h.xB >= h.top - 12,
-          tag + ' the pointer on it shows the X beyond its top right, outside Apple\'s 10 px clear space', JSON.stringify({ xShown: h.xShown, xL: h.xL, xB: h.xB, right: h.right, top: h.top }));
+        say(h.xShown && Math.abs(h.xL - (h.right + 10)) <= 0.5 && Math.abs(h.xCy - (h.top + 20)) <= 0.5 && h.xT >= h.top && h.xB <= h.top + 40,
+          tag + ' the pointer on it shows the X to its right, 10 px clear (Apple\'s clear space), centred on its height', JSON.stringify({ xShown: h.xShown, xL: h.xL, xCy: h.xCy, right: h.right, top: h.top }));
         // A person moving the pointer from the badge to the X, through the gap, keeps the X up and can press it.
         await page.mouse.move(h.right - 6, h.top + 6);
         await page.mouse.move(h.xCx, h.xCy, { steps: 12 });

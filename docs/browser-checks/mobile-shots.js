@@ -1604,7 +1604,7 @@ const SCREENS = [
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
   // kosmos#10934 (Mona Lisa's design review): the App Store badge at the bottom left of the desktop app with the pointer on
-  // it, so its X shows beyond the badge's top right. Desktop only: the badge never shows on a phone.
+  // it, so its X shows to the badge's right. Desktop only: the badge never shows on a phone.
   { name: 'store-badge-hover-10934', owner: 'PigeonPete', desktopOnly: true, go: async (page) => {
     await page.waitForSelector('#sbadge > a img', { state: 'visible', timeout: 10000 });
     await page.hover('#sbadge > a');
