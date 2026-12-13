@@ -1,0 +1,41 @@
+# kosmos#10957 follow-up: `kosmos task done-when --clear` names the checks it took off
+
+Agreed with Renet Tilley (Fleet Builders m14575 to m14577, and m14667 after #10960 merged): #10960 named what a new list
+replaced; this does the same for a clear, which until now answered only "Took the done-when checks off task N".
+
+## The change
+- `engine/tasks.js` `setDoneWhen`: a clear that took checks off fills the same report a replacing list does
+  (`{ replaced, listed, dropped }`). Its `done-when-cleared` activity row keeps `replaced` and `dropped` as the set row
+  does. A clear of a task with no checks changes nothing, so it has no row and an empty report, as before.
+- `server.js`: unchanged. The route already answers with `replaced`, `replacedListed` and `dropped` whenever the report
+  has them.
+- `install/kosmos` and `tools/windows/kosmos-cli.js`: after "Took the done-when checks off task N on P.", one line,
+  `  It took off the checks the task had[, and the N reports made on them no longer count]: <list>`. This mirrors the
+  replace line exactly, with the same sed pipeline and the same backslash unescape on the Mac.
+- Activity words in `engine/taskactphrase.js`, `web/index.html` tkActPhrase and the iPhone `TaskPageLogic.swift`:
+  "X took off what done means. Its checks were: <list> (N reports on them dropped)". An old row with no list reads as
+  before.
+
+## Decisions
+- **Reuse the replace fields, not new ones** (`replacedListed` rather than `clearedListed`). Rejected: new field names,
+  which would be one more thing for each client to read. The CLI knows it sent `--clear`, so the words differ while the
+  data is the same. Weakest premise: a reader of the raw JSON could take "replaced" on a clear to mean a new list. The
+  answer's task has no checks, which tells them apart.
+- **Renet's two tests that pinned "a clear never prints the line" are turned around,** not kept: that was the
+  behaviour this follow-up was agreed to change.
+
+## Tests
+- New `engine/donewhen-clear-10957.test.js` (6 tests): the report and the row on a clear, with and without reports; `[]`
+  clears the same way; a control (clearing no checks); the words; quoting to an agent; the page copy run against the
+  engine.
+- `cli.donewhen-replaced-10957.test.js`: both CLIs, five answer cases each (none, 0, 1 and 2 reports, a backslash).
+- `server.task-donewhen-5152.test.js`: the clear's answer carries the fields; clearing again carries none.
+- `engine/tasks.donewhen-replaced-10957.test.js`: the "a clear reports nothing" assertion now uses a task with no
+  checks.
+- `ios/LogicTests/taskpage/main.swift`: 4 lines. run-taskpage.sh passes 1267 of 1267.
+- Mutants, each caught: no clear report (fail 3), no row fields (3), no Mac line (1), no Windows line (1), the words
+  without the list (3).
+- Related: 49 files, 769 of 769 pass.
+
+## Review
+(filled by the challenge loop)

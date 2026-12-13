@@ -2967,10 +2967,11 @@ async function taskDoneWhen(ctx, args) {
     ctx.out(clear ? 'Took the done-when checks off task ' + num + ' on ' + project + '.'
       : 'Task ' + num + ' on ' + project + ' is done when its checks are met. See them with: kosmos task list ' + project);
     // kosmos#10957: a new list that replaced different checks says so, and how many reports went with them (as install/kosmos).
-    const was = !clear && typeof r.json.replacedListed === 'string' ? r.json.replacedListed.replace(/[\u0000-\u001f\u007f]/g, ' ') : '';
+    // Its follow-up: a clear names the checks it took off, the same way.
+    const was = typeof r.json.replacedListed === 'string' ? r.json.replacedListed.replace(/[\u0000-\u001f\u007f]/g, ' ') : '';
     if (was) {
       const dropped = Number.isSafeInteger(r.json.dropped) && r.json.dropped > 0 ? r.json.dropped : 0;
-      ctx.out('  It replaced the checks the task had' + (dropped === 1 ? ', and the 1 report made on them no longer counts'
+      ctx.out((clear ? '  It took off the checks the task had' : '  It replaced the checks the task had') + (dropped === 1 ? ', and the 1 report made on them no longer counts'
         : dropped > 1 ? ', and the ' + dropped + ' reports made on them no longer count' : '') + ': ' + was);
     }
     return 0;

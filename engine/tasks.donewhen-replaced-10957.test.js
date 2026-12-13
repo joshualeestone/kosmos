@@ -5,7 +5,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * kosmos#10957 (from #10942 item 5): a whole new done-when list on a task that already had DIFFERENT checks replaces
  * them and drops every report made against them. That stays allowed, but it is never silent: the activity row keeps the
  * list it replaced and how many reports went, and the caller's `report` object says the same for its reply. A first
- * list, the same list again, a clear and a one-check change report nothing new.
+ * list, the same list again, a clear of a task with no checks and a one-check change report nothing new.
  *
  * ⚠️ SANDBOX BOTH ROOTS BEFORE REQUIRING anything that reads them.
  *
@@ -83,9 +83,12 @@ test('nothing to report: a first list, the same list again, a clear, a one-check
   assert.deepEqual(report, {}, 'a one-check change keeps its own was, not this');
   assert.equal('replaced' in lastSet(id, n), false);
 
+  // A clear that took checks off now reports them (the #10957 follow-up, engine/donewhen-clear-10957.test.js); a clear
+  // of a task with no checks still has nothing to report.
   report = {};
-  tasks.setDoneWhen(id, n, null, { report });
-  assert.deepEqual(report, {}, 'a clear is its own act (done-when-cleared)');
+  const bare = freshTask(null);
+  tasks.setDoneWhen(bare.id, bare.n, null, { report });
+  assert.deepEqual(report, {}, 'a clear of a task with no checks replaces nothing');
 });
 
 test('the caller may pass no report object at all', () => {

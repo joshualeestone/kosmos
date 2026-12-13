@@ -147,19 +147,39 @@ test('the Windows CLI prints the same line', async () => {
   }
 });
 
-test('install/kosmos: a clear never prints the line, even from a board that sent one', { skip: SKIP_POSIX_SHELL }, async () => {
+/* kosmos#10957 follow-up: a clear names the checks it took off, from the same answer fields, in the same shape. */
+const CLEAR_ARGS = ['task', 'done-when', 'p5152', '1', '--clear'];
+const CLEAR_CASES = [
+  [PLAIN, null],
+  [REPLACED(0), "  It took off the checks the task had: 1. 'it builds'; 2. 'it runs'"],
+  [REPLACED(1), "  It took off the checks the task had, and the 1 report made on them no longer counts: 1. 'it builds'; 2. 'it runs'"],
+  [REPLACED(2), "  It took off the checks the task had, and the 2 reports made on them no longer count: 1. 'it builds'; 2. 'it runs'"],
+  [{ ...REPLACED(0), replacedListed: "1. 'the C:\\logs folder exists'" }, "  It took off the checks the task had: 1. 'the C:\\logs folder exists'"],
+];
+
+test('install/kosmos: a clear names the checks it took off, and the reports that went', { skip: SKIP_POSIX_SHELL }, async () => {
   const home = makeHome();
-  answer = REPLACED(2);
-  await withStub(async (port) => {
-    const r = await sh(port, home, ['task', 'done-when', 'p5152', '1', '--clear']);
-    assert.equal(r.code, 0, r.out);
-    assert.doesNotMatch(r.out, /replaced/);
-  });
+  for (const [ans, line] of CLEAR_CASES) {
+    answer = ans;
+    await withStub(async (port) => {
+      const r = await sh(port, home, CLEAR_ARGS);
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out, /Took the done-when checks off task 1 on p5152\./);
+      assert.doesNotMatch(r.out, /It replaced/, 'a clear never says it replaced anything');
+      if (line) assert.ok(r.out.includes(line + '\n'), 'want the line ' + JSON.stringify(line) + ' in ' + JSON.stringify(r.out));
+      else assert.doesNotMatch(r.out, /took off the checks/, 'CONTROL: an answer with no checks adds no line');
+    });
+  }
 });
 
-test('the Windows CLI: a clear never prints the line, even from a board that sent one', async () => {
-  answer = REPLACED(2);
-  const w = await win(['task', 'done-when', 'p5152', '1', '--clear']);
-  assert.equal(w.code, 0, w.out);
-  assert.doesNotMatch(w.out, /replaced/);
+test('the Windows CLI: a clear names the checks it took off, word for word as install/kosmos', async () => {
+  for (const [ans, line] of CLEAR_CASES) {
+    answer = ans;
+    const w = await win(CLEAR_ARGS);
+    assert.equal(w.code, 0, w.out);
+    assert.match(w.out, /Took the done-when checks off task 1 on p5152\./);
+    assert.doesNotMatch(w.out, /It replaced/);
+    if (line) assert.ok(w.out.includes(line + '\n'), 'want the line ' + JSON.stringify(line) + ' in ' + JSON.stringify(w.out));
+    else assert.doesNotMatch(w.out, /took off the checks/);
+  }
 });

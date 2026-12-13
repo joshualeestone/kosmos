@@ -66,7 +66,12 @@ function phrase(ev, nameOfMember, opts) {
       const lost = ev.replaced ? '. It replaced: ' + own(ev.replaced) + (Number.isSafeInteger(ev.dropped) && ev.dropped > 0 ? ' (' + ev.dropped + (ev.dropped === 1 ? ' report' : ' reports') + ' on them dropped)' : '') : '';
       return (who ? who + ' set' : 'Set') + ' what done means' + (ev.doneWhen ? ': ' + own(ev.doneWhen) : '') + lost;
     }
-    case 'done-when-cleared': { const who = ev.person ? YOU : nameOf(ev.by); return (who ? who + ' took' : 'Took') + ' off what done means'; }
+    case 'done-when-cleared': {
+      const who = ev.person ? YOU : nameOf(ev.by);
+      // kosmos#10957 follow-up: a clear says the checks it took off and how many reports went with them, as a replacing set does.
+      const lost = ev.replaced ? '. Its checks were: ' + own(ev.replaced) + (Number.isSafeInteger(ev.dropped) && ev.dropped > 0 ? ' (' + ev.dropped + (ev.dropped === 1 ? ' report' : ' reports') + ' on them dropped)' : '') : '';
+      return (who ? who + ' took' : 'Took') + ' off what done means' + lost;
+    }
     case 'edited': {   // kosmos#8664
       const who = ev.person ? YOU : nameOf(ev.by);
       // The first verb is capitalised when nobody is named ("Changed the title ..."), written out rather than dressed.
