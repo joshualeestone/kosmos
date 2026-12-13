@@ -22963,7 +22963,10 @@ const server = http.createServer(async (req, res) => {
         const ms = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null);
         const opened = ms(openedAt) !== null && ms(owes.lastSentAt) !== null && ms(openedAt) >= ms(owes.lastSentAt);
         const state = owes.state === 'owes' ? 'not_sent' : owes.lastSentAt ? 'sent' : 'none';
-        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' && seenKnown ? opened : null }); return; }
+        /* kosmos#11036: and whether the person answered the answer buttons on the agent's newest reply that carried them
+           (`kosmos reply --option`), and with which. Said only when such a reply exists, so a status with none reads as before. */
+        const oa = firstreplyNudge.optionAnswer(thread && Array.isArray(thread.messages) ? thread.messages : null, me);
+        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' && seenKnown ? opened : null, ...(oa ? { answer: oa } : {}) }); return; }
         const ago = (v) => { const m = Math.max(0, Math.floor((nowInbox - ms(v)) / 60000)); return m < 1 ? 'just now' : m < 120 ? m + (m === 1 ? ' minute ago' : ' minutes ago') : m < 2880 ? Math.floor(m / 60) + ' hours ago' : Math.floor(m / 1440) + ' days ago'; };
         let t;
         if (state === 'not_sent') {
@@ -22976,6 +22979,12 @@ const server = http.createServer(async (req, res) => {
               : opened ? ' They opened the conversation after it, at ' + openedAt + '.' : ' They have not opened the conversation since, as far as Kosmos can tell.');
         } else {
           t = 'You have not replied to the person yet, and no message of theirs has reached you.';
+        }
+        if (oa) {
+          t += ' Your reply of ' + oa.askedAt + ' (' + ago(oa.askedAt) + ') offered answer buttons (' + oa.offered.map((o) => '"' + o + '"').join(', ') + '): '
+            + (oa.state === 'chose' ? 'they chose "' + oa.chose + '" at ' + oa.answeredAt + ' (' + ago(oa.answeredAt) + ').'
+              : oa.state === 'own_words' ? 'they answered in their own words at ' + oa.answeredAt + ' (' + ago(oa.answeredAt) + '), not with a button. To read it: kosmos inbox.'
+                : 'they have not answered yet.');
         }
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(t + '\n');
         return;

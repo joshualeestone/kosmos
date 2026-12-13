@@ -329,6 +329,33 @@ function personOwes(rows, agent, pause) {
   return require('./chat').dmOwes(theirs, agent, pause);
 }
 
+/* kosmos#11036: whether the person answered the answer buttons (`kosmos reply --option`) on this agent's newest reply that
+   carried them, and with which. That is the reply the page and the phone draw the buttons on (dmOpenOptionsAt), and they
+   go once the person writes after it. A tap is sent as the person's own message in the button's words, with no mark of
+   its own, so the person's first message after that reply is the answer: its words equal to one button's (spaces at the
+   ends aside) is that button, any other words are an answer in their own words. A typed copy of a button's words reads
+   as that button; it is the same answer. null when no reply of the agent's carried buttons (the status reads as before
+   then), and also when the conversation cannot be read. The person's rows are the ones personOwes counts. */
+function optionAnswer(rows, agent) {
+  if (!Array.isArray(rows) || typeof agent !== 'string' || !agent) return null;
+  const ms = (m) => (m && typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)) ? Date.parse(m.at) : null);
+  let ask = null;
+  for (const m of rows) {
+    if (!m || typeof m !== 'object' || m.from !== agent || m.kosmos === true || m.kind || !Array.isArray(m.options)) continue;
+    const offered = m.options.filter((o) => typeof o === 'string' && o.trim());
+    if (!offered.length || ms(m) === null) continue;
+    if (!ask || ms(m) >= ask.t) ask = { t: ms(m), at: m.at, offered };
+  }
+  if (!ask) return null;
+  const person = rows.filter((m) => m && typeof m === 'object' && (m.from === undefined || m.from === null) && m.kosmos !== true
+    && m.automatic !== true && m.kind !== 'kosmos' && m.kind !== 'question' && typeof m.text === 'string' && ms(m) !== null && ms(m) > ask.t)
+    .sort((x, y) => ms(x) - ms(y));
+  if (!person.length) return { askedAt: ask.at, offered: ask.offered, state: 'waiting', chose: null, answeredAt: null };
+  const first = person[0];
+  const hit = ask.offered.find((o) => o.trim() === first.text.trim());
+  return { askedAt: ask.at, offered: ask.offered, state: hit !== undefined ? 'chose' : 'own_words', chose: hit !== undefined ? hit : null, answeredAt: first.at };
+}
+
 function laterOwed(thread, pause, agent) {
   if (!thread || !Array.isArray(thread.messages)) return { state: 'unknown', heardAt: null, because: 'the conversation could not be read' };
   const chat = require('./chat');
@@ -564,4 +591,4 @@ function makeTick(deps) {
 }
 
 module.exports = { plan, firstContact, directThread, sweepOnce, makeTick, nudgeEnabled, MIN_QUIET_MS, MAX_TRIES, NUDGE_TEXT, NUDGE_TEXT_AUTOMATIC,
-  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, laterGate, owedNow, loadLaterBook, saveLaterBook, personOwes, LATER_MAX, LATER_STALE_MS, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };
+  laterOwed, laterText, laterDue, sweepLater, laterLine, laterSpend, laterGate, owedNow, loadLaterBook, saveLaterBook, personOwes, optionAnswer, LATER_MAX, LATER_STALE_MS, ageWords, LATER_SCHEDULE_MS, LATER_WORDS_CAP, LATER_RETRY_MS };

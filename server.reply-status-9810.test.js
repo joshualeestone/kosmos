@@ -142,3 +142,47 @@ test('round 5: while paused, Kosmos\'s own notice in the agent\'s name is not "y
   assert.equal(chat.dmOwes(chat.readThread(chat.DIRECT, 'iv').messages, 'iv', { paused: true, pausedSince: at(25) }).state, 'clear', 'CONTROL: dmOwes alone counts the standing notice as sent');
   assert.match((await status('iv')).text, /^Not sent: the person's message of /);
 });
+
+/* kosmos#11036: a reply that carried answer buttons (`kosmos reply --option`) says whether the person answered them,
+   and with which. A tap is sent as the person's own message in the button's words. */
+test('#11036: answer buttons read not answered, then the one tapped and when; a reply with no buttons reads as before', async () => {
+  // CONTROL: no reply ever carried buttons, so the text and the JSON are exactly the 9810 ones.
+  chat.appendMessage(chat.DIRECT, 'jo', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('jo', 'a', at(10));
+  const plain = await status('jo');
+  assert.match(plain.text, /^Sent: your last reply reached their conversation at \S+ \([^)]*\), after their last message that reached you\. They have not opened the conversation since, as far as Kosmos can tell\.\n$/);
+  assert.equal('answer' in (await status('jo', false)).json, false);
+
+  chat.appendMessage(chat.DIRECT, 'ka', { text: 'ship it?', at: at(0), delivery: placed });
+  keepAgentReply('ka', 'Ready. Shall I ship it?', at(10), { options: ['Yes, ship it', 'Not yet'] });
+  const waiting = await status('ka');
+  assert.match(waiting.text, new RegExp('Your reply of ' + at(10) + ' \\([^)]*\\) offered answer buttons \\("Yes, ship it", "Not yet"\\): they have not answered yet\\.\\n$'));
+  const wj = (await status('ka', false)).json;
+  assert.deepEqual(wj.answer, { askedAt: at(10), offered: ['Yes, ship it', 'Not yet'], state: 'waiting', chose: null, answeredAt: null });
+
+  chat.appendMessage(chat.DIRECT, 'ka', { text: 'Not yet', at: at(20), delivery: placed });
+  const chose = await status('ka');
+  assert.match(chose.text, /^Not sent: /, 'the tap is the person\'s message, owed a reply as any other');
+  assert.match(chose.text, new RegExp('they chose "Not yet" at ' + at(20) + ' \\([^)]*\\)\\.\\n$'));
+  assert.deepEqual((await status('ka', false)).json.answer, { askedAt: at(10), offered: ['Yes, ship it', 'Not yet'], state: 'chose', chose: 'Not yet', answeredAt: at(20) });
+  // A later message of theirs does not change which they chose: the first one after the reply is the answer.
+  chat.appendMessage(chat.DIRECT, 'ka', { text: 'Yes, ship it', at: at(30), delivery: placed });
+  assert.equal((await status('ka', false)).json.answer.chose, 'Not yet');
+});
+
+test('#11036: their own words instead of a button; Kosmos\'s own lines and an older reply\'s buttons are not the answer', async () => {
+  chat.appendMessage(chat.DIRECT, 'lu', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('lu', 'old ask', at(5), { options: ['Old A', 'Old B'] });
+  chat.appendMessage(chat.DIRECT, 'lu', { text: 'Old A', at: at(6), delivery: placed });
+  keepAgentReply('lu', 'new ask', at(10), { options: ['Red', 'Blue'] });
+  chat.appendMessage(chat.DIRECT, 'lu', { text: 'Red', at: at(15), automatic: true, delivery: placed });
+  chat.appendMessage(chat.DIRECT, 'lu', { text: 'Red', at: at(16), kosmos: true, delivery: placed });   // appendMessage keeps kosmos, not kind
+  assert.equal((await status('lu', false)).json.answer.state, 'waiting', 'a line Kosmos sent for them is not their answer');
+  assert.deepEqual((await status('lu', false)).json.answer.offered, ['Red', 'Blue'], 'the newest reply with buttons is the one read');
+  chat.appendMessage(chat.DIRECT, 'lu', { text: 'green, please', at: at(20), delivery: placed });
+  const r = await status('lu');
+  assert.match(r.text, new RegExp('they answered in their own words at ' + at(20) + ' \\([^)]*\\), not with a button\\. To read it: kosmos inbox\\.\\n$'));
+  assert.doesNotMatch(r.text, /green, please/, 'their words are not printed here');
+  const j = (await status('lu', false)).json.answer;
+  assert.equal(j.state, 'own_words'); assert.equal(j.chose, null); assert.equal(j.answeredAt, at(20));
+});
