@@ -1633,8 +1633,9 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
   border: 2px solid var(--k-surface); border-radius: 50%; box-sizing: border-box; clip-path: circle(50% at 50% 50%);
   background: var(--k-ink); color: var(--k-surface); font: 700 15px/20px system-ui, sans-serif; text-align: center;
   cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s; }
-/* Opacity, not visibility: a hidden element takes no focus, and WebKit (the Mac app) skips the link on Tab, so the X must
-   stay reachable by the keyboard while unseen; focusing it shows it. pointer-events keeps an unseen X from a click. */
+/* Opacity, not visibility: a hidden element takes no focus, so the X stays in the Tab order right after the badge and
+   shows when it has the keyboard focus. In the Mac app Tab reaches neither by default (WebKit skips links and buttons
+   there, as for every other one), only with Full Keyboard Access. pointer-events keeps an unseen X from a click. */
 .sbadge:hover .sbadge-x { opacity: 1; pointer-events: auto; }
 .sbadge:has(:focus-visible) .sbadge-x { opacity: 1; pointer-events: auto; }
 .sbadge-x:focus-visible { outline: none; border-color: var(--gold-bright); }   /* the clip cuts an outline (as .asb-close) */
