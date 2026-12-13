@@ -7179,6 +7179,15 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
   .tkstate.has-accept { flex: 0 1 auto; min-width: min-content; flex-wrap: wrap; justify-content: flex-end; gap: 8px 14px; }
   .tkstate.has-accept > button { white-space: nowrap; }
 }
+/* kosmos#10993: on a phone the state kept about half the head row beside the title, so a long title wrapped in a 155 px
+   column (11 lines). There the head wraps: the title block takes the whole width and the state sits on its own line
+   under it, at its own width and at the left, directly above the note that says what Mark as done does. The project
+   page's head (also .pjhead) is not touched. A computer keeps the pair side by side. */
+@media (max-width: 640px) {
+  #pj-task-view > .pjhead { flex-wrap: wrap; }
+  #pj-task-view > .pjhead > .pjtitle { flex: 1 1 100%; }
+  #pj-task-view > .pjhead > .tkstate { justify-content: flex-start; }
+}
 /* The pack has `10px 0 0` and this had `10px 0 18px`. Mona Lisa: either is
    defensible, pick one. Picked the pack's: the note is about the button
    directly above it, and 18px of air below pushes it toward the columns
