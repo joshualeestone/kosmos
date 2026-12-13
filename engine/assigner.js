@@ -686,7 +686,8 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
       if (choice.treeKey) taken.add(choice.treeKey);   // #5678: the tree is this agent's for the rest of the pass
       const { treeKey: _tk, ...given } = choice;
       /* kosmos#10956: the members the count may name are the ones this pass could still have given it to: not given work
-         earlier in it, and not already at the per-agent hourly cap. The hour-wide cap is shared, so it holds everyone back
+         earlier in it (redundant while the cap is 1, kept so a higher cap stays right), and not already at the per-agent
+         hourly cap. The hour-wide cap is shared, so it holds everyone back
          alike and leaves nobody out. A member asked to draft earlier in the pass needs no rule: it is asked only when
          pick found nothing it may be given, so whoMayGet's rules leave it out of any later task as well. */
       const couldStill = (r) => !toAssign.some((x) => x.session === r.a.sessionName)
