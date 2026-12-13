@@ -12871,6 +12871,12 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/teams/seeded' && req.method === 'GET') {
     let wantModules = false;
     try { wantModules = new URL(req.url, ROUTING_BASE).searchParams.get('modules') === '1'; } catch { wantModules = false; }
+    /* kosmos#11022: a call carrying a valid agent token (`kosmos agent teams`; the Mac CLI sends the board token with it)
+       gets the catalogue's own refresh, which keeps its ten-minute gap even on a board that holds no catalogue.
+       teamseed.refresh forces a download whenever none is held, for the person's Team screen, which sends no agent
+       token. Pinned by server.agent-teams-download-11022.test.js. */
+    let agentCall = false;
+    try { agentCall = agentTokenOk(req); } catch { agentCall = false; }
     // #4632: opening the Team screen is what downloads the catalogue the teams come from. refresh()
     // never rejects; the second handler is for a bug in it, which must not hang the screen.
     const answer = () => {
@@ -12890,12 +12896,6 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { teams: r.teams });
       } catch { if (!res.headersSent) sendJson(res, 500, { error: 'we could not list the teams' }); }
     };
-    /* kosmos#11022: a call carrying a valid agent token (`kosmos agent teams`; the Mac CLI sends the board token with it)
-       gets the catalogue's own refresh, which keeps its ten-minute gap even on a board that holds no catalogue.
-       teamseed.refresh forces a download whenever none is held, for the person's Team screen, which sends no agent
-       token. Pinned by server.agent-teams-download-11022.test.js. */
-    let agentCall = false;
-    try { agentCall = agentTokenOk(req); } catch { agentCall = false; }
     if (agentCall) catalogue.refresh().then(answer, answer);
     else teamseed.refresh().then(answer, answer);
     return;
