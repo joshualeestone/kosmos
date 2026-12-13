@@ -510,7 +510,7 @@ function showLines(body, num, project) {
   if (!x.isClosed && typeof x.repeatRunPostWords === 'string' && x.repeatRunPostWords) field('Was it run?', one(x.repeatRunPostWords));
   if (!x.isClosed && typeof x.repeatTitleClash === 'string' && x.repeatTitleClash) field('Check the day', one(x.repeatTitleClash));
   // kosmos#10972: the one-step fix beside it.
-  if (!x.isClosed && x.repeatTitleClash && typeof x.repeatTitleFix === 'string' && x.repeatTitleFix) field('Fix the title', require('./taskrepeat').titleFixBody(one(project), n,
+  if (!x.isClosed && x.repeatTitleClash && typeof x.repeatTitleFix === 'string' && x.repeatTitleFix && !require('./taskrepeat').outsideWordsOf(x)) field('Fix the title', require('./taskrepeat').titleFixBody(one(project), n,
     // Round 1: unscrubbed, so a double space is printed as the edit sets it; titleDayFix offers no fix holding a control
     // or format character, and one that arrives with such a character anyway is scrubbed.
     typeof found.repeatTitleFix === 'string' && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(found.repeatTitleFix.replace(/[\u200c\u200d]/g, '')) ? found.repeatTitleFix : x.repeatTitleFix,
