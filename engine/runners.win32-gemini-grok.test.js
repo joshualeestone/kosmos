@@ -216,23 +216,24 @@ const downloadFrom = (src) => (url, file, job) => {
   return Promise.resolve();
 };
 
-/* kosmos#10735, measured on twelve green Windows runs of main (2026-12-12): the Grok fixture took 1.5 to 2.4 s to
-   the end of tar.exe on eleven and 18 s on one (event loop held 21.4 s), while the install settled 1.4 to 2.2 s
-   after it on all twelve. The fixture is setup, not what the test is about, so it is built here with its own budget
-   (a hook's timeout replaces --test-timeout for that hook) and the test's 60 s times only the install. An error in
-   the hook is kept, not thrown, and the Grok test fails on it, naming it, so the file's other tests are not failed
-   by it. Running out of the hook's own budget still fails every test in the file, as any timed-out hook does; tar
-   is boxed at two minutes, so only the synchronous steps could get there. On Windows the fixture is built for
-   every run of this file, a --test-name-pattern run of the Gemini tests too. Its steps, with the event-loop stalls timeline() sees, are printed as their own MEASURED line when
-   it ends, or 30 s before its budget runs out (a hook's own signal is not aborted by its time-out, measured), and
-   open the test's timeline line, on their own clock. */
+/* kosmos#10735, measured on twelve green Windows runs of main (2026-12-12): the Grok fixture took 1.5 to 2.4 s to the
+   end of tar.exe on eleven and 18 s on one (event loop held 21.4 s), while the install settled 1.4 to 2.2 s after it
+   on all twelve. The fixture is setup, not what the test is about, so it is built here with its own budget (a hook's
+   timeout replaces --test-timeout for that hook) and the test's 60 s times only the install. An error in the hook is
+   kept, not thrown, and the Grok test fails on it, naming it, so the file's other tests are not failed by it. Running
+   out of the hook's own budget still fails every test in the file, as any timed-out hook does; tar is boxed at two
+   minutes, so only the synchronous steps could get there. On Windows the fixture is built for every run of this file,
+   a --test-name-pattern run of the Gemini tests too. Its steps, with the event-loop stalls timeline() sees, are
+   printed as their own MEASURED line when it ends, or 30 s before its budget runs out (a hook's own signal is not
+   aborted by its time-out, measured), and open the test's timeline line, on their own clock. */
 let grokFixture = null;
 let grokSetup = null;
 let grokSetupError = '';
 test.before(async () => {
   if (!onWin) return;
   grokSetup = timeline();
-  const late = setTimeout(() => grokSetup.tell('setup still running'), 10 * 60000 - 30000);
+  // Its own line, so the outcome's tell() below still prints after it.
+  const late = setTimeout(() => console.log('MEASURED: kosmos#10735 Grok install test setup still running: ' + grokSetup.said()), 10 * 60000 - 30000);
   late.unref();
   try {
     // The "grok.exe" is a copy of this node.exe, compressed as the vendor ships it; the real
