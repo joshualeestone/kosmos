@@ -97,7 +97,7 @@ function chk(ok, label, extra) {
       await page.waitForTimeout(200);
       const p1 = await heading(page, 'pj-one-name');
       const ell = await page.evaluate(() => getComputedStyle(document.getElementById('pj-one-name')).textOverflow);
-      const asBefore = width >= 1000 ? ell === 'ellipsis' && p1.lines === 1 : p1.own <= 0;
+      const asBefore = width >= 1000 ? ell === 'ellipsis' && p1.lines === 1 && p1.own > 0 : p1.own <= 0;  // own > 0: really cut (263 px at 1400)
       chk(/^Catalogue/.test(p1.text) && asBefore && p1.right <= p1.vw && p1.page <= 0, `${tag} W2 CONTROL a long project name keeps its own rule (an ellipsis on a computer, wrapped on a phone); no sideways scroll`, JSON.stringify({ ...p1, ell }));
 
       chk(errs.length === 0, `${tag} W4 no page errors`, JSON.stringify(errs));
