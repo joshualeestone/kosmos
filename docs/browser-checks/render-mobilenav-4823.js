@@ -155,7 +155,7 @@ const teardownFails = [];
   // after its page opened; and the most any one page had, which a check below keeps to a handful.
   const teardownKinds = new Map();
   const teardownPerPage = new WeakMap();
-  let teardownMost = 0;
+  let teardownMost = 0, teardownMostTag = '';
   for (const engine of ENGINES) {
     const browser = await playwright[engine].launch(engine === 'chromium'
       ? { headless: process.env.HEADED === '0', args: ['--host-resolver-rules=MAP remote.test 127.0.0.1'] }
@@ -212,7 +212,8 @@ const teardownFails = [];
             const k = teardownKinds.get(tag) || { n: 0, first: Date.now() - OPENED_AT.get(page) };
             k.n += 1; teardownKinds.set(tag, k);
             const mine = (teardownPerPage.get(page) || 0) + 1;
-            teardownPerPage.set(page, mine); teardownMost = Math.max(teardownMost, mine);
+            teardownPerPage.set(page, mine);
+            if (mine > teardownMost) { teardownMost = mine; teardownMostTag = tag; }
           }
           return;
         }
@@ -493,8 +494,10 @@ const teardownFails = [];
     + [...teardownKinds]
       .map(([t, k]) => ' [teardown: ' + t + ' x' + k.n + ', first ' + k.first + 'ms after open]').join(''));
   // kosmos#10870: a page's teardown can cancel only what it had in flight (if the 12-12 nightly's three came from one,
-  // that was three polls), so the window above stays a diagnostic: many more on one page would be something else.
-  chk(teardownMost <= 6, 'no page had more than 6 of its own cut-offs at teardown', String(teardownMost));
+  // that was three polls), so the window above stays a diagnostic: many more on one page would be something else. A
+  // real teardown fault with 6 or fewer own-address cut-offs on a page is still hidden; 6 is a guess, not a measure.
+  chk(teardownMost <= 6, 'no page had more than 6 of its own cut-offs at teardown',
+    teardownMost + (teardownMostTag ? ' (' + teardownMostTag + ')' : ''));
   chk(unsettled === 0, 'every wait for the menu to settle settled', String(unsettled));
   chk(abortedLive === 0, 'no proxied remote.test request failed while its page was open (kosmos#5921)', abortedLive + ' ' + JSON.stringify(abortedWhy.slice(0, 3)));
   chk(teardownFails.length === 0, 'every context and browser closed cleanly (kosmos#5921)', JSON.stringify(teardownFails));
