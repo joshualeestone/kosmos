@@ -3,7 +3,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 
 /**
  * kosmos#7184: the task page shows what a held task waits for, and whether it has happened, from the board's own
- * reading. projects.list serves each task's `holdUntil` (tasks.holdUntilState: { words, met }, or null), so the page
+ * reading. projects.list serves each task's `holdUntil` (tasks.holdUntilState: { kind, words, met }, or null), so the page
  * never works out "met" itself (engine/projects.js joinTaskClaims, withParts).
  *
  * ⚠️ SANDBOX BOTH ROOTS BEFORE REQUIRING anything that reads them.
@@ -47,22 +47,22 @@ test('#7184: a held task is served with what it waits for, and whether that has 
   tasks.setOnHold(f.id, f.a, true);
   assert.equal(served(f.id, f.a).holdUntil, null, 'a hold with no condition waits for nothing');
   tasks.setOnHold(f.id, f.a, true, { viaScreen: true, until: { task: f.b } });
-  assert.deepEqual(served(f.id, f.a).holdUntil, { words: 'task #' + f.b + ' is closed', met: false });
+  assert.deepEqual(served(f.id, f.a).holdUntil, { kind: 'task', words: 'task #' + f.b + ' is closed', met: false });
   projects.mutate(f.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === f.b ? { ...t, closedAt: new Date().toISOString() } : t)) }));
-  assert.deepEqual(served(f.id, f.a).holdUntil, { words: 'task #' + f.b + ' is closed', met: true }, 'the awaited task closed');
+  assert.deepEqual(served(f.id, f.a).holdUntil, { kind: 'task', words: 'task #' + f.b + ' is closed', met: true }, 'the awaited task closed');
 });
 
 test('#7184: a time condition is served as the stored time, met once it has passed; a task that is gone counts as met', () => {
   const f = fixture();
   const at = new Date(Date.now() + 2 * HOUR).toISOString();
   tasks.setOnHold(f.id, f.a, true, { viaScreen: true, until: { at } });
-  assert.deepEqual(served(f.id, f.a).holdUntil, { words: at, met: false });
+  assert.deepEqual(served(f.id, f.a).holdUntil, { kind: 'at', words: at, met: false });
   projects.mutate(f.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === f.a ? { ...t, onHoldUntil: { at: new Date(Date.now() - HOUR).toISOString() } } : t)) }));
   assert.equal(served(f.id, f.a).holdUntil.met, true, 'a time that has passed');
   const g = fixture();
   tasks.setOnHold(g.id, g.a, true, { viaScreen: true, until: { task: g.b } });
   projects.mutate(g.id, (x) => ({ ...x, tasks: x.tasks.filter((t) => t.number !== g.b) }));
-  assert.deepEqual(served(g.id, g.a).holdUntil, { words: 'task #' + g.b + ' is closed', met: true }, 'the awaited task is gone');
+  assert.deepEqual(served(g.id, g.a).holdUntil, { kind: 'task', words: 'task #' + g.b + ' is closed', met: true }, 'the awaited task is gone');
   tasks.setOnHold(g.id, g.a, false, { viaScreen: true });
   assert.equal(served(g.id, g.a).holdUntil, null, 'off hold: nothing is waited for');
 });
