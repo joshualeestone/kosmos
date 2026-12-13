@@ -177,7 +177,9 @@ function armProblems(y, name, uikit) {
     out.push('the ' + name + ' job has an if: of its own, a continue-on-error: or a matrix exclude:');
   }
   const needs = (b.match(/^    needs:\s*(.*)$/m) || [])[1];
-  if (needs !== undefined && needs.trim() !== 'uibuild') out.push('the ' + name + ' job needs more than uibuild');
+  // kosmos#11018: route too, for where each half runs. Its result is read nowhere in ARM_IF, so a failed route skips
+  // no arm (the half then runs on macos-latest); any other job beside uibuild could skip it.
+  if (needs !== undefined && !['uibuild', '[route, uibuild]'].includes(needs.trim())) out.push('the ' + name + ' job needs more than uibuild');
   if (otherIf(job(y, 'uibuild'), UIBUILD_IF)) out.push('uibuild has an if: other than the skip on a tree already tested');
   const step = stepOf(b, 'ui-sample.sh');
   if (!step.includes('--shard')) out.push('the ' + name + ' job\'s run step was not found');
@@ -220,7 +222,7 @@ test('kosmos#9815: CONTROL, each workflow rule turns red on its own change to th
   assert.deepEqual(one(edit(ifOf('uikit'), '      && false')),
     ['the uikit job has an if: of its own, a continue-on-error: or a matrix exclude:']);
   const needsLine = L.findIndex((l, k) => k > at('uikit') && /^    needs:/.test(l));
-  assert.deepEqual(one(swap(needsLine, '    needs: [uibuild, route]')), ['the uikit job needs more than uibuild']);
+  assert.deepEqual(one(swap(needsLine, '    needs: [route, uibuild, build]')), ['the uikit job needs more than uibuild']);
   assert.deepEqual(one(edit(stepLine, pad(2) + 'if: false')),
      ['the uikit job\'s run step has an if: or a continue-on-error:']);
   assert.deepEqual(one(edit(stepLine, pad(2) + 'continue-on-error: true')),

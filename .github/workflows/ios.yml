@@ -69,9 +69,13 @@ jobs:
   # the repo variable KOSMOS_CI_IOS_JOBS names it ("build") AND test.yml's kill switch KOSMOS_CI_RUNNER is `on` AND the
   # code is this repo's own (a push to main, or a PR whose head is this repo), the same own-code rule as test.yml
   # (#5488); the machine's job guard (tools/ci-runner-job-guard.sh) is what refuses fork code. Anything else, the
-  # variable unset included, is macos-latest, as before. The UI jobs stay on macos-latest: they share one build, a UI
-  # job whose Xcode differs from the build's builds again (see uibuild), and both kosmos-ci runners are on one machine
-  # (test.yml's #4601 note), so simulator runs there would compete for one Mac; measure `build` there first.
+  # variable unset included, is macos-latest, as before.
+  # kosmos#11018: each UI shard can go the same way, one at a time, when the variable names it: `ui-1`, `ui-2`, `uikit-1`,
+  # `uikit-2` (the ui and uikit jobs' halves 1/2 and 2/2). On 12-13 the four UI shards were 81% of all hosted-Mac minutes and
+  # waited a median 73 to 123 minutes for one of the five, while both kosmos-ci runners sat idle in 569 of the 906 minutes
+  # a Mac job waited. Both runners are on ONE Mac (test.yml's #4601 note), so a booted simulator there competes with the
+  # node shards: name one shard, measure, then the next (#11018). uibuild stays on macos-latest; a routed shard whose
+  # Xcode differs from uibuild's builds the app itself (ui-sample.sh says so in one line), slower, never red for it.
   # A change to either variable reaches a run's `build` only through a new route: "Re-run failed jobs" keeps the route
   # it had, so after switching off, use "Re-run all jobs". A routed job with no runner online waits in the queue (up to
   # GitHub's 24 hours), red to nobody, as test.yml's does. If route itself fails, build still runs, on macos-latest.
@@ -87,12 +91,16 @@ jobs:
       pull-requests: read   # kosmos#9889: on main, the tested step finds the pull request a merged commit came from; on a pull request, the ui step reads its labels as they are now
     outputs:
       build_runner: ${{ steps.decide.outputs.build_runner }}
+      ui1_runner: ${{ steps.decide.outputs.ui1_runner }}        # kosmos#11018
+      ui2_runner: ${{ steps.decide.outputs.ui2_runner }}
+      uikit1_runner: ${{ steps.decide.outputs.uikit1_runner }}
+      uikit2_runner: ${{ steps.decide.outputs.uikit2_runner }}
       skip: ${{ steps.tested.outputs.skip }}
       key: ${{ steps.tested.outputs.key }}
       ui: ${{ steps.ui.outputs.run }}
     steps:
       - id: decide
-        name: where the logic build runs (KOSMOS_CI_IOS_JOBS)
+        name: where the logic build and each UI shard run (KOSMOS_CI_IOS_JOBS)
         # Values arrive through env, never pasted into the script: a branch or repo name can hold shell syntax.
         env:
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
@@ -103,6 +111,7 @@ jobs:
           THIS_REPO: ${{ github.repository }}
         run: |
           build='"macos-latest"'
+          ui1='"macos-latest"'; ui2='"macos-latest"'; uikit1='"macos-latest"'; uikit2='"macos-latest"'   # kosmos#11018
           own=""
           # kosmos#8993, one logic build at a time on our Macs: both kosmos-ci runners are on ONE Mac, and the label
           # kosmos-ci is on both, so two routed builds can run there at once. The repo variable KOSMOS_CI_IOS_LABEL
@@ -129,14 +138,22 @@ jobs:
           # literal. Only the result is logged, never the variable, so the log line can carry no workflow command.
           set -f
           for tok in ${CI_IOS_JOBS//,/ }; do
+            if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then routed='["self-hosted","macOS","arm64","'"$label"'"]'; else continue; fi
             case "$tok" in
-              build) if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then build='["self-hosted","macOS","arm64","'"$label"'"]'; fi ;;
+              build) build="$routed" ;;
+              ui-1) ui1="$routed" ;;
+              ui-2) ui2="$routed" ;;
+              uikit-1) uikit1="$routed" ;;
+              uikit-2) uikit2="$routed" ;;
             esac
           done
           # Said only when this build IS routed: on a fork's pull request or with a switch off the label changes nothing.
-          if [ -n "$refused" ] && [ "$build" != '"macos-latest"' ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed builds can run at once"; fi
+          if [ -n "$refused" ] && [ "$build$ui1$ui2$uikit1$uikit2" != '"macos-latest""macos-latest""macos-latest""macos-latest""macos-latest"' ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed builds can run at once"; fi
           echo "build_runner=$build" >> "$GITHUB_OUTPUT"
+          echo "ui1_runner=$ui1" >> "$GITHUB_OUTPUT"; echo "ui2_runner=$ui2" >> "$GITHUB_OUTPUT"
+          echo "uikit1_runner=$uikit1" >> "$GITHUB_OUTPUT"; echo "uikit2_runner=$uikit2" >> "$GITHUB_OUTPUT"
           echo "logic build runs on: $build"
+          echo "UI shards run on: ui 1/2 $ui1, ui 2/2 $ui2, uikit 1/2 $uikit1, uikit 2/2 $uikit2 (kosmos#11018)"
 
       # kosmos#9889 (lever 4, C): a push to main after a merge repeats the pull request's run when nothing under ios/
       # changed in between. One iPhone run holds hosted Macs for about 229 minutes, and main's runs were 13% of all
@@ -711,9 +728,9 @@ jobs:
   # (kosmos#9889 fix 4).
   ui:
     name: ui tests (sample board) ${{ matrix.shard }}
-    needs: uibuild
+    needs: [route, uibuild]
     if: ${{ !cancelled() && needs.uibuild.result == 'success' }}
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(matrix.shard == '1/2' && (needs.route.outputs.ui1_runner || '"macos-latest"') || (needs.route.outputs.ui2_runner || '"macos-latest"')) }}
     # kosmos#9075: a passing run takes about 45 minutes on a hosted runner, so 50 cancelled passing runs.
     timeout-minutes: 75
     strategy:
@@ -754,6 +771,15 @@ jobs:
           echo "::error::NOT TESTED: this half did not run, because this run already failed in: $(printf '%s' "$failed" | tr '\n' ';'). Re-run failed jobs runs it too (kosmos#9889 fix 4)."
           exit 1
 
+      # kosmos#11018: on the self-hosted Mac, check what the hosted image always has before booting a simulator there.
+      - name: The self-hosted Mac can run the UI tests
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          fix="to send this half back to macos-latest, take its name out of the repo variable KOSMOS_CI_IOS_JOBS (kosmos#11018)"
+          xcodebuild -version > /dev/null 2>&1 || { echo "::error::no working full Xcode on this runner (xcodebuild -version failed); $fix"; exit 1; }
+          xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
+          xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
+          echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false   # kosmos#9889 fix 4: this job's token can read Actions; the pull request's code gets none
@@ -814,9 +840,9 @@ jobs:
   # plain job's included (kosmos#9889 fix 4).
   uikit:
     name: uikit list (sample board) ${{ matrix.shard }}
-    needs: uibuild
+    needs: [route, uibuild]
     if: ${{ !cancelled() && needs.uibuild.result == 'success' }}
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(matrix.shard == '1/2' && (needs.route.outputs.uikit1_runner || '"macos-latest"') || (needs.route.outputs.uikit2_runner || '"macos-latest"')) }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -856,6 +882,15 @@ jobs:
           echo "::error::NOT TESTED: this half did not run, because this run already failed in: $(printf '%s' "$failed" | tr '\n' ';'). Re-run failed jobs runs it too (kosmos#9889 fix 4)."
           exit 1
 
+      # kosmos#11018: on the self-hosted Mac, check what the hosted image always has before booting a simulator there.
+      - name: The self-hosted Mac can run the UI tests
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          fix="to send this half back to macos-latest, take its name out of the repo variable KOSMOS_CI_IOS_JOBS (kosmos#11018)"
+          xcodebuild -version > /dev/null 2>&1 || { echo "::error::no working full Xcode on this runner (xcodebuild -version failed); $fix"; exit 1; }
+          xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
+          xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
+          echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false   # kosmos#9889 fix 4: this job's token can read Actions; the pull request's code gets none

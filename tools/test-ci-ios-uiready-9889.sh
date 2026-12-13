@@ -28,7 +28,7 @@ if ! ruby -ryaml -e '
   raise "ready is the ui-ready label on the event" unless u["env"]["READY"] == "${{ github.event_name == '"'"'pull_request'"'"' && contains(github.event.pull_request.labels.*.name, '"'"'ui-ready'"'"') }}"
   raise "uibuild is skipped only on the word false, so an empty output tests" unless j["uibuild"]["if"].include?("needs.route.outputs.ui != '"'"'false'"'"'")
   raise "build never looks at the ui output: logic tests and the simulator build run on every push" if j["build"]["if"].include?("outputs.ui")
-  %w[ui uikit].each { |n| raise "#{n} follows uibuild alone" unless Array(j[n]["needs"]) == ["uibuild"] }
+  %w[ui uikit].each { |n| raise "#{n} follows uibuild alone (route only says where it runs, kosmos#11018)" unless Array(j[n]["needs"]) == ["route", "uibuild"] && !j[n]["if"].include?("needs.route") }
   s = j["tested"]["steps"][0]
   raise "the record step is told whether the UI was skipped on purpose" unless s["env"]["UI"] == "${{ needs.route.outputs.ui }}"
   File.write(ARGV[1], u["run"]); File.write(ARGV[2], s["run"])
