@@ -13,7 +13,7 @@
  *  - the X sits to the badge's right, 10 px clear (Apple's clear space), centred on its height; the pointer can cross to
  *    it; at rest the gap takes no click;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
- *  - task 62: closed by the keyboard, the focus goes to the screen on show (by the pointer, nowhere); the Close them
+ *  - task 62: closed by the keyboard, the focus goes to the screen's open section or its tab (by the pointer, nowhere); the Close them
  *    bar hides the badge only on the Tasks page; the hide and the My Agents padding rule never overlap or both miss.
  *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, My Agents folded, and (review 6) the one-screen layout and the Tasks Close them bar: no badge on screen;
  *  - no page error.
@@ -155,13 +155,15 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       say(errs.length === 0, tag + ' no page error', errs.join(' | ').slice(0, 300));
       await ctx.close();
     }
-    // Task 62: closed from the keyboard (Enter on the X), the focus goes to the page on screen, not the body: on the
-    // agents screen (no page section) to its own tab, on Settings to the page. CONTROL: before the close the focus is
-    // on the X, so the arm sees a move and not a focus that was never there.
+    // Task 62: closed from the keyboard (Enter on the X), the focus goes to the screen on show, not the body: its open
+    // section (Settings, an agent's conversation) or its own tab (the agents board, Projects, Tasks). CONTROL: before
+    // the close the focus is on the X, so the arm sees a move and not a focus that was never there.
     // An agent's conversation (#panel-detail) is shown here by hand, as openDetail leaves it: this page has no board.
     for (const where of ['agents', 'projects', 'settings', 'tasks', 'conversation']) {
       const { ctx, page } = await open(browser, {});
       await settle(page);
+      // Tasks is reachable only while its tab is in the bar (the board shows it from 25 tasks, #3559), so it is shown.
+      if (where === 'tasks') await page.evaluate(() => { document.querySelector('#tabs .tab[data-tab="tasks"]').hidden = false; });
       if (where === 'projects' || where === 'settings' || where === 'tasks') await page.evaluate((w) => showTab(w), where);
       if (where === 'conversation') await page.evaluate(() => { document.querySelectorAll('section.panel').forEach((p) => { p.hidden = true; }); document.getElementById('panel-detail').hidden = false; });
       await page.keyboard.press('Tab');
@@ -169,11 +171,12 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       const before = await page.evaluate(() => document.activeElement ? document.activeElement.id : '');
       await page.keyboard.press('Enter');
       const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '', label: a ? a.getAttribute('aria-label') : null }; });
-      // Review 5: a keyboard landing shows where it landed (the kbd-landed ring, #4961), and the page carries a name.
-      const landed = where === 'agents' ? k.tab === 'agents' : where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'solid' && !!k.label
-        : where === 'tasks' || where === 'projects' ? k.id === 'panel-' + where && k.tabindex === '-1' && k.outline === 'solid' && !!k.label
-        : k.id === 'd-sec-talk' && k.outline === 'solid' && !!k.label;
-      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : where === 'tasks' || where === 'projects' ? 'the page, named, with the landing ring' : 'its open section, with the landing ring') + ' (not the body)', JSON.stringify({ before, ...k }));
+      // A keyboard landing shows where it landed and has a name: an open section with the kbd-landed ring (#4961), or
+      // the screen's own lit tab (focusBoardHome), which draws its own ring. Nothing on the page is changed to get there.
+      const landed = where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'solid' && !!k.label
+        : where === 'conversation' ? k.id === 'd-sec-talk' && k.outline === 'solid' && !!k.label
+        : k.tab === where && k.outline !== 'none';
+      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'settings' || where === 'conversation' ? 'its open section, with the landing ring' : 'its own tab, with its ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();
     }
     // A close 31 days old: back (CONTROL for the reload above).

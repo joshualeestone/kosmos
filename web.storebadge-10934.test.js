@@ -27,16 +27,16 @@ function fakeDom() {
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
     appendChild(el) { this.children.push(el); if (el.id) byId.set(el.id, el); el.parentNode = this; return el; },
   };
-  // The page on screen, for the focus a keyboard close moves (sbadgeClose).
-  const panel = { attrs: {}, focused: 0, listeners: {}, hasAttribute(a) { return a in this.attrs; }, setAttribute(a, v) { this.attrs[a] = v; },
-    removeAttribute(a) { delete this.attrs[a]; }, addEventListener(t, f) { this.listeners[t] = f; },
-    cls: new Set(), get classList() { const c = this.cls; return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x) }; },
+  // The screen's open section (.dsec), for the focus a keyboard close moves (sbadgeClose); shown: false for a screen
+  // with none (the agents board).
+  const sec = { shown: true, focused: 0, cls: new Set(),
+    get classList() { const c = this.cls; return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x) }; },
     focus(o) { this.focused++; this.focusOpts = o; if (this.takes !== false) this.doc.activeElement = this; } };
   const document = {
     body,
-    panel,
+    sec,
     activeElement: body,
-    querySelector: (sel) => (sel === 'section.panel:not([hidden])' ? panel : null),
+    querySelector: (sel) => (/\.dsec:not\(\[hidden\]\)/.test(sel) && sec.shown ? sec : null),
     readyState: 'complete',
     getElementById: (id) => byId.get(id) || null,
     createElement() {
@@ -48,12 +48,13 @@ function fakeDom() {
           return this.x;
         },
         contains(n) { return n === this || (!!this.x && n === this.x); },
-        remove() { if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter((c) => c !== this); } byId.delete(this.id); },
+        // As a browser does: the focus inside a removed element falls to the body.
+        remove() { if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter((c) => c !== this); } byId.delete(this.id); if (this.contains(document.activeElement)) document.activeElement = body; },
       };
       return el;
     },
   };
-  panel.doc = document;
+  sec.doc = document;
   return { document, body, classes };
 }
 function fakeStorage(init) {
@@ -63,9 +64,9 @@ function fakeStorage(init) {
 function lift(env) {
   const names = ['sbadgeClosedRecently', 'sbadgeClose', 'sbadgeInit'];
   const src = page.liftAll(SCRIPT, names);
-  return new Function('document', 'localStorage', 'WN_APP_STORE', 'SBADGE_KEY', 'SBADGE_BACK_MS', 'wnOnPhone', 'Date',
+  return new Function('document', 'localStorage', 'WN_APP_STORE', 'SBADGE_KEY', 'SBADGE_BACK_MS', 'wnOnPhone', 'Date', 'focusBoardHome',
     src + '\nreturn { ' + names.join(', ') + ' };')(
-    env.document, env.localStorage, STORE, 'kosmos.storeBadge.closedAt', 30 * DAY, env.wnOnPhone, env.Date || Date);
+    env.document, env.localStorage, STORE, 'kosmos.storeBadge.closedAt', 30 * DAY, env.wnOnPhone, env.Date || Date, env.home);
 }
 
 test('kosmos#10934: the constants: the key, 30 days, and the same App Store address as What\'s New', () => {
@@ -124,14 +125,14 @@ test('kosmos#10934: the X hides it and keeps the time; the next launch then leav
   const fresh = fakeDom();
   lift({ document: fresh.document, localStorage: fakeStorage(), wnOnPhone: () => false, Date: FixedDate }).sbadgeInit();
   assert.equal(fresh.body.children.length, 1, 'CONTROL: never closed, shown');
-  assert.equal(dom.document.panel.focused, 0, 'a click with no event moves no focus');
+  assert.equal(dom.document.sec.focused, 0, 'a click with no event moves no focus');
   // Review 5: a keyboard-shaped close (detail 0, as assistive tech sends) with the focus elsewhere leaves it there.
   const away = fakeDom();
   lift({ document: away.document, localStorage: fakeStorage(), wnOnPhone: () => false }).sbadgeInit();
   away.document.activeElement = away.body;   // the focus is in the page (here the body), not on the X
   away.body.children[0].querySelector('#sbadge-x').listeners.click({ detail: 0 });
   assert.equal(away.body.children.length, 0, 'it still closes');
-  assert.equal(away.document.panel.focused, 0, 'a close with the focus outside the badge moved the focus');
+  assert.equal(away.document.sec.focused, 0, 'a close with the focus outside the badge moved the focus');
 });
 
 test('kosmos#10934: never on a phone or in the iPhone app, in the script and in the CSS', () => {
@@ -196,36 +197,34 @@ test('kosmos#10934: Google\'s badge is Google\'s own file, unmodified (its sha25
   assert.equal(require('node:crypto').createHash('sha256').update(buf).digest('hex'), 'f72611e2df8e88204009fd896d05d5e8e83c77009c63943bbffa169559934849');
 });
 
-test('kosmos#10934 follow-up: closed with the focus on its X, the focus goes to the page on screen, not the body', () => {
-  const dom = fakeDom();
-  const f = lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => false });
-  f.sbadgeInit();
-  const x = dom.body.children[0].querySelector('#sbadge-x');
-  dom.document.activeElement = x;   // Tab put the keyboard on the X, then Enter or Space: a click with detail 0
-  x.listeners.click({ detail: 0 });
-  assert.equal(dom.body.children.length, 0);
-  assert.equal(dom.document.panel.focused, 1, 'the focus fell to the body');
-  assert.equal(dom.document.panel.attrs.tabindex, '-1', 'the page takes focus by script only, never a Tab stop');
-  assert.deepEqual(dom.document.panel.focusOpts, { preventScroll: true });
-  assert.ok(dom.document.panel.cls.has('kbd-landed'), 'review 5: the keyboard landing ring (#4961)');
-  dom.document.panel.listeners.blur();
-  assert.equal(dom.document.panel.attrs.tabindex, undefined, 'the page keeps no tabindex once the focus leaves it');
-  assert.ok(!dom.document.panel.cls.has('kbd-landed'), 'nor the ring');
-  // A focus that does not take (the page hidden under an ancestor): no tabindex is left behind.
-  const miss = fakeDom();
-  miss.document.panel.takes = false;
-  lift({ document: miss.document, localStorage: fakeStorage(), wnOnPhone: () => false }).sbadgeInit();
-  const mx = miss.body.children[0].querySelector('#sbadge-x');
-  miss.document.activeElement = mx;
-  mx.listeners.click({ detail: 0 });
-  assert.equal(miss.document.panel.focused, 1);
-  assert.equal(miss.document.panel.attrs.tabindex, undefined, 'a focus that did not take left a tabindex');
+test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the open section, else the board\'s home focus', () => {
+  const close = (setup, detail) => {
+    const dom = fakeDom();
+    const home = { n: 0 };
+    setup(dom);
+    lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => false, home: () => { home.n++; } }).sbadgeInit();
+    const x = dom.body.children[0].querySelector('#sbadge-x');
+    dom.document.activeElement = x;   // Tab put the keyboard on the X, then Enter or Space: a click with detail 0
+    x.listeners.click({ detail });
+    return { dom, home };
+  };
+  // A screen with an open section (Settings, an agent's page): it takes the focus and the keyboard landing ring.
+  const a = close(() => {}, 0);
+  assert.equal(a.dom.body.children.length, 0);
+  assert.equal(a.dom.document.sec.focused, 1, 'the focus fell to the body');
+  assert.deepEqual(a.dom.document.sec.focusOpts, { preventScroll: true });
+  assert.ok(a.dom.document.sec.cls.has('kbd-landed'), 'the keyboard landing ring (#4961)');
+  assert.equal(a.home.n, 0, 'the section took it: the home focus is not asked');
+  // A screen with none (the agents board, Projects, Tasks): the board's home focus.
+  const b = close((d) => { d.document.sec.shown = false; }, 0);
+  assert.equal(b.home.n, 1, 'no section: focusBoardHome was not asked');
+  // A section that cannot take the focus: no ring is left on it, and the home focus is asked.
+  const c = close((d) => { d.document.sec.takes = false; }, 0);
+  assert.equal(c.dom.document.sec.focused, 1);
+  assert.ok(!c.dom.document.sec.cls.has('kbd-landed'), 'a focus that did not take left the ring');
+  assert.equal(c.home.n, 1);
   // A pointer close (detail 1), with the focus on the X as Chromium leaves it after a click: no focus moves.
-  const ptr = fakeDom();
-  lift({ document: ptr.document, localStorage: fakeStorage(), wnOnPhone: () => false }).sbadgeInit();
-  const px = ptr.body.children[0].querySelector('#sbadge-x');
-  ptr.document.activeElement = px;
-  px.listeners.click({ detail: 1 });
-  assert.equal(ptr.body.children.length, 0, 'the pointer close still closes');
-  assert.equal(ptr.document.panel.focused, 0, 'a pointer close moved the focus');
+  const d = close(() => {}, 1);
+  assert.equal(d.dom.body.children.length, 0, 'the pointer close still closes');
+  assert.equal(d.dom.document.sec.focused + d.home.n, 0, 'a pointer close moved the focus');
 });
