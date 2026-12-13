@@ -19,10 +19,15 @@ a page's teardown starts (`unroute`, which `shut` and the final cleanup both cal
 Rejected: dropping "no page errors" for WebKit, or ignoring the message at any moment. Either would hide a real
 cross-origin failure or a cut-off in the middle of an arm.
 
+Also considered: open() reloads every page once it is first idle, which also cuts off polls about the same time after
+opening. That is less likely (the reload waits for the network to go quiet) but not ruled out. So the failure text now
+also says which phase each cut-off came in: while open() was still loading the page, or how far into its arm (review
+round 1).
+
 ## Weakest premise
 This Mac's WebKit never reports these cut-offs, not even with the polls held in flight at teardown, so the source is
 inferred from timing, not reproduced. If the next nightly is red again with "no Log out click" and an age that is not
-teardown, the source is elsewhere, and the timing line says where.
+teardown, the source is elsewhere, and the phase in the failure text says whether it was open()'s reload or the arm itself.
 
 ## Measured
 - A page error with the board's own cut-off message, thrown once teardown starts: ignored and counted at teardown with
