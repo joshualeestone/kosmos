@@ -23108,14 +23108,17 @@ const server = http.createServer(async (req, res) => {
       const nextAt = later && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(all[kept.length].at || '') ? all[kept.length].at : null;
       // When every shown row would pass --since nextAt, that --since shows this same page again, so name --limit instead.
       const stuck = nextAt !== null && kept.every((m) => timeOf(m) === null || timeOf(m) >= Date.parse(nextAt));
-      const masked = guideMaskedRows(kept, isSetupGuide(sender.card.sessionName) ? true : null);
+      // kosmos#11014: a file the chat no longer holds (after a restore) is named as gone, not as one to fetch.
+      const marked = kept.map((m) => attachments.rowWithPresence(m, me, 'agent'));
+      const masked = guideMaskedRows(marked, isSetupGuide(sender.card.sessionName) ? true : null);
       const rows = masked.map((m) => {
         const person = !(typeof m.from === 'string' && m.from);
         const files = (Array.isArray(m.attachments) ? m.attachments : (m.attachment ? [m.attachment] : []))
           // Review 2: a name is the person's, printed into a terminal: brackets (the markers' own delimiters) out.
           // Review 5: and every line break (as a space) and dropped control, by the same rule as the text.
           .map((a) => (a && typeof a.name === 'string'
-            ? (a.name.split(INBOX_BREAK).join(' ').replace(INBOX_DROP, '').replace(/[\[\]]/g, '') || 'a file') + (a.incomplete === true ? ' (incomplete)' : '')
+            ? (a.name.split(INBOX_BREAK).join(' ').replace(INBOX_DROP, '').replace(/[\[\]]/g, '') || 'a file')
+              + (a.gone === 'backup' ? ' (not in the backup)' : a.gone === 'removed' ? ' (no longer here)' : a.incomplete === true ? ' (incomplete)' : '')
             : 'a file'));   // kosmos#9016: an agent that reads back its messages is told too
         return {
           at: typeof m.at === 'string' ? m.at : null,

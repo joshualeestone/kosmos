@@ -5,12 +5,13 @@ The third condition of Splinter's 2026-12-11 ruling on #7404 (personal backup st
 
 ## Where things stood
 #10780 already marks a room post's file `gone` ("backup" when its record came back without it, "removed" when neither
-is there) in the room route, and the page's card (pjAttachmentCard) says so and is not a link. Four gaps were left:
+is there) in the room route, and the page's card (pjAttachmentCard) says so and is not a link. Five gaps were left:
 - the iPhone ignored the mark: its card was still a button that tried to open the file, and failed;
 - an agent's direct conversation was never marked, because withPresence looked only in the project store;
 - an agent's conversation inside a project (GET /api/project/<id>/thread/<agent>) was never marked either, though its
   files are in the project store;
 - the project's Documents view ("From this conversation") drew every room file as a link and never read the mark.
+- `kosmos inbox` (GET /api/inbox) named a missing DM file to the agent as if it could be fetched.
 
 ## What
 - engine/attachments.js withPresence takes an optional scope; 'agent' reads the agent's direct-message store (owner =
@@ -21,18 +22,21 @@ is there) in the room route, and the page's card (pjAttachmentCard) says so and 
 - The Documents view lists a marked file by name with the room card's words, as a span, not a link. The page draws both with pjAttachmentCard
   (dmRow, pjMsg), so it needs no change.
 - iPhone: Board.Attachment.gone (only "backup" or "removed" count), goneWords (the board's words), attachmentMeta adds
-  them; FileCard for such a file has no button trait, value or hint and shows no picture, its words show whatever an
+  them; FileCard for such a file has no button trait, value or hint and shows no picture, its words replace whatever an
   earlier tap left, the room's per-file actions skip it, the post's Files label says it, and both openFile guards
   refuse it. The card is not disabled: that would also take the message's own VoiceOver actions, which hang on its
   cards; a tap on it does nothing.
+- GET /api/inbox marks its rows the same way, after the slice, and names a gone file "(not in the backup)" or
+  "(no longer here)" in place of "(incomplete)".
 
 ## Tests
-- server.dm-file-gone-11014.test.js: the real DM thread route, held (CONTROL) / backup / removed; withPresence's scope.
+- server.dm-file-gone-11014.test.js: the real DM thread route, held (CONTROL) / backup / removed; withPresence's scope;
+  the project member-thread route; `kosmos inbox`'s text names each file with its own words (the held one plainly).
 - ios/LogicTests/main.swift: gone read and said for both words; no field and odd values are not gone.
 - docs/browser-checks/render-dmfile-gone-11014.js: a throwaway board, the real page, with a click control that opens a
   held file's preview; and the Documents view's conversation list (file://, the room answer stubbed).
 - Mutants: the iPhone ignoring gone (2 logic checks fail); the server not marking DMs (the route test and 6 browser
-  arms fail).
+  arms fail); the inbox not marking its rows (its test fails).
 
 ## Not done here
 - GET /api/messages (every agent's rows, read by no screen) is left unmarked.
