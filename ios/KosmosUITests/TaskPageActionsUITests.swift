@@ -93,6 +93,37 @@ final class TaskPageActionsUITests: XCTestCase {
     // kosmos#8958 slice B3: Repeats. Sample task 4 repeats twice a day; Every hour is chosen and saved, and the page's
     // line then says the saved rule and Save turns off (the sample Mac stores it), so a Save that sent nothing, or a page
     // that kept the old rule, cannot pass.
+    // kosmos#10724: the sample's task 4 is built and repeats every day, so its page offers Accept the build beside Mark as done
+    // and says that marking it done ends its runs. The press sends the accept (the sample Mac records it, as the engine does:
+    // the build's mark comes off and buildAcceptedAt is set), and the task leaves Built: the button goes, the state line no
+    // longer says marked built, the board's words say it keeps repeating, and a check reported before says so. Its controls
+    // (a built one-off task and an unbuilt repeating one show no button) are the logic tests' (ios/LogicTests/taskpage).
+    func testAcceptTheBuildKeepsItRepeating() throws {
+        let app = try openTask()
+        let any = app.descendants(matching: .any)
+        let markedBuilt = any.matching(NSPredicate(format: "label CONTAINS %@", "marked built"))
+        // The premise the absence below rests on: the state line says marked built before the press, so this query can see it.
+        XCTAssertTrue(markedBuilt.firstMatch.waitForExistence(timeout: 10), "premise: task 4's state line says it is marked built")
+        let accept = app.buttons["taskpage.accept"]
+        untilDone(6, { accept.exists && accept.isHittable }) { app.swipeUp() }
+        XCTAssertTrue(accept.exists && accept.isHittable, "no Accept the build on a built repeating task")
+        XCTAssertEqual(accept.label, "Accept the build")
+        XCTAssertTrue(app.buttons["Mark as done"].exists, "Accept the build is not beside Mark as done")
+        XCTAssertTrue(any.matching(NSPredicate(format: "label CONTAINS %@", "It repeats, so marking it done also ends its runs.")).firstMatch.exists,
+                      "the close note does not say that marking it done ends its runs")
+        shot(app, "accept the build")
+        accept.tap()
+        XCTAssertTrue(app.staticTexts["Build accepted. Task 4 keeps repeating."].waitForExistence(timeout: 20), "no words after the accept")
+        XCTAssertTrue(accept.waitForNonExistence(timeout: 10), "Accept the build is still offered after the build was accepted")
+        XCTAssertEqual(markedBuilt.count, 0, "the task still reads marked built after the accept")
+        XCTAssertTrue(app.buttons["Mark as done"].exists, "Mark as done went with it (the task is still open, and repeats)")
+        XCTAssertTrue(any.matching(NSPredicate(format: "label CONTAINS %@", "reported before the build was accepted")).firstMatch.waitForExistence(timeout: 10),
+                      "a check reported before the accept does not say so")
+        XCTAssertTrue(any.matching(NSPredicate(format: "label CONTAINS %@", "You accepted the build; it keeps repeating")).firstMatch.waitForExistence(timeout: 15),
+                      "the activity has no row for the accept")
+        shot(app, "build accepted")
+    }
+
     func testRepeatIsChangedAndSaved() throws {
         let app = try openTask()
         let line = app.descendants(matching: .any)["taskpage.repeat.line"]
