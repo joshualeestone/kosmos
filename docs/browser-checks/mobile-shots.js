@@ -3993,6 +3993,33 @@ const SCREENS = [
     if (st !== 200) throw new Error('could not close the task after the shot (' + st + ')');
     data.toldTask = null;
   } },
+  /* kosmos#10972: a weekly task whose title names another weekday, its page showing "Check the day" and the one-step
+     fix button under the repeat line. Its own task, closed after the shot. */
+  { name: 'task-dayfix-10972', owner: 'PigeonPete', go: async (page, data) => {
+    const post = (path, body) => page.evaluate(([pth, b]) => fetch(pth, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+      .then(async (r) => ({ status: r.status, json: await r.json().catch(() => ({})) })), [path, body]);
+    const base = '/api/project/' + encodeURIComponent(data.projectId);
+    const made = await post(base + '/tasks', { sentence: 'Send the Monday sales report' });
+    const n = made.status === 200 ? ((made.json.task && made.json.task.number) || made.json.number) : null;
+    if (typeof n !== 'number') throw new Error('could not add the task (' + made.status + ')');
+    data.dayfixTask = n;
+    const r = await post(base + '/task/' + n + '/repeat', { every: 'weekly', on: 'fri', at: '09:00' });
+    if (r.status !== 200) throw new Error('could not set the rule (' + r.status + ')');
+    await openTab(page, 'projects');
+    await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+    await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+    await page.evaluate(async (num) => { await pjReload(); openTaskPage(num); }, n);
+    await page.waitForSelector('#tk-title-fix-row:not([hidden])', { timeout: 8000 });
+    await page.evaluate(() => document.getElementById('tk-repeat-row').scrollIntoView({ block: 'center' }));
+  }, verify: async (page) => {
+    const b = await page.evaluate(() => (document.getElementById('tk-title-fix') || {}).textContent || '');
+    if (b !== 'Change the title to \u201cSend the Friday sales report\u201d') throw new Error('the button says: ' + JSON.stringify(b));
+  }, after: async (page, data) => {
+    if (typeof data.dayfixTask !== 'number') return;
+    const st = await page.evaluate(([id, num]) => fetch('/api/project/' + encodeURIComponent(id) + '/task/' + num + '/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status), [data.projectId, data.dayfixTask]);
+    if (st !== 200) throw new Error('could not close the task after the shot (' + st + ')');
+    data.dayfixTask = null;
+  } },
   /* kosmos#7430: a held task taken off hold on its page, and the hold line saying who gets it next. Each screen adds its
      own task (nobody on it, or the chat agent on it), holds it, presses Take off hold, and closes the task after. */
   { name: 'task-unholdnext-7430', owner: 'Baron Draxum', ...unholdNext7430(false) },
