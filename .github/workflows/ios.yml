@@ -782,9 +782,11 @@ jobs:
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
           if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/null)" = 1 ]; then echo "::error::the Simulator's hardware keyboard is on for this runner's user (the UI test script refuses it); $fix"; exit 1; fi
           # A half killed at its time limit can leave its simulator behind (the UI test script deletes it on any exit it gets
-          # to run). Simulators belong to the runner's own user, and a runner runs one job at a time, so any
-          # kosmos-ui-sample device here now is a leftover: delete it before booting another.
-          xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-[^ ]* (\([0-9A-F-]\{36\}\)).*/\1/p' | while IFS= read -r udid; do
+          # to run). The script names each one kosmos-ui-sample-<its pid>[-again|-relaunch], so a device whose process is
+          # gone is a leftover and is deleted before booting another; one whose process still runs (another half, if two
+          # runners ever share a user) is kept.
+          xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-\([0-9][0-9]*\)[^ ]* (\([0-9A-F-]\{36\}\)).*/\1 \2/p' | while read -r pid udid; do
+            if ps -p "$pid" >/dev/null 2>&1; then echo "keeping simulator $udid: its run (pid $pid) is still going"; continue; fi
             echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" || true
           done
           echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
@@ -900,9 +902,11 @@ jobs:
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
           if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/null)" = 1 ]; then echo "::error::the Simulator's hardware keyboard is on for this runner's user (the UI test script refuses it); $fix"; exit 1; fi
           # A half killed at its time limit can leave its simulator behind (the UI test script deletes it on any exit it gets
-          # to run). Simulators belong to the runner's own user, and a runner runs one job at a time, so any
-          # kosmos-ui-sample device here now is a leftover: delete it before booting another.
-          xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-[^ ]* (\([0-9A-F-]\{36\}\)).*/\1/p' | while IFS= read -r udid; do
+          # to run). The script names each one kosmos-ui-sample-<its pid>[-again|-relaunch], so a device whose process is
+          # gone is a leftover and is deleted before booting another; one whose process still runs (another half, if two
+          # runners ever share a user) is kept.
+          xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-\([0-9][0-9]*\)[^ ]* (\([0-9A-F-]\{36\}\)).*/\1 \2/p' | while read -r pid udid; do
+            if ps -p "$pid" >/dev/null 2>&1; then echo "keeping simulator $udid: its run (pid $pid) is still going"; continue; fi
             echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" || true
           done
           echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
