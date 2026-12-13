@@ -23,7 +23,9 @@ between builds, and an agent can run either.
 (default `['git.exe']`, unchanged), and `gitBashRoots` returns the folders for git.exe only and for any of git.com,
 git.exe, git.bat or git.cmd (review 3: #10023's comment in the same file read the finder as taking all four, so which
 rule the Git Bash lookup uses is not known). `gitBashPaths` names a POSIX path under each. For a deny guard one name too
-many is harmless and a missing one is a hole, so the union covers either rule.
+many is harmless and a missing one is a hole, so the union covers either rule. When either rule finds no folder, none
+is named and the word is reported (review 5): what Claude Code runs then is not known, and before this branch a git.exe
+rule that found nothing was reported too.
 
 **Rejected:** picking one rule, since neither is verified.
 
@@ -42,8 +44,9 @@ test, so only the drive form (/c/x) is asserted; startcommands.gitbash-8451.test
 
 It ports the splitter test and reviews 4 and 5, and within those only the cases whose expected paths are not
 POSIX-rooted. **Still owed:** the Windows arm of reviews 6, 7, 8, 10, 16, 17, 19, 23 and 25, plus the cases of the
-three ported tests that this file left out (the joined-line wrapper, `bash < in.sh`, the two `bash -c` with cd forms,
-the `*.sh` pattern). They are not built here because every expected path must be written blind on a Mac and checked by
+three ported tests that this file left out (for example the joined-line wrapper, `bash < in.sh`, the two `bash -c` with
+cd forms, the `*.sh` pattern, the redirection-target negatives, `rm /tmp/*.log`, `env -S`, `node --max-old-space-size`,
+`bash -ce`, and the `commandsIn` block; the full set is what the two files differ by). They are not built here because every expected path must be written blind on a Mac and checked by
 a Windows run; three tests were enough to show the method holds. Item 4 stays open on the card for the rest.
 
 The name carries `win32`, so tools/windows-tests.js selects it for the Windows CI job. Its expected paths were written
