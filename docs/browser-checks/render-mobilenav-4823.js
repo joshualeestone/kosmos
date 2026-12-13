@@ -56,12 +56,17 @@ const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', '
    on as a page error, though no page code raised it. LO1's Log out reloads the page, and four nightly runs (12-06 to
    12-10) failed "no page errors" on exactly that: /api/status, /api/tips and /api/setup-guide on remote.test, WebKit
    only, right after LO1. Ignored only for THIS board's own address and only from LO1's click until the new document is up, plus 250ms (LEAVING);
-   a cross-origin failure, or one at any other moment, still counts. */
+   a cross-origin failure, or one at any other moment but a page's teardown (kosmos#10870, below), still counts. */
 const cutOffByReload = (msg, base) => /due to access control checks\.?$/.test(msg)
   && new RegExp('^(?:Fetch API cannot load )?(?:https?:)?/{0,2}' + base.replace(/^https?:\/\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/').test(msg);
 const LEAVING = new WeakSet();
 /* kosmos#10870: the nightly runner reports these cut-offs OUTSIDE the window above (ignored=0 on three red nights) and
    this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
+/* kosmos#10870: closing a page cancels its polls the same way, and WebKit reports those too. The 12-12 nightly's three
+   arrived 2548ms after a light remote.test page opened, with no Log out on it: the reduced-motion arm (R1) closes about
+   1.8s after it opens on this Mac. So the window also opens when a page's teardown starts (unroute, below), and those are
+   counted apart (CLOSING), so a green night says whether teardown was where they came from. */
+const CLOSING = new WeakSet();
 const LO1_AT = new WeakMap();   // page -> { click: ms, newDoc: ms or 0, noDoc: true when none came within 8s }
 const OPENED_AT = new WeakMap();   // page -> ms it was opened
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
@@ -139,6 +144,7 @@ const teardownFails = [];
   const port = server.address().port;
   const errs = [];
   let ignored = 0;   // kosmos#10226: printed with "no page errors", so a log shows whether the filter fired
+  let atTeardown = 0;   // kosmos#10870: of those, how many came once the page's teardown had started
   for (const engine of ENGINES) {
     const browser = await playwright[engine].launch(engine === 'chromium'
       ? { headless: process.env.HEADED === '0', args: ['--host-resolver-rules=MAP remote.test 127.0.0.1'] }
@@ -152,6 +158,7 @@ const teardownFails = [];
     // The page closes before the context's route goes: on WebKit that route is what answers remote.test, and a page
     // still polling without it would reach real DNS and report a page error.
     const unroute = async (ctx, page) => {
+      LEAVING.add(page); CLOSING.add(page);   // kosmos#10870: teardown cancels the page's polls, as a navigation does
       await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
       await page.close().catch((e) => teardownFails.push('page.close: ' + (e && e.message)));
       await ctx.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
@@ -185,7 +192,7 @@ const teardownFails = [];
       live.set(ctx, page);
       OPENED_AT.set(page, Date.now());
       page.on('pageerror', (e) => {
-        if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) { ignored += 1; return; }
+        if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) { ignored += 1; if (CLOSING.has(page)) atTeardown += 1; return; }
         let when = '';   // put before the message: the run's summary keeps only the first 200 characters of a FAIL line
         if (cutOffByReload(e.message, 'http://' + host + ':' + port)) {
           const now = Date.now(), t = LO1_AT.get(page);
@@ -453,7 +460,7 @@ const teardownFails = [];
       await browser.close().catch((e) => teardownFails.push('browser.close: ' + (e && e.message)));
     }
   }
-  chk(errs.length === 0, 'no page errors', JSON.stringify(errs.slice(0, 3)) + ' ignored cut-offs=' + ignored);
+  chk(errs.length === 0, 'no page errors', JSON.stringify(errs.slice(0, 3)) + ' ignored cut-offs=' + ignored + ' (at teardown ' + atTeardown + ')');
   chk(unsettled === 0, 'every wait for the menu to settle settled', String(unsettled));
   chk(abortedLive === 0, 'no proxied remote.test request failed while its page was open (kosmos#5921)', abortedLive + ' ' + JSON.stringify(abortedWhy.slice(0, 3)));
   chk(teardownFails.length === 0, 'every context and browser closed cleanly (kosmos#5921)', JSON.stringify(teardownFails));
