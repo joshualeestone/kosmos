@@ -449,7 +449,9 @@ extension Board {
             // kosmos#10949: an Assigner give says why it chose, or that it took the part back (engine/taskactphrase.js).
             let who = nameOf("who")
             let viaAssigner = s("via") == "assigner"
-            if viaAssigner && ev["back"] as? Bool == true {
+            // The board's `=== true`: a JSON boolean only (a JSON 1 also bridges to a Swift Bool).
+            func isTrue(_ v: Any?) -> Bool { (v as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } ?? false }
+            if viaAssigner && isTrue(ev["back"]) {
                 return (who.map { $0 + " put back on a part" } ?? "A part left with nobody on it") + ": the Assigner could not reach the agent it had just given it to"
             }
             if viaAssigner, let who = who {
@@ -464,7 +466,7 @@ extension Board {
                 var why: [String] = []
                 if let m = whole(ev["freeMin"]) { why.append(who + " had been free for at least \(m)" + (m == 1 ? " minute" : " minutes")) }
                 if let o = whole(ev["others"]) { why.append(o == 0 ? "no other free member could have been given it at the pick" : "\(o)" + (o == 1 ? " other free member" : " other free members") + " could also have been given it at the pick") }
-                let role = s("role").map { ". Its role here: " + $0 + " (role words are not matched to the task)" } ?? (ev["noRole"] as? Bool == true ? ". No role set here" : "")
+                let role = s("role").map { ". Its role here: " + $0 + " (role words are not matched to the task)" } ?? (isTrue(ev["noRole"]) ? ". No role set here" : "")
                 return (from != nil ? "The Assigner moved a part to " + who : "The Assigner put " + who + " on a part")
                     + (why.isEmpty ? "" : ": " + why.joined(separator: ", ")) + (from.map { ". It came from " + $0 + ", which had hit its usage limit" } ?? "") + role
             }
