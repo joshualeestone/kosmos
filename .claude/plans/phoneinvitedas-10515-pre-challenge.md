@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: phoneinvitedas-10515
-diff_hash: 0632b146569ef7994658a4057fde7711e0ab19e29b9b62c357af8bd7792015a9
+diff_hash: 01746088e8f91f6036f4087454fa7ae1e8a293f4c03ac8278fc4d83ef78c8015
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-08T19:43:23Z
+timestamp: 2026-12-13T07:26:07Z
 iterations: 8
 converged: true
 ---
@@ -114,3 +114,7 @@ None.
 - Every board, server and view line the phone mirrors is text-pinned, so drift on either side turns the suite red.
 - Each test has a control arm (same guest twice, blank and numeric labels, "you" and "agent" finding their rows).
 - The Block sheet row, dialog and toast all derive from one externalWho call, as the board's do.
+
+### Rebase onto main 7dc92afd44 (resolved by hand, re-reviewed 0 rounds: one test file)
+
+Rebased onto main 7dc92afd44 on 2026-12-13 (backup-phoneinvitedas-10515-1213). One conflict, in ios/LogicTests/room/main.swift: main's new kosmos#10858 section and this branch's kosmos#10515 section were both appended at the end of the file, each opening a do block. Resolution keeps both, main's first, each closed. run-room.sh passes 1404 of 1404, both sections included. No other file changed. No issues found; no [BLOCKER].
