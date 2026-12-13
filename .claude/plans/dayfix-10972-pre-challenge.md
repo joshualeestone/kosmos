@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: dayfix-10972
-diff_hash: d843d9599f662c62991bf408601d47db46ea23dc970da070538b0547c32a36e5
+diff_hash: 4b878136b240b047800f4e93f2b9040f283a6f926f90fb8f3436191bd1ae915f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T03:18:09Z
+timestamp: 2026-12-13T07:32:40Z
 iterations: 8
 converged: true
 ---
@@ -91,6 +91,20 @@ converged: true
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 1 NIT
 - The project id is printed unquoted in the run line; ids are slugs today --> DEFERRED: task 63.
+
+#### Second rebase, onto 7dc92afd44 (kosmos#10981 merged: .pjtitle h2 wraps a long title)
+- One conflict, docs/browser-checks/README.md (#10981's row beside this branch's): both kept; the README diff against
+  main is this branch's one row. Tests touching the change (57) and every web.* test (4428) pass; render-dayfix-10972
+  and render-titlewrap-10981 both pass on the combined page.
+- Read of the resolution (opus, whole branch): 0 BLOCKERs, 2 WARNINGs, 2 NITs.
+  - [WARNING] a webhook's title (outside text, marked everywhere else) was printed bare as a ready-to-run line -->
+    FIXED: outsideWordsOf; the repeat answer and task show offer no fix for it, the clash is still said, the person's
+    button stays. Engine and server tests with webhook arms; both fail with the rule off (mutant run).
+  - [WARNING] F9's comment was stale once main wrapped the heading, and F9 skipped the page's scroll width --> FIXED:
+    F9 asserts no sideways scroll; without the button's wrap rule it fails at both sizes (mutant run).
+  - NITs: an unused measurement in F9 --> removed. Main's own titlewrap README row --> #10981's follow-up.
+- Read after those fixes (sonnet, whole branch): 0 BLOCKERs, 0 WARNINGs, 2 NITs (the JSON rows still carry the fix
+  for a webhook task, read by no printer; a person-reworded webhook title gets no fix line) --> DEFERRED: task 63.
 
 ### Validation
 - pre-pr: rc 0 at e404942c95 (722 test files and the gates). After it: engine/dayfix-10972.test.js 7/7; server.task-repeat-4787 and cli.task-reviewer-4787 pass; the 17 test files naming setText or the text route pass (271); every web.* test passes (4413).
