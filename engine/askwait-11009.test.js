@@ -52,15 +52,22 @@ test('#11009 held for the person: only open, on-hold, marked tasks the agent hol
   const ev = { [7]: [{ kind: 'hold-set', at: iso(NOW - 5 * H), forPerson: true }] };
   const t = (number, extra) => ({ number, sentence: 'T' + number, onHold: true, onHoldForPerson: true, who: 'leo', ...extra });
   const projects = [
-    { id: 'site', tasks: [t(7, { onHoldBecause: 'why' }), t(8, { onHoldForPerson: false }), t(9, { onHold: false }), t(10, { who: 'mara' }),
+    { id: 'site', tasks: [t(7, { onHoldBecause: 'why', onHoldToldAt: iso(NOW - 4 * H) }), t(8, { onHoldForPerson: false }), t(9, { onHold: false }), t(10, { who: 'mara' }),
       t(11, { closedAt: iso(NOW - H), parts: [{ who: 'leo' }] })] },   // closed, though its one part was never closed
     { id: 'old', archived: true, tasks: [t(1)] },
   ];
   const got = askwait.heldForPerson(projects, (n) => n === 'leo', (pid, n) => (pid === 'site' ? ev[n] || [] : []));
   assert.deepEqual(got.map((x) => x.number), [7], JSON.stringify(got));
-  assert.deepEqual([got[0].atMs, got[0].because, got[0].title], [NOW - 5 * H, 'why', 'T7']);
-  // A history that cannot be read leaves the date unknown, never drops the task.
-  assert.equal(askwait.heldForPerson(projects, (n) => n === 'leo', () => { throw new Error('unreadable'); })[0].atMs, null);
+  // Dated from the first tell (the age of the ask), with the mark's date beside it.
+  assert.deepEqual([got[0].atMs, got[0].markedMs, got[0].answeredMs, got[0].because, got[0].title], [NOW - 4 * H, NOW - 5 * H, null, 'why', 'T7']);
+  // A history that cannot be read leaves the mark's date unknown, never drops the task.
+  assert.equal(askwait.heldForPerson(projects, (n) => n === 'leo', () => { throw new Error('unreadable'); })[0].markedMs, null);
+  // Answered after the latest ask: answeredMs; asked again after the answer: waiting again.
+  const ans = (extra) => askwait.heldForPerson([{ id: 's', tasks: [t(3, { onHoldToldAt: iso(NOW - 9 * H), onHoldAnsweredAt: iso(NOW - 2 * H), ...extra })] }], () => true, () => [])[0];
+  assert.equal(ans().answeredMs, NOW - 2 * H);
+  assert.equal(ans({ onHoldLastToldAt: iso(NOW - H) }).answeredMs, null);
+  // Never told: no date, so no waiting age.
+  assert.equal(askwait.heldForPerson([{ id: 's', tasks: [t(4)] }], () => true, () => [])[0].atMs, null);
 });
 
 test('#11009 direct messages sent after the person last wrote: counted from their last message or picked option; automatic lines are not theirs', () => {
@@ -87,23 +94,28 @@ test('#11009 the list is oldest first, an undated item last; the text gives each
   assert.equal(lines[0], 'Waiting on your person, oldest first (3):');
   assert.match(lines[1], /^- waiting 3 hours: your needs_you report, "Which account \? line two"/, 'its words were not made plain: ' + lines[1]);
   assert.match(lines[2], /^- waiting 30 minutes: 1 direct message you sent them since they last wrote \(kosmos inbox shows them; Kosmos cannot tell which are questions\)$/);
-  assert.match(lines[3], /^- date unknown: task 7 of site, on hold for them: "Ship it" \(kosmos task show site 7\)$/);
+  assert.match(lines[3], /^- not asked yet: task 7 of site, on hold for them: "Ship it" \(kosmos task show site 7\), on hold for them since a time not recorded; Kosmos has not seen you ask them/);
+  // A hold they answered is not counted as waiting, and is said apart.
+  const withAnswer = askwait.text([{ kind: 'answered', projectId: 'site', number: 5, title: 'A', because: '', atMs: NOW - 9 * H, answeredMs: NOW - 2 * H }], NOW);
+  assert.match(withAnswer, /^Nothing of yours is waiting on your person: [^\n]*\nThey answered these after you last asked[^\n]*\n- answered 2 hours ago: task 5 of site/, withAnswer);
+  // An empty question reads without empty quotes.
+  assert.match(askwait.text([{ kind: 'question', atMs: NOW - H, words: '' }], NOW), /- waiting 1 hour: your needs_you report \(a later/);
   // An id that cannot be typed back whole gets no command (it would not work), only the plain name.
   const long = askwait.text([{ kind: 'hold', projectId: 'p'.repeat(90), number: 3, title: 'T', because: '', atMs: null }], NOW);
   assert.doesNotMatch(long, /kosmos task show/, long);
   // Nothing open says so plainly; without the agent's own token it says the tasks were not looked at.
   assert.match(askwait.text([], NOW), /^Nothing of yours is waiting on your person/);
   const noTok = askwait.text([], NOW, { tasks: 'notoken' });
-  assert.doesNotMatch(noTok, /Nothing of yours|you hold no open task/, 'tasks never looked at were reported as none');
+  assert.doesNotMatch(noTok, /Nothing of yours|no open task of yours/, 'tasks never looked at were reported as none');
   assert.match(noTok, /listed only when you run this with your own agent token/);
   // A part that could not be read is said, never reported as none, and never blamed on the token.
   const broken = askwait.text([], NOW, { questionRead: false, messagesRead: false, tasks: 'unreadable' });
-  assert.doesNotMatch(broken, /Nothing of yours|no needs_you report|you hold no open task|they have written|agent token/, broken);
+  assert.doesNotMatch(broken, /Nothing of yours|no needs_you report|no open task of yours|they have written|agent token/, broken);
   assert.match(broken, /reports could not be read[\s\S]*conversation with them could not be read[\s\S]*projects could not be read/, broken);
   const oneBroken = askwait.text([], NOW, { messagesRead: false });
-  assert.match(oneBroken, /no needs_you report of yours stands; you hold no open task on hold for them/, oneBroken);
+  assert.match(oneBroken, /no needs_you report of yours stands; no open task of yours on hold for them is waiting on them/, oneBroken);
   assert.doesNotMatch(oneBroken, /they have written/, 'unread messages were reported as answered: ' + oneBroken);
-  assert.match(askwait.text([], NOW), /^Nothing of yours is waiting on your person: no needs_you report of yours stands, you hold no open task on hold for them, and they have written since your last direct message to them\.\n$/);
+  assert.match(askwait.text([], NOW), /^Nothing of yours is waiting on your person: no needs_you report of yours stands, no open task of yours on hold for them is waiting on them, and they have written since your last direct message to them\.\n$/);
   // An id made only of dots gets no command (both CLIs refuse it).
   assert.doesNotMatch(askwait.text([{ kind: 'hold', projectId: '..', number: 2, title: 'T', because: '', atMs: null }], NOW), /kosmos task show/);
   assert.equal(askwait.ageWords(90 * 60000), '1 hour');
