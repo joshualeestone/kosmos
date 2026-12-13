@@ -13,9 +13,9 @@ require('../test-support/tmpscope');
  *   USERPROFILE, APPDATA and CLAUDE_PROJECT_DIR as written.
  * - Claude Code's own Git Bash finder (read from its binary): CLAUDE_CODE_GIT_BASH_PATH when it names an existing
  *   bash.exe/sh.exe/bash/sh by an absolute path; else C:\Program Files\Git, then C:\Program Files (x86)\Git; else the first
- *   git.exe on PATH (<git>\cmd), whose <git>\bin\bash.exe exists.
- * - Which programs on PATH count changed between Claude Code builds: older ones took git.cmd and git.bat too, 2.1.336 to
- *   2.1.346 say only git.exe counts. Both folders are named (gitBashRoots).
+ *   git on PATH (<git>\cmd), whose <git>\bin\bash.exe exists.
+ * - Which programs on PATH count is not verified (git.exe only, or any of git.com, .exe, .bat, .cmd): the folder each rule
+ *   finds is named (gitBashRoots).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -236,15 +236,16 @@ test('kosmos#8451 item 2: a program in a package folder is named on Windows too'
   assert.ok(!parse('node C:/opt/tools/srv/dist/index.js').unsafe.some((u) => /package folder/.test(u)));
 });
 
-test('kosmos#8451: a git.cmd or git.bat earlier on PATH than any git.exe names both Git folders (older and current Claude Code)', () => {
+test('kosmos#8451: a git.cmd or git.bat earlier on PATH than any git.exe names the folder each rule finds', () => {
   const files = is('E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe');
   const env = { Path: 'E:\\W\\cmd;E:\\G\\cmd' };
   assert.deepEqual(win('/opt/x', env, files).sort(), ['E:\\G\\opt\\x', 'E:\\W\\opt\\x']);
-  assert.deepEqual(sc.gitBashRoots(env, files), ['E:\\G', 'E:\\W'], 'git.exe first (current Claude Code), then the older rule');
-  // CONTROL: git.exe alone is what the current rule takes, so the wrapper folder comes only from the older one.
+  assert.deepEqual(sc.gitBashRoots(env, files), ['E:\\G', 'E:\\W'], 'the git.exe rule first, then any git');
+  // CONTROL: the git.exe rule alone names only E:\G, so the wrapper folder comes from the any-git rule.
   assert.equal(sc.gitBashRoot(env, files), 'E:\\G');
-  // git.bat counts for the older rule too; a wrapper folder with no bin\bash.exe names nothing more.
+  // git.bat and git.com count for that rule too; a wrapper folder with no bin\bash.exe names nothing more.
   assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\W\\cmd;E:\\G\\cmd' }, is('E:\\W\\cmd\\git.bat', 'E:\\W\\bin\\bash.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G', 'E:\\W']);
+  assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\W\\cmd;E:\\G\\cmd' }, is('E:\\W\\cmd\\git.com', 'E:\\W\\bin\\bash.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G', 'E:\\W']);
   assert.deepEqual(sc.gitBashRoots(env, is('E:\\W\\cmd\\git.cmd', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G']);
   // A Program Files Git comes first for both rules: one folder, as before.
   assert.deepEqual(sc.gitBashRoots(env, is(GIT + '\\bin\\bash.exe', 'E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe')), [GIT]);
