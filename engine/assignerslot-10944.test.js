@@ -37,7 +37,7 @@ test('kosmos#10944: an hourly run 10 minutes before its slot answers it: no work
   assert.equal(r.missedRuns(t, now), null, 'fixture: the missed count does not take 09:50 as answering 10:00');
   assert.equal(r.waitingForNextRun(t, now), false, 'waitingForNextRun changed its answer (its own pins say 10:00 is due)');
   assert.equal(r.holdsNoWorkNow(t, now), true, 'a slot answered early still holds work at 10:05');
-  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 59)), true, 'a slot answered early holds work again before the next slot');
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 59)), true, 'a slot answered early holds work at 10:59');
   assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 11, 0)), false, 'CONTROL: the 11:00 slot, never answered, holds no work');
 });
 
@@ -47,6 +47,22 @@ test('kosmos#10944: a run outside the early window (20 minutes before) leaves th
   assert.equal(r.holdsNoWorkNow(t, now), false, 'a run 20 minutes early (outside the window) was taken as answering 10:00');
   assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 9, 45)), true, 'CONTROL: just after a run, the task holds work');
   assert.equal(r.holdsNoWorkNow({ sentence: 'one-off' }, now), false, 'CONTROL: a task that does not repeat was freed by this');
+});
+
+test('kosmos#10944: the early window\'s edge: 15 minutes before an hourly slot answers it, 16 does not', () => {
+  const t = (hh, mm) => ({ repeat: HOURLY, repeatSetAt: iso(at(2026, 10, 6, 6, 0)), lastRunAt: iso(at(2026, 10, 6, hh, mm)) });
+  assert.equal(r.holdsNoWorkNow(t(9, 45), at(2026, 10, 6, 10, 5)), true, 'a run exactly 15 minutes early did not answer 10:00');
+  assert.equal(r.holdsNoWorkNow(t(9, 44), at(2026, 10, 6, 10, 5)), false, 'CONTROL: a run 16 minutes early answered 10:00');
+});
+
+/* A daily rule: its run grace equals its 30-minute early window, so waitingForNextRun already covers an early run and
+   holdsNoWorkNow's second arm adds nothing there (the comment on holdsNoWorkNow says so). */
+test('kosmos#10944: a daily rule: 20 minutes early is between runs already; 40 minutes early answers nothing', () => {
+  const D = { every: 'day', at: '09:00' };
+  const t = (hh, mm) => ({ repeat: D, repeatSetAt: iso(at(2026, 10, 5, 0, 0)), lastRunAt: iso(at(2026, 10, 6, hh, mm)) });
+  assert.equal(r.waitingForNextRun(t(8, 40), at(2026, 10, 6, 9, 5)), true, 'fixture: a daily run 20 minutes early no longer reads as between runs');
+  assert.equal(r.holdsNoWorkNow(t(8, 40), at(2026, 10, 6, 9, 5)), true, 'a daily run 20 minutes early left its slot due');
+  assert.equal(r.holdsNoWorkNow(t(8, 20), at(2026, 10, 6, 9, 5)), false, 'CONTROL: a daily run 40 minutes early answered 09:00');
 });
 
 test('kosmos#10944: a run made before the rule was set answers nothing, so its slot stays due', () => {
@@ -78,6 +94,8 @@ test('kosmos#10944: the Assigner offers the agent other work while an early run 
   pin(tc);
   const { p, n } = hourlyTaskRanBefore(10);
   const proj = () => projects.readAll().filter((x) => x.id === p.id);
+  // step passes its own clock: at the 11:00 slot the same task is work again, whatever the pinned clock says.
+  assert.equal(assigner.hasOpenWork('ada', proj(), at(2026, 10, 6, 11, 5)), true, 'hasOpenWork ignored the clock it was given');
   const t = proj()[0].tasks.find((x) => x.number === n);
   assert.equal(r.waitingForNextRun(t), false, 'precondition: the old test calls this slot due');
   assert.equal(assigner.hasOpenWork('ada', proj()), false, 'answered early: ada is not busy, so she can be given other work');

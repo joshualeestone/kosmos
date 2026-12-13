@@ -16,8 +16,12 @@ the agent busy, gave it no other work, and nobody nudged it. Up to an hour of an
 repeating task is somebody's work now:
 
 - `engine/assigner.js`: `hasOpenWork`, `busyHold`, `stallable`
-- `failoverPick` takes the step's `now` and hands it to `busyHold`, so the stall test (stalledParts, already on the
-  step's clock) and the busy test read one instant; other busyHold callers keep the real clock, as before.
+- `hasOpenWork` and `failoverPick` take the step's `now` (hasOpenWork's is optional) and failoverPick hands it to
+  `busyHold`, so step's busy test, the stall test (stalledParts, already on the step's clock) and failover's busy test
+  read one instant.
+- NOT changed: the tree-lock callers of busyHold (whoMayGet, treeIsOthers and the pick path) keep the real clock, as
+  they did with waitingForNextRun before this branch. Threading a clock through the tree rules is wider than this card;
+  at a slot edge a pick and a failover in one step can still read instants a few milliseconds apart.
 - `engine/agentnudge.js`: `openParts` (the Prompter). Its own `missedRuns` check already skipped an early-answered
   slot (#10939); asking the same helper first keeps the three callers on one rule.
 
@@ -37,11 +41,12 @@ gets other work there. The card's own suggestion carries the same premise.
 
 ## Tests
 
-- `engine/assignerslot-10944.test.js` (6): holdsNoWorkNow's own answers (early window, outside it, a run before the
+- `engine/assignerslot-10944.test.js` (8): the early window's exact edge; a daily rule (the second arm adds nothing there); holdsNoWorkNow's own answers (early window, outside it, a run before the
   rule was set, a one-off task); hasOpenWork and stallable on an early-answered slot, with a control that an unanswered
   slot keeps the agent busy; busyHold through assigner.whoMayGet (an early-answered slot leaves its subtask open to
   another member, an unanswered one does not). The Assigner tests pin the clock at 10:05.
 - `engine/agentnudge.test.js`: Baron's #10939 round-4 pin flipped (the Assigner now agrees), with a control that a
   missed run still counts.
-- Sweep: all 22 test files naming hasOpenWork, openParts, stallable, busyHold, waitingForNextRun, holdsNoWorkNow or
-  stalledParts pass.
+- Sweep: every test file naming hasOpenWork, openParts, stallable, busyHold, waitingForNextRun, holdsNoWorkNow or
+  stalledParts passes: `grep -rlE "hasOpenWork|openParts|stallable|busyHold|waitingForNextRun|holdsNoWorkNow|stalledParts" --include='*.test.js' .`
+  then `node --test` on each (22 files at the time of writing).
