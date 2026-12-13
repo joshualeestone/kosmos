@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: catteams-11022
-diff_hash: f474dc523947802acdbc7a2b888e5568df99bbf98bcd4779c3c21bb2b8c1de58
+diff_hash: 627439d9881a561096ef21be9c6acb1bdef6cd8efd18f80d1917b0249c70a531
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T22:36:55Z
-iterations: 4
+timestamp: 2026-12-13T23:20:12Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 7 (4, then 3 more after Windows CI showed a new red on the pushed head)
 **Converged:** Yes
-**Total findings:** 17 (0 BLOCKERs, 5 WARNINGs, 0 CONVENTIONs, 12 NITs)
-**Fixed:** 4 WARNINGs and 5 NITs | **Deferred:** 1 WARNING | **Asked (awaiting user):** 0
+**Total findings:** 30 (0 BLOCKERs, 10 WARNINGs, 0 CONVENTIONs, 20 NITs), plus 1 CI finding
+**Fixed:** 9 WARNINGs, 6 NITs and the CI finding | **Deferred:** 1 WARNING | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -56,6 +56,36 @@ converged: true
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 1 NIT
 **Self-generated:** 0 of the above
 - [NIT] install/kosmos:10778 - exit codes match the comment; stdout vs stderr already in the plan
+Converged here first; then Windows CI on the pushed head reported a new red, reopening the loop.
+
+#### CI finding (between iterations 4 and 5)
+- [BLOCKER] tools/windows-tests.js - Windows CI: cli.agent-teams-11022.test.js skips all 7 tests on Windows (it runs install/kosmos by its shebang) and was not in ALL_SKIP_OK --> FIXED (5f33363851)
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above
+- [WARNING] engine/clilists.js:262 - headings "Personal"/"Other" differ from the Team screen's "Personal and family"/"Other teams" --> FIXED (fb5bd943a7)
+- [WARNING] server.js:12891 - an agent's no-catalogue answer said "try again" though the ten-minute gap held --> FIXED (fb5bd943a7)
+- [WARNING] tools.windows-kosmos-cli-token-only-4491.test.js:47 - Windows token-only matrix lacked agent teams --> FIXED (fb5bd943a7)
+- [NIT] server.js:8471 - WHO GAINS named "a Windows agent" without token-only mode --> FIXED (fb5bd943a7)
+- [NIT] install/kosmos:10788 - a reason ending in "." would print ".."
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above
+- [WARNING] server.js:12893 - agentCall declared after the closure that reads it --> FIXED (9ea8d04b6a)
+- [NIT] engine/clilists.js:276 - Modules heading collision (as iteration 1)
+- [NIT] install/kosmos:10788 - stdout vs stderr (as iteration 1)
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] server.js:12899 - agent branch refreshes catalogue directly, not via teamseed.catalogue() (same module at runtime)
+- [NIT] engine/clilists.js:256 - headings appear in first-seen order, not the Team screen's order
+- [NIT] engine/clilists.js:266 - Modules heading collision, untested
 **Converged** - no new actionable findings.
 
 ### Final Ledger
@@ -67,6 +97,11 @@ converged: true
 | 3 | 2 | WARNING | server.js:12890 | SELF | unforced refresh missed the Mac CLI (both tokens) | FIXED | 4d6bc2a316 |
 | 4 | 3 | WARNING | install/kosmos:10780 | BRANCH | route said to ignore the marketplace switch | DEFERRED | switch applied in engine/catalogue.js |
 | 5 | 3 | WARNING | server.js:12890 | SELF | resolveName without agentTokenOk's shape check | FIXED | f0014fe4cd |
+| 6 | CI | BLOCKER | tools/windows-tests.js | BRANCH | Mac CLI test not in ALL_SKIP_OK | FIXED | 5f33363851 |
+| 7 | 5 | WARNING | engine/clilists.js:262 | BRANCH | headings differ from the Team screen | FIXED | fb5bd943a7 |
+| 8 | 5 | WARNING | server.js:12891 | SELF | "try again" though the gap held | FIXED | fb5bd943a7 |
+| 9 | 5 | WARNING | tools.windows-kosmos-cli-token-only-4491.test.js:47 | BRANCH | Windows token-only row missing | FIXED | fb5bd943a7 |
+| 10 | 6 | WARNING | server.js:12893 | SELF | agentCall declared after its reader | FIXED | 9ea8d04b6a |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - None.
