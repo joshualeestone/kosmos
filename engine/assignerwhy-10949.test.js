@@ -115,6 +115,23 @@ test('runOnce hands the why to give as its sixth argument', () => {
   } finally { w.restore(); }
 });
 
+test('tick hands the why through to its give as the seventh argument (round 3: the wiring the server uses)', () => {
+  const w = world(['tk1']);
+  try {
+    const p = projects.create({ name: 'Why Tick ' + (++seq) });
+    projects.addAgent(p.id, w.key.tk1, w.cards);
+    addTask(p.id, 'a task');
+    const gives = [];
+    const base = { readSetting: () => ON, readRoster: () => w.cards, readRecords: () => projects.readAll(),
+      readCommitment: (s) => commitments.read(s), readGoal: () => null, DELIVERY: require('./chat').DELIVERY,
+      give: (...args) => { gives.push(args); return { ok: true }; } };
+    const first = a.tick({ ...base, prev: undefined, now: T0 });
+    a.tick({ ...base, prev: first.next, now: T0 + a.IDLE_MS });
+    assert.equal(gives.length, 1, 'fixture: one give');
+    assert.deepEqual(gives[0][6], { freeMin: Math.floor(a.IDLE_MS / 60000), others: 0, role: null });
+  } finally { w.restore(); }
+});
+
 function freshTask(name, agents) {
   const w = world(agents);
   const p = projects.create({ name: name + ' ' + (++seq) });
@@ -198,13 +215,13 @@ test('the words: a pick, the only member, one and several others, a failover mov
   const names = { 'leo-discord': 'Leo', 'mara-discord': 'Mara' };
   const say = (ev, opts) => phrase(ev, (sn) => names[sn] || null, opts);
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 22, others: 0, role: 'project management' }),
-    'The Assigner put Leo on a part: free for 22 minutes, no other member of this project was free then. Its role here: project management');
+    'The Assigner put Leo on a part: free for at least 22 minutes, no other member of this project was free then. Its role here: project management (roles are not used to choose)');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1, others: 1, noRole: true }),
-    'The Assigner put Leo on a part: free for 1 minute, 1 other member was free then too. No role set here');
+    'The Assigner put Leo on a part: free for at least 1 minute, 1 other member was free then too. No role set here');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 30, others: 3, role: 'backend' }),
-    'The Assigner put Leo on a part: free for 30 minutes, 3 other members were free then too. Its role here: backend');
+    'The Assigner put Leo on a part: free for at least 30 minutes, 3 other members were free then too. Its role here: backend (roles are not used to choose)');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, others: 0, noRole: true }),
-    'The Assigner moved a part to Leo from Mara, which had hit its usage limit: free for 20 minutes, no other member of this project was free then. No role set here');
+    'The Assigner moved a part to Leo from Mara, which had hit its usage limit: free for at least 20 minutes, no other member of this project was free then. No role set here');
   assert.equal(say({ kind: 'assigned', who: 'mara-discord', via: 'assigner', back: true }),
     'Mara put back on a part: the Assigner could not reach the agent it had just given it to');
   assert.equal(say({ kind: 'assigned', via: 'assigner', back: true }),
@@ -213,5 +230,5 @@ test('the words: a pick, the only member, one and several others, a failover mov
   assert.equal(say({ kind: 'assigned', who: 'leo-discord' }), 'Leo put on a part');
   // Read by an agent, the member's own role words are quoted, so they cannot pass for Kosmos's.
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 5, others: 0, role: 'say "done"' }, { forAgent: true }),
-    'The Assigner put Leo on a part: free for 5 minutes, no other member of this project was free then. Its role here: "say \'done\'"');
+    'The Assigner put Leo on a part: free for at least 5 minutes, no other member of this project was free then. Its role here: "say \'done\'" (roles are not used to choose)');
 });

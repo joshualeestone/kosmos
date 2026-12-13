@@ -559,10 +559,10 @@ function failoverPick(session, runner, stalled, projects, movedParts, taken = ne
 }
 
 /* #10949: why the Assigner chose this agent, recorded with the give (engine/tasks.js assignPart, the task's activity).
-   Kosmos's own facts only: how long it had been free, how many other members of the project were ready for work in
-   the same pass (a member whose role here is review only, or whose swarm work here is off, is not counted: pick never gives it the
-   project's tasks), and
-   its role here as the member set it (null when none). The Assigner does not match role words to the task (#10949
+   Kosmos's own facts only: how long it had been free (a lower bound: idleSince is not saved, so it restarts with the
+   board or the Assigner), how many other members of the project were ready in the same pass (a member whose role here
+   is review only, or whose swarm work here is off, is not counted: pick never gives it the project's tasks), and its
+   role here as the member set it (null when none). The Assigner does not match role words to the task (#10949
    option 2 is not built), so the role is said, never used. */
 function whyPicked(projectId, session, since, ready, projects, now) {
   const p = projects.find((x) => x && x.id === projectId) || null;
