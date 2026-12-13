@@ -49,7 +49,7 @@ test('kosmos#11014: the DM thread marks a file the chat no longer holds; a held 
     const kept = saved('ledger.docx');
     const lost = saved('report.docx');
     const removed = saved('notes.pdf');
-    chat.appendMessage(chat.DIRECT, NAME, { text: 'three files', at: new Date().toISOString(), ...attachments.rowFields([kept, lost, removed]) });
+    chat.appendMessage(chat.DIRECT, NAME, { text: 'three files', at: new Date().toISOString(), ...attachments.rowFields([lost, kept, removed]) });
     fs.unlinkSync(lost.file);   // as a restore leaves it: record.json backed up, the file refused
     fs.rmSync(path.dirname(removed.file), { recursive: true, force: true });
     const res = await fetch(`${base}/api/agent/${NAME}/thread`);
@@ -62,7 +62,7 @@ test('kosmos#11014: the DM thread marks a file the chat no longer holds; a held 
     assert.equal(byName['report.docx'].gone, 'backup');
     assert.equal(byName['report.docx'].preview, null);
     assert.equal(byName['notes.pdf'].gone, 'removed');
-    assert.equal(row.attachment.gone, undefined, 'the single field older rows read is the first file, held');
+    assert.equal(row.attachment.gone, 'backup', 'the single field older rows read (the first file) is marked too');
   } finally { board.restore(); }
 });
 

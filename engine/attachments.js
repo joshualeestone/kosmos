@@ -379,16 +379,16 @@ function read(id) {
   return null;
 }
 
-/** kosmos#10780: a room post's file, as the page should draw it now. The field is the one stored on the row; when its
- *  file is no longer in the project's store it comes back with `gone`: 'backup' when the file's record is there and the
- *  file is not (a restore whose backup left the file out: records are backed up, the file was refused), else 'removed'.
- *  One stat or two per file, in this project's own folder, never the store-wide walk read() does. Never throws. */
-/* kosmos#11014: `scope` 'agent' reads an agent's direct-message store (owner = the agent's name), as resolveForMessage
-   does; anything else is the project store, so the room route's two-argument call is unchanged. */
-function withPresence(field, projectId, scope) {
+/** kosmos#10780 and kosmos#11014: a message's file, as the page should draw it now. The field is the one stored on the
+ *  row; when its file is no longer in its owner's store it comes back with `gone`: 'backup' when the file's record is
+ *  there and the file is not (a restore whose backup left the file out: records are backed up, the file was refused),
+ *  else 'removed'. `owner` is the project's id, or with `scope` 'agent' the agent's name (its direct-message store, as
+ *  resolveForMessage writes it); no scope is the project store. One stat or two per file, in that owner's own folder,
+ *  never the store-wide walk read() does. Never throws. */
+function withPresence(field, owner, scope) {
   try {
     if (!field || typeof field !== 'object' || !/^[0-9a-f]{24}$/.test(String(field.id || ''))) return field;
-    const dir = path.join(ownerDir(scope === 'agent' ? 'agent' : 'project', projectId), field.id);
+    const dir = path.join(ownerDir(scope === 'agent' ? 'agent' : 'project', owner), field.id);
     // The common case, the file is there: one stat. The record is read only for a file that is missing.
     if (typeof field.name === 'string' && field.name && fs.existsSync(path.join(dir, safeName(field.name)))) return field;
     let rec;

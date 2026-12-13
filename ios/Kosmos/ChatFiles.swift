@@ -316,13 +316,14 @@ struct FileCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
-        // kosmos#11014: a file the Mac no longer holds is not a button (its card says why).
-        .disabled(state == .loading || waiting || file.gone != nil)
+        // kosmos#11014: a file the Mac no longer holds is not disabled (that would also take the message's own actions,
+        // attached to its cards, from VoiceOver); its open is refused instead (openFile), and it is not called a button.
+        .disabled(state == .loading || waiting)
         .opacity(waiting ? 0.5 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(file.gone == nil ? .isButton : [])
         .accessibilityLabel(file.name + ", " + Board.attachmentMeta(file))
-        .accessibilityValue(state == .loading ? "Opening" : state == .failed ? "Could not open it" : "")
+        .accessibilityValue(file.gone != nil ? "" : state == .loading ? "Opening" : state == .failed ? "Could not open it" : "")
         .accessibilityHint(file.gone != nil ? "" : state == .failed ? "Tries again." : "Opens the file.")
         .onChange(of: state) { now in
             if now == .failed { UIAccessibility.post(notification: .announcement, argument: "Could not open " + file.name + ".") }
@@ -331,7 +332,7 @@ struct FileCard: View {
 
     // A 64 pt picture for an image or a PDF with a preview; otherwise a symbol in a 40 pt rounded square.
     @ViewBuilder private var picture: some View {
-        if let thumbnail, let image = UIImage(data: thumbnail) {
+        if file.gone == nil, let thumbnail, let image = UIImage(data: thumbnail) {   // kosmos#11014: no picture of a file not there
             Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
                 .frame(width: 64, height: 64).clipped()
         } else {
@@ -344,14 +345,19 @@ struct FileCard: View {
     }
 
     @ViewBuilder private var meta: some View {
-        switch state {
-        case .loading:
-            SweepDots(size: 16, scales: false, framesPerSecond: 15, stillWhenReduced: true)   // kosmos#8058 (Josh 11-05): the simple dots, at the orb's size, rate and stillness; VoiceOver hears the card's "Opening"
-        case .failed:
-            Text("Could not open it. Try again.").font(.caption).foregroundColor(Palette.dangerWord).lineLimit(lines)
-        case .ready:
-            // kosmos#9016: a file the Mac found cut short says so in the warning colour, as the board's att-bad does
-            Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || file.gone != nil ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || file.gone != nil ? nil : lines)   // the warning is never cut off
+        if file.gone != nil {
+            // kosmos#11014: what the card says whatever an earlier tap left, since it cannot be opened.
+            Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(Palette.dangerWord).lineLimit(nil)
+        } else {
+            switch state {
+            case .loading:
+                SweepDots(size: 16, scales: false, framesPerSecond: 15, stillWhenReduced: true)   // kosmos#8058 (Josh 11-05): the simple dots, at the orb's size, rate and stillness; VoiceOver hears the card's "Opening"
+            case .failed:
+                Text("Could not open it. Try again.").font(.caption).foregroundColor(Palette.dangerWord).lineLimit(lines)
+            case .ready:
+                // kosmos#9016: a file the Mac found cut short says so in the warning colour, as the board's att-bad does
+                Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete ? nil : lines)   // the warning is never cut off
+            }
         }
     }
 }
