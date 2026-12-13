@@ -27951,7 +27951,12 @@ const server = http.createServer(async (req, res) => {
       }
       /* kosmos#10975 (feedback #10942 item 1): a built, open task whose kept commit is already on the main branch says
          "in main" rather than what it waits on. Asked only for those (a closed task is done, an unbuilt one has no
-         wait), saved upward once (tasks.saveInMain), and set on the row only while the page is still unanswered. */
+         wait), saved upward once (tasks.saveInMain), and set on the row only while the page is still unanswered.
+         Review 3: the row takes checkTask's answer first, so a slow in-main check never holds back "on a remote". */
+      if (!sent) {
+        if (c.state === 'kept' && c.onRemote === true) { row.landedOnRemote = true; row.closedHow = tasks.closedHowOf(row); }   // kosmos#8552
+        if (closed) row.landedCheck = c.state;
+      }
       let inMain = row.landedInMain === true;
       if (!inMain && !closed && row.builtAt && c.state === 'kept') {
         inMain = (await landedcheck.inMainOf(row, { budget: inMainBudget })) === true;
@@ -27964,10 +27969,7 @@ const server = http.createServer(async (req, res) => {
           }
         }
       }
-      if (sent) return;
-      if (inMain) row.landedInMain = true;
-      if (c.state === 'kept' && c.onRemote === true) { row.landedOnRemote = true; row.closedHow = tasks.closedHowOf(row); }   // kosmos#8552
-      if (closed) row.landedCheck = c.state;
+      if (!sent && inMain) row.landedInMain = true;
     })).then(() => { clearTimeout(timer); sendOnce(); }, () => { clearTimeout(timer); sendOnce(); });
     return;
   }
