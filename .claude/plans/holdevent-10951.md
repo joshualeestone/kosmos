@@ -52,6 +52,8 @@ The person cannot type an event (agents set them). When one is stored, the Wait-
   <event>.", never a task or a time. Clearing an event from the phone is #10964 (Save keeps it). The agents' held mark
   quotes the event, so a colon cannot pass for another hold's words. The page adds and removes the event option rather
   than hiding it (Safari shows a hidden option).
+- Round 7: the instructions said an event hold is never asked about again; the posts nudge still reaches it. They now say
+  Kosmos never says the event has happened and never asks on a date. The projectview point again: #10959 (Mona Lisa).
 
 ## Weakest premise
 That the report's hold waited on an outside event rather than an unrecorded task or time (the report does not say).
