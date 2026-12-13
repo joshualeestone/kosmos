@@ -931,6 +931,9 @@ extension Board {
         let untilMet: Bool
         let untilGone: Bool
         let tasks: [HoldTask]
+        // kosmos#10951: an outside event the hold waits for, as stored. Kosmos cannot see it happen, and its words are never
+        // read as a task or a time. The form has no case for it: Save keeps it, as it keeps any condition it cannot read.
+        var untilEvent: String? = nil
     }
     static func holdMinute(_ d: Date) -> Date { Date(timeIntervalSince1970: (d.timeIntervalSince1970 / 60).rounded(.down) * 60) }
     // The task number in the Mac's "task #12 is closed", the board's /^task #(\d+) is closed$/.
@@ -947,7 +950,7 @@ extension Board {
         var stored = HoldChoice(why: text(t["onHoldBecause"]) ?? "")
         if let n = integer(raw?["task"]) { stored.kind = .task; stored.task = n }
         else if let at = text(raw?["at"]).flatMap(Tasks.parseISO) { stored.kind = .at; stored.at = holdMinute(at) }
-        let named = words.flatMap(holdUntilTask)
+        let named = text(raw?["event"]) == nil ? words.flatMap(holdUntilTask) : nil   // kosmos#10951: an event never names a task
         return TaskHold(
             because: text(t["onHoldBecause"]), suggest: text(t["onHoldSuggest"]), confirmedAt: text(t["onHoldConfirmedAt"]).flatMap(Tasks.parseISO),
             untilRaw: raw.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .sortedKeys) }, stored: stored,
@@ -957,7 +960,7 @@ extension Board {
                 guard let n = integer(x["number"]), n != number else { return nil }
                 let its = (x["onHoldUntil"] as? [String: Any]).flatMap { integer($0["task"]) }
                 return HoldTask(number: n, words: holdTidy(text(x["sentence"]) ?? ""), closed: closed(x), waitsHere: x["onHold"] as? Bool == true && its == number)
-            })
+            }, untilEvent: text(raw?["event"]))
     }
 
     // Words as the board and the engine tidy them (/\s+/g to one space, trimmed), so a stray space is no change.
@@ -1100,7 +1103,9 @@ extension Board.TaskPage {
         if onHoldForPerson, let s = h.suggest?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
             lines.append("Suggested: " + s + (s.last.map { ".!?".contains($0) } == true ? "" : "."))
         }
-        if let words = h.untilWords {
+        if let event = h.untilEvent {
+            lines.append("Waiting for: " + event + (event.last.map { ".!?".contains($0) } == true ? "" : "."))   // kosmos#10951
+        } else if let words = h.untilWords {
             if let n = Board.holdUntilTask(words) {
                 lines.append(h.untilGone ? "Task \(n) is no longer on this project, so this can come off hold."
                     : h.untilMet ? "Task \(n) is closed, so this can come off hold." : "Waiting for task \(n) to close.")

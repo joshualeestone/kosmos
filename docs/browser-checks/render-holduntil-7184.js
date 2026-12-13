@@ -207,7 +207,7 @@ function chk(ok, label, extra) {
       await page.selectOption('#tk-hold-for', '');
       await page.click('#tk-hold-save');
       await page.waitForFunction(() => !document.getElementById('tk-hold-until').textContent, null, { timeout: 5000 }).catch(() => {});
-      chk(stored(p.id, 3).onHold === true && stored(p.id, 3).onHoldUntil === undefined && await page.isHidden('#tk-hold-for-event'),
+      chk(stored(p.id, 3).onHold === true && stored(p.id, 3).onHoldUntil === undefined && await page.$('#tk-hold-for-event') === null,
         `${tag} Nothing in particular, saved, clears the event and keeps the hold`, JSON.stringify(stored(p.id, 3)));
       tasks.setOnHold(p.id, 3, false, { viaScreen: true });   // Save made it the person's; back to an agent's hold
       tasks.setOnHold(p.id, 3, true, { until: { task: 1 } });   // back as the steps below expect it

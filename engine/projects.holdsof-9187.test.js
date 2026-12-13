@@ -55,7 +55,7 @@ const FORMS = [
   // Review 1: an until with a time (its ISO spelling holds colons), and the person's own hold that waits.
   ['a hold until a time (#7180)', () => ({ until: { at: new Date(Date.now() + 86400000).toISOString() } }), /\[on hold until \d{4}-\d{2}-\d{2}T[\d:.]+Z: /],
   ['the person\'s hold that waits for another task', (s) => ({ viaScreen: true, until: { task: s.other.number } }), /\[on hold until task #?\d+ is closed: the person parked it/],
-  ['a hold waiting for an outside event (#10951)', () => ({ until: { event: 'the PR to merge' } }), /\[on hold, waiting for the PR to merge: /],
+  ['a hold waiting for an outside event (#10951)', () => ({ until: { event: 'the PR to merge' } }), /\[on hold, waiting for "the PR to merge": /],
 ];
 
 for (const [name, opts, shape] of FORMS) {

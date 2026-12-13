@@ -1411,7 +1411,7 @@ do {
            "aria-label=\"" + Board.holdSaveSpoken + "\"", "'<option value=\"\">" + Board.holdChooseTask + "</option>'", "' (no longer on this project)'", "tkHoldSay(key, '" + Board.holdSaved + "')",
            "'" + Board.holdSaveFailed + "'", "'" + Board.holdTakenOff + "'", "'" + Board.holdTakeover(forPerson: false, paused: false) + "'", "'" + Board.holdTakeover(forPerson: true, paused: false) + "'",
            "'Why: '".dropLast().description, "'Last confirmed '", "' Suggested: '", "' is no longer on this project, so this can come off hold.'", "' is closed, so this can come off hold.'",
-           "'That time has passed, so this can come off hold.'", "'Waiting until '", "'Waiting for task '", "' to close.'", "/^task #(\\d+) is closed$/", "Date.now() + 60000", "Date.now() + 365 * 86400000"] {
+           "'That time has passed, so this can come off hold.'", "'Waiting until '", "'Waiting for task '", "'Waiting for: '", "' to close.'", "/^task #(\\d+) is closed$/", "Date.now() + 60000", "Date.now() + 365 * 86400000"] {
         let want = words == "'Why: " ? ">Why: '" : words
         check(html.contains(want), "the board says: \(want)")
     }
@@ -1427,6 +1427,14 @@ do {
         check(p.hold == nil, "nor on one that is finished")
     } else { check(false, "the closed fixture parses") }
     check(lines(onTask5, others: open5) == ["Waiting for task 5 to close."], "waiting for a task")
+    // kosmos#10951: an outside event is said as stored, and never read as a task or a time, whatever its words.
+    check(lines(#","onHoldUntil":{"event":"the PR to merge"},"holdUntil":{"kind":"event","words":"the PR to merge","met":false}"#) == ["Waiting for: the PR to merge."], "waiting for an outside event")
+    check(lines(#","onHoldUntil":{"event":"task #5 is closed"},"holdUntil":{"kind":"event","words":"task #5 is closed","met":false}"#) == ["Waiting for: task #5 is closed."], "an event worded as a task is not a task")
+    check(lines(#","onHoldUntil":{"event":"2026-12-20T00:00:00.000Z"},"holdUntil":{"kind":"event","words":"2026-12-20T00:00:00.000Z","met":false}"#) == ["Waiting for: 2026-12-20T00:00:00.000Z."], "nor one worded as a time")
+    if let h = heldPage(#","onHoldUntil":{"event":"the PR to merge"},"holdUntil":{"kind":"event","words":"the PR to merge","met":false}"#)?.hold {
+        let body = Board.taskHoldSaveBody(h.stored, base: h.stored, now: h)
+        check(h.stored.kind == .nothing && (body["until"] as? [String: Any])?["event"] as? String == "the PR to merge", "Save on the phone keeps the event as it is")
+    } else { check(false, "the event fixture parses") }
     check(lines(#","onHoldUntil":{"task":5},"holdUntil":{"words":"task #5 is closed","met":true}"#, others: closed5) == ["Task 5 is closed, so this can come off hold."], "it closed, in the Mac's reading")
     check(lines(onTask5, others: closed5) == ["Waiting for task 5 to close."], "met is the Mac's word, never worked out here")
     check(lines(onTask5) == ["Task 5 is no longer on this project, so this can come off hold."], "it is gone from the project")
