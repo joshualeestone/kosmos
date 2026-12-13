@@ -36,3 +36,6 @@ Decision and reasoning: kosmos#11022 comment of 2026-12-13 (Ice Cream Kitty).
 - The board's reason is printed after "Could not list the teams: " (two of its sentences already begin "Kosmos").
 - Left as is: the Mac prints that line on stdout and Windows on stderr, as each CLI's siblings do; a catalogue group
   literally named "Modules", "Business" or "Personal" would share that heading (none does).
+- Round 3: the agent-token test reuses agentTokenOk (its 64-hex shape check comes before any store read). Not taken:
+  the claim that the route ignores the marketplace switch; engine/catalogue.js applies it (readTeams leaves workflow
+  teams out and modules() returns none while it is off). The route's own 500 sentence predates this branch and is left.
