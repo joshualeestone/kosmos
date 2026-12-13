@@ -7,7 +7,7 @@
  *  - H1 at 390 wide, a long title: its heading is at least 300 px wide (on main about 155 px, with "Mark as done"
  *    holding the other half of the row), and "Mark as done" sits below the whole title block, at its left edge,
  *  - H2 at 390 wide, a built repeating task (two buttons, "Accept the build" too): both buttons are below the title
- *    block, inside the window, from the title's left edge, and as wide as each other (one column, no ragged edge); on
+ *    block, inside the window, from the title's left edge, one under the other and as wide as each other (no ragged edge); on
  *    main the pair sat right, beside it,
  *  - H2b at 390 wide, the long-title task again on the same page after the built one: one button, back in a flex row
  *    (has-accept taken off), still under the title at its left,
@@ -104,7 +104,7 @@ function chk(ok, label, extra) {
       const b = await head(page);
       if (width < 640) {
         chk(!!b.accept && b.done.t >= b.block.b && b.accept.t >= b.block.b && Math.abs(Math.min(b.done.l, b.accept.l) - b.block.l) <= 2
-          && Math.max(b.done.r, b.accept.r) <= b.vw && b.side <= 0 && Math.abs(b.done.w - b.accept.w) <= 1,
+          && Math.max(b.done.r, b.accept.r) <= b.vw && b.side <= 0 && Math.abs(b.done.w - b.accept.w) <= 1 && b.accept.t >= b.done.b,
           `${tag} H2 with Accept the build too, both buttons sit under the title, inside the window, from its left`, JSON.stringify(b));
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `taskhead-built-${theme}-${width}.png`) });
 
