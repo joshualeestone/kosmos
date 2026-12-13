@@ -1,0 +1,111 @@
+// Browser-check-surface: pjtitle tk-title pj-one-name openTaskPage
+'use strict';
+/**
+ * A long unbroken title on the task page, and a long unbroken project name on the project page (kosmos#10981).
+ *
+ * What this pins, and why each line can fail:
+ *  - W1 a task titled "Monday " plus one 168-character word: the heading wraps it, its content fits its box, and the
+ *    page does not scroll sideways,
+ *  - W2 CONTROL a project named with one long word (57 characters; names stop at 60): its heading already had its
+ *    own rule (one line with an ellipsis on a computer, wrapped on a phone), and the new rule leaves that as it was:
+ *    no sideways scroll, inside the window,
+ *  - W3 CONTROL an ordinary title keeps one line where it fits (the wrap only breaks inside a word when it must),
+ *  - W4 light 1400 and dark 390, no page errors.
+ * On main W1 scrolls the page sideways (332 px at 1400 wide, 1342 px at 390, measured for #10981).
+ *
+ * Not part of `npm test` -- it needs a browser. See README.md in this directory.
+ *
+ *   HEADED=0 node docs/browser-checks/render-titlewrap-10981.js
+ */
+require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-titlewrap-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-titlewrap-workers-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-titlewrap-projects-'));
+process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-titlewrap-launch-'));
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CONFIG_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-titlewrap-config-'));
+process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
+const SANDBOXES = [SANDBOX, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGENT_WORKFORCE_PROJECTS,
+  process.env.AGENT_WORKFORCE_LAUNCH, process.env.AGENT_WORKFORCE_CONFIG_ROOT];
+
+const { chromium } = require('playwright');
+const fleet = require('../../test-support/fleet');
+const srv = require('../../server.js');
+const projects = require('../../engine/projects');
+const tasks = require('../../engine/tasks');
+
+const fail = [];
+function chk(ok, label, extra) {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+}
+
+(async () => {
+  fleet.install([fleet.agent('ada', { state: 'idle', displayName: 'Ada', role: 'a writer' })]);
+  const LONG = 'reportsweeklyfeedlink'.repeat(8);
+  const pj = projects.create({ name: 'Weekly reports' });
+  projects.addAgent(pj.id, 'ada', null);
+  tasks.create(pj.id, { sentence: 'Monday ' + LONG, who: 'ada' });
+  tasks.create(pj.id, { sentence: 'Send the report', who: 'ada' });
+  const pj2 = projects.create({ name: 'Catalogue' + 'springsummerautumnwinter'.repeat(2) });
+  projects.addAgent(pj2.id, 'ada', null);
+  require('../../engine/store').writeSettings({ tasksTabShown: true });
+
+  const server = await srv.start(0);
+  const URL = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
+  const clearFirstRun = async (page) => { if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } };
+  const heading = (page, id) => page.evaluate((hid) => {
+    const h = document.getElementById(hid);
+    const r = h.getBoundingClientRect();
+    const lines = Math.round(r.height / parseFloat(getComputedStyle(h).lineHeight || '0') || 0);
+    return { text: h.textContent.trim().slice(0, 20), own: h.scrollWidth - h.clientWidth, right: Math.round(r.right), lines,
+      page: document.documentElement.scrollWidth - innerWidth, vw: innerWidth };
+  }, id);
+  const shots = process.env.SHOTS || '';
+  try {
+    for (const [theme, width] of [['light', 1400], ['dark', 390]]) {
+      const tag = `[${theme} ${width}]`;
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme });
+      const errs = [];
+      page.on('pageerror', (e) => errs.push(e.message));
+      await page.goto(URL, { waitUntil: 'networkidle' });
+      await clearFirstRun(page);
+
+      await page.evaluate(async (pid) => { if (await tskGoToProject(pid)) openTaskPage(1); }, pj.id);
+      await page.waitForFunction(() => typeof TK_OPEN !== 'undefined' && TK_OPEN === 1 && /reportsweekly/.test(document.getElementById('tk-title').textContent), null, { timeout: 6000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      const t1 = await heading(page, 'tk-title');
+      chk(/^Monday report/.test(t1.text) && t1.own <= 0 && t1.right <= t1.vw && t1.page <= 0, `${tag} W1 a long unbroken task title wraps in its heading; no sideways scroll`, JSON.stringify(t1));
+      if (shots) await page.screenshot({ path: path.join(shots, `titlewrap-${theme}-${width}-task.png`), fullPage: false });
+
+      await page.evaluate(async (pid) => { if (await tskGoToProject(pid)) openTaskPage(2); }, pj.id);
+      await page.waitForFunction(() => TK_OPEN === 2 && document.getElementById('tk-title').textContent.trim() === 'Send the report', null, { timeout: 6000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      const t2 = await heading(page, 'tk-title');
+      chk(t2.text === 'Send the report' && t2.lines === 1, `${tag} W3 CONTROL an ordinary title keeps one line`, JSON.stringify(t2));
+
+      await page.evaluate(async (pid) => { await tskGoToProject(pid); }, pj2.id);
+      await page.waitForFunction(() => /springsummer/.test((document.getElementById('pj-one-name') || {}).textContent || ''), null, { timeout: 6000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      const p1 = await heading(page, 'pj-one-name');
+      const ell = await page.evaluate(() => getComputedStyle(document.getElementById('pj-one-name')).textOverflow);
+      const asBefore = width >= 1000 ? ell === 'ellipsis' && p1.lines === 1 : p1.own <= 0;
+      chk(/^Catalogue/.test(p1.text) && asBefore && p1.right <= p1.vw && p1.page <= 0, `${tag} W2 CONTROL a long project name keeps its own rule (an ellipsis on a computer, wrapped on a phone); no sideways scroll`, JSON.stringify({ ...p1, ell }));
+
+      chk(errs.length === 0, `${tag} W4 no page errors`, JSON.stringify(errs));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+    for (const d of SANDBOXES) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
+  }
+  console.log(fail.length ? `\nFAIL: ${fail.length}` : '\nAll checks passed');
+  process.exit(fail.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
