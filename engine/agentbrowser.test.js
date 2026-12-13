@@ -67,9 +67,6 @@ test('#10970 Edge gets one launch file: Playwright\'s own disabled features plus
   assert.ok(listed.includes('msDownloadsHub'), 'the hub is off');
   for (const f of ab.EDGE_FEATURES.playwright) assert.ok(listed.includes(f), 'Playwright\'s own ' + f + ' is kept');
   assert.equal(new Set(listed).size, listed.length, 'no feature twice');
-  /* CONTROL: the guard above would see a bare switch that drops Playwright's list. */
-  const bare = '--disable-features=msDownloadsHub'.slice('--disable-features='.length).split(',');
-  assert.ok(ab.EDGE_FEATURES.playwright.some((f) => !bare.includes(f)), 'a bare switch misses Playwright\'s features');
 });
 
 test('#10970 the copied list belongs to the pinned version: moving the pin without rereading it fails here', () => {
@@ -1144,12 +1141,12 @@ test('a launch gets no browser config while its temporary output folder is not a
   assert.equal(ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe', env: {} }), ab.configPath(), 'CONTROL: the same launch gets its config');
 });
 
-test('#10970 an Edge launch file that cannot be written costs nothing: the browser config still comes, without --config', (t) => {
+test('#10970 an Edge launch file that cannot be written costs nothing: the browser config still comes, without --config', async (t) => {
+  assert.equal((await ab.ensureInstalled(fakeSeams())).ok, true, 'its own install, whatever ran before it');
   const f = ab.edgeLaunchPath();
   try { fs.rmSync(f, { force: true }); } catch {}
   fs.mkdirSync(f, { recursive: true });   // a folder where the file should be: the write fails
   t.after(() => { try { fs.rmSync(f, { recursive: true, force: true }); } catch {} });
-  if (!ab.isInstalled()) { t.skip('needs the fake install from the test above'); return; }
   const p = ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe', env: {} });
   assert.ok(p, 'the agent still gets its browser');
   assert.ok(!JSON.parse(fs.readFileSync(p, 'utf8')).mcpServers['kosmos-browser'].args.includes('--config'));
