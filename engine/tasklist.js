@@ -178,7 +178,10 @@ function waitsWords(x, now = Date.now()) {
     const until = u && Number.isInteger(u.task) ? 'task ' + u.task + ' to close' : u && typeof u.at === 'string' ? 'until ' + (whenWords(u.at) || one(u.at)) : '';
     const parts = [x.onHoldForPerson === true ? 'the person' : '', until.startsWith('task') ? until : ''].filter(Boolean);
     const on = parts.length ? 'waits on ' + parts.join(' and ') : '';
-    const time = until.startsWith('until') ? (on ? on + ', ' : 'waits ') + until : on;
+    const timed = until.startsWith('until') ? (on ? on + ', ' : 'waits ') + until : on;
+    // kosmos#10951: an event outside the project, in the holder's words ("waits for the PR to merge").
+    const ev = u && typeof u.event === 'string' && u.event ? 'for ' + one(u.event) : '';
+    const time = ev ? (timed ? timed + ', ' : 'waits ') + ev : timed;
     // #8577 nit: a person's hold keeps saying so when it also names a condition (only the person lifts it).
     const held = x.onHoldByPerson === true ? 'held by the person' : '';
     const words = time && held ? time + ' (' + held + ')' : time || held;
@@ -361,7 +364,8 @@ function stateWords(x) {
   if (x.isClosed) return Number.isInteger(x.replacedBy) ? 'closed, replaced by task ' + x.replacedBy : x.closedUnrun === true ? 'closed, not run' : 'done' + closedHowWords(x);   // kosmos#8301
   if (x.onHold === true) {
     const u = x.onHoldUntil;
-    const until = u && Number.isInteger(u.task) ? ' until task ' + u.task + ' is closed' : u && typeof u.at === 'string' ? ' until ' + (whenWords(u.at) || one(u.at)) : '';
+    const until = u && Number.isInteger(u.task) ? ' until task ' + u.task + ' is closed' : u && typeof u.at === 'string' ? ' until ' + (whenWords(u.at) || one(u.at))
+      : u && typeof u.event === 'string' && u.event ? ' for ' + one(u.event) : '';   // kosmos#10951, as the Windows list
     return 'on hold' + until + confirmedWords(x) + (x.onHoldByPerson === true ? ', put on hold by the person (only they can take it off)' : '')
       + (x.onHoldForPerson === true ? ', waiting on the person' + toldWords(x) : '')
       + (x.projectPaused === true ? '; its project is paused too' : '')   // review 5

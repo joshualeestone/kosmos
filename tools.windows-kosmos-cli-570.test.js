@@ -604,6 +604,24 @@ test('an unknown task subcommand lists all twenty, as install/kosmos does', asyn
   assert.equal(r.err, 'Unknown: kosmos task reassign. Try: list | add | assign | close | reopen | message | activity | show | files | built | review | done-when | check | hold | unhold | repeat | ran | told | wake | edit\n  Did you mean: kosmos task assign');   // edit: kosmos#8664; wake: #8669; check: #8464; reopen: #6157; assign: #4914; repeat, ran: #4787; show: kosmos#8202; files: kosmos#8214; told: #5836; activity: #5874
 });
 
+test('#10951 Windows task hold --until-event sends the event as words and says nobody is told; the list says it', async () => {
+  const ev = 'relay "PR" 969 merges \\ $HOME';
+  const t = await run(['task', 'hold', 'p1', '3', '--until-event', ev], () => ({ body: { task: { number: 3, onHold: true } } }));
+  assert.equal(t.code, 0, t.err);
+  assert.deepEqual(t.calls[0].body, { onHold: true, until: { event: ev } });
+  assert.match(t.out, /It waits for: relay "PR" 969 merges/);
+  assert.match(t.out, /Kosmos cannot see that happen, so take it off hold when it does/);
+  for (const args of [['--until-event'], ['--until-event', 'x', '--until-task', '5']]) {
+    const r = await run(['task', 'hold', 'p1', '3', ...args]);
+    assert.equal(r.code, 2, args.join(' ') + ': ' + r.err);
+    assert.equal(r.calls.length, 0, args.join(' ') + ' was sent');
+  }
+  const list = await run(['task', 'list', 'p1'], () => ({ body: { tasks: [
+    { number: 1, sentence: 'held for an event', onHold: true, onHoldUntil: { event: 'the PR merges' } },
+  ] } }));
+  assert.match(list.out, /\[on hold for the PR merges\] held for an event/);
+});
+
 test('#7180 Windows task hold --until-task / --until send the condition; bad values are sent nowhere; the list says what a hold waits for', async () => {
   const t = await run(['task', 'hold', 'p1', '3', '--until-task', '5'], () => ({ body: { task: { number: 3, onHold: true } } }));
   assert.equal(t.code, 0, t.err);

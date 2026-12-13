@@ -4209,7 +4209,8 @@ function blockBody(projects, sessionName) {
       if (person && isPaused(p) && p.pausedByPerson !== true) return ' [on hold: the person parked it, and the project is paused; do not start it]';
       // kosmos#7180: what a hold waits for (the owner is told once it has happened, by holdstale).
       const until = T.isOnHold(t) ? T.holdUntilState(p, t) : null;
-      const waits = until ? ' until ' + until.words : '';
+      // kosmos#10951: an outside event is not a moment, so it is said as what the hold waits for.
+      const waits = !until ? '' : until.kind === 'event' ? ', waiting for ' + until.words : ' until ' + until.words;
       if (person) return ' [on hold' + waits + ': the person parked it; do not start it]';
       // Review 1: an agent's pause is lifted on the screen (no verb resumes one), so say so rather than "taken off hold".
       // Review 2: held AND paused needs both undone, so both are named.

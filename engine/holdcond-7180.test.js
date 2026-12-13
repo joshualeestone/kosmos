@@ -123,12 +123,12 @@ test('#7180 holdUntilState: met once the task is closed (or gone) or the time ha
   tasks.setOnHold(f.id, f.a, true);
   assert.equal(tasks.holdUntilState(p(), stored(f.id, f.a)), null, 'a bare hold has a condition');
   tasks.setOnHold(f.id, f.a, true, { until: { task: f.b } });
-  assert.deepEqual(tasks.holdUntilState(p(), stored(f.id, f.a)), { words: 'task #' + f.b + ' is closed', met: false });
+  assert.deepEqual(tasks.holdUntilState(p(), stored(f.id, f.a)), { kind: 'task', words: 'task #' + f.b + ' is closed', met: false });
   tasks.close(f.id, f.b);
   assert.equal(tasks.holdUntilState(p(), stored(f.id, f.a)).met, true, 'a closed task did not meet the condition');
   const when = Date.now() + 2 * HOUR;
   tasks.setOnHold(f.id, f.a, true, { until: { at: iso(when) } });
-  assert.deepEqual(tasks.holdUntilState(p(), stored(f.id, f.a), when - 1), { words: iso(when), met: false });
+  assert.deepEqual(tasks.holdUntilState(p(), stored(f.id, f.a), when - 1), { kind: 'at', words: iso(when), met: false });
   assert.equal(tasks.holdUntilState(p(), stored(f.id, f.a), when).met, true, 'the time did not meet the condition');
   // A waited-for task that is no longer on the project leaves nothing to wait for.
   const g = fixture();

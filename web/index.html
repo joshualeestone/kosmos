@@ -83029,8 +83029,10 @@ function tkPaintHoldUntil(p, t) {
     : 'Saving makes this hold yours, so only you can take it off.';
   const line = document.getElementById('tk-hold-until');
   const u = held ? t.holdUntil : null;
-  const m = u && typeof u.words === 'string' ? /^task #(\d+) is closed$/.exec(u.words) : null;
-  const at = u && !m && typeof u.words === 'string' ? Date.parse(u.words) : NaN;
+  // kosmos#10951: an event is said as written; its words are never read as a task or a time ("Dec 20 release").
+  const ev = u && u.kind === 'event' && typeof u.words === 'string' ? u.words : '';
+  const m = u && !ev && typeof u.words === 'string' ? /^task #(\d+) is closed$/.exec(u.words) : null;
+  const at = u && !ev && !m && typeof u.words === 'string' ? Date.parse(u.words) : NaN;
   const n = m ? Number(m[1]) : 0;
   const gone = m && !(p.tasks || []).some((x) => x && x.number === n);
   // kosmos#8395: the holder's suggested answer, beside the question it answers (so the reason ends its sentence before it).
@@ -83038,6 +83040,7 @@ function tkPaintHoldUntil(p, t) {
   const why = held && typeof t.onHoldBecause === 'string' && t.onHoldBecause ? '<span class="tk-hold-why" style="overflow-wrap:anywhere;">Why: ' + esc(t.onHoldBecause) + ((tskHoldConfirmedWords(t) || sug) && !/[.!?]$/.test(t.onHoldBecause) ? '.' : '') + '</span> ' + (tskHoldConfirmedWords(t) ? '<span class="tk-hold-why">' + esc(tskHoldConfirmedWords(t)) + '</span> ' : '') : '';   // kosmos#7749
   const why2 = why + (sug ? '<span class="tk-hold-suggest" style="overflow-wrap:anywhere;">' + esc(sug) + '</span> ' : '');
   const html = why2 + (!u ? ''
+    : ev ? 'Waiting for: ' + esc(ev) + (/[.!?]$/.test(ev) ? '' : '.')
     : m ? (gone ? 'Task ' + n + ' is no longer on this project, so this can come off hold.'
       : u.met === true ? 'Task ' + n + ' is closed, so this can come off hold.' : 'Waiting for task ' + n + ' to close.')
     : Number.isFinite(at) ? (u.met === true ? 'That time has passed, so this can come off hold.' : 'Waiting until ' + esc(tkHoldWhen(at)) + '.')
