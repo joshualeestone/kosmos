@@ -85,12 +85,24 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     assert.equal(json.items[0].at, new Date(now - 26 * H).toISOString(), 'asking again reset the question\'s age');
     assert.equal(json.items[1].count, 2);
     assert.equal(json.items[2].number, held);
+    // A re-hold with a date to ask again, the mark kept (forPerson not given keeps it), is the same wait: setOnHold records
+    // a hold-set carrying forPerson, so its date stays (a new reason alone records no event, so it would test nothing).
+    const markedAt = json.items[2].at;
+    assert.ok(markedAt, 'premise: the hold was dated');
+    await new Promise((r) => setTimeout(r, 15));
+    const before = require('./engine/taskchat').read(site, held).filter((x) => x.kind === 'hold-set').length;
+    tasks.setOnHold(site, held, true, { because: 'which domain, now with prices', until: { at: new Date(now + 48 * H).toISOString() } });
+    const events = require('./engine/taskchat').read(site, held).filter((x) => x.kind === 'hold-set');
+    assert.equal(events.length, before + 1, 'premise: the re-hold recorded no event, so this tests nothing');
+    assert.equal(events[events.length - 1].forPerson, true, 'premise: the re-hold did not carry the mark');
+    const rehold = (await (await get('', tok)).json()).items.find((x) => x.kind === 'hold');
+    assert.equal(rehold && rehold.at, markedAt, 'a re-hold that kept the mark re-dated it: ' + JSON.stringify(rehold));
 
     const text = await (await get('?as=text', tok)).text();
     assert.match(text, /^Waiting on your person, oldest first \(3\):\n/);
     assert.match(text, /- waiting 26 hours: your needs_you report, "May I merge the header\?"/);
     assert.match(text, /- waiting 5 hours: 2 direct messages you sent them since they last wrote/);
-    assert.match(text, new RegExp('- waiting \\d+ minutes?: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain to buy"'));
+    assert.match(text, new RegExp('- waiting \\d+ minutes?: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain, now with prices"'));
     assert.doesNotMatch(text, /MARA-ONLY|Wait on the vendor|Closed one/, 'another agent\'s or a non-person hold was listed: ' + text);
 
     // A restart (an automatic started) ends the question, as on the board; the messages and the hold still wait.

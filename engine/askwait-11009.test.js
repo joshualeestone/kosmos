@@ -48,6 +48,21 @@ test('#11009 a hold for the person is dated from when it was marked for them; ta
   assert.equal(askwait.markedSince([]), null);
 });
 
+test('#11009 held for the person: only open, on-hold, marked tasks the agent holds an open part of, in live projects', () => {
+  const ev = { [7]: [{ kind: 'hold-set', at: iso(NOW - 5 * H), forPerson: true }] };
+  const t = (number, extra) => ({ number, sentence: 'T' + number, onHold: true, onHoldForPerson: true, who: 'leo', ...extra });
+  const projects = [
+    { id: 'site', tasks: [t(7, { onHoldBecause: 'why' }), t(8, { onHoldForPerson: false }), t(9, { onHold: false }), t(10, { who: 'mara' }),
+      t(11, { closedAt: iso(NOW - H), parts: [{ who: 'leo' }] })] },   // closed, though its one part was never closed
+    { id: 'old', archived: true, tasks: [t(1)] },
+  ];
+  const got = askwait.heldForPerson(projects, (n) => n === 'leo', (pid, n) => (pid === 'site' ? ev[n] || [] : []));
+  assert.deepEqual(got.map((x) => x.number), [7], JSON.stringify(got));
+  assert.deepEqual([got[0].atMs, got[0].because, got[0].title], [NOW - 5 * H, 'why', 'T7']);
+  // A history that cannot be read leaves the date unknown, never drops the task.
+  assert.equal(askwait.heldForPerson(projects, (n) => n === 'leo', () => { throw new Error('unreadable'); })[0].atMs, null);
+});
+
 test('#11009 direct messages sent after the person last wrote: counted from their last message or picked option; automatic lines are not theirs', () => {
   const m = (from, ms, extra) => ({ ...(from ? { from } : {}), text: 'x', at: iso(ms), ...extra });
   const rows = [m(null, NOW - 40 * H), m('leo', NOW - 39 * H), m(null, NOW - 30 * H), m('leo', NOW - 20 * H), m('leo', NOW - 5 * H),
