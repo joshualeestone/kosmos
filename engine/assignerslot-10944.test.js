@@ -34,24 +34,26 @@ const MIN = 60000;
 test('kosmos#10944: an hourly run 10 minutes before its slot answers it: no work until the next slot', () => {
   const t = { repeat: HOURLY, repeatSetAt: iso(at(2026, 10, 6, 6, 0)), lastRunAt: iso(at(2026, 10, 6, 9, 50)) };
   const now = at(2026, 10, 6, 10, 5);
-  assert.equal(r.missedRuns(t, now), null, 'the missed count says 10:00 was answered');
-  assert.equal(r.waitingForNextRun(t, now), false, 'waitingForNextRun keeps its answer: 10:00 due (its pins)');
-  assert.equal(r.holdsNoWorkNow(t, now), true, 'answered early: holds no work at 10:05');
-  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 59)), true, 'nor at 10:59');
-  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 11, 0)), false, 'CONTROL: the 11:00 slot is work again');
+  assert.equal(r.missedRuns(t, now), null, 'fixture: the missed count does not take 09:50 as answering 10:00');
+  assert.equal(r.waitingForNextRun(t, now), false, 'waitingForNextRun changed its answer (its own pins say 10:00 is due)');
+  assert.equal(r.holdsNoWorkNow(t, now), true, 'a slot answered early still holds work at 10:05');
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 59)), true, 'a slot answered early holds work again before the next slot');
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 11, 0)), false, 'CONTROL: the 11:00 slot, never answered, holds no work');
 });
 
 test('kosmos#10944: a run outside the early window (20 minutes before) leaves the slot due, as before', () => {
   const t = { repeat: HOURLY, repeatSetAt: iso(at(2026, 10, 6, 6, 0)), lastRunAt: iso(at(2026, 10, 6, 9, 40)) };
   const now = at(2026, 10, 6, 10, 5);
-  assert.equal(r.holdsNoWorkNow(t, now), false, '09:40 answers 09:00, so 10:00 is due');
-  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 9, 45)), true, 'CONTROL: between runs it holds none');
-  assert.equal(r.holdsNoWorkNow({ sentence: 'one-off' }, now), false, 'CONTROL: a task that does not repeat is not freed by this');
+  assert.equal(r.holdsNoWorkNow(t, now), false, 'a run 20 minutes early (outside the window) was taken as answering 10:00');
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 9, 45)), true, 'CONTROL: just after a run, the task holds work');
+  assert.equal(r.holdsNoWorkNow({ sentence: 'one-off' }, now), false, 'CONTROL: a task that does not repeat was freed by this');
 });
 
 test('kosmos#10944: a run made before the rule was set answers nothing, so its slot stays due', () => {
   const t = { repeat: HOURLY, repeatSetAt: iso(at(2026, 10, 6, 9, 55)), lastRunAt: iso(at(2026, 10, 6, 9, 50)) };
-  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 5)), false);
+  assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 5)), false, 'a run from before the rule answered its first slot');
+  const under = { ...t, repeatSetAt: iso(at(2026, 10, 6, 9, 0)) };
+  assert.equal(r.holdsNoWorkNow(under, at(2026, 10, 6, 10, 5)), true, 'CONTROL: the same run under the rule did not answer 10:00');
 });
 
 /* The Assigner reads the real clock, so each Assigner test pins it (tc.mock.timers, as agentnudge.test.js does) at
@@ -61,7 +63,7 @@ const PINNED = at(2026, 10, 6, 10, 5);
 function pin(tc) { tc.mock.timers.enable({ apis: ['Date'], now: PINNED }); }
 function hourlyTaskRanBefore(minutesBefore, { agents = ['ada'], sub = false } = {}) {
   const now = Date.now();
-  assert.equal(now, PINNED, 'fixture: the clock is pinned');
+  assert.equal(now, PINNED, 'fixture: the clock is not pinned');
   const slot = at(2026, 10, 6, 10, 0);
   const p = projects.create({ name: 'Slot ' + Math.random().toString(36).slice(2), agents });
   const made = tasks.create(p.id, { sentence: 'Hourly check', who: 'ada' });
@@ -86,7 +88,9 @@ test('kosmos#10944: CONTROL: a slot the last run did not answer keeps the agent 
   pin(tc);
   const { p } = hourlyTaskRanBefore(20);
   const proj = () => projects.readAll().filter((x) => x.id === p.id);
-  assert.equal(assigner.hasOpenWork('ada', proj()), true, 'the due run keeps ada busy');
+  assert.equal(assigner.hasOpenWork('ada', proj()), true, 'a due run the last run did not answer stopped keeping ada busy');
+  const t = proj()[0].tasks.find((x) => x.repeat);
+  assert.equal(assigner.stallable(t), true, 'CONTROL: an unanswered due run can no longer be moved as stalled');
 });
 
 /* busyHold decides whether a holder locks its tree away from other builders (assigner.whoMayGet, through the tree

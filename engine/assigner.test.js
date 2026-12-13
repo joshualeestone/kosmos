@@ -839,7 +839,7 @@ test('#5678 failoverPick in one pass: a tree moved to one agent is not moved to 
   assert.ok(a.failoverPick('idleC', 'codex', stalled, proj, moved, new Set()), 'CONTROL: without the tree key the second agent would have been given it');
   // And step hands its pass's `taken` to failoverPick (a step-level run needs rate-limited cards; the call is pinned).
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'assigner.js'), 'utf8');
-  assert.match(src, /failoverPick\(session, runnerOf\.get\(session\) \|\| null, stalled, projects, movedParts, taken\)/, 'step no longer passes the pass\'s trees to failover');
+  assert.match(src, /failoverPick\(session, runnerOf\.get\(session\) \|\| null, stalled, projects, movedParts, taken, now\)/, 'step no longer passes the pass\'s trees (and, kosmos#10944, its clock) to failover');
 });
 
 /* #5678 review 6: a holder switched off in this project holds nothing here (busyHold's swarm clause, decided in review 5). */
