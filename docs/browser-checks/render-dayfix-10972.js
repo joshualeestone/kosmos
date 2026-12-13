@@ -1,4 +1,4 @@
-// Browser-check-surface: tk-title-fix tk-title-fix-row tk-repeat-line tk-repeat-msg tkPaintRepeat repeatTitleFix tkRepeatDirty expect_sentence
+// Browser-check-surface: tk-title-fix tk-title-fix-row tk-repeat-line tk-repeat-msg tkPaintRepeat repeatTitleFix tkRepeatDirty expect_sentence tk-editform
 'use strict';
 /**
  * A repeating task whose title names another weekday, fixed in one step on the task's page (kosmos#10972).
@@ -11,6 +11,7 @@
  *  - F6 a title changed elsewhere since the page painted: pressing the stale button changes nothing (the newer words
  *    stand) and says so,
  *  - F7 choosing another day in the repeat controls, unsaved, hides the button; choosing the stored day back shows it,
+ *  - F8 the title's own edit form open hides the button; Cancel shows it again,
  *  - F3 CONTROL "Tuesday and Thursday sync" on Fridays: the clash is said, but there is no button (no single safe edit),
  *  - F4 CONTROL "Friday report" on Fridays: no clash and no button,
  *  - F5 light 1400 and dark 390, no sideways scroll and no page errors. Screenshots go to $SHOTS when it is set.
@@ -122,6 +123,14 @@ function chk(ok, label, extra) {
       await page.waitForTimeout(150);
       const back = (await looks(page)).shown;
       chk(shown4 && !dirty && back, `${tag} F7 an unsaved day hides the button, the stored day shows it again`, JSON.stringify({ shown4, dirty, back }));
+      // F8: the title being edited by hand hides the button (neither overwrites the other); Cancel shows it again.
+      await page.click('#tk-edit');
+      await page.waitForTimeout(150);
+      const editing = (await looks(page)).shown;
+      await page.click('#tk-edit-cancel');
+      await page.waitForTimeout(150);
+      const after8 = (await looks(page)).shown;
+      chk(!editing && after8, `${tag} F8 the title's edit form open hides the button; closed, it is back`, JSON.stringify({ editing, after8 }));
       // F6: the title changes elsewhere (an agent's edit) after the page painted; the stale button changes nothing.
       tasks.setText(pj.id, 4, { sentence: 'Monday digest (Q4)' }, { by: null });
       await page.click('#tk-title-fix');

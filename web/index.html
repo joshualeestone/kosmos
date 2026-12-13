@@ -7154,6 +7154,7 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
 .tk-repeat-actions { display: flex; justify-content: flex-end; margin: 4px 0 0; }
 .tk-repeat-actions .btn[disabled] { opacity: .5; cursor: default; }
 #tk-repeat-every, #tk-repeat-day, #tk-review-who, #tk-hold-for, #tk-hold-task { background-color: var(--field-fill); }   /* render-fields: a field never wears its column's own white (slice 3: the reviewer choice too; kosmos#7184: the hold choices) */
+body:has(#tk-editform:not([hidden])) #tk-title-fix-row { display: none; }   /* kosmos#10972 round 3: the title fix is not offered while the title is being edited by hand, so neither overwrites the other */
 #tk-hold-task, #tk-hold-for-when .tk-repeat-when { max-width: 100%; min-width: 0; }   /* kosmos#7184 round 6: a long task sentence never widens the page on a phone */
 @media (hover: none) { .tk-repeat-in, #tk-repeat-every, #tk-repeat-day, #tk-repeat-save, #tk-review-who, #tk-hold-for, #tk-hold-task, #tk-hold-save { min-height: 44px; } }   /* review 1: one touch size */
 .tk-due-input { font: inherit; text-align: right; color: inherit; background: transparent;

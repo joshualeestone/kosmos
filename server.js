@@ -31878,7 +31878,7 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#10972: beside the clash, the fixed title and the line that runs it (both CLIs print the line as it is). */
   const titleFixOf = (project, task) => {
     const fix = taskrepeat.titleDayFix(task.sentence, task.repeat);
-    return fix ? { title_fix: fix, title_fix_line: taskrepeat.titleFixLine(project, Number(task.number), fix) } : {};
+    return fix ? { title_fix: fix, title_fix_line: taskrepeat.titleFixLine(project, Number(task.number), fix, { personWords: taskrepeat.personWordsOf(task) }) } : {};
   };
   if (taskRepeat && req.method === 'POST') {
     const id = decodeSegment(taskRepeat[1]);

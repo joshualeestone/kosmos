@@ -617,21 +617,27 @@ function titleDayFix(sentence, rule) {
    the edit to run, with the title in single quotes, which bash, zsh and PowerShell take literally. PowerShell also ends
    a single-quoted string at the curly single quotes (U+2018 to U+201B), so a title holding any of those, or a plain ',
    has no one spelling safe in every shell (round 1 ran a command from such a title in pwsh). Nor do two more (round 2):
-   a " or a \ (Windows PowerShell 5.1 drops or doubles them handing an argument to a program), and a leading - (the Mac
-   CLI reads it as an option, not a value). For all of these the line gives the title and the command's shape, and the
-   agent types it. titleFixBody is the line without its lead words, for kosmos task show's "Fix the title" field. */
+   a " or a \ (Windows PowerShell 5.1 drops or doubles them handing an argument to a program), and a leading dash (which
+   a CLI could read as an option). For all of these the line gives the title and leaves the quoting to the agent, for its
+   own shell (round 3: a shape in double quotes would have a $ in the title expanded).
+   A title the person wrote (added on the page, or reworded there: personWords) is not an agent's to change (setText
+   refuses it), so then the line says to ask the person, whose task page has the button (round 3).
+   titleFixBody is the line without its lead words, for kosmos task show's "Fix the title" field. */
 const FIX_LINE_UNSAFE = /['"\\\u2018-\u201b]|^-/;
-function titleFixBody(project, number, fixed) {
-  if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return { safe: false, body: '' };
+function titleFixBody(project, number, fixed, { personWords = false } = {}) {
+  if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return { kind: '', body: '' };
+  if (personWords) return { kind: 'person', body: fixed + " (the person wrote this title; the button on the task's page changes it in one step)" };
   const p = String(project || '<project-id>');
-  if (FIX_LINE_UNSAFE.test(fixed)) return { safe: false, body: fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title "<new title>")' };
-  return { safe: true, body: 'kosmos task edit ' + p + ' ' + number + " --title '" + fixed + "'" };
+  if (FIX_LINE_UNSAFE.test(fixed)) return { kind: 'type', body: fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title <the new title, quoted for your shell>)' };
+  return { kind: 'run', body: 'kosmos task edit ' + p + ' ' + number + " --title '" + fixed + "'" };
 }
-function titleFixLine(project, number, fixed) {
-  const { safe, body } = titleFixBody(project, number, fixed);
-  if (!body) return '';
-  return (safe ? 'To fix the title: ' : 'To fix the title, change it to: ') + body;
+const FIX_LINE_LEAD = { run: 'To fix the title: ', type: 'To fix the title, change it to: ', person: 'To fix the title, ask the person to change it to: ' };
+function titleFixLine(project, number, fixed, opts) {
+  const { kind, body } = titleFixBody(project, number, fixed, opts);
+  return body ? FIX_LINE_LEAD[kind] + body : '';
 }
+/* The words are the person's: as setText's refusal reads them. */
+const personWordsOf = (t) => !!t && (t.addedVia === 'screen' || t.textByPerson === true);
 
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
    own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
@@ -814,4 +820,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody, personWordsOf };
