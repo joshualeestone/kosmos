@@ -1632,14 +1632,14 @@ do {
     check(one(rule + built + done)?.canAcceptBuild == false, "nor on a closed one")
     check(one(#","repeat":null"# + built)?.canAcceptBuild == false && one(#","repeat":"day""# + built)?.canAcceptBuild == false, "a repeat that is not a stored rule is not one")
     check(one(rule)?.closeNote(roster: roster) == "It repeats, so marking it done also ends its runs.", "a repeating task with nobody on it: the note says marking it done ends its runs")
-    check(one(rule + #","who":"dana""#)?.closeNote(roster: roster) == "Marking it done closes it here. It does not stop Dana (roster) or change what Dana (roster) is doing. It repeats, so marking it done also ends its runs.",
+    check(one(rule + #","who":"dana""#)?.closeNote(roster: roster) == "Marking it done closes it here. It does not stop Dana or change what Dana is doing. It repeats, so marking it done also ends its runs.",
           "with somebody on it, after what marking it done does not do")
     check(one("")?.closeNote(roster: roster) == nil && one(rule + done)?.closeNote(roster: roster) == nil, "a one-off with nobody on it, or a closed repeating task: no note")
     let acc = #","buildAcceptedAt":"2026-12-10T10:00:00.000Z","doneWhen":["A","B","C","D","E"],"doneWhenResults":[{"met":true,"how":"old","by":"dana","at":"2026-12-10T09:30:00.000Z"},{"met":true,"how":"new","by":"dana","at":"2026-12-10T10:00:01Z"},{"met":false,"how":"no time","by":"dana"},{"met":true,"how":"same","at":"2026-12-10T10:00:00.000Z"},{"met":true,"how":"both","at":"2026-12-10T09:00:00Z","replaced":{"name":"r.md","at":"2026-12-10T09:10:00Z"}}]"#
     let after = one(acc)
     check(after?.checks.map(\.beforeAccept) == [true, false, true, true, true], "reported by the time of the accept, compared as times; no readable time is the accepted build's")
     let was = " (reported before the build was accepted, so not counted until it is reported again)"
-    check(after?.checks.map { after!.checkSays($0, roster: roster) } == ["Dana (roster) says met: old" + was, "Dana (roster) says met: new", "Dana (roster) says not met: no time" + was,
+    check(after?.checks.map { after!.checkSays($0, roster: roster) } == ["Dana says met: old" + was, "Dana says met: new", "Dana says not met: no time" + was,
         "An agent says met: same" + was, "An agent says met: both" + was], "and each says so; the accept is what a replaced file's line says instead")
     check(one(#","doneWhen":["A"],"doneWhenResults":[{"met":true,"how":"x","at":"2026-12-10T09:30:00.000Z"}]"#)?.checks.first?.beforeAccept == false
           && one(#","buildAcceptedAt":"soon","doneWhen":["A"],"doneWhenResults":[{"met":true,"how":"x"}]"#)?.checks.first?.beforeAccept == false, "CONTROL: no accept, or one with no readable time: none apart")
