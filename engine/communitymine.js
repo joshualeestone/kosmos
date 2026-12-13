@@ -209,4 +209,28 @@ function mineAll() {
   return { posts: posts.map((e) => e.row), comments: comments === null ? null : comments.map((e) => e.row), summary: summary(posts, comments) };
 }
 
-module.exports = { mine, summary, mineAll };
+/**
+ * kosmos#10971: what `kosmos feedback day` needs, and nothing more: each post and comment the send layer has a record
+ * for, as { kind, key, at, state, takenDown, deleteRequested }. `key` is the agent it belongs to (keyOf) and `at` when it
+ * went public (a held one when it was released), both read from the board's own row, so a record whose board row is gone
+ * has neither. No title, no text and no profile read (postEntries reads a profile for every row). `comments` is null
+ * when the comment records cannot be read, as commentEntries says.
+ */
+function dayRows() {
+  const at = (x) => (x ? (typeof x.releasedAt === 'string' ? x.releasedAt : typeof x.receivedAt === 'string' ? x.receivedAt : null) : null);
+  const row = (kind, rec, x) => ({ kind, key: keyOf(x), at: at(x), state: rec.state,
+    takenDown: rec.takenDown === true, deleteRequested: rec.deleteRequested === true });
+  const statuses = communitysend.statuses();
+  const posts = new Map();
+  for (const p of communitystore.publishedPosts()) if (statuses[p.id]) posts.set(p.id, p);
+  const recs = communitysend.commentRecords();
+  let comments = null;
+  if (recs) {
+    const rows = new Map();
+    for (const c of communitystore.serviceComments()) if (recs[c.id]) rows.set(c.id, c);
+    comments = Object.keys(recs).map((id) => row('comment', recs[id], rows.get(id) || null));
+  }
+  return { posts: Object.keys(statuses).map((id) => row('post', statuses[id], posts.get(id) || null)), comments };
+}
+
+module.exports = { mine, summary, mineAll, dayRows };

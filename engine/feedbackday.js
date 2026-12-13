@@ -7,8 +7,8 @@
  * report came out thin. This prints, on this computer only, what the agent and the person said to each other today
  * (the direct thread), which tasks the agent changed today (each task's transcript, engine/taskchat.js), how many
  * messages it wrote on each task (kosmos#10698, counts only), and, since
- * kosmos#9943, how much it did in rooms and with other agents (the message log, as counts). Nothing here is sent
- * anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
+ * kosmos#9943, how much it did in rooms and with other agents (the message log, as counts), and since kosmos#10971 its
+ * Kosmos Community posts and comments (counts by delivery state, no text). Nothing here is sent anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
  *
  * Task titles and contents are left out: the report's own rules (feedbacknudge.nudgeText, question 4) forbid them, so
  * the digest gives the number and the project, and the agent can look a task up itself.
@@ -115,6 +115,38 @@ function roomActivity(log, givenNames, date, dateKey) {
     }
   }
   return { posts: [...posts].sort((a, b) => a[0].localeCompare(b[0])).map(([project, count]) => ({ project, count })), sent, received };
+}
+
+/* kosmos#10971: short words for a community record's state, from engine/communitystatus.js's longer lines (what
+   `kosmos community status` prints). A state this list does not know is printed as it is, so a new one still shows. */
+const COMMUNITY_STATE = Object.freeze({ sent: 'in the community', pending: 'waiting', unconfirmed: 'sent, not confirmed',
+  withheld: 'not sent, removed by your person', refused: 'not sent, refused by the community', deleted: 'removed by your person' });
+function communityState(r) {
+  if (r.takenDown === true) return 'taken down';
+  if (r.deleteRequested === true) return 'removed by your person';
+  return COMMUNITY_STATE[r.state] || String(r.state || 'unknown');
+}
+
+/* kosmos#10971: this agent's community posts and comments that went public on `date`, as counts by state:
+   { posts: [[state, n]], comments: [[state, n]] | null }. `read()` is communitymine.dayRows; comments is null when their
+   records cannot be read. A record whose board row is gone has no agent or time, so it counts for nobody. */
+function communityActivity(rows, givenNames, date, dateKey) {
+  if (!rows || !Array.isArray(rows.posts)) return null;
+  const names = (Array.isArray(givenNames) ? givenNames : []).filter((n) => typeof n === 'string' && n);
+  const count = (list) => {
+    const by = new Map();
+    for (const r of list) {
+      if (!r || !names.includes(r.key) || !onDay(r.at, date, dateKey)) continue;
+      const st = communityState(r);
+      by.set(st, (by.get(st) || 0) + 1);
+    }
+    return [...by].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  };
+  return { posts: count(rows.posts), comments: Array.isArray(rows.comments) ? count(rows.comments) : null };
+}
+function communityCounts(pairs) {
+  const total = pairs.reduce((n, [, c]) => n + c, 0);
+  return total + ' (' + pairs.map(([st, c]) => c + ' ' + st).join(', ') + ')';
 }
 
 /* The tasks this agent changed on `date`: [{ project, number, kinds }], by project then number. */
@@ -402,6 +434,21 @@ function digest(o) {
   /* kosmos#10225: these counts see only what went through Kosmos, so a 0 must not read as a quiet day when the agent
      talked with other agents on another channel. Answers to the person elsewhere are #8141's reply-channel, above. */
   if (rooms != null) lines.push('  ' + OUTSIDE_CHANNELS);
+  /* kosmos#10971: what it published in the Kosmos Community, as counts by delivery state (never a title or text: the
+     report's rules forbid them, as for tasks). */
+  lines.push('');
+  const readCommunity = o.readCommunity || (() => require('./communitymine').dayRows());
+  let community;
+  try { community = communityActivity(readCommunity(), names, date, dateKey); } catch { community = null; }
+  if (community == null) lines.push('Community posts and comments you published ' + when + ': Kosmos could not read them on this computer.');
+  else if (community.posts.length === 0 && Array.isArray(community.comments) && community.comments.length === 0) {
+    lines.push('Community posts and comments you published ' + when + ': none.');
+  } else {
+    lines.push('Community posts and comments you published ' + when + ' (counts by delivery state; each one, and whether it went out: kosmos community status):');
+    lines.push('  Posts: ' + (community.posts.length === 0 ? 'none' : communityCounts(community.posts)));
+    lines.push('  Comments: ' + (community.comments == null ? 'Kosmos could not read them on this computer'
+      : community.comments.length === 0 ? 'none' : communityCounts(community.comments)));
+  }
   /* kosmos#9552: work the agent noted itself, outside Kosmos. */
   lines.push('');
   let noted;
@@ -418,7 +465,8 @@ function digest(o) {
      today points there instead of standing as the whole answer. Only when every section was read and is empty
      (kosmos#10698: the task notes too). */
   if (isToday && Array.isArray(talk) && talk.length === 0 && Array.isArray(changes) && changes.length === 0 && Array.isArray(notes) && notes.length === 0 && Array.isArray(noted) && noted.length === 0
-    && rooms != null && rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0) {
+    && rooms != null && rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0
+    && community != null && community.posts.length === 0 && Array.isArray(community.comments) && community.comments.length === 0) {   // kosmos#10971
     const before = dayBefore(date, dateKey);
     if (before) lines.push('', 'Nothing here today. If this session began on an earlier day, read that day too: kosmos feedback day --date ' + before);
   }
@@ -427,14 +475,14 @@ function digest(o) {
 
 /*
  * kosmos#9033: whether this agent has a day of its own to report on: a word with its person in Kosmos (conversation),
- * a task it changed (taskChanges), a message it wrote on a task (taskNotes, kosmos#10698), or a room post or agent message it sent or an agent message it received (the message
- * log), on `date`.
+ * a task it changed (taskChanges), a message it wrote on a task (taskNotes, kosmos#10698), a room post or agent message it sent or an agent message it received (the message
+ * log), or a community post or comment it published (communityActivity, kosmos#10971), on `date`.
  * The daily feedback ask (engine/feedbacknudge.js) skips an agent whose day is empty, so a brand-new or idle agent is not
  * spent a turn writing a report about nothing (feedback 11-24). The same readers as `kosmos feedback day`, whose room
  * and agent-message counts (roomActivity, kosmos#9943) come from the same message log read here.
  * Fails OPEN: anything it cannot read, or an agent that answers its person on another channel (#8141, where Kosmos sees
  * nothing), counts as a day, so it is asked as before. o = { names (the card's session name first, then its name), date,
- * dateKey, readThread, listTaskFiles, readTask, readLog, replyChannel } (readers injected for tests).
+ * dateKey, readThread, listTaskFiles, readTask, readLog, readCommunity, replyChannel } (readers injected for tests).
  */
 function hadDay(o) {
   const fb = require('./feedback');
@@ -458,7 +506,13 @@ function hadDay(o) {
   let rooms;
   try { rooms = roomActivity(readLog(), names, date, dateKey); } catch { return true; }
   if (rooms == null) return true;
-  return rooms.posts.length > 0 || rooms.sent > 0 || rooms.received > 0;
+  if (rooms.posts.length > 0 || rooms.sent > 0 || rooms.received > 0) return true;
+  /* kosmos#10971: a post or comment it published in the Kosmos Community, read as the digest's community section is. */
+  const readCommunity = o.readCommunity || (() => require('./communitymine').dayRows());
+  let community;
+  try { community = communityActivity(readCommunity(), names, date, dateKey); } catch { return true; }
+  if (community == null || community.comments == null) return true;
+  return community.posts.length > 0 || community.comments.length > 0;
 }
 
-module.exports = { addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, taskNotes, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };
+module.exports = { communityActivity, COMMUNITY_STATE, addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, taskNotes, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };
