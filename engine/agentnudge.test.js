@@ -635,8 +635,8 @@ test('#10939: the nudge names the latest missed run, not one still in its grace;
   assert.equal(parts[0].dueWords, o[0].words, 'the nudge and repeatdue name different runs');
   assert.equal(o[0].earlier, false, 'CONTROL: repeatdue calls one missed run several');
   // Round 4: a run reported ten minutes early answers its slot. Five minutes after that slot the task is not between
-  // runs (the Assigner still counts it as open work), but nothing is missed, so it is not nudged (the comment above
-  // openParts names this case).
+  // runs, but nothing is missed, so it is not nudged; and since kosmos#10944 the Assigner agrees it holds no work
+  // (taskrepeat.holdsNoWorkNow; the comment above openParts names this case).
   const early = { ...t, lastRunAt: '2026-12-12T22:50:00Z' };
   assert.equal(tr.waitingForNextRun(early, now), false, 'fixture: a run ten minutes early leaves the task not between runs');
   assert.equal(tr.missedRuns(early, now), null, 'fixture: a run ten minutes early answers its slot');
@@ -644,8 +644,10 @@ test('#10939: the nudge names the latest missed run, not one still in its grace;
   // hasOpenWork reads the real clock, so it is asked at this test's clock (review 6).
   tc.mock.timers.enable({ apis: ['Date'], now });
   try {
-    assert.equal(require('./assigner').hasOpenWork('ag', [{ id: 'rp10939b', archived: false, tasks: [early] }]), true,
-      'the Assigner stopped counting an early-answered slot as open work (update the comment above openParts)');
+    assert.equal(require('./assigner').hasOpenWork('ag', [{ id: 'rp10939b', archived: false, tasks: [early] }]), false,
+      'kosmos#10944: the Assigner counts an early-answered slot as open work again (update the comment above openParts)');
+    assert.equal(require('./assigner').hasOpenWork('ag', [{ id: 'rp10939b', archived: false, tasks: [t] }]), true,
+      'CONTROL: the Assigner stopped counting a missed run as open work');
   } finally {
     tc.mock.timers.reset();
   }

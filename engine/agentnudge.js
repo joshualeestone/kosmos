@@ -59,8 +59,8 @@ const SENTENCE_CAP = 160;
    can do nothing before a day to come (kosmos#9513, engine/checkdates.js: 90 days at most). The Assigner still reads that one
    as the agent's, so until the day it is neither nudged about it nor given other work in its place. And narrower for a
    repeating task with no missed run by taskrepeat.missedRuns (kosmos#10939): a due slot still inside its miss grace, or
-   one answered by an early run. Neither is nudged, and the Assigner counts both as open work (the #10939 tests pin
-   both). */
+   one answered by an early run. Neither is nudged. The Assigner counts the first as open work, and since kosmos#10944
+   not the second (taskrepeat.holdsNoWorkNow, asked below too; the #10939 tests pin both). */
 function openParts(session, projects, now = Date.now(), seen = null) {
   const tasks = require('./tasks');
   const out = [];
@@ -70,9 +70,9 @@ function openParts(session, projects, now = Date.now(), seen = null) {
     let tree = null;   // #6421: built once per project, only when one of this agent's open parts is found
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (tasks.isOnHold(t)) continue;
-      if (require('./taskrepeat').waitingForNextRun(t, now)) continue;   // #4787: between runs a repeating task holds no work
+      if (require('./taskrepeat').holdsNoWorkNow(t, now)) continue;   // #4787, kosmos#10944: between runs (or answered early) no work
       const prog = tasks.progressOf(t);
-      // kosmos#10696 part 3: a built repeating task is still nudged for a due run (waitingForNextRun above skips it between runs).
+      // kosmos#10696 part 3: a built repeating task is still nudged for a due run (holdsNoWorkNow above skips it between runs).
       if (prog.closed || (tasks.builtFor(t, session) && !t.repeat)) continue;   // kosmos#10696 part 3, as assigner.hasOpenWork
       if (require('./projects').isSwarmOff(p, session)) continue;
       // kosmos#9513: nothing on it can be looked at before a day to come. `seen.waiting`, for the caller that asked.
