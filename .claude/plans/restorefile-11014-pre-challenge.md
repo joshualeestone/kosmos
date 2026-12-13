@@ -25,12 +25,12 @@ Initial validation (6.0) on 8ef5605fb3 passed (hash c3e70b250428, audit 0).
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 5 NITs
 **Self-generated:** 0 of the above (no loop commit existed yet)
-- [WARNING] ios/Kosmos/ChatFiles.swift:320 — a disabled FileCard would also take the message's own VoiceOver actions (Reply, reactions), which hang on its cards --> FIXED (eee021083e): the card is not disabled; both openFile guards refuse a gone file
-- [NIT] ChatFiles.swift — a cached thumbnail could show for a gone file --> taken (eee021083e)
-- [NIT] ChatFiles.swift — an earlier tap's failure could hide the gone words --> taken (eee021083e)
-- [NIT] engine/attachments.js — withPresence doc and parameter name named only the project store --> taken (eee021083e)
-- [NIT] server.dm-file-gone-11014.test.js — the single `attachment` field was untested --> taken (eee021083e)
-- [NIT] render-dmfile-gone-11014.js — G3's description --> taken (eee021083e)
+- [WARNING] ios/Kosmos/ChatFiles.swift:320 - a disabled FileCard would also take the message's own VoiceOver actions (Reply, reactions), which hang on its cards --> FIXED (eee021083e): the card is not disabled; both openFile guards refuse a gone file
+- [NIT] ChatFiles.swift - a cached thumbnail could show for a gone file --> taken (eee021083e)
+- [NIT] ChatFiles.swift - an earlier tap's failure could hide the gone words --> taken (eee021083e)
+- [NIT] engine/attachments.js - withPresence doc and parameter name named only the project store --> taken (eee021083e)
+- [NIT] server.dm-file-gone-11014.test.js - the single `attachment` field was untested --> taken (eee021083e)
+- [NIT] render-dmfile-gone-11014.js - G3's description --> taken (eee021083e)
 
 Synthetic, after iteration 1: [BLOCKER] validation: ios LogicTests sweep "an attachment loading" failed (the reindent moved the line the sweep pins) --> FIXED (6d67ec3168): the gone words went back into the existing switch, leaving the pinned line as written. Origin BRANCH.
 
@@ -38,22 +38,22 @@ Synthetic, after iteration 1: [BLOCKER] validation: ios LogicTests sweep "an att
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 1 WARNING, 1 CONVENTION, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] server.js:33269 — the project member-thread route served rows without `gone`, though its files are in the project store --> FIXED (6d67ec3168), with a route test and a held control; red with the route mark removed (1 of 3)
-- [CONVENTION] .claude/plans/restorefile-11014.md — the plan still said the card is disabled --> FIXED (6d67ec3168)
-- [NIT] server.js:26176 — GET /api/messages is unmarked --> named in the plan's Not done here (no screen reads it)
-- [NIT] server.dm-file-gone-11014.test.js:464 — preview null could not fail for a .docx --> taken: the lost file is a PDF, with an assert that a held PDF has a preview
-- [NIT] ChatFiles.swift:319 — plan wording "disabled" --> same as the CONVENTION above
+- [WARNING] server.js:33269 - the project member-thread route served rows without `gone`, though its files are in the project store --> FIXED (6d67ec3168), with a route test and a held control; red with the route mark removed (1 of 3)
+- [CONVENTION] .claude/plans/restorefile-11014.md - the plan still said the card is disabled --> FIXED (6d67ec3168)
+- [NIT] server.js:26176 - GET /api/messages is unmarked --> named in the plan's Not done here (no screen reads it)
+- [NIT] server.dm-file-gone-11014.test.js:464 - preview null could not fail for a .docx --> taken: the lost file is a PDF, with an assert that a held PDF has a preview
+- [NIT] ChatFiles.swift:319 - plan wording "disabled" --> same as the CONVENTION above
 
 #### Iteration 3
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] web/index.html:85138 — the Documents view's "From this conversation" list drew every room file as a link and never read `gone` --> FIXED (60ec8a4eab): a gone file is a span with the room card's words; browser arm D1, red with the fix removed
-- [WARNING] ios/Kosmos/ChatFiles.swift:324 — only not adding .isButton may leave the Button's own trait --> FIXED (60ec8a4eab): accessibilityRemoveTraits(.isButton) for a gone file
-- [WARNING] render-dmfile-gone-11014.js:177 — "a click opens nothing" had no positive control --> FIXED (60ec8a4eab): G5 clicks the held file and sees #pv-preview open
-- [NIT] BoardLogic.swift:2631 — incomplete plus gone said "please send again" --> taken (60ec8a4eab), with a logic test
-- [NIT] ChatFiles.swift:349 — comment did not cover .loading --> taken (comment reworded)
-- [NIT] server.js — the row mapping written three times --> taken for the two new routes (attachments.rowWithPresence); the room route keeps #10780's field-by-field form, which its tests pin
+- [WARNING] web/index.html:85138 - the Documents view's "From this conversation" list drew every room file as a link and never read `gone` --> FIXED (60ec8a4eab): a gone file is a span with the room card's words; browser arm D1, red with the fix removed
+- [WARNING] ios/Kosmos/ChatFiles.swift:324 - only not adding .isButton may leave the Button's own trait --> FIXED (60ec8a4eab): accessibilityRemoveTraits(.isButton) for a gone file
+- [WARNING] render-dmfile-gone-11014.js:177 - "a click opens nothing" had no positive control --> FIXED (60ec8a4eab): G5 clicks the held file and sees #pv-preview open
+- [NIT] BoardLogic.swift:2631 - incomplete plus gone said "please send again" --> taken (60ec8a4eab), with a logic test
+- [NIT] ChatFiles.swift:349 - comment did not cover .loading --> taken (comment reworded)
+- [NIT] server.js - the row mapping written three times --> taken for the two new routes (attachments.rowWithPresence); the room route keeps #10780's field-by-field form, which its tests pin
 
 Synthetic, after iteration 3: [BLOCKER] validation: browser-check surface gate (#2518), token pj-doc maps to render-docs-subfolders-2245 and render-phone-taps-5218 --> FIXED (7fd8ed69ae): both checks run and pass unchanged; per-check Browser-check-surface trailers name why. Origin BRANCH.
 
@@ -62,13 +62,13 @@ Synthetic, after iteration 3: [BLOCKER] validation: browser-check surface gate (
 **New findings:** 0 BLOCKERs, 0 NEW WARNINGs after dedup, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
 **Duplicates of prior findings (confirmed resolved):** 1
-- [WARNING] ChatView.swift:1318, RoomView.swift:1987 — loadThumbnail runs for a gone file --> DEFERRED: BoardClient.loadThumbnail guards on `let path = a.preview`, and the server sends preview null for a gone file (asserted in server.dm-file-gone-11014.test.js), so no request is made
-- [WARNING] ChatFiles.swift:319 — the trait removal is unverified on a device --> duplicate of iteration 3's trait finding (confirmed resolved in code); the dimming while another file opens matches every card in the message. The iPhone UI is not run on this Mac (fleet rule while the operator uses Kosmos); CI's hosted Macs run the UI jobs
-- [NIT] engine/attachments.js — a corrupt record reads as removed (the plan names it)
-- [NIT] server.js:33265 — cost note
-- [NIT] web/index.html — gone row has no role (plain text, read inline)
-- [NIT] render-dmfile-gone-11014.js — D1 stubs the room answer (the room route is #10780's)
-**Converged** — no new actionable findings.
+- [WARNING] ChatView.swift:1318, RoomView.swift:1987 - loadThumbnail runs for a gone file --> DEFERRED: BoardClient.loadThumbnail guards on `let path = a.preview`, and the server sends preview null for a gone file (asserted in server.dm-file-gone-11014.test.js), so no request is made
+- [WARNING] ChatFiles.swift:319 - the trait removal is unverified on a device --> duplicate of iteration 3's trait finding (confirmed resolved in code); the dimming while another file opens matches every card in the message. The iPhone UI is not run on this Mac (fleet rule while the operator uses Kosmos); CI's hosted Macs run the UI jobs
+- [NIT] engine/attachments.js - a corrupt record reads as removed (the plan names it)
+- [NIT] server.js:33265 - cost note
+- [NIT] web/index.html - gone row has no role (plain text, read inline)
+- [NIT] render-dmfile-gone-11014.js - D1 stubs the room answer (the room route is #10780's)
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
