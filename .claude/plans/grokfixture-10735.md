@@ -12,7 +12,7 @@ The timeline added by #10744 is printed on every Windows run. Twelve green Windo
 So on a slow runner the time goes to the test's own fixture (a brotli copy of node.exe, about 42 MB, then a
 synchronous tar.exe), not to the install the test is about. Both reds on the card predate the timeline: the
 first report's 73 s (run 48366908781), and the 60 s time-out on PR #10475 (run 48794150816, whose base, checked,
-does not contain #10744). They print no timeline, so they are taken to be the same effect, not measured. 
+does not contain #10744). They print no timeline, so they are taken to be the same effect, not measured.
 
 Also measured (node 26, locally): --test-timeout applies to a before hook, and a hook's own timeout option
 replaces it; a top-level before registered after some tests still runs before the first test.
