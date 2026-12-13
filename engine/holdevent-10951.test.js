@@ -70,6 +70,7 @@ test('#10951 setOnHold: a hold can wait for an outside event, in a few words, ti
     [{ event: 'the PR (relay) merges' }, /cannot contain brackets/],
     [{ event: 'the PR \uFF3Dmerges' }, /cannot contain brackets/],   // a fullwidth ], a bracket once folded
     [{ event: 'the PR\u0007 merges' }, /control characters/],
+    [{ event: 'the PR\u200B merges' }, /control characters/],   // an invisible format character (Cf)
   ]) {
     const r = status(() => tasks.setOnHold(f.id, f.a, true, { until }));
     assert.ok(r, 'refused nothing for ' + JSON.stringify(until));
