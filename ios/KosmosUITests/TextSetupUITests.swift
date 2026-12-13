@@ -137,8 +137,9 @@ final class TextSetupUITests: XCTestCase {
     /// Send again and Sign in in view and not under the pad. kosmos#10946: upright, an iOS 27.0 pad is drawn about 17 pt
     /// above the frame XCTest reports for it (a screenshot showed a row flush with the drawn pad 17 pt clear of the frame),
     /// so "not under the frame" upright still allows a row up to about 17 pt under the pad as drawn: the upright callers
-    /// cannot see a row partly covered by the pad's top. On its side the two agree (measured on iOS 27.0), so the landscape caller can, and it
-    /// also asks for `gap` points of room between the row and the pad (kosmos#10986).
+    /// cannot see a row partly covered by the pad's top. On its side the two agree (measured on iOS 27.0), so the
+    /// landscape caller can, and it asks for `gap` points of room between the row and the pad (kosmos#10986). A `gap` of 0,
+    /// the default, keeps the old check instead: not under the pad, with 1 pt of slack.
     private func assertRowAbovePad(_ again: XCUIElement, _ signIn: XCUIElement, pad: XCUIElement, top: CGFloat, gap: CGFloat = 0,
                                    file: StaticString = #filePath, line: UInt = #line) {
         for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
