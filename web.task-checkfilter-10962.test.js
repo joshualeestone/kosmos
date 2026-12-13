@@ -62,7 +62,7 @@ test('#10962 the filter line shows only when there is something to filter, and i
   assert.equal(tkActFilterPaint(holder, EV, 'p1#3'), EV, 'off: every line is drawn');
   assert.equal(els['tk-act-filter'].hidden, false, 'check results among other lines: the line shows');
   assert.equal(els['tk-act-only'].textContent, 'Only check results');
-  assert.equal(els['tk-act-only'].attrs['aria-pressed'], 'false');
+  assert.equal(els['tk-act-only'].attrs['aria-pressed'], undefined, 'review 1: the label names the action, so no pressed state');
   assert.equal(els['tk-act-filter-say'].textContent, '');
   const noChecks = EV.filter((e) => !/^check-/.test(e.kind));
   tkActFilterPaint(holder, noChecks, 'p1#3');
@@ -80,7 +80,6 @@ test('#10962 on, it draws only the check results and says how many it hides; the
   const drawn = tkActFilterPaint(holder, EV, 'p1#3');
   assert.deepEqual(drawn.map((e) => e.kind), ['check-reported', 'check-corrected']);
   assert.equal(els['tk-act-only'].textContent, 'Show everything');
-  assert.equal(els['tk-act-only'].attrs['aria-pressed'], 'true');
   assert.equal(els['tk-act-filter-say'].textContent, 'Showing 2 check results; 4 other lines hidden.');
   // Another task (a different key) shows everything, though the holder still remembers the first task's choice.
   assert.equal(tkActFilterPaint(holder, EV, 'p1#4'), EV, 'another task is not filtered');

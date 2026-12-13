@@ -19077,7 +19077,7 @@ window.kosmosMeasureScrollbarWidth();
         <h3 class="dlab">Conversation</h3>
         <!-- kosmos#10962: show only the lines carrying a done-when check result; shown only when there is something to
              filter, drawn by tkActFilterPaint. -->
-        <p class="dhint tkact-filter" id="tk-act-filter" hidden><button class="linkish" type="button" id="tk-act-only" aria-pressed="false">Only check results</button> <span id="tk-act-filter-say"></span></p>
+        <p class="dhint tkact-filter" id="tk-act-filter" hidden><button class="linkish" type="button" id="tk-act-only">Only check results</button> <span id="tk-act-filter-say" aria-live="polite"></span></p>
         <div id="tk-activity" class="tkacts" aria-live="polite"></div>
         <!-- #5153: a closed task's change receipt, drawn by paintTaskReceipt; hidden while the task is open. -->
         <div id="tk-receipt" class="tkreceipt" hidden></div>
@@ -81558,7 +81558,8 @@ async function paintTaskActivity(n, opts) {
   holder.tkDrawn = drawn;
   holder.tkDrawnSeq = seq;
   if (!events.length) {
-    if (typeof tkActFilterPaint === 'function') tkActFilterPaint(holder, events, p.id + '#' + n);   // kosmos#10962: nothing to filter (guarded: tests lift this function alone)
+    holder.tkEvents = events; holder.tkEventsKey = p.id + '#' + n;   // kosmos#10962 review 1: the last read, on both paths
+    if (typeof tkActFilterPaint === 'function') tkActFilterPaint(holder, events, p.id + '#' + n);   // nothing to filter (guarded: tests lift this function alone)
     holder.innerHTML = '<p class="dhint tkacts-empty">Nothing yet. As this task is worked on, what happens shows up here.</p>';
     mark();   // #6947
     return;
@@ -81602,9 +81603,10 @@ async function paintTaskActivity(n, opts) {
 function tkActOnlyChecks(events) {
   return (Array.isArray(events) ? events : []).filter((ev) => ev && (ev.kind === 'check-reported' || ev.kind === 'check-corrected'));
 }
-/* kosmos#10962: the filter line above the Conversation, and the events to draw under it. The choice is the task's key
-   (holder.tkOnlyChecks), so a redraw of the same task keeps it and another task shows everything. The line shows only
-   when there are check results and other lines too; otherwise there is nothing to filter. */
+/* kosmos#10962: the filter line above the Conversation, and the events to draw under it. The choice is kept as the key of
+   the task it was made on (holder.tkOnlyChecks), so a redraw of that task keeps it, another task shows everything, and
+   coming back to that task (with no other task filtered since) finds it still on. The line shows only when there are
+   check results and other lines too; otherwise there is nothing to filter. */
 function tkActFilterPaint(holder, events, key) {
   const line = document.getElementById('tk-act-filter');
   const checks = tkActOnlyChecks(events);
@@ -81614,7 +81616,7 @@ function tkActFilterPaint(holder, events, key) {
   if (line) {
     line.hidden = !useful;
     const btn = document.getElementById('tk-act-only');
-    if (btn) { btn.textContent = on ? 'Show everything' : 'Only check results'; btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    if (btn) btn.textContent = on ? 'Show everything' : 'Only check results';   // review 1: the label names the action, so no aria-pressed
     const say = document.getElementById('tk-act-filter-say');
     if (say) say.textContent = on ? 'Showing ' + checks.length + (checks.length === 1 ? ' check result; ' : ' check results; ') + others + (others === 1 ? ' other line hidden.' : ' other lines hidden.') : '';
   }
@@ -82650,7 +82652,13 @@ document.getElementById('tk-act-only').addEventListener('click', () => {
   const key = p.id + '#' + TK_OPEN;
   if (holder.tkEventsKey !== key || !Array.isArray(holder.tkEvents)) return;   // not this task's events: the next read draws
   holder.tkOnlyChecks = holder.tkOnlyChecks === key ? null : key;
+  /* Review 1: as paintTaskActivity redraws, rollups the person opened stay open; the list is not read out again (the
+     count beside the button, a live region of its own, says what changed). */
+  const wasOpen = new Set([...holder.querySelectorAll('details.tkact-roll[open]')].map((d) => d.dataset.first));
+  holder.setAttribute('aria-live', 'off');
   holder.innerHTML = tkActRowsHtml(tkActFilterPaint(holder, holder.tkEvents, key), p, Date.now());
+  setTimeout(() => holder.setAttribute('aria-live', 'polite'), 0);
+  for (const d of holder.querySelectorAll('details.tkact-roll')) if (wasOpen.has(d.dataset.first)) d.open = true;
 });
 document.getElementById('tk-hold-save').addEventListener('click', async () => {
   const p = pjById(PJ_CURRENT);

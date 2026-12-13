@@ -8,15 +8,17 @@ reported again after the task closed, `check-corrected`, #10880) sit among every
 finding them means scrolling it all.
 
 ## Change (web/index.html only)
-- Above `#tk-activity`, a line `#tk-act-filter` with one button, `#tk-act-only`, a toggle (aria-pressed):
-  "Only check results" / "Show everything", and a count beside it while on: "Showing 3 check results; 12 other lines
-  hidden."
+- Above `#tk-activity`, a line `#tk-act-filter` with one button, `#tk-act-only`, whose label names the action ("Only
+  check results" / "Show everything"; no aria-pressed, which would read "Show everything, pressed"), and a count beside
+  it while on, in a live region of its own: "Showing 3 check results; 12 other lines hidden."
 - It shows only when the task has at least one check-result line AND at least one other line (otherwise there is
   nothing to filter, so it stays out of the way).
-- The choice is per task: kept on the holder as the task's key (project id + number), so a redraw of the same task (an
-  action, the five-second read, a tab return) keeps it, and opening another task shows everything.
-- Toggling redraws from the events already read (kept on the holder), with no new fetch; the five-second read's
-  "only if changed" test is unchanged, and the toggle redraw keeps the live region polite (the person asked for it).
+- The choice is per task: kept on the holder as the key (project id + number) of the task it was made on, so a redraw
+  of that task (an action, the five-second read, a tab return) keeps it, another task shows everything, and coming back
+  to it finds it still on (one slot: filtering another task moves it there).
+- Toggling redraws from the events already read (kept on the holder, on the empty path too), with no new fetch; the
+  five-second read's "only if changed" test is unchanged. The toggle redraw keeps rollups the person opened, and quiets
+  the list's live region for that redraw (the count's own live region says what changed).
 - A pure helper `tkActOnlyChecks(events)` returns the check-result events, so a test can lift it.
 
 ## Not changed
