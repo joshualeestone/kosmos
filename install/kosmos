@@ -9363,8 +9363,9 @@ KOSMOS_PIECES
               '{"event":'*)
                 if [ -n "$_hold_askat" ]; then
                   # kosmos#10958: the date as the board stored it (UTC), as for --until alone.
+                  # holdUntilOf builds the pair as { event, at }, so the date follows the event; another order reads the typed date.
                   local _hask; _hask=$(printf '%s' "$body" | sed -nE 's/.*"onHoldUntil":\{"event":"([^"\\]|\\.)*","at":"([0-9TZ:.+-]*)".*/\2/p')
-                  say "It waits for: ${4:-}. Kosmos cannot see that happen, so take it off hold when it does; it asks you again at ${_hask:-$_hold_askat}."
+                  say "It waits for: ${4:-}. Kosmos cannot see that happen, so take it off hold when it does; Kosmos asks its owner again at ${_hask:-$_hold_askat}."
                 else say "It waits for: ${4:-}. Kosmos cannot see that happen, so take it off hold when it does."; fi ;;
               '{"at":'*)
                 # The time as the board stored it (UTC), not as typed: a bare date is midnight UTC.

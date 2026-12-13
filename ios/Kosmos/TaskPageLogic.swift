@@ -1184,7 +1184,7 @@ extension Board.TaskPage {
             lines.append("Waiting for: " + event + (event.last.map { ".!?".contains($0) } == true ? "" : ".")   // kosmos#10951
                 // kosmos#10958: and its date to ask again, as the board's page says it (tkPaintHold).
                 + (h.untilEventAt.map { h.untilMet ? " Its date to ask again has passed, so this can come off hold if that has happened."
-                    : " To be asked about again " + Self.holdWhen($0, calendar: calendar) + "." } ?? ""))
+                    : " To be asked about again on " + Self.holdWhen($0, calendar: calendar) + "." } ?? ""))
         } else if let words = h.untilWords {
             if let n = Board.holdUntilTask(words) {
                 lines.append(h.untilGone ? "Task \(n) is no longer on this project, so this can come off hold."
