@@ -3,7 +3,7 @@
 
 /**
  * kosmos#10934 (Josh 12-12 16:56): Apple's App Store badge kept up at the bottom left of the desktop app, with an X on
- * hover that hides it for 30 days. The page and the two badge files from web/icons, served on a stub http origin (WebKit
+ * hover that hides it for 30 days. The page and the badge files from web/icons (the black one is drawn), served on a stub http origin (WebKit
  * does not route file:// requests), no board, in Chromium and WebKit:
  *  - 1280x800, light: the badge sits 16 px from the left and bottom edges, links to the App Store listing, and its black
  *    artwork has loaded at 40 px high; the X is not shown;
@@ -13,7 +13,7 @@
  *  - the X sits to the badge's right, 10 px clear (Apple's clear space), centred on its height; the pointer can cross to
  *    it; at rest the gap takes no click;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
- *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, and My Agents folded: no badge on screen;
+ *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, My Agents folded, and (review 6) the one-screen layout and the Tasks Close them bar: no badge on screen;
  *  - no page error.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-storebadge-10934.js
@@ -177,12 +177,26 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
     for (const [what, opts, after] of [
       ['a window 1100 wide', { viewport: { width: 1100, height: 800 } }, null],
       ['a 1280 touch screen with no hover', { viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: engine === 'chromium' }, null],
-      ['My Agents folded (body.myagents-folded)', {}, () => document.body.classList.add('myagents-folded')]]) {
+      ['My Agents folded (body.myagents-folded)', {}, () => document.body.classList.add('myagents-folded')],
+      // Review 6: the one-screen layout, and the Tasks page's sticky Close them bar while tasks are selected.
+      ['the one-screen layout (body.consolidated)', {}, () => document.body.classList.add('consolidated')],
+      ['the Tasks Close them bar up (#tsk-bulk shown)', {}, () => { document.getElementById('tsk-bulk').hidden = false; }]]) {
       const { ctx, page } = await open(browser, opts);
       await settle(page);
       if (after) await page.evaluate(after);
       const r = await look(page);
       say(!r.present || !r.shown, tag + ' ' + what + ': no badge on screen', JSON.stringify({ present: r.present, shown: r.shown }));
+      await ctx.close();
+    }
+    // The Close them bar going away again brings the badge back (and is the control that the bar arm saw the bar).
+    {
+      const { ctx, page } = await open(browser, {});
+      await settle(page);
+      await page.evaluate(() => { document.getElementById('tsk-bulk').hidden = false; });
+      const up = await look(page);
+      await page.evaluate(() => { document.getElementById('tsk-bulk').hidden = true; });
+      const down = await look(page);
+      say(up.present && !up.shown && down.shown, tag + ' the badge leaves while the Close them bar is up and comes back when it goes', JSON.stringify({ up: up.shown, down: down.shown }));
       await ctx.close();
     }
     // The iPhone app's mark, at desktop width (an iPad in the app is wide). The app marks the page (ShellLogic's mark
