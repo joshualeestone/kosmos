@@ -11,8 +11,8 @@
  *  - G1 the held file's card is a link to its own file (CONTROL: the check can see an openable card),
  *  - G2 the missing file's card names the file and says "This file was not in the backup", and is not a link, has no
  *    download, and a click on it opens nothing,
- *  - G3 CONTROL ARM: the same row without the server's mark draws an openable link again, so G2 is the mark at work and
- *    not a card that never links,
+ *  - G3 CONTROL ARM (the card builder): a card for that file name without the mark is an openable link, so G2's card is
+ *    drawn from the mark and not by a builder that never links (that the server sets the mark is the route test's job),
  *  - G4 light at 1400 and dark at 390: the words are drawn inside the thread, and there are no page errors.
  *
  * Not part of `npm test`: it needs a browser. See README.md in this directory.
@@ -100,14 +100,14 @@ const saved = (name) => attachments.read(attachments.save('agent', NAME, { name,
       await page.waitForTimeout(300);
       const opened = await page.evaluate(() => [...document.querySelectorAll('dialog[open], #pv-preview')].length);
       chk(opened === 0 && page.url() === before, tag + ' G2 a click on it opens nothing', opened + ' ' + page.url());
-      /* G3: the same row with the server's mark taken off draws an openable card, through the same builder. */
+      /* G3: the card builder, given that file without the mark, draws an openable card. */
       const control = await page.evaluate(() => {
         const host = document.createElement('div');
         host.innerHTML = pjAttachmentCard({ url: '/api/attachment/' + 'b'.repeat(24), name: 'quarterly-report.docx', kind: 'other', type: '', size: 5 });
         const a = host.querySelector('a.att');
         return { link: !!a, text: host.textContent };
       });
-      chk(control.link && !/not in the backup/.test(control.text), tag + ' G3 CONTROL ARM: without the mark the card is a link again', JSON.stringify(control));
+      chk(control.link && !/not in the backup/.test(control.text), tag + ' G3 CONTROL ARM: the builder, without the mark, draws a link', JSON.stringify(control));
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'dmfile-gone-11014-' + w + '-' + theme + '.png') });
       chk(errs.length === 0, tag + ' G4 no page errors', errs.join(' | '));
       await page.close();
