@@ -13,7 +13,7 @@ First call was the opposite (parked), justified by holdstale nudging a long unch
 
 ## Measured
 - The new test fails with the line deleted (21 pass, 1 fail), passes restored.
-- holdevent, holdstale, onhold and every projectview test (8 files): 129 of 129.
+- holdevent, holdstale, onhold and every projectview test (8 files): 130 of 130 after review 2.
 
 ## Review 1 (sonnet, blind)
 - BLOCKER taken: the holdstale premise was false (above); the call is reversed.
@@ -26,3 +26,8 @@ First call was the opposite (parked), justified by holdstale nudging a long unch
 - WARNING taken: why a plain hold stays parked is now stated (it names no end, so nothing it waits for can pass unnoticed).
 - WARNING taken: the quiet notice is passive (shown in `project show`, acted on by an agent that reads it). Said so on the card.
 - NITs taken: the fresh case asserts not parked; the holdstale reference names MIN_POSTS. Kept: the test injects the hold's time rather than placing it through setOnHold (the hold-set row and lastActivityOf's reading of it are cited in the comment).
+
+## Review 3 (sonnet, blind, whole branch): converged
+- No blocker, no warning.
+- NITs taken: tests for an event beside an unmet dated hold and a built task (not parked, resting), and for a paused project (its own reason, no eventWait); the plan's test count.
+- NIT kept: the plain-hold sentence is the reason the plain hold is left as it was; it stays.

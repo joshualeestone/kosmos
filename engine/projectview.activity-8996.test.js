@@ -174,6 +174,16 @@ test('kosmos#10959: a hold waiting on an outside event does not park the project
   // With an open task beside it, nothing waits as a whole: no rest either.
   const open = act({ id: 'p', createdAt: made, tasks: [event, { number: 2, sentence: 'b' }] }, { room: NOW - 30 * DAY, tasks: { 1: iso(NOW - 20 * DAY) } });
   assert.equal(open.eventWait, undefined);
+  // A mix of waits (an unmet date, a built task) beside the event: not parked, still resting.
+  const dated = { number: 3, sentence: 'c', onHold: true, onHoldUntil: { at: iso(NOW + 20 * DAY) } };
+  const built = { number: 4, sentence: 'd', builtAt: iso(NOW - 20 * DAY), builtBy: 'ada' };
+  const mixed = act({ id: 'p', createdAt: made, tasks: [event, dated, built] }, { room: NOW - 30 * DAY });
+  assert.equal(mixed.expected, null);
+  assert.equal(mixed.eventWait, true);
+  // A paused project names its own reason, and eventWait is left off it.
+  const paused = act({ id: 'p', createdAt: made, paused: true, tasks: [event] }, { room: NOW - 30 * DAY });
+  assert.equal(paused.expected, 'paused');
+  assert.equal(paused.eventWait, undefined);
   // CONTROL: the same task held with no condition is parked, as before #10959.
   assert.equal(act({ id: 'p', createdAt: made, tasks: [plain] }, { room: NOW - 30 * DAY, tasks: { 1: iso(NOW - 20 * DAY) } }).expected, 'parked');
 });
