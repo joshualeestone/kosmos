@@ -2680,7 +2680,7 @@ function setRepeat(projectId, n, rule, opts = {}) {
       if (didChange) dropRunStreak(changed);
     } else {
       // review 3: the runs belonged to the rule; a rule set again later starts with no stale "last run".
-      delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; delete changed.lastRunAt; delete changed.lastRunBy; delete changed.lastRunByPerson; delete changed.lastRunNote; delete changed.lastRunLate; delete changed.lastRunRecovered;
+      delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; delete changed.lastRunAt; delete changed.lastRunBy; delete changed.lastRunByPerson; delete changed.lastRunNote; delete changed.lastRunLate; delete changed.lastRunRecovered; delete changed.lastRunFile;
       dropRunStreak(changed);   // kosmos#5643 review 1
       delete changed.repeatMissedLeftAt;   // kosmos#10153 review 4: a left run belonged to the rule too
       // slice 3: the reviewer reviewed this rule's results, so it goes with the rule.

@@ -109,3 +109,13 @@ test('#10979 review 2: a first run on a task with no readable creation time neve
   tasks.recordRun(id, n, 'mara', 'export', T0, { file: { name: 'r.csv', mtimeMs: T0 - MIN } });
   assert.equal(stored(id, n).lastRunFile.inRun, false);
 });
+
+test('#10979 review 3: clearing the repeat rule drops the last run\'s file with the other last-run fields', () => {
+  const { id, n } = freshRepeating();
+  tasks.recordRun(id, n, 'mara', 'export', T0, { file: { name: 'r.csv', mtimeMs: T0 - MIN } });
+  assert.ok(stored(id, n).lastRunFile, 'CONTROL: the run kept its file');
+  tasks.setRepeat(id, n, null);
+  const t = stored(id, n);
+  assert.equal(t.lastRunAt, undefined, 'CONTROL: the clear dropped the last run');
+  assert.equal(t.lastRunFile, undefined);
+});
