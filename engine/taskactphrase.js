@@ -72,6 +72,7 @@ function phrase(ev, nameOfMember, opts) {
     // kosmos#7180: a hold that waits for something says what (ev.until: "task #12" or a time).
     case 'hold-set': return (ev.via === 'agent' ? 'Put on hold by an agent' : 'Put on hold')
       + (typeof ev.until === 'string' && ev.until ? ' until ' + own(/^task #\d+$/.test(ev.until) ? ev.until + ' is closed' : when(ev.until))
+        : typeof ev.untilEvent === 'string' && ev.untilEvent ? ', waiting for ' + own(ev.untilEvent)   // kosmos#10951, never read as a time
         : ev.untilCleared === true ? ', no longer waiting for anything' : '')
       // kosmos#7788: an agent's hold that waits on the person, or one that stopped waiting on them.
       + (ev.forPerson === true ? ', waiting on ' + (agent ? 'the person' : 'you') : ev.forPersonCleared === true ? ', no longer waiting on ' + (agent ? 'the person' : 'you') : '');
