@@ -19246,6 +19246,9 @@ window.kosmosMeasureScrollbarWidth();
         <div class="tk-repeat-actions"><button class="btn" id="tk-repeat-save" type="button" aria-label="Save how this task repeats" disabled>Save</button></div>
         <p class="fmsg" id="tk-repeat-msg" aria-live="polite" style="margin:2px 0 0;"></p>
         <p class="dhint" id="tk-repeat-line" style="margin:4px 0 0;" hidden></p>
+        <!-- kosmos#10972: when the title names a weekday the rule never runs on, the one-step fix: the title with the
+             rule's day in it (the board works it out: taskrepeat.titleDayFix), saved as a title edit is. -->
+        <p id="tk-title-fix-row" style="margin:6px 0 0;" hidden><button class="btn" id="tk-title-fix" type="button"></button></p>
         <!-- kosmos#8669: what the task waits for (kosmos task wake), or what it woke on, in the board's words. -->
         <p class="dhint" id="tk-wake-line" style="margin:4px 0 0;" hidden></p>
         <!-- kosmos#4787 slice 3: who is told when a run is missed (once per missed run): nobody, the person (the task then
@@ -82651,7 +82654,7 @@ function tkRepeatDirty(t) {
 }
 function tkPaintRepeat(p, t) {
   const done = TK_ACT === 'reopen';
-  for (const id of ['tk-repeat-row', 'tk-repeat-when', 'tk-repeat-line']) { const el = document.getElementById(id); if (el && done) el.hidden = true; }
+  for (const id of ['tk-repeat-row', 'tk-repeat-when', 'tk-repeat-line', 'tk-title-fix-row']) { const el = document.getElementById(id); if (el && done) el.hidden = true; }
   const act = document.querySelector('.tk-repeat-actions');
   if (act) act.hidden = done;
   const msg = document.getElementById('tk-repeat-msg');
@@ -82681,8 +82684,39 @@ function tkPaintRepeat(p, t) {
   if (line.textContent !== said) line.textContent = said;
   line.classList.toggle('missed', !!(t.repeat && tskRepeatMissed(t)));   // slice 2: red while a run is missed
   line.hidden = !said;
+  // kosmos#10972: the title fix beside "Check the day", only while the board offers one (a closed task has none).
+  const fix = t.repeat && said && typeof t.repeatTitleFix === 'string' ? t.repeatTitleFix : '';
+  const fixBtn = document.getElementById('tk-title-fix');
+  if (fixBtn.dataset.fix !== fix) { fixBtn.dataset.fix = fix; fixBtn.textContent = fix ? 'Change the title to \u201c' + fix + '\u201d' : ''; }
+  document.getElementById('tk-title-fix-row').hidden = !fix;
   tkPaintReviewer(p, t);
 }
+/* kosmos#10972: the fix is a title edit like any other (the /text route; kept in the task's activity). It saves the
+   title the button shows, the one the board offered when it was painted, so a title changed since is never overwritten by
+   a fix worked out for older words: the board's next paint offers a fresh one, or none. */
+document.getElementById('tk-title-fix').addEventListener('click', async () => {
+  const [p, t] = tkOpenTask();
+  const btn = document.getElementById('tk-title-fix');
+  const fix = btn.dataset.fix || '';
+  if (!p || !t || !fix || t.repeatTitleFix !== fix) return;
+  const msg = document.getElementById('tk-repeat-msg');
+  const key = p.id + '#' + t.number;
+  if (msg) { msg.textContent = ''; msg.dataset.task = key; }
+  btn.disabled = true;
+  let res; let out;
+  try {
+    res = await fetch('/api/project/' + encodeURIComponent(p.id) + '/task/' + encodeURIComponent(t.number) + '/text', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentence: fix }),
+    });
+    out = await res.json().catch(() => null);
+  } catch { res = null; }
+  btn.disabled = false;
+  const here = () => { const [p2, t2] = tkOpenTask(); return p2 && t2 && p2.id + '#' + t2.number === key; };
+  if (!res || !res.ok) { if (here() && msg) msg.textContent = (out && out.error) || 'we could not change the title'; return; }
+  try { await pjReload(); } catch { /* the poll catches up */ }
+  if (here() && msg) msg.textContent = 'Title changed';
+  if (here()) paintTaskActivity(t.number);   // the edit is in the task's activity
+});
 /* kosmos#4787 slice 3: the reviewer choice, shown only for a task that repeats (stored, not merely chosen). The options
    are Nobody, Me and the project's agents; a stored reviewer who has left the project stays listed, so the select never
    shows a choice that is not stored. Not repainted while a save is in flight, nor under the person's own focus. */

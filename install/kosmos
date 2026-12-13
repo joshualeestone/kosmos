@@ -9805,7 +9805,10 @@ KOSMOS_PIECES
           else say "Task $num on ${project:-the project} now repeats ${words:-on that schedule}.$( [ -z "$reviewer" ] || [ "$reviewer" = none ] || printf ' %s will be told when it misses a run.' "$reviewer") Each time its job runs, record it with: kosmos task ran $project $num"
             # kosmos#10696 part 2: the board says when the title names a weekday the rule never runs on.
             local _clash; _clash=$(printf '%s' "$body" | sed -n 's/.*"title_clash":"\([^"]*\)".*/\1/p')
-            [ -z "$_clash" ] || say "Check the day: $_clash"; fi ;;
+            [ -z "$_clash" ] || say "Check the day: $_clash"
+            # kosmos#10972: and the edit that fixes the title, as the board writes it (JSON escapes undone).
+            local _fixl; _fixl=$(printf '%s' "$body" | LC_ALL=C perl -ne 'if (/"title_fix_line":"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v =~ s/\\(.)/$1/g; print $v }' 2>/dev/null || true)
+            [ -z "$_clash" ] || [ -z "$_fixl" ] || say "$_fixl"; fi ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
           if [ "$sub" = ran ] && [ "$_code" = 503 ] && [ "$_maybe" -eq 0 ]; then

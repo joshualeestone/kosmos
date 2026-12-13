@@ -481,6 +481,30 @@ test('#10696 part 2: the repeat answer and the task list say when the title name
   assert.equal(r.json.title_clash, undefined, 'control: the title names the rule\'s day');
 });
 
+/* kosmos#10972: beside the clash, the repeat answer carries the fixed title and the line that runs it, and the task
+   list carries the fix for the page. Two different days named: the clash, but no fix (control). */
+test('kosmos#10972: the repeat answer and the task list carry the title fix; control: two days named, no fix', async () => {
+  const n = newTask('Monday report');
+  let r = await post(`/api/project/${projectId}/task/${n}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.title_fix, 'Friday report');
+  assert.equal(r.json.title_fix_line, `To fix the title: kosmos task edit ${projectId} ${n} --title 'Friday report'`);
+  const list = await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json();
+  assert.equal(list.tasks.find((t) => t.number === n).repeatTitleFix, 'Friday report');
+  // The fix is a title edit like any other: through the route the page uses, the clash and the fix are gone.
+  r = await post(`/api/project/${projectId}/task/${n}/text`, { sentence: 'Friday report' }, screen);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const after = (await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json()).tasks.find((t) => t.number === n);
+  assert.equal(after.repeatTitleClash, undefined);
+  assert.equal(after.repeatTitleFix, undefined);
+  const two = newTask('Tuesday and Thursday sync');
+  r = await post(`/api/project/${projectId}/task/${two}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
+  assert.equal(r.status, 200);
+  assert.ok(r.json.title_clash, 'control: the clash is said');
+  assert.equal(r.json.title_fix, undefined);
+  assert.equal(r.json.title_fix_line, undefined);
+});
+
 /* kosmos#10696 part 1: the task list (the page) asks about a holder's room post inside a missed run's window. */
 test('#10696 part 1: the task list names a holder\'s post in the missed run\'s window; control: before it is posted, it says missed', async () => {
   const store = require('./engine/store');
