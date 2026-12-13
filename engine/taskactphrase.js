@@ -35,7 +35,8 @@ function phrase(ev, nameOfMember, opts) {
     const t = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) ? Date.parse(v) : NaN;
     return agent || !Number.isFinite(t) ? v : new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   };
-  const nameOf = (sn) => (sn ? (typeof nameOfMember === 'function' ? nameOfMember(sn) : sn) || sn : null);
+  // kosmos#10956: a name is a string; anything else (only hand-edited data) is no name, as the iPhone reads it.
+  const nameOf = (sn) => (typeof sn === 'string' && sn ? (typeof nameOfMember === 'function' ? nameOfMember(sn) : sn) || sn : null);
   switch (ev.kind) {
     case 'created': { const who = nameOf(ev.who); return (who ? 'Created and given to ' + who : 'Created') + (ev.parent ? ', under task ' + ev.parent : '') + (ev.doneWhen ? '. Done when: ' + own(ev.doneWhen) : ''); }
     case 'assigned': {

@@ -559,14 +559,20 @@ function failoverPick(session, runner, stalled, projects, movedParts, taken = ne
   return null;
 }
 
-/* #10949: why the Assigner chose this agent, recorded with the give (engine/tasks.js assignPart, the task's activity).
-   Kosmos's own facts only: how long it had been free (a lower bound: idleSince is not saved, so it restarts with the
-   board or the Assigner); how many other members ready in the same pass could have been given THIS task by pick's own
-   rules (whoMayGet: swarm off, the task's filters, its open subtasks, another builder's tree; and not review only,
-   which pick also skips; a member already given work earlier in this pass is left out by the caller), a one-pass
-   snapshot that still counts a member given other work later in the same pass or held by the hourly caps; and its role here as the member set it (null when none). The Assigner does not match role
-   words to the task (#10949 option 2 is not built), so the role is said, never used to choose. `countOthers` false
-   (a #5382 failover move) leaves the count out: whoMayGet judges the part as held, so it would be 0 by construction. */
+/* #10949: why the Assigner chose this agent, recorded with the give (engine/tasks.js assignPart, in the task's activity).
+   Kosmos's own facts only:
+   - freeMin: how long it had been free. A lower bound: idleSince is not saved, so it restarts with the board or the
+     Assigner.
+   - others: how many other members ready in this pass could have been given THIS task by pick's own rules (whoMayGet:
+     swarm off, the task's filters, its open subtasks, another builder's tree; and not review only, which pick also
+     skips). The caller passes only the members this pass could still have given it to (kosmos#10956: not given work
+     earlier in the pass, not at the per-agent hourly cap). A one-pass snapshot: a member given other work LATER in the
+     same pass is still counted. A member free for less than IDLE_MS is not ready, so it is never counted: the Assigner
+     could not have given it the task, which is what the words claim.
+   - role: its role here as the member set it (null when none). Role words are not matched to the task (#10949 option 2
+     is not built), so the role is said, never used to choose.
+   `countOthers` false (a #5382 failover move) leaves the count out: whoMayGet judges the part as held, so it would be 0
+   by construction. */
 function whyPicked(projectId, n, session, since, ready, projects, now, countOthers = true) {
   const p = projects.find((x) => x && x.id === projectId) || null;
   const pr = require('./projects');
@@ -679,7 +685,13 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
       else taken.add(choice.projectId + '#' + choice.n);
       if (choice.treeKey) taken.add(choice.treeKey);   // #5678: the tree is this agent's for the rest of the pass
       const { treeKey: _tk, ...given } = choice;
-      toAssign.push({ session, name: a.name || session, ...given, why: whyPicked(choice.projectId, choice.n, session, since, ready.filter((r) => !toAssign.some((x) => x.session === r.a.sessionName)), projects, now, !moved) });
+      /* kosmos#10956: the members the count may name are the ones this pass could still have given it to: not given work
+         earlier in it, and not already at the per-agent hourly cap. The hour-wide cap is shared, so it holds everyone back
+         alike and leaves nobody out. A member asked to draft earlier in the pass needs no rule: it is asked only when
+         pick found nothing it may be given, so whoMayGet's rules leave it out of any later task as well. */
+      const couldStill = (r) => !toAssign.some((x) => x.session === r.a.sessionName)
+        && log.filter((e) => e.session === r.a.sessionName).length < MAX_PER_AGENT_PER_HOUR;
+      toAssign.push({ session, name: a.name || session, ...given, why: whyPicked(choice.projectId, choice.n, session, since, ready.filter(couldStill), projects, now, !moved) });
       log.push({ at: now, session });
       continue;
     }
