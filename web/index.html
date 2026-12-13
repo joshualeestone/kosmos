@@ -1620,13 +1620,17 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
    the composer starts under the badge; there it does not show. Content that scrolls clears it at the end of its scroll
    (the body's 64 px bottom padding; My Agents' list gets its own, below). */
 /* Mona Lisa's design review: Apple's black badge in both themes (its own grey edge carries it on a dark ground), the same
-   artwork as the Kosmos+ pane's, so one screen never shows two different Apple badges. And the X sits OUTSIDE the badge's
+   artwork as the Kosmos+ pane's, so the board and Settings show the same Apple badge (What's New keeps its own pair). And the X sits OUTSIDE the badge's
    clear space (a quarter of its height, 10 px; nothing over the artwork): to the badge's right, centred on its height, so
    it stays in the badge's own strip at the bottom of the window and reads as its close, not as part of a card above. The
    wrapper reaches 34 px to the right (the 24 px X plus that 10 px). It takes the pointer only while it is hovered or holds
    the focus (the link always does), so the pointer can cross the gap to the X, and at rest the gap blocks nothing. */
 .sbadge { position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; padding: 0 34px 0 0; pointer-events: none; }
-.sbadge:hover, .sbadge:focus-within { pointer-events: auto; }
+/* :has(:focus-visible), not :focus-within: Chromium focuses a link on a mouse click, and :focus-within would then keep the
+   X up and the gap live after the pointer left, until the next click (which the gap would swallow). Keyboard focus is
+   :focus-visible, so Tab still brings the X. The X is reached from the badge: the pointer crosses the gap while it is on
+   the wrapper, so an X that does not answer a pointer coming from elsewhere is by design. */
+.sbadge:hover, .sbadge:has(:focus-visible) { pointer-events: auto; }
 .sbadge > a { display: inline-block; border-radius: 8px; pointer-events: auto; }
 .sbadge > a img { height: 40px; width: auto; }
 .sbadge > a:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
@@ -1636,7 +1640,7 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
   cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .12s; }
 /* Opacity, not visibility: a hidden element takes no focus, and WebKit (the Mac app) skips the link on Tab, so the X must
    stay reachable by the keyboard while unseen; focusing it shows it. pointer-events keeps an unseen X from a click. */
-.sbadge:hover .sbadge-x, .sbadge:focus-within .sbadge-x { opacity: 1; pointer-events: auto; }
+.sbadge:hover .sbadge-x, .sbadge:has(:focus-visible) .sbadge-x { opacity: 1; pointer-events: auto; }
 .sbadge-x:focus-visible { outline: none; border-color: var(--gold-bright); }   /* the clip cuts an outline (as .asb-close) */
 html.kapptabs .sbadge, body.myagents-folded .sbadge { display: none; }
 @media (max-width: 1159px), (hover: none) { .sbadge { display: none; } }

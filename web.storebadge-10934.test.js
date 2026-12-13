@@ -130,7 +130,6 @@ test('kosmos#10934: never on a phone or in the iPhone app, in the script and in 
   // The X shows on hover and keyboard focus only.
   assert.match(PAGE, /\.sbadge-x \{[^}]*opacity: 0; pointer-events: none;/);
   assert.doesNotMatch(PAGE.match(/\.sbadge-x \{[^}]*\}/)[0], /visibility/, 'a hidden X takes no keyboard focus');
-  assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x, \.sbadge:focus-within \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
 });
 
 test('kosmos#10934 design review: the pinned badge is the black one in both themes, and the X sits outside its clear space', () => {
@@ -141,6 +140,10 @@ test('kosmos#10934 design review: the pinned badge is the black one in both them
   // centred on the badge's 40 px height (top 8 px).
   assert.match(PAGE, /\n\.sbadge \{ position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; padding: 0 34px 0 0; pointer-events: none; \}\n/);
   assert.match(PAGE, /\n\.sbadge-x \{ position: absolute; top: 8px; right: 0; width: 24px; height: 24px;/);
+  // Review 3: keyboard focus, not any focus, holds the X up (a mouse click focuses the link in Chromium).
+  assert.match(PAGE, /\n\.sbadge:hover, \.sbadge:has\(:focus-visible\) \{ pointer-events: auto; \}\n/);
+  assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x, \.sbadge:has\(:focus-visible\) \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
+  assert.doesNotMatch(PAGE, /\.sbadge:focus-within/);
   assert.match(PAGE, /#s-sec-plus \.plus-store \{ display: inline-block; line-height: 0; border-radius: 8px; padding: 2px 0; \}/, 'the pane\'s badge links are not 44 px tall');
 });
 
