@@ -144,14 +144,14 @@ function liveProjects(records) {
    holding an open part of a task
    some other agent marked is still busy (review round 4: the mark is on the task, the work is per part). New work on
    it (a part added, put back, or given to somebody) drops the mark (tasks.writeParts), and it counts again. */
-function hasOpenWork(session, projects) {
+function hasOpenWork(session, projects, now = Date.now()) {   // `now`: step passes its own clock (kosmos#10944)
   for (const p of projects) {
     /* #4771: held work (a task on hold, or a paused project) does not keep an agent busy, so the agent can be given
        real work; it stays on the agent's list. */
     if (require('./projects').isPaused(p)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (tasks.isOnHold(t)) continue;
-      if (require('./taskrepeat').holdsNoWorkNow(t)) continue;   // #4787, kosmos#10944: between runs (or answered early) a repeating task holds no work
+      if (require('./taskrepeat').holdsNoWorkNow(t, now)) continue;   // #4787, kosmos#10944: between runs (or answered early) a repeating task holds no work
       const prog = tasks.progressOf(t);
       // kosmos#10696 part 3: a built mark on a repeating task covers its one-off part; a due run is still the holder's work.
       if (prog.closed || (tasks.builtFor(t, session) && !t.repeat)) continue;
@@ -625,7 +625,7 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
     const session = a.sessionName;
     const state = commitments instanceof Map ? commitments.get(session) : undefined;
     if (state !== 'clear' && state !== 'free') continue;
-    if (hasOpenWork(session, allProjects)) continue;
+    if (hasOpenWork(session, allProjects, now)) continue;
     const since = base.idleSince.has(session) ? base.idleSince.get(session) : now;
     idleSince.set(session, since);
     if (now - since < IDLE_MS) continue;
