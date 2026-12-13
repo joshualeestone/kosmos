@@ -1173,7 +1173,7 @@ until_true 40 'grep -q "RUNNING BESIDE" $S/mcap14.out'; kill -KILL "$PK" 2>/dev/
 # glob expanded only after the one before was read, so a line folded in during the read is still met (review 2).
 bl14() { local f=$S/mcap14/beside-runs.log; cat "$f".pending-tmp.* 2>/dev/null; cat "$f".pending.* 2>/dev/null; cat "$f".folding.* 2>/dev/null; cat "$f" 2>/dev/null; true; }
 id14of() { bl14 | sed -n "s/^S \([^ ]*\) [0-9]* cap-killed.*/\1/p" | head -1; }   # the killed run's id, from its start line
-end14() { [ -n "$id14" ] && bl14 | grep -qF "E $id14 "; }   # that run's end line, in any of the files
+end14() { [ -n "$id14" ] && bl14 | grep -q "^E $id14 "; }   # that run's end line, in any of the files
 id14=""; until_true 5 'id14=$(id14of); [ -n "$id14" ]'
 wait "$PK2"; rk2=$?   # pipe-status-ok
 until_true 30 end14; e14=$?   # pipe-status-ok
@@ -1184,7 +1184,11 @@ ok "#9139: a SIGKILLed beside wrapper's watcher writes ITS end note (${id14:-no 
 ea14of() { [ -n "$id14" ] && bl14 | sed -n "s/^E $id14 \([0-9]*\)\$/\1/p" | head -1; }
 sb14of() { bl14 | sed -n 's/^S queued-heavy-[0-9]*-[0-9]* \([0-9]*\) cap-after-kill$/\1/p' | tail -1; }
 ea14=""; sb14=""; until_true 5 'ea14=$(ea14of); sb14=$(sb14of); [ -n "$ea14" ] && [ -n "$sb14" ]'
-ok "#9139: after a SIGKILLed wrapper, the next capped run waits for its command to stop (end ${ea14:-?}, next start ${sb14:-?}) and the slot is freed" '[ "$rk2" = 0 ] && [ -n "$ea14" ] && [ -n "$sb14" ] && [ "$sb14" -ge "$ea14" ] && grep -q "another run is already beside the holder" $S/mcap14b.out && grep -q AK-RAN $S/mcap14b.out && [ ! -e $S/mcap14/queued-heavy-beside.slot ]'
+# Review 3: the note's time is up to a second after the command stopped (the watcher's grace, its KILL, then the lock),
+# and the slot is free from the moment the command's leader went, so the next run can start in that gap and its start
+# read a second before the note across a second boundary. 2 s of slack; the wait itself is checked by the words below.
+ea14s=$(( ${ea14:-0} - 2 ))
+ok "#9139: after a SIGKILLed wrapper, the next capped run waits for its command to stop (end ${ea14:-?}, next start ${sb14:-?}) and the slot is freed" '[ "$rk2" = 0 ] && [ -n "$ea14" ] && [ -n "$sb14" ] && [ "$sb14" -ge "$ea14s" ] && grep -q "another run is already beside the holder" $S/mcap14b.out && grep -q AK-RAN $S/mcap14b.out && [ ! -e $S/mcap14/queued-heavy-beside.slot ]'
 # Review 5: ONE beside run at a time. A second capped run waits while the first is beside the holder and goes beside
 # only after the first ends (both used to go at once: three heavy runs on the box).
 cap_hold $S/mcap15 "queued run (not a cut): fake heavy"
