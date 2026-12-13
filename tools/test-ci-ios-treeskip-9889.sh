@@ -37,7 +37,8 @@ if ! ruby -ryaml -e '
   want = "${{ !cancelled() && needs.route.outputs.skip != '"'"'true'"'"' }}"
   wantui = "${{ !cancelled() && needs.route.outputs.skip != '"'"'true'"'"' && needs.route.outputs.ui != '"'"'false'"'"' }}"
   { "build" => want, "uibuild" => wantui }.each { |n, w| raise "#{n} needs route and is skipped only on its word (uibuild also on the ui step'"'"'s, kosmos#9889 fix 5)" unless Array(j[n]["needs"]) == ["route"] && j[n]["if"] == w }
-  %w[ui uikit].each { |n| raise "#{n} follows uibuild alone: skipped with it, run when it passed even if route failed" unless Array(j[n]["needs"]) == ["uibuild"] && j[n]["if"] == "${{ !cancelled() && needs.uibuild.result == '"'"'success'"'"' }}" }
+  # kosmos#11018: ui and uikit need route too, only for where each half runs; their if reads uibuild alone.
+  %w[ui uikit].each { |n| raise "#{n} follows uibuild alone: skipped with it, run when it passed even if route failed" unless Array(j[n]["needs"]) == ["route", "uibuild"] && j[n]["if"] == "${{ !cancelled() && needs.uibuild.result == '"'"'success'"'"' }}" }
   nt = j["nottested"] or raise "a nottested job"
   raise "nottested runs only on a skip, on ubuntu, and its name says NOT TESTED IN THIS RUN" unless Array(nt["needs"]) == ["route"] && nt["if"] == "${{ needs.route.outputs.skip == '"'"'true'"'"' }}" && nt["runs-on"] == "ubuntu-latest" && nt["name"].start_with?("NOT TESTED IN THIS RUN")
   rec = j["tested"] or raise "a tested job"

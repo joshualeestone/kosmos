@@ -43,7 +43,7 @@ test('uibuild builds once, checks it built, and uploads the products as one tar 
 test('every UI job needs uibuild, downloads that artifact (tolerating its absence), unpacks it, and tests it', () => {
   for (const name of ['ui', 'uikit']) {
     const j = job(name);
-    assert.match(j, /\n {4}needs: uibuild\n/, `${name} waits for the build`);
+    assert.match(j, /\n {4}needs: \[route, uibuild\]\n/, `${name} waits for the build (and route, for where each half runs: kosmos#11018)`);
     assert.match(j, /actions\/download-artifact@v4\n {8}continue-on-error: true\n {8}with:\n {10}name: ui-products\n/,
       `${name} downloads the artifact uibuild uploads, and a missing one falls back to building, not to a red`);
     assert.match(j, /shasum -a 256 -c ui-products\.tar\.sha256 \) &&\n\s+tar -C "\$RUNNER_TEMP\/ui-products" -xf "\$d\/ui-products\.tar"; then/,
