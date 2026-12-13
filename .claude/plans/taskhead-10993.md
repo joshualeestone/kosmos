@@ -11,7 +11,7 @@ On a phone (390 wide) a task page's title has the page's width and its state but
 - Weakest premise: that the state should come before the "Marking it done closes it here" note rather than after it. It reads as button then explanation, as on a computer.
 
 ## Measured
-- render-taskhead-10993.js (new): 10 pass on this branch. On main's page: H1 and H2 fail in light and dark (the button beside the title; title 155 px). The rule widened to every `.pjhead`: H4 fails in both themes.
+- render-taskhead-10993.js (new): 10 pass on the first commit; 12 after review 2 added H2b. On main's page: H1 and H2 fail in light and dark (the button beside the title; title 155 px). The rule widened to every `.pjhead`: H4 fails in both themes.
 - browser-checks-*.test.js and tools.browser-checks-*.test.js: 145 pass.
 
 ## Review 1 (opus, blind)
@@ -20,3 +20,6 @@ On a phone (390 wide) a task page's title has the page's width and its state but
 ## Review 2 (sonnet, blind, whole branch)
 - No blocker, no warning. NIT taken: H2b opens the one-button task after the built one on the same page and asserts has-accept is off and the head is a flex row again. NITs kept: the check's `width < 640` against the query's `max-width: 640px` (nothing runs at 640).
 - Mutation for H2b (the page adds has-accept but never takes it off, from a saved copy, restored): H2b fails in both themes.
+
+## Review 3 (opus, blind, whole branch): converged
+- No blocker, no warning. NITs taken: H2 also asserts the two buttons stack (Accept starts below Mark as done); this plan's count; the README row names the equal-width stack and H2b.
