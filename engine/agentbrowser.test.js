@@ -58,6 +58,47 @@ test('the config: Edge, headless, isolated profile, output kept out of the agent
   }
 });
 
+/* kosmos#10970: Edge opens its downloads hub after a download, and closing that tab by index hung the tool. */
+test('#10970 Edge gets one launch file: Playwright\'s own disabled features plus msDownloadsHub, in ONE switch', () => {
+  const args = ab.edgeLaunchFor().browser.launchOptions.args;
+  assert.equal(args.length, 1, 'one launch argument');
+  assert.equal(args.filter((a) => a.startsWith('--disable-features=')).length, 1, 'ONE --disable-features: a second would replace Playwright\'s');
+  const listed = args[0].slice('--disable-features='.length).split(',');
+  assert.ok(listed.includes('msDownloadsHub'), 'the hub is off');
+  for (const f of ab.EDGE_FEATURES.playwright) assert.ok(listed.includes(f), 'Playwright\'s own ' + f + ' is kept');
+  assert.equal(new Set(listed).size, listed.length, 'no feature twice');
+  /* CONTROL: the guard above would see a bare switch that drops Playwright's list. */
+  const bare = '--disable-features=msDownloadsHub'.slice('--disable-features='.length).split(',');
+  assert.ok(ab.EDGE_FEATURES.playwright.some((f) => !bare.includes(f)), 'a bare switch misses Playwright\'s features');
+});
+
+test('#10970 the copied list belongs to the pinned version: moving the pin without rereading it fails here', () => {
+  assert.equal(ab.EDGE_FEATURES.forPin, ab.PIN.version,
+    'PIN moved: reread disabledFeatures in the new playwright-core (chromiumSwitches) and update EDGE_FEATURES');
+});
+
+test('#10970 the copied list equals the pinned Playwright\'s own, read from its tree where it is installed', (t) => {
+  /* Only on a computer with the real pinned tree (the Windows box): CI has no browser install. */
+  const real = require('node:path').join(os.homedir(), '.local', 'share', 'kosmos', 'runners', 'playwright-mcp', ab.PIN.version,
+    'node_modules', 'playwright-core', 'lib', 'coreBundle.js');
+  if (!fs.existsSync(real)) { t.skip('no pinned tree on this computer'); return; }
+  const src = fs.readFileSync(real, 'utf8');
+  const m = src.match(/disabledFeatures = \[([\s\S]*?)\]\.filter/);
+  assert.ok(m, 'the pinned playwright-core still declares disabledFeatures');
+  const theirs = [...m[1].matchAll(/^\s*"([A-Za-z0-9]+)"/gm)].map((x) => x[1]);
+  assert.deepEqual([...ab.EDGE_FEATURES.playwright], theirs);
+});
+
+test('#10970 the Edge config names the launch file; the Mac and Linux never get it', () => {
+  const win = ab.configFor({ node: 'C:\\K\\node.exe', cli: 'C:\\R\\cli.js', outputDir: 'C:\\T\\out', edgeLaunch: 'C:\\R\\edge-launch.json' });
+  assert.deepEqual(win.mcpServers['kosmos-browser'].args,
+    ['C:\\R\\cli.js', '--browser', 'msedge', '--config', 'C:\\R\\edge-launch.json', '--headless', '--isolated', '--output-dir', 'C:\\T\\out']);
+  for (const platform of ['darwin', 'linux']) {
+    const c = ab.configFor({ platform, node: '/K/node', cli: '/R/cli.js', outputDir: '/T/out', executablePath: '/R/shell', edgeLaunch: '/R/edge-launch.json' });
+    assert.ok(!c.mcpServers['kosmos-browser'].args.includes('--config'), platform + ' runs the shell, which has no downloads hub');
+  }
+});
+
 test('launchConfig honours the opt-out, and is null until installed', () => {
   assert.equal(ab.launchConfig({ platform: 'linux', install: false , env: {} }), null, 'a Linux computer with nothing installed gets no flag');
   assert.equal(ab.launchConfig({ platform: 'darwin', install: false , env: {} }), null, 'a Mac with nothing installed gets no flag');
@@ -93,7 +134,8 @@ test('a proven install, then every launch gets a flag for a file holding exactly
   const p = ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe' , env: {} });
   assert.equal(p, ab.configPath());
   const written = JSON.parse(fs.readFileSync(p, 'utf8'));
-  assert.deepEqual(written, ab.configFor({ node: 'C:\\K\\node.exe', cli: ab.cliPath(), outputDir: ab.outputDir() }));
+  assert.deepEqual(written, ab.configFor({ node: 'C:\\K\\node.exe', cli: ab.cliPath(), outputDir: ab.outputDir(), edgeLaunch: ab.edgeLaunchPath() }));
+  assert.deepEqual(JSON.parse(fs.readFileSync(ab.edgeLaunchPath(), 'utf8')), ab.edgeLaunchFor(), 'kosmos#10970: Edge\'s launch file is written beside it');
 
   /* A damaged file is repaired, because a bad --mcp-config stops claude starting. */
   fs.writeFileSync(p, '{ not json');
@@ -1100,4 +1142,15 @@ test('a launch gets no browser config while its temporary output folder is not a
     console.warn = realWarn;
   }
   assert.equal(ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe', env: {} }), ab.configPath(), 'CONTROL: the same launch gets its config');
+});
+
+test('#10970 an Edge launch file that cannot be written costs nothing: the browser config still comes, without --config', (t) => {
+  const f = ab.edgeLaunchPath();
+  try { fs.rmSync(f, { force: true }); } catch {}
+  fs.mkdirSync(f, { recursive: true });   // a folder where the file should be: the write fails
+  t.after(() => { try { fs.rmSync(f, { recursive: true, force: true }); } catch {} });
+  if (!ab.isInstalled()) { t.skip('needs the fake install from the test above'); return; }
+  const p = ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe', env: {} });
+  assert.ok(p, 'the agent still gets its browser');
+  assert.ok(!JSON.parse(fs.readFileSync(p, 'utf8')).mcpServers['kosmos-browser'].args.includes('--config'));
 });

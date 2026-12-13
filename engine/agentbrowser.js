@@ -170,6 +170,30 @@ function shellKey(platform, arch) {
 }
 /* The platforms whose agents drive Playwright's own shell by path (Windows uses the installed Edge). */
 const SHELL_PLATFORMS = new Set(['darwin', 'linux']);
+
+/* kosmos#10970: after a download, Edge opens its own downloads hub (edge://downloads-hub/) in a new tab, and closing
+   that tab by index never returns (the pinned server's page.close() has no timeout), so the tool hung for its full idle
+   limit. Measured on the Windows box (Edge 159): `--disable-features=msDownloadsHub` stops the tab, the download still
+   lands in the output folder, and a close by index returns in milliseconds; without it the tab opens every time.
+   ⚠️ ONE --disable-features, CARRYING PLAYWRIGHT'S OWN LIST. Playwright passes its own `--disable-features=<list>`
+   and appends ours after it, and Chromium reads a single value for that switch, so a bare switch of ours could replace
+   Playwright's list. The union below is right whichever way it resolves. The list is Playwright's `disabledFeatures`
+   in playwright-core's chromiumSwitches, AT THE PINNED VERSION: `forPin` must equal PIN.version (the test fails when the
+   pin moves), so a new pin means reading that list again. Windows only: the Mac and Linux shell has no downloads hub. */
+const EDGE_FEATURES = Object.freeze({
+  forPin: '0.0.82',
+  playwright: Object.freeze(['AvoidUnnecessaryBeforeUnloadCheckSync', 'DestroyProfileOnBrowserClose', 'DialMediaRouteProvider',
+    'GlobalMediaControls', 'HttpsUpgrades', 'LensOverlay', 'MediaRouter', 'PaintHolding', 'ThirdPartyStoragePartitioning',
+    'BlockOriginHeaderModificationOnRedirect', 'Translate', 'AutoDeElevate', 'OptimizationHints', 'msForceBrowserSignIn',
+    'msEdgeUpdateLaunchServicesPreferredVersion']),
+  ours: Object.freeze(['msDownloadsHub']),
+});
+/** The server's own --config document for Edge (PURE): one launch argument, Playwright's features plus ours. */
+function edgeLaunchFor() {
+  return { browser: { launchOptions: { args: ['--disable-features=' + EDGE_FEATURES.playwright.concat(EDGE_FEATURES.ours).join(',')] } } };
+}
+/* One file for every agent, beside the MCP configs: its content never depends on the agent. */
+function edgeLaunchPath() { return path.join(homeDir(), 'edge-launch.json'); }
 function shellBuild(arch) { return SHELL.builds[arch || shellKey()] || null; }
 /* One folder per version AND per CPU, so installing one CPU's shell can never
    replace or delete another's. */
@@ -226,7 +250,7 @@ function configFor(o) {
   if (byPath && !x.executablePath) throw new Error('a Mac or Linux browser config needs the shell\'s path');
   const browser = byPath
     ? ['--browser', 'chromium', '--executable-path', String(x.executablePath)]
-    : ['--browser', 'msedge'];
+    : ['--browser', 'msedge'].concat(x.edgeLaunch ? ['--config', String(x.edgeLaunch)] : []);   // kosmos#10970
   return {
     mcpServers: {
       [SERVER_NAME]: {
@@ -515,9 +539,16 @@ function launchConfig(opts) {
       if (!outputRefusedSaid) { outputRefusedSaid = true; console.warn('Kosmos: agents get no browser for now: its temporary folder (' + outputRoot() + ') is not a private folder of this account'); }
       return null;
     }
+    /* kosmos#10970: Edge's launch file first. If it cannot be written, the agent still gets its browser, as before this
+       change (the hub tab can then appear again); a browser is never lost over it. */
+    let edgeLaunch;
+    if (!byPath) {
+      try { const f = edgeLaunchPath(); if (writeConfigIfNeeded(f, JSON.stringify(edgeLaunchFor(), null, 2) + '\n')) edgeLaunch = f; }
+      catch { /* see above */ }
+    }
     const text = JSON.stringify(configFor({
       node: o.node || process.execPath, cli: cliPath(), outputDir: outputDir(o.agent),
-      platform, executablePath: byPath ? shellExe(key) : undefined,
+      platform, executablePath: byPath ? shellExe(key) : undefined, edgeLaunch,
     }), null, 2) + '\n';
     /* kosmos#8928 slice 2: an agent's first launch (its output folder did not exist yet) has had no session that could
        have left a server, so it sweeps nothing. Every later launch sweeps (on a Mac, within its 2 s budget). On Linux the
@@ -926,7 +957,7 @@ function installWithRetry(opts) {
 
 module.exports = {
   inKtRunRoot,   // kosmos#8929
-  PIN, SHELL, SERVER_NAME, shellKey, outputName, LINUX_UNZIP, LINUX_SHELL_PACKAGES, LINUX_SHELL_LIBS, unzipperFor, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
+  PIN, SHELL, SERVER_NAME, EDGE_FEATURES, edgeLaunchFor, edgeLaunchPath, shellKey, outputName, LINUX_UNZIP, LINUX_SHELL_PACKAGES, LINUX_SHELL_LIBS, unzipperFor, configFor, launchConfig, ensureInstalled, ensureShell, kickInstall, isInstalled,
   installWithRetry, hostArch, shellInstalled, shellExe, shellDir, homeDir, treeDir, cliPath, configPath, outputDir, agentKey, orphanedServers, endingOrder, endOrphanedServers, defaultEnd, endablePid, parseTable, WIN_END, WIN_TABLE, psArgs,
   optOutPath, lockPath, disabled,
 };
