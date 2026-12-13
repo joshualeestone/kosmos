@@ -3706,3 +3706,35 @@ driverTest('kosmos#10943 review 5: a re-auth on a removed default finishes on th
     assert.equal(accounts.removedDefault(), null, 'a sign-in the person finished ends the removal');
   } finally { subscription.setRunner(null); fs.rmSync(file, { force: true }); fs.rmSync(back, { force: true }); }
 });
+
+/* kosmos#10943 review 6: the same pane death after a moved expiry as #3326's test above (which FINISHES, its control),
+   but on a removed default that a session wrote back: that session may renew its own token, so a moved expiry is no
+   proof of a login here. The flow goes stuck and the removal stays. */
+driverTest('kosmos#10943 review 6: a removed-default re-auth does not finish on a moved expiry when the login was not seen', async () => {
+  const accounts = require('./accounts');
+  const file = markDefaultRemoved();
+  const back = writeBack();
+  const term = fakeTerminal();
+  let failCaptures = false;
+  const base = term.runner.bind(term);
+  connect.setRunner((f, args) => {
+    if (args[0] === 'capture-pane' && failCaptures) return { ok: false, stdout: '', stderr: "can't find pane: =kosmos-connect:" };
+    return base(f, args);
+  });
+  connect.setDryRun(false);
+  subscription.setRunner(async () => ({ stdout: JSON.stringify({ loggedIn: true }), err: null }));
+  let expiry = 1790000000000;
+  connect.setRefreshExpiryReader(() => expiry);
+  try {
+    await connect.start();
+    await until(() => String(connect.state().phase).startsWith('signin'), 5000);
+    expiry = MOVED(expiry);   // the session that wrote it back renewed its token
+    failCaptures = true;      // and the sign-in window closed before any login was seen
+    await until(() => connect.state().phase === connect.PHASE.CONNECTED || connect.state().phase === connect.PHASE.STUCK, 15000);
+    assert.equal(connect.state().phase, connect.PHASE.STUCK, 'it finished on the old sign-in: ' + connect.state().because);
+    assert.ok(accounts.removedDefault(), 'the removal must stay');
+  } finally {
+    subscription.setRunner(null); connect.setRefreshExpiryReader(null);
+    fs.rmSync(file, { force: true }); fs.rmSync(back, { force: true });
+  }
+});

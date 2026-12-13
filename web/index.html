@@ -33884,6 +33884,17 @@ function abRepaintAfterReads(tries) {
   else AB_REPAINT_WAITING = false;
 }
 document.getElementById('ab-toggle') && document.getElementById('ab-toggle').addEventListener('click', abToggleClick);
+/* kosmos#10943: the line under the accounts when a removed default Claude account is signed in again and hidden, with
+   its Show it button. Review 5 W3: agents that run on it anyway are named (their board names), so they are not out of
+   sight with it. Empty when nothing is hidden. */
+function acctHiddenDefaultHtml(hiddenDef) {
+  if (!hiddenDef) return '';
+  const names = (Array.isArray(hiddenDef.agents) ? hiddenDef.agents : []).filter((n) => typeof n === 'string' && n)
+    .map((n) => (((LAST || []).find((a) => a && a.sessionName === n) || {}).name || n));
+  return '<p class="dhint acct-hidden-default" style="margin:10px 0 0;">A Claude account you removed is signed in on this computer again, and is hidden. '
+    + (names.length ? esc(names.join(', ')) + (names.length === 1 ? ' runs' : ' run') + ' on it. ' : '')
+    + '<button type="button" class="linkish" data-show-hidden-default>Show it</button></p>';
+}
 async function paintAccounts(opts) {
   if (typeof aoKick === 'function') aoKick();   // kosmos#6178: the other computers' accounts, read while this screen is up
   const followUp = (opts && Number.isInteger(opts.followUp)) ? opts.followUp : 0;
@@ -34582,12 +34593,7 @@ async function paintAccounts(opts) {
   /* kosmos#10943: one quiet line, only while a removed default account is being hidden, so the way back is findable
      and never nags. It names no address: it is the person's own removal, and the line sits on a page others may see. */
   box.innerHTML = accountGroupsHtml(list, acctRowHtml)
-    + (hiddenDef ? '<p class="dhint acct-hidden-default" style="margin:10px 0 0;">A Claude account you removed is signed in on this computer again, and is hidden. '
-      /* Review 5 W3: agents that run on it anyway are named, so they are not out of sight with it. */
-      + (Array.isArray(hiddenDef.agents) && hiddenDef.agents.length
-        ? esc(hiddenDef.agents.map((n) => (((LAST || []).find((a) => a && a.sessionName === n) || {}).name || n)).join(', ')) + (hiddenDef.agents.length === 1 ? ' runs' : ' run') + ' on it. '
-        : '')
-      + '<button type="button" class="linkish" data-show-hidden-default>Show it</button></p>' : '');
+    + acctHiddenDefaultHtml(hiddenDef);
   const showHid = box.querySelector('[data-show-hidden-default]');
   if (showHid) {
     showHid.addEventListener('click', async () => {

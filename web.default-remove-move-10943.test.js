@@ -6,10 +6,21 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    Remove is refused. The default row must offer to MOVE those agents to another signed-in Claude account and then
    remove, never to stop them; with no account to take them it must say to sign one in first.
      node --test web.default-remove-move-10943.test.js */
+const fs = require('node:fs');
+const os = require('node:os');
+const nodePath = require('node:path');
+/* LAST is the board's REAL cards (fixture-discipline): sandbox the roots before requiring the fleet. */
+const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'defremove-move-10943-'));
+process.env.AGENT_WORKFORCE_DATA = nodePath.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = nodePath.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = nodePath.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = nodePath.join(SANDBOX, 'launch');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const PAGE = fs.readFileSync('web/index.html', 'utf8');
+const fleet = require('./test-support/fleet');
+const BOARD = fleet.install([fleet.agent('Ada', { ours: false }), fleet.agent('Guide', { ours: false })]);
+test.after(() => { try { BOARD.restore(); } catch { /* best effort */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
+const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 
 function loopSource() {
   const start = PAGE.indexOf("for (const btn of box.querySelectorAll('[data-forget], [data-remove]'))");
@@ -50,7 +61,7 @@ function rig({ list, responses, moveSays = 'Moved Ada and Guide to hers@example.
   };
   const deps = {
     box, msg, list, fetch,
-    LAST: [{ sessionName: 'Ada', name: 'Ada', state: 'idle' }, { sessionName: 'Guide', name: 'Guide', state: 'idle', isGuide: true }],
+    LAST: BOARD.agents,
     acctCancelSay() {}, paintAccounts: async () => { paints += 1; },
     moveAccountAgents: async (from, to, names, onProgress, stopped, report) => {
       moves.push({ from, to, names, stopped });
