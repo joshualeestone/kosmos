@@ -7,7 +7,7 @@ replaced; this does the same for a clear, which until now answered only "Took th
 - `engine/tasks.js` `setDoneWhen`: a clear that took checks off fills the same report a replacing list does
   (`{ replaced, listed, dropped }`). Its `done-when-cleared` activity row keeps `replaced` and `dropped` as the set row
   does. A clear of a task with no checks changes nothing, so it has no row and an empty report, as before.
-- `server.js`: unchanged. The route already answers with `replaced`, `replacedListed` and `dropped` whenever the report
+- `server.js`: one comment updated; no code change. The route already answers with `replaced`, `replacedListed` and `dropped` whenever the report
   has them.
 - `install/kosmos` and `tools/windows/kosmos-cli.js`: after "Took the done-when checks off task N on P.", one line,
   `  It took off the checks the task had[, and the N reports made on them no longer count]: <list>`. This mirrors the
@@ -45,4 +45,13 @@ replaced; this does the same for a clear, which until now answered only "Took th
 - Related: 49 files, 769 of 769 pass.
 
 ## Review
-(filled by the challenge loop)
+Three blind rounds (Opus, Sonnet, Opus). No BLOCKER or MAJOR in any round.
+
+| Round | Severity | Finding | Fixed by |
+|---|---|---|---|
+| 1 Opus | MINOR | no test for a clear by the person, or for an agent's refused clear | two tests (row as the person; 403, no report, no row) |
+| 1 | NIT | the agent words test checked only the quoted part | asserts the whole sentence |
+| 1 | NIT | the Mac line leaves JSON control escapes as text (also on main, #10960) | decided not to widen: see Decisions |
+| 2 Sonnet | MINOR | the shared phrase fixtures had no cleared row with a list | three rows added; a page-only drift fails |
+| 2 | NIT | the plan's CLI test count was loose | reworded |
+| 3 Opus | NIT | the server's report comment named only a replacing list | comment updated |
