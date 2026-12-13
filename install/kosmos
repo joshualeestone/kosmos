@@ -8329,7 +8329,7 @@ cmd_task() {
       say "  kosmos task ran <project-id> <task-number> [\"what this run found\"]  record that a repeating task's job just ran"
       say "      --unchanged                                              it found nothing new (the task's page rolls such runs up)"
       say "      --value \"<reading>\"                                      what it found, checked against what the person was last told"
-      say "      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed during the run"
+      say "      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed since the run before"
       say "  kosmos task told <project-id> <task-number> [--value \"<what you said>\"]  record what you just told the person (default: the last --value)"
       say "  kosmos task wake <project-id> <task-number> --pr <owner/name#123>  tell you once when it merges or closes (also --branch owner/name:main, --file <path>, --at 2h|HH:MM; --clear)"
       say "  kosmos task --how   (how the task commands work for one situation each: a task that repeats, a file, a code fix, fixing a task's words, listing across projects)"
@@ -9795,7 +9795,8 @@ KOSMOS_PIECES
           local words; words=$(printf '%s' "$body" | sed -n 's/.*"words":"\([^"]*\)".*/\1/p')
           if [ "$sub" = told ]; then say "Recorded what the person was told about task $num on ${project:-the project}. The next run's --value is checked against it."
           elif [ "$sub" = ran ]; then
-            case "$body" in *'"duplicate":true'*) say "That run of task $num on ${project:-the project} was already recorded, so it was not recorded twice." ;;
+            case "$body" in *'"duplicate":true'*) say "That run of task $num on ${project:-the project} was already recorded, so it was not recorded twice."
+                [ -z "$runfile" ] || say "So ${runfile##*/} was not looked at again: the run already recorded keeps what it had." ;;   # kosmos#10979
               # kosmos#5643 review 1: from the board's answer, so a run it counted as unchanged (the same note) says so too.
               *'"lastRunUnchanged":true'*) if [ "$unchanged" = true ]; then say "Recorded a run of task $num on ${project:-the project} that found nothing new."
                 else say "Recorded a run of task $num on ${project:-the project}. It repeats the note before it."; fi ;;   # review 2: inferred, said as such
@@ -9811,10 +9812,12 @@ KOSMOS_PIECES
             fi
             # kosmos#10979: what the board saw of the file this run named (the board's answer, not the clock here).
             if [ -n "$runfile" ]; then
+              local _fsince='the run before'
+              case "$body" in *'"since":"made"'*) _fsince='the task was made' ;; esac
               case "$body" in
                 *'"duplicate":true'*) ;;
-                *'"lastRunFile":{'*'"inRun":true}'*) say "Kosmos saw ${runfile##*/} change during this run." ;;
-                *'"lastRunFile":{'*) say "Kosmos did not see ${runfile##*/} change during this run: it last changed before it. The run is recorded, and its page says so." ;;
+                *'"lastRunFile":{'*'"inRun":true'*) say "Kosmos saw ${runfile##*/} change since $_fsince." ;;
+                *'"lastRunFile":{'*) say "Kosmos did not see ${runfile##*/} change since $_fsince: it last changed earlier. The run is recorded, and its page says so." ;;
               esac
             fi
           elif [ "$clear" = true ]; then say "Task $num on ${project:-the project} no longer repeats."

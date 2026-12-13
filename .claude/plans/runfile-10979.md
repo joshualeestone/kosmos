@@ -18,8 +18,11 @@ that run, so the run reads as checked rather than taken on trust.
   (lastRunAt) or, for a first run, when the task was made (createdAt), and ends at the report (plus a minute for clock
   skew). The run keeps `file: { name, at, inRun }` on the task (lastRunFile) and on its history event.
 - Words, the same on the page (web/index.html tkActPhrase), the CLI (engine/taskactphrase.js) and the phone
-  (ios/Kosmos/TaskPageLogic.swift): after the run's other words, "; checked <name>, changed <time>, during this run" or
-  "; checked <name>, last changed <time>, before this run".
+  (ios/Kosmos/TaskPageLogic.swift): after the run's other words, ", named <name> (changed <time>, since the run
+  before)" or "(last changed <time>, not since the run before)"; a first run says "the task was made" instead of "the
+  run before". Review 1: not "checked" and not "during this run": Kosmos reads only the file's time, and the window
+  is the whole stretch since the run before, so anyone's edit in it counts. Both CLIs say the same, and a run the
+  board counts as a repeat says its file was not looked at again.
 
 ## Not changed
 - The file's contents are never read or shown.

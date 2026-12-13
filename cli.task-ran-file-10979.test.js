@@ -38,7 +38,7 @@ function makeHome() {
 function answer(body) {
   if (body && body.note === 'again') return { task: { number: 3, lastRunFile: { name: 'fresh.csv', at: '2026-12-12T10:00:00.000Z', inRun: true } }, duplicate: true };
   const file = body && typeof body.file === 'string' ? body.file : null;
-  return { task: { number: 3, ...(file ? { lastRunFile: { name: path.basename(file), at: '2026-12-12T10:00:00.000Z', inRun: path.basename(file) === 'fresh.csv' } } : {}) } };
+  return { task: { number: 3, ...(file ? { lastRunFile: { name: path.basename(file), at: '2026-12-12T10:00:00.000Z', inRun: ['fresh.csv', 'first.csv'].includes(path.basename(file)), ...(path.basename(file) === 'first.csv' ? { since: 'made' } : {}) } } : {}) } };
 }
 function withStub(fn) {
   const seen = [];
@@ -99,15 +99,17 @@ test('install/kosmos: --file sends an absolute path made from the folder it runs
     assert.equal(seen[0].body.file, path.join(dir, 'out/fresh.csv'));
     assert.equal(seen[0].body.note, 'exported', 'the path is not part of the note');
     assert.equal(Object.keys(seen[0].body).some((k) => /time|mtime|at$/i.test(k)), false, 'the CLI never sends a time');
-    assert.match(r.out, /Kosmos saw fresh\.csv change during this run\./);
+    assert.match(r.out, /Kosmos saw fresh\.csv change since the run before\./);
     const old = await sh(port, home, ['task', 'ran', 'p1', '3', '--file', '/abs/stale.csv'], dir);
     assert.equal(seen[1].body.file, '/abs/stale.csv', 'an absolute path is sent as given');
-    assert.match(old.out, /Kosmos did not see stale\.csv change during this run/);
+    assert.match(old.out, /Kosmos did not see stale\.csv change since the run before/);
+    assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'first.csv'], dir)).out, /Kosmos saw first\.csv change since the task was made\./, 'a first run');
     const plain = await sh(port, home, ['task', 'ran', 'p1', '3', 'exported'], dir);   // CONTROL: no --file
-    assert.equal('file' in seen[2].body, false);
+    assert.equal('file' in seen[seen.length - 1].body, false);
     assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)/);
     const dup = await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'again'], dir);
-    assert.doesNotMatch(dup.out, /Kosmos (saw|did not see)/, 'a duplicate says nothing about the file');
+    assert.doesNotMatch(dup.out, /Kosmos (saw|did not see)/, 'a duplicate gives no verdict on the file');
+    assert.match(dup.out, /So fresh\.csv was not looked at again/, 'a duplicate says the file was not looked at');
     const past = await sh(port, home, ['task', 'ran', 'p1', '3', '--', '--file', 'x.csv'], dir);
     assert.equal(past.code, 0, past.out);
     assert.deepEqual([seen[seen.length - 1].body.note, 'file' in seen[seen.length - 1].body], ['--file x.csv', false], 'past --, it is words');
@@ -126,12 +128,15 @@ test('Windows CLI: the same', async () => {
   assert.equal(r.code, 0, r.out);
   assert.equal(r.calls[0].body.file, path.resolve('out/fresh.csv'));
   assert.equal(r.calls[0].body.note, 'exported');
-  assert.match(r.out, /Kosmos saw fresh\.csv change during this run\./);
-  assert.match((await win(['task', 'ran', 'p1', '3', '--file', path.resolve('stale.csv')])).out, /Kosmos did not see stale\.csv change during this run/);
+  assert.match(r.out, /Kosmos saw fresh\.csv change since the run before\./);
+  assert.match((await win(['task', 'ran', 'p1', '3', '--file', path.resolve('stale.csv')])).out, /Kosmos did not see stale\.csv change since the run before/);
+  assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'first.csv'])).out, /Kosmos saw first\.csv change since the task was made\./, 'a first run');
   const plain = await win(['task', 'ran', 'p1', '3', 'exported']);
   assert.equal('file' in plain.calls[0].body, false);
   assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)/);
-  assert.doesNotMatch((await win(['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'again'])).out, /Kosmos (saw|did not see)/);
+  const dupw = (await win(['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'again'])).out;
+  assert.doesNotMatch(dupw, /Kosmos (saw|did not see)/);
+  assert.match(dupw, /So fresh\.csv was not looked at again/);
   const past = await win(['task', 'ran', 'p1', '3', '--', '--file', 'x.csv']);
   assert.deepEqual([past.calls[0].body.note, 'file' in past.calls[0].body], ['--file x.csv', false]);
   for (const args of [['--file'], ['--file', '--note', 'x'], ['--file', '']]) {

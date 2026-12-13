@@ -554,10 +554,11 @@ extension Board {
             let missedWords = missed == 0 ? ""
                 : ", after " + (ev["missedMore"] as? Bool == true ? "more than \(missed) missed runs" : missed == 1 ? "1 missed run" : "\(missed) missed runs")
             let unchanged = ev["unchanged"] as? Bool == true ? (ev["inferred"] as? Bool == true ? ", the same note again" : ", nothing new") : ""
-            // kosmos#10979: the file the run named, with when Kosmos saw it change and whether that was during this run.
+            // kosmos#10979: the file the run named, with the time Kosmos read off it and whether that is since the run before.
             var fileWords = ""
             if let name = s("file"), let at = s("fileAt") {
-                fileWords = ", checked " + name + " (" + (ev["fileInRun"] as? Bool == true ? "changed " + timed(at) + ", during this run" : "last changed " + timed(at) + ", before this run") + ")"
+                let since = s("fileSince") == "made" ? "the task was made" : "the run before"
+                fileWords = ", named " + name + " (" + (ev["fileInRun"] as? Bool == true ? "changed " + timed(at) + ", since " : "last changed " + timed(at) + ", not since ") + since + ")"
             }
             return (who.map { $0 + " ran it" } ?? "Ran") + (ev["late"] as? Bool == true ? ", late" : "") + missedWords + unchanged + fileWords
                 + (s("note").map { ": " + $0 } ?? "")
