@@ -99,6 +99,20 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
         await page.waitForTimeout(150);
         const onX = await page.evaluate(() => { const x = document.getElementById('sbadge-x'), r = x.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { at: at === x, shown: Number(getComputedStyle(x).opacity) > 0.5 }; });
         say(onX.at && onX.shown, tag + ' the pointer crossing the gap to the X keeps it up, and the X is what is under it', JSON.stringify(onX));
+        // The control for the resting arm: with the pointer on the badge the gap IS the wrapper's, so the probe can say no.
+        await page.hover('#sbadge > a');
+        await page.waitForTimeout(150);
+        say(!(await look(page)).cornerFree, tag + ' control: with the pointer on the badge, the gap belongs to it');
+        // A mouse click on the badge (its navigation held back here) then the pointer away: the X goes and the gap frees,
+        // though Chromium leaves the focus on the link (review 3: :focus-within kept both).
+        await page.evaluate(() => document.querySelector('#sbadge > a').addEventListener('click', (e) => e.preventDefault()));
+        await page.click('#sbadge > a');
+        await page.mouse.move(640, 300);
+        await page.waitForTimeout(250);
+        const ac = await look(page);
+        const focusedLink = await page.evaluate(() => document.activeElement === document.querySelector('#sbadge > a'));
+        say(!ac.xShown && ac.cornerFree, tag + ' after a mouse click on the badge and the pointer away, the X hides and the gap takes no click', JSON.stringify({ xShown: ac.xShown, cornerFree: ac.cornerFree, focusedLink }));
+        await page.evaluate(() => document.activeElement && document.activeElement.blur());
         await page.mouse.move(640, 300);
         await page.waitForTimeout(250);
         say(!(await look(page)).xShown, tag + ' the pointer away hides the X again');
