@@ -31933,7 +31933,7 @@ const server = http.createServer(async (req, res) => {
             if (outside(rel)) {
               // Review 2: the CLI's spelling (its own working folder) and the board's can differ by a link above the
               // project (on a Mac /var is /private/var), so both sides are also compared by their real paths.
-              try { rel = path.relative(fs.realpathSync(projF.folder), path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs))); } catch { /* the sentence below */ }
+              try { rel = path.relative(fs.realpathSync.native(projF.folder), path.join(fs.realpathSync.native(path.dirname(abs)), path.basename(abs))); } catch { /* the sentence below */ }
             }
             if (outside(rel)) throw new Error('that file is not in this project\'s folder (' + projF.folder + '), so it cannot be this run\'s proof, and this run was not recorded');
             if (rel.length > 500) throw new Error('that file\'s name inside the project folder is longer than 500 characters, so this run was not recorded');

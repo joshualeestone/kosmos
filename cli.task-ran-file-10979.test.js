@@ -38,7 +38,7 @@ function makeHome() {
 function answer(body) {
   if (body && body.note === 'again') return { task: { number: 3, lastRunFile: { name: 'fresh.csv', at: '2026-12-12T10:00:00.000Z', inRun: true } }, duplicate: true };
   const file = body && typeof body.file === 'string' ? body.file : null;
-  return { task: { number: 3, ...(file ? { lastRunFile: { name: path.basename(file), at: '2026-12-12T10:00:00.000Z', inRun: ['fresh.csv', 'first.csv'].includes(path.basename(file)), ...(path.basename(file) === 'first.csv' ? { since: 'made' } : {}) } } : {}) } };
+  return { task: { number: 3, ...(file ? { lastRunFile: { name: path.basename(file), at: '2026-12-12T10:00:00.000Z', ...(path.basename(file) === 'ahead.csv' ? {} : { inRun: ['fresh.csv', 'first.csv'].includes(path.basename(file)) }), ...(path.basename(file) === 'first.csv' ? { since: 'made' } : {}) } } : {}) } };
 }
 function withStub(fn) {
   const seen = [];
@@ -104,6 +104,7 @@ test('install/kosmos: --file sends an absolute path made from the folder it runs
     assert.equal(seen[1].body.file, '/abs/stale.csv', 'an absolute path is sent as given');
     assert.match(old.out, /Kosmos did not see stale\.csv change since the run before/);
     assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'first.csv'], dir)).out, /Kosmos saw first\.csv change since the task was made\./, 'a first run');
+    assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'ahead.csv'], dir)).out, /Kosmos recorded when ahead\.csv last changed, but cannot tell whether that was in this run/, 'review 5: no verdict');
     const plain = await sh(port, home, ['task', 'ran', 'p1', '3', 'exported'], dir);   // CONTROL: no --file
     assert.equal('file' in seen[seen.length - 1].body, false);
     assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)/);
@@ -131,6 +132,7 @@ test('Windows CLI: the same', async () => {
   assert.match(r.out, /Kosmos saw fresh\.csv change since the run before\./);
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', path.resolve('stale.csv')])).out, /Kosmos did not see stale\.csv change since the run before/);
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'first.csv'])).out, /Kosmos saw first\.csv change since the task was made\./, 'a first run');
+  assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'ahead.csv'])).out, /Kosmos recorded when ahead\.csv last changed, but cannot tell whether that was in this run/, 'review 5: no verdict');
   const plain = await win(['task', 'ran', 'p1', '3', 'exported']);
   assert.equal('file' in plain.calls[0].body, false);
   assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)/);

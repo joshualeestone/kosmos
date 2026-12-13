@@ -2911,7 +2911,8 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
       const since = prevRun ? null : setAt ? 'set' : madeAt ? 'made' : 'unknown';
       const notAfterReport = fileIn.mtimeMs <= at + RUN_FILE_SKEW_MS;
       const afterStart = prevRun ? fileIn.mtimeMs > prevRun + RUN_FILE_SKEW_MS : since === 'set' ? fileIn.mtimeMs >= setAt : since === 'made' ? fileIn.mtimeMs >= madeAt : false;
-      runFile = { name: fileIn.name, at: new Date(fileIn.mtimeMs).toISOString(), ...(since === 'unknown' ? {} : { inRun: afterStart && notAfterReport }), ...(since ? { since } : {}) };
+      // Review 5: a time past the report and its minute is a file dated ahead, so no verdict either way.
+      runFile = { name: fileIn.name, at: new Date(fileIn.mtimeMs).toISOString(), ...(since === 'unknown' || !notAfterReport ? {} : { inRun: afterStart }), ...(since ? { since } : {}) };
       changed.lastRunFile = runFile;
     } else delete changed.lastRunFile;
     /* kosmos#5643: an UNCHANGED run found nothing new: said with --unchanged (opts.unchanged), or a note that is the same

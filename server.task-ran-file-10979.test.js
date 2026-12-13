@@ -130,3 +130,13 @@ test('#10979 review 2: a name over 500 characters inside the folder is refused w
   assert.equal(r.status, 400);
   assert.match(r.json.error, /longer than 500 characters/);
 });
+
+test('#10979 review 5: on a disk that ignores case, a path spelled in another case is the same file', async (t) => {
+  const { id, n, folder } = fresh('Ran file case');
+  fs.writeFileSync(path.join(folder, 'r.csv'), 'x');
+  const other = path.join(path.dirname(folder), path.basename(folder).toUpperCase());
+  if (other === folder || !fs.existsSync(other)) { t.skip('this disk tells case apart, so another spelling is another folder'); return; }
+  const r = await ran(id, n, { note: 'a', file: path.join(other, 'r.csv') });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.task.lastRunFile.name, 'r.csv');
+});

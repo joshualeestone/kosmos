@@ -18,7 +18,10 @@ that run, so the run reads as checked rather than taken on trust.
   run (lastRunAt) or, for a first run, when the task was set to repeat (repeatSetAt; a task from before that field:
   when it was made, createdAt), and ends at the report (plus a minute for clock skew). Review 4: with neither time
   known, the run keeps the file and its time with no verdict (no inRun, since "unknown"), and the words say only
-  "(last changed <time>)". The run keeps `file: { name, at, inRun }` on the task (lastRunFile) and on its history event.
+  "(last changed <time>)". Review 5: the same when the file is dated after the report and its minute (the board reads
+  the time at report time, so only a file dated ahead can be there). The window opens a minute after the run before,
+  so a second run reported inside that minute reads "not since"; the same runner inside a minute is already a
+  duplicate run, so this costs only two different runners a minute apart. The run keeps `file: { name, at, inRun }` on the task (lastRunFile) and on its history event.
 - Words, the same on the page (web/index.html tkActPhrase), the CLI (engine/taskactphrase.js) and the phone
   (ios/Kosmos/TaskPageLogic.swift): after the run's other words, ", named <name> (changed <time>, since the run
   before)" or "(last changed <time>, not since the run before)"; a first run says "it was set to repeat" (or "the task
