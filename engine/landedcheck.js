@@ -124,7 +124,8 @@ function cachedFor(t, { now = Date.now } = {}) {
 const PATCH_SCAN = 1000;
 const PATCH_CHUNK = 100;
 const IN_MAIN_SLOTS = 3;
-/* Review 4: one whole check ends by this time, whatever each call's own limit, so a slot is never held for minutes. */
+/* Review 4: one whole check stops by about this time: the clock is read before each chunk, and each chunk's two calls
+   get only the time left (at least a second; review 5), so a slot is never held for minutes. */
 const IN_MAIN_DEADLINE_MS = 60 * 1000;
 let inMainRunning = 0;
 const DIFF_ARGS = ['-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.srcPrefix=a/', '-c', 'diff.dstPrefix=b/'];
@@ -187,7 +188,8 @@ async function inMainAnswer({ repo, sha }, { git, big, input, exists, now = Date
     if (now() > until) return null;   // review 4: out of time is could-not-tell, never false
     const chunk = shas.slice(i, i + PATCH_CHUNK).join('\n') + '\n';
     try {
-      if (patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await input([...DIFF_ARGS, '--git-dir', repo, ...DIFF_TREE, '--stdin'], chunk))).has(id)) return true;
+      const left = () => ({ timeout: Math.max(1000, Math.min(PATCH_TIMEOUT_MS, until - now())) });
+      if (patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await input([...DIFF_ARGS, '--git-dir', repo, ...DIFF_TREE, '--stdin'], chunk, left()), left())).has(id)) return true;
     } catch { return null; }
   }
   return false;

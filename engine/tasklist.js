@@ -224,7 +224,7 @@ function builtTag(x) {
      both CLIs print no second one when the tag already has it (a fallback tag without it still gets theirs); a task's own hold already printed [on hold] first. */
   if (x && x.builtForCaller === false) return (x.projectPaused === true && x.onHold !== true ? '[project paused] ' : '') + '[your part still open, though marked built] ';
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
-  const on = (x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '') + (inMain(x) ? ', its commit in main' : '');   // kosmos#10975
+  const on = (x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '') + (x && x.landedInMain === true ? ', its commit in main' : '');   // kosmos#10975: see builtWaitPhrase
   const since = builtSinceWords(x);   // " since <time>", with its leading space
   // "[built since T]", or after what it waits on "[built, waiting on a review, since T]" (the comma goes before " since").
   return '[built' + on + (since ? (on ? ',' : '') + since : '') + '] ';
@@ -233,11 +233,10 @@ function builtTag(x) {
 /* kosmos#10975 (feedback #10942 item 1): the board found the mark's commit on the main branch (landedInMain), so the row
    says so after what the mark waits on (review 1: a release or the person is still waited on with the change in main;
    nothing closes on its own). Read from the board, never worked out here. */
-function inMain(x) { return Boolean(x) && x.landedInMain === true; }
 function builtWaitPhrase(x) {
   return (x.builtWaitingOn === 'person' ? 'waits on the person'
     : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close') + builtSinceWords(x)
-    + (inMain(x) ? '; its commit is in main' : '');   // kosmos#10975
+    + (x.landedInMain === true ? '; its commit is in main' : '');   // kosmos#10975
 }
 function nextWords(x, now) {
   if (!x || !Object.prototype.hasOwnProperty.call(x, 'lastActivityAt')) return '';
@@ -356,7 +355,7 @@ function closedHowWords(x) {
 function builtWaitsWords(x) {
   const w = { person: 'the person', review: 'a review', release: 'a release' };
   return (x && typeof x.builtWaitingOn === 'string' && Object.hasOwn(w, x.builtWaitingOn) ? ', waiting on ' + w[x.builtWaitingOn] : '')
-    + (inMain(x) ? ', its commit in main' : '');   // kosmos#10975
+    + (x && x.landedInMain === true ? ', its commit in main' : '');   // kosmos#10975
 }
 function stateWords(x) {
   if (x.isClosed) return Number.isInteger(x.replacedBy) ? 'closed, replaced by task ' + x.replacedBy : x.closedUnrun === true ? 'closed, not run' : 'done' + closedHowWords(x);   // kosmos#8301
