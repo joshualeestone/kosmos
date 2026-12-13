@@ -1,0 +1,83 @@
+name: runner gc
+
+# kosmos#11018: each self-hosted runner's checkout (_work/kosmos/kosmos) had grown to 13 and 14 GB of .git/objects
+# on 12-13, while a full clone's pack is about 490 MiB: every pull request run fetches that request's merge commit
+# into the same checkout, and the old ones stay. That left the Mac 90% full, too thin for a simulator half (#11018).
+# This job, started by hand, compacts ONE runner's own checkout, as that runner's own user, in its own workspace: it
+# expires the reflog and runs `git gc --prune=now` (not --aggressive). That removes only objects no ref reaches; full
+# history stays, which test.yml needs (#1794), and anything removed can be fetched from GitHub again. Nothing is
+# deleted with rm. It first stops, changing nothing, if the checkout holds anything that exists only there: a local
+# branch commit no remote-tracking ref reaches, or a stash. The before and after sizes are printed for #11018.
+#
+# Both runners carry the same labels, so the job lands on whichever is free; it acts only when it landed on the
+# runner named in the input, and says so otherwise (dispatch again). A runner runs one job at a time, so no other
+# job can use the checkout while this one compacts it. The machine's job guard (tools/ci-runner-job-guard.sh)
+# allows workflow_dispatch, which only someone with write access can start. Main only.
+# Pinned by tools/test-ci-runner-gc-11018.sh.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: The self-hosted runner whose checkout to compact
+        required: true
+        type: choice
+        options:
+          - kosmos-ci-agent1s
+          - kosmos-ci-agent1s-2
+
+# kosmos#6742: every workflow carries this, so a board started by one can never send a real install ping. This job
+# starts no board; the line is here for the guard that holds every workflow to it (tools/test-ci-created-url-6742.sh).
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-gc
+  cancel-in-progress: false
+
+jobs:
+  gc:
+    name: compact one runner's checkout
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ["self-hosted", "macOS", "arm64", "kosmos-ci"]
+    timeout-minutes: 60
+    steps:
+      - id: gc
+        name: Compact this runner's own checkout
+        # Values arrive through env, never pasted into the script.
+        env:
+          WANT: ${{ inputs.runner }}
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -u
+          if [ "$RUNNER_NAME" != "$WANT" ]; then
+            echo "::warning::this job landed on $RUNNER_NAME, not $WANT: nothing was changed. Dispatch again when $WANT is idle."
+            exit 0
+          fi
+          ws="$GITHUB_WORKSPACE"
+          if [ ! -d "$ws/.git" ]; then echo "no checkout at $ws on $RUNNER_NAME: nothing to compact"; exit 0; fi
+          cd "$ws" || exit 1
+          top="$(git rev-parse --show-toplevel 2>/dev/null)" || top=""
+          if [ "$top" != "$(pwd -P)" ]; then echo "::error::$ws is not the top of a git checkout: nothing changed"; exit 1; fi
+          url="$(git config --get remote.origin.url)" || url=""
+          if [ "$url" != "$ORIGIN" ] && [ "$url" != "$ORIGIN.git" ]; then echo "::error::this checkout's origin is not this repo: nothing changed"; exit 1; fi
+          size() { du -sk .git/objects | cut -f1; }
+          free() { df -k . | awk 'NR==2 {print $4}'; }
+          before=$(size); free_before=$(free)
+          echo "runner $RUNNER_NAME, before: .git/objects $((before / 1024)) MB, $((free_before / 1024 / 1024)) GB free"
+          git count-objects -vH
+          echo "local branches:"; git for-each-ref --format='  %(refname:short) %(objectname:short)' refs/heads
+          only="$(git rev-list --branches --not --remotes --max-count=5)" || { echo "::error::could not read the local branches: nothing changed"; exit 1; }
+          if [ -n "$only" ]; then echo "::error::a local branch holds commits no remote-tracking ref has (first: $(printf '%s' "$only" | head -1)): nothing changed"; exit 1; fi
+          stash="$(git for-each-ref refs/stash)" || { echo "::error::could not read the stash: nothing changed"; exit 1; }
+          if [ -n "$stash" ]; then echo "::error::this checkout has a stash: nothing changed"; git stash list; exit 1; fi
+          echo "no local-only branch commits and no stash"
+          git reflog expire --expire=now --expire-unreachable=now --all || exit 1
+          git gc --prune=now --quiet || exit 1
+          git fsck --connectivity-only --no-dangling || { echo "::error::git fsck after the gc failed on $RUNNER_NAME"; exit 1; }
+          after=$(size); free_after=$(free)
+          echo "runner $RUNNER_NAME, after: .git/objects $((after / 1024)) MB, $((free_after / 1024 / 1024)) GB free"
+          echo "freed $(( (before - after) / 1024 )) MB of .git/objects"
+          git count-objects -vH
