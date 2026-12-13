@@ -58,6 +58,9 @@ function chk(ok, label, extra) {
   // the real route) a run naming a file written just now (F1).
   tasks.create(proj.id, { sentence: 'Export the weekly report', who: 'ada' });
   tasks.setRepeat(proj.id, 1, { every: 'hour' });
+  // The repeat is dated before the first run below, as a real one is: a first run earlier than its own start has no
+  // window at all, so F2's "not since it was set to repeat" would not be a real verdict.
+  projects.mutate(proj.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, repeatSetAt: new Date(top - 10 * HOUR).toISOString() } : t)) }));
   tasks.recordRun(proj.id, 1, 'ada', 'old export', top - 3 * HOUR, { file: { name: 'old.csv', mtimeMs: top - 30 * HOUR } });
   tasks.recordRun(proj.id, 1, 'ada', 'skipped the export', top - 2 * HOUR);
   // 2: the CONTROL, its runs name no file.

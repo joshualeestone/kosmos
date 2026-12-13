@@ -49,3 +49,9 @@ That a file's modified time says the run made it. A tool can set a file's time, 
 words say what Kosmos saw ("changed since the run before"), not that the run did the work. Review 2: a run's window
 starts a minute after the run before's report (the same minute of clock skew the end allows), so one write never counts
 for two runs; a task with no readable creation time never counts a first run's file as in the run.
+
+## Not done here: a path relative to the project folder (rebased review)
+A sandbox that shows the project folder under another path sends a full path the board cannot map, and the run is
+refused with "not in this project's folder, so this run was not recorded" (nothing false is recorded; the agent can
+run again without --file). Accepting a name relative to the project folder is a new form for the CLIs and the route,
+not a fix to this one, so it is left for its own card.
