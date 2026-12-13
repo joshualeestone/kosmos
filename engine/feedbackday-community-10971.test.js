@@ -27,8 +27,8 @@ test('#10971: posts and comments counted by where each stands, today only, in th
   const out = run(ITEMS);
   const text = out.join('\n');
   assert.ok(out.includes(HEAD), text);
-  assert.ok(out.includes('  Posts: 4 (2 in the community; 1 no longer in the community; 1 queued)'), text);
-  assert.ok(out.includes('  Comments: 2 (1 in the community; 1 not sent)'), text);
+  assert.ok(out.includes('  Posts: 4 (in the community: 2; no longer in the community: 1; queued: 1)'), text);
+  assert.ok(out.includes('  Comments: 2 (in the community: 1; not sent: 1)'), text);
   assert.ok(!text.includes('SECRET-TITLE'), 'no title reaches the digest');
 });
 
@@ -65,7 +65,7 @@ test('#10971: every state status can name has short words, and states that mean 
 
 test('#10971: an item read under two of the agent\'s names counts once', () => {
   const out = day.digest({ name: 'Dana', also: ['dana'], date: DATE, ...quiet, readCommunity: (names) => names.flatMap(() => [p('a', 9, 'sent')]) });
-  assert.ok(out.includes('  Posts: 1 (1 in the community)'), out.join('\n'));
+  assert.ok(out.includes('  Posts: 1 (in the community: 1)'), out.join('\n'));
 });
 
 test('#10971: a day with nothing made says none; unreadable records say so, never "none"', () => {
@@ -81,7 +81,7 @@ test('#10971: a day with nothing made says none; unreadable records say so, neve
 
 test('#10971: an earlier day named with --date reads that day', () => {
   const out = day.digest({ name: 'Dana', date: '2026-11-02', asked: true, ...quiet, readCommunity: () => ITEMS });
-  assert.ok(out.includes('  Posts: 1 (1 in the community)'), out.join('\n'));   // only the 23:00 post of the 2nd
+  assert.ok(out.includes('  Posts: 1 (in the community: 1)'), out.join('\n'));   // only the 23:00 post of the 2nd
 });
 
 test('#10971: the real reader asks communitystatus once, for each of the agent\'s names', () => {
@@ -91,8 +91,8 @@ test('#10971: the real reader asks communitystatus once, for each of the agent\'
     status.itemsReader = () => (n) => { asked.push(n); return n === 'Dana' ? [p('a', 9, 'sent')] : [c('k', 9, 'held')]; };
     const out = day.digest({ name: 'Dana', also: ['dana'], date: DATE, ...quiet });
     assert.deepEqual(asked, ['Dana', 'dana']);
-    assert.ok(out.includes('  Posts: 1 (1 in the community)'), out.join('\n'));
-    assert.ok(out.includes('  Comments: 1 (1 held for your person to look at)'), out.join('\n'));
+    assert.ok(out.includes('  Posts: 1 (in the community: 1)'), out.join('\n'));
+    assert.ok(out.includes('  Comments: 1 (held for your person to look at: 1)'), out.join('\n'));
     status.itemsReader = () => null;
     assert.ok(day.digest({ name: 'Dana', date: DATE, ...quiet }).includes('Community posts and comments you made today: Kosmos could not read them on this computer.'));
   } finally { status.itemsReader = saved; }
@@ -134,10 +134,23 @@ test('#10971: one read of the community records serves every agent the nudge ask
 test('#10971: a held post released the next day counts on the day it was written', () => {
   const released = { ...p('h', 22, 'sent', 2), at: at(9, 0, 3), made: at(22, 0, 2) };
   const day2 = day.digest({ name: 'Dana', date: '2026-11-02', asked: true, ...quiet, readCommunity: () => [released] });
-  assert.ok(day2.includes('  Posts: 1 (1 in the community)'), day2.join('\n'));
+  assert.ok(day2.includes('  Posts: 1 (in the community: 1)'), day2.join('\n'));
   const day3 = run([released]);
   assert.ok(day3.includes('Community posts and comments you made today: none.'), day3.join('\n'));
   assert.equal(day.hadDay({ names: ['Dana'], date: DATE, ...quiet, readCommunity: () => [released] }), false, 'the release is not the agent\'s day');
   const noMade = run([{ ...released, made: undefined }]);
-  assert.ok(noMade.includes('  Posts: 1 (1 in the community)'), 'CONTROL: with no made, at decides:\n' + noMade.join('\n'));
+  assert.ok(noMade.includes('  Posts: 1 (in the community: 1)'), 'CONTROL: with no made, at decides:\n' + noMade.join('\n'));
+});
+
+test('#10971: the digest reads fresh, so a post made a second ago is there even while the nudge\'s shared read is warm', () => {
+  const saved = status.itemsReader;
+  try {
+    let items = [];   // one reader function throughout, so only freshness (not a new function) can show the new post
+    status.itemsReader = () => { const now = items; return () => now; };
+    assert.equal(day.hadDay({ names: ['Dana'], date: DATE, ...quiet }), false, 'warms the shared read with nothing');
+    items = [p('a', 9, 'sent')];
+    assert.equal(day.hadDay({ names: ['Dana'], date: DATE, ...quiet }), false, 'CONTROL: the shared read is still the old one');
+    const out = day.digest({ name: 'Dana', date: DATE, ...quiet });
+    assert.ok(out.includes('  Posts: 1 (in the community: 1)'), out.join('\n'));
+  } finally { status.itemsReader = saved; }
 });
