@@ -31332,7 +31332,7 @@ const server = http.createServer(async (req, res) => {
       const refusal = who.refusal || notOnProjectRefusal(who, id, 'change its tasks', 'the task was not changed', 'change a task');
       if (refusal) { sendJson(res, refusal[0], { error: refusal[1] }); return; }
       try {
-        const report = {};   // kosmos#10957: filled when a new list replaced different checks
+        const report = {};   // kosmos#10957: filled when a new list replaced different checks, or a clear took checks off
         const whoSet = { by: who.card ? who.card.sessionName : null, person: viaScreen, report };
         const t = 'check' in body ? tasks.setDoneWhenCheck(id, taskDoneWhen[2], body.check, body.text, whoSet)
           : tasks.setDoneWhen(id, taskDoneWhen[2], body.doneWhen, whoSet);
