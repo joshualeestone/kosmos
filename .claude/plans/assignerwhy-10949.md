@@ -11,7 +11,7 @@ Card: kosmos#10949 (split from #10936 ask 1). Option 1 of the card's three: say 
 - **What it says, Kosmos's own facts only:** "free for at least N minutes" (idleSince is not saved, so after a
   restart of the board or the Assigner the clock starts again: a lower bound); how many OTHER members of the same
   project were free in the same pass AND could have been given this task by pick's own rules (whoMayGet, plus the
-  review-only skip pick also makes), worded "could have been given it then", which is what is measured (a failover move records no count); the agent's role here as set, or
+  review-only skip pick also makes), worded "could have been given it at the pick", which is what is measured (a failover move records no count); the agent's role here as set, or
   "No role set here" only when the Assigner read none (a give with no why says nothing about the role). The role ends
   "(role words are not matched to the task)" (a review-only role does keep a member out, #7429), so it does not read as a reason. A failover move names who it came from; a take-back
   (agent could not be reached, server.js givePart, marked by an explicit takeBack flag) says so instead of a reason.
@@ -24,12 +24,15 @@ Card: kosmos#10949 (split from #10936 ask 1). Option 1 of the card's three: say 
 
 ## Weakest premise
 "Ready in the same pass" is a snapshot of one tick: a member that became ready a minute later is not counted, and
-"no other member could have been given it" can read as stronger than it is: a member counted may then be given other work in the same
-pass, or held by the hourly caps, and the row does not say why this member and not one of them (roster order). The words say "could have been given it then", the moment of the pick.
+"no other free member could have been given it" can read as stronger than it is: a member counted may then be given other work in the same
+pass, or held by the hourly caps, and the row does not say why this member and not one of them (roster order). The words say "could have been given it at the pick", the moment of the pick.
 
 ## Not done
 - The server's stdout log line is unchanged (it already names the agent and the task).
 - Interaction with #10944 (same file, different hunk: hasOpenWork's helper): whichever merges second rebases.
+
+## Wording rounds
+Rounds 2 to 6 each reworded the count line; it now names both limits a reader needs ("free", "at the pick").
 
 ## Tests
 engine/assignerwhy-10949.test.js (9, incl. tick's seventh argument), server.assignerwhy-10949.test.js (2: the real
