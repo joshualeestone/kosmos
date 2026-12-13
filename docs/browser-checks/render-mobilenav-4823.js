@@ -71,7 +71,8 @@ const CLOSING = new WeakSet();
    this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
 const LO1_AT = new WeakMap();   // page -> { click: ms, newDoc: ms or 0, noDoc: true when none came within 8s }
 const OPENED_AT = new WeakMap();   // page -> ms it was opened
-const READY_AT = new WeakMap();   // page -> ms open() handed it to its arm (kosmos#10870: before it, open() is still loading and reloading it)
+// kosmos#10870: page -> ms open() handed it to its arm; before that, open() is still loading and reloading it.
+const READY_AT = new WeakMap();
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },
@@ -148,6 +149,7 @@ const teardownFails = [];
   const errs = [];
   let ignored = 0;   // kosmos#10226: printed with "no page errors", so a log shows whether the filter fired
   let atTeardown = 0;   // kosmos#10870: of those, how many came once the page's teardown had started
+  let firstTeardown = '';   // kosmos#10870: the first of those, its age since OPENED_AT and its page's theme
   for (const engine of ENGINES) {
     const browser = await playwright[engine].launch(engine === 'chromium'
       ? { headless: process.env.HEADED === '0', args: ['--host-resolver-rules=MAP remote.test 127.0.0.1'] }
@@ -195,7 +197,15 @@ const teardownFails = [];
       live.set(ctx, page);
       OPENED_AT.set(page, Date.now());
       page.on('pageerror', (e) => {
-        if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) { ignored += 1; if (CLOSING.has(page)) atTeardown += 1; return; }
+        if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) {
+          ignored += 1;
+          if (CLOSING.has(page)) {
+            atTeardown += 1;
+            if (!firstTeardown) firstTeardown = ', first ' + engine + ' ' + theme + ' +'
+              + (Date.now() - OPENED_AT.get(page)) + 'ms';
+          }
+          return;
+        }
         let when = '';   // put before the message: the run's summary keeps only the first 200 characters of a FAIL line
         if (cutOffByReload(e.message, 'http://' + host + ':' + port)) {
           const now = Date.now(), t = LO1_AT.get(page);
@@ -466,7 +476,8 @@ const teardownFails = [];
       await browser.close().catch((e) => teardownFails.push('browser.close: ' + (e && e.message)));
     }
   }
-  chk(errs.length === 0, 'no page errors', JSON.stringify(errs.slice(0, 3)) + ' ignored cut-offs=' + ignored + ' (at teardown ' + atTeardown + ')');
+  chk(errs.length === 0, 'no page errors', JSON.stringify(errs.slice(0, 3)) + ' ignored cut-offs=' + ignored
+    + ' (at teardown ' + atTeardown + firstTeardown + ')');
   chk(unsettled === 0, 'every wait for the menu to settle settled', String(unsettled));
   chk(abortedLive === 0, 'no proxied remote.test request failed while its page was open (kosmos#5921)', abortedLive + ' ' + JSON.stringify(abortedWhy.slice(0, 3)));
   chk(teardownFails.length === 0, 'every context and browser closed cleanly (kosmos#5921)', JSON.stringify(teardownFails));
