@@ -24612,6 +24612,7 @@ const server = http.createServer(async (req, res) => {
         }
         const postNames = postFiles && postFiles.length > 1 && went
           ? (delivery.id && carried && postFiles.every((r) => carried.has(r.id)) ? postFiles.map((r) => r.name) : []) : null;
+        // `pinned` stays LAST: install/kosmos lifts it off the end of this answer (pinned by server.phonenotify-718.test.js).
         sendJson(res, 200, Object.assign(postNames ? { delivery, attachedAll: postNames } : { delivery }, pinOut ? { pinned: pinOut } : {}));
         // #6254: an agent's room post -> a `posted` phone notification (best-effort, after the response, like
         // the attribution below). A reply to the PERSON's own post, or (kosmos#8699) a post that names them by @-name or
