@@ -103,6 +103,11 @@ test('moves: the limited agent\'s open part goes to the idle agent on another pr
     assert.deepEqual(
       { s: out.toAssign[0].session, p: out.toAssign[0].projectId, n: out.toAssign[0].n, part: out.toAssign[0].partId, from: out.toAssign[0].from },
       { s: w.key.mvgem, p: w.pid, n: h.n, part: h.partId, from: w.key.mvlim });
+    /* #10949: a move records how long the receiver was free, but no count of others: pick's rules (whoMayGet) judge the
+       part as held, so a count would be 0 by construction and claim nobody else was free. */
+    const why = out.toAssign[0].why || {};
+    assert.equal(Number.isSafeInteger(why.freeMin), true, 'the move carries no freeMin: ' + JSON.stringify(why));
+    assert.equal('others' in why, false, 'a move claimed a count of others: ' + JSON.stringify(why));
   } finally { w.restore(); }
 });
 

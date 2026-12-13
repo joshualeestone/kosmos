@@ -10,10 +10,10 @@ Card: kosmos#10949 (split from #10936 ask 1). Option 1 of the card's three: say 
   (tkActPhrase) and the CLIs (engine/taskactphrase.js) already render. No new surface.
 - **What it says, Kosmos's own facts only:** "free for at least N minutes" (idleSince is not saved, so after a
   restart of the board or the Assigner the clock starts again: a lower bound); how many OTHER members of the same
-  project were free in the same pass (a review-only or swarm-off member is not counted: pick never gives it the
-  project's tasks), worded "free then" so it claims the moment, not availability; the agent's role here as set, or
+  project were free in the same pass AND could have been given this task by pick's own rules (whoMayGet, plus the
+  review-only skip pick also makes), worded "free then" so it claims the moment, not availability; the agent's role here as set, or
   "No role set here" only when the Assigner read none (a give with no why says nothing about the role). The role ends
-  "(roles are not used to choose)", so it does not read as a reason. A failover move names who it came from; a take-back
+  "(role words are not matched to the task)" (a review-only role does keep a member out, #7429), so it does not read as a reason. A failover move names who it came from; a take-back
   (agent could not be reached, server.js givePart, marked by an explicit takeBack flag) says so instead of a reason.
 - **Readiness found first:** step() now finds every ready agent in a first pass (same checks, same order as before),
   then picks. This is what lets a pick count the others; no behaviour changes.
