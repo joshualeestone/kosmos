@@ -37,6 +37,7 @@ function fakeDom() {
     sec,
     activeElement: body,
     querySelector: (sel) => (/\.dsec:not\(\[hidden\]\)/.test(sel) && sec.shown ? sec : null),
+    querySelectorAll: () => [],   // no step heading and no first control here: those are the browser check's
     readyState: 'complete',
     getElementById: (id) => byId.get(id) || null,
     createElement() {

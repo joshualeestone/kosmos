@@ -54760,13 +54760,14 @@ function sbadgeClosedRecently(now) {
 function sbadgeClose(ev) {
   try { localStorage.setItem(SBADGE_KEY, String(Date.now())); } catch { /* not kept: it comes back next launch */ }
   const el = document.getElementById('sbadge');
-  /* Closed with no pointer (the keyboard, or assistive tech: a click whose detail is 0, as a pointer's never is) while
-     the focus is on the X, the focus would fall to the page's body, the start of the Tab order. It goes to the screen
-     on show instead, through what the board already has, so nothing is borrowed and nothing has to be undone: the open
+  /* Closed by a key press (Enter or Space on the X: a click whose detail is 0, as a pointer's never is) while the
+     focus is on the X, the focus would fall to the page's body, the start of the Tab order. It goes to the screen on
+     show instead, through what the board already has, so nothing is borrowed and nothing has to be undone: the open
      section (.dsec: labelled, focusable, with the keyboard landing ring kbd-landed of #4961, which a pointer press
-     clears), else focusBoardHome (the lit tab, else Agents, else the burger: each named, each drawing its own ring). A
-     close by the pointer moves no focus, in any engine (Chromium focuses a clicked button; WebKit does not), and a
-     close with the focus elsewhere leaves it there. */
+     clears), else the screen's own focusable heading (a Create step's title, where that flow puts the focus), else on a
+     screen with no tab of its own (Create's first step) its first control, else focusBoardHome (the lit tab, else
+     Agents, else the burger, else the heading; focusing a tab can scroll the page to its top, so the focus is in view). A close by the pointer moves no focus, in any engine (Chromium focuses a
+     clicked button; WebKit does not), and a close with the focus elsewhere leaves it there. */
   const had = !!(el && el.contains(document.activeElement)) && !!ev && ev.detail === 0;
   if (el) el.remove();
   if (had) {
@@ -54775,6 +54776,16 @@ function sbadgeClose(ev) {
       dsec.classList.add('kbd-landed');
       dsec.focus({ preventScroll: true });
       if (document.activeElement !== dsec) dsec.classList.remove('kbd-landed');   // the focus did not take
+    }
+    const shown = (x) => x.getClientRects().length > 0;
+    if (document.activeElement === document.body) {
+      const head = [...document.querySelectorAll('section.panel:not([hidden]) h2[tabindex="-1"]')].find(shown);
+      if (head) head.focus({ preventScroll: true });
+    }
+    const lit = document.querySelector('#tabs .tab.on');
+    if (document.activeElement === document.body && !(lit && shown(lit))) {   // a screen with no tab of its own (Create)
+      const first = [...document.querySelectorAll('section.panel:not([hidden]) :is(button, a[href], input, select, textarea):not([disabled]):not([tabindex="-1"])')].find(shown);
+      if (first) first.focus({ preventScroll: true });
     }
     if (document.activeElement === document.body && typeof focusBoardHome === 'function') focusBoardHome();
   }
