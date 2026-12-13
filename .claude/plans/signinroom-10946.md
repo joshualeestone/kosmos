@@ -4,7 +4,7 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 
 ## The four points
 
-1. **Room above the pad: measured, not fixed here; a follow-up card.** Two ways of aiming the scroll 8 pt below the row
+1. **Room above the pad: measured, not fixed here; follow-up kosmos#10986.** Two ways of aiming the scroll 8 pt below the row
    were built and measured on a local simulator (padding under the id taken back outside it; a 1 pt mark overlaid on the
    row, placed 8 pt below it by an alignment guide); with each, the row still ended flush with the pad on its side. The
    run that would have shown why (the same scroll upright) was stopped at Splinter's request (21:36: no simulator on the
@@ -22,20 +22,26 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    reading the height from before a slow pad) no longer matters, since no guard reads it. Rejected: deciding landscape by
    the size class (built first, then measured: it kept the harm) and by width against height (an iPhone SE upright with
    the pad and its suggestion bar up is wider than the space is tall, so it would read as landscape).
-   Weakest premise: one simulator size. On a smaller iPhone at a larger text size the boxes could move partly under the
-   Back bar; they keep focus, so typing still lands, and Sign in stays reachable, which is the trade made here.
+   Weakest premise: one simulator size and one sample. Reasoned, not measured: on its side the space above the pad is
+   about 177 pt on an iPhone 17e, and a company's sign-in link (about 50 pt) or an error line between the boxes and the
+   row, or a smaller iPhone or a larger text size, would push the focused boxes partly under the Back bar. They keep
+   focus, so typing still lands, and Sign in stays reachable, which is the trade made here.
    A side effect seen in the measuring: the large-text test, run straight after a landscape test, launched while the
-   simulator was still turning back, and the skip left the row under the pad. The turn trigger covers that.
+   simulator was still turning back, and the skip left the row under the pad. With the skip gone the row is scrolled
+   on that launch too; the tests now also start upright (setUp) and turn back in tearDown.
 3. **The sentence.** `SignIn.codeSentWords` is what the logic test checks; the view joins the same three parts itself, for
    the bold address. The UI test now checks the whole label (the sample address with its break points), so a drift in
    the view's join fails it.
 4. **The CI iPhone's fit.** The default-text test assumed New to Kosmos+? fits above the pad on the CI iPhone (the
    smallest the selected Xcode offers). Now it reads whether the step fits (the title still below the Back bar) and checks
    New to Kosmos+? in view only then; Send again and Sign in are checked on every iPhone. Where the step does not fit, the
-   row is scrolled into view by design, and the large-text test covers that.
+   row is scrolled into view by design, and the large-text test covers that. So the default-text fit is no longer
+   pinned on any iPhone: that is the trade the card asked for (a smaller CI iPhone is not a red). On the not-fit branch
+   New to Kosmos+? is swiped into view before the test taps it, so the tap cannot land on Back.
 
-A new UI test turns the device on its side and checks the code boxes are in view and Send again and Sign in are not
-under the pad. Every test in the class now starts upright (setUp): a sideways launch leaked into a later test in one
+A new UI test opens the code step upright, waits for the pad, turns the device on its side, and checks the code boxes
+are in view and Send again and Sign in are not under the pad. It checks where the row ends up after a turn, not which
+trigger moved it (the turn's, or the pad's new height on the new layout, which can also fire). Every test in the class now starts upright (setUp): a sideways launch leaked into a later test in one
 local run and hung it. ui-sample.sh's count for TextSetupUITests goes from 8 to 9.
 
 ## Tests
