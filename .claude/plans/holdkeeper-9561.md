@@ -35,7 +35,8 @@ keeps passing unchanged.
   - `mayRun()`;
   - `beginTurn(parts)`;
   - `turnHeld(kind, parts, r)`;
-  - `retryFailed(parts, r)`: a strike;
+  - `landed()`: the turn has a result;
+  - `retryFailed(parts, r, wasRetry, before)`: a strike (`before` clears the supervisor's put-back flag first);
   - `setAsideLast(parts)`;
   - `turnPassed(failedRetry, asideAs)`;
   - `turnThrew(parts, putBack)`;

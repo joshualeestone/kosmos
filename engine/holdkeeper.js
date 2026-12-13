@@ -19,7 +19,9 @@
  *   mayRun()                   whether the next turn may start (consumes a due retry)
  *   beginTurn(parts)           a turn is starting with these messages
  *   turnHeld(kind, parts, r)   it failed on the sign-in or the limit
- *   retryFailed(parts, r)      a retry failed for another reason, with strikes left (true when it was kept)
+ *   landed()                   the turn has a result: its messages are no longer in flight
+ *   retryFailed(parts, r, wasRetry, before)
+ *                              a retry failed for another reason, with strikes left (true when it was kept)
  *   setAsideLast(parts)        the last strike: the messages are written beside the kept file
  *   turnPassed(failed, aside)  any other outcome (ends a spell, or moves a drain on)
  *   turnThrew(parts, putBack)  the turn threw (true when a held batch went back)
@@ -41,7 +43,7 @@
 
    🔑 WHAT HAPPENS NOW, for gemini and grok (win32keyed sets `signedOut` or `quota`):
      1. The batch goes back at the FRONT of the queue, as its messages, and is also saved to a
-        file (keptStoreAt), so a supervisor that is stopped and started again hands it to the
+        file (keptStoreAt, in win32codexsup.js), so a supervisor that is stopped and started again hands it to the
         new session instead of dropping it.
      2. The board is told ONCE per spell, on the line Claude Code's StopFailure hook writes
         (kosmos-report-hook.js): blocked, auto, owner provider, on 'provider api
@@ -66,7 +68,7 @@
         in all; the last such failure ends the spell (otherwise the card would read held for
         ever), and its idle says the kept messages could not be delivered.
    Gemini and grok only. Codex sets neither. Antigravity's turn does (win32agy.runAgyTurn),
-   but it is left out on purpose (`keeps` below): #5948 is the keyed runners, and agy has its own
+   but it is left out on purpose (`keeps`, set by win32codexsup.js): #5948 is the keyed runners, and agy has its own
    sign-in handling (agystatus). A signed-out agy agent on Windows still loses its batch. */
 const SIGNED_OUT_ON = 'provider api (authentication_failed)';
 /* The word Claude Code's StopFailure hook already writes for a usage limit (#5805, status.js
@@ -127,7 +129,8 @@ function createHoldKeeper(deps) {
   const pump = () => d.pump();
   const setT = d.setTimeout || setTimeout;
   const clearT = d.clearTimeout || clearTimeout;
-  const later = (fn, ms) => { const t = setT(fn, ms); if (t && typeof t.unref === 'function') t.unref(); return t; };
+  /* `tag` names the timer for a test's fake setTimeout; a real one passes it to fn, which ignores it. */
+  const later = (fn, ms, tag) => { const t = setT(fn, ms, tag); if (t && typeof t.unref === 'function') t.unref(); return t; };
   /* A test seam overrides both intervals; otherwise each reason has its own (HOLDS). */
   const retryMsFor = (kind) => (Number.isFinite(d.retryMs) && d.retryMs > 0 ? d.retryMs
     : (kind && HOLDS[kind] ? HOLDS[kind].retryMs : RETRY_MS));
@@ -211,7 +214,7 @@ function createHoldKeeper(deps) {
      would send them again. Ends with the run (stop). */
   function persistLater() {
     if (persistTimer || !running()) return;
-    persistTimer = later(() => { persistTimer = null; if (running()) persist(); }, retryMsFor(null));
+    persistTimer = later(() => { persistTimer = null; if (running()) persist(); }, retryMsFor(null), 'persist');
   }
 
   /* A kept file that could not be read at start (an antivirus or the indexer holding it, say) is read again on the
@@ -233,7 +236,7 @@ function createHoldKeeper(deps) {
       if (k && k.ok === false && !k.aside) { reloadKeptLater(); return; }
       if (turning()) { takeKeptNow(k); return; }
       applyKept(k);
-    }, retryMsFor(null));
+    }, retryMsFor(null), 'reload');
   }
 
   /* A file read while a turn runs (#9626 review): its messages are taken NOW and the file is written again at once, old
@@ -281,7 +284,7 @@ function createHoldKeeper(deps) {
       /* Never while a turn runs: its own report (a needs_you, say) could land between the clear's read and its write and
          be overwritten. The turn's end runs it (pump). */
       if (!held && clearOwed) { if (turning()) clearDue = true; else clearSeam(); }
-    }, retryMsFor(held));
+    }, retryMsFor(held), 'retry');
   }
 
   /* A refusal that will not change for this run: stop writing, and say it once. */
@@ -410,7 +413,7 @@ function createHoldKeeper(deps) {
     announced = false;
     seamWritten = false;
     if (retryTimer) { clearT(retryTimer); retryTimer = null; }
-    /* A big backlog can outlast the retry that ended the spell (a turn takes at most BATCH_CHARS):
+    /* A big backlog can outlast the retry that ended the spell (a turn takes at most win32codexsup.js's BATCH_CHARS):
        what is still waiting stays on record until it has had its turn. */
     if (wasHeld || draining) draining = queue.length > 0;   // only a spell that just ended starts a drain
     strikes = 0;
@@ -502,9 +505,12 @@ function createHoldKeeper(deps) {
   /* A RETRY (these messages were kept, maybe across a restart) that fails for another reason,
      a network blip say, stays in the spell and is retried on the timer, up to RETRY_STRIKES
      failed retries in all, before it goes the way of any failed turn: one transient failure does not lose what the spell kept,
-     and the board is not told it answers again when it did not. True when it was kept for the next retry. */
-  function retryFailed(parts, r, wasRetry) {
+     and the board is not told it answers again when it did not. True when it was kept for the next retry.
+     `before` runs first, before anything is put back or said: the supervisor marks the batch as no longer its own to
+     put back, so a throw from `say` below cannot make its catch put the batch back a second time (review 1). */
+  function retryFailed(parts, r, wasRetry, before) {
     if (!(wasRetry && !(r && r.ok) && strikes < RETRY_STRIKES - 1)) return false;
+    if (typeof before === 'function') before();
     strikes += 1;
     putBack(parts);
     persist();
@@ -613,7 +619,7 @@ function createHoldKeeper(deps) {
   }
 
   return { restore, beforePump, mayRun, beginTurn, landed, turnHeld, retryFailed, setAsideLast, turnPassed, turnThrew,
-    answeredAfterStop, full, keepSent, stop, state, snapshot, isHeld: () => Boolean(held) };
+    answeredAfterStop, full, keepSent, stop, state, snapshot };
 }
 
 module.exports = { createHoldKeeper, holdOf, HOLDS, HOLD_ONS, SIGNED_OUT_ON, RATE_LIMIT_ON, RETRY_MS, QUOTA_RETRY_MS,

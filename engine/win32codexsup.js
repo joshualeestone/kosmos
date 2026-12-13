@@ -389,7 +389,6 @@ function superviseCodexStreaming(spec, opts) {
   const keeper = createHoldKeeper({ name: s.name, runner, keeps, kept, board, queue, say, retryMs: o.retryMs,
     isRunning: () => running, isTurning: () => turning, pump: () => pump() });
 
-
   /* Drop stale rows this name accumulated from earlier supervisor lives (#2720's
      shape): each codex supervisor start is a fresh session, and nothing removes the
      row of the one that ended. Keep only the id just started. */
@@ -621,7 +620,7 @@ function superviseCodexStreaming(spec, opts) {
          that then fails for another reason is an ordinary failed turn, as for any message. */
       keeper.landed();
       /* A retry that failed for another reason, with strikes left, is kept for the next retry (holdkeeper.js). */
-      if (keeper.retryFailed(batch.parts, r, wasRetry)) { putBack = false; turning = false; return; }
+      if (keeper.retryFailed(batch.parts, r, wasRetry, () => { putBack = false; })) { turning = false; return; }
       /* The last strike: its kept messages are set aside, never dropped silently. */
       const asideAs = wasRetry && !(r && r.ok) ? keeper.setAsideLast(batch.parts) : null;
       keeper.turnPassed(wasRetry && !(r && r.ok), asideAs);
