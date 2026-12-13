@@ -651,10 +651,7 @@ struct SignInView: View {
     var allowList: AllowList? = nil
     @FocusState private var focused: Bool
     @State private var spaceSize: CGSize = .zero   // the last space above the pad, to tell the pad opening from closing
-    // kosmos#10946: an iPhone on its side, from the size class, which the pad does not change. Kept in State so the timer
-    // in showCodeRow reads it when it fires, not as it was when the timer was set.
-    @State private var onItsSide = false
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass   // kosmos#10946: changes when the iPhone turns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
@@ -695,8 +692,10 @@ struct SignInView: View {
                 spaceSize = now
                 if shrank { showCodeRow(proxy, after: 0.1) }
             }
-            .onAppear { spaceSize = space.size; onItsSide = verticalSizeClass == .compact }
-            .onChange(of: verticalSizeClass) { now in onItsSide = now == .compact }
+            .onAppear { spaceSize = space.size }
+            // kosmos#10946: a turn with the code field focused brings the row back into view on the new layout (the size
+            // change above is not read as the pad, so nothing else would).
+            .onChange(of: verticalSizeClass) { _ in if focused { showCodeRow(proxy) } }
             // Review 2: a failed verify or Send again puts an error line above the row and grows the column, with focus
             // and the step unchanged; bring the row back into view then too.
             .onChange(of: model.error) { now in if now != nil { showCodeRow(proxy) } }
@@ -728,14 +727,15 @@ struct SignInView: View {
     /// again when the timer fires, so a step left in that half second is not scrolled. Two triggers can queue two scrolls
     /// for one opening (the step, then focus); both aim at the same place, so the second does nothing visible.
     /// A person who starts scrolling within that half second can be moved back to the row once; after it, nothing moves.
-    /// Review 7: not in landscape: the row at the bottom edge would push the code boxes off the top, and the ScrollView's
-    /// own scroll to the focused boxes is the better answer there. kosmos#10946: landscape is read from the size class
-    /// (compact height), which a slow pad cannot leave stale; the height alone could still be the one from before the pad
-    /// when the timer fires. Under 300 pt above the pad is kept as well, for a short space that is not an iPhone on its side.
+    /// kosmos#10946: in landscape too. Review 7 skipped it there, reasoning that the row at the bottom edge would push the
+    /// code boxes off the top. Measured on an iPhone 17e simulator (iOS 27.0) at the default and an accessibility text
+    /// size, it does not: the boxes stay below the Back bar, and the skip left Sign in under the pad, with no return key on
+    /// the number pad and no submit at six digits, so Sign in is the only way on. On a smaller iPhone at a larger size the
+    /// boxes could move partly under the Back bar; they keep focus, so typing still lands, and Sign in stays reachable.
     private func showCodeRow(_ proxy: ScrollViewProxy, after delay: Double = 0.5) {
-        guard case .code = model.step, !model.fixedEmail, !onItsSide, spaceSize.height == 0 || spaceSize.height >= 300 else { return }
+        guard case .code = model.step, !model.fixedEmail else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard case .code = model.step, !model.fixedEmail, !onItsSide, spaceSize.height == 0 || spaceSize.height >= 300 else { return }
+            guard case .code = model.step, !model.fixedEmail else { return }
             withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.codeRowID, anchor: .bottom) }
         }
     }

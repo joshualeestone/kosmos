@@ -107,22 +107,24 @@ final class TextSetupUITests: XCTestCase {
         keep(app, "code-large-text-pad-up")
     }
 
-    /// kosmos#10946: Send again and Sign in in view, with room between them and the pad: the view scrolls the row to 8 pt
-    /// above it (SignInView.codeRowGap), so 6 allows 2 pt of rounding and still fails a row flush with the pad.
-    private func assertRowAbovePad(_ again: XCUIElement, _ signIn: XCUIElement, pad: XCUIElement, top: CGFloat,
+    /// Send again and Sign in in view and not under the pad. `gap`: how far above the pad's frame they must end.
+    /// kosmos#10946: upright, an iOS 27.0 pad is drawn about 17 pt above the frame XCTest reports for it (a row the view
+    /// scrolled flush to the drawn pad read 17 pt clear of the frame), so upright the 8 pt gap (SignInView.codeRowGap)
+    /// cannot be told from no gap, and only "not under" is checked. On its side the drawn pad and its frame agree (a
+    /// flush row read 0), so that test checks the gap, at 6 for 2 pt of rounding.
+    private func assertRowAbovePad(_ again: XCUIElement, _ signIn: XCUIElement, pad: XCUIElement, top: CGFloat, gap: CGFloat = -1,
                                    file: StaticString = #filePath, line: UInt = #line) {
         for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
             XCTAssertTrue(el.isHittable && el.frame.minY >= top, "\(what) is not in view with the number pad up", file: file, line: line)
-            XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY - 6,
-                                     "\(what) ends \(Int(pad.frame.minY - el.frame.maxY)) pt above the number pad, not 8", file: file, line: line)
+            XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY - gap,
+                                     "\(what) ends \(Int(pad.frame.minY - el.frame.maxY)) pt above the number pad's frame, under \(Int(gap + 1))", file: file, line: line)
         }
     }
 
-    // kosmos#10946: on its side, the code step does not scroll the row to the pad (the row at the bottom edge would push
-    // the code boxes off the top); the code boxes, which have focus, stay in view. This checks where the boxes end up,
-    // with the pad that the simulator draws at its own speed: it does not slow the pad down, so it cannot show the race
-    // the size class closes (a timer firing before the pad has shrunk the space). Removing the landscape guard turns it red.
-    func testOnItsSideTheCodeBoxesStayInView() {
+    // kosmos#10946: on its side, the row is scrolled into view 8 pt above the pad, and the code boxes, which have focus, stay
+    // in view above it. Before, the step did not scroll on its side and left Sign in under the pad (measured: Send again
+    // at 235 pt with the pad at 219 on an iPhone 17e); the number pad has no return key, so Sign in is the only way on.
+    func testOnItsSideTheCodeBoxesAndTheRowAreInView() {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = launch("code")
@@ -136,6 +138,7 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
         XCTAssertTrue(boxes.frame.minY >= back.frame.maxY && boxes.frame.maxY <= pad.frame.minY + 1,
                       "on its side the code boxes are not in view with the pad up (boxes \(Int(boxes.frame.minY))-\(Int(boxes.frame.maxY)), top \(Int(back.frame.maxY)), pad \(Int(pad.frame.minY)))")
+        assertRowAbovePad(app.buttons["Send again"], app.buttons["Sign in"], pad: pad, top: back.frame.maxY, gap: 6)
         keep(app, "code-side-pad-up")
     }
 
