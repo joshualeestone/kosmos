@@ -81,7 +81,8 @@ async function settle(page) {
     let quiet = 0; let frames = 0;
     const moved = () => { quiet = 0; };
     addEventListener('scroll', moved, true);
-    const end = () => { removeEventListener('scroll', moved, true); done(); };
+    let ended = false;
+    const end = () => { if (ended) return; ended = true; removeEventListener('scroll', moved, true); done(); };
     const tick = () => {
       frames += 1;
       if (++quiet >= 2 || frames > 120) end(); else requestAnimationFrame(tick);
@@ -92,12 +93,12 @@ async function settle(page) {
 }
 /* Review 1: two frames after a step, so a menu that opened and then closed (a scroll, a focus loss) reads closed. */
 async function twoFrames(page) {
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, 2000); }));   // review 2: never hang
 }
 /* Wait for what a step is about (the menu shown, a copy made), not a fixed time; a step that never comes is read as
    it stands after 3 s. */
 async function until(page, fn, arg) {
-  await page.waitForFunction(fn, arg === undefined ? null : arg, { timeout: 3000 }).catch(() => {});
+  await page.waitForFunction(fn, arg === undefined ? null : arg, { timeout: 3000 }).catch((e) => { if (!(e && e.name === 'TimeoutError')) throw e; });
 }
 
 (async () => {
