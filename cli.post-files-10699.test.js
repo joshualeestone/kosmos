@@ -142,3 +142,13 @@ test('kosmos#10699 review 4: both commands and the room post line use the board\
   assert.ok(win.includes('repeat it for up to ' + cap + ' files'), 'the Windows post help names another cap');
   assert.ok(proj.includes('up to ' + cap + ' in one post)'), 'the room post line names another cap');
 });
+
+test('kosmos#11035: attachedAll and pinned together (the board puts pinned last): both read, and the note still reads', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard(placed(',"attachedAll":["a.png","b.png"],"pinned":{"kind":"merge-hold","replaced":"m3"}'), async (port, seen) => {
+    const out = await runCli(['post', '--pin', 'merge-hold', 'proj', '--file', '/x/a.png', '--file', '/x/b.png', 'these two'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.equal(seen[0].pin, 'merge-hold');
+    assert.match(out.stdout, /All 2 files went with it, in one post\./);
+    assert.match(out.stdout, /Pinned as merge-hold: kosmos room proj shows it first\. It replaces m3\./);
+    assert.match(out.stdout, new RegExp(NOTE), 'lifting pinned and attachedAll off broke the end-anchored note');
+  }));

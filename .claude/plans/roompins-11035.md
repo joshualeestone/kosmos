@@ -19,8 +19,8 @@ A pin keeps a chosen post in front of every reader, however far back it is.
 - Reads: `kosmos room` (plain text) leads with a "Pinned in this room:" block when pins exist, not on filtered or by-id
   reads; the JSON reads carry `pinned: [{ kind, id, by, setAt, row }]` only when pins exist, so an unpinned room's
   answers are byte for byte unchanged. A pinned post the archive hides is still shown (that is the point).
-  Review rounds 1, 3 and 4 settled the one exception. An agent may not pin a post that is already archived (403); the
-  person may. If the person archives a stretch AFTER an agent pinned a post in it, the plain read (what agents read)
+  Review rounds 1, 3 and 4 settled the one exception. A named agent may not pin a post that is already archived (403); the
+  person may, and so may a caller nobody can name (an unnamed terminal), which the routes treat as the person. If the person archives a stretch AFTER an agent pinned a post in it, the plain read (what agents read)
   shows that pin as "in this room's archive" instead of the post: the person's archive promise wins over an agent's
   older pin. A post archived by the automatic age rule stays shown, whoever pinned it. The JSON reads carry the row
   either way, marked `archived` as every JSON row already is: they already return archived rows to every caller, so
