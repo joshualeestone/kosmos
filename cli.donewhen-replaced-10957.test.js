@@ -118,6 +118,8 @@ const CASES = [
   [REPLACED(0), "  It replaced the checks the task had: 1. 'it builds'; 2. 'it runs'"],
   [REPLACED(1), "  It replaced the checks the task had, and the 1 report made on them no longer counts: 1. 'it builds'; 2. 'it runs'"],
   [REPLACED(2), "  It replaced the checks the task had, and the 2 reports made on them no longer count: 1. 'it builds'; 2. 'it runs'"],
+  // A backslash in an old check arrives JSON-escaped; both CLIs print it once, as it was written.
+  [{ ...REPLACED(0), replacedListed: "1. 'the C:\\logs folder exists'" }, "  It replaced the checks the task had: 1. 'the C:\\logs folder exists'"],
 ];
 
 test('install/kosmos: a replaced list adds one line naming the old checks and the dropped reports', { skip: SKIP_POSIX_SHELL }, async () => {
