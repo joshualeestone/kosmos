@@ -10,17 +10,19 @@ The timeline added by #10744 is printed on every Windows run. Twelve green Windo
 - install settled after the fixture: 1.4 to 2.2 s on all twelve, including the slow one
 
 So on a slow runner the time goes to the test's own fixture (a brotli copy of node.exe, about 42 MB, then a
-synchronous tar.exe), not to the install the test is about. The 73 s red (run 48794150816) tested a main from
-before #10744, so it has no timeline; it is taken to be the same effect, not measured.
+synchronous tar.exe), not to the install the test is about. Both reds on the card predate the timeline: the
+first report's 73 s (run 48366908781), and the 60 s time-out on PR #10475 (run 48794150816, whose base, checked,
+does not contain #10744). They print no timeline, so they are taken to be the same effect, not measured. 
 
 Also measured (node 26, locally): --test-timeout applies to a before hook, and a hook's own timeout option
 replaces it; a top-level before registered after some tests still runs before the first test.
 
 ## The call
 
-Build the Grok fixture in a Windows-only test.before with a 10-minute budget, with tar.exe run asynchronously.
-The test's 60 s then times only the install, and its timeline line starts with the setup steps. If the
-fixture was not built, the test fails at once naming the setup steps.
+Build the Grok fixture in a Windows-only test.before with a 10-minute budget, with tar.exe run asynchronously
+and boxed at two minutes. The test's 60 s then times only the install. The setup prints its own MEASURED line
+(and opens the test's line, on its own clock). An error in the hook is kept, and the Grok test fails at once
+naming it; the hook running out of its own budget would still fail the whole file, as any timed-out hook does.
 
 Rejected: raising the test's own limit (the card: a longer limit alone is not the fix unless the measurement
 says so; here the measurement says the slow part is setup, so setup gets the budget, not the install).
