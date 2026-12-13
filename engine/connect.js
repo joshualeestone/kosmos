@@ -2121,7 +2121,7 @@ async function start(opts) {
   /* #2645: `needsLogin` (reauth OR a present-but-dead credential) is the single signal
      every gate reads; `owner.reauth` itself is no longer read anywhere, so it is not
      stored -- the local `reauth` const still feeds needsLogin here. */
-  const owner = { pendingCode: null, lastActed: null, acted: null, unknownTicks: 0, configDir, deadCredential, needsLogin: reauth || deadCredential, noOpener: remoteStarted };
+  const owner = { removedDefault: !!removedHere /* kosmos#10943 review 5 */, pendingCode: null, lastActed: null, acted: null, unknownTicks: 0, configDir, deadCredential, needsLogin: reauth || deadCredential, noOpener: remoteStarted };
   driver = owner;
 
   runFlow(owner, haveBinary).catch((err) => {
@@ -3006,7 +3006,11 @@ async function tickBody(owner) {
          through to becomeStuck rather than finishing off the old credential. A non-needsLogin flow (fresh first-run) has no stale
          credential to mistake, so checkLive CONNECTED is enough. */
       const proven = live.state === subscription.STATE.CONNECTED
-          && (!owner.needsLogin || owner.sawLoginDone || owner.deadCredential || await expiryMoved(owner));
+          && (!owner.needsLogin || owner.sawLoginDone || owner.deadCredential
+            /* kosmos#10943 review 5: a removed default is re-authed while the Claude session that wrote it back may
+               still renew its own token, which can move the expiry with no login here. Finishing would clear the
+               removal on the old sign-in, so for it only the seen login counts. */
+            || (!owner.removedDefault && await expiryMoved(owner)));
       if (driver !== owner) return;
       if (proven) {
         await finishConnected(owner, subscription.check(owner.configDir ? { configDir: owner.configDir } : undefined));

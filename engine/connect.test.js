@@ -3670,8 +3670,8 @@ driverTest('kosmos#10943 review 4: Connect on a written-back removed default run
     connect.setRunner(term.runner);
     connect.setDryRun(false);
     await connect.start();
-    await new Promise((r) => setTimeout(r, 300));
     assert.notEqual(connect.state().phase, connect.PHASE.CONNECTED, 'the shortcut restored the removed account with no sign-in');
+    await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE, 10000);   // review 5: a real sign-in, not stuck
     assert.ok(accounts.removedDefault(), 'the removal must still be in place');
   } finally { subscription.setRunner(null); fs.rmSync(file, { force: true }); fs.rmSync(back, { force: true }); }
 });
@@ -3686,4 +3686,23 @@ driverTest('kosmos#10943 review 4 CONTROL: with no removal, the same written-bac
     await connect.start();
     await until(() => connect.state().phase === connect.PHASE.CONNECTED, 5000);
   } finally { subscription.setRunner(null); fs.rmSync(back, { force: true }); }
+});
+
+driverTest('kosmos#10943 review 5: a re-auth on a removed default finishes on the seen login, and that ends the removal', async () => {
+  const accounts = require('./accounts');
+  const file = markDefaultRemoved();
+  const back = writeBack();
+  subscription.setRunner(async () => ({ stdout: JSON.stringify({ loggedIn: true }), err: null }));
+  try {
+    const term = fakeTerminal();
+    term.onCode = () => { term.screen = SCREEN_LOGIN_DONE; };
+    connect.setRunner(term.runner);
+    connect.setDryRun(false);
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE, 10000);
+    assert.ok(accounts.removedDefault(), 'still removed while the sign-in waits for its code');
+    assert.equal(connect.submitCode('freshCode#444444').ok, true);
+    await until(() => connect.state().phase === connect.PHASE.CONNECTED, 10000);
+    assert.equal(accounts.removedDefault(), null, 'a sign-in the person finished ends the removal');
+  } finally { subscription.setRunner(null); fs.rmSync(file, { force: true }); fs.rmSync(back, { force: true }); }
 });
