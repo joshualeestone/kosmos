@@ -129,3 +129,19 @@ test('kosmos#8828 a check whose words say "no task by that number" is still refu
   assert.match(r.json.error, /so there is no check 2: 1\. 'the CLI says no task by that number for 99'$/);
   assert.equal((await report(id, 999, { check: 1, met: true, how: 'x' }, h)).status, 404, 'CONTROL: a missing task is still a 404');
 });
+
+/* kosmos#10968: a done-when set over checks the task had answers with what they were and the reports dropped with them
+   (replacedSaid, which both CLIs print); a set of the same list again answers without it. */
+test('#10968 replacing an agent\'s checks answers with what they were; the same list again says nothing', async (t) => {
+  const { id, n } = freshTask();
+  const tok = agents(t);
+  const as = { 'x-kosmos-agent-token': tok.mara };
+  const done = (list) => post(`/api/project/${encodeURIComponent(id)}/task/${n}/done-when`, { doneWhen: list }, as);
+  assert.equal((await report(id, n, { check: 1, met: true, how: 'built it' }, as)).status, 200);
+  const w = await done(['it builds on Windows']);
+  assert.equal(w.status, 200, JSON.stringify(w.json));
+  assert.equal(w.json.replacedSaid, "It replaced 1. 'it builds'; 2. 'it is on the page'. 1 report made against them was dropped.");
+  const again = await done(['it builds on Windows']);
+  assert.equal(again.status, 200, JSON.stringify(again.json));
+  assert.equal('replacedSaid' in again.json, false, 'CONTROL: the same list replaced nothing');
+});

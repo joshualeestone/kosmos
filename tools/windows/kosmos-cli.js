@@ -2956,8 +2956,10 @@ async function taskDoneWhen(ctx, args) {
       : ctx.unreachable('change that task');
   }
   if (r.json && r.json.task) {
-    ctx.out(clear ? 'Took the done-when checks off task ' + num + ' on ' + project + '.'
-      : 'Task ' + num + ' on ' + project + ' is done when its checks are met. See them with: kosmos task list ' + project);
+    // kosmos#10968, as install/kosmos: what a set or a clear replaced, as the board words it.
+    const was = typeof r.json.replacedSaid === 'string' && r.json.replacedSaid ? ' ' + r.json.replacedSaid.replace(/[\u0000-\u001f\u007f]/g, ' ') : '';
+    ctx.out(clear ? 'Took the done-when checks off task ' + num + ' on ' + project + '.' + was
+      : 'Task ' + num + ' on ' + project + ' is done when its checks are met.' + was + ' See them with: kosmos task list ' + project);
     return 0;
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos could not change that task: ' + ctx.refusedBy(r) + '.'); return 1; }

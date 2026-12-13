@@ -2409,7 +2409,16 @@ function setDoneWhenCheck(projectId, n, check, text, opts = {}) {
   }, opts, () => ({ changedCheck: number, was }), (results) => results.map((r, i) => (i === number - 1 ? null : r)));
 }
 
-function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = {}, recordExtra = null, resultsAfter = null) {
+/* kosmos#10968: the sentence a set or a clear adds when it replaced checks the task already had, so whoever changed them
+   sees what was there and that the reports made against them went with it. '' when nothing was replaced (a first set,
+   or the same list again). Built here, once, so both CLIs say the same thing. `said` is what changeDoneWhen filled. */
+function replacedSentence(said) {
+  if (!said || !Array.isArray(said.replaced) || !said.replaced.length) return '';
+  const n = Number.isSafeInteger(said.reportsDropped) && said.reportsDropped > 0 ? said.reportsDropped : 0;
+  return (said.cleared ? 'Its checks were ' : 'It replaced ') + checksListed(said.replaced) + '.'
+    + (n ? ' ' + (n === 1 ? '1 report made against them was' : n + ' reports made against them were') + ' dropped.' : '');
+}
+function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false, said = null } = {}, recordExtra = null, resultsAfter = null) {
   let next;
   let changed;
   let didChange = false;
@@ -2436,6 +2445,13 @@ function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = 
     const before = Array.isArray(t.doneWhen) && t.doneWhen.length ? t.doneWhen : null;
     next = nextFrom(before);
     didChange = JSON.stringify(before) !== JSON.stringify(next);
+    /* kosmos#10968: what a whole-list set or a clear replaced, and how many reports went with it, for the reply. A
+       one-check change (resultsAfter) names its own check already, so it fills nothing. */
+    if (said && didChange && before && typeof resultsAfter !== 'function') {
+      said.replaced = before.slice();
+      said.cleared = !next;
+      said.reportsDropped = (checkResultsOf(t) || []).filter(Boolean).length;
+    }
     changed = { ...t, doneWhen: next };
     /* #8464 item 2: a report describes the check it was made against. One changed check drops its own report
        (`resultsAfter`, from setDoneWhenCheck); any other change to the list drops them all. */
@@ -4043,6 +4059,6 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
 
 module.exports = { deliveredRows /* kosmos#10880 */, CLOSED_DELIVERED_MAX, builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEEP, pairSaidCounts /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
-  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
+  setDoneWhenCheck, replacedSentence /* kosmos#10968 */, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
   SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, acceptBuilt /* kosmos#10704 */, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };
