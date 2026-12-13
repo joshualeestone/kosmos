@@ -224,7 +224,9 @@ const width = (page) => page.evaluate(() => {
         const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
         const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
         const at = (x, y) => { const d = ctx.getImageData(x, y, 1, 1).data; return [d[0], d[1], d[2]]; };
-        return { inside: at(20, Math.max(10, natural - 20)), below: at(20, img.height - 20) };
+        // kosmos#10934: below at x 200, clear of the App Store badge fixed at the bottom left of a desktop window (16 px
+        // in, about 120 wide, its X 34 px beyond), which is not page content and would read as the band.
+        return { inside: at(20, Math.max(10, natural - 20)), below: at(200, img.height - 20) };
       }, { url, natural });
       ok(t + ' a dialog up: below the page content is dimmed once, like the page', near(two.below, two.inside), JSON.stringify(two));
       await page.context().close();
