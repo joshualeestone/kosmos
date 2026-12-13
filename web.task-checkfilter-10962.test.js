@@ -92,3 +92,40 @@ test('#10962 on, it draws only the check results and says how many it hides; the
   assert.equal(tkActFilterPaint(holder, only, 'p1#3'), only);
   assert.equal(els['tk-act-filter'].hidden, true);
 });
+
+/* Review 3: what counts as seen (#6947). The real paintTaskActivity and tkMarkSeen, with the filter's two functions,
+   against stand-ins for the page: lines the filter hides are not marked seen; a draw with nothing hidden is. */
+function seenPage(holderInit) {
+  const posts = [];
+  const acts = { innerHTML: '', ...holderInit };
+  const els = {
+    'tk-act-filter': { hidden: true },
+    'tk-act-only': { textContent: '' },
+    'tk-act-filter-say': { textContent: '' },
+    'tk-back': { getClientRects: () => [{}] },
+  };
+  const document = { visibilityState: 'visible', getElementById: (id) => (id === 'tk-activity' ? acts : els[id] || null) };
+  const fetch = async (url, opts) => {
+    if (opts && opts.method === 'POST') { posts.push(url); return { ok: true, status: 200 }; }
+    return { ok: true, json: async () => ({ events: EV }) };
+  };
+  // eslint-disable-next-line no-new-func
+  const api = new Function('document', 'fetch', 'pjById', 'tkActRowsHtml', 'setTimeout',
+    'let PJ_CURRENT = "p1"; let TK_OPEN = 3;\n' + fnSource('tkActOnlyChecks') + '\n' + fnSource('tkActFilterPaint') + '\n'
+    + 'async ' + fnSource('paintTaskActivity') + '\n' + fnSource('tkMarkSeen') + '\nreturn { paintTaskActivity };')(
+    document, fetch, (id) => (id ? { id, tasks: [{ number: 3 }] } : null), (evs) => evs.map((e) => e.kind).join(','), () => {});
+  return { ...api, acts, posts };
+}
+
+test('#10962 review 3: with the filter on, the hidden lines are not marked seen; with it off, the draw is', async () => {
+  const on = seenPage({ tkOnlyChecks: 'p1#3' });
+  await on.paintTaskActivity(3);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(on.acts.innerHTML, 'check-reported,check-corrected', 'premise: the filter drew only the check results');
+  assert.deepEqual(on.posts, [], 'four lines hidden: nothing is marked seen');
+  const off = seenPage({});
+  await off.paintTaskActivity(3);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(off.posts.length, 1, 'CONTROL: the same conversation drawn in full is marked seen');
+  assert.match(off.posts[0], /\/task\/3\/seen$/);
+});
