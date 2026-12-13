@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskreview-10592
-diff_hash: f24103d44a52c613a2cc614f24130e4dee76bd6299d9ecc5c2d0afa3e655aa3d
+diff_hash: db36e1406408e8e8805f8941732539c03aa3687dae762cbb3bbc177ef6d2f0bd
 validation: focused
 subdir_audit: passed
-timestamp: 2026-12-09T15:54:56Z
+timestamp: 2026-12-13T07:08:56Z
 iterations: 8
 converged: false
 ---
@@ -164,3 +164,15 @@ Validation on the rebased tree: focused set plus guards, 157 files, 2206 tests, 
 **Reviewer model:** opus (one blind review of the resolution)
 - No BLOCKER or WARNING. A diff of the two diffs shows the branch's code byte-identical apart from the export line. Main's server.js, install/kosmos and web/index.html changes touch nothing the review route uses. pairSaidCounts counts only `said` rows, so reviews add no pair turns.
 - [NIT] tools/windows-tests.js row order --> left: an object key with no order meaning
+
+### Rebase onto main 2b9809e1cf (resolved by hand, re-reviewed 1 round)
+
+The 12 commits were squashed into one (kept as backup-taskreview-1213) and rebased onto main 2b9809e1cf on 2026-12-13.
+Five files conflicted, each with additions from both sides in the same place:
+- taskactphrase.js, web/index.html and TaskPageLogic.swift: main's check-corrected case and this branch's reviewed case. Both kept.
+- tasks.js exports: main's line, plus review, REVIEW_OUTCOMES, REVIEW_SCOPE_MAX and REVIEW_VERSION_MAX.
+- install/kosmos: main's _task_check_* helpers and its _task_check_groups call, plus this branch's _task_review_parse and its review) case.
+
+A blind Opus review compared the feature diff before and after the rebase. The two match line for line apart from the export line, nothing of main's is reverted, and nothing blocks the merge. No issues found that need a fix.
+- Its NIT, no Swift test for reviewed, is fixed: 3 lines in ios/LogicTests/taskpage/main.swift. run-taskpage.sh passes 1267 of 1267.
+- Focused tests: 30 files, 494 tests, 489 pass, 0 fail.
