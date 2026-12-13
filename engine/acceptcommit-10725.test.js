@@ -69,6 +69,7 @@ test('accept, then a new commit: reads as the new build\'s, as before', () => {
   assert.ok(tasks.acceptBuilt(id, n, { person: true }).changed);
   wait();
   mark(id, n, OTHER);
+  assert.notEqual(stored(id, n).landedAt, recorded, 'a new commit is recorded anew');
   assert.match(commitLine(id, n), new RegExp(OTHER), 'premise: the new commit is the one shown');
   assert.doesNotMatch(commitLine(id, n), /accepted/);
 });
