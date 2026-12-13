@@ -796,6 +796,11 @@ struct SignInView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .contain)
+            // kosmos#10946/#10986: real space under the row, inside the view the scroll aims at, so a scroll to it leaves
+            // the row clear of the pad. CI's iPhone (17e, iOS 26.5, ios run 49064725285) put the row's bottom 4 pt under
+            // the pad on its side, with or without the turn trigger. Two earlier tries (padding taken back outside the
+            // id, and an overlaid mark) added no layout space, and the mark's frame read flush with the row.
+            .padding(.bottom, 12)
             .id(Self.codeRowID)
         case .code(let email):
             // A fresh sign-in (fixedEmail): the signed-in account's own address, so no card and no New to Kosmos+?.

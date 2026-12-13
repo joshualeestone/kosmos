@@ -67,7 +67,14 @@ after the local simulator stopped, so CI was its first run. Not a timing race: t
 the same, a pad settling late would shrink the space and re-fire the shrink trigger, and point 1 measured that the scroll
 target does not move where the row lands on its side. The likelier cause is a fixed gap of about 4 pt on CI's iPhone
 between the scroll view's visible bottom and the pad frame XCTest reports (locally on the 17e the two were flush), which
-the #10986 probe measures. The test now prints a UI-NOTE with the positions, the scroll view's included.
+the #10986 probe measured (ios run 49064725285, same iPhone 17e on iOS 26.5, not the iOS 27.0 used locally): on its side
+the row ended at 229-230 against a pad top of 226, the same with the turn trigger taken out; the scroll view spans the
+whole window; and the overlaid mark read flush with the row (535-536 upright, 228-229 on its side), so its alignment
+guide moved nothing and that earlier try never aimed lower. Call: 12 pt of real padding under the row, inside the view
+the scroll aims at, which moves the row up whether scrollTo's target or the content's end places it. Rejected: aiming
+lower without layout space (both earlier tries, which measured nothing) and a longer delay (identical readings). Weakest
+premise: that a layout change under the row moves it, which only the next CI run shows; the test's UI-NOTE prints the
+positions either way. The gap upright (where the test cannot see 17 pt) and a test that pins a gap stay on #10986.
 
 Not covered by any test: on its side at a large text size (where the boxes are most likely to go under the Back bar),
 and an iPad turned (no size-class change there; the pad's new height is the only trigger, and the removed skip never
