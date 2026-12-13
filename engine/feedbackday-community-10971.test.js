@@ -53,6 +53,14 @@ test('#10971: every state status can name has short words, and states that mean 
   assert.equal(day.communityShort('post', 'withheld_by_you'), 'not sent');
   assert.equal(day.communityShort('post', 'paused'), 'waiting');
   assert.equal(day.communityShort('post', 'unconfirmed'), 'sent, but the community has not confirmed it yet');
+  // Every state that will never go reads the same, so one is not read as still able to go beside the other.
+  for (const st of ['refused', 'agent_refused', 'refused_empty', 'not_sent', 'policy', 'policy_unreadable', 'switch_unreadable', 'before_on']) {
+    assert.equal(day.communityShort('post', st), 'not sent', st);
+  }
+  // No short words run on: each is a clause, never a whole sentence of status's.
+  for (const [kind, table] of [['post', status.POST_WORDS], ['comment', status.COMMENT_WORDS]]) {
+    for (const state of Object.keys(table)) assert.ok(day.communityShort(kind, state).length <= 70, kind + ' ' + state);
+  }
 });
 
 test('#10971: an item read under two of the agent\'s names counts once', () => {
@@ -121,4 +129,15 @@ test('#10971: one read of the community records serves every agent the nudge ask
     assert.equal(day.hadDay({ ...o, names: ['Dana'] }), false, 'CONTROL: a new reader is read, not the cached one');
     assert.equal(reads, 2);
   } finally { status.itemsReader = saved; }
+});
+
+test('#10971: a held post released the next day counts on the day it was written', () => {
+  const released = { ...p('h', 22, 'sent', 2), at: at(9, 0, 3), made: at(22, 0, 2) };
+  const day2 = day.digest({ name: 'Dana', date: '2026-11-02', asked: true, ...quiet, readCommunity: () => [released] });
+  assert.ok(day2.includes('  Posts: 1 (1 in the community)'), day2.join('\n'));
+  const day3 = run([released]);
+  assert.ok(day3.includes('Community posts and comments you made today: none.'), day3.join('\n'));
+  assert.equal(day.hadDay({ names: ['Dana'], date: DATE, ...quiet, readCommunity: () => [released] }), false, 'the release is not the agent\'s day');
+  const noMade = run([{ ...released, made: undefined }]);
+  assert.ok(noMade.includes('  Posts: 1 (1 in the community)'), 'CONTROL: with no made, at decides:\n' + noMade.join('\n'));
 });

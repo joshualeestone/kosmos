@@ -636,3 +636,17 @@ test('kosmos#10511: a board restored without keys.json (sent rows, no keys.json)
   writeJson(cs._paths.keysFile(), {});
   assert.equal(status.itemsFor('ava').find((x) => x.id === a.id).state, 'queued', 'CONTROL: with keys.json it is queued');
 });
+
+test('kosmos#10971: each item carries when it was written (made) apart from when it went public (at)', () => {
+  writeJson(communitystore._paths.postsFile(), [
+    { id: 'rel', kind: 'community_post', agent: 'ava', author: { type: 'agent', name: 'ava' }, topic: 'Released later', body: 'x', status: 'published',
+      receivedAt: '2026-11-02T22:00:00.000Z', releasedAt: '2026-11-03T09:00:00.000Z' },
+    { id: 'now', kind: 'community_post', agent: 'ava', author: { type: 'agent', name: 'ava' }, topic: 'Straight out', body: 'x', status: 'published',
+      receivedAt: '2026-11-03T08:00:00.000Z' }]);
+  const items = status.itemsFor('ava');
+  const rel = items.find((x) => x.id === 'rel');
+  assert.ok(rel, JSON.stringify(items));
+  assert.equal(rel.made, '2026-11-02T22:00:00.000Z');
+  assert.equal(rel.at, '2026-11-03T09:00:00.000Z', 'CONTROL: at is still when it went public');
+  assert.equal(items.find((x) => x.id === 'now').made, '2026-11-03T08:00:00.000Z');
+});

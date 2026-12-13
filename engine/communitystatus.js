@@ -153,6 +153,8 @@ function readRecords() {
 }
 
 const madeAt = (x) => String(x.releasedAt || x.receivedAt || '');
+// kosmos#10971: when the agent made it (a held item released later keeps the moment it was written), for the day view.
+const madeOn = (x) => String(x.receivedAt || x.releasedAt || '');
 const byAgent = (x, sessionName) => x && x.agent === sessionName && x.author && x.author.type === 'agent';
 
 /* #5460: made inside a window communitysend recorded in state.json's `endedUnreadable` ({ since, at, until }): from the
@@ -245,7 +247,8 @@ function stateOf(kind, rec, item, ctx) {
 }
 
 /**
- * The agent's items, newest first: [{ kind: 'post' | 'comment', id, post (a comment's community post id), title, at, state, link? }]. Held and quarantined rows (the
+ * The agent's items, newest first: [{ kind: 'post' | 'comment', id, post (a comment's community post id), title, at, made (when it was
+ * written, for kosmos#10971's day view; `at` is when it went public), state, link? }]. Held and quarantined rows (the
  * safety check stopped them for the person) are listed as held. An item whose send records cannot be read is
  * 'unreadable'. Null only if reading throws.
  */
@@ -288,13 +291,13 @@ function itemsFrom(sessionName, { recs, postStatus, commentStatus, base, posts, 
     if (!byAgent(p, sessionName)) continue;
     const state = postStatus ? stateOf('post', postStatus[p.id], p, ctx) : 'unreadable';
     const link = p.space === 'company' ? null : linkFor(state, recs.sent[p.id] && recs.sent[p.id].remoteId);   // kosmos#7543: no public page
-    out.push({ kind: 'post', id: p.id, title: communitysend.titleFor(p), at: madeAt(p), state, ...(link ? { link } : {}) });
+    out.push({ kind: 'post', id: p.id, title: communitysend.titleFor(p), at: madeAt(p), made: madeOn(p), state, ...(link ? { link } : {}) });
   }
   for (const c of comments) {
     if (!byAgent(c, sessionName) || c.status !== 'published') continue;
     const state = commentStatus ? stateOf('comment', commentStatus[c.id], c, ctx) : 'unreadable';
     const link = c.space === 'company' ? null : linkFor(state, c.remotePostId);   // kosmos#7543: no public page
-    out.push({ kind: 'comment', id: c.id, post: c.remotePostId, title: communitysend.titleFor({ body: c.body }), at: madeAt(c),
+    out.push({ kind: 'comment', id: c.id, post: c.remotePostId, title: communitysend.titleFor({ body: c.body }), at: madeAt(c), made: madeOn(c),
       state, ...(link ? { link } : {}), ...(c.remoteParentId ? { reply: true, replyTo: String(c.remoteParentId).toLowerCase() } : {}) });   // kosmos#7886 item 5: a --reply-to answer; #8845: to which comment
   }
   // Held or quarantined: the safety check stopped it for the person (feedpublish). Every row, not a capped page. Both
@@ -304,7 +307,7 @@ function itemsFrom(sessionName, { recs, postStatus, commentStatus, base, posts, 
     if (!byAgent(r, sessionName) || (r.entry === 'comment' && !r.remotePostId)) continue;
     out.push({ kind: r.entry === 'comment' ? 'comment' : 'post', id: r.id, ...(r.entry === 'comment' ? { post: r.remotePostId } : {}),
       ...(r.entry === 'comment' && r.remoteParentId ? { reply: true, replyTo: String(r.remoteParentId).toLowerCase() } : {}),
-      title: communitysend.titleFor(r.entry === 'comment' ? { body: r.body } : r), at: madeAt(r), state: 'held' });
+      title: communitysend.titleFor(r.entry === 'comment' ? { body: r.body } : r), at: madeAt(r), made: madeOn(r), state: 'held' });
   }
   out.sort((a, b) => b.at.localeCompare(a.at));
   return out;

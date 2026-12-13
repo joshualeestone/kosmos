@@ -119,11 +119,11 @@ function roomActivity(log, givenNames, date, dateKey) {
 }
 
 /* kosmos#10971: an item's state in short, as the leading clause of the words `kosmos community status` prints for it
-   (engine/communitystatus.js wordsFor): the text before its first ':', ';' or '. '. So "no longer in the community: you
+   (engine/communitystatus.js wordsFor): the text before its first ':', ';', '. ', ', and ' or ', so '. So "no longer in the community: you
    took it back" counts as "no longer in the community", and the day view never says what status would not. */
 function communityShort(kind, state) {
   const words = String(require('./communitystatus').wordsFor(kind, state));
-  return words.split(/[:;]|\. /)[0].trim() || words;
+  return words.split(/[:;]|\. |, and |, so /)[0].trim() || words;
 }
 
 /* kosmos#10971: this agent's community posts and comments made on `date`, as counts by state:
@@ -134,7 +134,7 @@ function communityActivity(items, date, dateKey, short = communityShort) {
   const seen = new Set();
   const by = { post: new Map(), comment: new Map() };
   for (const x of items) {
-    if (!x || !by[x.kind] || !onDay(x.at, date, dateKey)) continue;
+    if (!x || !by[x.kind] || !onDay(x.made || x.at, date, dateKey)) continue;   // made: a held post released later counts on the day it was written
     const id = x.kind + ':' + x.id;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -161,6 +161,8 @@ function readCommunityItems(names, now = Date.now()) {
   } else {
     read = status.itemsReader();
     communityRead = read === null ? null : { fn: status.itemsReader, at: now, read };
+    // Let go of it once stale: the reader holds every agent's community keys and the board's posts.
+    if (communityRead) { const entry = communityRead; const t = setTimeout(() => { if (communityRead === entry) communityRead = null; }, COMMUNITY_READ_MS); if (t.unref) t.unref(); }
   }
   if (read === null) return null;
   return names.flatMap((n) => read(n) || []);
