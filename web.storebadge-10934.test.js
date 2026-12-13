@@ -193,8 +193,8 @@ test('kosmos#10934 follow-up: closed with the focus on its X, the focus goes to 
   const f = lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => false });
   f.sbadgeInit();
   const x = dom.body.children[0].querySelector('#sbadge-x');
-  dom.document.activeElement = x;   // Tab put the keyboard on the X, then Enter or Space
-  x.listeners.click();
+  dom.document.activeElement = x;   // Tab put the keyboard on the X, then Enter or Space: a click with detail 0
+  x.listeners.click({ detail: 0 });
   assert.equal(dom.body.children.length, 0);
   assert.equal(dom.document.panel.focused, 1, 'the focus fell to the body');
   assert.equal(dom.document.panel.attrs.tabindex, '-1', 'the page takes focus by script only, never a Tab stop');
@@ -207,7 +207,15 @@ test('kosmos#10934 follow-up: closed with the focus on its X, the focus goes to 
   lift({ document: miss.document, localStorage: fakeStorage(), wnOnPhone: () => false }).sbadgeInit();
   const mx = miss.body.children[0].querySelector('#sbadge-x');
   miss.document.activeElement = mx;
-  mx.listeners.click();
+  mx.listeners.click({ detail: 0 });
   assert.equal(miss.document.panel.focused, 1);
   assert.equal(miss.document.panel.attrs.tabindex, undefined, 'a focus that did not take left a tabindex');
+  // A pointer close (detail 1), with the focus on the X as Chromium leaves it after a click: no focus moves.
+  const ptr = fakeDom();
+  lift({ document: ptr.document, localStorage: fakeStorage(), wnOnPhone: () => false }).sbadgeInit();
+  const px = ptr.body.children[0].querySelector('#sbadge-x');
+  ptr.document.activeElement = px;
+  px.listeners.click({ detail: 1 });
+  assert.equal(ptr.body.children.length, 0, 'the pointer close still closes');
+  assert.equal(ptr.document.panel.focused, 0, 'a pointer close moved the focus');
 });

@@ -13,8 +13,8 @@
  *  - the X sits to the badge's right, 10 px clear (Apple's clear space), centred on its height; the pointer can cross to
  *    it; at rest the gap takes no click;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
- *  - task 62: closed by the keyboard, the focus goes to the page on screen; the Close them bar hides the badge only on
- *    the Tasks page,
+ *  - task 62: closed by the keyboard, the focus goes to the screen on show (by the pointer, nowhere); the Close them
+ *    bar hides the badge only on the Tasks page; the hide and the My Agents padding rule never overlap or both miss.
  *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, My Agents folded, and (review 6) the one-screen layout and the Tasks Close them bar: no badge on screen;
  *  - no page error.
  *
@@ -159,10 +159,10 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
     // agents screen (no page section) to its own tab, on Settings to the page. CONTROL: before the close the focus is
     // on the X, so the arm sees a move and not a focus that was never there.
     // An agent's conversation (#panel-detail) is shown here by hand, as openDetail leaves it: this page has no board.
-    for (const where of ['agents', 'settings', 'tasks', 'conversation']) {
+    for (const where of ['agents', 'projects', 'settings', 'tasks', 'conversation']) {
       const { ctx, page } = await open(browser, {});
       await settle(page);
-      if (where === 'settings' || where === 'tasks') await page.evaluate((w) => showTab(w), where);
+      if (where === 'projects' || where === 'settings' || where === 'tasks') await page.evaluate((w) => showTab(w), where);
       if (where === 'conversation') await page.evaluate(() => { document.querySelectorAll('section.panel').forEach((p) => { p.hidden = true; }); document.getElementById('panel-detail').hidden = false; });
       await page.keyboard.press('Tab');
       await page.focus('#sbadge-x');
@@ -170,8 +170,8 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       await page.keyboard.press('Enter');
       const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '' }; });
       const landed = where === 'agents' ? k.tab === 'agents' : where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'none'
-        : where === 'tasks' ? k.id === 'panel-tasks' && k.tabindex === '-1' && k.outline === 'none' : k.id === 'd-sec-talk' && k.outline === 'none';
-      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : where === 'tasks' ? 'the page, with no ring round it' : 'its open section, with no ring') + ' (not the body)', JSON.stringify({ before, ...k }));
+        : where === 'tasks' || where === 'projects' ? k.id === 'panel-' + where && k.tabindex === '-1' && k.outline === 'none' : k.id === 'd-sec-talk' && k.outline === 'none';
+      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : where === 'tasks' || where === 'projects' ? 'the page, with no ring round it' : 'its open section, with no ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();
     }
     // A close 31 days old: back (CONTROL for the reload above).
@@ -214,6 +214,18 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       say(!r.present || !r.shown, tag + ' ' + what + ': no badge on screen', JSON.stringify({ present: r.present, shown: r.shown }));
       await ctx.close();
     }
+    // Review 4: a close by the pointer moves no focus, in either engine (Chromium focuses a clicked button, so without
+    // the keyboard test the agents board's tab would take the focus and could draw its ring).
+    {
+      const { ctx, page } = await open(browser, {});
+      await settle(page);
+      await page.hover('#sbadge > a');
+      await page.waitForTimeout(250);
+      await page.click('#sbadge-x');
+      const m = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', tab: a ? a.getAttribute('data-tab') : null }; });
+      say(m.gone && m.tab === null && m.tag === 'BODY', tag + ' closed by the pointer: the badge goes and no focus moves (no tab takes it)', JSON.stringify(m));
+      await ctx.close();
+    }
     // Task 62: the hide and the My Agents padding rule are found, and exactly one matches either side of 1160 (so no
     // whole width is left with the badge and no padding, or neither). It cannot reach a width
     // between 1159 and 1160: measured, both engines lay a 1159.5px frame out 1160 wide, so the old max-width: 1159px
@@ -243,6 +255,15 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       }, [q.hide, q.pad]);
       say(!!q.hide && !!q.pad && rows.length === 4 && rows.every((r) => r.hide !== r.pad), tag + ' the hide and the My Agents padding rule: exactly one matches either side of 1160', JSON.stringify({ q, rows }));
       await ctx.close();
+      // Review 4: the hover half, on a screen with no hover (Chromium's mobile emulation; Playwright's WebKit has none).
+      if (engine === 'chromium') {
+        const t = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true });
+        const tp = await t.newPage();
+        await tp.setContent('<p>x</p>');
+        const h = await tp.evaluate(([a, b]) => ({ none: matchMedia('(hover: none)').matches, hide: matchMedia(a).matches, pad: matchMedia(b).matches }), [q.hide, q.pad]);
+        say(h.none && h.hide && !h.pad, tag + ' with no hover at 1280 wide: the hide matches and the padding rule does not', JSON.stringify(h));
+        await t.close();
+      }
     }
     // The Close them bar going away again brings the badge back (and is the control that the bar arm saw the bar).
     {

@@ -54757,29 +54757,31 @@ function sbadgeClosedRecently(now) {
   try { t = Number(localStorage.getItem(SBADGE_KEY)) || 0; } catch { return false; }
   return t > 0 && t <= now && now - t < SBADGE_BACK_MS;
 }
-function sbadgeClose() {
+function sbadgeClose(ev) {
   try { localStorage.setItem(SBADGE_KEY, String(Date.now())); } catch { /* not kept: it comes back next launch */ }
   const el = document.getElementById('sbadge');
-  /* Closed with the focus inside it (from the keyboard; in Chromium a click focuses the X too, harmlessly: no scroll,
-     no ring), the focus would fall to the page's body, the start of the Tab order. It goes to the screen on show
-     instead: its open labelled section (.dsec, which already takes focus with no ring: Settings, an agent's page), else
-     the page itself (section.panel, given tabindex -1 for as long as it holds the focus, so never a Tab stop, and no
-     ring), else where the board's own home focus goes (focusBoardHome: the lit tab, the burger, the heading). */
-  const had = !!(el && el.contains(document.activeElement));
+  /* Closed from the keyboard (Enter or Space on the X: a click whose detail is 0, as the pointer's never is), the focus
+     would fall to the page's body, the start of the Tab order. It goes to the screen on show instead: its open section
+     (.dsec, which takes focus with no ring and carries a label: Settings, an agent's page), else the page itself
+     (section.panel, given tabindex -1 for as long as it holds the focus, so never a Tab stop, and no ring), else where
+     the board's own home focus goes (focusBoardHome: the lit tab, the burger, the heading). A close by the pointer
+     moves no focus, in any engine (Chromium focuses a clicked button; WebKit does not). */
+  const had = !!(el && el.contains(document.activeElement)) && !!ev && ev.detail === 0;
   if (el) el.remove();
   if (had) {
     const dsec = document.querySelector('section.panel:not([hidden]) .dsec:not([hidden]), #panel-detail:not([hidden]) .dsec:not([hidden])');
-    const panel = dsec ? null : document.querySelector('section.panel:not([hidden])');
+    const panel = document.querySelector('section.panel:not([hidden])');
     if (dsec) dsec.focus({ preventScroll: true });
+    if (dsec && document.activeElement === dsec) { /* landed */ }
     else if (panel) {
       const added = !panel.hasAttribute('tabindex');
       if (added) panel.setAttribute('tabindex', '-1');
       panel.focus({ preventScroll: true });
       if (added && document.activeElement !== panel) panel.removeAttribute('tabindex');   // the focus did not take
       else if (added) panel.addEventListener('blur', () => panel.removeAttribute('tabindex'), { once: true });
-    } else if (typeof focusBoardHome === 'function') focusBoardHome();
+    }
+    if (document.activeElement === document.body && typeof focusBoardHome === 'function') focusBoardHome();
   }
-
   document.body.classList.remove('has-sbadge');
 }
 function sbadgeInit() {
