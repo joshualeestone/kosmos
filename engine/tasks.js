@@ -1698,7 +1698,12 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         // And the builtAt it was written with, so a list an older board left behind is known as stale (filesOf).
         ...(files.length ? { builtFilesAt: waitsOnly && t.builtAt ? t.builtAt : stamp } : {}),
         // #7508: a mark without --commit keeps a commit already recorded (a checker's mark is not new work).
-        ...(landed ? { landedCommit: landed.sha, landedRepo: landed.repo, landedOnRemote: landedOnRemoteNow, landedBy: sameAgain && t.landedAt ? t.landedBy : who, landedAt: sameAgain && t.landedAt ? t.landedAt : new Date().toISOString() } : {}),   // kosmos#9945 review 6: the same mark again records no new commit
+        /* kosmos#10725: so does an unmarked task sent the commit it already keeps (the person accepted the build, kosmos#10704,
+           which takes the mark off and keeps the commit): the commit is the accepted build's, so it keeps when and by whom
+           it was recorded, and the Tasks row and task show still say it is the accepted build's. Only without a mark, so a
+           marked task sent its own commit again records as before. */
+        ...(landed ? ((keep) => ({ landedCommit: landed.sha, landedRepo: landed.repo, landedOnRemote: landedOnRemoteNow, landedBy: keep ? t.landedBy : who, landedAt: keep ? t.landedAt : new Date().toISOString() }))(
+          Boolean(t.landedAt) && (sameAgain || (!t.builtAt && t.landedCommit === landed.sha && t.landedRepo === landed.repo))) : {}),   // kosmos#9945 review 6: the same mark again records no new commit
       };
       /* kosmos#10975: "in main" belongs to the commit it was found for; a mark naming another commit (or repository) drops it. */
       if (landed && changed.landedInMain === true && !(t.landedCommit === landed.sha && t.landedRepo === landed.repo)) delete changed.landedInMain;
