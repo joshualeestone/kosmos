@@ -7190,10 +7190,12 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
      focus shows as a solid underline under the name instead. */
   #pj-task-view .tkwho-pick:focus-visible { outline: none; text-decoration: underline solid var(--label); text-decoration-thickness: 2px; }
   #pj-task-view .tkpart-go { padding: 14px 10px 14px 0; margin: -14px -10px -14px 0; }
-  /* These two stand on their own lines, where padding with a negative margin cannot be paid back exactly (the line's
-     strut moves the text 2 to 6px), so they are honest 44px boxes instead: the subtasks block grows a little on a
-     phone, and stacked boxes in normal flow cannot overlap. Sideways the hit area still grows and is taken back. */
-  #pj-task-view :is(#tk-subadd, #tk-subs-close, #tk-subs-closeall, #tk-act-only) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; margin: 0 -10px; }   /* #tk-act-only: kosmos#10962 */
+  /* The subtasks' three stand on their own lines, where padding with a negative margin cannot be paid back exactly (the
+     line's strut moves the text 2 to 6px), so they are honest 44px boxes instead: the subtasks block grows a little on a
+     phone, and stacked boxes in normal flow cannot overlap. Sideways the hit area still grows and is taken back.
+     #tk-act-only (kosmos#10962) shares its line with the count after it, which starts inside the button's widened hit
+     area; the count comes later in the page, so a tap there lands on the count, not the button. */
+  #pj-task-view :is(#tk-subadd, #tk-subs-close, #tk-subs-closeall, #tk-act-only) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; margin: 0 -10px; }
 }
 .tkwho-pick { font: inherit; font-weight: 700; color: inherit; background: none;
               border: 0; padding: 0; cursor: pointer; text-align: left;
@@ -82761,15 +82763,19 @@ document.getElementById('tk-act-only').addEventListener('click', () => {
   if (holder.tkEventsKey !== key || !Array.isArray(holder.tkEvents)) return;   // not this task's events: the next read draws
   holder.tkOnlyChecks = holder.tkOnlyChecks === key ? null : key;
   /* Review 1: as paintTaskActivity redraws, rollups the person opened stay open; the list is not read out again (the
-     count beside the button, a live region of its own, says what changed). */
-  const wasOpen = new Set([...holder.querySelectorAll('details.tkact-roll[open]')].map((d) => d.dataset.first));
+     count beside the button, a live region of its own, says what changed). Review 4: the filtered list has no rollups,
+     so the ones open when the filter went on are kept on the holder and opened again when it goes off. */
+  const openNow = [...holder.querySelectorAll('details.tkact-roll[open]')].map((d) => d.dataset.first);
+  if (holder.tkOnlyChecks === key) holder.tkRollsKept = { key, open: openNow };
+  const kept = holder.tkRollsKept && holder.tkRollsKept.key === key && holder.tkOnlyChecks !== key ? holder.tkRollsKept.open : [];
+  const wasOpen = new Set([...openNow, ...kept]);
   holder.setAttribute('aria-live', 'off');
   const shown = tkActFilterPaint(holder, holder.tkEvents, key);
   holder.tkHid = shown.length < holder.tkEvents.length;
   holder.innerHTML = tkActRowsHtml(shown, p, Date.now());
   setTimeout(() => holder.setAttribute('aria-live', 'polite'), 0);
   for (const d of holder.querySelectorAll('details.tkact-roll')) if (wasOpen.has(d.dataset.first)) d.open = true;
-  // Review 3: everything is in front of the person again, so the conversation can count as seen (#6947): the next read marks it.
+  // Review 3: everything is in front of the person again, so the conversation can count as seen (#6947): this read, started here, marks it.
   if (!holder.tkHid) paintTaskActivity(TK_OPEN, { onlyIfChanged: true, quiet: true });
 });
 document.getElementById('tk-hold-save').addEventListener('click', async () => {

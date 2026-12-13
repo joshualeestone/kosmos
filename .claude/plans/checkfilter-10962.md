@@ -16,9 +16,11 @@ finding them means scrolling it all.
 - The choice is per task: kept on the holder as the key (project id + number) of the task it was made on, so a redraw
   of that task (an action, the five-second read, a tab return) keeps it, another task shows everything, and coming back
   to it finds it still on (one slot: filtering another task moves it there).
-- Toggling redraws from the events already read (kept on the holder, on the empty path too), with no new fetch; the
-  five-second read's "only if changed" test is unchanged. The toggle redraw keeps rollups the person opened, and quiets
-  the list's live region for that redraw (the count's own live region says what changed).
+- Toggling redraws from the events already read (kept on the holder, on the empty path too); turning it on needs no
+  new fetch, and turning it off also starts one read, so the conversation can be marked seen (below). The five-second
+  read's "only if changed" test is unchanged. The toggle redraw keeps rollups the person opened (those open when the
+  filter went on are opened again when it goes off), and quiets the list's live region for that redraw (the count's
+  own live region says what changed).
 - A pure helper `tkActOnlyChecks(events)` returns the check-result events, so a test can lift it.
 - On a touch screen the button is a 44px target, in the task page's touch-size rule with the subtasks' buttons.
 
