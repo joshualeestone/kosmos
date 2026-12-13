@@ -1,4 +1,4 @@
-// Browser-check-functions: pjAttachmentCard pjAttachmentCards dmRow
+// Browser-check-functions: pjAttachmentCard pjAttachmentCards dmRow openDocsView
 'use strict';
 /**
  * kosmos#11014 (the third condition of the 2026-12-11 backup ruling on #7404): a restored chat does not offer to open a
@@ -102,11 +102,14 @@ const saved = (name) => attachments.read(attachments.save('agent', NAME, { name,
       chk(r.inside, tag + ' G4 its words are drawn inside the thread');
       /* A click on the missing file's card opens no preview and goes nowhere. */
       const before = page.url();
-      await page.click('#d-dmthread .att-gone', { timeout: 3000 }).catch(() => null);
+      const goneClicked = await page.click('#d-dmthread .att-gone', { timeout: 3000 }).then(() => true, () => false);
+      chk(goneClicked, tag + ' G2 the click on the missing file landed');
       await page.waitForTimeout(300);
       const opened = await page.evaluate(() => [...document.querySelectorAll('dialog[open], #pv-preview')].length);
       chk(opened === 0 && page.url() === before, tag + ' G2 a click on it opens nothing', opened + ' ' + page.url());
-      await page.evaluate(() => { const a = [...document.querySelectorAll('#d-dmthread a.att')].find((x) => /ledger\.docx/.test(x.textContent)); if (a) a.click(); });
+      // Clicked the same way as the missing file (page.click), so G5 also shows that instrument lands.
+      const heldClicked = await page.click('#d-dmthread a.att:has-text("ledger.docx")', { timeout: 3000 }).then(() => true, () => false);
+      chk(heldClicked, tag + ' G5 the click on the held file landed');
       const heldOpened = await page.waitForSelector('#pv-preview', { state: 'attached', timeout: 4000 }).then(() => true, () => false);
       chk(heldOpened, tag + ' G5 CONTROL: a click on the held file opens its preview');
       await page.keyboard.press('Escape');

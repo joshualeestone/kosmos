@@ -5,7 +5,7 @@ The third condition of Splinter's 2026-12-11 ruling on #7404 (personal backup st
 
 ## Where things stood
 #10780 already marks a room post's file `gone` ("backup" when its record came back without it, "removed" when neither
-is there) in the room route, and the page's card (pjAttachmentCard) says so and is not a link. Two gaps were left:
+is there) in the room route, and the page's card (pjAttachmentCard) says so and is not a link. Four gaps were left:
 - the iPhone ignored the mark: its card was still a button that tried to open the file, and failed;
 - an agent's direct conversation was never marked, because withPresence looked only in the project store;
 - an agent's conversation inside a project (GET /api/project/<id>/thread/<agent>) was never marked either, though its
