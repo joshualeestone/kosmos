@@ -7242,9 +7242,11 @@ test('the tab icons are served as images, and a wrong icon path cannot fall thro
   }
   assert.equal((await req('/icons/app-store-red.svg')).status, 404, 'a third badge name fell through');
   // kosmos#10934: Google's Play badge, its PNG (the eight bytes every PNG starts with).
-  const gp = await req('/icons/google-play-badge.png');
-  assert.equal(gp.status, 200); assert.equal(gp.type, 'image/png');
-  assert.ok(Buffer.from(gp.body, 'latin1').subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) || String(gp.body).startsWith('\ufffdPNG'), 'not a PNG');
+  // The bytes themselves: req() decodes the body as text, which turns the first byte into U+FFFD, so it is read raw here.
+  const gpr = await fetch(base + '/icons/google-play-badge.png');
+  assert.equal(gpr.status, 200); assert.equal((gpr.headers.get('content-type') || '').split(';')[0], 'image/png');
+  const gpb = Buffer.from(await gpr.arrayBuffer());
+  assert.ok(gpb.length > 1000 && gpb.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'not a PNG');
   assert.equal((await req('/icons/google-play-badge.svg')).status, 404, 'another spelling of the Play badge fell through');
   const miss = await req('/icons/kosmos-64.png');
   assert.equal(miss.status, 404);
