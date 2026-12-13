@@ -21,6 +21,8 @@ function rig(opts = {}) {
   const cleared = [];
   let load = opts.load || { ok: true, parts: [], kind: null, owed: false };
   let turning = false;
+  let isRunning = true;
+  const held = [];   // slowBoard: board writes waiting to be answered, in order
   let pumps = 0;
   let onPump = null;
   const kept = {
@@ -30,13 +32,14 @@ function rig(opts = {}) {
     setAside: (name, parts) => ({ ok: true, file: 'aside-' + parts.length + '.json' }),
   };
   const board = {
-    report: async (r) => { reports.push(r); return opts.boardAnswer || { ok: true }; },
+    report: (r) => { reports.push(r); const answer = opts.boardAnswer || { ok: true };
+      return opts.slowBoard ? new Promise((done) => held.push(() => done(answer))) : Promise.resolve(answer); },
     standing: async () => (Object.hasOwn(opts, 'standing') ? opts.standing : { found: true, state: 'blocked', on: hk.SIGNED_OUT_ON }),
   };
   const keeper = hk.createHoldKeeper({
     name: 'gem', runner: 'gemini', keeps: opts.keeps !== false, kept, board, queue,
     say: (action, because) => { said.push({ action, because }); if (action === throwOn) throw new Error('log threw'); },
-    isRunning: () => true, isTurning: () => turning, pump: () => { pumps += 1; if (onPump) onPump(); },
+    isRunning: () => isRunning, isTurning: () => turning, pump: () => { pumps += 1; if (onPump) onPump(); },
     setTimeout: (fn, ms, tag) => { const t = { fn, ms, tag }; timers.add(t); return t; },
     clearTimeout: (t) => { if (timers.delete(t)) cleared.push(t); },
   });
@@ -44,6 +47,8 @@ function rig(opts = {}) {
     keeper, queue, said, saved, reports, timers, cleared,
     setLoad: (k) => { load = k; },
     setTurning: (v) => { turning = v; },
+    setRunning: (v) => { isRunning = v; },
+    answerNext: () => held.shift()(),
     pumps: () => pumps,
     onPump: (fn) => { onPump = fn; },
     fire: (t) => { timers.delete(t); t.fn(); },
@@ -262,4 +267,59 @@ test('kosmos#9561 review 1: a strike clears the supervisor\'s put-back flag befo
   /* The supervisor's catch then runs turnThrew with the flag: nothing goes back a second time. */
   assert.equal(r.keeper.turnThrew(['a'], mayPutBack), false);
   assert.deepEqual(r.queue, ['a'], 'the batch is on the queue once');
+});
+
+/* Review 2: three paths the contract suite does not reach (each was removed on its own and nothing failed). */
+test('kosmos#9561 review 2: a blocked line that lands after a NEW spell began is followed by the new spell\'s own line', async () => {
+  const r = rig({ slowBoard: true });
+  r.keeper.beginTurn(['a']);
+  r.keeper.turnHeld('signedOut', ['a'], null);
+  await flush();
+  assert.equal(r.reports.length, 1, 'the signed-out line is on its way');
+  r.keeper.beginTurn(r.queue.splice(0));
+  r.keeper.turnHeld('quota', ['a'], null);   // a new spell while the first line is still on its way
+  await flush();
+  assert.equal(r.reports.length, 1, 'one line at a time');
+  r.answerNext();
+  await flush();
+  assert.equal(r.reports.length, 2, 'the late line is followed by one for the spell that is now under way');
+  assert.equal(r.reports[1].on, hk.RATE_LIMIT_ON);
+});
+
+test('kosmos#9561 review 2: a clear that finds the agent\'s own report on its card writes nothing and owes nothing more', async () => {
+  const r = rig({ standing: { found: true, state: 'needs_you' } });
+  r.keeper.beginTurn(['a']);
+  r.keeper.turnHeld('signedOut', ['a'], null);
+  await flush();
+  r.keeper.beginTurn(r.queue.splice(0));
+  r.keeper.landed();
+  r.keeper.turnPassed(false, null);
+  await flush();
+  assert.equal(r.reports.length, 1, 'no idle over the agent\'s own report');
+  assert.equal(r.keeper.snapshot().clearOwed, false, 'the clear is settled');
+  assert.equal(r.said.at(-1).action, 'released');
+  assert.equal(r.keeper.snapshot().retryArmed, false, 'and nothing is left to try again');
+});
+
+test('kosmos#9561 review 2: a retry answered just before the stop leaves nothing held in the kept file', async () => {
+  const r = rig();
+  r.keeper.beginTurn(['a']);
+  r.keeper.turnHeld('signedOut', ['a'], null);
+  await flush();
+  r.keeper.beginTurn(r.queue.splice(0));
+  r.setRunning(false);
+  r.keeper.stop();
+  const before = r.saved.length;
+  r.keeper.answeredAfterStop({ ok: true });
+  assert.equal(r.saved.length, before + 1, 'written once more, after the stop');
+  assert.deepEqual(r.saved.at(-1), { parts: [], kind: null, owed: true }, 'no messages, no hold, the clear still owed');
+  /* CONTROL: a retry that did not get through after the stop changes nothing. */
+  const r2 = rig();
+  r2.keeper.beginTurn(['a']);
+  r2.keeper.turnHeld('signedOut', ['a'], null);
+  r2.keeper.beginTurn(r2.queue.splice(0));
+  r2.setRunning(false);
+  const n = r2.saved.length;
+  r2.keeper.answeredAfterStop({ ok: false });
+  assert.equal(r2.saved.length, n);
 });
