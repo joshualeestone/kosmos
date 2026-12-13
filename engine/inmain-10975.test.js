@@ -69,6 +69,26 @@ test('#10975 rebased onto main (another sha, the same change) is on main, by pat
   assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), true, 'a rebased fix still read as not on main');
 });
 
+test('#10975 review 1: a rebased fix that renames a file is on main, whatever the repository\'s diff settings', async () => {
+  const r = setup('rename');
+  git(r.dir, 'config', 'diff.noprefix', 'true');   // would change a porcelain diff on one side only
+  git(r.dir, 'config', 'diff.renames', 'copies');
+  git(r.dir, 'checkout', '-q', '-b', 'mv', 'main~1');
+  git(r.dir, 'mv', 'a.txt', 'b.txt');
+  fs.appendFileSync(path.join(r.dir, 'b.txt'), 'and an edit\n');
+  git(r.dir, 'commit', '-q', '-am', 'rename and edit');
+  const fix = git(r.dir, 'rev-parse', 'HEAD');
+  git(r.dir, 'checkout', '-q', 'main');
+  assert.equal(await landedcheck.inMainOf(task(r, fix)), false, 'CONTROL: not merged yet');
+  git(r.dir, 'cherry-pick', fix);
+  assert.notEqual(git(r.dir, 'rev-parse', 'HEAD'), fix, 'FIXTURE: another sha on main');
+  /* More commits after it, so it is not the newest one main has. */
+  for (let i = 0; i < 3; i += 1) { fs.writeFileSync(path.join(r.dir, 'later' + i + '.txt'), i + '\n'); git(r.dir, 'add', '.'); git(r.dir, 'commit', '-q', '-m', 'later ' + i); }
+  pushMain(r);
+  landedcheck.resetForTests();
+  assert.equal(await landedcheck.inMainOf(task(r, fix)), true, 'a rebased rename read as not on main');
+});
+
 test('#10975 a squash of several commits matches none of them, so each stays not on main', async () => {
   const r = setup('squash', 2);
   git(r.dir, 'merge', '-q', '--squash', 'fix');

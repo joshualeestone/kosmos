@@ -79264,7 +79264,7 @@ function paintProjectTasks(p) {
       /* kosmos#8934: what the mark says it waits on. The person, or a mark that does not say, is "you": on this card, the
          person's own column, an unnamed wait has always meant theirs (#6501), so that default is kept on purpose. Inline,
          as the tests lift this function alone. */
-      + who + (builtOpen ? '<span class="tkcard-built">Built, ' + (t.landedInMain === true ? 'its change is in main' : t.builtWaitingOn === 'review' ? 'waiting on a review' : t.builtWaitingOn === 'release' ? 'waiting on a release' : 'waiting for you to check it') + '</span>' : '')
+      + who + (builtOpen ? '<span class="tkcard-built">Built, ' + (t.builtWaitingOn === 'review' ? 'waiting on a review' : t.builtWaitingOn === 'release' ? 'waiting on a release' : 'waiting for you to check it') + (t.landedInMain === true ? ', its change is in main' : '') + '</span>' : '')
       /* kosmos#8137: this column is the list most people see (the Tasks tab stays hidden under 25 tasks). typeof: tests lift this function alone. */
       + (typeof tkWhoLeftWords === 'function' && tkWhoLeftWords(t, (m) => tkMemberName(p, m))
         ? '<span class="tkcard-status tkcard-wholeft">' + esc(tkWhoLeftWords(t, (m) => tkMemberName(p, m))) + '</span>' : '')
@@ -79529,8 +79529,8 @@ function tskRepeatMissed(t) {
    for a mark that does not say. A fixed phrase, never the agent's text. */
 function tskBuiltWaitsWords(t) {
   const w = { person: 'you', review: 'a review', release: 'a release' };
-  if (t && t.landedInMain === true) return ', its change is in main';   // kosmos#10975: the board found it on the main branch
-  return t && typeof t.builtWaitingOn === 'string' && Object.hasOwn(w, t.builtWaitingOn) ? ', waiting on ' + w[t.builtWaitingOn] : '';
+  return (t && typeof t.builtWaitingOn === 'string' && Object.hasOwn(w, t.builtWaitingOn) ? ', waiting on ' + w[t.builtWaitingOn] : '')
+    + (t && t.landedInMain === true ? ', its change is in main' : '');   // kosmos#10975: the board found it on the main branch
 }
 function tskAgentName(sessionName) {
   const a = Array.isArray(LAST) ? LAST.find((x) => x && x.sessionName === sessionName) : null;
