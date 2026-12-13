@@ -122,9 +122,10 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
         await page.waitForTimeout(250);
         say(!(await look(page)).xShown, tag + ' the pointer away hides the X again');
         // The keyboard. Chromium: Tab goes from the badge to its X. WebKit (the Mac app) skips links on Tab by default, so
-        // there the X, a button, is reached on its own (Tab skips buttons too in the Mac's WebKit). WebKit counts a script's
-        // focus as keyboard focus (:focus-visible) only when the last input was a key, and a modifier alone (Shift) is not
-        // one there: Linux WebKit in CI failed after a Shift. So a real key, Tab, goes first.
+        // there the focus is put on the X by script (Tab skips buttons too in the Mac's WebKit, by default), so this arm
+        // checks only that keyboard focus on the X shows it, not that Tab reaches it. WebKit counts a script's focus as
+        // keyboard focus (:focus-visible) only when the last input was a key, and a modifier alone (Shift) is not one
+        // there: Linux WebKit in CI failed after a Shift. So a real key, Tab, goes first.
         if (engine === 'chromium') {
           await page.focus('#sbadge > a');
           const k1 = await page.evaluate(() => document.activeElement && document.activeElement.closest('#sbadge') ? document.activeElement.tagName : '');
@@ -137,7 +138,7 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
           await page.focus('#sbadge-x');
           await page.waitForTimeout(200);
           const on = await page.evaluate(() => ({ id: document.activeElement ? document.activeElement.id : '', fv: document.querySelector('#sbadge-x').matches(':focus-visible') }));
-          say(on.id === 'sbadge-x' && on.fv && (await look(page)).xShown, tag + ' the X shows while it has the keyboard focus', JSON.stringify(on));
+          say(on.id === 'sbadge-x' && on.fv && (await look(page)).xShown, tag + ' the X shows while it has the keyboard focus (put there by script after a key)', JSON.stringify(on));
         }
         await page.hover('#sbadge > a');
         await page.waitForTimeout(250);
