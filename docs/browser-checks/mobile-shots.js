@@ -186,6 +186,7 @@ const OVERFLOW_SELECTORS = ['html', 'body', 'main', '.view', '.panel', '[role="m
    take the chat agent off it (its tasks stay with it). Answers the project's id. offProject6895Gone deletes it. */
 const OFFPROJECT_6895 = 'Plan the autumn launch';
 const ROLLUP_6501 = 'Autumn brochure';   // kosmos#6501: the task-rollup-6501 screen's throwaway project
+const LONGTITLE_10981 = 'Long title check 10981';   // a throwaway project for task-longtitle-10981, deleted after
 const HOLDUNTIL_7184 = { task: 'Supplier order', at: 'Courier booking' };   // kosmos#7184: each hold screen's own throwaway project (#7185: a reused name inherits the last one's task activity)
 async function offProject6895(page, data) {
   return page.evaluate(async ([name, chat, ask]) => {
@@ -4066,6 +4067,26 @@ const SCREENS = [
     await page.evaluate(() => document.getElementById('tk-subs-built').scrollIntoView({ block: 'center' }));
     await page.waitForTimeout(300);
   }, after: async (page) => { await throwawayProjectGone(page, ROLLUP_6501); } },
+  /* The kosmos#10981 follow-up: a task title that wraps onto several lines (a long sentence, then a pasted address), so
+     the heading's line spacing can be seen. A throwaway project, deleted after the shot. */
+  { name: 'task-longtitle-10981', owner: 'PigeonPete', go: async (page, data) => {
+    const id = await page.evaluate(async ([name, chat]) => {
+      const call = (m, url, body) => fetch(url, { method: m, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      const made = await (await call('POST', '/api/projects', { name, agents: [chat] })).json().catch(() => ({}));
+      const pid = made && made.project && made.project.id;
+      if (!pid) throw new Error('task-longtitle-10981: the board made no project');
+      const sentence = 'Send the spring catalogue proofs to the printer and confirm the delivery date: https://example.com/catalogue/spring/proofs/final-version-with-corrections';
+      const r = await call('POST', '/api/project/' + encodeURIComponent(pid) + '/tasks', { sentence, who: chat });
+      if (r.status !== 200) throw new Error('task-longtitle-10981: the task was refused (' + r.status + ')');
+      return pid;
+    }, [LONGTITLE_10981, data.chatAgent]);
+    await openTab(page, 'projects');
+    await page.click(`#pj-list .pj-row[data-project="${id}"]`);
+    await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+    await page.evaluate(async () => { await pjReload(); openTaskPage(1); });
+    await page.waitForSelector('#pj-task-view:not([hidden]) #tk-title', { state: 'visible', timeout: 8000 });
+    await page.waitForTimeout(300);
+  }, after: async (page) => { await throwawayProjectGone(page, LONGTITLE_10981); } },
   /* kosmos#8140: a built parent with three of four pieces on hold: the count says them apart, on the project page, the
      Tasks row and the task page's Subtasks list ("On hold", not "Open"). */
   { name: 'project-heldcount-8140', owner: 'PigeonPete', go: async (page, data) => { await heldCount8140(page, data, 'card'); },
