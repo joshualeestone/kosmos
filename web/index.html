@@ -81303,7 +81303,7 @@ function tkPaintSubtasks(p, t, closed) {
    the render site. An unknown kind returns itself rather than nothing, so a new
    event added to the engine later shows up as its bare name instead of vanishing. */
 function tkActPhrase(ev, p) {
-  const nameOf = (sn) => (sn ? tkMemberName(p, sn) : null);
+  const nameOf = (sn) => (typeof sn === 'string' && sn ? tkMemberName(p, sn) : null);   // kosmos#10956: as the iPhone, a name is a string
   /* kosmos#7184: a hold's time (an ISO instant) in the person's own clock; anything else as it is. Kept inside this
      function, which taskactphrase.test.js lifts alone (engine/taskactphrase.js when(), the same rule). */
   const when = (v) => {
