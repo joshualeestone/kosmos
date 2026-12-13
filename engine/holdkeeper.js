@@ -111,7 +111,7 @@ const HOLD_ONS = Object.freeze(Object.values(HOLDS).map((h) => h.on));
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
 /**
- * deps: name, runner, keeps (gemini/grok: false makes every transition a no-op), kept (the store), board (the reporter),
+ * deps: name, runner, keeps (gemini/grok; false: nothing is ever held, kept or reported), kept (the store), board (the reporter),
  * queue (the supervisor's own array: the keeper puts messages back on it and takes them off it), say(action, because),
  * isRunning(), isTurning(), pump(); and for tests retryMs (one interval for both reasons), setTimeout/clearTimeout.
  */
@@ -129,8 +129,8 @@ function createHoldKeeper(deps) {
   const pump = () => d.pump();
   const setT = d.setTimeout || setTimeout;
   const clearT = d.clearTimeout || clearTimeout;
-  /* `tag` names the timer for a test's fake setTimeout; a real one passes it to fn, which ignores it. */
-  const later = (fn, ms, tag) => { const t = setT(fn, ms, tag); if (t && typeof t.unref === 'function') t.unref(); return t; };
+  /* `tag` names the timer for a test's fake setTimeout; a real setTimeout is never given it. */
+  const later = (fn, ms, tag) => { const t = d.setTimeout ? setT(fn, ms, tag) : setT(fn, ms); if (t && typeof t.unref === 'function') t.unref(); return t; };
   /* A test seam overrides both intervals; otherwise each reason has its own (HOLDS). */
   const retryMsFor = (kind) => (Number.isFinite(d.retryMs) && d.retryMs > 0 ? d.retryMs
     : (kind && HOLDS[kind] ? HOLDS[kind].retryMs : RETRY_MS));
@@ -191,8 +191,8 @@ function createHoldKeeper(deps) {
 
   /* Write what a next start would need: the messages still waiting while held (a retry's own
      messages are off the queue while it runs, and still not delivered), and whether a board line
-     is still owed a clear. Nothing of either: no file. */
-  /* After stop() the file belongs to the NEXT run of this agent, which may already have written
+     is still owed a clear. Nothing of either: no file.
+     After stop() the file belongs to the NEXT run of this agent, which may already have written
      it: a late write from this one could delete that run's kept messages. Only the turn-result
      branch that settles a retry answered just before the stop writes after it (`afterStop`). */
   function persist(afterStop) {
@@ -555,6 +555,7 @@ function createHoldKeeper(deps) {
   function answeredAfterStop(r) {
     if (keeps && (held || draining) && r && r.ok && inFlight) {
       inFlight = null;
+      olderAhead = 0;
       if (!queue.length) { held = null; draining = false; }   // nothing left waiting; a clear owed stays on record
       persist(true);
     }
