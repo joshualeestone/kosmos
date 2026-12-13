@@ -164,8 +164,8 @@ test('#10696 part 2: the title-day words are said after a saved rule (Mac and Wi
    it survive the Mac CLI's JSON reading); without title_fix_line (control) they print only the clash. */
 test('kosmos#10972: the title fix line is printed after the clash (Mac and Windows); control: none without it', async () => {
   const CLASH = { ...OK, words: 'every Friday at 9am', title_clash: 'The title says Monday, but it repeats on Fridays.' };
-  // The form the board sends for a title holding " or \ (round 2), which carries both through the JSON.
-  const LINE = 'To fix the title, change it to: a "Friday" $HOME C:\\new\\t report (kosmos task edit p1 3 --title "<new title>")';
+  // The form the board sends for a title holding " or \ (taskrepeat.titleFixLine), which carries both through the JSON.
+  const LINE = require('./engine/taskrepeat').titleFixLine('p1', 3, 'a "Friday" $HOME C:\\new\\t report');
   const FIX = { ...CLASH, title_fix: 'a "Friday" $HOME C:\\new\\t report', title_fix_line: LINE };
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (!SKIP_POSIX_SHELL) {

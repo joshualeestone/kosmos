@@ -3993,7 +3993,7 @@ const SCREENS = [
     if (st !== 200) throw new Error('could not close the task after the shot (' + st + ')');
     data.toldTask = null;
   } },
-  /* kosmos#10972: a weekly task whose title names another weekday, its page showing "Check the day" and the one-step
+  /* kosmos#10972: a weekly task whose title names another weekday, its page saying "The title says Monday, but it repeats on Fridays." above the one-step
      fix button under the repeat line. Its own task, closed after the shot. */
   { name: 'task-dayfix-10972', owner: 'PigeonPete', go: async (page, data) => {
     const post = (path, body) => page.evaluate(([pth, b]) => fetch(pth, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })

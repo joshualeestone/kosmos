@@ -619,19 +619,21 @@ function titleDayFix(sentence, rule) {
    has no one spelling safe in every shell (round 1 ran a command from such a title in pwsh). Nor do two more (round 2):
    a " or a \ (Windows PowerShell 5.1 drops or doubles them handing an argument to a program), and a leading dash (which
    a CLI could read as an option). For all of these the line gives the title and leaves the quoting to the agent, for its
-   own shell (round 3: a shape in double quotes would have a $ in the title expanded).
+   own shell (round 3: a shape in double quotes would have a $ in the title expanded). cmd.exe takes no quote as '
+   at all, so a title holding & | < > ^ or % gets this form too (round 7: pasted there, & would start a second command).
    A title the person wrote (added on the page, or reworded there: personWords) is not an agent's to change (setText
    refuses it), so then the line says to ask the person, whose task page has the button (round 3).
    titleFixBody is the line without its lead words, for kosmos task show's "Fix the title" field. */
-const FIX_LINE_UNSAFE = /['"\\\u2018-\u201b]|^-/;
+const FIX_LINE_UNSAFE = /['"\\\u2018-\u201b&|<>^%]|^-/;
 function titleFixBody(project, number, fixed, { personWords = false } = {}) {
   if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return { kind: '', body: '' };
-  if (personWords) return { kind: 'person', body: fixed + " (the person wrote this title; the button on the task's page changes it in one step)" };
+  // Round 7: the body itself says to ask, since kosmos task show prints it without the line's lead words.
+  if (personWords) return { kind: 'person', body: fixed + " (ask the person: they wrote this title, and the button on the task's page changes it in one step)" };
   const p = String(project || '<project-id>');
   if (FIX_LINE_UNSAFE.test(fixed)) return { kind: 'type', body: fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title <the new title, quoted for your shell>)' };
   return { kind: 'run', body: 'kosmos task edit ' + p + ' ' + number + " --title '" + fixed + "'" };
 }
-const FIX_LINE_LEAD = { run: 'To fix the title: ', type: 'To fix the title, change it to: ', person: 'To fix the title, ask the person to change it to: ' };
+const FIX_LINE_LEAD = { run: 'To fix the title: ', type: 'To fix the title, change it to: ', person: 'To fix the title, change it to: ' };
 function titleFixLine(project, number, fixed, opts) {
   const { kind, body } = titleFixBody(project, number, fixed, opts);
   return body ? FIX_LINE_LEAD[kind] + body : '';
