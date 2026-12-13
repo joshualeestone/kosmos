@@ -724,10 +724,16 @@ function chk(ok, label, extra) {
           return { line: l ? l.textContent : null, missed: !!(l && l.classList.contains('missed')), color: l ? getComputedStyle(l).color : null, danger }; });
         const before = await red();
         const back = new Date(Date.now() - 3 * 86400000).toISOString();
-        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, repeatSetAt: back, lastRunAt: back } : t)) }));
+        /* kosmos#11034: ONE 9am run missed, whatever the hour: the last run is the day before the latest missed 9am (the
+           latest 9am whose 15-minute miss grace has passed). Two missed in a row would put the row on the person
+           (engine/missedtell.js unreviewedMissedRepeat), which the #11034 step below checks on its own. */
+        const nineMissed = new Date(); nineMissed.setHours(9, 0, 0, 0); if (nineMissed.getTime() + 15 * 60000 > Date.now()) nineMissed.setDate(nineMissed.getDate() - 1);
+        const oneBack = new Date(nineMissed.getTime() - 23 * 3600000).toISOString();
+        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => (t.number === 1 ? { ...t, repeatSetAt: back, lastRunAt: oneBack } : t)) }));
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
         const missed = await red();
+        const missedState = (await repeatRow()).state;   // kosmos#11034: one missed run is not the person's
         chk(!before.missed && before.color !== before.danger
           && missed.missed && missed.color === missed.danger
           && /^Missed (the run due|\d+ runs, the latest due) (today|yesterday|last \w+day|\w{3} \d+) at 9am\. Repeats every day at 9am\. Last run .+ by Rex: two bounced, both removed\. Next (today|tomorrow) at 9am\.$/.test(missed.line || ''),
@@ -737,10 +743,11 @@ function chk(ok, label, extra) {
         projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => {
           if (t.number !== 1) return t;
           const { lastRunAt, lastRunBy, lastRunByPerson, lastRunNote, lastRunLate, ...rest } = t;
-          return rest; }) }));
+          return { ...rest, repeatSetAt: oneBack }; }) }));   // kosmos#11034: still one missed run, as above
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);
         const never = await red();
+        const neverState = (await repeatRow()).state;   // kosmos#11034
         chk(never.missed && /^Missed (the run due|\d+ runs, the latest due) .+ at 9am\. Repeats every day at 9am\. Next (today|tomorrow) at 9am\.$/.test(never.line || '')
           && !/No run reported yet/.test(never.line || ''),
           `${tag} #5444 a missed run on a task never run says the miss once, not "No run reported yet" after it`, JSON.stringify(never));
@@ -805,6 +812,23 @@ function chk(ok, label, extra) {
           `${tag} #10153 Leave it sits after its sentence and takes the row off the person and out of the red`, JSON.stringify({ leaveBox, left, leftRed, said }));
         fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(), downs: [] }));
         boardup.atStart(Date.now());
+        /* kosmos#11034: the same task, nobody named to review it, its last three runs missed while Kosmos WAS running (no
+           down time kept): the row is the person's and says why and what to do, with Leave it after that sentence.
+           Controls: `missed` and `never` above, one run missed with no down time, were not the person's. */
+        tasks.setRepeat(news.id, 1, { every: 'day', at: String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0') });
+        projects.mutate(news.id, (p) => ({ ...p, tasks: (p.tasks || []).map((t) => {
+          if (t.number !== 1) return t;
+          const { repeatMissedLeftAt, ...rest } = t;
+          return { ...rest, repeatSetAt: back }; }) }));
+        await page.evaluate(() => tskLoad());
+        await page.waitForTimeout(300);
+        const inRow = await repeatRow();
+        const inRowRed = await red();
+        const inRowLeave = await page.evaluate(() => { const r = [...document.querySelectorAll('#tsk-groups .tsk-row')].find((x) => x.querySelector('.tl').textContent === 'Clean up bounced addresses');
+          return !!(r && r.querySelector('.tsk-repeat button.tsk-leave')); });
+        chk(inRow.state === 'decision' && inRowRed.missed && inRowLeave && missedState === 'assigned' && neverState === 'assigned'
+          && /^Missed \d+ runs, the latest due .+\. Nobody is set to be told about missed runs, so it waits on you\. Ask its agent to run it now, or leave it for the next run\. (Leave it )?Repeats every day at /.test(inRow.line || ''),
+          `${tag} #11034 runs missed in a row while Kosmos ran, nobody named to review them, are the person's, say why, and offer Leave it (control: one missed run was not)`, JSON.stringify({ inRow, inRowRed, inRowLeave, missedState, neverState }));
         tasks.setRepeat(news.id, 1, null);
         await page.evaluate(() => tskLoad());
         await page.waitForTimeout(300);

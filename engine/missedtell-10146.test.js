@@ -48,7 +48,11 @@ test('#10146: the icon count: one per task, the person-reviewed ones too, never 
     { id: 'c', archived: true, tasks: [daily({ number: 1 })] },
   ];
   assert.equal(mt.missedForPersonCount(list, NOW, ASLEEP), 2);
-  assert.equal(mt.missedForPersonCount(list, NOW, []), 1, 'without a down time only the person-reviewed one');
+  /* kosmos#11034: task 1 has missed two runs in a row (3 days since its last run), so it waits on the person without a
+     down time too; with only ONE missed run it does not, and only the person-reviewed one counts. */
+  assert.equal(mt.missedForPersonCount(list, NOW, []), 2, 'without a down time: the person-reviewed one and the two-miss one');
+  const oneMiss = list.map((p) => ({ ...p, tasks: p.tasks.map((t) => ({ ...t, lastRunAt: iso(NOW - D + H) })) }));
+  assert.equal(mt.missedForPersonCount(oneMiss, NOW, []), 1, 'one missed run while Kosmos ran put a no-reviewer task on the person');
 });
 
 test('#10146 review 1: nobody on it (the page reads it scheduled, never decision), or its holder already asks the person: not on the icon', () => {

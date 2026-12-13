@@ -20,7 +20,9 @@ const D = 24 * H;
 const NOW = new Date(2026, 11, 1, 12, 0).getTime();   // noon, so the 9am slots are plainly before it
 const iso = (ms) => new Date(ms).toISOString();
 const daily = (o) => ({ number: 4, repeat: { every: 'day', at: '09:00' }, createdAt: iso(NOW - 60 * D), repeatSetAt: iso(NOW - 60 * D),
-  lastRunAt: iso(NOW - 3 * D), parts: [{ id: 1, who: 'ada-1' }], ...o });
+  lastRunAt: iso(NOW - D + H), parts: [{ id: 1, who: 'ada-1' }], ...o });
+/* kosmos#11034: last run yesterday at 1pm, so ONE run (today 9am) is missed: two in a row would go to the person while
+   Kosmos ran too (missedtell.unreviewedMissedRepeat), and these cases are about the sleep. */
 const ASLEEP = [{ from: NOW - 2.5 * D, to: NOW - H }];   // the computer asleep over the last two 9am slots
 const AWAKE_ONLY = [{ from: NOW - 40 * D, to: NOW - 39 * D }];
 
