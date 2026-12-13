@@ -149,7 +149,7 @@ jobs:
             esac
           done
           # Said only when this build IS routed: on a fork's pull request or with a switch off the label changes nothing.
-          if [ -n "$refused" ] && [ "$build$ui1$ui2$uikit1$uikit2" != '"macos-latest""macos-latest""macos-latest""macos-latest""macos-latest"' ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed builds can run at once"; fi
+          if [ -n "$refused" ] && [ "$build$ui1$ui2$uikit1$uikit2" != '"macos-latest""macos-latest""macos-latest""macos-latest""macos-latest"' ]; then echo "::warning::KOSMOS_CI_IOS_LABEL is set but is not kosmos-ci-<lower-case letters, digits, dashes>: asking for kosmos-ci, so two routed jobs can run at once"; fi
           echo "build_runner=$build" >> "$GITHUB_OUTPUT"
           echo "ui1_runner=$ui1" >> "$GITHUB_OUTPUT"; echo "ui2_runner=$ui2" >> "$GITHUB_OUTPUT"
           echo "uikit1_runner=$uikit1" >> "$GITHUB_OUTPUT"; echo "uikit2_runner=$uikit2" >> "$GITHUB_OUTPUT"
@@ -781,13 +781,14 @@ jobs:
           xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
           if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/null)" = 1 ]; then echo "::error::the Simulator's hardware keyboard is on for this runner's user (the UI test script refuses it); $fix"; exit 1; fi
-          # A half killed at its time limit can leave its simulator behind (the UI test script deletes it on any exit it gets
-          # to run). The script names each one kosmos-ui-sample-<its pid>[-again|-relaunch], so a device whose process is
-          # gone is a leftover and is deleted before booting another; one whose process still runs (another half, if two
-          # runners ever share a user) is kept.
+          # A half killed at its time limit can leave its simulator behind, shut down or still booted (the UI test script
+          # deletes it on any exit it gets to run). The script names each one kosmos-ui-sample-<its pid> with an optional
+          # suffix (-again, -warm, -relaunch), so a device whose process is gone is a leftover and is deleted before booting
+          # another; one whose process still runs (another half, if two runners ever share a user) is kept. Shutting down
+          # a device that is already shut down fails, so each simctl call here is allowed to fail (the step runs bash -e).
           xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-\([0-9][0-9]*\)[^ ]* (\([0-9A-F-]\{36\}\)).*/\1 \2/p' | while read -r pid udid; do
             if ps -p "$pid" >/dev/null 2>&1; then echo "keeping simulator $udid: its run (pid $pid) is still going"; continue; fi
-            echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" || true
+            echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true
           done
           echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
       - uses: actions/checkout@v4
@@ -901,13 +902,14 @@ jobs:
           xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
           if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/null)" = 1 ]; then echo "::error::the Simulator's hardware keyboard is on for this runner's user (the UI test script refuses it); $fix"; exit 1; fi
-          # A half killed at its time limit can leave its simulator behind (the UI test script deletes it on any exit it gets
-          # to run). The script names each one kosmos-ui-sample-<its pid>[-again|-relaunch], so a device whose process is
-          # gone is a leftover and is deleted before booting another; one whose process still runs (another half, if two
-          # runners ever share a user) is kept.
+          # A half killed at its time limit can leave its simulator behind, shut down or still booted (the UI test script
+          # deletes it on any exit it gets to run). The script names each one kosmos-ui-sample-<its pid> with an optional
+          # suffix (-again, -warm, -relaunch), so a device whose process is gone is a leftover and is deleted before booting
+          # another; one whose process still runs (another half, if two runners ever share a user) is kept. Shutting down
+          # a device that is already shut down fails, so each simctl call here is allowed to fail (the step runs bash -e).
           xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-\([0-9][0-9]*\)[^ ]* (\([0-9A-F-]\{36\}\)).*/\1 \2/p' | while read -r pid udid; do
             if ps -p "$pid" >/dev/null 2>&1; then echo "keeping simulator $udid: its run (pid $pid) is still going"; continue; fi
-            echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" || true
+            echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true
           done
           echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
       - uses: actions/checkout@v4
