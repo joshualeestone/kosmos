@@ -22,3 +22,11 @@ No BLOCKER, no WARNING. Five NITs:
 
 ## Weakest premise
 `repeats` reads a stored rule as an object (`t["repeat"] is [String: Any]`), where the board reads any truthy value. The engine stores only objects (taskrepeat), so they agree on every real task; a non-object value would show the button on the board and not here.
+
+## What round 1 checked against the board and engine
+- `canAcceptBuild` against the board's `!parentClosed && t.repeat && t.builtAt` (tk-accept), and the request against server.js's accept route (screen only, `{accept: true}`).
+- The close note against the board's endsRuns lines, including the case with nobody on the task.
+- `beforeAccept` against engine/tasks.js `beforeAcceptOf` and the board's tkCheckResults, and that it wins over the replaced-file words (tkReplacedWords).
+- The press guards and flags against Mark as done's press, and that `busy` covers it.
+- The sample accept against `acceptBuilt` plus `withoutBuilt` (mark fields off, buildAcceptedAt set, results kept), and the activity row's words.
+- That the UI test can fail: its absence check is preceded by a presence check of the same query.
