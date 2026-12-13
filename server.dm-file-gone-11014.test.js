@@ -94,3 +94,26 @@ test('kosmos#11014: an agent\'s conversation inside a project marks a file the p
     assert.equal(byName['budget.xlsx'].gone, 'backup');
   } finally { board.restore(); }
 });
+
+test('kosmos#11014: kosmos inbox names a file the chat no longer holds as gone; a held file is named plainly (CONTROL)', async () => {
+  const { boardAuthState } = require('./server');
+  const sendertoken = require('./engine/sendertoken');
+  const was = boardAuthState.on;
+  boardAuthState.on = false;
+  const board = fleet.install([fleet.agent(NAME, { state: 'idle' })]);
+  try {
+    const kept = saved('budget.xlsx');
+    const lost = saved('minutes.pdf');
+    const removed = saved('draft.txt');
+    chat.appendMessage(chat.DIRECT, NAME, { text: 'inbox three', at: new Date().toISOString(), ...attachments.rowFields([lost, kept, removed]) });
+    fs.unlinkSync(lost.file);
+    fs.rmSync(path.dirname(removed.file), { recursive: true, force: true });
+    const tok = sendertoken.mint(NAME).token;
+    try {
+      const res = await fetch(`${base}/api/inbox?as=text&limit=20`, { headers: { 'x-kosmos-agent-token': tok } });
+      const text = await res.text();
+      assert.equal(res.status, 200, text);
+      assert.match(text, /\[attached: minutes\.pdf \(not in the backup\); budget\.xlsx; draft\.txt \(no longer here\)\]/, text);
+    } finally { sendertoken.revoke(NAME); }
+  } finally { board.restore(); boardAuthState.on = was; }
+});
