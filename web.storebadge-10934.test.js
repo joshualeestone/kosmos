@@ -201,7 +201,7 @@ test('kosmos#10934: Google\'s badge is Google\'s own file, unmodified (its sha25
   assert.equal(require('node:crypto').createHash('sha256').update(buf).digest('hex'), 'f72611e2df8e88204009fd896d05d5e8e83c77009c63943bbffa169559934849');
 });
 
-test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the open section, else the board\'s home focus', () => {
+test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the open section, else a step heading, else (no lit tab on screen) the first control, else the board\'s home focus', () => {
   const close = (setup, detail) => {
     const dom = fakeDom();
     const home = { n: 0 };
