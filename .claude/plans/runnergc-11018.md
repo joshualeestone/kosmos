@@ -4,7 +4,7 @@ Card: kosmos#11018. Splinter 15:33 CST 12-13: build a manual job that runs on on
 
 ## Why
 
-The two runners' checkouts (_work/kosmos/kosmos) held 13 and 14 GB of .git/objects on 12-13, while a full clone's pack is about 490 MiB: each pull request run fetches its merge commit into the same checkout, and the old ones stay. The Mac was 90% full (20 GB free); the first routed iPhone UI half waits for 30 GB free (Splinter's condition on #11018). Nobody on the fleet holds that Mac's admin password, and none is to be used: the runner users can clean their own checkouts.
+The two runners' checkouts (_work/kosmos/kosmos) held 13 and 14 GB of .git/objects on 12-13, while a full clone's pack is about 490 MiB. Measured read-only on both runners 12-13: 1611 and 1680 packs holding 6.1 and 6.5 million object copies, against 546 thousand objects in a full clone here (11 packs). Their 5064 and 5065 origin branches and 380 tags match GitHub's (5066 and 380); the 1847 and 1316 refs/remotes/pull/* refs keep only their merge commits and trees. So the bulk is the same objects copied across fetch packs, which gc's repack into one pack removes even though they are reachable; the old pull refs are not deleted here (a ref deletion is a separate decision). Expected after: under about 1 GB each, about 25 GB freed in all. The Mac was 90% full (20 GB free); the first routed iPhone UI half waits for 30 GB free (Splinter's condition on #11018). Nobody on the fleet holds that Mac's admin password, and none is to be used: the runner users can clean their own checkouts.
 
 ## What
 
@@ -14,7 +14,7 @@ The two runners' checkouts (_work/kosmos/kosmos) held 13 and 14 GB of .git/objec
 
 ## Tests
 
-- tools/test-ci-runner-gc-11018.sh (in test:shell): the wiring parsed from the workflow, and the REAL step body run against throwaway repositories built like a runner's checkout (main from origin, one packed commit no ref reaches): wrong runner (nothing changed), foreign origin, a local-only commit, a stash (each refused, nothing changed), no checkout yet, and the named runner (the unreachable commit gone; HEAD and origin/main kept; before and after printed; fsck clean). CONTROL: the body without its gc line keeps the commit.
+- tools/test-ci-runner-gc-11018.sh (in test:shell): the wiring parsed from the workflow, and the REAL step body run against throwaway repositories built like a runner's checkout (main from origin, one packed commit no ref reaches; for the final case also a pull merge ref with HEAD detached at it, a commit only HEAD's reflog holds, and three packs holding copies of the same objects): wrong runner (nothing changed), foreign origin, a local-only commit, a stash (each refused, nothing changed), no checkout yet, and the named runner (one pack and no duplicate copies; the unreachable and reflog-only commits gone; the pull merge, detached HEAD and origin/main kept; before and after printed; fsck clean). CONTROLS: the body without its gc line keeps the commit and the three packs; without its reflog expire it keeps the reflog-only commit.
 
 ## Not done here
 
@@ -23,4 +23,4 @@ The two runners' checkouts (_work/kosmos/kosmos) held 13 and 14 GB of .git/objec
 
 ## Weakest premise
 
-That gc on a 13 GB object store finishes inside the 60-minute limit on that Mac beside other jobs' load. If it does not, the run is cancelled with git's own lock and temporary packs left behind; the next gc removes them.
+That gc on a 13 GB object store finishes inside the 60-minute limit on that Mac beside other jobs' load. If it does not, the run is cancelled with git's own lock and temporary packs left behind; the next gc removes them. A kill while gc packs refs could leave a `packed-refs.lock`; the next job's checkout then fails its fetch, and actions/checkout falls back to a fresh clone, a full fetch on a nearly full disk. If the after size is much larger than about 1 GB, that is said on #11018 and the full removal discussed, as Splinter asked.
