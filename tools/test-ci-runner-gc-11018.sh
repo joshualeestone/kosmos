@@ -71,7 +71,8 @@ EOF
 # every object, so the same objects sit in several packs.
 runnerize() {
   local d="$1" m r n
-  for n in 1 2; do
+  # #3 stays with its blob never fetched: a reachable missing blob, as most of a runner's history is.
+  for n in 1 2 3; do
     (cd "$d.seed" && echo "pr $n" > "p$n" && G add "p$n" && G commit -qm "pr $n" && G push -q "$d.origin" "HEAD:refs/pull/$n/merge" && G reset -q --hard HEAD~1) || return 1
     # Through origin, the promisor remote, as a runner fetches (a fetch by bare URL writes no .promisor pack).
     (cd "$d" && G remote set-url origin "file://$d.origin" && G fetch -q origin "+refs/pull/$n/merge:refs/remotes/pull/$n/merge") || return 1
@@ -84,15 +85,17 @@ runnerize() {
   (cd "$d" && G checkout -q --detach "$m") || return 1
   # Two different selections, since identical contents would make one pack under one name.
   # Copies of what the refs reach only (a commit made by hand is never in a fetched pack).
-  for sel in --all refs/remotes/pull/1/merge; do
-    # shellcheck disable=SC2086
-    h="$(cd "$d" && G rev-list --objects $sel | G pack-objects -q .git/objects/pack/pack)" || return 1
+  # Each copy pack also holds one marker blob of its own, so it is always a new pack, never one already there.
+  for n in 1 2; do
+    h="$(cd "$d" && set -o pipefail && { G rev-list --objects --all --missing=allow-promisor; echo "copy $n" | G hash-object -w --stdin; } \
+      | G pack-objects -q .git/objects/pack/pack)" || return 1
     [ -e "$d/.git/objects/pack/pack-$h.promisor" ] || : > "$d/.git/objects/pack/pack-$h.promisor"
   done
   printf '%s\n' "$m" > "$d.merge"; printf '%s\n' "$r" > "$d.reflog"
 }
 packs() { (cd "$1" && G count-objects -v | sed -n 's/^packs: //p'); }
 inpack() { (cd "$1" && G count-objects -v | sed -n 's/^in-pack: //p'); }
+missing() { (cd "$1" && G rev-list --objects --all --missing=print | grep -c '^?'); }
 distinct() { (cd "$1" && G cat-file --batch-all-objects --batch-check='%(objectname)' | sort -u | wc -l | tr -d ' '); }
 # run <dir> <runner-name> [want]: the REAL body as GitHub runs it; prints rc.
 run() {
@@ -121,6 +124,12 @@ rc="$(run "$D" kosmos-ci-agent1s)"
 [ "$rc" = 1 ] && grep -q 'a local branch holds commits no remote-tracking ref has' "$T/log" && has "$D" "$gone" \
   && pass "a local branch commit no remote has: refused, nothing changed" || fail "local-only commit: rc $rc, $(tail -2 "$T/log")"
 (cd "$D" && G reset -q --hard "$head0")
+
+(cd "$D" && G checkout -q --detach && echo detached > c && G add c && G commit -qm detached)
+rc="$(run "$D" kosmos-ci-agent1s)"
+[ "$rc" = 1 ] && grep -q 'HEAD or a local branch holds commits no remote-tracking ref has' "$T/log" && has "$D" "$gone" \
+  && pass "a detached HEAD at a commit no remote has: refused, nothing changed" || fail "detached local commit: rc $rc, $(tail -2 "$T/log")"
+(cd "$D" && G checkout -q main && G reset -q --hard "$head0")
 
 echo "$T/elsewhere/objects" > "$D/.git/objects/info/alternates"
 rc="$(run "$D" kosmos-ci-agent1s)"
@@ -153,21 +162,22 @@ rc="$(run "$T/nothing-here" kosmos-ci-agent1s)"
 
 runnerize "$D" || { echo "FAIL could not shape the fixture as a runner's"; exit 1; }
 merge="$(cat "$D.merge")"; rlog="$(cat "$D.reflog")"; oldpr="$(cat "$D.oldpr")"; p0="$(packs "$D")"; i0="$(inpack "$D")"; n0="$(distinct "$D")"
-[ "$p0" -ge 3 ] && [ "$i0" -gt "$n0" ] && has "$D" "$rlog" && has "$D" "$oldpr" && [ -n "$(cd "$D" && ls .git/objects/pack/*.promisor)" ] && pass "fixture: $p0 packs with $i0 object copies of $n0 objects, a reflog-only commit, HEAD detached at a pull merge" \
+m0="$(missing "$D")"
+[ "$p0" -ge 3 ] && [ "$i0" -gt "$n0" ] && [ "$m0" -ge 1 ] && has "$D" "$rlog" && has "$D" "$oldpr" && [ -n "$(cd "$D" && ls .git/objects/pack/*.promisor)" ] && pass "fixture: $p0 packs with $i0 object copies of $n0 objects, $m0 reachable blob(s) never fetched, a reflog-only commit, HEAD detached at a pull merge" \
   || fail "fixture: packs $p0, copies $i0, objects $n0; the duplicate and reflog cases would prove nothing"
 rc="$(run "$D" kosmos-ci-agent1s)"
 if [ "$rc" = 0 ] && ! has "$D" "$gone" && ! has "$D" "$rlog" && has "$D" "$head0" && has "$D" "$merge" \
   && [ "$(cd "$D" && G rev-parse HEAD)" = "$merge" ] && [ "$(cd "$D" && G rev-parse refs/remotes/pull/1/merge)" = "$merge" ] \
-  && [ "$(cd "$D" && G rev-parse refs/remotes/origin/main)" = "$head0" ] && [ "$(packs "$D")" = 1 ] && [ "$(inpack "$D")" = "$(distinct "$D")" ] \
+  && [ "$(cd "$D" && G rev-parse refs/remotes/origin/main)" = "$head0" ] && [ "$(packs "$D")" = 1 ] && [ "$(missing "$D")" = "$m0" ] && [ "$(inpack "$D")" = "$(distinct "$D")" ] \
   && grep -q '^runner kosmos-ci-agent1s, before: ' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" && grep -q '^freed ' "$T/log"; then
   pass "the named runner: one pack, no duplicate copies; the unreachable and reflog-only commits gone; the pull merge, detached HEAD and origin/main stay; before and after printed; no network"
 else
   fail "the named runner: rc $rc, packs $(packs "$D"), copies $(inpack "$D") of $(distinct "$D"), gone kept $(has "$D" "$gone" && echo yes || echo no), reflog-only kept $(has "$D" "$rlog" && echo yes || echo no), merge kept $(has "$D" "$merge" && echo yes || echo no); $(tail -3 "$T/log")"
 fi
-(cd "$D" && G fsck --no-dangling >/dev/null 2>&1) && pass "the checkout is whole afterwards (fsck)"
+(cd "$D" && G fsck --connectivity-only --no-dangling >/dev/null 2>&1) && pass "the checkout is whole afterwards (fsck)" || fail "fsck failed after the gc"
 # Recorded, not wanted: git keeps an object in a promisor pack even when no ref reaches it (an old pull request's
 # merge), so the saving is the duplicate copies. If git ever prunes these, this line goes red and the header changes.
-has "$D" "$oldpr" && pass "an old pull merge in a promisor pack, no ref left: kept (git keeps promisor objects)" || fail "an old pull merge in a promisor pack was pruned; update the header and plan" || fail "fsck failed after the gc"
+has "$D" "$oldpr" && pass "an old pull merge in a promisor pack, no ref left: kept (git keeps promisor objects)" || fail "an old pull merge in a promisor pack was pruned; update the header and plan"
 
 # CONTROL: the body without its gc line leaves the unreachable commit and the duplicate packs, so the removal and
 # one-pack arms of the case above can fail.

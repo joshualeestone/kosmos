@@ -7,16 +7,18 @@ name: runner gc
 # left the Mac 90% full, too thin for a simulator half (#11018). This job, started by hand, compacts ONE runner's
 # own checkout, as that runner's own user, in its own workspace: it packs the refs, expires the reflog and runs `git
 # gc --prune=now` (not --aggressive), which rewrites the packs into one with one copy of each object. Every ref and
-# its history stays, which test.yml needs (#1794). Nothing is deleted with rm. What it discards: reflog entries and
-# objects no ref reaches outside promisor packs (a commit only a reflog held); git keeps an object a promisor pack
-# holds even when no ref reaches it, so the saving is the duplicate copies. gc and fsck fetch nothing (the test
-# blocks https). It first stops, changing nothing, on a commit on a local branch that no remote-tracking ref has, a
-# stash, a top-level git lock file (a stale gc.pid is git gc's own to judge), objects borrowed from another clone
-# (alternates) or a second worktree. gc keeps local branches and stashes; those two stops are there because either
-# means someone worked by hand in this checkout, and the reflog expire would drop that work's history, so a person
-# looks first. (A local branch alone is not a stop: a push run leaves a local main that origin/main also has.) The
-# before and after sizes are printed for #11018. Landing on the other runner is a red run that changed nothing, so a
-# green run always means this runner was compacted.
+# its history stays, which test.yml needs (#1794). The step has no rm; git's own reflog expire and gc do the
+# removing. What it discards: reflog entries and objects no ref reaches outside promisor packs (a commit only a
+# reflog held); git keeps an object a promisor pack holds even when no ref reaches it, so the saving is the
+# duplicate copies. It sets GIT_NO_LAZY_FETCH, so nothing here can download a missing object; reflog expire, gc and
+# fsck need none (the test blocks https, with a reachable blob never fetched). It first stops, changing nothing, on
+# a commit on HEAD or a local branch that no remote-tracking ref has, a stash, a top-level git lock file (a stale
+# gc.pid is git gc's own to judge), objects borrowed from another clone (alternates) or a second worktree. gc keeps
+# local branches and stashes; those two stops are there because either means someone worked by hand in this
+# checkout, and the reflog expire would drop that work's history, so a person looks first. (A local branch alone is
+# not a stop: a push run leaves a local main that origin/main also has.) The before and after sizes are printed for
+# #11018. Landing on the other runner is a red run that changed nothing, so a green run always means this runner was
+# compacted.
 #
 # Both runners carry the same labels, so the job lands on whichever is free; it acts only when it landed on the
 # runner named in the input, and says so otherwise (dispatch again). A runner runs one job at a time, so no other
@@ -63,6 +65,9 @@ jobs:
           ORIGIN: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -u
+          # A partial clone (blob:none): any git command here that reached for a missing object fails instead of
+          # downloading it.
+          export GIT_NO_LAZY_FETCH=1
           if [ "$RUNNER_NAME" != "$WANT" ]; then
             echo "::error::NOT RUN: this job landed on $RUNNER_NAME, not $WANT, and changed nothing. Dispatch again when $WANT is idle."
             exit 1
@@ -87,8 +92,8 @@ jobs:
           echo "runner $RUNNER_NAME, before: .git/objects $((before / 1024)) MB, $((free_before / 1024 / 1024)) GB free"
           git count-objects -vH
           echo "local branches:"; git for-each-ref --format='  %(refname:short) %(objectname:short)' refs/heads
-          only="$(git rev-list --branches --not --remotes --max-count=5)" || { echo "::error::could not read the local branches: nothing changed"; exit 1; }
-          if [ -n "$only" ]; then echo "::error::a local branch holds commits no remote-tracking ref has (first: $(printf '%s' "$only" | head -1); the branches are listed above): nothing changed"; exit 1; fi
+          only="$(git rev-list HEAD --branches --not --remotes --max-count=5)" || { echo "::error::could not read the local branches: nothing changed"; exit 1; }
+          if [ -n "$only" ]; then echo "::error::HEAD or a local branch holds commits no remote-tracking ref has (first: $(printf '%s' "$only" | head -1); the branches are listed above): nothing changed"; exit 1; fi
           stash="$(git for-each-ref refs/stash)" || { echo "::error::could not read the stash: nothing changed"; exit 1; }
           if [ -n "$stash" ]; then echo "::error::this checkout has a stash: nothing changed"; git stash list; exit 1; fi
           echo "no local-only branch commits and no stash"
