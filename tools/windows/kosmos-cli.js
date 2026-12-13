@@ -122,7 +122,7 @@ const USAGE = {
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
-  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
+  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
   claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; several post ids, like m12,m13,m14, claim each in turn; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
@@ -134,7 +134,7 @@ const USAGE = {
   away: 'Usage: kosmos away [--hook [--wait-only [--after-clear]]]   (what reached you while you were not running: room posts to you, messages from other agents and from the person, as counts and post ids, for the window your newest startup had; nothing is cleared. --hook: the startup window, as the Mac hook asks it; Kosmos\'s Windows hook asks the board itself, after started; --wait-only with it: the reminder of your own wait alone, as at a /clear or a resume, with --after-clear at a /clear)',
   'file-notices': 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first, or the latest, seen changing; run by hand, this clears them; Kosmos\'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos\'s own hook runs; --ack-file: where it keeps the ids it was handed)',
   inbox: 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z, "2026-10-25 05:22" or 08:00 for today)',
-  room: 'Usage: kosmos room <project-id> [-n N] [--unanswered [--all]]   (read a room, the last 40 rows or the last N, up to 200; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent\'s ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold)',
+  room: 'Usage: kosmos room <project-id> [-n N] [--unanswered [--all]]   (read a room, the last 40 rows or the last N, up to 200; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent\'s ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold; kosmos room pin <project-id> <post-id> [--kind <word>] to show a post first in every read; kosmos room unpin <project-id> [<word>] to take it off)',
   notice: 'Usage: kosmos notice --from "<source>" --stdin <project-id>   (a job on this computer writes a line into a room in Kosmos\'s own voice, the text on stdin, its line breaks kept (agents reading the room see it on one line), at most 4000 characters; <source> names the job, such as "builder alarm")',
   task: [
     'Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|review|done-when|check|hold|unhold|repeat|ran|told|wake|edit>',
@@ -1174,8 +1174,16 @@ async function verbPost(ctx, args) {
   // hold it back to ask about a question the agent owes the person in another room.
   let checkOnly = false; let sendAnyway = false;   // kosmos#10149
   let newPost = false;
+  let pin = null;   // kosmos#11035, as install/kosmos: --pin <word>, only before the project id
   for (;;) {
     if (args[0] === '--no-reply') { noReply = true; args.shift(); continue; }
+    if (args[0] === '--pin' || (typeof args[0] === 'string' && args[0].startsWith('--pin='))) {
+      if (pin !== null) { ctx.err('Give --pin once.'); return 2; }
+      const a = args.shift();
+      pin = a === '--pin' ? (args.shift() || '') : a.slice('--pin='.length);
+      if (!pin) { ctx.err('--pin takes a word, like merge-hold.'); return 2; }
+      continue;
+    }
     if (args[0] === '--stdin') { fromStdin = true; args.shift(); continue; }
     if (args[0] === '--new') { newPost = true; args.shift(); continue; }
     if (args[0] === '--check') { checkOnly = true; args.shift(); continue; }   // kosmos#10149, as install/kosmos
@@ -1244,6 +1252,13 @@ async function verbPost(ctx, args) {
   if (files.length > 1) body.files = files;   // kosmos#10699: the whole list; an older board reads only `file`
   /* kosmos#10699, as install/kosmos: after a post that went, whether every file went with it (an older board takes the
      first only). Not after a duplicate: an earlier identical post carries its own files. */
+  /* kosmos#11035, as install/kosmos: after a post that went with --pin, whether it was pinned. */
+  const sayPostPin = (r, say) => {
+    const p = r.json && r.json.pinned && typeof r.json.pinned === 'object' ? r.json.pinned : null;
+    if (!p) return;
+    if (typeof p.because === 'string') { say('It was not pinned: ' + p.because + '. kosmos room pin ' + project + ' <post-id> --kind ' + p.kind + ' pins it.'); return; }
+    say('Pinned as ' + p.kind + ': kosmos room ' + project + ' shows it first.' + (typeof p.replaced === 'string' ? ' It replaces ' + p.replaced + '.' : ''));
+  };
   const sayPostFiles = (r, d, say) => {
     if (files.length <= 1 || d.duplicate === true) return;
     if (r.json && Array.isArray(r.json.attachedAll) && !r.json.attachedAll.length) { say('Kosmos posted it but could not confirm which files are on it. Check the room (kosmos room ' + project + ') before posting them again.'); return; }
@@ -1253,6 +1268,7 @@ async function verbPost(ctx, args) {
   if (noReply) body.reply_expected = false;
   if (inReplyTo) body.in_reply_to = inReplyTo;
   if (newPost) body.new_post = true;
+  if (pin !== null) body.pin = pin;   // kosmos#11035: the board checks the word and refuses the post before sending it
   /* #2909: a piped message may have no other copy, so a failure after the read keeps it in a
      private file and names the path. A no-op without --stdin. */
   const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
@@ -1335,6 +1351,7 @@ async function verbPost(ctx, args) {
           : 'Posted to ' + project + '. Everyone' + (d.duplicate !== true && Array.isArray(d.heldInput) && d.heldInput.length ? ' else' : '') + ' on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));   // kosmos#9656: the held ones are named below
     if (why) ctx.out('Note: ' + why + '.');
     sayPostFiles(r, d, ctx.out);   // kosmos#10699
+    sayPostPin(r, ctx.out);   // kosmos#11035
     sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
     if (d.closing === true) ctx.out('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
@@ -1362,6 +1379,7 @@ async function verbPost(ctx, args) {
     } else {
       code = maybe(ctx.err, 'Posted, but not everyone is confirmed' + (d.because ? ': ' + clause(d.because) : '') + '.');
       sayPostFiles(r, d, ctx.err);   // kosmos#10699
+      sayPostPin(r, ctx.err);   // kosmos#11035
       sayHeldInput(ctx, d, ctx.err);   // kosmos#9656
       if (whose('unconfirmed').length) ctx.err('Kosmos may have typed it in, but could not confirm it, for: ' + whose('unconfirmed').join(', ') + '. It may well have arrived.');
       if (whose('could_not').length) {
@@ -1786,6 +1804,53 @@ async function roomReopen(ctx, args) {
   if (r.status === 404) { ctx.err('There is no project called "' + project + '", so there is no room to reopen.'); return 1; }
   const because = r.json && typeof r.json.because === 'string' ? r.json.because : '';
   ctx.err('We could not reopen that room' + (because ? ': ' + because : ''));
+  return 1;
+}
+
+/* kosmos#11035, as install/kosmos cmd_room: `kosmos room pin <project-id> <post-id> [--kind <word>]` pins a post so
+   `kosmos room` shows it first; `kosmos room unpin <project-id> [<word>]` takes it off. One pin per kind word (status
+   when none is given). The agent's token says who pinned it. A project whose id is "pin" or "unpin" is read from the
+   board; the Mac has the same edge. */
+const ROOM_PIN_USAGE = 'Usage: kosmos room pin <project-id> <post-id> [--kind <word>]   or   kosmos room unpin <project-id> [<word>]   (status when no word is given)';
+async function roomPin(ctx, args, verb) {
+  let project = '';
+  let post = '';
+  let kind = '';
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--kind' || a.startsWith('--kind=')) {
+      if (verb !== 'pin') { ctx.err(ROOM_PIN_USAGE); return 2; }
+      if (kind) { ctx.err('Give --kind once.'); return 2; }
+      if (a === '--kind') { kind = i + 1 < args.length ? args[i + 1] : ''; i += 1; } else kind = a.slice('--kind='.length);
+      if (!kind) { ctx.err('--kind takes a word, like merge-hold.'); return 2; }
+    } else if (!project) project = a;
+    else if (verb === 'pin' && !post) post = a;
+    else if (verb === 'unpin' && !kind) kind = a;
+    else { ctx.err(ROOM_PIN_USAGE); return 2; }
+  }
+  if (!project) { ctx.err(ROOM_PIN_USAGE); return 2; }
+  if (!kind) kind = 'status';
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(kind)) { ctx.err('A pin\'s kind is one word of lowercase letters, digits and hyphens, up to 32, like merge-hold.'); return 2; }
+  if (verb === 'pin') {
+    if (!post) { ctx.err(ROOM_PIN_USAGE); return 2; }
+    post = post.replace(/^\[/, '').replace(/\]$/, '');
+    if (!/^m[1-9]\d{0,11}$/.test(post)) { ctx.err('kosmos room pin takes a post id, like m42: the id in brackets before each post in kosmos room.'); return 2; }
+  }
+  const slug = projectSlug(project);
+  if (slug !== project || !slug.replace(/\./g, '')) { ctx.err('there is no project by that name'); return 1; }
+  const r = await ctx.call('POST', '/api/project/' + slug + '/room/' + verb, verb === 'pin' ? { post, kind } : { kind });
+  if (!r.reached) return ctx.unreachable(verb + ' that post');
+  if (r.status === 200 && r.json && r.json.ok === true) {
+    if (verb === 'pin') {
+      ctx.out('Pinned ' + post + ' in ' + project + ' as ' + kind + '. kosmos room ' + project + ' shows it first.');
+      if (r.json.replaced && typeof r.json.replaced.id === 'string') ctx.out('It replaces ' + r.json.replaced.id + ', which was pinned as ' + kind + '.');
+    } else {
+      ctx.out(r.json.cleared === true ? 'Unpinned ' + kind + ' in ' + project + '.' : 'Nothing was pinned as ' + kind + ' in ' + project + ', so nothing changed.');
+    }
+    return 0;
+  }
+  const because = r.json && typeof r.json.error === 'string' ? r.json.error : '';
+  ctx.err('Kosmos did not ' + verb + ' that post: ' + (because || 'it did not say why') + '.');
   return 1;
 }
 
@@ -5743,7 +5808,7 @@ const SUBCOMMAND_HANDLERS = {
     // #4891: clear is reporting working, and refuses --auto (see verbReport), as on the Mac.
     clear: (ctx, args) => verbReport(ctx, ['working', ...args], { clear: true }),
   },
-  room: { reopen: roomReopen },
+  room: { reopen: roomReopen, pin: (ctx, args) => roomPin(ctx, args, 'pin'), unpin: (ctx, args) => roomPin(ctx, args, 'unpin') },   // kosmos#11035
   heavy: { start: heavySend('start'), end: heavySend('end'), take: heavySend('take'), release: heavySend('release') },   // kosmos#9217
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, review: taskReview /* kosmos#10592 */, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },

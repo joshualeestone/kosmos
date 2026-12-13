@@ -24444,6 +24444,13 @@ const server = http.createServer(async (req, res) => {
           const bad = new Error('file is the path of one file'); bad.status = 400; throw bad;
         }
         /* kosmos#10699: `files` lists every file for one post (an older board reads only `file`, the first). */
+        /* kosmos#11035: `kosmos post --pin <word>` pins the new post under that kind. A word that is not a kind refuses
+           the post before anything is sent, so a typo never leaves an unpinned post behind. */
+        const pinKind = body.pin === undefined ? null : body.pin;
+        if (pinKind !== null && !(typeof pinKind === 'string' && roompins.KIND.test(pinKind))) {
+          sendJson(res, 200, { delivery: { state: 'could_not', because: 'a pin\'s kind is one word of lowercase letters, digits and hyphens, up to 32, like merge-hold, so nothing was posted' } });
+          return;
+        }
         const postPaths = replyFilesOf(body);
         if (typeof postPaths === 'string') { const bad = new Error(postPaths); bad.status = 400; throw bad; }
         // kosmos#10149: a check copies no file; with no words it is checked under the files' names, as the post would read.
@@ -24534,9 +24541,19 @@ const server = http.createServer(async (req, res) => {
         /* Review 3: a post that went with no id back took none of its files (the copies are discarded above), so it
            answers the empty list too, never the older board's silence. Refused or checked posts answer no list. */
         const went = delivery && delivery.duplicate !== true && delivery.state !== 'could_not' && delivery.state !== 'checked';
+        /* kosmos#11035: pin a post that went (a duplicate folded into an earlier post pins that one, which is what the
+           room shows). Recorded as the posted row's sender. A pin that fails leaves the post as it is and says so. */
+        let pinOut = null;
+        if (pinKind !== null && delivery && delivery.id && delivery.state !== 'could_not' && delivery.state !== 'checked') {
+          try {
+            const row = (messages.record().rows || []).find((r) => r && r.kind === 'post' && r.id === delivery.id && typeof r.project === 'string') || null;
+            const out = row ? roompins.setPin(row.project, { kind: pinKind, id: row.id, by: typeof row.from === 'string' ? row.from : '' }) : { ok: false, because: 'the post could not be read back' };
+            pinOut = out.ok ? { kind: pinKind, ...(out.replaced ? { replaced: out.replaced.id } : {}) } : { kind: pinKind, because: out.because };
+          } catch { pinOut = { kind: pinKind, because: 'we could not read the pins just now' }; }
+        }
         const postNames = postFiles && postFiles.length > 1 && went
           ? (delivery.id && carried && postFiles.every((r) => carried.has(r.id)) ? postFiles.map((r) => r.name) : []) : null;
-        sendJson(res, 200, postNames ? { delivery, attachedAll: postNames } : { delivery });
+        sendJson(res, 200, Object.assign(postNames ? { delivery, attachedAll: postNames } : { delivery }, pinOut ? { pinned: pinOut } : {}));
         // #6254: an agent's room post -> a `posted` phone notification (best-effort, after the response, like
         // the attribution below). A reply to the PERSON's own post, or (kosmos#8699) a post that names them by @-name or
         // header, is a names-you buzz (postedMention, on by

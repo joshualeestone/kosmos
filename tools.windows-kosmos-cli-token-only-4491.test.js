@@ -54,6 +54,9 @@ const AGENT_VERBS = [
   [['project', 'show', 'p4491'], '/api/project/p4491/overview'],
   [['agent', 'role-draft'], '/api/roles'],
   [['agent', 'create', 'Nia', 'builder', 'to help'], '/api/team'],
+  [['room', 'pin', 'p4491', 'm7', '--kind', 'merge-hold'], '/api/project/p4491/room/pin'],   // kosmos#11035
+  [['room', 'unpin', 'p4491', 'merge-hold'], '/api/project/p4491/room/unpin'],   // kosmos#11035
+  [['post', '--pin', 'status', 'p4491', 'hello'], '/api/post'],   // kosmos#11035
 ];
 const PERSON_VERBS = [
   [['project', 'create', 'My Project', 'C:\\kosmos-4491-no-such-folder'], '/api/projects'],
