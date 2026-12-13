@@ -9,6 +9,8 @@
  *  - H2 at 390 wide, a built repeating task (two buttons, "Accept the build" too): both buttons are below the title
  *    block, inside the window, from the title's left edge, and as wide as each other (one column, no ragged edge); on
  *    main the pair sat right, beside it,
+ *  - H2b at 390 wide, the long-title task again on the same page after the built one: one button, back in a flex row
+ *    (has-accept taken off), still under the title at its left,
  *  - H3 CONTROL at 1400 wide, the same long title: "Mark as done" stays beside the title, to its right and level
  *    with its top, so a computer's head is as before,
  *  - H4 CONTROL the project page's own head (also .pjhead) at 390 keeps its row: the rule is the task page's only,
@@ -105,6 +107,13 @@ function chk(ok, label, extra) {
           && Math.max(b.done.r, b.accept.r) <= b.vw && b.side <= 0 && Math.abs(b.done.w - b.accept.w) <= 1,
           `${tag} H2 with Accept the build too, both buttons sit under the title, inside the window, from its left`, JSON.stringify(b));
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `taskhead-built-${theme}-${width}.png`) });
+
+        /* H2b (review 2): back to a one-button task on the same page: has-accept comes off and the grid with it. */
+        await openTask(page, longTitle);
+        const back = { ...(await head(page)), ...(await page.evaluate(() => { const st = document.querySelector('#pj-task-view .tkstate');
+          return { two: st.classList.contains('has-accept'), display: getComputedStyle(st).display }; })) };
+        chk(!back.accept && !back.two && back.display === 'flex' && back.done.t >= back.block.b && Math.abs(back.done.l - back.block.l) <= 2,
+          `${tag} H2b a one-button task opened after it is back to one button in a row, under the title at its left`, JSON.stringify(back));
 
         /* H4: the project page's head keeps its row (the new rule is scoped to the task page). */
         await page.evaluate(async (id) => { await tskGoToProject(id); }, pj.id);
