@@ -14,6 +14,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) =>
 function rig(opts = {}) {
   const queue = opts.queue || [];
   const said = [];
+  const throwOn = opts.throwOn || null;
   const saved = [];
   const reports = [];
   const timers = new Set();
@@ -34,9 +35,9 @@ function rig(opts = {}) {
   };
   const keeper = hk.createHoldKeeper({
     name: 'gem', runner: 'gemini', keeps: opts.keeps !== false, kept, board, queue,
-    say: (action, because) => said.push({ action, because }),
+    say: (action, because) => { said.push({ action, because }); if (action === throwOn) throw new Error('log threw'); },
     isRunning: () => true, isTurning: () => turning, pump: () => { pumps += 1; if (onPump) onPump(); },
-    setTimeout: (fn, ms) => { const t = { fn, ms }; timers.add(t); return t; },
+    setTimeout: (fn, ms, tag) => { const t = { fn, ms, tag }; timers.add(t); return t; },
     clearTimeout: (t) => { if (timers.delete(t)) cleared.push(t); },
   });
   return {
@@ -163,7 +164,7 @@ test('kosmos#9561 item 1: a late read that starts a hold cancels a retry timer l
   assert.equal(r.timers.size, 2);
   r.setLoad({ ok: true, parts: ['old'], kind: 'quota', owed: true });
   /* Which of the two is the reload: firing the retry instead would only try the clear again. */
-  const reloadT = [...r.timers].find((t) => t.fn.toString().includes('kept.load'));
+  const reloadT = [...r.timers].find((t) => t.tag === 'reload');
   const retryT = [...r.timers].find((t) => t !== reloadT);
   r.fire(reloadT);
   assert.equal(r.keeper.state(), 'held');
@@ -178,7 +179,7 @@ test('kosmos#9561 item 2: a batch that goes back while a late read restored olde
   const r = rig({ load: { ok: false, because: 'busy' }, standing: { found: false } });
   r.keeper.restore();
   await flush();
-  const reloadT = [...r.timers].find((t) => t.fn.toString().includes('kept.load'));
+  const reloadT = [...r.timers].find((t) => t.tag === 'reload');
   r.keeper.beginTurn(['cur']);   // the supervisor took 'cur' off the queue for this turn
   r.setTurning(true);
   r.setLoad({ ok: true, parts: ['old1', 'old2'], kind: 'signedOut', owed: true });
@@ -209,7 +210,7 @@ test('kosmos#9561 item 3: a late read that joins a full hold keeps every message
   const r2 = rig({ queue: many.slice(), load: { ok: false, because: 'busy' }, standing: { found: false } });
   r2.keeper.restore();
   await flush();
-  const reloadT = [...r2.timers].find((t) => t.fn.toString().includes('kept.load'));
+  const reloadT = [...r2.timers].find((t) => t.tag === 'reload');
   r2.setLoad({ ok: true, parts: ['o1', 'o2', 'o3'], kind: 'signedOut', owed: true });
   r2.fire(reloadT);
   assert.equal(r2.queue.length, hk.MAX_KEPT + 3, 'nothing an earlier run kept was dropped to fit the cap');
@@ -242,4 +243,23 @@ test('kosmos#9561: stop ends the timers and says where the kept messages went', 
   assert.equal(r.timers.size, 0);
   assert.equal(r.said.at(-1).action, 'kept-for-next-start');
   assert.match(r.said.at(-1).because, /^1 message kept while signed out/);
+});
+
+/* Review 1: the supervisor's catch puts a held batch back unless its flag says the batch is no longer its own. A strike
+   must clear that flag BEFORE anything it does can throw, or a throwing log would put the batch back twice. */
+test('kosmos#9561 review 1: a strike clears the supervisor\'s put-back flag before it puts the batch back or says anything', async () => {
+  const r = rig({ throwOn: 'turn-failed' });
+  r.keeper.beginTurn(['a']);
+  r.keeper.turnHeld('signedOut', ['a'], null);
+  await flush();
+  const t = r.keeper.beginTurn(r.queue.splice(0));
+  r.keeper.landed();
+  let mayPutBack = true;
+  let queueWhenCleared = null;
+  assert.throws(() => r.keeper.retryFailed(['a'], { ok: false }, t.wasRetry, () => { mayPutBack = false; queueWhenCleared = r.queue.slice(); }), /log threw/);
+  assert.equal(mayPutBack, false, 'cleared');
+  assert.deepEqual(queueWhenCleared, [], 'before the batch went back');
+  /* The supervisor's catch then runs turnThrew with the flag: nothing goes back a second time. */
+  assert.equal(r.keeper.turnThrew(['a'], mayPutBack), false);
+  assert.deepEqual(r.queue, ['a'], 'the batch is on the queue once');
 });
