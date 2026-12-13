@@ -23,3 +23,5 @@ converged: true
 - Every comment claim checked true, including the two edited in iteration 1.
 - The rebase onto main after #11016 merged left the changed lines identical (29 lines compared).
 - Size test re-run after the rebase: 2/2, pm 42,300.
+- Weakest premise (both rounds agreed): that this paragraph is the last platform difference. This PR's own Windows MEASURED line decides it; it must read 42,300 in the Mac form.
+- pre-pr after the squash: PASSED (89 test files and the gates); browser-check surface gate rc 0.
