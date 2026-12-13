@@ -156,27 +156,30 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       await ctx.close();
     }
     // Task 62: closed from the keyboard (Enter on the X), the focus goes to the screen on show, not the body: its open
-    // section (Settings, an agent's conversation) or its own tab (the agents board, Projects, Tasks). CONTROL: before
+    // section (Settings, an agent's conversation), its own tab (the agents board, Projects, Tasks), or on Create (no tab)
+    // its first control. CONTROL: before
     // the close the focus is on the X, so the arm sees a move and not a focus that was never there.
     // An agent's conversation (#panel-detail) is shown here by hand, as openDetail leaves it: this page has no board.
-    for (const where of ['agents', 'projects', 'settings', 'tasks', 'conversation']) {
+    for (const where of ['agents', 'projects', 'settings', 'tasks', 'create', 'conversation']) {
       const { ctx, page } = await open(browser, {});
       await settle(page);
       // Tasks is reachable only while its tab is in the bar (the board shows it from 25 tasks, #3559), so it is shown.
       if (where === 'tasks') await page.evaluate(() => { document.querySelector('#tabs .tab[data-tab="tasks"]').hidden = false; });
       if (where === 'projects' || where === 'settings' || where === 'tasks') await page.evaluate((w) => showTab(w), where);
+      if (where === 'create') await page.evaluate(() => openCreate());   // as the board opens it (its first step)
       if (where === 'conversation') await page.evaluate(() => { document.querySelectorAll('section.panel').forEach((p) => { p.hidden = true; }); document.getElementById('panel-detail').hidden = false; });
       await page.keyboard.press('Tab');
       await page.focus('#sbadge-x');
       const before = await page.evaluate(() => document.activeElement ? document.activeElement.id : '');
       await page.keyboard.press('Enter');
-      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '', label: a ? a.getAttribute('aria-label') : null }; });
+      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '', label: a ? a.getAttribute('aria-label') : null, inCreate: !!(a && a.closest('#panel-create')) }; });
       // A keyboard landing shows where it landed and has a name: an open section with the kbd-landed ring (#4961), or
       // the screen's own lit tab (focusBoardHome), which draws its own ring. Nothing on the page is changed to get there.
       const landed = where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'solid' && !!k.label
         : where === 'conversation' ? k.id === 'd-sec-talk' && k.outline === 'solid' && !!k.label
+        : where === 'create' ? k.id === 'create-back' && k.inCreate
         : k.tab === where && k.outline !== 'none';
-      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'settings' || where === 'conversation' ? 'its open section, with the landing ring' : 'its own tab, with its ring') + ' (not the body)', JSON.stringify({ before, ...k }));
+      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'settings' || where === 'conversation' ? 'its open section, with the landing ring' : where === 'create' ? 'its first control (Back)' : 'its own tab, with its ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();
     }
     // A close 31 days old: back (CONTROL for the reload above).
@@ -264,9 +267,10 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       if (engine === 'chromium') {
         const t = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true });
         const tp = await t.newPage();
-        await tp.setContent('<p>x</p>');
-        const h = await tp.evaluate(([a, b]) => ({ none: matchMedia('(hover: none)').matches, hide: matchMedia(a).matches, pad: matchMedia(b).matches }), [q.hide, q.pad]);
-        say(h.none && h.hide && !h.pad, tag + ' with no hover at 1280 wide: the hide matches and the padding rule does not', JSON.stringify(h));
+        // The viewport tag, or mobile emulation lays the page out 980 wide and the width half alone would hide it.
+        await tp.setContent('<meta name="viewport" content="width=device-width"><p>x</p>');
+        const h = await tp.evaluate(([a, b]) => ({ w: innerWidth, none: matchMedia('(hover: none)').matches, hide: matchMedia(a).matches, pad: matchMedia(b).matches }), [q.hide, q.pad]);
+        say(h.w >= 1160 && h.none && h.hide && !h.pad, tag + ' with no hover at 1280 wide: the hide matches and the padding rule does not', JSON.stringify(h));
         await t.close();
       }
     }
