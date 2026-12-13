@@ -47,7 +47,8 @@ test('kosmos#11014: the DM thread marks a file the chat no longer holds; a held 
   const board = fleet.install([fleet.agent(NAME, { state: 'idle' })]);
   try {
     const kept = saved('ledger.docx');
-    const lost = saved('report.docx');
+    const lost = saved('report.pdf');
+    assert.equal(typeof attachments.rowField(lost).preview, 'string', 'a held PDF has a preview, so the null below is the mark at work');
     const removed = saved('notes.pdf');
     chat.appendMessage(chat.DIRECT, NAME, { text: 'three files', at: new Date().toISOString(), ...attachments.rowFields([lost, kept, removed]) });
     fs.unlinkSync(lost.file);   // as a restore leaves it: record.json backed up, the file refused
@@ -59,8 +60,8 @@ test('kosmos#11014: the DM thread marks a file the chat no longer holds; a held 
     assert.ok(row, 'the row is served');
     const byName = Object.fromEntries(row.attachments.map((a) => [a.name, a]));
     assert.equal(byName['ledger.docx'].gone, undefined, 'CONTROL: a held file is not marked');
-    assert.equal(byName['report.docx'].gone, 'backup');
-    assert.equal(byName['report.docx'].preview, null);
+    assert.equal(byName['report.pdf'].gone, 'backup');
+    assert.equal(byName['report.pdf'].preview, null);
     assert.equal(byName['notes.pdf'].gone, 'removed');
     assert.equal(row.attachment.gone, 'backup', 'the single field older rows read (the first file) is marked too');
   } finally { board.restore(); }
@@ -71,4 +72,25 @@ test('kosmos#11014: withPresence looks in the agent store only for scope agent; 
   assert.equal(attachments.withPresence(held, NAME, 'agent').gone, undefined, 'held in this agent\'s store');
   assert.equal(attachments.withPresence(held, NAME).gone, 'removed', 'CONTROL: the project store of that name has no such file');
   assert.equal(attachments.withPresence(held, 'someone-else', 'agent').gone, 'removed', 'another agent\'s store is not this chat\'s');
+});
+
+test('kosmos#11014: an agent\'s conversation inside a project marks a file the project no longer holds; a held one is unchanged (CONTROL)', async () => {
+  const projects = require('./engine/projects');
+  const board = fleet.install([fleet.agent(NAME, { state: 'idle' })]);
+  try {
+    const project = projects.create({ name: 'Gone files 11014', agents: [NAME], description: 'A briefed test project.', done: 'The test says so.' });
+    const id = project.id;
+    const save = (name) => attachments.read(attachments.save('project', id, { name, type: 'application/octet-stream', bytes: Buffer.from('hello'), by: 'person' }).id);
+    const held = save('brief.docx');
+    const lost = save('budget.xlsx');
+    chat.appendMessage(id, NAME, { text: 'two project files', at: new Date().toISOString(), ...attachments.rowFields([held, lost]) }, project.createdAt);
+    fs.unlinkSync(lost.file);
+    const res = await fetch(`${base}/api/project/${id}/thread/${NAME}`);
+    assert.equal(res.status, 200);
+    const row = ((await res.json()).messages || []).find((m) => m && m.text === 'two project files');
+    assert.ok(row, 'the row is served');
+    const byName = Object.fromEntries(row.attachments.map((a) => [a.name, a]));
+    assert.equal(byName['brief.docx'].gone, undefined, 'CONTROL: a held file is not marked');
+    assert.equal(byName['budget.xlsx'].gone, 'backup');
+  } finally { board.restore(); }
 });

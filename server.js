@@ -33545,7 +33545,12 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, {
       project: { id: project.id, name: project.name },
       agent: member,
-      messages: withPreviews(guideMaskedRows(messages, guideMember)),
+      // kosmos#11014: a file this project no longer holds is marked `gone`, as on the room's posts (kosmos#10780).
+      messages: withPreviews(guideMaskedRows(Array.isArray(messages) ? messages.map((m) => (m && (m.attachment || Array.isArray(m.attachments)) ? {
+        ...m,
+        ...(m.attachment && typeof m.attachment === 'object' ? { attachment: attachments.withPresence(m.attachment, id) } : {}),
+        ...(Array.isArray(m.attachments) ? { attachments: m.attachments.map((a) => attachments.withPresence(a, id)) } : {}),
+      } : m)) : messages, guideMember)),
       olderCount,
       historyBecause,
       // See the block above: withheld is not unreadable, and the page says a
