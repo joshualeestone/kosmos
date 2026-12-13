@@ -110,6 +110,19 @@ test('#10975 review 2: a rebased fix more than one scan chunk below main\'s tip 
   assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), true);
 });
 
+test('#10975 review 4: a scan past its deadline is could-not-tell, never false', async () => {
+  const r = setup('deadline');
+  git(r.dir, 'cherry-pick', r.shas[0]);
+  for (let i = 0; i < 120; i += 1) git(r.dir, 'commit', '-q', '--allow-empty', '-m', 'later ' + i);
+  pushMain(r);
+  let clock = 0;
+  const now = () => clock;
+  const slow = (args) => { clock += landedcheck.IN_MAIN_DEADLINE_MS / 2; return new Promise((res, rej) => require('node:child_process').execFile('git', args, { encoding: 'utf8' }, (e, o) => (e ? rej(e) : res(o)))); };
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0]), { git: slow, now }), null, 'a scan out of time read as an answer');
+  landedcheck.resetForTests();
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), true, 'CONTROL: with time, it is found');
+});
+
 test('#10975 a squash of several commits matches none of them, so each stays not on main', async () => {
   const r = setup('squash', 2);
   git(r.dir, 'merge', '-q', '--squash', 'fix');

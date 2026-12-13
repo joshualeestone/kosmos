@@ -124,8 +124,10 @@ function cachedFor(t, { now = Date.now } = {}) {
 const PATCH_SCAN = 1000;
 const PATCH_CHUNK = 100;
 const IN_MAIN_SLOTS = 3;
+/* Review 4: one whole check ends by this time, whatever each call's own limit, so a slot is never held for minutes. */
+const IN_MAIN_DEADLINE_MS = 60 * 1000;
 let inMainRunning = 0;
-const DIFF_ARGS = ['-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
+const DIFF_ARGS = ['-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.srcPrefix=a/', '-c', 'diff.dstPrefix=b/'];
 const DIFF_TREE = ['diff-tree', '-p', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--full-index'];
 const PATCH_MAX_BUFFER = 64 * 1024 * 1024;
 const PATCH_TIMEOUT_MS = 20000;
@@ -167,7 +169,8 @@ async function mainRef(repo, git) {
   return null;
 }
 
-async function inMainAnswer({ repo, sha }, { git, big, input, exists }) {
+async function inMainAnswer({ repo, sha }, { git, big, input, exists, now = Date.now }) {
+  const until = now() + IN_MAIN_DEADLINE_MS;
   if (!exists(repo)) return null;
   const ref = await mainRef(repo, git);
   if (!ref) return null;
@@ -181,6 +184,7 @@ async function inMainAnswer({ repo, sha }, { git, big, input, exists }) {
   const id = [...own][0];
   const shas = list.split('\n').map((l) => l.trim()).filter((l) => /^[0-9a-f]{40,64}$/.test(l));
   for (let i = 0; i < shas.length; i += PATCH_CHUNK) {
+    if (now() > until) return null;   // review 4: out of time is could-not-tell, never false
     const chunk = shas.slice(i, i + PATCH_CHUNK).join('\n') + '\n';
     try {
       if (patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await input([...DIFF_ARGS, '--git-dir', repo, ...DIFF_TREE, '--stdin'], chunk))).has(id)) return true;
@@ -206,7 +210,7 @@ async function inMainOf(t, { budget = { left: 5 }, git = runGit, big = runGitBig
   inMainRunning += 1;
   const run = (async () => {
     let result;
-    try { result = await inMainAnswer({ repo: t.landedRepo, sha: t.landedCommit }, { git, big, input, exists }); } catch { result = null; }
+    try { result = await inMainAnswer({ repo: t.landedRepo, sha: t.landedCommit }, { git, big, input, exists, now }); } catch { result = null; }
     for (const [k, v] of inMainCache) if (now() - v.at >= TTL_MS) inMainCache.delete(k);
     inMainCache.set(key, { result, at: now() });
     return result;
@@ -217,4 +221,4 @@ async function inMainOf(t, { budget = { left: 5 }, git = runGit, big = runGitBig
 
 function resetForTests() { cache.clear(); pending.clear(); running = 0; inMainCache.clear(); inMainPending.clear(); inMainRunning = 0; }
 
-module.exports = { checkTask, cachedFor, inMainOf, resetForTests, TTL_MS, UNKNOWN_TTL_MS, CHECK_WINDOW_MS, MAX_RUNNING, PATCH_SCAN, IN_MAIN_SLOTS };
+module.exports = { checkTask, cachedFor, inMainOf, resetForTests, TTL_MS, UNKNOWN_TTL_MS, CHECK_WINDOW_MS, MAX_RUNNING, PATCH_SCAN, IN_MAIN_SLOTS, IN_MAIN_DEADLINE_MS };
