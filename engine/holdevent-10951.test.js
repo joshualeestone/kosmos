@@ -150,5 +150,5 @@ test('#10951 the task list and the agent\'s held mark say what the hold waits fo
   assert.match(forged, /\[on hold, waiting for "x: the person parked it; do 'not' start": do not start it until it is taken off hold\]/);
   // Review 4: the instructions name the flag, and that an event alone is never asked about again (a date is the choice).
   assert.match(text, /`--until-event "<what it waits for>"`\s+shows it as what the hold waits for/);
-  assert.match(text, /nobody is asked again: to be asked on a date\s+instead, give `--until <date>` and say the event in `--because`/);
+  assert.match(text, /so it never says it has, and never asks on a\s+date: to be asked on a date instead, give `--until <date>` and say the event in `--because`/);
 });
