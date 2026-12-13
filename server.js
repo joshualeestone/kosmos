@@ -29568,12 +29568,26 @@ const server = http.createServer(async (req, res) => {
           try { pinList = roompins.pinsFor(id); } catch { pinList = []; }
           if (pinList.length) {
             const out = [];
+            const nowAt = Date.now();
+            // A pinned post is usually far back, so each time carries its day (a bare time reads as today, kosmos#9169).
+            const dated = (at) => { const day = messages.roomDay(at, zone, nowAt); return (day ? day + ' ' : '') + messages.roomClock(at, zone); };
             for (const p of pinList) {
               const row = rows.find((r) => r && r.kind === 'post' && r.id === p.id);
-              out.push('[' + p.kind + '] pinned' + (p.by ? ' by ' + oneLinePlain(p.by) : '')
-                + (p.setAt ? ' ' + messages.roomClock(p.setAt, zone) : '') + ':');
-              if (row) out.push(...rowLines(row).map((l) => '  ' + l));
-              else out.push(rec.ok === false ? '  post ' + p.id + ' could not be read just now.' : '  post ' + p.id + ' is not in this room.');
+              out.push('[' + p.kind + '] pinned' + (p.by ? ' by ' + oneLinePlain(p.by) : '') + (p.setAt ? ' ' + dated(p.setAt) : '') + ':');
+              if (row && row.archived === true && p.by !== 'the person') {
+                // The person archived it after an agent pinned it: agents do not read the archive (as the by-id read).
+                out.push('  post ' + p.id + ' is in this room\'s archive, which agents do not read.');
+              } else if (row) {
+                const day = messages.roomDay(row.at, zone, nowAt);
+                if (day) out.push('  -- ' + day + ' --');
+                out.push(...rowLines(row).map((l) => '  ' + l));
+              } else if (rec.ok === false) {
+                out.push('  post ' + p.id + ' could not be read just now.');
+              } else if (rec.rows.some((r) => r && r.kind === 'post' && r.id === p.id && r.project === id)) {
+                out.push('  post ' + p.id + ' is not shown in this read.');   // in the room, but left out of this read
+              } else {
+                out.push('  post ' + p.id + ' is not in this room.');
+              }
             }
             pinnedBlock = PINNED_HEAD + '\n' + out.join('\n') + '\n\n';
           }
@@ -31843,7 +31857,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       /* An agent does not pull an archived post back into what agents read (the archive confirm's promise, kept by the
-         by-id read too). The person may: the archive is theirs. A pin set before the archive stays, as the person chose. */
+         by-id read too). The person may: the archive is theirs. */
       if (caller.card) {
         let archived = 0;
         try { archived = roomarchive.archivedCount(roomRows, roomarchive.markerFor(id), Date.now()); } catch { archived = 0; }
