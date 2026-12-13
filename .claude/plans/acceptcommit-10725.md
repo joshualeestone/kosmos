@@ -17,3 +17,10 @@ The card names that a later close reads closedHow from the kept commit ('change'
 Kept as it is: the commit is this task's work, accepted by the person, so "closed with a change" is true of the task. Saying
 otherwise would need the engine to tell a close after an accept from any other close, which no reader asks for. What would
 change this: a reader who takes "with a change" to mean the close's own last run produced it.
+
+## Review 1: the same commit sent again after an accept
+setBuilt restamped landedAt when an unmarked task was sent the commit it keeps (sameAgain needs a mark), so the next build
+re-sending the accepted commit made it read as new work. Now an unmarked task sent its kept commit (same sha and repo) keeps
+when and by whom it was recorded. Reached only after an accept: unmark, withdraw, reopen and new parts drop the landed fields,
+and a closed task refuses a commit. Accepted consequence: a next build that does real work but commits nothing new still reads
+as the accepted build's, which is true of the commit shown.
