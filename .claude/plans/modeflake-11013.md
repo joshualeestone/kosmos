@@ -16,21 +16,21 @@ and each reproduces with the exact CI message:
 
 ## The change
 
-The control pane runs `read -r _; exit 1` and is told to exit (send-keys Enter) only after remain-on-exit and the hook
+The control pane runs `/bin/sh -c 'read -r _; exit 1'` (sh, not whatever shell tmux defaults to) and is told to exit (send-keys Enter) only after remain-on-exit and the hook
 are set. Each of those calls now asserts its exit status, and the pane id must look like `%N`. So an empty id fails at
 once with its own message, not after a 20 s wait.
 
 Controls, after the change:
 - The 500 ms pause after the id, plus a 2 s pause before Enter: passes, 2 of 2.
 - The hook without its failing command: the CONTROL goes red ('0'), so the arm can still see a failing hook.
-- The whole file passes (counts in the PR).
+- The whole file passes: 14 tests, 14 pass, 0 fail (run after the attach-wait change).
 
 ## Not changed, and why
 
-- **The 800 ms wait after a client attaches, before reading the mode (in modeOfAttached), is still a timer.** #11006's
-  red did not come from it (its message is the control-pane wait). #11002's red may have: reasoned, not measured, an
-  error display slower than 800 ms gives the same CONTROL '0'. If that red appears after this change, this wait is the
-  first suspect, and this card's question is still open.
+- **The 800 ms wait after a client attaches stays for the arms that expect NO mode** (MODE's keep, RACE). An absence
+  has no signal to wait on, and a slow error display there could only turn a real red green, never cause a false red.
+  For the CONTROL, which expects a mode, the read now polls up to 10 s for it (`modeOfAttached(f, 'control', true)`).
+  That was the other candidate cause of #11002's '0', so both candidates are now bounded on a signal.
 - **STARTUP and ADOPT have the same shape.** STARTUP plants a pane running `sleep 0.4; exit 9` and sets remain-on-exit
   after it, unchecked. If 0.4 s runs out first, the session ends with nothing kept and the wait for the planted pane
   to die times out. ADOPT gives its pane a 1.5 s node timer that must outlive the supervisor's adoption. Neither has
