@@ -12,7 +12,7 @@ keeps passing unchanged.
 
 ## The shape
 
-`engine/holdkeeper.js` exports `createHoldKeeper(deps)` and the hold constants (`HOLDS`, `SIGNED_OUT_ON`,
+`engine/win32holdkeeper.js` exports `createHoldKeeper(deps)` and the hold constants (`HOLDS`, `SIGNED_OUT_ON`,
 `RATE_LIMIT_ON`, `RETRY_MS`, `QUOTA_RETRY_MS`, `RETRY_STRIKES`, `MAX_KEPT`, `DRAINING`, `holdOf`).
 `win32codexsup.js` requires them and still exports the same names, so no caller changes.
 
@@ -53,7 +53,8 @@ keeps passing unchanged.
 2. **A turn running at re-read that comes back held is put ahead of the older restored messages.** *Fixed.* The keeper
    counts the messages a re-read put at the front during the running turn (`olderAhead`). A batch that goes back (held,
    a strike, or a retry that threw) goes in after them, so the older ones still go first. The count resets when the
-   turn ends.
+   turn ends. The kept file is written in the same order while the turn runs (the late-read messages,
+   then the turn's own, then the rest); it used to put the turn's own first.
 3. **A joined re-read can push the queue past MAX_KEPT.** *Kept as it is, on purpose.* The cap refuses NEW sends with a
    sentence the sender sees. The messages a re-read brings back were already accepted by an earlier run, and nothing
    would see them refused, so refusing them would lose them. A unit test pins it: over the cap, nothing restored is
@@ -65,7 +66,7 @@ keeps passing unchanged.
 
 - The #5948 contract suite and every other `win32codexsup*` test, unchanged. Baseline on main 2026-12-13: 150 tests,
   148 pass, 2 skipped across the nine files.
-- New `engine/holdkeeper.test.js`: the transitions on their own, with a fake store, board and timers, plus a test for
+- New `engine/win32holdkeeper.test.js`: the transitions on their own, with a fake store, board and timers, plus a test for
   each of the three items. Items 1 and 2 fail on a keeper with the old behaviour put back.
 - Windows: Homer runs the contract suite and the new tests on the box (through Splinter).
 

@@ -2,10 +2,10 @@
 /* kosmos#9561: the Windows hold keeper on its own, with a fake kept store, board and timers. The whole-supervisor
  * contract stays engine/win32codexsup.signedout-5948.test.js; these pin the transitions, and the three items #5948's
  * round 8 left for this refactor.
- *   node --test engine/holdkeeper.test.js */
+ *   node --test engine/win32holdkeeper.test.js */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const hk = require('./holdkeeper');
+const hk = require('./win32holdkeeper');
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
 
@@ -322,4 +322,26 @@ test('kosmos#9561 review 2: a retry answered just before the stop leaves nothing
   const n = r2.saved.length;
   r2.keeper.answeredAfterStop({ ok: false });
   assert.equal(r2.saved.length, n);
+});
+
+/* Review 3: item 1's other arm. A hold read late while an ORDINARY turn ran is switched on when that turn ends
+   (beforePump). If the turn threw, nothing else has cleared the retry timer left from the failed start-up clear. */
+test('kosmos#9561 item 1 (the deferred switch): a hold read during a turn that then threw cancels the stale retry timer when it switches on', async () => {
+  const r = rig({ load: { ok: false, because: 'busy' }, standing: null });
+  r.keeper.restore();
+  await flush();
+  const reloadT = [...r.timers].find((t) => t.tag === 'reload');
+  const retryT = [...r.timers].find((t) => t.tag === 'retry');
+  assert.ok(reloadT && retryT, 'the reload, and the retry of the clear the board did not answer');
+  r.keeper.beginTurn(['cur']);
+  r.setTurning(true);
+  r.setLoad({ ok: true, parts: ['old'], kind: 'signedOut', owed: true });
+  r.fire(reloadT);
+  r.setTurning(false);
+  assert.equal(r.keeper.turnThrew(['cur'], true), false, 'an ordinary turn that threw is not put back');
+  assert.equal(r.timers.has(retryT), true, 'CONTROL: the stale timer is still armed before the switch');
+  assert.equal(r.keeper.beforePump(), false);
+  assert.ok(r.cleared.includes(retryT), 'cancelled as the hold switched on');
+  assert.equal(r.keeper.state(), 'held');
+  assert.equal(r.keeper.mayRun(), true, 'the restored hold retries at once');
 });

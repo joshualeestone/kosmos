@@ -93,9 +93,9 @@ function takeBatch(queue) {
 }
 
 /* #5948: a signed-out (or out-of-usage) Gemini or Grok agent keeps its messages. What happens, and the hold's
-   state, live in holdkeeper.js (kosmos#9561); the names are re-exported below so no caller changes. */
+   state, live in win32holdkeeper.js (kosmos#9561); the names are re-exported below so no caller changes. */
 const { createHoldKeeper, holdOf, HOLDS, SIGNED_OUT_ON, RATE_LIMIT_ON, RETRY_MS, QUOTA_RETRY_MS, RETRY_STRIKES, MAX_KEPT }
-  = require('./holdkeeper');
+  = require('./win32holdkeeper');
 
 /* Where a held agent's kept messages wait across a restart, and whether a line it wrote on the
    board still needs clearing (`owed`: a stop can land between a good turn and the clear, and the
@@ -375,7 +375,7 @@ function superviseCodexStreaming(spec, opts) {
   let hookPending = false;   // kosmos#8348: the Codex hook is being set up; the first turn waits for it
   let turnChild = null;      // the in-flight `codex exec` child, killed on stop
 
-  /* #5948: what a held agent keeps, and the board it tells (holdkeeper.js). Gemini and grok only. */
+  /* #5948: what a held agent keeps, and the board it tells (win32holdkeeper.js). Gemini and grok only. */
   const keeps = win32keyed.isKeyedRunner(runner);
   const kept = keeps ? (o.keptStore || defaultKeptStore()) : null;
   const board = keeps ? (o.board || boardReporter(() => turnEnv, { proveBoard: o.proveBoard })) : null;
@@ -384,7 +384,7 @@ function superviseCodexStreaming(spec, opts) {
 
   function say(action, because) { onEvent(Object.assign({ action, sessionId }, because ? { because } : {})); }
 
-  /* #5948: the held spell, its kept file and its board line (kosmos#9561: holdkeeper.js). Gemini and grok only; for
+  /* #5948: the held spell, its kept file and its board line (kosmos#9561: win32holdkeeper.js). Gemini and grok only; for
      every other runner each transition does nothing. */
   const keeper = createHoldKeeper({ name: s.name, runner, keeps, kept, board, queue, say, retryMs: o.retryMs,
     isRunning: () => running, isTurning: () => turning, pump: () => pump() });
@@ -441,7 +441,7 @@ function superviseCodexStreaming(spec, opts) {
         })
         .finally(() => { hookPending = false; pump(); });
     }
-    keeper.restore();   // #5948 step 4: what an earlier run kept goes first (holdkeeper.js)
+    keeper.restore();   // #5948 step 4: what an earlier run kept goes first (win32holdkeeper.js)
     pump();
   }
 
@@ -619,7 +619,7 @@ function superviseCodexStreaming(spec, opts) {
       /* Any other outcome got past the sign-in and the limit, so a held spell is over. A turn
          that then fails for another reason is an ordinary failed turn, as for any message. */
       keeper.landed();
-      /* A retry that failed for another reason, with strikes left, is kept for the next retry (holdkeeper.js). */
+      /* A retry that failed for another reason, with strikes left, is kept for the next retry (win32holdkeeper.js). */
       if (keeper.retryFailed(batch.parts, r, wasRetry, () => { putBack = false; })) { turning = false; return; }
       /* The last strike: its kept messages are set aside, never dropped silently. */
       const asideAs = wasRetry && !(r && r.ok) ? keeper.setAsideLast(batch.parts) : null;
@@ -697,7 +697,7 @@ function superviseCodexStreaming(spec, opts) {
     let alive = true;
     try { alive = mayStart() !== false; } catch { alive = true; }
     if (!alive) return answer({ ok: false, because: 'its task was ended, so we did not hand it the message' });
-    /* #5948: held, past MAX_KEPT messages a new one is a definite no the sender sees (holdkeeper.js full). */
+    /* #5948: held, past MAX_KEPT messages a new one is a definite no the sender sees (win32holdkeeper.js full). */
     const full = keeper.full();
     if (full) return answer({ ok: false, because: full });
     queue.push(String(text));
