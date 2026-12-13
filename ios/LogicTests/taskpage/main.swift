@@ -1432,8 +1432,9 @@ do {
     let pageURL = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("web/index.html")
     let html = (try? String(contentsOf: pageURL, encoding: .utf8)) ?? ""
     check(html.contains("function tkPaintHoldUntil"), "premise: the board's page is there")
-    for words in Board.HoldFor.allCases.map({ "<option value=\"" + $0.rawValue + "\">" + $0.words + "</option>" })
-        + ["<span>" + Board.holdSection + "</span>", "<span>" + Board.holdForLabel + "</span>", "<span>" + Board.holdUntilLabel + "</span>", "aria-label=\"" + Board.holdForSpoken + "\"", "aria-label=\"" + Board.holdTaskSpoken + "\"", "aria-label=\"" + Board.holdAtSpoken + "\"",
+    for words in Board.holdForChoices(stored: Board.HoldChoice()).map({ "<option value=\"" + $0.rawValue + "\">" + $0.words + "</option>" })
+        + ["evOpt.textContent = '" + Board.HoldFor.event.words + "'",   // kosmos#10964: added by script, only while stored
+           "<span>" + Board.holdSection + "</span>", "<span>" + Board.holdForLabel + "</span>", "<span>" + Board.holdUntilLabel + "</span>", "aria-label=\"" + Board.holdForSpoken + "\"", "aria-label=\"" + Board.holdTaskSpoken + "\"", "aria-label=\"" + Board.holdAtSpoken + "\"",
            "<span>" + Board.holdWhyLabel + "</span>", "maxlength=\"\(Board.holdWhyMax)\" aria-label=\"" + Board.holdWhySpoken + "\" placeholder=\"" + Board.holdWhyPrompt + "\"",
            "aria-label=\"" + Board.holdSaveSpoken + "\"", "'<option value=\"\">" + Board.holdChooseTask + "</option>'", "' (no longer on this project)'", "tkHoldSay(key, '" + Board.holdSaved + "')",
            "'" + Board.holdSaveFailed + "'", "'" + Board.holdTakenOff + "'", "'" + Board.holdTakeover(forPerson: false, paused: false) + "'", "'" + Board.holdTakeover(forPerson: true, paused: false) + "'",
@@ -1460,8 +1461,28 @@ do {
     check(lines(#","onHoldUntil":{"event":"2026-12-20T00:00:00.000Z"},"holdUntil":{"kind":"event","words":"2026-12-20T00:00:00.000Z","met":false}"#) == ["Waiting for: 2026-12-20T00:00:00.000Z."], "nor one worded as a time")
     if let h = heldPage(#","onHoldUntil":{"event":"the PR to merge"},"holdUntil":{"kind":"event","words":"the PR to merge","met":false}"#)?.hold {
         let body = Board.taskHoldSaveBody(h.stored, base: h.stored, now: h)
-        check(h.stored.kind == .nothing && (body["until"] as? [String: Any])?["event"] as? String == "the PR to merge", "Save on the phone keeps the event as it is")
+        check(h.stored.kind == .event && (body["until"] as? [String: Any])?["event"] as? String == "the PR to merge", "Save on the phone keeps the event as it is")
+        // kosmos#10964: the menu offers the stored event, and choosing Nothing in particular clears it and keeps the hold.
+        check(Board.holdForChoices(stored: h.stored) == [.nothing, .task, .at, .event], "the stored event is offered, last, as on the board")
+        check(!Board.holdReady(h.stored, stored: h.stored, now: Date()), "nothing changed: Save is off")
+        var none = h.stored; none.kind = .nothing
+        check(Board.holdReady(none, stored: h.stored, now: Date()), "choosing Nothing in particular is a change Save can send")
+        let cleared = Board.taskHoldSaveBody(none, base: h.stored, now: h)
+        check(cleared["onHold"] as? Bool == true && cleared["until"] == nil && cleared["because"] == nil, "it sends the hold with no condition, so the event is cleared and the hold stays")
+        check(Board.holdAfter(none, base: h.stored, now: h.stored).kind == .nothing, "and the form then reads no condition")
+        check(Board.holdForChoices(stored: Board.holdAfter(none, base: h.stored, now: h.stored)) == [.nothing, .task, .at], "so the event is no longer offered")
+        var why = h.stored; why.why = "Waiting on Gus"
+        let kept = Board.taskHoldSaveBody(why, base: h.stored, now: h)
+        check((kept["until"] as? [String: Any])?["event"] as? String == "the PR to merge" && kept["because"] as? String == "Waiting on Gus", "a new reason alone keeps the event")
+        var toTask = h.stored; toTask.kind = .task; toTask.task = 5
+        check((Board.taskHoldSaveBody(toTask, base: h.stored, now: h)["until"] as? [String: Any])?["task"] as? Int == 5, "another task replaces the event")
     } else { check(false, "the event fixture parses") }
+    if let h = heldPage(onTask5, others: open5)?.hold {
+        check(h.stored.kind == .task && Board.holdForChoices(stored: h.stored) == [.nothing, .task, .at], "no event stored: the menu is the three, as before")
+        var ev = h.stored; ev.kind = .event
+        check(!Board.holdReady(ev, stored: h.stored, now: Date()), "an event is never chosen over another wait")
+    } else { check(false, "the task fixture parses") }
+    check(Board.holdForChoices(stored: Board.HoldChoice()) == [.nothing, .task, .at], "no hold condition: the three")
     check(lines(#","onHoldUntil":{"task":5},"holdUntil":{"words":"task #5 is closed","met":true}"#, others: closed5) == ["Task 5 is closed, so this can come off hold."], "it closed, in the Mac's reading")
     check(lines(onTask5, others: closed5) == ["Waiting for task 5 to close."], "met is the Mac's word, never worked out here")
     check(lines(onTask5) == ["Task 5 is no longer on this project, so this can come off hold."], "it is gone from the project")
