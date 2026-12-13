@@ -1,6 +1,6 @@
 'use strict';
 /**
- * kosmos#7748: the words of `kosmos agent list` and `kosmos agent roles`, once, for the Mac CLI and the Windows CLI.
+ * kosmos#7748: the words of `kosmos agent list` and `kosmos agent roles`, once (and, kosmos#11022, `kosmos agent teams`), for the Mac CLI and the Windows CLI.
  * agentLines and roleLines answer { lines, code }. A line is printed as it is; code is the exit status.
  */
 
@@ -251,4 +251,43 @@ function roleLines(roles, word) {
   return { lines, code: 0 };
 }
 
-module.exports = { agentLines, recoveredSince, takeLook, roleLines, rosterRow, modelWordsOf };
+/* kosmos#11022: `kosmos agent teams [<word>]`, the ready-made teams (and modules) this board offers, as GET
+   /api/teams/seeded?modules=1 lists them (engine/teamseed.js list): already in the catalogue's order, so they are
+   printed in the order given. Each under its heading: the catalogue's group, else the kind (as the page heads a team
+   with none), and modules under their own. The blurb goes on the next line, because what a team is FOR is what an
+   agent choosing between them needs. Every string is from the downloaded catalogue, so each is put on one line. */
+const KIND_HEADING = { business: 'Business', personal: 'Personal' };
+function teamLines(teams, word) {
+  const rows = (Array.isArray(teams) ? teams : []).filter((t) => t && typeof t.key === 'string' && t.key);
+  if (!rows.length) return { lines: ['Kosmos has no ready-made teams to list right now.'], code: 0 };
+  const want = String(word || '').trim().toLowerCase();
+  const headingOf = (t) => {
+    if (t.module === true || t.kind === 'module') return 'Modules';
+    if (typeof t.group === 'string' && t.group.trim()) return oneLine(t.group);
+    return KIND_HEADING[t.kind] || OTHER_GROUP;
+  };
+  const hits = want
+    ? rows.filter((t) => [t.key, t.label, headingOf(t), t.blurb].some((s) => String(s || '').toLowerCase().includes(want)))
+    : rows;
+  if (want && !hits.length) return { lines: ['No team matches "' + oneLine(word) + '". kosmos agent teams lists them all.'], code: 1 };
+  const groups = new Map();
+  for (const t of hits) {
+    const h = headingOf(t);
+    if (!groups.has(h)) groups.set(h, []);
+    const n = Number.isInteger(t.count) && t.count > 0 ? t.count : null;
+    const tags = [n === null ? null : n === 1 ? '1 agent' : n + ' agents', t.workflow ? 'workflow included' : null, t.plus ? 'Kosmos+' : null]
+      .filter(Boolean);
+    const row = ['  ' + oneLine(t.key) + '  ' + oneLine(t.label || '') + (tags.length ? '  (' + tags.join(', ') + ')' : '')];
+    const blurb = typeof t.blurb === 'string' ? oneLine(t.blurb) : '';
+    if (blurb) row.push('      ' + blurb);
+    groups.get(h).push(...row);
+  }
+  const lines = [];
+  for (const [h, list] of groups) {
+    if (lines.length) lines.push('');
+    lines.push(h + ':', ...list);
+  }
+  return { lines, code: 0 };
+}
+
+module.exports = { agentLines, recoveredSince, takeLook, roleLines, teamLines, rosterRow, modelWordsOf };

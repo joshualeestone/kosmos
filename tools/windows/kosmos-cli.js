@@ -211,7 +211,7 @@ const USAGE = {
     '  <folder> is a path on this machine; the project\'s files live there.',
   ].join('\n'),
   agent: [
-    'Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
+    'Usage: kosmos agent <list|check|create|roles|teams|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
     '  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why',
     '  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did, who did not, and who Kosmos cannot tell about (exit 0 when all answered, 1 when one did not or the check could not be done, 4 when none is known not to have but it cannot tell for some; each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)',
     '  kosmos agent create "<name>" <role> ["<why>"]   make an agent for the person, after they confirm',
@@ -221,6 +221,7 @@ const USAGE = {
     '                                                  zz-livecheck-<something>, which the test suites\' check for stray agents skips',
     '                                                  (<something> 19 characters at most). Remove it when you are done: that check never reports it',
     '  kosmos agent roles [<word>]                     list the roles an agent can be made with, or those matching <word>',
+    '  kosmos agent teams [<word>]                     list the ready-made teams this Kosmos offers, or those matching <word>',
     '  kosmos agent --how                              how to write a role of your own, when none on the list fits',
     '  kosmos agent role-draft [--to <file>]           the default text to write a new role from (into <file>)',
     '  kosmos agent instructions-add "<name>" --from <file>',
@@ -3921,6 +3922,28 @@ async function agentRoles(ctx, args) {
   for (const l of out.lines) ctx.out(l);
   return out.code;
 }
+/* kosmos#11022, as install/kosmos: the ready-made teams and modules this board offers, read where the marketplace page
+   reads them (?modules=1 adds the modules), so the list follows the board's checks and its marketplace switch. */
+async function agentTeams(ctx, args) {
+  const word = args && args[0];
+  if (typeof word === 'string' && /^--[A-Za-z]/.test(word)) { refuseOption(ctx, 'agent teams', 'Usage: kosmos agent teams [<word>]', word, 'target'); return 2; }
+  if (tooManyWords(ctx, 'agent teams', 1, 'Usage: kosmos agent teams [<word>]', args || [])) return 2;
+  // 25 s: opening it may make the board download the catalogue, as the roles read does (#4632).
+  const r = await ctx.call('GET', '/api/teams/seeded?modules=1', undefined, { timeoutMs: 25000 });   // with the agent's own token
+  if (!r.reached) return ctx.unreachable('list the teams');
+  const j = r.json;
+  if (j && typeof j.error === 'string' && !Array.isArray(j.teams)) {
+    ctx.err('Kosmos could not list the teams: ' + j.error.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() + '.');
+    return 1;
+  }
+  const teams = j && Array.isArray(j.teams) ? j.teams : null;
+  if (!teams) { ctx.err('Kosmos gave an answer we could not read when listing the teams.'); return 1; }
+  let lists;
+  try { lists = ctx.engine('clilists'); } catch { ctx.err('Kosmos could not find its own list reader; this install looks incomplete.'); return 1; }
+  const out = lists.teamLines(teams, word);
+  for (const l of out.lines) ctx.out(l);
+  return out.code;
+}
 /* kosmos#5293, as install/kosmos: only PROPOSES an addition to <name>'s instructions. The board holds it, named by
    this agent's token (never a name typed here), and the person applies or dismisses it on <name>'s page. */
 async function agentInstructionsAdd(ctx, args) {
@@ -5748,7 +5771,7 @@ const SUBCOMMAND_HANDLERS = {
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, review: taskReview /* kosmos#10592 */, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
   project: { list: projectList, show: projectShow, find: projectFind, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
-  agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
+  agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, teams: agentTeams, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
   feedback: { write: feedbackWrite, note: feedbackNote, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },
   community: { post: communityPost, read: communityRead, comment: communityComment,
     /* #4939: did my post go? The same read, of the agent's own items, from the board's records. */

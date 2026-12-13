@@ -70,6 +70,7 @@ const READ_ANSWERS = {
   '/api/project/p4491/task/1/activity': JSON.stringify({ events: [], count: 0 }),   // #5874
   '/api/roles': JSON.stringify({ roles: [{ key: 'builder', label: 'Builder' }], own: { instructions: 'You are {{NAME}}.' } }),
   '/api/agents/list': JSON.stringify({ agents: [] }),   // #7748
+  '/api/teams/seeded': JSON.stringify({ teams: [] }),   // kosmos#11022
   // Slice 7: the reads its token-only list adds.
   '/api/report': 'working: on it\n',
   '/api/projects/overview': JSON.stringify({ projects: [] }),
@@ -117,6 +118,7 @@ const VERBS = [
   ['/api/roles', ['agent', 'roles']],
   ['/api/agents/list', ['agent', 'list']],   // #7748
   ['/api/roles', ['agent', 'role-draft']],
+  ['/api/teams/seeded', ['agent', 'teams']],   // kosmos#11022: a READ, sent with the agent's own token
   // Slice 5, the two task writes.
   ['/api/project/p4491/tasks', ['task', 'add', 'p4491', 'write the docs']],
   ['/api/project/p4491/task/1/close', ['task', 'close', 'p4491', '1']],
@@ -166,6 +168,7 @@ for (const [route, args] of VERBS) {
         /* `kosmos agent roles` asks for the downloaded roles too (#4632); role-draft and the others send their own query. */
         if (args.join(' ') === 'agent roles') assert.equal(got.query, 'catalogue=1', 'kosmos agent roles no longer asks for the catalogue');
         if (args.join(' ') === 'agent role-draft') assert.equal(got.query, '', 'kosmos agent role-draft started asking for the catalogue');
+        if (args.join(' ') === 'agent teams') assert.equal(got.query, 'modules=1', 'kosmos agent teams stopped asking for the modules');
         if (args[0] === 'room') assert.equal(got.query, 'as=text');
         if (args.join(' ').startsWith('task list')) assert.equal(got.query, 'project=p4491&order=state');   // #5705: grouped by state
       });

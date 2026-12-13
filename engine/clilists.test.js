@@ -3,7 +3,7 @@ process.env.TZ = 'UTC';   // kosmos#8288: the times in these lines are this comp
 require('../test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { agentLines, roleLines, rosterRow } = require('./clilists');
+const { agentLines, roleLines, teamLines, rosterRow } = require('./clilists');
 
 test('#7748: the agent list says each agent, its role, and the word on its card', () => {
   const r = agentLines([
@@ -220,4 +220,78 @@ test('kosmos#7977: the list prints the shape and the last report under a "Can\'t
     '  Kosmos reaches it on this computer but cannot tell what it is doing now',
     'Ada  R  Idle',
   ] });
+});
+
+/* kosmos#11022: `kosmos agent teams`. The rows as GET /api/teams/seeded?modules=1 sends them (engine/teamseed.js list):
+   already in the catalogue's order, modules last. */
+const TEAMS = [
+  { key: 'accounts-payable', label: 'Accounts Payable Team', blurb: 'Pays the bills on time.', kind: 'business', rank: 1, count: 3,
+    group: 'Finance', workflow: { promise: 'Bills paid', featured: true, questions: 3 }, plus: true },
+  { key: 'launch-crew', label: 'Launch Crew', blurb: 'Ships a product launch.', kind: 'business', rank: 2, count: 4 },
+  { key: 'family-budget', label: 'Family Budget Team', blurb: 'Keeps the household on budget.', kind: 'personal', rank: 1, count: 2, group: 'Home' },
+  { key: 'csv-cleaner', label: 'CSV Cleaner', blurb: 'Tidies a spreadsheet export.', kind: 'module', rank: 1, count: 1, module: true,
+    workflow: { promise: 'Clean data', featured: false, questions: 1 }, plus: true },
+];
+
+test('#11022: each team under its heading, with its count, its tags and its blurb; modules last', () => {
+  assert.deepEqual(teamLines(TEAMS), { code: 0, lines: [
+    'Finance:',
+    '  accounts-payable  Accounts Payable Team  (3 agents, workflow included, Kosmos+)',
+    '      Pays the bills on time.',
+    '',
+    'Business:',
+    '  launch-crew  Launch Crew  (4 agents)',
+    '      Ships a product launch.',
+    '',
+    'Home:',
+    '  family-budget  Family Budget Team  (2 agents)',
+    '      Keeps the household on budget.',
+    '',
+    'Modules:',
+    '  csv-cleaner  CSV Cleaner  (1 agent, workflow included, Kosmos+)',
+    '      Tidies a spreadsheet export.',
+  ] });
+});
+
+test('#11022: a word narrows by key, label, heading or blurb, in any case', () => {
+  assert.deepEqual(teamLines(TEAMS, 'PAYABLE').lines.slice(0, 2), ['Finance:', '  accounts-payable  Accounts Payable Team  (3 agents, workflow included, Kosmos+)']);
+  assert.deepEqual(teamLines(TEAMS, 'household').lines, ['Home:', '  family-budget  Family Budget Team  (2 agents)', '      Keeps the household on budget.']);
+  assert.deepEqual(teamLines(TEAMS, 'modules').lines[0], 'Modules:');
+  assert.equal(teamLines(TEAMS, 'business').lines[0], 'Business:');   // a kind heading matches too
+  assert.equal(teamLines(TEAMS, 'launch').code, 0);
+});
+
+test('#11022: a word that matches nothing says so and exits 1; no teams at all is said', () => {
+  assert.deepEqual(teamLines(TEAMS, 'zebra'), { lines: ['No team matches "zebra". kosmos agent teams lists them all.'], code: 1 });
+  assert.deepEqual(teamLines([]), { lines: ['Kosmos has no ready-made teams to list right now.'], code: 0 });
+  assert.deepEqual(teamLines(null).code, 0);
+});
+
+test('#11022: words from the catalogue stay on one line each, and a row without a key is skipped', () => {
+  const r = teamLines([{ key: 'odd', label: 'Two\nlines', blurb: 'A\tblurb\u001b[2J', kind: 'business', count: 2, group: 'Ops\rTeam' }, { label: 'no key' }]);
+  assert.deepEqual(r.lines, ['Ops Team:', '  odd  Two lines  (2 agents)', '      A blurb [2J']);
+});
+
+test('#11022: no count, no blurb and an unknown kind are left out rather than guessed', () => {
+  assert.deepEqual(teamLines([{ key: 'x', label: 'X', kind: 'galactic' }]).lines, ['Other:', '  x  X']);
+});
+
+test('#11022: the rows the route really sends read as intended (teamseed.list on a catalogue, not a hand fixture)', () => {
+  const teamseed = require('./teamseed');
+  const member = (slot, reportsTo) => ({ slot, role: 'ops', title: 'T', name: 'N', focus: 'F', reportsTo });
+  const cat = {
+    teams: () => [
+      { key: 'ap', label: 'AP Team', blurb: 'Pays bills.', kind: 'business', rank: 1, group: 'Finance', members: [member('lead', null), member('clerk', 'lead')],
+        workflow: { promise: 'Bills paid', setup: [{ key: 'bank', ask: 'Which bank?' }] } },
+      { key: 'trip', label: 'Trip Planner', blurb: 'Plans a trip.', kind: 'personal', rank: 1, members: [member('lead', null)] },
+    ],
+    groupLooks: () => ({}),
+  };
+  const r = teamseed.list(cat, { modules: true });
+  assert.equal(r.ok, true);
+  const lines = teamLines(r.teams).lines;
+  assert.equal(lines[0], 'Finance:');
+  assert.match(lines[1], /^ {2}ap {2}AP Team {2}\(2 agents, workflow included(, Kosmos\+)?\)$/);
+  assert.equal(lines[2], '      Pays bills.');
+  assert.deepEqual(lines.slice(3), ['', 'Personal:', '  trip  Trip Planner  (1 agent)', '      Plans a trip.']);
 });
