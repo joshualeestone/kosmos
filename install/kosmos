@@ -8329,6 +8329,7 @@ cmd_task() {
       say "  kosmos task ran <project-id> <task-number> [\"what this run found\"]  record that a repeating task's job just ran"
       say "      --unchanged                                              it found nothing new (the task's page rolls such runs up)"
       say "      --value \"<reading>\"                                      what it found, checked against what the person was last told"
+      say "      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed during the run"
       say "  kosmos task told <project-id> <task-number> [--value \"<what you said>\"]  record what you just told the person (default: the last --value)"
       say "  kosmos task wake <project-id> <task-number> --pr <owner/name#123>  tell you once when it merges or closes (also --branch owner/name:main, --file <path>, --at 2h|HH:MM; --clear)"
       say "  kosmos task --how   (how the task commands work for one situation each: a task that repeats, a file, a code fix, fixing a task's words, listing across projects)"
@@ -8680,17 +8681,18 @@ cmd_task() {
       [ -z "$_wwant" ] || { say "$_wwant needs a value. $_wusage"; exit 2; }
       [ "$_wcount" -eq 1 ] || { say "Say one thing to wake on (a task waits for one). $_wusage"; exit 2; } ;;
     ran)
-      local _ranusage="Usage: kosmos task ran <project-id> <task-number> [\"what this run found\"]   (or --note \"...\") [--unchanged] [--value \"<reading>\"]   (a run note and a reading: up to 500 characters each)"
+      local _ranusage="Usage: kosmos task ran <project-id> <task-number> [\"what this run found\"]   (or --note \"...\") [--unchanged] [--value \"<reading>\"] [--file <a file in the project folder>]   (a run note and a reading: up to 500 characters each)"
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "$_ranusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _n _npast=0 _nwant=0   # #4787 review 1: --note is ran's one option; any other --word is refused
       for _n in "${@:3}"; do
         if [ "$_nwant" = 2 ]; then case "$_n" in --*) say "--value needs the reading, not $_n. $_ranusage"; exit 2 ;; esac; _nwant=0; continue; fi   # review 1
+        if [ "$_nwant" = 3 ]; then case "$_n" in --*|'') say "--file needs a file, not ${_n:-nothing}. $_ranusage"; exit 2 ;; esac; _nwant=0; continue; fi   # kosmos#10979
         if [ "$_nwant" = 1 ]; then _nwant=0; continue; fi
         if [ "$_npast" = 1 ]; then break; fi
-        case "$_n" in --) _npast=1 ;; --note) _nwant=1 ;; --value) _nwant=2 ;; --unchanged) ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task ran" "$_ranusage" "$_n" ;; esac   # #5643: --unchanged; #5836: --value
+        case "$_n" in --) _npast=1 ;; --note) _nwant=1 ;; --value) _nwant=2 ;; --file) _nwant=3 ;; --unchanged) ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task ran" "$_ranusage" "$_n" ;; esac   # #5643: --unchanged; #5836: --value
       done
-      [ "$_nwant" = 0 ] || { say "--note and --value each need words. $_ranusage"; exit 2; } ;;
+      [ "$_nwant" = 0 ] || { say "--note, --value and --file each need a value. $_ranusage"; exit 2; } ;;
     told)
       # kosmos#5836: what the person was just told about a repeating task (default: its last --value reading).
       local _toldusage="Usage: kosmos task told <project-id> <task-number> [\"<what you told the person>\"]   (or --value \"...\")   (up to 500 characters)"
@@ -9709,7 +9711,7 @@ KOSMOS_PIECES
     repeat|ran|told)
       # kosmos#4787: a repeating task's rule (repeat) and its runs (ran); kosmos#5836: what the person was told (told). The agent token names who ran it (the pane is the
       # fallback, as for built); the board refuses a caller it cannot name.
-      local project num every="" at="" on="" clear=false note="" reviewer="" _w _wnext="" _rpast=0 unchanged=false value="" _hasval=false
+      local project num every="" at="" on="" clear=false note="" reviewer="" _w _wnext="" _rpast=0 unchanged=false value="" _hasval=false runfile=""
       project="${1:-}"; num="${2:-}"; shift 2 2>/dev/null || true
       for _w in "$@"; do
         case "$_wnext" in at) at="$_w"; _wnext=""; continue ;; on) on="$_w"; _wnext=""; continue ;; reviewer) reviewer="$_w"; _wnext=""; continue ;; esac
@@ -9717,12 +9719,13 @@ KOSMOS_PIECES
           case "$_w" in --at) _wnext=at ;; --on) _wnext=on ;; --reviewer) _wnext=reviewer ;; --clear) clear=true ;; *) every="$_w" ;; esac
         else
           # Review 2: told's words join in order, --value's and bare ones alike (Windows does the same); ran's --value is one word.
-          case "$_wnext" in note) note="${note:+$note }$_w"; _wnext=""; continue ;; value) if [ "$sub" = told ]; then value="${value:+$value }$_w"; else value="$_w"; fi; _hasval=true; _wnext=""; continue ;; esac
+          case "$_wnext" in note) note="${note:+$note }$_w"; _wnext=""; continue ;; file) runfile="$_w"; _wnext=""; continue ;; value) if [ "$sub" = told ]; then value="${value:+$value }$_w"; else value="$_w"; fi; _hasval=true; _wnext=""; continue ;; esac
           if [ "$_w" = "--value" ] && [ "${_rpast:-0}" = 0 ]; then _wnext=value; continue; fi   # kosmos#5836
           if [ "$sub" = told ] && [ "$_w" = "--" ] && [ "${_rpast:-0}" = 0 ]; then _rpast=1; continue; fi   # review 2: -- is not a word
           if [ "$sub" = told ]; then value="${value:+$value }$_w"; _hasval=true; continue; fi   # review 1: bare words are what was told
           if [ "$_w" = "--note" ] && [ "${_rpast:-0}" = 0 ]; then _wnext=note; continue; fi
           if [ "$_w" = "--unchanged" ] && [ "${_rpast:-0}" = 0 ]; then unchanged=true; continue; fi   # kosmos#5643
+          if [ "$sub" = ran ] && [ "$_w" = "--file" ] && [ "${_rpast:-0}" = 0 ]; then _wnext=file; continue; fi   # kosmos#10979
           if [ "$_w" = "--" ] && [ "${_rpast:-0}" = 0 ]; then _rpast=1; continue; fi
           note="${note:+$note }$_w"
         fi
@@ -9748,7 +9751,9 @@ KOSMOS_PIECES
         # kosmos#5643: one id for this command, sent on every attempt, so the board takes a retry as the same run.
         local _runid; _runid=$(LC_ALL=C od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n') || _runid=""   # none: time dedup only
         local _vfield=""; if [ "$_hasval" = true ]; then _vfield="\"value\":\"$(_jesc "$value")\","; fi   # kosmos#5836
-        data="{\"note\":\"$(_jesc "$note")\",\"unchanged\":$unchanged,\"run_id\":\"${_runid}\",$_vfield\"from_pane\":\"$esc_pane\"}"
+        # kosmos#10979: the file named as this run's proof, made absolute from this folder; the board reads its time itself.
+        local _ffield=""; if [ -n "$runfile" ]; then case "$runfile" in /*) ;; *) runfile="$PWD/$runfile" ;; esac; _ffield="\"file\":\"$(_jesc "$runfile")\","; fi
+        data="{\"note\":\"$(_jesc "$note")\",\"unchanged\":$unchanged,\"run_id\":\"${_runid}\",$_vfield$_ffield\"from_pane\":\"$esc_pane\"}"
       fi
       local rc=0 body _code _try=0 _maybe=0 _pause _reached=0 _once=""
       # #6968: ran asks again on 7 itself (below), so its kosmos_curl does not; told and repeat keep kosmos_curl's retry.
@@ -9813,6 +9818,14 @@ KOSMOS_PIECES
                 *'"vs_told":{"state":"never"'*) say "The person has never been told this task's reading, so this is news: tell them, then run: kosmos task told $project $num" ;;
                 *'"vs_told":{"state":"same"'*) say "It is the same as what the person was last told${_told:+ (\"$_told\")}: nothing new to tell them." ;;
                 *'"vs_told":{"state":"changed"'*) say "It CHANGED since the person was last told${_told:+ (they were told \"$_told\")}: tell them, then run: kosmos task told $project $num" ;;
+              esac
+            fi
+            # kosmos#10979: what the board saw of the file this run named (the board's answer, not the clock here).
+            if [ -n "$runfile" ]; then
+              case "$body" in
+                *'"duplicate":true'*) ;;
+                *'"lastRunFile":{'*'"inRun":true}'*) say "Kosmos saw ${runfile##*/} change during this run." ;;
+                *'"lastRunFile":{'*) say "Kosmos did not see ${runfile##*/} change during this run: it last changed before it. The run is recorded, and its page says so." ;;
               esac
             fi
           elif [ "$clear" = true ]; then say "Task $num on ${project:-the project} no longer repeats."

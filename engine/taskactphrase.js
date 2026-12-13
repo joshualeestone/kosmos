@@ -119,7 +119,10 @@ function phrase(ev, nameOfMember, opts) {
     case 'wake-cleared': return 'No longer waits for anything';
     case 'wake-met': return ev.words ? 'Woke: ' + ev.words : 'Woke';
     case 'wake-told': { const who = nameOf(ev.told) || 'its holder'; return ev.reached === false ? 'Woke; Kosmos could not reach ' + who : 'Woke; ' + who + ' was told'; }
-    case 'run': { const who = ev.person ? YOU : nameOf(ev.by); const missed = Number(ev.missedBefore) >= 1 ? Number(ev.missedBefore) : 0; return (who ? who + ' ran it' : 'Ran') + (ev.late ? ', late' : '') + (missed ? ', after ' + (ev.missedMore === true ? 'more than ' + missed + ' missed runs' : missed === 1 ? '1 missed run' : missed + ' missed runs') : '') + (ev.unchanged ? (ev.inferred ? ', the same note again' : ', nothing new') : '') + (ev.note ? ': ' + own(ev.note) : ''); }   // kosmos#5643: said, or only a repeated note
+    case 'run': { const who = ev.person ? YOU : nameOf(ev.by); const missed = Number(ev.missedBefore) >= 1 ? Number(ev.missedBefore) : 0; return (who ? who + ' ran it' : 'Ran') + (ev.late ? ', late' : '') + (missed ? ', after ' + (ev.missedMore === true ? 'more than ' + missed + ' missed runs' : missed === 1 ? '1 missed run' : missed + ' missed runs') : '') + (ev.unchanged ? (ev.inferred ? ', the same note again' : ', nothing new') : '')
+      // kosmos#10979: the file the run named, with when Kosmos saw it change and whether that was during this run.
+      + (typeof ev.file === 'string' && ev.file && typeof ev.fileAt === 'string' ? ', checked ' + own(ev.file) + ' (' + (ev.fileInRun === true ? 'changed ' + own(when(ev.fileAt)) + ', during this run' : 'last changed ' + own(when(ev.fileAt)) + ', before this run') + ')' : '')
+      + (ev.note ? ': ' + own(ev.note) : ''); }   // kosmos#5643: said, or only a repeated note
     /* kosmos#4787 slice 3 (review 5): who reviews it, and a missed run with who was told. */
     case 'reviewer-set': return ev.person ? YOU + ' will be told if a run is missed' : (nameOf(ev.who) || 'An agent') + ' will be told if a run is missed';
     case 'reviewer-cleared': return 'Nobody is told now if a run is missed';

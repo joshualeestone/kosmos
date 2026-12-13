@@ -1,0 +1,99 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#10979: POST /api/project/:id/task/:n/ran takes `file`, an absolute path to a file in the project's folder, as the
+ * run's proof. The board reads the file's modified time itself (a time in the body is ignored), and refuses, recording
+ * nothing, a path outside the folder, a link, a hidden or skipped folder, a folder, or a file that is not there. The
+ * engine rules are in engine/tasks.runfile-10979.test.js.
+ *
+ * ⚠️ SANDBOX EVERY ROOT BEFORE ANY REQUIRE (HOME included).
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-ransrv-10979-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { start, server } = require('./server');
+const projects = require('./engine/projects');
+const tasks = require('./engine/tasks');
+
+let base;
+test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
+test.after(() => { try { server.close(); } catch { /* already down */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
+
+const ran = async (id, n, body) => {
+  const res = await fetch(`${base}/api/project/${encodeURIComponent(id)}/task/${n}/ran`, { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(body) });
+  return { status: res.status, json: await res.json().catch(() => null) };
+};
+
+function fresh(name) {
+  const p = projects.create({ name });
+  const n = tasks.create(p.id, { sentence: 'Export the report' }).number;
+  tasks.setRepeat(p.id, n, { every: 'hour' });
+  const folder = projects.readAll().find((x) => x.id === p.id).folder;
+  assert.ok(folder && fs.existsSync(folder), 'CONTROL: the project has a folder on disk');
+  return { id: p.id, n, folder };
+}
+const runsOf = (id, n) => tasks.byNumber(projects.readAll().find((x) => x.id === id), n);
+
+test('#10979: a file in the folder is recorded with the time the board reads, never one the caller sends', async () => {
+  const { id, n, folder } = fresh('Ran file ok');
+  fs.mkdirSync(path.join(folder, 'out'));
+  const file = path.join(folder, 'out', 'report.csv');
+  fs.writeFileSync(file, 'a,b\n');
+  const r = await ran(id, n, { note: 'exported', file, mtime: 0, fileAt: '2000-01-01T00:00:00Z' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.task.lastRunFile.name, 'out/report.csv');
+  assert.equal(Date.parse(r.json.task.lastRunFile.at), Math.floor(fs.statSync(file).mtimeMs), 'the time is the file\'s own');
+  assert.equal(r.json.task.lastRunFile.inRun, true);
+  // CONTROL: a later run naming no file clears it (moved past the minute in which a second report is the same run).
+  projects.mutate(id, (pr) => { const t = tasks.byNumber(pr, n); t.lastRunAt = new Date(Date.now() - 5 * 60 * 1000).toISOString(); return pr; });
+  const plain = await ran(id, n, { note: 'again later' });
+  assert.equal(plain.json.duplicate, undefined, 'CONTROL: the second run was recorded');
+  assert.equal(plain.json.task.lastRunFile, undefined);
+});
+
+test('#10979: outside the folder, a link, a hidden folder, a folder, a missing file: refused, nothing recorded', async () => {
+  const { id, n, folder } = fresh('Ran file refused');
+  const outside = path.join(SANDBOX, 'elsewhere.csv');
+  fs.writeFileSync(outside, 'x');
+  fs.symlinkSync(outside, path.join(folder, 'link.csv'));
+  fs.mkdirSync(path.join(folder, '.hidden'));
+  fs.writeFileSync(path.join(folder, '.hidden', 'a.csv'), 'x');
+  fs.mkdirSync(path.join(folder, 'sub'));
+  const cases = [
+    [outside, /not in this project's folder/],
+    [path.join(folder, '..', path.basename(outside)), /not in this project's folder/],
+    [path.join(folder, 'link.csv'), /not a file in this project's folder/],
+    [path.join(folder, '.hidden', 'a.csv'), /not a file in this project's folder/],
+    [path.join(folder, 'sub'), /not a file we can check/],
+    [path.join(folder, 'gone.csv'), /not there/],
+    [folder, /not in this project's folder/],
+    ['', /name the file as a path/],
+    [42, /name the file as a path/],
+  ];
+  for (const [file, why] of cases) {
+    const r = await ran(id, n, { note: 'x', file });
+    assert.equal(r.status, 400, String(file) + ': ' + JSON.stringify(r.json));
+    assert.match(r.json.error, why, String(file));
+  }
+  assert.equal(runsOf(id, n).lastRunAt, undefined, 'a refused run is not recorded');
+  // CONTROL: the same route takes a real file in that folder.
+  fs.writeFileSync(path.join(folder, 'ok.csv'), 'x');
+  assert.equal((await ran(id, n, { note: 'x', file: path.join(folder, 'ok.csv') })).status, 200);
+});

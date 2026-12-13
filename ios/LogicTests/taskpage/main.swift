@@ -226,6 +226,14 @@ check(Board.activityPhrase(["kind": "reviewed", "by": "mara", "outcome": "approv
 check(Board.activityPhrase(["kind": "reviewed", "by": "leo", "outcome": "changes", "scope": "the export step", "version": "v3", "note": "totals are off"], name: named) == "Leo reviewed it: changes asked (the export step, v3): totals are off", "reviewed: scope, version and note")
 check(Board.activityPhrase(["kind": "reviewed", "outcome": "finding", "fingerprint": "sha256:0123456789abcdef"], name: named) == "An agent reviewed it: a finding (file sha256:01234567)", "reviewed: a file fingerprint, nobody named")
 check(Board.activityPhrase(["kind": "edited"], name: named) != "edited", "CONTROL: edited no longer shows its bare kind")
+// kosmos#10979: a file the run named, changed during the run or before it (the time is the page's own wording, checked loosely).
+do {
+    let during = Board.activityPhrase(["kind": "run", "by": "mara", "file": "out/report.csv", "fileAt": "2026-12-12T10:00:00.000Z", "fileInRun": true, "note": "exported"], name: named)
+    check(during.hasPrefix("Mara ran it, checked out/report.csv (changed ") && during.hasSuffix(", during this run): exported"), "run file: during, got " + during)
+    let before = Board.activityPhrase(["kind": "run", "file": "report.csv", "fileAt": "2026-12-12T10:00:00.000Z", "fileInRun": false], name: named)
+    check(before.hasPrefix("Ran, checked report.csv (last changed ") && before.hasSuffix(", before this run)"), "run file: before, got " + before)
+    check(Board.activityPhrase(["kind": "run", "file": "report.csv"], name: named) == "Ran", "run file: no time, no file words")
+}
 check(Board.activityPhrase(["kind": "run", "missedBefore": 1e300], name: { $0 }) == "Ran, after 1000000000 missed runs"
       && Board.activityPhrase(["kind": "undone", "files": 1e300], name: { $0 }) == "File changes undone (1000000000 files)",
       "a count far too large is clamped, never a crash")
