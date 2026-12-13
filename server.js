@@ -31929,8 +31929,9 @@ const server = http.createServer(async (req, res) => {
             if (!projF || typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
             const abs = path.resolve(body.file);
             let rel = path.relative(projF.folder, abs);
-            try { const realFolder = fs.realpathSync(projF.folder); if (rel.startsWith('..') || path.isAbsolute(rel)) rel = path.relative(realFolder, abs); } catch { /* the gates below say why */ }
-            if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('that file is not in this project\'s folder, so it cannot be this run\'s proof');
+            const outside = (r) => !r || r === '..' || r.startsWith('..' + path.sep) || path.isAbsolute(r);
+            try { const realFolder = fs.realpathSync(projF.folder); if (outside(rel)) rel = path.relative(realFolder, abs); } catch { /* the gates below say why */ }
+            if (outside(rel)) throw new Error('that file is not in this project\'s folder, so it cannot be this run\'s proof');
             const got = projects.resolveListedFile(projF.folder, rel.split(path.sep).join('/'), 'this project\'s folder', { listed: true, act: 'check' });
             if (!got.ok) throw new Error(got.because);
             runFile = { name: got.given, mtimeMs: got.st.mtimeMs };

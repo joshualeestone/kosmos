@@ -229,9 +229,11 @@ check(Board.activityPhrase(["kind": "edited"], name: named) != "edited", "CONTRO
 // kosmos#10979: a file the run named, changed during the run or before it (the time is the page's own wording, checked loosely).
 do {
     let during = Board.activityPhrase(["kind": "run", "by": "mara", "file": "out/report.csv", "fileAt": "2026-12-12T10:00:00.000Z", "fileInRun": true, "note": "exported"], name: named)
-    check(during.hasPrefix("Mara ran it, checked out/report.csv (changed ") && during.hasSuffix(", during this run): exported"), "run file: during, got " + during)
+    check(during.hasPrefix("Mara ran it, named out/report.csv (changed ") && during.hasSuffix(", since the run before): exported"), "run file: since the run before, got " + during)
     let before = Board.activityPhrase(["kind": "run", "file": "report.csv", "fileAt": "2026-12-12T10:00:00.000Z", "fileInRun": false], name: named)
-    check(before.hasPrefix("Ran, checked report.csv (last changed ") && before.hasSuffix(", before this run)"), "run file: before, got " + before)
+    check(before.hasPrefix("Ran, named report.csv (last changed ") && before.hasSuffix(", not since the run before)"), "run file: not since, got " + before)
+    let first = Board.activityPhrase(["kind": "run", "file": "a.csv", "fileAt": "2026-12-12T10:00:00.000Z", "fileInRun": true, "fileSince": "made"], name: named)
+    check(first.hasSuffix(", since the task was made)"), "run file: a first run, got " + first)
     check(Board.activityPhrase(["kind": "run", "file": "report.csv"], name: named) == "Ran", "run file: no time, no file words")
 }
 check(Board.activityPhrase(["kind": "run", "missedBefore": 1e300], name: { $0 }) == "Ran, after 1000000000 missed runs"

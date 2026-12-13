@@ -190,7 +190,7 @@ const USAGE = {
     '  kosmos task ran <project-id> <task-number> ["what this run found"]  record that a repeating task\'s job just ran',
     '      --unchanged                                              it found nothing new (the task\'s page rolls such runs up)',
     '      --value "<reading>"                                      what it found, checked against what the person was last told',
-    '      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed during the run',
+    '      --file <path>                                            a file in the project folder this run wrote: Kosmos says whether it changed since the run before',
     '  kosmos task told <project-id> <task-number> [--value "<what you said>"]  record what you just told the person (default: the last --value)',
     '  kosmos task wake <project-id> <task-number> --pr <owner/name#123>  tell you once when it merges or closes (also --branch owner/name:main, --file <path>, --at 2h|HH:MM; --clear)',
     '  kosmos task --how   (how the task commands work for one situation each: a task that repeats, a file, a code fix, fixing a task\'s words, listing across projects)',
@@ -3280,7 +3280,8 @@ async function taskTold(ctx, args) {
 /* kosmos#10979: what the board saw of the file a run named (install/kosmos says the same). */
 function runFileLine(f, named) {
   if (!f || typeof f.name !== 'string') return '';
-  return f.inRun === true ? 'Kosmos saw ' + named + ' change during this run.' : 'Kosmos did not see ' + named + ' change during this run: it last changed before it. The run is recorded, and its page says so.';
+  const since = f.since === 'made' ? 'the task was made' : 'the run before';
+  return f.inRun === true ? 'Kosmos saw ' + named + ' change since ' + since + '.' : 'Kosmos did not see ' + named + ' change since ' + since + ': it last changed earlier. The run is recorded, and its page says so.';
 }
 /* kosmos#5836: the reading against what the PERSON was last told, never against the last run (install/kosmos says the same). */
 function vsToldLine(project, num, vs) {
@@ -3350,7 +3351,11 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
         : 'Task ' + num + ' on ' + project + ' now repeats ' + (r.json.words || 'on that schedule') + '.' + (alsoReviewer ? ' ' + alsoReviewer + ' will be told when it misses a run.' : '') + ' Each time its job runs, record it with: kosmos task ran ' + project + ' ' + num);
     if (which === 'ran' && body && body.value !== undefined) { const line = vsToldLine(project, num, r.json.vs_told); if (line) ctx.out(line); }
     // kosmos#10979, as install/kosmos: what the board saw of the file this run named.
-    if (which === 'ran' && body && body.file !== undefined && r.json.duplicate !== true) { const line = runFileLine(r.json.task.lastRunFile, require('node:path').basename(body.file)); if (line) ctx.out(line); }
+    if (which === 'ran' && body && body.file !== undefined) {
+      const named = require('node:path').basename(body.file);
+      const line = r.json.duplicate === true ? 'So ' + named + ' was not looked at again: the run already recorded keeps what it had.' : runFileLine(r.json.task.lastRunFile, named);
+      if (line) ctx.out(line);
+    }
     // kosmos#10696 part 2: the board says when the title names a weekday the rule never runs on (as the Mac CLI).
     if (which === 'repeat' && typeof r.json.title_clash === 'string' && r.json.title_clash) {
       ctx.out('Check the day: ' + r.json.title_clash);

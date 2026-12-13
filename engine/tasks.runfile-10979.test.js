@@ -39,7 +39,7 @@ test('#10979: a file changed between the run before and this report is "in the r
   tasks.recordRun(id, n, 'mara', 'first export', T0);
   tasks.recordRun(id, n, 'mara', 'second export', T0 + 60 * MIN, { file: { name: 'out/report.csv', mtimeMs: T0 + 30 * MIN } });
   let t = stored(id, n);
-  assert.deepEqual(t.lastRunFile, { name: 'out/report.csv', at: new Date(T0 + 30 * MIN).toISOString(), inRun: true });
+  assert.deepEqual(t.lastRunFile, { name: 'out/report.csv', at: new Date(T0 + 30 * MIN).toISOString(), inRun: true }, 'judged from the run before: no since');
   // CONTROL: the same file, unchanged since before the run that came before this one.
   tasks.recordRun(id, n, 'mara', 'third export', T0 + 120 * MIN, { file: { name: 'out/report.csv', mtimeMs: T0 + 30 * MIN } });
   t = stored(id, n);
@@ -58,6 +58,8 @@ test('#10979: a first run is judged from when the task was made; a time after th
   const made = Date.parse(stored(id, n).createdAt);
   tasks.recordRun(id, n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: made + 1000 } });
   assert.equal(stored(id, n).lastRunFile.inRun, true, 'changed after the task was made, before the report');
+  assert.equal(stored(id, n).lastRunFile.since, 'made', 'a first run is judged from when the task was made');
+  assert.equal(runs(id, n)[0].fileSince, 'made');
   const b = freshRepeating();
   const madeB = Date.parse(stored(b.id, b.n).createdAt);
   tasks.recordRun(b.id, b.n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: madeB - 5 * MIN } });
@@ -82,11 +84,12 @@ test('#10979: a run without a file clears the last one; a bad file shape is refu
   assert.equal(runs(id, n).length, 2, 'a refused run is not recorded');
 });
 
-test('#10979: the CLI activity words say what Kosmos saw, during or before the run', () => {
+test('#10979: the CLI activity words say what Kosmos saw: changed since the run before (or since the task was made), or not', () => {
   const at = new Date(T0).toISOString();
   const during = phrase({ kind: 'run', by: 'mara', note: 'exported', file: 'out/report.csv', fileAt: at, fileInRun: true });
-  assert.match(during, /^mara ran it, checked out\/report\.csv \(changed .+, during this run\): exported$/);
+  assert.match(during, /^mara ran it, named out\/report\.csv \(changed .+, since the run before\): exported$/);
   const before = phrase({ kind: 'run', by: 'mara', file: 'report.csv', fileAt: at, fileInRun: false });
-  assert.match(before, /^mara ran it, checked report\.csv \(last changed .+, before this run\)$/);
+  assert.match(before, /^mara ran it, named report\.csv \(last changed .+, not since the run before\)$/);
+  assert.match(phrase({ kind: 'run', by: 'mara', file: 'report.csv', fileAt: at, fileInRun: true, fileSince: 'made' }), /\(changed .+, since the task was made\)$/);
   assert.equal(phrase({ kind: 'run', by: 'mara', note: 'exported' }), 'mara ran it: exported', 'CONTROL: no file, as before');
 });
