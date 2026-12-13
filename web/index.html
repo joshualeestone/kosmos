@@ -19250,7 +19250,7 @@ window.kosmosMeasureScrollbarWidth();
         <!-- kosmos#10972: when the title names a weekday the rule never runs on, the one-step fix: the title with the
              rule's day in it (the board works it out: taskrepeat.titleDayFix), saved as a title edit is. -->
         <p class="dhint" id="tk-title-fix-why" style="margin:6px 0 0;" hidden></p>
-        <p id="tk-title-fix-row" style="margin:4px 0 0;" hidden><button class="btn" id="tk-title-fix" type="button"></button></p>
+        <p id="tk-title-fix-row" style="margin:4px 0 0;" hidden><button class="btn" id="tk-title-fix" type="button" aria-describedby="tk-title-fix-why"></button></p>
         <!-- kosmos#8669: what the task waits for (kosmos task wake), or what it woke on, in the board's words. -->
         <p class="dhint" id="tk-wake-line" style="margin:4px 0 0;" hidden></p>
         <!-- kosmos#4787 slice 3: who is told when a run is missed (once per missed run): nobody, the person (the task then
@@ -82695,7 +82695,7 @@ function tkPaintRepeat(p, t) {
   line.classList.toggle('missed', !!(t.repeat && tskRepeatMissed(t)));   // slice 2: red while a run is missed
   line.hidden = !said;
   // kosmos#10972: the title fix beside "Check the day", only while the board offers one (a closed task has none).
-  const fix = offersFix && said ? t.repeatTitleFix : '';
+  const fix = offersFix ? t.repeatTitleFix : '';
   const why = document.getElementById('tk-title-fix-why');
   // The words stay while the button is hidden (an unsaved rule, the title form open): only the button waits.
   if (why) { const w = fix ? t.repeatTitleClash : ''; if (why.textContent !== w) why.textContent = w; why.hidden = !w; }
