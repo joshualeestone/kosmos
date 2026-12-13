@@ -9,7 +9,7 @@
  *  - W2 CONTROL a project named with one long word (57 characters; names stop at 60): its heading already had its
  *    own rule (one line with an ellipsis on a computer, wrapped on a phone), and the new rule leaves that as it was:
  *    no sideways scroll, inside the window,
- *  - W3 CONTROL an ordinary title keeps one line,
+ *  - W3 CONTROL an ordinary title that wraps (at 390) breaks only at spaces: no line starts inside a word,
  *  - W4 light 1400 and dark 390, no page errors.
  * W1 needs three lines or more: on main the word already drops to a second line at the space, and overflows there.
  * Chromium only, default layout and look (overflow-wrap: anywhere is used widely in the page already).
@@ -54,7 +54,7 @@ function chk(ok, label, extra) {
   const pj = projects.create({ name: 'Weekly reports' });
   projects.addAgent(pj.id, 'ada', null);
   tasks.create(pj.id, { sentence: 'Monday ' + LONG, who: 'ada' });
-  tasks.create(pj.id, { sentence: 'Send the report', who: 'ada' });
+  tasks.create(pj.id, { sentence: 'Send the weekly report to the whole team before Friday', who: 'ada' });
   const pj2 = projects.create({ name: 'Catalogue' + 'springsummerautumnwinter'.repeat(2) });
   projects.addAgent(pj2.id, 'ada', null);
   require('../../engine/store').writeSettings({ tasksTabShown: true });
@@ -87,10 +87,31 @@ function chk(ok, label, extra) {
       if (shots) await page.screenshot({ path: path.join(shots, `titlewrap-${theme}-${width}-task.png`), fullPage: false });
 
       await page.evaluate(async (pid) => { if (await tskGoToProject(pid)) openTaskPage(2); }, pj.id);
-      await page.waitForFunction(() => TK_OPEN === 2 && document.getElementById('tk-title').textContent.trim() === 'Send the report', null, { timeout: 6000 }).catch(() => {});
+      await page.waitForFunction(() => TK_OPEN === 2 && document.getElementById('tk-title').textContent.trim() === 'Send the weekly report to the whole team before Friday', null, { timeout: 6000 }).catch(() => {});
       await page.waitForTimeout(200);
       const t2 = await heading(page, 'tk-title');
-      chk(t2.text === 'Send the report' && t2.lines === 1, `${tag} W3 CONTROL an ordinary title keeps one line`, JSON.stringify(t2));
+      // Where each character lands: a line that starts with a letter whose neighbour before it is a letter too is a
+      // word broken in two.
+      const cut = await page.evaluate(() => {
+        const h = document.getElementById('tk-title');
+        const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+        let tops = [], text = '';
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          for (let i = 0; i < n.data.length; i++) {
+            const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
+            const b = r.getClientRects()[0]; tops.push(b ? Math.round(b.top) : null); text += n.data[i];
+          }
+        }
+        let broken = 0, breaks = 0;
+        for (let i = 1; i < text.length; i++) {
+          if (tops[i] === null || tops[i - 1] === null || tops[i] <= tops[i - 1]) continue;
+          breaks++;
+          if (/\S/.test(text[i]) && /\S/.test(text[i - 1])) broken++;
+        }
+        return { breaks, broken };
+      });
+      const wantsWrap = width < 1000;
+      chk(t2.text.startsWith('Send the weekly') && cut.broken === 0 && (!wantsWrap || cut.breaks >= 1) && t2.own <= 0, `${tag} W3 CONTROL an ordinary title ${wantsWrap ? 'wraps, but ' : ''}breaks no word`, JSON.stringify({ ...t2, ...cut }));
 
       await page.evaluate(async (pid) => { await tskGoToProject(pid); }, pj2.id);
       await page.waitForFunction(() => /springsummer/.test((document.getElementById('pj-one-name') || {}).textContent || ''), null, { timeout: 6000 }).catch(() => {});
