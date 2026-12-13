@@ -5520,8 +5520,8 @@ body:not(.consolidated).pj-roadmap .pj-rm-strip {
    project name, which it leaves as it was (its own nowrap rule on a computer, the same rule already on a phone), and
    the Documents heading (fixed words). */
 .pjtitle h2 { font-size: 1.375rem; margin: 0; overflow-wrap: anywhere; }
-/* The #10981 follow-up: the task title inherited a 20px line box under its 22px text, so a title that wraps (a long one,
-   or a pasted address) set its lines tight against each other. The same proportional line height #3438 gave the
+/* The #10981 follow-up: `.panel h2` sets a 20px line box (1.25rem, meant for its 15px text), and `.pjtitle h2` raises
+   only the size, to 22px, so a task title that wraps (a long one, or a pasted address) set its lines tight. The same proportional line height #3438 gave the
    project name (#pj-one-name, below), unitless so it tracks the size. */
 .pjtitle #tk-title { line-height: 1.2; }
 .pj3 { display: grid; grid-template-columns: minmax(0, 20%) minmax(0, 1fr) minmax(0, 20%); gap: 16px; align-items: start; }

@@ -4085,6 +4085,9 @@ const SCREENS = [
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
     await page.evaluate(async () => { await pjReload(); openTaskPage(1); });
     await page.waitForSelector('#pj-task-view:not([hidden]) #tk-title', { state: 'visible', timeout: 8000 });
+    // The point of the shot is a title that wraps: wait until it is taller than one and a half of its lines.
+    await page.waitForFunction(() => { const h = document.getElementById('tk-title');
+      return h.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(h).lineHeight); }, null, { timeout: 8000 });
     await page.waitForTimeout(300);
   }, after: async (page) => { await throwawayProjectGone(page, LONGTITLE_10981); } },
   /* kosmos#8140: a built parent with three of four pieces on hold: the count says them apart, on the project page, the
