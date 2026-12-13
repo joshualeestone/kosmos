@@ -7213,6 +7213,7 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
    "Conversation" column of the three-column reflow (it was a full-width section below
    the two columns before), so the old .tkacts-wrap margin is gone with the wrapper. */
 .tkacts { margin-top: 8px; }
+.tkact-filter { margin: 4px 0 0; }   /* kosmos#10962 */
 .tkacts-empty { color: var(--label-2); }
 .tkact { display: flex; gap: 12px; align-items: baseline; padding: 7px 0; }
 .tkact + .tkact { border-top: 1px solid var(--k-rule); }
@@ -19074,6 +19075,9 @@ window.kosmosMeasureScrollbarWidth();
            folder-reveal opens where those transcripts live on disk. -->
       <section class="pjcol tkconvcol">
         <h3 class="dlab">Conversation</h3>
+        <!-- kosmos#10962: show only the lines carrying a done-when check result; shown only when there is something to
+             filter, drawn by tkActFilterPaint. -->
+        <p class="dhint tkact-filter" id="tk-act-filter" hidden><button class="linkish" type="button" id="tk-act-only" aria-pressed="false">Only check results</button> <span id="tk-act-filter-say"></span></p>
         <div id="tk-activity" class="tkacts" aria-live="polite"></div>
         <!-- #5153: a closed task's change receipt, drawn by paintTaskReceipt; hidden while the task is open. -->
         <div id="tk-receipt" class="tkreceipt" hidden></div>
@@ -81655,6 +81659,7 @@ async function paintTaskActivity(n, opts) {
   holder.tkDrawn = drawn;
   holder.tkDrawnSeq = seq;
   if (!events.length) {
+    if (typeof tkActFilterPaint === 'function') tkActFilterPaint(holder, events, p.id + '#' + n);   // kosmos#10962: nothing to filter (guarded: tests lift this function alone)
     holder.innerHTML = '<p class="dhint tkacts-empty">Nothing yet. As this task is worked on, what happens shows up here.</p>';
     mark();   // #6947
     return;
@@ -81675,7 +81680,9 @@ async function paintTaskActivity(n, opts) {
     ? document.activeElement.closest && document.activeElement.closest('[data-first]') : null;
   const hadKey = had && had.dataset ? had.dataset.first : null;
   if (quiet) holder.setAttribute('aria-live', 'off');
-  holder.innerHTML = tkActRowsHtml(events, p, now);
+  // kosmos#10962: the events read are kept, so the check-results filter can redraw without a new read.
+  holder.tkEvents = events; holder.tkEventsKey = p.id + '#' + n;
+  holder.innerHTML = tkActRowsHtml(typeof tkActFilterPaint === 'function' ? tkActFilterPaint(holder, events, p.id + '#' + n) : events, p, now);
   if (quiet) setTimeout(() => holder.setAttribute('aria-live', 'polite'), 0);
   if (canQuery && wasOpen.size) for (const d of holder.querySelectorAll('details.tkact-roll')) if (wasOpen.has(d.dataset.first)) d.open = true;
   if (hadKey && canQuery) {
@@ -81691,6 +81698,29 @@ async function paintTaskActivity(n, opts) {
    can lift it.
    The repeat line's count (unchangedRuns) counts late runs too, so "The last 5 runs found nothing new" can sit beside
    two rollups split by a late run: the line counts what was found, the history shows when (review 1). */
+/* kosmos#10962: the lines that carry a done-when check result: an agent's report on one check (#8464) and one reported
+   again after the task closed (#10880). Pure, in order, so a test can lift it. */
+function tkActOnlyChecks(events) {
+  return (Array.isArray(events) ? events : []).filter((ev) => ev && (ev.kind === 'check-reported' || ev.kind === 'check-corrected'));
+}
+/* kosmos#10962: the filter line above the Conversation, and the events to draw under it. The choice is the task's key
+   (holder.tkOnlyChecks), so a redraw of the same task keeps it and another task shows everything. The line shows only
+   when there are check results and other lines too; otherwise there is nothing to filter. */
+function tkActFilterPaint(holder, events, key) {
+  const line = document.getElementById('tk-act-filter');
+  const checks = tkActOnlyChecks(events);
+  const others = (Array.isArray(events) ? events.length : 0) - checks.length;
+  const useful = checks.length > 0 && others > 0;
+  const on = useful && holder.tkOnlyChecks === key;
+  if (line) {
+    line.hidden = !useful;
+    const btn = document.getElementById('tk-act-only');
+    if (btn) { btn.textContent = on ? 'Show everything' : 'Only check results'; btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    const say = document.getElementById('tk-act-filter-say');
+    if (say) say.textContent = on ? 'Showing ' + checks.length + (checks.length === 1 ? ' check result; ' : ' check results; ') + others + (others === 1 ? ' other line hidden.' : ' other lines hidden.') : '';
+  }
+  return on ? checks : events;
+}
 function tkActRowsHtml(events, p, now) {
   /* #6923: the replacing task's number as a link to its page (the subtask links' data-sub, so the same click opens
      it). The words stay the CLI's, as #5874 checks; only the number at their end becomes the link. */
@@ -81756,6 +81786,9 @@ function openTaskPage(n) {
   if (acts) { acts.innerHTML = ''; acts.tkDrawn = null; acts.tkMarked = null; acts.tkMarking = null; acts.tkRecorded = null; acts.tkReturnAt = 0; acts.tkDrawnSeq = (acts.tkSeq || 0) + 1; acts.tkOpen = {}; }   // #6951: a new open: nothing drawn or marked for it yet, and no earlier read or record speaks for it
   // kosmos#9142 review 5: the previous task's runs go with its events, so a slow read cannot leave them under this one.
   { const ob = document.getElementById('tk-occurrences'), ol = document.getElementById('tk-occ-list'); if (ob) ob.hidden = true; if (ol) { ol.textContent = ''; if (ol.dataset) { ol.dataset.drawn = ''; ol.dataset.task = ''; } } }
+  // kosmos#10962: the previous task's check-results filter line and kept events (the choice itself is keyed by task, so it stays).
+  if (acts) { acts.tkEvents = null; acts.tkEventsKey = null; }
+  { const fl = document.getElementById('tk-act-filter'); if (fl) fl.hidden = true; }
   const receipt = document.getElementById('tk-receipt');
   if (receipt) { receipt.hidden = true; receipt.innerHTML = ''; }
   const undoBox = document.getElementById('tk-undo');   // #5153 slice 4
@@ -82710,6 +82743,16 @@ document.getElementById('tk-hold-for').addEventListener('change', () => { tkHold
 document.getElementById('tk-hold-why-in').addEventListener('input', tkHoldDirty);
 document.getElementById('tk-hold-task').addEventListener('change', tkHoldDirty);
 document.getElementById('tk-hold-at').addEventListener('input', tkHoldDirty);
+/* kosmos#10962: the Conversation's check-results filter, for the task open now; redrawn from the events already read. */
+document.getElementById('tk-act-only').addEventListener('click', () => {
+  const holder = document.getElementById('tk-activity');
+  const p = pjById(PJ_CURRENT);
+  if (!holder || !p || TK_OPEN === null) return;
+  const key = p.id + '#' + TK_OPEN;
+  if (holder.tkEventsKey !== key || !Array.isArray(holder.tkEvents)) return;   // not this task's events: the next read draws
+  holder.tkOnlyChecks = holder.tkOnlyChecks === key ? null : key;
+  holder.innerHTML = tkActRowsHtml(tkActFilterPaint(holder, holder.tkEvents, key), p, Date.now());
+});
 document.getElementById('tk-hold-save').addEventListener('click', async () => {
   const p = pjById(PJ_CURRENT);
   if (!p || TK_OPEN === null) return;
