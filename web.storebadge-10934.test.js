@@ -30,6 +30,7 @@ function fakeDom() {
   // The page on screen, for the focus a keyboard close moves (sbadgeClose).
   const panel = { attrs: {}, focused: 0, listeners: {}, hasAttribute(a) { return a in this.attrs; }, setAttribute(a, v) { this.attrs[a] = v; },
     removeAttribute(a) { delete this.attrs[a]; }, addEventListener(t, f) { this.listeners[t] = f; },
+    cls: new Set(), get classList() { const c = this.cls; return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x) }; },
     focus(o) { this.focused++; this.focusOpts = o; if (this.takes !== false) this.doc.activeElement = this; } };
   const document = {
     body,
@@ -123,7 +124,14 @@ test('kosmos#10934: the X hides it and keeps the time; the next launch then leav
   const fresh = fakeDom();
   lift({ document: fresh.document, localStorage: fakeStorage(), wnOnPhone: () => false, Date: FixedDate }).sbadgeInit();
   assert.equal(fresh.body.children.length, 1, 'CONTROL: never closed, shown');
-  assert.equal(dom.document.panel.focused, 0, 'with the focus outside the badge (here the body), the close moves no focus');
+  assert.equal(dom.document.panel.focused, 0, 'a click with no event moves no focus');
+  // Review 5: a keyboard-shaped close (detail 0, as assistive tech sends) with the focus elsewhere leaves it there.
+  const away = fakeDom();
+  lift({ document: away.document, localStorage: fakeStorage(), wnOnPhone: () => false }).sbadgeInit();
+  away.document.activeElement = away.body;   // the focus is in the page (here the body), not on the X
+  away.body.children[0].querySelector('#sbadge-x').listeners.click({ detail: 0 });
+  assert.equal(away.body.children.length, 0, 'it still closes');
+  assert.equal(away.document.panel.focused, 0, 'a close with the focus outside the badge moved the focus');
 });
 
 test('kosmos#10934: never on a phone or in the iPhone app, in the script and in the CSS', () => {
@@ -157,7 +165,7 @@ test('kosmos#10934 design review: the pinned badge is the black one in both them
   assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n\.sbadge:has\(:focus-visible\) \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
   assert.doesNotMatch(PAGE, /\.sbadge:focus-within/);
   // Review 6: not in the one-screen layout, nor over the Tasks page's sticky Close them bar.
-  assert.match(PAGE, /\nbody\.consolidated \.sbadge, body:has\(#panel-tasks:not\(\[hidden\]\) #tsk-bulk:not\(\[hidden\]\)\) \.sbadge \{ display: none; \}\n/);
+  assert.match(PAGE, /\nbody\.consolidated \.sbadge \{ display: none; \}\nbody:has\(#panel-tasks:not\(\[hidden\]\) #tsk-bulk:not\(\[hidden\]\)\) \.sbadge \{ display: none; \}/);
   assert.match(PAGE, /#s-sec-plus \.plus-store \{ display: inline-block; line-height: 0; border-radius: 8px; padding: 2px 0; \}/, 'the pane\'s badge links are not 44 px tall');
 });
 
@@ -199,8 +207,10 @@ test('kosmos#10934 follow-up: closed with the focus on its X, the focus goes to 
   assert.equal(dom.document.panel.focused, 1, 'the focus fell to the body');
   assert.equal(dom.document.panel.attrs.tabindex, '-1', 'the page takes focus by script only, never a Tab stop');
   assert.deepEqual(dom.document.panel.focusOpts, { preventScroll: true });
+  assert.ok(dom.document.panel.cls.has('kbd-landed'), 'review 5: the keyboard landing ring (#4961)');
   dom.document.panel.listeners.blur();
   assert.equal(dom.document.panel.attrs.tabindex, undefined, 'the page keeps no tabindex once the focus leaves it');
+  assert.ok(!dom.document.panel.cls.has('kbd-landed'), 'nor the ring');
   // A focus that does not take (the page hidden under an ancestor): no tabindex is left behind.
   const miss = fakeDom();
   miss.document.panel.takes = false;

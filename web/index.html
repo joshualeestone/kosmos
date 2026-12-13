@@ -1650,10 +1650,11 @@ html.kapptabs .sbadge, body.myagents-folded .sbadge { display: none; }
    rails scroll inside themselves to the window's bottom with no room for the badge; and the Tasks page's sticky Close
    them bar (#tsk-bulk) while tasks are selected, matched only while the Tasks page shows: a selection left there keeps
    the bar unhidden on a page nobody is looking at. */
-body.consolidated .sbadge, body:has(#panel-tasks:not([hidden]) #tsk-bulk:not([hidden])) .sbadge { display: none; }
+body.consolidated .sbadge { display: none; }
+body:has(#panel-tasks:not([hidden]) #tsk-bulk:not([hidden])) .sbadge { display: none; }   /* its own rule: a browser without :has drops only this one */
 /* The exact complement of the My Agents rule below, written as its mirror clause for clause, so no width can fall in
-   neither (max-width: 1159px would leave any width between 1159 and 1160 out; neither engine lays one out today, as
-   measured in render-storebadge-10934). Not range syntax (width < 1160px): an older WebKit drops a query it cannot
+   neither (max-width: 1159px would leave any width between 1159 and 1160 out, as a zoomed window can have; an iframe
+   1159.5px wide measured 1160 in both engines, so render-storebadge-10934 checks whole widths only). Not range syntax (width < 1160px): an older WebKit drops a query it cannot
    read, and with it the hide. */
 @media not all and (min-width: 1160px), not all and (hover: hover) { .sbadge { display: none; } }
 /* The last row of My Agents scrolls clear of the badge. */
@@ -4109,7 +4110,10 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
    Safari does not focus a clicked button, so the focus moved next can match :focus-visible.
    Sections are tabindex=-1 (web.agent-nav.test.js pins the agent page's). */
 .dsec:focus { outline: none; }
-section.panel[tabindex="-1"]:focus { outline: none; }   /* kosmos#10934 task 62: a page given the focus after the badge's X */
+/* kosmos#10934 task 62: a page given the focus by a keyboard close of the App Store badge's X: the same keyboard-only
+   landing ring as a section (kbd-landed), and none otherwise. */
+section.panel[tabindex="-1"]:focus { outline: none; }
+section.panel.kbd-landed:focus { outline: 2px solid var(--k-ink); outline-offset: 4px; }
 /* #6175: an account row (tabindex=-1) takes focus FROM CODE after a press removes the button that held it, so a screen
    reader is not left on the page itself. Same hazard as the sections above: after a click in the Mac app that moved
    focus can match :focus-visible and draw a stroke round the row. So, as for sections, the ring is keyboard-only
@@ -54759,25 +54763,31 @@ function sbadgeClosedRecently(now) {
 function sbadgeClose(ev) {
   try { localStorage.setItem(SBADGE_KEY, String(Date.now())); } catch { /* not kept: it comes back next launch */ }
   const el = document.getElementById('sbadge');
-  /* Closed from the keyboard (Enter or Space on the X: a click whose detail is 0, as the pointer's never is), the focus
-     would fall to the page's body, the start of the Tab order. It goes to the screen on show instead: its open section
-     (.dsec, which takes focus with no ring and carries a label: Settings, an agent's page), else the page itself
-     (section.panel, given tabindex -1 for as long as it holds the focus, so never a Tab stop, and no ring), else where
-     the board's own home focus goes (focusBoardHome: the lit tab, the burger, the heading). A close by the pointer
-     moves no focus, in any engine (Chromium focuses a clicked button; WebKit does not). */
+  /* Closed with no pointer (the keyboard, or assistive tech: a click whose detail is 0, as a pointer's never is) while
+     the focus is on the X, the focus would fall to the page's body, the start of the Tab order. It goes to the screen
+     on show instead, with the keyboard landing ring (kbd-landed, #4961): its open section (.dsec, labelled: Settings,
+     an agent's page), else the page itself (section.panel, given tabindex -1 and, if it has no name, the lit tab's
+     name, both for as long as it holds the focus), else where the board's own home focus goes (focusBoardHome: the
+     lit tab, which draws its own ring). A close by the pointer moves no focus, in any engine (Chromium focuses a
+     clicked button; WebKit does not), and a close with the focus elsewhere leaves it there. */
   const had = !!(el && el.contains(document.activeElement)) && !!ev && ev.detail === 0;
   if (el) el.remove();
   if (had) {
     const dsec = document.querySelector('section.panel:not([hidden]) .dsec:not([hidden]), #panel-detail:not([hidden]) .dsec:not([hidden])');
     const panel = document.querySelector('section.panel:not([hidden])');
-    if (dsec) dsec.focus({ preventScroll: true });
+    if (dsec) { dsec.classList.add('kbd-landed'); dsec.focus({ preventScroll: true }); }
     if (dsec && document.activeElement === dsec) { /* landed */ }
     else if (panel) {
       const added = !panel.hasAttribute('tabindex');
+      const lit = document.querySelector('#tabs .tab.on');
+      const named = !panel.hasAttribute('aria-label') && !panel.hasAttribute('aria-labelledby') && lit && lit.textContent.trim();
       if (added) panel.setAttribute('tabindex', '-1');
+      if (named) panel.setAttribute('aria-label', lit.textContent.trim());
+      panel.classList.add('kbd-landed');
       panel.focus({ preventScroll: true });
-      if (added && document.activeElement !== panel) panel.removeAttribute('tabindex');   // the focus did not take
-      else if (added) panel.addEventListener('blur', () => panel.removeAttribute('tabindex'), { once: true });
+      const undo = () => { if (added) panel.removeAttribute('tabindex'); if (named) panel.removeAttribute('aria-label'); panel.classList.remove('kbd-landed'); };
+      if (document.activeElement !== panel) undo();   // the focus did not take
+      else panel.addEventListener('blur', undo, { once: true });
     }
     if (document.activeElement === document.body && typeof focusBoardHome === 'function') focusBoardHome();
   }

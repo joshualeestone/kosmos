@@ -168,10 +168,12 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       await page.focus('#sbadge-x');
       const before = await page.evaluate(() => document.activeElement ? document.activeElement.id : '');
       await page.keyboard.press('Enter');
-      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '' }; });
-      const landed = where === 'agents' ? k.tab === 'agents' : where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'none'
-        : where === 'tasks' || where === 'projects' ? k.id === 'panel-' + where && k.tabindex === '-1' && k.outline === 'none' : k.id === 'd-sec-talk' && k.outline === 'none';
-      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : where === 'tasks' || where === 'projects' ? 'the page, with no ring round it' : 'its open section, with no ring') + ' (not the body)', JSON.stringify({ before, ...k }));
+      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '', label: a ? a.getAttribute('aria-label') : null }; });
+      // Review 5: a keyboard landing shows where it landed (the kbd-landed ring, #4961), and the page carries a name.
+      const landed = where === 'agents' ? k.tab === 'agents' : where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'solid' && !!k.label
+        : where === 'tasks' || where === 'projects' ? k.id === 'panel-' + where && k.tabindex === '-1' && k.outline === 'solid' && !!k.label
+        : k.id === 'd-sec-talk' && k.outline === 'solid' && !!k.label;
+      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : where === 'tasks' || where === 'projects' ? 'the page, named, with the landing ring' : 'its open section, with the landing ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();
     }
     // A close 31 days old: back (CONTROL for the reload above).
@@ -214,8 +216,8 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       say(!r.present || !r.shown, tag + ' ' + what + ': no badge on screen', JSON.stringify({ present: r.present, shown: r.shown }));
       await ctx.close();
     }
-    // Review 4: a close by the pointer moves no focus, in either engine (Chromium focuses a clicked button, so without
-    // the keyboard test the agents board's tab would take the focus and could draw its ring).
+    // Review 4: a close by the pointer moves no focus. Only Chromium can catch a regression here: it focuses a clicked
+    // button, so without the keyboard test the agents board's tab would take the focus; WebKit never focuses it.
     {
       const { ctx, page } = await open(browser, {});
       await settle(page);
