@@ -1,0 +1,18 @@
+# msgrefwk-10974 (kosmos#10974)
+
+## Finished looks like
+render-msgref-4631's real-WebKit arms (R12, C3) pass every time on a loaded machine, without a retry, and still fail when the menu truly does not open.
+
+## Cause (measured)
+WebKit delivers a scroll's event at its next rendering frame. paintRoom ends with room.scrollIntoView(), and the page closes this menu on any scroll (`window` capture scroll listener -> msgMenuClose). Instrumented run on a quiet machine: the late scroll event at 296 ms called msgMenuClose, the real right-click's mousedown came at 305 ms, the menu opened at 312 ms. On a busy machine the scroll event lands after the open and closes the menu: `{"open":false}`. Not the product: a person cannot right-click within a frame of a scroll the page made itself.
+
+## Change (docs/browser-checks/render-msgref-4631.js, WebKit section only)
+- settle(page): wait until two animation frames pass with no scroll event (cap 120 frames), before each real right-click.
+- until(page, fn): wait for what the step is about (the menu shown, a copy made), 3 s cap, instead of a fixed 150 ms. The R12 control waits for something NOT to happen, so it keeps its fixed wait.
+- The page counts scroll events; R12 and C3 report `scrolled` since the click, so a future red says whether a scroll closed the menu.
+
+## Measured
+- Forced race (a probe: a page scroll set inside an animation-frame callback, so its event waits for the next frame, then the real right-click at once), 10 runs each: without settle, the menu was not open in 10 of 10 (events: contextmenu at 276, the late scroll at 285); with settle, 0 of 10 (scroll at 279, contextmenu at 298).
+- The menu truly not opening in WebKit (the page's contextmenu handler made to return in WebKit, from a saved copy, restored): the fixed check fails R12 and C3 with `"scrolled":0`.
+- The fixed check on this branch: 69 pass.
+- Load alone (4 original and 4 fixed copies at once, 5 rounds) did not reproduce it here (0 of 20 either way); the forced race is the proof, the CI reds the symptom.
