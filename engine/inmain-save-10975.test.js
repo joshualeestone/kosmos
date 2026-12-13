@@ -59,16 +59,18 @@ test('#10975 saveInMain keeps it once, only for the commit checked; a same-commi
 
 const AT = new Date(2026, 10, 20, 9, 5).toISOString();
 const row = (x) => ({ number: 4, sentence: 'Fix it', whoNames: ['ada'], builtAt: AT, builtWaitingOn: 'review', ...x });
-test('#10975 the list rows and the [built] tag say the commit is in main in place of the wait', () => {
+test('#10975 the list rows and the [built] tag say the commit is in main after the wait, which still applies', () => {
   const compact = (x) => tasklist.compactLines({ listState: 'built', tasks: [row(x)] }, 'built', 'web').lines[0];
   const across = (x) => tasklist.acrossLines({ all: true, listState: 'built', tasks: [{ projectId: 'web', lastActivityAt: AT, ...row(x) }] }, 'built', { now: Date.parse(AT) }).lines[0];
   assert.match(compact({}), /\(waits on a review and close since /, 'CONTROL: without it, the wait');
-  assert.match(compact({ landedInMain: true }), /\(its commit is in main since /);
-  assert.doesNotMatch(compact({ landedInMain: true }), /waits on/);
+  assert.match(compact({ landedInMain: true }), /\(waits on a review and close since [^)]*; its commit is in main\)/);
+  assert.match(compact({ landedInMain: true, builtWaitingOn: 'release' }), /\(waits on a release since [^)]*; its commit is in main\)/, 'a release wait was lost');
   assert.match(across({}), /waits on a review and close/, 'CONTROL');
-  assert.match(across({ landedInMain: true }), /its commit is in main/);
+  assert.doesNotMatch(across({}), /in main/, 'CONTROL');
+  assert.match(across({ landedInMain: true }), /waits on a review and close[^)]*its commit is in main/);
   assert.match(tasklist.builtTag(row({})), /^\[built, waiting on a review, since /, 'CONTROL');
-  assert.match(tasklist.builtTag(row({ landedInMain: true })), /^\[built, its commit in main, since /);
+  assert.match(tasklist.builtTag(row({ landedInMain: true })), /^\[built, waiting on a review, its commit in main, since /);
+  assert.match(tasklist.builtTag(row({ landedInMain: true, builtWaitingOn: undefined })), /^\[built, its commit in main, since /);
   assert.match(tasklist.builtTag(row({ landedInMain: 'yes' })), /waiting on a review/, 'only the board\'s true counts');
 });
 
@@ -78,7 +80,8 @@ test('#10975 the task page says the change is in main, on the card, in the waits
   assert.ok(m, 'tskBuiltWaitsWords is not in web/index.html');
   const fn = new Function(m[0] + '\nreturn tskBuiltWaitsWords;')();
   assert.equal(fn({ builtWaitingOn: 'review' }), ', waiting on a review', 'CONTROL');
-  assert.equal(fn({ builtWaitingOn: 'review', landedInMain: true }), ', its change is in main');
-  assert.ok(html.includes("'<span class=\"tkcard-built\">Built, ' + (t.landedInMain === true ? 'its change is in main'"), 'the card does not say it');
+  assert.equal(fn({ builtWaitingOn: 'release', landedInMain: true }), ', waiting on a release, its change is in main');
+  assert.equal(fn({ landedInMain: true }), ', its change is in main');
+  assert.ok(html.includes("'waiting for you to check it') + (t.landedInMain === true ? ', its change is in main' : '') + '</span>'"), 'the card does not say it'); 
   assert.ok(html.includes("(t.landedInMain === true ? ', in main' : t.landedOnRemote === false"), 'the change line does not say it');
 });

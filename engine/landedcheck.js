@@ -108,13 +108,18 @@ function cachedFor(t, { now = Date.now } = {}) {
    - main is the remote's default branch: refs/remotes/origin/HEAD's target, else origin/main, else origin/master. A
      repository with none of them answers null.
    - (a) the commit is an ancestor of it: a merge-commit repository;
-   - (b) else its patch-id equals the patch-id of a commit on it since the mark (at most PATCH_SCAN commits): a rebase,
-     or a squash of that one commit, carries another sha with the same change. kosmos merges by rebase (see the header).
-   A squash of several commits matches no single recorded commit, so it stays false: never guessed. Read-only git, as
-   checkTask's, with the same switches; patch-id reads the log on its standard input. */
-const PATCH_SCAN = 200;
+   - (b) else its patch-id equals the patch-id of a commit on main that it does not contain (`<sha>..<main>`, newest
+     first, at most PATCH_SCAN): a rebase, or a squash of that one commit, carries another sha with the same change,
+     and always lands after the fix's fork point. kosmos merges by rebase (see the header).
+   Review 1: both sides are made by the same plumbing (`diff-tree -p`), with renames, external diff programs and
+   textconv off and the prefixes fixed, so the repository's own diff settings can neither change an id on one side
+   only nor run a program. A squash of several commits matches no single recorded commit, so it stays false: never
+   guessed. Read-only git, as checkTask's, with the same switches; patch-id reads the patches on its standard input. */
+const PATCH_SCAN = 1000;
+const DIFF_ARGS = ['-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
+const DIFF_TREE = ['diff-tree', '-p', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--full-index'];
 const PATCH_MAX_BUFFER = 64 * 1024 * 1024;
-const PATCH_TIMEOUT_MS = 10000;
+const PATCH_TIMEOUT_MS = 20000;
 const inMainCache = new Map();
 const inMainPending = new Map();
 let inMainRunning = 0;
@@ -153,26 +158,25 @@ async function mainRef(repo, git) {
   return null;
 }
 
-async function inMainAnswer({ repo, sha, since }, { git, big, input, exists }) {
+async function inMainAnswer({ repo, sha }, { git, big, input, exists }) {
   if (!exists(repo)) return null;
   const ref = await mainRef(repo, git);
   if (!ref) return null;
   try { await git(['--git-dir', repo, 'merge-base', '--is-ancestor', sha, ref]); return true; } catch (err) { if (!exitedOne(err)) return null; }
   let own;
-  try { own = patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await big(['--git-dir', repo, 'diff-tree', '-p', '--no-color', '--root', sha]))); } catch { return null; }
+  try { own = patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await big([...DIFF_ARGS, '--git-dir', repo, ...DIFF_TREE, '--root', sha]))); } catch { return null; }
   if (own.size !== 1) return own.size === 0 ? false : null;   // an empty change has no patch-id: nothing on main can match it
-  const args = ['--git-dir', repo, 'log', '-p', '--no-color', '--no-merges', '-n', String(PATCH_SCAN)];
-  if (since) args.push('--since=' + since);
-  args.push(ref);
+  let list;
+  try { list = String(await git(['--git-dir', repo, 'rev-list', '--no-merges', '--max-count=' + PATCH_SCAN, sha + '..' + ref])); } catch { return null; }
+  if (!list.trim()) return false;   // main has nothing the fix lacks
   let theirs;
-  try { theirs = patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await big(args))); } catch { return null; }
+  try { theirs = patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await input([...DIFF_ARGS, '--git-dir', repo, ...DIFF_TREE, '--stdin'], list))); } catch { return null; }
   return theirs.has([...own][0]);
 }
 
 /**
  * kosmos#10975: true, false or null (above) for task `t`'s landed commit, or undefined when it names none or this read's
- * budget is spent. `budget` is { left: n }, shared with nothing else; the mark's own time bounds the scan (a day earlier,
- * for clocks that differ). Cached as checkTask's answers are (null for UNKNOWN_TTL_MS). `git`, `big`, `input`, `exists`
+ * budget is spent. `budget` is { left: n }, shared with nothing else. Cached as checkTask's answers are (null for UNKNOWN_TTL_MS). `git`, `big`, `input`, `exists`
  * and `now` are test seams.
  */
 async function inMainOf(t, { budget = { left: 5 }, git = runGit, big = runGitBig, input = runGitInput, exists = fs.existsSync, now = Date.now } = {}) {
@@ -184,11 +188,9 @@ async function inMainOf(t, { budget = { left: 5 }, git = runGit, big = runGitBig
   if (!(budget.left > 0) || inMainRunning >= MAX_RUNNING) return undefined;
   budget.left -= 1;
   inMainRunning += 1;
-  const at = Date.parse(t.landedAt || '');
-  const since = Number.isFinite(at) ? new Date(at - 24 * 60 * 60 * 1000).toISOString() : null;
   const run = (async () => {
     let result;
-    try { result = await inMainAnswer({ repo: t.landedRepo, sha: t.landedCommit, since }, { git, big, input, exists }); } catch { result = null; }
+    try { result = await inMainAnswer({ repo: t.landedRepo, sha: t.landedCommit }, { git, big, input, exists }); } catch { result = null; }
     for (const [k, v] of inMainCache) if (now() - v.at >= (v.result === null ? UNKNOWN_TTL_MS : TTL_MS)) inMainCache.delete(k);
     inMainCache.set(key, { result, at: now() });
     return result;
