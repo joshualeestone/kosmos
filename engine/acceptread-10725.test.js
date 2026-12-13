@@ -118,10 +118,11 @@ test('review 1: a title that copies the accepted mark is printed as the task\'s 
 
 test('review 1: an accept made through the engine reaches the holder\'s block (acceptBuilt, then the stored task); CONTROL: before it, the built mark', () => {
   const proj = projects.create({ name: 'Accept block 10725' });
-  const t = tasks.create(proj.id, { sentence: 'sync hourly', who: 'ada', made: { via: 'screen' } });
+  const t = tasks.create(proj.id, { sentence: 'sync hourly', made: { via: 'screen' } });
   tasks.setRepeat(proj.id, t.number, require('./taskrepeat').fromWords('day', { at: '09:00' }), { person: true });
   assert.ok(tasks.setBuilt(proj.id, t.number, { person: true, note: 'first' }).ok);
-  const blockOf = () => projects.blockBody([projects.get(proj.id)], 'ada');
+  // The stored task as the engine left it, held by ada (giving it through the roster is not what this is about).
+  const blockOf = () => { const p = projects.get(proj.id); return projects.blockBody([{ ...p, tasks: p.tasks.map((x) => ({ ...x, who: 'ada' })) }], 'ada'); };
   const name = projects.get(proj.id).name;
   const before = lineOf(blockOf(), name, t.number);
   assert.match(before, /\[built: its one-off part waits for the person/, 'CONTROL: marked built before the accept: ' + before);
