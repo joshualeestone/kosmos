@@ -75,7 +75,7 @@ async function paintRoom(page) {
 /* kosmos#10974: WebKit delivers a scroll's event at its next rendering frame, not when the scroll happens, and the page
    closes this menu on any scroll. So paintRoom's scrollIntoView could close a menu that a real right-click had just
    opened: measured, the late scroll event landed 9 ms before the click on a quiet machine, and after it on a busy one
-   ({"open":false}). Before a real click, wait until two frames pass with no scroll event, so nothing pending is left. */
+   ({"open":false}). Before a real click, wait until a whole frame passes with no scroll event after the last one, so nothing pending is left. */
 async function settle(page) {
   await page.evaluate(() => new Promise((done) => {
     let quiet = 0; let frames = 0;
