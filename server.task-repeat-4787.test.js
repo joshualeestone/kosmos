@@ -493,7 +493,7 @@ test('kosmos#10972: the repeat answer and the task list carry the title fix; con
   const byAgent = tasks.create(projectId, { sentence: 'Monday sync', who: 'mona', made: { via: 'process', by: 'mona' } }).number;
   const ra = await post(`/api/project/${projectId}/task/${byAgent}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
   assert.equal(ra.status, 200, JSON.stringify(ra.json));
-  assert.equal(ra.json.title_fix_line, `To fix the title: kosmos task edit ${projectId} ${byAgent} --title 'Friday sync'`, 'control: an agent\'s words get the command');
+  assert.equal(ra.json.title_fix_line, `To fix the title (in bash, zsh or PowerShell; in cmd.exe, put the title in double quotes): kosmos task edit ${projectId} ${byAgent} --title 'Friday sync'`, 'control: an agent\'s words get the command');
   // After the rebase review: a webhook's title is outside text, so its repeat answer says the clash and offers no line.
   const byHook = tasks.create(projectId, { sentence: 'Monday digest', made: { via: 'webhook', by: 'calendar' } }).number;
   const rh = await post(`/api/project/${projectId}/task/${byHook}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
@@ -501,6 +501,13 @@ test('kosmos#10972: the repeat answer and the task list carry the title fix; con
   assert.ok(rh.json.title_clash, 'a webhook task: the clash is said');
   assert.equal(rh.json.title_fix, undefined);
   assert.equal(rh.json.title_fix_line, undefined, 'but no fix line for its outside words');
+  // Task 63: a person's edit to only its detail leaves the webhook's title outside text: still no line.
+  const hw = await post(`/api/project/${projectId}/task/${byHook}/text`, { detail: 'notes from the person' }, screen);
+  assert.equal(hw.status, 200, JSON.stringify(hw.json));
+  const rw = await post(`/api/project/${projectId}/task/${byHook}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
+  assert.equal(rw.status, 200, JSON.stringify(rw.json));
+  assert.ok(rw.json.title_clash, 'the clash is still said');
+  assert.equal(rw.json.title_fix_line, undefined, 'a detail-only edit did not make the webhook title the person\'s');
   const list = await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json();
   assert.equal(list.tasks.find((t) => t.number === n).repeatTitleFix, 'Friday report');
   assert.equal(list.tasks.find((t) => t.number === byHook).addedVia, 'webhook', 'precondition: it is a webhook task');

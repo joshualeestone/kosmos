@@ -513,12 +513,13 @@ function showLines(body, num, project) {
   // kosmos#10696: a holder's room post in the missed run's window (was it the run?), and a title naming another weekday.
   if (!x.isClosed && typeof x.repeatRunPostWords === 'string' && x.repeatRunPostWords) field('Was it run?', one(x.repeatRunPostWords));
   if (!x.isClosed && typeof x.repeatTitleClash === 'string' && x.repeatTitleClash) field('Check the day', one(x.repeatTitleClash));
-  // kosmos#10972: the one-step fix beside it.
-  if (!x.isClosed && x.repeatTitleClash && typeof x.repeatTitleFix === 'string' && x.repeatTitleFix && !require('./taskrepeat').outsideWordsOf(x)) field('Fix the title', require('./taskrepeat').titleFixBody(one(project), n,
+  // kosmos#10972: the one-step fix beside it. Task 63: a ready-to-run command's shells are in the label, not after it.
+  const fixField = ({ kind, body }) => { if (body) field(kind === 'run' ? require('./taskrepeat').FIX_LINE_SHELLS_LABEL : 'Fix the title', body); };
+  if (!x.isClosed && x.repeatTitleClash && typeof x.repeatTitleFix === 'string' && x.repeatTitleFix && !require('./taskrepeat').outsideWordsOf(x)) fixField(require('./taskrepeat').titleFixBody(one(project), n,
     // Round 1: unscrubbed, so a double space is printed as the edit sets it; titleDayFix offers no fix holding a control
     // or format character, and one that arrives with such a character anyway is scrubbed.
     typeof found.repeatTitleFix === 'string' && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(found.repeatTitleFix.replace(/[\u200c\u200d]/g, '')) ? found.repeatTitleFix : x.repeatTitleFix,
-    { personWords: require('./taskrepeat').personWordsOf(found) }).body);
+    { personWords: require('./taskrepeat').personWordsOf(found) }));
   /* kosmos#8669: what the task waits for (kosmos task wake), or what it woke on and who was told, in the board's words. */
   if (!x.isClosed && x.wakeWords) field('Wake', one(x.wakeWords) + (x.wakeProblem ? ' (not checked just now: ' + one(x.wakeProblem) + ')' : ''));
   if (!x.isClosed && x.wakeMetWords) {

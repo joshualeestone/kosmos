@@ -64,22 +64,36 @@ test('kosmos#10972: the fix limit is the title edit limit (tasks.js SENTENCE_MAX
 });
 
 test('kosmos#10972: the line runs the edit with the title in single quotes; a title with one gives the title and the shape', () => {
-  assert.equal(taskrepeat.titleFixLine('fleet', 7, 'Friday report'), "To fix the title: kosmos task edit fleet 7 --title 'Friday report'");
-  assert.equal(taskrepeat.titleFixLine('fleet', 7, 'a $HOME `x` Friday'), "To fix the title: kosmos task edit fleet 7 --title 'a $HOME `x` Friday'",
+  // Task 63: the lead words name the shells and what cmd.exe needs (it splits a single-quoted title at spaces), before
+  // the command, so the line still ends with the command (review 2: a note after it is a bash syntax error if pasted).
+  const RUN = 'To fix the title (in bash, zsh or PowerShell; in cmd.exe, put the title in double quotes): ';
+  assert.equal(taskrepeat.titleFixLine('fleet', 7, 'Friday report'), RUN + "kosmos task edit fleet 7 --title 'Friday report'");
+  assert.equal(taskrepeat.titleFixBody('fleet', 7, 'Friday report').body, "kosmos task edit fleet 7 --title 'Friday report'", 'the body is the command alone');
+  assert.equal(taskrepeat.titleFixLine('fleet', 7, 'a $HOME `x` Friday'), RUN + "kosmos task edit fleet 7 --title 'a $HOME `x` Friday'",
     'single quotes keep $ and backticks literal in bash, zsh and PowerShell');
+  // Task 63: the project id is printed bare, so an id that is not a plain slug gets the type-it form for both.
+  for (const id of ['my project', 'a&b', '-x', "it's"]) {
+    assert.match(taskrepeat.titleFixLine(id, 7, 'Friday report'), /^To fix the title, change it to: Friday report \(kosmos task edit <the project id /, JSON.stringify(id));
+  }
+  assert.equal(taskrepeat.titleFixLine('', 7, 'Friday report'), taskrepeat.titleFixLine(null, 7, 'Friday report'), 'an empty id reads as none');
+  assert.equal(taskrepeat.titleFixLine(null, 7, 'Friday report'),
+    'To fix the title, change it to: Friday report (kosmos task edit <the project id> 7 --title <the new title, quoted for your shell>)', 'no id: one placeholder');
+  for (const id of ['fleetbuilders', 'zz-8668-check', 'p_1.2', '_ops']) {
+    assert.ok(taskrepeat.titleFixLine(id, 7, 'Friday report').startsWith(RUN + 'kosmos task edit ' + id + ' '), 'control: a slug id runs as is: ' + id);
+  }
   // Round 1: PowerShell ends a single-quoted string at a curly single quote too, so each gets the safe form.
   for (const q of ['\u2018', '\u2019', '\u201a', '\u201b']) {
     assert.match(taskrepeat.titleFixLine('fleet', 7, 'Pete' + q + 's Friday; Start-Process calc'), /^To fix the title, change it to: /, 'U+' + q.charCodeAt(0).toString(16));
   }
-  assert.match(taskrepeat.titleFixLine('fleet', 7, 'the \u201cFriday\u201d report'), /^To fix the title: kosmos task edit fleet 7 --title '/,
+  assert.ok(taskrepeat.titleFixLine('fleet', 7, 'the \u201cFriday\u201d report').startsWith(RUN + "kosmos task edit fleet 7 --title '"),
     'control: curly DOUBLE quotes are literal inside single quotes in all three');
   // Round 2: a " or a \ (Windows PowerShell 5.1 hands them on changed) and a leading - (read as an option) get it too.
   for (const title of ['the "board" Friday', 'Friday x\\', '--Friday x', '-Friday']) {
     assert.match(taskrepeat.titleFixLine('fleet', 7, title), /^To fix the title, change it to: /, title);
   }
-  assert.match(taskrepeat.titleFixLine('fleet', 7, 'Friday - x'), /^To fix the title: /, 'control: a dash inside the title is fine');
+  assert.ok(taskrepeat.titleFixLine('fleet', 7, 'Friday - x').startsWith(RUN), 'control: a dash inside the title is fine');
   // Round 7: cmd.exe takes no quote as ', so & | < > ^ % in a title get the type-it-yourself form too.
-  for (const c of ['&', '|', '<', '>', '^', '%']) {
+  for (const c of ['&', '|', '<', '>', '^', '%', '!']) {   // task 63: ! too (cmd.exe's delayed expansion)
     assert.match(taskrepeat.titleFixLine('fleet', 7, 'Friday ' + c + ' x'), /^To fix the title, change it to: /, c);
   }
   assert.equal(taskrepeat.titleFixLine('fleet', 7, "Pete's Friday check"),
@@ -91,6 +105,10 @@ test('kosmos#10972: the line runs the edit with the title in single quotes; a ti
   assert.equal(taskrepeat.personWordsOf({ addedVia: 'screen' }), true);
   assert.equal(taskrepeat.personWordsOf({ addedVia: 'process', textByPerson: true }), true);
   assert.equal(taskrepeat.personWordsOf({ addedVia: 'process' }), false, 'control: an agent\'s words');
+  // Task 63: a webhook's words stay outside text even after a person's edit (textByPerson is set by a detail-only edit too).
+  assert.equal(taskrepeat.outsideWordsOf({ addedVia: 'webhook' }), true);
+  assert.equal(taskrepeat.outsideWordsOf({ addedVia: 'webhook', textByPerson: true }), true, 'a person\'s edit does not make the title theirs here');
+  assert.equal(taskrepeat.outsideWordsOf({ addedVia: 'process' }), false, 'control: an agent\'s task');
 });
 
 test('kosmos#10972 round 1: setText refuses an edit naming a title that has changed since; control: the same title is let through', () => {
@@ -123,6 +141,8 @@ test('kosmos#10972: kosmos task show gives the fix after "Check the day"; contro
   const clash = { repeatWords: 'every Friday at 9am', repeatTitleClash: 'The title says Monday, but it repeats on Fridays.' };
   const out = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday report' }), 7, 'fleet').lines.join('\n');
   assert.match(out, /Check the day[^\n]*Fridays\.\n[^\n]*Fix the title[^\n]*kosmos task edit fleet 7 --title 'Friday report'/);
+  // Task 63: the run form's shells are in the label, and the line ends with the command.
+  assert.match(out, /\nFix the title \(in bash, zsh or PowerShell; in cmd\.exe, put the title in double quotes\): kosmos task edit fleet 7 --title 'Friday report'(\n|$)/);
   const quoted = tasklist.showLines(row({ ...clash, repeatTitleFix: "Pete's Friday check" }), 7, 'fleet').lines.join('\n');
   assert.match(quoted, /\nFix the title: Pete's Friday check \(kosmos task edit fleet 7 --title <the new title, quoted for your shell>\)/, 'a title with a quote: the title, then the shape');
   const spaced = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday  report' }), 7, 'fleet').lines.join('\n');
