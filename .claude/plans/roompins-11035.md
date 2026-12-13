@@ -19,6 +19,16 @@ A pin keeps a chosen post in front of every reader, however far back it is.
 - Reads: `kosmos room` (plain text) leads with a "Pinned in this room:" block when pins exist, not on filtered or by-id
   reads; the JSON reads carry `pinned: [{ kind, id, by, setAt, row }]` only when pins exist, so an unpinned room's
   answers are byte for byte unchanged. A pinned post the archive hides is still shown (that is the point).
+  Review rounds 1, 3 and 4 settled the one exception. An agent may not pin a post that is already archived (403); the
+  person may. If the person archives a stretch AFTER an agent pinned a post in it, the plain read (what agents read)
+  shows that pin as "in this room's archive" instead of the post: the person's archive promise wins over an agent's
+  older pin. A post archived by the automatic age rule stays shown, whoever pinned it. The JSON reads carry the row
+  either way, marked `archived` as every JSON row already is: they already return archived rows to every caller, so
+  hiding only the pinned copy there would change nothing.
+  Weakest premise: that "the person archived after the pin" is the only case where the person meant to take a post
+  out of agents' view. If a person archives first and an agent then pins the post, the agent's pin is refused, so that
+  order cannot happen through the route. `kosmos post --pin` cannot reach it either: a duplicate folds only into a post
+  from the last 5 minutes (SEND_DEDUP_WINDOW_MS), and the archive never takes the last 24 hours (KEEP_RECENT_MS).
 - Writes: `POST /api/project/<id>/room/pin {post, kind}` and `.../room/unpin {kind}`, in the agent-token route
   patterns. The post must be a post of this room. Project removal clears the room's pins.
 - CLIs: `kosmos room pin <project> <post-id> [--kind <word>]`, `kosmos room unpin <project> [<word>]`, and
