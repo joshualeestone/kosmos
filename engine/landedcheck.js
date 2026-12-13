@@ -114,12 +114,17 @@ function cachedFor(t, { now = Date.now } = {}) {
    Review 1: both sides are made by the same plumbing (`diff-tree -p`), with renames, external diff programs and
    textconv off and the prefixes fixed, so the repository's own diff settings can neither change an id on one side
    only nor run a program. Review 2: main's side goes PATCH_CHUNK commits at a time and stops at the first match, so a
-   big main does not need one huge read; and it shares checkTask's MAX_RUNNING.
+   big main does not need one huge read; and it shares checkTask's MAX_RUNNING, holding at most IN_MAIN_SLOTS of it
+   (review 3) so a long scan never crowds the cheaper check out.
+   An ancestor that was already on main when the task was marked (a mark naming an old commit) reads true as well: the
+   commit is in main, which is all the row says.
    false means not found within the scan, never "certainly not merged": a squash of several commits, a rebase that
    changed the fix's context lines, or a fix older than the newest PATCH_SCAN commits main has since its fork all read
    false. false is never shown (the rows keep their wait words), so the cost is a missing word, never a wrong one. Read-only git, as checkTask's, with the same switches; patch-id reads the patches on its standard input. */
 const PATCH_SCAN = 1000;
 const PATCH_CHUNK = 100;
+const IN_MAIN_SLOTS = 3;
+let inMainRunning = 0;
 const DIFF_ARGS = ['-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
 const DIFF_TREE = ['diff-tree', '-p', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--full-index'];
 const PATCH_MAX_BUFFER = 64 * 1024 * 1024;
@@ -195,9 +200,10 @@ async function inMainOf(t, { budget = { left: 5 }, git = runGit, big = runGitBig
   const hit = inMainCache.get(key);
   if (hit && now() - hit.at < TTL_MS) return hit.result;   // review 2: a could-not-tell too, so a big main is not redone every 30 s
   if (inMainPending.has(key)) return inMainPending.get(key);
-  if (!(budget.left > 0) || running >= MAX_RUNNING) return undefined;   // review 2: one cap with checkTask
+  if (!(budget.left > 0) || running >= MAX_RUNNING || inMainRunning >= IN_MAIN_SLOTS) return undefined;   // review 2: one cap with checkTask
   budget.left -= 1;
   running += 1;
+  inMainRunning += 1;
   const run = (async () => {
     let result;
     try { result = await inMainAnswer({ repo: t.landedRepo, sha: t.landedCommit }, { git, big, input, exists }); } catch { result = null; }
@@ -206,9 +212,9 @@ async function inMainOf(t, { budget = { left: 5 }, git = runGit, big = runGitBig
     return result;
   })();
   inMainPending.set(key, run);
-  try { return await run; } finally { inMainPending.delete(key); running -= 1; }
+  try { return await run; } finally { inMainPending.delete(key); running -= 1; inMainRunning -= 1; }
 }
 
-function resetForTests() { cache.clear(); pending.clear(); running = 0; inMainCache.clear(); inMainPending.clear(); }
+function resetForTests() { cache.clear(); pending.clear(); running = 0; inMainCache.clear(); inMainPending.clear(); inMainRunning = 0; }
 
-module.exports = { checkTask, cachedFor, inMainOf, resetForTests, TTL_MS, UNKNOWN_TTL_MS, CHECK_WINDOW_MS, MAX_RUNNING, PATCH_SCAN };
+module.exports = { checkTask, cachedFor, inMainOf, resetForTests, TTL_MS, UNKNOWN_TTL_MS, CHECK_WINDOW_MS, MAX_RUNNING, PATCH_SCAN, IN_MAIN_SLOTS };

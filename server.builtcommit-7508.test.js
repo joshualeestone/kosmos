@@ -508,7 +508,10 @@ test('kosmos#10975: an open built task whose commit reached main by a rebase rea
   git(r.dir, 'push', '-q', 'origin', 'main');
   git(r.dir, 'fetch', '-q', 'origin');
   landedcheck.resetForTests();
-  assert.equal((await rowOf()).landedInMain, true, 'the Tasks row did not say in main');
+  // Review 3: a slow runner can answer the page before the in-main check ends, so the row is polled too.
+  let seen = false;
+  for (let i = 0; i < 50 && !seen; i += 1) { seen = (await rowOf()).landedInMain === true; if (!seen) await new Promise((res) => setTimeout(res, 100)); }
+  assert.equal(seen, true, 'the Tasks row did not say in main');
   // Review 1: the save can finish after the page is answered (LANDED_WAIT_MS), so the store is polled briefly.
   for (let i = 0; i < 50 && own().landedInMain !== true; i += 1) await new Promise((res) => setTimeout(res, 100));
   assert.equal(own().landedInMain, true, 'in main was not saved on the task');

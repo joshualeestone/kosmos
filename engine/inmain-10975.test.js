@@ -126,6 +126,38 @@ test('#10975 no remote main, or a repository that is gone, cannot tell; nothing 
   assert.equal(await landedcheck.inMainOf({}), undefined);
 });
 
+test('#10975 review 3: in-main checks hold at most IN_MAIN_SLOTS of the shared cap and give their slot back, even on failure', async () => {
+  const gates = [];
+  const hold = () => new Promise((resolve, reject) => gates.push({ resolve, reject }));
+  const t = (i) => ({ landedCommit: String(i).repeat(40), landedRepo: SANDBOX });
+  const opts = { git: hold, exists: () => true, budget: { left: 50 } };
+  /* Each failed call can lead to a fallback call on a new gate, so keep failing them until the checks have settled. */
+  const boom = () => Object.assign(new Error('boom'), { code: 2 });
+  const drain = async (ps) => {
+    let done = false;
+    Promise.allSettled(ps).then(() => { done = true; });
+    for (let i = 0; i < 400 && !done; i += 1) { while (gates.length) gates.shift().reject(boom()); await new Promise((r) => setTimeout(r, 5)); }
+    assert.ok(done, 'the checks never settled');
+  };
+  const mains = [];
+  for (let i = 0; i < landedcheck.IN_MAIN_SLOTS; i += 1) mains.push(landedcheck.inMainOf(t(i + 1), opts));
+  const soon = (pr) => Promise.race([pr, new Promise((r) => setTimeout(() => r('still waiting'), 50))]);
+  const over = landedcheck.inMainOf(t(9), opts);
+  assert.equal(await soon(over), undefined, 'an in-main check past its slots started');
+  const free = landedcheck.MAX_RUNNING - landedcheck.IN_MAIN_SLOTS;
+  const kept = [];
+  for (let i = 0; i < free; i += 1) kept.push(landedcheck.checkTask({ landedCommit: 'b'.repeat(39) + i, landedRepo: SANDBOX }, { git: hold, exists: () => true, budget: { left: 50 } }));
+  const extra = landedcheck.checkTask({ landedCommit: 'c'.repeat(40), landedRepo: SANDBOX }, { git: hold, exists: () => true, budget: { left: 50 } });
+  assert.equal(await soon(extra), null, 'the shared cap did not count the in-main checks');
+  await drain([...mains, ...kept, over, extra]);
+  assert.deepEqual(await Promise.all(mains), Array(landedcheck.IN_MAIN_SLOTS).fill(null), 'a failed git did not read as could-not-tell');
+  const again = landedcheck.inMainOf(t(8), opts);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(gates.length > 0, 'the slots were not given back: a new in-main check did not start');
+  await drain([again]);
+  assert.equal(await again, null);
+});
+
 test('#10975 answers are cached, and a read starts at most its budget of new checks', async () => {
   const r = setup('budget', 2);
   let calls = 0;
