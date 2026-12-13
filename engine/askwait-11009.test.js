@@ -4,7 +4,8 @@ require('../test-support/tmpscope');   // first: every temp dir this file makes 
 /**
  * kosmos#11009: `kosmos asks` lists an agent's own open questions to its person, oldest first, each with how long it has
  * waited: its standing needs_you report (dated from when it was first asked), the open tasks it holds on hold for the
- * person (dated from when the hold was marked for them), and the direct messages it sent after the person last wrote.
+ * person (dated from when it first told them, as engine/holdtold.js reads it; one never told, or answered, is listed
+ * apart), and the direct messages it sent after the person last wrote.
  *   node --test engine/askwait-11009.test.js
  */
 
@@ -18,9 +19,9 @@ const iso = (ms) => new Date(ms).toISOString();
 
 test('#11009 the standing question is the board\'s own reading: its own needs_you, dated from askedAt, unknown when cut', () => {
   const r = (extra) => ({ found: true, state: 'needs_you', by: 'agent', because: 'May I merge #12?', askedAt: iso(NOW - 26 * H), ...extra });
-  assert.deepEqual(askwait.standingQuestion(r()), { atMs: NOW - 26 * H, words: 'May I merge #12?' });
+  assert.deepEqual(askwait.standingQuestion(r()), { atMs: NOW - 26 * H, words: 'May I merge #12?', held: false });
   // read() gives no askedAt when the run reaches the front of a cut tail: the date is unknown, never a guess.
-  assert.deepEqual(askwait.standingQuestion(r({ askedAt: null })), { atMs: null, words: 'May I merge #12?' });
+  assert.deepEqual(askwait.standingQuestion(r({ askedAt: null })), { atMs: null, words: 'May I merge #12?', held: false });
   // A restart or a session end makes the latest report started or stopped (as read() reads it): nothing stands.
   assert.equal(askwait.standingQuestion(r({ state: 'started', by: 'auto' })), null);
   assert.equal(askwait.standingQuestion(r({ state: 'stopped', by: 'auto' })), null);
@@ -33,7 +34,7 @@ test('#11009 the standing question is the board\'s own reading: its own needs_yo
   assert.equal(askwait.standingQuestion(null), null);
 });
 
-test('#11009 a hold for the person is dated from when it was marked for them; taking the mark or the hold off starts again', () => {
+test('#11009 how long a hold has been marked for the person (markedSince, for one not asked yet): taking the mark or the hold off starts again', () => {
   const ev = (kind, ms, extra) => ({ kind, at: iso(ms), ...extra });
   assert.equal(askwait.markedSince([ev('hold-set', NOW - 50 * H, { via: 'agent' }), ev('hold-set', NOW - 30 * H, { via: 'agent', markOnly: true, forPerson: true }),
     ev('hold-set', NOW - 10 * H, { via: 'agent', forPerson: true })]), NOW - 30 * H, 'a re-hold for the person moved the date');
@@ -89,12 +90,15 @@ test('#11009 the list is oldest first, an undated item last; the text gives each
   const projects = [{ id: 'site', tasks: [] }];
   const items = askwait.collect({ reading, projects, isMine: () => true, read: () => [], messages, me: 'leo' });
   assert.deepEqual(items.map((x) => x.kind), ['question', 'messages']);
-  const t = askwait.text([...items, { kind: 'hold', projectId: 'site', number: 7, title: 'Ship it', because: '', atMs: null }], NOW);
+  const t = askwait.text([...items, { kind: 'unasked', projectId: 'site', number: 7, title: 'Ship it', because: '', atMs: null, markedMs: null }], NOW);
   const lines = t.trim().split('\n');
-  assert.equal(lines[0], 'Waiting on your person, oldest first (3):');
+  assert.equal(lines[0], 'Waiting on your person, oldest first (2):', 'a hold never asked was counted as waiting: ' + t);
   assert.match(lines[1], /^- waiting 3 hours: your needs_you report, "Which account \? line two"/, 'its words were not made plain: ' + lines[1]);
   assert.match(lines[2], /^- waiting 30 minutes: 1 direct message you sent them since they last wrote \(kosmos inbox shows them; Kosmos cannot tell which are questions\)$/);
-  assert.match(lines[3], /^- not asked yet: task 7 of site, on hold for them: "Ship it" \(kosmos task show site 7\), on hold for them since a time not recorded; Kosmos has not seen you ask them/);
+  assert.equal(lines[3], 'On hold for them, but Kosmos has not seen you ask them (ask in the task, or name the task number when you ask):');
+  assert.equal(lines[4], '- marked at a time not recorded: task 7 of site, on hold for them: "Ship it" (kosmos task show site 7)');
+  // A held question (#7915) says so.
+  assert.match(askwait.text([{ kind: 'question', atMs: NOW - H, words: 'q', held: true }], NOW), /\(held until they are back; a later report/);
   // A hold they answered is not counted as waiting, and is said apart.
   const withAnswer = askwait.text([{ kind: 'answered', projectId: 'site', number: 5, title: 'A', because: '', atMs: NOW - 9 * H, answeredMs: NOW - 2 * H }], NOW);
   assert.match(withAnswer, /^Nothing of yours is waiting on your person: [^\n]*\nThey answered these after you last asked[^\n]*\n- answered 2 hours ago: task 5 of site/, withAnswer);

@@ -81,16 +81,18 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     const stamp = (f) => projects.mutate(site, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === held ? { ...t, ...f } : t)) }));
     const kinds = async () => (await (await get('', tok)).json()).items;
 
-    // Not told yet: listed last, with no waiting age (the wait on them has not begun as far as Kosmos can see).
+    // Not told yet: listed apart, not counted as waiting, with no waiting age (the wait on them has not begun as far as
+    // Kosmos can see), only how long it has been marked.
     const json = await (await get('', tok)).json();
     assert.equal(json.ok, true, JSON.stringify(json));
     assert.deepEqual([json.tasksRead, json.tasks], [true, 'read']);
-    assert.deepEqual(json.items.map((x) => x.kind), ['question', 'messages', 'hold'], 'not oldest first: ' + JSON.stringify(json.items));
+    assert.deepEqual(json.items.map((x) => x.kind), ['question', 'messages', 'unasked'], 'not oldest first: ' + JSON.stringify(json.items));
     assert.equal(json.items[0].at, new Date(now - 26 * H).toISOString(), 'asking again reset the question\'s age');
     assert.equal(json.items[1].count, 2);
     assert.deepEqual([json.items[2].number, json.items[2].at], [held, null]);
     const untold = await (await get('?as=text', tok)).text();
-    assert.match(untold, new RegExp('- not asked yet: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain to buy".*, on hold for them for \\d+ minutes?; Kosmos has not seen you ask them'), untold);
+    assert.match(untold, /^Waiting on your person, oldest first \(2\):\n/, untold);
+    assert.match(untold, new RegExp('Kosmos has not seen you ask them[^\\n]*\\n- marked \\d+ minutes? ago: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain to buy"'), untold);
 
     // Told (holdtold's onHoldToldAt, the age of the ask): dated from the first tell, so it sorts first here.
     stamp({ onHoldToldAt: new Date(now - 30 * H).toISOString(), onHoldLastToldAt: new Date(now - 30 * H).toISOString() });
@@ -101,7 +103,7 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     // A new reason is a new question (setOnHold drops the told marks): not asked yet again, never the old age.
     tasks.setOnHold(site, held, true, { because: 'which domain, now with prices' });
     const rewritten = (await kinds()).find((x) => x.number === held);
-    assert.deepEqual([rewritten && rewritten.kind, rewritten && rewritten.at], ['hold', null], 'a rewritten question kept the old ask\'s age: ' + JSON.stringify(rewritten));
+    assert.deepEqual([rewritten && rewritten.kind, rewritten && rewritten.at], ['unasked', null], 'a rewritten question kept the old ask\'s age: ' + JSON.stringify(rewritten));
 
     // Answered after the latest ask: not waiting on them; said apart, with what to do.
     stamp({ onHoldToldAt: new Date(now - 30 * H).toISOString(), onHoldLastToldAt: new Date(now - 30 * H).toISOString(), onHoldAnsweredAt: new Date(now - 3 * H).toISOString() });
