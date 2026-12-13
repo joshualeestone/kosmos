@@ -33,3 +33,13 @@ A red of only this test on a PR that does not touch ios/Kosmos/Chat* or the focu
 
 ## Verify
 - No simulator or xcodebuild on this Mac: the change is checked by the PR's own iPhone UI jobs on hosted Macs.
+
+## Review round 1 (sonnet, blind): 0 BLOCKERs, 1 WARNING (residual, not a defect of the change), 2 NITs
+- Confirmed: rereadEnd and hold() (via laidOut) are the only atEnd writers gated by moving(); settleNewest returns at once
+  under NOSETTLENEWEST; the flag suppresses both until the report; all new code is inside DEBUG; on time nothing changes;
+  the sibling (fix on) reaches atEnd through newestShown(), which ignores moving(); overdue block order does not matter.
+- [WARNING] other atEnd writers are not gated by moving() (the focus-time read, scrolled(), scrollViewDidScroll for a
+  finger or fingerless scroll). The reviewer traced each and found none reachable on a stall in "back". LEFT: it is the
+  weakest premise above, already named; if the red recurs, the next step is a DEBUG trace naming the writer that fired.
+- [NIT] defer is skipped if the coordinator is gone (harmless: the object is dead). [NIT] on a stall the control is now
+  immune to timing by construction, which is the intended trade-off.
