@@ -928,3 +928,23 @@ test('#6329: a stale summary says which rule kept it stale (reported work past t
   // Combined with the idle note idleNoted adds: both clauses, in order.
   assert.match(line(Object.assign({}, w, { idleMinutes: 60 })), /; 5h 2m of reported work since it was written; idle since 1h 0m ago\)$/);
 });
+
+/* kosmos#11008: `kosmos project list --mine`'s renderer and its older-board check (review 1: tested directly, not only
+   through the CLIs, which compare against renderMine itself). */
+test('kosmos#11008 mineProblem: an answer without mine:true, or with no project list, is never printed as the agent\'s', () => {
+  assert.match(v.mineProblem(null), /could not read/);
+  assert.match(v.mineProblem({ projects: {} , mine: true }), /could not read/);
+  assert.match(v.mineProblem({ projects: [] }), /older than `kosmos project list --mine`/, 'a full list from an older board');
+  assert.match(v.mineProblem({ projects: [], mine: 'true' }), /older than/, 'only the boolean true counts');
+  assert.equal(v.mineProblem({ projects: [], mine: true }), '', 'control: a mine answer');
+  assert.throws(() => v.renderMine({ projects: [] }), /older than/);
+});
+test('kosmos#11008 renderMine: the first line says the filter and for whom; none is one plain sentence', () => {
+  assert.deepEqual(v.renderMine({ projects: [], mine: true, memberAs: 'mark' }),
+    ['Projects mark is a member of: none. Ask your person to add you to a project, or see every project: kosmos project list']);
+  const row = { id: 'ff', name: 'Five Families', members: 2, families: ['Claude'], tasks: {} };
+  const out = v.renderMine({ projects: [row], mine: true, memberAs: 'mark\u202e' });
+  assert.equal(out[0], 'Projects mark is a member of (1; every project: kosmos project list):', 'the name is printed on one line, scrubbed');
+  assert.equal(out[1], v.renderList({ projects: [row] })[0], 'the same row as project list');
+  assert.equal(out[out.length - 1], 'Details: kosmos project show <id>');
+});

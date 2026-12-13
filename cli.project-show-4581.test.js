@@ -36,6 +36,9 @@ const DESCRIBED = projects.describe(RAW, FLEET.agents, [RAW]);
 FLEET.restore();
 test.after(() => { fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 const LIST = { projects: v.listOf([DESCRIBED]), agentsUnreadable: false };
+/* kosmos#11008: what the board answers for mine=1, and what a board older than it answers (the full list, no mine). */
+const MINE = { ...LIST, mine: true, memberAs: 'mark' };
+let mineBody = MINE;
 const SHOW = { project: v.overviewOf(DESCRIBED, [], { now: Date.now(), folderOf: () => null, readBrief: () => ({ goal: 'Ask each family', done: null, found: true }) }), agentsUnreadable: false };
 
 function runCli(args, env) {
@@ -55,6 +58,7 @@ function withStub(fn) {
       if (req.url === '/api/project/shape/overview') { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}'); return; }
       if (req.url === '/api/project/html/overview') { res.writeHead(502, { 'content-type': 'text/html' }); res.end('<html>Bad gateway</html>'); return; }
       const [status, body] = req.url === '/api/projects/overview' ? [200, LIST]
+        : req.url === '/api/projects/overview?mine=1' ? [200, mineBody]
         : req.url === '/api/project/ff/overview' ? [200, SHOW]
           : [404, { error: 'there is no project by that name' }];
       res.writeHead(status, { 'content-type': 'application/json' });
@@ -113,6 +117,42 @@ test('#4581 usage: list takes nothing, show takes exactly one id; the help names
   const help = await runCli(['project'], env);
   assert.match(help.stdout, /Usage: kosmos project <list\|show\|find\|who\|create\|pause\|test\|role\|remove-member>/);   // #4771 added pause, #5300 role, kosmos#7989 who, kosmos#9761 find
   assert.equal(seen.length, 0);
+}));
+
+test('kosmos#11008 project list --mine: GET ?mine=1 with the agent\'s own token, printed by renderMine', { skip: SKIP_POSIX_SHELL }, () => withStub(async (env, seen) => {
+  mineBody = MINE;
+  const out = await runCli(['project', 'list', '--mine'], env);
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.deepEqual(seen, [{ method: 'GET', url: '/api/projects/overview?mine=1', agent: TOKEN }]);
+  assert.equal(out.stdout, v.renderMine(MINE).join('\n') + '\n');
+  assert.match(out.stdout, /^Projects mark is a member of \(1; /, 'it says the filter and for whom');
+  mineBody = { ...MINE, projects: [] };
+  const none = await runCli(['project', 'list', '--mine'], env);
+  assert.equal(none.code, 0, 'no project is an answer, not an error: ' + none.stdout);
+  assert.match(none.stdout, /^Projects mark is a member of: none\./);
+}));
+
+test('kosmos#11008 --mine against an older board (the full list, no mine): refused, the list never printed as yours', { skip: SKIP_POSIX_SHELL }, () => withStub(async (env) => {
+  mineBody = LIST;
+  try {
+    const out = await runCli(['project', 'list', '--mine'], env);
+    assert.equal(out.code, 1, out.stdout);
+    assert.match(out.stdout, /older than `kosmos project list --mine`/);
+    assert.doesNotMatch(out.stdout, /Five Families/, 'the older board\'s full list must not be printed');
+  } finally { mineBody = MINE; }
+}));
+
+test('kosmos#11008 --mine needs an agent token, and list takes no other word (kosmos#8867: never ignored)', { skip: SKIP_POSIX_SHELL }, () => withStub(async (env, seen) => {
+  const { KOSMOS_AGENT_TOKEN, ...noToken } = env;
+  const person = await runCli(['project', 'list', '--mine'], noToken);
+  assert.equal(person.code, 2, person.stdout);
+  assert.match(person.stdout, /this shell has no agent token/);
+  for (const args of [['project', 'list', '--mine', 'extra'], ['project', 'list', '--mine', '--mine'], ['project', 'list', '--mien'], ['project', 'list', 'mine']]) {
+    const out = await runCli(args, env);
+    assert.equal(out.code, 2, args.join(' ') + ': ' + out.stdout);
+    assert.match(out.stdout, /Usage: kosmos project list \[--mine\]/);
+  }
+  assert.equal(seen.length, 0, 'nothing is asked of the board for a refused form');
 }));
 
 test('#4581 with Kosmos not running, a read says it cannot read, not that it cannot create', { skip: SKIP_POSIX_SHELL }, async () => {

@@ -198,6 +198,7 @@ const USAGE = {
   project: [
     'Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member>',
     '  kosmos project list                                             every project: members, model families, tasks',
+    '  kosmos project list --mine                                      only the projects you are a member of (an agent\'s own token)',
     '  kosmos project show <project-id>                                one project: folder, goal and done, tasks, last activity, each member\'s family and summary',
     '  kosmos project find "<name>"                                    folders on this computer that could be the project a person names: path, git remote, package manager, its own agent setup, and how to make it a project',
     '  kosmos project create "<name>" <folder> ["<description>"] [--test]   make a new project (it shows on your board, tagged as made by you); --test makes it a test project',
@@ -3703,7 +3704,25 @@ async function projectRead(ctx, route, render) {
   return 0;
 }
 async function projectList(ctx, args) {
-  if (args.length) { ctx.err('Usage: kosmos project list   (no arguments; for one project: kosmos project show <project-id>)'); return 2; }
+  /* kosmos#11008, as install/kosmos: --mine, the projects the agent running this is a member of; any other word is
+     refused (#8867), and --mine needs the agent's own token. It prints only through renderMine, which refuses an older
+     board's full list (mineProblem). */
+  if (args.length === 1 && args[0] === '--mine') {
+    if (!ctx.agentToken()) { ctx.err('kosmos project list --mine lists the projects of the agent running it, and this shell has no agent token (KOSMOS_AGENT_TOKEN). Every project: kosmos project list'); return 2; }
+    const r = await ctx.call('GET', '/api/projects/overview?mine=1');
+    if (!r.reached) return ctx.unreachable('read its projects');
+    if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); return 1; }
+    /* Review 1: inside a try, as projectRead: a malformed answer is "could not read" and exit 1, as on the Mac. */
+    let v; let lines;
+    try { v = ctx.engine('projectview'); } catch (_) { ctx.err('Kosmos could not find its own code to print your projects.'); return 1; }
+    if (typeof v.mineProblem !== 'function') { ctx.err('This install of Kosmos cannot list your own projects yet; update Kosmos.'); return 1; }
+    const problem = v.mineProblem(r.json);
+    if (problem) { ctx.err(problem); return 1; }
+    try { lines = v.renderMine(r.json); } catch (_) { ctx.err('Kosmos gave an answer we could not read, so nothing is shown.'); return 1; }
+    for (const line of lines) ctx.out(line);
+    return 0;
+  }
+  if (args.length) { ctx.err('Usage: kosmos project list [--mine]   (--mine: only the projects you are a member of; for one project: kosmos project show <project-id>)'); return 2; }
   return projectRead(ctx, '/api/projects/overview', 'renderList');
 }
 /* kosmos#9761: folders on this computer that could be the project a person names (GET /api/projects/find, which writes

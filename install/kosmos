@@ -9959,10 +9959,12 @@ KOSMOS_PIECES
 # projects/hour (#327); this is a pure CLI wrapper, no server change.
 cmd_project() {
   local sub; sub="${1:-}"; shift 2>/dev/null || true
+  local _plmine=""   # kosmos#11008: project list --mine
   case "$sub" in
     ''|help|-h|--help)
       say "Usage: kosmos project <list|show|find|who|create|pause|test|role|remove-member>"
       say "  kosmos project list                                             every project: members, model families, tasks"
+      say "  kosmos project list --mine                                      only the projects you are a member of (an agent's own token)"
       say "  kosmos project show <project-id>                                one project: folder, goal and done, tasks, last activity, each member's family and summary"
       say "  kosmos project find \"<name>\"                                    folders on this computer that could be the project a person names: path, git remote, package manager, its own agent setup, and how to make it a project"
       say "  kosmos project create \"<name>\" <folder> [\"<description>\"] [--test]   make a new project (it shows on your board, tagged as made by you); --test makes it a test project"
@@ -9978,7 +9980,16 @@ cmd_project() {
       # kosmos#9761: its own request and answer, so it goes before the shared action below.
       cmd_project_find "$@"; return $? ;;
     list)
-      [ $# -eq 0 ] || { say "Usage: kosmos project list   (no arguments; for one project: kosmos project show <project-id>)"; exit 2; } ;;
+      # kosmos#11008: --mine, the projects the agent running this is a member of. Any other word is refused (#8867: a
+      # flag accepted and ignored reads as a filtered list), and --mine needs the agent's own token: a person's shell
+      # has no "mine" to ask for, so it is told so rather than shown every project.
+      if [ $# -eq 1 ] && [ "$1" = --mine ]; then
+        case "${KOSMOS_AGENT_TOKEN:-}" in
+          ''|*[!0-9a-f]*) say "kosmos project list --mine lists the projects of the agent running it, and this shell has no agent token (KOSMOS_AGENT_TOKEN). Every project: kosmos project list"; exit 2 ;;
+        esac
+        _plmine=1; shift
+      fi
+      [ $# -eq 0 ] || { say "Usage: kosmos project list [--mine]   (--mine: only the projects you are a member of; for one project: kosmos project show <project-id>)"; exit 2; } ;;
     show)
       { [ -n "${1:-}" ] && [ $# -eq 1 ]; } || { say "Usage: kosmos project show <project-id>   (ids are in kosmos project list)"; exit 2; }
       require_valid_project_id "$1"
@@ -10113,7 +10124,7 @@ cmd_project() {
       # the agent from the person and an agent without the board token can still read.
       local _tok="" _route rc=0 body because _node _mod
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
-      if [ "$sub" = list ]; then _route="/api/projects/overview"; else _route="/api/project/$1/overview"; fi
+      if [ "$sub" = list ]; then _route="/api/projects/overview${_plmine:+?mine=1}"; else _route="/api/project/$1/overview"; fi
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 "$URL$_route" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "read its projects" "$rc"; exit 1; }   # #4466: a timeout is a busy board, not a stopped one
       case "$body" in '{"error":'*)
@@ -10124,6 +10135,24 @@ cmd_project() {
       # Raw JSON is the fallback when no node or module can be found.
       _node="$(kosmos_engine_node)" || _node=""
       _mod="$(kosmos_engine_module projectview)"
+      # kosmos#11008: --mine prints only through the renderer that checks the board said mine, never the raw answer.
+      if [ -n "${_plmine:-}" ]; then
+        [ -n "$_node" ] || { say "Kosmos could not find its own runtime to print your projects."; exit 1; }
+        grep -q "mineProblem" "$_mod.js" 2>/dev/null || { say "This install of Kosmos cannot list your own projects yet; update Kosmos."; exit 1; }
+        local _mout _mrc=0
+        _mout=$(printf '%s' "$body" | "$_node" -e '
+          const v = require(process.argv[1]);
+          let d;
+          try { d = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch { d = null; }
+          const problem = v.mineProblem(d);
+          if (problem) { process.stdout.write(problem + "\n"); process.exit(4); }
+          process.stdout.write(v.renderMine(d).join("\n") + "\n");
+        ' "$_mod" 2>/dev/null) || _mrc=$?
+        [ -n "$_mout" ] || { say "Kosmos gave an answer we could not read, so nothing is shown."; exit 1; }
+        if [ "$_mrc" -ne 0 ]; then say "$_mout"; exit 1; fi
+        printf '%s\n' "$_mout"
+        exit 0
+      fi
       if [ -z "$_node" ]; then
         # No node to render with: the raw answer, but only if it is JSON at all (round 4: a proxy's page exited 0 here).
         case "$body" in '{'*) printf '%s\n' "$body"; exit 0 ;; *) say "Kosmos gave an answer we could not read, so nothing is shown."; exit 1 ;; esac
