@@ -155,6 +155,23 @@ test('a hold whose own condition is met (its date passed) is not parked', () => 
   assert.equal(act({ id: 'p', createdAt: made, tasks: [waiting] }, old).expected, 'parked');
 });
 
+test('kosmos#10959: a hold waiting on an outside event is parked; an open task beside it is not', () => {
+  const old = { room: NOW - 30 * DAY };
+  const event = { number: 1, sentence: 'a', onHold: true, onHoldUntil: { event: 'release 0.8.61 is served' } };
+  const built = { number: 2, sentence: 'b', builtAt: iso(NOW - 20 * DAY), builtBy: 'ada' };
+  const open = { number: 3, sentence: 'c' };
+  const tasks = require('./tasks');
+  const u = tasks.holdUntilState({ id: 'p', tasks: [event] }, event, NOW);
+  assert.equal(u && u.kind, 'event', 'fixture: the board reads the hold as waiting on an event');
+  assert.equal(act({ id: 'p', createdAt: made, tasks: [event] }, old).expected, 'parked');
+  assert.equal(act({ id: 'p', createdAt: made, tasks: [event] }, old).quiet, false);
+  assert.equal(act({ id: 'p', createdAt: made, tasks: [event, built] }, old).expected, 'parked');
+  // CONTROL: an open task beside it is work nobody is waiting on, so the same quiet is past normal.
+  const mixed = act({ id: 'p', createdAt: made, tasks: [event, open] }, old);
+  assert.equal(mixed.expected, null);
+  assert.equal(mixed.quiet, true);
+});
+
 test('a task reader that throws does not break project show', () => {
   const a = v.activityOf({ id: 'p', createdAt: made, tasks: [{ number: 1 }] },
     { now: NOW, lastPostAt: () => NOW - DAY, lastActivityOf: () => { throw new Error('boom'); } });
