@@ -36,6 +36,7 @@ const READS = [
   [['agent', 'roles'], '/api/roles?catalogue=1', { body: ROLES }],
   [['agent', 'list'], '/api/agents/list?look=1', { body: { agents: [] } }],   // #7748; look=1: kosmos#9829
   [['agent', 'role-draft'], '/api/roles', { body: ROLES }],
+  [['agent', 'teams'], '/api/teams/seeded?modules=1', { body: { teams: [] } }],   // kosmos#11022
 ];
 
 /* #7748: the Windows arms of the roles word, the agent list and the mkdir line. */
@@ -51,6 +52,35 @@ test('#7748 Windows agent roles takes one word, says when nothing matches, and r
   const opt = await run(['agent', 'roles', '--x'], () => ({ body }));
   assert.equal(opt.code, 2);
   assert.doesNotMatch(opt.err, /put -- before it/);
+});
+
+/* kosmos#11022: the Windows arms of `kosmos agent teams`, the same lines as install/kosmos (cli.agent-teams-11022.test.js). */
+test('#11022 Windows agent teams lists the teams, takes one word, says why there is no list, and refuses an option', async () => {
+  const body = { teams: [
+    { key: 'accounts-payable', label: 'Accounts Payable Team', blurb: 'Pays the bills on time.', kind: 'business', count: 3, group: 'Finance', workflow: { promise: 'p', featured: false, questions: 1 }, plus: true },
+    { key: 'csv-cleaner', label: 'CSV Cleaner', blurb: 'Tidies a spreadsheet export.', kind: 'module', count: 1, module: true },
+  ] };
+  const all = await run(['agent', 'teams'], () => ({ body }));
+  assert.equal(all.code, 0, all.err);
+  assert.equal(all.out, ['Finance:', '  accounts-payable  Accounts Payable Team  (3 agents, workflow included, Kosmos+)', '      Pays the bills on time.', '',
+    'Modules:', '  csv-cleaner  CSV Cleaner  (1 agent)', '      Tidies a spreadsheet export.'].join('\n'));
+  const hit = await run(['agent', 'teams', 'spreadsheet'], () => ({ body }));
+  assert.equal(hit.code, 0);
+  assert.doesNotMatch(hit.out, /accounts-payable/);
+  const miss = await run(['agent', 'teams', 'zebra'], () => ({ body }));
+  assert.equal(miss.code, 1);
+  assert.match(miss.out, /No team matches "zebra"/);
+  const none = await run(['agent', 'teams'], () => ({ status: 503, body: { error: 'the ready-made teams have not downloaded yet' } }));
+  assert.equal(none.code, 1);
+  assert.match(none.err, /Kosmos could not list the teams: the ready-made teams have not downloaded yet\./);
+  const odd = await run(['agent', 'teams'], () => ({ body: { something: 'else' } }));
+  assert.equal(odd.code, 1);
+  assert.match(odd.err, /could not read when listing the teams/);
+  const opt = await run(['agent', 'teams', '--x'], () => ({ body }));
+  assert.equal(opt.code, 2);
+  assert.equal(opt.calls.length, 0, 'an option is refused before anything is asked');
+  const two = await run(['agent', 'teams', 'a', 'b'], () => ({ body }));
+  assert.equal(two.code, 2);
 });
 
 test('#7748 Windows agent list says each agent and takes no words', async () => {

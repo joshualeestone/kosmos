@@ -8463,7 +8463,15 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
   'POST /api/undo/keep', 'POST /api/agent/reply-channel', 'POST /api/toolfail', 'GET /api/project-file/who',
   'POST /api/heavy', 'GET /api/heavy',   // kosmos#9217: an agent records its heavy job (the handler names the caller), and lists them
   'GET /api/connections/found', 'POST /api/connections/found',
+  'GET /api/teams/seeded',   // kosmos#11022: `kosmos agent teams`, the ready-made teams list (note below)
   'POST /api/feedback/run']);   // kosmos#10272: an agent's own feedback verbs, run for the agent its token names (the handler derives it)   // kosmos#8519: the read is the disk only; the write names the caller (resolveAgentSender)   // overview: #4581, `kosmos project list`; undo/keep: #5153 (Baron's review), owner-checked in its handler; toolfail: #6071, its handler resolves the caller token-first (resolveAgentSender)
+/* kosmos#11022: `kosmos agent teams` (GET /api/teams/seeded) joins, a READ, for the reasons GET /api/roles is here
+   (#4491 slice 4): it is the product's own text (the ready-made teams and modules as the downloaded, signature-checked
+   catalogue gives them), and nothing in it is a person's work or a credential. It can make the board download the
+   catalogue, at most once in ten minutes, as the roles read can. WHO GAINS: a caller with a valid token and no board
+   token (a Windows agent; a setup guide on a Mac), which can now list what the person could add. GET only: the key is
+   `METHOD pathname`, so HEAD, one team's detail (GET /api/teams/seeded/<key>) and making a team (POST .../specs) stay
+   behind the board token. */
 /* kosmos#7989 slice 2: `kosmos project who <file>` (GET /api/project-file/who) joins, a READ, so a token-only agent can
    check a file before calling a change unexplained, as it can read `project show`. WHO GAINS: for a path inside a
    project's folder (any project's, .git and .env included), whether it exists, its modification time, and the agents last
