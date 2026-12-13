@@ -1024,4 +1024,24 @@ test('kosmos#10944: step offers other work to the holder of an hourly task whose
         : 'CONTROL: the holder of a due, unanswered hourly run was given other work');
     } finally { w.restore(); }
   }
+  /* The tree lock, on the same clock: a subtask under the hourly task goes to another member only if its holder is not
+     busy with it (busyHold, asked by pick at the step's clock). The holder is busy on the board, so only the other
+     member is asked. */
+  for (const [before, given] of [[10, true], [20, false]]) {
+    const w = world([{ name: 'own' + before, paneState: 'working' }, { name: 'mate' + before }]);
+    try {
+      const hourly = addTask(w.pid, 'Hourly check', { who: w.key['own' + before] });
+      tasks.setRepeat(w.pid, hourly.number, HOURLY);
+      const sub = addTask(w.pid, 'Write up what the check found', { parent: hourly.number });
+      projects.mutate(w.pid, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === hourly.number
+        ? { ...t, repeatSetAt: new Date(slot - 6 * 3600000).toISOString(), lastRunAt: new Date(slot - before * 60000).toISOString() } : t)) }));
+      const base = { roster: w.cards, setting: ON, records: projects.readAll(), commitments: w.states() };
+      const one = a.step({ prev: undefined, ...base, now: first });
+      const two = a.step({ prev: one.next, ...base, now: second });
+      const picks = two.toAssign.filter((x) => x.projectId === w.pid && x.n === sub.number && x.session === w.key['mate' + before]);
+      assert.equal(picks.length, given ? 1 : 0, given
+        ? 'an early-answered hourly task still locked its tree away from the other member'
+        : 'CONTROL: a due, unanswered hourly run no longer locks its tree');
+    } finally { w.restore(); }
+  }
 });
