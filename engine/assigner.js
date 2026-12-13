@@ -273,10 +273,10 @@ function treeHeldBy(p, t) {
   const root = tasks.rootIn(tree, t);
   return { root, holders: [...(holdersOf.get(root) || [])] };
 }
-function whoMayGet(p, t) {
+function whoMayGet(p, t, now = Date.now()) {   // kosmos#10956 review 1: the step's clock, as pick has (kosmos#10944)
   if (!p || p.archived === true || require('./projects').isPaused(p)) return [];
   const tree = tasks.treeOf(p);
-  const holdersOf = tasks.treeHolders(p, tree, (x, who) => busyHold(p, x, who));
+  const holdersOf = tasks.treeHolders(p, tree, (x, who) => busyHold(p, x, who, now));
   return (Array.isArray(p.agents) ? p.agents : []).filter((s) => !isSwarmOff(p, s) && candidateIn(p, tree, holdersOf, t, s, new Set()) !== null);
 }
 
@@ -579,7 +579,7 @@ function whyPicked(projectId, n, session, since, ready, projects, now, countOthe
   const out = { freeMin: Math.max(0, Math.floor((now - since) / 60000)) };
   if (countOthers) {
     const t = p ? (Array.isArray(p.tasks) ? p.tasks : []).find((x) => x && Number(x.number) === Number(n)) : null;
-    const mayGet = new Set(p && t ? whoMayGet(p, t) : []);
+    const mayGet = new Set(p && t ? whoMayGet(p, t, now) : []);
     out.others = ready.filter((r) => r.a.sessionName !== session && mayGet.has(r.a.sessionName)
       && !pr.reviewOnlyHere(p, r.a.sessionName)).length;
   }

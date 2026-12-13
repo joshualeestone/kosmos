@@ -4,7 +4,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * - the "other free members" count leaves out a member already at the per-agent hourly cap, as the Assigner could not
  *   have given it the task this pass;
  * - a name that is not a string (only hand-edited data) is no name on the page and in the CLIs, as the iPhone reads it;
- * - every Assigner `made` the server builds carries `why` or is a take-back, so no Assigner give records a bare row.
+ * - every Assigner `made` the code builds carries `why` or is a take-back, so no Assigner give records a bare row.
  *
  *   node --test engine/assignerwhy-10956.test.js
  */
@@ -86,11 +86,46 @@ test('kosmos#10956 a name that is not a string is no name, in the CLI words and 
   assert.ok(html.includes("const nameOf = (sn) => (typeof sn === 'string' && sn ? tkMemberName(p, sn) : null);"), 'the page still reads any truthy value as a name');
 });
 
-test('kosmos#10956 every Assigner made the server builds carries why, or is a take-back', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const lits = src.match(/\{ via: 'assigner'[^{}]*\}/g) || [];
-  assert.ok(lits.length >= 3, 'fixture: the server builds at least three Assigner made literals, found ' + lits.length);
-  for (const l of lits) assert.ok(/\bwhy\b/.test(l) || /takeBack: true/.test(l), 'an Assigner give that records no why: ' + l);
-  // CONTROL: the check can fail.
-  assert.equal(/\bwhy\b/.test("{ via: 'assigner', onlyIfFree: true }") || /takeBack: true/.test("{ via: 'assigner', onlyIfFree: true }"), false);
+/* Review 1: every object holding via 'assigner' (any quotes, any key order), read to its balanced closing brace. */
+function assignerObjects(src) {
+  const out = [];
+  const re = /via\s*:\s*['"`]assigner['"`]/g;
+  let m;
+  while ((m = re.exec(src))) {
+    let i = m.index; let depth = 0;
+    for (; i >= 0; i -= 1) { if (src[i] === '}') depth += 1; else if (src[i] === '{') { if (depth === 0) break; depth -= 1; } }
+    let j = m.index; depth = 0;
+    for (; j < src.length; j += 1) { if (src[j] === '{') depth += 1; else if (src[j] === '}') { if (depth === 0) break; depth -= 1; } }
+    out.push(i >= 0 && j < src.length ? src.slice(i, j + 1) : src.slice(m.index, m.index + 200));
+  }
+  return out;
+}
+const carriesWhy = (o) => /\bwhy\s*[,}:]/.test(o) || /\btakeBack\s*:\s*true\b/.test(o);
+
+test('kosmos#10956 every Assigner made the code builds carries why, or is a take-back', () => {
+  const root = path.join(__dirname, '..');
+  const files = ['server.js', ...fs.readdirSync(__dirname).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).map((f) => path.join('engine', f))]
+    .filter((f) => f !== path.join('engine', 'tasks.js'));   // tasks.js's are what assignerWhy RETURNS, not a made a caller passes
+  let found = 0;
+  for (const f of files) {
+    for (const o of assignerObjects(fs.readFileSync(path.join(root, f), 'utf8'))) {
+      found += 1;
+      assert.ok(carriesWhy(o), f + ': an Assigner give that records no why: ' + o.slice(0, 200));
+    }
+  }
+  assert.ok(found >= 3, 'fixture: at least the three made objects server.js builds today, found ' + found);
+  // CONTROLS: the reader finds other spellings and orders, through nested braces, and the check can fail.
+  const odd = assignerObjects('x({ onlyIfFree: true, ...(a ? { b } : {}), via:"assigner" }); y({ via: `assigner`, why })');
+  assert.equal(odd.length, 2, 'the reader missed a spelling: ' + JSON.stringify(odd));
+  assert.equal(carriesWhy(odd[0]), false, 'CONTROL: a give with no why passed');
+  assert.equal(carriesWhy(odd[1]), true, 'CONTROL: a shorthand why was missed');
+});
+
+test('kosmos#10956 review 1: a message notice with a non-string from does not say "from null"', () => {
+  const ev = { kind: 'kept-sent', from: { x: 1 }, to: 'leo-discord' };
+  const words = phrase(ev, (sn) => (sn === 'leo-discord' ? 'Leo' : null));
+  assert.ok(typeof words === 'string' && words.length > 0, 'fixture: kept-sent has words: ' + words);
+  assert.doesNotMatch(words, /null|\[object/, 'a non-string from leaked: ' + words);
+  const ok = phrase({ ...ev, from: 'leo-discord' }, (sn) => (sn === 'leo-discord' ? 'Leo' : null));
+  assert.match(ok, /from Leo/i, 'CONTROL: a string from is named: ' + ok);
 });
