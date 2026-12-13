@@ -53,7 +53,8 @@ function chk(ok, label, extra) {
   const folder = projects.readAll().find((x) => x.id === proj.id).folder;
   const HOUR = 3600000;
   const top = Math.floor(Date.now() / HOUR) * HOUR;
-  const NAME = 'exports/weekly-sales-report-for-the-whole-team-final.csv';
+  // One unbroken word (no hyphen, dot or slash to break at before the end), so F4 can only pass by wrapping anywhere.
+  const NAME = 'exports/' + 'weeklysalesreportforthewholeteam'.repeat(3) + '.csv';
   // 1: the task under test. A run naming a file last changed before it (F2), a run naming nothing, then (below, through
   // the real route) a run naming a file written just now (F1).
   tasks.create(proj.id, { sentence: 'Export the weekly report', who: 'ada' });
@@ -110,6 +111,16 @@ function chk(ok, label, extra) {
       if (shots) await page.screenshot({ path: path.join(shots, `runfile-${theme}-${width}.png`), fullPage: false });
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       chk(wide <= 0, `${tag} F4 a long file name wraps: no sideways scroll`, String(wide));
+      if (width < 600) {
+        // CONTROL: with wrapping turned off on the activity text, the same name does push the page sideways, so F4 can fail.
+        const off = await page.evaluate(() => {
+          const st = document.createElement('style'); st.id = 'f4ctl';
+          st.textContent = '.tkact .tkact-what{overflow-wrap:normal!important;word-break:normal!important}';
+          document.head.appendChild(st);
+          const w = document.documentElement.scrollWidth - innerWidth; st.remove(); return w;
+        });
+        chk(off > 0, `${tag} F4 CONTROL: with wrapping off the name overflows`, String(off));
+      }
 
       await openTask(page, 2);
       const control = await rowsOf(page);
