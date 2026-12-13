@@ -10,7 +10,7 @@ From Homer's 12-05 comment after PR #10021 (and #10118):
 1. The Git finder reads git.exe only (Claude Code also git.cmd/git.bat). **Built here.**
 2. A `..` from a drive root into Git's folder is followed only after a POSIX cd (per-user Git only). Not built: see below.
 3. /tmp's shared mount may come from another running Git Bash. Not built: see below.
-4. The Windows arm of hookscripts-5774's 12 POSIX-path tests. **Built here.**
+4. The Windows arm of hookscripts-5774's 12 POSIX-path tests. **Three of the twelve built here; nine still owed.**
 
 ## 1. Which programs on PATH count
 
@@ -31,7 +31,7 @@ here. It could belong to a different git lookup. The union does not depend on wh
 
 **Still not covered:** the older builds' start-folder lookup. Stated in the comment.
 
-## 4. A Windows arm for the POSIX-path tests
+## 4. A Windows arm for three of the twelve POSIX-path tests
 
 `engine/hookscripts-win32-5774.test.js` runs the same command shapes with Windows folders (C:\A the agent folder,
 C:\H the home), on Windows only: `pathsOfWords` reads `process.platform` and has no seam for it. On Windows a relative
@@ -39,8 +39,14 @@ word is also named in its Git Bash forms, so each case asserts that the expected
 and unsafe cases are asserted whole. POSIX-rooted words depend on where Git is installed on the machine that runs the
 test, so only the drive form (/c/x) is asserted; startcommands.gitbash-8451.test.js covers those through its seams.
 
-The name carries `win32`, so tools/windows-tests.js selects it for the Windows CI job. **Its expected paths were
-written on a Mac and have not run anywhere yet:** the Windows job, then Homer, is the first run.
+It ports the splitter test and reviews 4 and 5, and within those only the cases whose expected paths are not
+POSIX-rooted. **Still owed:** the Windows arm of reviews 6, 7, 8, 10, 16, 17, 19, 23 and 25, plus the cases of the
+three ported tests that this file left out (the joined-line wrapper, `bash < in.sh`, the two `bash -c` with cd forms,
+the `*.sh` pattern). They are not built here because every expected path must be written blind on a Mac and checked by
+a Windows run; three tests were enough to show the method holds. Item 4 stays open on the card for the rest.
+
+The name carries `win32`, so tools/windows-tests.js selects it for the Windows CI job. Its expected paths were written
+on a Mac; Homer ran the file on Windows at ba7601c1da on 12-13 (3 pass, 0 fail, 0 skipped), the first run anywhere.
 
 ## Not built, and why
 
