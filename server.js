@@ -27856,6 +27856,7 @@ const server = http.createServer(async (req, res) => {
     const readAt = Date.now();
     let downsNow = [];
     try { downsNow = require('./engine/boardup').downs(readAt); } catch { downsNow = []; }
+    const inMainBudget = { left: 5 };   // kosmos#10975: in-main checks this read may start (a log and two patch-id runs each)
     const landedBudget = { left: 10 };   // kosmos#7508: new checks this read may start (each at most four 3 s git calls, run in parallel and off the event loop)
     const rows = scoped.filter((t) => !t.projectArchived || t.projectId === withArchived).map((t) => {
       let claim = claims.get(t.projectId + '\u0000' + t.number) || null;
@@ -27948,7 +27949,23 @@ const server = http.createServer(async (req, res) => {
           console.error('[tasks view] could not save that task ' + row.number + ' of project ' + row.projectId + ' is on a remote');
         }
       }
+      /* kosmos#10975 (feedback #10942 item 1): a built, open task whose kept commit is already on the main branch says
+         "in main" rather than what it waits on. Asked only for those (a closed task is done, an unbuilt one has no
+         wait), saved upward once (tasks.saveInMain), and set on the row only while the page is still unanswered. */
+      let inMain = row.landedInMain === true;
+      if (!inMain && !closed && row.builtAt && c.state === 'kept') {
+        inMain = (await landedcheck.inMainOf(row, { budget: inMainBudget })) === true;
+        if (inMain) {
+          const savedMain = tasks.saveInMain(row.projectId, row.number, row.landedCommit, row.landedRepo);
+          const keyMain = row.projectId + '\u0000' + row.number + '\u0000main';
+          if (!savedMain.ok && !landedSaveFailed.has(keyMain)) {
+            landedSaveFailed.add(keyMain);
+            console.error('[tasks view] could not save that task ' + row.number + ' of project ' + row.projectId + ' is on the main branch');
+          }
+        }
+      }
       if (sent) return;
+      if (inMain) row.landedInMain = true;
       if (c.state === 'kept' && c.onRemote === true) { row.landedOnRemote = true; row.closedHow = tasks.closedHowOf(row); }   // kosmos#8552
       if (closed) row.landedCheck = c.state;
     })).then(() => { clearTimeout(timer); sendOnce(); }, () => { clearTimeout(timer); sendOnce(); });

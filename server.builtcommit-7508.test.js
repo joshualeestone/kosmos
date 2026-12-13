@@ -479,6 +479,41 @@ test('kosmos#8555: a push seen by the Tasks view is saved on the task, written o
   assert.equal((await rowOf()).closedHow, 'change', 'past the window the Tasks row read on a note again');
 });
 
+test('kosmos#10975: an open built task whose commit reached main by a rebase reads "in main" on the Tasks view, saved on the task; nothing closes', async () => {
+  const landedcheck = require('./engine/landedcheck');
+  landedcheck.resetForTests();
+  const r = makeRepo('route-inmain', { pushed: true });
+  git(r.dir, 'checkout', '-q', '-b', 'fix');
+  fs.writeFileSync(path.join(r.dir, 'fix.txt'), 'the fix, improved\n');
+  git(r.dir, 'commit', '-q', '-am', 'improve the fix');
+  const fixSha = git(r.dir, 'rev-parse', 'HEAD');
+  git(r.dir, 'checkout', '-q', 'main');
+  fs.writeFileSync(path.join(r.dir, 'other.txt'), 'someone else\n');
+  git(r.dir, 'add', 'other.txt');
+  git(r.dir, 'commit', '-q', '-m', 'someone else');
+  git(r.dir, 'push', '-q', 'origin', 'main');
+  git(r.dir, 'fetch', '-q', 'origin');
+  const pid = projects.create({ name: 'In main' }).id;
+  const own = () => tasks.byNumber(projects.readAll().find((x) => x.id === pid), n);
+  const n = tasks.create(pid, { sentence: 'Improve the fix' }).number;
+  assert.equal(tasks.setBuilt(pid, n, { by: 'mona', commit: { sha: fixSha, repo: r.repo, onRemote: false } }).ok, true);
+  const rowOf = async () => ((await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(pid), { headers: { origin: base } })).json()).tasks || [])
+    .find((x) => x.projectId === pid && x.number === n);
+  const before = await rowOf();
+  assert.ok(before, 'the row is not listed');
+  assert.notEqual(before.landedInMain, true, 'CONTROL: an unmerged fix read as in main');
+  assert.notEqual(own().landedInMain, true, 'CONTROL: an unmerged fix was saved as in main');
+  git(r.dir, 'cherry-pick', fixSha);   // a rebase merge: the same change on main under another sha
+  assert.notEqual(git(r.dir, 'rev-parse', 'HEAD'), fixSha, 'FIXTURE: main carries another sha');
+  git(r.dir, 'push', '-q', 'origin', 'main');
+  git(r.dir, 'fetch', '-q', 'origin');
+  landedcheck.resetForTests();
+  assert.equal((await rowOf()).landedInMain, true, 'the Tasks row did not say in main');
+  assert.equal(own().landedInMain, true, 'in main was not saved on the task');
+  assert.notEqual(own().state, 'closed', 'the board closed the task');
+  assert.ok(typeof own().builtAt === 'string' && own().builtAt, 'the built mark is gone');
+});
+
 test('kosmos#9379: this board answers every request on a connection of its own, so no client reuses a closing one', async () => {
   const conns = CONNECTIONS;
   const reqs = REQUESTS;

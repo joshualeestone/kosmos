@@ -224,13 +224,17 @@ function builtTag(x) {
      both CLIs print no second one when the tag already has it (a fallback tag without it still gets theirs); a task's own hold already printed [on hold] first. */
   if (x && x.builtForCaller === false) return (x.projectPaused === true && x.onHold !== true ? '[project paused] ' : '') + '[your part still open, though marked built] ';
   const w = { person: ', waiting on the person', review: ', waiting on a review', release: ', waiting on a release' };
-  const on = x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '';
+  const on = inMain(x) ? ', its commit in main' : x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '';   // kosmos#10975
   const since = builtSinceWords(x);   // " since <time>", with its leading space
   // "[built since T]", or after what it waits on "[built, waiting on a review, since T]" (the comma goes before " since").
   return '[built' + on + (since ? (on ? ',' : '') + since : '') + '] ';
 }
 // What a built mark waits on (kosmos#8934), and since when (kosmos#9347).
+/* kosmos#10975 (feedback #10942 item 1): the board found the mark's commit on the main branch (landedInMain), so what it
+   waits on is no longer the news: the row says the commit is in main instead. Read from the board, never worked out here. */
+function inMain(x) { return Boolean(x) && x.landedInMain === true; }
 function builtWaitPhrase(x) {
+  if (inMain(x)) return 'its commit is in main' + builtSinceWords(x);
   return (x.builtWaitingOn === 'person' ? 'waits on the person'
     : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close') + builtSinceWords(x);
 }
@@ -350,6 +354,7 @@ function closedHowWords(x) {
 /* kosmos#8934: what a built mark says it waits on, as a fixed phrase; nothing for a mark that does not say. */
 function builtWaitsWords(x) {
   const w = { person: 'the person', review: 'a review', release: 'a release' };
+  if (inMain(x)) return ', its commit in main';   // kosmos#10975
   return x && typeof x.builtWaitingOn === 'string' && Object.hasOwn(w, x.builtWaitingOn) ? ', waiting on ' + w[x.builtWaitingOn] : '';
 }
 function stateWords(x) {
