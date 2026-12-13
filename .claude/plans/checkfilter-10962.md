@@ -24,7 +24,9 @@ finding them means scrolling it all.
 
 ## Not changed
 - The engine, the CLIs and the phone: the CLI already has `kosmos task activity`; a filter there is not asked for.
-- What counts as seen (#6947): marking the conversation seen does not depend on the filter.
+- What counts as seen (#6947), with one change: while the filter hides lines, a draw does not mark the conversation
+  seen (a message that arrives then is hidden, so it is not in front of the person); "Show everything" asks for the
+  next read, which marks it.
 - `run` events: they carry no check result (only a note), so they are not counted as one.
 
 ## Tests

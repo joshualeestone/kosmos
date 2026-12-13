@@ -81552,6 +81552,7 @@ async function paintTaskActivity(n, opts) {
   };
   const mark = () => {
     if (holder.tkOpen !== openId || holder.tkMarked === drawn || holder.tkMarking === drawn) return;
+    if (holder.tkHid) return;   // kosmos#10962 review 3: lines the filter hides are not seen; "Show everything" marks them
     if (tkMarkSeen(n, p.id, false, done, () => holder.tkOpen === openId)) holder.tkMarking = drawn;
   };
   if (onlyIfChanged && holder.tkDrawn === drawn) { mark(); return; }
@@ -81559,7 +81560,9 @@ async function paintTaskActivity(n, opts) {
      filter line drawn; returns what to draw. Guarded: tests lift this function alone. */
   const keepForFilter = () => {
     holder.tkEvents = events; holder.tkEventsKey = p.id + '#' + n;
-    return typeof tkActFilterPaint === 'function' ? tkActFilterPaint(holder, events, p.id + '#' + n) : events;
+    const shown = typeof tkActFilterPaint === 'function' ? tkActFilterPaint(holder, events, p.id + '#' + n) : events;
+    holder.tkHid = shown.length < events.length;
+    return shown;
   };
   holder.tkDrawn = drawn;
   holder.tkDrawnSeq = seq;
@@ -81692,7 +81695,7 @@ function openTaskPage(n) {
   // kosmos#9142 review 5: the previous task's runs go with its events, so a slow read cannot leave them under this one.
   { const ob = document.getElementById('tk-occurrences'), ol = document.getElementById('tk-occ-list'); if (ob) ob.hidden = true; if (ol) { ol.textContent = ''; if (ol.dataset) { ol.dataset.drawn = ''; ol.dataset.task = ''; } } }
   // kosmos#10962: the previous task's check-results filter line and kept events (the choice itself is keyed by task, so it stays).
-  if (acts) { acts.tkEvents = null; acts.tkEventsKey = null; }
+  if (acts) { acts.tkEvents = null; acts.tkEventsKey = null; acts.tkHid = false; }
   { const fl = document.getElementById('tk-act-filter'); if (fl) fl.hidden = true; }
   const receipt = document.getElementById('tk-receipt');
   if (receipt) { receipt.hidden = true; receipt.innerHTML = ''; }
@@ -82660,9 +82663,13 @@ document.getElementById('tk-act-only').addEventListener('click', () => {
      count beside the button, a live region of its own, says what changed). */
   const wasOpen = new Set([...holder.querySelectorAll('details.tkact-roll[open]')].map((d) => d.dataset.first));
   holder.setAttribute('aria-live', 'off');
-  holder.innerHTML = tkActRowsHtml(tkActFilterPaint(holder, holder.tkEvents, key), p, Date.now());
+  const shown = tkActFilterPaint(holder, holder.tkEvents, key);
+  holder.tkHid = shown.length < holder.tkEvents.length;
+  holder.innerHTML = tkActRowsHtml(shown, p, Date.now());
   setTimeout(() => holder.setAttribute('aria-live', 'polite'), 0);
   for (const d of holder.querySelectorAll('details.tkact-roll')) if (wasOpen.has(d.dataset.first)) d.open = true;
+  // Review 3: everything is in front of the person again, so the conversation can count as seen (#6947): the next read marks it.
+  if (!holder.tkHid) paintTaskActivity(TK_OPEN, { onlyIfChanged: true, quiet: true });
 });
 document.getElementById('tk-hold-save').addEventListener('click', async () => {
   const p = pjById(PJ_CURRENT);
