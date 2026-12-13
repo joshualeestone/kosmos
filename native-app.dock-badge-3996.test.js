@@ -130,5 +130,5 @@ test('kosmos#10069: what the Dock carries is written to macOS\'s log once per ch
   const words = body('static func badgeStateWords(');
   assert.match(words, /label == "999\+" \|\| \(!label\.isEmpty && label\.allSatisfy\(\{ \$0\.isASCII && \$0\.isNumber \}\)\)/, 'a label that is not a count could reach the log');
   // The rows that drive it run at bundle build (--kosmos-app-badge-selftest).
-  assert.match(SRC, /state\("3", false, "hidden, 3 waiting \(badges are off for Kosmos in System Settings\)"/, 'the selftest has no row for a badge hidden by the setting');
+  assert.match(SRC, /state\("3", false, "hidden, 3 waiting \(notifications or badges are off for Kosmos in System Settings\)"/, 'the selftest has no row for a badge hidden by the setting');
 });
