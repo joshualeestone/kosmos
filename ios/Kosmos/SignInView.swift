@@ -694,8 +694,8 @@ struct SignInView: View {
             }
             .onAppear { spaceSize = space.size }
             // kosmos#10946: a turn with the code field focused brings the row back into view on the new layout (the size
-            // change above is not read as the pad, so nothing else is sure to). Unmeasured: no run has taken this line
-            // out to see whether the pad's new height alone moves the row.
+            // change above is not read as the pad, so nothing else is sure to). Taken out once (CI's 17e on iOS 26.5, ios
+            // run 49064725285) it changed nothing there; it stays for iPhones and versions no run has tried without it.
             .onChange(of: verticalSizeClass) { _ in if focused { showCodeRow(proxy) } }
             // Review 2: a failed verify or Send again puts an error line above the row and grows the column, with focus
             // and the step unchanged; bring the row back into view then too.
@@ -724,8 +724,8 @@ struct SignInView: View {
     /// again when the timer fires, so a step left in that half second is not scrolled. Several triggers can queue more
     /// than one scroll for one opening (the step, then focus); all aim at the same place, so the later ones do nothing
     /// visible.
-    /// A person who starts scrolling within that half second can be moved back to the row once. Later, a trigger below
-    /// (an error line, a turn of the iPhone) moves them back to the row again.
+    /// A person who starts scrolling within that half second can be moved back to the row once. Later, a trigger
+    /// in body (an error line, a turn of the iPhone) moves them back to the row again.
     /// kosmos#10946: in landscape too. Review 7 skipped it there, reasoning that the row at the bottom edge would push the
     /// code boxes off the top. Measured on an iPhone 17e simulator (iOS 27.0) at the default text size, it does not: the
     /// boxes stay below the Back bar, and the skip left Send again and Sign in under the pad, with no return key on the

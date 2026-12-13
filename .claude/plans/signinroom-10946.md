@@ -11,8 +11,9 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    mark's frame read flush with the row, so the guide moved nothing, and neither try added layout space. Also measured
    on iOS 27.0: upright, the pad is drawn about 17 pt above the frame XCTest reports for it, so an upright test cannot
    see the gap; on its side the two agree. #10986 keeps a test that pins the gap and the gap upright.
-   Effects of the padding, reasoned and not measured: the column is 12 pt taller in every case, so the gap to Not now
-   grows from 16 to 28 pt, a step short enough to sit centred moves up about 6 pt, and on its side the boxes need 12 pt
+   Effects of the padding, reasoned and not measured: the account holder's code step (the only one with the row; Not now
+   shows only on a fresh sign-in, which has no padded row) is 12 pt taller, a step short enough to sit centred moves up
+   about 6 pt, and on its side the boxes need 12 pt
    more room under the Back bar (the side test's pinned case now starts at 170 pt of space, from 150).
 2. **Landscape: the skip is removed, not firmed up.** The card asked for a firmer landscape test for the skip review 7
    added (no scroll under 300 pt above the pad), on the premise that the row at the bottom edge would push the code boxes
@@ -62,8 +63,9 @@ code") and passed in the class and three times alone. Its cause is unmeasured: t
 touch, but the run was in a class that turned the device, so the orientation leak (now reset in setUp) may be it. From here the iPhone tests
 run only on CI's hosted Macs (the PR's ui tests and uikit list jobs).
 
-CI, first run of the final code (ios run 49064390618, PR #10987): every other check passed, including the other 8
-tests of this class and the uikit list shard 2/2. The on-its-side test failed both tries, with the same reading each
+CI, first run on the PR (ios run 49064390618, head c6554d1b45, before the padding): the other 8 tests of this class
+passed and the uikit list shard 2/2 passed; ui tests 2/2 and uikit list 1/2 did not run (the run stops its other halves
+after a failure). The on-its-side test failed both tries, with the same reading each
 time: Send again ended at 230 pt with the reported pad top at 226. That flow, turning after the pad is up, was written
 after the local simulator stopped, so CI was its first run. Not a timing race: the two tries took 14 s and 25 s and read
 the same, a pad settling late would shrink the space and re-fire the shrink trigger, and point 1 measured that the scroll

@@ -167,17 +167,17 @@ final class TextSetupUITests: XCTestCase {
         func pt(_ v: CGFloat) -> Int { Int(v.rounded()) }
         print("UI-NOTE kosmos#10946 on its side: boxes \(pt(boxes.frame.minY))-\(pt(boxes.frame.maxY)); Send again ends \(again.exists ? pt(again.frame.maxY) : -1); pad \(pt(pad.frame.minY)); Back bar ends \(pt(back.frame.maxY)); scroll view \(sv.exists ? "\(pt(sv.frame.minY))-\(pt(sv.frame.maxY))" : "absent")")
         XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
-        XCTAssertLessThanOrEqual(boxes.frame.maxY, pad.frame.minY + 1, "on its side the code boxes end under the pad (boxes end \(Int(boxes.frame.maxY)), pad \(Int(pad.frame.minY)))")
+        XCTAssertLessThanOrEqual(boxes.frame.maxY, pad.frame.minY + 1, "on its side the code boxes end under the pad (boxes end \(pt(boxes.frame.maxY)), pad \(pt(pad.frame.minY)))")
         // The boxes' top below the Back bar is pinned only where the space is at least 170 pt (the iPhone 17e measured 177
         // on iOS 27.0 and 194 on CI's iOS 26.5): there the boxes, the row and the 12 pt under it, about 151 pt on iOS 27.0
         // and 131 on iOS 26.5, fit with some margin. On a smaller space they may go partly under the bar, the trade the
         // plan names, so it is not a red; wholly under it still is.
         let space = pad.frame.minY - back.frame.maxY
         if space >= 170 {
-            XCTAssertGreaterThanOrEqual(boxes.frame.minY, back.frame.maxY, "on its side, with \(Int(space)) pt above the pad, the code boxes start under the Back bar (boxes \(Int(boxes.frame.minY)), top \(Int(back.frame.maxY)))")
+            XCTAssertGreaterThanOrEqual(boxes.frame.minY, back.frame.maxY, "on its side, with \(pt(space)) pt above the pad, the code boxes start under the Back bar (boxes \(pt(boxes.frame.minY)), top \(pt(back.frame.maxY)))")
         } else {
-            XCTContext.runActivity(named: "on its side only \(Int(space)) pt above the pad on this iPhone: the boxes' top is not checked") { _ in }
-            XCTAssertGreaterThan(boxes.frame.maxY, back.frame.maxY, "on its side the code boxes are wholly under the Back bar (boxes end \(Int(boxes.frame.maxY)), top \(Int(back.frame.maxY)))")
+            XCTContext.runActivity(named: "on its side only \(pt(space)) pt above the pad on this iPhone: the boxes' top is not checked") { _ in }
+            XCTAssertGreaterThan(boxes.frame.maxY, back.frame.maxY, "on its side the code boxes are wholly under the Back bar (boxes end \(pt(boxes.frame.maxY)), top \(pt(back.frame.maxY)))")
         }
         assertRowAbovePad(app.buttons["Send again"], app.buttons["Sign in"], pad: pad, top: back.frame.maxY)
         keep(app, "code-side-pad-up")
