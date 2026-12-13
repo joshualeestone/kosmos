@@ -445,7 +445,30 @@ extension Board {
             let who = nameOf("who")
             return (who.map { "Created and given to " + $0 } ?? "Created") + (integer(ev["parent"]).map { ", under task \($0)" } ?? "")
                 + (s("doneWhen").map { ". Done when: " + $0 } ?? "")
-        case "assigned": return nameOf("who").map { $0 + " put on a part" } ?? "A part left with nobody on it"
+        case "assigned":
+            // kosmos#10949: an Assigner give says why it chose, or that it took the part back (engine/taskactphrase.js).
+            let who = nameOf("who")
+            let viaAssigner = s("via") == "assigner"
+            if viaAssigner && ev["back"] as? Bool == true {
+                return (who.map { $0 + " put back on a part" } ?? "A part left with nobody on it") + ": the Assigner could not reach the agent it had just given it to"
+            }
+            if viaAssigner, let who = who {
+                // The board's Number.isSafeInteger(x) && x >= 0: a JSON number, not a boolean, whole, 0 to 2^53 - 1.
+                func whole(_ v: Any?) -> Int? {
+                    guard let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+                    let d = n.doubleValue
+                    guard d.isFinite, d >= 0, d <= 9_007_199_254_740_991, d == d.rounded(.down) else { return nil }
+                    return Int(d)
+                }
+                let from = nameOf("from")
+                var why: [String] = []
+                if let m = whole(ev["freeMin"]) { why.append(who + " had been free for at least \(m)" + (m == 1 ? " minute" : " minutes")) }
+                if let o = whole(ev["others"]) { why.append(o == 0 ? "no other free member could have been given it at the pick" : "\(o)" + (o == 1 ? " other free member" : " other free members") + " could also have been given it at the pick") }
+                let role = s("role").map { ". Its role here: " + $0 + " (role words are not matched to the task)" } ?? (ev["noRole"] as? Bool == true ? ". No role set here" : "")
+                return (from != nil ? "The Assigner moved a part to " + who : "The Assigner put " + who + " on a part")
+                    + (why.isEmpty ? "" : ": " + why.joined(separator: ", ")) + (from.map { ". It came from " + $0 + ", which had hit its usage limit" } ?? "") + role
+            }
+            return who.map { $0 + " put on a part" } ?? "A part left with nobody on it"
         case "part-added": return "A part added" + (s("sentence").map { ": " + $0 } ?? "")
         case "part-closed": return "A part marked done"
         case "part-reopened": return "A part put back"
