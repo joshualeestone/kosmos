@@ -70,9 +70,10 @@ function markedSince(events) {
    atMs is when the agent first told them (onHoldToldAt, the age of the ask; it goes when the reason changes, a new
    question), or, once they answered and the agent asked again, the latest ask (onHoldLastToldAt): the wait on them
    began again then, and the first tell would count the round they already answered. That can understate a wait
-   asked several times since the answer, never overstate it. Null when Kosmos has not seen it asked; markedMs is when the hold was marked for them, from the task's
-   history; answeredMs is set when they answered after the latest ask (holdtold.answeredOpen false), so it is not
-   waiting on them. `projects` as projects.readAll() gives them, `isMine(holderName)` says whether a part's holder is
+   asked several times since the answer, never overstate it. Null when Kosmos has not seen it asked; markedMs is when
+   the hold was marked for them, from the task's history; answeredMs is set when they answered after the latest ask
+   (holdtold.answeredOpen false), so it is not waiting on them, and only for a hold Kosmos saw asked: one they wrote
+   about before any ask is listed as not asked yet. `projects` as projects.readAll() gives them, `isMine(holderName)` says whether a part's holder is
    this agent. */
 function heldForPerson(projects, isMine, read) {
   const tasks = require('./tasks');
@@ -87,7 +88,7 @@ function heldForPerson(projects, isMine, read) {
       try { events = readEvents(p.id, t.number) || []; } catch { events = []; }
       const told = Date.parse(t.onHoldToldAt);
       const open = require('./holdtold').answeredOpen(t);
-      const answered = typeof t.onHoldAnsweredAt === 'string' && !open ? Date.parse(t.onHoldAnsweredAt) : NaN;
+      const answered = typeof t.onHoldAnsweredAt === 'string' && !open && Number.isFinite(told) ? Date.parse(t.onHoldAnsweredAt) : NaN;
       const askedAgain = open && Number.isFinite(Date.parse(t.onHoldAnsweredAt)) ? Date.parse(t.onHoldLastToldAt) : NaN;
       out.push({ projectId: p.id, number: t.number, title: t.sentence || t.title || '', because: t.onHoldBecause || '',
         atMs: Number.isFinite(askedAgain) ? askedAgain : Number.isFinite(told) ? told : null, markedMs: markedSince(events), answeredMs: Number.isFinite(answered) ? answered : null });
@@ -160,7 +161,7 @@ function itemLine(x, now) {
     if (x.kind === 'unasked') return '- marked ' + (Number.isFinite(x.markedMs) ? ageWords(now - x.markedMs) + ' ago' : 'at a time not recorded') + ': ' + what;
     return '- ' + age + ': ' + what;
   }
-  return '- ' + age + ': ' + x.count + ' direct message' + (x.count === 1 ? '' : 's') + (x.theyWrote === false ? ' you sent them, and they have not written to you' : ' you sent them since they last wrote')
+  return '- ' + age + ': ' + x.count + ' direct message' + (x.count === 1 ? '' : 's') + (x.theyWrote === false ? ' you sent them, with no message from them in what Kosmos keeps of the conversation' : ' you sent them since they last wrote')
     + ' (kosmos inbox shows them; Kosmos cannot tell which are questions)';
 }
 
@@ -197,7 +198,7 @@ function text(items, now = Date.now(), opts = {}) {
   const none = [];
   if (questionRead) none.push('no needs_you report of yours stands');
   if (tasks === 'read') none.push('no open task of yours on hold for them is waiting on them');
-  if (messagesRead) none.push('they have written since your last direct message to them');
+  if (messagesRead) none.push('no direct message of yours is waiting on an answer');
   if (!notes.length) return 'Nothing of yours is waiting on your person: ' + none.join(', ').replace(/, (?=[^,]*$)/, ', and ') + '.\n' + done;
   return (none.length ? 'Nothing found of what could be read: ' + none.join('; ') + '.\n' : 'Nothing could be read.\n') + done + tail;
 }
