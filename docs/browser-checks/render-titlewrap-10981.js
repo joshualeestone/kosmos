@@ -34,6 +34,7 @@ const SANDBOXES = [SANDBOX, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGE
   process.env.AGENT_WORKFORCE_LAUNCH, process.env.AGENT_WORKFORCE_CONFIG_ROOT];
 
 const { chromium } = require('playwright');
+const { pastFirstRun } = require('./lib-past-firstrun.js');   // kosmos#9519
 const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 const projects = require('../../engine/projects');
@@ -59,7 +60,6 @@ function chk(ok, label, extra) {
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
-  const clearFirstRun = async (page) => { if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } };
   const heading = (page, id) => page.evaluate((hid) => {
     const h = document.getElementById(hid);
     const r = h.getBoundingClientRect();
@@ -75,7 +75,7 @@ function chk(ok, label, extra) {
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
       await page.goto(URL, { waitUntil: 'networkidle' });
-      await clearFirstRun(page);
+      await pastFirstRun(page);
 
       await page.evaluate(async (pid) => { if (await tskGoToProject(pid)) openTaskPage(1); }, pj.id);
       await page.waitForFunction(() => typeof TK_OPEN !== 'undefined' && TK_OPEN === 1 && /reportsweekly/.test(document.getElementById('tk-title').textContent), null, { timeout: 6000 }).catch(() => {});
