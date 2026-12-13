@@ -31927,8 +31927,9 @@ const server = http.createServer(async (req, res) => {
             if (typeof body.file !== 'string' || !body.file.trim() || body.file.length > 4096 || !path.isAbsolute(body.file)) throw new Error('name the file as a full path, so this run was not recorded');
             const projF = projects.readAll().find((x) => x && x.id === id) || null;
             if (!projF || typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
-            // Review 6: a retry of a command whose first attempt was recorded is that run (recordRun's id rule), so its
-            // file is not judged again: the duplicate answer below says so, even if the file has moved since.
+            // Review 6: a retry carrying the run id of a command already recorded (both CLIs send one on every attempt) is
+            // that run (recordRun's id rule), so its file is not judged again, even if it has moved since. A report with
+            // no id inside recordRun's minute is still judged here first.
             const tF = tasks.byNumber(projF, taskRepeat[2]);
             const idKey = typeof body.run_id === 'string' && /^[0-9a-f]{8,64}$/.test(body.run_id) ? (viaScreen ? 'person' : by) + ':' + body.run_id : null;
             const already = !!(idKey && tF && Array.isArray(tF.recentRunIds) && tF.recentRunIds.includes(idKey));
