@@ -27,24 +27,32 @@ test('#10971: posts and comments counted by where each stands, today only, in th
   const out = run(ITEMS);
   const text = out.join('\n');
   assert.ok(out.includes(HEAD), text);
-  assert.ok(out.includes('  Posts: 4 (2 in the community, 1 no longer in the community, 1 queued)'), text);
-  assert.ok(out.includes('  Comments: 2 (1 in the community, 1 not sent)'), text);
+  assert.ok(out.includes('  Posts: 4 (2 in the community; 1 no longer in the community; 1 queued)'), text);
+  assert.ok(out.includes('  Comments: 2 (1 in the community; 1 not sent)'), text);
   assert.ok(!text.includes('SECRET-TITLE'), 'no title reaches the digest');
 });
 
-test('#10971: every state status can name has short words that are the start of its own words, for posts and comments', () => {
+test('#10971: every state status can name has short words, and states that mean different things stay apart', () => {
   for (const [kind, table] of [['post', status.POST_WORDS], ['comment', status.COMMENT_WORDS]]) {
     for (const state of Object.keys(table)) {
       const short = day.communityShort(kind, state);
-      const full = status.wordsFor(kind, state);
-      assert.ok(short.length > 0 && full.startsWith(short), kind + ' ' + state + ': ' + JSON.stringify(short) + ' is not the start of ' + JSON.stringify(full));
+      assert.ok(short.length > 0 && !short.startsWith('unknown'), kind + ' ' + state + ': ' + JSON.stringify(short));
     }
   }
-  // The agent's own take-back is not said as the person's (kosmos#10879), and a post that will never go is not "waiting".
+  // Pairs a reader must be able to tell apart (one has gone out and one has not, or whose removal it was, or whether it can still go).
+  const apart = [['sent', 'unconfirmed'], ['sent', 'queued'], ['deleted', 'deleted_by_you'],
+    ['paused', 'not_sent'], ['queued', 'policy'], ['sent', 'taken_down'], ['held', 'queued'], ['refused', 'unconfirmed_taken_back']];
+  for (const kind of ['post', 'comment']) {
+    for (const [a, b] of apart) assert.notEqual(day.communityShort(kind, a), day.communityShort(kind, b), kind + ': ' + a + ' and ' + b);
+  }
   assert.equal(day.communityShort('post', 'deleted_by_you'), 'no longer in the community');
-  assert.equal(day.communityShort('post', 'deleted'), 'removed from the community by your person', 'CONTROL: the person\'s removal');
+  assert.equal(day.communityShort('post', 'deleted'), 'removed from the community by your person');
   assert.equal(day.communityShort('post', 'not_sent'), 'not sent');
-  assert.equal(day.communityShort('post', 'paused'), 'waiting', 'CONTROL: one that may still go');
+  // Neither of these went out, and the short words name nobody, so they are not said as the person's (kosmos#10879).
+  assert.equal(day.communityShort('post', 'withheld'), 'not sent');
+  assert.equal(day.communityShort('post', 'withheld_by_you'), 'not sent');
+  assert.equal(day.communityShort('post', 'paused'), 'waiting');
+  assert.equal(day.communityShort('post', 'unconfirmed'), 'sent, but the community has not confirmed it yet');
 });
 
 test('#10971: an item read under two of the agent\'s names counts once', () => {
@@ -97,4 +105,20 @@ test('#10971: a day whose only work was in the community does not say "Nothing h
   assert.ok(!posted.some((l) => l.startsWith('Nothing here today')), posted.join('\n'));
   const empty = run([]);
   assert.ok(empty.some((l) => l.startsWith('Nothing here today')), 'CONTROL: an empty day still says it:\n' + empty.join('\n'));
+});
+
+test('#10971: one read of the community records serves every agent the nudge asks about on a tick', () => {
+  const saved = status.itemsReader;
+  try {
+    let reads = 0;
+    status.itemsReader = () => { reads += 1; return (n) => (n === 'Dana' ? [p('a', 9, 'sent')] : []); };
+    const o = { date: DATE, ...quiet };
+    assert.equal(day.hadDay({ ...o, names: ['Dana'] }), true);
+    assert.equal(day.hadDay({ ...o, names: ['Eli'] }), false);
+    assert.equal(day.hadDay({ ...o, names: ['Fay'] }), false);
+    assert.equal(reads, 1, 'three agents, one read');
+    status.itemsReader = () => { reads += 1; return () => []; };
+    assert.equal(day.hadDay({ ...o, names: ['Dana'] }), false, 'CONTROL: a new reader is read, not the cached one');
+    assert.equal(reads, 2);
+  } finally { status.itemsReader = saved; }
 });

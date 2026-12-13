@@ -8,7 +8,8 @@
  * (the direct thread), which tasks the agent changed today (each task's transcript, engine/taskchat.js), how many
  * messages it wrote on each task (kosmos#10698, counts only), and, since
  * kosmos#9943, how much it did in rooms and with other agents (the message log, as counts), and since kosmos#10971 its
- * Kosmos Community posts and comments (counts by where each stands, as `kosmos community status` says it; no text). Nothing here is sent anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
+ * Kosmos Community posts and comments (counts by where each stands, as `kosmos community status` says it; no text).
+ * Nothing here is sent anywhere; the report the agent then writes is scrubbed and sent by engine/feedbacksend.js as before.
  *
  * Task titles and contents are left out: the report's own rules (feedbacknudge.nudgeText, question 4) forbid them, so
  * the digest gives the number and the project, and the agent can look a task up itself.
@@ -145,11 +146,22 @@ function communityActivity(items, date, dateKey, short = communityShort) {
 }
 function communityCounts(pairs) {
   const total = pairs.reduce((n, [, c]) => n + c, 0);
-  return total + ' (' + pairs.map(([w, c]) => c + ' ' + w).join(', ') + ')';
+  return total + ' (' + pairs.map(([w, c]) => c + ' ' + w).join('; ') + ')';   // some words hold a comma
 }
-/* The agent's items under each of its names, from one read of the records (communitystatus.itemsReader), or null. */
-function readCommunityItems(names) {
-  const read = require('./communitystatus').itemsReader();
+/* The agent's items under each of its names (communitystatus.itemsReader), or null when they cannot be read. One read
+   serves every call for COMMUNITY_READ_MS: the nudge's planner calls hadDay once per agent on a tick, and each read
+   parses every community record and the board's posts and comments. */
+const COMMUNITY_READ_MS = 5000;
+let communityRead = null;   // { fn, at, read }
+function readCommunityItems(names, now = Date.now()) {
+  const status = require('./communitystatus');
+  let read;
+  if (communityRead && communityRead.fn === status.itemsReader && now - communityRead.at >= 0 && now - communityRead.at < COMMUNITY_READ_MS) {
+    read = communityRead.read;
+  } else {
+    read = status.itemsReader();
+    communityRead = read === null ? null : { fn: status.itemsReader, at: now, read };
+  }
   if (read === null) return null;
   return names.flatMap((n) => read(n) || []);
 }

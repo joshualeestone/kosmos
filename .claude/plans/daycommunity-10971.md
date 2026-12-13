@@ -10,8 +10,9 @@ Card: kosmos#10971, split from #10942 item 6.
 
 - `engine/feedbackday.js`:
   - `readCommunityItems(names)` reads the agent's items through `communitystatus.itemsReader()`, the same reader `kosmos community status` uses. It reads once and asks it for each of the agent's names. Each item's state is therefore worked out with the full context: the community switch, the agent's key, held items, and whether the agent took it back itself (kosmos#10879).
+  - One read serves every call for 5 seconds (keyed on the reader function too): the nudge's planner calls `hadDay` once per agent on a tick, and each read parses every community record and the board's posts and comments.
   - `communityActivity` counts the items made on the day, by state, and an item seen under two names counts once.
-  - `communityShort` names a state by the leading clause of status's own words (`wordsFor`): the text before the first `:`, `;` or `. `. A test checks this for every state in both word tables.
+  - `communityShort` names a state by the leading clause of status's own words (`wordsFor`): the text before the first `:`, `;` or `. `. Counts are joined with "; ", because some of those words hold a comma. A test checks every state in both tables has words, and pins pairs that mean different things (sent and unconfirmed, the person's removal and the agent's own, waiting and never going) to different words. The two withheld states both read "not sent", which names nobody.
   - `digest` adds one section, "Community posts and comments you made today", with a Posts line and a Comments line. It says "none" when there were none, and "could not read" when the records cannot be read.
   - `hadDay` counts a community-only day, failing open on an unreadable read, as its other sources do.
   - The empty-day hint ("Nothing here today...") also requires the community section to be empty.
