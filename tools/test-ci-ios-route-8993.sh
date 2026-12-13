@@ -47,7 +47,7 @@ RB='
     raise "#{n} has its shards 1/2 and 2/2" unless j[n]["strategy"]["matrix"]["shard"] == ["1/2", "2/2"]
     pf = j[n]["steps"].find { |x| x["name"].to_s.include?("self-hosted Mac can run the UI tests") } or raise "#{n} has a self-hosted preflight"
     raise "#{n}'"'"'s preflight runs only on a self-hosted runner" unless pf["if"] == "${{ runner.environment == '"'"'self-hosted'"'"' }}"
-    %w[xcodebuild\ -version -checkFirstLaunchStatus simctl\ list\ runtimes KOSMOS_CI_IOS_JOBS ConnectHardwareKeyboard kosmos-ui-sample-].each { |w| raise "#{n}'"'"'s preflight checks #{w}" unless pf["run"].include?(w.delete("\\")) }
+    %w[xcodebuild\ -version -checkFirstLaunchStatus simctl\ list\ runtimes KOSMOS_CI_IOS_JOBS ConnectHardwareKeyboard kosmos-ui-sample- ps\ -p].each { |w| raise "#{n}'"'"'s preflight checks #{w}" unless pf["run"].include?(w.delete("\\")) }
   }
   File.write(ARGV[1], d["run"])
   File.write(ARGV[2], j["ui"]["steps"][1]["run"]) if ARGV[2]
@@ -184,16 +184,18 @@ else fail "kosmos#11018 CONTROL: without its line uikit-1 still moved a half"; f
 cp "$T/decide.real" "$T/decide.sh"
 
 # kosmos#11018: the wiring check can fail. Each mutant is a copy of ios.yml with one change the check must refuse.
-wmut() { # <label> <python replace: old> <new>
+wmut() { # <label> <python replace: old> <new> <words the check must refuse it with>
   python3 -c 'import sys; s=open(sys.argv[1]).read(); assert s.count(sys.argv[2]) >= 1; open(sys.argv[3], "w").write(s.replace(sys.argv[2], sys.argv[4], 1))' "$WF" "$2" "$T/mut.yml" "$3" 2>/dev/null \
     || { fail "$1: the mutant text was not found in ios.yml, so it tests nothing"; return; }
-  if ruby -ryaml -e "$RB" "$T/mut.yml" "$T/mut-decide.sh" 2>/dev/null; then fail "$1: the wiring check passed a broken workflow"; else pass "$1: the wiring check refuses it"; fi
+  if ruby -ryaml -e "$RB" "$T/mut.yml" "$T/mut-decide.sh" 2>"$T/mut.err"; then fail "$1: the wiring check passed a broken workflow"
+  elif grep -qF "$4" "$T/mut.err"; then pass "$1: the wiring check refuses it, for that reason"
+  else fail "$1: refused, but not for the change made: $(head -1 "$T/mut.err")"; fi
 }
-wmut "kosmos#11018 MUTANT uikit's halves swapped" "(needs.route.outputs.uikit1_runner || " "(needs.route.outputs.uikit2_runner || "
+wmut "kosmos#11018 MUTANT uikit's halves swapped" "(needs.route.outputs.uikit1_runner || " "(needs.route.outputs.uikit2_runner || " "uikit runs each half where route said"
 wmut "kosmos#11018 MUTANT ui's if reads route" "    needs: [route, uibuild]
     if: \${{ !cancelled() && needs.uibuild.result == 'success' }}" "    needs: [route, uibuild]
-    if: \${{ !cancelled() && needs.uibuild.result == 'success' && needs.route.result == 'success' }}"
-wmut "kosmos#11018 MUTANT a half with no macos-latest fallback" "(needs.route.outputs.ui2_runner || '\"macos-latest\"')" "(needs.route.outputs.ui2_runner)"
+    if: \${{ !cancelled() && needs.uibuild.result == 'success' && needs.route.result == 'success' }}" "ui's if never reads route"
+wmut "kosmos#11018 MUTANT a half with no macos-latest fallback" "(needs.route.outputs.ui2_runner || '\"macos-latest\"')" "(needs.route.outputs.ui2_runner)" "ui runs each half where route said"
 
 # kosmos#11018: the self-hosted preflight, run for real with a stand-in xcrun, xcodebuild and defaults.
 mkdir -p "$T/bin"
@@ -202,7 +204,8 @@ cat > "$T/bin/xcrun" <<'STUB'
 case "$1 $2 $3" in
   "simctl list runtimes") echo "iOS 26.5 (26.5 - 23F77) - com.apple.CoreSimulator.SimRuntime.iOS-26-5" ;;
   "simctl list devices") printf '%s\n' "== Devices ==" "-- iOS 26.5 --" \
-      "    kosmos-ui-sample-4242b (AAAAAAAA-1111-2222-3333-444444444444) (Booted) " \
+      "    kosmos-ui-sample-999999-again (AAAAAAAA-1111-2222-3333-444444444444) (Booted) " \
+      "    kosmos-ui-sample-$LIVEPID (DDDDDDDD-1111-2222-3333-444444444444) (Booted) " \
       "    iPhone 17 (BBBBBBBB-1111-2222-3333-444444444444) (Shutdown) " \
       "    my-kosmos-ui-sample-1 (CCCCCCCC-1111-2222-3333-444444444444) (Shutdown) " ;;
   "simctl delete "*|"simctl shutdown "*) echo "$2 $3" >> "$STUBLOG" ;;
@@ -212,15 +215,19 @@ STUB
 printf '#!/bin/bash\nexit 0\n' > "$T/bin/xcodebuild"
 printf '#!/bin/bash\n[ "$3" = ConnectHardwareKeyboard ] && [ -n "${KBD:-}" ] && echo "$KBD" && exit 0\nexit 1\n' > "$T/bin/defaults"
 chmod +x "$T/bin/xcrun" "$T/bin/xcodebuild" "$T/bin/defaults"
-pre() { : > "$T/stub.log"; (cd "$T/cwd" && KBD="${1-}" STUBLOG="$T/stub.log" RUNNER_NAME=r1 PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -e "$T/preflight.sh" >"$T/log" 2>&1); echo $?; }
+pre() { : > "$T/stub.log"; (cd "$T/cwd" && KBD="${1-}" STUBLOG="$T/stub.log" LIVEPID=$$ RUNNER_NAME=r1 PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -e "$T/preflight.sh" >"$T/log" 2>&1); echo $?; }
 rc="$(pre)"
 if [ "$rc" = 0 ] && [ "$(sort -u "$T/stub.log")" = "delete AAAAAAAA-1111-2222-3333-444444444444
-shutdown AAAAAAAA-1111-2222-3333-444444444444" ]; then pass "kosmos#11018 the preflight deletes a leftover kosmos-ui-sample simulator and no other (iPhone 17 and my-kosmos-ui-sample-1 kept)"
+shutdown AAAAAAAA-1111-2222-3333-444444444444" ]; then pass "kosmos#11018 the preflight deletes a leftover kosmos-ui-sample simulator (its pid gone) and no other (a live run's, iPhone 17 and my-kosmos-ui-sample-1 kept)"
 else fail "kosmos#11018 preflight sweep: rc $rc, touched: $(tr '\n' ' ' < "$T/stub.log")"; fi
 # CONTROL: without its sweep loop the preflight touches nothing, so the case above can fail.
-cp "$T/preflight.sh" "$T/preflight.real"; awk '/kosmos-ui-sample-\[/ {skip=1} !skip {print} skip && /^ *done$/ {skip=0}' "$T/preflight.real" > "$T/preflight.sh"
+cp "$T/preflight.sh" "$T/preflight.real"; awk '/simctl list devices/ {skip=1} !skip {print} skip && /^ *done$/ {skip=0}' "$T/preflight.real" > "$T/preflight.sh"
 if cmp -s "$T/preflight.sh" "$T/preflight.real"; then fail "kosmos#11018 CONTROL: the sweep line was not found"
 else rc="$(pre)"; [ ! -s "$T/stub.log" ] && pass "kosmos#11018 CONTROL: without the sweep line no simulator is deleted (rc $rc)" || fail "kosmos#11018 CONTROL: a simulator was deleted without the sweep line"; fi
+# CONTROL: without its live-run check the sweep also deletes the running half's simulator, so the keep case can fail.
+grep -v 'ps -p "$pid"' "$T/preflight.real" > "$T/preflight.sh"
+if cmp -s "$T/preflight.sh" "$T/preflight.real"; then fail "kosmos#11018 CONTROL: the live-run line was not found"
+else pre >/dev/null; grep -q "delete DDDDDDDD" "$T/stub.log" && pass "kosmos#11018 CONTROL: without the live-run check the running half's simulator is deleted" || fail "kosmos#11018 CONTROL: the running half's simulator survived without the live-run check"; fi
 cp "$T/preflight.real" "$T/preflight.sh"
 rc="$(pre 1)"
 [ "$rc" = 1 ] && grep -q "hardware keyboard is on" "$T/log" && pass "kosmos#11018 the preflight refuses a runner whose Simulator hardware keyboard is on" || fail "kosmos#11018 keyboard on: rc $rc, $(head -2 "$T/log")"
