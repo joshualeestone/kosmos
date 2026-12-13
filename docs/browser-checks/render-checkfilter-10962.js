@@ -9,6 +9,8 @@
  *  - choosing it leaves only the check-result lines (an agent's report, and one reported again after the task closed)
  *    and says how many it hides; the button then says "Show everything" (its label names the action, so no pressed state),
  *  - on a touch phone the button is a 44px target, like the task page's other controls,
+ *  - a rollup the person opened before filtering is open again after "Show everything",
+ *  - a message that arrives while filtered is not marked seen, and "Show everything" marks it (#6947),
  *  - a redraw of the same task (as the five-second read or an action does) keeps it,
  *  - another task opens unfiltered, with no filter line when it has no check result, and coming back finds it on,
  *  - "Show everything" brings every line back,
@@ -71,11 +73,20 @@ function chk(ok, label, extra) {
       tasks.setCheckResult(p.id, a.number, 1, true, 'node --test, 12 of 12', { by: 'ada' });
       tasks.setCheckResult(p.id, a.number, 2, false, 'two fixes are missing', { by: 'ada' });
       tasks.say(p.id, a.number, 'Adding the two missing fixes now.', { person: true });
+      // Review 4: two runs that found nothing new, one rollup row the person opens before filtering.
+      tasks.setRepeat(p.id, a.number, { every: 'hour' });
+      const HOUR = 3600000;
+      const top = Math.floor(Date.now() / HOUR) * HOUR;   // on the hour, as render-runrollup-5643: no run is late
+      tasks.recordRun(p.id, a.number, 'ada', 'two fixes found missing', top - 3 * HOUR);
+      tasks.recordRun(p.id, a.number, 'ada', 'checked every fix', top - 2 * HOUR, { unchanged: true });
+      tasks.recordRun(p.id, a.number, 'ada', 'checked every fix', top - HOUR);   // the same note: unchanged
       tasks.close(p.id, a.number);   // review 2: then one check reported again after closing, a check-corrected line
       tasks.setCheckResult(p.id, a.number, 2, true, 'both fixes added', { by: 'ada', closedCheck: true });
       const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
+      const seen = [];   // review 4: the conversation marked seen (#6947), by the task's number
+      page.on('request', (r) => { const m = r.method() === 'POST' && /\/task\/(\d+)\/seen$/.exec(r.url()); if (m) seen.push(Number(m[1])); });
       await page.goto(URL, { waitUntil: 'networkidle' });
       await pastFirstRun(page);
 
@@ -95,11 +106,16 @@ function chk(ok, label, extra) {
         && await page.getAttribute('#tk-act-only', 'aria-pressed') === null && await text(page, '#tk-act-filter-say') === '',
         `${tag} the filter shows, off: "Only check results" (the label names the action, no pressed state), no count`);
 
+      const events = await page.evaluate(() => document.getElementById('tk-activity').tkEvents.length);
+      chk(await page.locator('#tk-activity details.tkact-roll').count() === 1, `${tag} premise: the two quiet runs are one rollup`);
+      await page.click('#tk-activity details.tkact-roll > summary');
+      chk(await page.evaluate(() => document.querySelector('#tk-activity details.tkact-roll').open), `${tag} premise: the person opened the rollup`);
+
       await page.click('#tk-act-only');
       const only = await rows(page);
       chk(only.length === 3 && only.every(isCheck), `${tag} on: only the three check-result lines, the corrected one included`, JSON.stringify(only));
       chk(await text(page, '#tk-act-only') === 'Show everything'
-        && await text(page, '#tk-act-filter-say') === 'Showing 3 check results; ' + (all.length - 3) + ' other lines hidden.',
+        && await text(page, '#tk-act-filter-say') === 'Showing 3 check results; ' + (events - 3) + ' other lines hidden.',
         `${tag} the button says Show everything, and the count names what is hidden`, await text(page, '#tk-act-filter-say'));
 
       await page.evaluate((num) => paintTaskActivity(num), a.number);
@@ -112,9 +128,21 @@ function chk(ok, label, extra) {
       await openTask(page, p.id, a.number);
       await page.waitForFunction(() => !document.getElementById('tk-act-filter').hidden, null, { timeout: 5000 });
       chk((await rows(page)).length === 3 && await text(page, '#tk-act-only') === 'Show everything', `${tag} coming back to the task finds its choice still on`);
+      // Review 3 and 4: a message arriving while the filter hides lines is not marked seen; "Show everything" marks it.
+      tasks.say(p.id, a.number, 'One more thing to check.', { person: true });
+      seen.length = 0;
+      await page.evaluate((num) => paintTaskActivity(num, { onlyIfChanged: true, quiet: true }), a.number);
+      await page.waitForTimeout(400);
+      chk((await rows(page)).length === 3 && !seen.includes(a.number), `${tag} a message that arrives while filtered is hidden and not marked seen`, JSON.stringify(seen));
       await page.click('#tk-act-only');
-      chk(JSON.stringify(await rows(page)) === JSON.stringify(all) && await text(page, '#tk-act-only') === 'Only check results',
-        `${tag} Show everything brings every line back, in order`, JSON.stringify(await rows(page)));
+      await page.waitForFunction(() => [...document.querySelectorAll('#tk-activity .tkact')].some((r) => /One more thing to check/.test(r.textContent)), null, { timeout: 5000 });
+      await page.waitForTimeout(400);
+      chk(seen.includes(a.number), `${tag} "Show everything" marks the conversation seen`, JSON.stringify(seen));
+      const back = await rows(page);
+      chk(JSON.stringify(back.slice(0, all.length)) === JSON.stringify(all) && back.length === all.length + 1 && await text(page, '#tk-act-only') === 'Only check results',
+        `${tag} Show everything brings every line back, in order, the new message last`, JSON.stringify(back));
+      chk(await page.evaluate(() => { const d = document.querySelector('#tk-activity details.tkact-roll'); return !!d && d.open; }),
+        `${tag} the rollup the person opened before filtering is open again`);
 
       const sideways = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       chk(!sideways, `${tag} no sideways scroll`);

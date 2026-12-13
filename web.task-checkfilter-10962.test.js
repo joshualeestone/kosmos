@@ -129,3 +129,21 @@ test('#10962 review 3: with the filter on, the hidden lines are not marked seen;
   assert.equal(off.posts.length, 1, 'CONTROL: the same conversation drawn in full is marked seen');
   assert.match(off.posts[0], /\/task\/3\/seen$/);
 });
+
+test('#10962 review 4: after "Show everything", the click\'s read of the unchanged conversation marks it seen', async () => {
+  const p = seenPage({ tkOnlyChecks: 'p1#3' });
+  await p.paintTaskActivity(3);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(p.posts, [], 'premise: filtered, nothing marked');
+  // What the click does on "Show everything": the choice cleared, nothing hidden, then the read it starts.
+  p.acts.tkOnlyChecks = null; p.acts.tkHid = false;
+  await p.paintTaskActivity(3, { onlyIfChanged: true, quiet: true });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(p.posts.length, 1, 'the unchanged conversation, now all in view, is marked seen');
+  // CONTROL: the same read while the filter still hides lines marks nothing.
+  const q = seenPage({ tkOnlyChecks: 'p1#3' });
+  await q.paintTaskActivity(3);
+  await q.paintTaskActivity(3, { onlyIfChanged: true, quiet: true });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(q.posts, []);
+});
