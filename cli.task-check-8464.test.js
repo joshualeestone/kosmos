@@ -331,6 +331,28 @@ test('task list counts a report made before a file was replaced apart, the same 
   } finally { LISTED.tasks.pop(); }
 });
 
+
+// kosmos#10725: a report made by the time the person accepted the last build (kosmos#10704) is counted apart on both CLIs,
+// as the engine's checkCounts does and the task's page counts it; the accept wins over a replaced file. CONTROL: the
+// replaced-file test above is the same task never accepted, which still counts as before.
+test('task list counts a report made before the build was accepted apart, the same on both CLIs', { skip: SKIP_POSIX_SHELL }, async () => {
+  const OLD = { name: 'report.md', at: '2026-12-10T09:10:00.000Z' };
+  LISTED.tasks.push({ number: 11, projectId: 'p5152', sentence: 'Accepted', doneWhen: ['a', 'b', 'c', 'd'], doneWhenBy: 'mara', repeat: { every: 'hour' },
+    buildAcceptedAt: '2026-12-10T10:00:00.000Z',
+    doneWhenResults: [{ met: true, how: 'x', by: 'mara', at: '2026-12-10T09:30:00.000Z' }, { met: true, how: 'y', by: 'mara', at: '2026-12-10T10:30:00.000Z' },
+      { met: false, how: 'z', by: 'mara' }, { met: true, how: 'w', by: 'mara', at: '2026-12-10T09:00:00.000Z', replaced: OLD }] });
+  try {
+    const want = '    done when, set by mara: 1) a 2) b 3) c 4) d [1 of 4 checks reported met, 3 reported before the build was accepted]';
+    const w = await win(['task', 'list', 'p5152']);
+    assert.ok(w.out.split('\n').includes(want), w.out);
+    const home = makeHome();
+    await withStub(async (port) => {
+      const r = await sh(port, home, ['task', 'list', 'p5152']);
+      assert.equal(r.code, 0, r.out);
+      assert.ok(r.out.split('\n').includes(want), r.out);
+    });
+  } finally { LISTED.tasks.pop(); }
+});
 test('task show says a report was made before the file was replaced; CONTROL: an unmarked report says nothing of it', () => {
   const { showLines } = require('./engine/tasklist');
   const body = { tasks: [{ number: 7, sentence: 'Ship it', doneWhen: ['it builds', 'it reads well'],

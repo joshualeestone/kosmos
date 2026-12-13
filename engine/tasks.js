@@ -1809,6 +1809,9 @@ function clearBuilt(projectId, n, { by = null, person = false, refusePersonMark 
       if (refusePersonMark && t.builtAt && t.builtByPerson === true) { personMark = true; throw NO_WRITE; }
       had = !!t.builtAt;
       changed = withoutResults(withoutLanded(withoutBuilt(t)));   // #7508: taking the mark off says the work is not done (#8464: and its check reports)
+      /* kosmos#10725: and a build accepted before this mark (kosmos#10704) no longer stands: the holder's instructions say an
+         accepted build until the next mark is taken off, and the reports it set apart are gone with the rest. */
+      if (changed && 'buildAcceptedAt' in changed) { changed = { ...changed }; delete changed.buildAcceptedAt; }
       if (!had) throw NO_WRITE;
       return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
     });

@@ -4230,6 +4230,13 @@ function blockBody(projects, sessionName) {
         // kosmos#10696 part 3 review 1: on a repeating task the mark is its one-off part's; the runs are still this agent's.
         ? (p.id ? ` [built: its one-off part waits for the person; its runs go on, record each with \`${cliShown} task ran ${oneLine(String(p.id))} ${Number(t.number)}\`]` : ' [built: its one-off part waits for the person; its runs go on]')
         : p.id ? ` [built: done and waiting; \`${cliShown} task show ${oneLine(String(p.id))} ${Number(t.number)}\` has the rest]` : ' [built: done and waiting]') : '');
+    /* kosmos#10725: a repeating task whose last build the person accepted (kosmos#10704) reads as accepted, not as not built,
+       so its holder does not redo the build: the mark is off and the runs go on. Only while it stays open and unmarked (a
+       new mark reads as built; taking that mark off drops the accept, tasks.clearBuilt). */
+    const accepted = (t) => (t.repeat && !(typeof t.builtAt === 'string' && t.builtAt) && !require('./tasks').progressOf(t).closed
+      && typeof t.buildAcceptedAt === 'string' && Number.isFinite(Date.parse(t.buildAcceptedAt))
+      ? (p.id ? ` [build accepted: your person accepted its last build, so do not build it again; its runs go on, record each with \`${cliShown} task ran ${oneLine(String(p.id))} ${Number(t.number)}\`]`
+        : ' [build accepted: your person accepted its last build, so do not build it again; its runs go on]') : '');
     /* kosmos#9179: a task's own words cannot pass for a mark of the board's: a title that uses a mark word at all is
        printed quoted, said to be the task's own words, so its words never end the line in a forged mark (the rule, its
        folding and its stated residual are in engine/markwords.js, which the task list is meant to share, #9188). A
@@ -4240,7 +4247,7 @@ function blockBody(projects, sessionName) {
       const mw = require('./markwords');
       return mw.usesMarkWord(w) ? mw.quoteOwnWords(w) : w;
     };
-    return [head, ...mine.map((t) => `  - task ${Number(t.number)} of ${oneLine(p.name)}: ${words(t)}${held(t) || built(t)}`)].join('\n');
+    return [head, ...mine.map((t) => `  - task ${Number(t.number)} of ${oneLine(p.name)}: ${words(t)}${held(t) || built(t) || accepted(t)}`)].join('\n');
   });
   const rules = blockRules(sessionName, cliShown);
   return [

@@ -2013,12 +2013,18 @@ async function taskList(ctx, args) {
     /* #8464 item 2, as install/kosmos: how many checks agents have reported met (kosmos task check), after them. */
     const rs = Array.isArray(x.doneWhen) && Array.isArray(x.doneWhenResults) ? x.doneWhenResults.slice(0, x.doneWhen.length).filter((r) => r && typeof r.met === 'boolean' && typeof r.how === 'string') : [];
     // kosmos#9803: a report made before a delivered file was replaced is counted apart, never as met.
-    const rold = (r) => !!(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.at === 'string' && r.replaced.at);
-    const rmet = rs.filter((r) => r.met === true && !rold(r)).length;
-    const rnot = rs.filter((r) => r.met === false && !rold(r)).length;
+    /* kosmos#10725: and one made by the time the person accepted the last build (kosmos#10704) is counted apart too, as the
+       engine reads it (engine/tasks.js beforeAcceptOf, kept the same in engine/tasklist.js; inlined here as rold is, so an
+       older engine beside this CLI cannot break the list). That wins over a replaced file, as the task's page counts it. */
+    const racc = (r) => { const a = typeof x.buildAcceptedAt === 'string' ? Date.parse(x.buildAcceptedAt) : NaN; const t = typeof r.at === 'string' ? Date.parse(r.at) : NaN;
+      return Number.isFinite(a) && !(Number.isFinite(t) && t > a); };
+    const rold = (r) => !racc(r) && !!(r.replaced && typeof r.replaced === 'object' && typeof r.replaced.at === 'string' && r.replaced.at);
+    const rmet = rs.filter((r) => r.met === true && !rold(r) && !racc(r)).length;
+    const rnot = rs.filter((r) => r.met === false && !rold(r) && !racc(r)).length;
     const rrep = rs.filter(rold).length;
+    const racd = rs.filter(racc).length;
     const rw = rs.length ? ' [' + rmet + ' of ' + x.doneWhen.length + ' checks reported met' + (rnot ? ', ' + rnot + ' reported not met' : '')
-      + (rrep ? ', ' + rrep + ' reported before a file was replaced' : '') + ']' : '';
+      + (rrep ? ', ' + rrep + ' reported before a file was replaced' : '') + (racd ? ', ' + racd + ' reported before the build was accepted' : '') + ']' : '';
     const dw = Array.isArray(x.doneWhen) && x.doneWhen.length ? '    done when' + setBy + ': ' + x.doneWhen.map((c, i) => (i + 1) + ') ' + fold(c)).join(' ') + rw : '';
     ctx.out('[' + (x.number != null ? x.number : '?') + '] ' + (x.isClosed ? (Number.isInteger(x.replacedBy) ? '[replaced by ' + x.replacedBy + '] ' : x.closedUnrun === true ? '[not run] ' : '[done] ') :   /* #6923 */ (x.onHold === true ? '[on hold' + holdUntilWords(x) + '] ' + (x.builtAt ? builtTag(x) + builtInputTag(x) : '')   // #5864: the marks name the group first; kosmos#8934: and what built waits on
       : x.builtAt ? ((bt) => bt + builtInputTag(x) + (x.projectPaused === true && !bt.includes('[project paused]') ? '[project paused] ' : ''))(builtTag(x))   // #10640: the tag may lead with it
