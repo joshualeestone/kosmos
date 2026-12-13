@@ -79,8 +79,14 @@ test('kosmos#10972: the line runs the edit with the title in single quotes; a ti
   }
   assert.match(taskrepeat.titleFixLine('fleet', 7, 'Friday - x'), /^To fix the title: /, 'control: a dash inside the title is fine');
   assert.equal(taskrepeat.titleFixLine('fleet', 7, "Pete's Friday check"),
-    'To fix the title, change it to: Pete\'s Friday check (kosmos task edit fleet 7 --title "<new title>")');
+    'To fix the title, change it to: Pete\'s Friday check (kosmos task edit fleet 7 --title <the new title, quoted for your shell>)');
   assert.equal(taskrepeat.titleFixLine('fleet', 7, ''), '', 'no fix, no line');
+  // Round 3: the person's words (added on the page, or reworded there) are not an agent's to change: ask the person.
+  assert.equal(taskrepeat.titleFixLine('fleet', 7, 'Friday report', { personWords: true }),
+    "To fix the title, ask the person to change it to: Friday report (the person wrote this title; the button on the task's page changes it in one step)");
+  assert.equal(taskrepeat.personWordsOf({ addedVia: 'screen' }), true);
+  assert.equal(taskrepeat.personWordsOf({ addedVia: 'process', textByPerson: true }), true);
+  assert.equal(taskrepeat.personWordsOf({ addedVia: 'process' }), false, 'control: an agent\'s words');
 });
 
 test('kosmos#10972 round 1: setText refuses an edit naming a title that has changed since; control: the same title is let through', () => {
@@ -114,11 +120,13 @@ test('kosmos#10972: kosmos task show gives the fix after "Check the day"; contro
   const out = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday report' }), 7, 'fleet').lines.join('\n');
   assert.match(out, /Check the day[^\n]*Fridays\.\n[^\n]*Fix the title[^\n]*kosmos task edit fleet 7 --title 'Friday report'/);
   const quoted = tasklist.showLines(row({ ...clash, repeatTitleFix: "Pete's Friday check" }), 7, 'fleet').lines.join('\n');
-  assert.match(quoted, /\nFix the title: Pete's Friday check \(kosmos task edit fleet 7 --title "<new title>"\)/, 'a title with a quote: the title, then the shape');
+  assert.match(quoted, /\nFix the title: Pete's Friday check \(kosmos task edit fleet 7 --title <the new title, quoted for your shell>\)/, 'a title with a quote: the title, then the shape');
   const spaced = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday  report' }), 7, 'fleet').lines.join('\n');
   assert.match(spaced, /--title 'Friday  report'/, 'round 1: a double space is printed as the edit would set it');
   const hostile = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday \u001b[31m report' }), 7, 'fleet').lines.join('\n');
   assert.doesNotMatch(hostile, /\u001b/, 'a fix the board should never send, with an escape in it, is still scrubbed');
+  const person = tasklist.showLines(row({ ...clash, repeatTitleFix: 'Friday report', addedVia: 'screen' }), 7, 'fleet').lines.join('\n');
+  assert.match(person, /\nFix the title: Friday report \(the person wrote this title; the button on the task's page changes it in one step\)/, 'round 3: the person\'s words');
   const none = tasklist.showLines(row(clash), 7, 'fleet').lines.join('\n');
   assert.match(none, /Check the day/, 'control: the clash is shown');
   assert.doesNotMatch(none, /Fix the title/);
