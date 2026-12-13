@@ -212,6 +212,10 @@ check(Board.activityPhrase(["kind": "check-reported", "check": 1, "met": false],
 check(Board.activityPhrase(["kind": "check-corrected", "by": "mara", "check": 2, "met": true, "wasMet": false, "how": "the reason went away"], name: named) == "Mara corrected done-when check 2 to met (was not met) after it closed: the reason went away", "check-corrected: with what it was")
 check(Board.activityPhrase(["kind": "check-corrected", "by": "leo", "check": 3, "met": false, "wasMet": true], name: named) == "Leo corrected done-when check 3 to not met (was met) after it closed", "check-corrected: was met")
 check(Board.activityPhrase(["kind": "check-corrected", "check": 1, "met": false], name: named) == "An agent says done-when check 1 is not met after it closed", "check-corrected: a first report after the close")
+// kosmos#10592: a review recorded as its own event, word for word as the CLI (engine/taskactphrase.js).
+check(Board.activityPhrase(["kind": "reviewed", "by": "mara", "outcome": "approved"], name: named) == "Mara reviewed it: approved", "reviewed: approved")
+check(Board.activityPhrase(["kind": "reviewed", "by": "leo", "outcome": "changes", "scope": "the export step", "version": "v3", "note": "totals are off"], name: named) == "Leo reviewed it: changes asked (the export step, v3): totals are off", "reviewed: scope, version and note")
+check(Board.activityPhrase(["kind": "reviewed", "outcome": "finding", "fingerprint": "sha256:0123456789abcdef"], name: named) == "An agent reviewed it: a finding (file sha256:01234567)", "reviewed: a file fingerprint, nobody named")
 check(Board.activityPhrase(["kind": "edited"], name: named) != "edited", "CONTROL: edited no longer shows its bare kind")
 check(Board.activityPhrase(["kind": "run", "missedBefore": 1e300], name: { $0 }) == "Ran, after 1000000000 missed runs"
       && Board.activityPhrase(["kind": "undone", "files": 1e300], name: { $0 }) == "File changes undone (1000000000 files)",
