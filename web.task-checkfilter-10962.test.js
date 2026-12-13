@@ -53,7 +53,7 @@ test('#10962 the check-result lines are the reported and corrected checks, in or
   assert.deepEqual(tkActOnlyChecks(EV).map((e) => e.check), [1, 2], 'in the order they happened');
   assert.deepEqual(tkActOnlyChecks([]), []);
   assert.deepEqual(tkActOnlyChecks(null), [], 'a missing list is no lines');
-  assert.deepEqual(tkActOnlyChecks([null, { kind: 'said' }]), [], 'CONTROL: a run note or a message is not a check result');
+  assert.deepEqual(tkActOnlyChecks([null, { kind: 'said', text: 'check 1 is met' }, { kind: 'run', note: 'check 2 is met' }]), [], 'CONTROL: a message or a run note naming a check is not a check result');
 });
 
 test('#10962 the filter line shows only when there is something to filter, and is off until chosen', () => {
