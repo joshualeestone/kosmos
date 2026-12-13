@@ -16,3 +16,11 @@ WebKit delivers a scroll's event at its next rendering frame. paintRoom ends wit
 - The menu truly not opening in WebKit (the page's contextmenu handler made to return in WebKit, from a saved copy, restored): the fixed check fails R12 and C3 with `"scrolled":0`.
 - The fixed check on this branch: 69 pass.
 - Load alone (4 original and 4 fixed copies at once, 5 rounds) did not reproduce it here (0 of 20 either way); the forced race is the proof, the CI reds the symptom.
+
+## Review 1 (opus, blind)
+- No blocker. The cause and settle() read correct (scroll steps run before animation-frame callbacks in a rendering update).
+- WARNING taken: C3's reds are not explained by paintRoom's scroll (by C3 it was delivered long before). C3's cause is NOT measured; settle() before C3 covers a pending scroll of any origin, and `scrolled` will name it if it comes back.
+- WARNING taken: two frames after the menu shows, then read, so a menu that opens and then closes fails.
+- WARNING taken: the R12 control waits for its contextmenu to reach the page (a counter), then two frames, and fails if it never arrived.
+- NIT taken: settle() ends after 5 s whatever the frames do.
+- Mutation for the control (WebKit opens its menu over the person's own selection, from a saved copy, restored): R12 CONTROL fails {"kept":false,"arrived":true}.
