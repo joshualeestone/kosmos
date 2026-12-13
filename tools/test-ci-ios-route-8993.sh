@@ -50,6 +50,7 @@ RB='
     %w[xcodebuild\ -version -checkFirstLaunchStatus simctl\ list\ runtimes KOSMOS_CI_IOS_JOBS ConnectHardwareKeyboard kosmos-ui-sample- ps\ -p].each { |w| raise "#{n}'"'"'s preflight checks #{w}" unless pf["run"].include?(w.delete("\\")) }
   }
   File.write(ARGV[1], d["run"])
+  raise "ui and uikit run the same preflight (only ui'"'"'s copy is run below)" unless j["uikit"]["steps"][1]["run"] == j["ui"]["steps"][1]["run"] && j["uikit"]["steps"][1]["name"] == j["ui"]["steps"][1]["name"]
   File.write(ARGV[2], j["ui"]["steps"][1]["run"]) if ARGV[2]
 '
 if ! ruby -ryaml -e "$RB" "$WF" "$T/decide.sh" "$T/preflight.sh" 2>"$T/rb.err"; then
@@ -206,8 +207,10 @@ case "$1 $2 $3" in
   "simctl list devices") printf '%s\n' "== Devices ==" "-- iOS 26.5 --" \
       "    kosmos-ui-sample-999999-again (AAAAAAAA-1111-2222-3333-444444444444) (Booted) " \
       "    kosmos-ui-sample-$LIVEPID (DDDDDDDD-1111-2222-3333-444444444444) (Booted) " \
+      "    kosmos-ui-sample-999998-warm (EEEEEEEE-1111-2222-3333-444444444444) (Shutdown) " \
       "    iPhone 17 (BBBBBBBB-1111-2222-3333-444444444444) (Shutdown) " \
       "    my-kosmos-ui-sample-1 (CCCCCCCC-1111-2222-3333-444444444444) (Shutdown) " ;;
+  "simctl shutdown EEEEEEEE"*) echo "$2 $3" >> "$STUBLOG"; echo "Unable to shutdown device in current state: Shutdown" >&2; exit 149 ;;
   "simctl delete "*|"simctl shutdown "*) echo "$2 $3" >> "$STUBLOG" ;;
 esac
 exit 0
@@ -218,7 +221,9 @@ chmod +x "$T/bin/xcrun" "$T/bin/xcodebuild" "$T/bin/defaults"
 pre() { : > "$T/stub.log"; (cd "$T/cwd" && KBD="${1-}" STUBLOG="$T/stub.log" LIVEPID=$$ RUNNER_NAME=r1 PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -e "$T/preflight.sh" >"$T/log" 2>&1); echo $?; }
 rc="$(pre)"
 if [ "$rc" = 0 ] && [ "$(sort -u "$T/stub.log")" = "delete AAAAAAAA-1111-2222-3333-444444444444
-shutdown AAAAAAAA-1111-2222-3333-444444444444" ]; then pass "kosmos#11018 the preflight deletes a leftover kosmos-ui-sample simulator (its pid gone) and no other (a live run's, iPhone 17 and my-kosmos-ui-sample-1 kept)"
+delete EEEEEEEE-1111-2222-3333-444444444444
+shutdown AAAAAAAA-1111-2222-3333-444444444444
+shutdown EEEEEEEE-1111-2222-3333-444444444444" ]; then pass "kosmos#11018 the preflight deletes the leftover kosmos-ui-sample simulators (pid gone; booted, and shut down where shutdown fails as simctl's does), rc 0, and no other device (a live run's, iPhone 17 and my-kosmos-ui-sample-1 kept)"
 else fail "kosmos#11018 preflight sweep: rc $rc, touched: $(tr '\n' ' ' < "$T/stub.log")"; fi
 # CONTROL: without its sweep loop the preflight touches nothing, so the case above can fail.
 cp "$T/preflight.sh" "$T/preflight.real"; awk '/simctl list devices/ {skip=1} !skip {print} skip && /^ *done$/ {skip=0}' "$T/preflight.real" > "$T/preflight.sh"
