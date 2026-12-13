@@ -3,7 +3,9 @@
 /**
  * kosmos#10962: the task page's Conversation can show only the lines carrying a done-when check result.
  * tkActOnlyChecks (which lines) and tkActFilterPaint (the filter line, and what to draw under it), lifted from the page
- * and run against a stub of the three elements they touch. The browser check render-checkfilter-10962 covers the click.
+ * and run against a stub of the three elements they touch; then the real paintTaskActivity and tkMarkSeen with them,
+ * for what counts as seen (#6947), with the row builder stubbed. The click handler and the real rows are covered only
+ * by the browser check render-checkfilter-10962 (gated, so not part of this file's run).
  *
  *   node --test web.task-checkfilter-10962.test.js
  */
