@@ -300,6 +300,7 @@ render-room-block-8631
 render-room-busy-scope-2882
 render-room-files-9843
 render-room-msgbox-2806
+render-room-pins-11035
 render-room-reach-9837
 render-room-reply-3745
 render-room-scroll

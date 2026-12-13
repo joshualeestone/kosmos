@@ -7817,6 +7817,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .pj-pin-tx { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-pin-by { flex: none; color: var(--label-2); }
 .pj-pin .linkish { flex: none; font: inherit; }
+@media (hover: none) { .pj-pin { align-items: center; } .pj-pin .linkish { min-height: 44px; padding: 0 6px; } }   /* a phone tap target */
 .pj-arch-edge { display: flex; flex-wrap: wrap; gap: .5em; justify-content: center; align-items: baseline; margin: 8px 0 12px; font-size: .8rem; color: var(--k-ink-2); }
 #pj-room.pj-arch-on .msg-bd { opacity: .82; }
 /* The archive's controls are links, as the room's other secondary actions are (design shots, 10-27: as bordered buttons
@@ -89792,13 +89793,18 @@ function pjPinPostId(row) {
 async function pjPinPost(row) {
   const id = pjPinPostId(row), pid = PJ_CURRENT;
   if (!id || !pid) return;
-  let ok = false;
+  let ok = false, status = 0;
   try {
     const res = await fetch('/api/project/' + encodeURIComponent(pid) + '/room/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: id, kind: 'status' }) });
+    status = res.status;
     ok = res.ok;
   } catch { ok = false; }
   if (pid !== PJ_CURRENT) return;
-  const say = ok ? 'Pinned to the top of the room.' : 'We could not pin it. Try again.';
+  /* The board refuses a post that is not in this room (404) and a room already holding five other kinds (400). */
+  const say = ok ? 'Pinned to the top of the room.'
+    : status === 404 ? 'That message is no longer in this room, so it cannot be pinned.'
+    : status === 400 ? 'This room already has five pins. Unpin one first.'
+    : 'We could not pin it. Try again.';
   document.getElementById('pj-room-msg').textContent = ok ? '' : say;
   pjRoomAnnounce(say);
   if (ok) loadRoom();
