@@ -9,7 +9,7 @@
  *  - choosing it leaves only the check-result lines (an agent's report and one reported again after closing) and says
  *    how many it hides; the button says "Show everything" and is pressed,
  *  - a redraw of the same task (as the five-second read or an action does) keeps it,
- *  - another task opens unfiltered, with no filter line when it has no check result,
+ *  - another task opens unfiltered, with no filter line when it has no check result, and coming back finds it on,
  *  - "Show everything" brings every line back,
  *  - light 1400 and dark 390, with no sideways scroll and no page errors.
  *
@@ -84,15 +84,15 @@ function chk(ok, label, extra) {
       const checkRows = all.filter((r) => /says done-when check/.test(r));
       chk(checkRows.length === 2 && all.length > 2, `${tag} premise: two check results among other lines`, JSON.stringify(all));
       chk(await page.isVisible('#tk-act-only') && await text(page, '#tk-act-only') === 'Only check results'
-        && await page.getAttribute('#tk-act-only', 'aria-pressed') === 'false' && await text(page, '#tk-act-filter-say') === '',
-        `${tag} the filter shows, off: "Only check results", not pressed, no count`);
+        && await page.getAttribute('#tk-act-only', 'aria-pressed') === null && await text(page, '#tk-act-filter-say') === '',
+        `${tag} the filter shows, off: "Only check results" (the label names the action, no pressed state), no count`);
 
       await page.click('#tk-act-only');
       const only = await rows(page);
       chk(only.length === 2 && only.every((r) => /says done-when check/.test(r)), `${tag} on: only the two check-result lines`, JSON.stringify(only));
-      chk(await text(page, '#tk-act-only') === 'Show everything' && await page.getAttribute('#tk-act-only', 'aria-pressed') === 'true'
+      chk(await text(page, '#tk-act-only') === 'Show everything'
         && await text(page, '#tk-act-filter-say') === 'Showing 2 check results; ' + (all.length - 2) + ' other lines hidden.',
-        `${tag} the button says Show everything, pressed, and the count names what is hidden`, await text(page, '#tk-act-filter-say'));
+        `${tag} the button says Show everything, and the count names what is hidden`, await text(page, '#tk-act-filter-say'));
 
       await page.evaluate((num) => paintTaskActivity(num), a.number);
       await page.waitForTimeout(300);
@@ -102,8 +102,9 @@ function chk(ok, label, extra) {
       chk(await page.isHidden('#tk-act-filter') && !(await rows(page)).some((r) => /done-when check/.test(r)), `${tag} another task opens unfiltered, with no filter line`);
 
       await openTask(page, p.id, a.number);
-      await page.waitForFunction(() => !document.getElementById('tk-act-filter').hidden, null, { timeout: 5000 }).catch(() => {});
-      if (await text(page, '#tk-act-only') === 'Show everything') await page.click('#tk-act-only');
+      await page.waitForFunction(() => !document.getElementById('tk-act-filter').hidden, null, { timeout: 5000 });
+      chk((await rows(page)).length === 2 && await text(page, '#tk-act-only') === 'Show everything', `${tag} coming back to the task finds its choice still on`);
+      await page.click('#tk-act-only');
       chk(JSON.stringify(await rows(page)) === JSON.stringify(all) && await text(page, '#tk-act-only') === 'Only check results',
         `${tag} Show everything brings every line back, in order`, JSON.stringify(await rows(page)));
 
