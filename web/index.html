@@ -1639,6 +1639,10 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .sbadge:has(:focus-visible) .sbadge-x { opacity: 1; pointer-events: auto; }
 .sbadge-x:focus-visible { outline: none; border-color: var(--gold-bright); }   /* the clip cuts an outline (as .asb-close) */
 html.kapptabs .sbadge, body.myagents-folded .sbadge { display: none; }
+/* Review 6: two more places the corner holds something that stays put. The one-screen layout (body.consolidated), whose
+   rails scroll inside themselves to the window's bottom with no room for the badge; and the Tasks page's sticky Close
+   them bar (#tsk-bulk) while tasks are selected. */
+body.consolidated .sbadge, body:has(#tsk-bulk:not([hidden])) .sbadge { display: none; }
 @media (max-width: 1159px), (hover: none) { .sbadge { display: none; } }
 /* The last row of My Agents scrolls clear of the badge. */
 @media (min-width: 1160px) and (hover: hover) { html:not(.kapptabs) body.has-sbadge:not(.myagents-folded) .myagents-list { padding-bottom: 72px; } }

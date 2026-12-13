@@ -145,6 +145,8 @@ test('kosmos#10934 design review: the pinned badge is the black one in both them
   assert.match(PAGE, /\n\.sbadge:hover \{ pointer-events: auto; \}\n\.sbadge:has\(:focus-visible\) \{ pointer-events: auto; \}/);
   assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n\.sbadge:has\(:focus-visible\) \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
   assert.doesNotMatch(PAGE, /\.sbadge:focus-within/);
+  // Review 6: not in the one-screen layout, nor over the Tasks page's sticky Close them bar.
+  assert.match(PAGE, /\nbody\.consolidated \.sbadge, body:has\(#tsk-bulk:not\(\[hidden\]\)\) \.sbadge \{ display: none; \}\n/);
   assert.match(PAGE, /#s-sec-plus \.plus-store \{ display: inline-block; line-height: 0; border-radius: 8px; padding: 2px 0; \}/, 'the pane\'s badge links are not 44 px tall');
 });
 
