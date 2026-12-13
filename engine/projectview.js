@@ -555,7 +555,8 @@ function agentFilesOf(files) {
    its own threshold. Activity is the newest of: a post in its room (messages.lastPostAt, which leaves out Kosmos's own
    notes, #6341), any task's last activity (tasks.lastActivityOf, the board's "Quietest first" measure), and the project
    being made. A project whose quiet is expected (paused, archived, a test project, the starter project with no task, or
-   parked: every unfinished task on hold or built) says why and is never called quiet. A room log that cannot be read
+   parked: every unfinished task on hold or built, where a hold waiting on an outside event does not count, kosmos#10959)
+   says why and is never called quiet. A room log that cannot be read
    makes the answer "cannot say", never "quiet". This is a line of text for `project show`; it raises nothing on the
    board (#6209, #6341: no new "needs you"). */
 const QUIET_DAYS = 14;
