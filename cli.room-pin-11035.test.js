@@ -156,11 +156,11 @@ test('#11035: post --pin sends the word and says it was pinned; a failed pin say
     assert.match(r.out, /Posted to fleet\./);
     assert.match(r.out, /Pinned as merge-hold: kosmos room fleet shows it first\. It replaces m3\./);
   });
-  await withStub({ [POST]: { json: { delivery: { state: 'placed', id: 'm78' }, pinned: { kind: 'status', because: 'a room keeps at most 5 pins' } } } }, async (port) => {
+  await withStub({ [POST]: { json: { delivery: { state: 'placed', id: 'm78' }, pinned: { kind: 'status', because: 'this room already has 5 pins; unpin one first' } } } }, async (port) => {
     const r = await cli(port, ['post', '--pin=status', 'fleet', 'hello']);
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /Posted to fleet\./);
-    assert.match(r.out, /It was not pinned: a room keeps at most 5 pins\. kosmos room pin fleet <post-id> --kind status pins it\./);
+    assert.match(r.out, /It was not pinned: this room already has 5 pins; unpin one first\. kosmos room pin fleet <post-id> --kind status pins it\./);
   });
   // CONTROL: no --pin sends no pin field and says nothing about pins.
   await withStub({ [POST]: { json: { delivery: { state: 'placed', id: 'm79' } } } }, async (port, seen) => {
@@ -183,5 +183,20 @@ test('#11035 review 1: a board older than --pin posts it unpinned, and the CLI s
     assert.equal(r.code, 2, r.out);
     assert.match(r.out, /--pin takes a word, like merge-hold\./);
     assert.equal(seen.filter((s) => s.method === 'POST').length, 0);
+  });
+});
+
+test('#11035 review 3: a --pin post is not kept for later when the board serves another Kosmos (it would be replayed unpinned)', { skip: SKIP_POSIX_SHELL }, async () => {
+  await withStub({ [POST]: { status: 421, json: { wrongWorld: true } } }, async (port) => {
+    const r = await cli(port, ['post', '--pin', 'merge-hold', 'fleet', 'MERGE HOLD']);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /Nothing was posted: this board is serving another Kosmos, and a post with --pin is not kept to send later\./);
+    assert.doesNotMatch(r.out, /Send it again once your Kosmos is open/);   // the outbox was never reached
+  });
+  // Control: the same answer without --pin is kept (the outbox path is reached at all).
+  await withStub({ [POST]: { status: 421, json: { wrongWorld: true } } }, async (port) => {
+    const r = await cli(port, ['post', 'fleet', 'MERGE HOLD']);
+    assert.doesNotMatch(r.out, /a post with --pin is not kept/);
+    assert.match(r.out, /Send it again once your Kosmos is open/);   // the outbox path answered
   });
 });

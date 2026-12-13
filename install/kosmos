@@ -4263,6 +4263,8 @@ cmd_post() {
   case "$body" in '{"wrongWorld":true'*)
     # kosmos#10149: a check is a question, never kept: kept, it would be replayed later as a post.
     if [ "$check_only" = 1 ]; then say "Nothing was posted, and nothing was checked: this board is serving another Kosmos. Ask again once your own Kosmos is open."; exit 1; fi
+    # kosmos#11035: nor a post with --pin: a kept post would be replayed later without its pin.
+    if [ "$_pin_given" = 1 ]; then say "Nothing was posted: this board is serving another Kosmos, and a post with --pin is not kept to send later. Post it again once your own Kosmos is open."; _keep_piped; exit 1; fi
     if [ -n "$_pfile" ]; then say "Nothing was posted: this board is serving another Kosmos, and a post with a file is not kept to send later. Post it again once your own Kosmos is open."; _keep_piped; exit 1; fi
     keep_in_outbox post "$_data" ;; esac
   # ⚠️ Globs are ANCHORED on the top-level keys. The post response embeds

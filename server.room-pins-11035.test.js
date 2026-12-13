@@ -150,3 +150,17 @@ test('#11035: a pin whose post is not in the room reads as such, not as nothing'
   assert.equal(js.pinned[0].row, null);
   require('./engine/roompins').clearPin(room.busy, 'stale');
 });
+
+test('#11035 review 3: each pinned post carries its day; an agent\'s pin on a post the person archived is not shown to agents', async () => {
+  const roompins = require('./engine/roompins');
+  // m1 is archived (the person's marker) and 40 days old.
+  roompins.setPin(room.busy, { kind: 'by-person', id: 'm1', by: 'the person' });
+  roompins.setPin(room.busy, { kind: 'by-agent', id: 'm1', by: 'leo' });
+  try {
+    const head = (await get(room.busy, '?as=text&n=1')).text.split('\n\n')[0];
+    const [person, agent] = head.split(/\n(?=\[by-agent\])/);
+    assert.match(person, /^Pinned in this room:\n\[by-person\] pinned by the person \S+ \d+ \w+[^\n]*:\n  -- \S+ \d+ \w+[^\n]* --\n  [^\n]*\[m1\]/, person);
+    assert.match(agent, /^\[by-agent\] pinned by leo [^\n]*:\n  post m1 is in this room's archive, which agents do not read\.$/, agent);
+    assert.doesNotMatch(agent, /MERGE HOLD/);
+  } finally { roompins.clearProject(room.busy); }
+});
