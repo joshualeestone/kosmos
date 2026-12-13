@@ -530,6 +530,8 @@ extension Board {
             var what = s("via") == "agent" ? "Put on hold by an agent" : "Put on hold"
             if let until = s("until") {
                 what += " until " + (until.range(of: #"^task #[0-9]+$"#, options: .regularExpression) != nil ? until + " is closed" : timed(until))
+            } else if let event = s("untilEvent") {
+                what += ", waiting for " + event   // kosmos#10951: an outside event, never read as a time
             } else if isTrue(ev["untilCleared"]) { what += ", no longer waiting for anything" }
             // kosmos#7788: an agent's hold that waits on the person, or one that stopped waiting on them.
             return what + (isTrue(ev["forPerson"]) ? ", waiting on you" : isTrue(ev["forPersonCleared"]) ? ", no longer waiting on you" : "")
