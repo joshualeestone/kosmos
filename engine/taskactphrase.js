@@ -46,9 +46,9 @@ function phrase(ev, nameOfMember, opts) {
         const from = nameOf(ev.from);
         const why = [];
         if (Number.isSafeInteger(ev.freeMin) && ev.freeMin >= 0) why.push('free for at least ' + ev.freeMin + (ev.freeMin === 1 ? ' minute' : ' minutes'));
-        if (Number.isSafeInteger(ev.others) && ev.others >= 0) why.push(ev.others === 0 ? 'no other member of this project was free then' : ev.others + (ev.others === 1 ? ' other member was' : ' other members were') + ' free then too');
-        return (from ? 'The Assigner moved a part to ' + who + ' from ' + from + ', which had hit its usage limit' : 'The Assigner put ' + who + ' on a part')
-          + (why.length ? ': ' + why.join(', ') : '') + (typeof ev.role === 'string' && ev.role ? '. Its role here: ' + own(ev.role) + ' (role words are not matched to the task)' : ev.noRole === true ? '. No role set here' : '');
+        if (Number.isSafeInteger(ev.others) && ev.others >= 0) why.push(ev.others === 0 ? 'no other member could have been given it then' : ev.others + (ev.others === 1 ? ' other member' : ' other members') + ' could also have been given it then');
+        return (from ? 'The Assigner moved a part to ' + who : 'The Assigner put ' + who + ' on a part')
+          + (why.length ? ': ' + why.join(', ') : '') + (from ? '. It came from ' + from + ', which had hit its usage limit' : '') + (typeof ev.role === 'string' && ev.role ? '. Its role here: ' + own(ev.role) + ' (role words are not matched to the task)' : ev.noRole === true ? '. No role set here' : '');
       }
       return who ? who + ' put on a part' : 'A part left with nobody on it';
     }
