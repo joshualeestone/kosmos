@@ -171,19 +171,16 @@ test('on win32 a Gemini or Grok that exists but carries no verified marker is no
 /* ------------------------------------------------------------------------- */
 /* The real Windows pipeline: tar.exe, the brotli expand, the .cmd launcher, and a real prove. */
 
-function winFixture(files, mark = () => {}) {
+function winFixture(files) {
   const dir = fs.mkdtempSync(path.join(SANDBOX, 'fix-'));
   for (const [rel, bytes] of files) {
     const abs = path.join(dir, ...rel.split('/'));
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, bytes);
   }
-  mark('fixture files written');
   const tgz = path.join(dir, 'fixture.tgz');
   execFileSync(runners.tarBin('win32'), ['-czf', tgz, '-C', dir, 'package']);
-  mark('tar.exe -czf done');
   const integrity = 'sha512-' + crypto.createHash('sha512').update(fs.readFileSync(tgz)).digest('base64');
-  mark('hashed');
   return { tgz, integrity };
 }
 
@@ -224,13 +221,17 @@ const downloadFrom = (src) => (url, file, job) => {
    after it on all twelve. The fixture is setup, not what the test is about, so it is built here with its own budget
    (a hook's timeout replaces --test-timeout for that hook) and the test's 60 s times only the install. The hook
    never throws: a failure is kept, and the Grok test fails on it, naming it, so the file's other tests are not
-   failed by it. Its steps, with the event-loop stalls timeline() sees, open the test's timeline line. */
+   failed by it. Its steps, with the event-loop stalls timeline() sees, are printed as their own MEASURED line when
+   it ends, or 30 s before its budget runs out (a hook's own signal is not aborted by its time-out, measured), and
+   open the test's timeline line, on their own clock. */
 let grokFixture = null;
 let grokSetup = null;
 let grokSetupError = '';
 test.before(async () => {
   if (!onWin) return;
   grokSetup = timeline();
+  const late = setTimeout(() => grokSetup.tell('setup still running'), 10 * 60000 - 30000);
+  late.unref();
   try {
     // The "grok.exe" is a copy of this node.exe, compressed as the vendor ships it; the real
     // prove runs it with --version, which node answers.
@@ -251,12 +252,16 @@ test.before(async () => {
   } catch (err) {
     grokSetupError = String((err && err.message) || err);
     grokSetup.mark('failed: ' + grokSetupError);
-  } finally { grokSetup.stop(); }
+  } finally {
+    clearTimeout(late);
+    grokSetup.tell(grokFixture ? 'setup done' : 'setup failed');
+    grokSetup.stop();
+  }
 }, { timeout: 10 * 60000 });
 
 test('win32: Grok unpacks with tar.exe, expands grok.exe.br, proves, and is vouched for', { skip: !onWin && 'win32 only' }, async (t) => {
   const tl = timeline();
-  tl.mark('setup (its own budget): ' + (grokSetup ? grokSetup.said() : 'not run'));
+  tl.mark('setup, on its own clock: [' + (grokSetup ? grokSetup.said() : 'not run') + ']');
   // node also aborts the signal when a test ends normally; by then tell() has already run, so this says nothing.
   t.signal.addEventListener('abort', () => tl.tell('cancelled'));
   try {
