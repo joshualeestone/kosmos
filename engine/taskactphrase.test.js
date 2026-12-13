@@ -42,6 +42,8 @@ const EVENTS = [
   { kind: 'done-when-set', person: true, doneWhen: 'it builds' }, { kind: 'done-when-set', by: 'mara-discord' }, { kind: 'done-when-set' },
   { kind: 'done-when-set', person: true, changedCheck: 2, was: 'old words', doneWhen: '1) a 2) b' }, { kind: 'done-when-set', by: 'mara-discord', changedCheck: 1, doneWhen: '1) a' },   // #7990
   { kind: 'done-when-cleared', person: true }, { kind: 'done-when-cleared', by: 'leo-discord' }, { kind: 'done-when-cleared' },
+  // kosmos#10957 follow-up: a clear that names the checks it took off, with two, one and no reports dropped.
+  { kind: 'done-when-cleared', by: 'leo-discord', replaced: '1) a 2) b', dropped: 2 }, { kind: 'done-when-cleared', person: true, replaced: '1) a', dropped: 1 }, { kind: 'done-when-cleared', replaced: '1) a' },
   // kosmos#8664: a title, a detail, both, a cleared detail; by the person, an agent, and nobody named.
   { kind: 'edited', person: true, fromTitle: 'Fix login', title: 'Fix login on iPhone' }, { kind: 'edited', by: 'mara-discord', detail: 'new words' },
   { kind: 'edited', by: 'leo-discord', fromTitle: 'a', title: 'b', fromDetail: 'x', detail: null, detailCleared: true }, { kind: 'edited', fromTitle: 'a', title: 'b' }, { kind: 'edited' },
