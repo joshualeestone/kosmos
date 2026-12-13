@@ -94,7 +94,7 @@ test('#11035: room pin sends the post and kind with the agent token and says it 
 }));
 
 test('#11035: with no --kind the pin is status; a replaced pin is named', { skip: SKIP_POSIX_SHELL }, () => withStub({
-  [PIN]: { json: { ok: true, pin: { kind: 'status', id: 'm9', by: '', setAt: 'x' }, replaced: { id: 'm3', by: 'x', setAt: 'y' } } },
+  [PIN]: { json: { ok: true, pin: { kind: 'status', id: 'm9', by: '', setAt: 'x' }, replaced: { kind: 'status', id: 'm3', by: 'x', setAt: 'y' } } },   // the board's own shape (roompins.setPin): kind first
 }, async (port, seen) => {
   const r = await cli(port, ['room', 'pin', 'fleet', 'm9']);
   assert.equal(r.code, 0, r.out);

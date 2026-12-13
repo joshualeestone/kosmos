@@ -7304,7 +7304,7 @@ cmd_room() {
       2??)
         if [ "$_pverb" = pin ]; then
           say "Pinned $_ppost in $_pproj as $_pkind. kosmos room $_pproj shows it first."
-          because=$(printf '%s' "$_pbody" | sed -n 's/.*"replaced":{"id":"\(m[0-9]*\)".*/\1/p')
+          because=$(printf '%s' "$_pbody" | sed -n 's/.*"replaced":{[^}]*"id":"\(m[0-9]*\)".*/\1/p')
           [ -z "$because" ] || say "It replaces $because, which was pinned as $_pkind."
         else
           case "$_pbody" in
