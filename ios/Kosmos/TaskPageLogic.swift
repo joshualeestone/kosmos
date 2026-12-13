@@ -490,7 +490,13 @@ extension Board {
             return (who.map { $0 + " set" } ?? "Set") + " what done means" + (s("doneWhen").map { ": " + $0 } ?? "") + lost
         case "done-when-cleared":
             let who = person ? "You" : nameOf("by")
-            return (who.map { $0 + " took" } ?? "Took") + " off what done means"
+            // kosmos#10957 follow-up: the checks a clear took off and how many reports went (as the engine).
+            var lost = ""
+            if let was = s("replaced") {
+                let dropped = integer(ev["dropped"]) ?? 0
+                lost = ". Its checks were: " + was + (dropped > 0 ? " (\(dropped) " + (dropped == 1 ? "report" : "reports") + " on them dropped)" : "")
+            }
+            return (who.map { $0 + " took" } ?? "Took") + " off what done means" + lost
         // kosmos#8679: the page's check-reported and edited (kosmos#8664) words; before, both showed their bare kind.
         case "check-reported":
             let who = nameOf("by") ?? "An agent"

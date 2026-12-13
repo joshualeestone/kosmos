@@ -267,10 +267,18 @@ test('kosmos#10957 a new list over different checks answers with the checks it r
   assert.deepEqual(w.json.replaced, ['it builds', 'the "phone" test passes']);
   assert.equal(w.json.replacedListed, "1. 'it builds'; 2. 'the 'phone' test passes'");
   assert.equal(w.json.dropped, 1);
-  // Control: the same list again, and a clear, answer with no replaced fields.
+  // Control: the same list again answers with no replaced fields.
   const same = await setDoneWhen(id, n, { doneWhen: ['it ships'] });
   assert.equal(same.status, 200);
   assert.equal('replaced' in same.json, false, 'the same list replaced nothing');
+  // kosmos#10957 follow-up: a clear answers with the checks it took off, so the CLIs can name them.
   const cleared = await setDoneWhen(id, n, { doneWhen: null });
-  assert.equal('replaced' in cleared.json, false, 'a clear is not a replacement');
+  assert.equal(cleared.status, 200, JSON.stringify(cleared.json));
+  assert.deepEqual(cleared.json.replaced, ['it ships']);
+  assert.equal(cleared.json.replacedListed, "1. 'it ships'");
+  assert.equal(cleared.json.dropped, 0);
+  // Control: clearing a task that has no checks answers with nothing more.
+  const again = await setDoneWhen(id, n, { doneWhen: null });
+  assert.equal(again.status, 200);
+  assert.equal('replaced' in again.json, false, 'a clear of no checks took nothing off');
 });

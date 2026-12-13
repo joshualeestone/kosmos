@@ -2406,7 +2406,8 @@ function setText(projectId, n, { sentence, detail } = {}, { by = null, person = 
    legitimate act, but it is never silent: the activity row keeps the list it replaced and how many reports went, and
    `opts.report`, when the caller passes an object, is given { replaced: [...checks], listed: "1. 'a'; 2. 'b'", dropped: <n> }
    for its reply (listed as a refusal lists them, with no double quote, so the CLI's sed can lift it whole).
-   A first list, the same list again and a clear give nothing. */
+   A first list and the same list again give nothing. A clear that took checks off gives the same, so its answer and
+   its activity row name the checks it took off and the reports that went with them (kosmos#10957 follow-up). */
 /**
  * #5152 slice 1: set, change or clear (`doneWhen` null or []) what finished means for a task. Checked whole before
  * the write. A CLOSED task is refused: closing is the end of the work, and changing what done meant after it would
@@ -2421,7 +2422,7 @@ function setDoneWhen(projectId, n, doneWhen, opts = {}) {
   const next = doneWhenValue(doneWhen);
   let lost = null;
   const changed = changeDoneWhen(projectId, n, () => next, opts, (before, dropped) => {
-    if (!before || !next) return {};
+    if (!before) return {};
     lost = { replaced: before.slice(), listed: checksListed(before), dropped };
     return { replaced: doneWhenWords(before), ...(dropped ? { dropped } : {}) };
   });
@@ -2516,7 +2517,7 @@ function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = 
   if (didChange) {
     taskchat.record(projectId, changed.number, next
       ? { kind: 'done-when-set', doneWhen: doneWhenWords(next), ...(recordExtra ? recordExtra(before, dropped) : {}), ...(person ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {}) }
-      : { kind: 'done-when-cleared', ...(person ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {}) });
+      : { kind: 'done-when-cleared', ...(recordExtra ? recordExtra(before, dropped) : {}), ...(person ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {}) });
   }
   return changed;
 }
