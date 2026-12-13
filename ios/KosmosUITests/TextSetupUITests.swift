@@ -5,7 +5,9 @@ import XCTest
 // sent. The shots take the simulator's own appearance: XCUIDevice.shared.appearance did not change it on an iOS 27.0
 // simulator (two runs, both "dark" sets came out light), so dark shots come from `xcrun simctl ui <device> appearance dark`.
 final class TextSetupUITests: XCTestCase {
-    override func setUp() { super.setUp(); continueAfterFailure = false }
+    // kosmos#10946: upright before each test. A test that turns the device sets it back as it ends, but a run measured
+    // the next-but-two test still launching on its side, so every test starts from portrait rather than trusting that.
+    override func setUp() { super.setUp(); continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait }
 
     private func launch(_ sample: String, largeText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
