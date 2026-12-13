@@ -105,7 +105,8 @@ function assignerObjects(raw) {
   }
   return out;
 }
-const carriesWhy = (o) => /\bwhy\s*[,}:]/.test(o) || /\btakeBack\s*:\s*true\b/.test(o);
+// Review 3: a key, so preceded by { or , (a word inside a string value is not one).
+const carriesWhy = (o) => /[{,]\s*why\s*[,}:]/.test(o) || /[{,]\s*takeBack\s*:\s*true\b/.test(o);
 
 test('kosmos#10956 every Assigner made the code builds carries why, or is a take-back', () => {
   const root = path.join(__dirname, '..');
@@ -118,18 +119,26 @@ test('kosmos#10956 every Assigner made the code builds carries why, or is a take
   const files = holders.filter((f) => f !== 'engine/tasks.js');   // tasks.js's are what assignerWhy RETURNS, not a made a caller passes
   let found = 0;
   for (const f of files) {
-    for (const o of assignerObjects(fs.readFileSync(path.join(root, f), 'utf8'))) {
+    const raw = fs.readFileSync(path.join(root, f), 'utf8');
+    const objs = assignerObjects(raw);
+    /* Review 3: as many objects read as the raw file has matches, so a span the comment blanking swallowed (a '/*' inside
+       a string) or a new give fails here instead of passing unread. A mention in a real comment would also fail it: then
+       reword the comment or count it here. */
+    assert.equal(objs.length, (raw.match(/via\s*:\s*['"`]assigner['"`]/g) || []).length, f + ': the reader did not see every Assigner give');
+    for (const o of objs) {
       found += 1;
       assert.ok(carriesWhy(o), f + ': an Assigner give that records no why: ' + o.slice(0, 200));
     }
   }
-  assert.ok(found >= 3, 'fixture: at least the three made objects server.js builds today, found ' + found);
+  assert.equal(found, 3, 'the three made objects server.js builds today; a new or hidden Assigner give: check it carries why. Found ' + found);
   // CONTROLS: the reader finds other spellings and orders, through nested braces, and the check can fail.
   const odd = assignerObjects('x({ onlyIfFree: true, ...(a ? { b } : {}), via:"assigner" }); y({ via: `assigner`, why })');
   assert.equal(odd.length, 2, 'the reader missed a spelling: ' + JSON.stringify(odd));
   assert.equal(carriesWhy(odd[0]), false, 'CONTROL: a give with no why passed');
   assert.equal(carriesWhy(odd[1]), true, 'CONTROL: a shorthand why was missed');
   assert.equal(carriesWhy(assignerObjects("z({ via: 'assigner', // why,\n onlyIfFree: true })")[0]), false, 'CONTROL: a why in a comment passed');
+  assert.equal(carriesWhy("{ via: 'assigner', note: 'why, not' }"), false, 'CONTROL: a why inside a string value passed');
+  // Known gap, stated: a trailing comment straight after a quote ('a'// why,) is not blanked.
 });
 
 test('kosmos#10956 review 1: a message notice with a non-string from does not say "from null"', () => {
