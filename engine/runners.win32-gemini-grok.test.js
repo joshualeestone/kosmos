@@ -188,8 +188,9 @@ function winFixture(files, mark = () => {}) {
 }
 
 /* kosmos#10735: the Grok install test once ran 73 s against CI's 60 s limit (it usually takes about 4), and nothing
-   said which step was slow. It keeps a timeline: each fixture step, each install phase, and any stretch over a second
-   in which this file's event loop did not run (a synchronous step holding it). The test prints the timeline once,
+   said which step was slow. It keeps a timeline: each step, each install phase, and any stretch over a second in
+   which this file's event loop did not run (a synchronous step holding it). Since kosmos#10735's second half the
+   fixture is built in a hook with its own timeline, which opens the test's. The test prints the timeline once,
    as a MEASURED line (tools/windows-tests.js copies those into the CI log, on a pass too): when it ends, or when it
    is cancelled by a time-out, whichever comes first. */
 function timeline() {
@@ -218,44 +219,48 @@ const downloadFrom = (src) => (url, file, job) => {
   return Promise.resolve();
 };
 
-/* kosmos#10735, measured on twelve green Windows runs of main (2026-12-12): building the Grok fixture took 2.1 to 2.4 s
-   to the end of tar.exe on eleven and 18 s on one (event loop held 21.4 s), while the install settled 1.4 to 2.2 s
+/* kosmos#10735, measured on twelve green Windows runs of main (2026-12-12): the Grok fixture took 1.5 to 2.4 s to
+   the end of tar.exe on eleven and 18 s on one (event loop held 21.4 s), while the install settled 1.4 to 2.2 s
    after it on all twelve. The fixture is setup, not what the test is about, so it is built here with its own budget
-   (a hook's timeout replaces --test-timeout for that hook) and the test's 60 s times only the install. tar.exe runs
-   asynchronously, so a slow archive no longer holds this file's event loop. The setup steps are printed with the
-   test's timeline. */
+   (a hook's timeout replaces --test-timeout for that hook) and the test's 60 s times only the install. The hook
+   never throws: a failure is kept, and the Grok test fails on it, naming it, so the file's other tests are not
+   failed by it. Its steps, with the event-loop stalls timeline() sees, open the test's timeline line. */
 let grokFixture = null;
-let grokSetupSaid = 'not built';
+let grokSetup = null;
+let grokSetupError = '';
 test.before(async () => {
   if (!onWin) return;
-  const t0 = Date.now();
-  const steps = [];
-  const mark = (what) => steps.push((Date.now() - t0) + ' ms ' + what);
+  grokSetup = timeline();
   try {
     // The "grok.exe" is a copy of this node.exe, compressed as the vendor ships it; the real
     // prove runs it with --version, which node answers.
     const br = zlib.brotliCompressSync(fs.readFileSync(process.execPath), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } });
-    mark('brotli compress done (' + br.length + ' bytes)');
+    grokSetup.mark('brotli compress done (' + br.length + ' bytes)');
     const dir = fs.mkdtempSync(path.join(SANDBOX, 'fix-'));
     fs.mkdirSync(path.join(dir, 'package', 'bin'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'package', 'bin', 'grok.exe.br'), br);
-    mark('fixture files written');
+    grokSetup.mark('fixture files written');
     const tgz = path.join(dir, 'fixture.tgz');
-    await new Promise((resolve, reject) => execFile(runners.tarBin('win32'), ['-czf', tgz, '-C', dir, 'package'], (err) => (err ? reject(err) : resolve())));
-    mark('tar.exe -czf done');
+    // The same two-minute box as the product's own tar call in runners.js.
+    await new Promise((resolve, reject) => execFile(runners.tarBin('win32'), ['-czf', tgz, '-C', dir, 'package'],
+      { timeout: 120000, windowsHide: true }, (err) => (err ? reject(err) : resolve())));
+    grokSetup.mark('tar.exe -czf done');
     const integrity = 'sha512-' + crypto.createHash('sha512').update(fs.readFileSync(tgz)).digest('base64');
-    mark('hashed');
+    grokSetup.mark('hashed');
     grokFixture = { tgz, integrity };
-  } finally { grokSetupSaid = steps.join(' | '); }
+  } catch (err) {
+    grokSetupError = String((err && err.message) || err);
+    grokSetup.mark('failed: ' + grokSetupError);
+  } finally { grokSetup.stop(); }
 }, { timeout: 10 * 60000 });
 
 test('win32: Grok unpacks with tar.exe, expands grok.exe.br, proves, and is vouched for', { skip: !onWin && 'win32 only' }, async (t) => {
   const tl = timeline();
-  tl.mark('setup (its own budget): ' + grokSetupSaid);
+  tl.mark('setup (its own budget): ' + (grokSetup ? grokSetup.said() : 'not run'));
   // node also aborts the signal when a test ends normally; by then tell() has already run, so this says nothing.
   t.signal.addEventListener('abort', () => tl.tell('cancelled'));
   try {
-    assert.ok(grokFixture, 'the Grok fixture was not built; setup: ' + grokSetupSaid);
+    assert.ok(grokFixture, 'the Grok fixture was not built (' + (grokSetupError || 'no error kept') + '); ' + tl.said());
     clear('grok');
     tl.mark('cleared');
     const { tgz, integrity } = grokFixture;
