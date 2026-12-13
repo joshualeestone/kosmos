@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: acceptios-10724
-diff_hash: 5da3bc3b2a6cea73fefcac213e520c1e9e26b9215f42e4c3f323db3aff012878
+diff_hash: 2baec9dcc0438f360a4873a11e1683fc9cbed3036878ac0a76c6bfc0a63bd69c
 validation: "ios/LogicTests/run-taskpage.sh on a frozen copy of HEAD: PASS 1347/1347. Controls: canAcceptBuild without the repeat test FAILs exactly the 2 when-it-shows checks; the beforeAccept line removed FAILs exactly the 2 check-words checks. server.ios-routes-6838.test.js 5/5. iPhone UI test runs on CI's hosted Macs."
 subdir_audit: "ios/Kosmos (TaskPageLogic, TaskPageModel, TaskPageView), ios/LogicTests/taskpage, ios/KosmosUITests/TaskPageActionsUITests, server.ios-routes-6838.test.js"
 timestamp: 2026-12-13T22:11:09Z
