@@ -24,3 +24,12 @@ stored. ios/LogicTests/taskpage covers each arm, and the iPhone CI jobs build an
 - run-taskpage.sh on a frozen copy of the commit, through queued-heavy (swiftc for macOS; no simulator): PASS 1288/1288.
 - Control: the same tests with only the event reading removed: 4 targeted FAILs.
 - The iPhone UI jobs on the PR (Baron's ui-ready) build the view.
+
+## Review round 1 (opus, blind): 0 BLOCKERs, 0 WARNINGs, 1 NIT
+- [NIT] "An outside event" can be picked in the phone's menu, where the board's option is disabled. LEFT: the app targets
+  iOS 16 and `.selectionDisabled` is iOS 17, and the reviewer could not say a menu-style Picker honours it; I cannot see
+  it on this Mac (no simulator). Picking it only returns to what is stored (`holdSameWait` true against the base), so
+  Save stays off and no wrong body can be sent; the reviewer confirmed that path. What would change my mind: a person
+  reading it as a new choice, seen on a real phone or in Baron's UI run.
+- Server side, checked from source after the round: a screen hold (`viaScreen`) with no `until` reaches
+  engine/tasks.js setOnHold's `want = ... : null`, so the condition is cleared and the hold kept, as the board relies on.
