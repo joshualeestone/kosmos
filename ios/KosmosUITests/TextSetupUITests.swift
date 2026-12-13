@@ -143,7 +143,7 @@ final class TextSetupUITests: XCTestCase {
         for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
             XCTAssertTrue(el.isHittable && el.frame.minY >= top, "\(what) is not in view with the number pad up", file: file, line: line)
             XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY + 1,
-                                     "\(what) is under the number pad (it ends \(Int(el.frame.maxY - pad.frame.minY)) pt below its top)", file: file, line: line)
+                                     "\(what) is under the number pad (it ends \(Int((el.frame.maxY - pad.frame.minY).rounded())) pt below its top)", file: file, line: line)
         }
     }
 
