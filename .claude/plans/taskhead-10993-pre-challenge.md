@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskhead-10993
-diff_hash: 4689a684d15873ff1720a1081d5b2a6c29e1f6a62344c322b926879b29da2e17
+diff_hash: a5c31d62333237a7f61d2591b84118ae128336a0603f62b5bec61d5d3bb5818e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T10:02:53Z
+timestamp: 2026-12-13T11:56:15Z
 iterations: 3
 converged: true
 ---
@@ -24,3 +24,6 @@ converged: true
 
 #### Iteration 3 (opus, blind, whole branch): converged
 - No blocker, no warning. NITs taken: H2 asserts the stack; plan count; README row.
+
+#### Rebase onto main c5793f3709 (resolved by hand)
+- The README row conflicted twice with main's updated `render-titlewrap-10981.js` row (#10992 merged): main's row kept, this branch's row after it, nothing else changed (range-diff: the two README hunks and gated.txt's context only). On the rebased branch: render-taskhead-10993 12 pass, render-titlewrap-10981 10 pass, browser-checks-*.test.js and tools.browser-checks-*.test.js 145 pass, gated.txt in byte order.
