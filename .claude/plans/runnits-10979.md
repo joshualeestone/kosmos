@@ -1,6 +1,7 @@
 # runnits-10979: the run-file leftovers (Fleet Builders task 64)
 
-Stacked on runfile-10979 (PR #10985); rebased onto main once that merges. Review diff: origin/runfile-10979...HEAD.
+Built stacked on runfile-10979 (PR #10985). #10985 merged 12-13 12:24 CST, and this branch is rebased onto main (its
+10 commits squashed into one; the originals are on origin at 1403bdfadf). Review diff: origin/main...HEAD.
 
 ## What
 - Engine (recordRun): a first run whose start (repeatSetAt, else createdAt) is later than the report gives no verdict, as
@@ -28,6 +29,12 @@ Stacked on runfile-10979 (PR #10985); rebased onto main once that merges. Review
 
 ## Weakest premise
 That a start time later than the report can only mean a clock set back. A start could be stamped on a clock that was
-ahead; the result is then no verdict, which is honest rather than wrong. recordRun
-takes the report time from the board's own clock (Date.now()) unless a caller passes one, so only such a caller can
-meet this case.
+ahead; the result is then no verdict, which is honest rather than wrong. The case is reachable through the normal
+route: the ran route passes the board's own Date.now(), but repeatSetAt and createdAt were stamped earlier by the same
+board, so a board whose clock is set back between that stamp and a run meets it with no special caller.
+
+## Not done here: the cause in the history row
+The cause (why) goes into lastRunFile, which the CLI reads, but not into the task's run event in its history, which
+still carries only fileInRun and fileSince. So the page, the iPhone and the agent activity line show a no-verdict run
+as "last changed X" with no cause, while the CLI names one. Nothing claims a window either way; carrying why into the
+event would be a change to the event shape on three surfaces, so it is left for its own card.
