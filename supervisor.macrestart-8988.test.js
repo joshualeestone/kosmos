@@ -324,8 +324,10 @@ test('#8988 LIVE: the agent dies with its hook intact and a live, active split p
   } finally { f.cleanup(); }
 });
 
-/* A client attached to a session through a pty (script(1), macOS's argument order), and the mode its pane is in. */
-async function modeOfAttached(f, session) {
+/* A client attached to a session through a pty (script(1), macOS's argument order), and the mode its pane is in. With
+   `untilInMode`, the read waits up to 10 s for the pane to enter a mode (the CONTROL, which expects one, kosmos#11013);
+   without it, the read is made 800 ms after the attach, because an arm that expects no mode has no signal to wait on. */
+async function modeOfAttached(f, session, untilInMode = false) {
   /* A real pipe for stdin, held open: node's own stdio is a socket, which script(1) refuses, and a closed one ends the
      client at once. Its own process group, so the whole pipeline ends with it. */
   const clientEnv = { ...process.env, TERM: 'xterm-256color' };
@@ -334,8 +336,13 @@ async function modeOfAttached(f, session) {
     { stdio: 'ignore', detached: true, env: clientEnv });
   try {
     await f.until(() => (f.tx('list-clients', '-t', session, '-F', '#{client_name}').stdout || '').trim() !== '', 'a client to attach to ' + session);
+    const mode = () => (f.tx('list-panes', '-t', session, '-F', '#{pane_in_mode} #{pane_mode}').stdout || '').trim();
+    if (untilInMode) {
+      for (let i = 0; i < 200 && !/^1/.test(mode()); i++) await new Promise((r) => setTimeout(r, 50));
+      return mode();
+    }
     await new Promise((r) => setTimeout(r, 800));   // the queued error, if any, is shown on attach
-    return (f.tx('list-panes', '-t', session, '-F', '#{pane_in_mode} #{pane_mode}').stdout || '').trim();
+    return mode();
   } finally { try { process.kill(-client.pid, 'SIGKILL'); } catch { /* already gone */ } }
 }
 const SKIP_MODE = SKIP || (process.platform !== 'darwin' && 'script(1) takes different arguments here');
@@ -353,7 +360,7 @@ test('#8988 MODE: a crash leaves no tmux error to open over another agent\'s pan
        runner the 0.3 s could run out before the id, remain-on-exit and hook calls below: dead before its id was read
        (cp '', so the wait below could never pass), or before its hook was set (no error queued, so the CONTROL reads
        '0'). */
-    const ctl = f.tx('new-session', '-d', '-s', 'ctl', 'read -r _; exit 1');
+    const ctl = f.tx('new-session', '-d', '-s', 'ctl', "/bin/sh -c 'read -r _; exit 1'");
     assert.equal(ctl.status, 0, ctl.stderr);
     const cp = (f.tx('list-panes', '-t', 'ctl', '-F', '#{pane_id}').stdout || '').trim();
     assert.match(cp, /^%\d+$/, 'the control pane has an id');
@@ -361,7 +368,7 @@ test('#8988 MODE: a crash leaves no tmux error to open over another agent\'s pan
     assert.equal(f.tx('set-hook', '-p', '-t', cp, 'pane-died', 'run-shell true ; kill-session -t nosuchsession').status, 0, 'the control hook');
     assert.equal(f.tx('send-keys', '-t', cp, 'Enter').status, 0, 'the control pane told to exit');
     await f.until(() => (f.tx('list-panes', '-a', '-F', '#{pane_id} #{pane_dead}').stdout || '').includes(cp + ' 1') || !(f.tx('list-panes', '-a', '-F', '#{pane_id}').stdout || '').includes(cp), 'the control pane to die');
-    assert.match(await modeOfAttached(f, 'control'), /^1/, 'CONTROL: the arm can see a failing hook command');
+    assert.match(await modeOfAttached(f, 'control', true), /^1/, 'CONTROL: the arm can see a failing hook command');
     fresh(f, 'keep');
     f.tell('exit 8');
     await f.ends(one);
