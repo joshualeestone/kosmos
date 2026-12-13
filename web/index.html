@@ -20676,7 +20676,7 @@ window.kosmosMeasureScrollbarWidth();
           <p class="dhint" style="margin:6px 0 0;">If you also get the same notification from your iPhone on this computer, you can stop the phone's copy: open System Settings, then Notifications, then Allow notifications from iPhone, and turn off Kosmos.</p></div>
         <button class="toggle" id="mn-toggle" role="switch" aria-label="Notify me on this computer when an agent messages me, posts in a project or needs me" aria-describedby="mn-refused" hidden><i></i></button>
       </div>
-      <p class="dhint" id="mn-refused" style="margin:8px 0 0;" hidden>macOS is not showing notifications from Kosmos, so none appear even with this on, and the Dock shows no count. To allow them: open System Settings, then Notifications, then Kosmos, and turn on Allow notifications.</p>
+      <p class="dhint" id="mn-refused" style="margin:8px 0 0;" hidden>macOS is not showing notifications from Kosmos, so none appear even with this on. To allow them: open System Settings, then Notifications, then Kosmos, and turn on Allow notifications.</p>
       <!-- kosmos#9827 (Josh 12-05: never asked, and nothing in Settings showed where things stood): which state this Mac
            is in, and the one button that helps (macNoticeStatePaint). -->
       <p class="dhint" id="mn-state" role="status" style="margin:8px 0 0;" hidden></p>
@@ -20762,6 +20762,9 @@ window.kosmosMeasureScrollbarWidth();
           <p class="dhint" style="margin:2px 0 0;">In the Kosmos app, the icon in the Dock shows how many things are waiting on you: agents that need you and unread messages. On by default.</p></div>
         <button class="toggle" id="wb-toggle" role="switch" aria-label="Show the waiting count on the Kosmos icon" hidden><i></i></button>
       </div>
+      <!-- kosmos#10069: macOS draws no Dock count for an app whose notifications it refuses, so the count's own setting says so,
+           whatever the notifications switch says (the person may have turned that off, or never seen the question). -->
+      <p class="dhint" id="wb-refused" style="margin:8px 0 0;" hidden>macOS is not showing notifications from Kosmos, so the Dock shows no count. To show it: open System Settings, then Notifications, then Kosmos, and turn on Allow notifications. The count comes back within a few minutes.</p>
       <p class="dhint" id="wb-note" role="status" tabindex="-1"></p>
     </section>
     <!-- #2436 (Josh, 2026-09-07): the master on/off for the #2407 new-message sound.
@@ -31760,6 +31763,9 @@ if (typeof window !== 'undefined' && window.addEventListener) {
     paintSwitch('mn-toggle', typeof on === 'boolean' ? on : null);
     const refused = document.getElementById('mn-refused');
     if (refused) refused.hidden = !(on === true && e.detail.refused === true);   // only a real "macOS said no" shows it
+    // kosmos#10069: the Dock count is gone whenever macOS refuses, whatever the switch above says.
+    const dockRefused = document.getElementById('wb-refused');
+    if (dockRefused) dockRefused.hidden = e.detail.refused !== true;
     /* kosmos#9827: an app from before the state was sent says only on and refused. The board's log hears denied from
        it; the box paints no buttons for it, since that app has none of their handlers (review: Open System Settings
        would do nothing there). Its refusal line (mn-refused, above) still shows. */

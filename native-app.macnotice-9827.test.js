@@ -281,7 +281,7 @@ test('#9827: after a Don\'t Allow, Settings says macOS is not showing them, and 
   assert.match(tell, /refused: \\\(refused \? "true" : "false"\)/);
   // The page shows the line only for a real refusal with the switch on.
   const handlers = [];
-  const els = { 'mn-refused': { hidden: true } };
+  const els = { 'mn-refused': { hidden: true }, 'wb-refused': { hidden: true } };
   const fake = { addEventListener: (n, f) => handlers.push([n, f]) };
   const src = SCRIPT.slice(SCRIPT.indexOf("  window.addEventListener('kosmos-notice-setting'"), SCRIPT.indexOf("document.getElementById('mn-toggle') && document.getElementById('mn-toggle').addEventListener"));
   // The slice starts inside the page's `if (window.addEventListener) {` and ends after its closing brace.
@@ -295,6 +295,25 @@ test('#9827: after a Don\'t Allow, Settings says macOS is not showing them, and 
   assert.equal(els['mn-refused'].hidden, true, 'switched off here: nothing to explain');
   fire({ on: true, refused: 'yes' });
   assert.equal(els['mn-refused'].hidden, true, 'only a real true');
+});
+
+test('#10069: under App icon, a refusal says the Dock shows no count, whatever the notifications switch says', () => {
+  assert.match(PAGE, /<p class="dhint" id="wb-refused"[^>]*hidden>macOS is not showing notifications from Kosmos, so the Dock shows no count\. To show it:/);
+  const handlers = [];
+  const els = { 'mn-refused': { hidden: true }, 'wb-refused': { hidden: true } };
+  const fake = { addEventListener: (n, f) => handlers.push([n, f]) };
+  const src = SCRIPT.slice(SCRIPT.indexOf("  window.addEventListener('kosmos-notice-setting'"), SCRIPT.indexOf("document.getElementById('mn-toggle') && document.getElementById('mn-toggle').addEventListener"));
+  new Function('window', 'document', 'paintSwitch', '{\n' + src)(fake, { getElementById: (id) => els[id] || null }, () => {});
+  const fire = (detail) => handlers.find(([n]) => n === 'kosmos-notice-setting')[1]({ detail });
+  fire({ on: false, refused: true });
+  assert.equal(els['wb-refused'].hidden, false, 'switched off here and macOS refuses: the Dock line still shows');
+  assert.equal(els['mn-refused'].hidden, true, 'while the notifications line stays hidden');
+  fire({ on: true, refused: true });
+  assert.equal(els['wb-refused'].hidden, false, 'switched on and refused: it shows');
+  fire({ on: true, refused: false });
+  assert.equal(els['wb-refused'].hidden, true, 'CONTROL: macOS allows: no line');
+  fire({ on: false, refused: 'yes' });
+  assert.equal(els['wb-refused'].hidden, true, 'only a real true');
 });
 
 test('#9827: the person\'s own click or key press drops a held click, so it never pulls them away later', () => {
