@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: dayfix-10972
-diff_hash: 72c24c0611aea27249186466c0787e37e78d79cb4085dde2b794cd3d6d501c82
+diff_hash: f72a6066271ae5f97f06c2e5edd31dd990fb84b35eeb43be1e2e60f6a444fa27
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T10:28:09Z
+timestamp: 2026-12-13T11:52:58Z
 iterations: 8
 converged: true
 ---
@@ -119,3 +119,9 @@ converged: true
 - Blind read of the resolution (sonnet): 0 BLOCKER, 0 WARNING, 0 NIT. The seven files both sides touched have no
   overlapping hunks or shared identifiers. dayfix-10972 7/7, task-repeat-4787 22/22, donewhen-replaced-10957 6/6,
   task-runpost-10696 5/5, cli.task-reviewer-4787 7/7; every tools.windows-kosmos-cli test file passed (parity 12/12).
+
+#### Fourth rebase, onto c5793f3709 (#10992 and #10592 merged)
+- The same README row conflict: #10992 changed the render-titlewrap-10981 row under this branch's render-dayfix-10972
+  row. Resolved the same way (the branch's dayfix row, main's titlewrap row), by the same checked resolver.
+- Measured: the README diff against main adds only the dayfix row; outside it and the plans, the branch's changed lines
+  are byte-identical to the pre-rebase head's (614 lines, -U0).
