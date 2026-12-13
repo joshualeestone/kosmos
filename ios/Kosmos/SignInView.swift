@@ -720,8 +720,9 @@ struct SignInView: View {
     private static let pairRadius: CGFloat = 12
     /// After the pad has opened (about 0.25 s; twice that, to be past it): a scroll made as it starts aims at the old height.
     /// If it lands early, the row may sit under the pad until the person scrolls; nothing else is lost. The step is read
-    /// again when the timer fires, so a step left in that half second is not scrolled. Two triggers can queue two scrolls
-    /// for one opening (the step, then focus); both aim at the same place, so the second does nothing visible.
+    /// again when the timer fires, so a step left in that half second is not scrolled. Several triggers can queue more
+    /// than one scroll for one opening (the step, then focus); all aim at the same place, so the later ones do nothing
+    /// visible.
     /// A person who starts scrolling within that half second can be moved back to the row once; after it, nothing moves.
     /// kosmos#10946: in landscape too. Review 7 skipped it there, reasoning that the row at the bottom edge would push the
     /// code boxes off the top. Measured on an iPhone 17e simulator (iOS 27.0) at the default and an accessibility text

@@ -42,7 +42,9 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 
 A new UI test opens the code step upright, waits for the pad, turns the device on its side, and checks the code boxes
 are in view and Send again and Sign in are not under the pad. It checks where the row ends up after a turn, not which
-trigger moved it (the turn's, or the pad's new height on the new layout, which can also fire). Every test in the class now starts upright (setUp): besides the large-text launch above, in another local run
+trigger moved it (the turn's, or the pad's new height on the new layout, which can also fire). It always requires
+the row and the boxes to end above the pad; the boxes' top below the Back bar only where the space is at least 150 pt
+(the iPhone 17e has about 177), so a smaller CI iPhone is not a red for the trade named above. Every test in the class now starts upright (setUp): besides the large-text launch above, in another local run
 testTheSignInScreenIsButtonsAndSixBoxes launched on its side and hung. ui-sample.sh's count for TextSetupUITests goes from 8 to 9.
 
 ## Tests
