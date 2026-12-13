@@ -4314,6 +4314,10 @@ function blockRules(sessionName, cliShown) {
          told of it here. */
       'When a hold has no natural end, give it a date to ask again: `--until <date>` (like 2026-12-15, which is midnight',
       'UTC, or 2026-12-15T15:00Z for a time). When it passes, Kosmos asks you whether it should still wait.',
+      /* kosmos#10951: an outside event can be named, but a hold has one condition, so the event and the date are a choice. */
+      'When it waits on something outside Kosmos you can name (a PR merging, a reply), `--until-event "<what it waits for>"`',
+      'shows it as what the hold waits for. Kosmos cannot see that happen, so nobody is asked again: to be asked on a date',
+      'instead, give `--until <date>` and say the event in `--because`.',
       /* kosmos#9096 item 3 (an agent's feedback, 11-25): a "thanks, nothing needed" note arrived with the usual answer
          command, which costs a round trip. --no-reply exists on both (#2908, #7893) and is never
          inferred from the words, so the sender is taught it where it writes the closing note. */

@@ -41,6 +41,11 @@ The person cannot type an event (agents set them). When one is stored, the Wait-
 - Round 2: an event may hold no bracket of any kind (NFKC Ps/Pe, < >) and no control character, so it cannot end or
   forge a mark where it is printed (holdsOf reads the line's last mark). The form's select change above. The CLIs'
   help again says a task or time condition is told to the owner.
+- Round 3: a test arm for an invisible format character. The projectview point again: filed as #10959.
+- Round 4: a hold has one condition, so an event gives up #10496's date to ask again. Decided: keep one condition and
+  say the choice in the agents' instructions (an event alone is never asked about again; for a date, give --until and
+  put the event in --because). Rejected for now: an event together with a date, which touches every reader again;
+  filed as #10958. Weakest premise: that agents read the instructions line and choose the date when it matters.
 
 ## Weakest premise
 That the report's hold waited on an outside event rather than an unrecorded task or time (the report does not say).
