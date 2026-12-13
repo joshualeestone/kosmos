@@ -64,11 +64,12 @@ const LEAVING = new WeakSet();
    this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
 /* kosmos#10870: closing a page cancels its polls the same way, and WebKit reports those too. The 12-12 nightly's three
    arrived 2548ms after a light remote.test page opened, with no Log out on it: the reduced-motion arm (R1) closes about
-   1.8s after it opens on this Mac. So the window also opens when a page's teardown starts (unroute, below), and those are
-   counted apart (CLOSING), so a green night says whether teardown was where they came from. */
+   1.8s after it opens on this Mac. So the window also opens just before unroute closes a page, and those are counted apart
+   (CLOSING), so a green night says whether teardown was where they came from. */
 const CLOSING = new WeakSet();
 const LO1_AT = new WeakMap();   // page -> { click: ms, newDoc: ms or 0, noDoc: true when none came within 8s }
 const OPENED_AT = new WeakMap();   // page -> ms it was opened
+const READY_AT = new WeakMap();   // page -> ms open() handed it to its arm (kosmos#10870: before it, open() is still loading and reloading it)
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },
@@ -158,8 +159,8 @@ const teardownFails = [];
     // The page closes before the context's route goes: on WebKit that route is what answers remote.test, and a page
     // still polling without it would reach real DNS and report a page error.
     const unroute = async (ctx, page) => {
-      LEAVING.add(page); CLOSING.add(page);   // kosmos#10870: teardown cancels the page's polls, as a navigation does
       await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+      LEAVING.add(page); CLOSING.add(page);   // kosmos#10870
       await page.close().catch((e) => teardownFails.push('page.close: ' + (e && e.message)));
       await ctx.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
     };
@@ -196,7 +197,9 @@ const teardownFails = [];
         let when = '';   // put before the message: the run's summary keeps only the first 200 characters of a FAIL line
         if (cutOffByReload(e.message, 'http://' + host + ':' + port)) {
           const now = Date.now(), t = LO1_AT.get(page);
+          const ready = READY_AT.get(page);
           when = '[' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
+            + (ready ? (now - ready) + 'ms into its arm, ' : 'while open() was still loading it, ')
             + (!t ? 'no Log out click on this page'
               : (now - t.click) + 'ms after the LO1 click, '
                 + (t.newDoc ? (now - t.newDoc) + 'ms after the new document' : t.noDoc ? 'the wait for the new document ended without one' : 'before the new document'))
@@ -223,6 +226,7 @@ const teardownFails = [];
       await page.reload({ waitUntil: 'networkidle' });
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
       await page.waitForFunction(() => document.querySelectorAll('#alist .lrow, #grid .acard').length >= 2 && (document.getElementById('nav-badge-agents') || {}).hidden === false, null, { timeout: 15000 }).catch(() => {});
+      READY_AT.set(page, Date.now());
       return { ctx, page };
     };
     const E = '[' + engine + '] ';
