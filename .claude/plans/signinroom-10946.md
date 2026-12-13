@@ -16,7 +16,7 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    added (no scroll under 300 pt above the pad), on the premise that the row at the bottom edge would push the code boxes
    off the top. Measured on an iPhone 17e simulator, at the default and an accessibility text size, with the skip
    removed: the boxes stay below the Back bar (80 pt and 99 pt, the bar at 42 and 32), and with the skip in place Sign
-   in sat under the pad (235 pt, the pad at 219). The number pad has no return key and six digits do not submit, so Sign
+   again ended under the pad (235 pt, the pad at 219). The number pad has no return key and six digits do not submit, so Sign
    in is the only way on. So the row now scrolls into view in landscape too, and again when the iPhone turns with the
    code field focused (a turn is not read as the pad opening, so nothing else would). The race the card names (a timer
    reading the height from before a slow pad) no longer matters, since no guard reads it. Rejected: deciding landscape by
@@ -26,8 +26,8 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    about 177 pt on an iPhone 17e, and a company's sign-in link (about 50 pt) or an error line between the boxes and the
    row, or a smaller iPhone or a larger text size, would push the focused boxes partly under the Back bar. They keep
    focus, so typing still lands, and Sign in stays reachable, which is the trade made here.
-   A side effect seen in the measuring: the large-text test, run straight after a landscape test, launched while the
-   simulator was still turning back, and the skip left the row under the pad. With the skip gone the row is scrolled
+   A side effect seen in the measuring: in one local run the large-text test, run after a landscape test, launched
+   while the simulator was still turning back, and the skip left the row under the pad. With the skip gone the row is scrolled
    on that launch too; the tests now also start upright (setUp) and turn back in tearDown.
 3. **The sentence.** `SignIn.codeSentWords` is what the logic test checks; the view joins the same three parts itself, for
    the bold address. The UI test now checks the whole label (the sample address with its break points), so a drift in
@@ -42,16 +42,17 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 
 A new UI test opens the code step upright, waits for the pad, turns the device on its side, and checks the code boxes
 are in view and Send again and Sign in are not under the pad. It checks where the row ends up after a turn, not which
-trigger moved it (the turn's, or the pad's new height on the new layout, which can also fire). Every test in the class now starts upright (setUp): a sideways launch leaked into a later test in one
-local run and hung it. ui-sample.sh's count for TextSetupUITests goes from 8 to 9.
+trigger moved it (the turn's, or the pad's new height on the new layout, which can also fire). Every test in the class now starts upright (setUp): besides the large-text launch above, in another local run
+testTheSignInScreenIsButtonsAndSixBoxes launched on its side and hung. ui-sample.sh's count for TextSetupUITests goes from 8 to 9.
 
 ## Tests
 
 Local simulator runs (iPhone 17e, iOS 27.0) before they were stopped: the class passed on the first commit; with the
 landscape skip in place (the whole-sentence equality, zero-width spaces included, was in that first commit and
-passed, so XCTest passes them through in the label), the on-its-side test's measurements showed Sign in under the pad (235 pt, pad at 219), and with
+passed, so XCTest passes them through in the label), the on-its-side test's measurements showed Send again under the pad (235 pt, pad at 219), and with
 it removed both the boxes and the row in view; one run of testTheTextScreens failed ("the phone pad covers Text me a
-code") and passed in the class and three times alone, a screen this change does not reach. From here the iPhone tests
+code") and passed in the class and three times alone. Its cause is unmeasured: the screen is one this change does not
+touch, but the run was in a class that turned the device, so the orientation leak (now reset in setUp) may be it. From here the iPhone tests
 run only on CI's hosted Macs (the PR's ui tests and uikit list jobs).
 
 Not covered by any test: on its side at a large text size (where the boxes are most likely to go under the Back bar),

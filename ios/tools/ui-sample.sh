@@ -85,7 +85,8 @@ done
 #   texted-code and refused-number screens, (kosmos#9615) the way out for a new person on the email and code
 #   steps, and (kosmos#9727) the sign-in drawn natively: buttons not links, Back not Close, the six code boxes, the
 #   email with the setup steps (7 checks; the count was left at 3 when this branch added four, and CI's count caught it);
-#   (kosmos#10937) the code row scrolled above the number pad at a large text size (8).
+#   (kosmos#10937) the code row scrolled above the number pad at a large text size (8); (kosmos#10946) the code boxes
+#   and the row in view on its side (9).
 # kosmos#8959 slice B1a: AccountScreenUITests, Settings' account row opening the native account screen, its rows and the
 #   Retire sheet (1 check; no chat list, so this plain-arm run only). Slice B1b: the second step offered, set up and on (1 more).
 #   Slice B1c: passkeys (Remove asks first, Add) and a sign-in from a new place (Not me asks first) (1 more).
