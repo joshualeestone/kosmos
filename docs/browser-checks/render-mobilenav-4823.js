@@ -64,8 +64,8 @@ const LEAVING = new WeakSet();
 /* kosmos#10870: closing a page probably cancels its polls the same way. The 12-12 nightly's three arrived 2548ms after a
    light remote.test page opened (OPENED_AT, stamped before open() loads it), with no Log out on it; on this Mac the
    reduced-motion arm (R1) starts its teardown about 1.8s after that same stamp. So LEAVING also opens when unroute
-   starts, and those are counted apart (CLOSING, read only for that count) with the pages they came from, so a night
-   with any says whether R1's teardown was one. */
+   starts, and those are counted apart (CLOSING, read only for that count) with the kinds of page they came from, so
+   a night with any says whether R1's teardown was one. */
 const CLOSING = new WeakSet();
 /* kosmos#10870: the nightly runner reports these cut-offs OUTSIDE LO1's window (ignored=0 on three red nights) and
    this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
@@ -150,7 +150,11 @@ const teardownFails = [];
   const errs = [];
   let ignored = 0;   // kosmos#10226: printed with "no page errors", so a log shows whether the filter fired
   let atTeardown = 0;   // kosmos#10870: of those, how many came once the page's teardown had started
-  const teardownPages = new Map();   // kosmos#10870: of those, each page (engine, theme, host, options, LO1) -> first age
+  // kosmos#10870: of those, each kind of page (engine, theme, host, options, LO1) -> how many, and the first one's age
+  // after its page opened; and the most any one page had, which a check below keeps to a handful.
+  const teardownKinds = new Map();
+  const teardownPerPage = new WeakMap();
+  let teardownMost = 0;
   for (const engine of ENGINES) {
     const browser = await playwright[engine].launch(engine === 'chromium'
       ? { headless: process.env.HEADED === '0', args: ['--host-resolver-rules=MAP remote.test 127.0.0.1'] }
@@ -204,7 +208,10 @@ const teardownFails = [];
           if (CLOSING.has(page)) {
             atTeardown += 1;
             const tag = engine + ' ' + theme + ' ' + PAGE_TAG.get(page) + (LO1_AT.has(page) ? ' LO1' : '');
-            if (!teardownPages.has(tag)) teardownPages.set(tag, Date.now() - OPENED_AT.get(page));
+            const k = teardownKinds.get(tag) || { n: 0, first: Date.now() - OPENED_AT.get(page) };
+            k.n += 1; teardownKinds.set(tag, k);
+            const mine = (teardownPerPage.get(page) || 0) + 1;
+            teardownPerPage.set(page, mine); teardownMost = Math.max(teardownMost, mine);
           }
           return;
         }
@@ -478,10 +485,15 @@ const teardownFails = [];
       await browser.close().catch((e) => teardownFails.push('browser.close: ' + (e && e.message)));
     }
   }
-  // The counts first and the pages last: a red line is cut to 200 characters in the run's summary.
+  // The counts first: a red line is cut to 200 characters in the run's summary, so the kinds of page, last, survive
+  // only in the full log.
   chk(errs.length === 0, 'no page errors', 'ignored cut-offs=' + ignored + ' (at teardown ' + atTeardown + ') '
     + JSON.stringify(errs.slice(0, 3))
-    + [...teardownPages].slice(0, 8).map(([t, ms]) => ' [teardown: ' + t + ' +' + ms + 'ms]').join(''));
+    + [...teardownKinds].slice(0, 8)
+      .map(([t, k]) => ' [teardown: ' + t + ' x' + k.n + ', first ' + k.first + 'ms after open]').join(''));
+  // kosmos#10870: a page's teardown cancels only what it had in flight (three polls on the 12-12 nightly), so the
+  // window above stays a diagnostic: many more on one page would be something else, and it is not ignored.
+  chk(teardownMost <= 6, 'no page had more than 6 of its own cut-offs at teardown', String(teardownMost));
   chk(unsettled === 0, 'every wait for the menu to settle settled', String(unsettled));
   chk(abortedLive === 0, 'no proxied remote.test request failed while its page was open (kosmos#5921)', abortedLive + ' ' + JSON.stringify(abortedWhy.slice(0, 3)));
   chk(teardownFails.length === 0, 'every context and browser closed cleanly (kosmos#5921)', JSON.stringify(teardownFails));

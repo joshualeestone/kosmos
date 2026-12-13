@@ -15,8 +15,9 @@ out click on this page" at about 2.5s: R1 closing (on this Mac its shut starts 1
 the nightly's 2548ms counts from), the LO1 page before its click, and any light page during open()'s reload. The other
 light pages close after 12s. Closing a page probably cancels its polls the same way a navigation does (not reproduced
 here, see below). So the cut-off window also opens when a page's teardown starts (`unroute`, which `shut` and the final
-cleanup both call). Those are counted apart ("at teardown N", with up to eight pages and the age each first did), so
-a night with any names the pages; a night with none says nothing either way. A red one now names its phase (below).
+cleanup both call). Those are counted apart ("at teardown N", with up to eight kinds of page, how many each, and the
+first one's age after open), so a night with any names the kinds of page; a night with none says nothing either way.
+A red one now names its phase (below).
 
 Rejected: dropping "no page errors" for WebKit, or ignoring the message at any moment. Either would hide a real
 cross-origin failure or a cut-off in the middle of an arm.
@@ -25,6 +26,9 @@ Also considered: open() reloads every page once it is first idle, which also cut
 opening. That is less likely (the reload waits for the network to go quiet) but not ruled out. So the failure text now
 also says which phase each cut-off came in: "in open()" while open() is still loading the page, or "arm +Nms" for
 how far into its arm (review round 1).
+
+No page may have more than 6 at teardown (a check fails past that), so the wider window stays a diagnostic rather
+than a mask for a teardown that really breaks (review round 6).
 
 ## Weakest premise
 This Mac's WebKit never reports these cut-offs, not even with the polls held in flight at teardown, so the source is
