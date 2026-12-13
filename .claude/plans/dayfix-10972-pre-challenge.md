@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: dayfix-10972
-diff_hash: 4b878136b240b047800f4e93f2b9040f283a6f926f90fb8f3436191bd1ae915f
+diff_hash: 72c24c0611aea27249186466c0787e37e78d79cb4085dde2b794cd3d6d501c82
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T07:32:40Z
+timestamp: 2026-12-13T10:28:09Z
 iterations: 8
 converged: true
 ---
@@ -109,3 +109,13 @@ converged: true
 ### Validation
 - pre-pr: rc 0 at e404942c95 (722 test files and the gates). After it: engine/dayfix-10972.test.js 7/7; server.task-repeat-4787 and cli.task-reviewer-4787 pass; the 17 test files naming setText or the text route pass (271); every web.* test passes (4413).
 - Browser check render-dayfix-10972 (F1 to F8, light 1400 and dark 390) passes and fails against main's page; each surface-matched check ran on this branch (see the commit trailers).
+
+#### Third rebase, onto 2e29b52f63 (kosmos#10960 and #10989 merged)
+- The pool parked 3e0cde9702: it no longer rebased on main. The only conflicts were in docs/browser-checks/README.md, where
+  main's corrected render-titlewrap-10981 row (#10989) sat under this branch's render-dayfix-10972 row. The resolution
+  keeps the branch's dayfix row and main's titlewrap row.
+- Measured: the README diff against main adds only the dayfix row; outside it and the plans, the branch's changed lines
+  are identical before and after (682 lines, -U0, index and hunk lines dropped).
+- Blind read of the resolution (sonnet): 0 BLOCKER, 0 WARNING, 0 NIT. The seven files both sides touched have no
+  overlapping hunks or shared identifiers. dayfix-10972 7/7, task-repeat-4787 22/22, donewhen-replaced-10957 6/6,
+  task-runpost-10696 5/5, cli.task-reviewer-4787 7/7; every tools.windows-kosmos-cli test file passed (parity 12/12).
