@@ -89,6 +89,27 @@ test('#10975 review 1: a rebased fix that renames a file is on main, whatever th
   assert.equal(await landedcheck.inMainOf(task(r, fix)), true, 'a rebased rename read as not on main');
 });
 
+test('#10975 review 2: an origin/HEAD naming a branch that is gone falls back to origin/main', async () => {
+  const r = setup('stalehead');
+  git(r.dir, 'merge', '-q', '--no-ff', '-m', 'merge fix', 'fix');
+  pushMain(r);
+  git(r.dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master');   // renamed away: no such ref
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), true, 'a stale origin/HEAD made it unanswerable');
+  git(r.dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  landedcheck.resetForTests();
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), true, 'CONTROL: a live origin/HEAD');
+});
+
+test('#10975 review 2: a rebased fix more than one scan chunk below main\'s tip is still found', async () => {
+  const r = setup('deep');
+  git(r.dir, 'cherry-pick', r.shas[0]);
+  for (let i = 0; i < 130; i += 1) git(r.dir, 'commit', '-q', '--allow-empty', '-m', 'later ' + i);   // empty: no patch-id, yet listed
+  for (let i = 0; i < 5; i += 1) { fs.writeFileSync(path.join(r.dir, 'n' + i + '.txt'), i + '\n'); git(r.dir, 'add', '.'); git(r.dir, 'commit', '-q', '-m', 'file ' + i); }
+  pushMain(r);
+  assert.ok(Number(git(r.dir, 'rev-list', '--count', r.shas[0] + '..origin/main')) > 100, 'FIXTURE: more than one chunk');
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), true);
+});
+
 test('#10975 a squash of several commits matches none of them, so each stays not on main', async () => {
   const r = setup('squash', 2);
   git(r.dir, 'merge', '-q', '--squash', 'fix');
