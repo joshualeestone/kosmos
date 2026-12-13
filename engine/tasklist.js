@@ -181,7 +181,7 @@ function waitsWords(x, now = Date.now()) {
     const timed = until.startsWith('until') ? (on ? on + ', ' : 'waits ') + until : on;
     // kosmos#10951: an event outside the project, in the holder's words ("waits for the PR to merge").
     const ev = u && typeof u.event === 'string' && u.event ? 'for ' + one(u.event) : '';
-    const time = ev ? (timed ? timed + ', ' : 'waits ') + ev : timed;
+    const time = ev ? (timed ? timed + ', and ' : 'waits ') + ev : timed;
     // #8577 nit: a person's hold keeps saying so when it also names a condition (only the person lifts it).
     const held = x.onHoldByPerson === true ? 'held by the person' : '';
     const words = time && held ? time + ' (' + held + ')' : time || held;

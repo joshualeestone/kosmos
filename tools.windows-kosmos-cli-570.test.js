@@ -611,7 +611,7 @@ test('#10951 Windows task hold --until-event sends the event as words and says n
   assert.deepEqual(t.calls[0].body, { onHold: true, until: { event: ev } });
   assert.match(t.out, /It waits for: relay "PR" 969 merges/);
   assert.match(t.out, /Kosmos cannot see that happen, so take it off hold when it does/);
-  for (const args of [['--until-event'], ['--until-event', 'x', '--until-task', '5']]) {
+  for (const args of [['--until-event'], ['--until-event', ''], ['--until-event', 'x', '--until-task', '5']]) {
     const r = await run(['task', 'hold', 'p1', '3', ...args]);
     assert.equal(r.code, 2, args.join(' ') + ': ' + r.err);
     assert.equal(r.calls.length, 0, args.join(' ') + ' was sent');

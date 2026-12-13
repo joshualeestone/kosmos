@@ -201,6 +201,15 @@ function chk(ok, label, extra) {
       await waitText(page, '#tk-hold-until', /^Waiting for: /);
       chk(await text(page, '#tk-hold-until') === 'Waiting for: December 20, 2026.',
         `${tag} an event reads as written ("Waiting for: December 20, 2026."), never as a time`, await text(page, '#tk-hold-until'));
+      // Review 2: the Wait-for select agrees with the line, and leaving the event clears it while the hold stays.
+      chk(await page.inputValue('#tk-hold-for') === 'event' && await page.isHidden('#tk-hold-for-when'),
+        `${tag} the Wait-for select shows An outside event, with no Until row`, await page.inputValue('#tk-hold-for'));
+      await page.selectOption('#tk-hold-for', '');
+      await page.click('#tk-hold-save');
+      await page.waitForFunction(() => !document.getElementById('tk-hold-until').textContent, null, { timeout: 5000 }).catch(() => {});
+      chk(stored(p.id, 3).onHold === true && stored(p.id, 3).onHoldUntil === undefined && await page.isHidden('#tk-hold-for-event'),
+        `${tag} Nothing in particular, saved, clears the event and keeps the hold`, JSON.stringify(stored(p.id, 3)));
+      tasks.setOnHold(p.id, 3, false, { viaScreen: true });   // Save made it the person's; back to an agent's hold
       tasks.setOnHold(p.id, 3, true, { until: { task: 1 } });   // back as the steps below expect it
       await page.evaluate(async () => { await pjReload(); });
       await waitText(page, '#tk-hold-until', /^Waiting for task 1 to close\.$/);

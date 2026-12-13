@@ -2091,6 +2091,8 @@ function holdUntilOf(raw, p, self, now = Date.now()) {
     if (typeof raw.event !== 'string') throw bad('the event a hold waits for must be words');
     const ev = raw.event.replace(/\s+/g, ' ').trim();
     if (!ev) throw bad('the event a hold waits for needs a few words');
+    // kosmos#10951 review 2: no bracket of any kind, so the words cannot end or open a mark where they are printed.
+    if (/[\p{Ps}\p{Pe}<>]/u.test(ev.normalize('NFKC')) || /[\p{Cc}\p{Cf}]/u.test(ev)) throw bad('the event a hold waits for cannot contain brackets or control characters');
     if (ev.length > HOLD_EVENT_MAX) throw bad(`the event a hold waits for can be at most ${HOLD_EVENT_MAX} characters` + wasLong(ev.length));
     return { event: ev };
   }
