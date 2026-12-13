@@ -7,7 +7,9 @@ Card: kosmos#11009 (from 12-13 feedback). Design call on the card (comment 76774
    how long it has waited:
    - its standing needs_you report, as the board reads it (selfreport.read, so a restart or a session end ends it),
      dated from read()'s askedAt;
-   - each open task it holds an open part of, on hold for the person, dated from when the hold was marked for them;
+   - each open task it holds an open part of, on hold for the person, read as the person's Tasks row reads it
+     (engine/holdtold.js): dated from the first time Kosmos saw the agent tell them (onHoldToldAt), "not asked yet"
+     when it has not, and listed apart when they answered after the latest ask;
    - the direct messages it sent after the person last wrote (count, oldest age), called messages, never questions.
    An undated item is listed last as "date unknown". Nothing open is said plainly.
 2. The summary reminder: already built by #6209, unchanged here (see Decided).
@@ -34,6 +36,9 @@ Card: kosmos#11009 (from 12-13 feedback). Design call on the card (comment 76774
 - The standing question is read()'s, not a second copy of its rule: an earlier version re-derived it from the history and
   kept a question past a restart that the board had already retired (review 1).
 - A picked option (a person's row with `wire`) counts as the person writing.
+- A hold is dated from the tell, not the mark (review 5): the mark says when it was set, the tell when the person was
+  asked, and a new reason is a new question (setOnHold drops the tell). An untold hold claims no waiting age, and an
+  answered one is not counted as waiting on them (holdtold.answeredOpen, as `kosmos task show` says it).
 - The agent's instructions are not changed to name `kosmos asks`; it is in `kosmos --help`. Adding it to every role's
   instructions is a separate, wider change.
 

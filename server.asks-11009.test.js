@@ -78,31 +78,45 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     chat.appendMessage(chat.DIRECT, 'leo', { from: 'leo', text: 'and the font?', at: new Date(now - 4 * H).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
 
     const tok = tokenFor('leo');
+    const stamp = (f) => projects.mutate(site, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === held ? { ...t, ...f } : t)) }));
+    const kinds = async () => (await (await get('', tok)).json()).items;
+
+    // Not told yet: listed last, with no waiting age (the wait on them has not begun as far as Kosmos can see).
     const json = await (await get('', tok)).json();
     assert.equal(json.ok, true, JSON.stringify(json));
-    assert.equal(json.tasksRead, true);
+    assert.deepEqual([json.tasksRead, json.tasks], [true, 'read']);
     assert.deepEqual(json.items.map((x) => x.kind), ['question', 'messages', 'hold'], 'not oldest first: ' + JSON.stringify(json.items));
     assert.equal(json.items[0].at, new Date(now - 26 * H).toISOString(), 'asking again reset the question\'s age');
     assert.equal(json.items[1].count, 2);
-    assert.equal(json.items[2].number, held);
-    // A re-hold with a date to ask again, the mark kept (forPerson not given keeps it), is the same wait: setOnHold records
-    // a hold-set carrying forPerson, so its date stays (a new reason alone records no event, so it would test nothing).
-    const markedAt = json.items[2].at;
-    assert.ok(markedAt, 'premise: the hold was dated');
-    await new Promise((r) => setTimeout(r, 15));
-    const before = require('./engine/taskchat').read(site, held).filter((x) => x.kind === 'hold-set').length;
-    tasks.setOnHold(site, held, true, { because: 'which domain, now with prices', until: { at: new Date(now + 48 * H).toISOString() } });
-    const events = require('./engine/taskchat').read(site, held).filter((x) => x.kind === 'hold-set');
-    assert.equal(events.length, before + 1, 'premise: the re-hold recorded no event, so this tests nothing');
-    assert.equal(events[events.length - 1].forPerson, true, 'premise: the re-hold did not carry the mark');
-    const rehold = (await (await get('', tok)).json()).items.find((x) => x.kind === 'hold');
-    assert.equal(rehold && rehold.at, markedAt, 'a re-hold that kept the mark re-dated it: ' + JSON.stringify(rehold));
+    assert.deepEqual([json.items[2].number, json.items[2].at], [held, null]);
+    const untold = await (await get('?as=text', tok)).text();
+    assert.match(untold, new RegExp('- not asked yet: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain to buy".*, on hold for them for \\d+ minutes?; Kosmos has not seen you ask them'), untold);
+
+    // Told (holdtold's onHoldToldAt, the age of the ask): dated from the first tell, so it sorts first here.
+    stamp({ onHoldToldAt: new Date(now - 30 * H).toISOString(), onHoldLastToldAt: new Date(now - 30 * H).toISOString() });
+    const told = await kinds();
+    assert.deepEqual(told.map((x) => x.kind), ['hold', 'question', 'messages'], JSON.stringify(told));
+    assert.equal(told[0].at, new Date(now - 30 * H).toISOString());
+
+    // A new reason is a new question (setOnHold drops the told marks): not asked yet again, never the old age.
+    tasks.setOnHold(site, held, true, { because: 'which domain, now with prices' });
+    const rewritten = (await kinds()).find((x) => x.number === held);
+    assert.deepEqual([rewritten && rewritten.kind, rewritten && rewritten.at], ['hold', null], 'a rewritten question kept the old ask\'s age: ' + JSON.stringify(rewritten));
+
+    // Answered after the latest ask: not waiting on them; said apart, with what to do.
+    stamp({ onHoldToldAt: new Date(now - 30 * H).toISOString(), onHoldLastToldAt: new Date(now - 30 * H).toISOString(), onHoldAnsweredAt: new Date(now - 3 * H).toISOString() });
+    const answered = await (await get('?as=text', tok)).text();
+    assert.match(answered, /^Waiting on your person, oldest first \(2\):\n/, answered);
+    assert.match(answered, new RegExp('They answered these after you last asked[^\\n]*\\n- answered 3 hours ago: task ' + held + ' of ' + site), answered);
+    // The control: asking again after their answer makes it wait on them again.
+    stamp({ onHoldLastToldAt: new Date(now - 60000).toISOString() });
+    assert.equal((await kinds()).find((x) => x.number === held).kind, 'hold');
 
     const text = await (await get('?as=text', tok)).text();
     assert.match(text, /^Waiting on your person, oldest first \(3\):\n/);
     assert.match(text, /- waiting 26 hours: your needs_you report, "May I merge the header\?"/);
     assert.match(text, /- waiting 5 hours: 2 direct messages you sent them since they last wrote/);
-    assert.match(text, new RegExp('- waiting \\d+ minutes?: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain, now with prices"'));
+    assert.match(text, new RegExp('- waiting 30 hours: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain, now with prices"'));
     assert.doesNotMatch(text, /MARA-ONLY|Wait on the vendor|Closed one/, 'another agent\'s or a non-person hold was listed: ' + text);
 
     // A restart (an automatic started) ends the question, as on the board; the messages and the hold still wait.
@@ -148,7 +162,7 @@ test('#11009 without the caller\'s own agent token the tasks are said not to hav
     try { pane = await (await get('?as=text&from_pane=%251')).text(); } finally { messagesEngine.resetForTests(); }
     assert.doesNotMatch(pane, /could not match|not something we can/, 'premise: the pane did not resolve to an agent: ' + pane);
     assert.match(pane, /listed only when you run this with your own agent token/, pane);
-    assert.doesNotMatch(pane, /Nothing of yours|you hold no open task/, 'tasks never looked at read as none: ' + pane);
+    assert.doesNotMatch(pane, /Nothing of yours|no open task of yours/, 'tasks never looked at read as none: ' + pane);
   });
 });
 

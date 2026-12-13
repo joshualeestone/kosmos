@@ -22669,7 +22669,7 @@ const server = http.createServer(async (req, res) => {
       try { messages = (chat.readThread(chat.DIRECT, name).messages || []).filter((m) => m && m.kosmos !== true && (typeof m.text === 'string' || m.attachment || m.attachments)); } catch { messages = []; messagesRead = false; }
       const items = askwait.collect({ reading, projects: mineProjects, isMine, messages, me: name });
       if (as === 'text') { sendText(res, 200, askwait.text(items, now, { questionRead, messagesRead, tasks: tasksState })); return; }
-      sendJson(res, 200, { ok: true, now: new Date(now).toISOString(), tasksRead, questionRead, messagesRead, items: items.map((x) => ({ ...x, at: Number.isFinite(x.atMs) ? new Date(x.atMs).toISOString() : null })) });
+      sendJson(res, 200, { ok: true, now: new Date(now).toISOString(), tasksRead, tasks: tasksState, questionRead, messagesRead, items: items.map((x) => ({ ...x, at: Number.isFinite(x.atMs) ? new Date(x.atMs).toISOString() : null })) });
     } catch {
       fail(500, 'we could not list your open questions just now');
     }

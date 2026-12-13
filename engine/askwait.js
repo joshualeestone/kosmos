@@ -64,7 +64,12 @@ function markedSince(events) {
 }
 
 /* The open tasks the agent holds an open part of that are on hold for the person: [{ projectId, number, title, because,
-   atMs }]. `projects` as projects.readAll() gives them, `isMine(holderName)` says whether a part's holder is this agent. */
+   atMs, markedMs, answeredMs }]. Read as the person's Tasks row and `kosmos task show` read them (engine/holdtold.js):
+   atMs is when the agent first told them (onHoldToldAt, the age of the ask; it goes when the reason changes, a new
+   question), null when Kosmos has not seen it asked; markedMs is when the hold was marked for them, from the task's
+   history; answeredMs is set when they answered after the latest ask (holdtold.answeredOpen false), so it is not
+   waiting on them. `projects` as projects.readAll() gives them, `isMine(holderName)` says whether a part's holder is
+   this agent. */
 function heldForPerson(projects, isMine, read) {
   const tasks = require('./tasks');
   const readEvents = typeof read === 'function' ? read : require('./taskchat').read;
@@ -76,7 +81,10 @@ function heldForPerson(projects, isMine, read) {
       if (!tasks.partsOf(t).some((x) => x && x.who && !x.closedAt && isMine(x.who))) continue;
       let events = [];
       try { events = readEvents(p.id, t.number) || []; } catch { events = []; }
-      out.push({ projectId: p.id, number: t.number, title: t.sentence || t.title || '', because: t.onHoldBecause || '', atMs: markedSince(events) });
+      const told = Date.parse(t.onHoldToldAt);
+      const answered = typeof t.onHoldAnsweredAt === 'string' && !require('./holdtold').answeredOpen(t) ? Date.parse(t.onHoldAnsweredAt) : NaN;
+      out.push({ projectId: p.id, number: t.number, title: t.sentence || t.title || '', because: t.onHoldBecause || '',
+        atMs: Number.isFinite(told) ? told : null, markedMs: markedSince(events), answeredMs: Number.isFinite(answered) ? answered : null });
     }
   }
   return out;
@@ -106,30 +114,38 @@ function sentSinceTheyWrote(messages, me) {
   return { count, oldestMs };
 }
 
-/* All three as one list, oldest first, undated last: [{ kind: 'question'|'hold'|'messages', atMs, ... }]. */
+/* All three as one list, oldest first, undated last, then the holds they answered (kind 'answered', not waiting on them):
+   [{ kind: 'question'|'hold'|'messages'|'answered', atMs, ... }]. */
 function collect({ reading, projects, isMine, read, messages, me }) {
   const items = [];
   const q = standingQuestion(reading);
   if (q) items.push({ kind: 'question', atMs: q.atMs, words: q.words });
-  for (const h of heldForPerson(projects, isMine, read)) items.push({ kind: 'hold', ...h });
+  const answered = [];
+  for (const h of heldForPerson(projects, isMine, read)) (h.answeredMs !== null ? answered : items).push({ kind: h.answeredMs !== null ? 'answered' : 'hold', ...h });
   const m = sentSinceTheyWrote(messages, me);
   if (m.count > 0) items.push({ kind: 'messages', atMs: m.oldestMs, count: m.count });
   const dated = (x) => Number.isFinite(x.atMs);
-  return items.filter(dated).sort((a, b) => a.atMs - b.atMs).concat(items.filter((x) => !dated(x)));
+  return items.filter(dated).sort((a, b) => a.atMs - b.atMs).concat(items.filter((x) => !dated(x)), answered);
 }
 
 function itemLine(x, now) {
   const age = Number.isFinite(x.atMs) ? 'waiting ' + ageWords(now - x.atMs) : 'date unknown';
   if (x.kind === 'question') {
-    return '- ' + age + ': your needs_you report, "' + plain(x.words, WORDS_CAP) + '" (a later report of yours, or a restart, ends it)';
+    const words = plain(x.words, WORDS_CAP);
+    return '- ' + age + ': your needs_you report' + (words ? ', "' + words + '"' : '') + ' (a later report of yours, or a restart, ends it)';
   }
-  if (x.kind === 'hold') {
+  if (x.kind === 'hold' || x.kind === 'answered') {
     const why = plain(x.because, WORDS_CAP);
     // The command only for an id both CLIs accept typed back whole, as agentnudge's: a plain token of at most 80
     // characters that is not only dots. A cut or refused id would give a command that does not work.
     const id = typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) && /[^.]/.test(x.projectId) ? x.projectId : null;
-    return '- ' + age + ': task ' + x.number + ' of ' + (id || plain(x.projectId, 80)) + ', on hold for them: "' + plain(x.title, TITLE_CAP) + '"'
+    const what = 'task ' + x.number + ' of ' + (id || plain(x.projectId, 80)) + ', on hold for them: "' + plain(x.title, TITLE_CAP) + '"'
       + (why ? ', because "' + why + '"' : '') + (id ? ' (kosmos task show ' + id + ' ' + x.number + ')' : '');
+    if (x.kind === 'answered') return '- answered ' + ageWords(now - x.answeredMs) + ' ago: ' + what;
+    if (Number.isFinite(x.atMs)) return '- ' + age + ': ' + what;
+    // Not told: the wait on them has not begun as far as Kosmos can see, so no waiting age is claimed.
+    return '- not asked yet: ' + what + ', on hold for them ' + (Number.isFinite(x.markedMs) ? 'for ' + ageWords(now - x.markedMs) : 'since a time not recorded')
+      + '; Kosmos has not seen you ask them (ask in the task, or name task ' + x.number + ' when you ask)';
   }
   return '- ' + age + ': ' + x.count + ' direct message' + (x.count === 1 ? '' : 's') + ' you sent them since they last wrote'
     + ' (kosmos inbox shows them; Kosmos cannot tell which are questions)';
@@ -151,14 +167,20 @@ function text(items, now = Date.now(), opts = {}) {
   if (tasks === 'notoken') notes.push('Tasks you hold on hold for them are listed only when you run this with your own agent token, so none were looked at.');
   if (tasks === 'unreadable') notes.push('Your projects could not be read just now, so tasks you hold on hold for them may be missing.');
   const tail = notes.length ? notes.join('\n') + '\n' : '';
-  if (list.length) return 'Waiting on your person, oldest first (' + list.length + '):\n' + list.map((x) => itemLine(x, now)).join('\n') + '\n' + tail;
-  // Nothing found: say none only of what was read.
+  const waiting = list.filter((x) => x.kind !== 'answered');
+  const answered = list.filter((x) => x.kind === 'answered');
+  const done = answered.length
+    ? 'They answered these after you last asked, and they are still on hold (if an answer settles one, take it off hold):\n'
+      + answered.map((x) => itemLine(x, now)).join('\n') + '\n'
+    : '';
+  if (waiting.length) return 'Waiting on your person, oldest first (' + waiting.length + '):\n' + waiting.map((x) => itemLine(x, now)).join('\n') + '\n' + done + tail;
+  // Nothing waiting: say none only of what was read.
   const none = [];
   if (questionRead) none.push('no needs_you report of yours stands');
-  if (tasks === 'read') none.push('you hold no open task on hold for them');
+  if (tasks === 'read') none.push('no open task of yours on hold for them is waiting on them');
   if (messagesRead) none.push('they have written since your last direct message to them');
-  if (!notes.length) return 'Nothing of yours is waiting on your person: ' + none.join(', ').replace(/, (?=[^,]*$)/, ', and ') + '.\n';
-  return (none.length ? 'Nothing found of what could be read: ' + none.join('; ') + '.\n' : 'Nothing could be read.\n') + tail;
+  if (!notes.length) return 'Nothing of yours is waiting on your person: ' + none.join(', ').replace(/, (?=[^,]*$)/, ', and ') + '.\n' + done;
+  return (none.length ? 'Nothing found of what could be read: ' + none.join('; ') + '.\n' : 'Nothing could be read.\n') + done + tail;
 }
 
 module.exports = { collect, text, standingQuestion, markedSince, heldForPerson, sentSinceTheyWrote, ageWords };
