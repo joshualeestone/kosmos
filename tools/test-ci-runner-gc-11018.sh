@@ -98,7 +98,7 @@ rc="$(run "$D" kosmos-ci-agent1s-2)"
 
 (cd "$D" && G remote set-url origin https://github.com/someone/kosmos)
 rc="$(run "$D" kosmos-ci-agent1s)"
-[ "$rc" = 1 ] && has "$D" "$gone" && pass "a checkout whose origin is another repo: refused, nothing changed" || fail "foreign origin: rc $rc, $(tail -2 "$T/log")"
+[ "$rc" = 1 ] && grep -q "^::error::this checkout's origin (https://github.com/someone/kosmos) is not" "$T/log" && has "$D" "$gone" && pass "a checkout whose origin is another repo: refused, nothing changed" || fail "foreign origin: rc $rc, $(tail -2 "$T/log")"
 (cd "$D" && G remote set-url origin "$ORIGIN_URL")
 
 (cd "$D" && echo local > c && G add c && G commit -qm local)
@@ -106,6 +106,18 @@ rc="$(run "$D" kosmos-ci-agent1s)"
 [ "$rc" = 1 ] && grep -q 'a local branch holds commits no remote-tracking ref has' "$T/log" && has "$D" "$gone" \
   && pass "a local branch commit no remote has: refused, nothing changed" || fail "local-only commit: rc $rc, $(tail -2 "$T/log")"
 (cd "$D" && G reset -q --hard "$head0")
+
+echo "$T/elsewhere/objects" > "$D/.git/objects/info/alternates"
+rc="$(run "$D" kosmos-ci-agent1s)"
+[ "$rc" = 1 ] && grep -q '^::error::this checkout borrows objects from another' "$T/log" && has "$D" "$gone" \
+  && pass "objects borrowed from another clone (alternates): refused, nothing changed" || fail "alternates: rc $rc, $(tail -2 "$T/log")"
+rm -f "$D/.git/objects/info/alternates"
+
+(cd "$D" && G worktree add -q --detach "$T/wt2" HEAD)
+rc="$(run "$D" kosmos-ci-agent1s)"
+[ "$rc" = 1 ] && grep -q '^::error::this checkout has 2 worktrees, not 1' "$T/log" && has "$D" "$gone" \
+  && pass "a second worktree: refused, nothing changed" || fail "second worktree: rc $rc, $(tail -2 "$T/log")"
+(cd "$D" && G worktree remove --force "$T/wt2")
 
 for l in packed-refs.lock index.lock; do
   : > "$D/.git/$l"

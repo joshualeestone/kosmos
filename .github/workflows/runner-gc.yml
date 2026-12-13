@@ -10,9 +10,12 @@ name: runner gc
 # copy of each object, and drops objects no ref reaches. Every ref and its history stays, which test.yml needs
 # (#1794). Nothing is deleted with rm. What it discards: reflog entries, and objects nothing else reaches (old fetch
 # leftovers, a commit only a reflog held). It first stops, changing nothing, on a commit on a local branch that no
-# remote-tracking ref has, a stash, or a top-level git lock file (a stale gc.pid is git gc's own to judge). (A local branch alone is not a stop: a push run leaves a
-# local main that origin/main also has.) The before and after sizes are printed for #11018. Landing on the other
-# runner is a red run that changed nothing, so a green run always means this runner was compacted.
+# remote-tracking ref has, a stash, a top-level git lock file (a stale gc.pid is git gc's own to judge), objects
+# borrowed from another clone (alternates) or a second worktree. gc keeps local branches and stashes; those two
+# stops are there because either means someone worked by hand in this checkout, and the reflog expire would drop
+# that work's history, so a person looks first. (A local branch alone is not a stop: a push run leaves a local main
+# that origin/main also has.) The before and after sizes are printed for #11018. Landing on the other runner is a
+# red run that changed nothing, so a green run always means this runner was compacted.
 #
 # Both runners carry the same labels, so the job lands on whichever is free; it acts only when it landed on the
 # runner named in the input, and says so otherwise (dispatch again). A runner runs one job at a time, so no other
@@ -70,6 +73,10 @@ jobs:
           if [ "$top" != "$(pwd -P)" ]; then echo "::error::$ws is not the top of a git checkout: nothing changed"; exit 1; fi
           url="$(git config --get remote.origin.url)" || url=""
           if [ "$url" != "$ORIGIN" ] && [ "$url" != "$ORIGIN.git" ]; then echo "::error::this checkout's origin ($url) is not $ORIGIN: nothing changed"; exit 1; fi
+          # A prune is unsafe when objects are shared with another clone or worktree (none on either runner, 12-13).
+          if [ -e .git/objects/info/alternates ]; then echo "::error::this checkout borrows objects from another (objects/info/alternates): nothing changed"; exit 1; fi
+          wt="$(git worktree list --porcelain | grep -c '^worktree ')" || wt=0
+          if [ "$wt" != 1 ]; then echo "::error::this checkout has $wt worktrees, not 1: nothing changed"; git worktree list; exit 1; fi
           for l in index.lock HEAD.lock config.lock packed-refs.lock shallow.lock; do
             if [ -e ".git/$l" ]; then echo "::error::.git/$l is present (a git command running, or one killed mid-way): nothing changed"; exit 1; fi
           done
