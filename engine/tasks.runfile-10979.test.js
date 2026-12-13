@@ -77,6 +77,7 @@ test('#10979 review 4: a first run is judged from when the repeat was set (else 
   const d = freshRepeating();
   tasks.recordRun(d.id, d.n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: T0 + 5 * MIN } });
   assert.equal('inRun' in stored(d.id, d.n).lastRunFile, false, 'review 5: five minutes after the report is a file dated ahead: no verdict');
+  assert.equal(stored(d.id, d.n).lastRunFile.why, 'ahead');
   assert.equal('fileInRun' in runs(d.id, d.n)[0], false);
 });
 
@@ -119,6 +120,7 @@ test('#10979 review 4: with no known start (no repeat time, no creation time) a 
   const f = stored(id, n).lastRunFile;
   assert.equal('inRun' in f, false, 'no verdict');
   assert.equal(f.since, 'unknown');
+  assert.equal(f.why, 'start');
   const row = runs(id, n)[0];
   assert.equal('fileInRun' in row, false);
   assert.match(phrase(row), /^mara ran it, named r\.csv \(last changed [^)]+\): export$/, 'the words claim no window');
@@ -139,8 +141,48 @@ test('#10979 review 7: a run before recorded later than this report (a clock ste
   tasks.recordRun(id, n, 'leo', 'first', T0 + 60 * MIN);
   tasks.recordRun(id, n, 'mara', 'second', T0, { file: { name: 'r.csv', mtimeMs: T0 - MIN } });
   assert.equal('inRun' in stored(id, n).lastRunFile, false);
+  assert.equal(stored(id, n).lastRunFile.why, 'clock');
+  const b = freshRepeating();
+  tasks.recordRun(b.id, b.n, 'leo', 'first', T0 + 60 * MIN);
+  tasks.recordRun(b.id, b.n, 'mara', 'second', T0, { file: { name: 'r.csv', mtimeMs: T0 + 30 * MIN } });
+  assert.equal(stored(b.id, b.n).lastRunFile.why, 'ahead', 'both hold: the file dated ahead is named first');
   const c = freshRepeating();
   tasks.recordRun(c.id, c.n, 'leo', 'first', T0);
   tasks.recordRun(c.id, c.n, 'mara', 'second', T0 + 60 * MIN, { file: { name: 'r.csv', mtimeMs: T0 - MIN } });
   assert.equal(stored(c.id, c.n).lastRunFile.inRun, false, 'CONTROL: a run before in the past still gives its verdict');
+});
+
+test('#10979 task 64: a first run whose start (set to repeat) is later than the report gives no verdict', () => {
+  const { id, n } = freshRepeating();
+  const setAt = Date.parse(stored(id, n).repeatSetAt);
+  tasks.recordRun(id, n, 'mara', 'export', setAt - 60 * MIN, { file: { name: 'r.csv', mtimeMs: setAt - 61 * MIN } });
+  assert.equal('inRun' in stored(id, n).lastRunFile, false);
+  assert.equal(stored(id, n).lastRunFile.why, 'clock');
+  const c = freshRepeating();
+  const setC = Date.parse(stored(c.id, c.n).repeatSetAt);
+  tasks.recordRun(c.id, c.n, 'mara', 'export', setC + 60 * MIN, { file: { name: 'r.csv', mtimeMs: setC - MIN } });
+  assert.equal(stored(c.id, c.n).lastRunFile.inRun, false, 'CONTROL: a start before the report still gives its verdict');
+});
+
+test('#10979 task 64: the same for a first run judged from when the task was made', () => {
+  const { id, n } = freshRepeating();
+  projects.mutate(id, (p) => { const t = tasks.byNumber(p, n); delete t.repeatSetAt; return p; });
+  const made = Date.parse(stored(id, n).createdAt);
+  tasks.recordRun(id, n, 'mara', 'export', made - 60 * MIN, { file: { name: 'r.csv', mtimeMs: made - 61 * MIN } });
+  assert.equal(stored(id, n).lastRunFile.since, 'made');
+  assert.equal('inRun' in stored(id, n).lastRunFile, false);
+  assert.equal(stored(id, n).lastRunFile.why, 'clock');
+  const c = freshRepeating();
+  projects.mutate(c.id, (p) => { const t = tasks.byNumber(p, c.n); delete t.repeatSetAt; return p; });
+  const madeC = Date.parse(stored(c.id, c.n).createdAt);
+  tasks.recordRun(c.id, c.n, 'mara', 'export', madeC + 60 * MIN, { file: { name: 'r.csv', mtimeMs: madeC + MIN } });
+  assert.deepEqual([stored(c.id, c.n).lastRunFile.inRun, stored(c.id, c.n).lastRunFile.why], [true, undefined], 'CONTROL: a made start before the report gives its verdict');
+});
+
+test('#10979 task 64 review 5: a first-run start inside the report\'s minute still gives a verdict', () => {
+  const { id, n } = freshRepeating();
+  projects.mutate(id, (p) => { const t = tasks.byNumber(p, n); delete t.repeatSetAt; return p; });
+  const made = Date.parse(stored(id, n).createdAt);
+  tasks.recordRun(id, n, 'mara', 'export', made - 30 * 1000, { file: { name: 'r.csv', mtimeMs: made + 10 * 1000 } });
+  assert.deepEqual([stored(id, n).lastRunFile.inRun, stored(id, n).lastRunFile.why], [true, undefined]);
 });

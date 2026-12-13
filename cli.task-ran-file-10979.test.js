@@ -38,7 +38,7 @@ function makeHome() {
 function answer(body) {
   if (body && body.note === 'again') return { task: { number: 3, lastRunFile: { name: 'fresh.csv', at: '2026-12-12T10:00:00.000Z', inRun: true } }, duplicate: true };
   const file = body && typeof body.file === 'string' ? body.file : null;
-  return { task: { number: 3, ...(file && path.basename(file) !== 'oldboard.csv' ? { lastRunFile: { name: path.basename(file), at: '2026-12-12T10:00:00.000Z', ...(path.basename(file) === 'ahead.csv' ? {} : { inRun: ['fresh.csv', 'first.csv'].includes(path.basename(file)) }), ...(path.basename(file) === 'first.csv' ? { since: 'made' } : path.basename(file) === 'fresh.csv' && body.note === 'set' ? { since: 'set' } : {}) } } : {}) } };
+  return { task: { number: 3, ...(file && path.basename(file) !== 'oldboard.csv' ? { lastRunFile: { name: path.basename(file), at: '2026-12-12T10:00:00.000Z', ...(path.basename(file) === 'ahead.csv' ? { why: 'ahead' } : path.basename(file) === 'clock.csv' ? { why: 'clock' } : path.basename(file) === 'start.csv' ? { why: 'start' } : path.basename(file) === 'nowhy.csv' ? {} : { inRun: ['fresh.csv', 'first.csv'].includes(path.basename(file)) }), ...(path.basename(file) === 'first.csv' ? { since: 'made' } : path.basename(file) === 'fresh.csv' && body.note === 'set' ? { since: 'set' } : {}) } } : {}) } };
 }
 function withStub(fn) {
   const seen = [];
@@ -105,14 +105,17 @@ test('install/kosmos: --file sends an absolute path made from the folder it runs
     assert.match(old.out, /Kosmos did not see stale\.csv change since the run before/);
     assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'first.csv'], dir)).out, /Kosmos saw first\.csv change since the task was made\./, 'a first run');
     assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'set'], dir)).out, /Kosmos saw fresh\.csv change since it was set to repeat\./, 'review 6: a first run judged from the repeat');
-    assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'ahead.csv'], dir)).out, /Kosmos recorded when ahead\.csv last changed, but cannot tell whether that was in this run/, 'review 5: no verdict');
+    assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'ahead.csv'], dir)).out, /Kosmos recorded when ahead\.csv last changed, but cannot tell whether that was in this run: the file is dated after the run\./, 'review 5 and task 64: no verdict, its own cause named');
+    assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'clock.csv'], dir)).out, /cannot tell whether that was in this run: a clock was set back\./, 'task 64: the clock cause');
+    assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'start.csv'], dir)).out, /cannot tell whether that was in this run: it does not know when this task's runs started\./, 'task 64: the start cause');
+    assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'nowhy.csv'], dir)).out, /cannot tell whether that was in this run\.$/m, 'task 64 review 6: no cause given, none guessed');
     assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'oldboard.csv'], dir)).out, /The run is recorded, but this Kosmos did not record oldboard\.csv: it may be older than --file\./, 'rounds 5 and 6: an answer with no lastRunFile says so');
     const plain = await sh(port, home, ['task', 'ran', 'p1', '3', 'exported'], dir);   // CONTROL: no --file
     assert.equal('file' in seen[seen.length - 1].body, false);
     assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)|did not record/);
     const dup = await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'again'], dir);
     assert.doesNotMatch(dup.out, /Kosmos (saw|did not see)/, 'a duplicate gives no verdict on the file');
-    assert.match(dup.out, /So fresh\.csv was not looked at again/, 'a duplicate says the file was not looked at');
+    assert.match(dup.out, /So fresh\.csv was not recorded again/, 'a duplicate says the file was not recorded again');
     const past = await sh(port, home, ['task', 'ran', 'p1', '3', '--', '--file', 'x.csv'], dir);
     assert.equal(past.code, 0, past.out);
     assert.deepEqual([seen[seen.length - 1].body.note, 'file' in seen[seen.length - 1].body], ['--file x.csv', false], 'past --, it is words');
@@ -135,14 +138,17 @@ test('Windows CLI: the same', async () => {
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', path.resolve('stale.csv')])).out, /Kosmos did not see stale\.csv change since the run before/);
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'first.csv'])).out, /Kosmos saw first\.csv change since the task was made\./, 'a first run');
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'set'])).out, /Kosmos saw fresh\.csv change since it was set to repeat\./, 'review 6: a first run judged from the repeat');
-  assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'ahead.csv'])).out, /Kosmos recorded when ahead\.csv last changed, but cannot tell whether that was in this run/, 'review 5: no verdict');
+  assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'ahead.csv'])).out, /Kosmos recorded when ahead\.csv last changed, but cannot tell whether that was in this run: the file is dated after the run\./, 'review 5 and task 64: no verdict, its own cause named');
+  assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'clock.csv'])).out, /cannot tell whether that was in this run: a clock was set back\./, 'task 64: the clock cause');
+  assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'start.csv'])).out, /cannot tell whether that was in this run: it does not know when this task's runs started\./, 'task 64: the start cause');
+  assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'nowhy.csv'])).out, /cannot tell whether that was in this run\.$/m, 'task 64 review 6: no cause given, none guessed');
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'oldboard.csv'])).out, /The run is recorded, but this Kosmos did not record oldboard\.csv: it may be older than --file\./, 'rounds 5 and 6');
   const plain = await win(['task', 'ran', 'p1', '3', 'exported']);
   assert.equal('file' in plain.calls[0].body, false);
   assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)|did not record/);
   const dupw = (await win(['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'again'])).out;
   assert.doesNotMatch(dupw, /Kosmos (saw|did not see)/);
-  assert.match(dupw, /So fresh\.csv was not looked at again/);
+  assert.match(dupw, /So fresh\.csv was not recorded again/);
   const past = await win(['task', 'ran', 'p1', '3', '--', '--file', 'x.csv']);
   assert.deepEqual([past.calls[0].body.note, 'file' in past.calls[0].body], ['--file x.csv', false]);
   for (const args of [['--file'], ['--file', '--note', 'x'], ['--file', '']]) {
