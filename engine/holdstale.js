@@ -226,10 +226,10 @@ function metText(items, now = Date.now()) {
 function again(items, idOf) {
   if (!items.length || items.some((x) => x.byPerson)) return '';
   const cmd = items.length === 1 ? idOf(items[0]) + ' ' + items[0].n : (new Set(items.map(idOf)).size === 1 ? idOf(items[0]) : '<project-id>') + ' <task-number>';
-  /* kosmos#10958: --until alone replaces the condition, so a hold that waits for an event is given its event again. */
+  /* kosmos#10958: --until alone replaces the condition, so a hold that waits for an event is given its event again. The
+     command names a placeholder, never the stored words, which could carry $( ) or a backtick into a pasted shell line. */
   const ev = items.filter((x) => x.metEvent);
-  const keep = items.length === 1 && ev.length === 1 ? ' --until-event "' + plain(ev[0].metEvent, 80).replace(/"/g, "'") + '"'
-    : '';
+  const keep = items.length === 1 && ev.length === 1 ? ' --until-event "<what it waits for>"' : '';
   return ', and give it a new date to ask again: kosmos task hold ' + cmd + keep + ' --until <date>'
     + (ev.length && !keep ? ' (for one that waits for an event, add --until-event with its event, or it stops waiting for it)' : '');
 }

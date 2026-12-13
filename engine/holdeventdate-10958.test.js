@@ -147,7 +147,10 @@ test('#10958 holdstale: the pair is parked until its date, then told once as the
   assert.doesNotMatch(line, /has now happened/, 'the line said the event happened');
   assert.match(line, /If its work can go on now, take #\d+ off hold: kosmos task unhold /);
   // --until alone would replace the condition and drop the event, so the new-date command gives the event again.
-  assert.match(line, /give it a new date to ask again: kosmos task hold \S+ \d+ --until-event "the PR merges" --until <date>\.$/);
+  assert.match(line, /give it a new date to ask again: kosmos task hold \S+ \d+ --until-event "<what it waits for>" --until <date>\.$/);
+  // The command never carries the stored words: they could hold $( ) or a backtick, run when the line is pasted.
+  const risky = hs.metText([{ ...owed[0], metEvent: 'the $(date) run' }], at + HOUR);
+  assert.doesNotMatch(risky.slice(risky.indexOf('kosmos task hold')), /\$\(/, 'the event words reached the suggested command');
   // Two at once: one command cannot carry two events, so the line says to give each its event.
   const two = [owed[0], { ...owed[0], n: owed[0].n + 1, metEvent: 'the build is green' }];
   assert.match(hs.metText(two, at + HOUR), /--until <date> \(for one that waits for an event, add --until-event with its event, or it stops waiting for it\)\.$/);
