@@ -97,3 +97,34 @@ test('#10979: outside the folder, a link, a hidden folder, a folder, a missing f
   fs.writeFileSync(path.join(folder, 'ok.csv'), 'x');
   assert.equal((await ran(id, n, { note: 'x', file: path.join(folder, 'ok.csv') })).status, 200);
 });
+
+test('#10979 review 2: a path spelled through a link above the project, or through a linked folder, is the same file; a link out is not', async () => {
+  const { id, n, folder } = fresh('Ran file spelling');
+  fs.writeFileSync(path.join(folder, 'r.csv'), 'x');
+  const real = fs.realpathSync(path.join(folder, 'r.csv'));
+  const viaReal = await ran(id, n, { note: 'a', file: real });
+  if (real !== path.join(folder, 'r.csv')) {   // on a Mac the temp folder is /var, really /private/var
+    assert.equal(viaReal.status, 200, 'the real spelling of a file in the folder: ' + JSON.stringify(viaReal.json));
+    assert.equal(viaReal.json.task.lastRunFile.name, 'r.csv');
+  }
+  const linkDir = path.join(SANDBOX, 'via-link');
+  fs.symlinkSync(folder, linkDir);   // an agent whose working folder reaches the project through a link
+  projects.mutate(id, (pr) => { const t = tasks.byNumber(pr, n); t.lastRunAt = new Date(Date.now() - 5 * 60 * 1000).toISOString(); return pr; });
+  const viaLink = await ran(id, n, { note: 'b', file: path.join(linkDir, 'r.csv') });
+  assert.equal(viaLink.status, 200, 'through a linked folder: ' + JSON.stringify(viaLink.json));
+  assert.equal(viaLink.json.task.lastRunFile.name, 'r.csv');
+  // CONTROL: a linked folder INSIDE the project that points out of it is still refused.
+  const away = fs.mkdtempSync(path.join(SANDBOX, 'away-'));
+  fs.writeFileSync(path.join(away, 'w.csv'), 'x');
+  fs.symlinkSync(away, path.join(folder, 'out-link'));
+  const out = await ran(id, n, { note: 'c', file: path.join(folder, 'out-link', 'w.csv') });
+  assert.equal(out.status, 400, JSON.stringify(out.json));
+  assert.match(out.json.error, /not in this project's folder|not a file in this project's folder/);
+});
+
+test('#10979 review 2: a name over 500 characters inside the folder is refused with its own sentence', async () => {
+  const { id, n, folder } = fresh('Ran file long');
+  const r = await ran(id, n, { note: 'x', file: path.join(folder, 'a'.repeat(200), 'b'.repeat(200), 'c'.repeat(200) + '.csv') });
+  assert.equal(r.status, 400);
+  assert.match(r.json.error, /longer than 500 characters/);
+});
