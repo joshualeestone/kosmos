@@ -734,9 +734,6 @@ function taskLine(t) {
   return n(t.open) + ' open' + (n(t.built) ? ' (' + n(t.built) + ' built)' : '') + ', ' + (n(t.total) - n(t.open)) + ' done';
 }
 
-/** `kosmos project list`, as lines of text. */
-/* An answer that is not this shape is not "no projects": it is an answer we cannot read (round 2: an older board or a
-   proxy's JSON error read as "No projects yet", exit 0). Both CLIs treat a throw here as unreadable and exit 1. */
 /* One line per project, as `kosmos project list` prints it (renderList and renderMine). */
 function listRows(rows) {
   const out = [];
@@ -749,6 +746,9 @@ function listRows(rows) {
   }
   return out;
 }
+/** `kosmos project list`, as lines of text. */
+/* An answer that is not this shape is not "no projects": it is an answer we cannot read (round 2: an older board or a
+   proxy's JSON error read as "No projects yet", exit 0). Both CLIs treat a throw here as unreadable and exit 1. */
 function renderList(payload) {
   if (!payload || !Array.isArray(payload.projects)) throw new Error('not a project list');
   const rows = payload.projects;

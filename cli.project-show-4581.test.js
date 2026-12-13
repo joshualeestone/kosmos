@@ -142,6 +142,15 @@ test('kosmos#11008 --mine against an older board (the full list, no mine): refus
   } finally { mineBody = MINE; }
 }));
 
+test('kosmos#11008 --mine: a malformed mine answer is "could not read" (exit 1), as on Windows', { skip: SKIP_POSIX_SHELL }, () => withStub(async (env) => {
+  mineBody = { projects: [null], mine: true, memberAs: 'mark' };
+  try {
+    const out = await runCli(['project', 'list', '--mine'], env);
+    assert.equal(out.code, 1, out.stdout);
+    assert.match(out.stdout, /could not read/);
+  } finally { mineBody = MINE; }
+}));
+
 test('kosmos#11008 --mine needs an agent token, and list takes no other word (kosmos#8867: never ignored)', { skip: SKIP_POSIX_SHELL }, () => withStub(async (env, seen) => {
   const { KOSMOS_AGENT_TOKEN, ...noToken } = env;
   const person = await runCli(['project', 'list', '--mine'], noToken);
