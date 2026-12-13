@@ -188,7 +188,7 @@ test('#10958 Mac CLI: --until beside --until-event is the event\'s date to ask a
     const t = await runCli(['task', 'hold', 'p1', '3', '--until', '2026-12-20'], env);
     assert.equal(t.code, 0, t.stdout + t.stderr);
     assert.deepEqual(writes[3].body, { onHold: true, until: { at: '2026-12-20' } });
-    for (const args of [['--until-event', 'x', '--until'], ['--until-event', 'x', '--until', 'next week'], ['--until-event', 'x', '--until', '2026-12-20', '--until-task', '5']]) {
+    for (const args of [['--until-event', 'x', '--until'], ['--until-event', 'x', '--until', 'next week'], ['--until-event', 'x', '--until', '2026-12-20', '--until-task', '5'], ['--until-event', 'x', '--until', '2026-12-20', '--until', '2026-12-21']]) {
       const bad = await runCli(['task', 'hold', 'p1', '3', ...args], env);
       assert.equal(bad.code, 2, args.join(' ') + ': ' + bad.stdout + bad.stderr);
     }
