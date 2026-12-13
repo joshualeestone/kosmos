@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope');   // kosmos#4273: every temp folder this file makes is removed when it exits
 /* kosmos#9561: the Windows hold keeper on its own, with a fake kept store, board and timers. The whole-supervisor
  * contract stays engine/win32codexsup.signedout-5948.test.js; these pin the transitions, and the three items #5948's
  * round 8 left for this refactor.
