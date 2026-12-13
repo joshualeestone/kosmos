@@ -37,7 +37,8 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    New to Kosmos+? in view only then; Send again and Sign in are checked on every iPhone. Where the step does not fit, the
    row is scrolled into view by design, and the large-text test covers that. So the default-text fit is no longer
    pinned on any iPhone: that is the trade the card asked for (a smaller CI iPhone is not a red). On the not-fit branch
-   New to Kosmos+? is swiped into view before the test taps it, so the tap cannot land on Back.
+   New to Kosmos+? is swiped into view (up to three swipes) before the test taps it, so the tap cannot land on Back.
+   That branch is unmeasured: on the iPhone 17e the step fits and no swipe happens.
 
 A new UI test opens the code step upright, waits for the pad, turns the device on its side, and checks the code boxes
 are in view and Send again and Sign in are not under the pad. It checks where the row ends up after a turn, not which
@@ -47,7 +48,13 @@ local run and hung it. ui-sample.sh's count for TextSetupUITests goes from 8 to 
 ## Tests
 
 Local simulator runs (iPhone 17e, iOS 27.0) before they were stopped: the class passed on the first commit; with the
-landscape skip in place, the on-its-side test's measurements showed Sign in under the pad (235 pt, pad at 219), and with
+landscape skip in place (the whole-sentence equality, zero-width spaces included, was in that first commit and
+passed, so XCTest passes them through in the label), the on-its-side test's measurements showed Sign in under the pad (235 pt, pad at 219), and with
 it removed both the boxes and the row in view; one run of testTheTextScreens failed ("the phone pad covers Text me a
 code") and passed in the class and three times alone, a screen this change does not reach. From here the iPhone tests
 run only on CI's hosted Macs (the PR's ui tests and uikit list jobs).
+
+Not covered by any test: on its side at a large text size (where the boxes are most likely to go under the Back bar),
+and an iPad turned (no size-class change there; the pad's new height is the only trigger, and the removed skip never
+applied on an iPad, whose space is always over 300 pt). The portrait reset waits 2 s after a turn rather than
+reading the window, so it is a mitigation of the measured leak, not a proof against it.

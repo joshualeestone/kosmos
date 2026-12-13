@@ -7,8 +7,14 @@ import XCTest
 final class TextSetupUITests: XCTestCase {
     // kosmos#10946: upright before each test. A test that turns the device sets it back as it ends, but a run measured
     // the next-but-two test still launching on its side, so every test starts from portrait rather than trusting that.
-    override func setUp() { super.setUp(); continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait }
-    override func tearDown() { XCUIDevice.shared.orientation = .portrait; super.tearDown() }   // as DuoPanesUITests
+    override func setUp() { super.setUp(); continueAfterFailure = false; upright() }
+    override func tearDown() { upright(); super.tearDown() }   // as DuoPanesUITests
+    /// Sets portrait and, when the device was not already upright, gives the turn time to finish before the next launch.
+    private func upright() {
+        guard XCUIDevice.shared.orientation != .portrait else { return }
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+    }
 
     private func launch(_ sample: String, largeText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
@@ -68,7 +74,9 @@ final class TextSetupUITests: XCTestCase {
             // title and the card's top go under the Back bar, by design (the large-text test checks that case). So a
             // different CI iPhone is not a red here: the check follows the step's fit, read from the title. Where the step
             // does not fit, this records that and checks nothing more: the default-text fit is no longer pinned.
-            if app.staticTexts["Check your email"].frame.minY >= top {
+            let title = app.staticTexts["Check your email"]
+            XCTAssertTrue(title.exists, "no Check your email title to read the step's fit from")
+            if title.frame.minY >= top {
                 XCTAssertTrue(out0.isHittable && out0.frame.minY >= top && out0.frame.maxY <= pad.frame.minY + 1,
                               "the whole step fits above the pad, yet New to Kosmos+? is not in view")
             } else {
@@ -79,9 +87,12 @@ final class TextSetupUITests: XCTestCase {
         let out = app.buttons[label]
         XCTAssertTrue(out.exists, "the code step offers no way to make an account")
         // kosmos#10946: where the step does not fit, New to Kosmos+? can be under the Back bar, and a tap there lands on
-        // Back. Bring it down into view first (a swipe down also lowers the pad, which this tap does not need).
+        // Back. Bring it down into view first (a swipe down also lowers the pad, which this tap does not need). Not run
+        // yet: on the iPhone this was measured on the step fits, so no swipe happens there.
         let backBar = app.buttons["signin-back"]
-        if backBar.exists && out.frame.minY < backBar.frame.maxY { app.scrollViews.firstMatch.swipeDown(); Thread.sleep(forTimeInterval: 1) }
+        for _ in 0..<3 where backBar.exists && out.frame.minY < backBar.frame.maxY {
+            app.scrollViews.firstMatch.swipeDown(); Thread.sleep(forTimeInterval: 1)
+        }
         XCTAssertTrue(out.isHittable && (!backBar.exists || out.frame.minY >= backBar.frame.maxY), "New to Kosmos+? could not be brought into view to tap it")
         keep(app, "code-new-here")
         out.tap()
