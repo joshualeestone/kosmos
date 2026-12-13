@@ -551,7 +551,7 @@ enum SignIn {
     static let codeSentLead = "We sent a six-digit code to "   // its space is the view's too: one join, here
     static let codeSentIfAccount = ", if it has a Kosmos+ account."
     /// The whole sentence, joined from the same three parts the view joins (it cannot call this: the address is bold
-    /// there). It checks the words, not the view's join; the UI test reads the view's end and its check line.
+    /// there). It checks the words, not the view's join; the UI test reads the view's whole sentence (kosmos#10946).
     static func codeSentWords(email: String) -> String { codeSentLead + wrappable(email: email) + codeSentIfAccount }
     static let noCodeCheck = "No code yet? Check the address for a typo, and look in spam."
 

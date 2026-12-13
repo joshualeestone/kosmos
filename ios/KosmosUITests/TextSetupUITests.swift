@@ -8,6 +8,7 @@ final class TextSetupUITests: XCTestCase {
     // kosmos#10946: upright before each test. A test that turns the device sets it back as it ends, but a run measured
     // the next-but-two test still launching on its side, so every test starts from portrait rather than trusting that.
     override func setUp() { super.setUp(); continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait }
+    override func tearDown() { XCUIDevice.shared.orientation = .portrait; super.tearDown() }   // as DuoPanesUITests
 
     private func launch(_ sample: String, largeText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
@@ -65,7 +66,8 @@ final class TextSetupUITests: XCTestCase {
             // kosmos#10946: New to Kosmos+? is in view only where the whole step fits above the pad. On the iPhone CI chose
             // when this was written it did, with room to spare; on a smaller one the row is scrolled up into view and the
             // title and the card's top go under the Back bar, by design (the large-text test checks that case). So a
-            // different CI iPhone is not a red here: the check follows the step's fit, read from the title.
+            // different CI iPhone is not a red here: the check follows the step's fit, read from the title. Where the step
+            // does not fit, this records that and checks nothing more: the default-text fit is no longer pinned.
             if app.staticTexts["Check your email"].frame.minY >= top {
                 XCTAssertTrue(out0.isHittable && out0.frame.minY >= top && out0.frame.maxY <= pad.frame.minY + 1,
                               "the whole step fits above the pad, yet New to Kosmos+? is not in view")
@@ -76,6 +78,11 @@ final class TextSetupUITests: XCTestCase {
         }
         let out = app.buttons[label]
         XCTAssertTrue(out.exists, "the code step offers no way to make an account")
+        // kosmos#10946: where the step does not fit, New to Kosmos+? can be under the Back bar, and a tap there lands on
+        // Back. Bring it down into view first (a swipe down also lowers the pad, which this tap does not need).
+        let backBar = app.buttons["signin-back"]
+        if backBar.exists && out.frame.minY < backBar.frame.maxY { app.scrollViews.firstMatch.swipeDown(); Thread.sleep(forTimeInterval: 1) }
+        XCTAssertTrue(out.isHittable && (!backBar.exists || out.frame.minY >= backBar.frame.maxY), "New to Kosmos+? could not be brought into view to tap it")
         keep(app, "code-new-here")
         out.tap()
         XCTAssertTrue(app.staticTexts["Check your email"].waitForNonExistence(timeout: 10), "tapping it did not leave the sign-in screen")
@@ -121,20 +128,23 @@ final class TextSetupUITests: XCTestCase {
         }
     }
 
-    // kosmos#10946: on its side, the row is scrolled into view above the pad, and the code boxes, which have focus, stay
-    // in view above it. Before, the step did not scroll on its side and left Sign in under the pad (measured: Send again
-    // at 235 pt with the pad at 219 on an iPhone 17e); the number pad has no return key, so Sign in is the only way on.
+    // kosmos#10946: turned on its side with the code field focused and the pad up, the row is scrolled into view above
+    // the pad, and the code boxes, which have focus, stay in view above it. Before, the step did not scroll on its side
+    // and left Sign in under the pad (measured: Send again at 235 pt with the pad at 219 on an iPhone 17e); the number pad
+    // has no return key, so Sign in is the only way on. The turn comes after the pad is up, as a person turns the phone;
+    // this checks where the row ends up, not which of the view's triggers moved it (the turn's, or the pad's new height).
     func testOnItsSideTheCodeBoxesAndTheRowAreInView() {
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = launch("code")
         let boxes = app.textFields["Six-digit code"], pad = app.keyboards.firstMatch
         XCTAssertTrue(boxes.waitForExistence(timeout: 10), "the code step is not showing")
         guard pad.waitForExistence(timeout: 20) else { keep(app, "code-side-no-pad"); return XCTFail("the number pad did not show") }
-        Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and any scroll after it have finished
+        Thread.sleep(forTimeInterval: 1.5)   // upright, the pad's slide and the scroll after it have finished
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)   // the turn, the pad's new height, and any scroll after them have finished
         let back = app.buttons["signin-back"]
         XCTAssertTrue(back.exists, "no Back bar to measure the top against")
-        XCTAssertLessThan(back.frame.maxY, pad.frame.minY - 100, "the device did not turn on its side with the pad up (the space is \(Int(pad.frame.minY - back.frame.maxY)) pt)")
+        XCTAssertTrue(pad.exists, "the number pad went away on the turn")
+        XCTAssertLessThan(back.frame.maxY, pad.frame.minY - 100, "less than 100 pt between the Back bar and the pad (\(Int(pad.frame.minY - back.frame.maxY)) pt): not the layout this measures")
         XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
         XCTAssertTrue(boxes.frame.minY >= back.frame.maxY && boxes.frame.maxY <= pad.frame.minY + 1,
                       "on its side the code boxes are not in view with the pad up (boxes \(Int(boxes.frame.minY))-\(Int(boxes.frame.maxY)), top \(Int(back.frame.maxY)), pad \(Int(pad.frame.minY)))")

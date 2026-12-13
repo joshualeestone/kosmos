@@ -694,7 +694,7 @@ struct SignInView: View {
             }
             .onAppear { spaceSize = space.size }
             // kosmos#10946: a turn with the code field focused brings the row back into view on the new layout (the size
-            // change above is not read as the pad, so nothing else would).
+            // change above is not read as the pad, so nothing else is sure to).
             .onChange(of: verticalSizeClass) { _ in if focused { showCodeRow(proxy) } }
             // Review 2: a failed verify or Send again puts an error line above the row and grows the column, with focus
             // and the step unchanged; bring the row back into view then too.
@@ -726,8 +726,9 @@ struct SignInView: View {
     /// kosmos#10946: in landscape too. Review 7 skipped it there, reasoning that the row at the bottom edge would push the
     /// code boxes off the top. Measured on an iPhone 17e simulator (iOS 27.0) at the default and an accessibility text
     /// size, it does not: the boxes stay below the Back bar, and the skip left Sign in under the pad, with no return key on
-    /// the number pad and no submit at six digits, so Sign in is the only way on. On a smaller iPhone at a larger size the
-    /// boxes could move partly under the Back bar; they keep focus, so typing still lands, and Sign in stays reachable.
+    /// the number pad and no submit at six digits, so Sign in is the only way on. Not measured: on its side, a company's
+    /// sign-in link or an error line between the boxes and the row, or a smaller iPhone or larger size, can move the boxes
+    /// partly under the Back bar; they keep focus, so typing still lands, and Sign in stays reachable.
     private func showCodeRow(_ proxy: ScrollViewProxy, after delay: Double = 0.5) {
         guard case .code = model.step, !model.fixedEmail else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
