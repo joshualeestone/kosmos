@@ -599,7 +599,9 @@ function titleDayFix(sentence, rule) {
   // spaces), and one holding a format character (a direction override) is not safe to print to a terminal, so no fix is
   // offered for either; the clash is still said. The zero-width joiners an emoji or a name needs stay. What is offered
   // can therefore be printed exactly as it is (both CLIs and kosmos task show do).
-  if (/[\p{Cc}\p{Cf}]/u.test(sentence.replace(/[\u200c\u200d]/g, ''))) return '';
+  // Round 2: line and paragraph separators (they break a line on some terminals) and a lone surrogate (the Mac CLI's
+  // JSON reading cannot give it back) are refused the same way.
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(sentence.replace(/[\u200c\u200d]/g, ''))) return '';
   const named = new Set([...sentence.matchAll(TITLE_DAY_RE)].map((m) => m[1].toLowerCase()));
   if (named.size !== 1) return '';
   const to = DAY_NAMES[normalise(rule).day];
@@ -614,14 +616,21 @@ function titleDayFix(sentence, rule) {
 /* kosmos#10972: the line an agent reads after "Check the day" (the repeat answer in both CLIs, and kosmos task show):
    the edit to run, with the title in single quotes, which bash, zsh and PowerShell take literally. PowerShell also ends
    a single-quoted string at the curly single quotes (U+2018 to U+201B), so a title holding any of those, or a plain ',
-   has no one spelling safe in every shell (round 1 ran a command from such a title in pwsh): then the line gives the
-   title and the command's shape. */
-const FIX_LINE_QUOTES = /['\u2018-\u201b]/;
-function titleFixLine(project, number, fixed) {
-  if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return '';
+   has no one spelling safe in every shell (round 1 ran a command from such a title in pwsh). Nor do two more (round 2):
+   a " or a \ (Windows PowerShell 5.1 drops or doubles them handing an argument to a program), and a leading - (the Mac
+   CLI reads it as an option, not a value). For all of these the line gives the title and the command's shape, and the
+   agent types it. titleFixBody is the line without its lead words, for kosmos task show's "Fix the title" field. */
+const FIX_LINE_UNSAFE = /['"\\\u2018-\u201b]|^-/;
+function titleFixBody(project, number, fixed) {
+  if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return { safe: false, body: '' };
   const p = String(project || '<project-id>');
-  if (FIX_LINE_QUOTES.test(fixed)) return 'To fix the title, change it to: ' + fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title "<new title>")';
-  return "To fix the title: kosmos task edit " + p + ' ' + number + " --title '" + fixed + "'";
+  if (FIX_LINE_UNSAFE.test(fixed)) return { safe: false, body: fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title "<new title>")' };
+  return { safe: true, body: 'kosmos task edit ' + p + ' ' + number + " --title '" + fixed + "'" };
+}
+function titleFixLine(project, number, fixed) {
+  const { safe, body } = titleFixBody(project, number, fixed);
+  if (!body) return '';
+  return (safe ? 'To fix the title: ' : 'To fix the title, change it to: ') + body;
 }
 
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
@@ -805,4 +814,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody };
