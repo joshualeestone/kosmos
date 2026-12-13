@@ -38,7 +38,7 @@ function makeHome() {
 function answer(body) {
   if (body && body.note === 'again') return { task: { number: 3, lastRunFile: { name: 'fresh.csv', at: '2026-12-12T10:00:00.000Z', inRun: true } }, duplicate: true };
   const file = body && typeof body.file === 'string' ? body.file : null;
-  return { task: { number: 3, ...(file ? { lastRunFile: { name: path.basename(file), at: '2026-12-12T10:00:00.000Z', ...(path.basename(file) === 'ahead.csv' ? {} : { inRun: ['fresh.csv', 'first.csv'].includes(path.basename(file)) }), ...(path.basename(file) === 'first.csv' ? { since: 'made' } : path.basename(file) === 'fresh.csv' && body.note === 'set' ? { since: 'set' } : {}) } } : {}) } };
+  return { task: { number: 3, ...(file && path.basename(file) !== 'oldboard.csv' ? { lastRunFile: { name: path.basename(file), at: '2026-12-12T10:00:00.000Z', ...(path.basename(file) === 'ahead.csv' ? {} : { inRun: ['fresh.csv', 'first.csv'].includes(path.basename(file)) }), ...(path.basename(file) === 'first.csv' ? { since: 'made' } : path.basename(file) === 'fresh.csv' && body.note === 'set' ? { since: 'set' } : {}) } } : {}) } };
 }
 function withStub(fn) {
   const seen = [];
@@ -106,9 +106,10 @@ test('install/kosmos: --file sends an absolute path made from the folder it runs
     assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'first.csv'], dir)).out, /Kosmos saw first\.csv change since the task was made\./, 'a first run');
     assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'set'], dir)).out, /Kosmos saw fresh\.csv change since it was set to repeat\./, 'review 6: a first run judged from the repeat');
     assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'ahead.csv'], dir)).out, /Kosmos recorded when ahead\.csv last changed, but cannot tell whether that was in this run/, 'review 5: no verdict');
+    assert.match((await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'oldboard.csv'], dir)).out, /The run is recorded, but this Kosmos did not record oldboard\.csv: it may be older than --file\./, 'rounds 5 and 6: an answer with no lastRunFile says so');
     const plain = await sh(port, home, ['task', 'ran', 'p1', '3', 'exported'], dir);   // CONTROL: no --file
     assert.equal('file' in seen[seen.length - 1].body, false);
-    assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)/);
+    assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)|did not record/);
     const dup = await sh(port, home, ['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'again'], dir);
     assert.doesNotMatch(dup.out, /Kosmos (saw|did not see)/, 'a duplicate gives no verdict on the file');
     assert.match(dup.out, /So fresh\.csv was not looked at again/, 'a duplicate says the file was not looked at');
@@ -135,9 +136,10 @@ test('Windows CLI: the same', async () => {
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'first.csv'])).out, /Kosmos saw first\.csv change since the task was made\./, 'a first run');
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'set'])).out, /Kosmos saw fresh\.csv change since it was set to repeat\./, 'review 6: a first run judged from the repeat');
   assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'ahead.csv'])).out, /Kosmos recorded when ahead\.csv last changed, but cannot tell whether that was in this run/, 'review 5: no verdict');
+  assert.match((await win(['task', 'ran', 'p1', '3', '--file', 'oldboard.csv'])).out, /The run is recorded, but this Kosmos did not record oldboard\.csv: it may be older than --file\./, 'rounds 5 and 6');
   const plain = await win(['task', 'ran', 'p1', '3', 'exported']);
   assert.equal('file' in plain.calls[0].body, false);
-  assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)/);
+  assert.doesNotMatch(plain.out, /Kosmos (saw|did not see)|did not record/);
   const dupw = (await win(['task', 'ran', 'p1', '3', '--file', 'fresh.csv', 'again'])).out;
   assert.doesNotMatch(dupw, /Kosmos (saw|did not see)/);
   assert.match(dupw, /So fresh\.csv was not looked at again/);
