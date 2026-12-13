@@ -5,8 +5,8 @@ import XCTest
 // sent. The shots take the simulator's own appearance: XCUIDevice.shared.appearance did not change it on an iOS 27.0
 // simulator (two runs, both "dark" sets came out light), so dark shots come from `xcrun simctl ui <device> appearance dark`.
 final class TextSetupUITests: XCTestCase {
-    // kosmos#10946: upright before each test. A test that turns the device sets it back as it ends, but a run measured
-    // the next-but-two test still launching on its side, so every test starts from portrait rather than trusting that.
+    // kosmos#10946: upright before each test. In local runs a later test still launched on its side after a test that
+    // turned the device (one launched mid-turn, one hung), so every test starts from portrait rather than trusting that.
     override func setUp() { super.setUp(); continueAfterFailure = false; upright() }
     override func tearDown() { upright(); super.tearDown() }   // as DuoPanesUITests
     /// Sets portrait and, when the device was not already upright, gives the turn time to finish before the next launch.
@@ -72,8 +72,9 @@ final class TextSetupUITests: XCTestCase {
             // kosmos#10946: New to Kosmos+? is in view only where the whole step fits above the pad. On the iPhone CI chose
             // when this was written it did, with room to spare; on a smaller one the row is scrolled up into view and the
             // title and the card's top go under the Back bar, by design (the large-text test checks that case). So a
-            // different CI iPhone is not a red here: the check follows the step's fit, read from the title. Where the step
-            // does not fit, this records that and checks nothing more: the default-text fit is no longer pinned.
+            // different CI iPhone is not a red here: the check follows the step's fit, read from the title. Where it fits,
+            // the row check above already implies New to Kosmos+? is placed in view, so this adds that it can be tapped;
+            // where it does not, it only records that. The default-text fit is no longer pinned.
             let title = app.staticTexts["Check your email"]
             XCTAssertTrue(title.exists, "no Check your email title to read the step's fit from")
             if title.frame.minY >= top {
@@ -155,8 +156,8 @@ final class TextSetupUITests: XCTestCase {
         let back = app.buttons["signin-back"]
         XCTAssertTrue(back.exists, "no Back bar to measure the top against")
         XCTAssertTrue(pad.exists, "the number pad went away on the turn")
-        XCTAssertLessThan(back.frame.maxY, pad.frame.minY - 100, "less than 100 pt between the Back bar and the pad (\(Int(pad.frame.minY - back.frame.maxY)) pt): not the layout this measures")
         XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
+        XCTAssertLessThan(back.frame.maxY, pad.frame.minY - 100, "less than 100 pt between the Back bar and the pad (\(Int(pad.frame.minY - back.frame.maxY)) pt): not the layout this measures")
         XCTAssertTrue(boxes.frame.minY >= back.frame.maxY && boxes.frame.maxY <= pad.frame.minY + 1,
                       "on its side the code boxes are not in view with the pad up (boxes \(Int(boxes.frame.minY))-\(Int(boxes.frame.maxY)), top \(Int(back.frame.maxY)), pad \(Int(pad.frame.minY)))")
         assertRowAbovePad(app.buttons["Send again"], app.buttons["Sign in"], pad: pad, top: back.frame.maxY)
