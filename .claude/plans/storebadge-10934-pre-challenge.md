@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: storebadge-10934
-diff_hash: b43176aa75d15e75c461d2faa1f6d7b1be00ceae60151181a9fdb75a90205886
+diff_hash: 5c79b6d781b65c6c5679e46eb301459ee9dbd6e8c838e7f967617ced4c5a4bef
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T23:58:26Z
-iterations: 2
+timestamp: 2026-12-13T00:35:42Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 2
-**Converged:** Yes. Round 2 (whole branch, a different model from round 1) found no BLOCKER and no WARNING.
+**Iterations:** 7
+**Converged:** Yes. Round 7 (whole branch, Sonnet, after round 6 on Opus) found no BLOCKER and no WARNING. Rounds 3 to 7 followed the design review (Mona Lisa: the X outside the clear space and to the badge's right, one black Apple badge, 44 px store links), which changed the code after round 2.
 **Total findings:** 4 WARNINGs and 8 NITs in round 1; 3 NITs in round 2
 **Fixed:** 4 WARNINGs and 2 NITs | **Kept, with reasons:** the rest (below)
 
@@ -42,7 +42,37 @@ converged: true
 - [NIT] The store links have no href until plusStoresPaint runs --> KEPT: the guards forbid an address in the pane's markup; the script runs as the page loads.
 - [NIT] Google's clear space depends on the 12 px gap --> KEPT: the CSS comment states the trim; the gap is fixed.
 
+#### Iteration 3
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 6 NITs
+- [WARNING] :focus-within kept the X up and the gap live after a mouse click (Chromium focuses the link) --> FIXED: :has(:focus-visible); browser arm (click, pointer away) with the Chromium focus proven; the :focus-within mutant fails it.
+- [WARNING] A comment said one screen never shows two Apple badges (What's New keeps its pair) --> FIXED.
+- [NIT] The resting-gap probe had no control --> FIXED. Others (hybrid laptops, X always in the tab order, Play margin, listing id) --> KEPT with reasons in the round notes.
+
+#### Iteration 4
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 5 NITs
+- [WARNING] README row described the first design --> FIXED. [WARNING] A comment said any focus --> FIXED.
+- [NIT] :has in a selector list drops the :hover half without :has support --> FIXED (separate rules). [NIT] Click arm did not require the focus --> FIXED. [NIT] The unseen X's own spot unprobed --> FIXED. [NIT] An unreachable kapptabs rule --> removed (restored in round 5). [NIT] Focus after a keyboard close --> KEPT.
+
+#### Iteration 5
+**Reviewer model:** sonnet
+**New findings:** 1 BLOCKER, 0 WARNINGs, 1 NIT
+- [BLOCKER] web.plusnavy-9103 failed: the kapptabs focus-colour rule removed in round 4 is required by its sweep --> FIXED: restored with a note; all 4425 web.* tests pass; pre-pr passed at 677d546084.
+
+#### Iteration 6
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 5 NITs
+- [WARNING] The badge covers the Tasks page's sticky Close them bar --> FIXED: hidden while #tsk-bulk shows; browser arm with the bar going away as control.
+- [WARNING] In the one-screen layout the rails scroll inside themselves under the badge --> FIXED: hidden under body.consolidated; browser arm.
+- [NIT] Stale header and Play hit area, Play art arm, tablet sizes, a dead plusnavy exemption --> header FIXED; the rest KEPT (harmless or opt-in).
+
+#### Iteration 7 (whole branch)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 3 NITs
+- It swept every fixed and sticky rule in the page: nothing else at the bottom left at 1160 px or wider. NITs (the "(opens in your browser)" wording shared with What's New, a body-wide :has, the PNG test fallback) --> KEPT: wording matches #10681's and changes together if at all; cost reasoned negligible; the bytes are pinned elsewhere.
+
 ### Validation
-- tools/pre-pr.sh: rc 0 (guards, changed tests, browser-check gates).
+- tools/pre-pr.sh: rc 0 at 677d546084 (582 test files and the gates); every web.* test (4425) passes; later commits re-ran web.storebadge-10934 and render-storebadge-10934 in both engines.
 - web.storebadge-10934.test.js 8/8 (all fail against main's page); web.plus-connect-5787, web.plus-route, web.plus-tab, web.plus-stale pass.
 - Browser checks on this branch: render-storebadge-10934 (Chromium and WebKit), render-plus-panel-3829, and each surface-matched check (see the commit trailers).
