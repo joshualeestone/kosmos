@@ -20,16 +20,17 @@ took git.cmd and git.bat, and looked in the start folder first). Every Claude Co
 between builds, and an agent can run either.
 
 **Call:** name the folder each rule finds. `gitBashRoot(env, exists, programs)` takes the list of programs that count
-(default `['git.exe']`, unchanged), and `gitBashRoots` returns the folders for git.exe only and for git.exe, git.cmd or
-git.bat. `gitBashPaths` names a POSIX path under each. For a deny guard one name too many is harmless and a missing one
-is a hole, so the union covers both builds.
+(default `['git.exe']`, unchanged), and `gitBashRoots` returns the folders for git.exe only and for any of git.com,
+git.exe, git.bat or git.cmd (review 3: #10023's comment in the same file read the finder as taking all four, so which
+rule the Git Bash lookup uses is not known). `gitBashPaths` names a POSIX path under each. For a deny guard one name too
+many is harmless and a missing one is a hole, so the union covers either rule.
 
-**Rejected:** switching to the older rule only (wrong for current Claude Code), or leaving it (wrong for older builds).
+**Rejected:** picking one rule, since neither is verified.
 
 **Weakest premise:** the sentence is read from the binary's strings, not from its finder's code, which is not readable
 here. It could belong to a different git lookup. The union does not depend on which: it names both.
 
-**Still not covered:** the older builds' start-folder lookup. Stated in the comment.
+**Still not covered:** a lookup in the start folder first. Stated in the comment.
 
 ## 4. A Windows arm for three of the twelve POSIX-path tests
 
@@ -58,6 +59,6 @@ on a Mac; Homer ran the file on Windows at ba7601c1da on 12-13 (3 pass, 0 fail, 
 ## Checks
 
 - `startcommands.gitbash-8451.test.js` new case: both folders named; the CONTROL (`gitBashRoot` alone) names only the
-  git.exe one; a wrapper folder with no bin\bash.exe adds nothing; a Program Files Git still wins. Removing the older
+  git.exe one; a wrapper folder with no bin\bash.exe adds nothing; a Program Files Git still wins. Removing the any-git
   rule from `gitBashRoots` fails it.
 - The guard files that pin the finder's PATH split (win32-separator-guard, windows-coupling-audit-1732) pass unchanged.

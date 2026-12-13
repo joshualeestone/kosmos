@@ -354,15 +354,14 @@ function shellWords(cmd, vars = {}) {
    board ran on, a file bash never runs.
    Git's folder is found in Claude Code's own order (read from its binary, review 1): CLAUDE_CODE_GIT_BASH_PATH when it is
    an absolute path to bash.exe, sh.exe, bash or sh that exists (<git>\bin or <git>\usr\bin); else C:\Program Files\Git,
-   then C:\Program Files (x86)\Git, when bin\bash.exe is there; else the first git.exe on PATH, <git>\cmd\git.exe, whose
-   <git>\bin\bash.exe exists. Claude Code applies its settings env before it looks, so a value the settings env gives
+   then C:\Program Files (x86)\Git, when bin\bash.exe is there; else the first git on PATH (<git>\cmd; which programs count
+   is gitBashRoots's), whose <git>\bin\bash.exe exists. Claude Code applies its settings env before it looks, so a value the settings env gives
    (`vars`) is used too, and the folders BOTH ways find are named (a deny guard: one too many is harmless). Returns the
    Windows paths, or null when no Git folder can be found (the caller reports the word, fail closed). Off Windows, or for
    a path that is not POSIX-rooted, the path as before. `env`, `vars` and `exists` are seams.
-   Which programs on PATH count (kosmos#8451, a limit stated in review 4): Claude Code builds read for review 4 also took
-   git.cmd and git.bat; 2.1.336 to 2.1.346 say "only git.exe counts; git.cmd and git.bat wrappers are skipped". So
-   gitBashRoots names the folder each rule finds (`programs` here), for whichever Claude Code the agent runs. ⚠️ Still
-   not exactly Claude Code's finder: the older builds also looked in the start folder first, which this does not read.
+   Which programs on PATH count (kosmos#8451): not verified. The binary holds "only git.exe counts" and, read for
+   #10023 below, a finder taking git.com, .exe, .bat or .cmd; which one the Git Bash lookup uses is not known, so
+   gitBashRoots names the folder each rule finds (`programs` here). Not read: a lookup in the start folder first.
    Stated limit (review 4, carried on #8451): `..` from a drive root steps into Git's folder in Git Bash
    (cd C:/ && cd .. is /), which is followed only after a POSIX cd; it matters only where Git is installed per user,
    inside a folder the agent can write (a Program Files Git is not writable by it). */
@@ -385,12 +384,12 @@ function gitBashRoot(env = process.env, exists = fs.existsSync, programs = ['git
   }
   return null;
 }
-/* The Git folders either rule finds: git.exe only (current Claude Code), and git.exe, git.cmd or git.bat (older builds).
-   They differ only when no Git is under Program Files and a git.cmd or git.bat comes earlier on PATH than any git.exe. */
-const GIT_PROGRAMS_OLDER = ['git.exe', 'git.cmd', 'git.bat'];
+/* The Git folders either rule finds: git.exe only, and any of git.com, git.exe, git.bat or git.cmd (see above). They differ
+   only when no Git is under Program Files and another of those comes earlier on PATH than any git.exe. */
+const GIT_PROGRAMS_ANY = ['git.com', 'git.exe', 'git.bat', 'git.cmd'];
 function gitBashRoots(env = process.env, exists = fs.existsSync) {
   const out = [];
-  for (const root of [gitBashRoot(env, exists), gitBashRoot(env, exists, GIT_PROGRAMS_OLDER)]) if (root && !out.includes(root)) out.push(root);
+  for (const root of [gitBashRoot(env, exists), gitBashRoot(env, exists, GIT_PROGRAMS_ANY)]) if (root && !out.includes(root)) out.push(root);
   return out;
 }
 /* kosmos#10020: can the guard protect the bash a CLAUDE_CODE_GIT_BASH_PATH value names, on Windows? A bash install runs
