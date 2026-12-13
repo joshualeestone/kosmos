@@ -1658,15 +1658,17 @@ async function start(opts) {
      This flag skips that one early exit; every other guard on the flow (install
      confirm, binary probe, the launch itself) is unchanged, and a non-reauth
      start still refuses exactly what it refused before. */
-  /* kosmos#10943 review 4: the default folder holds an account the person removed (a Claude session wrote it back).
-     A press of Connect there asks for a FRESH sign-in, possibly to another account, so it runs as a re-auth: the
+  /* kosmos#10943 review 4: the default account was removed (and a Claude session may have written it back, now or
+     during the flow). A press of Connect there asks for a FRESH sign-in, possibly to another account, so it runs as a re-auth: the
      already-signed-in shortcut is skipped (it would restore the removed account with no sign-in at all), and the flow
      finishes only on a login it saw complete, never on the old credential that is still live (the #1922 guard). */
   let removedHere = null;
   try {
     const acc = require('./accounts');
     const cd = opts && opts.configDir;
-    removedHere = (!cd || acc.isDefaultDir(cd) === true) ? acc.hiddenDefault() : null;
+    /* Review 7: the record, not only a written-back sign-in. With the folder empty a Claude session can still write the
+       removed account back mid-flow, and a non-re-auth flow would then finish on that file with no login seen. */
+    removedHere = (!cd || acc.isDefaultDir(cd) === true) ? acc.removedDefault() : null;
   } catch { removedHere = null; }
   const reauth = (opts != null && opts.reauth === true) || !!removedHere;
   /* kosmos#8728: a sign-in started from a remote session (Kosmos+) must not open a browser on THIS computer's screen,
@@ -3006,14 +3008,22 @@ async function tickBody(owner) {
          through to becomeStuck rather than finishing off the old credential. A non-needsLogin flow (fresh first-run) has no stale
          credential to mistake, so checkLive CONNECTED is enough. */
       const proven = live.state === subscription.STATE.CONNECTED
-          && (!owner.needsLogin || owner.sawLoginDone || owner.deadCredential
-            /* kosmos#10943 review 5: a removed default is re-authed while the Claude session that wrote it back may
-               still renew its own token, which can move the expiry with no login here. Finishing would clear the
-               removal on the old sign-in, so for it only the seen login counts. */
-            || (!owner.removedDefault && await expiryMoved(owner)));
+          && (!owner.needsLogin || owner.sawLoginDone
+            /* kosmos#10943 reviews 5 and 7: on a removed default a Claude session may write the account back, or renew
+               its token, while this flow runs, so neither a live sign-in after a dead start nor a moved expiry proves
+               a login here. Finishing would clear the removal with nobody signing in: only the seen login counts. */
+            || (!owner.removedDefault && (owner.deadCredential || await expiryMoved(owner))));
       if (driver !== owner) return;
       if (proven) {
         await finishConnected(owner, subscription.check(owner.configDir ? { configDir: owner.configDir } : undefined));
+        return;
+      }
+      /* kosmos#10943 review 7: on a removed default the window can close after a real login whose success screen was
+         missed. Claude then reads as signed in but the account stays hidden, so say where the way back is. */
+      if (owner.removedDefault && live.state === subscription.STATE.CONNECTED) {
+        becomeStuck(owner, 'Claude is signed in on this computer, but we did not see the sign-in finish, so the account '
+          + 'you removed stays hidden. If you just signed in to it, press Show it at the bottom of your accounts.',
+          tailOf(cap.stderr || '') || 'the sign-in window closed');
         return;
       }
       becomeStuck(owner, 'the sign-in window closed before Claude finished',

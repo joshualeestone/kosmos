@@ -3620,14 +3620,21 @@ driverTest('kosmos#10943: a finished sign-in on the default ends a removal of th
   markDefaultRemoved();
   assert.ok(accounts.removedDefault(), 'the removal must be in place first, or this asserts nothing');
   const term = fakeTerminal();
+  term.onCode = () => { writeClaudeConfig(CONNECTED_CONFIG); term.screen = SCREEN_LOGIN_DONE; };
   connect.setRunner(term.runner);
   connect.setDryRun(false);
   await connect.start();
   await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
   assert.ok(accounts.removedDefault(), 'starting a sign-in alone must not end it');
+  /* Review 7: a sign-in a Claude session writes into the folder mid-flow is not this flow's login: the file alone
+     does not finish it, so the removal stays. */
   writeClaudeConfig(CONNECTED_CONFIG);
-  await until(() => connect.state().phase === connect.PHASE.CONNECTED, 5000);
-  assert.equal(accounts.removedDefault(), null);
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(connect.state().phase, connect.PHASE.SIGNIN_AWAITING_CODE, 'the written file finished the flow with no login');
+  assert.ok(accounts.removedDefault(), 'and ended the removal');
+  assert.equal(connect.submitCode('realCode#555555').ok, true);
+  await until(() => connect.state().phase === connect.PHASE.CONNECTED, 10000);
+  assert.equal(accounts.removedDefault(), null, 'the seen login ends it');
 });
 
 driverTest('kosmos#10943 CONTROL: a finished sign-in on a labelled account leaves the default removed', async () => {
@@ -3733,6 +3740,7 @@ driverTest('kosmos#10943 review 6: a removed-default re-auth does not finish on 
     await until(() => connect.state().phase === connect.PHASE.CONNECTED || connect.state().phase === connect.PHASE.STUCK, 15000);
     assert.equal(connect.state().phase, connect.PHASE.STUCK, 'it finished on the old sign-in: ' + connect.state().because);
     assert.ok(accounts.removedDefault(), 'the removal must stay');
+    assert.match(connect.state().because, /stays hidden\. If you just signed in to it, press Show it/, 'review 7: the stuck verdict says where the way back is');
   } finally {
     subscription.setRunner(null); connect.setRefreshExpiryReader(null);
     fs.rmSync(file, { force: true }); fs.rmSync(back, { force: true });
