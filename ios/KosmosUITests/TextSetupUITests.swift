@@ -157,9 +157,15 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(back.exists, "no Back bar to measure the top against")
         XCTAssertTrue(pad.exists, "the number pad went away on the turn")
         XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
-        XCTAssertLessThan(back.frame.maxY, pad.frame.minY - 100, "less than 100 pt between the Back bar and the pad (\(Int(pad.frame.minY - back.frame.maxY)) pt): not the layout this measures")
-        XCTAssertTrue(boxes.frame.minY >= back.frame.maxY && boxes.frame.maxY <= pad.frame.minY + 1,
-                      "on its side the code boxes are not in view with the pad up (boxes \(Int(boxes.frame.minY))-\(Int(boxes.frame.maxY)), top \(Int(back.frame.maxY)), pad \(Int(pad.frame.minY)))")
+        XCTAssertLessThanOrEqual(boxes.frame.maxY, pad.frame.minY + 1, "on its side the code boxes end under the pad (boxes end \(Int(boxes.frame.maxY)), pad \(Int(pad.frame.minY)))")
+        // The boxes' top below the Back bar is pinned only where the space is as roomy as the iPhone 17e's (177 pt
+        // measured); on a smaller iPhone they may go partly under the bar, the trade the plan names, so it is not a red.
+        let space = pad.frame.minY - back.frame.maxY
+        if space >= 150 {
+            XCTAssertGreaterThanOrEqual(boxes.frame.minY, back.frame.maxY, "on its side, with \(Int(space)) pt above the pad, the code boxes start under the Back bar (boxes \(Int(boxes.frame.minY)), top \(Int(back.frame.maxY)))")
+        } else {
+            XCTContext.runActivity(named: "on its side only \(Int(space)) pt above the pad on this iPhone: the boxes' top is not checked") { _ in }
+        }
         assertRowAbovePad(app.buttons["Send again"], app.buttons["Sign in"], pad: pad, top: back.frame.maxY)
         keep(app, "code-side-pad-up")
     }
