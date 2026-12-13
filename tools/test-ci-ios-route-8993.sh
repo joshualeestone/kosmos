@@ -208,6 +208,7 @@ case "$1 $2 $3" in
       "    kosmos-ui-sample-999999-again (AAAAAAAA-1111-2222-3333-444444444444) (Booted) " \
       "    kosmos-ui-sample-$LIVEPID (DDDDDDDD-1111-2222-3333-444444444444) (Booted) " \
       "    kosmos-ui-sample-999998-warm (EEEEEEEE-1111-2222-3333-444444444444) (Shutdown) " \
+      "    kosmos-ui-sample-$REUSEDPID (FFFFFFFF-1111-2222-3333-444444444444) (Shutdown) " \
       "    iPhone 17 (BBBBBBBB-1111-2222-3333-444444444444) (Shutdown) " \
       "    my-kosmos-ui-sample-1 (CCCCCCCC-1111-2222-3333-444444444444) (Shutdown) " ;;
   "simctl shutdown EEEEEEEE"*) echo "$2 $3" >> "$STUBLOG"; echo "Unable to shutdown device in current state: Shutdown" >&2; exit 149 ;;
@@ -218,12 +219,19 @@ STUB
 printf '#!/bin/bash\nexit 0\n' > "$T/bin/xcodebuild"
 printf '#!/bin/bash\n[ "$3" = ConnectHardwareKeyboard ] && [ -n "${KBD:-}" ] && echo "$KBD" && exit 0\nexit 1\n' > "$T/bin/defaults"
 chmod +x "$T/bin/xcrun" "$T/bin/xcodebuild" "$T/bin/defaults"
-pre() { : > "$T/stub.log"; (cd "$T/cwd" && KBD="${1-}" STUBLOG="$T/stub.log" LIVEPID=$$ RUNNER_NAME=r1 PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -e "$T/preflight.sh" >"$T/log" 2>&1); echo $?; }
+# A live UI test script (its command line names ui-sample), blocked on a fifo until the end of the file; and this
+# test's own shell, a live process that is NOT the script (a reused pid).
+mkfifo "$T/hold"; printf 'read -r _ < "%s"\n' "$T/hold" > "$T/ui-sample.sh"
+bash "$T/ui-sample.sh" & UIPID=$!
+trap 'echo > "$T/hold" 2>/dev/null; wait "$UIPID" 2>/dev/null; rm -rf "$T"' EXIT
+pre() { : > "$T/stub.log"; (cd "$T/cwd" && KBD="${1-}" STUBLOG="$T/stub.log" LIVEPID=$UIPID REUSEDPID=$$ RUNNER_NAME=r1 PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -e "$T/preflight.sh" >"$T/log" 2>&1); echo $?; }
 rc="$(pre)"
 if [ "$rc" = 0 ] && [ "$(sort -u "$T/stub.log")" = "delete AAAAAAAA-1111-2222-3333-444444444444
 delete EEEEEEEE-1111-2222-3333-444444444444
+delete FFFFFFFF-1111-2222-3333-444444444444
 shutdown AAAAAAAA-1111-2222-3333-444444444444
-shutdown EEEEEEEE-1111-2222-3333-444444444444" ]; then pass "kosmos#11018 the preflight deletes the leftover kosmos-ui-sample simulators (pid gone; booted, and shut down where shutdown fails as simctl's does), rc 0, and no other device (a live run's, iPhone 17 and my-kosmos-ui-sample-1 kept)"
+shutdown EEEEEEEE-1111-2222-3333-444444444444
+shutdown FFFFFFFF-1111-2222-3333-444444444444" ]; then pass "kosmos#11018 the preflight deletes the leftover kosmos-ui-sample simulators (pid gone, or reused by another process; booted, and shut down where shutdown fails as simctl's does), rc 0, and no other device (a live UI test script's, iPhone 17 and my-kosmos-ui-sample-1 kept)"
 else fail "kosmos#11018 preflight sweep: rc $rc, touched: $(tr '\n' ' ' < "$T/stub.log")"; fi
 # CONTROL: without its sweep loop the preflight touches nothing, so the case above can fail.
 cp "$T/preflight.sh" "$T/preflight.real"; awk '/simctl list devices/ {skip=1} !skip {print} skip && /^ *done$/ {skip=0}' "$T/preflight.real" > "$T/preflight.sh"
@@ -233,6 +241,10 @@ else rc="$(pre)"; [ ! -s "$T/stub.log" ] && pass "kosmos#11018 CONTROL: without 
 grep -v 'ps -p "$pid"' "$T/preflight.real" > "$T/preflight.sh"
 if cmp -s "$T/preflight.sh" "$T/preflight.real"; then fail "kosmos#11018 CONTROL: the live-run line was not found"
 else pre >/dev/null; grep -q "delete DDDDDDDD" "$T/stub.log" && pass "kosmos#11018 CONTROL: without the live-run check the running half's simulator is deleted" || fail "kosmos#11018 CONTROL: the running half's simulator survived without the live-run check"; fi
+# CONTROL: with a check that the pid merely exists, the reused pid keeps its leftover, so the reuse arm can fail.
+python3 -c 'import sys; s=open(sys.argv[1]).read(); a="ps -p \"$pid\" -o command= 2>/dev/null | grep -q '"'"'ui-sample'"'"'"; assert s.count(a)==1; open(sys.argv[2],"w").write(s.replace(a,"ps -p \"$pid\" >/dev/null 2>&1"))' "$T/preflight.real" "$T/preflight.sh" 2>/dev/null \
+  || fail "kosmos#11018 CONTROL: the command check was not found"
+if ! cmp -s "$T/preflight.sh" "$T/preflight.real"; then pre >/dev/null; grep -q "delete FFFFFFFF" "$T/stub.log" && fail "kosmos#11018 CONTROL: the reused pid's leftover went even without the command check" || pass "kosmos#11018 CONTROL: without the command check a reused pid keeps its leftover"; fi
 cp "$T/preflight.real" "$T/preflight.sh"
 rc="$(pre 1)"
 [ "$rc" = 1 ] && grep -q "hardware keyboard is on" "$T/log" && pass "kosmos#11018 the preflight refuses a runner whose Simulator hardware keyboard is on" || fail "kosmos#11018 keyboard on: rc $rc, $(head -2 "$T/log")"

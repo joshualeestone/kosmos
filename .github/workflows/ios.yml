@@ -139,6 +139,7 @@ jobs:
           # literal. Only the result is logged, never the variable, so the log line can carry no workflow command.
           set -f
           for tok in ${CI_IOS_JOBS//,/ }; do
+            # The one gate for every token (build and each UI half): the kill switch on and this repo's own code, or nothing moves.
             if [ "$CI_RUNNER" = on ] && [ -n "$own" ]; then routed='["self-hosted","macOS","arm64","'"$label"'"]'; else continue; fi
             case "$tok" in
               build) build="$routed" ;;
@@ -784,10 +785,11 @@ jobs:
           # A half killed at its time limit can leave its simulator behind, shut down or still booted (the UI test script
           # deletes it on any exit it gets to run). The script names each one kosmos-ui-sample-<its pid> with an optional
           # suffix (-again, -warm, -relaunch), so a device whose process is gone is a leftover and is deleted before booting
-          # another; one whose process still runs (another half, if two runners ever share a user) is kept. Shutting down
-          # a device that is already shut down fails, so each simctl call here is allowed to fail (the step runs bash -e).
+          # another; one whose process is still the UI test script (another half, if two runners ever share a user) is kept,
+          # and a pid since reused by anything else does not keep it. Shutting down a device that is already shut down
+          # fails, so each simctl call here is allowed to fail (the step runs bash -e).
           xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-\([0-9][0-9]*\)[^ ]* (\([0-9A-F-]\{36\}\)).*/\1 \2/p' | while read -r pid udid; do
-            if ps -p "$pid" >/dev/null 2>&1; then echo "keeping simulator $udid: its run (pid $pid) is still going"; continue; fi
+            if ps -p "$pid" -o command= 2>/dev/null | grep -q 'ui-sample'; then echo "keeping simulator $udid: its run (pid $pid) is still going"; continue; fi
             echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true
           done
           echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
@@ -905,10 +907,11 @@ jobs:
           # A half killed at its time limit can leave its simulator behind, shut down or still booted (the UI test script
           # deletes it on any exit it gets to run). The script names each one kosmos-ui-sample-<its pid> with an optional
           # suffix (-again, -warm, -relaunch), so a device whose process is gone is a leftover and is deleted before booting
-          # another; one whose process still runs (another half, if two runners ever share a user) is kept. Shutting down
-          # a device that is already shut down fails, so each simctl call here is allowed to fail (the step runs bash -e).
+          # another; one whose process is still the UI test script (another half, if two runners ever share a user) is kept,
+          # and a pid since reused by anything else does not keep it. Shutting down a device that is already shut down
+          # fails, so each simctl call here is allowed to fail (the step runs bash -e).
           xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-\([0-9][0-9]*\)[^ ]* (\([0-9A-F-]\{36\}\)).*/\1 \2/p' | while read -r pid udid; do
-            if ps -p "$pid" >/dev/null 2>&1; then echo "keeping simulator $udid: its run (pid $pid) is still going"; continue; fi
+            if ps -p "$pid" -o command= 2>/dev/null | grep -q 'ui-sample'; then echo "keeping simulator $udid: its run (pid $pid) is still going"; continue; fi
             echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true
           done
           echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
