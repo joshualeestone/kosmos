@@ -16,3 +16,7 @@ On a phone (390 wide) a task page's title has the page's width and its state but
 
 ## Review 1 (opus, blind)
 - No blocker, no warning. NITs taken: two stacked buttons are one equal-width column (they read ragged at natural widths); H2 asserts the equal width; H4 asserts the project page is showing. NITs kept: H3's "level" test (it fails if the button drops below the title, which is the risk); the width-only query does not reach a narrow consolidated column on a wide window (not a regression; the same as #10704's rule).
+
+## Review 2 (sonnet, blind, whole branch)
+- No blocker, no warning. NIT taken: H2b opens the one-button task after the built one on the same page and asserts has-accept is off and the head is a flex row again. NITs kept: the check's `width < 640` against the query's `max-width: 640px` (nothing runs at 640).
+- Mutation for H2b (the page adds has-accept but never takes it off, from a saved copy, restored): H2b fails in both themes.
