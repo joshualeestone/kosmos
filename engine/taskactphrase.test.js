@@ -34,6 +34,9 @@ const EVENTS = [
   { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1, others: 1, noRole: true }, { kind: 'assigned', who: 'leo-discord', via: 'assigner' }, { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 9, others: 4, role: 'docs' },
   { kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, role: 'docs' },
   { kind: 'assigned', who: 'mara-discord', via: 'assigner', back: true }, { kind: 'assigned', via: 'assigner', back: true },
+  // #10949: malformed values say nothing, the same on the board, the CLI and the phone (ios.board-parity-7084 runs these).
+  { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: true, others: '5' }, { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1.5, others: -1 },
+  { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1e300, others: 0 }, { kind: 'assigned', who: 'leo-discord', via: 'assigner', back: 1, noRole: 1 },
   { kind: 'part-added', sentence: 'write the docs' }, { kind: 'part-added' }, { kind: 'part-closed' }, { kind: 'part-reopened' },
   { kind: 'due-set', dueDate: '2026-10-20' }, { kind: 'due-set' }, { kind: 'due-cleared' },
   { kind: 'done-when-set', person: true, doneWhen: 'it builds' }, { kind: 'done-when-set', by: 'mara-discord' }, { kind: 'done-when-set' },
