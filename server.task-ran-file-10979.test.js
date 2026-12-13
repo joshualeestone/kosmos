@@ -172,3 +172,17 @@ test('#10979 review 6: a retry of a recorded run is that run even if its file mo
   const other = await ran(id, n, { note: 'x', file: path.join(folder, 'r.csv'), run_id: '0123456789abcdef' });
   assert.equal(other.status, 400, 'CONTROL: a new command naming the moved file is refused');
 });
+
+test('#10979 review 8: a task that does not repeat, or no such task, gives its own reason, not the file sentence', async () => {
+  const { id, n, folder } = fresh('Ran file order');
+  const bad = path.join(folder, 'missing.csv');
+  tasks.setRepeat(id, n, null);
+  const plain = await ran(id, n, { note: 'x', file: bad });
+  assert.equal(plain.status, 400);
+  assert.match(plain.json.error, /that task does not repeat/);
+  const none = await ran(id, 999, { note: 'x', file: bad });
+  assert.match(none.json.error, /there is no task by that number/);
+  tasks.setRepeat(id, n, { every: 'hour' });
+  const back = await ran(id, n, { note: 'x', file: bad });
+  assert.match(back.json.error, /not there any more/, 'CONTROL: a repeating task still judges the file');
+});

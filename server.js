@@ -31926,12 +31926,17 @@ const server = http.createServer(async (req, res) => {
           if (body.file !== undefined) {
             if (typeof body.file !== 'string' || !body.file.trim() || body.file.length > 4096 || !path.isAbsolute(body.file)) throw new Error('name the file as a full path, so this run was not recorded');
             const projF = projects.readAll().find((x) => x && x.id === id) || null;
-            if (!projF || typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
+            // Review 8: no such project, no such task, a task that does not repeat or is closed: recordRun below gives
+            // that reason (404/400/409), so the file is not judged first and cannot hide it.
+            const tReal = projF ? tasks.byNumber(projF, taskRepeat[2]) : null;
+            if (projF && tReal && tReal.repeat && !tasks.progressOf(tReal).closed) {
+            if (typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
             // Review 6: a retry carrying the run id of a command already recorded (both CLIs send one on every attempt) is
             // that run (recordRun's id rule), so its file is not judged again, even if it has moved since. A report with
             // no id inside recordRun's minute is still judged here first.
-            const tF = tasks.byNumber(projF, taskRepeat[2]);
-            const idKey = typeof body.run_id === 'string' && /^[0-9a-f]{8,64}$/.test(body.run_id) ? (viaScreen ? 'person' : by) + ':' + body.run_id : null;
+            const tF = tReal;
+            // Review 8: the runner as recordRun keys it (cut to WHO_MAX), so a long session name still matches.
+            const idKey = typeof body.run_id === 'string' && /^[0-9a-f]{8,64}$/.test(body.run_id) ? (viaScreen ? 'person' : String(by || '').slice(0, tasks.WHO_MAX)) + ':' + body.run_id : null;
             const already = !!(idKey && tF && Array.isArray(tF.recentRunIds) && tF.recentRunIds.includes(idKey));
             if (!already) {
             const abs = path.resolve(body.file);
@@ -31952,6 +31957,7 @@ const server = http.createServer(async (req, res) => {
             const got = projects.resolveListedFile(projF.folder, rel.split(path.sep).join('/'), 'this project\'s folder', { listed: true, act: 'check' });
             if (!got.ok) throw new Error(got.because + ', so this run was not recorded');
             runFile = { name: got.given, mtimeMs: got.st.mtimeMs };
+            }
             }
           }
           task = tasks.recordRun(id, taskRepeat[2], viaScreen ? null : by, typeof body.note === 'string' ? guideMasked(viaScreen ? null : by, body.note) : undefined, Date.now(), { person: viaScreen, unchanged: body.unchanged === true, ...(runFile ? { file: runFile } : {}), runId: typeof body.run_id === 'string' ? body.run_id : null, value: typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined });
