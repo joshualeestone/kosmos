@@ -256,7 +256,8 @@ function roleLines(roles, word) {
    printed in the order given. Each under its heading: the catalogue's group, else the kind (as the page heads a team
    with none), and modules under their own. The blurb goes on the next line, because what a team is FOR is what an
    agent choosing between them needs. Every string is from the downloaded catalogue, so each is put on one line. */
-const KIND_HEADING = { business: 'Business', personal: 'Personal' };
+const KIND_HEADING = { business: 'Business', personal: 'Personal and family' };   // web/index.html SEEDED_KIND_HEADING
+const OTHER_TEAMS = 'Other teams';
 function teamLines(teams, word) {
   const rows = (Array.isArray(teams) ? teams : []).filter((t) => t && typeof t.key === 'string' && t.key);
   if (!rows.length) return { lines: ['Kosmos has no ready-made teams to list right now.'], code: 0 };
@@ -264,7 +265,7 @@ function teamLines(teams, word) {
   const headingOf = (t) => {
     if (t.module === true || t.kind === 'module') return 'Modules';
     if (typeof t.group === 'string' && t.group.trim()) return oneLine(t.group);
-    return KIND_HEADING[t.kind] || OTHER_GROUP;
+    return KIND_HEADING[t.kind] || OTHER_TEAMS;
   };
   const hits = want
     ? rows.filter((t) => [t.key, t.label, headingOf(t), t.blurb].some((s) => String(s || '').toLowerCase().includes(want)))

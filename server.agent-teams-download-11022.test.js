@@ -69,6 +69,9 @@ async function teams(headers) {
 test('#11022: an agent token (alone, or with the board token as the Mac CLI sends it) downloads at most once in the gap; the board token alone still forces a download', async () => {
   const first = await teams({ 'x-kosmos-agent-token': agentToken });
   assert.equal(first.code, 503, 'with no catalogue held the read says so: ' + first.text.slice(0, 200));
+  // Review 5: "try again" would not try again at once for an agent, so its answer names the gap instead.
+  assert.match(JSON.parse(first.text).error, /at most once in ten minutes/);
+  assert.doesNotMatch(JSON.parse(first.text).error, /try again/i);
   const afterFirst = asked;
   assert.ok(afterFirst >= 1, 'the first read did not try to download at all, so this test cannot see a download');
   for (let i = 0; i < 3; i += 1) assert.equal((await teams({ 'x-kosmos-agent-token': agentToken })).code, 503);
@@ -79,6 +82,9 @@ test('#11022: an agent token (alone, or with the board token as the Mac CLI send
   }
   assert.equal(asked, afterFirst, 'a read with both tokens (the Mac CLI) made the board download again inside the gap');
   // The control: the person's call (the board token) forces a download when none is held, gap or not.
-  assert.equal((await teams({ 'x-kosmos-board-token': BOARD })).code, 503);
+  const person = await teams({ 'x-kosmos-board-token': BOARD });
+  assert.equal(person.code, 503);
+  // The person's screen does try at once, so its own sentence (try again) stays.
+  assert.doesNotMatch(JSON.parse(person.text).error, /ten minutes/);
   assert.ok(asked > afterFirst, 'the board-token read did not download either, so the counter cannot tell the two apart');
 });
