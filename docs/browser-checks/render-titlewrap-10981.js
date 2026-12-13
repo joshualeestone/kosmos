@@ -11,7 +11,9 @@
  *    no sideways scroll, inside the window,
  *  - W3 CONTROL an ordinary title that wraps (at 390) breaks only at spaces: no line starts inside a word (only the
  *    390 arm must wrap it; at 1400 it may fit one line, depending on the font),
- *  - W4 light 1400 and dark 390, no page errors.
+ *  - W4 light 1400 and dark 390, no page errors,
+ *  - W5 the wrapped task heading's line spacing is at least 1.15 times its text size (on main before the #10981
+ *    follow-up: 20 px under 22 px text, 0.91, lines set tight).
  * W1 needs three lines or more: on main the word already drops to a second line at the space, and overflows there.
  * Chromium only, default layout and look (overflow-wrap: anywhere is used widely in the page already).
  * On main W1 scrolls the page sideways (332 px at 1400 wide, 1342 px at 390, measured for #10981).
@@ -67,7 +69,9 @@ function chk(ok, label, extra) {
     const h = document.getElementById(hid);
     const r = h.getBoundingClientRect();
     const lines = Math.round(r.height / parseFloat(getComputedStyle(h).lineHeight || '0') || 0);
+    const cs = getComputedStyle(h);
     return { text: h.textContent.trim().slice(0, 20), own: h.scrollWidth - h.clientWidth, right: Math.round(r.right), lines,
+      lh: parseFloat(cs.lineHeight) || 0, fs: parseFloat(cs.fontSize) || 0,
       page: document.documentElement.scrollWidth - innerWidth, vw: innerWidth };
   }, id);
   const shots = process.env.SHOTS || '';
@@ -85,6 +89,9 @@ function chk(ok, label, extra) {
       await page.waitForTimeout(200);
       const t1 = await heading(page, 'tk-title');
       chk(/^Monday report/.test(t1.text) && t1.lines >= 3 && t1.own <= 0 && t1.right <= t1.vw && t1.page <= 0, `${tag} W1 a long unbroken task title wraps in its heading; no sideways scroll`, JSON.stringify(t1));
+      // W5 (the #10981 follow-up): the wrapped lines do not sit tight. The heading's line spacing is at least 1.15 times
+      // its text size, as #3438 gave the project name (on main: 20 px under 22 px text, 0.91).
+      chk(t1.lines >= 3 && t1.fs > 0 && t1.lh >= 1.15 * t1.fs, `${tag} W5 the wrapped task heading's line spacing is at least 1.15 times its text size`, JSON.stringify({ lh: t1.lh, fs: t1.fs, ratio: +(t1.lh / t1.fs).toFixed(2) }));
       if (shots) await page.screenshot({ path: path.join(shots, `titlewrap-${theme}-${width}-task.png`), fullPage: false });
 
       await page.evaluate(async (pid) => { if (await tskGoToProject(pid)) openTaskPage(2); }, pj.id);
