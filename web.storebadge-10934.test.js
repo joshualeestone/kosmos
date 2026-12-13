@@ -30,7 +30,7 @@ function fakeDom() {
   // The page on screen, for the focus a keyboard close moves (sbadgeClose).
   const panel = { attrs: {}, focused: 0, listeners: {}, hasAttribute(a) { return a in this.attrs; }, setAttribute(a, v) { this.attrs[a] = v; },
     removeAttribute(a) { delete this.attrs[a]; }, addEventListener(t, f) { this.listeners[t] = f; },
-    focus(o) { this.focused++; this.focusOpts = o; } };
+    focus(o) { this.focused++; this.focusOpts = o; if (this.takes !== false) this.doc.activeElement = this; } };
   const document = {
     body,
     panel,
@@ -52,6 +52,7 @@ function fakeDom() {
       return el;
     },
   };
+  panel.doc = document;
   return { document, body, classes };
 }
 function fakeStorage(init) {
@@ -133,8 +134,8 @@ test('kosmos#10934: never on a phone or in the iPhone app, in the script and in 
     'nothing starts the badge');
   // The CSS hides it whatever the script did: the iPhone app's mark, a narrow window, a screen with no hover.
   assert.match(PAGE, /\nhtml\.kapptabs \.sbadge, body\.myagents-folded \.sbadge \{ display: none; \}\n/);
-  assert.match(PAGE, /\n@media not all and \(min-width: 1160px\), \(hover: none\) \{ \.sbadge \{ display: none; \} \}\n/);
-  assert.match(PAGE, /\n@media \(min-width: 1160px\) and \(hover: hover\) \{ html:not\(\.kapptabs\) body\.has-sbadge/, 'the two width rules meet at one edge');
+  assert.match(PAGE, /\n@media not all and \(min-width: 1160px\), not all and \(hover: hover\) \{ \.sbadge \{ display: none; \} \}\n/);
+  assert.match(PAGE, /\n@media \(min-width: 1160px\) and \(hover: hover\) \{ html:not\(\.kapptabs\) body\.has-sbadge[^\n]*padding-bottom: 72px/, 'the hide is the exact complement of this rule, in width and in hover');
   // The width is the board's own for a side column; if that moves, this one is asked about.
   assert.match(SCRIPT, /\nconst MY_AGENTS_MIN_WIDTH = 1160;/);
   // The X shows on hover and keyboard focus only.
@@ -200,4 +201,13 @@ test('kosmos#10934 follow-up: closed with the focus on its X, the focus goes to 
   assert.deepEqual(dom.document.panel.focusOpts, { preventScroll: true });
   dom.document.panel.listeners.blur();
   assert.equal(dom.document.panel.attrs.tabindex, undefined, 'the page keeps no tabindex once the focus leaves it');
+  // A focus that does not take (the page hidden under an ancestor): no tabindex is left behind.
+  const miss = fakeDom();
+  miss.document.panel.takes = false;
+  lift({ document: miss.document, localStorage: fakeStorage(), wnOnPhone: () => false }).sbadgeInit();
+  const mx = miss.body.children[0].querySelector('#sbadge-x');
+  miss.document.activeElement = mx;
+  mx.listeners.click();
+  assert.equal(miss.document.panel.focused, 1);
+  assert.equal(miss.document.panel.attrs.tabindex, undefined, 'a focus that did not take left a tabindex');
 });

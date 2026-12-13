@@ -1651,10 +1651,10 @@ html.kapptabs .sbadge, body.myagents-folded .sbadge { display: none; }
    them bar (#tsk-bulk) while tasks are selected, matched only while the Tasks page shows: a selection left there keeps
    the bar unhidden on a page nobody is looking at. */
 body.consolidated .sbadge, body:has(#panel-tasks:not([hidden]) #tsk-bulk:not([hidden])) .sbadge { display: none; }
-/* The exact complement of the My Agents rule below, so a fractional width (a zoomed page) falls in one of them; a
-   max-width of 1159px left 1159 to 1160 in neither. Not range syntax (width < 1160px): an older WebKit drops a query
-   it cannot read, and with it the hide. */
-@media not all and (min-width: 1160px), (hover: none) { .sbadge { display: none; } }
+/* The exact complement of the My Agents rule below, in width and in hover, so every window falls in one of them: a
+   max-width of 1159px left a zoomed 1159 to 1160 in neither, and (hover: none) left a hover-on-demand screen in
+   neither. Not range syntax (width < 1160px): an older WebKit drops a query it cannot read, and with it the hide. */
+@media not all and (min-width: 1160px), not all and (hover: hover) { .sbadge { display: none; } }
 /* The last row of My Agents scrolls clear of the badge. */
 @media (min-width: 1160px) and (hover: hover) { html:not(.kapptabs) body.has-sbadge:not(.myagents-folded) .myagents-list { padding-bottom: 72px; } }
 /* A narrow window: the words take the row beside the icon (the icon and its gap), so the badge wraps under them;
@@ -54773,6 +54773,7 @@ function sbadgeClose() {
         panel.addEventListener('blur', () => panel.removeAttribute('tabindex'), { once: true });
       }
       panel.focus({ preventScroll: true });
+      if (document.activeElement !== panel) panel.removeAttribute('tabindex');   // the focus did not take: leave nothing
     } else if (dsec) dsec.focus({ preventScroll: true });
     else if (typeof focusBoardHome === 'function') focusBoardHome();
   }
