@@ -169,7 +169,8 @@ rc="$(run "$D" kosmos-ci-agent1s)"
 if [ "$rc" = 0 ] && ! has "$D" "$gone" && ! has "$D" "$rlog" && has "$D" "$head0" && has "$D" "$merge" \
   && [ "$(cd "$D" && G rev-parse HEAD)" = "$merge" ] && [ "$(cd "$D" && G rev-parse refs/remotes/pull/1/merge)" = "$merge" ] \
   && [ "$(cd "$D" && G rev-parse refs/remotes/origin/main)" = "$head0" ] && [ "$(packs "$D")" = 1 ] && [ "$(missing "$D")" = "$m0" ] && [ "$(inpack "$D")" = "$(distinct "$D")" ] \
-  && grep -q '^runner kosmos-ci-agent1s, before: ' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" && grep -q '^freed ' "$T/log"; then
+  && grep -q '^runner kosmos-ci-agent1s, before: ' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" && grep -q '^freed ' "$T/log" \
+  && grep -q "^reachable objects not on disk: $m0 before, $m0 after" "$T/log" && grep -q '^git version ' "$T/log"; then
   pass "the named runner: one pack, no duplicate copies; the unreachable and reflog-only commits gone; the pull merge, detached HEAD and origin/main stay; before and after printed; no network"
 else
   fail "the named runner: rc $rc, packs $(packs "$D"), copies $(inpack "$D") of $(distinct "$D"), gone kept $(has "$D" "$gone" && echo yes || echo no), reflog-only kept $(has "$D" "$rlog" && echo yes || echo no), merge kept $(has "$D" "$merge" && echo yes || echo no); $(tail -3 "$T/log")"
