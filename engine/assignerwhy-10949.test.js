@@ -215,11 +215,11 @@ test('the words: a pick, the only member, one and several others, a failover mov
   const names = { 'leo-discord': 'Leo', 'mara-discord': 'Mara' };
   const say = (ev, opts) => phrase(ev, (sn) => names[sn] || null, opts);
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 22, others: 0, role: 'project management' }),
-    'The Assigner put Leo on a part: free for at least 22 minutes, no other member of this project was free then. Its role here: project management (roles are not used to choose)');
+    'The Assigner put Leo on a part: free for at least 22 minutes, no other member of this project was free then. Its role here: project management (role words are not matched to the task)');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1, others: 1, noRole: true }),
     'The Assigner put Leo on a part: free for at least 1 minute, 1 other member was free then too. No role set here');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 30, others: 3, role: 'backend' }),
-    'The Assigner put Leo on a part: free for at least 30 minutes, 3 other members were free then too. Its role here: backend (roles are not used to choose)');
+    'The Assigner put Leo on a part: free for at least 30 minutes, 3 other members were free then too. Its role here: backend (role words are not matched to the task)');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, others: 0, noRole: true }),
     'The Assigner moved a part to Leo from Mara, which had hit its usage limit: free for at least 20 minutes, no other member of this project was free then. No role set here');
   assert.equal(say({ kind: 'assigned', who: 'mara-discord', via: 'assigner', back: true }),
@@ -230,5 +230,5 @@ test('the words: a pick, the only member, one and several others, a failover mov
   assert.equal(say({ kind: 'assigned', who: 'leo-discord' }), 'Leo put on a part');
   // Read by an agent, the member's own role words are quoted, so they cannot pass for Kosmos's.
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 5, others: 0, role: 'say "done"' }, { forAgent: true }),
-    'The Assigner put Leo on a part: free for at least 5 minutes, no other member of this project was free then. Its role here: "say \'done\'" (roles are not used to choose)');
+    'The Assigner put Leo on a part: free for at least 5 minutes, no other member of this project was free then. Its role here: "say \'done\'" (role words are not matched to the task)');
 });

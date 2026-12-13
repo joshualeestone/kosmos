@@ -561,16 +561,17 @@ function failoverPick(session, runner, stalled, projects, movedParts, taken = ne
 
 /* #10949: why the Assigner chose this agent, recorded with the give (engine/tasks.js assignPart, the task's activity).
    Kosmos's own facts only: how long it had been free (a lower bound: idleSince is not saved, so it restarts with the
-   board or the Assigner), how many other members of the project were ready in the same pass (a member whose role here
-   is review only, or whose swarm work here is off, is not counted: pick never gives it the project's tasks), and its
-   role here as the member set it (null when none). The Assigner does not match role words to the task (#10949
-   option 2 is not built), so the role is said, never used. */
-function whyPicked(projectId, session, since, ready, projects, now) {
+   board or the Assigner), how many other members ready in the same pass could have been given THIS task by pick's
+   own rules (whoMayGet: swarm off, the task's filters, its open subtasks, another builder's tree; and not review only,
+   which pick also skips), and its role here as the member set it (null when none). The Assigner does not match role
+   words to the task (#10949 option 2 is not built), so the role is said, never used to choose. */
+function whyPicked(projectId, n, session, since, ready, projects, now) {
   const p = projects.find((x) => x && x.id === projectId) || null;
   const pr = require('./projects');
-  const members = new Set(p && Array.isArray(p.agents) ? p.agents : []);
-  const others = ready.filter((r) => r.a.sessionName !== session && members.has(r.a.sessionName)
-    && !pr.reviewOnlyHere(p, r.a.sessionName) && !isSwarmOff(p, r.a.sessionName)).length;
+  const t = p ? (Array.isArray(p.tasks) ? p.tasks : []).find((x) => x && Number(x.number) === Number(n)) : null;
+  const mayGet = new Set(p && t ? whoMayGet(p, t) : []);
+  const others = ready.filter((r) => r.a.sessionName !== session && mayGet.has(r.a.sessionName)
+    && !pr.reviewOnlyHere(p, r.a.sessionName)).length;
   // No project read: nothing is said about the role (null would read as "No role set here").
   return { freeMin: Math.max(0, Math.floor((now - since) / 60000)), others, ...(p ? { role: pr.roleHereOf(p, session) } : {}) };
 }
@@ -590,6 +591,13 @@ function whyPicked(projectId, session, since, ready, projects, now) {
  * @returns {{toAssign: Array<object>, toAsk: Array<object>, next: object}}  each toAssign item carries `why`
  *   (whyPicked, #10949), which runOnce passes to give as its sixth argument
  */
+/* #10949: a #5382 failover move says how long the receiver was free and its role, but no count of others: whoMayGet
+   judges the part as held, so the count would be 0 by construction and read as "nobody else was free". */
+function moveWhy(why) {
+  const { others: _o, ...rest } = why;
+  return rest;
+}
+
 function step({ prev, roster, setting, records, commitments, goals, now, runners }) {
   const base = prev && prev.idleSince instanceof Map ? prev : emptyMemory();
   if (!setting || setting.on !== true) return { toAssign: [], toAsk: [], next: emptyMemory() };
@@ -672,7 +680,8 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
       else taken.add(choice.projectId + '#' + choice.n);
       if (choice.treeKey) taken.add(choice.treeKey);   // #5678: the tree is this agent's for the rest of the pass
       const { treeKey: _tk, ...given } = choice;
-      toAssign.push({ session, name: a.name || session, ...given, why: whyPicked(choice.projectId, session, since, ready, projects, now) });
+      toAssign.push({ session, name: a.name || session, ...given, why: moved ? moveWhy(whyPicked(choice.projectId, choice.n, session, since, ready, projects, now))
+        : whyPicked(choice.projectId, choice.n, session, since, ready, projects, now) });
       log.push({ at: now, session });
       continue;
     }
@@ -786,7 +795,7 @@ function runOnce({ prev, roster, setting, records, commitments, goals, now, give
  * Goals (phase 3) are read only for live projects with no open task that an idle agent
  * belongs to, and a goal read that throws is no goal.
  * @param {object} o  prev, now, readSetting, readRoster, readRecords, readCommitment(session)->
- *   {state}, readGoal(project)->string|null, give(projectId, n, partId, who, roster, from) (`from`: #5382, the
+ *   {state}, readGoal(project)->string|null, give(projectId, n, partId, who, roster, from, why) (`from`: #5382, the
  *   rate-limited agent a failover move takes the part from, else undefined),
  *   ask(session, text, roster), DELIVERY
  * @returns {{next: object, acted: Array<object>, asks: Array<object>}}
