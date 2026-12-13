@@ -724,13 +724,14 @@ struct SignInView: View {
     /// again when the timer fires, so a step left in that half second is not scrolled. Several triggers can queue more
     /// than one scroll for one opening (the step, then focus); all aim at the same place, so the later ones do nothing
     /// visible.
-    /// A person who starts scrolling within that half second can be moved back to the row once; after it, nothing moves.
+    /// A person who starts scrolling within that half second can be moved back to the row once. Later, a trigger below
+    /// (an error line, a turn of the iPhone) moves them back to the row again.
     /// kosmos#10946: in landscape too. Review 7 skipped it there, reasoning that the row at the bottom edge would push the
-    /// code boxes off the top. Measured on an iPhone 17e simulator (iOS 27.0) at the default and an accessibility text
-    /// size, it does not: the boxes stay below the Back bar, and the skip left Sign in under the pad, with no return key on
-    /// the number pad and no submit at six digits, so Sign in is the only way on. Not measured: on its side, a company's
+    /// code boxes off the top. Measured on an iPhone 17e simulator (iOS 27.0) at the default text size, it does not: the
+    /// boxes stay below the Back bar, and the skip left Send again and Sign in under the pad, with no return key on the
+    /// number pad and no submit at six digits, so Sign in is the only way on. Not measured: on its side, a company's
     /// sign-in link or an error line between the boxes and the row, or a smaller iPhone or larger size, can move the boxes
-    /// partly under the Back bar; they keep focus, so typing still lands, and Sign in stays reachable.
+    /// partly or wholly under the Back bar; they keep focus, so typing still lands, and Sign in stays reachable.
     private func showCodeRow(_ proxy: ScrollViewProxy, after delay: Double = 0.5) {
         guard case .code = model.step, !model.fixedEmail else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
