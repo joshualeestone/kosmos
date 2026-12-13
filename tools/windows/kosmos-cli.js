@@ -3279,7 +3279,8 @@ async function taskTold(ctx, args) {
 }
 /* kosmos#10979: what the board saw of the file a run named (install/kosmos says the same). */
 function runFileLine(f, named) {
-  if (!f || typeof f.name !== 'string') return '';
+  // An answer with no lastRunFile (a board older than this command ignores --file) must not read as checked (as the Mac CLI).
+  if (!f || typeof f.name !== 'string') return 'The run is recorded, but this Kosmos did not record ' + named + ': it may be older than --file. Update it, then name the file on the next run.';
   if (typeof f.inRun !== 'boolean') return 'Kosmos recorded when ' + named + ' last changed, but cannot tell whether that was in this run (it does not know when this task\'s runs started, or the file is dated after the run).';
   const since = f.since === 'set' ? 'it was set to repeat' : f.since === 'made' ? 'the task was made' : 'the run before';
   return f.inRun === true ? 'Kosmos saw ' + named + ' change since ' + since + '.' : 'Kosmos did not see ' + named + ' change since ' + since + ': it last changed earlier. The run is recorded, and its page says so.';
@@ -3354,7 +3355,7 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
     // kosmos#10979, as install/kosmos: what the board saw of the file this run named.
     if (which === 'ran' && body && body.file !== undefined) {
       const named = require('node:path').basename(body.file);
-      const line = r.json.duplicate === true ? 'So ' + named + ' was not looked at again: the run already recorded keeps what it had.' : runFileLine(r.json.task.lastRunFile, named);
+      const line = r.json.duplicate === true ? 'So ' + named + ' was not looked at again: the run already recorded keeps what it had.' : runFileLine(r.json.task && r.json.task.lastRunFile, named);
       if (line) ctx.out(line);
     }
     // kosmos#10696 part 2: the board says when the title names a weekday the rule never runs on (as the Mac CLI).

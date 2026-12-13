@@ -9830,6 +9830,8 @@ KOSMOS_PIECES
                 *'"lastRunFile":{'*'"inRun":true'*) say "Kosmos saw ${runfile##*/} change since $_fsince." ;;
                 *'"lastRunFile":{'*'"inRun":false'*) say "Kosmos did not see ${runfile##*/} change since $_fsince: it last changed earlier. The run is recorded, and its page says so." ;;
                 *'"lastRunFile":{'*) say "Kosmos recorded when ${runfile##*/} last changed, but cannot tell whether that was in this run (it does not know when this task's runs started, or the file is dated after the run)." ;;
+                # Rounds 5 and 6: an answer with no lastRunFile (a board older than this command ignores --file) must not read as checked.
+                *) say "The run is recorded, but this Kosmos did not record ${runfile##*/}: it may be older than --file. Update it, then name the file on the next run." ;;
               esac
             fi
           elif [ "$clear" = true ]; then say "Task $num on ${project:-the project} no longer repeats."
