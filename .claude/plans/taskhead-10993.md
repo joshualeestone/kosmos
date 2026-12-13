@@ -1,0 +1,15 @@
+# taskhead-10993 (kosmos#10993)
+
+## Finished looks like
+On a phone (390 wide) a task page's title has the page's width and its state buttons sit under it; a computer's head and the project page's head are unchanged.
+
+## The call (design, reversible)
+- Under 640 px (the width the two-button rule above already uses, #10704), the task page's head row wraps: the title block takes 100% and the state goes on its own line, left-aligned at its own width. Not full width: Mark as done is the page's one strong action, but a full-width bar would shout on a page that is mostly read. Left-aligned keeps it directly above the note that says what it does.
+- Width only, not touch: a narrow window on a computer squeezes the title the same way.
+- Scoped to `#pj-task-view > .pjhead`: the project page's head is also `.pjhead` and keeps its row.
+- Rejected: moving the button into the DOM after the note (a markup change, and the button would leave the head the edit form and the 5 s repaint rely on).
+- Weakest premise: that the state should come before the "Marking it done closes it here" note rather than after it. It reads as button then explanation, as on a computer.
+
+## Measured
+- render-taskhead-10993.js (new): 10 pass on this branch. On main's page: H1 and H2 fail in light and dark (the button beside the title; title 155 px). The rule widened to every `.pjhead`: H4 fails in both themes.
+- browser-checks-*.test.js and tools.browser-checks-*.test.js: 145 pass.
