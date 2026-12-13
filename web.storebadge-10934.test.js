@@ -36,7 +36,9 @@ function fakeDom() {
     body,
     sec,
     activeElement: body,
-    querySelector: (sel) => (/\.dsec:not\(\[hidden\]\)/.test(sel) && sec.shown ? sec : null),
+    // The open section; and the lit tab (#tabs .tab.on) when a case gives one (document.litTab), none otherwise.
+    querySelector: (sel) => (/\.dsec:not\(\[hidden\]\)/.test(sel) ? (sec.shown ? sec : null)
+      : /^#tabs \.tab\.on$/.test(sel) ? (document.litTab || null) : null),
     // A step heading or a screen's first controls, when a case gives them (lists: sel => [...]); none otherwise.
     querySelectorAll: (sel) => (document.lists ? document.lists(sel) : []),
     readyState: 'complete',
@@ -239,6 +241,12 @@ test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the op
   assert.equal(f.dom.document.activeElement, ctl, 'a hidden heading was focused, or the first control was not');
   assert.deepEqual(ctl.opts, { preventScroll: true }, 'the first control moved the page');
   assert.equal(hd.focused + f.home.n, 0);
+  // A screen with its own lit tab on show (the agents board, Projects, Tasks) and no section or heading: its first
+  // control is passed over, and the home focus (which focuses that tab) is asked.
+  const g = close((d) => { d.document.sec.shown = false; ctl = el(d, 'first-control'); d.document.litTab = { getClientRects: () => [1] };
+    d.document.lists = (sel) => (/^section\.panel:not\(\[hidden\]\) :is\(button/.test(sel) ? [ctl] : []); }, 0);
+  assert.equal(ctl.focused, 0, 'a screen with a lit tab gave the focus to its first control');
+  assert.equal(g.home.n, 1, 'focusBoardHome was not asked');
   // A pointer close (detail 1), with the focus on the X as Chromium leaves it after a click: no focus moves.
   const d = close(() => {}, 1);
   assert.equal(d.dom.body.children.length, 0, 'the pointer close still closes');

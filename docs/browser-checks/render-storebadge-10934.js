@@ -247,7 +247,8 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       await settle(page);
       const q = await page.evaluate(() => {
         const css = [...document.styleSheets].flatMap((sh) => { try { return [...sh.cssRules]; } catch { return []; } });
-        // The two rules by their 1160 media query too, so a later block that also hides .sbadge is not taken for them.
+        // The two rules by their 1160 media query too: find takes the first match, so another block that also hides
+        // .sbadge, placed before them, is not taken for them.
         const at1160 = (r) => r.media && /1160px/.test(r.media.mediaText) && r.cssRules;
         const hide = css.find((r) => at1160(r) && [...r.cssRules].some((x) => x.selectorText === '.sbadge' && x.style.display === 'none'));
         const pad = css.find((r) => at1160(r) && [...r.cssRules].some((x) => /body\.has-sbadge/.test(x.selectorText || '')));
