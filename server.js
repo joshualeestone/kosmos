@@ -33535,13 +33535,14 @@ const server = http.createServer(async (req, res) => {
     /* The pinned spelling (web.owes-line-4340 finds this line to prove owes is taken before the cut). With the chain,
        olderCount can be > 0 on a file of 200 rows or fewer, where slice(-TAIL) changes nothing; past 200 it is always > 0. */
     if (olderCount) messages = messages.slice(-TAIL);
+    // kosmos#11014: a file this project no longer holds is marked `gone`, as on the room's posts (kosmos#10780).
+    if (Array.isArray(messages)) messages = messages.map((m) => attachments.rowWithPresence(m, id));
     /* #3769: a project thread with the setup guide is its words throughout, as in its direct thread. */
     const guideMember = member && isSetupGuide(member.sessionName) ? member.sessionName : null;
     sendJson(res, 200, {
       project: { id: project.id, name: project.name },
       agent: member,
-      // kosmos#11014: a file this project no longer holds is marked `gone`, as on the room's posts (kosmos#10780).
-      messages: withPreviews(guideMaskedRows(Array.isArray(messages) ? messages.map((m) => attachments.rowWithPresence(m, id)) : messages, guideMember)),
+      messages: withPreviews(guideMaskedRows(messages, guideMember)),
       olderCount,
       historyBecause,
       // See the block above: withheld is not unreadable, and the page says a
