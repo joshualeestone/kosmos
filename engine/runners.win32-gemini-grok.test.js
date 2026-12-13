@@ -209,8 +209,8 @@ function timeline() {
   const tell = (how) => { if (told) return; told = true; mark(how); console.log('MEASURED: kosmos#10735 Grok install test ' + how + ': ' + said()); };
   return { mark, watch, stop, said, tell };
 }
-// Copied asynchronously, like a real download: the Grok archive is about 42 MB, and a synchronous copy of it would hold
-// this file's event loop on a slow disk (kosmos#10735).
+// Copied asynchronously, as a real download is: the Grok archive is about 42 MB, and a synchronous copy of it holds this
+// file's event loop on a slow disk (kosmos#10735). The copy takes as long either way; its timers can run during it.
 const downloadFrom = (src) => (url, file, job) => {
   const size = fs.statSync(src).size;
   job.totalBytes = size; job.receivedBytes = size;
@@ -221,15 +221,14 @@ const downloadFrom = (src) => (url, file, job) => {
    eleven and 18.2 s on one (writing its 42 MB file 13.5 s of that, tar.exe 3.8 s), while the rest, the copy and the
    install, took 1.7 to 2.7 s on the eleven and 5.3 s on the slow one. The fixture is setup, not what the test is
    about, so it is built here with its own budget (a hook's timeout replaces --test-timeout for that hook, measured on
-   node 26, which .github/workflows/windows.yml pins) and the
-   test's 60 s times only the copy and the install. An error in the hook is kept, not thrown, and the Grok test fails
-   on it, naming it, so the file's other tests are not failed by it. Running out of the hook's own budget still fails
-   every test in the file, as any timed-out hook does; tar is boxed at two minutes, so only the synchronous steps
-   could get there. On Windows the fixture is built for every run of this file, a --test-name-pattern run of the
-   Gemini tests too. Its steps, with the event-loop stalls timeline() sees, are printed as their own MEASURED line
-   when it ends, and the hook prints its steps so far if it is still running 30 s before its budget (or as soon as a
-   synchronous step that ran past that point ends; a hook's own signal is not aborted by its time-out, measured).
-   They also open the test's timeline line, on their own clock. */
+   node 26, which .github/workflows/windows.yml pins) and the test's 60 s times only the copy and the install. An
+   error in the hook is kept, not thrown, and the Grok test fails on it, naming it, so the file's other tests are not
+   failed by it. Running out of the hook's own budget still fails every test in the file, as any timed-out hook does;
+   tar is boxed at two minutes, so only the synchronous steps could get there. On Windows the fixture is built for
+   every run of this file, a --test-name-pattern run of the Gemini tests too. Its steps, with the event-loop stalls
+   timeline() sees, are printed as their own MEASURED line when it ends, and the hook prints its steps so far if it is
+   still running 30 s before its budget (or as soon as a synchronous step that ran past that point ends; a hook's own
+   signal is not aborted by its time-out, measured). They also open the test's timeline line, on their own clock. */
 let grokFixture = null;
 let grokSetup = null;
 let grokSetupError = '';
