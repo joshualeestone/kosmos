@@ -2359,6 +2359,12 @@ function setText(projectId, n, { sentence, detail } = {}, { by = null, person = 
   return { task: changed, changed: titleChanged || detailChanged, titleChanged };
 }
 
+/* kosmos#10957: a whole new list on a task that already had DIFFERENT checks replaces them and drops every report made
+   against them (a report describes the check it was made against). That is allowed, since setting a list is a
+   legitimate act, but it is never silent: the activity row keeps the list it replaced and how many reports went, and
+   `opts.report`, when the caller passes an object, is given { replaced: [...checks], listed: "1. 'a'; 2. 'b'", dropped: <n> }
+   for its reply (listed as a refusal lists them, with no double quote, so the CLI's sed can lift it whole).
+   A first list, the same list again and a clear give nothing. */
 /**
  * #5152 slice 1: set, change or clear (`doneWhen` null or []) what finished means for a task. Checked whole before
  * the write. A CLOSED task is refused: closing is the end of the work, and changing what done meant after it would
@@ -2367,12 +2373,6 @@ function setText(projectId, n, { sentence, detail } = {}, { by = null, person = 
  * set are refused (403) to every other caller until the person changes or clears them.
  * Returns the task as stored. Throws with a sentence; `err.status` 409 for a closed task.
  */
-/* kosmos#10957: a whole new list on a task that already had DIFFERENT checks replaces them and drops every report made
-   against them (a report describes the check it was made against). That is allowed, since setting a list is a
-   legitimate act, but it is never silent: the activity row keeps the list it replaced and how many reports went, and
-   `opts.report`, when the caller passes an object, is given { replaced: [...checks], listed: "1. 'a'; 2. 'b'", dropped: <n> }
-   for its reply (listed as a refusal lists them, with no double quote, so the CLI's sed can lift it whole).
-   A first list, the same list again and a clear give nothing. */
 function setDoneWhen(projectId, n, doneWhen, opts = {}) {
   const problem = doneWhenProblem(doneWhen);
   if (problem) throw new Error(problem);
