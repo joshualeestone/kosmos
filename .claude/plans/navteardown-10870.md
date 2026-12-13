@@ -11,7 +11,7 @@
 
 ## Call
 The page they came from is the reduced-motion arm (R1). It is the only light remote.test WebKit page without LO1 that
-closes that soon (measured on this Mac: shut starts 1848ms after it opens; the other light pages close after 12s, and
+closes that soon (measured on this Mac: shut starts 1848ms after OPENED_AT, the same stamp the nightly's 2548ms counts from; the other light pages close after 12s, and
 LO1 has a click). Closing a page cancels its polls the same way a navigation does. So the cut-off window also opens when
 a page's teardown starts (`unroute`, which `shut` and the final cleanup both call). Those are counted apart
 ("at teardown N"), so a green night says whether teardown was the source.
@@ -21,7 +21,7 @@ cross-origin failure or a cut-off in the middle of an arm.
 
 Also considered: open() reloads every page once it is first idle, which also cuts off polls about the same time after
 opening. That is less likely (the reload waits for the network to go quiet) but not ruled out. So the failure text now
-also says which phase each cut-off came in: while open() was still loading the page, or how far into its arm (review
+also says which phase each cut-off came in: "in open()" while open() is still loading the page, or "arm +Nms" for how far into its arm (review
 round 1).
 
 ## Weakest premise

@@ -55,18 +55,20 @@ const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', '
    request a navigation cancels as "Fetch API cannot load <url> due to access control checks." and Playwright passes it
    on as a page error, though no page code raised it. LO1's Log out reloads the page, and four nightly runs (12-06 to
    12-10) failed "no page errors" on exactly that: /api/status, /api/tips and /api/setup-guide on remote.test, WebKit
-   only, right after LO1. Ignored only for THIS board's own address and only from LO1's click until the new document is up, plus 250ms (LEAVING);
-   a cross-origin failure, or one at any other moment but a page's teardown (kosmos#10870, below), still counts. */
+   only, right after LO1. Ignored only for THIS board's own address, and only while LEAVING holds the page: from LO1's
+   click until the new document is up, plus 250ms, and from the start of the page's teardown (kosmos#10870, below). A
+   cross-origin failure, or one at any other moment, still counts. */
 const cutOffByReload = (msg, base) => /due to access control checks\.?$/.test(msg)
   && new RegExp('^(?:Fetch API cannot load )?(?:https?:)?/{0,2}' + base.replace(/^https?:\/\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/').test(msg);
 const LEAVING = new WeakSet();
-/* kosmos#10870: the nightly runner reports these cut-offs OUTSIDE the window above (ignored=0 on three red nights) and
-   this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
-/* kosmos#10870: closing a page cancels its polls the same way, and WebKit reports those too. The 12-12 nightly's three
-   arrived 2548ms after a light remote.test page opened, with no Log out on it: the reduced-motion arm (R1) closes about
-   1.8s after it opens on this Mac. So the window also opens just before unroute closes a page, and those are counted apart
-   (CLOSING), so a green night says whether teardown was where they came from. */
+/* kosmos#10870: closing a page probably cancels its polls the same way. The 12-12 nightly's three arrived 2548ms after a
+   light remote.test page opened (OPENED_AT, stamped before open() loads it), with no Log out on it; on this Mac the
+   reduced-motion arm (R1) starts its teardown about 1.8s after that same stamp. So LEAVING also opens when unroute
+   starts, and those are counted apart (CLOSING, read only for that count), so a green night says whether teardown was
+   their source. */
 const CLOSING = new WeakSet();
+/* kosmos#10870: the nightly runner reports these cut-offs OUTSIDE LO1's window (ignored=0 on three red nights) and
+   this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
 const LO1_AT = new WeakMap();   // page -> { click: ms, newDoc: ms or 0, noDoc: true when none came within 8s }
 const OPENED_AT = new WeakMap();   // page -> ms it was opened
 const READY_AT = new WeakMap();   // page -> ms open() handed it to its arm (kosmos#10870: before it, open() is still loading and reloading it)
@@ -159,8 +161,8 @@ const teardownFails = [];
     // The page closes before the context's route goes: on WebKit that route is what answers remote.test, and a page
     // still polling without it would reach real DNS and report a page error.
     const unroute = async (ctx, page) => {
-      await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
       LEAVING.add(page); CLOSING.add(page);   // kosmos#10870
+      await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
       await page.close().catch((e) => teardownFails.push('page.close: ' + (e && e.message)));
       await ctx.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
     };
@@ -199,7 +201,7 @@ const teardownFails = [];
           const now = Date.now(), t = LO1_AT.get(page);
           const ready = READY_AT.get(page);
           when = '[' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
-            + (ready ? (now - ready) + 'ms into its arm, ' : 'while open() was still loading it, ')
+            + (ready ? 'arm +' + (now - ready) + 'ms, ' : 'in open(), ')
             + (!t ? 'no Log out click on this page'
               : (now - t.click) + 'ms after the LO1 click, '
                 + (t.newDoc ? (now - t.newDoc) + 'ms after the new document' : t.noDoc ? 'the wait for the new document ended without one' : 'before the new document'))
