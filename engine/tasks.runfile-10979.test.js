@@ -133,3 +133,14 @@ test('#10979 review 3: clearing the repeat rule drops the last run\'s file with 
   assert.equal(t.lastRunAt, undefined, 'CONTROL: the clear dropped the last run');
   assert.equal(t.lastRunFile, undefined);
 });
+
+test('#10979 review 7: a run before recorded later than this report (a clock stepped back) gives no verdict', () => {
+  const { id, n } = freshRepeating();
+  tasks.recordRun(id, n, 'leo', 'first', T0 + 60 * MIN);
+  tasks.recordRun(id, n, 'mara', 'second', T0, { file: { name: 'r.csv', mtimeMs: T0 - MIN } });
+  assert.equal('inRun' in stored(id, n).lastRunFile, false);
+  const c = freshRepeating();
+  tasks.recordRun(c.id, c.n, 'leo', 'first', T0);
+  tasks.recordRun(c.id, c.n, 'mara', 'second', T0 + 60 * MIN, { file: { name: 'r.csv', mtimeMs: T0 - MIN } });
+  assert.equal(stored(c.id, c.n).lastRunFile.inRun, false, 'CONTROL: a run before in the past still gives its verdict');
+});
