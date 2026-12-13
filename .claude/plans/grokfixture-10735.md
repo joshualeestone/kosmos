@@ -18,12 +18,12 @@ first report's 73 s (run 48366908781), and the 60 s time-out on PR #10475 (run 4
 does not contain #10744). They print no timeline, so they are taken to be the same effect, not measured.
 
 Also measured (node 26, locally): --test-timeout applies to a before hook, and a hook's own timeout option
-replaces it; a top-level before registered after some tests still runs before the first test.
+replaces it (CI's Windows job pins node 26; v26.15.0 in its log); a top-level before registered after some tests still runs before the first test.
 
 ## The call
 
 Build the Grok fixture in a Windows-only test.before with a 10-minute budget, with tar.exe run asynchronously
-and boxed at two minutes. The test's 60 s then times only the install. The setup prints its own MEASURED line
+and boxed at two minutes. The test's 60 s then times only the download copy and the install. The setup prints its own MEASURED line
 (and opens the test's line, on its own clock). An error in the hook is kept, and the Grok test fails at once
 naming it; the hook running out of its own budget would still fail the whole file, as any timed-out hook does.
 
