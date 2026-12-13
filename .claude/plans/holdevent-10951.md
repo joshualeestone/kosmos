@@ -54,6 +54,12 @@ The person cannot type an event (agents set them). When one is stored, the Wait-
   than hiding it (Safari shows a hidden option).
 - Round 7: the instructions said an event hold is never asked about again; the posts nudge still reaches it. They now say
   Kosmos never says the event has happened and never asks on a date. The projectview point again: #10959 (Mona Lisa).
+- Round 8 (the last: the review-loop usage rule caps a loop at 8 rounds without an open BLOCKER): the doc comments of
+  holdUntilOf, holdUntilState and holdstale now name the event. Recorded, not changed: the Mac CLI strips control
+  characters from every value it sends (_task_check_json, before this change), the Windows CLI does not, so an event
+  with one is accepted on the Mac and refused (400) on Windows, as any other field already is; the CLIs echo the event
+  as typed, not as tidied; Ps/Pe also covers the low-9 quotation marks, refused as "brackets"; "on hold for <event>"
+  wording in the list rows.
 
 ## Weakest premise
 That the report's hold waited on an outside event rather than an unrecorded task or time (the report does not say).

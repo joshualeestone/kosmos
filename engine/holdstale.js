@@ -18,7 +18,8 @@
  * to MAX_TRIES for one hold, then recorded as not reached. Nothing in a paused project is told about.
  *
  * kosmos#7180: a hold with a checkable reopening condition (tasks.holdUntilState) is tested, not counted. While the
- * condition is not met the hold is parked on it and nobody is told. Once it is met, each owner is told once (its own
+ * condition is not met the hold is parked on it and nobody is told. kosmos#10951: an outside event is unchecked (Kosmos
+ * cannot see it), so it is never parked on and never told as met; the posts rule treats it as a hold with no condition. Once it is met, each owner is told once (its own
  * holdMetTold mark) that the task can come off hold, whatever its age or the owner's posts; after that the hold is
  * treated as any other, so the posts rule can still tell about it. The two reasons are never told in one line.
  */

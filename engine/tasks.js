@@ -2078,7 +2078,9 @@ const HOLD_EVENT_MAX = 80;
 
 /**
  * kosmos#7180: a hold's reopening condition, checked: { task: <n> } (another task of this project is closed) or
- * { at: <ISO time> } (that time has passed). Returns the value to store, or throws (status 400 or 409) saying why.
+ * { at: <ISO time> } (that time has passed); kosmos#10951: or { event: <words> } (something outside Kosmos, which it
+ * cannot see happen; tidied, at most HOLD_EVENT_MAX long, no brackets or control characters). Returns the value to
+ * store, or throws (status 400 or 409) saying why.
  * `p` is the project, `self` the held task's number, `now` the clock.
  */
 function holdUntilOf(raw, p, self, now = Date.now()) {
@@ -2136,7 +2138,9 @@ function holdUntilOf(raw, p, self, now = Date.now()) {
 
 /**
  * kosmos#7180: a held task's reopening condition as the board reads it now: null when it has none, else
- * { words, met }: words finish "on hold until ..." ("task #12 is closed", "2026-11-02T09:00:00.000Z"). A condition naming a task no longer on the
+ * { kind, words, met }: kind is 'task', 'at' or (kosmos#10951) 'event'; for a task or a time, words finish "on hold
+ * until ..." ("task #12 is closed", "2026-11-02T09:00:00.000Z"); for an event they are its own words, met is always
+ * false and unchecked is true (Kosmos cannot see it happen). A condition naming a task no longer on the
  * project counts as met: there is nothing left to wait for.
  */
 function holdUntilState(p, t, now = Date.now()) {
