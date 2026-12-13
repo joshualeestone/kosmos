@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: filesortui-8632
-diff_hash: 279ebe7cc8d49128a5bd292d8cfeafc651f8f7937273c60c81f46b368f46d4e9
+diff_hash: a151348bee7c78e4c2fde6f6743f8ad9c85fc691692ffd79e7517b6689734340
 validation: focused
 subdir_audit: passed
-timestamp: 2026-12-06T03:42:48Z
+timestamp: 2026-12-13T07:21:39Z
 iterations: 4
 converged: true
 ---
@@ -30,32 +30,32 @@ Validation is focused (`yarn test:pre-pr`: guards plus the tests of what changed
 **Reviewer model:** opus (default)
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] ios/KosmosUITests/FilesSortUITests.swift:26 — row() counts the rows on screen in one read; a push still settling gives 0 or 2 --> FIXED (bf5c92722f): poll until exactly one row can be tapped (10 s)
+- [WARNING] ios/KosmosUITests/FilesSortUITests.swift:26: row() counts the rows on screen in one read; a push still settling gives 0 or 2 --> FIXED (bf5c92722f): poll until exactly one row can be tapped (10 s)
 - [NIT] plan did not say where the A to Z control lives --> FIXED (bf5c92722f): ios/LogicTests/files/main.swift:190
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 1 of the above
-- [WARNING] ios/tools/ui-sample.sh:116 — 2/2 time unmeasured --> FIXED in the plan: measured 56 of 75 min (run 47513710687)
-- [WARNING] .claude/plans/filesortui-8632.md — stale read-once sentence --> FIXED (f46bcb0ffd; the section it cut by mistake restored in 2453064aab)
-- [WARNING] ios/KosmosUITests/FilesSortUITests.swift — a failing run takes longer --> DEFERRED: only on failure, bounded
+- [WARNING] ios/tools/ui-sample.sh:116: 2/2 time unmeasured --> FIXED in the plan: measured 56 of 75 min (run 47513710687)
+- [WARNING] .claude/plans/filesortui-8632.md: stale read-once sentence --> FIXED (f46bcb0ffd; the section it cut by mistake restored in 2453064aab)
+- [WARNING] ios/KosmosUITests/FilesSortUITests.swift: a failing run takes longer --> DEFERRED: only on failure, bounded
 - [NIT] View All must be tappable (fixed, f46bcb0ffd)
 
 #### Iteration 3
 **Reviewer model:** opus (default)
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 1 of the above
-- [WARNING] .claude/plans/filesortui-8632.md:39 — the 56 min predates the rebase --> FIXED (ada2840b74): the plan says so and names this PR's run as the current figure
-- [WARNING] ios/KosmosUITests/FilesSortUITests.swift:41 — top() reads once, possibly mid re-sort --> FIXED (ada2840b74): reads again until the expected file is on top (5 s); a wrong sort still fails
+- [WARNING] .claude/plans/filesortui-8632.md:39: the 56 min predates the rebase --> FIXED (ada2840b74): the plan says so and names this PR's run as the current figure
+- [WARNING] ios/KosmosUITests/FilesSortUITests.swift:41: top() reads once, possibly mid re-sort --> FIXED (ada2840b74): reads again until the expected file is on top (5 s); a wrong sort still fails
 - [NIT] the project's Files row must be tappable (fixed, ada2840b74)
 
 #### Iteration 4
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 new actionable (1 WARNING duplicating iteration 3's timing point; 1 WARNING on a second guard), 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
-- [WARNING] ios/tools/ui-sample.sh:116 — 2/2 time --> DUPLICATE of iteration 3, stated in the plan
-- [WARNING] ios/KosmosUITests/FilesSortUITests.swift:100 — the failure-only teardown reset may read the run before it is marked failed --> DEFERRED: a second guard; each check's first launch already forgets both orders and no other class reads the keys; recorded in the plan (7e7379ee0d)
+- [WARNING] ios/tools/ui-sample.sh:116: 2/2 time --> DUPLICATE of iteration 3, stated in the plan
+- [WARNING] ios/KosmosUITests/FilesSortUITests.swift:100: the failure-only teardown reset may read the run before it is marked failed --> DEFERRED: a second guard; each check's first launch already forgets both orders and no other class reads the keys; recorded in the plan (7e7379ee0d)
 **Converged:** zero NEW actionable findings after deduplication, no ASKED finding open.
 
 ### Final Ledger
@@ -72,9 +72,9 @@ Validation is focused (`yarn test:pre-pr`: guards plus the tests of what changed
 | 8 | 4 | WARNING | FilesSortUITests.swift:100 | BRANCH | teardown reset timing | DEFERRED | second guard; plan |
 
 ### NITs (non-blocking, across all iterations)
-- [NIT] FilesSortUITests.swift — review-round tags in comments (iterations 2, 4)
-- [NIT] FilesSortUITests.swift — addTeardownBlock closure not marked @MainActor (Swift 6 would warn) (iteration 3)
-- [NIT] plan — whether every LogicTests runner was run (iteration 3)
+- [NIT] FilesSortUITests.swift: review-round tags in comments (iterations 2, 4)
+- [NIT] FilesSortUITests.swift: addTeardownBlock closure not marked @MainActor (Swift 6 would warn) (iteration 3)
+- [NIT] plan: whether every LogicTests runner was run (iteration 3)
 
 ### Strengths (across all iterations)
 - Each pick is read two ways, by the file on top and by the sort button's label, so a pick that does not take fails (iterations 1-4)
@@ -84,3 +84,7 @@ Validation is focused (`yarn test:pre-pr`: guards plus the tests of what changed
 ## Rebase onto main 16e19b5ec4 (2026-12-10 21:35 CST)
 
 Rebased clean, no line changed: git patch-id --stable is the same before and after (c08db65c77e9). Only the blob ids on the diff index lines changed, so diff_hash is restamped. The red `ios-tested-tree` check was a run on an older tree; this push is its fresh run.
+
+### Rebase onto main 7dc92afd44 (rebased clean, no line changed)
+
+Rebased onto main 7dc92afd44 on 2026-12-13 with no conflicts. The added and removed lines are identical to the pre-rebase branch (backup-filesortui-8632-1213); only diff context moved, so the hash is restamped. No issues found; no [BLOCKER].
