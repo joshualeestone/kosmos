@@ -110,15 +110,17 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     const answered = await (await get('?as=text', tok)).text();
     assert.match(answered, /^Waiting on your person, oldest first \(2\):\n/, answered);
     assert.match(answered, new RegExp('They answered these after you last asked[^\\n]*\\n- answered 3 hours ago: task ' + held + ' of ' + site), answered);
-    // The control: asking again after their answer makes it wait on them again.
+    // The control: asking again after their answer makes it wait on them again, dated from that ask (review: not from
+    // the first tell, which would count the round they already answered).
     stamp({ onHoldLastToldAt: new Date(now - 60000).toISOString() });
-    assert.equal((await kinds()).find((x) => x.number === held).kind, 'hold');
+    const again = (await kinds()).find((x) => x.number === held);
+    assert.deepEqual([again.kind, again.at], ['hold', new Date(now - 60000).toISOString()], JSON.stringify(again));
 
     const text = await (await get('?as=text', tok)).text();
     assert.match(text, /^Waiting on your person, oldest first \(3\):\n/);
     assert.match(text, /- waiting 26 hours: your needs_you report, "May I merge the header\?"/);
     assert.match(text, /- waiting 5 hours: 2 direct messages you sent them since they last wrote/);
-    assert.match(text, new RegExp('- waiting 30 hours: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain, now with prices"'));
+    assert.match(text, new RegExp('- waiting 1 minute: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain, now with prices"'));
     assert.doesNotMatch(text, /MARA-ONLY|Wait on the vendor|Closed one/, 'another agent\'s or a non-person hold was listed: ' + text);
 
     // A restart (an automatic started) ends the question, as on the board; the messages and the hold still wait.
