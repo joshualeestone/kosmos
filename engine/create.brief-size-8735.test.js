@@ -34,8 +34,10 @@
  * to `kosmos agent --how`); 42,485 by 12-12 (rules added since); 42,300 after kosmos#11005 (two descriptions in the
  * reaction sections, doctrine 67).
  * MARGIN, DECIDED (kosmos#11005): after that cut CEILING was NOT lowered, against the ratchet above, so a sentence added
- * to the working rules has about 200 characters before it fails in the Mac form (measured on a Mac; Linux and Windows to
- * be read off this file's MEASURED lines in their CI logs); at 15, the next one failed somebody's unrelated change.
+ * to the working rules has about 200 characters before it fails in the Mac form; at 15, the next one failed somebody's
+ * unrelated change. Measured on PR #11016's CI for one commit: pm 42,300 on a Mac and Linux, 42,402 on Windows, the 102
+ * being the Files block's Windows-only attach sentence, now in PLATFORM_DELTA, so all three judge 42,300. A real
+ * Windows agent's brief is that 102 longer, so its own room under Claude Code's notice is smaller.
  * The ratchet still holds in the other direction: never raise CEILING. A later cut may lower it, keeping room like this.
  * Every platform counts a brief as its Mac form (PLATFORM_DELTA, below), so one ceiling holds
  * everywhere, Linux CI and Windows included. kosmos#11005: the brief is also BUILT naming one fixed kosmos path, and
@@ -148,13 +150,18 @@ const leftover = (s) => {
 };
 /* Review 7: the working rules and the community quoting rule differ by platform (Linux 487 characters shorter, Windows
    longer), so a Mac-measured ceiling went red on a Mac while Linux CI stayed green on the same change. Each brief is
-   counted as its Mac form: this platform's two platform texts swapped for the Mac's by length. So CI and every
+   counted as its Mac form: this platform's platform texts (three, below) swapped for the Mac's by length. So CI and every
    developer judge one figure, and the file can run on Windows too. */
 const defaults = require('./defaults');
 /* kosmos#5946: the community block's example follows the platform too, so the whole block is swapped, which covers its
    quoting rule as well. */
+/* kosmos#11005: and the Files block's attach paragraph, which carries one more sentence on Windows (PowerShell does not
+   expand ~): 102 characters, measured as the whole of the Windows-over-Linux difference on PR #11016's CI. */
+const dmfiles = require('./dmfiles');
+const attachText = (platform) => dmfiles.attachParagraph(platform).join('\n');
 const PLATFORM_DELTA = (chars(defaults.blockFor('darwin')) - chars(defaults.blockFor(process.platform)))
-  + (chars(cb.blockBody({ platform: 'darwin' })) - chars(cb.blockBody({ platform: process.platform })));
+  + (chars(cb.blockBody({ platform: 'darwin' })) - chars(cb.blockBody({ platform: process.platform })))
+  + (chars(attachText('darwin')) - chars(attachText(process.platform)));
 
 test.beforeEach(() => { status.setPaneSource(() => ''); create.setRunner(() => ({ ok: true, stdout: '' })); create.setDryRun(false); clipath._bareForTest({ shown: CLI_STANDIN }); });
 test.afterEach(() => { create.setRunner(null); status.setPaneSource(null); clipath._bareForTest(); });
@@ -195,6 +202,11 @@ test('#8735: every built-in role makes an agent whose brief is under the size gu
     const section = projects.findBlock(text, cb.START, cb.END);
     assert.ok(section && !cb.isStoppedSection(text), role.key + ': the brief measured has no community section, so it is not what a new agent gets');
     assert.ok(text.includes(defaults.blockFor(process.platform)), role.key + ': the brief does not carry the working rules of this platform, so the platform swap is wrong');
+    assert.ok(text.includes(attachText(process.platform)), role.key + ': the brief does not carry this platform\'s attach paragraph, so its swap is wrong');
+    // One platform's paragraph is a prefix of a longer one, so also: no longer paragraph of another platform is here.
+    for (const other of ['darwin', 'linux', 'win32']) {
+      if (attachText(other).length > attachText(process.platform).length) assert.ok(!text.includes(attachText(other)), role.key + ': the brief carries the ' + other + ' attach paragraph, not this platform\'s');
+    }
     /* kosmos#11005: the brief names the fixed command, and neither the sandbox folder nor the checkout's command path is
        left after normal(), so neither moves the figure. */
     assert.ok(text.includes(CLI_STANDIN), role.key + ': the brief does not name the fixed kosmos path, so the shown seam did not take');

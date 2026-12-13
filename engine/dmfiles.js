@@ -64,18 +64,21 @@ const FOLDER = 'Files';
    names (server.js /api/reply), and only agents Kosmos starts get one (bin/agent-supervisor.sh mints it); an adopted
    agent (a tmux session Kosmos found, launched by its own script) receives this block too and has none, so the
    sentence says who can (review r7 finding 3). */
-const ATTACH_PARAGRAPH = [
+/* kosmos#11005: built for a named platform too, so the brief-size test can count a Windows brief in its Mac form (the
+   Windows sentence below, 100 characters and two line ends, was the 102 by which Windows counted over Linux). */
+const attachParagraph = (platform = process.platform) => [
   'If Kosmos started you (it gave you an agent token), attach the file itself:',
   '`kosmos reply --file <path> "what it is"`; they download it wherever they read.',
   'For several files in one message, give --file once for each, up to 10.',
   'Only a file directly in your Files folder, or inside the folder of a project',
   'you are on, can be attached, up to 100 MB. If it is bigger or refused, tell them where you saved it.',
-  ...(process.platform === 'win32' ? [
+  ...(platform === 'win32' ? [
     'Give the file\'s full path, not one starting with ~: PowerShell does not',
     'turn ~ into your home folder.',
   ] : []),
   '',
 ];
+const ATTACH_PARAGRAPH = attachParagraph();
 
 /* Why this module writes an agent's file, for the stale marker (#323). */
 const WROTE_WHY = 'Kosmos told it where to save the files it makes for you';
@@ -366,4 +369,4 @@ function syncEveryone(roster) {
   return told;
 }
 
-module.exports = { START, END, TOP_START, TOP_END, FOLDER, filesDir, ownDir, ensureFolder, blockBody, bodyFor, topLine, spliceTop, applyTo, tellAgent, syncEveryone };
+module.exports = { START, END, TOP_START, TOP_END, FOLDER, attachParagraph, filesDir, ownDir, ensureFolder, blockBody, bodyFor, topLine, spliceTop, applyTo, tellAgent, syncEveryone };
