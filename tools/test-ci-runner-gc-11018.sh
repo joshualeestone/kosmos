@@ -91,8 +91,8 @@ gone="$(cat "$D.gone")"; head0="$(cd "$D" && G rev-parse HEAD)"
 has "$D" "$gone" && pass "fixture: the old merge commit is in the checkout before" || fail "fixture: the old merge commit was never there, so its removal proves nothing"
 
 rc="$(run "$D" kosmos-ci-agent1s-2)"
-[ "$rc" = 0 ] && grep -q '^::warning::this job landed on kosmos-ci-agent1s-2, not kosmos-ci-agent1s: nothing was changed' "$T/log" && has "$D" "$gone" \
-  && pass "landed on the other runner: a warning, rc 0, nothing changed" || fail "landed on the other runner: rc $rc, $(head -2 "$T/log")"
+[ "$rc" = 1 ] && grep -q '^::error::NOT RUN: this job landed on kosmos-ci-agent1s-2, not kosmos-ci-agent1s, and changed nothing' "$T/log" && has "$D" "$gone" \
+  && pass "landed on the other runner: red (NOT RUN), rc 1, nothing changed" || fail "landed on the other runner: rc $rc, $(head -2 "$T/log")"
 
 (cd "$D" && G remote set-url origin https://github.com/someone/kosmos)
 rc="$(run "$D" kosmos-ci-agent1s)"
@@ -104,6 +104,14 @@ rc="$(run "$D" kosmos-ci-agent1s)"
 [ "$rc" = 1 ] && grep -q 'a local branch holds commits no remote-tracking ref has' "$T/log" && has "$D" "$gone" \
   && pass "a local branch commit no remote has: refused, nothing changed" || fail "local-only commit: rc $rc, $(tail -2 "$T/log")"
 (cd "$D" && G reset -q --hard "$head0")
+
+for l in packed-refs.lock index.lock; do
+  : > "$D/.git/$l"
+  rc="$(run "$D" kosmos-ci-agent1s)"
+  [ "$rc" = 1 ] && grep -q "^::error::.git/$l is present" "$T/log" && has "$D" "$gone" \
+    && pass "a leftover .git/$l: refused, nothing changed" || fail "a leftover $l: rc $rc, $(tail -2 "$T/log")"
+  rm -f "$D/.git/$l"
+done
 
 (cd "$D" && G update-ref refs/stash "$head0")
 rc="$(run "$D" kosmos-ci-agent1s)"

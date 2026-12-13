@@ -8,9 +8,11 @@ name: runner gc
 # This job, started by hand, compacts ONE runner's own checkout, as that runner's own user, in its own workspace: it
 # expires the reflog and runs `git gc --prune=now` (not --aggressive), which rewrites the packs into one, keeping one
 # copy of each object, and drops objects no ref reaches. Every ref and its history stays, which test.yml needs
-# (#1794). Nothing is deleted with rm. It first stops, changing nothing, if the checkout holds anything that exists
-# only there: a commit on a local branch that no remote-tracking ref has, or a stash. (A local branch alone is not a
-# stop: a push run leaves a local main that origin/main also has.) The before and after sizes are printed for #11018.
+# (#1794). Nothing is deleted with rm. What it discards: reflog entries, and objects nothing else reaches (old fetch
+# leftovers, a commit only a reflog held). It first stops, changing nothing, on a commit on a local branch that no
+# remote-tracking ref has, a stash, or a git lock file. (A local branch alone is not a stop: a push run leaves a
+# local main that origin/main also has.) The before and after sizes are printed for #11018. Landing on the other
+# runner is a red run that changed nothing, so a green run always means this runner was compacted.
 #
 # Both runners carry the same labels, so the job lands on whichever is free; it acts only when it landed on the
 # runner named in the input, and says so otherwise (dispatch again). A runner runs one job at a time, so no other
@@ -56,8 +58,8 @@ jobs:
         run: |
           set -u
           if [ "$RUNNER_NAME" != "$WANT" ]; then
-            echo "::warning::this job landed on $RUNNER_NAME, not $WANT: nothing was changed. Dispatch again when $WANT is idle."
-            exit 0
+            echo "::error::NOT RUN: this job landed on $RUNNER_NAME, not $WANT, and changed nothing. Dispatch again when $WANT is idle."
+            exit 1
           fi
           ws="$GITHUB_WORKSPACE"
           if [ ! -d "$ws/.git" ]; then echo "no checkout at $ws on $RUNNER_NAME: nothing to compact"; exit 0; fi
@@ -65,7 +67,10 @@ jobs:
           top="$(git rev-parse --show-toplevel 2>/dev/null)" || top=""
           if [ "$top" != "$(pwd -P)" ]; then echo "::error::$ws is not the top of a git checkout: nothing changed"; exit 1; fi
           url="$(git config --get remote.origin.url)" || url=""
-          if [ "$url" != "$ORIGIN" ] && [ "$url" != "$ORIGIN.git" ]; then echo "::error::this checkout's origin is not this repo: nothing changed"; exit 1; fi
+          if [ "$url" != "$ORIGIN" ] && [ "$url" != "$ORIGIN.git" ]; then echo "::error::this checkout's origin ($url) is not $ORIGIN: nothing changed"; exit 1; fi
+          for l in index.lock HEAD.lock config.lock packed-refs.lock shallow.lock gc.pid; do
+            if [ -e ".git/$l" ]; then echo "::error::.git/$l is present (a git command running, or one killed mid-way): nothing changed"; exit 1; fi
+          done
           size() { du -sk .git/objects | cut -f1; }
           free() { df -k . | awk 'NR==2 {print $4}'; }
           before=$(size); free_before=$(free)
@@ -73,7 +78,7 @@ jobs:
           git count-objects -vH
           echo "local branches:"; git for-each-ref --format='  %(refname:short) %(objectname:short)' refs/heads
           only="$(git rev-list --branches --not --remotes --max-count=5)" || { echo "::error::could not read the local branches: nothing changed"; exit 1; }
-          if [ -n "$only" ]; then echo "::error::a local branch holds commits no remote-tracking ref has (first: $(printf '%s' "$only" | head -1)): nothing changed"; exit 1; fi
+          if [ -n "$only" ]; then echo "::error::a local branch holds commits no remote-tracking ref has (first: $(printf '%s' "$only" | head -1); the branches are listed above): nothing changed"; exit 1; fi
           stash="$(git for-each-ref refs/stash)" || { echo "::error::could not read the stash: nothing changed"; exit 1; }
           if [ -n "$stash" ]; then echo "::error::this checkout has a stash: nothing changed"; git stash list; exit 1; fi
           echo "no local-only branch commits and no stash"
