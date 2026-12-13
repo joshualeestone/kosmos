@@ -71,6 +71,7 @@ const CLOSING = new WeakSet();
    this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
 const LO1_AT = new WeakMap();   // page -> { click: ms, newDoc: ms or 0, noDoc: true when none came within 8s }
 const OPENED_AT = new WeakMap();   // page -> ms it was opened
+const PAGE_TAG = new WeakMap();   // page -> its host and open() options, for the teardown note below
 // kosmos#10870: page -> ms open() handed it to its arm; before that, open() is still loading and reloading it.
 const READY_AT = new WeakMap();
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
@@ -149,7 +150,7 @@ const teardownFails = [];
   const errs = [];
   let ignored = 0;   // kosmos#10226: printed with "no page errors", so a log shows whether the filter fired
   let atTeardown = 0;   // kosmos#10870: of those, how many came once the page's teardown had started
-  let firstTeardown = '';   // kosmos#10870: the first of those, its age since OPENED_AT and its page's theme
+  let firstTeardown = '';   // kosmos#10870: the first of those: its page (theme, host, options, LO1) and age
   for (const engine of ENGINES) {
     const browser = await playwright[engine].launch(engine === 'chromium'
       ? { headless: process.env.HEADED === '0', args: ['--host-resolver-rules=MAP remote.test 127.0.0.1'] }
@@ -196,13 +197,14 @@ const teardownFails = [];
       const page = await ctx.newPage();
       live.set(ctx, page);
       OPENED_AT.set(page, Date.now());
+      PAGE_TAG.set(page, host + (opts ? ' ' + Object.keys(opts).join('+') : ''));   // kosmos#10870: names R1 (reducedMotion)
       page.on('pageerror', (e) => {
         if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) {
           ignored += 1;
           if (CLOSING.has(page)) {
             atTeardown += 1;
-            if (!firstTeardown) firstTeardown = ', first ' + engine + ' ' + theme + ' +'
-              + (Date.now() - OPENED_AT.get(page)) + 'ms';
+            if (!firstTeardown) firstTeardown = ', first ' + engine + ' ' + theme + ' ' + PAGE_TAG.get(page)
+              + (LO1_AT.has(page) ? ' LO1' : '') + ' +' + (Date.now() - OPENED_AT.get(page)) + 'ms';
           }
           return;
         }
