@@ -7,7 +7,7 @@ render-msgref-4631's real-WebKit arms (R12, C3) pass every time on a loaded mach
 WebKit delivers a scroll's event at its next rendering frame. paintRoom ends with room.scrollIntoView(), and the page closes this menu on any scroll (`window` capture scroll listener -> msgMenuClose). Instrumented run on a quiet machine: the late scroll event at 296 ms called msgMenuClose, the real right-click's mousedown came at 305 ms, the menu opened at 312 ms. On a busy machine the scroll event lands after the open and closes the menu: `{"open":false}`. Not the product: a person cannot right-click within a frame of a scroll the page made itself.
 
 ## Change (docs/browser-checks/render-msgref-4631.js, WebKit section only)
-- settle(page): wait until two animation frames pass with no scroll event (cap 120 frames), before each real right-click.
+- settle(page): before each real right-click, wait until a whole animation frame passes with no scroll event after the last one (caps: 120 frames, 5 s).
 - until(page, fn): wait for what the step is about (the menu shown, a copy made), 3 s cap, instead of a fixed 150 ms; only a timeout is swallowed.
 - twoFrames(page): after the menu shows, two more frames before it is read, so a menu that opens and then closes fails (2 s cap).
 - The R12 control waits for its right-click to reach the page (a contextmenu counter), then two frames, and fails if it never arrived.
@@ -30,3 +30,8 @@ WebKit delivers a scroll's event at its next rendering frame. paintRoom ends wit
 ## Review 2 (sonnet, blind, whole branch)
 - No blocker. WARNING taken: twoFrames gets a 2 s cap like settle's 5 s. Kept (noted by the reviewer as acceptable): after settle's cap the click goes ahead, and `scrolled` names a scroll that closes the menu.
 - NITs taken: the plan's Change section; settle ends once; until swallows only a timeout.
+
+## Review 3 (opus, blind, whole branch): converged
+- No blocker, no warning.
+- NIT taken: settle's comment and this plan said "two frames with no scroll"; it ends one scroll-free frame after the last scroll's frame, which is what a pending scroll needs. Wording corrected.
+- NIT kept: settle's and twoFrames' timers are not cleared after an early end (harmless).
