@@ -45,6 +45,8 @@ test('kosmos#10972: no fix where there is no single safe edit; controls beside e
   assert.equal(taskrepeat.titleDayFix('Monday\treport', fri), '', 'a tab');
   assert.equal(taskrepeat.titleDayFix('Monday \u001b[31mreport', fri), '', 'an escape');
   assert.equal(taskrepeat.titleDayFix('Monday \u202ereport', fri), '', 'a direction override');
+  assert.equal(taskrepeat.titleDayFix('Monday \u2028report', fri), '', 'round 2: a line separator');
+  assert.equal(taskrepeat.titleDayFix('Monday \ud83d report', fri), '', 'round 2: a lone surrogate');
   assert.equal(taskrepeat.titleDayFix('Monday \u{1F469}\u200d\u{1F4BB} report', fri), 'Friday \u{1F469}\u200d\u{1F4BB} report', 'control: a zero-width joiner stays');
   assert.ok(taskrepeat.titleDayClash('Monday\treport', fri), 'control: the clash is still said');
   // The edit limit: a fix that would run past it is not offered. Wednesday (9) for Monday (6) adds 3 characters.
@@ -71,6 +73,11 @@ test('kosmos#10972: the line runs the edit with the title in single quotes; a ti
   }
   assert.match(taskrepeat.titleFixLine('fleet', 7, 'the \u201cFriday\u201d report'), /^To fix the title: kosmos task edit fleet 7 --title '/,
     'control: curly DOUBLE quotes are literal inside single quotes in all three');
+  // Round 2: a " or a \ (Windows PowerShell 5.1 hands them on changed) and a leading - (read as an option) get it too.
+  for (const title of ['the "board" Friday', 'Friday x\\', '--Friday x', '-Friday']) {
+    assert.match(taskrepeat.titleFixLine('fleet', 7, title), /^To fix the title, change it to: /, title);
+  }
+  assert.match(taskrepeat.titleFixLine('fleet', 7, 'Friday - x'), /^To fix the title: /, 'control: a dash inside the title is fine');
   assert.equal(taskrepeat.titleFixLine('fleet', 7, "Pete's Friday check"),
     'To fix the title, change it to: Pete\'s Friday check (kosmos task edit fleet 7 --title "<new title>")');
   assert.equal(taskrepeat.titleFixLine('fleet', 7, ''), '', 'no fix, no line');
