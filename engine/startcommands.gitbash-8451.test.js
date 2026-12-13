@@ -246,7 +246,10 @@ test('kosmos#8451: a git.cmd or git.bat earlier on PATH than any git.exe names t
   // git.bat and git.com count for that rule too; a wrapper folder with no bin\bash.exe names nothing more.
   assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\W\\cmd;E:\\G\\cmd' }, is('E:\\W\\cmd\\git.bat', 'E:\\W\\bin\\bash.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G', 'E:\\W']);
   assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\W\\cmd;E:\\G\\cmd' }, is('E:\\W\\cmd\\git.com', 'E:\\W\\bin\\bash.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G', 'E:\\W']);
-  assert.deepEqual(sc.gitBashRoots(env, is('E:\\W\\cmd\\git.cmd', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G']);
+  // Review 5: when either rule finds no folder, none is named, so the word is reported (fail closed), both ways round.
+  assert.deepEqual(sc.gitBashRoots(env, is('E:\\W\\cmd\\git.cmd', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), []);
+  assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\W\\cmd' }, is('E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe')), []);
+  assert.equal(win('/opt/x', { Path: 'E:\\W\\cmd' }, is('E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe')), null);
   // A Program Files Git comes first for both rules: one folder, as before.
   assert.deepEqual(sc.gitBashRoots(env, is(GIT + '\\bin\\bash.exe', 'E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe')), [GIT]);
 });
