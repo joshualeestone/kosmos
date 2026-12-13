@@ -226,16 +226,18 @@ test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the op
   assert.ok(!c.dom.document.sec.cls.has('kbd-landed'), 'a focus that did not take left the ring');
   assert.equal(c.home.n, 1);
   // No open section, but a step heading on show (Create's second step): the heading takes it, before any control.
-  const el = (dom, id) => ({ id, focused: 0, getClientRects: () => [1], focus() { this.focused++; dom.document.activeElement = this; } });
+  const el = (dom, id) => ({ id, focused: 0, getClientRects: () => [1], focus(o) { this.focused++; this.opts = o; dom.document.activeElement = this; } });
   let hd, ctl;
   const e = close((d) => { d.document.sec.shown = false; hd = el(d, 'step-heading'); ctl = el(d, 'first-control');
     d.document.lists = (sel) => (/h2\[tabindex="-1"\]/.test(sel) ? [hd] : /:is\(button/.test(sel) ? [ctl] : []); }, 0);
   assert.equal(e.dom.document.activeElement, hd, 'the step heading did not take the focus');
+  assert.deepEqual(hd.opts, { preventScroll: true }, 'the heading moved the page');
   assert.equal(ctl.focused + e.home.n, 0, 'the heading took it: no control and no home focus');
   // A heading that is not on screen (no client rects) is passed over: no lit tab here, so the first control takes it.
   const f = close((d) => { d.document.sec.shown = false; hd = el(d, 'step-heading'); hd.getClientRects = () => []; ctl = el(d, 'first-control');
     d.document.lists = (sel) => (/h2\[tabindex="-1"\]/.test(sel) ? [hd] : /:is\(button/.test(sel) ? [ctl] : []); }, 0);
   assert.equal(f.dom.document.activeElement, ctl, 'a hidden heading was focused, or the first control was not');
+  assert.deepEqual(ctl.opts, { preventScroll: true }, 'the first control moved the page');
   assert.equal(hd.focused + f.home.n, 0);
   // A pointer close (detail 1), with the focus on the X as Chromium leaves it after a click: no focus moves.
   const d = close(() => {}, 1);
