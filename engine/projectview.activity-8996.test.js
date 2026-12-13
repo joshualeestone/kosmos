@@ -155,21 +155,22 @@ test('a hold whose own condition is met (its date passed) is not parked', () => 
   assert.equal(act({ id: 'p', createdAt: made, tasks: [waiting] }, old).expected, 'parked');
 });
 
-test('kosmos#10959: a hold waiting on an outside event is parked; an open task beside it is not', () => {
-  const old = { room: NOW - 30 * DAY };
+test('kosmos#10959: a hold waiting on an outside event does not park the project; its quiet days count from the hold', () => {
   const event = { number: 1, sentence: 'a', onHold: true, onHoldUntil: { event: 'release 0.8.61 is served' } };
-  const built = { number: 2, sentence: 'b', builtAt: iso(NOW - 20 * DAY), builtBy: 'ada' };
-  const open = { number: 3, sentence: 'c' };
+  const plain = { number: 1, sentence: 'a', onHold: true };
   const tasks = require('./tasks');
   const u = tasks.holdUntilState({ id: 'p', tasks: [event] }, event, NOW);
   assert.equal(u && u.kind, 'event', 'fixture: the board reads the hold as waiting on an event');
-  assert.equal(act({ id: 'p', createdAt: made, tasks: [event] }, old).expected, 'parked');
-  assert.equal(act({ id: 'p', createdAt: made, tasks: [event] }, old).quiet, false);
-  assert.equal(act({ id: 'p', createdAt: made, tasks: [event, built] }, old).expected, 'parked');
-  // CONTROL: an open task beside it is work nobody is waiting on, so the same quiet is past normal.
-  const mixed = act({ id: 'p', createdAt: made, tasks: [event, open] }, old);
-  assert.equal(mixed.expected, null);
-  assert.equal(mixed.quiet, true);
+  // Held 20 days ago in a room silent for 30: past normal quiet, and called quiet (nothing else nudges a silent room).
+  const stale = act({ id: 'p', createdAt: made, tasks: [event] }, { room: NOW - 30 * DAY, tasks: { 1: iso(NOW - 20 * DAY) } });
+  assert.equal(stale.expected, null);
+  assert.equal(stale.quiet, true);
+  // Held 3 days ago: the hold itself is activity, so it is within normal quiet.
+  const fresh = act({ id: 'p', createdAt: made, tasks: [event] }, { room: NOW - 30 * DAY, tasks: { 1: iso(NOW - 3 * DAY) } });
+  assert.equal(fresh.kind, 'task');
+  assert.equal(fresh.quiet, false);
+  // CONTROL: the same task held with no condition is parked, as before #10959.
+  assert.equal(act({ id: 'p', createdAt: made, tasks: [plain] }, { room: NOW - 30 * DAY, tasks: { 1: iso(NOW - 20 * DAY) } }).expected, 'parked');
 });
 
 test('a task reader that throws does not break project show', () => {
