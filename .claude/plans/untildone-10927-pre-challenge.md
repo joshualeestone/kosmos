@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: untildone-10927
-diff_hash: d0b4259dfea59da74c2349f5ae88beade0b680ce18fa513fa5547c912334cbef
+diff_hash: 0eaac8f488a6c095163b41b4ac21885d3b324367404c1912a75954c2205c210d
 validation: none run locally (an 8-line deletion in an iPhone UI test; no simulator or swiftc on this Mac). The iPhone UI jobs on the PR's CI build and run it.
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-13T01:00:23Z
