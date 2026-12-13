@@ -55,3 +55,10 @@ A sandbox that shows the project folder under another path sends a full path the
 refused with "not in this project's folder, so this run was not recorded" (nothing false is recorded; the agent can
 run again without --file). Accepting a name relative to the project folder is a new form for the CLIs and the route,
 not a fix to this one, so it is left for its own card.
+
+## Not changed here: a task closed and reopened keeps its last run (rebased review round 7)
+Closing a task drops repeatSetAt but keeps lastRunAt, as every lastRun* field already does on main. So when a closed
+task is reopened and set to repeat again, its first run is judged "since the run before", against the last run of the
+earlier rule, and the earlier lastRunFile stays on the closed task until the next run replaces it. This branch follows
+the existing lastRun* behaviour rather than changing what a close clears; that belongs with the other lastRun* fields,
+not in one of them.
