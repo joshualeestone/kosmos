@@ -159,8 +159,9 @@ final class TextSetupUITests: XCTestCase {
         guard pad.waitForExistence(timeout: 20) else { keep(app, "code-side-no-pad"); return XCTFail("the number pad did not show") }
         Thread.sleep(forTimeInterval: 1.5)   // upright, the pad's slide and the scroll after it have finished
         XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 2)   // the turn, the pad's new height, and any scroll after them have finished
+        Thread.sleep(forTimeInterval: 3)   // the turn, the pad's new height, and the scroll a second after the turn
         let back = app.buttons["signin-back"]
+        print("UI-NOTE kosmos#10946 on its side: boxes \(Int(boxes.frame.minY))-\(Int(boxes.frame.maxY)); Send again ends \(Int(app.buttons["Send again"].frame.maxY)); pad \(Int(pad.frame.minY)); Back bar ends \(Int(back.frame.maxY))")
         XCTAssertTrue(back.exists, "no Back bar to measure the top against")
         XCTAssertTrue(pad.exists, "the number pad went away on the turn")
         XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
