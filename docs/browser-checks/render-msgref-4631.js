@@ -72,6 +72,27 @@ async function paintRoom(page) {
     room.scrollIntoView();
   }, [at(0), at(1)]);
 }
+/* kosmos#10974: WebKit delivers a scroll's event at its next rendering frame, not when the scroll happens, and the page
+   closes this menu on any scroll. So paintRoom's scrollIntoView could close a menu that a real right-click had just
+   opened: measured, the late scroll event landed 9 ms before the click on a quiet machine, and after it on a busy one
+   ({"open":false}). Before a real click, wait until two frames pass with no scroll event, so nothing pending is left. */
+async function settle(page) {
+  await page.evaluate(() => new Promise((done) => {
+    let quiet = 0; let frames = 0;
+    const moved = () => { quiet = 0; };
+    addEventListener('scroll', moved, true);
+    const tick = () => {
+      frames += 1;
+      if (++quiet >= 2 || frames > 120) { removeEventListener('scroll', moved, true); done(); } else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+}
+/* Wait for what a step is about (the menu shown, a copy made), not a fixed time; a step that never comes is read as
+   it stands after 3 s. */
+async function until(page, fn) {
+  await page.waitForFunction(fn, null, { timeout: 3000 }).catch(() => {});
+}
 
 (async () => {
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
@@ -436,19 +457,24 @@ async function paintRoom(page) {
           window.__copied = [];
           Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied.push(t); } } });
           window.fetch = async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+          // kosmos#10974: every scroll the page sees, so a menu a scroll closed says so in the result.
+          window.__scrolls = 0;
+          addEventListener('scroll', () => { window.__scrolls += 1; }, true);
         });
         await page.goto(PAGE);
         await paintRoom(page);
+        await settle(page);
         const word = await page.evaluate(() => {
           const p = document.querySelector('#pj-room .msg[data-mid="m530"] .msg-bd p') || document.querySelector('#pj-room .msg[data-mid="m530"] .msg-bd');
           const tn = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
           const r = document.createRange(); const i = tn.textContent.indexOf('AtlasGrid'); r.setStart(tn, i); r.setEnd(tn, i + 9);
           const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
         });
+        const sc0 = await page.evaluate(() => window.__scrolls);
         await page.mouse.click(word.x, word.y, { button: 'right' });
-        await page.waitForTimeout(150);
-        const r12a = await page.evaluate(() => ({ open: !!document.getElementById('msg-menu') && !document.getElementById('msg-menu').hidden,
-          sel: String(getSelection()) }));
+        await until(page, () => { const m = document.getElementById('msg-menu'); return !!m && !m.hidden; });
+        const r12a = await page.evaluate((s0) => ({ open: !!document.getElementById('msg-menu') && !document.getElementById('msg-menu').hidden,
+          sel: String(getSelection()), scrolled: window.__scrolls - s0 }), sc0);
         chk(r12a.open && r12a.sel === '', '[webkit] R12 a real right-click on a word opens the menu (and leaves no stray word selected)', JSON.stringify(r12a));
         if (r12a.open) {
           /* #4601: a click where the item is DRAWN. page.click scrolls its target into view first, and any scroll closes
@@ -456,24 +482,28 @@ async function paintRoom(page) {
              the first attempts) the click found the item hidden. A person clicks a visible menu item without scrolling. */
           const ib = await page.evaluate(() => { const r = document.getElementById('msg-menu-copy').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
           await page.mouse.click(ib.x, ib.y);
-          await page.waitForTimeout(150);
+          await until(page, () => window.__copied.length > 0);
         }
         const r12b = await page.evaluate(() => ({ copied: window.__copied.slice(), hidden: !document.getElementById('msg-menu') || document.getElementById('msg-menu').hidden }));
         chk(r12b.copied[0] === 'message 530 in Kosmos Growth' && r12b.hidden, '[webkit] R12 a real click on the item copies the reference', JSON.stringify(r12b));
         // #5312: in real WebKit too, the menu opens with Copy message focused, and a real click on it copies the whole message.
         await page.evaluate(() => { window.__copied.length = 0; });
+        await settle(page);
+        const sc1 = await page.evaluate(() => window.__scrolls);
         await page.mouse.click(word.x, word.y, { button: 'right' });
-        await page.waitForTimeout(150);
+        await until(page, () => { const m = document.getElementById('msg-menu'); return !!m && !m.hidden; });
+        const wkScrolled = await page.evaluate((s0) => window.__scrolls - s0, sc1);
         const wkFocus = await page.evaluate(() => document.activeElement && document.activeElement.id);
         const tb = await page.evaluate(() => { const el = document.getElementById('msg-menu-text'); if (!el || el.closest('#msg-menu').hidden) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-        if (tb) { await page.mouse.click(tb.x, tb.y); await page.waitForTimeout(150); }
+        if (tb) { await page.mouse.click(tb.x, tb.y); await until(page, () => window.__copied.length > 0); }
         const wkText = await page.evaluate(() => window.__copied.slice());
-        chk(!!tb && wkFocus === 'msg-menu-text' && wkText[0] === 'The AtlasGrid deck is ready for review.', '[webkit] C3 Copy message is focused first, and a real click on it copies the whole message', JSON.stringify({ wkFocus, wkText }));
+        chk(!!tb && wkFocus === 'msg-menu-text' && wkText[0] === 'The AtlasGrid deck is ready for review.', '[webkit] C3 Copy message is focused first, and a real click on it copies the whole message', JSON.stringify({ wkFocus, wkText, scrolled: wkScrolled }));
         // Text the person had selected themselves still gets the browser's menu (its Copy).
         await page.evaluate(() => { const bd = document.querySelector('#pj-room .msg[data-mid="m531"] .msg-bd'); const r = document.createRange(); r.selectNodeContents(bd); getSelection().removeAllRanges(); getSelection().addRange(r); });
         const own = await page.evaluate(() => { const b = document.querySelector('#pj-room .msg[data-mid="m531"] .msg-bd').getBoundingClientRect(); return { x: b.left + 30, y: b.top + b.height / 2 }; });
+        await settle(page);
         await page.mouse.click(own.x, own.y, { button: 'right' });
-        await page.waitForTimeout(150);
+        await page.waitForTimeout(150);   // waiting for something NOT to happen: a fixed wait is the only measure
         const r12c = await page.evaluate(() => !document.getElementById('msg-menu') || document.getElementById('msg-menu').hidden);
         chk(r12c, '[webkit] R12 CONTROL: with the person\'s own selection, the browser keeps its menu', String(r12c));
         chk(errs.length === 0, '[webkit] no page errors', errs.join(' | '));
