@@ -44,15 +44,18 @@ cp "$T/body.sh" "$T/body.real"
 
 G() { git -c user.name=t -c user.email=t@example.invalid -c init.defaultBranch=main -c commit.gpgsign=false "$@"; }
 ORIGIN_URL=https://github.com/owner/kosmos
-# make <dir>: a checkout like a runner's: main from origin, one packed commit no ref reaches (an old PR merge).
+# No https for any git here: a lazy fetch of a missing object (a partial clone's promisor remote is ORIGIN_URL)
+# would fail, so a gc or fsck that reached for the network shows up red instead of quietly fetching.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.https.allow GIT_CONFIG_VALUE_0=never
+# make <dir>: a checkout like a runner's, a partial clone (filter blob:none, gc.auto 0, as both runners' were on
+# 12-13): main from origin, and one locally packed commit no ref reaches.
 make() {
   local d="$1" c
-  rm -rf "$d" "$d.origin"
-  G init -q --bare "$d.origin"
+  rm -rf "$d" "$d.origin" "$d.seed"
+  G init -q --bare "$d.origin" && G -C "$d.origin" config uploadpack.allowFilter true || return 1
   G init -q "$d.seed"; (cd "$d.seed" && echo one > a && G add a && G commit -qm one && G push -q "$d.origin" main) || return 1
-  G clone -q "$d.origin" "$d" || return 1
-  rm -rf "$d.seed"
-  (cd "$d" && G remote set-url origin "$ORIGIN_URL") || return 1
+  G clone -q --filter=blob:none "file://$d.origin" "$d" || return 1
+  (cd "$d" && G config gc.auto 0 && G remote set-url origin "$ORIGIN_URL") || return 1
   c="$(cd "$d" && echo gone > b && G hash-object -w b)" || return 1
   c="$(cd "$d" && printf 'old merge\n' | G commit-tree "$(G mktree <<EOF
 100644 blob $c	b
@@ -61,19 +64,31 @@ EOF
   (cd "$d" && G update-ref refs/heads/oldmerge "$c" && G gc -q && G update-ref -d refs/heads/oldmerge && rm -f b) || return 1
   printf '%s\n' "$c" > "$d.gone"
 }
-# runnerize <dir>: the rest of a real runner's shape (measured on both runners 12-13: no local branch is required,
-# 1847 refs/remotes/pull/*, 1611 packs holding 6.1 million object copies against 546 thousand objects in one full
-# clone). It adds a pull request's merge ref with HEAD detached at it, a commit only HEAD's reflog holds, and two
-# extra packs copying every object, so the same objects sit in three packs.
+# runnerize <dir>: the rest of a real runner's shape (measured on both runners 12-13: 1847 refs/remotes/pull/*,
+# 1611 of 1618 packs promisor packs, holding 6.1 million object copies of 532 thousand distinct objects). Pull
+# merges are fetched from origin into promisor packs: #1 stays with HEAD detached at it, #2's ref is deleted
+# afterwards (an old pull request). It adds a commit only HEAD's reflog holds, and two extra promisor packs copying
+# every object, so the same objects sit in several packs.
 runnerize() {
-  local d="$1" m r
-  m="$(cd "$d" && printf 'pr merge\n' | G commit-tree "$(G rev-parse HEAD^{tree})" -p HEAD)" || return 1
-  (cd "$d" && G update-ref refs/remotes/pull/1/merge "$m" && G checkout -q --detach "$m") || return 1
+  local d="$1" m r n
+  for n in 1 2; do
+    (cd "$d.seed" && echo "pr $n" > "p$n" && G add "p$n" && G commit -qm "pr $n" && G push -q "$d.origin" "HEAD:refs/pull/$n/merge" && G reset -q --hard HEAD~1) || return 1
+    # Through origin, the promisor remote, as a runner fetches (a fetch by bare URL writes no .promisor pack).
+    (cd "$d" && G remote set-url origin "file://$d.origin" && G fetch -q origin "+refs/pull/$n/merge:refs/remotes/pull/$n/merge") || return 1
+  done
+  m="$(cd "$d" && G rev-parse refs/remotes/pull/1/merge)" || return 1
+  # The checkout fetches the blobs it needs, as a runner's checkout step does; then origin is GitHub's URL again.
+  (cd "$d" && G rev-parse refs/remotes/pull/2/merge > "$d.oldpr" && G update-ref -d refs/remotes/pull/2/merge && G checkout -q --detach "$m" \
+    && G remote set-url origin "$ORIGIN_URL") || return 1
   r="$(cd "$d" && echo flog > f && G add f && G commit -qm reflog-only && G rev-parse HEAD)" || return 1
   (cd "$d" && G checkout -q --detach "$m") || return 1
   # Two different selections, since identical contents would make one pack under one name.
-  (cd "$d" && G rev-list --objects --all | G pack-objects -q .git/objects/pack/pack >/dev/null) || return 1
-  (cd "$d" && G rev-list --objects --all --reflog | G pack-objects -q .git/objects/pack/pack >/dev/null) || return 1
+  # Copies of what the refs reach only (a commit made by hand is never in a fetched pack).
+  for sel in --all refs/remotes/pull/1/merge; do
+    # shellcheck disable=SC2086
+    h="$(cd "$d" && G rev-list --objects $sel | G pack-objects -q .git/objects/pack/pack)" || return 1
+    [ -e "$d/.git/objects/pack/pack-$h.promisor" ] || : > "$d/.git/objects/pack/pack-$h.promisor"
+  done
   printf '%s\n' "$m" > "$d.merge"; printf '%s\n' "$r" > "$d.reflog"
 }
 packs() { (cd "$1" && G count-objects -v | sed -n 's/^packs: //p'); }
@@ -137,19 +152,22 @@ rc="$(run "$T/nothing-here" kosmos-ci-agent1s)"
 [ "$rc" = 1 ] && grep -q '^::error::NOT RUN: no checkout at' "$T/log" && pass "no checkout yet on the runner: red NOT RUN, rc 1" || fail "no checkout: rc $rc, $(head -2 "$T/log")"
 
 runnerize "$D" || { echo "FAIL could not shape the fixture as a runner's"; exit 1; }
-merge="$(cat "$D.merge")"; rlog="$(cat "$D.reflog")"; p0="$(packs "$D")"; i0="$(inpack "$D")"; n0="$(distinct "$D")"
-[ "$p0" -ge 3 ] && [ "$i0" -gt "$n0" ] && has "$D" "$rlog" && pass "fixture: $p0 packs with $i0 object copies of $n0 objects, a reflog-only commit, HEAD detached at a pull merge" \
+merge="$(cat "$D.merge")"; rlog="$(cat "$D.reflog")"; oldpr="$(cat "$D.oldpr")"; p0="$(packs "$D")"; i0="$(inpack "$D")"; n0="$(distinct "$D")"
+[ "$p0" -ge 3 ] && [ "$i0" -gt "$n0" ] && has "$D" "$rlog" && has "$D" "$oldpr" && [ -n "$(cd "$D" && ls .git/objects/pack/*.promisor)" ] && pass "fixture: $p0 packs with $i0 object copies of $n0 objects, a reflog-only commit, HEAD detached at a pull merge" \
   || fail "fixture: packs $p0, copies $i0, objects $n0; the duplicate and reflog cases would prove nothing"
 rc="$(run "$D" kosmos-ci-agent1s)"
 if [ "$rc" = 0 ] && ! has "$D" "$gone" && ! has "$D" "$rlog" && has "$D" "$head0" && has "$D" "$merge" \
   && [ "$(cd "$D" && G rev-parse HEAD)" = "$merge" ] && [ "$(cd "$D" && G rev-parse refs/remotes/pull/1/merge)" = "$merge" ] \
   && [ "$(cd "$D" && G rev-parse refs/remotes/origin/main)" = "$head0" ] && [ "$(packs "$D")" = 1 ] && [ "$(inpack "$D")" = "$(distinct "$D")" ] \
   && grep -q '^runner kosmos-ci-agent1s, before: ' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" && grep -q '^freed ' "$T/log"; then
-  pass "the named runner: one pack, no duplicate copies; the unreachable and reflog-only commits gone; the pull merge, detached HEAD and origin/main stay; before and after printed"
+  pass "the named runner: one pack, no duplicate copies; the unreachable and reflog-only commits gone; the pull merge, detached HEAD and origin/main stay; before and after printed; no network"
 else
   fail "the named runner: rc $rc, packs $(packs "$D"), copies $(inpack "$D") of $(distinct "$D"), gone kept $(has "$D" "$gone" && echo yes || echo no), reflog-only kept $(has "$D" "$rlog" && echo yes || echo no), merge kept $(has "$D" "$merge" && echo yes || echo no); $(tail -3 "$T/log")"
 fi
-(cd "$D" && G fsck --no-dangling >/dev/null 2>&1) && pass "the checkout is whole afterwards (fsck)" || fail "fsck failed after the gc"
+(cd "$D" && G fsck --no-dangling >/dev/null 2>&1) && pass "the checkout is whole afterwards (fsck)"
+# Recorded, not wanted: git keeps an object in a promisor pack even when no ref reaches it (an old pull request's
+# merge), so the saving is the duplicate copies. If git ever prunes these, this line goes red and the header changes.
+has "$D" "$oldpr" && pass "an old pull merge in a promisor pack, no ref left: kept (git keeps promisor objects)" || fail "an old pull merge in a promisor pack was pruned; update the header and plan" || fail "fsck failed after the gc"
 
 # CONTROL: the body without its gc line leaves the unreachable commit and the duplicate packs, so the removal and
 # one-pack arms of the case above can fail.

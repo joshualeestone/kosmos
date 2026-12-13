@@ -1,21 +1,22 @@
 name: runner gc
 
 # kosmos#11018: each self-hosted runner's checkout (_work/kosmos/kosmos) had grown to 13 and 14 GB of .git/objects
-# on 12-13, while a full clone's pack is about 490 MiB. Measured then: 1611 and 1680 packs holding 6.1 and 6.5
-# million object copies, against 546 thousand objects in one full clone; each run's fetch adds a pack, and the same
-# objects pile up across them. Its branches and tags match GitHub's, and the 1847 and 1316 refs/remotes/pull/* refs
-# are small. That left the Mac 90% full, too thin for a simulator half (#11018).
-# This job, started by hand, compacts ONE runner's own checkout, as that runner's own user, in its own workspace: it
-# expires the reflog and runs `git gc --prune=now` (not --aggressive), which rewrites the packs into one, keeping one
-# copy of each object, and drops objects no ref reaches. Every ref and its history stays, which test.yml needs
-# (#1794). Nothing is deleted with rm. What it discards: reflog entries, and objects nothing else reaches (old fetch
-# leftovers, a commit only a reflog held). It first stops, changing nothing, on a commit on a local branch that no
-# remote-tracking ref has, a stash, a top-level git lock file (a stale gc.pid is git gc's own to judge), objects
-# borrowed from another clone (alternates) or a second worktree. gc keeps local branches and stashes; those two
-# stops are there because either means someone worked by hand in this checkout, and the reflog expire would drop
-# that work's history, so a person looks first. (A local branch alone is not a stop: a push run leaves a local main
-# that origin/main also has.) The before and after sizes are printed for #11018. Landing on the other runner is a
-# red run that changed nothing, so a green run always means this runner was compacted.
+# on 12-13. Measured then: each is a partial clone (filter blob:none) with gc.auto 0, so git never compacts it by
+# itself; each run's fetch adds a promisor pack, and 1611 and 1680 packs held 6.1 and 6.5 million object copies of
+# 532 thousand distinct objects (1.1 GB at one copy each, on kosmos-ci). Its branches and tags match GitHub's. That
+# left the Mac 90% full, too thin for a simulator half (#11018). This job, started by hand, compacts ONE runner's
+# own checkout, as that runner's own user, in its own workspace: it packs the refs, expires the reflog and runs `git
+# gc --prune=now` (not --aggressive), which rewrites the packs into one with one copy of each object. Every ref and
+# its history stays, which test.yml needs (#1794). Nothing is deleted with rm. What it discards: reflog entries and
+# objects no ref reaches outside promisor packs (a commit only a reflog held); git keeps an object a promisor pack
+# holds even when no ref reaches it, so the saving is the duplicate copies. gc and fsck fetch nothing (the test
+# blocks https). It first stops, changing nothing, on a commit on a local branch that no remote-tracking ref has, a
+# stash, a top-level git lock file (a stale gc.pid is git gc's own to judge), objects borrowed from another clone
+# (alternates) or a second worktree. gc keeps local branches and stashes; those two stops are there because either
+# means someone worked by hand in this checkout, and the reflog expire would drop that work's history, so a person
+# looks first. (A local branch alone is not a stop: a push run leaves a local main that origin/main also has.) The
+# before and after sizes are printed for #11018. Landing on the other runner is a red run that changed nothing, so a
+# green run always means this runner was compacted.
 #
 # Both runners carry the same labels, so the job lands on whichever is free; it acts only when it landed on the
 # runner named in the input, and says so otherwise (dispatch again). A runner runs one job at a time, so no other
@@ -91,8 +92,10 @@ jobs:
           stash="$(git for-each-ref refs/stash)" || { echo "::error::could not read the stash: nothing changed"; exit 1; }
           if [ -n "$stash" ]; then echo "::error::this checkout has a stash: nothing changed"; git stash list; exit 1; fi
           echo "no local-only branch commits and no stash"
+          # Pack the refs first and alone, so a cancel during the long repack cannot leave packed-refs.lock behind.
+          git pack-refs --all --prune || { echo "::error::git pack-refs failed: nothing else changed"; exit 1; }
           git reflog expire --expire=now --expire-unreachable=now --all || exit 1
-          git gc --prune=now --quiet || exit 1
+          git gc --prune=now --quiet || { echo "::error::git gc failed on $RUNNER_NAME after the reflog was expired: nothing is lost (every ref and object is still there), but nothing was compacted. Dispatch again on $RUNNER_NAME."; exit 1; }
           git fsck --connectivity-only --no-dangling || { echo "::error::git fsck after the gc failed on $RUNNER_NAME"; exit 1; }
           after=$(size); free_after=$(free)
           echo "runner $RUNNER_NAME, after: .git/objects $((after / 1024)) MB, $((free_after / 1024 / 1024)) GB free"
