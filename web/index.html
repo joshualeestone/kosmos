@@ -5527,8 +5527,9 @@ body:not(.consolidated).pj-roadmap .pj-rm-strip {
    the Documents heading (fixed words). */
 .pjtitle h2 { font-size: 1.375rem; margin: 0; overflow-wrap: anywhere; }
 /* The #10981 follow-up: `.panel h2` sets a 20px line box (1.25rem, meant for its 15px text), and `.pjtitle h2` raises
-   only the size, to 22px, so a task title that wraps (a long one, or a pasted address) set its lines tight. The same proportional line height #3438 gave the
-   project name (#pj-one-name, below), unitless so it tracks the size. */
+   only the size, to 22px, so a task title that wraps (a long one, or a pasted address) set its lines tight. The same
+   proportional line height #3438 gave the project name (#pj-one-name, below), unitless so it tracks the size. A
+   one-line title's box grows too, from 20px to 26.4px, so the line under it sits about 6px lower. */
 .pjtitle #tk-title { line-height: 1.2; }
 .pj3 { display: grid; grid-template-columns: minmax(0, 20%) minmax(0, 1fr) minmax(0, 20%); gap: 16px; align-items: start; }
 @media (max-width: 68rem) { .pj3 { grid-template-columns: minmax(0, 1fr); } }
