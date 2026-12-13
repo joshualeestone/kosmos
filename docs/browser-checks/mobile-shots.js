@@ -2408,6 +2408,30 @@ const SCREENS = [
     await page.evaluate(() => { const c = document.querySelector('.pjmid'); if (c) c.scrollIntoView({ block: 'end' }); });
     await page.waitForTimeout(150);
   } },
+  /* kosmos#11035 slice 2: the room's pinned posts, the strip above the thread. Two posts by the person, through the board's
+     own routes: one long (cut with an ellipsis) pinned as merge-hold, one pinned as status, so the strip shows two lines.
+     A second run finds them and pins again, which replaces each pin of the same kind. Then the room as it opens. */
+  { name: 'room-pins-11035', owner: 'Angel', go: async (page, data) => {
+    await page.evaluate(async (id) => {
+      const base = '/api/project/' + encodeURIComponent(id);
+      const json = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+      const HOLD = 'MERGE HOLD LIFTED: kosmos. Why: the cut is served on staging, and nothing else changes for anyone in this room today.';
+      const STATUS = 'Release 0.8.61 is cut. Checks are running.';
+      const find = async () => ((await (await fetch(base + '/room')).json().catch(() => ({}))).rows || []).filter((r) => r && r.kind === 'post');
+      let posts = await find();
+      for (const text of [HOLD, STATUS]) {
+        if (!posts.some((r) => r.text === text)) await fetch(base + '/room', { ...json, body: JSON.stringify({ text }) });
+      }
+      posts = await find();
+      const idOf = (text) => (posts.filter((r) => r.text === text).pop() || {}).id;
+      await fetch(base + '/room/pin', { ...json, body: JSON.stringify({ post: idOf(HOLD), kind: 'merge-hold' }) });
+      await fetch(base + '/room/pin', { ...json, body: JSON.stringify({ post: idOf(STATUS), kind: 'status' }) });
+    }, data.projectId);
+    await SCREENS.find((s) => s.name === 'project-room').go(page, data);
+    await page.waitForSelector('#pj-pins:not([hidden]) .pj-pin', { timeout: 8000 });
+    await page.evaluate(() => { const s = document.getElementById('pj-pins'); if (s) s.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); });
+    await page.mouse.move(1, 1);
+  } },
   /* kosmos#7196 (Mona Lisa's conditions): a busy room at its newest row with the page at its top as the room opens, a
      short room, and the keyboard up (phone only: the visible height shrinks by a keyboard's 336px). Each verifies, at a
      phone width, that the newest row sits above the composer, so a shot of the bug never reaches the review. */
