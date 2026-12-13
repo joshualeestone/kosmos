@@ -145,3 +145,16 @@ existing screen seeds a signed-in Claude account and the leak guard stops on any
 - W3, left: during a move with an incomplete agents walk the refusal names the walk, not the move; still refused.
 - Nit 4, left: any move blocks removing the default, also one between two other accounts; the wait is short and
   the message says why.
+
+## Review round 7 (Opus, blind): 0 blockers, 2 warnings, 1 nit
+- W1: Connect after a plain removal (folder empty) ran as a fresh flow, so a Claude session writing the removed
+  account back mid-flow finished it on the file with no login and ended the removal. start() now keys the re-auth on
+  the removal RECORD (removedDefault), and the window-closed rescue accepts only a seen login for it (no
+  dead-to-live, no moved expiry). Test: the written file alone leaves the flow waiting for its code and the removal
+  in place; the code's seen login ends it. Fails on the code before this round.
+- W2: a real sign-in on a removed default whose success screen was missed now ends stuck (the price of W1's guard).
+  The stuck verdict says Claude is signed in but the account stays hidden, and to press Show it if they just signed
+  in to it (asserted in the review 6 test). A sign-in to a DIFFERENT account needs no help: list() sees the new
+  email and ends the removal itself.
+- Nit: the Show it names include an agent whose launch file names the default folder by path. The Guide stays
+  unnamed (the walk skips it, as everywhere in Settings' account rows).

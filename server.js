@@ -18083,7 +18083,8 @@ const server = http.createServer(async (req, res) => {
            of sight. Only for Settings (?agents=1), from the walk already made for it: no second walk per poll. */
         if (claudeDefaultHidden && claudeAgents) {
           try {
-            const on = claudeAgents.on(null, true).filter((n) => typeof n === 'string' && n);
+            // Review 7: the folder by path too, so an agent whose launch file names it (not only one with none) is named.
+            const on = claudeAgents.on(path.join(accounts.homeDir(), '.claude'), true).filter((n) => typeof n === 'string' && n);
             if (on.length) claudeDefaultHidden = { ...claudeDefaultHidden, agents: on };
           } catch { /* the line still shows, without names */ }
         }
