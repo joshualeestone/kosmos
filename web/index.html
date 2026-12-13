@@ -7187,6 +7187,8 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
   #pj-task-view > .pjhead { flex-wrap: wrap; }
   #pj-task-view > .pjhead > .pjtitle { flex: 1 1 100%; }
   #pj-task-view > .pjhead > .tkstate { justify-content: flex-start; }
+  /* Two buttons do not fit one line there, so they stack: as one column of equal width, not a ragged right edge. */
+  #pj-task-view > .pjhead > .tkstate.has-accept { display: grid; justify-content: start; }
 }
 /* The pack has `10px 0 0` and this had `10px 0 18px`. Mona Lisa: either is
    defensible, pick one. Picked the pack's: the note is about the button

@@ -13,3 +13,6 @@ On a phone (390 wide) a task page's title has the page's width and its state but
 ## Measured
 - render-taskhead-10993.js (new): 10 pass on this branch. On main's page: H1 and H2 fail in light and dark (the button beside the title; title 155 px). The rule widened to every `.pjhead`: H4 fails in both themes.
 - browser-checks-*.test.js and tools.browser-checks-*.test.js: 145 pass.
+
+## Review 1 (opus, blind)
+- No blocker, no warning. NITs taken: two stacked buttons are one equal-width column (they read ragged at natural widths); H2 asserts the equal width; H4 asserts the project page is showing. NITs kept: H3's "level" test (it fails if the button drops below the title, which is the risk); the width-only query does not reach a narrow consolidated column on a wide window (not a regression; the same as #10704's rule).
