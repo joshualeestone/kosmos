@@ -25,7 +25,7 @@ Card: kosmos#10949 (split from #10936 ask 1). Option 1 of the card's three: say 
 ## Weakest premise
 "Ready in the same pass" is a snapshot of one tick: a member that became ready a minute later is not counted, and
 "no other free member could have been given it" can read as stronger than it is: a member counted may then be given other work in the same
-pass, or held by the hourly caps, and the row does not say why this member and not one of them (roster order). The words say "could have been given it at the pick", the moment of the pick.
+pass (one given work EARLIER in the pass is left out), or held by the hourly caps, and the row does not say why this member and not one of them (roster order). The words say "could have been given it at the pick", the moment of the pick.
 
 ## Not done
 - The server's stdout log line is unchanged (it already names the agent and the task).

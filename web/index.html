@@ -81063,7 +81063,7 @@ function tkActPhrase(ev, p) {
       if (ev.via === 'assigner' && who) {
         const from = nameOf(ev.from);
         const why = [];
-        if (Number.isSafeInteger(ev.freeMin) && ev.freeMin >= 0) why.push('free for at least ' + ev.freeMin + (ev.freeMin === 1 ? ' minute' : ' minutes'));
+        if (Number.isSafeInteger(ev.freeMin) && ev.freeMin >= 0) why.push(who + ' had been free for at least ' + ev.freeMin + (ev.freeMin === 1 ? ' minute' : ' minutes'));
         if (Number.isSafeInteger(ev.others) && ev.others >= 0) why.push(ev.others === 0 ? 'no other free member could have been given it at the pick' : ev.others + (ev.others === 1 ? ' other free member' : ' other free members') + ' could also have been given it at the pick');
         return (from ? 'The Assigner moved a part to ' + who : 'The Assigner put ' + who + ' on a part')
           + (why.length ? ': ' + why.join(', ') : '') + (from ? '. It came from ' + from + ', which had hit its usage limit' : '') + (typeof ev.role === 'string' && ev.role ? '. Its role here: ' + ev.role + ' (role words are not matched to the task)' : ev.noRole === true ? '. No role set here' : '');

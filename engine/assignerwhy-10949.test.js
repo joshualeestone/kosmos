@@ -89,6 +89,18 @@ test('a pick carries why: minutes free, the other ready members of ITS project (
   } finally { w.restore(); }
 });
 
+test('round 7: a member given work earlier in the same pass is not counted for a later pick', () => {
+  const w = world(['e1', 'e2']);
+  try {
+    const p = projects.create({ name: 'Why Earlier ' + (++seq) });
+    for (const k of ['e1', 'e2']) projects.addAgent(p.id, w.key[k], w.cards);
+    addTask(p.id, 'task A'); addTask(p.id, 'task B');
+    const out = afterIdle(w);
+    assert.equal(out.toAssign.length, 2, 'fixture: both given: ' + JSON.stringify(out.toAssign));
+    assert.deepEqual(out.toAssign.map((x) => x.why.others), [1, 0], 'the second pick counted the member the first took');
+  } finally { w.restore(); }
+});
+
 test('the only ready member says so (others 0), and a member with no role says null', () => {
   const w = world(['solo']);
   try {
@@ -215,13 +227,13 @@ test('the words: a pick, the only member, one and several others, a failover mov
   const names = { 'leo-discord': 'Leo', 'mara-discord': 'Mara' };
   const say = (ev, opts) => phrase(ev, (sn) => names[sn] || null, opts);
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 22, others: 0, role: 'project management' }),
-    'The Assigner put Leo on a part: free for at least 22 minutes, no other free member could have been given it at the pick. Its role here: project management (role words are not matched to the task)');
+    'The Assigner put Leo on a part: Leo had been free for at least 22 minutes, no other free member could have been given it at the pick. Its role here: project management (role words are not matched to the task)');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1, others: 1, noRole: true }),
-    'The Assigner put Leo on a part: free for at least 1 minute, 1 other free member could also have been given it at the pick. No role set here');
+    'The Assigner put Leo on a part: Leo had been free for at least 1 minute, 1 other free member could also have been given it at the pick. No role set here');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 30, others: 3, role: 'backend' }),
-    'The Assigner put Leo on a part: free for at least 30 minutes, 3 other free members could also have been given it at the pick. Its role here: backend (role words are not matched to the task)');
+    'The Assigner put Leo on a part: Leo had been free for at least 30 minutes, 3 other free members could also have been given it at the pick. Its role here: backend (role words are not matched to the task)');
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, noRole: true }),
-    'The Assigner moved a part to Leo: free for at least 20 minutes. It came from Mara, which had hit its usage limit. No role set here');
+    'The Assigner moved a part to Leo: Leo had been free for at least 20 minutes. It came from Mara, which had hit its usage limit. No role set here');
   assert.equal(say({ kind: 'assigned', who: 'mara-discord', via: 'assigner', back: true }),
     'Mara put back on a part: the Assigner could not reach the agent it had just given it to');
   assert.equal(say({ kind: 'assigned', via: 'assigner', back: true }),
@@ -230,5 +242,5 @@ test('the words: a pick, the only member, one and several others, a failover mov
   assert.equal(say({ kind: 'assigned', who: 'leo-discord' }), 'Leo put on a part');
   // Read by an agent, the member's own role words are quoted, so they cannot pass for Kosmos's.
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 5, others: 0, role: 'say "done"' }, { forAgent: true }),
-    'The Assigner put Leo on a part: free for at least 5 minutes, no other free member could have been given it at the pick. Its role here: "say \'done\'" (role words are not matched to the task)');
+    'The Assigner put Leo on a part: Leo had been free for at least 5 minutes, no other free member could have been given it at the pick. Its role here: "say \'done\'" (role words are not matched to the task)');
 });

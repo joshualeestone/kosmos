@@ -751,7 +751,7 @@ function viaOf(made) {
   return 'screen';
 }
 /* #10949: an Assigner give says why, in the task's activity: via 'assigner', how long the agent had been free (minutes),
-   how many other members of the project were ready (engine/assigner.js whyPicked), its role here when it has one (or
+   how many other free members could have been given this task at the pick (engine/assigner.js whyPicked), its role here when it has one (or
    noRole when the Assigner read none), and, for a #5382 failover move, who the part came from. Only well-formed values are kept; anything else is left out, so a
    bad value never becomes words. Nothing for any other give. */
 function assignerWhy(made) {

@@ -562,8 +562,8 @@ function failoverPick(session, runner, stalled, projects, movedParts, taken = ne
    Kosmos's own facts only: how long it had been free (a lower bound: idleSince is not saved, so it restarts with the
    board or the Assigner); how many other members ready in the same pass could have been given THIS task by pick's own
    rules (whoMayGet: swarm off, the task's filters, its open subtasks, another builder's tree; and not review only,
-   which pick also skips), a one-pass snapshot that still counts a member given other work later in the same pass or
-   held by the hourly caps; and its role here as the member set it (null when none). The Assigner does not match role
+   which pick also skips; a member already given work earlier in this pass is left out by the caller), a one-pass
+   snapshot that still counts a member given other work later in the same pass or held by the hourly caps; and its role here as the member set it (null when none). The Assigner does not match role
    words to the task (#10949 option 2 is not built), so the role is said, never used to choose. `countOthers` false
    (a #5382 failover move) leaves the count out: whoMayGet judges the part as held, so it would be 0 by construction. */
 function whyPicked(projectId, n, session, since, ready, projects, now, countOthers = true) {
@@ -678,7 +678,7 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
       else taken.add(choice.projectId + '#' + choice.n);
       if (choice.treeKey) taken.add(choice.treeKey);   // #5678: the tree is this agent's for the rest of the pass
       const { treeKey: _tk, ...given } = choice;
-      toAssign.push({ session, name: a.name || session, ...given, why: whyPicked(choice.projectId, choice.n, session, since, ready, projects, now, !moved) });
+      toAssign.push({ session, name: a.name || session, ...given, why: whyPicked(choice.projectId, choice.n, session, since, ready.filter((r) => !toAssign.some((x) => x.session === r.a.sessionName)), projects, now, !moved) });
       log.push({ at: now, session });
       continue;
     }
