@@ -1,6 +1,6 @@
 # eventpark-10959 (kosmos#10959)
 
-Stacked on holdevent-10951 (kosmos#10951, Baron's): the outside-event hold exists only there. Rebase onto main once #10951 merges; the PR follows it.
+Built on holdevent-10951 (kosmos#10951, Baron's), which brought the outside-event hold; rebased onto main after it merged (PR #10965).
 
 ## The call (reversed after review 1)
 An outside-event hold does NOT make a project parked. Placing the hold is task activity (tasks.js setOnHold records `hold-set`, which lastActivityOf counts), so the project keeps the normal 14 quiet days from the hold; past them the quiet notice asks for one post in the room. A hold with no condition stays parked, as before.
@@ -14,6 +14,7 @@ First call was the opposite (parked), justified by holdstale nudging a long unch
 ## Measured
 - The new test fails with the line deleted (21 pass, 1 fail), passes restored.
 - holdevent, holdstale, onhold and every projectview test (8 files): 130 of 130 after review 2.
+- After the rebase onto main: projectview activity, resting and main test files, holdevent and holdstale (5 files): 100 of 100.
 
 ## Review 1 (sonnet, blind)
 - BLOCKER taken: the holdstale premise was false (above); the call is reversed.
@@ -31,3 +32,6 @@ First call was the opposite (parked), justified by holdstale nudging a long unch
 - No blocker, no warning.
 - NITs taken: tests for an event beside an unmet dated hold and a built task (not parked, resting), and for a paused project (its own reason, no eventWait); the plan's test count.
 - NIT kept: the plain-hold sentence is the reason the plain hold is left as it was; it stays.
+
+## Review 4 (opus, blind, whole branch, after the rebase onto main)
+- No blocker, no warning. The fields read (`unchecked` from holdUntilState, `hold-set` counted by lastActivityOf) are what main's #10951 code produces. NITs taken: activityOf's comment names the event-hold exception; the plan's stacking line and counts.
