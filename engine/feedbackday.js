@@ -146,17 +146,19 @@ function communityActivity(items, date, dateKey, short = communityShort) {
 }
 function communityCounts(pairs) {
   const total = pairs.reduce((n, [, c]) => n + c, 0);
-  return total + ' (' + pairs.map(([w, c]) => c + ' ' + w).join('; ') + ')';   // some words hold a comma
+  return total + ' (' + pairs.map(([w, c]) => w + ': ' + c).join('; ') + ')';   // words first: some read badly after a number; '; ': some hold a comma
 }
-/* The agent's items under each of its names (communitystatus.itemsReader), or null when they cannot be read. One read
-   serves every call for COMMUNITY_READ_MS: the nudge's planner calls hadDay once per agent on a tick, and each read
-   parses every community record and the board's posts and comments. */
+/* The agent's items under each of its names (communitystatus.itemsReader), or null when they cannot be read. With
+   `shared`, one read serves every such call for COMMUNITY_READ_MS: the nudge's planner calls hadDay once per agent on a
+   tick, and each read parses every community record and the board's posts and comments. digest reads fresh: the board
+   runs it for an agent that may have posted a second ago. */
 const COMMUNITY_READ_MS = 5000;
 let communityRead = null;   // { fn, at, read }
-function readCommunityItems(names, now = Date.now()) {
+function readCommunityItems(names, { shared = false, now = Date.now() } = {}) {
   const status = require('./communitystatus');
   let read;
-  if (communityRead && communityRead.fn === status.itemsReader && now - communityRead.at >= 0 && now - communityRead.at < COMMUNITY_READ_MS) {
+  if (!shared) read = status.itemsReader();
+  else if (communityRead && communityRead.fn === status.itemsReader && now - communityRead.at >= 0 && now - communityRead.at < COMMUNITY_READ_MS) {
     read = communityRead.read;
   } else {
     read = status.itemsReader();
@@ -526,7 +528,7 @@ function hadDay(o) {
   if (rooms == null) return true;
   if (rooms.posts.length > 0 || rooms.sent > 0 || rooms.received > 0) return true;
   /* kosmos#10971: a post or comment it made in the Kosmos Community, read as the digest's community section is. */
-  const readCommunity = o.readCommunity || readCommunityItems;
+  const readCommunity = o.readCommunity || ((n) => readCommunityItems(n, { shared: true }));
   let community;
   try { community = communityActivity(readCommunity(names), date, dateKey); } catch { return true; }
   if (community == null) return true;
