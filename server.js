@@ -31221,10 +31221,11 @@ const server = http.createServer(async (req, res) => {
       const refusal = who.refusal || notOnProjectRefusal(who, id, 'change its tasks', 'the task was not changed', 'change a task');
       if (refusal) { sendJson(res, refusal[0], { error: refusal[1] }); return; }
       try {
-        const whoSet = { by: who.card ? who.card.sessionName : null, person: viaScreen };
+        const report = {};   // kosmos#10957: filled when a new list replaced different checks
+        const whoSet = { by: who.card ? who.card.sessionName : null, person: viaScreen, report };
         const t = 'check' in body ? tasks.setDoneWhenCheck(id, taskDoneWhen[2], body.check, body.text, whoSet)
           : tasks.setDoneWhen(id, taskDoneWhen[2], body.doneWhen, whoSet);
-        sendJson(res, 200, { task: taskForCaller(req, body, t) });
+        sendJson(res, 200, { task: taskForCaller(req, body, t), ...(Array.isArray(report.replaced) ? { replaced: report.replaced, replacedListed: report.listed, dropped: report.dropped || 0 } : {}) });
       } catch (err) {
         const msg = String((err && err.message) || '');
         sendJson(res, /^there is no (project by that name|task by that number)/.test(msg) ? 404 : err && err.code === 'UNREADABLE' ? 500 : (err && err.status) || 400,   // kosmos#8828: anchored, a "no check N" refusal carries the checks' own words

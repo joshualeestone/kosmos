@@ -2367,11 +2367,24 @@ function setText(projectId, n, { sentence, detail } = {}, { by = null, person = 
  * set are refused (403) to every other caller until the person changes or clears them.
  * Returns the task as stored. Throws with a sentence; `err.status` 409 for a closed task.
  */
+/* kosmos#10957: a whole new list on a task that already had DIFFERENT checks replaces them and drops every report made
+   against them (a report describes the check it was made against). That is allowed, since setting a list is a
+   legitimate act, but it is never silent: the activity row keeps the list it replaced and how many reports went, and
+   `opts.report`, when the caller passes an object, is given { replaced: [...checks], listed: "1. 'a'; 2. 'b'", dropped: <n> }
+   for its reply (listed as a refusal lists them, with no double quote, so the CLI's sed can lift it whole).
+   A first list, the same list again and a clear give nothing. */
 function setDoneWhen(projectId, n, doneWhen, opts = {}) {
   const problem = doneWhenProblem(doneWhen);
   if (problem) throw new Error(problem);
   const next = doneWhenValue(doneWhen);
-  return changeDoneWhen(projectId, n, () => next, opts);
+  let lost = null;
+  const changed = changeDoneWhen(projectId, n, () => next, opts, (before, dropped) => {
+    if (!before || !next) return {};
+    lost = { replaced: before.slice(), listed: checksListed(before), dropped };
+    return { replaced: doneWhenWords(before), ...(dropped ? { dropped } : {}) };
+  });
+  if (lost && opts.report && typeof opts.report === 'object') Object.assign(opts.report, lost);
+  return changed;
 }
 
 /* #7990: change one check by its number, leaving the others as they are, so a colleague who marked against them can see
@@ -2413,6 +2426,8 @@ function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = 
   let next;
   let changed;
   let didChange = false;
+  let before = null;
+  let dropped = 0;   // kosmos#10957: how many reports this change took off
   projects.mutate(projectId, (p) => {
     const t = byNumber(p, n);
     if (!t) throw new Error('there is no task by that number on this project');
@@ -2433,7 +2448,7 @@ function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = 
        (a pane's roster name, a paneless token's store key), and an assignee can let go of the task and take it back, so
        a gate keyed on "is the assignee" would read as protection it cannot give. Every change is in the transcript with
        who made it, and the list says who set the checks now. */
-    const before = Array.isArray(t.doneWhen) && t.doneWhen.length ? t.doneWhen : null;
+    before = Array.isArray(t.doneWhen) && t.doneWhen.length ? t.doneWhen : null;
     next = nextFrom(before);
     didChange = JSON.stringify(before) !== JSON.stringify(next);
     changed = { ...t, doneWhen: next };
@@ -2441,6 +2456,7 @@ function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = 
        (`resultsAfter`, from setDoneWhenCheck); any other change to the list drops them all. */
     if (didChange && 'doneWhenResults' in t) {
       const kept = next && typeof resultsAfter === 'function' ? resultsAfter(checkResultsOf(t)) : null;
+      dropped = (checkResultsOf(t) || []).filter(Boolean).length - (kept || []).filter(Boolean).length;
       if (kept && kept.some(Boolean)) changed.doneWhenResults = kept; else delete changed.doneWhenResults;
     }
     /* Whose they are now: the person's when the person set them (even the same list an agent wrote: saving it is the
@@ -2457,7 +2473,7 @@ function changeDoneWhen(projectId, n, nextFrom, { by = null, person = false } = 
   });
   if (didChange) {
     taskchat.record(projectId, changed.number, next
-      ? { kind: 'done-when-set', doneWhen: doneWhenWords(next), ...(recordExtra ? recordExtra() : {}), ...(person ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {}) }
+      ? { kind: 'done-when-set', doneWhen: doneWhenWords(next), ...(recordExtra ? recordExtra(before, dropped) : {}), ...(person ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {}) }
       : { kind: 'done-when-cleared', ...(person ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {}) });
   }
   return changed;

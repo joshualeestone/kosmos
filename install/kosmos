@@ -9462,7 +9462,19 @@ KOSMOS_PIECES
         '{"task":'*)
           if [ "$clear" = true ]; then say "Took the done-when checks off task $num on ${project:-the project}."
           elif [ -n "$_one" ]; then say "Done-when check $_one on task $num on ${project:-the project} now reads as you wrote it. See them with: kosmos task list ${project:-<project-id>}"
-          else say "Task $num on ${project:-the project} is done when its checks are met. See them with: kosmos task list ${project:-<project-id>}"; fi ;;
+          else say "Task $num on ${project:-the project} is done when its checks are met. See them with: kosmos task list ${project:-<project-id>}"
+            # kosmos#10957: a new list that replaced different checks says so, and how many reports went with them.
+            local _was _drop
+            _was=$(printf '%s' "$body" | sed -n 's/.*"replacedListed":"\([^"]*\)".*/\1/p')
+            _drop=$(printf '%s' "$body" | sed -n 's/.*"dropped":\([0-9][0-9]*\).*/\1/p')
+            if [ -n "$_was" ]; then
+              case "${_drop:-0}" in
+                0) say "  It replaced the checks the task had: $_was" ;;
+                1) say "  It replaced the checks the task had, and the 1 report made on them no longer counts: $_was" ;;
+                *) say "  It replaced the checks the task had, and the $_drop reports made on them no longer count: $_was" ;;
+              esac
+            fi
+          fi ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
           say "Kosmos could not change that task: ${because:-it did not say why}."; exit 1 ;;

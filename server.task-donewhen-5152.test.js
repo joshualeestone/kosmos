@@ -258,3 +258,19 @@ test('kosmos#8828 a check whose words say "no task by that number" is still refu
   const missing = await setDoneWhen(p.id, 999, { check: 1, text: 'x' }, { 'sec-fetch-site': 'same-origin' });
   assert.equal(missing.status, 404, 'CONTROL: a task that is not there still reads as not found: ' + JSON.stringify(missing.json));
 });
+
+test('kosmos#10957 a new list over different checks answers with the checks it replaced and the reports it dropped', async () => {
+  const { id, n } = freshTask({ doneWhen: ['it builds', 'the "phone" test passes'] });
+  tasks.setCheckResult(id, n, 1, true, 'built on main', { by: 'mara' });
+  const w = await setDoneWhen(id, n, { doneWhen: ['it ships'] });
+  assert.equal(w.status, 200, JSON.stringify(w.json));
+  assert.deepEqual(w.json.replaced, ['it builds', 'the "phone" test passes']);
+  assert.equal(w.json.replacedListed, "1. 'it builds'; 2. 'the 'phone' test passes'");
+  assert.equal(w.json.dropped, 1);
+  // Control: the same list again, and a clear, answer with no replaced fields.
+  const same = await setDoneWhen(id, n, { doneWhen: ['it ships'] });
+  assert.equal(same.status, 200);
+  assert.equal('replaced' in same.json, false, 'the same list replaced nothing');
+  const cleared = await setDoneWhen(id, n, { doneWhen: null });
+  assert.equal('replaced' in cleared.json, false, 'a clear is not a replacement');
+});

@@ -48,7 +48,9 @@ function phrase(ev, nameOfMember, opts) {
     case 'done-when-set': {
       const who = ev.person ? YOU : nameOf(ev.by);
       if (ev.changedCheck) return (who ? who + ' changed' : 'Changed') + ' done-when check ' + ev.changedCheck + (ev.was ? ', from: ' + own(ev.was) : '') + (ev.doneWhen ? '. Now: ' + own(ev.doneWhen) : '');
-      return (who ? who + ' set' : 'Set') + ' what done means' + (ev.doneWhen ? ': ' + own(ev.doneWhen) : '');
+      // kosmos#10957: a new list that replaced different checks says what it replaced and how many reports went with them.
+      const lost = ev.replaced ? '. It replaced: ' + own(ev.replaced) + (Number.isSafeInteger(ev.dropped) && ev.dropped > 0 ? ' (' + ev.dropped + (ev.dropped === 1 ? ' report' : ' reports') + ' on them dropped)' : '') : '';
+      return (who ? who + ' set' : 'Set') + ' what done means' + (ev.doneWhen ? ': ' + own(ev.doneWhen) : '') + lost;
     }
     case 'done-when-cleared': { const who = ev.person ? YOU : nameOf(ev.by); return (who ? who + ' took' : 'Took') + ' off what done means'; }
     case 'edited': {   // kosmos#8664

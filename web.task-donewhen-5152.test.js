@@ -31,3 +31,10 @@ test('#5152 review 1: a task created with checks says them in its Created line; 
 test('#5152 control: an unknown kind still comes back as itself, so the cases above are what turned the raw kind into words', () => {
   assert.equal(phrase({ kind: 'done-when-somethingelse' }, p), 'done-when-somethingelse');
 });
+
+test('kosmos#10957: a new list that replaced different checks says what it replaced and how many reports went', () => {
+  const ev = { kind: 'done-when-set', by: 'ada', doneWhen: '1) it ships', replaced: '1) it builds 2) it runs', dropped: 2 };
+  assert.equal(phrase(ev, p), 'Ada set what done means: 1) it ships. It replaced: 1) it builds 2) it runs (2 reports on them dropped)');
+  assert.equal(phrase({ ...ev, dropped: 1 }, p), 'Ada set what done means: 1) it ships. It replaced: 1) it builds 2) it runs (1 report on them dropped)');
+  assert.equal(phrase({ ...ev, dropped: undefined }, p), 'Ada set what done means: 1) it ships. It replaced: 1) it builds 2) it runs');
+});
