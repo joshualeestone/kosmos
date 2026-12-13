@@ -81,17 +81,23 @@ async function settle(page) {
     let quiet = 0; let frames = 0;
     const moved = () => { quiet = 0; };
     addEventListener('scroll', moved, true);
+    const end = () => { removeEventListener('scroll', moved, true); done(); };
     const tick = () => {
       frames += 1;
-      if (++quiet >= 2 || frames > 120) { removeEventListener('scroll', moved, true); done(); } else requestAnimationFrame(tick);
+      if (++quiet >= 2 || frames > 120) end(); else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    setTimeout(end, 5000);   // review 1: frames can be throttled (a headed window behind others); never hang the check
   }));
+}
+/* Review 1: two frames after a step, so a menu that opened and then closed (a scroll, a focus loss) reads closed. */
+async function twoFrames(page) {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 /* Wait for what a step is about (the menu shown, a copy made), not a fixed time; a step that never comes is read as
    it stands after 3 s. */
-async function until(page, fn) {
-  await page.waitForFunction(fn, null, { timeout: 3000 }).catch(() => {});
+async function until(page, fn, arg) {
+  await page.waitForFunction(fn, arg === undefined ? null : arg, { timeout: 3000 }).catch(() => {});
 }
 
 (async () => {
@@ -460,6 +466,8 @@ async function until(page, fn) {
           // kosmos#10974: every scroll the page sees, so a menu a scroll closed says so in the result.
           window.__scrolls = 0;
           addEventListener('scroll', () => { window.__scrolls += 1; }, true);
+          window.__ctx = 0;   // review 1: the control waits for its right-click to have reached the page
+          addEventListener('contextmenu', () => { window.__ctx += 1; }, true);
         });
         await page.goto(PAGE);
         await paintRoom(page);
@@ -473,6 +481,7 @@ async function until(page, fn) {
         const sc0 = await page.evaluate(() => window.__scrolls);
         await page.mouse.click(word.x, word.y, { button: 'right' });
         await until(page, () => { const m = document.getElementById('msg-menu'); return !!m && !m.hidden; });
+        await twoFrames(page);
         const r12a = await page.evaluate((s0) => ({ open: !!document.getElementById('msg-menu') && !document.getElementById('msg-menu').hidden,
           sel: String(getSelection()), scrolled: window.__scrolls - s0 }), sc0);
         chk(r12a.open && r12a.sel === '', '[webkit] R12 a real right-click on a word opens the menu (and leaves no stray word selected)', JSON.stringify(r12a));
@@ -492,6 +501,7 @@ async function until(page, fn) {
         const sc1 = await page.evaluate(() => window.__scrolls);
         await page.mouse.click(word.x, word.y, { button: 'right' });
         await until(page, () => { const m = document.getElementById('msg-menu'); return !!m && !m.hidden; });
+        await twoFrames(page);
         const wkScrolled = await page.evaluate((s0) => window.__scrolls - s0, sc1);
         const wkFocus = await page.evaluate(() => document.activeElement && document.activeElement.id);
         const tb = await page.evaluate(() => { const el = document.getElementById('msg-menu-text'); if (!el || el.closest('#msg-menu').hidden) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
@@ -502,10 +512,14 @@ async function until(page, fn) {
         await page.evaluate(() => { const bd = document.querySelector('#pj-room .msg[data-mid="m531"] .msg-bd'); const r = document.createRange(); r.selectNodeContents(bd); getSelection().removeAllRanges(); getSelection().addRange(r); });
         const own = await page.evaluate(() => { const b = document.querySelector('#pj-room .msg[data-mid="m531"] .msg-bd').getBoundingClientRect(); return { x: b.left + 30, y: b.top + b.height / 2 }; });
         await settle(page);
+        const ctx0 = await page.evaluate(() => window.__ctx);
         await page.mouse.click(own.x, own.y, { button: 'right' });
-        await page.waitForTimeout(150);   // waiting for something NOT to happen: a fixed wait is the only measure
-        const r12c = await page.evaluate(() => !document.getElementById('msg-menu') || document.getElementById('msg-menu').hidden);
-        chk(r12c, '[webkit] R12 CONTROL: with the person\'s own selection, the browser keeps its menu', String(r12c));
+        /* Review 1: waiting for something NOT to happen, so first wait for the right-click to reach the page, then two
+           frames for anything it would open. A click that never arrived cannot pass this. */
+        await until(page, (c0) => window.__ctx > c0, ctx0);
+        await twoFrames(page);
+        const r12c = await page.evaluate((c0) => ({ kept: !document.getElementById('msg-menu') || document.getElementById('msg-menu').hidden, arrived: window.__ctx > c0 }), ctx0);
+        chk(r12c.kept && r12c.arrived, '[webkit] R12 CONTROL: with the person\'s own selection, the browser keeps its menu', JSON.stringify(r12c));
         chk(errs.length === 0, '[webkit] no page errors', errs.join(' | '));
         await ctx.close();
       } finally { await wk.close(); }
