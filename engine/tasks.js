@@ -2031,6 +2031,8 @@ function isOnHold(t) {
 
 /* kosmos#7180: the furthest ahead a hold may wait for a time. */
 const HOLD_UNTIL_MAX_MS = 366 * 24 * 60 * 60 * 1000;
+/* kosmos#10951: the longest event a hold may name. */
+const HOLD_EVENT_MAX = 80;
 
 /**
  * kosmos#7180: a hold's reopening condition, checked: { task: <n> } (another task of this project is closed) or
@@ -2039,9 +2041,17 @@ const HOLD_UNTIL_MAX_MS = 366 * 24 * 60 * 60 * 1000;
  */
 function holdUntilOf(raw, p, self, now = Date.now()) {
   const bad = (msg, status = 400) => { const e = new Error(msg); e.status = status; return e; };
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('a hold waits for a task (until.task) or a time (until.at)');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('a hold waits for a task (until.task), a time (until.at) or an event (until.event)');
   const keys = Object.keys(raw);
-  if (keys.length !== 1 || !['task', 'at'].includes(keys[0])) throw bad('a hold waits for one thing: a task (until.task) or a time (until.at)');
+  if (keys.length !== 1 || !['task', 'at', 'event'].includes(keys[0])) throw bad('a hold waits for one thing: a task (until.task), a time (until.at) or an event (until.event)');
+  /* kosmos#10951: an event outside the project, in a few words. Kosmos cannot check it, so it is never met by itself. */
+  if (keys[0] === 'event') {
+    if (typeof raw.event !== 'string') throw bad('the event a hold waits for must be words');
+    const ev = raw.event.replace(/\s+/g, ' ').trim();
+    if (!ev) throw bad('the event a hold waits for needs a few words');
+    if (ev.length > HOLD_EVENT_MAX) throw bad(`the event a hold waits for can be at most ${HOLD_EVENT_MAX} characters` + wasLong(ev.length));
+    return { event: ev };
+  }
   if (keys[0] === 'task') {
     const m = raw.task;
     if (!Number.isInteger(m) || m < 1) throw bad('the task a hold waits for is a task number');
@@ -2090,10 +2100,12 @@ function holdUntilState(p, t, now = Date.now()) {
   if (!isOnHold(t) || !u || typeof u !== 'object') return null;
   if (Number.isInteger(u.task)) {
     const other = byNumber(p, u.task);
-    return { words: 'task #' + u.task + ' is closed', met: !other || progressOf(other).closed };
+    return { kind: 'task', words: 'task #' + u.task + ' is closed', met: !other || progressOf(other).closed };
   }
+  // kosmos#10951: an event is shown, never checked: unchecked, so holdstale treats the hold as one with no condition.
+  if (typeof u.event === 'string' && u.event) return { kind: 'event', words: u.event, met: false, unchecked: true };
   const at = typeof u.at === 'string' ? Date.parse(u.at) : NaN;
-  if (Number.isFinite(at)) return { words: new Date(at).toISOString(), met: now >= at };
+  if (Number.isFinite(at)) return { kind: 'at', words: new Date(at).toISOString(), met: now >= at };
   return null;
 }
 
@@ -2169,7 +2181,9 @@ function setOnHold(projectId, n, onHold, { viaScreen = false, until = null, beca
     const u1 = t.onHoldUntil;
     const restates = until && typeof until === 'object' && !Array.isArray(until) && Object.keys(until).length === 1 && u1
       && ((Number.isInteger(until.task) && until.task === u1.task)
-        || (typeof until.at === 'string' && typeof u1.at === 'string' && Date.parse(until.at) === Date.parse(u1.at)));
+        || (typeof until.at === 'string' && typeof u1.at === 'string' && Date.parse(until.at) === Date.parse(u1.at))
+        // kosmos#10951: the same event, as holdUntilOf tidies it
+        || (typeof until.event === 'string' && typeof u1.event === 'string' && until.event.replace(/\s+/g, ' ').trim() === u1.event));
     if (onHold && until != null && !restates && isOnHold(t) && t.onHoldByPerson === true && viaScreen !== true) {
       const refused = new Error('the person put this task on hold, so only they can change what it waits for, on the screen');
       refused.status = 403;
@@ -4043,6 +4057,6 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
 
 module.exports = { deliveredRows /* kosmos#10880 */, CLOSED_DELIVERED_MAX, builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEEP, pairSaidCounts /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
-  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
+  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS, HOLD_EVENT_MAX,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
   SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, acceptBuilt /* kosmos#10704 */, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };

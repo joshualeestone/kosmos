@@ -81,7 +81,8 @@ function owed(projects, log, now = Date.now(), o = {}) {
       const hold = holdSet(p.id, t.number, read);
       if (!hold) continue;
       const until = tasks.holdUntilState(p, t, now);
-      if (until && !until.met) continue;   // kosmos#7180: parked on its condition, which is not met yet
+      // kosmos#7180: parked on its condition, which is not met yet. kosmos#10951: an unchecked one (an event) parks nothing.
+      if (until && !until.met && until.unchecked !== true) continue;
       const told = t.holdStaleTold && typeof t.holdStaleTold === 'object' ? t.holdStaleTold : {};
       const metTold = t.holdMetTold && typeof t.holdMetTold === 'object' ? t.holdMetTold : {};
       /* As missedtell's review 4: only holders of an open part. One whose part is done is not working this task. */
@@ -89,7 +90,7 @@ function owed(projects, log, now = Date.now(), o = {}) {
       for (const owner of owners) {
         if (typeof owner !== 'string' || !owner) continue;
         // kosmos#7180: a met condition is told once (holdMetTold); after that, the posts rule applies as to any hold.
-        const metNow = Boolean(until) && Date.parse(metTold[owner]) !== hold.at;
+        const metNow = Boolean(until && until.met === true) && Date.parse(metTold[owner]) !== hold.at;
         if (!metNow && (now - hold.at < MIN_AGE_MS || Date.parse(told[owner]) === hold.at)) continue;
         /* kosmos#7788: a hold for the person (`--for-you`) waits on their answer, and the owner talking with them in the
            room is that wait, not work going on past the hold. Asking it to lift the hold would take the task out of

@@ -147,6 +147,27 @@ test('#7180 Mac CLI: task hold --until-task / --until send the condition and say
   });
 });
 
+test('#10951 Mac CLI: task hold --until-event sends the event as words, escaped, and says nobody is told', { skip: SKIP_POSIX_SHELL }, async () => {
+  await withBoard((w) => [200, { task: { number: Number(w.n), onHold: true } }], async (env, writes) => {
+    const ev = 'relay "PR" 969 merges \\ $HOME `id`';
+    const r = await runCli(['task', 'hold', 'p1', '3', '--until-event', ev], env);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /Put task 3 on p1 on hold/);
+    assert.match(r.stdout, /It waits for: relay "PR" 969 merges/);
+    assert.match(r.stdout, /Kosmos cannot see that happen, so take it off hold when it does/);
+    assert.deepEqual(writes.map((x) => x.body), [{ onHold: true, until: { event: ev } }], 'the event did not arrive as typed');
+    // --because still works beside it, in either order.
+    const b = await runCli(['task', 'hold', 'p1', '3', '--because', 'price first', '--until-event', 'the PR merges'], env);
+    assert.equal(b.code, 0, b.stdout + b.stderr);
+    assert.deepEqual(writes[1].body, { onHold: true, until: { event: 'the PR merges' }, because: 'price first' });
+    for (const args of [['--until-event'], ['--until-event', ''], ['--until-event', 'x', '--until-task', '5']]) {
+      const bad = await runCli(['task', 'hold', 'p1', '3', ...args], env);
+      assert.equal(bad.code, 2, args.join(' ') + ': ' + bad.stdout + bad.stderr);
+    }
+    assert.equal(writes.length, 2, 'a refused event was sent');
+  });
+});
+
 test('#7180 Mac CLI: task list says what a hold waits for', { skip: SKIP_POSIX_SHELL }, async () => {
   const b = board(() => [200, {}]);
   b.server.removeAllListeners('request');
@@ -157,6 +178,7 @@ test('#7180 Mac CLI: task list says what a hold waits for', { skip: SKIP_POSIX_S
         { number: 1, sentence: 'waits for a task', onHold: true, onHoldUntil: { task: 5 } },
         { number: 2, sentence: 'waits for a time', onHold: true, onHoldUntil: { at: '2026-11-02T09:00:00.000Z' } },
         { number: 3, sentence: 'a bare hold', onHold: true },
+        { number: 4, sentence: 'waits for an event', onHold: true, onHoldUntil: { event: 'the PR merges' } },   // kosmos#10951
       ] }));
     }
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -170,6 +192,7 @@ test('#7180 Mac CLI: task list says what a hold waits for', { skip: SKIP_POSIX_S
     assert.match(r.stdout, /\[1\] \[on hold until task 5 is closed\] waits for a task/);
     assert.match(r.stdout, /\[2\] \[on hold until 2026-11-02T09:00:00\.000Z\] waits for a time/);
     assert.match(r.stdout, /\[3\] \[on hold\] a bare hold/, 'CONTROL: a bare hold');
+    assert.match(r.stdout, /\[4\] \[on hold for the PR merges\] waits for an event/);
   } finally { await new Promise((r) => b.server.close(r)); }
 });
 

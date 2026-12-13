@@ -194,6 +194,17 @@ function chk(ok, label, extra) {
       chk(await text(page, '#tk-hold-until') === 'Waiting for task 1 to close.' && await page.isVisible('#tk-hold-takeover') && await text(page, '#tk-hold') === 'Take off hold',
         `${tag} the page then shows it: Waiting for task 1 to close., and Saving makes this hold yours`, await text(page, '#tk-hold-until'));
 
+      /* kosmos#10951: an agent's hold that waits for an outside event says it as written, even words that read as a date
+         (the line used to guess the kind from the words, and Date.parse takes these). */
+      tasks.setOnHold(p.id, 3, true, { until: { event: 'December 20, 2026' } });
+      await page.evaluate(async () => { await pjReload(); });
+      await waitText(page, '#tk-hold-until', /^Waiting for: /);
+      chk(await text(page, '#tk-hold-until') === 'Waiting for: December 20, 2026.',
+        `${tag} an event reads as written ("Waiting for: December 20, 2026."), never as a time`, await text(page, '#tk-hold-until'));
+      tasks.setOnHold(p.id, 3, true, { until: { task: 1 } });   // back as the steps below expect it
+      await page.evaluate(async () => { await pjReload(); });
+      await waitText(page, '#tk-hold-until', /^Waiting for task 1 to close\.$/);
+
       /* Review 1: Save on a page that has not seen an agent take the hold off changes nothing (it would put the task back
          on hold as the person's). */
       tasks.setOnHold(p.id, 3, false);   // an agent, after the page last loaded
