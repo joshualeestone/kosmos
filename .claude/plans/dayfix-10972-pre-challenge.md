@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: dayfix-10972
-diff_hash: 1310534a77c93a13f22d4ec6818d1a26fcbe7b11d9fdf2c80139171ef87028c5
+diff_hash: 0d6e5abb006b9781c4402a8a7470d1026ea90216a7cc40754fdc0830f087a2aa
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T02:12:57Z
-iterations: 4
+timestamp: 2026-12-13T02:39:59Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
-**Converged:** Yes. Round 4 (whole branch, Sonnet, after round 3 on Opus) found no BLOCKER and no WARNING.
-**Total findings:** 1 BLOCKER, 5 WARNINGs and 14 NITs across rounds 1 to 4
-**Fixed:** the BLOCKER, every WARNING and 7 NITs | **Kept, with reasons:** the rest (below)
+**Iterations:** 8
+**Converged:** Yes, on the 8-round rule. Round 4 (whole branch) found no BLOCKER or WARNING; rounds 5 to 8 followed the design-shot screen, Mona Lisa's design review (the clash line above the button) and the findings after it. Round 8 (whole branch, Sonnet, after round 7 on Opus) found no BLOCKER; its WARNING and NITs are deferred to task 63 of Fleet Builders.
+**Total findings:** 1 BLOCKER, 10 WARNINGs and 30 NITs across rounds 1 to 8
+**Fixed:** the BLOCKER, 9 of 10 WARNINGs and 17 NITs; round 8's WARNING deferred (task 63) | **Kept, with reasons:** the rest (below)
 
 ### Per-Iteration Breakdown
 
@@ -48,6 +48,33 @@ converged: true
 - "ask the person" also shown to the person at their own terminal --> KEPT: still true, and the page button does it.
 - A cmd.exe shim on Windows --> CHECKED, none: kosmos.ps1 hands the arguments to node through an argv file.
 
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 2 NITs (the new design-shot screen)
+- Its verify did not check the row was shown --> FIXED. One closed task per size, as its neighbour does --> KEPT.
+
+#### Design review (Mona Lisa, m14592, then passed m14601 at a01d7c6de2)
+- The button sat under the next-run sentence, not under the problem it fixes --> FIXED: the clash sentence on its own line directly above the button; with no fix it stays in the repeat line.
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 3 NITs
+- [WARNING] nothing tested that the Tasks list row keeps the clash --> FIXED: web.task-runpost-10696 (a mutant on the list row fails it). NITs: the header comment, aria-describedby, a dead "&& said" --> FIXED.
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 7 NITs
+- [WARNING] a half-made rule change brought the button back --> FIXED (any unsaved change hides it; F7 clears the time).
+- [WARNING] the no-sideways-scroll check ran where the button was not shown --> FIXED (F5 with the button; F9 a long unbroken title, a mutant without the wrap fails it). The task page's own heading overflows on main too: #10981.
+- [WARNING] & | < > ^ % in cmd.exe --> FIXED (the type-it form).
+- NITs: the CLI fixture, the server test comment, task show's person text, the screen comment, the README row --> FIXED. Set phrases ("Cyber Monday") --> KEPT: the person sees the exact title before pressing. The rule's day in the stale guard --> DEFERRED (task 63).
+
+#### Iteration 8 (whole branch)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 4 NITs
+- [WARNING] the single-quoted line is not for cmd.exe, where a plain multi-word title splits (not a security issue: the special characters take the safe form) --> DEFERRED (8-round rule): task 63.
+- NITs (the rule's day in the stale guard, the person form's lead words, SENTENCE_MAX read by regex, two CSS comments on one line) --> DEFERRED: task 63.
+
 ### Validation
-- engine/dayfix-10972.test.js 7/7; server.task-repeat-4787 and cli.task-reviewer-4787 pass; the 17 test files naming setText or the text route pass (271); every web.* test passes (4412, 5 skipped).
+- pre-pr: rc 0 at 864ab1798f (716 test files and the gates). After it: engine/dayfix-10972.test.js 7/7; server.task-repeat-4787 and cli.task-reviewer-4787 pass; the 17 test files naming setText or the text route pass (271); every web.* test passes (4413).
 - Browser check render-dayfix-10972 (F1 to F8, light 1400 and dark 390) passes and fails against main's page; each surface-matched check ran on this branch (see the commit trailers).
