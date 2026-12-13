@@ -13,7 +13,12 @@
  *    download, and a click on it opens nothing,
  *  - G3 CONTROL ARM (the card builder): a card for that file name without the mark is an openable link, so G2's card is
  *    drawn from the mark and not by a builder that never links (that the server sets the mark is the route test's job),
- *  - G4 light at 1400 and dark at 390: the words are drawn inside the thread, and there are no page errors.
+ *  - G4 light at 1400 and dark at 390: the words are drawn inside the thread, and there are no page errors,
+ *  - G5 CONTROL for G2's click: a click on the held file's card does open its preview (#pv-preview), so "opens nothing"
+ *    is measured with an instrument that can see an open,
+ *  - D1 the project's Documents view, "From this conversation" (file://, the room answer stubbed as it comes with
+ *    kosmos#10780's mark): the missing file is listed by name with "This file was not in the backup" and is not a link;
+ *    the held file is still a link (CONTROL).
  *
  * Not part of `npm test`: it needs a browser. See README.md in this directory.
  *
@@ -100,6 +105,11 @@ const saved = (name) => attachments.read(attachments.save('agent', NAME, { name,
       await page.waitForTimeout(300);
       const opened = await page.evaluate(() => [...document.querySelectorAll('dialog[open], #pv-preview')].length);
       chk(opened === 0 && page.url() === before, tag + ' G2 a click on it opens nothing', opened + ' ' + page.url());
+      await page.evaluate(() => { const a = [...document.querySelectorAll('#d-dmthread a.att')].find((x) => /ledger\.docx/.test(x.textContent)); if (a) a.click(); });
+      const heldOpened = await page.waitForSelector('#pv-preview', { state: 'attached', timeout: 4000 }).then(() => true, () => false);
+      chk(heldOpened, tag + ' G5 CONTROL: a click on the held file opens its preview');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
       /* G3: the card builder, given that file without the mark, draws an openable card. */
       const control = await page.evaluate(() => {
         const host = document.createElement('div');
@@ -112,6 +122,51 @@ const saved = (name) => attachments.read(attachments.save('agent', NAME, { name,
       chk(errs.length === 0, tag + ' G4 no page errors', errs.join(' | '));
       await page.close();
     }
+    /* D1: the Documents view's conversation list, hermetic (file://), fed the room answer as the room route sends it. */
+    const PAGEFILE = 'file://' + path.join(__dirname, '..', '..', 'web', 'index.html');
+    const dp = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    const derrs = [];
+    dp.on('pageerror', (e) => derrs.push(e.message));
+    await dp.addInitScript(() => {
+      const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+      window.setInterval = () => 0;
+      const rows = [{ text: 'two', attachments: [
+        { id: 'h1', name: 'brief.docx', size: 512, url: '/api/attachment/' + 'c'.repeat(24) },
+        { id: 'g1', name: 'budget.xlsx', size: 512, url: '/api/attachment/' + 'd'.repeat(24), gone: 'backup', preview: null },
+      ] }];
+      window.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes('/documents')) return enc({ ok: true, total: 0, files: [], names: [], stamp: 'x' });
+        if (u.includes('/room')) return enc({ rows });
+        if (u.includes('/api/status')) return enc({ agents: [], version: '0.2.0' });
+        return enc({});
+      };
+    });
+    await dp.goto(PAGEFILE);
+    const d = await dp.evaluate(async () => {
+      const fr = document.getElementById('firstrun'); if (fr) { fr.hidden = true; fr.style.display = 'none'; }
+      for (const el of document.querySelectorAll('[inert]')) el.inert = false;
+      if (typeof openDocsView !== 'function') return { error: 'openDocsView is not a function (re-anchor this check)' };
+      showTab('projects');
+      await new Promise((r) => setTimeout(r, 50));
+      PROJECTS = [{ id: 'p1', name: 'Gone Files' }];
+      PJ_CURRENT = 'p1';
+      await openDocsView();
+      await new Promise((r) => setTimeout(r, 250));
+      const items = [...document.querySelectorAll('#docs-convo .pj-doc')];
+      const by = (n) => items.find((e) => e.textContent.includes(n));
+      const g = by('budget.xlsx'); const h = by('brief.docx');
+      return { n: items.length, goneTag: g ? g.tagName : null, goneHref: g ? g.getAttribute('href') : null, goneLinkInside: g ? !!g.querySelector('a,[href]') : null,
+        goneText: g ? g.textContent : '', heldTag: h ? h.tagName : null, heldHref: h ? h.getAttribute('href') : null };
+    });
+    if (d.error) chk(false, '[docs] ' + d.error);
+    else {
+      chk(d.n === 2, '[docs] D1 both files are listed', String(d.n));
+      chk(d.goneTag === 'SPAN' && d.goneHref === null && d.goneLinkInside === false && /This file was not in the backup/.test(d.goneText), '[docs] D1 the missing file is named and said not in the backup, and is not a link', JSON.stringify(d));
+      chk(d.heldTag === 'A' && typeof d.heldHref === 'string' && /^\/api\/attachment\//.test(d.heldHref), '[docs] D1 CONTROL: the held file is still a link', JSON.stringify(d));
+    }
+    chk(derrs.length === 0, '[docs] no page errors', derrs.join(' | '));
+    await dp.close();
   } finally {
     await browser.close();
     try { srv.server.closeAllConnections(); srv.server.close(); } catch { /* best effort */ }

@@ -322,6 +322,7 @@ struct FileCard: View {
         .opacity(waiting ? 0.5 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(file.gone == nil ? .isButton : [])
+        .accessibilityRemoveTraits(file.gone == nil ? [] : .isButton)   // kosmos#11014: the Button's own trait too, so it is never "button"
         .accessibilityLabel(file.name + ", " + Board.attachmentMeta(file))
         .accessibilityValue(file.gone != nil ? "" : state == .loading ? "Opening" : state == .failed ? "Could not open it" : "")
         .accessibilityHint(file.gone != nil ? "" : state == .failed ? "Tries again." : "Opens the file.")
@@ -352,7 +353,7 @@ struct FileCard: View {
             Text("Could not open it. Try again.").font(.caption).foregroundColor(Palette.dangerWord).lineLimit(lines)
         case .ready, .failed:
             // kosmos#9016: a file the Mac found cut short says so in the warning colour, as the board's att-bad does;
-            // kosmos#11014: so does a file the Mac no longer holds, whatever an earlier tap left (it is never opened).
+            // kosmos#11014: so does a file the Mac no longer holds, in place of an earlier tap's failure (openFile refuses it).
             Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || file.gone != nil ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || file.gone != nil ? nil : lines)   // the warning is never cut off
         }
     }

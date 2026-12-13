@@ -401,6 +401,18 @@ function withPresence(field, owner, scope) {
   } catch { return field; }
 }
 
+/** kosmos#11014: a message row with each of its files read through withPresence (its single `attachment` and its
+ *  `attachments` list), for the routes that serve whole rows; any other row, or a row with no files, comes back as it
+ *  came. */
+function rowWithPresence(m, owner, scope) {
+  if (!m || typeof m !== 'object' || (!m.attachment && !Array.isArray(m.attachments))) return m;
+  return {
+    ...m,
+    ...(m.attachment && typeof m.attachment === 'object' ? { attachment: withPresence(m.attachment, owner, scope) } : {}),
+    ...(Array.isArray(m.attachments) ? { attachments: m.attachments.map((a) => withPresence(a, owner, scope)) } : {}),
+  };
+}
+
 /** The row's field: what the page draws against. `preview` is null, never
     absent, when there is none. ⚠️ For kind 'text' it is the file's own first
     characters, UNTRUSTED TEXT, never markup: a `.html` upload is kind text,
@@ -782,4 +794,4 @@ function rowFields(recs) {
   return { attachment: list[0], attachments: list };
 }
 
-module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, withPresence, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer };   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
+module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, withPresence, rowWithPresence, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer };   // #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js

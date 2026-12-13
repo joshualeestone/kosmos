@@ -2722,7 +2722,7 @@ struct RoomBubble: View {
                 // kosmos#9016: an incomplete file is said here too (the cards inside are not read on their own)
                 .accessibilityLabel("Files: " + row.attachments.map { f in
                     // kosmos#11014: a file the Mac no longer holds is said so, as its card does.
-                    let why = [f.incomplete ? Board.incompleteWords : nil, Board.goneWords(f)].compactMap { $0 }
+                    let why = [f.incomplete && f.gone == nil ? Board.incompleteWords : nil, Board.goneWords(f)].compactMap { $0 }
                     return why.isEmpty ? f.name : f.name + " (" + why.joined(separator: ", ") + ")"
                 }.joined(separator: ", "))
             }
