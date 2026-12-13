@@ -2,22 +2,24 @@
 pre_challenge: true
 method: challenge-loop
 branch: restorefile-11014
-diff_hash: 38ca8a53f181937973b699f2f63c8c692792b9905a57aa45e35fd9749401ca79
+diff_hash: 2805bbaa943906dfbfdf670ec314774dff0b5b0e80f80e9e5c0645e3bdfad521
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T20:59:03Z
-iterations: 4
+timestamp: 2026-12-13T21:43:02Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 8
 **Converged:** Yes
-**Total findings:** 21 (0 BLOCKERs, 7 WARNINGs, 2 CONVENTIONs, 16 NITs), plus 2 synthetic validation findings
-**Fixed:** 9 | **Deferred:** 2 | **Asked (awaiting user):** 0
+**Total findings:** 39 (0 BLOCKERs, 11 WARNINGs, 3 CONVENTIONs, 25 NITs), plus 3 synthetic validation findings
+**Fixed:** 13 | **Deferred:** 4 | **Asked (awaiting user):** 0
 
-Initial validation (6.0) on 8ef5605fb3 passed (hash c3e70b250428, audit 0).
+Initial validation (6.0) on 8ef5605fb3 passed (hash c3e70b250428, audit 0). Iteration 4 converged; the PR's CI then went red on two
+guards pre-pr does not run, so the loop resumed at iteration 5 on the CI fix and ran to iteration 8. Final validation on 760e030bf1
+passed (hash 2805bbaa9439, audit 0).
 
 ### Per-Iteration Breakdown
 
@@ -68,6 +70,50 @@ Synthetic, after iteration 3: [BLOCKER] validation: browser-check surface gate (
 - [NIT] server.js:33265 - cost note
 - [NIT] web/index.html - gone row has no role (plain text, read inline)
 - [NIT] render-dmfile-gone-11014.js - D1 stubs the room answer (the room route is #10780's)
+Iteration 4 converged at the time.
+
+Synthetic, after iteration 4 (the PR's CI, 9e2afc951f): [BLOCKER] CI node linux shards: server.guide-secrets-3769's source pin on the
+project member-thread route's served line, and tools.browser-checks-firstrun-9519's legacy first-run look in the new check --> FIXED
+(5c9ef4e8c7): the mark moved to its own line after the slice so the pinned line is as written; the check uses pastFirstRun. Origin BRANCH.
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 1 CONVENTION, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] render-dmfile-gone-11014.js - G2's click on the missing file was not asserted to land --> FIXED (36bf1b82fa): page.click with a timeout, asserted; G5 the same
+- [CONVENTION] .claude/plans/restorefile-11014.md - "Two gaps" undercounted --> FIXED (36bf1b82fa)
+- [NIT] render-dmfile-gone-11014.js - header did not name openDocsView --> taken (36bf1b82fa)
+- [NIT] D1 loads file:// and hides first-run by hand --> not taken (the 9519 guard passes; pastFirstRun is used on every live-page load)
+- [NIT] the Documents gone row has no size --> not taken (the file is not there to size)
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] server.js:~9011 - GET /api/messages is unmarked --> DEFERRED: no screen or client reads it today, the plan names it under Not done here, and marking it changes the line server.guide-secrets-3769 pins
+- [WARNING] ios/Kosmos/FilesView.swift:275 - fetchFile does not check gone --> DEFERRED: FilesView's files come from the folder listing, which lists only files that are on disk, so they never carry the mark
+- [NIT] engine/attachments.js - ownerDir throwing returns the field unmarked (cannot happen at the two call sites)
+- [NIT] server.dm-file-gone-11014.test.js - third test unrun by the reviewer (it passes: 4 of 4)
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] server.js:23016 - `kosmos inbox` named a missing DM file to the agent as if it could be fetched --> FIXED (760e030bf1): the kept rows are marked after the slice and a gone file reads "(not in the backup)" or "(no longer here)"; test through the real route with a held control, red with the mark removed (1 of 4)
+- [NIT] .claude/plans/restorefile-11014.md:24 - "show" should be "replace" --> taken (760e030bf1)
+- [NIT] server.dm-file-gone-11014.test.js - the older-page route is covered by construction (dmServeRows), not by a test --> not taken
+- [NIT] ChatFiles.swift - the plain button style still dims on a tap --> not taken (cosmetic; the card stays a button for VoiceOver)
+- [NIT] render-dmfile-gone-11014.js:81 - the agent-row click result is not asserted (G1 still reds if it misses) --> not taken
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 after dedup
+**Self-generated:** 0
+**Duplicates of prior findings:** 1
+- [WARNING] server.js:26174 - GET /api/messages is unmarked --> duplicate of iteration 6's deferred finding (same route, same reason)
+- [NIT] ChatView.swift:1682 - the files bubble's spoken summary names no file (each card says it)
+- [NIT] render-dmfile-gone-11014.js:149 - D1 hides first-run by hand (as iteration 5)
+- [NIT] the proof file is in the branch diff (it is, by the gate's convention)
 **Converged** - no new actionable findings.
 
 ### Final Ledger
@@ -84,6 +130,12 @@ Synthetic, after iteration 3: [BLOCKER] validation: browser-check surface gate (
 | 8 | 3v | BLOCKER | validation: surface gate #2518 | BRANCH | pj-doc checks not named | FIXED | 7fd8ed69ae |
 | 9 | 4 | WARNING | ios/Kosmos/ChatView.swift:1318 | BRANCH | thumbnail load for gone file | DEFERRED | preview null, loadThumbnail guards on it |
 | 10 | 4 | WARNING | ios/Kosmos/ChatFiles.swift:319 | BRANCH | trait removal unverified | DEFERRED | duplicate of #6; UI runs on CI |
+| 11 | 4v | BLOCKER | CI: 3769 pin, 9519 first-run guard | BRANCH | guards pre-pr does not run | FIXED | 5c9ef4e8c7 |
+| 12 | 5 | WARNING | render-dmfile-gone-11014.js | BRANCH | G2 click not asserted | FIXED | 36bf1b82fa |
+| 13 | 5 | CONVENTION | .claude/plans/restorefile-11014.md | BRANCH | gap count | FIXED | 36bf1b82fa |
+| 14 | 6 | WARNING | server.js:~9011 | BRANCH | GET /api/messages unmarked | DEFERRED | no reader; named in the plan; 3769 pins the line |
+| 15 | 6 | WARNING | ios/Kosmos/FilesView.swift:275 | BRANCH | fetchFile ignores gone | DEFERRED | folder listing holds only files on disk |
+| 16 | 7 | WARNING | server.js:23016 | BRANCH | kosmos inbox names a gone file plainly | FIXED | 760e030bf1 |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - none
@@ -93,6 +145,10 @@ Synthetic, after iteration 3: [BLOCKER] validation: browser-check surface gate (
 - cost of the project-thread mark is bounded by the 200-row tail (iteration 4)
 - the Documents gone row is plain text with no role (iteration 4)
 - D1 stubs the room answer (iteration 4)
+- D1 hides first-run by hand on file:// (iterations 5, 8)
+- the older-page route is covered through dmServeRows, not its own test (iteration 7)
+- a gone card still dims on a tap (iteration 7)
+- the files bubble's spoken summary names no file (iteration 8)
 
 ### Strengths (across all iterations)
 - withPresence's scope defaults to the project store, so the room's call is unchanged (iterations 1, 2, 3)
