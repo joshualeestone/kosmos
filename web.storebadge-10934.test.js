@@ -28,7 +28,8 @@ function fakeDom() {
     appendChild(el) { this.children.push(el); if (el.id) byId.set(el.id, el); el.parentNode = this; return el; },
   };
   // The page on screen, for the focus a keyboard close moves (sbadgeClose).
-  const panel = { attrs: {}, focused: 0, hasAttribute(a) { return a in this.attrs; }, setAttribute(a, v) { this.attrs[a] = v; },
+  const panel = { attrs: {}, focused: 0, listeners: {}, hasAttribute(a) { return a in this.attrs; }, setAttribute(a, v) { this.attrs[a] = v; },
+    removeAttribute(a) { delete this.attrs[a]; }, addEventListener(t, f) { this.listeners[t] = f; },
     focus(o) { this.focused++; this.focusOpts = o; } };
   const document = {
     body,
@@ -121,7 +122,7 @@ test('kosmos#10934: the X hides it and keeps the time; the next launch then leav
   const fresh = fakeDom();
   lift({ document: fresh.document, localStorage: fakeStorage(), wnOnPhone: () => false, Date: FixedDate }).sbadgeInit();
   assert.equal(fresh.body.children.length, 1, 'CONTROL: never closed, shown');
-  assert.equal(dom.document.panel.focused, 0, 'a close by the pointer (focus on the body) moves no focus');
+  assert.equal(dom.document.panel.focused, 0, 'with the focus outside the badge (here the body), the close moves no focus');
 });
 
 test('kosmos#10934: never on a phone or in the iPhone app, in the script and in the CSS', () => {
@@ -186,7 +187,7 @@ test('kosmos#10934: Google\'s badge is Google\'s own file, unmodified (its sha25
   assert.equal(require('node:crypto').createHash('sha256').update(buf).digest('hex'), 'f72611e2df8e88204009fd896d05d5e8e83c77009c63943bbffa169559934849');
 });
 
-test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the page on screen, not the body (CONTROL: by pointer, none)', () => {
+test('kosmos#10934 follow-up: closed with the focus on its X, the focus goes to the page on screen, not the body', () => {
   const dom = fakeDom();
   const f = lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => false });
   f.sbadgeInit();
@@ -197,4 +198,6 @@ test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the pa
   assert.equal(dom.document.panel.focused, 1, 'the focus fell to the body');
   assert.equal(dom.document.panel.attrs.tabindex, '-1', 'the page takes focus by script only, never a Tab stop');
   assert.deepEqual(dom.document.panel.focusOpts, { preventScroll: true });
+  dom.document.panel.listeners.blur();
+  assert.equal(dom.document.panel.attrs.tabindex, undefined, 'the page keeps no tabindex once the focus leaves it');
 });

@@ -4108,6 +4108,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
    Safari does not focus a clicked button, so the focus moved next can match :focus-visible.
    Sections are tabindex=-1 (web.agent-nav.test.js pins the agent page's). */
 .dsec:focus { outline: none; }
+section.panel[tabindex="-1"]:focus { outline: none; }   /* kosmos#10934 task 62: a page given the focus after the badge's X */
 /* #6175: an account row (tabindex=-1) takes focus FROM CODE after a press removes the button that held it, so a screen
    reader is not left on the page itself. Same hazard as the sections above: after a click in the Mac app that moved
    focus can match :focus-visible and draw a stroke round the row. So, as for sections, the ring is keyboard-only
@@ -54757,15 +54758,23 @@ function sbadgeClosedRecently(now) {
 function sbadgeClose() {
   try { localStorage.setItem(SBADGE_KEY, String(Date.now())); } catch { /* not kept: it comes back next launch */ }
   const el = document.getElementById('sbadge');
-  /* Closed from the keyboard, the focus would fall to the page's body, the start of the Tab order: it goes to the page
-     on screen instead (Projects, Tasks, Settings), or on the agents screen, which has no such page, to its own tab. */
+  /* Closed with the focus inside it (from the keyboard), the focus would fall to the page's body, the start of the Tab
+     order. It goes to the screen on show instead: a page (section.panel, given tabindex -1 for as long as it holds the
+     focus, so never a Tab stop), an agent's open section (.dsec, which already takes focus), or else where the board's
+     own home focus goes (focusBoardHome: the lit tab, the burger, the heading). */
   const had = !!(el && el.contains(document.activeElement));
   if (el) el.remove();
   if (had) {
     const panel = document.querySelector('section.panel:not([hidden])');
-    const tab = document.querySelector('.tab[aria-selected="true"]');
-    if (panel) { if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1'); panel.focus({ preventScroll: true }); }
-    else if (tab && tab.getClientRects().length) tab.focus({ preventScroll: true });
+    const dsec = document.querySelector('#panel-detail:not([hidden]) .dsec:not([hidden])');
+    if (panel) {
+      if (!panel.hasAttribute('tabindex')) {
+        panel.setAttribute('tabindex', '-1');
+        panel.addEventListener('blur', () => panel.removeAttribute('tabindex'), { once: true });
+      }
+      panel.focus({ preventScroll: true });
+    } else if (dsec) dsec.focus({ preventScroll: true });
+    else if (typeof focusBoardHome === 'function') focusBoardHome();
   }
   document.body.classList.remove('has-sbadge');
 }
