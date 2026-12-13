@@ -25,7 +25,10 @@ git.exe, git.bat or git.cmd (review 3: #10023's comment in the same file read th
 rule the Git Bash lookup uses is not known). `gitBashPaths` names a POSIX path under each. For a deny guard one name too
 many is harmless and a missing one is a hole, so the union covers either rule. When either rule finds no folder, none
 is named and the word is reported (review 5): what Claude Code runs then is not known, and before this branch a git.exe
-rule that found nothing was reported too.
+rule that found nothing was reported too. **The cost, accepted (review 6):** with Git outside Program Files and a
+git.cmd, git.bat or git.com shim earlier on PATH in a folder with no ..\bin\bash.exe, every POSIX-rooted word is now
+reported where the git.exe rule alone named a folder before. Rejected: naming whatever was found, since an unknown
+Git Bash is then guessed rather than reported. What would change it: reading Claude Code's own finder code.
 
 **Rejected:** picking one rule, since neither is verified.
 
