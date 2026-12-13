@@ -19,8 +19,8 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    against the default one and were not re-measured. With the skip in place Send
    again ended under the pad (235 pt, the pad at 219). The number pad has no return key and six digits do not submit, so Sign
    in is the only way on. So the row now scrolls into view in landscape too, and again when the iPhone turns with the
-   code field focused (a turn is not read as the pad opening, so nothing else is sure to; the pad's new height on the
-   new layout may also fire, and no run has measured the turn trigger with the other taken out). The race the card names (a timer
+   code field focused (a turn is not read as the pad opening, so nothing else is sure to; a later pad resize at the
+   new width may also fire, and no run has measured the turn trigger with the other taken out). The race the card names (a timer
    reading the height from before a slow pad) no longer matters, since no guard reads it. Rejected: deciding landscape by
    the size class (built first, then measured: it kept the harm) and by width against height (an iPhone SE upright with
    the pad and its suggestion bar up is wider than the space is tall, so it would read as landscape).
@@ -44,7 +44,7 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 
 A new UI test opens the code step upright, waits for the pad, turns the device on its side, and checks the code boxes
 are in view and Send again and Sign in are not under the pad. It checks where the row ends up after a turn, not which
-trigger moved it (the turn's, or the pad's new height on the new layout, which can also fire). It always requires
+trigger moved it (the turn's, or a later pad resize at the new width, which can also fire). It always requires
 the row and the boxes to end above the pad; the boxes' top below the Back bar only where the space is at least 150 pt
 (the iPhone 17e has about 177), so a smaller CI iPhone is not a red for the trade named above; below that the boxes
 must still end below the Back bar (partly under it is the trade, wholly under it is a red). Every test in the class now starts upright (setUp): besides the large-text launch above, in another local run

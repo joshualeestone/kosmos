@@ -9,11 +9,11 @@ final class TextSetupUITests: XCTestCase {
     // turned the device (one launched mid-turn, one hung), so every test starts from portrait rather than trusting that.
     override func setUp() { super.setUp(); continueAfterFailure = false; upright() }
     override func tearDown() { upright(); super.tearDown() }   // portrait as DuoPanesUITests does, plus a wait
-    /// Sets portrait and, when the device was not already upright, gives the turn time to finish before the next launch.
+    /// Sets portrait every time and, when the device did not read upright, gives the turn time to finish.
     private func upright() {
-        guard XCUIDevice.shared.orientation != .portrait else { return }
+        let was = XCUIDevice.shared.orientation
         XCUIDevice.shared.orientation = .portrait
-        Thread.sleep(forTimeInterval: 2)
+        if was != .portrait { Thread.sleep(forTimeInterval: 2) }
     }
 
     private func launch(_ sample: String, largeText: Bool = false) -> XCUIApplication {
@@ -73,8 +73,9 @@ final class TextSetupUITests: XCTestCase {
             // when this was written it did, with room to spare; on a smaller one the row is scrolled up into view and the
             // title and the card's top go under the Back bar, by design (the large-text test checks that case). So a
             // different CI iPhone is not a red here: the check follows the step's fit, read from the title. Where it fits,
-            // the row check above already implies New to Kosmos+? is placed in view, so this adds that it can be tapped;
-            // where it does not, it only records that. The default-text fit is no longer pinned.
+            // this checks New to Kosmos+? is in view and can be tapped; where it does not, it only records that (the row
+            // check above still holds). The default-text fit is no longer pinned, and a scroll that went too far on an
+            // iPhone where the step fits would also take the second branch.
             let title = app.staticTexts["Check your email"]
             XCTAssertTrue(title.exists, "no Check your email title to read the step's fit from")
             if title.frame.minY >= top {
@@ -91,8 +92,13 @@ final class TextSetupUITests: XCTestCase {
         // Back. Bring it down into view first (a swipe down also lowers the pad, which this tap does not need). Not run
         // yet: on the iPhone this was measured on the step fits, so no swipe happens there.
         let backBar = app.buttons["signin-back"]
+        let scroller = app.scrollViews.firstMatch
         for _ in 0..<3 where backBar.exists && out.frame.minY < backBar.frame.maxY {
-            app.scrollViews.firstMatch.swipeDown(); Thread.sleep(forTimeInterval: 1)
+            // From just below the Back bar, not the scroll view's centre, which can sit over the pad.
+            let start = scroller.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: scroller.frame.width / 2, dy: backBar.frame.maxY - scroller.frame.minY + 20))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 150)))
+            Thread.sleep(forTimeInterval: 1)
         }
         XCTAssertTrue(out.isHittable && (!backBar.exists || out.frame.minY >= backBar.frame.maxY), "New to Kosmos+? could not be brought into view to tap it")
         keep(app, "code-new-here")
