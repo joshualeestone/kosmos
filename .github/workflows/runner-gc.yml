@@ -1,13 +1,16 @@
 name: runner gc
 
 # kosmos#11018: each self-hosted runner's checkout (_work/kosmos/kosmos) had grown to 13 and 14 GB of .git/objects
-# on 12-13, while a full clone's pack is about 490 MiB: every pull request run fetches that request's merge commit
-# into the same checkout, and the old ones stay. That left the Mac 90% full, too thin for a simulator half (#11018).
+# on 12-13, while a full clone's pack is about 490 MiB. Measured then: 1611 and 1680 packs holding 6.1 and 6.5
+# million object copies, against 546 thousand objects in one full clone; each run's fetch adds a pack, and the same
+# objects pile up across them. Its branches and tags match GitHub's, and the 1316 and 1847 refs/remotes/pull/* refs
+# are small. That left the Mac 90% full, too thin for a simulator half (#11018).
 # This job, started by hand, compacts ONE runner's own checkout, as that runner's own user, in its own workspace: it
-# expires the reflog and runs `git gc --prune=now` (not --aggressive). That removes only objects no ref reaches; full
-# history stays, which test.yml needs (#1794), and anything removed can be fetched from GitHub again. Nothing is
-# deleted with rm. It first stops, changing nothing, if the checkout holds anything that exists only there: a local
-# branch commit no remote-tracking ref reaches, or a stash. The before and after sizes are printed for #11018.
+# expires the reflog and runs `git gc --prune=now` (not --aggressive), which rewrites the packs into one, keeping one
+# copy of each object, and drops objects no ref reaches. Every ref and its history stays, which test.yml needs
+# (#1794). Nothing is deleted with rm. It first stops, changing nothing, if the checkout holds anything that exists
+# only there: a commit on a local branch that no remote-tracking ref has, or a stash. (A local branch alone is not a
+# stop: a push run leaves a local main that origin/main also has.) The before and after sizes are printed for #11018.
 #
 # Both runners carry the same labels, so the job lands on whichever is free; it acts only when it landed on the
 # runner named in the input, and says so otherwise (dispatch again). A runner runs one job at a time, so no other

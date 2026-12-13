@@ -59,6 +59,24 @@ EOF
   (cd "$d" && G update-ref refs/heads/oldmerge "$c" && G gc -q && G update-ref -d refs/heads/oldmerge && rm -f b) || return 1
   printf '%s\n' "$c" > "$d.gone"
 }
+# runnerize <dir>: the rest of a real runner's shape (measured on both runners 12-13: no local branch is required,
+# 1847 refs/remotes/pull/*, 1611 packs holding 6.1 million object copies against 546 thousand objects in one full
+# clone). It adds a pull request's merge ref with HEAD detached at it, a commit only HEAD's reflog holds, and two
+# extra packs copying every object, so the same objects sit in three packs.
+runnerize() {
+  local d="$1" m r
+  m="$(cd "$d" && printf 'pr merge\n' | G commit-tree "$(G rev-parse HEAD^{tree})" -p HEAD)" || return 1
+  (cd "$d" && G update-ref refs/remotes/pull/1/merge "$m" && G checkout -q --detach "$m") || return 1
+  r="$(cd "$d" && echo flog > f && G add f && G commit -qm reflog-only && G rev-parse HEAD)" || return 1
+  (cd "$d" && G checkout -q --detach "$m") || return 1
+  # Two different selections, since identical contents would make one pack under one name.
+  (cd "$d" && G rev-list --objects --all | G pack-objects -q .git/objects/pack/pack >/dev/null) || return 1
+  (cd "$d" && G rev-list --objects --all --reflog | G pack-objects -q .git/objects/pack/pack >/dev/null) || return 1
+  printf '%s\n' "$m" > "$d.merge"; printf '%s\n' "$r" > "$d.reflog"
+}
+packs() { (cd "$1" && G count-objects -v | sed -n 's/^packs: //p'); }
+inpack() { (cd "$1" && G count-objects -v | sed -n 's/^in-pack: //p'); }
+distinct() { (cd "$1" && G cat-file --batch-all-objects --batch-check='%(objectname)' | sort -u | wc -l | tr -d ' '); }
 # run <dir> <runner-name> [want]: the REAL body as GitHub runs it; prints rc.
 run() {
   (cd "$T" && WANT="${3-kosmos-ci-agent1s}" ORIGIN="$ORIGIN_URL" RUNNER_NAME="$2" GITHUB_WORKSPACE="$1" \
@@ -96,21 +114,35 @@ rc="$(run "$D" kosmos-ci-agent1s)"
 rc="$(run "$T/nothing-here" kosmos-ci-agent1s)"
 [ "$rc" = 0 ] && grep -q 'no checkout at' "$T/log" && pass "no checkout yet on the runner: says so, rc 0" || fail "no checkout: rc $rc, $(head -2 "$T/log")"
 
+runnerize "$D" || { echo "FAIL could not shape the fixture as a runner's"; exit 1; }
+merge="$(cat "$D.merge")"; rlog="$(cat "$D.reflog")"; p0="$(packs "$D")"; i0="$(inpack "$D")"; n0="$(distinct "$D")"
+[ "$p0" -ge 3 ] && [ "$i0" -gt "$n0" ] && has "$D" "$rlog" && pass "fixture: $p0 packs with $i0 object copies of $n0 objects, a reflog-only commit, HEAD detached at a pull merge" \
+  || fail "fixture: packs $p0, copies $i0, objects $n0; the duplicate and reflog cases would prove nothing"
 rc="$(run "$D" kosmos-ci-agent1s)"
-if [ "$rc" = 0 ] && ! has "$D" "$gone" && has "$D" "$head0" && [ "$(cd "$D" && G rev-parse refs/remotes/origin/main)" = "$head0" ] \
+if [ "$rc" = 0 ] && ! has "$D" "$gone" && ! has "$D" "$rlog" && has "$D" "$head0" && has "$D" "$merge" \
+  && [ "$(cd "$D" && G rev-parse HEAD)" = "$merge" ] && [ "$(cd "$D" && G rev-parse refs/remotes/pull/1/merge)" = "$merge" ] \
+  && [ "$(cd "$D" && G rev-parse refs/remotes/origin/main)" = "$head0" ] && [ "$(packs "$D")" = 1 ] && [ "$(inpack "$D")" = "$(distinct "$D")" ] \
   && grep -q '^runner kosmos-ci-agent1s, before: ' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" && grep -q '^freed ' "$T/log"; then
-  pass "the named runner: the commit no ref reaches is gone, HEAD and origin/main stay, before and after are printed"
+  pass "the named runner: one pack, no duplicate copies; the unreachable and reflog-only commits gone; the pull merge, detached HEAD and origin/main stay; before and after printed"
 else
-  fail "the named runner: rc $rc, gone still there: $(has "$D" "$gone" && echo yes || echo no); $(tail -3 "$T/log")"
+  fail "the named runner: rc $rc, packs $(packs "$D"), copies $(inpack "$D") of $(distinct "$D"), gone kept $(has "$D" "$gone" && echo yes || echo no), reflog-only kept $(has "$D" "$rlog" && echo yes || echo no), merge kept $(has "$D" "$merge" && echo yes || echo no); $(tail -3 "$T/log")"
 fi
 (cd "$D" && G fsck --no-dangling >/dev/null 2>&1) && pass "the checkout is whole afterwards (fsck)" || fail "fsck failed after the gc"
 
-# CONTROL: the body without its gc line leaves the unreachable commit, so the removal case above can fail.
+# CONTROL: the body without its gc line leaves the unreachable commit and the duplicate packs, so the removal and
+# one-pack arms of the case above can fail.
 grep -v 'git gc --prune=now' "$T/body.real" > "$T/body.sh"
-make "$D" || { echo "FAIL could not rebuild the fixture"; exit 1; }
+make "$D" && runnerize "$D" || { echo "FAIL could not rebuild the fixture"; exit 1; }
 gone="$(cat "$D.gone")"
 if cmp -s "$T/body.sh" "$T/body.real"; then fail "CONTROL: the gc line was not found, so the control changed nothing"
-else rc="$(run "$D" kosmos-ci-agent1s)"; has "$D" "$gone" && pass "CONTROL: without the gc line the unreachable commit stays (rc $rc), so the removal case can fail" || fail "CONTROL: the commit went without the gc line"; fi
+else rc="$(run "$D" kosmos-ci-agent1s)"; has "$D" "$gone" && [ "$(packs "$D")" -ge 3 ] && pass "CONTROL: without the gc line the unreachable commit and the $(packs "$D") packs stay (rc $rc), so those arms can fail" || fail "CONTROL: without the gc line: packs $(packs "$D"), gone kept $(has "$D" "$gone" && echo yes || echo no)"; fi
+
+# CONTROL: the body without its reflog expire keeps the reflog-only commit, so that arm of the case above can fail.
+grep -v 'git reflog expire' "$T/body.real" > "$T/body.sh"
+make "$D" && runnerize "$D" || { echo "FAIL could not rebuild the fixture"; exit 1; }
+rlog="$(cat "$D.reflog")"
+if cmp -s "$T/body.sh" "$T/body.real"; then fail "CONTROL: the reflog expire line was not found, so the control changed nothing"
+else rc="$(run "$D" kosmos-ci-agent1s)"; has "$D" "$rlog" && pass "CONTROL: without the reflog expire the reflog-only commit stays (rc $rc), so that arm can fail" || fail "CONTROL: the reflog-only commit went without the reflog expire"; fi
 cp "$T/body.real" "$T/body.sh"
 
 if [ "$fails" -ne 0 ]; then echo "test-ci-runner-gc-11018: $fails failed"; exit 1; fi
