@@ -64,8 +64,8 @@ const LEAVING = new WeakSet();
 /* kosmos#10870: closing a page probably cancels its polls the same way. The 12-12 nightly's three arrived 2548ms after a
    light remote.test page opened (OPENED_AT, stamped before open() loads it), with no Log out on it; on this Mac the
    reduced-motion arm (R1) starts its teardown about 1.8s after that same stamp. So LEAVING also opens when unroute
-   starts, and those are counted apart (CLOSING, read only for that count), so a green night says whether teardown was
-   their source. */
+   starts, and those are counted apart (CLOSING, read only for that count) with the pages they came from, so a night
+   with any says whether R1's teardown was one. */
 const CLOSING = new WeakSet();
 /* kosmos#10870: the nightly runner reports these cut-offs OUTSIDE LO1's window (ignored=0 on three red nights) and
    this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
@@ -150,7 +150,7 @@ const teardownFails = [];
   const errs = [];
   let ignored = 0;   // kosmos#10226: printed with "no page errors", so a log shows whether the filter fired
   let atTeardown = 0;   // kosmos#10870: of those, how many came once the page's teardown had started
-  let firstTeardown = '';   // kosmos#10870: the first of those: its page (theme, host, options, LO1) and age
+  const teardownPages = new Map();   // kosmos#10870: of those, each page (engine, theme, host, options, LO1) -> first age
   for (const engine of ENGINES) {
     const browser = await playwright[engine].launch(engine === 'chromium'
       ? { headless: process.env.HEADED === '0', args: ['--host-resolver-rules=MAP remote.test 127.0.0.1'] }
@@ -203,8 +203,8 @@ const teardownFails = [];
           ignored += 1;
           if (CLOSING.has(page)) {
             atTeardown += 1;
-            if (!firstTeardown) firstTeardown = ', first ' + engine + ' ' + theme + ' ' + PAGE_TAG.get(page)
-              + (LO1_AT.has(page) ? ' LO1' : '') + ' +' + (Date.now() - OPENED_AT.get(page)) + 'ms';
+            const tag = engine + ' ' + theme + ' ' + PAGE_TAG.get(page) + (LO1_AT.has(page) ? ' LO1' : '');
+            if (!teardownPages.has(tag)) teardownPages.set(tag, Date.now() - OPENED_AT.get(page));
           }
           return;
         }
@@ -478,8 +478,10 @@ const teardownFails = [];
       await browser.close().catch((e) => teardownFails.push('browser.close: ' + (e && e.message)));
     }
   }
-  chk(errs.length === 0, 'no page errors', JSON.stringify(errs.slice(0, 3)) + ' ignored cut-offs=' + ignored
-    + ' (at teardown ' + atTeardown + firstTeardown + ')');
+  // The counts first and the pages last: a red line is cut to 200 characters in the run's summary.
+  chk(errs.length === 0, 'no page errors', 'ignored cut-offs=' + ignored + ' (at teardown ' + atTeardown + ') '
+    + JSON.stringify(errs.slice(0, 3))
+    + [...teardownPages].slice(0, 8).map(([t, ms]) => ' [teardown: ' + t + ' +' + ms + 'ms]').join(''));
   chk(unsettled === 0, 'every wait for the menu to settle settled', String(unsettled));
   chk(abortedLive === 0, 'no proxied remote.test request failed while its page was open (kosmos#5921)', abortedLive + ' ' + JSON.stringify(abortedWhy.slice(0, 3)));
   chk(teardownFails.length === 0, 'every context and browser closed cleanly (kosmos#5921)', JSON.stringify(teardownFails));
