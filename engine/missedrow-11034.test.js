@@ -1,0 +1,98 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273: CI fails a run that leaves them)
+/* kosmos#11034: a repeating task with no reviewer named whose last two or more runs did not happen, while Kosmos was
+ * running, waits on the person (missedtell.unreviewedMissedRepeat), as a run missed while Kosmos was not running does:
+ * in the app icon's count, the project's summary, one phone notification, and Leave it.
+ *   node --test engine/missedrow-11034.test.js */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-mr11034-data-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-mr11034-proj-'));
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const mt = require('./missedtell');
+const taskrepeat = require('./taskrepeat');
+
+const H = 60 * 60 * 1000;
+const D = 24 * H;
+const NOW = new Date(2026, 11, 13, 12, 0).getTime();   // a Sunday noon
+const iso = (ms) => new Date(ms).toISOString();
+/* The card's case: a weekly task (Sundays at 9am). `weeks` is how many weeks ago it last ran, at 10am: 1 means only
+   today's run is missed, 3 means today's and the two Sundays before it. */
+const weekly = (weeks, o = {}) => ({ number: 1, repeat: { every: 'week', day: 0, at: '09:00' }, createdAt: iso(NOW - 90 * D),
+  repeatSetAt: iso(NOW - 90 * D), lastRunAt: iso(NOW - weeks * 7 * D - 2 * H + H), parts: [{ id: 1, who: 'ada-1' }], ...o });
+
+test('#11034 fixture: the weekly rule is real, and the counts are what the names say', () => {
+  assert.equal(taskrepeat.repeatProblem(weekly(1).repeat), null);
+  assert.equal(taskrepeat.missedRuns(weekly(1), NOW).count, 1);
+  assert.equal(taskrepeat.missedRuns(weekly(2), NOW).count, 2);
+  assert.equal(taskrepeat.missedRuns(weekly(3), NOW).count, 3);
+});
+
+test('#11034: two or more runs missed in a row with no reviewer are the person\'s; one is not (control); a run clears it', () => {
+  assert.equal(mt.unreviewedMissedRepeat(weekly(1), NOW), false, 'one missed run was put on the person');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), NOW), true);
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW), true);
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2, { lastRunAt: iso(NOW - H) }), NOW), false, 'a task that has run since');
+  // The combined rule every reader asks: true for runs in a row with no down time, and for a sleep alone.
+  assert.equal(mt.unreviewedMissed(weekly(2), NOW, []), true);
+  assert.equal(mt.unreviewedMissed(weekly(1), NOW, []), false);
+  assert.equal(mt.unreviewedMissed(weekly(1), NOW, [{ from: NOW - 10 * H, to: NOW - 2 * H }]), true, 'CONTROL: a sleep over its one miss');
+});
+
+test('#11034: a named reviewer, a hold, a paused or archived project, or a task every few minutes: not this rule', () => {
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3, { repeatReviewer: 'ada' }), NOW), false, 'its reviewer is told instead');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3, { repeatReviewerPerson: true }), NOW), false, 'personReviewMissed has it');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3, { onHold: true }), NOW), false);
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3, { projectPaused: true }), NOW), false);
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3, { projectArchived: true }), NOW), false);
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3, { closedAt: iso(NOW - H) }), NOW), false);
+  const quarter = weekly(3, { repeat: { every: 'minutes', n: 15 }, lastRunAt: iso(NOW - 2 * H) });
+  assert.equal(taskrepeat.repeatProblem(quarter.repeat), null, 'CONTROL: a real every-15-minutes rule');
+  assert.ok(taskrepeat.missedRuns(quarter, NOW).count >= 2, 'CONTROL: it did miss runs in a row');
+  assert.equal(mt.unreviewedMissedRepeat(quarter, NOW), false);
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3, { projectPaused: false }), NOW), true, 'CONTROL');
+});
+
+test('#11034: the app icon counts it once, whatever the number of runs; a task nobody is on is not counted', () => {
+  const list = [{ id: 'a', tasks: [weekly(3, { number: 1 }), weekly(1, { number: 2 }), weekly(3, { number: 3, parts: [] })] }];
+  assert.equal(mt.missedForPersonCount(list, NOW, []), 1);
+});
+
+test('#11034: one phone notification for the stall, nothing more on the next sweeps; none for a single miss', () => {
+  const list = [{ id: 'garden', name: 'Garden', tasks: [weekly(2, { number: 4 }), weekly(1, { number: 5 })] }];
+  const mutate = (id, fn) => { const i = list.findIndex((p) => p.id === id); list[i] = fn(list[i]); };
+  const sweep = (now) => {
+    const sent = [];
+    mt.missedPushSweep({ projects: list, now, downs: [], mutate, seed: false, happened: (ev) => { sent.push(ev); return true; },
+      acked: () => true, nameOf: (sn) => sn });
+    return sent;
+  };
+  const first = sweep(NOW);
+  assert.equal(first.length, 1, 'sent: ' + JSON.stringify(first));
+  assert.match(JSON.stringify(first[0]), /:4:garden/, 'the two-miss task, not the one-miss one');
+  assert.deepEqual(sweep(NOW + 60 * 1000), [], 'sent again on the next sweep');
+});
+
+test('#11034: Leave it takes the runs missed so far off the person; two more misses in a row bring it back', () => {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  const p = projects.create({ name: 'mr leave ' + Math.random().toString(36).slice(2) });
+  const n = tasks.create(p.id, { sentence: 'Weekly digest' }).number;
+  // Daily at the local time three hours ago, rule set 50 hours back: two runs missed (yesterday's and today's).
+  const three = new Date(Date.now() - 3 * H);
+  tasks.setRepeat(p.id, n, { every: 'day', at: String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0') });
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: iso(Date.now() - 50 * H), parts: [{ id: 1, who: 'ada-1' }] } : t)) }));
+  const summary = () => projects.list([]).find((x) => x.id === p.id).summary;
+  assert.equal(summary().missedForYou, 1, 'CONTROL: two runs missed while Kosmos ran count on the project');
+  const out = mt.leaveMissed(p.id, n, Date.now(), []);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(summary().missedForYou, 0, 'left, still counted');
+  const t = tasks.byNumber(projects.get(p.id), n);
+  assert.equal(mt.unreviewedMissed(t, Date.now(), []), false);
+  assert.equal(mt.unreviewedMissed(t, Date.now() + D + H, []), false, 'one later miss is the owner\'s to answer');
+  assert.equal(mt.unreviewedMissed(t, Date.now() + 2 * D + H, []), true, 'two later misses in a row come back');
+});

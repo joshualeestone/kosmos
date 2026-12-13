@@ -155,9 +155,33 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
   return Number.isFinite(last) && long.some((d) => last >= d.from && last <= d.to);
 }
 
+/* kosmos#11034 (feedback: a weekly task missed two runs and nothing the person looks at said so): a repeating task with
+   NO reviewer named whose last MISSED_IN_A_ROW or more scheduled runs all did not happen, while Kosmos was running. The
+   owner's nudge is the first answer to one miss (repeatdue, agentnudge); a second miss in a row means that answer did not
+   come, so the task waits on the person, in Needs Your Decision, with one phone notification (missedPushOwed) and the
+   app icon's count, as a miss while Kosmos was not running does (unreviewedMissedDown). One item per task however many
+   runs it missed, until it runs again or the person leaves the missed runs for the next run (leaveMissed). missedRuns
+   counts from the first slot left unanswered, so the runs counted are consecutive, and a run the person left is not
+   counted. Never a task that repeats every few minutes (its misses are restarted within minutes), a held task, or one in
+   a paused or archived project. */
+const MISSED_IN_A_ROW = 2;
+function unreviewedMissedRepeat(t, now = Date.now()) {
+  if (!t || !t.repeat || t.repeat.every === 'minutes' || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
+  if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
+  const missed = taskrepeat.missedRuns(t, now);
+  return !!missed && Number.isFinite(missed.lastAt) && (missed.count >= MISSED_IN_A_ROW || missed.more === true);
+}
+
+/* kosmos#11034: either reason a task with no reviewer waits on the person for missed runs. Every reader of the wait
+   (the Tasks route, the icon's count, the phone notification, Leave it) asks this, so the four never disagree. */
+function unreviewedMissed(t, now = Date.now(), downs = []) {
+  return unreviewedMissedDown(t, now, downs) || unreviewedMissedRepeat(t, now);
+}
+
 /* kosmos#10153 (Mona Lisa's "Leave it", 12-05): the person leaves the runs missed so far for the next run. Records the
    latest missed run as left (repeatMissedLeftAt), so the row, the project's pill and the icon let it go; a later miss
-   puts it back. Only a task on the person for this reason (unreviewedMissedDown), so no other wait is cleared by it.
+   puts it back. Only a task on the person for this reason (unreviewedMissedDown, or kosmos#11034's runs missed in a row:
+   unreviewedMissed), so no other wait is cleared by it.
    Returns { ok, error }. */
 function leaveMissed(projectId, n, now = Date.now(), downs = []) {
   const projects = require('./projects');
@@ -171,7 +195,7 @@ function leaveMissed(projectId, n, now = Date.now(), downs = []) {
   if (!t) return { ok: false, error: 'there is no task by that number' };
   if (tasks.progressOf(t).closed) return { ok: false, error: 'that task is closed' };
   if (tasks.whoOf(t).length === 0
-    || !unreviewedMissedDown({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
+    || !unreviewedMissed({ ...t, projectPaused: p.paused === true, projectArchived: p.archived === true }, now, downs)) {
     return { ok: false, error: 'that task is not waiting on you for a missed run' };
   }
   const missed = taskrepeat.missedRuns(t, now);
@@ -184,7 +208,7 @@ function leaveMissed(projectId, n, now = Date.now(), downs = []) {
   return { ok: true, leftAt };
 }
 
-/* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissedDown),
+/* kosmos#10146: how many open tasks wait on the person for a missed run (personReviewMissed, or unreviewedMissed),
    for the app icon's count (status.waitingTotal), with the Tasks route's own rules. `projectList` as the status route
    reads it (projects.readAll()): its tasks carry no projectPaused, so a paused or archived project is skipped here.
    Review 1: only a task someone is on, as tasks.taskState reads `decision` only then (a task nobody is on is
@@ -201,14 +225,14 @@ function missedForPersonCount(projectList, now = Date.now(), downs = [], asking 
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (!t || !t.repeat || tasks.progressOf(t).closed || tasks.whoOf(t).length === 0) continue;
       if (tasks.partsOf(t).some((x) => x && x.who && !x.closedAt && (counted.get(x.who) === '*' || counted.get(x.who) === p.id))) continue;
-      if (personReviewMissed(t, now) || unreviewedMissedDown(t, now, downs)) n += 1;
+      if (personReviewMissed(t, now) || unreviewedMissed(t, now, downs)) n += 1;
     }
   }
   return n;
 }
 
 /* kosmos#10152: a phone notification when a repeating task starts waiting on the person for a missed run (the rule
-   missedForPersonCount counts: personReviewMissed, or unreviewedMissedDown), so it reaches someone who is away. ONCE per
+   missedForPersonCount counts: personReviewMissed, or unreviewedMissed), so it reaches someone who is away. ONCE per
    stall: the task keeps the push's id (missedPushId) while it waits, and nothing more is sent until it stops waiting
    (it ran, Leave it, held, closed, paused), so a task that repeats every few minutes does not buzz at every missed slot.
    It goes as needs_you, the kind the coordinator already words ("<Agent> needs you in <Project>"): no coordinator change.
@@ -235,7 +259,7 @@ function missedPushOwed(projectList, now = Date.now(), downs = []) {
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (!t) continue;
       const waiting = !off && !!t.repeat && !tasks.progressOf(t).closed && tasks.whoOf(t).length > 0
-        && (personReviewMissed(t, now) || unreviewedMissedDown(t, now, downs));
+        && (personReviewMissed(t, now) || unreviewedMissed(t, now, downs));
       const held = typeof t.missedPushId === 'string' && t.missedPushId ? t.missedPushId : null;
       if (!waiting) {
         if (held) ack.push({ projectId: p.id, n: t.number, id: held, sent: t.missedPushSent === true, tries: Number(t.missedPushAckTries) || 0 });
@@ -453,4 +477,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, missedForPersonCount, missedPushOwed, missedPushSweep, missedPushTick, sentPushIds, MAX_ACK_TRIES, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, personReviewMissed, unreviewedMissedDown, unreviewedMissedRepeat, unreviewedMissed, MISSED_IN_A_ROW, missedForPersonCount, missedPushOwed, missedPushSweep, missedPushTick, sentPushIds, MAX_ACK_TRIES, joinedDowns, leaveMissed, markTold, sweep, MAX_TRIES };

@@ -27,7 +27,10 @@ function missedTask(name, extra = {}) {
   const p = projects.create({ name: name + ' ' + Math.random().toString(36).slice(2) });
   const n = tasks.create(p.id, { sentence: 'Morning summary' }).number;
   tasks.setRepeat(p.id, n, dailyThreeHoursAgo());
-  const ago = new Date(Date.now() - 2 * 24 * H).toISOString();
+  /* kosmos#11034: the rule was set 20 hours ago, so ONE run (three hours ago) is missed: two misses in a row would put
+     it on the person while Kosmos ran too (missedtell.unreviewedMissedRepeat), and these cases are about the sleep. */
+  const ago = new Date(Date.now() - (extra.setHoursAgo || 20) * H).toISOString();
+  delete extra.setHoursAgo;
   projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: ago, parts: [{ id: 1, who: 'ada-1' }], ...extra } : t)) }));
   return { id: p.id, n };
 }
@@ -85,7 +88,7 @@ test('#10153: an unreadable down-time record leaves the summary whole', () => {
 test('#10153 Leave it: clears the wait for the runs missed so far; refused for a task not waiting for one', () => {
   asleep();
   const mt = require('./missedtell');
-  const { id, n } = missedTask('pjm leave');
+  const { id, n } = missedTask('pjm leave', { setHoursAgo: 48 });   // two runs missed, both while Kosmos was off
   assert.equal(summaryOf(id).missedForYou, 1, 'CONTROL');
   const downs = boardup.downs(Date.now());
   const out = mt.leaveMissed(id, n, Date.now(), downs);
