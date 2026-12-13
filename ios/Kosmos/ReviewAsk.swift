@@ -72,7 +72,11 @@ final class ReviewAsker {
         switch p {
         case .background:
             // The list's ask is kept: a list still calm on the return changes nothing that would hand it over again.
-            inFront = false; waiting?.cancel(); waiting = nil
+            // kosmos#10703: the keyboard counts as gone too. iOS can background the app with it up and post no hide
+            // notification, which left `typing` true and refused every ask until the next hide notification, which
+            // may never come. The trade, taken on purpose: a return that restores the keyboard with no show
+            // notification now reads as not typing, so one ask could open over it.
+            inFront = false; keyboardUp = false; waiting?.cancel(); waiting = nil
             record.wentToBackground(now: Date()); save()
         case .active:
             // Only after a real background, which left `leftAt` set; the logic ignores any other return.

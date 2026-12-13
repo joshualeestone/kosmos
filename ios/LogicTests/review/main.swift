@@ -105,5 +105,18 @@ d.set(Data("not json".utf8), forKey: ReviewAskLogic.key)
 check(ReviewAskLogic.load(d) == ReviewAskLogic(), "a bad stored value reads as a new record")
 d.removePersistentDomain(forName: suite)
 
+// kosmos#10703: ReviewAsker needs UIKit, so it is not compiled here; its background case is read from the source. A
+// keyboard left "up" by a background with no hide notification would refuse every later ask in that process.
+// The runner's source folder when it gives one (run-review.sh <folder> runs against a broken copy), else this checkout.
+let srcDir = ProcessInfo.processInfo.environment["KOSMOS_REVIEW_SRC"].flatMap { $0.isEmpty ? nil : $0 }
+    ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Kosmos").standardized.path
+let askerPath = URL(fileURLWithPath: srcDir).appendingPathComponent("ReviewAsk.swift").path
+let asker = (try? String(contentsOfFile: askerPath, encoding: .utf8)) ?? ""
+let background = (asker.components(separatedBy: "case .background:").dropFirst().first?.components(separatedBy: "case .active:").first ?? "")
+    .components(separatedBy: "\n").map { $0.components(separatedBy: "//").first ?? "" }.joined(separator: "\n")   // `//` comments cut, trailing ones too
+check(!background.isEmpty, "CONTROL: ReviewAsk.swift's background case was found (\(askerPath))")
+check(background.contains("inFront = false"), "CONTROL: the slice is the background case's code (it sets inFront)")
+check(background.range(of: #"\bkeyboardUp\s*=\s*false\b"#, options: .regularExpression) != nil, "a background resets the keyboard flag, outside a // comment")
+
 print(failures == 0 ? "VERDICT: PASS (review)" : "VERDICT: FAIL (review: \(failures) failed)")
 exit(failures == 0 ? 0 : 1)
