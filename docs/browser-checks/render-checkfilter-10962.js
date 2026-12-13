@@ -12,7 +12,7 @@
  *  - a rollup the person opened before filtering is open again after "Show everything",
  *  - a message that arrives while filtered is not marked seen, and "Show everything" marks it (#6947),
  *  - a redraw of the same task (as the five-second read or an action does) keeps it,
- *  - another task opens unfiltered, with no filter line when it has no check result, and coming back finds it on,
+ *  - another task opens unfiltered, with no filter line when it has no check result, and coming back opens it unfiltered,
  *  - "Show everything" brings every line back,
  *  - light 1400 and dark 390, with no sideways scroll and no page errors.
  *
@@ -127,7 +127,11 @@ function chk(ok, label, extra) {
 
       await openTask(page, p.id, a.number);
       await page.waitForFunction(() => !document.getElementById('tk-act-filter').hidden, null, { timeout: 5000 });
-      chk((await rows(page)).length === 3 && await text(page, '#tk-act-only') === 'Show everything', `${tag} coming back to the task finds its choice still on`);
+      chk((await rows(page)).length === all.length && await text(page, '#tk-act-only') === 'Only check results', `${tag} coming back to the task opens it showing everything`);
+      chk(!(await page.evaluate(() => document.querySelector('#tk-activity details.tkact-roll').open)), `${tag} a fresh open has the rollup closed again`);
+      await page.click('#tk-activity details.tkact-roll > summary');   // opened again, then filtered again, for the arms below
+      await page.click('#tk-act-only');
+      chk((await rows(page)).length === 3, `${tag} premise: filtered again`);
       // Review 3 and 4: a message arriving while the filter hides lines is not marked seen; "Show everything" marks it.
       tasks.say(p.id, a.number, 'One more thing to check.', { person: true });
       seen.length = 0;
