@@ -31,6 +31,8 @@ const tasks = require('./tasks');
 const commitments = require('./commitments');
 const a = require('./assigner');
 const { phrase } = require('./taskactphrase');
+const page = require('../test-support/page');
+const { execFileSync } = require('node:child_process');
 
 test.after(() => { try { fleet.restore(); } catch { /* best effort */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
@@ -82,12 +84,15 @@ test('kosmos#10956 a name that is not a string is no name, in the CLI words and 
   assert.equal(say({ kind: 'assigned', who: 'leo-discord', via: 'assigner', from: { x: 1 }, freeMin: 20 }), 'The Assigner put Leo on a part: Leo had been free for at least 20 minutes', 'an object from read as a move');
   assert.equal(say({ kind: 'assigned', who: 42, via: 'assigner', freeMin: 20 }), 'A part left with nobody on it', 'a number who read as a name');
   assert.equal(say({ kind: 'assigned', who: ['leo-discord'] }), 'A part left with nobody on it', 'an array who read as a name');
-  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  assert.ok(html.includes("const nameOf = (sn) => (typeof sn === 'string' && sn ? tkMemberName(p, sn) : null);"), 'the page still reads any truthy value as a name');
 });
 
-/* Review 1: every object holding via 'assigner' (any quotes, any key order), read to its balanced closing brace. */
-function assignerObjects(src) {
+/* Review 1: every object holding via 'assigner' (any quotes, any key order), read to its balanced closing brace.
+   Review 2: comments are blanked first (same length, so positions hold). Braces inside a string are still counted:
+   today's objects have none, and a reader thrown off that way ends the object early, so it fails loudly and prints
+   the object rather than passing. */
+const withoutComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, (c, pre) => pre + ' '.repeat(c.length - pre.length));
+function assignerObjects(raw) {
+  const src = withoutComments(raw);
   const out = [];
   const re = /via\s*:\s*['"`]assigner['"`]/g;
   let m;
@@ -104,8 +109,13 @@ const carriesWhy = (o) => /\bwhy\s*[,}:]/.test(o) || /\btakeBack\s*:\s*true\b/.t
 
 test('kosmos#10956 every Assigner made the code builds carries why, or is a take-back', () => {
   const root = path.join(__dirname, '..');
-  const files = ['server.js', ...fs.readdirSync(__dirname).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).map((f) => path.join('engine', f))]
-    .filter((f) => f !== path.join('engine', 'tasks.js'));   // tasks.js's are what assignerWhy RETURNS, not a made a caller passes
+  // Review 2: every tracked non-test .js file, not only server.js and engine/.
+  const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', '*.js'], { encoding: 'utf8' }).split('\0')
+    .filter((f) => f && !f.endsWith('.test.js') && !f.startsWith('node_modules/') && !f.includes('/node_modules/'));
+  assert.ok(tracked.includes('server.js') && tracked.includes('engine/assigner.js'), 'fixture: git ls-files listed the source');
+  const holders = tracked.filter((f) => /via\s*:\s*['"`]assigner['"`]/.test(fs.readFileSync(path.join(root, f), 'utf8'))).sort();
+  assert.deepEqual(holders, ['engine/tasks.js', 'server.js'], 'a new file builds an Assigner give; check it carries why: ' + holders.join(', '));
+  const files = holders.filter((f) => f !== 'engine/tasks.js');   // tasks.js's are what assignerWhy RETURNS, not a made a caller passes
   let found = 0;
   for (const f of files) {
     for (const o of assignerObjects(fs.readFileSync(path.join(root, f), 'utf8'))) {
@@ -119,6 +129,7 @@ test('kosmos#10956 every Assigner made the code builds carries why, or is a take
   assert.equal(odd.length, 2, 'the reader missed a spelling: ' + JSON.stringify(odd));
   assert.equal(carriesWhy(odd[0]), false, 'CONTROL: a give with no why passed');
   assert.equal(carriesWhy(odd[1]), true, 'CONTROL: a shorthand why was missed');
+  assert.equal(carriesWhy(assignerObjects("z({ via: 'assigner', // why,\n onlyIfFree: true })")[0]), false, 'CONTROL: a why in a comment passed');
 });
 
 test('kosmos#10956 review 1: a message notice with a non-string from does not say "from null"', () => {
@@ -128,4 +139,10 @@ test('kosmos#10956 review 1: a message notice with a non-string from does not sa
   assert.doesNotMatch(words, /null|\[object/, 'a non-string from leaked: ' + words);
   const ok = phrase({ ...ev, from: 'leo-discord' }, (sn) => (sn === 'leo-discord' ? 'Leo' : null));
   assert.match(ok, /from Leo/i, 'CONTROL: a string from is named: ' + ok);
+  // Review 2: the page's copy, run, says the same (the CLI and the page are word for word, #5874).
+  const SCRIPT = page.scriptOf(fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8'));
+  const pagePhrase = (e) => new Function('tkMemberName', page.lift(SCRIPT, 'tkActPhrase') + '\nreturn tkActPhrase;')((p, sn) => (sn === 'leo-discord' ? 'Leo' : sn))(e, {});
+  assert.doesNotMatch(pagePhrase(ev), /null|\[object/, 'the page leaked a non-string from: ' + pagePhrase(ev));
+  assert.match(pagePhrase({ ...ev, from: 'leo-discord' }), /from Leo/i, 'CONTROL: the page names a string from');
+  assert.equal(pagePhrase({ kind: 'assigned', who: 42, via: 'assigner', freeMin: 20 }), 'A part left with nobody on it', 'the page read a number as a name');
 });
