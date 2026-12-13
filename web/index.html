@@ -54772,7 +54772,7 @@ function sbadgeClose(ev) {
      clears), else the screen's own focusable heading (a Create step's title, where that flow puts the focus; the
      browser draws its own ring), else on a screen with no tab of its own (Create's first step) its first control, else
      focusBoardHome (the lit tab, else Agents, else the burger, else the heading). The first three keep the page where
-     it is (preventScroll); focusBoardHome does not, so on a scrolled page the tab it focuses is scrolled into view. A
+     it is (preventScroll); focusBoardHome passes none, and its tabs and burger sit in the sticky header anyway. A
      close by the pointer moves no focus, in any engine (Chromium focuses a clicked button; WebKit does not), and a
      close with the focus elsewhere leaves it there. */
   const had = !!(el && el.contains(document.activeElement)) && !!ev && ev.detail === 0;

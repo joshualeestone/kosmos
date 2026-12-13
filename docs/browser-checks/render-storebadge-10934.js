@@ -167,7 +167,8 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       if (where === 'tasks') await page.evaluate(() => { document.querySelector('#tabs .tab[data-tab="tasks"]').hidden = false; });
       if (where === 'projects' || where === 'settings' || where === 'tasks') await page.evaluate((w) => showTab(w), where);
       if (where === 'create') await page.evaluate(() => openCreate());   // as the board opens it (its first step)
-      // Create's second step, as choosing a path shows it: its heading is the focusable one (tabindex -1).
+      // Create's second step, the screen choosing a path leaves (cstep('role'); the heading's own focus is moved to the
+      // X below anyway): its heading is the focusable one (tabindex -1).
       if (where === 'create-step') await page.evaluate(() => { openCreate(); cstep('role'); });
       if (where === 'conversation') await page.evaluate(() => { document.querySelectorAll('section.panel').forEach((p) => { p.hidden = true; }); document.getElementById('panel-detail').hidden = false; });
       await page.keyboard.press('Tab');
