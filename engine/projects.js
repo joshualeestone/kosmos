@@ -4213,7 +4213,8 @@ function blockBody(projects, sessionName) {
       /* kosmos#10951 review 6: an agent's event words are quoted (a " folded to '), so a colon in them cannot read as the end
          of the condition and the start of another hold's words. */
       const waits = !until ? '' : until.kind === 'event' ? ', waiting for "' + String(until.words).replace(/"/g, "'") + '"'
-        + (until.at ? ', to be asked again at ' + until.at : '')   // kosmos#10958: and its date to ask again
+        // kosmos#10958: and its date to ask again, or that it has passed (as the task list says it)
+        + (until.at ? (until.met ? ', its date to ask again (' + until.at + ') has passed' : ', to be asked again at ' + until.at) : '')
         : ' until ' + until.words;
       if (person) return ' [on hold' + waits + ': the person parked it; do not start it]';
       // Review 1: an agent's pause is lifted on the screen (no verb resumes one), so say so rather than "taken off hold".

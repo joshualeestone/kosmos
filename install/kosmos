@@ -9363,7 +9363,7 @@ KOSMOS_PIECES
               '{"event":'*)
                 if [ -n "$_hold_askat" ]; then
                   # kosmos#10958: the date as the board stored it (UTC), as for --until alone.
-                  local _hask; _hask=$(printf '%s' "$body" | sed -n 's/.*"onHoldUntil":{"event":"[^"]*","at":"\([0-9TZ:.+-]*\)".*/\1/p')
+                  local _hask; _hask=$(printf '%s' "$body" | sed -nE 's/.*"onHoldUntil":\{"event":"([^"\\]|\\.)*","at":"([0-9TZ:.+-]*)".*/\2/p')
                   say "It waits for: ${4:-}. Kosmos cannot see that happen, so take it off hold when it does; it asks you again at ${_hask:-$_hold_askat}."
                 else say "It waits for: ${4:-}. Kosmos cannot see that happen, so take it off hold when it does."; fi ;;
               '{"at":'*)
