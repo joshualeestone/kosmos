@@ -81,7 +81,7 @@ function chk(ok, label, extra) {
       await page.waitForFunction(() => typeof TK_OPEN !== 'undefined' && TK_OPEN === 1 && /reportsweekly/.test(document.getElementById('tk-title').textContent), null, { timeout: 6000 }).catch(() => {});
       await page.waitForTimeout(200);
       const t1 = await heading(page, 'tk-title');
-      chk(/^Monday report/.test(t1.text) && t1.own <= 0 && t1.right <= t1.vw && t1.page <= 0, `${tag} W1 a long unbroken task title wraps in its heading; no sideways scroll`, JSON.stringify(t1));
+      chk(/^Monday report/.test(t1.text) && t1.lines > 1 && t1.own <= 0 && t1.right <= t1.vw && t1.page <= 0, `${tag} W1 a long unbroken task title wraps in its heading; no sideways scroll`, JSON.stringify(t1));
       if (shots) await page.screenshot({ path: path.join(shots, `titlewrap-${theme}-${width}-task.png`), fullPage: false });
 
       await page.evaluate(async (pid) => { if (await tskGoToProject(pid)) openTaskPage(2); }, pj.id);
