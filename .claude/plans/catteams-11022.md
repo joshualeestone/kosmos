@@ -39,3 +39,6 @@ Decision and reasoning: kosmos#11022 comment of 2026-12-13 (Ice Cream Kitty).
 - Round 3: the agent-token test reuses agentTokenOk (its 64-hex shape check comes before any store read). Not taken:
   the claim that the route ignores the marketplace switch; engine/catalogue.js applies it (readTeams leaves workflow
   teams out and modules() returns none while it is off). The route's own 500 sentence predates this branch and is left.
+- Round 5: headings use the page's words ("Personal and family", "Other teams"); an agent's no-catalogue answer says
+  it asks at most once in ten minutes instead of "try again"; the Windows token-only matrix carries `agent teams`;
+  Windows CI's whole-file skip of the Mac CLI test is listed in ALL_SKIP_OK.

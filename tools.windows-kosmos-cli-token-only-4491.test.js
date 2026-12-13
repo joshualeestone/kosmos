@@ -46,6 +46,7 @@ const AGENT_VERBS = [
   [['task', 'close', 'p4491', '1'], '/api/project/p4491/task/1/close'],
   [['task', 'message', 'p4491', '1', 'hello'], '/api/project/p4491/task/1/message'],
   [['agent', 'roles'], '/api/roles?catalogue=1'],
+  [['agent', 'teams'], '/api/teams/seeded?modules=1'],   // kosmos#11022
   [['agent', 'list'], '/api/agents/list?look=1'],   // #7748; look=1: kosmos#9829
   [['project', 'list'], '/api/projects/overview'],
   // Review 1: the verbs the first version switched but did not test.

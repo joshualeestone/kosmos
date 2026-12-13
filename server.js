@@ -8469,7 +8469,7 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
    (#4491 slice 4): it is the product's own text (the ready-made teams and modules as the downloaded, signature-checked
    catalogue gives them), and nothing in it is a person's work or a credential. A call carrying an agent token can make
    the board download the catalogue at most once in ten minutes (see the handler). WHO GAINS: a caller with a valid token and no board
-   token (a Windows agent; a setup guide on a Mac), which can now list what the person could add. GET only: the key is
+   token (a Windows agent in token-only mode; a setup guide on a Mac), which can now list what the person could add. GET only: the key is
    `METHOD pathname`, so HEAD, one team's detail (GET /api/teams/seeded/<key>) and making a team (POST .../specs) stay
    behind the board token. */
 /* kosmos#7989 slice 2: `kosmos project who <file>` (GET /api/project-file/who) joins, a READ, so a token-only agent can
@@ -12882,7 +12882,15 @@ const server = http.createServer(async (req, res) => {
         // kosmos#10432: ?modules=1 (the marketplace) adds the catalogue's modules after the teams; the Team step's
         // dropdown asks without it and lists teams alone.
         const r = teamseed.list(undefined, { modules: wantModules });
-        if (!r.ok) { sendJson(res, 503, { error: r.because }); return; }
+        if (!r.ok) {
+          /* kosmos#11022 review 5: an agent's read keeps the ten-minute gap (below), so "try again" would not try again
+             at once; say when it will. */
+          const because = agentCall && r.because === teamseed.NOT_DOWNLOADED
+            ? 'the prebuilt teams are not on this computer yet. An agent\'s read asks for them at most once in ten minutes; opening the Team screen asks at once'
+            : r.because;
+          sendJson(res, 503, { error: because });
+          return;
+        }
         sendJson(res, 200, { teams: r.teams });
       } catch { if (!res.headersSent) sendJson(res, 500, { error: 'we could not list the teams' }); }
     };

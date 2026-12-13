@@ -273,7 +273,7 @@ test('#11022: words from the catalogue stay on one line each, and a row without 
 });
 
 test('#11022: no count, no blurb and an unknown kind are left out rather than guessed', () => {
-  assert.deepEqual(teamLines([{ key: 'x', label: 'X', kind: 'galactic' }]).lines, ['Other:', '  x  X']);
+  assert.deepEqual(teamLines([{ key: 'x', label: 'X', kind: 'galactic' }]).lines, ['Other teams:', '  x  X']);
 });
 
 test('#11022: the rows the route really sends read as intended (teamseed.list on a catalogue, not a hand fixture)', () => {
@@ -293,5 +293,5 @@ test('#11022: the rows the route really sends read as intended (teamseed.list on
   assert.equal(lines[0], 'Finance:');
   assert.match(lines[1], /^ {2}ap {2}AP Team {2}\(2 agents, workflow included, Kosmos\+\)$/);
   assert.equal(lines[2], '      Pays bills.');
-  assert.deepEqual(lines.slice(3), ['', 'Personal:', '  trip  Trip Planner  (1 agent)', '      Plans a trip.']);
+  assert.deepEqual(lines.slice(3), ['', 'Personal and family:', '  trip  Trip Planner  (1 agent)', '      Plans a trip.']);
 });
