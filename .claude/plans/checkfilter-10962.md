@@ -20,6 +20,7 @@ finding them means scrolling it all.
   five-second read's "only if changed" test is unchanged. The toggle redraw keeps rollups the person opened, and quiets
   the list's live region for that redraw (the count's own live region says what changed).
 - A pure helper `tkActOnlyChecks(events)` returns the check-result events, so a test can lift it.
+- On a touch screen the button is a 44px target, in the task page's touch-size rule with the subtasks' buttons.
 
 ## Not changed
 - The engine, the CLIs and the phone: the CLI already has `kosmos task activity`; a filter there is not asked for.

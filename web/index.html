@@ -7193,7 +7193,7 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
   /* These two stand on their own lines, where padding with a negative margin cannot be paid back exactly (the line's
      strut moves the text 2 to 6px), so they are honest 44px boxes instead: the subtasks block grows a little on a
      phone, and stacked boxes in normal flow cannot overlap. Sideways the hit area still grows and is taken back. */
-  #pj-task-view :is(#tk-subadd, #tk-subs-close, #tk-subs-closeall) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; margin: 0 -10px; }
+  #pj-task-view :is(#tk-subadd, #tk-subs-close, #tk-subs-closeall, #tk-act-only) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; margin: 0 -10px; }   /* #tk-act-only: kosmos#10962 */
 }
 .tkwho-pick { font: inherit; font-weight: 700; color: inherit; background: none;
               border: 0; padding: 0; cursor: pointer; text-align: left;
@@ -81555,11 +81555,16 @@ async function paintTaskActivity(n, opts) {
     if (tkMarkSeen(n, p.id, false, done, () => holder.tkOpen === openId)) holder.tkMarking = drawn;
   };
   if (onlyIfChanged && holder.tkDrawn === drawn) { mark(); return; }
+  /* kosmos#10962: the events read are kept (the check-results filter redraws from them, with no new read), and the
+     filter line drawn; returns what to draw. Guarded: tests lift this function alone. */
+  const keepForFilter = () => {
+    holder.tkEvents = events; holder.tkEventsKey = p.id + '#' + n;
+    return typeof tkActFilterPaint === 'function' ? tkActFilterPaint(holder, events, p.id + '#' + n) : events;
+  };
   holder.tkDrawn = drawn;
   holder.tkDrawnSeq = seq;
   if (!events.length) {
-    holder.tkEvents = events; holder.tkEventsKey = p.id + '#' + n;   // kosmos#10962 review 1: the last read, on both paths
-    if (typeof tkActFilterPaint === 'function') tkActFilterPaint(holder, events, p.id + '#' + n);   // nothing to filter (guarded: tests lift this function alone)
+    keepForFilter();   // kosmos#10962: nothing to filter, but the last read is kept on both paths
     holder.innerHTML = '<p class="dhint tkacts-empty">Nothing yet. As this task is worked on, what happens shows up here.</p>';
     mark();   // #6947
     return;
@@ -81580,9 +81585,7 @@ async function paintTaskActivity(n, opts) {
     ? document.activeElement.closest && document.activeElement.closest('[data-first]') : null;
   const hadKey = had && had.dataset ? had.dataset.first : null;
   if (quiet) holder.setAttribute('aria-live', 'off');
-  // kosmos#10962: the events read are kept, so the check-results filter can redraw without a new read.
-  holder.tkEvents = events; holder.tkEventsKey = p.id + '#' + n;
-  holder.innerHTML = tkActRowsHtml(typeof tkActFilterPaint === 'function' ? tkActFilterPaint(holder, events, p.id + '#' + n) : events, p, now);
+  holder.innerHTML = tkActRowsHtml(keepForFilter(), p, now);
   if (quiet) setTimeout(() => holder.setAttribute('aria-live', 'polite'), 0);
   if (canQuery && wasOpen.size) for (const d of holder.querySelectorAll('details.tkact-roll')) if (wasOpen.has(d.dataset.first)) d.open = true;
   if (hadKey && canQuery) {
@@ -81618,7 +81621,8 @@ function tkActFilterPaint(holder, events, key) {
     const btn = document.getElementById('tk-act-only');
     if (btn) btn.textContent = on ? 'Show everything' : 'Only check results';   // review 1: the label names the action, so no aria-pressed
     const say = document.getElementById('tk-act-filter-say');
-    if (say) say.textContent = on ? 'Showing ' + checks.length + (checks.length === 1 ? ' check result; ' : ' check results; ') + others + (others === 1 ? ' other line hidden.' : ' other lines hidden.') : '';
+    const words = on ? 'Showing ' + checks.length + (checks.length === 1 ? ' check result; ' : ' check results; ') + others + (others === 1 ? ' other line hidden.' : ' other lines hidden.') : '';
+    if (say && say.textContent !== words) say.textContent = words;   // review 2: a live region; unchanged words are not set again
   }
   return on ? checks : events;
 }
