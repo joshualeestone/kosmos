@@ -35,7 +35,7 @@ pass (one given work EARLIER in the pass is left out), or held by the hourly cap
 Rounds 2 to 6 each reworded the count line; it now names both limits a reader needs ("free", "at the pick").
 
 ## Tests
-engine/assignerwhy-10949.test.js (9, incl. tick's seventh argument), server.assignerwhy-10949.test.js (2: the real
+engine/assignerwhy-10949.test.js (10, incl. tick's seventh argument), server.assignerwhy-10949.test.js (2: the real
 givePart path with the why and the take-back; the board's give lambda pinned in the source, as its timer is inert
 under test), taskactphrase.test.js parity fixtures. Perturbations: dropping the record
 spread fails 3; dropping the why from runOnce's give fails 1. All 48 test files naming the touched code pass.
