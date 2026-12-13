@@ -94,8 +94,9 @@ function setPin(projectId, { kind, id, by } = {}, now = Date.now()) {
   const all = readAll({ strict: true, now });
   const key = String(projectId);
   const room = all[key] || Object.create(null);
-  const replaced = room[k] ? { kind: k, ...room[k] } : null;
-  if (!replaced && Object.keys(room).length >= MAX_PINS) {
+  // Pinning the same post again under its kind replaces nothing (a retried or folded post --pin does this).
+  const replaced = room[k] && room[k].id !== id ? { kind: k, ...room[k] } : null;
+  if (!room[k] && Object.keys(room).length >= MAX_PINS) {
     return { ok: false, because: `this room already has ${MAX_PINS} pins; unpin one first` };
   }
   room[k] = { id, by: typeof by === 'string' ? by.slice(0, BY_MAX) : '', setAt: new Date(now).toISOString() };

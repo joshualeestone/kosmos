@@ -44,6 +44,14 @@ test('#11035: a new pin of the same kind replaces the old one and says which', (
   assert.equal(got[0].by, 'b');
 });
 
+test('#11035 review 5: pinning the same post again replaces nothing, even at the limit', () => {
+  for (let i = 0; i < pins.MAX_PINS; i += 1) assert.equal(pins.setPin('p1', { kind: 'k' + i, id: 'm' + (i + 1) }).ok, true);
+  const again = pins.setPin('p1', { kind: 'k0', id: 'm1', by: 'b' });
+  assert.equal(again.ok, true);
+  assert.equal(again.replaced, null);
+  assert.equal(pins.pinsFor('p1').find((p) => p.kind === 'k0').by, 'b');
+});
+
 test('#11035: pins are listed oldest set first', () => {
   pins.setPin('p1', { kind: 'b-kind', id: 'm2', by: 'x' }, 2000);
   pins.setPin('p1', { kind: 'a-kind', id: 'm1', by: 'x' }, 3000);

@@ -170,6 +170,10 @@ test('#11035 review 3: each pinned post carries its day; an agent\'s pin is hidd
     [person, agent] = await pinnedHead();
     assert.match(person, /\[m1\]/, person);
     assert.match(agent, /^\[by-agent\] pinned by leo [^\n]*:\n  post m1 is in this room's archive, which agents do not read\.$/, agent);
+    // review 5: a pin with no name (an unnamed terminal, which the pin route lets pin as the person) stays shown.
+    roompins.setPin(room.busy, { kind: 'by-agent', id: 'm1', by: '' }, Date.now() - 5000);
+    [, agent] = await pinnedHead();
+    assert.match(agent, /^\[by-agent\] pinned [^\n]*:\n  -- \S+ \d+ \w+[^\n]* --\n  [^\n]*\[m1\]/, agent);
   } finally {
     roompins.clearProject(room.busy);
     roomarchive.setMarker(room.busy, marker.before);

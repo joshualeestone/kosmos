@@ -29522,7 +29522,7 @@ const server = http.createServer(async (req, res) => {
               const row = rows.find((r) => r && r.kind === 'post' && r.id === p.id);
               // Hidden from agents only when the person archived this post AFTER an agent pinned it. A post the automatic
               // age rule archived stays shown: keeping a far-back post in view is what a pin is for.
-              const personArchivedAfterPin = !!row && p.by !== 'the person' && Date.parse(row.at) < markerBefore
+              const personArchivedAfterPin = !!row && !!p.by && p.by !== 'the person' && Date.parse(row.at) < markerBefore
                 && markerSet > Date.parse(p.setAt);
               out.push('[' + p.kind + '] pinned' + (p.by ? ' by ' + oneLinePlain(p.by) : '') + (p.setAt ? ' ' + dated(p.setAt) : '') + ':');
               if (personArchivedAfterPin) {
