@@ -156,17 +156,19 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       await ctx.close();
     }
     // Task 62: closed from the keyboard (Enter on the X), the focus goes to the screen on show, not the body: its open
-    // section (Settings, an agent's conversation), its own tab (the agents board, Projects, Tasks), or on Create (no tab)
-    // its first control. CONTROL: before
-    // the close the focus is on the X, so the arm sees a move and not a focus that was never there.
+    // section (Settings, an agent's conversation), its own tab (the agents board, Projects, Tasks), on Create's second
+    // step its heading, or on Create's first step (no tab, no heading) its first control. CONTROL: before the close the
+    // focus is on the X, so the arm sees a move and not a focus that was never there.
     // An agent's conversation (#panel-detail) is shown here by hand, as openDetail leaves it: this page has no board.
-    for (const where of ['agents', 'projects', 'settings', 'tasks', 'create', 'conversation']) {
+    for (const where of ['agents', 'projects', 'settings', 'tasks', 'create', 'create-step', 'conversation']) {
       const { ctx, page } = await open(browser, {});
       await settle(page);
       // Tasks is reachable only while its tab is in the bar (the board shows it from 25 tasks, #3559), so it is shown.
       if (where === 'tasks') await page.evaluate(() => { document.querySelector('#tabs .tab[data-tab="tasks"]').hidden = false; });
       if (where === 'projects' || where === 'settings' || where === 'tasks') await page.evaluate((w) => showTab(w), where);
       if (where === 'create') await page.evaluate(() => openCreate());   // as the board opens it (its first step)
+      // Create's second step, as choosing a path shows it: its heading is the focusable one (tabindex -1).
+      if (where === 'create-step') await page.evaluate(() => { openCreate(); cstep('role'); });
       if (where === 'conversation') await page.evaluate(() => { document.querySelectorAll('section.panel').forEach((p) => { p.hidden = true; }); document.getElementById('panel-detail').hidden = false; });
       await page.keyboard.press('Tab');
       await page.focus('#sbadge-x');
@@ -178,8 +180,9 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       const landed = where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'solid' && !!k.label
         : where === 'conversation' ? k.id === 'd-sec-talk' && k.outline === 'solid' && !!k.label
         : where === 'create' ? k.id === 'create-back' && k.inCreate
+        : where === 'create-step' ? k.id === 'cstep-role-title' && k.inCreate && k.outline !== 'none'   // the browser's own ring
         : k.tab === where && k.outline !== 'none';
-      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'settings' || where === 'conversation' ? 'its open section, with the landing ring' : where === 'create' ? 'its first control (Back)' : 'its own tab, with its ring') + ' (not the body)', JSON.stringify({ before, ...k }));
+      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'settings' || where === 'conversation' ? 'its open section, with the landing ring' : where === 'create' ? 'its first control (Back)' : where === 'create-step' ? 'its step heading' : 'its own tab, with its ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();
     }
     // A close 31 days old: back (CONTROL for the reload above).
@@ -243,8 +246,10 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       await settle(page);
       const q = await page.evaluate(() => {
         const css = [...document.styleSheets].flatMap((sh) => { try { return [...sh.cssRules]; } catch { return []; } });
-        const hide = css.find((r) => r.media && r.cssRules && [...r.cssRules].some((x) => x.selectorText === '.sbadge' && x.style.display === 'none'));
-        const pad = css.find((r) => r.media && r.cssRules && [...r.cssRules].some((x) => /body\.has-sbadge/.test(x.selectorText || '')));
+        // The two rules by their 1160 media query too, so a later block that also hides .sbadge is not taken for them.
+        const at1160 = (r) => r.media && /1160px/.test(r.media.mediaText) && r.cssRules;
+        const hide = css.find((r) => at1160(r) && [...r.cssRules].some((x) => x.selectorText === '.sbadge' && x.style.display === 'none'));
+        const pad = css.find((r) => at1160(r) && [...r.cssRules].some((x) => /body\.has-sbadge/.test(x.selectorText || '')));
         return { hide: hide ? hide.media.mediaText : '', pad: pad ? pad.media.mediaText : '' };
       });
       // Each width is an iframe's: media queries inside it read the frame's width.

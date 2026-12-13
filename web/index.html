@@ -54769,10 +54769,12 @@ function sbadgeClose(ev) {
      focus is on the X, the focus would fall to the page's body, the start of the Tab order. It goes to the screen on
      show instead, through what the board already has, so nothing is borrowed and nothing has to be undone: the open
      section (.dsec: labelled, focusable, with the keyboard landing ring kbd-landed of #4961, which a pointer press
-     clears), else the screen's own focusable heading (a Create step's title, where that flow puts the focus), else on a
-     screen with no tab of its own (Create's first step) its first control, else focusBoardHome (the lit tab, else
-     Agents, else the burger, else the heading; focusing a tab can scroll the page to its top, so the focus is in view). A close by the pointer moves no focus, in any engine (Chromium focuses a
-     clicked button; WebKit does not), and a close with the focus elsewhere leaves it there. */
+     clears), else the screen's own focusable heading (a Create step's title, where that flow puts the focus; the
+     browser draws its own ring), else on a screen with no tab of its own (Create's first step) its first control, else
+     focusBoardHome (the lit tab, else Agents, else the burger, else the heading). The first three keep the page where
+     it is (preventScroll); focusBoardHome does not, so on a scrolled page the tab it focuses is scrolled into view. A
+     close by the pointer moves no focus, in any engine (Chromium focuses a clicked button; WebKit does not), and a
+     close with the focus elsewhere leaves it there. */
   const had = !!(el && el.contains(document.activeElement)) && !!ev && ev.detail === 0;
   if (el) el.remove();
   if (had) {
