@@ -620,7 +620,10 @@ function showLines(body, num, project) {
   if (typeof x.landedCommit === 'string' && /^[0-9a-f]{7,64}$/.test(x.landedCommit)) {
     field('Commit', x.landedCommit + (x.landedRepo ? ' in ' + q(x.landedRepo) : '')
       + (x.landedOnRemote === true ? ', on the remote' : x.landedOnRemote === false ? ', not on the remote when recorded' : '')
-      + (x.landedBy ? ', recorded by ' + q(x.landedBy) : '') + (whenWords(x.landedAt) ? ' at ' + whenWords(x.landedAt) : ''));
+      + (x.landedBy ? ', recorded by ' + q(x.landedBy) : '') + (whenWords(x.landedAt) ? ' at ' + whenWords(x.landedAt) : '')
+      // kosmos#10725: recorded by the time the person accepted the last build (kosmos#10704), so it is that build's, not the
+      // next one's (the board's row says the same; a commit with no readable time is the accepted build's).
+      + (Number.isFinite(Date.parse(x.buildAcceptedAt)) && !(Date.parse(x.landedAt) > Date.parse(x.buildAcceptedAt)) ? '; the build the person accepted' : ''));
   }
   field('Added', [whenWords(x.createdAt), x.addedVia === 'process' && x.addedBy ? 'by ' + q(x.addedBy) : x.addedVia === 'screen' ? 'by the person' : webhook ? 'by the webhook' : null].filter(Boolean).join(', '));
   if (typeof x.dueDate === 'string' && x.dueDate) field('Due', one(x.dueDate) + (dueWords(x) ? ' (the date has passed and the task is still open)' : ''));
