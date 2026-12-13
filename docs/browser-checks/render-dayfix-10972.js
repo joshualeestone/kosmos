@@ -4,8 +4,8 @@
  * A repeating task whose title names another weekday, fixed in one step on the task's page (kosmos#10972).
  *
  * What this pins, and why each line can fail:
- *  - F1 "Monday report" repeating on Fridays: the repeat line says the clash, and a button under it offers
- *    "Change the title to “Friday report”"; it is a real button the keyboard reaches,
+ *  - F1 "Monday report" repeating on Fridays: the clash is said on its own line, out of the repeat line and directly
+ *    above a button offering "Change the title to “Friday report”"; it is a real button the keyboard reaches,
  *  - F2 pressing it changes the title (the page's head reads "Friday report"), says "Title changed", and the clash and the
  *    button are gone; the task's activity records the edit; the keyboard's place moves to the "Title changed" line,
  *  - F6 a title changed elsewhere since the page painted: pressing the stale button changes nothing (the newer words

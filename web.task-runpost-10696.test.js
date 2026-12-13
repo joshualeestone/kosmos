@@ -38,6 +38,18 @@ test('#10696 part 2: the repeat line says the title-day words; control: without 
   assert.doesNotMatch(tskRepeatSentence(t, Date.now()), /title says/);
 });
 
+/* kosmos#10972 (review 6): the task page moves the clash above its fix button (withoutClash); every other caller,
+   the Tasks list row among them, calls with no option and keeps it. Read from the page's own calls. */
+test('#10972: withoutClash leaves the clash out; the default and the Tasks list row keep it', () => {
+  const t = { repeatWords: 'every Friday at 9am', repeatTitleClash: 'The title says Monday, but it repeats on Fridays.' };
+  assert.doesNotMatch(tskRepeatSentence(t, Date.now(), { withoutClash: true }), /title says/);
+  assert.match(tskRepeatSentence(t, Date.now()), /The title says Monday/, 'control: the default keeps it');
+  // Every call the page makes with the current time: the task page's with the option, the list row's without.
+  const calls = [...SCRIPT.matchAll(/tskRepeatSentence\(t, Date\.now\(\)(, \{[^}]*\})?\)/g)].map((m) => m[0]);
+  assert.equal(calls.filter((c) => /withoutClash/.test(c)).length, 1, 'only the task page leaves the clash out: ' + JSON.stringify(calls));
+  assert.ok(calls.filter((c) => !/withoutClash/.test(c)).length >= 1, 'the list row calls with no option: ' + JSON.stringify(calls));
+});
+
 test('#10696 review 2: a run missed while Kosmos was down, with a post, never adds "the run did not happen"; control: without a post it does', () => {
   const t = { repeatWords: 'every day at 9:30am', repeatMissed: 1, repeatMissedWords: 'today at 9:30am', repeatMissedDown: true, state: 'decision' };
   assert.match(tskRepeatSentence(t, Date.now()), /so the run did not happen/, 'control');
