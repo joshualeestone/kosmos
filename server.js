@@ -18078,6 +18078,15 @@ const server = http.createServer(async (req, res) => {
            back) is hidden from the list; Settings offers to show it again. */
         let claudeDefaultHidden = null;
         try { claudeDefaultHidden = accounts.hiddenDefault(); } catch { claudeDefaultHidden = null; }
+        /* Review 5 W3: an agent put on the main folder after the removal (put back from the removed list, a provider
+           falling back to the main account) runs on the hidden account. The Show it line names it, so it is not out
+           of sight. Only read when something is hidden. */
+        if (claudeDefaultHidden) {
+          try {
+            const on = claudeAgentsByAccount().on(null, true).filter((n) => typeof n === 'string' && n);
+            if (on.length) claudeDefaultHidden = { ...claudeDefaultHidden, agents: on };
+          } catch { /* the line still shows, without names */ }
+        }
         sendJson(res, 200, { accounts: [...claude, ...openai, ...gemini, ...agySub, ...grok, ...qwen, ...compat, ...museSub], unlistedAccounts, unlistedComplete,
           ...(autobalance ? { autobalance } : {}), ...(claudeDefaultHidden ? { claudeDefaultHidden } : {}) });
       })
@@ -19258,7 +19267,7 @@ const server = http.createServer(async (req, res) => {
   const claudeDefaultRecovery = (one) =>
     /* kosmos#10943 review 3: the main folder's sign-in is gone (and a removed account written back stays hidden), so an
        agent put back there needs a Claude account signed in on it, or moving to another account, before it works. */
-    ` You can put ${one ? 'it' : 'them'} back from the removed list; ${one ? 'it runs' : 'they run'} on the main folder, which is kept but no longer signed in, so ${one ? 'it needs' : 'they need'} another Claude account before ${one ? 'it' : 'they'} can work.`;
+    ` You can put ${one ? 'it' : 'them'} back from the removed list; ${one ? 'it runs' : 'they run'} on the main folder, whose sign-in was cleared with this removal, so ${one ? 'it needs' : 'they need'} another Claude account before ${one ? 'it' : 'they'} can work.`;
 
   /**
    * Forget an OpenAI account (#1372).
@@ -19835,6 +19844,19 @@ const server = http.createServer(async (req, res) => {
            Clearing the sign-in under it is what this card must never do, so the default is not removed until it
            restarts. */
         if (isDefault) {
+          /* Review 5 (blocker): while an account move runs, the agents still waiting their turn run on the sign-in they
+             are leaving, though their launch files already name the new account and no note is written until their own
+             restart answers. Any move in flight blocks removing the default; it is cheap to wait for. */
+          let moving = false;
+          try { moving = accountmove.busy() === true; } catch { moving = true; }
+          if (moving) {
+            sendJson(res, 400, {
+              error: 'An account move is still running, so this account was not removed. Remove it once the move has finished.',
+              moveRunning: true,
+              usedBy: [],
+            });
+            return;
+          }
           const still = agentsStillRunningOnDefault();
           if (still.length) {
             const one = still.length === 1;
@@ -20155,7 +20177,7 @@ const server = http.createServer(async (req, res) => {
                   + 'We could not save that it was removed, so if a Claude session on this computer signs it back in, it will show again.'
                 : 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
                 + 'Only its sign-in was cleared: the Claude folder and any history in it are kept. '
-                + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it at the bottom of your accounts.')
+                + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.')
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')

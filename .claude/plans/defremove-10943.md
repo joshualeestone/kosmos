@@ -111,3 +111,24 @@ existing screen seeds a signed-in Claude account and the leak guard stops on any
   agents that run on it. Removal is refused while any agent does; an agent put there later runs on that folder,
   and its sign-in state is real. Muting those reads would leave a stale "signed out" on an agent that works.
 - Nit, left: the record's `at` is for whoever reads the file by hand.
+
+## Review round 5 (Opus, blind): 1 blocker, 4 warnings, 3 nits
+- BLOCKER: while an account move runs, agents waiting their turn still run on the default sign-in, with launch files
+  already naming the new account and no accountmoving note yet. The Claude DELETE route now also refuses on the
+  default while accountmove.busy() (any move in flight).
+- W1: route test for both refusals, through the real DELETE (server.default-removed-10943.test.js, second test): a
+  running move, then a moved agent still on the default, each 400 with the sign-in kept, then a CONTROL 200. Fails
+  (200) on the server before the refusals existed.
+- W2: the window-closed rescue no longer finishes a removed-default re-auth on a moved expiry (the session that wrote
+  it back may renew its own token); only the seen login counts there (owner.removedDefault). Not unit-tested: the
+  rescue needs a pane death after an expiry move, which this suite drives only through #3326's keychain fakes.
+- W3: an agent put on the main folder after the removal runs on the hidden account. GET /api/accounts names the
+  agents that run on it in claudeDefaultHidden.agents, and the Show it line says so. The recovery sentence now says
+  the folder's sign-in "was cleared with this removal" (true when written), not that it is not signed in.
+- W4, left: where no session start is readable (no tmux session), a partial move writes no accountmoving note, so
+  after a move has FINISHED partial the server cannot see an agent still running on the default; the page's
+  allMoved gate covers the press that ran the move, and busy() covers the move while it runs. The residual is a
+  person pressing Remove again after a partial move on such a computer.
+- Nits: the review-4 connect test now waits for the sign-in prompt (not only "not connected"); a new test shows a
+  removed-default re-auth finishing on the seen login and ending the removal; copy names a Kosmos sign-in as the
+  other way back. Nit 2 (title promise when the record cannot be saved) left: the sentence after the press says it.
