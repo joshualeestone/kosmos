@@ -7,7 +7,8 @@
  *  - H1 at 390 wide, a long title: its heading is at least 300 px wide (on main about 155 px, with "Mark as done"
  *    holding the other half of the row), and "Mark as done" sits below the whole title block, at its left edge,
  *  - H2 at 390 wide, a built repeating task (two buttons, "Accept the build" too): both buttons are below the title
- *    block, inside the window, and the first starts at the title's left edge (on main the pair sat right, beside it),
+ *    block, inside the window, from the title's left edge, and as wide as each other (one column, no ragged edge); on
+ *    main the pair sat right, beside it,
  *  - H3 CONTROL at 1400 wide, the same long title: "Mark as done" stays beside the title, to its right and level
  *    with its top, so a computer's head is as before,
  *  - H4 CONTROL the project page's own head (also .pjhead) at 390 keeps its row: the rule is the task page's only,
@@ -101,15 +102,16 @@ function chk(ok, label, extra) {
       const b = await head(page);
       if (width < 640) {
         chk(!!b.accept && b.done.t >= b.block.b && b.accept.t >= b.block.b && Math.abs(Math.min(b.done.l, b.accept.l) - b.block.l) <= 2
-          && Math.max(b.done.r, b.accept.r) <= b.vw && b.side <= 0,
+          && Math.max(b.done.r, b.accept.r) <= b.vw && b.side <= 0 && Math.abs(b.done.w - b.accept.w) <= 1,
           `${tag} H2 with Accept the build too, both buttons sit under the title, inside the window, from its left`, JSON.stringify(b));
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `taskhead-built-${theme}-${width}.png`) });
 
         /* H4: the project page's head keeps its row (the new rule is scoped to the task page). */
         await page.evaluate(async (id) => { await tskGoToProject(id); }, pj.id);
         await page.waitForFunction(() => /Spring catalogue/.test((document.getElementById('pj-one-name') || {}).textContent || ''), null, { timeout: 6000 }).catch(() => {});
-        const wraps = await page.evaluate(() => [...document.querySelectorAll('#pj-one-view .pjhead')].map((x) => getComputedStyle(x).flexWrap));
-        chk(wraps.length > 0 && wraps.every((x) => x === 'nowrap'), `${tag} H4 CONTROL the project page's head is not changed (does not wrap)`, JSON.stringify(wraps));
+        const pv = await page.evaluate(() => { const v = document.getElementById('pj-one-view');
+          return { shown: !!v && !v.hidden && v.getClientRects().length > 0, wraps: [...document.querySelectorAll('#pj-one-view .pjhead')].map((x) => getComputedStyle(x).flexWrap) }; });
+        chk(pv.shown && pv.wraps.length > 0 && pv.wraps.every((x) => x === 'nowrap'), `${tag} H4 CONTROL the project page's head is not changed (does not wrap)`, JSON.stringify(pv));
       }
       chk(errs.length === 0, `${tag} H5 no page errors`, JSON.stringify(errs));
       await page.close();
