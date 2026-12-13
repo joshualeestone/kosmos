@@ -359,13 +359,15 @@ function shellWords(cmd, vars = {}) {
    (`vars`) is used too, and the folders BOTH ways find are named (a deny guard: one too many is harmless). Returns the
    Windows paths, or null when no Git folder can be found (the caller reports the word, fail closed). Off Windows, or for
    a path that is not POSIX-rooted, the path as before. `env`, `vars` and `exists` are seams.
-   ⚠️ Not exactly Claude Code's finder (review 4): it also takes git.cmd / git.bat on PATH and looks in the start folder
-   first; this reads git.exe in PATH folders only. They differ only with no Git under Program Files and such a file
-   earlier on PATH. Stated limit (review 4, carried on #8451): `..` from a drive root steps into Git's folder in Git Bash
+   Which programs on PATH count (kosmos#8451, a limit stated in review 4): Claude Code builds read for review 4 also took
+   git.cmd and git.bat; 2.1.336 to 2.1.346 say "only git.exe counts; git.cmd and git.bat wrappers are skipped". So
+   gitBashRoots names the folder each rule finds (`programs` here), for whichever Claude Code the agent runs. ⚠️ Still
+   not exactly Claude Code's finder: the older builds also looked in the start folder first, which this does not read.
+   Stated limit (review 4, carried on #8451): `..` from a drive root steps into Git's folder in Git Bash
    (cd C:/ && cd .. is /), which is followed only after a POSIX cd; it matters only where Git is installed per user,
    inside a folder the agent can write (a Program Files Git is not writable by it). */
 const BASH_NAMES = /^(?:bash|sh)(?:\.exe)?$/i;
-function gitBashRoot(env = process.env, exists = fs.existsSync) {
+function gitBashRoot(env = process.env, exists = fs.existsSync, programs = ['git.exe']) {
   const w = path.win32;
   const bash = envGet(env, 'CLAUDE_CODE_GIT_BASH_PATH');
   if (bash && w.isAbsolute(bash) && BASH_NAMES.test(w.basename(bash)) && exists(bash)) {
@@ -377,11 +379,19 @@ function gitBashRoot(env = process.env, exists = fs.existsSync) {
   }
   for (const dir of String(envGet(env, 'PATH') || '').split(';')) {
     const d = dir.trim().replace(/[\\/]+$/, '');
-    if (!d || !exists(w.join(d, 'git.exe'))) continue;
+    if (!d || !programs.some((n) => exists(w.join(d, n)))) continue;
     const root = w.dirname(w.normalize(d));   // <git>\cmd\git.exe: <git>\cmd\..\..\bin\bash.exe is <git>\bin\bash.exe
-    return exists(w.join(root, 'bin', 'bash.exe')) ? root : null;   // Claude Code takes the FIRST git.exe only
+    return exists(w.join(root, 'bin', 'bash.exe')) ? root : null;   // Claude Code takes the FIRST one only
   }
   return null;
+}
+/* The Git folders either rule finds: git.exe only (current Claude Code), and git.exe, git.cmd or git.bat (older builds).
+   They differ only when no Git is under Program Files and a git.cmd or git.bat comes earlier on PATH than any git.exe. */
+const GIT_PROGRAMS_OLDER = ['git.exe', 'git.cmd', 'git.bat'];
+function gitBashRoots(env = process.env, exists = fs.existsSync) {
+  const out = [];
+  for (const root of [gitBashRoot(env, exists), gitBashRoot(env, exists, GIT_PROGRAMS_OLDER)]) if (root && !out.includes(root)) out.push(root);
+  return out;
 }
 /* kosmos#10020: can the guard protect the bash a CLAUDE_CODE_GIT_BASH_PATH value names, on Windows? A bash install runs
    far more than its own file at every hook and every start, all from inside its own folder (measured on the Windows box,
@@ -517,11 +527,9 @@ function gitBashPaths(p, { platform = process.platform, env = process.env, exist
     }
     return out;
   }
+  const bin = /^\/bin(?:\/(.*))?$/.exec(q);
   for (const e of envs) {
-    const root = gitBashRoot(e, exists);
-    if (!root) continue;
-    const bin = /^\/bin(?:\/(.*))?$/.exec(q);
-    add(bin ? w.join(root, 'usr', 'bin', bin[1] || '') : w.join(root, q.slice(1)));
+    for (const root of gitBashRoots(e, exists)) add(bin ? w.join(root, 'usr', 'bin', bin[1] || '') : w.join(root, q.slice(1)));
   }
   return out.length ? out : null;
 }
@@ -1417,4 +1425,4 @@ function startCommandScripts(dir, { homes = [], home, ownHome = null, platform, 
   return { files, runFiles: files.filter((f) => runRaw.has(f)), pluginDirs: [...new Set(plugins.filter((p) => !p.envRoot).map((p) => p.dir))], envPluginDirs, unsafe: [...new Set(unsafe)] };
 }
 
-module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, gitBashUnprotected, gitBashRegistryValues, setGitBashRegistryReaderForTests, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };
+module.exports = { startCommandScripts, shellWords, pathsOfWords, splitPathValue, gitBashPaths, gitBashRoot, gitBashRoots, gitBashUnprotected, gitBashRegistryValues, setGitBashRegistryReaderForTests, GIT_BASH_CONVERTS, GIT_BASH_TIERS, commandsIn, managedDir, HELPER_KEYS, CLAUDE_GLOBAL_CONFIG_SUFFIXES, PLUGIN_VARS, cachedReaders };

@@ -1,0 +1,57 @@
+# gitfinder-8451: two of #8451's stated limits
+
+Renet Tilley, 2026-12-13. Branch `gitfinder-8451`, off main. Card: kosmos#8451 (Splinter assigned it 17:04 CST, after
+Homer released it; Homer stays the Windows tester).
+
+## What the card still lists
+
+From Homer's 12-05 comment after PR #10021 (and #10118):
+
+1. The Git finder reads git.exe only (Claude Code also git.cmd/git.bat). **Built here.**
+2. A `..` from a drive root into Git's folder is followed only after a POSIX cd (per-user Git only). Not built: see below.
+3. /tmp's shared mount may come from another running Git Bash. Not built: see below.
+4. The Windows arm of hookscripts-5774's 12 POSIX-path tests. **Built here.**
+
+## 1. Which programs on PATH count
+
+`gitBashRoot` took the first git.exe on PATH, as the builds Homer read did (review 4 of #10021 noted that they ALSO
+took git.cmd and git.bat, and looked in the start folder first). Every Claude Code installed on this Mac, 2.1.336 to
+2.1.346, now carries the sentence "only git.exe counts; git.cmd and git.bat wrappers are skipped". So the rule changed
+between builds, and an agent can run either.
+
+**Call:** name the folder each rule finds. `gitBashRoot(env, exists, programs)` takes the list of programs that count
+(default `['git.exe']`, unchanged), and `gitBashRoots` returns the folders for git.exe only and for git.exe, git.cmd or
+git.bat. `gitBashPaths` names a POSIX path under each. For a deny guard one name too many is harmless and a missing one
+is a hole, so the union covers both builds.
+
+**Rejected:** switching to the older rule only (wrong for current Claude Code), or leaving it (wrong for older builds).
+
+**Weakest premise:** the sentence is read from the binary's strings, not from its finder's code, which is not readable
+here. It could belong to a different git lookup. The union does not depend on which: it names both.
+
+**Still not covered:** the older builds' start-folder lookup. Stated in the comment.
+
+## 4. A Windows arm for the POSIX-path tests
+
+`engine/hookscripts-win32-5774.test.js` runs the same command shapes with Windows folders (C:\A the agent folder,
+C:\H the home), on Windows only: `pathsOfWords` reads `process.platform` and has no seam for it. On Windows a relative
+word is also named in its Git Bash forms, so each case asserts that the expected path is AMONG those named; the empty
+and unsafe cases are asserted whole. POSIX-rooted words depend on where Git is installed on the machine that runs the
+test, so only the drive form (/c/x) is asserted; startcommands.gitbash-8451.test.js covers those through its seams.
+
+The name carries `win32`, so tools/windows-tests.js selects it for the Windows CI job. **Its expected paths were
+written on a Mac and have not run anywhere yet:** the Windows job, then Homer, is the first run.
+
+## Not built, and why
+
+- **2 (`..` from a drive root):** it matters only for a per-user Git installed inside a folder the agent can write,
+  and following it needs every drive root's parent treated as Git's folder after any cd. Left stated.
+- **3 (/tmp from another Git Bash):** the mount belongs to whichever Git Bash process of that install started first,
+  which Kosmos cannot see from a settings file. Left stated.
+
+## Checks
+
+- `startcommands.gitbash-8451.test.js` new case: both folders named; the CONTROL (`gitBashRoot` alone) names only the
+  git.exe one; a wrapper folder with no bin\bash.exe adds nothing; a Program Files Git still wins. Removing the older
+  rule from `gitBashRoots` fails it.
+- The guard files that pin the finder's PATH split (win32-separator-guard, windows-coupling-audit-1732) pass unchanged.
