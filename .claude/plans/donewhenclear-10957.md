@@ -21,11 +21,15 @@ replaced; this does the same for a clear, which until now answered only "Took th
   which would be one more thing for each client to read. The CLI knows it sent `--clear`, so the words differ while the
   data is the same. Weakest premise: a reader of the raw JSON could take "replaced" on a clear to mean a new list. The
   answer's task has no checks, which tells them apart.
+- **Not changed here: control characters in the Mac line.** install/kosmos leaves a JSON escape such as `\u0001` in
+  the listed checks as text, while the Windows CLI turns control characters into spaces. That gap is already on main in
+  #10960's replace line; this line copies its pipeline exactly, so both lines should be fixed together if a report
+  ever shows one.
 - **Renet's two tests that pinned "a clear never prints the line" are turned around,** not kept: that was the
   behaviour this follow-up was agreed to change.
 
 ## Tests
-- New `engine/donewhen-clear-10957.test.js` (6 tests): the report and the row on a clear, with and without reports; `[]`
+- New `engine/donewhen-clear-10957.test.js` (8 tests): a clear by the person; an agent's refused clear (no report, no row); the report and the row on a clear, with and without reports; `[]`
   clears the same way; a control (clearing no checks); the words; quoting to an agent; the page copy run against the
   engine.
 - `cli.donewhen-replaced-10957.test.js`: both CLIs, five answer cases each (none, 0, 1 and 2 reports, a backslash).
