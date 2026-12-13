@@ -22650,22 +22650,26 @@ const server = http.createServer(async (req, res) => {
       const askwait = require('./engine/askwait');
       const now = Date.now();
       let reading = null;
+      let questionRead = true;
       try { reading = selfreport.read(name); } catch { reading = null; }
+      if (!reading || (reading.found !== true && reading.because !== selfreport.NO_READING.NEVER_REPORTED)) questionRead = false;
       let caller = null;
       try { caller = agentTokenCaller(req); } catch { caller = null; }
       /* The tasks only for the caller's OWN agent token (GET /api/tasks/mine's rule, as /api/away's open work, #9239 review
          1); without one the text says the tasks were not looked at, so their absence never reads as none. */
       let mineProjects = [];
       let tasksRead = false;
+      let tasksState = caller ? 'unreadable' : 'notoken';
       if (caller) {
-        try { mineProjects = projects.readAll().filter((p) => tokenOnlyOnProject(p, caller)); tasksRead = true; } catch { mineProjects = []; }
+        try { mineProjects = projects.readAll().filter((p) => tokenOnlyOnProject(p, caller)); tasksRead = true; tasksState = 'read'; } catch { mineProjects = []; }
       }
       const isMine = (n) => Boolean(caller) && heldByCaller(n, caller);
       let messages = [];
-      try { messages = (chat.readThread(chat.DIRECT, name).messages || []).filter((m) => m && m.kosmos !== true && (typeof m.text === 'string' || m.attachment || m.attachments)); } catch { messages = []; }
+      let messagesRead = true;
+      try { messages = (chat.readThread(chat.DIRECT, name).messages || []).filter((m) => m && m.kosmos !== true && (typeof m.text === 'string' || m.attachment || m.attachments)); } catch { messages = []; messagesRead = false; }
       const items = askwait.collect({ reading, projects: mineProjects, isMine, messages, me: name });
-      if (as === 'text') { sendText(res, 200, askwait.text(items, now, { tasksRead })); return; }
-      sendJson(res, 200, { ok: true, now: new Date(now).toISOString(), tasksRead, items: items.map((x) => ({ ...x, at: Number.isFinite(x.atMs) ? new Date(x.atMs).toISOString() : null })) });
+      if (as === 'text') { sendText(res, 200, askwait.text(items, now, { questionRead, messagesRead, tasks: tasksState })); return; }
+      sendJson(res, 200, { ok: true, now: new Date(now).toISOString(), tasksRead, questionRead, messagesRead, items: items.map((x) => ({ ...x, at: Number.isFinite(x.atMs) ? new Date(x.atMs).toISOString() : null })) });
     } catch {
       fail(500, 'we could not list your open questions just now');
     }

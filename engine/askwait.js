@@ -16,6 +16,9 @@
      --unanswered`, server.js unansweredOf, which counts the other way). An option the person picked (a row with
      `wire`) is the person answering, so it counts as them writing.
 
+   A hold's date is the history's: a `hold-cleared` whose record failed (taskchat.record is best-effort) leaves the wait
+   dated from the earlier hold, so the age can be too long, the residual holdstale.js also carries.
+
    Pure but for the task histories it reads (`read`, taskchat.read by default). An item with no date is listed last as
    "date unknown", never given an age it does not have. */
 
@@ -123,7 +126,7 @@ function itemLine(x, now) {
   if (x.kind === 'hold') {
     const why = plain(x.because, WORDS_CAP);
     // The command only for an id that can be typed back whole (as agentnudge's review 3): a cut one would not work.
-    const id = typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) ? x.projectId : null;
+    const id = typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) && /[^.]/.test(x.projectId) ? x.projectId : null;   // and not only dots (review 4)
     return '- ' + age + ': task ' + x.number + ' of ' + (id || plain(x.projectId, 80)) + ', on hold for them: "' + plain(x.title, TITLE_CAP) + '"'
       + (why ? ', because "' + why + '"' : '') + (id ? ' (kosmos task show ' + id + ' ' + x.number + ')' : '');
   }
@@ -131,18 +134,30 @@ function itemLine(x, now) {
     + ' (kosmos inbox shows them; Kosmos cannot tell which are questions)';
 }
 
-/* opts.tasksRead false: the tasks were not looked at (no agent token of the caller's own), which is said, never read as none. */
+/* What was read, so a part that was not is said, never read as none (opts, each defaulting to read):
+   questionRead false: its self-report could not be read; messagesRead false: its conversation with the person could not
+   be read; tasks: 'read', 'notoken' (no agent token of the caller's own, so they were not looked at) or 'unreadable'
+   (its own token, but the projects could not be read just now). */
 function text(items, now = Date.now(), opts = {}) {
   const list = Array.isArray(items) ? items : [];
-  const tasksRead = !(opts && opts.tasksRead === false);
-  const noTasks = tasksRead ? '' : 'Tasks you hold on hold for them are listed only when you run this with your own agent token, so none were looked at.\n';
-  if (!list.length) {
-    return (tasksRead
-      ? 'Nothing of yours is waiting on your person: no needs_you report of yours stands, you hold no open task on hold for them, '
-        + 'and they have written since your last direct message to them.\n'
-      : 'No needs_you report of yours stands, and they have written since your last direct message to them.\n') + noTasks;
-  }
-  return 'Waiting on your person, oldest first (' + list.length + '):\n' + list.map((x) => itemLine(x, now)).join('\n') + '\n' + noTasks;
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const questionRead = o.questionRead !== false;
+  const messagesRead = o.messagesRead !== false;
+  const tasks = o.tasks === 'notoken' || o.tasks === 'unreadable' ? o.tasks : 'read';
+  const notes = [];
+  if (!questionRead) notes.push('Your own reports could not be read just now, so a needs_you question of yours may be missing.');
+  if (!messagesRead) notes.push('Your conversation with them could not be read just now, so messages of yours may be missing.');
+  if (tasks === 'notoken') notes.push('Tasks you hold on hold for them are listed only when you run this with your own agent token, so none were looked at.');
+  if (tasks === 'unreadable') notes.push('Your projects could not be read just now, so tasks you hold on hold for them may be missing.');
+  const tail = notes.length ? notes.join('\n') + '\n' : '';
+  if (list.length) return 'Waiting on your person, oldest first (' + list.length + '):\n' + list.map((x) => itemLine(x, now)).join('\n') + '\n' + tail;
+  // Nothing found: say none only of what was read.
+  const none = [];
+  if (questionRead) none.push('no needs_you report of yours stands');
+  if (tasks === 'read') none.push('you hold no open task on hold for them');
+  if (messagesRead) none.push('they have written since your last direct message to them');
+  if (!notes.length) return 'Nothing of yours is waiting on your person: ' + none.join(', ').replace(/, (?=[^,]*$)/, ', and ') + '.\n';
+  return (none.length ? 'Nothing found of what could be read: ' + none.join('; ') + '.\n' : 'Nothing could be read.\n') + tail;
 }
 
 module.exports = { collect, text, standingQuestion, markedSince, heldForPerson, sentSinceTheyWrote, ageWords };

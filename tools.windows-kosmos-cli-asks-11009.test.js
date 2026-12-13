@@ -26,7 +26,7 @@ async function run(argv, answer) {
   return { code, calls, out: out.join('\n'), err: err.join('\n') };
 }
 
-const LIST = 'Waiting on your person, oldest first (1):\n- waiting 3 hours: your needs_you report, "May I merge?" (a later report of your own ends it)\n';
+const LIST = 'Waiting on your person, oldest first (1):\n- waiting 3 hours: your needs_you report, "May I merge?" (a later report of yours, or a restart, ends it)\n';
 
 test('Windows kosmos asks reads with a GET, the agent token and the text form, and prints it', async () => {
   const r = await run(['asks'], () => ({ body: LIST }));

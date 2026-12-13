@@ -118,11 +118,22 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     const none = await (await get('?as=text', tok)).text();
     assert.match(none, /^Nothing of yours is waiting on your person/, none);
 
-    // mara with her own token sees her own, never leo's.
-    const maras = await (await get('?as=text', tokenFor('mara'))).text();
+    // mara with her own token sees her own, never leo's, even naming a pane that maps to leo (the token wins).
+    const messagesEngine = require('./engine/messages');
+    messagesEngine.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    let maras;
+    try { maras = await (await get('?as=text&from_pane=%251', tokenFor('mara'))).text(); } finally { messagesEngine.resetForTests(); }
     assert.match(maras, /MARA-ONLY report/);
     assert.match(maras, /MARA-ONLY question/);
     assert.doesNotMatch(maras, /merge the header|Pick the domain/);
+    // A conversation that cannot be read is said, never read as answered (the control is the line above: read, nothing).
+    const thread = chat.threadFile(chat.DIRECT, 'leo');
+    fs.writeFileSync(thread, '{not json\n');
+    const unread = await (await get('?as=text', tok)).text();
+    assert.match(unread, /conversation with them could not be read/, unread);
+    assert.doesNotMatch(unread, /Nothing of yours|they have written/, unread);
+    fs.rmSync(thread, { force: true });
+
     // Reports are read by the fleet fixture too: leave none behind for the next test.
     for (const n of ['leo', 'mara']) fs.rmSync(selfreport.fileFor(n), { force: true });
   });
