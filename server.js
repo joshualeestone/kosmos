@@ -31919,7 +31919,23 @@ const server = http.createServer(async (req, res) => {
           if (body.unchanged !== undefined && typeof body.unchanged !== 'boolean') throw new Error('unchanged is true or false');
           // kosmos#5643 retry review 1: run_id, one per command and sent on every attempt, so a retry is the same run.
           if (body.value !== undefined && typeof body.value !== 'string') throw new Error('a reading has to be text');
-          task = tasks.recordRun(id, taskRepeat[2], viaScreen ? null : by, typeof body.note === 'string' ? guideMasked(viaScreen ? null : by, body.note) : undefined, Date.now(), { person: viaScreen, unchanged: body.unchanged === true, runId: typeof body.run_id === 'string' ? body.run_id : null, value: typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined });
+          /* kosmos#10979: `file`, an absolute path the CLI made from its own folder, names a file in the project's folder
+             as the run's proof. Taken relative to the folder and passed through the listed-file gates (no link, no hidden or
+             skipped folder, inside the folder); its modified time is the BOARD's own read, never one a caller sends. */
+          let runFile = null;
+          if (body.file !== undefined) {
+            if (typeof body.file !== 'string' || !body.file.trim() || body.file.length > 4096) throw new Error('name the file as a path');
+            const projF = projects.readAll().find((x) => x && x.id === id) || null;
+            if (!projF || typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
+            const abs = path.resolve(body.file);
+            let rel = path.relative(projF.folder, abs);
+            try { const realFolder = fs.realpathSync(projF.folder); if (rel.startsWith('..') || path.isAbsolute(rel)) rel = path.relative(realFolder, abs); } catch { /* the gates below say why */ }
+            if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('that file is not in this project\'s folder, so it cannot be this run\'s proof');
+            const got = projects.resolveListedFile(projF.folder, rel.split(path.sep).join('/'), 'this project\'s folder', { listed: true, act: 'check' });
+            if (!got.ok) throw new Error(got.because);
+            runFile = { name: got.given, mtimeMs: got.st.mtimeMs };
+          }
+          task = tasks.recordRun(id, taskRepeat[2], viaScreen ? null : by, typeof body.note === 'string' ? guideMasked(viaScreen ? null : by, body.note) : undefined, Date.now(), { person: viaScreen, unchanged: body.unchanged === true, ...(runFile ? { file: runFile } : {}), runId: typeof body.run_id === 'string' ? body.run_id : null, value: typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined });
         } else if (taskRepeat[3] === 'told') {
           if (body.value !== undefined && typeof body.value !== 'string') throw new Error('what the person was told has to be text');
           task = tasks.setTold(id, taskRepeat[2], viaScreen ? null : by, typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined, Date.now(), { person: viaScreen });

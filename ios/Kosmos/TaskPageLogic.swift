@@ -554,7 +554,12 @@ extension Board {
             let missedWords = missed == 0 ? ""
                 : ", after " + (ev["missedMore"] as? Bool == true ? "more than \(missed) missed runs" : missed == 1 ? "1 missed run" : "\(missed) missed runs")
             let unchanged = ev["unchanged"] as? Bool == true ? (ev["inferred"] as? Bool == true ? ", the same note again" : ", nothing new") : ""
-            return (who.map { $0 + " ran it" } ?? "Ran") + (ev["late"] as? Bool == true ? ", late" : "") + missedWords + unchanged
+            // kosmos#10979: the file the run named, with when Kosmos saw it change and whether that was during this run.
+            var fileWords = ""
+            if let name = s("file"), let at = s("fileAt") {
+                fileWords = ", checked " + name + " (" + (ev["fileInRun"] as? Bool == true ? "changed " + timed(at) + ", during this run" : "last changed " + timed(at) + ", before this run") + ")"
+            }
+            return (who.map { $0 + " ran it" } ?? "Ran") + (ev["late"] as? Bool == true ? ", late" : "") + missedWords + unchanged + fileWords
                 + (s("note").map { ": " + $0 } ?? "")
         case "reviewer-set": return person ? "You will be told if a run is missed" : (nameOf("who") ?? "An agent") + " will be told if a run is missed"
         case "reviewer-cleared": return "Nobody is told now if a run is missed"

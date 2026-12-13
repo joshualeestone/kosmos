@@ -2842,6 +2842,7 @@ const RUN_IDS_KEPT = 5;
    room line (taskrepeat.roomRunLine); runBefore(task) reads it. */
 const RUN_BEFORE = new WeakMap();
 function runBefore(task) { return (task && RUN_BEFORE.get(task)) || null; }
+const RUN_FILE_SKEW_MS = 60 * 1000;   // kosmos#10979
 function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
   /* review 5: the person is a FLAG, never a name (as setBuilt's builtByPerson): an agent called "operator" is not the person. */
   const isPerson = opts.person === true;
@@ -2854,6 +2855,13 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
   if (valueBad) throw new Error(valueBad);
   const reading = typeof opts.value === 'string' ? taskrepeat.normValue(opts.value) : '';
   const said = typeof note === 'string' ? note.replace(/\s+/g, ' ').trim() : '';
+  /* kosmos#10979: a file in the project's folder the run names as its proof: its name relative to the folder and the time
+     the BOARD read off it (the caller never sends a time). Judged inside the write, against the run before this one. */
+  const fileIn = opts.file && typeof opts.file === 'object' ? opts.file : null;
+  if (fileIn && (typeof fileIn.name !== 'string' || !fileIn.name.trim() || fileIn.name.length > 500 || !Number.isFinite(fileIn.mtimeMs))) {
+    throw new Error('the file this run names could not be read');
+  }
+  let runFile = null;
   let changed;
   let duplicate = false;
   let inferred = false;   // kosmos#5643 review 2: set in the write, read by the transcript row after it
@@ -2895,6 +2903,13 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
     if (isPerson) { changed.lastRunByPerson = true; delete changed.lastRunBy; } else { changed.lastRunBy = runner; delete changed.lastRunByPerson; }
     // kosmos#5836: a run with a reading replaces the last verified value; a run without one leaves it as it was.
     if (reading) changed.verified = { value: reading, at: changed.lastRunAt, ...(isPerson ? { person: true } : { by: runner }) };
+    /* kosmos#10979: the run's window starts at the run before it (a first run: when the task was made) and ends at this
+       report, with RUN_FILE_SKEW_MS after it for a clock a little ahead. inRun says the file changed inside it. */
+    if (fileIn) {
+      const from = Date.parse(t.lastRunAt || '') || Date.parse(t.createdAt || '') || 0;
+      runFile = { name: fileIn.name, at: new Date(fileIn.mtimeMs).toISOString(), inRun: fileIn.mtimeMs >= from && fileIn.mtimeMs <= at + RUN_FILE_SKEW_MS };
+      changed.lastRunFile = runFile;
+    } else delete changed.lastRunFile;
     /* kosmos#5643: an UNCHANGED run found nothing new: said with --unchanged (opts.unchanged), or a note that is the same
        text as the run before it (whitespace aside), which is how an agent that repeats "all clear" says it. A run with no
        note and no flag is not unchanged: nothing says so. Unchanged runs keep the last CHANGE (lastChangeAt / Note) apart
@@ -2941,7 +2956,7 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
   });
   if (duplicate) { const out = Object.assign({}, changed, { duplicate: true }); if (prior) RUN_BEFORE.set(out, prior); return out; }
   if (prior) RUN_BEFORE.set(changed, prior);
-  taskchat.record(projectId, changed.number, { kind: 'run', ...(isPerson ? { person: true } : { by: runner }), ...(said ? { note: said } : {}), ...(changed.lastRunLate ? { late: true } : {}), ...(skipped ? { missedBefore: skipped.count, ...(skipped.more ? { missedMore: true } : {}) } : {}), ...(changed.lastRunUnchanged ? { unchanged: true, ...(inferred ? { inferred: true } : {}) } : {}) });
+  taskchat.record(projectId, changed.number, { kind: 'run', ...(isPerson ? { person: true } : { by: runner }), ...(said ? { note: said } : {}), ...(changed.lastRunLate ? { late: true } : {}), ...(skipped ? { missedBefore: skipped.count, ...(skipped.more ? { missedMore: true } : {}) } : {}), ...(changed.lastRunUnchanged ? { unchanged: true, ...(inferred ? { inferred: true } : {}) } : {}), ...(runFile ? { file: runFile.name, fileAt: runFile.at, fileInRun: runFile.inRun } : {}) });   // flat: taskchat keeps text, numbers and booleans
   return changed;
 }
 

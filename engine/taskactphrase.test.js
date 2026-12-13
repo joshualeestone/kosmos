@@ -63,6 +63,9 @@ const EVENTS = [
   // kosmos#5920: a recovering run, one, several and past the cap.
   { kind: 'run', by: 'mara-discord', late: true, missedBefore: 2, note: 'back up' }, { kind: 'run', by: 'leo-discord', missedBefore: 1 },
   { kind: 'run', person: true, missedBefore: 99, missedMore: true },
+  // kosmos#10979: a file the run named, changed during the run or before it, with and without a note.
+  { kind: 'run', by: 'mara-discord', file: 'out/report.csv', fileAt: '2026-12-12T10:00:00.000Z', fileInRun: true, note: 'exported' },
+  { kind: 'run', person: true, unchanged: true, file: 'report.csv', fileAt: '2026-12-12T10:00:00.000Z', fileInRun: false },
   { kind: 'reviewer-set', person: true }, { kind: 'reviewer-set', who: 'leo-discord' }, { kind: 'reviewer-set' }, { kind: 'reviewer-cleared' },
   { kind: 'missed', count: 3, more: true, person: true }, { kind: 'missed', count: 2, told: 'mara-discord' },
   { kind: 'missed', count: 1, told: 'leo-discord', reached: false }, { kind: 'missed', count: 1 },
