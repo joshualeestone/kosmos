@@ -186,8 +186,8 @@ function winFixture(files) {
 
 /* kosmos#10735: the Grok install test once ran 73 s against CI's 60 s limit (it usually takes about 4), and nothing
    said which step was slow. It keeps a timeline: each step, each install phase, and any stretch over a second in
-   which this file's event loop did not run (a synchronous step holding it). Since kosmos#10735's second half the
-   fixture is built in a hook with its own timeline, which opens the test's. The test prints the timeline once,
+   which this file's event loop did not run (a synchronous step holding it). Since the Grok fixture moved into a hook
+   (kosmos#10735), the hook keeps its own timeline, which opens the test's. The test prints the timeline once,
    as a MEASURED line (tools/windows-tests.js copies those into the CI log, on a pass too): when it ends, or when it
    is cancelled by a time-out, whichever comes first. */
 function timeline() {
@@ -220,7 +220,8 @@ const downloadFrom = (src) => (url, file, job) => {
 /* kosmos#10735, measured on twelve green Windows runs of main (2026-12-12): the Grok fixture took 1.6 to 2.5 s on
    eleven and 18.2 s on one (writing its 42 MB file 13.5 s of that, tar.exe 3.8 s), while the rest, the copy and the
    install, took 1.7 to 2.7 s on the eleven and 5.3 s on the slow one. The fixture is setup, not what the test is
-   about, so it is built here with its own budget (a hook's timeout replaces --test-timeout for that hook) and the
+   about, so it is built here with its own budget (a hook's timeout replaces --test-timeout for that hook, measured on
+   node 26, which .github/workflows/windows.yml pins) and the
    test's 60 s times only the copy and the install. An error in the hook is kept, not thrown, and the Grok test fails
    on it, naming it, so the file's other tests are not failed by it. Running out of the hook's own budget still fails
    every test in the file, as any timed-out hook does; tar is boxed at two minutes, so only the synchronous steps
