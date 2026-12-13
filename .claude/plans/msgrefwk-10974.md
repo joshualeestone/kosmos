@@ -8,7 +8,9 @@ WebKit delivers a scroll's event at its next rendering frame. paintRoom ends wit
 
 ## Change (docs/browser-checks/render-msgref-4631.js, WebKit section only)
 - settle(page): wait until two animation frames pass with no scroll event (cap 120 frames), before each real right-click.
-- until(page, fn): wait for what the step is about (the menu shown, a copy made), 3 s cap, instead of a fixed 150 ms. The R12 control waits for something NOT to happen, so it keeps its fixed wait.
+- until(page, fn): wait for what the step is about (the menu shown, a copy made), 3 s cap, instead of a fixed 150 ms; only a timeout is swallowed.
+- twoFrames(page): after the menu shows, two more frames before it is read, so a menu that opens and then closes fails (2 s cap).
+- The R12 control waits for its right-click to reach the page (a contextmenu counter), then two frames, and fails if it never arrived.
 - The page counts scroll events; R12 and C3 report `scrolled` since the click, so a future red says whether a scroll closed the menu.
 
 ## Measured
@@ -24,3 +26,7 @@ WebKit delivers a scroll's event at its next rendering frame. paintRoom ends wit
 - WARNING taken: the R12 control waits for its contextmenu to reach the page (a counter), then two frames, and fails if it never arrived.
 - NIT taken: settle() ends after 5 s whatever the frames do.
 - Mutation for the control (WebKit opens its menu over the person's own selection, from a saved copy, restored): R12 CONTROL fails {"kept":false,"arrived":true}.
+
+## Review 2 (sonnet, blind, whole branch)
+- No blocker. WARNING taken: twoFrames gets a 2 s cap like settle's 5 s. Kept (noted by the reviewer as acceptable): after settle's cap the click goes ahead, and `scrolled` names a scroll that closes the menu.
+- NITs taken: the plan's Change section; settle ends once; until swallows only a timeout.
