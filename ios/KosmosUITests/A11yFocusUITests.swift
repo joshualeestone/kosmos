@@ -160,6 +160,8 @@ final class A11yFocusUITests: XCTestCase {
     }
 
     // Its control: with the timed reads alone, the same list leaves the reader counted higher up while it sits at its end.
+    // kosmos#11004: the list now reads as moving until the report is taken, not only for the 6 s, so a main thread stalled past
+    // the 6 s (a slow hosted Mac, run 49099318936, "at end true") cannot run the timed reads against a list at rest.
     func testControlWithTimedReadsAloneAListStillSettlingLeavesTheReaderHigherUp() throws {
         let r = try focus(mode: "back", ruleOff: "KOSMOS_SAMPLE_NOSETTLENEWEST", busy: "6")
         XCTAssertTrue(r.found, "CONTROL: the newest message's element was not placed on its row: \(r.label)")

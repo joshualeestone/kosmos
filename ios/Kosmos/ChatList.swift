@@ -198,12 +198,13 @@ struct ChatList: UIViewRepresentable {
         var movedAt: CFTimeInterval = 0
         func moving() -> Bool {
             #if DEBUG
-            if CACurrentMediaTime() < debugBusyUntil { return true }   // kosmos#9811: KOSMOS_SAMPLE_A11YFOCUS_BUSY
+            if debugBusyToReport || CACurrentMediaTime() < debugBusyUntil { return true }   // kosmos#9811, #11004: KOSMOS_SAMPLE_A11YFOCUS_BUSY
             #endif
             return CACurrentMediaTime() - movedAt < 0.25
         }
         #if DEBUG
         var debugBusyUntil: CFTimeInterval = 0
+        var debugBusyToReport = false   // kosmos#11004: moving until sampleA11yFocus's report is taken
         #endif
 
         var hasShownTwoPanes = false   // kosmos#9002: whether this list has ever been drawn beside another pane
@@ -383,6 +384,7 @@ struct ChatList: UIViewRepresentable {
                     }
                     // Whether atEnd agrees with where the list is, as scrolled() and hold() read it.
                     let agrees = self.atEnd == self.endReached(list)
+                    defer { self.debugBusyToReport = false }   // kosmos#11004: the hold ends once the report is taken
                     report?("focus found \(found), at end \(self.atEnd), on screen \(onScreen), agrees \(agrees), pins \(self.debugPins), moved \(Int(y0 - list.contentOffset.y)), kind \(kind)\(whereRow)\(lateWords), newest shown \(newestWasShown), from the end \(wasAtEnd)")
                 }
             }
@@ -432,8 +434,13 @@ struct ChatList: UIViewRepresentable {
                     // kosmos#9811: KOSMOS_SAMPLE_A11YFOCUS_BUSY=<s>: the list reads as still moving for that long after the
                     // scroll (moving(), by a deadline and not by a timer that a stall could starve), as on a machine still
                     // settling: every timed read in that time finds it moving. The control's switch.
+                    // kosmos#11004: and until the report below is taken, however late. A main thread stalled past the deadline
+                    // ran the timed reads after it, found the list at rest, and the control read "at end true" on a slow
+                    // hosted Mac (run 49099318936): a timing outcome, not the defect. A run on time is unchanged (its report,
+                    // at 2.0 s, comes before the deadline); the report ends the hold.
                     if let busy = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_A11YFOCUS_BUSY"].flatMap(Double.init), busy > 0 {
                         self.debugBusyUntil = CACurrentMediaTime() + busy
+                        self.debugBusyToReport = true
                     }
                     // The layout pass and the report counted from this scroll, not from the first focus: a block run late
                     // by a stalled main thread moves both with it (as "afterjump", kosmos#9811).
