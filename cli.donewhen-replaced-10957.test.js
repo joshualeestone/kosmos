@@ -120,7 +120,7 @@ const CASES = [
   [REPLACED(2), "  It replaced the checks the task had, and the 2 reports made on them no longer count: 1. 'it builds'; 2. 'it runs'"],
 ];
 
-test('install/kosmos: a replaced list adds one line naming the old checks and the dropped reports', SKIP_POSIX_SHELL, async () => {
+test('install/kosmos: a replaced list adds one line naming the old checks and the dropped reports', { skip: SKIP_POSIX_SHELL }, async () => {
   const home = makeHome();
   for (const [ans, line] of CASES) {
     answer = ans;
@@ -145,7 +145,7 @@ test('the Windows CLI prints the same line', async () => {
   }
 });
 
-test('a clear never prints the line, even from a board that sent one', SKIP_POSIX_SHELL, async () => {
+test('install/kosmos: a clear never prints the line, even from a board that sent one', { skip: SKIP_POSIX_SHELL }, async () => {
   const home = makeHome();
   answer = REPLACED(2);
   await withStub(async (port) => {
@@ -153,6 +153,11 @@ test('a clear never prints the line, even from a board that sent one', SKIP_POSI
     assert.equal(r.code, 0, r.out);
     assert.doesNotMatch(r.out, /replaced/);
   });
+});
+
+test('the Windows CLI: a clear never prints the line, even from a board that sent one', async () => {
+  answer = REPLACED(2);
   const w = await win(['task', 'done-when', 'p5152', '1', '--clear']);
+  assert.equal(w.code, 0, w.out);
   assert.doesNotMatch(w.out, /replaced/);
 });
