@@ -50,6 +50,9 @@ function kosmosCli(probeRoot) {
     marker strings), and degraded instead of refused because a teaching
     surface has no one to refuse to. */
 function kosmosCliShown(probeRoot) {
+  /* kosmos#11005: a test may fix the taught path (seams.shown), so a brief built on any computer names the same command;
+     otherwise Windows (a path with backslashes, taught as the bare word) and a Mac or Linux checkout differ in length. */
+  if (probeRoot === undefined && typeof seams.shown === 'string') return seams.shown;
   const cli = kosmosCli(probeRoot);
   // Newlines are in the class too: a quoted path with a linebreak would
   // put a literal newline (and whatever follows it) inside the managed
@@ -112,7 +115,7 @@ const TMUX_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
 function tmuxDirs() { return seams.tmuxDirs || TMUX_DIRS; }
 const shellAnswers = new Map();   // job PATH -> { real, same, at }
 const asking = new Set();
-let seams = {};                   // tests: { platform, cli, plist(sessionName), lookup(jobPath, done), answersFile, shell, lookupMs, tmuxDirs }
+let seams = {};                   // tests: { platform, cli, plist(sessionName), lookup(jobPath, done), answersFile, shell, lookupMs, tmuxDirs, shown }
 const ANSWERS_FILE = 'cli-bare-10451.json';
 let answersLoaded = false;
 

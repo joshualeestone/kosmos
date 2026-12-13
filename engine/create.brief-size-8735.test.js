@@ -10,15 +10,15 @@
  * almost no characters outside the basic plane, code points and UTF-16 units differ by a handful.
  *
  * HEADROOM: a brief grows after birth (each project an agent joins adds a line block), so the GOAL is below the limit,
- * not at it: NEW_AGENT_GOAL. The guard is a RATCHET: CEILING is the largest brief measured after the last slice (rounded
- * up), so no change can make a brief bigger, and a later cut lowers it. Never raise CEILING.
+ * not at it: NEW_AGENT_GOAL. The guard is a RATCHET: never raise CEILING. A cut may lower it, but keep room under it for
+ * the next added sentence (the MARGIN note below; nothing enforces it): it is the largest brief measured plus that room, not the largest brief.
  * DECIDED (kosmos#8735, closed when this merges): the goal is NOT met, and the briefs stay at this floor. The call is
  * PigeonPete's, under Splinter's 2026-11-23 ruling that a reversible decision is the builder's, not Josh's; it is
  * reversible, and Josh can reopen #8735. After seven slices (pm 58,458 -> 42,440) what is left is Josh's own working
  * rules and safety text, and moving them to a guide read on demand would weaken them, because a guide is read only when
  * an agent thinks to. Five roles stay over Claude Code's 40,000 notice (pm, director, email, productdir, household; the
  * test prints them), and each of those agents opens on that notice. A cut that keeps a rule binding is still welcome:
- * lower CEILING with it.
+ * lower CEILING with it, keeping the room.
  * Measured (pm, this file's sandbox path counted as one word): 58,458 on main before #8735; 51,670 after slice 1
  * (the community routine moved to `kosmos community --how`, the quoting, title and Kosmos-security rules kept in the
  * brief as safety text); 48,843 after slice 2 (the task commands for one situation each moved to `kosmos task --how`,
@@ -31,9 +31,17 @@
  * that repeat a rule stated elsewhere in the block); 43,474 after slices 3 and 4 (the render list to `kosmos post --how`);
  * 43,348 after slice 6 (the colleagues block's eleven-minutes anecdote);
  * 42,837 after slice 5 (held, react, moved-to); 42,440 after slice 7 (the PM's new-role steps
- * to `kosmos agent --how`).
+ * to `kosmos agent --how`); 42,485 by 12-12 (rules added since); 42,300 after kosmos#11005 (two descriptions in the
+ * reaction sections, doctrine 67).
+ * MARGIN, DECIDED (kosmos#11005): after that cut CEILING was NOT lowered, against the ratchet above, so a sentence added
+ * to the working rules has about 200 characters before it fails in the Mac form (measured on a Mac; Linux and Windows to
+ * be read off this file's MEASURED lines in their CI logs); at 15, the next one failed somebody's unrelated change.
+ * The ratchet still holds in the other direction: never raise CEILING. A later cut may lower it, keeping room like this.
  * Every platform counts a brief as its Mac form (PLATFORM_DELTA, below), so one ceiling holds
- * everywhere, Linux CI and Windows included.
+ * everywhere, Linux CI and Windows included. kosmos#11005: the brief is also BUILT naming one fixed kosmos path, and
+ * the sandbox folder is counted as one word in every spelling, or the test fails naming what is left (leftover), so
+ * neither the command path nor the sandbox folder moves the figure; any other difference shows on the MEASURED lines. Each run prints it on a MEASURED: line, with the pm brief's size by
+ * section, so a Windows figure that differs from Linux's can be traced to its section from the CI log.
  *
  *   node --test engine/create.brief-size-8735.test.js
  */
@@ -92,19 +100,52 @@ const NEW_AGENT_GOAL = 36000;   // headroom under the limit for the blocks a bri
 const CEILING = 42500;          // the ratchet (see above): only ever lowered; #8735 closed at this floor, goal not met
 /* Review 3: a brief names its own folders (the Files folder, twice), and this sandbox's path is as long as the host's
    TMPDIR makes it (tools/run-tests.sh adds a kt<pid> folder), so it is counted as one fixed word, not its length: the
-   figure is then the same on every host and under every runner. Both spellings, since macOS can name a temp folder by
-   its /private path. A real agent's own paths vary by user name the same way and are not what the guard is about. */
-const SANDBOX_SPELLINGS = [...new Set([fs.realpathSync(SANDBOX), SANDBOX])].sort((a, b) => b.length - a.length);
+   figure is then the same on every host and under every runner. Every spelling (spellingsOf, below), since macOS can
+   name a temp folder by its /private path. A real agent's own paths vary by user name the same way and are not what the guard is about. */
+/* kosmos#11005: every spelling a computer can give that folder: its real path by node's own walk and by the system's
+   (Windows expands a short 8.3 name such as RUNNER~1 only in the second), each with either slash; matched without case on
+   Windows, whose paths ignore it. A spelling none of these covers fails the test by name (leftover, below), instead of
+   being counted at its full length and moving the figure by however long this computer's temp folder is. */
+/* Longest first: a spelling inside a longer one (macOS's /var/... inside /private/var/...) replaced first would leave
+   "/private<root>", which leftover() cannot see once the folder's name is gone, and the figure would move silently. */
+const longestFirst = (list) => [...new Set(list)].sort((a, b) => b.length - a.length);
+const spellingsOf = (p) => {
+  const real = [p];
+  for (const f of [fs.realpathSync, fs.realpathSync.native]) { try { real.push(f(p)); } catch { /* the other spelling stands */ } }
+  // Review 2: also the doubled backslashes of a Windows path written into JSON or a quoted string.
+  return longestFirst(real.flatMap((x) => [x, x.split('\\').join('/'), x.split('/').join('\\'), x.split('/').join('\\').split('\\').join('\\\\')]));
+};
+const SANDBOX_SPELLINGS = spellingsOf(SANDBOX);
+const replaceAll = (s, from, to) => s.replace(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), process.platform === 'win32' ? 'gi' : 'g'), () => to);
 /* kosmos#8735, CI red on PR #8750: the brief also names the kosmos command by the path engine/clipath.js finds, which in
    a source checkout is <repo>/install/kosmos, six times in the pm brief. That path is as long as the checkout's folder
    (13 characters longer on the CI runner than in a worktree here, so every brief was 78 over there and not here). It is
    counted as one fixed path, the installed form under an ordinary home, so the figure is the same in every checkout and
-   close to what a real agent's brief carries. Both spellings, as for the sandbox. */
+   close to what a real agent's brief carries. Every spelling, as for the sandbox. */
 const CLI_STANDIN = '/Users/person/.local/share/kosmos/bin/kosmos';
-const CLI = require('./clipath').kosmosCli();
-const CLI_SPELLINGS = CLI === 'kosmos' ? [] : [...new Set([fs.realpathSync(CLI), CLI])].sort((a, b) => b.length - a.length);
-const chars = (s) => [...CLI_SPELLINGS.reduce((acc, p) => acc.split(p).join(CLI_STANDIN),
-  SANDBOX_SPELLINGS.reduce((acc, p) => acc.split(p).join('<root>'), s))].length;
+/* kosmos#11005: and the brief is BUILT naming that path (clipath's shown seam), not only counted so. On Windows a
+   checkout's path has backslashes, so the brief taught the bare word and the swap below had nothing to swap: each of the
+   six commands counted 38 characters short, and Windows passed a change Linux CI failed. */
+const clipath = require('./clipath');
+const CLI = clipath.kosmosCli();
+const CLI_SPELLINGS = CLI === 'kosmos' ? [] : spellingsOf(CLI);
+const normal = (s) => CLI_SPELLINGS.reduce((acc, p) => replaceAll(acc, p, CLI_STANDIN),
+  SANDBOX_SPELLINGS.reduce((acc, p) => replaceAll(acc, p, '<root>'), s));
+const chars = (s) => [...normal(s)].length;
+/* What of this computer is still in a brief after normal(): the sandbox folder's own name, or the checkout's command
+   path, in any spelling. Empty, or the count depends on the computer it ran on. */
+const SANDBOX_NAME = nodePath.basename(SANDBOX);
+const leftover = (s) => {
+  const t = normal(s); const low = process.platform === 'win32' ? t.toLowerCase() : t; const at = [];
+  const find = (needle) => { const n = process.platform === 'win32' ? needle.toLowerCase() : needle; const i = low.indexOf(n); if (i >= 0) at.push(t.slice(Math.max(0, i - 60), i + n.length + 20)); };
+  find(SANDBOX_NAME);
+  // Review 1: the command path itself, not a longer name that starts with it (install/kosmos-report-hook.sh).
+  if (CLI !== 'kosmos') {
+    const m = new RegExp('install[\\\\/]kosmos(?![\\w.-])', process.platform === 'win32' ? 'i' : '').exec(t);
+    if (m) at.push(t.slice(Math.max(0, m.index - 60), m.index + m[0].length + 20));
+  }
+  return at;
+};
 /* Review 7: the working rules and the community quoting rule differ by platform (Linux 487 characters shorter, Windows
    longer), so a Mac-measured ceiling went red on a Mac while Linux CI stayed green on the same change. Each brief is
    counted as its Mac form: this platform's two platform texts swapped for the Mac's by length. So CI and every
@@ -115,12 +156,34 @@ const defaults = require('./defaults');
 const PLATFORM_DELTA = (chars(defaults.blockFor('darwin')) - chars(defaults.blockFor(process.platform)))
   + (chars(cb.blockBody({ platform: 'darwin' })) - chars(cb.blockBody({ platform: process.platform })));
 
-test.beforeEach(() => { status.setPaneSource(() => ''); create.setRunner(() => ({ ok: true, stdout: '' })); create.setDryRun(false); });
-test.afterEach(() => { create.setRunner(null); status.setPaneSource(null); });
+test.beforeEach(() => { status.setPaneSource(() => ''); create.setRunner(() => ({ ok: true, stdout: '' })); create.setDryRun(false); clipath._bareForTest({ shown: CLI_STANDIN }); });
+test.afterEach(() => { create.setRunner(null); status.setPaneSource(null); clipath._bareForTest(); });
+
+/* kosmos#11005: the slash and doubled-backslash spellings, and the case rule, are met only on Windows by the real sandbox,
+   so they are checked here on every platform with a made-up Windows path (it does not exist, so spellingsOf keeps it as
+   given). An 8.3 name's expansion (realpathSync.native) needs a real folder, so only Windows CI exercises that one. */
+test('kosmos#11005: a Windows folder\'s slash and doubled-backslash spellings count as one word, case by platform', () => {
+  const win = 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\brief-size-8735-AbC123';
+  const forms = spellingsOf(win);
+  for (const want of [win, win.split('\\').join('/'), win.split('\\').join('\\\\')]) assert.ok(forms.includes(want), 'missing spelling: ' + want);
+  const text = forms.map((f) => 'Files: ' + f + '\\Files and ' + f + '.').join('\n');
+  const out = forms.reduce((acc, f) => replaceAll(acc, f, '<root>'), text);
+  assert.doesNotMatch(out, /RUNNER~1|AbC123/i, 'a spelling was not replaced: ' + out);
+  assert.equal((out.match(/<root>/g) || []).length, forms.length * 2, 'each occurrence counts once, as one word');
+  // Case: a lower-cased spelling is the same folder on Windows (replaced there), and a different one elsewhere (kept).
+  const lower = forms.reduce((acc, f) => replaceAll(acc, f, '<root>'), 'see ' + win.toLowerCase());
+  if (process.platform === 'win32') assert.equal(lower, 'see <root>');
+  else assert.equal(lower, 'see ' + win.toLowerCase());
+  // Order: a spelling inside a longer one must be replaced after it (macOS's /var/x inside /private/var/x).
+  const nested = longestFirst(['/var/f/brief-size-8735-AbC123', '/private/var/f/brief-size-8735-AbC123']);
+  assert.equal(nested.reduce((acc, f) => replaceAll(acc, f, '<root>'), 'at /private/var/f/brief-size-8735-AbC123 now'), 'at <root> now',
+    'a shorter spelling replaced first leaves part of the longer one, unseen by leftover()');
+});
 
 test('#8735: every built-in role makes an agent whose brief is under the size guard, community section included', () => {
   const sizes = [];
   let made = 0;
+  let pmText = null;
   for (const [i, role] of roles.ROLES.entries()) {
     if (!role || typeof role.key !== 'string' || role.menu === false) continue;
     const name = 'size-' + i;
@@ -132,13 +195,31 @@ test('#8735: every built-in role makes an agent whose brief is under the size gu
     const section = projects.findBlock(text, cb.START, cb.END);
     assert.ok(section && !cb.isStoppedSection(text), role.key + ': the brief measured has no community section, so it is not what a new agent gets');
     assert.ok(text.includes(defaults.blockFor(process.platform)), role.key + ': the brief does not carry the working rules of this platform, so the platform swap is wrong');
+    /* kosmos#11005: the brief names the fixed command, and neither the sandbox folder nor the checkout's command path is
+       left after normal(), so neither moves the figure. */
+    assert.ok(text.includes(CLI_STANDIN), role.key + ': the brief does not name the fixed kosmos path, so the shown seam did not take');
+    assert.deepEqual(leftover(text), [], role.key + ': a path of this computer is still in the brief after normal(), so this count is not the same on every computer');
     sizes.push([role.key, chars(text) + PLATFORM_DELTA]);
+    if (role.key === 'pm') pmText = normal(text);
     made++;
   }
   assert.ok(made > 100, 'only ' + made + ' roles were made, so this guard covered almost nothing');
   sizes.sort((a, b) => b[1] - a[1]);
+  /* kosmos#11005: the pm brief by section (each kosmos:<name> block, and the rest), as counted on this computer before
+     the platform swap, so two platforms' logs can be compared section by section. */
+  const bySection = {}; let rest = pmText || '';
+  for (const m of (pmText || '').matchAll(/<!-- kosmos:([\w-]+):start -->[\s\S]*?<!-- kosmos:\1:end -->/g)) {
+    bySection[m[1]] = (bySection[m[1]] || 0) + [...m[0]].length; rest = rest.replace(m[0], '');   // review 2: a repeated section adds
+  }
+  bySection.rest = [...rest].length;
+  // Review 3: these can fail, as a sum of the same spans could not.
+  assert.ok(pmText, 'no pm brief was made, so the by-section line measures nothing');
+  assert.doesNotMatch(rest, /<!-- kosmos:[\w-]+:(start|end) -->/, 'a section marker is left outside every matched section, so a section is missing from the by-section line');
+  console.log('MEASURED: #11005 pm brief by section on ' + process.platform + ' (before the platform swap): ' + JSON.stringify(bySection));
   // Every run says what it measured, so a CI log on another platform records a real figure (review 2).
-  console.log('#8735 brief sizes on ' + process.platform + ' (as their Mac form, delta ' + PLATFORM_DELTA + '), largest five: ' + JSON.stringify(sizes.slice(0, 5)));
+  /* kosmos#11005: "MEASURED: " first, so tools/windows-tests.js prints it from a passing file too, and every platform's CI
+     log carries the figure for one commit (Windows printed nothing for a pass, so its count was never compared). */
+  console.log('MEASURED: #8735 brief sizes on ' + process.platform + ' (as their Mac form, delta ' + PLATFORM_DELTA + '), largest five: ' + JSON.stringify(sizes.slice(0, 5)));
   const over = sizes.filter(([, n]) => n >= CEILING);
   assert.deepEqual(over, [], 'new agents\' briefs at or over ' + CEILING + ' characters (the goal is ' + NEW_AGENT_GOAL + '; Claude Code warns at '
     + CLAUDE_CODE_LIMIT + '); largest five: ' + JSON.stringify(sizes.slice(0, 5)));
