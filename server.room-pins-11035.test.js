@@ -151,16 +151,27 @@ test('#11035: a pin whose post is not in the room reads as such, not as nothing'
   require('./engine/roompins').clearPin(room.busy, 'stale');
 });
 
-test('#11035 review 3: each pinned post carries its day; an agent\'s pin on a post the person archived is not shown to agents', async () => {
+test('#11035 review 3: each pinned post carries its day; an agent\'s pin is hidden from agents only when the person archived the post after it', async () => {
   const roompins = require('./engine/roompins');
-  // m1 is archived (the person's marker) and 40 days old.
+  const marker = roomarchive.markerFor(room.busy);   // m1 is 40 days old and behind the person's marker, set before these pins
   roompins.setPin(room.busy, { kind: 'by-person', id: 'm1', by: 'the person' });
   roompins.setPin(room.busy, { kind: 'by-agent', id: 'm1', by: 'leo' });
-  try {
+  const pinnedHead = async () => {
     const head = (await get(room.busy, '?as=text&n=1')).text.split('\n\n')[0];
-    const [person, agent] = head.split(/\n(?=\[by-agent\])/);
+    return head.split(/\n(?=\[by-agent\])/);
+  };
+  try {
+    // review 4: archived is not enough. A pin set after the archive (as for a post the age rule archives) stays shown.
+    let [person, agent] = await pinnedHead();
     assert.match(person, /^Pinned in this room:\n\[by-person\] pinned by the person \S+ \d+ \w+[^\n]*:\n  -- \S+ \d+ \w+[^\n]* --\n  [^\n]*\[m1\]/, person);
+    assert.match(agent, /^\[by-agent\] pinned by leo [^\n]*:\n  -- \S+ \d+ \w+[^\n]* --\n  [^\n]*\[m1\]/, agent);
+    // The person archives that stretch again after the agent's pin: now agents are not shown it; the person's own pin still is.
+    assert.equal(roomarchive.setMarker(room.busy, marker.before, Date.now() + 1000).ok, true);
+    [person, agent] = await pinnedHead();
+    assert.match(person, /\[m1\]/, person);
     assert.match(agent, /^\[by-agent\] pinned by leo [^\n]*:\n  post m1 is in this room's archive, which agents do not read\.$/, agent);
-    assert.doesNotMatch(agent, /MERGE HOLD/);
-  } finally { roompins.clearProject(room.busy); }
+  } finally {
+    roompins.clearProject(room.busy);
+    roomarchive.setMarker(room.busy, marker.before);
+  }
 });

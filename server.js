@@ -29514,10 +29514,18 @@ const server = http.createServer(async (req, res) => {
             const nowAt = Date.now();
             // A pinned post is usually far back, so each time carries its day (a bare time reads as today, kosmos#9169).
             const dated = (at) => { const day = messages.roomDay(at, zone, nowAt); return (day ? day + ' ' : '') + messages.roomClock(at, zone); };
+            let marker = null;
+            try { marker = roomarchive.markerFor(id); } catch { marker = null; }
+            const markerBefore = marker && typeof marker.before === 'string' ? Date.parse(marker.before) : NaN;
+            const markerSet = marker && typeof marker.setAt === 'string' ? Date.parse(marker.setAt) : NaN;
             for (const p of pinList) {
               const row = rows.find((r) => r && r.kind === 'post' && r.id === p.id);
+              // Hidden from agents only when the person archived this post AFTER an agent pinned it. A post the automatic
+              // age rule archived stays shown: keeping a far-back post in view is what a pin is for.
+              const personArchivedAfterPin = !!row && p.by !== 'the person' && Date.parse(row.at) < markerBefore
+                && markerSet > Date.parse(p.setAt);
               out.push('[' + p.kind + '] pinned' + (p.by ? ' by ' + oneLinePlain(p.by) : '') + (p.setAt ? ' ' + dated(p.setAt) : '') + ':');
-              if (row && row.archived === true && p.by !== 'the person') {
+              if (personArchivedAfterPin) {
                 // The person archived it after an agent pinned it: agents do not read the archive (as the by-id read).
                 out.push('  post ' + p.id + ' is in this room\'s archive, which agents do not read.');
               } else if (row) {
