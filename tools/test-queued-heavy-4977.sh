@@ -1184,9 +1184,11 @@ ok "#9139: a SIGKILLed beside wrapper's watcher writes ITS end note (${id14:-no 
 ea14of() { [ -n "$id14" ] && bl14 | sed -n "s/^E $id14 \([0-9]*\)\$/\1/p" | head -1; }
 sb14of() { bl14 | sed -n 's/^S queued-heavy-[0-9]*-[0-9]* \([0-9]*\) cap-after-kill$/\1/p' | tail -1; }
 ea14=""; sb14=""; until_true 5 'ea14=$(ea14of); sb14=$(sb14of); [ -n "$ea14" ] && [ -n "$sb14" ]'
-# Review 3: the note's time is up to a second after the command stopped (the watcher's grace, its KILL, then the lock),
-# and the slot is free from the moment the command's leader went, so the next run can start in that gap and its start
-# read a second before the note across a second boundary. 2 s of slack; the wait itself is checked by the words below.
+# Review 3: the slot is free from the moment the command's leader went, and the note's time is read after the watcher's
+# 0.5 s grace poll and its KILL (the lock does not move it: kosmos_note_beside_run reads the time first), so the next
+# run can start in that gap and read a second before the note across a second boundary. 2 s of slack, as timestamps
+# are whole seconds. Review 4, accepted: that slack also lets a next run that broke the slot up to 2 s early pass this
+# one comparison; the other conditions (the slot message, the run, the slot freed) do not depend on it.
 ea14s=$(( ${ea14:-0} - 2 ))
 ok "#9139: after a SIGKILLed wrapper, the next capped run waits for its command to stop (end ${ea14:-?}, next start ${sb14:-?}) and the slot is freed" '[ "$rk2" = 0 ] && [ -n "$ea14" ] && [ -n "$sb14" ] && [ "$sb14" -ge "$ea14s" ] && grep -q "another run is already beside the holder" $S/mcap14b.out && grep -q AK-RAN $S/mcap14b.out && [ ! -e $S/mcap14/queued-heavy-beside.slot ]'
 # Review 5: ONE beside run at a time. A second capped run waits while the first is beside the holder and goes beside
