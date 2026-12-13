@@ -16,7 +16,8 @@ fail() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
 if ! command -v ruby >/dev/null 2>&1; then
   echo "skip test-ci-ios-route-8993: no ruby to parse YAML (test-ci-runner-route-5488 skips the same way)"; exit 0
 fi
-if ! ruby -ryaml -e '
+# The wiring check, kept in RB so the mutants below can run the same check on a changed copy.
+RB='
   j = YAML.load_file(ARGV[0])["jobs"]
   r = j["route"] or raise "a route job"
   raise "route runs on ubuntu" unless r["runs-on"] == "ubuntu-latest"
@@ -46,10 +47,12 @@ if ! ruby -ryaml -e '
     raise "#{n} has its shards 1/2 and 2/2" unless j[n]["strategy"]["matrix"]["shard"] == ["1/2", "2/2"]
     pf = j[n]["steps"].find { |x| x["name"].to_s.include?("self-hosted Mac can run the UI tests") } or raise "#{n} has a self-hosted preflight"
     raise "#{n}'"'"'s preflight runs only on a self-hosted runner" unless pf["if"] == "${{ runner.environment == '"'"'self-hosted'"'"' }}"
-    %w[xcodebuild\ -version -checkFirstLaunchStatus simctl\ list\ runtimes KOSMOS_CI_IOS_JOBS].each { |w| raise "#{n}'"'"'s preflight checks #{w}" unless pf["run"].include?(w.delete("\\")) }
+    %w[xcodebuild\ -version -checkFirstLaunchStatus simctl\ list\ runtimes KOSMOS_CI_IOS_JOBS ConnectHardwareKeyboard kosmos-ui-sample-].each { |w| raise "#{n}'"'"'s preflight checks #{w}" unless pf["run"].include?(w.delete("\\")) }
   }
   File.write(ARGV[1], d["run"])
-' "$WF" "$T/decide.sh" 2>"$T/rb.err"; then
+  File.write(ARGV[2], j["ui"]["steps"][1]["run"]) if ARGV[2]
+'
+if ! ruby -ryaml -e "$RB" "$WF" "$T/decide.sh" "$T/preflight.sh" 2>"$T/rb.err"; then
   fail "ios.yml wiring: $(head -2 "$T/rb.err")"
 else
   pass "ios.yml wiring (parsed): route on ubuntu reads both variables and the head repo through env; build needs it and takes its choice; uibuild stays on macos-latest; each ui and uikit half takes route's choice for it (kosmos#11018)"
@@ -151,7 +154,7 @@ shards() {
   local o="" k v
   for k in build ui1 ui2 uikit1 uikit2; do
     v="$(sed -n "s/^${k}_runner=//p" "$T/out")"
-    case "$v" in '"macos-latest"') o="$o H" ;; '["self-hosted","macOS","arm64","kosmos-ci"]'|'["self-hosted","macOS","arm64","kosmos-ci-ios"]') o="$o S" ;; *) o="$o ?[$v]" ;; esac
+    case "$v" in '"macos-latest"') o="$o H" ;; '["self-hosted","macOS","arm64","kosmos-ci"]') o="$o S" ;; '["self-hosted","macOS","arm64","kosmos-ci-ios"]') o="$o L" ;; *) o="$o ?[$v]" ;; esac
   done
   echo "${o# }"
 }
@@ -169,7 +172,8 @@ sexpect "kosmos#11018 a bare job name names no half (uikit, ui)"                
 sexpect "kosmos#11018 whole tokens only: uikit-12 and xuikit-1 name nothing"           "H H H H H" on "uikit-12,xuikit-1" push ""
 sexpect "kosmos#11018 a fork's PR: no half moves"                                     "H H H H H" on "uikit-1,ui-1"    pull_request someone/kosmos
 sexpect "kosmos#11018 the kill switch off: no half moves"                             "H H H H H" off "uikit-1,ui-1"   push ""
-sexpect "kosmos#11018 a routed half asks for the named label too"                     "H H H S H" on uikit-1           push "" kosmos-ci-ios
+sexpect "kosmos#11018 a routed half asks for the named label too (L, not kosmos-ci)"   "H H H L H" on uikit-1           push "" kosmos-ci-ios
+sexpect "kosmos#11018 build and a half with the label: both ask for it"               "L H H L H" on "build uikit-1"   push "" kosmos-ci-ios
 grep -q '^UI shards run on: ' "$T/log" && pass "kosmos#11018 the log names where each UI half runs" || fail "kosmos#11018 no 'UI shards run on' line: $(head -2 "$T/log")"
 shards on "uikit-1" push "" macos-latest >/dev/null; grep -q '^::warning::KOSMOS_CI_IOS_LABEL is set but is not' "$T/log" && pass "kosmos#11018 a refused label warns when only a UI half is routed" || fail "kosmos#11018 no warning for a refused label on a routed UI half"
 # CONTROL: the body with its uikit-1 line taken out leaves that half on macos-latest, so the cases above can fail.
@@ -178,6 +182,48 @@ if cmp -s "$T/decide.sh" "$T/decide.real"; then fail "kosmos#11018 CONTROL: the 
 elif [ "$(shards on uikit-1 push "")" = "H H H H H" ]; then pass "kosmos#11018 CONTROL: without its line, uikit-1 moves nothing, so the half cases can fail"
 else fail "kosmos#11018 CONTROL: without its line uikit-1 still moved a half"; fi
 cp "$T/decide.real" "$T/decide.sh"
+
+# kosmos#11018: the wiring check can fail. Each mutant is a copy of ios.yml with one change the check must refuse.
+wmut() { # <label> <python replace: old> <new>
+  python3 -c 'import sys; s=open(sys.argv[1]).read(); assert s.count(sys.argv[2]) >= 1; open(sys.argv[3], "w").write(s.replace(sys.argv[2], sys.argv[4], 1))' "$WF" "$2" "$T/mut.yml" "$3" 2>/dev/null \
+    || { fail "$1: the mutant text was not found in ios.yml, so it tests nothing"; return; }
+  if ruby -ryaml -e "$RB" "$T/mut.yml" "$T/mut-decide.sh" 2>/dev/null; then fail "$1: the wiring check passed a broken workflow"; else pass "$1: the wiring check refuses it"; fi
+}
+wmut "kosmos#11018 MUTANT uikit's halves swapped" "(needs.route.outputs.uikit1_runner || " "(needs.route.outputs.uikit2_runner || "
+wmut "kosmos#11018 MUTANT ui's if reads route" "    needs: [route, uibuild]
+    if: \${{ !cancelled() && needs.uibuild.result == 'success' }}" "    needs: [route, uibuild]
+    if: \${{ !cancelled() && needs.uibuild.result == 'success' && needs.route.result == 'success' }}"
+wmut "kosmos#11018 MUTANT a half with no macos-latest fallback" "(needs.route.outputs.ui2_runner || '\"macos-latest\"')" "(needs.route.outputs.ui2_runner)"
+
+# kosmos#11018: the self-hosted preflight, run for real with a stand-in xcrun, xcodebuild and defaults.
+mkdir -p "$T/bin"
+cat > "$T/bin/xcrun" <<'STUB'
+#!/bin/bash
+case "$1 $2 $3" in
+  "simctl list runtimes") echo "iOS 26.5 (26.5 - 23F77) - com.apple.CoreSimulator.SimRuntime.iOS-26-5" ;;
+  "simctl list devices") printf '%s\n' "== Devices ==" "-- iOS 26.5 --" \
+      "    kosmos-ui-sample-4242b (AAAAAAAA-1111-2222-3333-444444444444) (Booted) " \
+      "    iPhone 17 (BBBBBBBB-1111-2222-3333-444444444444) (Shutdown) " \
+      "    my-kosmos-ui-sample-1 (CCCCCCCC-1111-2222-3333-444444444444) (Shutdown) " ;;
+  "simctl delete "*|"simctl shutdown "*) echo "$2 $3" >> "$STUBLOG" ;;
+esac
+exit 0
+STUB
+printf '#!/bin/bash\nexit 0\n' > "$T/bin/xcodebuild"
+printf '#!/bin/bash\n[ "$3" = ConnectHardwareKeyboard ] && [ -n "${KBD:-}" ] && echo "$KBD" && exit 0\nexit 1\n' > "$T/bin/defaults"
+chmod +x "$T/bin/xcrun" "$T/bin/xcodebuild" "$T/bin/defaults"
+pre() { : > "$T/stub.log"; (cd "$T/cwd" && KBD="${1-}" STUBLOG="$T/stub.log" RUNNER_NAME=r1 PATH="$T/bin:/usr/bin:/bin" bash --noprofile --norc -e "$T/preflight.sh" >"$T/log" 2>&1); echo $?; }
+rc="$(pre)"
+if [ "$rc" = 0 ] && [ "$(sort -u "$T/stub.log")" = "delete AAAAAAAA-1111-2222-3333-444444444444
+shutdown AAAAAAAA-1111-2222-3333-444444444444" ]; then pass "kosmos#11018 the preflight deletes a leftover kosmos-ui-sample simulator and no other (iPhone 17 and my-kosmos-ui-sample-1 kept)"
+else fail "kosmos#11018 preflight sweep: rc $rc, touched: $(tr '\n' ' ' < "$T/stub.log")"; fi
+# CONTROL: without its sweep loop the preflight touches nothing, so the case above can fail.
+cp "$T/preflight.sh" "$T/preflight.real"; awk '/kosmos-ui-sample-\[/ {skip=1} !skip {print} skip && /^ *done$/ {skip=0}' "$T/preflight.real" > "$T/preflight.sh"
+if cmp -s "$T/preflight.sh" "$T/preflight.real"; then fail "kosmos#11018 CONTROL: the sweep line was not found"
+else rc="$(pre)"; [ ! -s "$T/stub.log" ] && pass "kosmos#11018 CONTROL: without the sweep line no simulator is deleted (rc $rc)" || fail "kosmos#11018 CONTROL: a simulator was deleted without the sweep line"; fi
+cp "$T/preflight.real" "$T/preflight.sh"
+rc="$(pre 1)"
+[ "$rc" = 1 ] && grep -q "hardware keyboard is on" "$T/log" && pass "kosmos#11018 the preflight refuses a runner whose Simulator hardware keyboard is on" || fail "kosmos#11018 keyboard on: rc $rc, $(head -2 "$T/log")"
 
 if [ "$fails" -ne 0 ]; then echo "test-ci-ios-route-8993: $fails failed"; exit 1; fi
 echo "test-ci-ios-route-8993: all passed"

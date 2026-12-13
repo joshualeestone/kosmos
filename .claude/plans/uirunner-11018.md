@@ -11,14 +11,14 @@ Card: kosmos#11018 (measurement of 12-13 and the recommendation are on the card)
 
 - route's decide step reads four more whole tokens in KOSMOS_CI_IOS_JOBS: `ui-1`, `ui-2`, `uikit-1`, `uikit-2`, one per half. Each is routed by exactly the rules `build` already has (kill switch `on`, own code, the label). It writes `ui1_runner`, `ui2_runner`, `uikit1_runner`, `uikit2_runner` (macos-latest unless named) and says in the log where each half runs.
 - `ui` and `uikit` need `[route, uibuild]` and run each half where route said: `runs-on: fromJSON(matrix.shard == '1/2' && (ui1 || macos-latest) || (ui2 || macos-latest))`. Their `if` still reads uibuild alone, so a failed route skips no half: it gives no output and the half runs on macos-latest.
-- A routed half first checks the runner has Xcode, its first-launch setup and an iOS runtime (the same check `build` has), after the #9889 early stop, which stays the first step.
+- A routed half first checks the runner has Xcode, its first-launch setup, an iOS runtime (the same check `build` has) and the Simulator's hardware keyboard off (ui-sample.sh refuses it on), after the #9889 early stop, which stays the first step. It then deletes any `kosmos-ui-sample-*` simulator left on that runner's user: one runner runs one job at a time, so such a device is a leftover from a half killed at its time limit.
 - uibuild stays on macos-latest. A routed half whose Xcode differs from uibuild's (today 27.0 on the box, 26.6 hosted) builds the app itself; ui-sample.sh already does that, said in one line, never red for it.
 
 Per half, not per job, because Splinter asked for one half first: both runners are on one Mac (#8761), so one booted simulator there is the trial.
 
 ## Tests
 
-- tools/test-ci-ios-route-8993.sh: the wiring (route outputs, needs, runs-on per half, the preflight, uibuild still hosted) and 15 cases on the REAL decide body (nothing named, today's `build`, one half, two, all five, bare `ui`/`uikit` name nothing, whole tokens only, a fork's PR, the kill switch off, the label, the log line, the refused-label warning), with a control (the uikit-1 line removed moves nothing). Red on a wiring mutant (uikit's halves swapped).
+- tools/test-ci-ios-route-8993.sh: the wiring (route outputs, needs, runs-on per half, the preflight, uibuild still hosted) and 15 cases on the REAL decide body (nothing named, today's `build`, one half, two, all five, bare `ui`/`uikit` name nothing, whole tokens only, a fork's PR, the kill switch off, the label, the log line, the refused-label warning), with a control (the uikit-1 line removed moves nothing); a label routes to its own letter, so a half ignoring KOSMOS_CI_IOS_LABEL fails. Three committed wiring mutants the check refuses (uikit's halves swapped, ui's `if` reading route, a half with no macos-latest fallback). The preflight run for real with a stand-in xcrun, xcodebuild and defaults: it deletes the leftover simulator and no other device, refuses a hardware keyboard, and a control without the sweep loop deletes nothing.
 - Pins updated for `needs: [route, uibuild]`, each with its reason kept: tools/test-ci-ios-treeskip-9889.sh, tools/test-ci-ios-uiready-9889.sh (ui and uikit still follow uibuild alone in their `if`), ios.uibuild-8993.test.js, ios.ui-classes-on-ci-9815.test.js (its mutant now adds a different job: route is allowed because ARM_IF never reads it).
 
 ## Not done here
@@ -28,4 +28,8 @@ Per half, not per job, because Splinter asked for one half first: both runners a
 
 ## Weakest premise
 
+Not yet seen: a simulator booting under the runner's launchd service on that Mac (only `build`, which boots none, has run there).
+
 That a simulator half runs on the Agent1s box at about the hosted speed beside a node shard. Unmeasured; the trial of one half is the measurement.
+
+Known residual: a half killed at its time limit can also leave ui-sample.sh's mktemp build folder in that user's TMPDIR. macOS clears TMPDIR files older than three days; the before and after disk reads on #11018 will show whether that is enough.

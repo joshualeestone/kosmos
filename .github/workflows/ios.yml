@@ -76,9 +76,10 @@ jobs:
   # a Mac job waited. Both runners are on ONE Mac (test.yml's #4601 note), so a booted simulator there competes with the
   # node shards: name one shard, measure, then the next (#11018). uibuild stays on macos-latest; a routed shard whose
   # Xcode differs from uibuild's builds the app itself (ui-sample.sh says so in one line), slower, never red for it.
-  # A change to either variable reaches a run's `build` only through a new route: "Re-run failed jobs" keeps the route
-  # it had, so after switching off, use "Re-run all jobs". A routed job with no runner online waits in the queue (up to
-  # GitHub's 24 hours), red to nobody, as test.yml's does. If route itself fails, build still runs, on macos-latest.
+  # A change to either variable reaches a run's `build` or UI half only through a new route: "Re-run failed jobs" keeps
+  # the route it had, so after switching off, use "Re-run all jobs". A routed job with no runner online waits in the
+  # queue (up to GitHub's 24 hours), red to nobody, as test.yml's does. If route itself fails, build and the UI halves
+  # still run, on macos-latest.
   # Pinned by tools/test-ci-ios-route-8993.sh.
   route:
     name: route
@@ -779,6 +780,13 @@ jobs:
           xcodebuild -version > /dev/null 2>&1 || { echo "::error::no working full Xcode on this runner (xcodebuild -version failed); $fix"; exit 1; }
           xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
+          if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/null)" = 1 ]; then echo "::error::the Simulator's hardware keyboard is on for this runner's user (the UI test script refuses it); $fix"; exit 1; fi
+          # A half killed at its time limit can leave its simulator behind (the UI test script deletes it on any exit it gets
+          # to run). Simulators belong to the runner's own user, and a runner runs one job at a time, so any
+          # kosmos-ui-sample device here now is a leftover: delete it before booting another.
+          xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-[^ ]* (\([0-9A-F-]\{36\}\)).*/\1/p' | while IFS= read -r udid; do
+            echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" || true
+          done
           echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
       - uses: actions/checkout@v4
         with:
@@ -890,6 +898,13 @@ jobs:
           xcodebuild -version > /dev/null 2>&1 || { echo "::error::no working full Xcode on this runner (xcodebuild -version failed); $fix"; exit 1; }
           xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1 || { echo "::error::Xcode's first-launch setup or licence is not done on this runner; $fix"; exit 1; }
           xcrun simctl list runtimes 2>/dev/null | grep '^iOS ' | grep -vq unavailable || { echo "::error::no iOS simulator runtime on this runner; $fix"; exit 1; }
+          if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/null)" = 1 ]; then echo "::error::the Simulator's hardware keyboard is on for this runner's user (the UI test script refuses it); $fix"; exit 1; fi
+          # A half killed at its time limit can leave its simulator behind (the UI test script deletes it on any exit it gets
+          # to run). Simulators belong to the runner's own user, and a runner runs one job at a time, so any
+          # kosmos-ui-sample device here now is a leftover: delete it before booting another.
+          xcrun simctl list devices 2>/dev/null | sed -n 's/^ *kosmos-ui-sample-[^ ]* (\([0-9A-F-]\{36\}\)).*/\1/p' | while IFS= read -r udid; do
+            echo "deleting a leftover simulator $udid"; xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" || true
+          done
           echo "runner: $RUNNER_NAME; it has Xcode, its first-launch setup and an iOS simulator runtime"
       - uses: actions/checkout@v4
         with:
