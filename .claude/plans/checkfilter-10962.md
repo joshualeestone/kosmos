@@ -13,9 +13,10 @@ finding them means scrolling it all.
   it while on, in a live region of its own: "Showing 3 check results; 12 other lines hidden."
 - It shows only when the task has at least one check-result line AND at least one other line (otherwise there is
   nothing to filter, so it stays out of the way).
-- The choice is per task: kept on the holder as the key (project id + number) of the task it was made on, so a redraw
-  of that task (an action, the five-second read, a tab return) keeps it, another task shows everything, and coming back
-  to it finds it still on (one slot: filtering another task moves it there).
+- The choice lasts while the task stays open: kept on the holder as the key (project id + number) of the task it was
+  made on, so a redraw of that task (an action, the five-second read, a tab return) keeps it, and opening any task
+  (that one again too) shows everything. A choice that outlived the page would leave that conversation unmarked as
+  seen (below) on every later visit, with nothing on screen saying why.
 - Toggling redraws from the events already read (kept on the holder, on the empty path too); turning it on needs no
   new fetch, and turning it off also starts one read, so the conversation can be marked seen (below). The five-second
   read's "only if changed" test is unchanged. The toggle redraw keeps rollups the person opened (those open when the

@@ -81713,9 +81713,9 @@ function tkActOnlyChecks(events) {
   return (Array.isArray(events) ? events : []).filter((ev) => ev && (ev.kind === 'check-reported' || ev.kind === 'check-corrected'));
 }
 /* kosmos#10962: the filter line above the Conversation, and the events to draw under it. The choice is kept as the key of
-   the task it was made on (holder.tkOnlyChecks), so a redraw of that task keeps it, another task shows everything, and
-   coming back to that task (with no other task filtered since) finds it still on. The line shows only when there are
-   check results and other lines too; otherwise there is nothing to filter. */
+   the task it was made on (holder.tkOnlyChecks), so a redraw of that task keeps it; openTaskPage clears it, so any task
+   opens showing everything. The line shows only when there are check results and other lines too; otherwise there is
+   nothing to filter. */
 function tkActFilterPaint(holder, events, key) {
   const line = document.getElementById('tk-act-filter');
   const checks = tkActOnlyChecks(events);
@@ -81798,7 +81798,8 @@ function openTaskPage(n) {
   // kosmos#9142 review 5: the previous task's runs go with its events, so a slow read cannot leave them under this one.
   { const ob = document.getElementById('tk-occurrences'), ol = document.getElementById('tk-occ-list'); if (ob) ob.hidden = true; if (ol) { ol.textContent = ''; if (ol.dataset) { ol.dataset.drawn = ''; ol.dataset.task = ''; } } }
   // kosmos#10962: the previous task's check-results filter line and kept events (the choice itself is keyed by task, so it stays).
-  if (acts) { acts.tkEvents = null; acts.tkEventsKey = null; acts.tkHid = false; }
+  // The filter's choice lasts while the task stays open: opening a task (this one again too) shows everything.
+  if (acts) { acts.tkEvents = null; acts.tkEventsKey = null; acts.tkHid = false; acts.tkOnlyChecks = null; acts.tkRollsKept = null; }
   { const fl = document.getElementById('tk-act-filter'); if (fl) fl.hidden = true; }
   const receipt = document.getElementById('tk-receipt');
   if (receipt) { receipt.hidden = true; receipt.innerHTML = ''; }
