@@ -52,3 +52,12 @@ test('givePart records the why with the give, and its take-back as a take-back',
     assert.equal(phrase(rows[1], () => null), 'A part left with nobody on it: the Assigner could not reach the agent it had just given it to');
   } finally { board.restore(); }
 });
+
+/* Round 3: the board's Assigner timer (server.js) is inert under test, so its give lambda is pinned in the source:
+   it takes tick's why (the seventh argument) and hands it to givePart. */
+test('the board\'s Assigner give hands tick\'s why to givePart', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const lines = src.split('\n').filter((l) => /^\s*give: \(projectId, n, partId, who, roster, from/.test(l) && l.includes('givePart('));
+  assert.equal(lines.length, 1, 'CONTROL: found the one Assigner give lambda: ' + lines.length);
+  assert.match(lines[0], /\(projectId, n, partId, who, roster, from, why\) => givePart\([^)]*\{[^}]*\bwhy\b[^}]*\}\)/, 'the why is dropped: ' + lines[0].trim());
+});
