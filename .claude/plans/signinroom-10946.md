@@ -4,14 +4,14 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 
 ## The four points
 
-1. **Room above the pad.** `proxy.scrollTo(codeRowID, anchor: .bottom)` left Send again and Sign in flush with the top of
-   the number pad when the step is taller than the space (an iPhone SE, large text). Now the scroll aims at a 1 pt mark
-   overlaid on the row, placed 8 pt below its bottom by an alignment guide; an overlay takes no room, so the layout
-   around the row does not change. Built first and measured to do nothing: padding under the id taken back outside it
-   (the row still ended flush with the pad on its side). Measured: upright, an iOS 27.0 pad is drawn about 17 pt
-   above the frame XCTest reports for it (screenshot: a row flush with the drawn pad read 17 pt clear of the frame), so
-   upright a test cannot tell 8 pt from none; on its side the drawn pad and the frame agree, so the landscape test checks
-   the gap (at least 6 pt).
+1. **Room above the pad: measured, not fixed here; a follow-up card.** Two ways of aiming the scroll 8 pt below the row
+   were built and measured on a local simulator (padding under the id taken back outside it; a 1 pt mark overlaid on the
+   row, placed 8 pt below it by an alignment guide); with each, the row still ended flush with the pad on its side. The
+   run that would have shown why (the same scroll upright) was stopped at Splinter's request (21:36: no simulator on the
+   fleet Mac while Josh uses Kosmos), so the cause is not known and the attempt is taken out rather than shipped
+   untested. Also measured: upright, an iOS 27.0 pad is drawn about 17 pt above the frame XCTest reports for it (a
+   screenshot showed a row flush with the drawn pad 17 pt clear of the frame), so an upright test cannot see the gap;
+   on its side the two agree. The follow-up measures through CI's iPhone jobs.
 2. **Landscape: the skip is removed, not firmed up.** The card asked for a firmer landscape test for the skip review 7
    added (no scroll under 300 pt above the pad), on the premise that the row at the bottom edge would push the code boxes
    off the top. Measured on an iPhone 17e simulator, at the default and an accessibility text size, with the skip
@@ -34,12 +34,14 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
    New to Kosmos+? in view only then; Send again and Sign in are checked on every iPhone. Where the step does not fit, the
    row is scrolled into view by design, and the large-text test covers that.
 
-A new UI test turns the simulator on its side and checks the code boxes are in view and Send again and Sign in are 6 pt
-or more above the pad. ui-sample.sh's count for TextSetupUITests goes from 8 to 9.
+A new UI test turns the device on its side and checks the code boxes are in view and Send again and Sign in are not
+under the pad. Every test in the class now starts upright (setUp): a sideways launch leaked into a later test in one
+local run and hung it. ui-sample.sh's count for TextSetupUITests goes from 8 to 9.
 
 ## Tests
 
-TextSetupUITests on a fresh iPhone 17e simulator (iOS 27.0), as ui-sample.sh picks the smallest iPhone. Controls, each
-run red and then restored: the gap set to 0 fails the on-its-side test; the landscape skip put back fails it too (Sign in
-under the pad); the address joined without its break points fails the whole-sentence check (the older start and end
-checks pass on it).
+Local simulator runs (iPhone 17e, iOS 27.0) before they were stopped: the class passed on the first commit; with the
+landscape skip in place, the on-its-side test's measurements showed Sign in under the pad (235 pt, pad at 219), and with
+it removed both the boxes and the row in view; one run of testTheTextScreens failed ("the phone pad covers Text me a
+code") and passed in the class and three times alone, a screen this change does not reach. From here the iPhone tests
+run only on CI's hosted Macs (the PR's ui tests and uikit list jobs).
