@@ -325,6 +325,15 @@ function whenWords(s) {
   const stamp = typeof s === 'string' ? localStamp(Date.parse(s)) : null;
   return stamp ? stamp.slice(0, 16) : null;
 }
+/* kosmos#10725: whether check report r was made by the time the person accepted task x's last build (kosmos#10704), as
+   engine/tasks.js beforeAcceptOf reads it: compared as times, and a report with no readable time is the accepted build's.
+   False when no build was accepted. Kept here rather than required from tasks.js: the CLIs load this file alone. */
+function beforeAcceptOf(x, r) {
+  const acc = x && typeof x.buildAcceptedAt === 'string' ? Date.parse(x.buildAcceptedAt) : NaN;
+  if (!Number.isFinite(acc) || !r) return false;
+  const at = typeof r.at === 'string' ? Date.parse(r.at) : NaN;
+  return !(Number.isFinite(at) && at > acc);
+}
 /* kosmos#8259: whether the person was told about a hold that waits on them, and answered since, from the marks
    engine/holdtold.js keeps. Not told: says how to tell them so Kosmos sees it. */
 function toldWords(x) {
@@ -482,8 +491,11 @@ function showLines(body, num, project) {
         lines.push('       ' + (typeof r.by === 'string' && r.by.trim() ? q(r.by) : 'an agent') + ' says ' + (r.met ? 'met' : 'not met') + ': "' + q(r.how) + '"'
           + (whenWords(r.at) ? ', ' + whenWords(r.at) : '')
           + (r.met === false && Number.isSafeInteger(r.movedTo) && r.movedTo > 0 ? '; moved to task ' + r.movedTo : '')   // #8668
+          // kosmos#10725: made by the time the person accepted the last build, so about that build; that wins over a
+          // replaced file, as the engine reads it (currentResultsOf) and the task's page says it.
+          + (beforeAcceptOf(x, r) ? '; reported before the build was accepted' + (whenWords(x.buildAcceptedAt) ? ' ' + whenWords(x.buildAcceptedAt) : '') + ', so not counted until it is reported again'
           // kosmos#9803: reported before a delivered file was replaced, so it says nothing about the new file.
-          + (r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
+          : r.replaced && typeof r.replaced === 'object' && typeof r.replaced.name === 'string' && typeof r.replaced.at === 'string' && r.replaced.at
             ? '; reported before ' + (r.replaced.name ? q(r.replaced.name) : 'the file') + ' was replaced' + (whenWords(r.replaced.at) ? ' ' + whenWords(r.replaced.at) : '') + ', so not counted until it is reported again' : ''));
         // kosmos#10697: the file a met check carries. The person opens it from the check on the task's page.
         if (r.met === true && r.file && typeof r.file === 'object' && /^[0-9a-f]{24}$/.test(String(r.file.id)) && typeof r.file.name === 'string' && r.file.name) {
@@ -1008,4 +1020,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };
