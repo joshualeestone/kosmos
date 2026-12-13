@@ -28,6 +28,7 @@ require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accou
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pastFirstRun } = require('./lib-past-firstrun.js');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dmgone-'));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
@@ -76,7 +77,7 @@ const saved = (name) => attachments.read(attachments.save('agent', NAME, { name,
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
       await page.goto(URL + '/?tab=agents', { waitUntil: 'networkidle' });
-      if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+      await pastFirstRun(page);
       await page.evaluate(() => { const el = document.querySelector('#alist .lrow .namego') || document.querySelector('#alist .lrow'); if (el) el.click(); });
       await page.waitForSelector('#d-dmthread .att-gone', { state: 'attached', timeout: 10000 }).catch(() => null);
       const r = await page.evaluate(() => {
