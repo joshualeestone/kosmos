@@ -46,6 +46,12 @@ The person cannot type an event (agents set them). When one is stored, the Wait-
   say the choice in the agents' instructions (an event alone is never asked about again; for a date, give --until and
   put the event in --because). Rejected for now: an event together with a date, which touches every reader again;
   filed as #10958. Weakest premise: that agents read the instructions line and choose the date when it matters.
+- Final validation: the #9203 printer guard needed an event fixture, and the phone's activity phrase needed untilEvent
+  (the phone parity suite reads the board's own phrases).
+- Round 6: the phone's hold line read the condition from its words; it now reads the stored event and says "Waiting for:
+  <event>.", never a task or a time. Clearing an event from the phone is #10964 (Save keeps it). The agents' held mark
+  quotes the event, so a colon cannot pass for another hold's words. The page adds and removes the event option rather
+  than hiding it (Safari shows a hidden option).
 
 ## Weakest premise
 That the report's hold waited on an outside event rather than an unrecorded task or time (the report does not say).
