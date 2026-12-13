@@ -345,19 +345,15 @@ struct FileCard: View {
     }
 
     @ViewBuilder private var meta: some View {
-        if file.gone != nil {
-            // kosmos#11014: what the card says whatever an earlier tap left, since it cannot be opened.
-            Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(Palette.dangerWord).lineLimit(nil)
-        } else {
-            switch state {
-            case .loading:
-                SweepDots(size: 16, scales: false, framesPerSecond: 15, stillWhenReduced: true)   // kosmos#8058 (Josh 11-05): the simple dots, at the orb's size, rate and stillness; VoiceOver hears the card's "Opening"
-            case .failed:
-                Text("Could not open it. Try again.").font(.caption).foregroundColor(Palette.dangerWord).lineLimit(lines)
-            case .ready:
-                // kosmos#9016: a file the Mac found cut short says so in the warning colour, as the board's att-bad does
-                Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete ? nil : lines)   // the warning is never cut off
-            }
+        switch state {
+        case .loading:
+            SweepDots(size: 16, scales: false, framesPerSecond: 15, stillWhenReduced: true)   // kosmos#8058 (Josh 11-05): the simple dots, at the orb's size, rate and stillness; VoiceOver hears the card's "Opening"
+        case .failed where file.gone == nil:
+            Text("Could not open it. Try again.").font(.caption).foregroundColor(Palette.dangerWord).lineLimit(lines)
+        case .ready, .failed:
+            // kosmos#9016: a file the Mac found cut short says so in the warning colour, as the board's att-bad does;
+            // kosmos#11014: so does a file the Mac no longer holds, whatever an earlier tap left (it is never opened).
+            Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || file.gone != nil ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || file.gone != nil ? nil : lines)   // the warning is never cut off
         }
     }
 }
