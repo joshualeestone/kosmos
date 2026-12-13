@@ -22,6 +22,9 @@ final class TaskPageModel: ObservableObject {
     @Published private(set) var refusal: String?
     // kosmos#8958 slice B6: closing the built subtasks with the task is the press in the air.
     @Published private(set) var closingSubtasks = false
+    // kosmos#10724: Accept the build is the press in the air, and the board's line after it ("Build accepted. ...").
+    @Published private(set) var accepting = false
+    @Published private(set) var acceptSay: String?
     // The subtasks as they read when a refusal about closing them was said; it goes when they change. When the read after the
     // closes failed, the next read that works says what they were (refusalAwaits): against an older one, the closes themselves
     // would be the change.
@@ -319,6 +322,7 @@ final class TaskPageModel: ObservableObject {
         pressing = true
         clearRefusal()
         clearPart()
+        acceptSay = nil
         let (project, number) = (self.project, self.number)
         let answer = await send { Board.taskActRequest(mac: $0, project: project, number: number, act: shown) }
         guard current else { return }
@@ -327,6 +331,34 @@ final class TaskPageModel: ObservableObject {
         await readActivity(names: names)
         guard current else { return }
         pressing = false
+    }
+
+    // kosmos#10724: the board's Accept the build (tk-accept, kosmos#10704). Sent only while the page still offers it (another
+    // device may have closed or accepted it meanwhile: the page already shows that), and through the same press flag, so no
+    // other write goes out beside it. The Mac's refusal is said where Mark as done's is; then both are read again.
+    // True when the Mac answered that it accepted it.
+    @discardableResult
+    func acceptBuild(names: [String: String]) async -> Bool {
+        guard !pressing, !holding, !repeatSaving, reviewerSaving == nil, partWriting == nil, current, let page, page.canAcceptBuild else { return false }
+        pressing = true
+        accepting = true
+        clearRefusal()
+        clearPart()
+        acceptSay = nil
+        let (project, number) = (self.project, self.number)
+        let answer = await send { Board.taskAcceptRequest(mac: $0, project: project, number: number) }
+        guard current else { return false }
+        var accepted = false
+        switch Board.acceptResult(number: number, status: answer?.1.statusCode ?? 0, body: answer?.0) {
+        case .accepted(let said): acceptSay = said; accepted = true
+        case .refused(let why): refusal = why
+        }
+        await read()
+        await readActivity(names: names)
+        guard current else { return false }
+        accepting = false
+        pressing = false
+        return accepted
     }
 
     // kosmos#8958 slice B6: the board's "Close them and this task": each built subtask in number order, then this task, through
