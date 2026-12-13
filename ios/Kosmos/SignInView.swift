@@ -651,6 +651,10 @@ struct SignInView: View {
     var allowList: AllowList? = nil
     @FocusState private var focused: Bool
     @State private var spaceSize: CGSize = .zero   // the last space above the pad, to tell the pad opening from closing
+    // kosmos#10946: an iPhone on its side, from the size class, which the pad does not change. Kept in State so the timer
+    // in showCodeRow reads it when it fires, not as it was when the timer was set.
+    @State private var onItsSide = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
 
@@ -691,7 +695,8 @@ struct SignInView: View {
                 spaceSize = now
                 if shrank { showCodeRow(proxy, after: 0.1) }
             }
-            .onAppear { spaceSize = space.size }
+            .onAppear { spaceSize = space.size; onItsSide = verticalSizeClass == .compact }
+            .onChange(of: verticalSizeClass) { now in onItsSide = now == .compact }
             // Review 2: a failed verify or Send again puts an error line above the row and grows the column, with focus
             // and the step unchanged; bring the row back into view then too.
             .onChange(of: model.error) { now in if now != nil { showCodeRow(proxy) } }
@@ -713,18 +718,24 @@ struct SignInView: View {
     }
 
     private static let codeRowID = "signin-code-row"
+    /// kosmos#10946: the room left between the row and the top of the pad when the row is scrolled into view. The row is
+    /// padded by this much under its id and the padding taken back outside it, so the scroll aims 8 pt lower than the
+    /// row's own bottom and the layout around the row is unchanged.
+    static let codeRowGap: CGFloat = 8
     private static let pairRadius: CGFloat = 12
     /// After the pad has opened (about 0.25 s; twice that, to be past it): a scroll made as it starts aims at the old height.
     /// If it lands early, the row may sit under the pad until the person scrolls; nothing else is lost. The step is read
     /// again when the timer fires, so a step left in that half second is not scrolled. Two triggers can queue two scrolls
     /// for one opening (the step, then focus); both aim at the same place, so the second does nothing visible.
     /// A person who starts scrolling within that half second can be moved back to the row once; after it, nothing moves.
-    /// Review 7: not in landscape (under 300 pt above the pad, about 140 with it up): the row at the bottom edge would push
-    /// the code boxes off the top, and the ScrollView's own scroll to the focused boxes is the better answer there.
+    /// Review 7: not in landscape: the row at the bottom edge would push the code boxes off the top, and the ScrollView's
+    /// own scroll to the focused boxes is the better answer there. kosmos#10946: landscape is read from the size class
+    /// (compact height), which a slow pad cannot leave stale; the height alone could still be the one from before the pad
+    /// when the timer fires. Under 300 pt above the pad is kept as well, for a short space that is not an iPhone on its side.
     private func showCodeRow(_ proxy: ScrollViewProxy, after delay: Double = 0.5) {
-        guard case .code = model.step, !model.fixedEmail, spaceSize.height == 0 || spaceSize.height >= 300 else { return }
+        guard case .code = model.step, !model.fixedEmail, !onItsSide, spaceSize.height == 0 || spaceSize.height >= 300 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard case .code = model.step, !model.fixedEmail, spaceSize.height == 0 || spaceSize.height >= 300 else { return }
+            guard case .code = model.step, !model.fixedEmail, !onItsSide, spaceSize.height == 0 || spaceSize.height >= 300 else { return }
             withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.codeRowID, anchor: .bottom) }
         }
     }
@@ -785,7 +796,7 @@ struct SignInView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .contain)
-            .id(Self.codeRowID)
+            .padding(.bottom, Self.codeRowGap).id(Self.codeRowID).padding(.bottom, -Self.codeRowGap)
         case .code(let email):
             // A fresh sign-in (fixedEmail): the signed-in account's own address, so no card and no New to Kosmos+?.
             title("Check your email")
