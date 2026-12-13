@@ -18080,10 +18080,10 @@ const server = http.createServer(async (req, res) => {
         try { claudeDefaultHidden = accounts.hiddenDefault(); } catch { claudeDefaultHidden = null; }
         /* Review 5 W3: an agent put on the main folder after the removal (put back from the removed list, a provider
            falling back to the main account) runs on the hidden account. The Show it line names it, so it is not out
-           of sight. Only read when something is hidden. */
-        if (claudeDefaultHidden) {
+           of sight. Only for Settings (?agents=1), from the walk already made for it: no second walk per poll. */
+        if (claudeDefaultHidden && claudeAgents) {
           try {
-            const on = claudeAgentsByAccount().on(null, true).filter((n) => typeof n === 'string' && n);
+            const on = claudeAgents.on(null, true).filter((n) => typeof n === 'string' && n);
             if (on.length) claudeDefaultHidden = { ...claudeDefaultHidden, agents: on };
           } catch { /* the line still shows, without names */ }
         }

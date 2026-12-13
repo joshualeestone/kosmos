@@ -132,3 +132,16 @@ existing screen seeds a signed-in Claude account and the leak guard stops on any
 - Nits: the review-4 connect test now waits for the sign-in prompt (not only "not connected"); a new test shows a
   removed-default re-auth finishing on the seen login and ending the removal; copy names a Kosmos sign-in as the
   other way back. Nit 2 (title promise when the record cannot be saved) left: the sentence after the press says it.
+
+## Review round 6 (Sonnet, blind): 0 blockers, 3 warnings, 2 nits
+- W1: the owner.removedDefault rescue guard now has a test that can fail on it (engine/connect.test.js, review 6):
+  #3326's pane death after a moved expiry, on a removed default, goes stuck and keeps the removal; with the guard
+  taken out it finishes connected (measured). #3326's own test is its control.
+- W2: the Show it line is acctHiddenDefaultHtml, tested on the board's real cards (web.hidden-default-line-10943.test.js:
+  nothing hidden, no agents, one agent, several with escaping).
+- Nit 5: the agents on a hidden default come from the walk Settings already asks for (?agents=1), not a second walk
+  per poll.
+- Fixture discipline: the move test's LAST is the board's real cards (test-support/fleet), as the repo lint requires.
+- W3, left: during a move with an incomplete agents walk the refusal names the walk, not the move; still refused.
+- Nit 4, left: any move blocks removing the default, also one between two other accounts; the wait is short and
+  the message says why.
