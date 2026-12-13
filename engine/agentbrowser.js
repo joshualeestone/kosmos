@@ -192,8 +192,9 @@ const EDGE_FEATURES = Object.freeze({
 function edgeLaunchFor() {
   return { browser: { launchOptions: { args: ['--disable-features=' + EDGE_FEATURES.playwright.concat(EDGE_FEATURES.ours).join(',')] } } };
 }
-/* One file for every agent, beside the MCP configs: its content never depends on the agent. */
-function edgeLaunchPath() { return path.join(homeDir(), 'edge-launch.json'); }
+/* One file for every agent (its content never depends on the agent), in the pinned tree's own folder: the list belongs to
+   that pin, so two Kosmos builds with different pins never overwrite each other's file. */
+function edgeLaunchPath() { return path.join(treeDir(), 'edge-launch.json'); }
 function shellBuild(arch) { return SHELL.builds[arch || shellKey()] || null; }
 /* One folder per version AND per CPU, so installing one CPU's shell can never
    replace or delete another's. */
