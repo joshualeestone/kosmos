@@ -90,10 +90,7 @@ final class TaskPageActionsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Pages 1 to 8 and the cover"].waitForExistence(timeout: 15), "the page does not show the saved title")
     }
 
-    // kosmos#8958 slice B3: Repeats. Sample task 4 repeats twice a day; Every hour is chosen and saved, and the page's
-    // line then says the saved rule and Save turns off (the sample Mac stores it), so a Save that sent nothing, or a page
-    // that kept the old rule, cannot pass.
-    // kosmos#10724: the sample's task 4 is built and repeats every day, so its page offers Accept the build beside Mark as done
+    // kosmos#10724: the sample's task 4 is built and repeats twice a day, so its page offers Accept the build beside Mark as done
     // and says that marking it done ends its runs. The press sends the accept (the sample Mac records it, as the engine does:
     // the build's mark comes off and buildAcceptedAt is set), and the task leaves Built: the button goes, the state line no
     // longer says marked built, the board's words say it keeps repeating, and a check reported before says so. Its controls
@@ -124,6 +121,9 @@ final class TaskPageActionsUITests: XCTestCase {
         shot(app, "build accepted")
     }
 
+    // kosmos#8958 slice B3: Repeats. Sample task 4 repeats twice a day; Every hour is chosen and saved, and the page's
+    // line then says the saved rule and Save turns off (the sample Mac stores it), so a Save that sent nothing, or a page
+    // that kept the old rule, cannot pass.
     func testRepeatIsChangedAndSaved() throws {
         let app = try openTask()
         let line = app.descendants(matching: .any)["taskpage.repeat.line"]

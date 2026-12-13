@@ -3709,6 +3709,15 @@ func acceptModelTests() async {
     check(during.map { $0.0 && $0.1 } == true && !m.pressing && !m.accepting, "while it is in the air every button is off; then they are back")
     check(ok && m.acceptSay == "Build accepted. Task 4 keeps repeating." && m.refusal == nil, "the board's words after it")
     check(m.page?.builtAt == nil && m.page?.canAcceptBuild == false, "the task is no longer built, so the button goes")
+    await m.read()
+    check(m.acceptSay == "Build accepted. Task 4 keeps repeating.", "CONTROL: a read that still shows it accepted keeps the words")
+    mac.projects = built
+    await m.read()
+    check(m.acceptSay == nil, "built again (a new Accept the build is offered): the words after the last accept go")
+    mac.onSend = { r in if r.url!.path.hasSuffix("/built") { mac.projects = accepted } }
+    let second = await m.acceptBuild(names: [:])
+    mac.onSend = nil
+    check(second && m.acceptSay != nil, "premise: a second accept says its words")
     await m.press(.close, names: [:])
     check(m.acceptSay == nil, "a later press takes the accept's words down")
     mac.projects = accepted
