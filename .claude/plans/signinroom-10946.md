@@ -5,9 +5,10 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 ## The four points
 
 1. **Room above the pad.** `proxy.scrollTo(codeRowID, anchor: .bottom)` left Send again and Sign in flush with the top of
-   the number pad when the step is taller than the space (an iPhone SE, large text). Now the row carries 8 pt of padding
-   under its id, taken back outside it (`.padding(.bottom, 8).id(...).padding(.bottom, -8)`), so the scroll aims 8 pt
-   below the row and the layout around the row does not change. Measured: upright, an iOS 27.0 pad is drawn about 17 pt
+   the number pad when the step is taller than the space (an iPhone SE, large text). Now the scroll aims at a 1 pt mark
+   overlaid on the row, placed 8 pt below its bottom by an alignment guide; an overlay takes no room, so the layout
+   around the row does not change. Built first and measured to do nothing: padding under the id taken back outside it
+   (the row still ended flush with the pad on its side). Measured: upright, an iOS 27.0 pad is drawn about 17 pt
    above the frame XCTest reports for it (screenshot: a row flush with the drawn pad read 17 pt clear of the frame), so
    upright a test cannot tell 8 pt from none; on its side the drawn pad and the frame agree, so the landscape test checks
    the gap (at least 6 pt).
