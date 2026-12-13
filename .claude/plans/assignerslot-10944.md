@@ -35,10 +35,10 @@ gets other work there. The card's own suggestion carries the same premise.
 
 ## Tests
 
-- `engine/assignerslot-10944.test.js` (5): holdsNoWorkNow's own answers (early window, outside it, a run before the
+- `engine/assignerslot-10944.test.js` (6): holdsNoWorkNow's own answers (early window, outside it, a run before the
   rule was set, a one-off task); hasOpenWork and stallable on an early-answered slot, with a control that an unanswered
-  slot keeps the agent busy. busyHold (not exported; reached through the tree rules) takes the same one-line change and
-  has no direct test.
+  slot keeps the agent busy; busyHold through assigner.whoMayGet (an early-answered slot leaves its subtask open to
+  another member, an unanswered one does not). The Assigner tests pin the clock at 10:05.
 - `engine/agentnudge.test.js`: Baron's #10939 round-4 pin flipped (the Assigner now agrees), with a control that a
   missed run still counts.
 - Sweep: all 22 test files naming hasOpenWork, openParts, stallable, busyHold, waitingForNextRun, holdsNoWorkNow or

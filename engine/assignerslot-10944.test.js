@@ -54,20 +54,26 @@ test('kosmos#10944: a run made before the rule was set answers nothing, so its s
   assert.equal(r.holdsNoWorkNow(t, at(2026, 10, 6, 10, 5)), false);
 });
 
-/* The Assigner reads the real clock, so the slot is built from it: the latest hourly slot at or before now, with the
-   run 10 minutes before it (inside the 15-minute early window) or 20 minutes before (outside it). */
-function hourlyTaskRanBefore(minutesBefore) {
+/* The Assigner reads the real clock, so each Assigner test pins it (tc.mock.timers, as agentnudge.test.js does) at
+   10:05, five minutes after the 10:00 slot: past the 2-minute run grace, inside the 15-minute miss grace. The run is
+   10 minutes before the slot (inside the 15-minute early window) or 20 minutes before (outside it). */
+const PINNED = at(2026, 10, 6, 10, 5);
+function pin(tc) { tc.mock.timers.enable({ apis: ['Date'], now: PINNED }); }
+function hourlyTaskRanBefore(minutesBefore, { agents = ['ada'], sub = false } = {}) {
   const now = Date.now();
-  const slot = r.latestAtOrBefore(HOURLY, now - 6 * 3600000, now);
-  const p = projects.create({ name: 'Slot ' + Math.random().toString(36).slice(2), agents: ['ada'] });
+  assert.equal(now, PINNED, 'fixture: the clock is pinned');
+  const slot = at(2026, 10, 6, 10, 0);
+  const p = projects.create({ name: 'Slot ' + Math.random().toString(36).slice(2), agents });
   const made = tasks.create(p.id, { sentence: 'Hourly check', who: 'ada' });
   tasks.setRepeat(p.id, made.number, HOURLY);
+  const child = sub ? tasks.create(p.id, { sentence: 'a subtask under it', parent: made.number }) : null;
   projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === made.number
     ? { ...t, repeatSetAt: iso(now - 6 * 3600000), lastRunAt: iso(slot - minutesBefore * MIN) } : t)) }));
-  return { p, n: made.number };
+  return { p, n: made.number, sub: child ? child.number : null };
 }
 
-test('kosmos#10944: the Assigner offers the agent other work while an early run has answered the slot', () => {
+test('kosmos#10944: the Assigner offers the agent other work while an early run has answered the slot', (tc) => {
+  pin(tc);
   const { p, n } = hourlyTaskRanBefore(10);
   const proj = () => projects.readAll().filter((x) => x.id === p.id);
   const t = proj()[0].tasks.find((x) => x.number === n);
@@ -76,8 +82,24 @@ test('kosmos#10944: the Assigner offers the agent other work while an early run 
   assert.equal(assigner.stallable(t), false, 'and nothing of it is moved to another agent as stalled');
 });
 
-test('kosmos#10944: CONTROL: a slot the last run did not answer keeps the agent busy', () => {
+test('kosmos#10944: CONTROL: a slot the last run did not answer keeps the agent busy', (tc) => {
+  pin(tc);
   const { p } = hourlyTaskRanBefore(20);
   const proj = () => projects.readAll().filter((x) => x.id === p.id);
   assert.equal(assigner.hasOpenWork('ada', proj()), true, 'the due run keeps ada busy');
+});
+
+/* busyHold decides whether a holder locks its tree away from other builders (assigner.whoMayGet, through the tree
+   holders): answered early, the repeating task's holder is not busy with it, so its subtask is open to the others. */
+test('kosmos#10944: an early-answered slot does not lock its tree; an unanswered one does', (tc) => {
+  pin(tc);
+  for (const [before, want] of [[10, ['ada', 'bo']], [20, ['ada']]]) {
+    const { p, sub } = hourlyTaskRanBefore(before, { agents: ['ada', 'bo'], sub: true });
+    const pp = projects.readAll().find((x) => x.id === p.id);
+    const st = pp.tasks.find((x) => x.number === sub);
+    assert.equal(st.parent !== undefined && st.parent !== null, true, 'fixture: the subtask sits under the hourly task');
+    assert.deepEqual(assigner.whoMayGet(pp, st), want, before === 10
+      ? 'answered early: ada still locks the tree away from bo (busyHold)'
+      : 'CONTROL: an unanswered due run no longer locks the tree');
+  }
 });
