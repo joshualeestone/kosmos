@@ -737,10 +737,8 @@ function taskLine(t) {
 /** `kosmos project list`, as lines of text. */
 /* An answer that is not this shape is not "no projects": it is an answer we cannot read (round 2: an older board or a
    proxy's JSON error read as "No projects yet", exit 0). Both CLIs treat a throw here as unreadable and exit 1. */
-function renderList(payload) {
-  if (!payload || !Array.isArray(payload.projects)) throw new Error('not a project list');
-  const rows = payload.projects;
-  if (!rows.length) return ['No projects yet. Make one: kosmos project create "<name>" <folder>'];
+/* One line per project, as `kosmos project list` prints it (renderList and renderMine). */
+function listRows(rows) {
   const out = [];
   for (const r of rows) {
     const fam = r.families && r.families.length ? r.families.map(one).join(', ') : 'no family we can tell';
@@ -749,8 +747,37 @@ function renderList(payload) {
       + '  | tasks: ' + taskLine(r.tasks)
       + (Number(r.needsYou) > 0 ? '  | ' + Number(r.needsYou) + ' waiting on the person' : ''));   // numbers only (round 4)
   }
+  return out;
+}
+function renderList(payload) {
+  if (!payload || !Array.isArray(payload.projects)) throw new Error('not a project list');
+  const rows = payload.projects;
+  if (!rows.length) return ['No projects yet. Make one: kosmos project create "<name>" <folder>'];
+  const out = listRows(rows);
   out.push('Details: kosmos project show <id>');
   if (payload && payload.agentsUnreadable) out.push('(We could not read the agents on this computer just now, so members are listed without their state.)');
+  return out;
+}
+
+/* kosmos#11008: `kosmos project list --mine`, the projects the calling agent is a member of (GET
+   /api/projects/overview?mine=1, filtered by the board from the agent's own token). kosmos#8867's lesson: a board that
+   does not know mine=1 sends every project, which must never print as the agent's own, so the answer has to say mine
+   (mineProblem), and the first line says which filter was applied and for whom. No project is a sentence, not an error. */
+function mineProblem(payload) {
+  if (!payload || !Array.isArray(payload.projects)) return 'Kosmos gave an answer we could not read, so nothing is shown.';
+  if (payload.mine !== true) return 'This Kosmos board is older than `kosmos project list --mine`, so it sent every project and nothing is shown. Ask your person to restart Kosmos, which updates it.';
+  return '';
+}
+function renderMine(payload) {
+  const problem = mineProblem(payload);
+  if (problem) throw new Error(problem);
+  const who = one(payload.memberAs) || 'you';
+  const rows = payload.projects;
+  if (!rows.length) return ['Projects ' + who + ' is a member of: none. Ask your person to add you to a project, or see every project: kosmos project list'];
+  const out = ['Projects ' + who + ' is a member of (' + rows.length + '; every project: kosmos project list):'];
+  out.push(...listRows(rows));
+  out.push('Details: kosmos project show <id>');
+  if (payload.agentsUnreadable) out.push('(We could not read the agents on this computer just now, so members are listed without their state.)');
   return out;
 }
 
@@ -994,5 +1021,5 @@ function renderShow(payload) {
   return out;
 }
 
-module.exports = { summaryFreshness, idleExcused, workExcused, familyOf, overviewOf, listOf, renderList, renderShow, one, SUMMARY_RHYTHM_HOURS, WORKING_WALL_CAP_HOURS, WAKE_GRACE_MS,
+module.exports = { summaryFreshness, idleExcused, workExcused, familyOf, overviewOf, listOf, renderList, renderMine, mineProblem, renderShow, one, SUMMARY_RHYTHM_HOURS, WORKING_WALL_CAP_HOURS, WAKE_GRACE_MS,
   activityOf, activityLine, QUIET_DAYS };   // kosmos#8996

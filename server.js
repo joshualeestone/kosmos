@@ -27433,6 +27433,19 @@ const server = http.createServer(async (req, res) => {
    * 🛑 Same rule as /api/projects: an unreadable projects file is an error, never an empty list.
    */
   if (pathname === '/api/projects/overview' && req.method === 'GET') {   // GET only: the agent-token gate admits GET, so a HEAD would disagree
+    /* kosmos#11008: mine=1 (`kosmos project list --mine`) keeps the projects the calling agent is a member of. The agent
+       is the one its own token names (agentTokenCaller). A project is its when EVERY stored record with the id lists it
+       (tokenOnlyOnProject), the rule `task list --all` (kosmos#9477) and token-only reads (kosmos#7057) use, so the list
+       matches what the agent's token alone may read. `task list --mine` differs: it keeps a project when ANY record
+       lists the agent. A token that names nobody, or none at all, is refused rather than ignored (kosmos#8867), and the
+       answer says mine and for whom, so a CLI can tell it from an older board's full list. */
+    let mineCaller = null;
+    let mineAsked = false;
+    try { mineAsked = new URL(req.url, ROUTING_BASE).searchParams.get('mine') === '1'; } catch { mineAsked = false; }
+    if (mineAsked) {
+      mineCaller = agentTokenCaller(req);
+      if (!mineCaller) { sendJson(res, 403, { error: 'Kosmos could not tell which agent this token belongs to, so it cannot say which projects are yours' }); return; }
+    }
     const roster = safeRoster();
     let listed;
     try { listed = projects.list(roster); } catch (err) {
@@ -27444,6 +27457,18 @@ const server = http.createServer(async (req, res) => {
     let rows;
     try { rows = require('./engine/projectview').listOf(listed); } catch (err) {
       sendJson(res, 500, { error: 'we could not put the project list together: ' + String((err && err.message) || err) });
+      return;
+    }
+    if (mineCaller) {
+      let stored;
+      try { stored = projects.readAll(); } catch (err) {
+        sendJson(res, 500, { error: String((err && err.message) || 'we cannot read your projects right now'), projectsUnreadable: true });
+        return;
+      }
+      const on = new Set(); const off = new Set();
+      for (const x of Array.isArray(stored) ? stored : []) if (x && x.id) (tokenOnlyOnProject(x, mineCaller) ? on : off).add(x.id);
+      rows = rows.filter((r) => r && on.has(r.id) && !off.has(r.id));
+      sendJson(res, 200, { projects: rows, agentsUnreadable: roster === null, mine: true, memberAs: mineCaller.name });
       return;
     }
     sendJson(res, 200, { projects: rows, agentsUnreadable: roster === null });

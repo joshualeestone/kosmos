@@ -13,10 +13,10 @@ const v = require('./engine/projectview');
 const AGENT = 'ab'.repeat(32);
 const BOARD = 'cd'.repeat(32);
 const hookStub = { resolveUrl: () => 'http://127.0.0.1:1', readBoardToken: () => BOARD, agentToken: (env) => (/^[0-9a-f]+$/.test(env.KOSMOS_AGENT_TOKEN || '') ? env.KOSMOS_AGENT_TOKEN : null) };
-async function run(argv, answer) {
+async function run(argv, answer, env = { KOSMOS_AGENT_TOKEN: AGENT }) {
   const calls = []; const out = []; const err = [];
   const code = await cli.main(argv, {
-    env: { KOSMOS_AGENT_TOKEN: AGENT }, hook: hookStub,
+    env, hook: hookStub,
     out: (s) => out.push(s), err: (s) => err.push(s),
     fetch: async (url, init) => {
       const route = url.replace('http://127.0.0.1:1', '');
@@ -57,6 +57,39 @@ test('#4581 Windows project list and show: the routes, both tokens, the same wor
   assert.equal(s.code, 0, s.err);
   assert.equal(s.calls[0].route, '/api/project/ff/overview');
   assert.equal(s.out, v.renderShow(SHOW).join('\n'));
+});
+
+/* kosmos#11008: --mine, as on the Mac (cli.project-show-4581.test.js). */
+test('kosmos#11008 Windows project list --mine: ?mine=1 with the agent token, renderMine\'s words; none is a sentence', async () => {
+  const MINE = { ...LIST, mine: true, memberAs: 'mark' };
+  const m = await run(['project', 'list', '--mine'], () => ({ body: MINE }));
+  assert.equal(m.code, 0, m.err);
+  assert.deepEqual(m.calls.map((c) => c.route), ['/api/projects/overview?mine=1']);
+  assert.equal(m.calls[0].headers['x-kosmos-agent-token'], AGENT);
+  assert.equal(m.out, v.renderMine(MINE).join('\n'));
+  const none = await run(['project', 'list', '--mine'], () => ({ body: { ...MINE, projects: [] } }));
+  assert.equal(none.code, 0, none.err);
+  assert.match(none.out, /^Projects mark is a member of: none\./);
+});
+test('kosmos#11008 Windows --mine: an older board\'s full list is refused; no token or another word is usage', async () => {
+  const old = await run(['project', 'list', '--mine'], () => ({ body: LIST }));
+  assert.equal(old.code, 1);
+  assert.match(old.err, /older than `kosmos project list --mine`/);
+  assert.equal(old.out, '', 'the full list is never printed as yours');
+  // Review 1: a malformed mine answer is "could not read" and exit 1, as on the Mac, never a crash.
+  const bad = await run(['project', 'list', '--mine'], () => ({ body: { projects: [null], mine: true, memberAs: 'mark' } }));
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /could not read/);
+  const person = await run(['project', 'list', '--mine'], () => ({ body: LIST }), {});
+  assert.equal(person.code, 2);
+  assert.match(person.err, /this shell has no agent token/);
+  assert.equal(person.calls.length, 0);
+  for (const args of [['project', 'list', '--mine', 'x'], ['project', 'list', '--mien'], ['project', 'list', 'mine']]) {
+    const r = await run(args, () => ({ body: LIST }));
+    assert.equal(r.code, 2, args.join(' '));
+    assert.match(r.err, /Usage: kosmos project list \[--mine\]/);
+    assert.equal(r.calls.length, 0);
+  }
 });
 
 test('#4581 Windows show: a garbled id is refused, never stripped; an unknown one is the board\'s sentence', async () => {

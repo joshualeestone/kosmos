@@ -118,6 +118,67 @@ test('#4581 list: every project, members, families, tasks, with only the agent\'
   assert.equal((await call('/api/projects/overview', asBoard())).code, 200, 'the board token reads it too');
 });
 
+/* kosmos#11008: mine=1 is the projects the agent its OWN token names is a member of (`kosmos project list --mine`). */
+test('kosmos#11008 list mine=1: only the caller\'s projects, said as mine and for whom; control: without it, every project', async (t) => {
+  withProject(t);
+  for (const headers of [asAgent(), { ...asAgent(), ...asBoard() }]) {   // the Mac CLI sends both tokens
+    const r = await call('/api/projects/overview?mine=1', headers);
+    assert.equal(r.code, 200, r.text);
+    assert.deepEqual(r.json.projects.map((p) => p.id), ['ff'], 'mark is on ff only: ' + r.text);
+    assert.equal(r.json.mine, true);
+    assert.equal(r.json.memberAs, 'mark');
+    assert.equal(r.json.projects[0].members, 3, 'the same row as the full list');
+  }
+  const all = await call('/api/projects/overview', asAgent());
+  assert.deepEqual(all.json.projects.map((p) => p.id).sort(), ['ff', 'quiet'], 'control: without mine=1, every project');
+  assert.equal(all.json.mine, undefined, 'control: the full list does not say mine');
+  /* An agent on no project: an empty list, still said as mine, not an error. */
+  const lone = sendertoken.mint('stranger');
+  assert.ok(lone.ok, lone.because);
+  const none = await call('/api/projects/overview?mine=1', { 'x-kosmos-agent-token': lone.token });
+  assert.equal(none.code, 200, none.text);
+  assert.deepEqual(none.json.projects, []);
+  assert.equal(none.json.mine, true);
+  assert.equal(none.json.memberAs, 'stranger');
+});
+test('kosmos#11008 review 1: a project stored twice is the agent\'s only when EVERY record lists it (task list --all\'s rule)', async (t) => {
+  withProject(t);
+  const stored = projectsEngine.readAll();
+  projectsEngine.writeAll([...stored,
+    { id: 'dup', name: 'Twice, mark on one', folder: path.join(SANDBOX, 'dup'), agents: ['mark'], tasks: [] },
+    { id: 'dup', name: 'Twice, mark on one', folder: path.join(SANDBOX, 'dup'), agents: ['sam'], tasks: [] },
+    { id: 'both', name: 'Twice, mark on both', folder: path.join(SANDBOX, 'both'), agents: ['mark'], tasks: [] },
+    { id: 'both', name: 'Twice, mark on both', folder: path.join(SANDBOX, 'both'), agents: ['mark', 'sam'], tasks: [] },
+  ]);
+  const r = await call('/api/projects/overview?mine=1', asAgent());
+  assert.equal(r.code, 200, r.text);
+  const ids = [...new Set(r.json.projects.map((p) => p.id))].sort();
+  assert.deepEqual(ids, ['both', 'ff'], 'dup lists mark on one record only, so it is not his: ' + r.text);
+});
+test('kosmos#11008 review 2: an old key-only token lists its projects by key; one whose key a twin shares is refused', async (t) => {
+  withProject(t);
+  const real = sendertoken.resolveName;
+  const KEYONLY = 'cd'.repeat(32); const TWIN = 'ef'.repeat(32);
+  sendertoken.resolveName = (tok) => (tok === KEYONLY ? { ok: true, key: 'mark', name: null, twins: false, instance: null }
+    : tok === TWIN ? { ok: true, key: 'mark', name: null, twins: true, instance: null } : real(tok));
+  t.after(() => { sendertoken.resolveName = real; });
+  const k = await call('/api/projects/overview?mine=1', { ...asBoard(), 'x-kosmos-agent-token': KEYONLY });
+  assert.equal(k.code, 200, k.text);
+  assert.deepEqual(k.json.projects.map((p) => p.id), ['ff'], 'mark\'s project, by key: ' + k.text);
+  assert.equal(k.json.memberAs, 'mark');
+  const tw = await call('/api/projects/overview?mine=1', { ...asBoard(), 'x-kosmos-agent-token': TWIN });
+  assert.equal(tw.code, 403, 'a key two agents share names nobody, so nothing is listed as anyone\'s: ' + tw.text);
+});
+test('kosmos#11008 list mine=1: refused, never ignored, without a token that names an agent', async (t) => {
+  withProject(t);
+  const board = await call('/api/projects/overview?mine=1', asBoard());
+  assert.equal(board.code, 403, 'the board token alone names nobody: ' + board.text);
+  assert.match(board.json.error, /could not tell which agent/);
+  const unknown = await call('/api/projects/overview?mine=1', { ...asBoard(), 'x-kosmos-agent-token': 'ab'.repeat(32) });
+  assert.equal(unknown.code, 403, 'a token that names nobody: ' + unknown.text);
+  assert.equal((await call('/api/projects/overview?mine=0', asBoard())).code, 200, 'control: mine=0 is the full list');
+});
+
 test('#4581 show: folder, goal and done as written, tasks, and each member\'s family and summary', async (t) => {
   withProject(t);
   const r = await call('/api/project/ff/overview', asAgent());
