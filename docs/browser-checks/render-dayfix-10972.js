@@ -10,8 +10,10 @@
  *    button are gone; the task's activity records the edit; the keyboard's place moves to the "Title changed" line,
  *  - F6 a title changed elsewhere since the page painted: pressing the stale button changes nothing (the newer words
  *    stand) and says so,
- *  - F7 choosing another day in the repeat controls, unsaved, hides the button; choosing the stored day back shows it,
+ *  - F7 choosing another day in the repeat controls, unsaved, hides the button, and so does a half-made change (the time
+ *    cleared); the stored rule back shows it,
  *  - F8 the title's own edit form open hides the button; Cancel shows it again,
+ *  - F9 a title with a long unbroken run wraps inside the button, which stays inside the window,
  *  - F3 CONTROL "Tuesday and Thursday sync" on Fridays: the clash is said, but there is no button (no single safe edit),
  *  - F4 CONTROL "Friday report" on Fridays: no clash and no button,
  *  - F5 light 1400 and dark 390, no sideways scroll and no page errors. Screenshots go to $SHOTS when it is set.
@@ -86,6 +88,9 @@ function chk(ok, label, extra) {
       tasks.setRepeat(pj.id, 3, FRI);
       tasks.create(pj.id, { sentence: 'Monday digest', who: 'ada' });
       tasks.setRepeat(pj.id, 4, FRI);
+      // F9: a long unbroken run (an address pasted into a title) in the button.
+      tasks.create(pj.id, { sentence: 'Monday ' + 'reportsweeklyfeedlink'.repeat(8), who: 'ada' });
+      tasks.setRepeat(pj.id, 5, FRI);
       const openTask = async (page, n) => {
         await page.evaluate(async ([pid, num]) => { if (await tskGoToProject(pid)) openTaskPage(num); }, [pj.id, n]);
         await page.waitForFunction((num) => typeof TK_OPEN !== 'undefined' && TK_OPEN === num && !document.getElementById('tk-repeat-line').hidden, n, { timeout: 6000 }).catch(() => {});
@@ -104,6 +109,8 @@ function chk(ok, label, extra) {
       chk(before.order === true, `${tag} F1 the clash line sits under the repeat line and directly above the button`, JSON.stringify(before));
       const focusable = await page.evaluate(() => { const b = document.getElementById('tk-title-fix'); b.focus(); return document.activeElement === b && b.tagName === 'BUTTON' && !b.disabled; });
       chk(focusable, `${tag} F1 it is a button the keyboard reaches`);
+      const wide1 = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      chk(wide1 <= 0, `${tag} F5 no sideways scroll with the button shown`, String(wide1));
       if (shots) await page.screenshot({ path: path.join(shots, `dayfix-${theme}-${width}-before.png`), fullPage: false });
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.getElementById('tk-title').textContent.trim() === 'Friday report', null, { timeout: 6000 }).catch(() => {});
@@ -127,6 +134,16 @@ function chk(ok, label, extra) {
       const dirtyLook = await looks(page);
       const dirty = dirtyLook.shown;
       chk(/The title says Monday/.test(dirtyLook.why), `${tag} F7 while the button waits, the clash is still said`, JSON.stringify(dirtyLook));
+      // Review 7: a half-made change (the time cleared, which leaves Save disabled) still hides the button.
+      await page.fill('#tk-repeat-at', '');
+      await page.dispatchEvent('#tk-repeat-at', 'input');
+      await page.dispatchEvent('#tk-repeat-at', 'change');
+      await page.waitForTimeout(150);
+      const half = await page.evaluate(() => ({ shown: !document.getElementById('tk-title-fix-row').hidden, save: document.getElementById('tk-repeat-save').disabled }));
+      chk(!half.shown && half.save, `${tag} F7 a half-made change (the time cleared, Save off) still hides the button`, JSON.stringify(half));
+      await page.fill('#tk-repeat-at', '09:00');
+      await page.dispatchEvent('#tk-repeat-at', 'input');
+      await page.dispatchEvent('#tk-repeat-at', 'change');
       await page.selectOption('#tk-repeat-day', 'fri');
       await page.waitForTimeout(150);
       const back = (await looks(page)).shown;
@@ -147,6 +164,13 @@ function chk(ok, label, extra) {
       const kept = projects.get(pj.id).tasks.find((t) => t.number === 4).sentence;
       chk(kept === 'Monday digest (Q4)' && /the title changed since/.test(stale.msg), `${tag} F6 a stale fix changes nothing and says so; the newer words stand`, JSON.stringify({ kept, stale }));
       chk(stale.shown && stale.text === 'Change the title to \u201cFriday digest (Q4)\u201d', `${tag} F6 the button now offers the fix for the newer words`, JSON.stringify(stale));
+
+      await openTask(page, 5);
+      const long = await looks(page);
+      /* The button alone: the page's title heading (#tk-title) overflows with such a title on main too, a separate card
+         (kosmos#10981), so the page's scroll width would judge that, not this button. */
+      const wide5 = await page.evaluate(() => { const el = document.getElementById('tk-title-fix'); const b = el.getBoundingClientRect(); const box = document.getElementById('tk-repeat-row').closest('section, .card, div').getBoundingClientRect(); return { own: el.scrollWidth - el.clientWidth, btnRight: Math.round(b.right), boxRight: Math.round(box.right), vw: innerWidth }; });
+      chk(long.shown && wide5.own <= 0 && wide5.btnRight <= wide5.vw, `${tag} F9 a long unbroken title wraps inside the button (no overflow of its own, inside the window)`, JSON.stringify(wide5));
 
       await openTask(page, 2);
       const two = await looks(page);

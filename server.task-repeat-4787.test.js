@@ -489,14 +489,14 @@ test('kosmos#10972: the repeat answer and the task list carry the title fix; con
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.title_fix, 'Friday report');
   // Round 3: the person added this task (the page), so its words are not an agent's to change: the line says ask them.
-  assert.equal(r.json.title_fix_line, "To fix the title, ask the person to change it to: Friday report (the person wrote this title; the button on the task's page changes it in one step)");
+  assert.equal(r.json.title_fix_line, "To fix the title, change it to: Friday report (ask the person: they wrote this title, and the button on the task's page changes it in one step)");
   const byAgent = tasks.create(projectId, { sentence: 'Monday sync', who: 'mona', made: { via: 'process', by: 'mona' } }).number;
   const ra = await post(`/api/project/${projectId}/task/${byAgent}/repeat`, { every: 'weekly', on: 'fri', at: '09:00' }, screen);
   assert.equal(ra.status, 200, JSON.stringify(ra.json));
   assert.equal(ra.json.title_fix_line, `To fix the title: kosmos task edit ${projectId} ${byAgent} --title 'Friday sync'`, 'control: an agent\'s words get the command');
   const list = await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json();
   assert.equal(list.tasks.find((t) => t.number === n).repeatTitleFix, 'Friday report');
-  assert.equal(list.tasks.find((t) => t.number === n).addedVia, 'screen', 'round 3: the row carries what kosmos task show reads to say ask the person');
+  assert.equal(list.tasks.find((t) => t.number === n).addedVia, 'screen', 'round 3: the task rows carry addedVia, which kosmos task show reads to say ask the person');
   // Round 1: an edit naming the title it was worked out from is refused once that title has changed.
   r = await post(`/api/project/${projectId}/task/${n}/text`, { sentence: 'Friday report', expect_sentence: 'Monday report (old)' }, screen);
   assert.equal(r.status, 409, JSON.stringify(r.json));
