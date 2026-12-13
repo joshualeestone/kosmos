@@ -9,7 +9,9 @@
  *    artwork has loaded at 40 px high; the X is not shown;
  *  - the pointer on the badge shows the X at its top right; Tab reaches the badge, then the X (the X shows on focus);
  *  - a click on the X removes the badge and keeps the time; a reload leaves it out; a close 31 days old shows it again;
- *  - dark (the system's): the white artwork shows and the black does not;
+ *  - dark (the system's): the same black Apple badge (Mona Lisa's review: one Apple badge on a screen);
+ *  - the X sits beyond the badge's top right, outside Apple's 10 px clear space; the pointer can cross to it; at rest the
+ *    wrapper's empty corner takes no click;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
  *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, and My Agents folded: no badge on screen;
  *  - no page error.
@@ -51,16 +53,21 @@ const look = (page) => page.evaluate(() => {
   const b = document.getElementById('sbadge');
   if (!b) return { present: false };
   const cs = getComputedStyle(b);
-  const r = b.getBoundingClientRect();
+  const a = b.querySelector('a');
+  const r = a.getBoundingClientRect();   // the badge itself (the wrapper also holds the X's corner)
   const x = document.getElementById('sbadge-x');
   const xs = getComputedStyle(x), xr = x.getBoundingClientRect();
-  const a = b.querySelector('a');
-  const img = (c) => { const i = b.querySelector('img.' + c); return { shown: getComputedStyle(i).display !== 'none', loaded: i.complete && i.naturalWidth > 0, h: i.getBoundingClientRect().height }; };
+  const imgs = [...b.querySelectorAll('img')].map((i) => ({ src: i.getAttribute('src'), shown: getComputedStyle(i).display !== 'none', loaded: i.complete && i.naturalWidth > 0, h: i.getBoundingClientRect().height }));
+  // What a click at the middle of the wrapper's empty corner (above the badge, left of the X) lands on.
+  const ex = r.left + 8, ey = r.top - 17, under = document.elementFromPoint(ex, ey);
   return { present: true, shown: cs.display !== 'none' && r.width > 0, left: r.left, bottom: innerHeight - r.bottom, right: r.right, top: r.top,
-    href: a.getAttribute('href'), xShown: Number(xs.opacity) > 0.5 && xs.pointerEvents !== 'none', xCx: xr.left + xr.width / 2, xCy: xr.top + xr.height / 2,
-    light: img('on-light'), dark: img('on-dark') };
+    href: a.getAttribute('href'), xShown: Number(xs.opacity) > 0.5 && xs.pointerEvents !== 'none',
+    xL: xr.left, xB: xr.bottom, xCx: xr.left + xr.width / 2, xCy: xr.top + xr.height / 2, imgs,
+    cornerFree: !(under && under.closest('#sbadge')) };
 });
-const settle = (page) => page.waitForFunction(() => { const i = document.querySelector('#sbadge img.on-light'); return !i || i.complete; }, null, { timeout: 15000 }).catch(() => {});
+const settle = (page) => page.waitForFunction(() => { const i = document.querySelector('#sbadge img'); return !i || i.complete; }, null, { timeout: 15000 }).catch(() => {});
+// Apple's black badge, the only artwork, loaded at 40 px (Mona Lisa's review: the same Apple badge in both themes).
+const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-black.svg' && r.imgs[0].shown && r.imgs[0].loaded && Math.abs(r.imgs[0].h - 40) < 0.5;
 
 (async () => {
   for (const engine of ['chromium', 'webkit']) {
@@ -78,13 +85,20 @@ const settle = (page) => page.waitForFunction(() => { const i = document.querySe
       if (r.present) {
         say(Math.abs(r.left - 16) <= 1 && Math.abs(r.bottom - 16) <= 1, tag + ' it sits 16 px from the left and the bottom', 'left ' + r.left + ', bottom ' + r.bottom);
         say(r.href === STORE, tag + ' it links to the App Store listing', r.href);
-        say(r.light.shown && r.light.loaded && Math.abs(r.light.h - 40) < 0.5 && !r.dark.shown, tag + ' light: the black artwork, loaded, 40 px high; the white one hidden', JSON.stringify([r.light, r.dark]));
+        say(black(r), tag + ' light: Apple\'s black badge, loaded, 40 px high', JSON.stringify(r.imgs));
+        say(r.cornerFree, tag + ' at rest, the empty corner above the badge takes no click (the page under it does)');
         say(!r.xShown, tag + ' the X is hidden until the pointer or the keyboard comes');
         await page.hover('#sbadge > a');
         await page.waitForTimeout(250);
         const h = await look(page);
-        say(h.xShown && h.xCx >= h.right - 12 && h.xCx <= h.right + 12 && h.xCy >= h.top - 12 && h.xCy <= h.top + 12,
-          tag + ' the pointer on it shows the X at its top right', JSON.stringify({ xShown: h.xShown, xCx: h.xCx, xCy: h.xCy, right: h.right, top: h.top }));
+        say(h.xShown && h.xL >= h.right + 10 - 0.5 && h.xB <= h.top - 10 + 0.5 && h.xL <= h.right + 12 && h.xB >= h.top - 12,
+          tag + ' the pointer on it shows the X beyond its top right, outside Apple\'s 10 px clear space', JSON.stringify({ xShown: h.xShown, xL: h.xL, xB: h.xB, right: h.right, top: h.top }));
+        // A person moving the pointer from the badge to the X, through the gap, keeps the X up and can press it.
+        await page.mouse.move(h.right - 6, h.top + 6);
+        await page.mouse.move(h.xCx, h.xCy, { steps: 12 });
+        await page.waitForTimeout(150);
+        const onX = await page.evaluate(() => { const x = document.getElementById('sbadge-x'), r = x.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { at: at === x, shown: Number(getComputedStyle(x).opacity) > 0.5 }; });
+        say(onX.at && onX.shown, tag + ' the pointer crossing the gap to the X keeps it up, and the X is what is under it', JSON.stringify(onX));
         await page.mouse.move(640, 300);
         await page.waitForTimeout(250);
         say(!(await look(page)).xShown, tag + ' the pointer away hides the X again');
@@ -125,9 +139,9 @@ const settle = (page) => page.waitForFunction(() => { const i = document.querySe
     // Dark, by the system.
     {
       const { ctx, page } = await open(browser, { colorScheme: 'dark' });
-      await page.waitForFunction(() => { const i = document.querySelector('#sbadge img.on-dark'); return !i || i.complete; }, null, { timeout: 15000 }).catch(() => {});
+      await settle(page);
       const r = await look(page);
-      say(r.present && r.dark.shown && r.dark.loaded && !r.light.shown, tag + ' dark: the white artwork shows, the black does not', JSON.stringify([r.light, r.dark]));
+      say(r.present && black(r), tag + ' dark: the same black Apple badge as the light theme and the Kosmos+ pane', JSON.stringify(r.imgs));
       await ctx.close();
     }
     // A phone: narrow, touch, no hover.
