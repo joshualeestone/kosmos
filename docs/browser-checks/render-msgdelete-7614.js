@@ -116,13 +116,13 @@ const STUBS = () => {
 
     await agentPost.hover(); await agentPost.locator('.rxn-dots').click(); await page.waitForTimeout(100);
     const d1 = await page.evaluate(menuItems);
-    chk(d1 === 'Copy message|Copy message id', 'D1 an agent\'s room post: "..." opens the menu with no Delete message', d1);
+    chk(d1 === 'Copy message|Copy message id|Pin to the top', 'D1 an agent\'s room post: "..." opens the menu with no Delete message', d1);
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
 
     const own = await ownPost.evaluate((r) => r.getAttribute('data-own'));
     await ownPost.hover(); await ownPost.locator('.rxn-dots').click(); await page.waitForTimeout(100);
     const d2 = await page.evaluate(menuItems);
-    chk(own === '1' && d2 === 'Copy message|Copy message id|Delete message', 'D2 the person\'s own room post: "..." opens the menu with Delete message last', JSON.stringify({ own, d2 }));
+    chk(own === '1' && d2 === 'Copy message|Copy message id|Pin to the top|Delete message', 'D2 the person\'s own room post: "..." opens the menu with Delete message last', JSON.stringify({ own, d2 }));
 
     await page.click('#msg-menu-del'); await page.waitForTimeout(100);
     const d3 = await page.evaluate(() => ({ open: !document.getElementById('msgdel-modal').hidden, menu: !document.getElementById('msg-menu').hidden,

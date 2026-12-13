@@ -142,7 +142,7 @@ async function until(page, fn, arg) {
       await page.waitForTimeout(150);
       const c6m = await page.evaluate(() => { const m = document.getElementById('msg-menu'); return m ? { shown: !m.hidden, items: [...m.querySelectorAll('.msg-menu-i:not([hidden])')].map((i) => i.textContent.trim()).join('|'),
         expanded: document.querySelector('#pj-room .msg[data-mid="m530"] .rxn-dots').getAttribute('aria-expanded'), copied: window.__copied.slice() } : null; });
-      chk(c6m && c6m.shown && c6m.items === 'Copy message|Copy message id' && c6m.expanded === 'true' && c6m.copied.length === 0,
+      chk(c6m && c6m.shown && c6m.items === 'Copy message|Copy message id|Pin to the top' && c6m.expanded === 'true' && c6m.copied.length === 0,
         '[touch] C6 "..." opens the menu with Copy message and Copy message id (no Delete on an agent\'s post), says it is open, and copies nothing yet', JSON.stringify(c6m));
       if (c6m && c6m.shown) {
         await page.locator('#msg-menu-copy').tap(); await page.waitForTimeout(150);
@@ -199,7 +199,7 @@ async function until(page, fn, arg) {
         const r1m = await page.evaluate(() => { const m = document.getElementById('msg-menu'); const d = document.querySelector('#pj-room .msg[data-mid="m530"] .rxn-dots');
           const mr = m.getBoundingClientRect(), dr = d.getBoundingClientRect();
           return { shown: !m.hidden, items: [...m.querySelectorAll('.msg-menu-i:not([hidden])')].map((i) => i.textContent.trim()).join('|'), expanded: d.getAttribute('aria-expanded'), under: mr.top >= dr.bottom - 1 }; });
-        chk(r1m.shown && r1m.items === 'Copy message|Copy message id' && r1m.expanded === 'true' && r1m.under, tag + 'R1 "..." opens the menu under it, Copy message then Copy message id, and says it is open', JSON.stringify(r1m));
+        chk(r1m.shown && r1m.items === 'Copy message|Copy message id|Pin to the top' && r1m.expanded === 'true' && r1m.under, tag + 'R1 "..." opens the menu under it, Copy message then Copy message id, and says it is open', JSON.stringify(r1m));
         await post.locator('.rxn-dots').click();
         await page.waitForTimeout(100);
         const r1c = await page.evaluate(() => ({ hidden: document.getElementById('msg-menu').hidden, expanded: document.querySelector('#pj-room .msg[data-mid="m530"] .rxn-dots').getAttribute('aria-expanded'),
@@ -244,12 +244,14 @@ async function until(page, fn, arg) {
       await page.mouse.click(box.x + 20, box.y + box.height / 2, { button: 'right' });
       const menu = await page.evaluate(() => { const m = document.getElementById('msg-menu'); return m ? { shown: !m.hidden,
         items: [...m.querySelectorAll('.msg-menu-i:not([hidden])')].map((i) => i.textContent.trim()).join('|'), focus: document.activeElement && document.activeElement.id } : null; });
-      chk(menu && menu.shown && menu.items === 'Copy message|Copy message id' && menu.focus === 'msg-menu-text', tag + 'C3 right-click opens the menu, Copy message then Copy message id, the first focused', JSON.stringify(menu));
+      chk(menu && menu.shown && menu.items === 'Copy message|Copy message id|Pin to the top' && menu.focus === 'msg-menu-text', tag + 'C3 right-click opens the menu, Copy message then Copy message id, the first focused', JSON.stringify(menu));
       await page.keyboard.press('ArrowDown');
       const down = await page.evaluate(() => document.activeElement && document.activeElement.id);
       await page.keyboard.press('ArrowDown');
+      const third = await page.evaluate(() => document.activeElement && document.activeElement.id);
+      await page.keyboard.press('ArrowDown');   // kosmos#11035: a room post's menu has Pin to the top third
       const wrap = await page.evaluate(() => document.activeElement && document.activeElement.id);
-      chk(down === 'msg-menu-copy' && wrap === 'msg-menu-text', tag + 'C3 the arrow keys move between the two items, and wrap', JSON.stringify({ down, wrap }));
+      chk(down === 'msg-menu-copy' && third === 'msg-menu-pin' && wrap === 'msg-menu-text', tag + 'C3 the arrow keys move between the three items, and wrap', JSON.stringify({ down, third, wrap }));
       await page.click('#msg-menu-text');
       await page.waitForTimeout(100);
       const c3 = await page.evaluate(() => ({ copied: window.__copied.slice(), hidden: document.getElementById('msg-menu').hidden }));
