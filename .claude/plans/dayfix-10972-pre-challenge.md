@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: dayfix-10972
-diff_hash: 6e82a584a5620197596a3cae2f58804cef14cf3dba5d6f70e9b8477f5936b1ef
+diff_hash: d843d9599f662c62991bf408601d47db46ea23dc970da070538b0547c32a36e5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T03:07:26Z
+timestamp: 2026-12-13T03:16:40Z
 iterations: 8
 converged: true
 ---
@@ -82,6 +82,10 @@ converged: true
 - [WARNING] the rule can change between the page's poll and the press (the guard covers only the title) --> DEFERRED: task 63, and on the card.
 - [WARNING] cmd.exe: a one-word title keeps its quote marks, a multi-word one is a usage error --> DEFERRED: task 63, and on the card.
 - NITs (task show's person text for the person, offering the rule's own fix, CLI edit staleness, a CSS comment on the wrong line) --> DEFERRED: task 63.
+
+#### Rebase onto main (kosmos#10944 merged holdsNoWorkNow into engine/taskrepeat.js)
+- The one conflict was the module.exports line: both names lists kept. After it, 23 test files that touch taskrepeat
+  (the branch's own and #10944's): 382 pass, 0 fail.
 
 ### Validation
 - pre-pr: rc 0 at e404942c95 (722 test files and the gates). After it: engine/dayfix-10972.test.js 7/7; server.task-repeat-4787 and cli.task-reviewer-4787 pass; the 17 test files naming setText or the text route pass (271); every web.* test passes (4413).
