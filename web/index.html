@@ -80355,7 +80355,7 @@ function tskRow(t, at) {
   /* kosmos#10725: after the person accepts a repeating task's build (kosmos#10704) the commit stays, so until a later build sends
      its own the row would show the accepted build's change as if it were the next one's. A commit recorded by the time of the
      accept (landedAt; none readable is the accepted build's, as a check report with no time is) says whose it is. */
-  const landedAccepted = !!landedSha && Number.isFinite(Date.parse(t.buildAcceptedAt))
+  const landedAccepted = !!landedSha && typeof t.buildAcceptedAt === 'string' && Number.isFinite(Date.parse(t.buildAcceptedAt))
     && !(Date.parse(t.landedAt) > Date.parse(t.buildAcceptedAt));
   const savedAs = landedAccepted ? 'The accepted build was saved as change ' : 'Saved as change ';
   const landedLine = !landedSha ? ''
