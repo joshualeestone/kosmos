@@ -511,6 +511,8 @@ test('kosmos#10972: the repeat answer and the task list carry the title fix; con
   const list = await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json();
   assert.equal(list.tasks.find((t) => t.number === n).repeatTitleFix, 'Friday report');
   assert.equal(list.tasks.find((t) => t.number === byHook).addedVia, 'webhook', 'precondition: it is a webhook task');
+  assert.equal(list.tasks.find((t) => t.number === byHook).textByPerson, true,
+    'task 63 precondition: the detail-only edit set textByPerson, so the no-line check above is the case it was written for');
   assert.equal(list.tasks.find((t) => t.number === n).addedVia, 'screen', 'round 3: the task rows carry addedVia, which kosmos task show reads to say ask the person');
   // Round 1: an edit naming the title it was worked out from is refused once that title has changed.
   r = await post(`/api/project/${projectId}/task/${n}/text`, { sentence: 'Friday report', expect_sentence: 'Monday report (old)' }, screen);

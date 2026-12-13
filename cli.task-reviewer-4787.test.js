@@ -196,7 +196,7 @@ test('kosmos#10972: the title fix line is printed after the clash (Mac and Windo
   }
   w = await runWin(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], () => ({ body: JSON.stringify(RUNFIX) }));
   assert.equal(w.code, 0, w.err);
-  assert.match(w.out, new RegExp(esc(RUNLINE) + '(\\r?\\n|$)'));
+  assert.match(w.out, new RegExp('(^|\\n) *' + esc(RUNLINE) + '(\\r?\\n|$)'));
   w = await runWin(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], () => ({ body: JSON.stringify(CLASH) }));
   assert.match(w.out, /Check the day/, 'control: the clash');
   assert.doesNotMatch(w.out, /To fix the title/, 'control: no line');
