@@ -19,7 +19,9 @@
  *
  * kosmos#7180: a hold with a checkable reopening condition (tasks.holdUntilState) is tested, not counted. While the
  * condition is not met the hold is parked on it and nobody is told. kosmos#10951: an outside event is unchecked (Kosmos
- * cannot see it), so it is never parked on and never told as met; the posts rule treats it as a hold with no condition. Once it is met, each owner is told once (its own
+ * cannot see it), so it is never parked on and never told as met; the posts rule treats it as a hold with no condition.
+ * kosmos#10958: an event with a date to ask again is parked until that date, as a time hold is, and then told once as the
+ * date passing, never as the event happening. Once a condition is met, each owner is told once (its own
  * holdMetTold mark) that the task can come off hold, whatever its age or the owner's posts; after that the hold is
  * treated as any other, so the posts rule can still tell about it. The two reasons are never told in one line.
  */
@@ -82,7 +84,7 @@ function owed(projects, log, now = Date.now(), o = {}) {
       const hold = holdSet(p.id, t.number, read);
       if (!hold) continue;
       const until = tasks.holdUntilState(p, t, now);
-      // kosmos#7180: parked on its condition, which is not met yet. kosmos#10951: an unchecked one (an event) parks nothing.
+      // kosmos#7180: parked on its condition, which is not met yet. kosmos#10951: an unchecked one (an event with no date) parks nothing.
       if (until && !until.met && until.unchecked !== true) continue;
       const told = t.holdStaleTold && typeof t.holdStaleTold === 'object' ? t.holdStaleTold : {};
       const metTold = t.holdMetTold && typeof t.holdMetTold === 'object' ? t.holdMetTold : {};
@@ -249,7 +251,8 @@ function markTold(item, outcome) {
     }),
   }));
   /* kosmos#10958: an event with a date is recorded with the date as askAt, never as met: an iPhone app from before this
-     reads met as "what its hold waited for happened". Without met it shows the posts rule's line instead. */
+     reads met as "what its hold waited for happened". Without met it shows the posts rule's line instead, which gives the
+     wrong reason (posts in the room) but never says the event happened. */
   taskchat.record(item.projectId, item.n, { kind: 'hold-stale', hold: at, told: item.owner, posts: item.posts, ...(item.met ? (item.metEvent ? { askAt: item.met, metEvent: item.metEvent } : { met: item.met }) : {}), reached: outcome === 'reached' });
 }
 

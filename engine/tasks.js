@@ -2099,7 +2099,14 @@ function holdUntilOf(raw, p, self, now = Date.now()) {
   /* kosmos#10958: the one two-part condition, an event with a date to ask again. Each part is checked as it is alone, so
      the date has every rule a time hold's has. */
   if (keys.length === 2 && keys.includes('event') && keys.includes('at')) {
-    return { event: holdUntilOf({ event: raw.event }, p, self, now).event, at: holdUntilOf({ at: raw.at }, p, self, now).at };
+    const event = holdUntilOf({ event: raw.event }, p, self, now).event;
+    let at;
+    try { at = holdUntilOf({ at: raw.at }, p, self, now).at; } catch (e) {
+      // The event is still worth waiting for when only its date is past, so the refusal names the date.
+      if (e && e.status === 409) throw bad('the date to ask again has already passed; give a later one', 409);
+      throw e;
+    }
+    return { event, at };
   }
   if (keys.length !== 1 || !['task', 'at', 'event'].includes(keys[0])) throw bad('a hold waits for one thing: a task (until.task), a time (until.at) or an event (until.event), or an event with a date to ask again (until.event and until.at)');
   /* kosmos#10951: an event outside the project, in a few words. Kosmos cannot check it, so it is never met by itself. */

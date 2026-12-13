@@ -63,7 +63,7 @@ test('#10958 setOnHold: an event with a date to ask again is stored as one condi
   const day = new Date(Date.now() + 5 * DAY).toISOString().slice(0, 10);
   assert.equal(tasks.setOnHold(f.id, f.a, true, { until: { event: 'the PR merges', at: day } }).onHoldUntil.at, day + 'T00:00:00.000Z');
   for (const [until, code, why] of [
-    [{ event: 'the PR merges', at: iso(Date.now() - HOUR) }, 409, /already passed/],
+    [{ event: 'the PR merges', at: iso(Date.now() - HOUR) }, 409, /^the date to ask again has already passed; give a later one$/],
     [{ event: 'the PR merges', at: '2027-01-02T09:00' }, 400, /must say its zone/],
     [{ event: 'the PR merges', at: '2026-02-30' }, 400, /must be a date or time/],
     [{ event: 'the PR merges', at: iso(Date.now() + 400 * DAY) }, 400, /at most a year ahead/],
@@ -207,7 +207,7 @@ test('#10958 the task list and the agent\'s held mark say both parts; past the d
   const at = iso(Date.now() + 2 * DAY);
   tasks.setOnHold(f.id, f.a, true, { until: { event: 'the PR merges', at } });
   const text = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
-  assert.match(text, new RegExp('task ' + f.a + ' of [^\\n]*\\[on hold, waiting for "the PR merges", to be asked again at ' + at.replace(/\./g, '\\.') + ': do not start it until it is taken off hold\\]'));
+  assert.match(text, new RegExp('task ' + f.a + ' of [^\\n]*\\[on hold, waiting for "the PR merges", to be asked about again at ' + at.replace(/\./g, '\\.') + ': do not start it until it is taken off hold\\]'));
   assert.match(text, /Add `--until <date>`\s+to be asked on that date whether it should still wait\./);
   // Past the date (stored directly: setOnHold refuses a past date), the mark says it passed, as the list row does.
   const past = iso(Date.now() - HOUR);
