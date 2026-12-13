@@ -4012,7 +4012,7 @@ const SCREENS = [
     await page.waitForSelector('#tk-title-fix-row:not([hidden])', { timeout: 8000 });
     await page.evaluate(() => document.getElementById('tk-repeat-row').scrollIntoView({ block: 'center' }));
   }, verify: async (page) => {
-    const b = await page.evaluate(() => (document.getElementById('tk-title-fix') || {}).textContent || '');
+    const b = await page.evaluate(() => { const row = document.getElementById('tk-title-fix-row'); return row && !row.hidden ? (document.getElementById('tk-title-fix') || {}).textContent || '' : 'HIDDEN'; });
     if (b !== 'Change the title to \u201cSend the Friday sales report\u201d') throw new Error('the button says: ' + JSON.stringify(b));
   }, after: async (page, data) => {
     if (typeof data.dayfixTask !== 'number') return;

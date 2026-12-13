@@ -1,4 +1,4 @@
-// Browser-check-surface: tk-title-fix tk-title-fix-row tk-repeat-line tk-repeat-msg tkPaintRepeat repeatTitleFix tkRepeatDirty expect_sentence tk-editform
+// Browser-check-surface: tk-title-fix tk-title-fix-why tk-title-fix-row tk-repeat-line tk-repeat-msg tkPaintRepeat repeatTitleFix tkRepeatDirty expect_sentence tk-editform
 'use strict';
 /**
  * A repeating task whose title names another weekday, fixed in one step on the task's page (kosmos#10972).
@@ -57,8 +57,13 @@ function chk(ok, label, extra) {
     const row = document.getElementById('tk-title-fix-row');
     const btn = document.getElementById('tk-title-fix');
     const r = btn.getBoundingClientRect();
+    const why = document.getElementById('tk-title-fix-why');
+    const wr = why.getBoundingClientRect(); const lr = line.getBoundingClientRect();
     return { title: document.getElementById('tk-title').textContent.trim(), line: line && !line.hidden ? line.textContent : '',
-      shown: !row.hidden && r.width > 0 && r.height > 0, text: btn.textContent, msg: document.getElementById('tk-repeat-msg').textContent };
+      shown: !row.hidden && r.width > 0 && r.height > 0, text: btn.textContent, msg: document.getElementById('tk-repeat-msg').textContent,
+      why: !why.hidden && wr.height > 0 ? why.textContent : '',
+      // design review: the clash on its own line, under the repeat line and directly above the button
+      order: !why.hidden && !row.hidden ? lr.bottom <= wr.top + 1 && wr.bottom <= r.top + 1 && r.top - wr.bottom < 16 : null };
   });
   require('../../engine/store').writeSettings({ tasksTabShown: true });
 
@@ -94,8 +99,9 @@ function chk(ok, label, extra) {
 
       await openTask(page, 1);
       const before = await looks(page);
-      chk(/The title says Monday, but it repeats on Fridays\./.test(before.line) && before.shown && before.text === 'Change the title to “Friday report”',
-        `${tag} F1 the clash is said and the button offers the fixed title`, JSON.stringify(before));
+      chk(before.why === 'The title says Monday, but it repeats on Fridays.' && !/The title says/.test(before.line) && before.shown && before.text === 'Change the title to “Friday report”',
+        `${tag} F1 the clash is said on its own line, not in the repeat line, and the button offers the fixed title`, JSON.stringify(before));
+      chk(before.order === true, `${tag} F1 the clash line sits under the repeat line and directly above the button`, JSON.stringify(before));
       const focusable = await page.evaluate(() => { const b = document.getElementById('tk-title-fix'); b.focus(); return document.activeElement === b && b.tagName === 'BUTTON' && !b.disabled; });
       chk(focusable, `${tag} F1 it is a button the keyboard reaches`);
       if (shots) await page.screenshot({ path: path.join(shots, `dayfix-${theme}-${width}-before.png`), fullPage: false });
@@ -103,7 +109,7 @@ function chk(ok, label, extra) {
       await page.waitForFunction(() => document.getElementById('tk-title').textContent.trim() === 'Friday report', null, { timeout: 6000 }).catch(() => {});
       await page.waitForTimeout(300);
       const after = await looks(page);
-      chk(after.title === 'Friday report' && !/The title says/.test(after.line) && !after.shown && after.msg === 'Title changed',
+      chk(after.title === 'Friday report' && !/The title says/.test(after.line) && !after.why && !after.shown && after.msg === 'Title changed',
         `${tag} F2 the title is changed, the clash and the button are gone, and it says so`, JSON.stringify(after));
       const stored = projects.get(pj.id).tasks.find((t) => t.number === 1).sentence;
       chk(stored === 'Friday report', `${tag} F2 the board holds the new title`, stored);
@@ -118,7 +124,9 @@ function chk(ok, label, extra) {
       const shown4 = (await looks(page)).shown;
       await page.selectOption('#tk-repeat-day', 'tue');
       await page.waitForTimeout(150);
-      const dirty = (await looks(page)).shown;
+      const dirtyLook = await looks(page);
+      const dirty = dirtyLook.shown;
+      chk(/The title says Monday/.test(dirtyLook.why), `${tag} F7 while the button waits, the clash is still said`, JSON.stringify(dirtyLook));
       await page.selectOption('#tk-repeat-day', 'fri');
       await page.waitForTimeout(150);
       const back = (await looks(page)).shown;
@@ -142,7 +150,7 @@ function chk(ok, label, extra) {
 
       await openTask(page, 2);
       const two = await looks(page);
-      chk(/The title says Tuesday and Thursday, but it repeats on Fridays\./.test(two.line) && !two.shown,
+      chk(/The title says Tuesday and Thursday, but it repeats on Fridays\./.test(two.line) && !two.why && !two.shown,
         `${tag} F3 CONTROL two days named: the clash, but no button`, JSON.stringify(two));
       await openTask(page, 3);
       const ok = await looks(page);

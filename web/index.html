@@ -19260,7 +19260,8 @@ window.kosmosMeasureScrollbarWidth();
         <p class="dhint" id="tk-repeat-line" style="margin:4px 0 0;" hidden></p>
         <!-- kosmos#10972: when the title names a weekday the rule never runs on, the one-step fix: the title with the
              rule's day in it (the board works it out: taskrepeat.titleDayFix), saved as a title edit is. -->
-        <p id="tk-title-fix-row" style="margin:6px 0 0;" hidden><button class="btn" id="tk-title-fix" type="button"></button></p>
+        <p class="dhint" id="tk-title-fix-why" style="margin:6px 0 0;" hidden></p>
+        <p id="tk-title-fix-row" style="margin:4px 0 0;" hidden><button class="btn" id="tk-title-fix" type="button"></button></p>
         <!-- kosmos#8669: what the task waits for (kosmos task wake), or what it woke on, in the board's words. -->
         <p class="dhint" id="tk-wake-line" style="margin:4px 0 0;" hidden></p>
         <!-- kosmos#4787 slice 3: who is told when a run is missed (once per missed run): nobody, the person (the task then
@@ -79785,7 +79786,7 @@ function tskWakeSentence(t) {
 }
 /* kosmos#4787: the repeat line's sentence, from the board's fields: "Repeats every day at 9am. Last run 2 hours ago by
    Ada: found 3 new listings. Next tomorrow at 9am." With no run yet it says so, unless a missed run already does (#5444). */
-function tskRepeatSentence(t, now) {
+function tskRepeatSentence(t, now, { withoutClash = false } = {}) {
   const words = t.repeatWords || 'on a schedule';
   /* kosmos#4787 slice 2: a missed run leads the line, in the board's own words (taskrepeat.missedRuns), so the person
      sees it before the rhythm. The latest missed slot is the one named; more than one is counted. */
@@ -79797,7 +79798,8 @@ function tskRepeatSentence(t, now) {
     ? ' Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run.' : '';
   let s = missed + down + (missed ? ' ' : '') + 'Repeats ' + words + '.';
   // kosmos#10696 part 2: the board's words when the title names a weekday the rule never runs on.
-  if (typeof t.repeatTitleClash === 'string' && t.repeatTitleClash) s += ' ' + t.repeatTitleClash;
+  // kosmos#10972 (design review): where the page offers the fix, the clash is said on its own line above the button.
+  if (!withoutClash && typeof t.repeatTitleClash === 'string' && t.repeatTitleClash) s += ' ' + t.repeatTitleClash;
   if (t.lastRunAt) {
     const ago = agoWords(now - Date.parse(t.lastRunAt));
     const who = t.lastRunByPerson === true ? 'you' : t.lastRunBy ? tskAgentName(t.lastRunBy) : '';   // review 5: a flag, never the name 'operator'
@@ -82670,7 +82672,7 @@ function tkRepeatDirty(t) {
 }
 function tkPaintRepeat(p, t) {
   const done = TK_ACT === 'reopen';
-  for (const id of ['tk-repeat-row', 'tk-repeat-when', 'tk-repeat-line', 'tk-title-fix-row']) { const el = document.getElementById(id); if (el && done) el.hidden = true; }
+  for (const id of ['tk-repeat-row', 'tk-repeat-when', 'tk-repeat-line', 'tk-title-fix-why', 'tk-title-fix-row']) { const el = document.getElementById(id); if (el && done) el.hidden = true; }
   const act = document.querySelector('.tk-repeat-actions');
   if (act) act.hidden = done;
   const msg = document.getElementById('tk-repeat-msg');
@@ -82696,12 +82698,18 @@ function tkPaintRepeat(p, t) {
   tkRepeatShowWhen();
   tkRepeatDirty(t);
   const line = document.getElementById('tk-repeat-line');
-  const said = t.repeat ? tskRepeatSentence(t, Date.now()) : '';
+  /* kosmos#10972 (design review): when the fix is offered, the clash leaves the repeat line and is said on its own line
+     directly above the button it explains; with no fix (two days named) it stays in the line. */
+  const offersFix = !!(t.repeat && typeof t.repeatTitleFix === 'string' && t.repeatTitleFix && typeof t.repeatTitleClash === 'string' && t.repeatTitleClash);
+  const said = t.repeat ? tskRepeatSentence(t, Date.now(), { withoutClash: offersFix }) : '';
   if (line.textContent !== said) line.textContent = said;
   line.classList.toggle('missed', !!(t.repeat && tskRepeatMissed(t)));   // slice 2: red while a run is missed
   line.hidden = !said;
   // kosmos#10972: the title fix beside "Check the day", only while the board offers one (a closed task has none).
-  const fix = t.repeat && said && typeof t.repeatTitleFix === 'string' ? t.repeatTitleFix : '';
+  const fix = offersFix && said ? t.repeatTitleFix : '';
+  const why = document.getElementById('tk-title-fix-why');
+  // The words stay while the button is hidden (an unsaved rule, the title form open): only the button waits.
+  if (why) { const w = fix ? t.repeatTitleClash : ''; if (why.textContent !== w) why.textContent = w; why.hidden = !w; }
   const fixBtn = document.getElementById('tk-title-fix');
   const fixRow = document.getElementById('tk-title-fix-row');
   if (fixBtn && fixRow) {
