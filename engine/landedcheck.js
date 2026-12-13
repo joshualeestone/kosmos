@@ -113,16 +113,19 @@ function cachedFor(t, { now = Date.now } = {}) {
      and always lands after the fix's fork point. kosmos merges by rebase (see the header).
    Review 1: both sides are made by the same plumbing (`diff-tree -p`), with renames, external diff programs and
    textconv off and the prefixes fixed, so the repository's own diff settings can neither change an id on one side
-   only nor run a program. A squash of several commits matches no single recorded commit, so it stays false: never
-   guessed. Read-only git, as checkTask's, with the same switches; patch-id reads the patches on its standard input. */
+   only nor run a program. Review 2: main's side goes PATCH_CHUNK commits at a time and stops at the first match, so a
+   big main does not need one huge read; and it shares checkTask's MAX_RUNNING.
+   false means not found within the scan, never "certainly not merged": a squash of several commits, a rebase that
+   changed the fix's context lines, or a fix older than the newest PATCH_SCAN commits main has since its fork all read
+   false. false is never shown (the rows keep their wait words), so the cost is a missing word, never a wrong one. Read-only git, as checkTask's, with the same switches; patch-id reads the patches on its standard input. */
 const PATCH_SCAN = 1000;
+const PATCH_CHUNK = 100;
 const DIFF_ARGS = ['-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false'];
 const DIFF_TREE = ['diff-tree', '-p', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--full-index'];
 const PATCH_MAX_BUFFER = 64 * 1024 * 1024;
 const PATCH_TIMEOUT_MS = 20000;
 const inMainCache = new Map();
 const inMainPending = new Map();
-let inMainRunning = 0;
 
 /** git with `input` on its standard input (patch-id), resolving stdout; the same switches and limits as runGit. */
 function runGitInput(args, input, { maxBuffer = PATCH_MAX_BUFFER, timeout = PATCH_TIMEOUT_MS } = {}) {
@@ -150,7 +153,8 @@ const patchIds = (out) => new Set(String(out).split('\n').map((l) => l.trim().sp
 async function mainRef(repo, git) {
   try {
     const head = String(await git(['--git-dir', repo, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])).trim();
-    if (/^refs\/remotes\/origin\/[^\s]+$/.test(head)) return head;
+    // Review 2: symbolic-ref prints a target that may no longer exist (a default branch renamed), so it must resolve.
+    if (/^refs\/remotes\/origin\/[^\s]+$/.test(head)) { await git(['--git-dir', repo, 'rev-parse', '--verify', '--quiet', head + '^{commit}']); return head; }
   } catch { /* not set: try the usual names */ }
   for (const ref of ['refs/remotes/origin/main', 'refs/remotes/origin/master']) {
     try { await git(['--git-dir', repo, 'rev-parse', '--verify', '--quiet', ref + '^{commit}']); return ref; } catch { /* next */ }
@@ -169,36 +173,42 @@ async function inMainAnswer({ repo, sha }, { git, big, input, exists }) {
   let list;
   try { list = String(await git(['--git-dir', repo, 'rev-list', '--no-merges', '--max-count=' + PATCH_SCAN, sha + '..' + ref])); } catch { return null; }
   if (!list.trim()) return false;   // main has nothing the fix lacks
-  let theirs;
-  try { theirs = patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await input([...DIFF_ARGS, '--git-dir', repo, ...DIFF_TREE, '--stdin'], list))); } catch { return null; }
-  return theirs.has([...own][0]);
+  const id = [...own][0];
+  const shas = list.split('\n').map((l) => l.trim()).filter((l) => /^[0-9a-f]{40,64}$/.test(l));
+  for (let i = 0; i < shas.length; i += PATCH_CHUNK) {
+    const chunk = shas.slice(i, i + PATCH_CHUNK).join('\n') + '\n';
+    try {
+      if (patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await input([...DIFF_ARGS, '--git-dir', repo, ...DIFF_TREE, '--stdin'], chunk))).has(id)) return true;
+    } catch { return null; }
+  }
+  return false;
 }
 
 /**
  * kosmos#10975: true, false or null (above) for task `t`'s landed commit, or undefined when it names none or this read's
- * budget is spent. `budget` is { left: n }, shared with nothing else. Cached as checkTask's answers are (null for UNKNOWN_TTL_MS). `git`, `big`, `input`, `exists`
+ * budget is spent. `budget` is { left: n }, shared with nothing else. Cached for TTL_MS, a could-not-tell too. `git`, `big`, `input`, `exists`
  * and `now` are test seams.
  */
 async function inMainOf(t, { budget = { left: 5 }, git = runGit, big = runGitBig, input = runGitInput, exists = fs.existsSync, now = Date.now } = {}) {
   if (!t || typeof t.landedCommit !== 'string' || typeof t.landedRepo !== 'string') return undefined;
   const key = t.landedRepo + '\u0000' + t.landedCommit;
   const hit = inMainCache.get(key);
-  if (hit && now() - hit.at < (hit.result === null ? UNKNOWN_TTL_MS : TTL_MS)) return hit.result;
+  if (hit && now() - hit.at < TTL_MS) return hit.result;   // review 2: a could-not-tell too, so a big main is not redone every 30 s
   if (inMainPending.has(key)) return inMainPending.get(key);
-  if (!(budget.left > 0) || inMainRunning >= MAX_RUNNING) return undefined;
+  if (!(budget.left > 0) || running >= MAX_RUNNING) return undefined;   // review 2: one cap with checkTask
   budget.left -= 1;
-  inMainRunning += 1;
+  running += 1;
   const run = (async () => {
     let result;
     try { result = await inMainAnswer({ repo: t.landedRepo, sha: t.landedCommit }, { git, big, input, exists }); } catch { result = null; }
-    for (const [k, v] of inMainCache) if (now() - v.at >= (v.result === null ? UNKNOWN_TTL_MS : TTL_MS)) inMainCache.delete(k);
+    for (const [k, v] of inMainCache) if (now() - v.at >= TTL_MS) inMainCache.delete(k);
     inMainCache.set(key, { result, at: now() });
     return result;
   })();
   inMainPending.set(key, run);
-  try { return await run; } finally { inMainPending.delete(key); inMainRunning -= 1; }
+  try { return await run; } finally { inMainPending.delete(key); running -= 1; }
 }
 
-function resetForTests() { cache.clear(); pending.clear(); running = 0; inMainCache.clear(); inMainPending.clear(); inMainRunning = 0; }
+function resetForTests() { cache.clear(); pending.clear(); running = 0; inMainCache.clear(); inMainPending.clear(); }
 
 module.exports = { checkTask, cachedFor, inMainOf, resetForTests, TTL_MS, UNKNOWN_TTL_MS, CHECK_WINDOW_MS, MAX_RUNNING, PATCH_SCAN };
