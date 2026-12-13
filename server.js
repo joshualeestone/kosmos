@@ -31928,10 +31928,15 @@ const server = http.createServer(async (req, res) => {
             const projF = projects.readAll().find((x) => x && x.id === id) || null;
             if (!projF || typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
             const abs = path.resolve(body.file);
-            let rel = path.relative(projF.folder, abs);
             const outside = (r) => !r || r === '..' || r.startsWith('..' + path.sep) || path.isAbsolute(r);
-            try { const realFolder = fs.realpathSync(projF.folder); if (outside(rel)) rel = path.relative(realFolder, abs); } catch { /* the gates below say why */ }
-            if (outside(rel)) throw new Error('that file is not in this project\'s folder, so it cannot be this run\'s proof');
+            let rel = path.relative(projF.folder, abs);
+            if (outside(rel)) {
+              // Review 2: the CLI's spelling (its own working folder) and the board's can differ by a link above the
+              // project (on a Mac /var is /private/var), so both sides are also compared by their real paths.
+              try { rel = path.relative(fs.realpathSync(projF.folder), path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs))); } catch { /* the sentence below */ }
+            }
+            if (outside(rel)) throw new Error('that file is not in this project\'s folder (' + projF.folder + '), so it cannot be this run\'s proof');
+            if (rel.length > 500) throw new Error('that file\'s name inside the project folder is longer than 500 characters');
             const got = projects.resolveListedFile(projF.folder, rel.split(path.sep).join('/'), 'this project\'s folder', { listed: true, act: 'check' });
             if (!got.ok) throw new Error(got.because);
             runFile = { name: got.given, mtimeMs: got.st.mtimeMs };

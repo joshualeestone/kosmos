@@ -93,3 +93,19 @@ test('#10979: the CLI activity words say what Kosmos saw: changed since the run 
   assert.match(phrase({ kind: 'run', by: 'mara', file: 'report.csv', fileAt: at, fileInRun: true, fileSince: 'made' }), /\(changed .+, since the task was made\)$/);
   assert.equal(phrase({ kind: 'run', by: 'mara', note: 'exported' }), 'mara ran it: exported', 'CONTROL: no file, as before');
 });
+
+test('#10979 review 2: a run window starts a minute after the run before, so one write never counts for two runs', () => {
+  const { id, n } = freshRepeating();
+  tasks.recordRun(id, n, 'mara', 'first', T0);
+  tasks.recordRun(id, n, 'mara', 'second', T0 + 60 * MIN, { file: { name: 'r.csv', mtimeMs: T0 + 30 * 1000 } });
+  assert.equal(stored(id, n).lastRunFile.inRun, false, 'written 30 s after the run before reported: that run\'s minute');
+  tasks.recordRun(id, n, 'mara', 'third', T0 + 120 * MIN, { file: { name: 'r.csv', mtimeMs: T0 + 60 * MIN + 90 * 1000 } });
+  assert.equal(stored(id, n).lastRunFile.inRun, true, 'CONTROL: 90 s after the run before is in this run');
+});
+
+test('#10979 review 2: a first run on a task with no readable creation time never counts its file as in the run', () => {
+  const { id, n } = freshRepeating();
+  projects.mutate(id, (p) => { const t = tasks.byNumber(p, n); delete t.createdAt; return p; });
+  tasks.recordRun(id, n, 'mara', 'export', T0, { file: { name: 'r.csv', mtimeMs: T0 - MIN } });
+  assert.equal(stored(id, n).lastRunFile.inRun, false);
+});

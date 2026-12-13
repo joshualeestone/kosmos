@@ -2908,8 +2908,9 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
        report, with RUN_FILE_SKEW_MS after it for a clock a little ahead. inRun says the file changed inside it. */
     if (fileIn) {
       const prevRun = Date.parse(t.lastRunAt || '');
-      const from = prevRun || Date.parse(t.createdAt || '') || 0;
-      runFile = { name: fileIn.name, at: new Date(fileIn.mtimeMs).toISOString(), inRun: fileIn.mtimeMs >= from && fileIn.mtimeMs <= at + RUN_FILE_SKEW_MS, ...(prevRun ? {} : { since: 'made' }) };
+      const from = prevRun ? prevRun + RUN_FILE_SKEW_MS : Date.parse(t.createdAt || '');
+      const inRun = Number.isFinite(from) && fileIn.mtimeMs > (prevRun ? from : from - 1) && fileIn.mtimeMs <= at + RUN_FILE_SKEW_MS;
+      runFile = { name: fileIn.name, at: new Date(fileIn.mtimeMs).toISOString(), inRun, ...(prevRun ? {} : { since: 'made' }) };
       changed.lastRunFile = runFile;
     } else delete changed.lastRunFile;
     /* kosmos#5643: an UNCHANGED run found nothing new: said with --unchanged (opts.unchanged), or a note that is the same

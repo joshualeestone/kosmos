@@ -38,4 +38,6 @@ that run, so the run reads as checked rather than taken on trust.
 
 ## Weakest premise
 That a file's modified time says the run made it. A tool can set a file's time, and copying can keep an old one. The
-words say what Kosmos saw ("changed during this run"), not that the run did the work.
+words say what Kosmos saw ("changed since the run before"), not that the run did the work. Review 2: a run's window
+starts a minute after the run before's report (the same minute of clock skew the end allows), so one write never counts
+for two runs; a task with no readable creation time never counts a first run's file as in the run.
