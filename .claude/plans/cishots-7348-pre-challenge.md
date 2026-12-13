@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: cishots-7348
-diff_hash: ba76c3b3bbb7ffb5c5a13fd0fa8658cac97c48209c2d65cf36587c002232afc9
+diff_hash: e6b530aca1d1ea2167cdee4971000d46023bdb9fae6c678cdd02f9d20fc0e311
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T07:27:47Z
-iterations: 10
+timestamp: 2026-12-13T15:27:20Z
+iterations: 12
 converged: false
 ---
 
@@ -171,3 +171,11 @@ After iteration 10 only the plan changed (the measured brightness), and the bran
 
 ### After iteration 10
 Rebased onto main; the change under ios/ is line for line the same. One entry added to ALL_SKIP_OK in tools/windows-tests.js: the export script's test is for a Mac build script, so all its tests skip on Windows, and the Windows runner asks for that to be listed. No product code changed. The pre-PR check passed on this version.
+
+#### Iteration 11 (opus, blind): the rebase onto main ff2c54009a (resolved by hand)
+- ios/tools/ui-sample.sh conflicted twice: the first-half class list (kept the branch's DesignShotsUITests lines and main's "plain arm" wording from kosmos#9864) and the retry-budget comment (kept main's newer text, kosmos#10739). Nothing of main's reverted.
+- BLOCKER taken: main's kosmos#9864 deleted UIKitListArm.on and UIKitListArm.set, which DesignShotsUITests (2) and the branch's RoomListUITests test (1) still called, so the UI test target would not compile. Those calls removed; the --uikit class list is what picks these classes. NIT taken: the "This arm only" reason in ui-sample.sh.
+
+#### Iteration 12 (sonnet, blind, whole branch against main): converged
+- No blocker, no warning. Every launch key, identifier and string the checks wait on is still in the app; class counts match (RoomListUITests 10, DesignShotsUITests 3); the ios.yml upload sits on the job that runs the class.
+- Validation after the rebase: pre-PR validation through the heavy queue PASSED (114 test files and the gates, 1236 pass, 0 fail); tree guards rc 0.
