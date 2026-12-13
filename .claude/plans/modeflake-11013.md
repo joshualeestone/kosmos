@@ -11,7 +11,8 @@ and each reproduces with the exact CI message:
   by making the sleep 0: "timed out waiting for the control pane to die", as on PR #11006 (job 151205130997, 45.6 s).
 - **The pane dies after the id is read but before the hook is set.** No error is queued, and the CONTROL reads `'0'`.
   Reproduced 3 of 3 by a 500 ms pause after the id was read: "CONTROL: the arm can see a failing hook command, actual
-  '0'", as on PR #11002.
+  '0'", the message PR #11002 failed with. That shows this race CAN give #11002's red, not that it did: the same
+  message would also come from the 800 ms wait below. Only #11006's message is unique to this race.
 
 ## The change
 
@@ -26,10 +27,15 @@ Controls, after the change:
 
 ## Not changed, and why
 
-The 800 ms wait after a client attaches, before reading the mode (in modeOfAttached), is still a timer. Neither CI red
-came from it. Both are explained by the race above and reproduce from it. Reasoned, not measured: an error display
-slower than 800 ms would make the CONTROL read '0' on a slow runner. If that red appears after this change, that wait is
-the next one to bound.
+- **The 800 ms wait after a client attaches, before reading the mode (in modeOfAttached), is still a timer.** #11006's
+  red did not come from it (its message is the control-pane wait). #11002's red may have: reasoned, not measured, an
+  error display slower than 800 ms gives the same CONTROL '0'. If that red appears after this change, this wait is the
+  first suspect, and this card's question is still open.
+- **STARTUP and ADOPT have the same shape.** STARTUP plants a pane running `sleep 0.4; exit 9` and sets remain-on-exit
+  after it, unchecked. If 0.4 s runs out first, the session ends with nothing kept and the wait for the planted pane
+  to die times out. ADOPT gives its pane a 1.5 s node timer that must outlive the supervisor's adoption. Neither has
+  failed on CI that I found. They are outside this card's test, so they are named here, not changed: a red in either
+  is this same race, not a new bug.
 
 The card's ask 2 (a red of only this test on an unrelated PR gets a fresh run) is a rule for people, not code. It stays
 on the card.

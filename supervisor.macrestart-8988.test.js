@@ -350,8 +350,9 @@ test('#8988 MODE: a crash leaves no tmux error to open over another agent\'s pan
     /* CONTROL first: a hook with a command that fails does open over the next pane someone attaches to. */
     fresh(f, 'control');
     /* kosmos#11013: the control pane dies when told, not on a timer. It used to run `sleep 0.3; exit 1`, and on a slow
-       runner the 0.3 s ran out before the three calls below: dead before its id was read (cp '', so the wait below
-       could never pass), or before its hook was set (no error queued, the CONTROL read '0'). */
+       runner the 0.3 s could run out before the id, remain-on-exit and hook calls below: dead before its id was read
+       (cp '', so the wait below could never pass), or before its hook was set (no error queued, so the CONTROL reads
+       '0'). */
     const ctl = f.tx('new-session', '-d', '-s', 'ctl', 'read -r _; exit 1');
     assert.equal(ctl.status, 0, ctl.stderr);
     const cp = (f.tx('list-panes', '-t', 'ctl', '-F', '#{pane_id}').stdout || '').trim();
