@@ -84,7 +84,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
            or a task created with one, carries no movedAt). */
         const givenAt = x.movedAt || x.createdAt || t.createdAt || null;
         /* #4787 (10-08 feedback: an hourly check lost results and took a manual rerun): a repeating task here is due (the
-           waitingForNextRun check above let it through), so the line names the run that is due and how to record it. */
+           holdsNoWorkNow check above let it through), so the line names the run that is due and how to record it. */
         /* Review 1: the LATEST due slot (what `kosmos task ran` answers and what the reviewer's line names), not the
            first unrun one, which after a long gap is days old; "and earlier ones" when more than one is outstanding. */
         let due = {};
