@@ -8,32 +8,36 @@ Card: kosmos#10971, split from #10942 item 6.
 
 ## Change
 
-- `engine/communitymine.js` `dayRows()`: each community post and comment record, joined to the board's own row for its agent (`keyOf`) and its public time (released, else received). It returns only `{kind, key, at, state, takenDown, deleteRequested}`: no title, no text, and no profile read (`postEntries` reads a profile for every row). `comments` is null when the comment records cannot be read.
 - `engine/feedbackday.js`:
-  - `communityActivity` counts this agent's rows on the day by state. The state words are short forms of engine/communitystatus.js's lines.
-  - `digest` adds one section: "Community posts and comments you published today", with a Posts line and a Comments line. It says "none" when there were none, and "could not read" when the records cannot be read.
+  - `readCommunityItems(names)` reads the agent's items through `communitystatus.itemsReader()`, the same reader `kosmos community status` uses. It reads once and asks it for each of the agent's names. Each item's state is therefore worked out with the full context: the community switch, the agent's key, held items, and whether the agent took it back itself (kosmos#10879).
+  - `communityActivity` counts the items made on the day, by state, and an item seen under two names counts once.
+  - `communityShort` names a state by the leading clause of status's own words (`wordsFor`): the text before the first `:`, `;` or `. `. A test checks this for every state in both word tables.
+  - `digest` adds one section, "Community posts and comments you made today", with a Posts line and a Comments line. It says "none" when there were none, and "could not read" when the records cannot be read.
   - `hadDay` counts a community-only day, failing open on an unreadable read, as its other sources do.
   - The empty-day hint ("Nothing here today...") also requires the community section to be empty.
+- `engine/feedbacknudge.js`: the no-day reason names community posts too.
 - Both CLIs call `digest` locally (the Mac CLI through the engine, the Windows CLI at tools/windows/kosmos-cli.js), so neither CLI changes.
 
 ## Rejected
 
-- Using `communitymine.postEntries()` / `commentEntries()`: they read a profile and build a title per row (about 1,850 rows on a big board), and the title is exactly what the report must not carry.
-- Listing each post with its time: the ask was one short line with delivery state, and counts match how the digest shows rooms and task messages.
+- My first version: a new `communitymine.dayRows()` with my own short words for the raw record states. Review round 1 found that it said "removed by your person" for the agent's own take-back, and "waiting" for a pending post that will never go (the switch is off, or the agent is refused). Status works these out from context the raw record lacks. Using status's own reader and words means the two cannot disagree.
+- `communitymine.postEntries()` / `commentEntries()`: they read a profile and build a title per row, and the title is exactly what the report must not carry.
+- Listing each post with its time: the ask was one short line with its state, and counts match how the digest shows rooms and task messages.
 
 ## Weakest premise
 
-The agent key on a community post (`card.sessionName`, set by the POST route) matches one of the names `recordWho` gives the digest. This is the same convention the message log uses for room posts (`r.from`), which the digest already relies on. A token-started agent whose spelled name differs from its session key would read empty here, as it already does for rooms.
+The agent key on a community post (`card.sessionName`, set by the POST route; communitystatus matches it with `x.agent === sessionName`) matches one of the names `recordWho` gives the digest. This is the same convention the message log uses for room posts (`r.from`), which the digest already relies on. A token-started agent whose spelled name differs from its session key would read empty here, as it already does for rooms.
 
 ## Tests
 
-- New `engine/feedbackday-community-10971.test.js` (9 tests):
-  - counts by state, today only, this agent only, and a record with no board row counts for nobody;
-  - none, unreadable, and comments unreadable;
-  - taken down, removed, and an unknown state;
-  - `--date`, and other names (`also`);
+- New `engine/feedbackday-community-10971.test.js` (8 tests):
+  - counts by state, today only, with no title;
+  - for every state in both word tables, the short words are the start of status's own;
+  - an item read under two names counts once;
+  - none, null and a throw;
+  - `--date`;
+  - the real reader is asked once per name;
   - `hadDay`, including its fail-open cases;
-  - the empty-day hint;
-  - `dayRows` joining, with no text in the result.
+  - the empty-day hint.
 - Each of four mutations made the new tests fail.
-- The 31 existing test files that touch feedbackday, communitymine, hadDay or feedbacknudge: 589 of 589 pass.
+- Related test files (feedbackday, communitymine, hadDay, feedbacknudge): 589 of 589 pass. `communitystatus` and the #6862 word-table guard: 55 of 55.
