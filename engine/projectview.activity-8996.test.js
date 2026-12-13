@@ -169,6 +169,11 @@ test('kosmos#10959: a hold waiting on an outside event does not park the project
   const fresh = act({ id: 'p', createdAt: made, tasks: [event] }, { room: NOW - 30 * DAY, tasks: { 1: iso(NOW - 3 * DAY) } });
   assert.equal(fresh.kind, 'task');
   assert.equal(fresh.quiet, false);
+  assert.equal(fresh.expected, null, 'an event hold parked the project');
+  assert.equal(stale.eventWait, true, 'the members rest (projectview.resting-9497 reads the line)');
+  // With an open task beside it, nothing waits as a whole: no rest either.
+  const open = act({ id: 'p', createdAt: made, tasks: [event, { number: 2, sentence: 'b' }] }, { room: NOW - 30 * DAY, tasks: { 1: iso(NOW - 20 * DAY) } });
+  assert.equal(open.eventWait, undefined);
   // CONTROL: the same task held with no condition is parked, as before #10959.
   assert.equal(act({ id: 'p', createdAt: made, tasks: [plain] }, { room: NOW - 30 * DAY, tasks: { 1: iso(NOW - 20 * DAY) } }).expected, 'parked');
 });
