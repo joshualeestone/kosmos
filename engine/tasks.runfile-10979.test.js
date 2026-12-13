@@ -53,17 +53,23 @@ test('#10979: a file changed between the run before and this report is "in the r
   assert.equal(rows[2].fileInRun, false);
 });
 
-test('#10979: a first run is judged from when the task was made; a time after the report (past the skew) is not in the run', () => {
+test('#10979 review 4: a first run is judged from when the repeat was set (else when the task was made); past the report it is not in the run', () => {
   const { id, n } = freshRepeating();
-  const made = Date.parse(stored(id, n).createdAt);
-  tasks.recordRun(id, n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: made + 1000 } });
-  assert.equal(stored(id, n).lastRunFile.inRun, true, 'changed after the task was made, before the report');
-  assert.equal(stored(id, n).lastRunFile.since, 'made', 'a first run is judged from when the task was made');
-  assert.equal(runs(id, n)[0].fileSince, 'made');
+  const setAt = Date.parse(stored(id, n).repeatSetAt);
+  assert.ok(Number.isFinite(setAt), 'CONTROL: setting the repeat records when');
+  tasks.recordRun(id, n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: setAt + 1000 } });
+  assert.equal(stored(id, n).lastRunFile.inRun, true, 'changed after the repeat was set, before the report');
+  assert.equal(stored(id, n).lastRunFile.since, 'set');
+  assert.equal(runs(id, n)[0].fileSince, 'set');
   const b = freshRepeating();
-  const madeB = Date.parse(stored(b.id, b.n).createdAt);
-  tasks.recordRun(b.id, b.n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: madeB - 5 * MIN } });
-  assert.equal(stored(b.id, b.n).lastRunFile.inRun, false, 'changed before the task existed');
+  tasks.recordRun(b.id, b.n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: Date.parse(stored(b.id, b.n).repeatSetAt) - 5 * MIN } });
+  assert.equal(stored(b.id, b.n).lastRunFile.inRun, false, 'changed before the repeat was set');
+  // A task from before repeatSetAt existed: judged from when it was made.
+  const m = freshRepeating();
+  projects.mutate(m.id, (p) => { const t = tasks.byNumber(p, m.n); delete t.repeatSetAt; return p; });
+  const made = Date.parse(stored(m.id, m.n).createdAt);
+  tasks.recordRun(m.id, m.n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: made + 1000 } });
+  assert.deepEqual([stored(m.id, m.n).lastRunFile.inRun, stored(m.id, m.n).lastRunFile.since], [true, 'made']);
   const c = freshRepeating();
   tasks.recordRun(c.id, c.n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: T0 + 30 * 1000 } });
   assert.equal(stored(c.id, c.n).lastRunFile.inRun, true, 'half a minute after the report: a clock a little ahead');
@@ -91,6 +97,7 @@ test('#10979: the CLI activity words say what Kosmos saw: changed since the run 
   const before = phrase({ kind: 'run', by: 'mara', file: 'report.csv', fileAt: at, fileInRun: false });
   assert.match(before, /^mara ran it, named report\.csv \(last changed .+, not since the run before\)$/);
   assert.match(phrase({ kind: 'run', by: 'mara', file: 'report.csv', fileAt: at, fileInRun: true, fileSince: 'made' }), /\(changed .+, since the task was made\)$/);
+  assert.match(phrase({ kind: 'run', by: 'mara', file: 'report.csv', fileAt: at, fileInRun: true, fileSince: 'set' }), /\(changed .+, since it was set to repeat\)$/);
   assert.equal(phrase({ kind: 'run', by: 'mara', note: 'exported' }), 'mara ran it: exported', 'CONTROL: no file, as before');
 });
 
@@ -103,11 +110,16 @@ test('#10979 review 2: a run window starts a minute after the run before, so one
   assert.equal(stored(id, n).lastRunFile.inRun, true, 'CONTROL: 90 s after the run before is in this run');
 });
 
-test('#10979 review 2: a first run on a task with no readable creation time never counts its file as in the run', () => {
+test('#10979 review 4: with no known start (no repeat time, no creation time) a first run records the file with no verdict', () => {
   const { id, n } = freshRepeating();
-  projects.mutate(id, (p) => { const t = tasks.byNumber(p, n); delete t.createdAt; return p; });
+  projects.mutate(id, (p) => { const t = tasks.byNumber(p, n); delete t.createdAt; delete t.repeatSetAt; return p; });
   tasks.recordRun(id, n, 'mara', 'export', T0, { file: { name: 'r.csv', mtimeMs: T0 - MIN } });
-  assert.equal(stored(id, n).lastRunFile.inRun, false);
+  const f = stored(id, n).lastRunFile;
+  assert.equal('inRun' in f, false, 'no verdict');
+  assert.equal(f.since, 'unknown');
+  const row = runs(id, n)[0];
+  assert.equal('fileInRun' in row, false);
+  assert.match(phrase(row), /^mara ran it, named r\.csv \(last changed [^)]+\): export$/, 'the words claim no window');
 });
 
 test('#10979 review 3: clearing the repeat rule drops the last run\'s file with the other last-run fields', () => {

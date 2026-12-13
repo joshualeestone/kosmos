@@ -3279,7 +3279,8 @@ async function taskTold(ctx, args) {
 /* kosmos#10979: what the board saw of the file a run named (install/kosmos says the same). */
 function runFileLine(f, named) {
   if (!f || typeof f.name !== 'string') return '';
-  const since = f.since === 'made' ? 'the task was made' : 'the run before';
+  if (typeof f.inRun !== 'boolean') return 'Kosmos recorded when ' + named + ' last changed, but cannot tell when this task\'s runs started, so it does not say whether that was in this run.';
+  const since = f.since === 'set' ? 'it was set to repeat' : f.since === 'made' ? 'the task was made' : 'the run before';
   return f.inRun === true ? 'Kosmos saw ' + named + ' change since ' + since + '.' : 'Kosmos did not see ' + named + ' change since ' + since + ': it last changed earlier. The run is recorded, and its page says so.';
 }
 /* kosmos#5836: the reading against what the PERSON was last told, never against the last run (install/kosmos says the same). */

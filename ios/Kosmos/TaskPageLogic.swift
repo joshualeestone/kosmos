@@ -557,8 +557,12 @@ extension Board {
             // kosmos#10979: the file the run named, with the time Kosmos read off it and whether that is since the run before.
             var fileWords = ""
             if let name = s("file"), let at = s("fileAt") {
-                let since = s("fileSince") == "made" ? "the task was made" : "the run before"
-                fileWords = ", named " + name + " (" + (ev["fileInRun"] as? Bool == true ? "changed " + timed(at) + ", since " : "last changed " + timed(at) + ", not since ") + since + ")"
+                let since = s("fileSince") == "set" ? "it was set to repeat" : s("fileSince") == "made" ? "the task was made" : "the run before"
+                if let inRun = ev["fileInRun"] as? Bool {
+                    fileWords = ", named " + name + " (" + (inRun ? "changed " + timed(at) + ", since " : "last changed " + timed(at) + ", not since ") + since + ")"
+                } else {
+                    fileWords = ", named " + name + " (last changed " + timed(at) + ")"
+                }
             }
             return (who.map { $0 + " ran it" } ?? "Ran") + (ev["late"] as? Bool == true ? ", late" : "") + missedWords + unchanged + fileWords
                 + (s("note").map { ": " + $0 } ?? "")

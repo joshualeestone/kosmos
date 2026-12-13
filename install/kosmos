@@ -9813,10 +9813,11 @@ KOSMOS_PIECES
             # kosmos#10979: what the board saw of the file this run named (the board's answer, not the clock here).
             if [ -n "$runfile" ]; then
               local _fsince='the run before'
-              case "$body" in *'"since":"made"'*) _fsince='the task was made' ;; esac
+              case "$body" in *'"since":"set"'*) _fsince='it was set to repeat' ;; *'"since":"made"'*) _fsince='the task was made' ;; esac
               case "$body" in
                 *'"duplicate":true'*) ;;
                 *'"lastRunFile":{'*'"inRun":true'*) say "Kosmos saw ${runfile##*/} change since $_fsince." ;;
+                *'"lastRunFile":{'*'"since":"unknown"'*) say "Kosmos recorded when ${runfile##*/} last changed, but cannot tell when this task's runs started, so it does not say whether that was in this run." ;;
                 *'"lastRunFile":{'*) say "Kosmos did not see ${runfile##*/} change since $_fsince: it last changed earlier. The run is recorded, and its page says so." ;;
               esac
             fi

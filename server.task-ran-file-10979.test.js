@@ -84,13 +84,15 @@ test('#10979: outside the folder, a link, a hidden folder, a folder, a missing f
     [path.join(folder, 'sub'), /not a file we can check/],
     [path.join(folder, 'gone.csv'), /not there/],
     [folder, /not in this project's folder/],
-    ['', /name the file as a path/],
-    [42, /name the file as a path/],
+    ['', /name the file as a full path/],
+    [42, /name the file as a full path/],
+    ['exports/a.csv', /name the file as a full path/],   // review 4: the board never resolves against its own working folder
   ];
   for (const [file, why] of cases) {
     const r = await ran(id, n, { note: 'x', file });
     assert.equal(r.status, 400, String(file) + ': ' + JSON.stringify(r.json));
     assert.match(r.json.error, why, String(file));
+    assert.match(r.json.error, /this run was not recorded$/, 'review 4: the refusal says the run was not recorded');
   }
   assert.equal(runsOf(id, n).lastRunAt, undefined, 'a refused run is not recorded');
   // CONTROL: the same route takes a real file in that folder.
