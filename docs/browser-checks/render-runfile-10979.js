@@ -7,7 +7,7 @@
  *  - F1 a run recorded through the REAL route (POST .../ran with `file`, the board reading the file's time itself; sent as
  *    the screen sends it, so it is the person's run, "You ran it") shows
  *    "named <name> (changed <time>, since the run before)" in the task's history,
- *  - F2 a first run whose file last changed before the task was made shows "last changed <time>, not since the task was made",
+ *  - F2 a first run whose file last changed before its task was set to repeat shows "last changed <time>, not since it was set to repeat",
  *  - F3 a CONTROL task whose runs name no file has no file words,
  *  - F4 light 1400 and dark 390, a long file name wraps (no sideways scroll), and no page errors. Screenshots go to
  *    $SHOTS when it is set.
@@ -101,7 +101,7 @@ function chk(ok, label, extra) {
       const esc = NAME.replace(/[.]/g, '\\.');
       chk(rows.some((r) => new RegExp('You ran it.*, named ' + esc + ' \\(changed .+, since the run before\\): exported').test(r)),
         `${tag} F1 the route's run says its file changed during the run`, JSON.stringify(rows));
-      chk(rows.some((r) => /Ada ran it.*, named old\.csv \(last changed .+, not since the task was made\): old export/.test(r)),
+      chk(rows.some((r) => /Ada ran it.*, named old\.csv \(last changed .+, not since it was set to repeat\): old export/.test(r)),
         `${tag} F2 a file last changed before the run says so`, JSON.stringify(rows));
       chk(rows.filter((r) => /, named /.test(r)).length === 2, `${tag} F2 only the two runs that named a file say "named"`, JSON.stringify(rows));
       if (shots) await page.screenshot({ path: path.join(shots, `runfile-${theme}-${width}.png`), fullPage: false });
@@ -110,7 +110,7 @@ function chk(ok, label, extra) {
 
       await openTask(page, 2);
       const control = await rowsOf(page);
-      chk(control.length >= 2 && control.every((r) => !/, named |since the run before|since the task was made/.test(r)), `${tag} F3 the control task's runs name no file`, JSON.stringify(control));
+      chk(control.length >= 2 && control.every((r) => !/, named |since the run before|since the task was made|since it was set to repeat/.test(r)), `${tag} F3 the control task's runs name no file`, JSON.stringify(control));
       chk(errs.length === 0, `${tag} F4 no page errors`, JSON.stringify(errs));
       await page.close();
     }

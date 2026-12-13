@@ -234,6 +234,10 @@ do {
     check(before.hasPrefix("Ran, named report.csv (last changed ") && before.hasSuffix(", not since the run before)"), "run file: not since, got " + before)
     let first = Board.activityPhrase(["kind": "run", "file": "a.csv", "fileAt": "2026-12-12T10:00:00.000Z", "fileInRun": true, "fileSince": "made"], name: named)
     check(first.hasSuffix(", since the task was made)"), "run file: a first run, got " + first)
+    let setRun = Board.activityPhrase(["kind": "run", "file": "s.csv", "fileAt": "2026-12-12T10:00:00.000Z", "fileInRun": false, "fileSince": "set"], name: named)
+    check(setRun.hasSuffix(", not since it was set to repeat)"), "run file: judged from the repeat, got " + setRun)
+    let noStart = Board.activityPhrase(["kind": "run", "file": "n.csv", "fileAt": "2026-12-12T10:00:00.000Z", "fileSince": "unknown"], name: named)
+    check(noStart.hasPrefix("Ran, named n.csv (last changed ") && !noStart.contains("since"), "run file: no verdict, got " + noStart)
     check(Board.activityPhrase(["kind": "run", "file": "report.csv"], name: named) == "Ran", "run file: no time, no file words")
 }
 check(Board.activityPhrase(["kind": "run", "missedBefore": 1e300], name: { $0 }) == "Ran, after 1000000000 missed runs"

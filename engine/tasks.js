@@ -2904,13 +2904,15 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
     if (isPerson) { changed.lastRunByPerson = true; delete changed.lastRunBy; } else { changed.lastRunBy = runner; delete changed.lastRunByPerson; }
     // kosmos#5836: a run with a reading replaces the last verified value; a run without one leaves it as it was.
     if (reading) changed.verified = { value: reading, at: changed.lastRunAt, ...(isPerson ? { person: true } : { by: runner }) };
-    /* kosmos#10979: the run's window starts at the run before it (a first run: when the task was made) and ends at this
-       report, with RUN_FILE_SKEW_MS after it for a clock a little ahead. inRun says the file changed inside it. */
+    // kosmos#10979 (the window is set out in .claude/plans/runfile-10979.md).
     if (fileIn) {
       const prevRun = Date.parse(t.lastRunAt || '');
-      const from = prevRun ? prevRun + RUN_FILE_SKEW_MS : Date.parse(t.createdAt || '');
-      const inRun = Number.isFinite(from) && fileIn.mtimeMs > (prevRun ? from : from - 1) && fileIn.mtimeMs <= at + RUN_FILE_SKEW_MS;
-      runFile = { name: fileIn.name, at: new Date(fileIn.mtimeMs).toISOString(), inRun, ...(prevRun ? {} : { since: 'made' }) };
+      const setAt = Date.parse(t.repeatSetAt || '');
+      const madeAt = Date.parse(t.createdAt || '');
+      const since = prevRun ? null : setAt ? 'set' : madeAt ? 'made' : 'unknown';
+      const notAfterReport = fileIn.mtimeMs <= at + RUN_FILE_SKEW_MS;
+      const afterStart = prevRun ? fileIn.mtimeMs > prevRun + RUN_FILE_SKEW_MS : since === 'set' ? fileIn.mtimeMs >= setAt : since === 'made' ? fileIn.mtimeMs >= madeAt : false;
+      runFile = { name: fileIn.name, at: new Date(fileIn.mtimeMs).toISOString(), ...(since === 'unknown' ? {} : { inRun: afterStart && notAfterReport }), ...(since ? { since } : {}) };
       changed.lastRunFile = runFile;
     } else delete changed.lastRunFile;
     /* kosmos#5643: an UNCHANGED run found nothing new: said with --unchanged (opts.unchanged), or a note that is the same
@@ -2959,7 +2961,7 @@ function recordRun(projectId, n, by, note, at = Date.now(), opts = {}) {
   });
   if (duplicate) { const out = Object.assign({}, changed, { duplicate: true }); if (prior) RUN_BEFORE.set(out, prior); return out; }
   if (prior) RUN_BEFORE.set(changed, prior);
-  taskchat.record(projectId, changed.number, { kind: 'run', ...(isPerson ? { person: true } : { by: runner }), ...(said ? { note: said } : {}), ...(changed.lastRunLate ? { late: true } : {}), ...(skipped ? { missedBefore: skipped.count, ...(skipped.more ? { missedMore: true } : {}) } : {}), ...(changed.lastRunUnchanged ? { unchanged: true, ...(inferred ? { inferred: true } : {}) } : {}), ...(runFile ? { file: runFile.name, fileAt: runFile.at, fileInRun: runFile.inRun, ...(runFile.since ? { fileSince: runFile.since } : {}) } : {}) });   // flat: taskchat keeps text, numbers and booleans
+  taskchat.record(projectId, changed.number, { kind: 'run', ...(isPerson ? { person: true } : { by: runner }), ...(said ? { note: said } : {}), ...(changed.lastRunLate ? { late: true } : {}), ...(skipped ? { missedBefore: skipped.count, ...(skipped.more ? { missedMore: true } : {}) } : {}), ...(changed.lastRunUnchanged ? { unchanged: true, ...(inferred ? { inferred: true } : {}) } : {}), ...(runFile ? { file: runFile.name, fileAt: runFile.at, ...(typeof runFile.inRun === 'boolean' ? { fileInRun: runFile.inRun } : {}), ...(runFile.since ? { fileSince: runFile.since } : {}) } : {}) });   // flat: taskchat keeps text, numbers and booleans
   return changed;
 }
 
