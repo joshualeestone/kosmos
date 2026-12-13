@@ -122,7 +122,7 @@ function guideText() {
   '',
   '`kosmos task ran <project-id> <task-number> "what this run found"`',
   '',
-  'If the run wrote a file in the project folder (not more than 3 folders down, and not inside a build, dist or other folder Kosmos does not list), add `--file <path>`: Kosmos reads',
+  'If the run wrote a file in the project folder (not more than 3 folders down; not a link, not hidden, and not inside a build, dist or other folder Kosmos does not list), add `--file <path>`: Kosmos reads',
   'the file\'s modified time (never its contents) and says whether it changed since the run before.',
   '',
   '**If a run found nothing new, say so with `--unchanged`, and do not post about',
