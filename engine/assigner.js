@@ -162,7 +162,7 @@ function hasOpenWork(session, projects, now = Date.now()) {   // `now`: step pas
 }
 
 /* #5678 review 2: does `who` holding an open part of `t` keep it busy, by hasOpenWork's own rules (on hold, between
-   runs, built and freed: not busy)? A tree is locked only by holds like that, so a parked hold never locks a tree for
+   runs or a slot an early run answered (kosmos#10944), built and freed: not busy)? A tree is locked only by holds like that, so a parked hold never locks a tree for
    good. Two more than hasOpenWork (review 5: so the two do not fully agree): a holder switched off in this project
    holds nothing here, because the person turned its swarm work off; and a review-only holder (#7429) holds nothing
    here either; in both cases its tree is free to the others. Its callers have
@@ -304,7 +304,7 @@ function pick(session, projects, taken, now, held) {
        an open part of an open task in it), or, this pass, the agent it was just given to (`taken` carries
        "<project>#tree#<root>#<agent>", review 1: a parent and its subtask given to two idle agents in one tick). */
     const tree = tasks.treeOf(p);
-    const holdersOf = tasks.treeHolders(p, tree, (t, who) => busyHold(p, t, who));
+    const holdersOf = tasks.treeHolders(p, tree, (t, who) => busyHold(p, t, who, now));   // kosmos#10944: the step's clock
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       const c = candidateIn(p, tree, holdersOf, t, session, taken);
       if (c && tooNewToGive(t, now)) { if (held) held.young = true; continue; }

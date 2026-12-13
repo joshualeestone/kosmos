@@ -994,3 +994,34 @@ test('#6072 review 3: a new failed ask, short of MAX_ASK_FAILS, drops the older 
     assert.equal(after.next.askGaveUp.has(w.pid), false, 'a stale give-up outlived the start of a new run');
   } finally { w.restore(); }
 });
+
+/* kosmos#10944: an hourly run reported 10 minutes before its slot answers it, so after the slot its holder is offered
+   other work by step itself (the card's ask). The two steps sit 5 minutes before a slot and IDLE_MS later, past the
+   slot's 2-minute run grace. The steps run in 2001 (T0), so step must pass its own clock to hasOpenWork and pick: one
+   that let them read the real clock would find the slot long missed and give nothing. CONTROL: a run 20 minutes before
+   (outside the 15-minute early window) leaves the slot due, and the holder busy. */
+test('kosmos#10944: step offers other work to the holder of an hourly task whose slot an early run answered', () => {
+  const tr = require('./taskrepeat');
+  const HOURLY = { every: 'hour', minute: 0 };
+  const slot = tr.latestAtOrBefore(HOURLY, T0, T0 + 2 * 3600000);
+  const first = slot - 5 * 60000;
+  const second = first + a.IDLE_MS;
+  assert.ok(second - slot > 2 * 60000 && second - slot < 45 * 60000, 'fixture: the second step is not 3 to 45 minutes past the slot: ' + (second - slot) / 60000);
+  for (const [before, given] of [[10, true], [20, false]]) {
+    const w = world([{ name: 'slot' + before }]);
+    try {
+      const hourly = addTask(w.pid, 'Hourly check', { who: w.key['slot' + before] });
+      tasks.setRepeat(w.pid, hourly.number, HOURLY);
+      projects.mutate(w.pid, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === hourly.number
+        ? { ...t, repeatSetAt: new Date(slot - 6 * 3600000).toISOString(), lastRunAt: new Date(slot - before * 60000).toISOString() } : t)) }));
+      const other = addTask(w.pid, 'Write the release notes');
+      const base = { roster: w.cards, setting: ON, records: projects.readAll(), commitments: w.states() };
+      const one = a.step({ prev: undefined, ...base, now: first });
+      const two = a.step({ prev: one.next, ...base, now: second });
+      const picks = two.toAssign.filter((x) => x.projectId === w.pid && x.n === other.number);
+      assert.equal(picks.length, given ? 1 : 0, given
+        ? 'the holder of an early-answered hourly task was not offered other work'
+        : 'CONTROL: the holder of a due, unanswered hourly run was given other work');
+    } finally { w.restore(); }
+  }
+});
