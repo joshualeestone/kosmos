@@ -1550,7 +1550,7 @@ struct ChatView: View {
     // One file at a time: a second tap while one is on its way does nothing, so a fetched file is never replaced
     // before it is shown (and removed when it closes).
     private func openFile(_ f: Board.Attachment) {
-        guard !fileStates.values.contains(.loading), previewURL == nil else { return }
+        guard f.gone == nil, !fileStates.values.contains(.loading), previewURL == nil else { return }   // kosmos#11014
         fileStates[f.id] = .loading
         let opened = epoch
         Task {

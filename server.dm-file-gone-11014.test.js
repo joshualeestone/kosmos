@@ -1,0 +1,74 @@
+'use strict';
+require('./test-support/tmpscope');   // this file's temp dirs are removed when it exits (#4273)
+
+/**
+ * kosmos#11014 (the third condition of the 2026-12-11 backup ruling on #7404): a restored chat never offers to open a
+ * file that is not there. Through the REAL direct-message thread route: a file this agent's chat still holds comes back
+ * unchanged (CONTROL), one whose record came back without it (as a restore leaves a file the backup refused) is marked
+ * `gone: 'backup'`, one with neither is `gone: 'removed'`. The page's card (pjAttachmentCard) and the iPhone's
+ * (Board.Attachment.gone) read the mark; a room's post has had it since kosmos#10780.
+ *
+ *   node --test server.dm-file-gone-11014.test.js
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dmgone-11014-')));
+const mk = (n) => { const d = path.join(SANDBOX, n); fs.mkdirSync(d, { recursive: true }); return d; };
+process.env.AGENT_WORKFORCE_HOME = mk('home');
+process.env.AGENT_WORKFORCE_DATA = mk('data');
+process.env.AGENT_WORKFORCE_WORKERS = mk('workers');
+process.env.AGENT_WORKFORCE_PROJECTS = mk('projects');
+process.env.AGENT_WORKFORCE_LAUNCH = mk('launch');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const store = require('./engine/store');
+const chat = require('./engine/chat');
+const attachments = require('./engine/attachments');
+const fleet = require('./test-support/fleet');
+const { start, server } = require('./server');
+const { assertSandboxedDataRoot } = require('./test-support/data-root-sandbox');
+
+const NAME = 'agy11014';
+assertSandboxedDataRoot(SANDBOX, [store.ROOT, chat.threadFile(chat.DIRECT, NAME), attachments.ROOT]);
+
+let base;
+test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
+test.after(() => { try { server.closeAllConnections(); server.close(); } catch { /* best effort */ } });
+
+const saved = (name) => attachments.read(attachments.save('agent', NAME, { name, type: 'application/octet-stream', bytes: Buffer.from('hello'), by: 'person' }).id);
+
+test('kosmos#11014: the DM thread marks a file the chat no longer holds; a held file comes back unchanged (CONTROL)', async () => {
+  const board = fleet.install([fleet.agent(NAME, { state: 'idle' })]);
+  try {
+    const kept = saved('ledger.docx');
+    const lost = saved('report.docx');
+    const removed = saved('notes.pdf');
+    chat.appendMessage(chat.DIRECT, NAME, { text: 'three files', at: new Date().toISOString(), ...attachments.rowFields([kept, lost, removed]) });
+    fs.unlinkSync(lost.file);   // as a restore leaves it: record.json backed up, the file refused
+    fs.rmSync(path.dirname(removed.file), { recursive: true, force: true });
+    const res = await fetch(`${base}/api/agent/${NAME}/thread`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    const row = (body.messages || []).find((m) => m && m.text === 'three files');
+    assert.ok(row, 'the row is served');
+    const byName = Object.fromEntries(row.attachments.map((a) => [a.name, a]));
+    assert.equal(byName['ledger.docx'].gone, undefined, 'CONTROL: a held file is not marked');
+    assert.equal(byName['report.docx'].gone, 'backup');
+    assert.equal(byName['report.docx'].preview, null);
+    assert.equal(byName['notes.pdf'].gone, 'removed');
+    assert.equal(row.attachment.gone, undefined, 'the single field older rows read is the first file, held');
+  } finally { board.restore(); }
+});
+
+test('kosmos#11014: withPresence looks in the agent store only for scope agent; the room call (no scope) is the project store as before', () => {
+  const held = attachments.rowField(saved('plan.docx'));
+  assert.equal(attachments.withPresence(held, NAME, 'agent').gone, undefined, 'held in this agent\'s store');
+  assert.equal(attachments.withPresence(held, NAME).gone, 'removed', 'CONTROL: the project store of that name has no such file');
+  assert.equal(attachments.withPresence(held, 'someone-else', 'agent').gone, 'removed', 'another agent\'s store is not this chat\'s');
+});
