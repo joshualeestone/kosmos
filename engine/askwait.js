@@ -125,8 +125,9 @@ function itemLine(x, now) {
   }
   if (x.kind === 'hold') {
     const why = plain(x.because, WORDS_CAP);
-    // The command only for an id that can be typed back whole (as agentnudge's review 3): a cut one would not work.
-    const id = typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) && /[^.]/.test(x.projectId) ? x.projectId : null;   // and not only dots (review 4)
+    // The command only for an id both CLIs accept typed back whole, as agentnudge's: a plain token of at most 80
+    // characters that is not only dots. A cut or refused id would give a command that does not work.
+    const id = typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) && /[^.]/.test(x.projectId) ? x.projectId : null;
     return '- ' + age + ': task ' + x.number + ' of ' + (id || plain(x.projectId, 80)) + ', on hold for them: "' + plain(x.title, TITLE_CAP) + '"'
       + (why ? ', because "' + why + '"' : '') + (id ? ' (kosmos task show ' + id + ' ' + x.number + ')' : '');
   }
