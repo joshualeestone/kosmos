@@ -10693,6 +10693,7 @@ cmd_agent() {
       restart) say_not_up "nothing can be restarted" ;;
       model) say_not_up "it cannot read or change a model" ;;
       list) say_not_up "it cannot list the agents" ;;
+      teams) say_not_up "it cannot list the teams" ;;
       check) say_not_up "no agent can be asked" ;;
       *) say_not_up "an agent cannot be made" ;;
     esac
@@ -10785,7 +10786,7 @@ cmd_agent() {
       # An exit of 4 is the word matching nothing, and 5 is the board saying why it has no list (both said by the
       # reader); anything else is an answer it could not read.
       local _trc=0
-      printf '%s' "$body" | CL_MOD="$(kosmos_engine_module clilists)" CL_WORD="${1:-}" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(j&&typeof j.error==="string"&&!Array.isArray(j.teams)){console.log("Kosmos could not list the teams: "+j.error.replace(/[\u0000-\u001f\u007f]+/g," ").trim()+".");process.exit(5)}if(!j||!Array.isArray(j.teams))process.exit(3);const r=require(process.env.CL_MOD).teamLines(j.teams,process.env.CL_WORD);console.log(r.lines.join("\n"));process.exitCode=r.code?4:0})' || _trc=$?
+      printf '%s' "$body" | CL_MOD="$(kosmos_engine_module clilists)" CL_WORD="${1:-}" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(j&&typeof j.error==="string"&&!Array.isArray(j.teams)){console.log("Could not list the teams: "+j.error.replace(/[\u0000-\u001f\u007f]+/g," ").trim()+".");process.exit(5)}if(!j||!Array.isArray(j.teams))process.exit(3);const r=require(process.env.CL_MOD).teamLines(j.teams,process.env.CL_WORD);console.log(r.lines.join("\n"));process.exitCode=r.code?4:0})' || _trc=$?
       [ "$_trc" -eq 0 ] || [ "$_trc" -eq 4 ] || [ "$_trc" -eq 5 ] || { say "Kosmos gave an answer we could not read when listing the teams."; exit 1; }
       [ "$_trc" -eq 0 ] || exit 1   # the reader has said which word matched nothing, or why there is no list
       ;;

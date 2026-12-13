@@ -103,7 +103,7 @@ test('#11022: a word narrows the list; a word matching nothing says so and exits
 test('#11022: a board with no catalogue says why, in one line, and exits 1', { skip: SKIP_POSIX_SHELL }, () => withStub({ ['GET ' + ROUTE]: { status: 503, json: { error: 'the ready-made teams have not downloaded yet' } } }, async (port) => {
   const r = await cli(port, ['agent', 'teams']);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /Kosmos could not list the teams: the ready-made teams have not downloaded yet\./);
+  assert.match(r.out, /Could not list the teams: the ready-made teams have not downloaded yet\./);
   assert.doesNotMatch(r.out, /could not read/);
 }));
 
@@ -126,3 +126,12 @@ test('#11022: kosmos agent help names the verb', { skip: SKIP_POSIX_SHELL }, () 
   const r = await cli(port, ['agent', 'help']);
   assert.match(r.out, /kosmos agent teams \[<word>\] +list the ready-made teams this Kosmos offers/);
 }));
+
+test('#11022 review 1: with Kosmos not running it says the teams cannot be listed, not that an agent cannot be made', { skip: SKIP_POSIX_SHELL }, async () => {
+  // A port nothing listens on: taken from a server that is then closed.
+  const port = await new Promise((resolve) => { const s = http.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+  const r = await cli(port, ['agent', 'teams']);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /so it cannot list the teams\./);
+  assert.doesNotMatch(r.out, /an agent cannot be made/);
+});

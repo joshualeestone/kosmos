@@ -3933,7 +3933,7 @@ async function agentTeams(ctx, args) {
   if (!r.reached) return ctx.unreachable('list the teams');
   const j = r.json;
   if (j && typeof j.error === 'string' && !Array.isArray(j.teams)) {
-    ctx.err('Kosmos could not list the teams: ' + j.error.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() + '.');
+    ctx.err('Could not list the teams: ' + j.error.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() + '.');
     return 1;
   }
   const teams = j && Array.isArray(j.teams) ? j.teams : null;

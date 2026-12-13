@@ -291,7 +291,7 @@ test('#11022: the rows the route really sends read as intended (teamseed.list on
   assert.equal(r.ok, true);
   const lines = teamLines(r.teams).lines;
   assert.equal(lines[0], 'Finance:');
-  assert.match(lines[1], /^ {2}ap {2}AP Team {2}\(2 agents, workflow included(, Kosmos\+)?\)$/);
+  assert.match(lines[1], /^ {2}ap {2}AP Team {2}\(2 agents, workflow included, Kosmos\+\)$/);
   assert.equal(lines[2], '      Pays bills.');
   assert.deepEqual(lines.slice(3), ['', 'Personal:', '  trip  Trip Planner  (1 agent)', '      Plans a trip.']);
 });

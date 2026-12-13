@@ -24,3 +24,13 @@ Decision and reasoning: kosmos#11022 comment of 2026-12-13 (Ice Cream Kitty).
   a 503 {error} said with its reason and exit 1, an option refused, a second word refused.
 - Windows CLI: the same arms through tools/windows/kosmos-cli.js.
 - The agent-token gate test: GET /api/teams/seeded admitted with only an agent token; HEAD and POST on the path not.
+
+## Review round 1 (decided)
+- A token-only caller gets the catalogue's unforced refresh (its ten-minute gap holds even with no catalogue held);
+  the person's call keeps teamseed.refresh, which forces a download when none is held. Without this, an agent running
+  `kosmos agent teams` in a loop on an offline board made one download per call. Pinned by
+  server.agent-teams-download-11022.test.js, whose board-token arm is the control.
+- The Mac CLI's not-running line for `agent teams` is its own ("it cannot list the teams").
+- The board's reason is printed after "Could not list the teams: " (two of its sentences already begin "Kosmos").
+- Left as is: the Mac prints that line on stdout and Windows on stderr, as each CLI's siblings do; a catalogue group
+  literally named "Modules", "Business" or "Personal" would share that heading (none does).
