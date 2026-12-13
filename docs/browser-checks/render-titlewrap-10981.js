@@ -7,10 +7,10 @@
  *  - W1 a task titled "Monday " plus one 168-character word: the heading wraps it, its content fits its box, and the
  *    page does not scroll sideways,
  *  - W2 CONTROL a project named with one long word (57 characters; names stop at 60): its heading already had its
- *    own rule (one line with an ellipsis on a computer, wrapped on a phone), and the new rule leaves that as it was:
+ *    own rule (one line with an ellipsis on a computer, clamped to two lines on a phone), and the new rule leaves that as it was:
  *    no sideways scroll, inside the window,
  *  - W3 CONTROL an ordinary title that wraps (at 390) breaks only at spaces: no line starts inside a word,
- *    (only the 390 arm wraps it; at 1400 it fits one line),
+ *    (only the 390 arm must wrap it; at 1400 it may fit one line, depending on the font),
  *  - W4 light 1400 and dark 390, no page errors.
  * W1 needs three lines or more: on main the word already drops to a second line at the space, and overflows there.
  * Chromium only, default layout and look (overflow-wrap: anywhere is used widely in the page already).
@@ -125,7 +125,7 @@ function chk(ok, label, extra) {
       const p1 = await heading(page, 'pj-one-name');
       const ell = await page.evaluate(() => getComputedStyle(document.getElementById('pj-one-name')).textOverflow);
       const asBefore = width >= 1000 ? ell === 'ellipsis' && p1.lines === 1 && p1.own > 0 : p1.own <= 0;  // own > 0: really cut (263 px at 1400)
-      chk(/^Catalogue/.test(p1.text) && asBefore && p1.right <= p1.vw && p1.page <= 0, `${tag} W2 CONTROL a long project name keeps its own rule (an ellipsis on a computer, wrapped on a phone); no sideways scroll`, JSON.stringify({ ...p1, ell }));
+      chk(/^Catalogue/.test(p1.text) && asBefore && p1.right <= p1.vw && p1.page <= 0, `${tag} W2 CONTROL a long project name keeps its own rule (an ellipsis on a computer, clamped on a phone); no sideways scroll`, JSON.stringify({ ...p1, ell }));
 
       chk(errs.length === 0, `${tag} W4 no page errors`, JSON.stringify(errs));
       await page.close();
