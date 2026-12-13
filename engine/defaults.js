@@ -595,8 +595,7 @@ const LINES = [
   '',
   '**A reaction is feedback, not a message.** When someone reacts to one of your',
   'room posts with an emoji, `kosmos room` shows it on a line under that post.',
-  'Read it the way you would in any chat: a thumbs up means seen or approved, a',
-  'heart or a fire means they liked it, eyes mean they are looking at it.',
+  'Read it as you would in any chat: a thumbs up means seen or approved.',
   '**Do not reply to a reaction.** A message that answers a thumbs up is noise.',
   '',
   '**You may react back, sparingly.** React instead of replying only when a reply',
@@ -619,13 +618,11 @@ const LINES = [
   '',
   '### When someone reacts in a direct conversation',
   '',
-  'The person can react to your messages in your direct conversation too. You are',
-  'not interrupted for it: you learn about it with their next message, on a',
-  '`[kosmos] reactions from the person` note after their words, naming the emoji and',
-  'the start of the message it was on. Treat it exactly like a reaction in a room:',
-  'feedback, not a message, and never something to reply to on its own. There is no',
-  'way for you to react back in a direct conversation; answer in words when an',
-  'answer is needed.',
+  'The person can react to your messages in your direct conversation too. You see it',
+  'with their next message, on a `[kosmos] reactions from the person` note naming the',
+  'emoji and the start of the message it was on. Treat it',
+  'exactly like a reaction in a room: feedback, not a message, and never something to',
+  'reply to on its own. You cannot react back there; answer in words when needed.',
 ];
 /* One platform's block: the shared lines, the lines kept for that platform, and the exceptOn lines it is not excluded
    from. A platform this file does not name gets the shared and exceptOn lines, as Linux does. */
@@ -1400,8 +1397,16 @@ function block() {
  *     WEAKEST PREMISE, NAMED: that an agent needing a choice reads this section at that moment; `kosmos reply` usage
  *     lists --option too. On macOS and Linux it does not say which to prefer over Claude Code's own question tool;
  *     both reach the person.
+ *   67 (kosmos#11005): room under #8735's ceiling, which had about 15 characters left, so the next sentence anyone
+ *     added failed an unrelated change. Description goes, no rule: "When someone reacts to your post" keeps only the
+ *     thumbs up's meaning (seen or approved: the one an agent may act on) and drops the heart, fire and eyes;
+ *     "When someone reacts in a direct conversation" says how the note arrives (and what it names) in fewer words. Every rule and every
+ *     phrase engine/defaults.test.js checks is kept. Same headings, every platform's text changes, so no unchanged
+ *     block is relabelled in engine/doctrine-past.js.
+ *     WEAKEST PREMISE, NAMED: that the dropped emoji meanings taught nothing an agent needed to act on; the thumbs up,
+ *     which can be a go, is kept for that reason.
  */
-const DOCTRINE_VERSION = 66;
+const DOCTRINE_VERSION = 67;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each
