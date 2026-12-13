@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: dockdeny-10069
-diff_hash: 1830ea6dec7f6b495969b52fc75986e0929e82c3bf63c6e325b34cf4de7e9936
+diff_hash: 784f1e8adaecb20cc03bbff044ccf7026420f10b1ee729e4878cb4102c5b88cd
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T23:05:06Z
+timestamp: 2026-12-13T23:12:46Z
 iterations: 3
 converged: true
 ---
@@ -24,3 +24,7 @@ converged: true
 
 #### Iteration 3 (opus, blind, whole branch): converged
 - No blocker, no warning. NITs declined, with reasons: the typeof guard protects nothing in the page (it is there for tests that lift a function alone); 133 and 3447 are two true reads (today, and the card's first); badges switched off by name with notices allowed hide the count with no line (the line claims only a refusal); the line clears on the next notice-setting event; a 3996 test title about the ask, not a refusal.
+
+#### Design review (PigeonPete, copy)
+- Approved as is. Suggestion 1 taken: the line also names macOS's "Badge application icon" switch, since a badge switch left off hides the count the same way (badgeSetting .disabled). Suggestion 2 kept with its reason: "within a few minutes" is the code's bound (the badge setting is asked again on each badge update, cached 300 s at most).
+- Validation re-run after that commit: PASSED (579 test files and the gates, 4760 pass, 0 fail); guards rc 0.
