@@ -10,24 +10,27 @@
   them.
 
 ## Call
-The page they came from is the reduced-motion arm (R1). It is the only light remote.test WebKit page without LO1 that
-closes that soon (measured on this Mac: shut starts 1848ms after OPENED_AT, the same stamp the nightly's 2548ms counts from; the other light pages close after 12s, and
-LO1 has a click). Closing a page cancels its polls the same way a navigation does. So the cut-off window also opens when
-a page's teardown starts (`unroute`, which `shut` and the final cleanup both call). Those are counted apart
-("at teardown N"), so a green night says whether teardown was the source.
+The likeliest source is the reduced-motion arm (R1)'s teardown. Three light remote.test WebKit moments can print "no Log
+out click on this page" at about 2.5s: R1 closing (on this Mac its shut starts 1848ms after OPENED_AT, the same stamp
+the nightly's 2548ms counts from), the LO1 page before its click, and any light page during open()'s reload. The other
+light pages close after 12s. Closing a page probably cancels its polls the same way a navigation does (not reproduced
+here, see below). So the cut-off window also opens when a page's teardown starts (`unroute`, which `shut` and the final
+cleanup both call). Those are counted apart ("at teardown N", with the first one's theme and age), so a green night
+says whether teardown was the source and which page it was; a red one now names its phase (below).
 
 Rejected: dropping "no page errors" for WebKit, or ignoring the message at any moment. Either would hide a real
 cross-origin failure or a cut-off in the middle of an arm.
 
 Also considered: open() reloads every page once it is first idle, which also cuts off polls about the same time after
 opening. That is less likely (the reload waits for the network to go quiet) but not ruled out. So the failure text now
-also says which phase each cut-off came in: "in open()" while open() is still loading the page, or "arm +Nms" for how far into its arm (review
-round 1).
+also says which phase each cut-off came in: "in open()" while open() is still loading the page, or "arm +Nms" for
+how far into its arm (review round 1).
 
 ## Weakest premise
 This Mac's WebKit never reports these cut-offs, not even with the polls held in flight at teardown, so the source is
 inferred from timing, not reproduced. If the next nightly is red again with "no Log out click" and an age that is not
-teardown, the source is elsewhere, and the phase in the failure text says whether it was open()'s reload or the arm itself.
+teardown, the source is elsewhere, and the phase in the failure text says whether it was open()'s reload or the arm
+itself.
 
 ## Measured
 - A page error with the board's own cut-off message, thrown once teardown starts: ignored and counted at teardown with
