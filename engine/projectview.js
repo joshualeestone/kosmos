@@ -604,6 +604,10 @@ function activityOf(p, o) {
       if (g === 'built') return true;
       if (g !== 'held') return false;
       const u = holdUntilState(p, t, now);
+      /* kosmos#10959: an outside event (#10951) is never checked, so it is never met: the task waits, and a project
+         whose unfinished tasks all wait so is parked, as a built task waiting on a release is. holdstale nudges a long
+         unchecked wait; the quiet notice would nag a second time for the same one. */
+      if (u && u.unchecked === true) return true;
       return !(u && u.met === true);
     };
     parked = left.length > 0 && left.every(waits);
