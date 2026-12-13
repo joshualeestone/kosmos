@@ -70,6 +70,9 @@ const FLOOR = 10;
    names the routes it sends; pins are source text (comments excluded) that ties those routes to the code. method is
    what the request sets: a literal, none (GET), or 'variable', in which case callers lists every caller's method. */
 const SITES = [
+  // kosmos#10161: Leave it for a missed run; the project id is percent-encoded before the URL is built.
+  { file: 'ios/Kosmos/TasksLogic.swift', text: 'var r = URLRequest(url: url.absoluteURL)', method: 'POST',
+    routes: ['POST /api/project/x/task/1/missed-leave'], pins: ['URL(string: "/api/project/\\(id)/task/\\(number)/missed-leave"'] },
   // kosmos#8626: an OpenAI account's models, for the provider switch's model menu (the board's fillSwitchModel).
   { file: 'ios/Kosmos/AgentInfoLogic.swift', text: 'var r = URLRequest(url: url)', method: 'GET',
     routes: ['GET /api/accounts/openai/models'], pins: ['URLComponents(url: URL(string: "/api/accounts/openai/models"', 'URLQueryItem(name: "dir"'] },
