@@ -88,7 +88,11 @@ jobs:
           done
           size() { du -sk .git/objects | cut -f1; }
           free() { df -k . | awk 'NR==2 {print $4}'; }
-          before=$(size); free_before=$(free)
+          # Reachable objects not on disk (a partial clone's never-fetched blobs). Counted again after the gc: the number
+          # must not rise, so nothing reachable leaves the disk on this runner's git (2.54 on 12-13).
+          missing() { git rev-list --objects --all --missing=print | awk '/^\?/ {n++} END {print n+0}'; }
+          git --version
+          before=$(size); free_before=$(free); miss_before=$(missing)
           echo "runner $RUNNER_NAME, before: .git/objects $((before / 1024)) MB, $((free_before / 1024 / 1024)) GB free"
           git count-objects -vH
           echo "local branches:"; git for-each-ref --format='  %(refname:short) %(objectname:short)' refs/heads
@@ -100,8 +104,11 @@ jobs:
           # Pack the refs first and alone, so a cancel during the long repack cannot leave packed-refs.lock behind.
           git pack-refs --all --prune || { echo "::error::git pack-refs failed: nothing else changed"; exit 1; }
           git reflog expire --expire=now --expire-unreachable=now --all || exit 1
-          git gc --prune=now --quiet || { echo "::error::git gc failed on $RUNNER_NAME after the reflog was expired: nothing is lost (every ref and object is still there), but nothing was compacted. Dispatch again on $RUNNER_NAME."; exit 1; }
+          git gc --prune=now --quiet || { echo "::error::git gc failed on $RUNNER_NAME after the reflog was expired: every ref and what it reaches is still there, and the compaction may be partial. Dispatch again on $RUNNER_NAME."; exit 1; }
           git fsck --connectivity-only --no-dangling || { echo "::error::git fsck after the gc failed on $RUNNER_NAME"; exit 1; }
+          miss_after=$(missing)
+          echo "reachable objects not on disk: $miss_before before, $miss_after after"
+          if [ "$miss_after" -gt "$miss_before" ]; then echo "::error::$((miss_after - miss_before)) reachable objects left the disk on $RUNNER_NAME (each can be fetched again from GitHub); say so on #11018"; exit 1; fi
           after=$(size); free_after=$(free)
           echo "runner $RUNNER_NAME, after: .git/objects $((after / 1024)) MB, $((free_after / 1024 / 1024)) GB free"
           echo "freed $(( (before - after) / 1024 )) MB of .git/objects"
