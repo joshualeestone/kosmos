@@ -8386,7 +8386,7 @@ const REMOTE_AGENT_ROUTES = new Set(['POST /api/report', 'POST /api/reply']);
    The /api/team handler re-enforces auth itself (a valid agent token OR the board
    token; no-credential refused on an enforcing board), exactly as report/reply do
    one layer down -- see that handler. */
-const LOOPBACK_AGENT_ROUTES = new Set(['POST /api/team', 'GET /api/report', 'GET /api/inbox', 'POST /api/file-notices/take', 'GET /api/away']);
+const LOOPBACK_AGENT_ROUTES = new Set(['POST /api/team', 'GET /api/report', 'GET /api/inbox', 'POST /api/file-notices/take', 'GET /api/away', 'GET /api/asks']);   // kosmos#11009: asks, as away
 /* #4491 (proof of concept): agent routes a loopback caller may reach with ONLY its own agent
    token, in the `x-kosmos-agent-token` header, instead of the board token. So an agent need not
    hold the person's credential for its everyday verbs, and a request carrying only an agent
@@ -22616,6 +22616,59 @@ const server = http.createServer(async (req, res) => {
       if (as === 'text') sendText(res, 200, (fn.contextText(taken) || 'No file notices are waiting for you.') + '\n');
       else sendJson(res, 200, { ok: true, notices: taken.notices, dropped: taken.dropped });
     } catch { fail(500, 'we could not read your file notices just now'); }
+    return;
+  }
+  if (pathname === '/api/asks' && req.method === 'GET') {
+    /* kosmos#11009: `kosmos asks`, the caller's own open questions to its person with how long each has waited
+       (engine/askwait.js): its standing needs_you report, the open tasks it holds on hold for the person, and the direct
+       messages it sent after the person last wrote. Resolved as /api/away resolves its caller (token first, then pane; a
+       bare pane is refused on an enforcing board), with no agent parameter, so an agent holding only its own token reads
+       only its own. `as=text` the lines it reads; otherwise JSON. Read-only. */
+    req.resume();
+    let as = null;
+    let fromPane = null;
+    try {
+      const q = new URL(req.url, ROUTING_BASE).searchParams;
+      as = q.get('as');
+      fromPane = q.get('from_pane');
+    } catch { as = null; fromPane = null; }
+    const fail = (status, msg) => {
+      if (as === 'text') sendText(res, status, msg + '\n');
+      else sendJson(res, status, { ok: false, because: msg });
+    };
+    try {
+      const roster = await safeRosterUnheld({ after: false });
+      if (roster === null) { fail(503, 'we could not check which agents are running, so we could not tell who is asking'); return; }
+      const denyPaneFallback = boardAuthState.on
+        && !boardauth.tokenOk({ token: boardAuthState.token, req, routingBase: ROUTING_BASE });
+      const sender = resolveAgentSender(req, { from_pane: fromPane }, roster, {
+        denyPaneFallback,
+        denyBecause: 'this board only lists an agent\'s open questions to its person with its own agent token; run `kosmos asks` as that agent',
+      });
+      if (!sender.ok) { fail(403, sender.because); return; }
+      const name = sender.card.sessionName;
+      const askwait = require('./engine/askwait');
+      const now = Date.now();
+      let history = null;
+      try { history = selfreport.history(name, selfreport.HISTORY_MAX_BYTES, { fields: true }); } catch { history = null; }
+      let caller = null;
+      try { caller = agentTokenCaller(req); } catch { caller = null; }
+      /* The tasks only for the caller's OWN agent token (GET /api/tasks/mine's rule, as /api/away's open work, #9239 review
+         1); without one the text says the tasks were not looked at, so their absence never reads as none. */
+      let mineProjects = [];
+      let tasksRead = false;
+      if (caller) {
+        try { mineProjects = projects.readAll().filter((p) => tokenOnlyOnProject(p, caller)); tasksRead = true; } catch { mineProjects = []; }
+      }
+      const isMine = (n) => Boolean(caller) && heldByCaller(n, caller);
+      let messages = [];
+      try { messages = (chat.readThread(chat.DIRECT, name).messages || []).filter((m) => m && m.kosmos !== true && (typeof m.text === 'string' || m.attachment || m.attachments)); } catch { messages = []; }
+      const items = askwait.collect({ history, projects: mineProjects, isMine, messages, me: name });
+      if (as === 'text') { sendText(res, 200, askwait.text(items, now, { tasksRead })); return; }
+      sendJson(res, 200, { ok: true, now: new Date(now).toISOString(), tasksRead, items: items.map((x) => ({ ...x, at: Number.isFinite(x.atMs) ? new Date(x.atMs).toISOString() : null })) });
+    } catch (e) {
+      fail(500, 'we could not list your open questions: ' + ((e && e.message) || 'an error'));
+    }
     return;
   }
   if (pathname === '/api/away' && req.method === 'GET') {
