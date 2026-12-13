@@ -70,7 +70,8 @@ test('kosmos#10956 a member at the per-agent hourly cap is not counted as one wh
     assert.equal(open.toAssign[0].why.others, 1, 'CONTROL: with nobody capped, the other member counts');
     const pickedFirst = open.toAssign[0].session;
     const other = pickedFirst === w.key.c1 ? w.key.c2 : w.key.c1;
-    const capped = afterIdle(w, [other]);
+    // Review 4: as many of its gives in the hour as the cap allows, so a higher cap still caps it here.
+    const capped = afterIdle(w, Array(a.MAX_PER_AGENT_PER_HOUR).fill(other));
     assert.equal(capped.toAssign.length, 1, 'fixture: still one give: ' + JSON.stringify(capped.toAssign));
     assert.equal(capped.toAssign[0].session, pickedFirst, 'fixture: the capped member was not the one given it');
     assert.equal(capped.toAssign[0].why.others, 0, 'a member the hourly cap holds back was counted');
@@ -111,11 +112,13 @@ const carriesWhy = (o) => /[{,]\s*why\s*[,}:]/.test(o) || /[{,]\s*takeBack\s*:\s
 test('kosmos#10956 every Assigner made the code builds carries why, or is a take-back', () => {
   const root = path.join(__dirname, '..');
   // Review 2: every tracked non-test .js file, not only server.js and engine/.
-  const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', '*.js'], { encoding: 'utf8' }).split('\0')
+  let listed;
+  try { listed = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', '*.js'], { encoding: 'utf8' }); } catch (err) { assert.fail('this guard needs a git checkout (git ls-files failed: ' + err.message.split('\n')[0] + ')'); }
+  const tracked = listed.split('\0')
     .filter((f) => f && !f.endsWith('.test.js') && !f.startsWith('node_modules/') && !f.includes('/node_modules/'));
   assert.ok(tracked.includes('server.js') && tracked.includes('engine/assigner.js'), 'fixture: git ls-files listed the source');
   const holders = tracked.filter((f) => /via\s*:\s*['"`]assigner['"`]/.test(fs.readFileSync(path.join(root, f), 'utf8'))).sort();
-  assert.deepEqual(holders, ['engine/tasks.js', 'server.js'], 'a new file builds an Assigner give; check it carries why: ' + holders.join(', '));
+  assert.deepEqual(holders, ['engine/tasks.js', 'server.js'], 'the files that build an Assigner give changed; check each new one carries why (or takeBack), then update this list: ' + holders.join(', '));
   const files = holders.filter((f) => f !== 'engine/tasks.js');   // tasks.js's are what assignerWhy RETURNS, not a made a caller passes
   let found = 0;
   for (const f of files) {
@@ -130,7 +133,7 @@ test('kosmos#10956 every Assigner made the code builds carries why, or is a take
       assert.ok(carriesWhy(o), f + ': an Assigner give that records no why: ' + o.slice(0, 200));
     }
   }
-  assert.equal(found, 3, 'the three made objects server.js builds today; a new or hidden Assigner give: check it carries why. Found ' + found);
+  assert.equal(found, 3, 'the three made objects server.js builds today; a new, removed or hidden Assigner give: check each carries why (or takeBack), then update this count. Found ' + found);
   // CONTROLS: the reader finds other spellings and orders, through nested braces, and the check can fail.
   const odd = assignerObjects('x({ onlyIfFree: true, ...(a ? { b } : {}), via:"assigner" }); y({ via: `assigner`, why })');
   assert.equal(odd.length, 2, 'the reader missed a spelling: ' + JSON.stringify(odd));
