@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: dayfix-10972
-diff_hash: 0d6e5abb006b9781c4402a8a7470d1026ea90216a7cc40754fdc0830f087a2aa
+diff_hash: 6e82a584a5620197596a3cae2f58804cef14cf3dba5d6f70e9b8477f5936b1ef
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T02:39:59Z
+timestamp: 2026-12-13T03:07:26Z
 iterations: 8
 converged: true
 ---
@@ -75,6 +75,14 @@ converged: true
 - [WARNING] the single-quoted line is not for cmd.exe, where a plain multi-word title splits (not a security issue: the special characters take the safe form) --> DEFERRED (8-round rule): task 63.
 - NITs (the rule's day in the stale guard, the person form's lead words, SENTENCE_MAX read by regex, two CSS comments on one line) --> DEFERRED: task 63.
 
+#### Final whole-branch read (after round 8, as the rule asks for the last read; covers e404942c95)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 4 NITs
+- Commit after round 8: the browser check now uses pastFirstRun (tools.browser-checks-firstrun-9519 refused the old one-look pattern; pre-pr caught it).
+- [WARNING] the rule can change between the page's poll and the press (the guard covers only the title) --> DEFERRED: task 63, and on the card.
+- [WARNING] cmd.exe: a one-word title keeps its quote marks, a multi-word one is a usage error --> DEFERRED: task 63, and on the card.
+- NITs (task show's person text for the person, offering the rule's own fix, CLI edit staleness, a CSS comment on the wrong line) --> DEFERRED: task 63.
+
 ### Validation
-- pre-pr: rc 0 at 864ab1798f (716 test files and the gates). After it: engine/dayfix-10972.test.js 7/7; server.task-repeat-4787 and cli.task-reviewer-4787 pass; the 17 test files naming setText or the text route pass (271); every web.* test passes (4413).
+- pre-pr: rc 0 at e404942c95 (722 test files and the gates). After it: engine/dayfix-10972.test.js 7/7; server.task-repeat-4787 and cli.task-reviewer-4787 pass; the 17 test files naming setText or the text route pass (271); every web.* test passes (4413).
 - Browser check render-dayfix-10972 (F1 to F8, light 1400 and dark 390) passes and fails against main's page; each surface-matched check ran on this branch (see the commit trailers).
