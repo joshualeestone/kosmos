@@ -81696,8 +81696,7 @@ function openTaskPage(n) {
   if (acts) { acts.innerHTML = ''; acts.tkDrawn = null; acts.tkMarked = null; acts.tkMarking = null; acts.tkRecorded = null; acts.tkReturnAt = 0; acts.tkDrawnSeq = (acts.tkSeq || 0) + 1; acts.tkOpen = {}; }   // #6951: a new open: nothing drawn or marked for it yet, and no earlier read or record speaks for it
   // kosmos#9142 review 5: the previous task's runs go with its events, so a slow read cannot leave them under this one.
   { const ob = document.getElementById('tk-occurrences'), ol = document.getElementById('tk-occ-list'); if (ob) ob.hidden = true; if (ol) { ol.textContent = ''; if (ol.dataset) { ol.dataset.drawn = ''; ol.dataset.task = ''; } } }
-  // kosmos#10962: the previous task's check-results filter line and kept events (the choice itself is keyed by task, so it stays).
-  // The filter's choice lasts while the task stays open: opening a task (this one again too) shows everything.
+  // kosmos#10962: the previous task's check-results filter line, kept events and choice; any task opens showing everything.
   if (acts) { acts.tkEvents = null; acts.tkEventsKey = null; acts.tkHid = false; acts.tkOnlyChecks = null; acts.tkRollsKept = null; }
   { const fl = document.getElementById('tk-act-filter'); if (fl) fl.hidden = true; }
   const receipt = document.getElementById('tk-receipt');
