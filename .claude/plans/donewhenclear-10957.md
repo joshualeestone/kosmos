@@ -32,7 +32,10 @@ replaced; this does the same for a clear, which until now answered only "Took th
 - New `engine/donewhen-clear-10957.test.js` (8 tests): a clear by the person; an agent's refused clear (no report, no row); the report and the row on a clear, with and without reports; `[]`
   clears the same way; a control (clearing no checks); the words; quoting to an agent; the page copy run against the
   engine.
-- `cli.donewhen-replaced-10957.test.js`: both CLIs, five answer cases each (none, 0, 1 and 2 reports, a backslash).
+- `cli.donewhen-replaced-10957.test.js`: two tests, one per CLI, each looping over five answer cases (none, 0, 1 and 2
+  reports, a backslash).
+- `engine/taskactphrase.test.js`: three cleared rows with a list join the shared fixtures, so the engine and the page
+  are held word for word in one place (a page-only drift fails it).
 - `server.task-donewhen-5152.test.js`: the clear's answer carries the fields; clearing again carries none.
 - `engine/tasks.donewhen-replaced-10957.test.js`: the "a clear reports nothing" assertion now uses a task with no
   checks.
