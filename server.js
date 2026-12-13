@@ -12891,10 +12891,7 @@ const server = http.createServer(async (req, res) => {
        teamseed.refresh forces a download whenever none is held, for the person's Team screen, which sends no agent
        token. Pinned by server.agent-teams-download-11022.test.js. */
     let agentCall = false;
-    try {
-      const who = sendertoken.resolveName(req.headers['x-kosmos-agent-token']);
-      agentCall = !!(who && who.ok === true);
-    } catch { agentCall = false; }
+    try { agentCall = agentTokenOk(req); } catch { agentCall = false; }
     if (agentCall) catalogue.refresh().then(answer, answer);
     else teamseed.refresh().then(answer, answer);
     return;

@@ -124,7 +124,7 @@ test('#11022: an option, or a second word, is refused before anything is asked',
 
 test('#11022: kosmos agent help names the verb', { skip: SKIP_POSIX_SHELL }, () => withStub({}, async (port) => {
   const r = await cli(port, ['agent', 'help']);
-  assert.match(r.out, /kosmos agent teams \[<word>\] +list the ready-made teams this Kosmos offers/);
+  assert.match(r.out, /kosmos agent teams \[<word>\] +list the ready-made teams and modules this Kosmos offers/);
 }));
 
 test('#11022 review 1: with Kosmos not running it says the teams cannot be listed, not that an agent cannot be made', { skip: SKIP_POSIX_SHELL }, async () => {

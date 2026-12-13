@@ -222,7 +222,7 @@ const USAGE = {
     '                                                  zz-livecheck-<something>, which the test suites\' check for stray agents skips',
     '                                                  (<something> 19 characters at most). Remove it when you are done: that check never reports it',
     '  kosmos agent roles [<word>]                     list the roles an agent can be made with, or those matching <word>',
-    '  kosmos agent teams [<word>]                     list the ready-made teams this Kosmos offers, or those matching <word>',
+    '  kosmos agent teams [<word>]                     list the ready-made teams and modules this Kosmos offers, or those matching <word>',
     '  kosmos agent --how                              how to write a role of your own, when none on the list fits',
     '  kosmos agent role-draft [--to <file>]           the default text to write a new role from (into <file>)',
     '  kosmos agent instructions-add "<name>" --from <file>',
