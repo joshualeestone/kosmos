@@ -22,7 +22,7 @@ const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
 const TOKEN = 'cd'.repeat(16);
 const envFor = (port) => ({ ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%7', KOSMOS_AGENT_TOKEN: TOKEN });
-const LIST = 'Waiting on your person, oldest first (1):\n- waiting 3 hours: your needs_you report, "May I merge?" (a later report of your own ends it)\n';
+const LIST = 'Waiting on your person, oldest first (1):\n- waiting 3 hours: your needs_you report, "May I merge?" (a later report of yours, or a restart, ends it)\n';
 
 function runCli(args, env) {
   return new Promise((resolve, reject) => {

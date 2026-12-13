@@ -93,9 +93,19 @@ test('#11009 the list is oldest first, an undated item last; the text gives each
   assert.doesNotMatch(long, /kosmos task show/, long);
   // Nothing open says so plainly; without the agent's own token it says the tasks were not looked at.
   assert.match(askwait.text([], NOW), /^Nothing of yours is waiting on your person/);
-  const noTok = askwait.text([], NOW, { tasksRead: false });
+  const noTok = askwait.text([], NOW, { tasks: 'notoken' });
   assert.doesNotMatch(noTok, /Nothing of yours|you hold no open task/, 'tasks never looked at were reported as none');
   assert.match(noTok, /listed only when you run this with your own agent token/);
+  // A part that could not be read is said, never reported as none, and never blamed on the token.
+  const broken = askwait.text([], NOW, { questionRead: false, messagesRead: false, tasks: 'unreadable' });
+  assert.doesNotMatch(broken, /Nothing of yours|no needs_you report|you hold no open task|they have written|agent token/, broken);
+  assert.match(broken, /reports could not be read[\s\S]*conversation with them could not be read[\s\S]*projects could not be read/, broken);
+  const oneBroken = askwait.text([], NOW, { messagesRead: false });
+  assert.match(oneBroken, /no needs_you report of yours stands; you hold no open task on hold for them/, oneBroken);
+  assert.doesNotMatch(oneBroken, /they have written/, 'unread messages were reported as answered: ' + oneBroken);
+  assert.match(askwait.text([], NOW), /^Nothing of yours is waiting on your person: no needs_you report of yours stands, you hold no open task on hold for them, and they have written since your last direct message to them\.\n$/);
+  // An id made only of dots gets no command (both CLIs refuse it).
+  assert.doesNotMatch(askwait.text([{ kind: 'hold', projectId: '..', number: 2, title: 'T', because: '', atMs: null }], NOW), /kosmos task show/);
   assert.equal(askwait.ageWords(90 * 60000), '1 hour');
   assert.equal(askwait.ageWords(49 * H), '2 days');
 });
