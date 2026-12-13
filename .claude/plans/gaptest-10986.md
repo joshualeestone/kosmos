@@ -24,9 +24,14 @@ Rejected:
 
 - The gap upright, which needs a screenshot read, not a frame. Green CI runs do not upload screenshots.
 - The turn trigger (`.onChange(of: verticalSizeClass)`), which changed nothing when taken out on iOS 26.5.
+- The swipe branch in testANewPersonHasAWayOutOnTheEmailAndCodeSteps, which has never run.
+- The side test's floor for the boxes' top, now 170 pt (#10987 raised it from 150 for the padding), from one
+  measurement per iOS version.
 
 ## Tests
 
 The class runs only on CI's hosted Macs (no simulator on the fleet Mac). Weakest premise: the 8 pt reading is one
 run on one image, and it printed Send again only; Sign in shares the row (fixedSize, one height), so its 8 pt is
-reasoned. This PR's own iPhone run is the first to execute the 6 pt check.
+reasoned. This PR's own iPhone run is the first to execute the 6 pt check. Larger than both: on its side the pad's frame and the
+drawn pad were seen to agree only on iOS 27.0; on CI's iOS 26.5 only the frame has been read (green runs upload no
+screenshots), so there the check proves 6 pt against the frame, and that a person sees 6 pt is reasoned.
