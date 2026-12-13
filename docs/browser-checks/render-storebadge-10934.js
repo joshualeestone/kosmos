@@ -63,7 +63,9 @@ const look = (page) => page.evaluate(() => {
   return { present: true, shown: cs.display !== 'none' && r.width > 0, left: r.left, bottom: innerHeight - r.bottom, right: r.right, top: r.top,
     href: a.getAttribute('href'), xShown: Number(xs.opacity) > 0.5 && xs.pointerEvents !== 'none',
     xL: xr.left, xB: xr.bottom, xT: xr.top, xCx: xr.left + xr.width / 2, xCy: xr.top + xr.height / 2, imgs,
-    cornerFree: !(under && under.closest('#sbadge')) };
+    cornerFree: !(under && under.closest('#sbadge')),
+    // And at the X's own centre: an unseen X must not take a click either.
+    xFree: (() => { const u = document.elementFromPoint(xr.left + xr.width / 2, xr.top + xr.height / 2); return !(u && u.closest('#sbadge')); })() };
 });
 const settle = (page) => page.waitForFunction(() => { const i = document.querySelector('#sbadge img'); return !i || i.complete; }, null, { timeout: 15000 }).catch(() => {});
 // Apple's black badge, the only artwork, loaded at 40 px (Mona Lisa's review: the same Apple badge in both themes).
@@ -87,6 +89,7 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
         say(r.href === STORE, tag + ' it links to the App Store listing', r.href);
         say(black(r), tag + ' light: Apple\'s black badge, loaded, 40 px high', JSON.stringify(r.imgs));
         say(r.cornerFree, tag + ' at rest, the gap beside the badge takes no click (the page under it does)');
+        say(r.xFree, tag + ' at rest, the unseen X takes no click either');
         say(!r.xShown, tag + ' the X is hidden until the pointer or the keyboard comes');
         await page.hover('#sbadge > a');
         await page.waitForTimeout(250);
@@ -111,7 +114,9 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
         await page.waitForTimeout(250);
         const ac = await look(page);
         const focusedLink = await page.evaluate(() => document.activeElement === document.querySelector('#sbadge > a'));
-        say(!ac.xShown && ac.cornerFree, tag + ' after a mouse click on the badge and the pointer away, the X hides and the gap takes no click', JSON.stringify({ xShown: ac.xShown, cornerFree: ac.cornerFree, focusedLink }));
+        // Chromium focuses a link on a click: that is the case this arm exists for, so it must have happened there.
+        if (engine === 'chromium') say(focusedLink, tag + ' (the click left the focus on the link, the case under test)');
+        say(!ac.xShown && ac.cornerFree && ac.xFree, tag + ' after a mouse click on the badge and the pointer away, the X hides and the gap takes no click', JSON.stringify({ xShown: ac.xShown, cornerFree: ac.cornerFree, focusedLink }));
         await page.evaluate(() => document.activeElement && document.activeElement.blur());
         await page.mouse.move(640, 300);
         await page.waitForTimeout(250);

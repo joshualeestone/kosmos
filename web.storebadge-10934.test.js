@@ -141,8 +141,9 @@ test('kosmos#10934 design review: the pinned badge is the black one in both them
   assert.match(PAGE, /\n\.sbadge \{ position: fixed; left: 16px; bottom: 16px; z-index: 6; line-height: 0; padding: 0 34px 0 0; pointer-events: none; \}\n/);
   assert.match(PAGE, /\n\.sbadge-x \{ position: absolute; top: 8px; right: 0; width: 24px; height: 24px;/);
   // Review 3: keyboard focus, not any focus, holds the X up (a mouse click focuses the link in Chromium).
-  assert.match(PAGE, /\n\.sbadge:hover, \.sbadge:has\(:focus-visible\) \{ pointer-events: auto; \}\n/);
-  assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x, \.sbadge:has\(:focus-visible\) \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
+  // Each in its own rule, so a browser without :has keeps the :hover half (round 4).
+  assert.match(PAGE, /\n\.sbadge:hover \{ pointer-events: auto; \}\n\.sbadge:has\(:focus-visible\) \{ pointer-events: auto; \}/);
+  assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n\.sbadge:has\(:focus-visible\) \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
   assert.doesNotMatch(PAGE, /\.sbadge:focus-within/);
   assert.match(PAGE, /#s-sec-plus \.plus-store \{ display: inline-block; line-height: 0; border-radius: 8px; padding: 2px 0; \}/, 'the pane\'s badge links are not 44 px tall');
 });
