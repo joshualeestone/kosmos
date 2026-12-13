@@ -224,8 +224,9 @@ const downloadFrom = (src) => (url, file, job) => {
    out of the hook's own budget still fails every test in the file, as any timed-out hook does; tar is boxed at two
    minutes, so only the synchronous steps could get there. On Windows the fixture is built for every run of this file,
    a --test-name-pattern run of the Gemini tests too. Its steps, with the event-loop stalls timeline() sees, are
-   printed as their own MEASURED line when it ends, or 30 s before its budget runs out (a hook's own signal is not
-   aborted by its time-out, measured), and open the test's timeline line, on their own clock. */
+   printed as their own MEASURED line when it ends, and once more 30 s before its budget runs out if it is still
+   running (a hook's own signal is not aborted by its time-out, measured); they also open the test's timeline line,
+   on their own clock. */
 let grokFixture = null;
 let grokSetup = null;
 let grokSetupError = '';
