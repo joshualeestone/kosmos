@@ -67,6 +67,11 @@ test('#11009 held for the person: only open, on-hold, marked tasks the agent hol
   const ans = (extra) => askwait.heldForPerson([{ id: 's', tasks: [t(3, { onHoldToldAt: iso(NOW - 9 * H), onHoldAnsweredAt: iso(NOW - 2 * H), ...extra })] }], () => true, () => [])[0];
   assert.equal(ans().answeredMs, NOW - 2 * H);
   assert.equal(ans({ onHoldLastToldAt: iso(NOW - H) }).answeredMs, null);
+  // ... dated from that latest ask, not the first tell (9 hours would count the round they already answered).
+  assert.equal(ans({ onHoldLastToldAt: iso(NOW - H) }).atMs, NOW - H);
+  // CONTROL: answered and not asked again, or never answered, keeps the first tell.
+  assert.equal(ans().atMs, NOW - 9 * H);
+  assert.equal(ans({ onHoldAnsweredAt: undefined, onHoldLastToldAt: iso(NOW - H) }).atMs, NOW - 9 * H);
   // Never told: no date, so no waiting age.
   assert.equal(askwait.heldForPerson([{ id: 's', tasks: [t(4)] }], () => true, () => [])[0].atMs, null);
 });

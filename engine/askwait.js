@@ -68,7 +68,9 @@ function markedSince(events) {
 /* The open tasks the agent holds an open part of that are on hold for the person: [{ projectId, number, title, because,
    atMs, markedMs, answeredMs }]. Read as the person's Tasks row and `kosmos task show` read them (engine/holdtold.js):
    atMs is when the agent first told them (onHoldToldAt, the age of the ask; it goes when the reason changes, a new
-   question), null when Kosmos has not seen it asked; markedMs is when the hold was marked for them, from the task's
+   question), or, once they answered and the agent asked again, the latest ask (onHoldLastToldAt): the wait on them
+   began again then, and the first tell would count the round they already answered. That can understate a wait asked
+   several times since the answer, never overstate it. Null when Kosmos has not seen it asked; markedMs is when the hold was marked for them, from the task's
    history; answeredMs is set when they answered after the latest ask (holdtold.answeredOpen false), so it is not
    waiting on them. `projects` as projects.readAll() gives them, `isMine(holderName)` says whether a part's holder is
    this agent. */
@@ -84,9 +86,11 @@ function heldForPerson(projects, isMine, read) {
       let events = [];
       try { events = readEvents(p.id, t.number) || []; } catch { events = []; }
       const told = Date.parse(t.onHoldToldAt);
-      const answered = typeof t.onHoldAnsweredAt === 'string' && !require('./holdtold').answeredOpen(t) ? Date.parse(t.onHoldAnsweredAt) : NaN;
+      const open = require('./holdtold').answeredOpen(t);
+      const answered = typeof t.onHoldAnsweredAt === 'string' && !open ? Date.parse(t.onHoldAnsweredAt) : NaN;
+      const askedAgain = open && Number.isFinite(Date.parse(t.onHoldAnsweredAt)) ? Date.parse(t.onHoldLastToldAt) : NaN;
       out.push({ projectId: p.id, number: t.number, title: t.sentence || t.title || '', because: t.onHoldBecause || '',
-        atMs: Number.isFinite(told) ? told : null, markedMs: markedSince(events), answeredMs: Number.isFinite(answered) ? answered : null });
+        atMs: Number.isFinite(askedAgain) ? askedAgain : Number.isFinite(told) ? told : null, markedMs: markedSince(events), answeredMs: Number.isFinite(answered) ? answered : null });
     }
   }
   return out;
