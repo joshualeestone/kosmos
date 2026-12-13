@@ -28,14 +28,6 @@ final class TextSizeUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    /* At most `times` steps, stopping as soon as `done()` is true (kosmos#10924). Not `for _ in 0..<n where !done()`: a
-       Swift `where` filters each pass and never ends the loop, so it asked the simulator `done()` on every remaining
-       pass after the answer was already yes, about 1 to 2 s a time on a CI runner. */
-    private func untilDone(_ times: Int, _ done: () -> Bool, _ step: () -> Void) {
-        var n = 0
-        while n < times && !done() { n += 1; step() }
-    }
-
     // The row is one stepper to accessibility, with no child buttons a test can reach, so the test taps the real minus
     // (left end) and plus (right end) where a finger would. Its value is read from the stepper.
     private func press(_ row: XCUIElement, up: Bool, in app: XCUIApplication) {
