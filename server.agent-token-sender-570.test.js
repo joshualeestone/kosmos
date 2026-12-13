@@ -252,11 +252,14 @@ test('msg, post and react: never exempt for a network peer or with NO credential
   /* #5874 added GET .../task/<n>/activity (`kosmos task activity`), a READ of one task's conversation: its handler names
      a token-only caller (agentTokenOnlyCaller) and refuses one that is not on the project (tokenOnlyOnProject), measured
      in server.task-activity-5874.test.js. */
+  /* kosmos#10592 added `review`, a WRITE that records one review row: its handler identifies the caller with processCaller
+     (header token first, a token that does not resolve is refused), refuses one it cannot name (403), and refuses an agent
+     not on the project (notOnProjectRefusal). Measured in server.task-review-10592.test.js. */
   /* #6994 added the records: the READ (GET .../records, `kosmos records`) names a token-only caller
      (agentTokenOnlyCaller) and refuses one that is not on the project (tokenOnlyOnProject), as task activity does; the
      WRITES (POST .../records, .../remove, .../label) identify the caller with processCaller (header token first) and
      refuse an agent not on the project (notOnProjectRefusal). Measured in server.records-6994.test.js. */
-  assert.equal(patterns, 'const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \\/api\\/project\\/[^/]+\\/records$/, /^POST \\/api\\/project\\/[^/]+\\/records(?:\\/(?:remove|label))?$/, /^GET \\/api\\/project\\/[^/]+\\/task\\/\\d+\\/activity$/, /^POST \\/api\\/agent\\/[^/]+\\/instruction-add$/, /^POST \\/api\\/project\\/[^/]+\\/role$/, /^POST \\/api\\/project\\/[^/]+\\/task\\/\\d+\\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text)$/, /^POST \\/api\\/project\\/[^/]+\\/tasks$/, /^GET \\/api\\/project\\/[^/]+\\/overview$/, /^GET \\/api\\/project\\/[^/]+\\/room$/, /^DELETE \\/api\\/agent\\/[^/]+\\/removal$/];',
+  assert.equal(patterns, 'const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \\/api\\/project\\/[^/]+\\/records$/, /^POST \\/api\\/project\\/[^/]+\\/records(?:\\/(?:remove|label))?$/, /^GET \\/api\\/project\\/[^/]+\\/task\\/\\d+\\/activity$/, /^POST \\/api\\/agent\\/[^/]+\\/instruction-add$/, /^POST \\/api\\/project\\/[^/]+\\/role$/, /^POST \\/api\\/project\\/[^/]+\\/task\\/\\d+\\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text|review)$/, /^POST \\/api\\/project\\/[^/]+\\/tasks$/, /^GET \\/api\\/project\\/[^/]+\\/overview$/, /^GET \\/api\\/project\\/[^/]+\\/room$/, /^DELETE \\/api\\/agent\\/[^/]+\\/removal$/];',
     'AGENT_TOKEN_ROUTE_PATTERNS changed: every WRITE a pattern admits must identify its caller from the header token, and every read of people\'s work must be narrowed to the caller\'s own projects (agentTokenOnlyCaller)');
   assert.match(src, /const agentTokenRoute = \(key\) => AGENT_TOKEN_ROUTES\.has\(key\) \|\| AGENT_TOKEN_ROUTE_PATTERNS\.some\(/, 'the route check no longer reads the set and the patterns');
   assert.match(src, /agentTokenRoute\([^)]*\) && agentTokenOk\(req\)/, 'the agent-token exemption no longer requires a valid token');

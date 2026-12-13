@@ -85,6 +85,14 @@ function phrase(ev, nameOfMember, opts) {
     case 'check-corrected': { const who = nameOf(ev.by) || 'An agent'; const n = Number(ev.check) >= 1 ? Number(ev.check) : '?';
       return (typeof ev.wasMet === 'boolean' ? who + ' corrected done-when check ' + n + (ev.met === true ? ' to met' : ' to not met') + (ev.wasMet ? ' (was met)' : ' (was not met)')
         : who + ' says done-when check ' + n + (ev.met === true ? ' is met' : ' is not met')) + ' after it closed' + (ev.how ? ': ' + own(ev.how) : ''); }
+    /* kosmos#10592: a review recorded on its own (engine/tasks.js review): who, the outcome, what was reviewed and its version. */
+    case 'reviewed': {
+      const who = nameOf(ev.by) || 'An agent';
+      const out = ev.outcome === 'approved' ? 'approved' : ev.outcome === 'changes' ? 'changes asked' : ev.outcome === 'finding' ? 'a finding' : '';
+      const fp = typeof ev.fingerprint === 'string' && ev.fingerprint.indexOf(':') > 0 ? 'file ' + ev.fingerprint.slice(0, ev.fingerprint.indexOf(':') + 9) : '';
+      const of = [ev.scope ? own(ev.scope) : '', ev.version ? own(ev.version) : '', fp].filter(Boolean);
+      return who + ' reviewed it' + (out ? ': ' + out : '') + (of.length ? ' (' + of.join(', ') + ')' : '') + (ev.note ? ': ' + own(ev.note) : '');
+    }
     // kosmos#7180: a hold that waits for something says what (ev.until: "task #12" or a time).
     case 'hold-set': return (ev.via === 'agent' ? 'Put on hold by an agent' : 'Put on hold')
       + (typeof ev.until === 'string' && ev.until ? ' until ' + own(/^task #\d+$/.test(ev.until) ? ev.until + ' is closed' : when(ev.until))
