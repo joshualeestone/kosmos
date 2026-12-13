@@ -15,26 +15,22 @@ const askwait = require('./askwait');
 const H = 3600 * 1000;
 const NOW = Date.parse('2026-12-13T18:00:00Z');
 const iso = (ms) => new Date(ms).toISOString();
-const row = (state, at, by, because) => ({ state, at, by, ...(because !== undefined ? { because } : {}) });
 
-test('#11009 the standing question: dated from when it was first asked; automatic rows neither make nor end it', () => {
-  const asked = [row('working', NOW - 30 * H, 'auto'), row('needs_you', NOW - 26 * H, 'agent', 'May I merge #12?'),
-    row('idle', NOW - 25 * H, 'auto'), row('needs_you', NOW - 3 * H, 'agent', 'May I merge #12?'), row('working', NOW - H, 'auto')];
-  assert.deepEqual(askwait.standingQuestion(asked), { atMs: NOW - 26 * H, words: 'May I merge #12?' }, 'asking again reset its age');
-  // A different question is a new one, dated from when it was asked.
-  const changed = [row('needs_you', NOW - 26 * H, 'agent', 'May I merge #12?'), row('needs_you', NOW - 3 * H, 'agent', 'Which account?')];
-  assert.deepEqual(askwait.standingQuestion(changed), { atMs: NOW - 3 * H, words: 'Which account?' });
-  // Ended by any later report of its own, and by a person's clear.
-  assert.equal(askwait.standingQuestion([...asked, row('working', NOW - 10 * 60000, 'agent', 'merging')]), null);
-  assert.equal(askwait.standingQuestion([...asked, row('idle', NOW - 10 * 60000, 'operator')]), null);
-  // A blocked report waits on whoever it names, not necessarily the person; an automatic needs_you (a permission
-  // prompt) is not the agent's question; a report from before authors were kept is not its own either.
-  assert.equal(askwait.standingQuestion([row('blocked', NOW - 2 * H, 'agent', 'on CI')]), null);
-  assert.equal(askwait.standingQuestion([row('needs_you', NOW - 2 * H, 'auto', 'permission')]), null);
-  assert.equal(askwait.standingQuestion([row('needs_you', NOW - 2 * H, null, 'old')]), null);
+test('#11009 the standing question is the board\'s own reading: its own needs_you, dated from askedAt, unknown when cut', () => {
+  const r = (extra) => ({ found: true, state: 'needs_you', by: 'agent', because: 'May I merge #12?', askedAt: iso(NOW - 26 * H), ...extra });
+  assert.deepEqual(askwait.standingQuestion(r()), { atMs: NOW - 26 * H, words: 'May I merge #12?' });
+  // read() gives no askedAt when the run reaches the front of a cut tail: the date is unknown, never a guess.
+  assert.deepEqual(askwait.standingQuestion(r({ askedAt: null })), { atMs: null, words: 'May I merge #12?' });
+  // A restart or a session end makes the latest report started or stopped (as read() reads it): nothing stands.
+  assert.equal(askwait.standingQuestion(r({ state: 'started', by: 'auto' })), null);
+  assert.equal(askwait.standingQuestion(r({ state: 'stopped', by: 'auto' })), null);
+  // A blocked report waits on whoever it names; an automatic needs_you is a permission prompt; a report from before
+  // authors were kept is not known to be its own; no report at all.
+  assert.equal(askwait.standingQuestion(r({ state: 'blocked' })), null);
+  assert.equal(askwait.standingQuestion(r({ by: 'auto' })), null);
+  assert.equal(askwait.standingQuestion(r({ by: null })), null);
+  assert.equal(askwait.standingQuestion({ found: false }), null);
   assert.equal(askwait.standingQuestion(null), null);
-  // Not held to the away digest's 7-day window: an old question is the one this exists to show.
-  assert.deepEqual(askwait.standingQuestion([row('needs_you', NOW - 20 * 24 * H, 'agent', 'still?')]), { atMs: NOW - 20 * 24 * H, words: 'still?' });
 });
 
 test('#11009 a hold for the person is dated from when it was marked for them; taking the mark or the hold off starts again', () => {
@@ -52,11 +48,13 @@ test('#11009 a hold for the person is dated from when it was marked for them; ta
   assert.equal(askwait.markedSince([]), null);
 });
 
-test('#11009 direct messages sent after the person last wrote: counted from their last message; automatic lines are not theirs', () => {
+test('#11009 direct messages sent after the person last wrote: counted from their last message or picked option; automatic lines are not theirs', () => {
   const m = (from, ms, extra) => ({ ...(from ? { from } : {}), text: 'x', at: iso(ms), ...extra });
   const rows = [m(null, NOW - 40 * H), m('leo', NOW - 39 * H), m(null, NOW - 30 * H), m('leo', NOW - 20 * H), m('leo', NOW - 5 * H),
-    m(null, NOW - 2 * H, { automatic: true }), m(null, NOW - H, { wire: 'telegram' })];
+    m(null, NOW - 2 * H, { automatic: true })];
   assert.deepEqual(askwait.sentSinceTheyWrote(rows, 'leo'), { count: 2, oldestMs: NOW - 20 * H });
+  // An option the person picked (a row with `wire`) is them answering.
+  assert.deepEqual(askwait.sentSinceTheyWrote([...rows, m(null, NOW - H, { wire: 'yes, merge it' })], 'leo'), { count: 0, oldestMs: null }, 'a picked option did not count');
   assert.deepEqual(askwait.sentSinceTheyWrote([...rows, m(null, NOW - 30 * 60000)], 'leo'), { count: 0, oldestMs: null }, 'their answer did not clear it');
   // Never written to: every message of its own counts.
   assert.deepEqual(askwait.sentSinceTheyWrote([m('leo', NOW - 3 * H), m('leo', NOW - H)], 'leo'), { count: 2, oldestMs: NOW - 3 * H });
@@ -64,10 +62,10 @@ test('#11009 direct messages sent after the person last wrote: counted from thei
 });
 
 test('#11009 the list is oldest first, an undated item last; the text gives each its age and never one it does not have', () => {
-  const history = [row('needs_you', NOW - 3 * H, 'agent', 'Which "account"?\nline two')];
+  const reading = { found: true, state: 'needs_you', by: 'agent', because: 'Which "account"?\nline two', askedAt: iso(NOW - 3 * H) };
   const messages = [{ text: 'hi', at: iso(NOW - 50 * H) }, { from: 'leo', text: 'q', at: iso(NOW - 30 * 60000) }];
   const projects = [{ id: 'site', tasks: [] }];
-  const items = askwait.collect({ history, projects, isMine: () => true, read: () => [], messages, me: 'leo' });
+  const items = askwait.collect({ reading, projects, isMine: () => true, read: () => [], messages, me: 'leo' });
   assert.deepEqual(items.map((x) => x.kind), ['question', 'messages']);
   const t = askwait.text([...items, { kind: 'hold', projectId: 'site', number: 7, title: 'Ship it', because: '', atMs: null }], NOW);
   const lines = t.trim().split('\n');
@@ -75,6 +73,9 @@ test('#11009 the list is oldest first, an undated item last; the text gives each
   assert.match(lines[1], /^- waiting 3 hours: your needs_you report, "Which account \? line two"/, 'its words were not made plain: ' + lines[1]);
   assert.match(lines[2], /^- waiting 30 minutes: 1 direct message you sent them since they last wrote \(kosmos inbox shows them; Kosmos cannot tell which are questions\)$/);
   assert.match(lines[3], /^- date unknown: task 7 of site, on hold for them: "Ship it" \(kosmos task show site 7\)$/);
+  // An id that cannot be typed back whole gets no command (it would not work), only the plain name.
+  const long = askwait.text([{ kind: 'hold', projectId: 'p'.repeat(90), number: 3, title: 'T', because: '', atMs: null }], NOW);
+  assert.doesNotMatch(long, /kosmos task show/, long);
   // Nothing open says so plainly; without the agent's own token it says the tasks were not looked at.
   assert.match(askwait.text([], NOW), /^Nothing of yours is waiting on your person/);
   const noTok = askwait.text([], NOW, { tasksRead: false });

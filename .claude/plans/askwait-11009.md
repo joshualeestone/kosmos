@@ -1,16 +1,16 @@
-# askwait-11009: an agent's open questions to its person with their ages, and a summary reminder after any work
+# askwait-11009: an agent's open questions to its person with their ages
 
 Card: kosmos#11009 (from 12-13 feedback). Design call on the card (comment 7677490111).
 
 ## Finished looks like
 1. `kosmos asks` (both CLIs; GET /api/asks) lists, oldest first, what this agent is waiting on its person for, each with
    how long it has waited:
-   - its standing needs_you report, dated from the first of the trailing run of the same question (askedAt's rule);
+   - its standing needs_you report, as the board reads it (selfreport.read, so a restart or a session end ends it),
+     dated from read()'s askedAt;
    - each open task it holds an open part of, on hold for the person, dated from when the hold was marked for them;
    - the direct messages it sent after the person last wrote (count, oldest age), called messages, never questions.
    An undated item is listed last as "date unknown". Nothing open is said plainly.
-2. An idle agent whose summary is older than the four-hour rhythm, and that has reported ANY work since it, is reminded
-   once per stale stretch (it was: more than four hours of work). A fresh summary, or no work since, gets none.
+2. The summary reminder: already built by #6209, unchanged here (see Decided).
 
 ## How
 - engine/askwait.js: pure (the task histories are read through an injected `read`): standingQuestion, markedSince,
@@ -19,19 +19,24 @@ Card: kosmos#11009 (from 12-13 feedback). Design call on the card (comment 76774
   (GET /api/tasks/mine's rule, as /api/away's open work); without one the text says tasks were not looked at.
   Added to LOOPBACK_AGENT_ROUTES beside GET /api/away and GET /api/inbox.
 - install/kosmos cmd_asks and tools/windows/kosmos-cli.js verbAsks, with usage and the --help list line.
-- engine/summarydue-nudge.js plan(): `workedMs > 0` instead of `> SUMMARY_RHYTHM_HOURS`; the line says "some work"
-  under an hour (and "1 hour", not "1 hours").
 
 ## Decided
 - Not in the #10642 digest: a list of standing waits is pulled, not pushed; pushing it would re-list the same waits
   every interval, spending the turns that digest saves.
 - A blocked report is not listed: it waits on whoever it names, not necessarily the person.
 - Not held to the away digest's 7-day window: an old question is exactly what this exists to show.
-- A fully idle agent (no work since its summary) is still not reminded: the role says "while you are working", and a
-  turn every four hours to write that nothing happened is the cost #10642 removes.
+- Part 2 is left as #6209 built it. "Its interval" is four hours of REPORTED work, by Josh's 0.7.48 rule ("a seat with
+  no reported work since its last summary reads current"), which the screen (projectview.workExcused) and the reminder
+  both follow, so they say the same thing. A first version of this branch lowered the reminder to any work since the
+  summary; review 1 showed the screen would then say "not due yet" while the agent was told "overdue", so it was
+  reverted rather than reversing the ruling on the screen too. Changing the interval to the clock is Josh's call, put on
+  the card.
+- The standing question is read()'s, not a second copy of its rule: an earlier version re-derived it from the history and
+  kept a question past a restart that the board had already retired (review 1).
+- A picked option (a person's row with `wire`) counts as the person writing.
 - The agent's instructions are not changed to name `kosmos asks`; it is in `kosmos --help`. Adding it to every role's
   instructions is a separate, wider change.
 
 ## Weakest premise
-That the feedback's agent worked in short bursts rather than sat fully idle. If a fully idle agent is meant to be
-reminded too, it is one condition in summarydue-nudge plan().
+That "its own stated interval" in the card means four hours of work (the standing rule) and not four hours by the
+clock. If it means the clock, both projectview.workExcused and summarydue-nudge plan() change together.

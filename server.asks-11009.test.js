@@ -70,8 +70,8 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     tasks.setOnHold(site, closedHold, true, { forPerson: true });
     tasks.close(site, closedHold);
 
-    reports('leo', [{ state: 'needs_you', by: 'agent', because: 'May I merge the header?', at: now - 26 * H },
-      { state: 'idle', by: 'auto', at: now - 25 * H }, { state: 'needs_you', by: 'agent', because: 'May I merge the header?', at: now - 2 * H }]);
+    reports('leo', [{ state: 'working', by: 'auto', at: now - 30 * H }, { state: 'needs_you', by: 'agent', because: 'May I merge the header?', at: now - 26 * H },
+      { state: 'needs_you', by: 'agent', because: 'May I merge the header?', at: now - 2 * H }]);
     reports('mara', [{ state: 'needs_you', by: 'agent', because: 'MARA-ONLY report', at: now - 50 * H }]);
     chat.appendMessage(chat.DIRECT, 'leo', { text: 'hello', at: new Date(now - 48 * H).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
     chat.appendMessage(chat.DIRECT, 'leo', { from: 'leo', text: 'which colour?', at: new Date(now - 5 * H).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
@@ -92,6 +92,12 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     assert.match(text, /- waiting 5 hours: 2 direct messages you sent them since they last wrote/);
     assert.match(text, new RegExp('- waiting \\d+ minutes?: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain to buy"'));
     assert.doesNotMatch(text, /MARA-ONLY|Wait on the vendor|Closed one/, 'another agent\'s or a non-person hold was listed: ' + text);
+
+    // A restart (an automatic started) ends the question, as on the board; the messages and the hold still wait.
+    reports('leo', [{ state: 'needs_you', by: 'agent', because: 'May I merge the header?', at: now - 26 * H }, { state: 'started', by: 'auto', at: now - 60000 }]);
+    const restarted = await (await get('?as=text', tok)).text();
+    assert.doesNotMatch(restarted, /needs_you report/, 'a restart did not end the question: ' + restarted);
+    assert.match(restarted, /^Waiting on your person, oldest first \(2\):/, restarted);
 
     // The control: the person answers and the agent reports again, so nothing is waiting.
     chat.appendMessage(chat.DIRECT, 'leo', { text: 'blue, and the usual font', at: new Date(now - 60000).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
@@ -120,5 +126,30 @@ test('#11009 without the caller\'s own agent token the tasks are said not to hav
     assert.doesNotMatch(pane, /could not match|not something we can/, 'premise: the pane did not resolve to an agent: ' + pane);
     assert.match(pane, /listed only when you run this with your own agent token/, pane);
     assert.doesNotMatch(pane, /Nothing of yours|you hold no open task/, 'tasks never looked at read as none: ' + pane);
+  });
+});
+
+/* An enforcing board: GET /api/asks is in LOOPBACK_AGENT_ROUTES, so the agent's own token alone is admitted, and a bare
+   pane with no credential is refused (denyPaneFallback). The token arm is the control that the refusal is about the
+   credential, not the route. */
+test('#11009 AUTH: an enforcing board refuses a bare pane and admits the agent\'s own token', async () => {
+  await withBoard(async () => {
+    const tok = tokenFor('leo');
+    boardAuthState.on = true;
+    boardAuthState.token = 'BOARDTOKEN_asks_0123456789abcdef';
+    try {
+      const messagesEngine = require('./engine/messages');
+      messagesEngine.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+      let bare;
+      try { bare = await get('?as=text&from_pane=%251'); } finally { messagesEngine.resetForTests(); }
+      assert.equal(bare.status, 403, 'a bare pane was answered on an enforcing board: ' + await bare.text());
+      const own = await get('?as=text', tok);
+      const text = await own.text();
+      assert.equal(own.status, 200, 'the agent\'s own token was refused on an enforcing board: ' + text);
+      assert.match(text, /Nothing of yours is waiting on your person|Waiting on your person/, text);
+    } finally {
+      boardAuthState.on = false;
+      boardAuthState.token = null;
+    }
   });
 });
