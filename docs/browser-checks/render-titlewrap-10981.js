@@ -10,6 +10,7 @@
  *    own rule (one line with an ellipsis on a computer, wrapped on a phone), and the new rule leaves that as it was:
  *    no sideways scroll, inside the window,
  *  - W3 CONTROL an ordinary title that wraps (at 390) breaks only at spaces: no line starts inside a word,
+ *    (only the 390 arm wraps it; at 1400 it fits one line),
  *  - W4 light 1400 and dark 390, no page errors.
  * W1 needs three lines or more: on main the word already drops to a second line at the space, and overflows there.
  * Chromium only, default layout and look (overflow-wrap: anywhere is used widely in the page already).
@@ -102,11 +103,16 @@ function chk(ok, label, extra) {
             const b = r.getClientRects()[0]; tops.push(b ? Math.round(b.top) : null); text += n.data[i];
           }
         }
-        let broken = 0, breaks = 0;
-        for (let i = 1; i < text.length; i++) {
-          if (tops[i] === null || tops[i - 1] === null || tops[i] <= tops[i - 1]) continue;
-          breaks++;
-          if (/\S/.test(text[i]) && /\S/.test(text[i - 1])) broken++;
+        // Compared with the last character that had a box: the space at a line's end may have none in some builds, and
+        // a break there must still count (as a clean one).
+        let broken = 0, breaks = 0, last = -1;
+        for (let i = 0; i < text.length; i++) {
+          if (tops[i] === null) continue;
+          if (last >= 0 && tops[i] > tops[last]) {
+            breaks++;
+            if (i === last + 1 && /\S/.test(text[i]) && /\S/.test(text[last])) broken++;
+          }
+          last = i;
         }
         return { breaks, broken };
       });
