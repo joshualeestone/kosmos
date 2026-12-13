@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: signinroom-10946
-diff_hash: 0234f55f1325c9fd1470de6368d5acca6a33643540ba05e50710e8e2e2b184be
+diff_hash: 6e89e189803ce0971d0a52d12bd475a9e0748e55d197d5a24459be9bec03e0eb
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T03:59:22Z
-iterations: 8
-converged: false
+timestamp: 2026-12-13T07:23:18Z
+iterations: 12
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at the 8-round review cap (Splinter's standing rule for this fleet: past 8 only with a BLOCKER). Round 8 found no BLOCKER; its fixable findings were fixed, and the untestable leftovers went to follow-up kosmos#10986. This was not a stop by the user.
-**Total findings:** 27 actionable (0 BLOCKERs, 24 WARNINGs, 3 CONVENTIONs), plus NITs
-**Fixed:** 22 | **Deferred:** 3 | **Duplicates:** 2 | **Asked (awaiting user):** 0
+**Iterations:** 12 (8, then 4 more after CI went red)
+**Converged:** Yes, at round 12 (zero NEW after dedup). Rounds 9 to 12 ran past the 8-round cap because CI on head c6554d1b45 was red on testOnItsSideTheCodeBoxesAndTheRowAreInView (ios run 49064390618), a BLOCKER. Before that: stopped at the 8-round review cap (Splinter's standing rule for this fleet: past 8 only with a BLOCKER). Round 8 found no BLOCKER; its fixable findings were fixed, and the untestable leftovers went to follow-up kosmos#10986. This was not a stop by the user.
+**Total findings:** 37 actionable (1 BLOCKER from CI, 33 WARNINGs, 3 CONVENTIONs), plus NITs
+**Fixed:** 31 | **Deferred:** 4 | **Duplicates:** 2 | **Asked (awaiting user):** 0
 
-Validation PASSED on the final head (hash 0234f55f1325). Nothing here was compiled locally: the standing rule is no simulator and no xcodebuild on the fleet Mac, so the PR's iPhone jobs on CI are the first build.
+Validation PASSED on the final head (hash 6e89e189803c); subdir audit passed. Nothing here was compiled locally: the standing rule is no simulator and no xcodebuild on the fleet Mac, so the PR's iPhone jobs on CI are the first build.
 
 ### Per-Iteration Breakdown
 
@@ -96,6 +96,37 @@ Validation PASSED on the final head (hash 0234f55f1325). Nothing here was compil
 - [WARNING] TextSetupUITests.swift:162 - the 150 pt floor from one measurement; else arm passes 1 pt visible --> DEFERRED: the trade the plan names; floor handed to #10986 for measurement
 - [NIT] upright() skipped setting portrait on a misread --> FIXED (02a7f3f03e: set every time, wait only if it was not upright)
 
+#### Iteration 9 (after CI red)
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER (CI), 2 WARNINGs, 1 CONVENTION, 3 NITs
+**Self-generated:** 2 of the above (comments the 1 s delay commit had just written)
+- [BLOCKER] TextSetupUITests.swift testOnItsSide... (CI run 49064390618: Send again 230, pad 226) --> FIXED (cc6e856b38, 12 pt padding under the row inside the id'd view)
+- [WARNING] SignInView.swift turn trigger, 1 s delay justified as timing --> FIXED (b63aee67be: delay taken back; identical readings falsify timing)
+- [WARNING] TextSetupUITests.swift:164 UI-NOTE read frames before the existence asserts --> FIXED (b63aee67be)
+- [CONVENTION] SignInView.swift showCodeRow doc named one half-second window --> FIXED (b63aee67be, delay removed)
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 3 of the above
+- [WARNING] SignInView.swift:803 padding unmeasured on CI --> DEFERRED: only a CI run of this head can measure it; the side test prints a UI-NOTE either way
+- [WARNING] TextSetupUITests.swift:176 150 pt cutoff predates the 12 pt --> FIXED (f77ae3e13e, 170 pt)
+- [WARNING] plan: padding's layout effects unrecorded --> FIXED (f77ae3e13e)
+- [WARNING] plan point 1 heading said "not fixed here" --> FIXED (f77ae3e13e)
+
+#### Iteration 11
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs (plus 1 duplicate of iteration 10's unmeasured padding), 0 CONVENTIONs, 2 NITs
+**Self-generated:** 2 of the above
+- [WARNING] SignInView.swift:697 turn-trigger comment said no run took it out --> FIXED (a0b36f237f, cites probe run 49064725285)
+- [WARNING] plan: Not now gap claim impossible (Not now only on fixedEmail, no padded row) --> FIXED (a0b36f237f)
+- [WARNING] plan: "every other check passed" wrong for run 49064390618 --> FIXED (a0b36f237f)
+
+#### Iteration 12
+**Reviewer model:** sonnet
+**New findings:** 0 after dedup (4 WARNINGs, all duplicates: unmeasured padding, the turn trigger kept, the two unmeasured test branches already on #10986), 1 CONVENTION (deprecated onChange form, matches the file; deferred to a sweep), 3 NITs
+**Converged** - no new actionable findings.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -127,6 +158,16 @@ Validation PASSED on the final head (hash 0234f55f1325). Nothing here was compil
 | 25 | 8 | WARNING | TextSetupUITests.swift:162 | SELF | 150 pt floor, 1 pt arm | DEFERRED | named trade; #10986 |
 | 26 | 6 | WARNING | SignInView.swift:699 | BRANCH | turn trigger untested | duplicate of 18 | confirmed resolved |
 | 27 | 8 | WARNING | SignInView.swift:699 | BRANCH | turn trigger untested | duplicate of 18 | confirmed resolved |
+| 28 | 9 | BLOCKER | TextSetupUITests.swift testOnItsSide | BRANCH | CI: row 4 pt under the pad on its side | FIXED | cc6e856b38 |
+| 29 | 9 | WARNING | SignInView.swift turn trigger | SELF | 1 s delay on a falsified timing story | FIXED | b63aee67be |
+| 30 | 9 | WARNING | TextSetupUITests.swift:164 | SELF | UI-NOTE before existence asserts | FIXED | b63aee67be |
+| 31 | 9 | CONVENTION | SignInView.swift:724 | SELF | doc named one delay window | FIXED | b63aee67be |
+| 32 | 10 | WARNING | SignInView.swift:803 | SELF | padding unmeasured on CI | DEFERRED | only the CI run of this head measures it |
+| 33 | 10 | WARNING | TextSetupUITests.swift:176 | BRANCH | 150 pt cutoff predates padding | FIXED | f77ae3e13e |
+| 34 | 10 | WARNING | plan | SELF | padding's layout effects | FIXED | f77ae3e13e |
+| 35 | 10 | WARNING | plan point 1 | BRANCH | heading contradicted the branch | FIXED | f77ae3e13e |
+| 36 | 11 | WARNING | SignInView.swift:697 | BRANCH | turn-trigger comment stale after probe | FIXED | a0b36f237f |
+| 37 | 11 | WARNING | plan | SELF | Not now gap claim, run 49064390618 claim | FIXED | a0b36f237f |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None.
