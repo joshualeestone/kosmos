@@ -4,8 +4,8 @@
 
 PR #10987 (merged as a233c8052a) put 12 pt of padding under the Send again / Sign in row, inside the view the
 scroll aims at. On CI's iPhone 17e on iOS 26.5, ios run 49081566702, the on-its-side test printed
-`boxes 98-155; Send again ends 218; pad 226; Back bar ends 32`. That is 8 pt of room. The run before the padding
-read 230 against 226, so the padding moved the row exactly 12 pt. On its side the pad XCTest reports and the pad
+`boxes 98-155; Send again ends 218; pad 226; Back bar ends 32`. That is 8 pt of room. The PR's run before the padding
+(ios run 49064390618, head c6554d1b45) failed at 230 against 226, so the padding moved the row exactly 12 pt. On its side the pad XCTest reports and the pad
 as drawn agree (measured on iOS 27.0 locally), so this test can see the room.
 
 ## The change
@@ -28,4 +28,5 @@ Rejected:
 ## Tests
 
 The class runs only on CI's hosted Macs (no simulator on the fleet Mac). Weakest premise: the 8 pt reading is one
-run on one image.
+run on one image, and it printed Send again only; Sign in shares the row (fixedSize, one height), so its 8 pt is
+reasoned. This PR's own iPhone run is the first to execute the 6 pt check.
