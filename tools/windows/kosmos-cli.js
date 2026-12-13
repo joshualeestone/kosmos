@@ -1642,6 +1642,7 @@ async function verbAway(ctx, args) {
    has waited (engine/askwait.js). Resolved as `kosmos away` resolves you, with no agent argument. Read-only. */
 async function verbAsks(ctx, args) {
   if (args.length) { ctx.err('kosmos asks takes no arguments.'); return 2; }
+  // No pane on Windows: an empty from_pane is read as none, so the agent token is what names the caller (as verbAway).
   const r = await ctx.call('GET', '/api/asks?as=text&from_pane=');
   if (!r.reached) return ctx.unreachable('list your open questions to your person');
   ctx.out(String(r.text || '').replace(/\n$/, ''));
