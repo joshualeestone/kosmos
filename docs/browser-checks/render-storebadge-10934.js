@@ -122,8 +122,9 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
         await page.waitForTimeout(250);
         say(!(await look(page)).xShown, tag + ' the pointer away hides the X again');
         // The keyboard. Chromium: Tab goes from the badge to its X. WebKit (the Mac app) skips links on Tab by default, so
-        // there the X, a button, is reached on its own. WebKit counts a script's focus as keyboard focus (:focus-visible)
-        // only when the last input was a key, and the pointer was just used (CI failed on that), so a key goes first.
+        // there the X, a button, is reached on its own (Tab skips buttons too in the Mac's WebKit). WebKit counts a script's
+        // focus as keyboard focus (:focus-visible) only when the last input was a key, and a modifier alone (Shift) is not
+        // one there: Linux WebKit in CI failed after a Shift. So a real key, Tab, goes first.
         if (engine === 'chromium') {
           await page.focus('#sbadge > a');
           const k1 = await page.evaluate(() => document.activeElement && document.activeElement.closest('#sbadge') ? document.activeElement.tagName : '');
@@ -132,7 +133,7 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
           const k2 = await page.evaluate(() => document.activeElement ? document.activeElement.id : '');
           say(k1 === 'A' && k2 === 'sbadge-x' && (await look(page)).xShown, tag + ' Tab goes from the badge to its X, and the X shows', k1 + ' -> ' + k2);
         } else {
-          await page.keyboard.press('Shift');
+          await page.keyboard.press('Tab');
           await page.focus('#sbadge-x');
           await page.waitForTimeout(200);
           const on = await page.evaluate(() => ({ id: document.activeElement ? document.activeElement.id : '', fv: document.querySelector('#sbadge-x').matches(':focus-visible') }));
