@@ -32,7 +32,10 @@ final class TextSetupUITests: XCTestCase {
         // kosmos#10937: the rule is in the sentence that names the address, in a card above the boxes.
         let rule = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", ", if it has a Kosmos+ account.")).firstMatch
         XCTAssertTrue(rule.waitForExistence(timeout: 10), "the code step does not say codes go only to addresses with an account")
-        XCTAssertTrue(rule.label.hasPrefix("We sent a six-digit code to "), "the rule's sentence does not start with what the code was sent to")
+        // kosmos#10946: the whole sentence as the view joins it (the logic test checks SignIn.codeSentWords, which the view
+        // does not call: it joins the parts itself for the bold address). The sample address, with the view's break points.
+        XCTAssertEqual(rule.label, "We sent a six-digit code to ada@\u{200B}example.\u{200B}com, if it has a Kosmos+ account.",
+                       "the code step's sentence is not the lead, the address and the rule joined")
         XCTAssertTrue(app.staticTexts["No code yet? Check the address for a typo, and look in spam."].exists, "the code step has no typo and spam check")
         let boxes = app.textFields["Six-digit code"], again = app.buttons["Send again"], signIn = app.buttons["Sign in"]
         XCTAssertLessThan(rule.frame.maxY, boxes.frame.minY, "the rule is not above the code boxes")
@@ -51,16 +54,21 @@ final class TextSetupUITests: XCTestCase {
             // Review 7: the pair read at rest, after the scrolls, not while the pad slides in.
             XCTAssertEqual(again.frame.midY, signIn.frame.midY, accuracy: 2, "Send again is not beside Sign in")
             XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "Send again and Sign in are not one height (a wrapped label)")
-            XCTAssertLessThanOrEqual(out0.frame.maxY, pad.frame.minY + 1, "New to Kosmos+? is under the number pad")
-            XCTAssertLessThanOrEqual(signIn.frame.maxY, pad.frame.minY + 1, "Sign in is under the number pad")
-            XCTAssertLessThanOrEqual(again.frame.maxY, pad.frame.minY + 1, "Send again is under the number pad")
             // Review 3: not under the pad, and not scrolled off the top either (the scroll moves the column up). The top
             // is the Back bar's bottom: content scrolls under that bar, never past the window's own edge.
             let back = app.buttons["signin-back"]
             XCTAssertTrue(back.exists, "no Back bar to measure the top against")
             let top = back.frame.maxY
-            for (el, what) in [(out0, "New to Kosmos+?"), (again, "Send again"), (signIn, "Sign in")] {
-                XCTAssertTrue(el.isHittable && el.frame.minY >= top, "\(what) is not in view with the number pad up")
+            assertRowAbovePad(again, signIn, pad: pad, top: top)
+            // kosmos#10946: New to Kosmos+? is in view only where the whole step fits above the pad. On the iPhone CI chose
+            // when this was written it did, with room to spare; on a smaller one the row is scrolled up into view and the
+            // title and the card's top go under the Back bar, by design (the large-text test checks that case). So a
+            // different CI iPhone is not a red here: the check follows the step's fit, read from the title.
+            if app.staticTexts["Check your email"].frame.minY >= top {
+                XCTAssertTrue(out0.isHittable && out0.frame.minY >= top && out0.frame.maxY <= pad.frame.minY + 1,
+                              "the whole step fits above the pad, yet New to Kosmos+? is not in view")
+            } else {
+                XCTContext.runActivity(named: "the step is taller than the space above the pad on this iPhone: New to Kosmos+? is reached by scrolling up") { _ in }
             }
             keep(app, "code-pad-up")
         }
@@ -95,10 +103,40 @@ final class TextSetupUITests: XCTestCase {
         // the Back bar (this proves the overflow, not the scroll; the checks below, buttons above the pad, test that).
         XCTAssertLessThan(app.staticTexts["Check your email"].frame.minY, top, "the column fit at this size, so the scroll was not tested")
         XCTAssertEqual(again.frame.height, signIn.frame.height, accuracy: 1, "at large text Send again and Sign in are not one height")
-        for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
-            XCTAssertTrue(el.isHittable && el.frame.maxY <= pad.frame.minY + 1 && el.frame.minY >= top, "\(what) is not in view above the number pad")
-        }
+        assertRowAbovePad(again, signIn, pad: pad, top: top)
         keep(app, "code-large-text-pad-up")
+    }
+
+    /// kosmos#10946: Send again and Sign in in view, with room between them and the pad: the view scrolls the row to 8 pt
+    /// above it (SignInView.codeRowGap), so 6 allows 2 pt of rounding and still fails a row flush with the pad.
+    private func assertRowAbovePad(_ again: XCUIElement, _ signIn: XCUIElement, pad: XCUIElement, top: CGFloat,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
+            XCTAssertTrue(el.isHittable && el.frame.minY >= top, "\(what) is not in view with the number pad up", file: file, line: line)
+            XCTAssertLessThanOrEqual(el.frame.maxY, pad.frame.minY - 6,
+                                     "\(what) ends \(Int(pad.frame.minY - el.frame.maxY)) pt above the number pad, not 8", file: file, line: line)
+        }
+    }
+
+    // kosmos#10946: on its side, the code step does not scroll the row to the pad (the row at the bottom edge would push
+    // the code boxes off the top); the code boxes, which have focus, stay in view. This checks where the boxes end up,
+    // with the pad that the simulator draws at its own speed: it does not slow the pad down, so it cannot show the race
+    // the size class closes (a timer firing before the pad has shrunk the space). Removing the landscape guard turns it red.
+    func testOnItsSideTheCodeBoxesStayInView() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launch("code")
+        let boxes = app.textFields["Six-digit code"], pad = app.keyboards.firstMatch
+        XCTAssertTrue(boxes.waitForExistence(timeout: 10), "the code step is not showing")
+        guard pad.waitForExistence(timeout: 20) else { keep(app, "code-side-no-pad"); return XCTFail("the number pad did not show") }
+        Thread.sleep(forTimeInterval: 1.5)   // the pad's slide and any scroll after it have finished
+        let back = app.buttons["signin-back"]
+        XCTAssertTrue(back.exists, "no Back bar to measure the top against")
+        XCTAssertLessThan(back.frame.maxY, pad.frame.minY - 100, "the device did not turn on its side with the pad up (the space is \(Int(pad.frame.minY - back.frame.maxY)) pt)")
+        XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
+        XCTAssertTrue(boxes.frame.minY >= back.frame.maxY && boxes.frame.maxY <= pad.frame.minY + 1,
+                      "on its side the code boxes are not in view with the pad up (boxes \(Int(boxes.frame.minY))-\(Int(boxes.frame.maxY)), top \(Int(back.frame.maxY)), pad \(Int(pad.frame.minY)))")
+        keep(app, "code-side-pad-up")
     }
 
     // kosmos#9727 (Josh 12-02): the email step's buttons in one row, no blue links; the code is six boxes that a paste
