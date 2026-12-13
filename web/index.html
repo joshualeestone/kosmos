@@ -1648,9 +1648,13 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 html.kapptabs .sbadge, body.myagents-folded .sbadge { display: none; }
 /* Review 6: two more places the corner holds something that stays put. The one-screen layout (body.consolidated), whose
    rails scroll inside themselves to the window's bottom with no room for the badge; and the Tasks page's sticky Close
-   them bar (#tsk-bulk) while tasks are selected. */
-body.consolidated .sbadge, body:has(#tsk-bulk:not([hidden])) .sbadge { display: none; }
-@media (max-width: 1159px), (hover: none) { .sbadge { display: none; } }
+   them bar (#tsk-bulk) while tasks are selected, matched only while the Tasks page shows: a selection left there keeps
+   the bar unhidden on a page nobody is looking at. */
+body.consolidated .sbadge, body:has(#panel-tasks:not([hidden]) #tsk-bulk:not([hidden])) .sbadge { display: none; }
+/* The exact complement of the My Agents rule below, so a fractional width (a zoomed page) falls in one of them; a
+   max-width of 1159px left 1159 to 1160 in neither. Not range syntax (width < 1160px): an older WebKit drops a query
+   it cannot read, and with it the hide. */
+@media not all and (min-width: 1160px), (hover: none) { .sbadge { display: none; } }
 /* The last row of My Agents scrolls clear of the badge. */
 @media (min-width: 1160px) and (hover: hover) { html:not(.kapptabs) body.has-sbadge:not(.myagents-folded) .myagents-list { padding-bottom: 72px; } }
 /* A narrow window: the words take the row beside the icon (the icon and its gap), so the badge wraps under them;
@@ -54753,7 +54757,16 @@ function sbadgeClosedRecently(now) {
 function sbadgeClose() {
   try { localStorage.setItem(SBADGE_KEY, String(Date.now())); } catch { /* not kept: it comes back next launch */ }
   const el = document.getElementById('sbadge');
+  /* Closed from the keyboard, the focus would fall to the page's body, the start of the Tab order: it goes to the page
+     on screen instead (Projects, Tasks, Settings), or on the agents screen, which has no such page, to its own tab. */
+  const had = !!(el && el.contains(document.activeElement));
   if (el) el.remove();
+  if (had) {
+    const panel = document.querySelector('section.panel:not([hidden])');
+    const tab = document.querySelector('.tab[aria-selected="true"]');
+    if (panel) { if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1'); panel.focus({ preventScroll: true }); }
+    else if (tab && tab.getClientRects().length) tab.focus({ preventScroll: true });
+  }
   document.body.classList.remove('has-sbadge');
 }
 function sbadgeInit() {

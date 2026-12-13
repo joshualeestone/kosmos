@@ -13,6 +13,8 @@
  *  - the X sits to the badge's right, 10 px clear (Apple's clear space), centred on its height; the pointer can cross to
  *    it; at rest the gap takes no click;
  *  - a phone (393 wide, touch, no hover) and the iPhone app's mark (html.kapptabs) at 1280: no badge on screen;
+ *  - task 62: closed by the keyboard, the focus goes to the page on screen; the Close them bar hides the badge only on
+ *    the Tasks page,
  *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, My Agents folded, and (review 6) the one-screen layout and the Tasks Close them bar: no badge on screen;
  *  - no page error.
  *
@@ -153,6 +155,22 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       say(errs.length === 0, tag + ' no page error', errs.join(' | ').slice(0, 300));
       await ctx.close();
     }
+    // Task 62: closed from the keyboard (Enter on the X), the focus goes to the page on screen, not the body: on the
+    // agents screen (no page section) to its own tab, on Settings to the page. CONTROL: before the close the focus is
+    // on the X, so the arm sees a move and not a focus that was never there.
+    for (const where of ['agents', 'settings']) {
+      const { ctx, page } = await open(browser, {});
+      await settle(page);
+      if (where === 'settings') await page.evaluate(() => showTab('settings'));
+      await page.keyboard.press('Tab');
+      await page.focus('#sbadge-x');
+      const before = await page.evaluate(() => document.activeElement ? document.activeElement.id : '');
+      await page.keyboard.press('Enter');
+      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null }; });
+      const landed = where === 'agents' ? k.tab === 'agents' : k.id === 'panel-settings' && k.tabindex === '-1';
+      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : 'the page') + ' (not the body)', JSON.stringify({ before, ...k }));
+      await ctx.close();
+    }
     // A close 31 days old: back (CONTROL for the reload above).
     {
       const { ctx, page } = await open(browser, {}, `try { localStorage.setItem('${KEY}', String(Date.now() - 31 * 864e5)); } catch {}`);
@@ -185,7 +203,7 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       ['My Agents folded (body.myagents-folded)', {}, () => document.body.classList.add('myagents-folded')],
       // Review 6: the one-screen layout, and the Tasks page's sticky Close them bar while tasks are selected.
       ['the one-screen layout (body.consolidated)', {}, () => document.body.classList.add('consolidated')],
-      ['the Tasks Close them bar up (#tsk-bulk shown)', {}, () => { document.getElementById('tsk-bulk').hidden = false; }]]) {
+      ['the Tasks Close them bar up (#tsk-bulk shown, on the Tasks page)', {}, () => { document.getElementById('panel-tasks').hidden = false; document.getElementById('tsk-bulk').hidden = false; }]]) {
       const { ctx, page } = await open(browser, opts);
       await settle(page);
       if (after) await page.evaluate(after);
@@ -197,11 +215,15 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
     {
       const { ctx, page } = await open(browser, {});
       await settle(page);
-      await page.evaluate(() => { document.getElementById('tsk-bulk').hidden = false; });
+      await page.evaluate(() => { document.getElementById('panel-tasks').hidden = false; document.getElementById('tsk-bulk').hidden = false; });
       const up = await look(page);
-      await page.evaluate(() => { document.getElementById('tsk-bulk').hidden = true; });
+      // Task 62: a selection left on the Tasks page keeps the bar unhidden after another page is opened; it hides the
+      // badge only while Tasks is on screen.
+      await page.evaluate(() => { document.getElementById('panel-tasks').hidden = true; });
+      const away = await look(page);
+      await page.evaluate(() => { document.getElementById('panel-tasks').hidden = false; document.getElementById('tsk-bulk').hidden = true; });
       const down = await look(page);
-      say(up.present && !up.shown && down.shown, tag + ' the badge leaves while the Close them bar is up and comes back when it goes', JSON.stringify({ up: up.shown, down: down.shown }));
+      say(up.present && !up.shown && away.shown && down.shown, tag + ' the badge leaves while the Close them bar is up on the Tasks page, and shows on another page and when the bar goes', JSON.stringify({ up: up.shown, away: away.shown, down: down.shown }));
       await ctx.close();
     }
     // The iPhone app's mark, at desktop width (an iPad in the app is wide). The app marks the page (ShellLogic's mark

@@ -27,8 +27,14 @@ function fakeDom() {
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
     appendChild(el) { this.children.push(el); if (el.id) byId.set(el.id, el); el.parentNode = this; return el; },
   };
+  // The page on screen, for the focus a keyboard close moves (sbadgeClose).
+  const panel = { attrs: {}, focused: 0, hasAttribute(a) { return a in this.attrs; }, setAttribute(a, v) { this.attrs[a] = v; },
+    focus(o) { this.focused++; this.focusOpts = o; } };
   const document = {
     body,
+    panel,
+    activeElement: body,
+    querySelector: (sel) => (sel === 'section.panel:not([hidden])' ? panel : null),
     readyState: 'complete',
     getElementById: (id) => byId.get(id) || null,
     createElement() {
@@ -39,6 +45,7 @@ function fakeDom() {
           if (!this.x) this.x = { listeners: {}, addEventListener(t, f) { this.listeners[t] = f; } };
           return this.x;
         },
+        contains(n) { return n === this || (!!this.x && n === this.x); },
         remove() { if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter((c) => c !== this); } byId.delete(this.id); },
       };
       return el;
@@ -114,6 +121,7 @@ test('kosmos#10934: the X hides it and keeps the time; the next launch then leav
   const fresh = fakeDom();
   lift({ document: fresh.document, localStorage: fakeStorage(), wnOnPhone: () => false, Date: FixedDate }).sbadgeInit();
   assert.equal(fresh.body.children.length, 1, 'CONTROL: never closed, shown');
+  assert.equal(dom.document.panel.focused, 0, 'a close by the pointer (focus on the body) moves no focus');
 });
 
 test('kosmos#10934: never on a phone or in the iPhone app, in the script and in the CSS', () => {
@@ -124,7 +132,8 @@ test('kosmos#10934: never on a phone or in the iPhone app, in the script and in 
     'nothing starts the badge');
   // The CSS hides it whatever the script did: the iPhone app's mark, a narrow window, a screen with no hover.
   assert.match(PAGE, /\nhtml\.kapptabs \.sbadge, body\.myagents-folded \.sbadge \{ display: none; \}\n/);
-  assert.match(PAGE, /\n@media \(max-width: 1159px\), \(hover: none\) \{ \.sbadge \{ display: none; \} \}\n/);
+  assert.match(PAGE, /\n@media not all and \(min-width: 1160px\), \(hover: none\) \{ \.sbadge \{ display: none; \} \}\n/);
+  assert.match(PAGE, /\n@media \(min-width: 1160px\) and \(hover: hover\) \{ html:not\(\.kapptabs\) body\.has-sbadge/, 'the two width rules meet at one edge');
   // The width is the board's own for a side column; if that moves, this one is asked about.
   assert.match(SCRIPT, /\nconst MY_AGENTS_MIN_WIDTH = 1160;/);
   // The X shows on hover and keyboard focus only.
@@ -146,7 +155,7 @@ test('kosmos#10934 design review: the pinned badge is the black one in both them
   assert.match(PAGE, /\n\.sbadge:hover \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n\.sbadge:has\(:focus-visible\) \.sbadge-x \{ opacity: 1; pointer-events: auto; \}\n/);
   assert.doesNotMatch(PAGE, /\.sbadge:focus-within/);
   // Review 6: not in the one-screen layout, nor over the Tasks page's sticky Close them bar.
-  assert.match(PAGE, /\nbody\.consolidated \.sbadge, body:has\(#tsk-bulk:not\(\[hidden\]\)\) \.sbadge \{ display: none; \}\n/);
+  assert.match(PAGE, /\nbody\.consolidated \.sbadge, body:has\(#panel-tasks:not\(\[hidden\]\) #tsk-bulk:not\(\[hidden\]\)\) \.sbadge \{ display: none; \}\n/);
   assert.match(PAGE, /#s-sec-plus \.plus-store \{ display: inline-block; line-height: 0; border-radius: 8px; padding: 2px 0; \}/, 'the pane\'s badge links are not 44 px tall');
 });
 
@@ -175,4 +184,17 @@ test('kosmos#10934 (Josh 12-12 17:12): Settings, Kosmos+: both apps are out, so 
 test('kosmos#10934: Google\'s badge is Google\'s own file, unmodified (its sha256 as downloaded from Google\'s badge page)', () => {
   const buf = fs.readFileSync(nodePath.join(__dirname, 'web', 'icons', 'google-play-badge.png'));
   assert.equal(require('node:crypto').createHash('sha256').update(buf).digest('hex'), 'f72611e2df8e88204009fd896d05d5e8e83c77009c63943bbffa169559934849');
+});
+
+test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the page on screen, not the body (CONTROL: by pointer, none)', () => {
+  const dom = fakeDom();
+  const f = lift({ document: dom.document, localStorage: fakeStorage(), wnOnPhone: () => false });
+  f.sbadgeInit();
+  const x = dom.body.children[0].querySelector('#sbadge-x');
+  dom.document.activeElement = x;   // Tab put the keyboard on the X, then Enter or Space
+  x.listeners.click();
+  assert.equal(dom.body.children.length, 0);
+  assert.equal(dom.document.panel.focused, 1, 'the focus fell to the body');
+  assert.equal(dom.document.panel.attrs.tabindex, '-1', 'the page takes focus by script only, never a Tab stop');
+  assert.deepEqual(dom.document.panel.focusOpts, { preventScroll: true });
 });
