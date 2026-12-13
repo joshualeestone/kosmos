@@ -158,17 +158,19 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
     // Task 62: closed from the keyboard (Enter on the X), the focus goes to the page on screen, not the body: on the
     // agents screen (no page section) to its own tab, on Settings to the page. CONTROL: before the close the focus is
     // on the X, so the arm sees a move and not a focus that was never there.
-    for (const where of ['agents', 'settings']) {
+    // An agent's conversation (#panel-detail) is shown here by hand, as openDetail leaves it: this page has no board.
+    for (const where of ['agents', 'settings', 'conversation']) {
       const { ctx, page } = await open(browser, {});
       await settle(page);
       if (where === 'settings') await page.evaluate(() => showTab('settings'));
+      if (where === 'conversation') await page.evaluate(() => { document.querySelectorAll('section.panel').forEach((p) => { p.hidden = true; }); document.getElementById('panel-detail').hidden = false; });
       await page.keyboard.press('Tab');
       await page.focus('#sbadge-x');
       const before = await page.evaluate(() => document.activeElement ? document.activeElement.id : '');
       await page.keyboard.press('Enter');
-      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null }; });
-      const landed = where === 'agents' ? k.tab === 'agents' : k.id === 'panel-settings' && k.tabindex === '-1';
-      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : 'the page') + ' (not the body)', JSON.stringify({ before, ...k }));
+      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '' }; });
+      const landed = where === 'agents' ? k.tab === 'agents' : where === 'settings' ? k.id === 'panel-settings' && k.tabindex === '-1' && k.outline === 'none' : k.id === 'd-sec-talk' && k.outline === 'none';
+      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : where === 'settings' ? 'the page, with no ring round it' : 'the open section, with no ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();
     }
     // A close 31 days old: back (CONTROL for the reload above).
