@@ -5,17 +5,16 @@
    re-listing the same waits (the turn cost #10642's digest removes).
 
    Three kinds, each from the record Kosmos already keeps, and each dated only from that record:
-   - its standing needs_you report: awaydigest.lastWaitRow's rule (automatic reports neither make a wait nor end one;
-     any other report of its own, or a person's clear, ends it), dated from the first of the trailing run of the same
-     question (selfreport's askedAt rule, #5943), so asking the same question again does not reset its age. Not limited
-     to awaydigest's 7-day window: an old question is the one this exists to show. A blocked report is not listed: it
-     waits on whoever it names, not necessarily the person;
+   - its standing needs_you report, as the board reads it (selfreport.read: ended by any later report of its own, a
+     person's clear, a restart or a session end), dated from read()'s askedAt (#5943), so asking the same question again
+     does not reset its age. A blocked report is not listed: it waits on whoever it names, not necessarily the person;
    - each open task it holds an open part of, on hold for the person (`kosmos task hold ... --for-you`): dated from the
      task's own history, the first hold-set event that marked it for the person since the mark or the hold last came off
      (tasks.setOnHold records forPerson, forPersonCleared and hold-cleared). No such event: the date is unknown;
    - the direct messages it sent the person after the person last wrote: a count and the oldest one's age. Kosmos cannot
      tell which of them are questions, so they are called messages, never questions (the mirror of `kosmos inbox
-     --unanswered`, server.js unansweredOf, which counts the other way).
+     --unanswered`, server.js unansweredOf, which counts the other way). An option the person picked (a row with
+     `wire`) is the person answering, so it counts as them writing.
 
    Pure but for the task histories it reads (`read`, taskchat.read by default). An item with no date is listed last as
    "date unknown", never given an age it does not have. */
@@ -33,27 +32,16 @@ function ageWords(ms) {
   return Math.floor(h / 24) + ' days';
 }
 
-/* The agent's standing needs_you report from its history (selfreport.history with fields), or null: { atMs, words }. */
-function standingQuestion(history) {
-  const rows = Array.isArray(history) ? history : [];
-  let i = rows.length - 1;
-  for (; i >= 0; i -= 1) {
-    const r = rows[i];
-    if (!r || !Number.isFinite(r.at) || r.by === 'auto') continue;
-    break;
-  }
-  if (i < 0) return null;
-  const last = rows[i];
-  if (last.by !== 'agent' || last.state !== 'needs_you') return null;
-  const words = typeof last.because === 'string' ? last.because : '';
-  let first = last;
-  for (let j = i - 1; j >= 0; j -= 1) {
-    const r = rows[j];
-    if (!r || !Number.isFinite(r.at) || r.by === 'auto') continue;
-    if (r.by !== 'agent' || r.state !== 'needs_you' || (typeof r.because === 'string' ? r.because : '') !== words) break;
-    first = r;
-  }
-  return { atMs: first.at, words };
+/* The agent's standing needs_you report, from selfreport.read (the board's own reading, so the two never disagree):
+   { atMs, words }, or null. Only its own question (by:'agent'): an automatic needs_you is a permission prompt. Its date
+   is read()'s askedAt (#5943: the first of the trailing run of the same words about the same project); a restart or a
+   session end makes the latest report a started or stopped one, so the question is no longer listed, as on the board.
+   askedAt is null when the run reaches the front of a cut tail: then the date is unknown, never a guess. */
+function standingQuestion(reading) {
+  const r = reading;
+  if (!r || r.found !== true || r.state !== 'needs_you' || r.by !== 'agent') return null;
+  const at = typeof r.askedAt === 'string' ? Date.parse(r.askedAt) : NaN;
+  return { atMs: Number.isFinite(at) ? at : null, words: typeof r.because === 'string' ? r.because : '' };
 }
 
 /* When a task was marked for the person, from its history events (oldest first or not): the first hold-set with
@@ -92,13 +80,14 @@ function heldForPerson(projects, isMine, read) {
 }
 
 /* The direct messages the agent sent after the person last wrote: { count, oldestMs }. Rows as the inbox reads them
-   (Kosmos's own notices already left out); the person's rows are unansweredOf's (no `from`, no `wire`, not automatic). */
+   (Kosmos's own notices already left out); the person's rows have no `from` and are not automatic (a picked option, with
+   `wire`, is theirs too). */
 function sentSinceTheyWrote(messages, me) {
   const rows = Array.isArray(messages) ? messages : [];
   const timeOf = (m) => (m && typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)) ? Date.parse(m.at) : null);
   let lastThem = null;
   for (const m of rows) {
-    if (!m || (typeof m.from === 'string' && m.from) || (typeof m.wire === 'string' && m.wire) || m.automatic === true) continue;
+    if (!m || (typeof m.from === 'string' && m.from) || m.automatic === true) continue;
     const t = timeOf(m);
     if (t !== null && (lastThem === null || t > lastThem)) lastThem = t;
   }
@@ -115,9 +104,9 @@ function sentSinceTheyWrote(messages, me) {
 }
 
 /* All three as one list, oldest first, undated last: [{ kind: 'question'|'hold'|'messages', atMs, ... }]. */
-function collect({ history, projects, isMine, read, messages, me }) {
+function collect({ reading, projects, isMine, read, messages, me }) {
   const items = [];
-  const q = standingQuestion(history);
+  const q = standingQuestion(reading);
   if (q) items.push({ kind: 'question', atMs: q.atMs, words: q.words });
   for (const h of heldForPerson(projects, isMine, read)) items.push({ kind: 'hold', ...h });
   const m = sentSinceTheyWrote(messages, me);
@@ -129,12 +118,14 @@ function collect({ history, projects, isMine, read, messages, me }) {
 function itemLine(x, now) {
   const age = Number.isFinite(x.atMs) ? 'waiting ' + ageWords(now - x.atMs) : 'date unknown';
   if (x.kind === 'question') {
-    return '- ' + age + ': your needs_you report, "' + plain(x.words, WORDS_CAP) + '" (a later report of your own ends it)';
+    return '- ' + age + ': your needs_you report, "' + plain(x.words, WORDS_CAP) + '" (a later report of yours, or a restart, ends it)';
   }
   if (x.kind === 'hold') {
     const why = plain(x.because, WORDS_CAP);
-    return '- ' + age + ': task ' + x.number + ' of ' + plain(x.projectId, 80) + ', on hold for them: "' + plain(x.title, TITLE_CAP) + '"'
-      + (why ? ', because "' + why + '"' : '') + ' (kosmos task show ' + plain(x.projectId, 80) + ' ' + x.number + ')';
+    // The command only for an id that can be typed back whole (as agentnudge's review 3): a cut one would not work.
+    const id = typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) ? x.projectId : null;
+    return '- ' + age + ': task ' + x.number + ' of ' + (id || plain(x.projectId, 80)) + ', on hold for them: "' + plain(x.title, TITLE_CAP) + '"'
+      + (why ? ', because "' + why + '"' : '') + (id ? ' (kosmos task show ' + id + ' ' + x.number + ')' : '');
   }
   return '- ' + age + ': ' + x.count + ' direct message' + (x.count === 1 ? '' : 's') + ' you sent them since they last wrote'
     + ' (kosmos inbox shows them; Kosmos cannot tell which are questions)';

@@ -22649,8 +22649,8 @@ const server = http.createServer(async (req, res) => {
       const name = sender.card.sessionName;
       const askwait = require('./engine/askwait');
       const now = Date.now();
-      let history = null;
-      try { history = selfreport.history(name, selfreport.HISTORY_MAX_BYTES, { fields: true }); } catch { history = null; }
+      let reading = null;
+      try { reading = selfreport.read(name); } catch { reading = null; }
       let caller = null;
       try { caller = agentTokenCaller(req); } catch { caller = null; }
       /* The tasks only for the caller's OWN agent token (GET /api/tasks/mine's rule, as /api/away's open work, #9239 review
@@ -22663,11 +22663,11 @@ const server = http.createServer(async (req, res) => {
       const isMine = (n) => Boolean(caller) && heldByCaller(n, caller);
       let messages = [];
       try { messages = (chat.readThread(chat.DIRECT, name).messages || []).filter((m) => m && m.kosmos !== true && (typeof m.text === 'string' || m.attachment || m.attachments)); } catch { messages = []; }
-      const items = askwait.collect({ history, projects: mineProjects, isMine, messages, me: name });
+      const items = askwait.collect({ reading, projects: mineProjects, isMine, messages, me: name });
       if (as === 'text') { sendText(res, 200, askwait.text(items, now, { tasksRead })); return; }
       sendJson(res, 200, { ok: true, now: new Date(now).toISOString(), tasksRead, items: items.map((x) => ({ ...x, at: Number.isFinite(x.atMs) ? new Date(x.atMs).toISOString() : null })) });
-    } catch (e) {
-      fail(500, 'we could not list your open questions: ' + ((e && e.message) || 'an error'));
+    } catch {
+      fail(500, 'we could not list your open questions just now');
     }
     return;
   }

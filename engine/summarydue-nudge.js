@@ -7,8 +7,7 @@
  *
  * Who is told, all of:
  *  - its newest summaries/YYYY-MM-DD-HH.md (projectview.summaryFreshness, in its own folder, create.workerDir) is older
- *    than the rhythm (SUMMARY_RHYTHM_HOURS), AND it has REPORTED some `working` since that summary (kosmos#11009: any,
- *    not more than the rhythm of it, which an agent working in short bursts between nudges never reached)
+ *    than the rhythm (SUMMARY_RHYTHM_HOURS), AND it has REPORTED more than the rhythm of `working` since that summary
  *    (workedSinceMs: positive evidence only; a missing history, no known state at the summary, or a wait is not work;
  *    a history cut short after the summary counts as a lower bound).
  *    An idle agent is not expected to write, so a stale file alone is not owed. Project status also re-labels a stale
@@ -80,7 +79,7 @@ function workedSinceMs(rows, wroteAt, now) {
   const read = rows.filter((r) => r && Number.isFinite(r.at) && r.at <= now && typeof r.state === 'string' && r.by !== 'operator');
   /* a history cut short (selfreport keeps its last 64 KB, about 10 to 20 hours of a busy agent) is NOT
      unknown when all of it is after the summary: the work counted from its first row (start state unknown, so not busy)
-     is a lower bound, and a lower bound above zero is positive evidence (kosmos#11009; it was over the rhythm). Returning null there silenced exactly the
+     is a lower bound, and a lower bound over the rhythm is positive evidence. Returning null there silenced exactly the
      days-stale summary this exists for. A cut history with no rows is nothing to count. */
   if (rows.truncated === true && !read.length) return null;
   const valid = read.map((r, i) => ({ r, i })).sort((a, b) => (a.r.at - b.r.at) || (a.i - b.i)).map((x) => x.r);
@@ -106,7 +105,7 @@ function workedSinceMs(rows, wroteAt, now) {
 
 function hoursOf(ms) {
   const h = Math.floor(ms / 3600000);
-  if (h < 48) return h + (h === 1 ? ' hour' : ' hours');
+  if (h < 48) return h + ' hours';
   return Math.floor(h / 24) + ' days';
 }
 
@@ -115,7 +114,7 @@ function hoursOf(ms) {
 function nudgeText(summary, now, workedMs) {
   const age = hoursOf(Math.max(0, now - Date.parse(summary.at)));
   return 'Kosmos here, a reminder: your running summary is overdue. The last one (' + summary.file + ') was written '
-    + age + ' ago, and ' + (workedMs < 3600000 ? 'some work' : 'about ' + hoursOf(workedMs) + ' of work') + ' has been reported on this card since. Write the next one now: '
+    + age + ' ago, and about ' + hoursOf(workedMs) + ' of work has been reported on this card since. Write the next one now: '
     + 'summaries/YYYY-MM-DD-HH.md in your own folder, a few lines on what moved, what is blocked and what you decided.';
 }
 
@@ -124,10 +123,7 @@ function plan(card, summary, workedMs, entry, now, promptedAt) {
   if (!card || !summary) return { act: 'none', because: 'no summary reading' };
   if (summary.state !== 'stale' || !summary.at || !summary.file) return { act: 'none', because: 'its summary is ' + (summary.state || 'unknown') };
   if (!Number.isFinite(workedMs)) return { act: 'none', because: 'its work since the summary is not known' };
-  /* kosmos#11009: any reported work since the summary is enough, not more than the rhythm of it. An agent that works in
-     short bursts between nudges could go days with a stale summary and never add up four hours of counted work, so it was
-     never told. An agent with no reported work since its summary is still not told: there is nothing new to summarise. */
-  if (!(workedMs > 0)) return { act: 'none', because: 'it has reported no work since its last summary' };
+  if (!(workedMs > projectview.SUMMARY_RHYTHM_HOURS * 3600000)) return { act: 'none', because: 'it has not reported the rhythm of work since its last summary' };
   if (!Number.isFinite(now) || !Number.isFinite(Date.parse(summary.at))) return { act: 'none', because: 'no readable time for its summary' };
   if (promptedAt === summary.at || (entry && entry.forAt === summary.at && entry.nudgedAt != null)) return { act: 'none', because: 'already told about this summary' };
   if (entry && entry.forAt === summary.at && Number.isInteger(entry.tries) && entry.tries >= MAX_TRIES) {

@@ -223,12 +223,10 @@ test('#6209 review 4: a gap between working reports counts at most WORK_GAP_CAP_
     { state: 'working', at: W0 + 49 * H }, { state: 'working', at: W0 + 49 * H + 10 * 60000 }, { state: 'idle', at: W0 + 49 * H + 11 * 60000 }];
   const w = nudge.workedSinceMs(gap, W0, NOW);
   assert.ok(w <= 20 * 60000 + nudge.WORK_GAP_CAP_MS + 11 * 60000, 'a two-day gap was counted as work: ' + w);
-  // kosmos#11009: any reported work since the summary is owed a line now, so this bounded work is told; what this test
-  // pins is the bound above, not the threshold.
-  assert.equal(nudge.plan({}, { state: 'stale', file: 'summaries/x.md', at: new Date(W0).toISOString() }, w, null, NOW, null).act, 'nudge');
+  assert.equal(nudge.plan({}, { state: 'stale', file: 'summaries/x.md', at: new Date(W0).toISOString() }, w, null, NOW, null).act, 'none');
 });
 
-test('#6209 reviews 5 and 6: work counts across a restart (the summary is the card\'s); kosmos#11009: any work is the threshold (none not told, 3.5 h and 4.5 h told)', () => {
+test('#6209 reviews 5 and 6: work counts across a restart (the summary is the card\'s); the rhythm is the threshold (3.5 h not told, 4.5 h told)', () => {
   const W0 = NOW - 24 * H;
   const summary = { state: 'stale', file: 'summaries/x.md', at: new Date(W0).toISOString() };
   const restarted = [{ state: 'idle', at: W0 - H }, ...beats(W0 + H, W0 + 6 * H), { state: 'started', at: W0 + 7 * H }, { state: 'idle', at: W0 + 7 * H + 60000 }];
@@ -239,9 +237,7 @@ test('#6209 reviews 5 and 6: work counts across a restart (the summary is the ca
   assert.match(ctl.sent[0].text, /reported on this card/);
   const under = [{ state: 'idle', at: W0 - H }, ...beats(W0 + H, W0 + H + 3.5 * H)];
   const over = [{ state: 'idle', at: W0 - H }, ...beats(W0 + H, W0 + H + 4.5 * H)];
-  const none = [{ state: 'idle', at: W0 - H }, { state: 'idle', at: W0 + H }];
-  assert.equal(nudge.plan({}, summary, nudge.workedSinceMs(none, W0, NOW), null, NOW, null).act, 'none', 'no work since the summary was told');
-  assert.equal(nudge.plan({}, summary, nudge.workedSinceMs(under, W0, NOW), null, NOW, null).act, 'nudge', '3.5 hours of work was not told (kosmos#11009)');
+  assert.equal(nudge.plan({}, summary, nudge.workedSinceMs(under, W0, NOW), null, NOW, null).act, 'none', '3.5 hours of work was told');
   assert.equal(nudge.plan({}, summary, nudge.workedSinceMs(over, W0, NOW), null, NOW, null).act, 'nudge', '4.5 hours of work was not told');
 });
 
@@ -281,34 +277,4 @@ test('#6209: a dormant agent (no working report within RECENT_WORK_MS) is not wo
   const { sent } = run([old, recent], folders, hist);
   assert.deepEqual(sent.map((x) => x.s), [recent.sessionName], 'not exactly the recently working agent was told');
   assert.equal(nudge.lastWorkingAt([{ state: 'working', at: 5, by: 'operator' }, { state: 'idle', at: 9 }]), null);
-});
-
-test('kosmos#11009: short bursts of work between nudges, never four hours in all, are told once; a fresh summary and no work are not', () => {
-  const [bursty, fresh, still] = cardsFor([['sumbursty', 'idle'], ['sumfresh', 'idle'], ['sumstill', 'idle']]);
-  // Three 20-minute bursts over two days since a summary written two days ago: an hour of work in all.
-  const bursts = [{ state: 'idle', at: NOW - 49 * H },
-    ...beats(NOW - 40 * H, NOW - 40 * H + 20 * 60000), { state: 'idle', at: NOW - 40 * H + 21 * 60000 },
-    ...beats(NOW - 20 * H, NOW - 20 * H + 20 * 60000), { state: 'idle', at: NOW - 20 * H + 21 * 60000 },
-    ...beats(NOW - 3 * H, NOW - 3 * H + 20 * 60000), { state: 'idle', at: NOW - 3 * H + 21 * 60000 }];
-  const folders = {
-    [bursty.sessionName]: folderWith('sumbursty', 48 * H),
-    [fresh.sessionName]: folderWith('sumfresh', 2 * H),          // the control: current, though it worked since
-    [still.sessionName]: folderWith('sumstill', 48 * H),         // the control: stale, and no work since
-  };
-  const histories = {
-    [bursty.sessionName]: bursts,
-    [fresh.sessionName]: [{ state: 'idle', at: NOW - 3 * H }, ...beats(NOW - H, NOW - 30 * 60000), { state: 'idle', at: NOW - 20 * 60000 }],
-    [still.sessionName]: [{ state: 'idle', at: NOW - 49 * H }, { state: 'working', at: NOW - 50 * H }].reverse(),
-  };
-  const w = nudge.workedSinceMs(bursts, NOW - 48 * H, NOW);
-  assert.ok(w > 0 && w < nudge.WORK_GAP_CAP_MS * 3, 'CONTROL: the bursts are not short work: ' + w);
-  assert.ok(!(w > 4 * H), 'CONTROL: the bursts already add up to the rhythm, so this proves nothing about #11009');
-  const prompted = memPrompted();
-  const { sent } = run([bursty, fresh, still], folders, histories, { prompted });
-  assert.deepEqual(sent.map((x) => x.s), [bursty.sessionName], 'not exactly the agent with short bursts of work was told');
-  assert.match(sent[0].text, /was written 2 days ago, and about 1 hour of work has been reported on this card since/);
-  assert.equal(run([bursty, fresh, still], folders, histories, { prompted }).sent.length, 0, 'the same stale summary was told twice');
-  // Under an hour of work reads as "some work", never as "about 0 hours".
-  assert.match(nudge.nudgeText({ file: 'summaries/x.md', at: new Date(NOW - 6 * H).toISOString() }, NOW, 10 * 60000), /6 hours ago, and some work has been reported/);
-  assert.doesNotMatch(nudge.nudgeText({ file: 'summaries/x.md', at: new Date(NOW - 6 * H).toISOString() }, NOW, 10 * 60000), /0 hours/);
 });

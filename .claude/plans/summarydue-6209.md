@@ -110,7 +110,3 @@ told, and one whose reports overstate work is told early.
 - "Once per summary" keys on the file's write time, so touching the file without a real summary starts a new stretch
   (at most one extra line). Every delivery attempt is logged (at most MAX_TRIES lines a summary), unlike #5959's
   narrower log, so a summary that never reaches an agent is visible.
-
-## Later: kosmos#11009
-- The threshold is now ANY reported work since the summary, not more than the rhythm of it: an agent working in short
-  bursts between nudges never added up four hours and was never told. A fully idle agent is still not told.
