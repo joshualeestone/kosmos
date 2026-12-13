@@ -349,11 +349,16 @@ test('#8988 MODE: a crash leaves no tmux error to open over another agent\'s pan
     await f.until(f.hooked, 'its pane-died hook');
     /* CONTROL first: a hook with a command that fails does open over the next pane someone attaches to. */
     fresh(f, 'control');
-    const ctl = f.tx('new-session', '-d', '-s', 'ctl', '/bin/sleep 0.3; exit 1');
+    /* kosmos#11013: the control pane dies when told, not on a timer. It used to run `sleep 0.3; exit 1`, and on a slow
+       runner the 0.3 s ran out before the three calls below: dead before its id was read (cp '', so the wait below
+       could never pass), or before its hook was set (no error queued, the CONTROL read '0'). */
+    const ctl = f.tx('new-session', '-d', '-s', 'ctl', 'read -r _; exit 1');
     assert.equal(ctl.status, 0, ctl.stderr);
     const cp = (f.tx('list-panes', '-t', 'ctl', '-F', '#{pane_id}').stdout || '').trim();
-    f.tx('set-option', '-p', '-t', cp, 'remain-on-exit', 'on');
-    f.tx('set-hook', '-p', '-t', cp, 'pane-died', 'run-shell true ; kill-session -t nosuchsession');
+    assert.match(cp, /^%\d+$/, 'the control pane has an id');
+    assert.equal(f.tx('set-option', '-p', '-t', cp, 'remain-on-exit', 'on').status, 0, 'remain-on-exit on the control pane');
+    assert.equal(f.tx('set-hook', '-p', '-t', cp, 'pane-died', 'run-shell true ; kill-session -t nosuchsession').status, 0, 'the control hook');
+    assert.equal(f.tx('send-keys', '-t', cp, 'Enter').status, 0, 'the control pane told to exit');
     await f.until(() => (f.tx('list-panes', '-a', '-F', '#{pane_id} #{pane_dead}').stdout || '').includes(cp + ' 1') || !(f.tx('list-panes', '-a', '-F', '#{pane_id}').stdout || '').includes(cp), 'the control pane to die');
     assert.match(await modeOfAttached(f, 'control'), /^1/, 'CONTROL: the arm can see a failing hook command');
     fresh(f, 'keep');
