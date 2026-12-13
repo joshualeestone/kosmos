@@ -501,6 +501,16 @@ extension Board {
             }
             return who + " corrected done-when check " + check + (met ? " to met" : " to not met") + (was ? " (was met)" : " (was not met)") + " after it closed"
                 + (s("how").map { ": " + $0 } ?? "")
+        // kosmos#10592: a review recorded as its own event, in the page's words (tkActPhrase's reviewed case).
+        case "reviewed":
+            let who = nameOf("by") ?? "An agent"
+            let out = ["approved": "approved", "changes": "changes asked", "finding": "a finding"][s("outcome") ?? ""] ?? ""
+            var of: [String] = [s("scope"), s("version")].compactMap { $0 }
+            if let fp = s("fingerprint"), let colon = fp.firstIndex(of: ":"), colon > fp.startIndex {
+                of.append("file " + String(fp[...colon]) + String(fp[fp.index(after: colon)...].prefix(8)))
+            }
+            return who + " reviewed it" + (out.isEmpty ? "" : ": " + out) + (of.isEmpty ? "" : " (" + of.joined(separator: ", ") + ")")
+                + (s("note").map { ": " + $0 } ?? "")
         case "edited":
             let who = person ? "You" : nameOf("by")
             var bits: [String] = []
