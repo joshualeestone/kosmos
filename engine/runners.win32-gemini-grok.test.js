@@ -209,24 +209,26 @@ function timeline() {
   const tell = (how) => { if (told) return; told = true; mark(how); console.log('MEASURED: kosmos#10735 Grok install test ' + how + ': ' + said()); };
   return { mark, watch, stop, said, tell };
 }
+// Copied asynchronously, like a real download: the Grok archive is about 42 MB, and a synchronous copy of it would hold
+// this file's event loop on a slow disk (kosmos#10735).
 const downloadFrom = (src) => (url, file, job) => {
-  const bytes = fs.readFileSync(src);
-  job.totalBytes = bytes.length; job.receivedBytes = bytes.length;
-  fs.writeFileSync(file, bytes);
-  return Promise.resolve();
+  const size = fs.statSync(src).size;
+  job.totalBytes = size; job.receivedBytes = size;
+  return fs.promises.copyFile(src, file);
 };
 
-/* kosmos#10735, measured on twelve green Windows runs of main (2026-12-12): the Grok fixture took 1.5 to 2.4 s to the
-   end of tar.exe on eleven and 18 s on one (event loop held 21.4 s), while the install settled 1.4 to 2.2 s after it
-   on all twelve. The fixture is setup, not what the test is about, so it is built here with its own budget (a hook's
-   timeout replaces --test-timeout for that hook) and the test's 60 s times only the install. An error in the hook is
-   kept, not thrown, and the Grok test fails on it, naming it, so the file's other tests are not failed by it. Running
-   out of the hook's own budget still fails every test in the file, as any timed-out hook does; tar is boxed at two
-   minutes, so only the synchronous steps could get there. On Windows the fixture is built for every run of this file,
-   a --test-name-pattern run of the Gemini tests too. Its steps, with the event-loop stalls timeline() sees, are
-   printed as their own MEASURED line when it ends, and once more 30 s before its budget runs out if it is still
-   running (a hook's own signal is not aborted by its time-out, measured); they also open the test's timeline line,
-   on their own clock. */
+/* kosmos#10735, measured on twelve green Windows runs of main (2026-12-12): the Grok fixture took 1.6 to 2.5 s on
+   eleven and 18.2 s on one (writing its 42 MB file 13.5 s of that, tar.exe 3.8 s), while the rest, the copy and the
+   install, took 1.7 to 2.7 s on the eleven and 5.3 s on the slow one. The fixture is setup, not what the test is
+   about, so it is built here with its own budget (a hook's timeout replaces --test-timeout for that hook) and the
+   test's 60 s times only the copy and the install. An error in the hook is kept, not thrown, and the Grok test fails
+   on it, naming it, so the file's other tests are not failed by it. Running out of the hook's own budget still fails
+   every test in the file, as any timed-out hook does; tar is boxed at two minutes, so only the synchronous steps
+   could get there. On Windows the fixture is built for every run of this file, a --test-name-pattern run of the
+   Gemini tests too. Its steps, with the event-loop stalls timeline() sees, are printed as their own MEASURED line
+   when it ends, and the hook prints its steps so far if it is still running 30 s before its budget (or as soon as a
+   synchronous step that ran past that point ends; a hook's own signal is not aborted by its time-out, measured).
+   They also open the test's timeline line, on their own clock. */
 let grokFixture = null;
 let grokSetup = null;
 let grokSetupError = '';
@@ -254,7 +256,9 @@ test.before(async () => {
     grokSetup.mark('hashed');
     grokFixture = { tgz, integrity };
   } catch (err) {
-    grokSetupError = String((err && err.message) || err);
+    // On one line (a MEASURED line ends at a line break), and saying when it was the two-minute box that killed tar.
+    grokSetupError = String((err && err.message) || err).replace(/\r?\n/g, ' / ')
+      + (err && err.killed ? ' (killed' + (err.signal ? ' by ' + err.signal : '') + ', past its two-minute box)' : '');
     grokSetup.mark('failed: ' + grokSetupError);
   } finally {
     clearTimeout(late);
