@@ -18,7 +18,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, execFile } = require('node:child_process');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-runners-win32-gg-'));
 process.env.AGENT_WORKFORCE_RUNNERS_DIR = path.join(SANDBOX, 'runners');
@@ -218,18 +218,47 @@ const downloadFrom = (src) => (url, file, job) => {
   return Promise.resolve();
 };
 
-test('win32: Grok unpacks with tar.exe, expands grok.exe.br, proves, and is vouched for', { skip: !onWin && 'win32 only' }, async (t) => {
-  const tl = timeline();
-  // node also aborts the signal when a test ends normally; by then tell() has already run, so this says nothing.
-  t.signal.addEventListener('abort', () => tl.tell('cancelled'));
+/* kosmos#10735, measured on twelve green Windows runs of main (2026-12-12): building the Grok fixture took 2.1 to 2.4 s
+   to the end of tar.exe on eleven and 18 s on one (event loop held 21.4 s), while the install settled 1.4 to 2.2 s
+   after it on all twelve. The fixture is setup, not what the test is about, so it is built here with its own budget
+   (a hook's timeout replaces --test-timeout for that hook) and the test's 60 s times only the install. tar.exe runs
+   asynchronously, so a slow archive no longer holds this file's event loop. The setup steps are printed with the
+   test's timeline. */
+let grokFixture = null;
+let grokSetupSaid = 'not built';
+test.before(async () => {
+  if (!onWin) return;
+  const t0 = Date.now();
+  const steps = [];
+  const mark = (what) => steps.push((Date.now() - t0) + ' ms ' + what);
   try {
-    clear('grok');
-    tl.mark('cleared');
     // The "grok.exe" is a copy of this node.exe, compressed as the vendor ships it; the real
     // prove runs it with --version, which node answers.
     const br = zlib.brotliCompressSync(fs.readFileSync(process.execPath), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 } });
-    tl.mark('brotli compress done (' + br.length + ' bytes)');
-    const { tgz, integrity } = winFixture([['package/bin/grok.exe.br', br]], tl.mark);
+    mark('brotli compress done (' + br.length + ' bytes)');
+    const dir = fs.mkdtempSync(path.join(SANDBOX, 'fix-'));
+    fs.mkdirSync(path.join(dir, 'package', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package', 'bin', 'grok.exe.br'), br);
+    mark('fixture files written');
+    const tgz = path.join(dir, 'fixture.tgz');
+    await new Promise((resolve, reject) => execFile(runners.tarBin('win32'), ['-czf', tgz, '-C', dir, 'package'], (err) => (err ? reject(err) : resolve())));
+    mark('tar.exe -czf done');
+    const integrity = 'sha512-' + crypto.createHash('sha512').update(fs.readFileSync(tgz)).digest('base64');
+    mark('hashed');
+    grokFixture = { tgz, integrity };
+  } finally { grokSetupSaid = steps.join(' | '); }
+}, { timeout: 10 * 60000 });
+
+test('win32: Grok unpacks with tar.exe, expands grok.exe.br, proves, and is vouched for', { skip: !onWin && 'win32 only' }, async (t) => {
+  const tl = timeline();
+  tl.mark('setup (its own budget): ' + grokSetupSaid);
+  // node also aborts the signal when a test ends normally; by then tell() has already run, so this says nothing.
+  t.signal.addEventListener('abort', () => tl.tell('cancelled'));
+  try {
+    assert.ok(grokFixture, 'the Grok fixture was not built; setup: ' + grokSetupSaid);
+    clear('grok');
+    tl.mark('cleared');
+    const { tgz, integrity } = grokFixture;
     const job = runners.install('grok', { legacyBin: LEGACY_GROK, download: downloadFrom(tgz), integrity });
     tl.watch(job);
     await job.settled;
