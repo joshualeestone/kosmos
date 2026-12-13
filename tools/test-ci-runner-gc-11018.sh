@@ -22,6 +22,7 @@ if ! ruby -ryaml -e '
   raise "started by hand only (workflow_dispatch, nothing else)" unless on.keys == ["workflow_dispatch"]
   i = on["workflow_dispatch"]["inputs"]["runner"]
   raise "the runner input is a required choice of the two runners" unless i["type"] == "choice" && i["required"] == true && i["options"] == %w[kosmos-ci-agent1s kosmos-ci-agent1s-2]
+  raise "one concurrency group per runner, never cancelling" unless y["concurrency"] == { "group" => "runner-gc-${{ inputs.runner }}", "cancel-in-progress" => false }
   raise "read-only token" unless y["permissions"] == { "contents" => "read" }
   j = y["jobs"]["gc"] or raise "a gc job"
   raise "main only" unless j["if"] == "${{ github.ref == '"'"'refs/heads/main'"'"' }}"
@@ -38,7 +39,7 @@ if ! ruby -ryaml -e '
 ' "$WF" "$T/body.sh" 2>"$T/rb.err"; then
   fail "runner-gc.yml wiring: $(head -2 "$T/rb.err")"
 else
-  pass "runner-gc.yml wiring (parsed): by hand only, a choice of the two runners, main only, read-only token, the self-hosted Mac, one step under shell: bash, no checkout, no rm, no --aggressive"
+  pass "runner-gc.yml wiring (parsed): by hand only, a choice of the two runners, one concurrency group per runner, main only, read-only token, the self-hosted Mac, one step under shell: bash, no checkout, no rm, no --aggressive"
 fi
 cp "$T/body.sh" "$T/body.real"
 
@@ -121,15 +122,25 @@ rc="$(run "$D" kosmos-ci-agent1s)"
 
 (cd "$D" && echo local > c && G add c && G commit -qm local)
 rc="$(run "$D" kosmos-ci-agent1s)"
-[ "$rc" = 1 ] && grep -q 'a local branch holds commits no remote-tracking ref has' "$T/log" && has "$D" "$gone" \
+[ "$rc" = 1 ] && grep -q 'a local branch holds commits no remote-tracking ref or tag has' "$T/log" && has "$D" "$gone" \
   && pass "a local branch commit no remote has: refused, nothing changed" || fail "local-only commit: rc $rc, $(tail -2 "$T/log")"
 (cd "$D" && G reset -q --hard "$head0")
 
 (cd "$D" && G checkout -q --detach && echo detached > c && G add c && G commit -qm detached)
 rc="$(run "$D" kosmos-ci-agent1s)"
-[ "$rc" = 1 ] && grep -q 'HEAD or a local branch holds commits no remote-tracking ref has' "$T/log" && has "$D" "$gone" \
+[ "$rc" = 1 ] && grep -q 'HEAD or a local branch holds commits no remote-tracking ref or tag has' "$T/log" && has "$D" "$gone" \
   && pass "a detached HEAD at a commit no remote has: refused, nothing changed" || fail "detached local commit: rc $rc, $(tail -2 "$T/log")"
 (cd "$D" && G checkout -q main && G reset -q --hard "$head0")
+
+# A tag checkout: HEAD detached at a commit only a tag reaches. gc keeps it (the tag is a root), so the local-work
+# stop must not fire. Run on a throwaway copy, so the case below still sees the untouched fixture.
+rm -rf "$T/tagcase" && cp -R "$D" "$T/tagcase"
+(cd "$T/tagcase" && G checkout -q --detach && echo tagged > c && G add c && G commit -qm tagged && G tag v0.0.1 && G checkout -q --detach v0.0.1)
+tagged="$(cd "$T/tagcase" && G rev-parse HEAD)"
+rc="$(run "$T/tagcase" kosmos-ci-agent1s)"
+[ "$rc" = 0 ] && has "$T/tagcase" "$tagged" && ! grep -q 'holds commits no remote-tracking ref' "$T/log" \
+  && pass "a HEAD left on a tag checkout: not refused, the tagged commit kept" || fail "tag checkout: rc $rc, $(tail -2 "$T/log")"
+rm -rf "$T/tagcase"
 
 echo "$T/elsewhere/objects" > "$D/.git/objects/info/alternates"
 rc="$(run "$D" kosmos-ci-agent1s)"

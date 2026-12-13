@@ -44,8 +44,10 @@ env:
 permissions:
   contents: read
 
+# One group per runner: GitHub keeps one pending run per group, so a shared group would let a dispatch for one
+# runner silently cancel the other's queued run.
 concurrency:
-  group: runner-gc
+  group: runner-gc-${{ inputs.runner }}
   cancel-in-progress: false
 
 jobs:
@@ -96,12 +98,13 @@ jobs:
           echo "runner $RUNNER_NAME, before: .git/objects $((before / 1024)) MB, $((free_before / 1024 / 1024)) GB free"
           git count-objects -vH
           echo "local branches:"; git for-each-ref --format='  %(refname:short) %(objectname:short)' refs/heads
-          only="$(git rev-list HEAD --branches --not --remotes --max-count=5)" || { echo "::error::could not read the local branches: nothing changed"; exit 1; }
-          if [ -n "$only" ]; then echo "::error::HEAD or a local branch holds commits no remote-tracking ref has (first: $(printf '%s' "$only" | head -1); the branches are listed above): nothing changed"; exit 1; fi
+          only="$(git rev-list HEAD --branches --not --remotes --tags --max-count=5)" || { echo "::error::could not read the local branches: nothing changed"; exit 1; }
+          if [ -n "$only" ]; then echo "::error::HEAD or a local branch holds commits no remote-tracking ref or tag has (first: $(printf '%s' "$only" | head -1); the branches are listed above): nothing changed"; exit 1; fi
           stash="$(git for-each-ref refs/stash)" || { echo "::error::could not read the stash: nothing changed"; exit 1; }
           if [ -n "$stash" ]; then echo "::error::this checkout has a stash: nothing changed"; git stash list; exit 1; fi
           echo "no local-only branch commits and no stash"
-          # Pack the refs first and alone, so a cancel during the long repack cannot leave packed-refs.lock behind.
+          # Pack the refs first and alone, so a cancel during the long repack is much less likely to leave packed-refs.lock behind (gc's own pack-refs
+          # then has almost nothing to do).
           git pack-refs --all --prune || { echo "::error::git pack-refs failed: nothing else changed"; exit 1; }
           git reflog expire --expire=now --expire-unreachable=now --all || exit 1
           git gc --prune=now --quiet || { echo "::error::git gc failed on $RUNNER_NAME after the reflog was expired: every ref and what it reaches is still there, and the compaction may be partial. Dispatch again on $RUNNER_NAME."; exit 1; }
