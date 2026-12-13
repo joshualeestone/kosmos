@@ -592,6 +592,7 @@ function activityOf(p, o) {
   /* Review 1: a project whose every unfinished task is on hold, or built and waiting on a release or a check, is parked
      on purpose, and its quiet is expected too (#6341 removed that kind of flag). At least one such task, none in work. */
   let parked = false;
+  let eventWait = false;   // kosmos#10959: every unfinished task waits, and at least one only on an outside event
   try {
     /* listGroup on the stored task, without projectPaused (a paused project's own reason wins above, so a task held only
        by the pause never decides this). Review 2: a hold
@@ -607,12 +608,16 @@ function activityOf(p, o) {
       /* kosmos#10959, decided: an outside event (#10951) is never checked, so its hold does not make the project parked.
          Placing the hold is task activity, so the project still has the normal 14 quiet days from then; past them the
          quiet notice asks for one post in the room, the only check such a wait gets. holdstale does not cover it: it
-         fires on an owner's posts, never in a silent room (holdstale.js, the posts rule). */
-      if (u && u.unchecked === true) return false;
+         fires only after the owner's posts, never in a silent room (holdstale.js, the MIN_POSTS rule). A hold with no
+         condition stays parked: it names no end, so nothing it waits for can have passed unnoticed. The members still
+         rest (eventWait, for restingWhy): their work waits too. */
+      if (u && u.unchecked === true) return 'event';
       return !(u && u.met === true);
     };
-    parked = left.length > 0 && left.every(waits);
-  } catch { parked = false; }
+    const w = left.map(waits);
+    parked = left.length > 0 && w.every((x) => x === true);
+    eventWait = left.length > 0 && !parked && w.every(Boolean);
+  } catch { parked = false; eventWait = false; }
   const expected = set || (parked ? 'parked' : null);
   /* kosmos#9186: how many open or on-hold tasks wait on a project with NO agent member: nothing can move them, and a newly
      added coordinator could not tell staffing from a pause. Built tasks wait on a release, not on an agent, and are left
@@ -627,7 +632,7 @@ function activityOf(p, o) {
     const members = Array.isArray(p.agents) ? p.agents.filter((a) => named(a)) : [];
     if (!members.length) unstaffed = (Array.isArray(p.tasks) ? p.tasks : []).filter((t) => t && (listGroup(t) === 'open' || listGroup(t) === 'held')).length;
   } catch { unstaffed = 0; }
-  const base = { quietDays: QUIET_DAYS, expected, unstaffed };
+  const base = { quietDays: QUIET_DAYS, expected, unstaffed, ...(eventWait && !set ? { eventWait: true } : {}) };
   if (room === undefined) return { at: null, kind: null, ageDays: null, quiet: false, unknown: true, ...base };
   if (!seen.length) return { at: null, kind: null, ageDays: null, quiet: false, unknown: false, ...base };
   // The newest wins; on a tie, a post or a task says more than the making.
@@ -772,7 +777,8 @@ const RESTING = {
   parked: 'every unfinished task here is on hold or built and waiting',
 };
 function restingWhy(activity) {
-  const e = activity && typeof activity === 'object' ? activity.expected : null;
+  let e = activity && typeof activity === 'object' ? activity.expected : null;
+  if (!e && activity && activity.eventWait === true) e = 'parked';   // kosmos#10959: quiet is noticed, the members still rest
   return typeof e === 'string' && Object.prototype.hasOwnProperty.call(RESTING, e) ? RESTING[e] : null;
 }
 /* A stale summary in a resting project. The measured facts stay; what goes is the overdue reading. A member the board

@@ -107,3 +107,13 @@ test('#9497: what was measured stays in a resting line: work since it was writte
   const limited = line('ida', { paused: true }, { member: { limitedNow: true } }).text;
   assert.match(limited, /^no update expected for this project, since the project is paused \(.*; rate limited now\)$/, limited);
 });
+
+test('kosmos#10959: a project whose tasks wait on an outside event is not parked, but its members still rest', () => {
+  const EVENT = { number: 4, sentence: 'event', onHold: true, onHoldUntil: { event: 'release 0.8.61 is served' } };
+  const r = line('ida', { tasks: [EVENT, BUILT] });
+  assert.equal(r.expected, null, 'an event hold parked the project');
+  assert.match(r.text, /^no update expected for this project, since every unfinished task here is on hold or built and waiting/, r.text);
+  // CONTROL: an open task beside it, and the overdue reading is back.
+  const c = line('ida', { tasks: [EVENT, OPEN] });
+  assert.match(c.text, /^older than the 4-hour rhythm/, c.text);
+});
