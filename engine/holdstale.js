@@ -101,7 +101,7 @@ function owed(projects, log, now = Date.now(), o = {}) {
         if (!metNow && posts < MIN_POSTS) continue;
         out.push({
           /* kosmos#10958: an event with a date comes due on the date, so `met` is the date (as a time hold's), and the event
-             goes in metEvent. A reader that knows only `met` then says the time passed, which is true. */
+             goes in metEvent. The activity record carries the date as askAt instead (markTold). */
           ...(metNow ? (until.kind === 'event' && until.at ? { met: until.at, metEvent: until.words } : { met: until.words }) : {}),
           projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
           owner, holdAt: hold.at, byPerson: hold.byPerson || t.onHoldByPerson === true, posts,
@@ -226,7 +226,12 @@ function metText(items, now = Date.now()) {
 function again(items, idOf) {
   if (!items.length || items.some((x) => x.byPerson)) return '';
   const cmd = items.length === 1 ? idOf(items[0]) + ' ' + items[0].n : (new Set(items.map(idOf)).size === 1 ? idOf(items[0]) : '<project-id>') + ' <task-number>';
-  return ', and give it a new date to ask again: kosmos task hold ' + cmd + ' --until <date>';
+  /* kosmos#10958: --until alone replaces the condition, so a hold that waits for an event is given its event again. */
+  const ev = items.filter((x) => x.metEvent);
+  const keep = items.length === 1 && ev.length === 1 ? ' --until-event "' + plain(ev[0].metEvent, 80).replace(/"/g, "'") + '"'
+    : '';
+  return ', and give it a new date to ask again: kosmos task hold ' + cmd + keep + ' --until <date>'
+    + (ev.length && !keep ? ' (for one that waits for an event, add --until-event with its event, or it stops waiting for it)' : '');
 }
 
 /* Store that `owner` was told about this hold, and record it in the task's history. */
@@ -243,7 +248,9 @@ function markTold(item, outcome) {
       return { ...x, [field]: { ...(x[field] && typeof x[field] === 'object' ? x[field] : {}), [item.owner]: at } };
     }),
   }));
-  taskchat.record(item.projectId, item.n, { kind: 'hold-stale', hold: at, told: item.owner, posts: item.posts, ...(item.met ? { met: item.met, ...(item.metEvent ? { metEvent: item.metEvent } : {}) } : {}), reached: outcome === 'reached' });
+  /* kosmos#10958: an event with a date is recorded with the date as askAt, never as met: an iPhone app from before this
+     reads met as "what its hold waited for happened". Without met it shows the posts rule's line instead. */
+  taskchat.record(item.projectId, item.n, { kind: 'hold-stale', hold: at, told: item.owner, posts: item.posts, ...(item.met ? (item.metEvent ? { askAt: item.met, metEvent: item.metEvent } : { met: item.met }) : {}), reached: outcome === 'reached' });
 }
 
 /**

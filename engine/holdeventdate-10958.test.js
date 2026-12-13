@@ -146,14 +146,26 @@ test('#10958 holdstale: the pair is parked until its date, then told once as the
   assert.match(line, /task #\d+, "Order the parts", waits for "the PR merges", to be asked about again at \S+ \(set .* ago\), and that time has passed\./);
   assert.doesNotMatch(line, /has now happened/, 'the line said the event happened');
   assert.match(line, /If its work can go on now, take #\d+ off hold: kosmos task unhold /);
+  // --until alone would replace the condition and drop the event, so the new-date command gives the event again.
+  assert.match(line, /give it a new date to ask again: kosmos task hold \S+ \d+ --until-event "the PR merges" --until <date>\.$/);
+  // Two at once: one command cannot carry two events, so the line says to give each its event.
+  const two = [owed[0], { ...owed[0], n: owed[0].n + 1, metEvent: 'the build is green' }];
+  assert.match(hs.metText(two, at + HOUR), /--until <date> \(for one that waits for an event, add --until-event with its event, or it stops waiting for it\)\.$/);
   // CONTROL: a time hold's line is as before.
   tasks.setOnHold(f.id, f.a, true, { until: { at: iso(at) } });
   const timeOwed = hs.owed(only(), [], at + HOUR, { read });
   assert.equal(timeOwed[0].metEvent, undefined);
   assert.match(hs.metText(timeOwed, at + HOUR), /is on hold until \S+ \(set .* ago\), and that has now happened/);
+  assert.doesNotMatch(hs.metText(timeOwed, at + HOUR), /until-event/, 'a time hold was told to give an event');
+  // Last, because it marks the hold told: the record markTold writes, the date as askAt, never as met (see the activity test below for why).
+  hs.markTold(owed[0], 'reached');
+  const rec = taskchat.read(f.id, f.a).filter((e) => e && e.kind === 'hold-stale').pop();
+  assert.equal(rec.askAt, iso(at));
+  assert.equal(rec.metEvent, 'the PR merges');
+  assert.equal(rec.met, undefined, 'the record carried met, which an older iPhone reads as the event having happened');
 });
 
-test('#10958 the activity records say both parts; a reader that knows only `met` says the date passed', () => {
+test('#10958 the activity records say both parts; the date-passed record never carries `met`', () => {
   const f = fixture();
   const at = '2027-01-20T09:00:00.000Z';
   tasks.setOnHold(f.id, f.a, true, { until: { event: 'the PR merges', at } });
@@ -163,12 +175,15 @@ test('#10958 the activity records say both parts; a reader that knows only `met`
   assert.equal(set.until, undefined, 'the date was recorded where a time hold\'s goes, so an older reader would drop the event');
   assert.equal(phrase(set, () => null, { forAgent: true }), 'Put on hold by an agent, waiting for "the PR merges" (to be asked about again on "' + at + '")');
   assert.match(phrase(set, () => null), /^Put on hold by an agent, waiting for the PR merges \(to be asked about again on .+\)$/);
-  // The hold-stale record holdstale writes when the date passes, as it writes it.
-  const stale = { kind: 'hold-stale', told: REX, met: at, metEvent: 'the PR merges', reached: true };
+  // The hold-stale record as markTold writes it (the holdstale test above reads it back).
+  const stale = { kind: 'hold-stale', told: REX, askAt: at, metEvent: 'the PR merges', reached: true };
   assert.equal(phrase(stale, () => 'Rex', { forAgent: true }), 'Its date to ask again passed ("' + at + '"), waiting for "the PR merges"; Rex was asked whether it can come off hold');
   assert.doesNotMatch(phrase(stale, () => 'Rex'), /happened/);
-  // An older reader (the iPhone app reads only `met`) says the time passed, which is true.
-  assert.match(phrase({ kind: 'hold-stale', told: REX, met: at, reached: true }, () => 'Rex', { forAgent: true }), /^What its hold waited for happened \("2027-01-20T09:00:00\.000Z"\)/);
+  /* Why the date is askAt and not met: a reader that knows only met (an iPhone app from before this change) says the
+     event happened. Without met it falls to the posts rule's line, which never says that. */
+  assert.match(phrase({ kind: 'hold-stale', told: REX, met: at, reached: true }, () => 'Rex'), /^What its hold waited for happened/);
+  const { metEvent: _e, askAt: _a, ...older } = stale;
+  assert.doesNotMatch(phrase(older, () => 'Rex'), /happened/);
 });
 
 test('#10958 the task list and the agent\'s held mark say both parts; past the date the row says the date passed', () => {
@@ -191,4 +206,9 @@ test('#10958 the task list and the agent\'s held mark say both parts; past the d
   const text = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
   assert.match(text, new RegExp('task ' + f.a + ' of [^\\n]*\\[on hold, waiting for "the PR merges", to be asked again at ' + at.replace(/\./g, '\\.') + ': do not start it until it is taken off hold\\]'));
   assert.match(text, /Add `--until <date>`\s+to be asked on that date whether it should still wait\./);
+  // Past the date (stored directly: setOnHold refuses a past date), the mark says it passed, as the list row does.
+  const past = iso(Date.now() - HOUR);
+  projects.mutate(f.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === f.a ? { ...t, onHoldUntil: { event: 'the PR merges', at: past } } : t)) }));
+  const later = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
+  assert.match(later, new RegExp('\\[on hold, waiting for "the PR merges", its date to ask again \\(' + past.replace(/\./g, '\\.') + '\\) has passed: '));
 });

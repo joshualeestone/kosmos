@@ -130,12 +130,12 @@ function phrase(ev, nameOfMember, opts) {
     case 'reviewer-cleared': return 'Nobody is told now if a run is missed';
     case 'hold-stale': {   // #6209 part 3: an owner still working a held task in its room was asked about the hold
       const who = nameOf(ev.told) || 'its owner';
+      /* kosmos#10958: an event with a date to ask again came due on its date (askAt); Kosmos cannot see the event itself. */
+      if (typeof ev.askAt === 'string' && ev.askAt && typeof ev.metEvent === 'string' && ev.metEvent) {
+        return 'Its date to ask again passed (' + own(when(ev.askAt)) + '), waiting for ' + own(ev.metEvent) + '; ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was asked whether it can come off hold');
+      }
       // kosmos#7180: told because what the hold waited for happened, not because of the room's posts.
       if (typeof ev.met === 'string' && ev.met) {
-        /* kosmos#10958: an event with a date to ask again came due on its date; Kosmos cannot see the event itself. */
-        if (typeof ev.metEvent === 'string' && ev.metEvent) {
-          return 'Its date to ask again passed (' + own(when(ev.met)) + '), waiting for ' + own(ev.metEvent) + '; ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was asked whether it can come off hold');
-        }
         return 'What its hold waited for happened (' + own(when(ev.met)) + '); ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was told it can come off hold');
       }
       return ev.reached === false ? 'Still on hold while ' + who + ' worked in its project room; Kosmos could not reach ' + who

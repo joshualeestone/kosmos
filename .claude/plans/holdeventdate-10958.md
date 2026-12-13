@@ -13,7 +13,7 @@ Either part alone is unchanged. `{ task, at }` and any other pair stay refused.
 3. engine/tasklist.js: waitsWords and stateWords say both parts; due once the date passes.
 4. engine/projects.js: the agent's held mark says both; the instructions say --until can go with --until-event.
 5. engine/taskactphrase.js and web/index.html's copy: the activity sentence says both.
-6. web/index.html task page line: "Waiting for: X. Asked about again <when>." and its met line.
+6. web/index.html task page line: "Waiting for: X. To be asked about again <when>." and its met line.
 7. install/kosmos and tools/windows/kosmos-cli.js: accept --until-event with --until; their list marks and the line after
    a hold say both.
 

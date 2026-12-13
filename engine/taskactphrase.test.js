@@ -58,7 +58,7 @@ const EVENTS = [
   { kind: 'hold-set', via: 'agent', untilEvent: 'December 20, 2026' },   // kosmos#10951
   // kosmos#10958: an event with a date to ask again, set and then come due (told as the date passing, never the event).
   { kind: 'hold-set', via: 'agent', untilEvent: 'the PR merges', untilEventAt: '2026-12-20T00:00:00.000Z' },
-  { kind: 'hold-stale', told: 'mara-discord', reached: true, met: '2026-12-20T00:00:00.000Z', metEvent: 'the PR merges' }, { kind: 'hold-stale', told: 'leo-discord', reached: false, met: '2026-12-20T00:00:00.000Z', metEvent: 'the PR merges' },
+  { kind: 'hold-stale', told: 'mara-discord', reached: true, askAt: '2026-12-20T00:00:00.000Z', metEvent: 'the PR merges' }, { kind: 'hold-stale', told: 'leo-discord', reached: false, askAt: '2026-12-20T00:00:00.000Z', metEvent: 'the PR merges' },
   { kind: 'hold-set', via: 'agent', forPerson: true }, { kind: 'hold-set', via: 'agent', forPersonCleared: true },   // kosmos#7788
   { kind: 'missed-left', slot: '2026-12-05T15:00:00.000Z', via: 'screen' }, { kind: 'missed-left', slot: '2026-12-05T15:00:00.000Z', count: 3, via: 'screen' }, { kind: 'missed-left', slot: '2026-12-05T15:00:00.000Z', count: 99, more: true, via: 'screen' }, { kind: 'hold-stale', told: 'mara-discord', reached: true, met: 'task #5 is closed' }, { kind: 'hold-stale', told: 'leo-discord', reached: false, met: '2026-11-02T15:00:00.000Z' }, { kind: 'hold-cleared', via: 'agent' }, { kind: 'hold-cleared', via: 'close' }, { kind: 'hold-cleared' },
   { kind: 'parent-set', parent: 7 }, { kind: 'parent-set' }, { kind: 'parent-cleared' },

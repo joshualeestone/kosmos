@@ -201,6 +201,22 @@ function chk(ok, label, extra) {
       await waitText(page, '#tk-hold-until', /^Waiting for: /);
       chk(await text(page, '#tk-hold-until') === 'Waiting for: December 20, 2026.',
         `${tag} an event reads as written ("Waiting for: December 20, 2026."), never as a time`, await text(page, '#tk-hold-until'));
+      /* kosmos#10958: an event with a date to ask again says both, keeps the event in the Wait-for select, and Save keeps
+         the pair whole (it sends the stored condition back unchanged). */
+      const askAt = new Date(Date.now() + 7 * 86400000).toISOString();
+      tasks.setOnHold(p.id, 3, true, { until: { event: 'the PR merges', at: askAt } });
+      await page.evaluate(async () => { await pjReload(); });
+      await waitText(page, '#tk-hold-until', /^Waiting for: the PR merges\./);
+      chk(/^Waiting for: the PR merges\. To be asked about again .+\.$/.test(await text(page, '#tk-hold-until')) && await page.inputValue('#tk-hold-for') === 'event',
+        `${tag} an event with a date says both, and the Wait-for select shows the event`, JSON.stringify([await text(page, '#tk-hold-until'), await page.inputValue('#tk-hold-for')]));
+      await page.click('#tk-hold-save');
+      for (let i = 0; i < 50 && stored(p.id, 3).onHoldByPerson !== true; i++) await new Promise((r) => setTimeout(r, 100));   // Save makes it the person's
+      chk(stored(p.id, 3).onHoldByPerson === true && JSON.stringify(stored(p.id, 3).onHoldUntil) === JSON.stringify({ event: 'the PR merges', at: askAt }),
+        `${tag} Save keeps the event and its date to ask again`, JSON.stringify(stored(p.id, 3)));
+      tasks.setOnHold(p.id, 3, false, { viaScreen: true });
+      tasks.setOnHold(p.id, 3, true, { until: { event: 'December 20, 2026' } });   // back as the steps below expect it
+      await page.evaluate(async () => { await pjReload(); });
+      await waitText(page, '#tk-hold-until', /^Waiting for: December 20, 2026\.$/);
       // Review 2: the Wait-for select agrees with the line, and leaving the event clears it while the hold stays.
       chk(await page.inputValue('#tk-hold-for') === 'event' && await page.isHidden('#tk-hold-for-when'),
         `${tag} the Wait-for select shows An outside event, with no Until row`, await page.inputValue('#tk-hold-for'));

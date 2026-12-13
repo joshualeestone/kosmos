@@ -577,13 +577,13 @@ extension Board {
         case "reviewer-cleared": return "Nobody is told now if a run is missed"
         case "hold-stale":
             let who = nameOf("told") ?? "its owner"
+            // kosmos#10958: an event with a date to ask again came due on its date (askAt); Kosmos cannot see the event itself.
+            if let askAt = s("askAt"), let event = s("metEvent") {
+                return "Its date to ask again passed (" + timed(askAt) + "), waiting for " + event + "; "
+                    + (isFalse(ev["reached"]) ? "Kosmos could not reach " + who : who + " was asked whether it can come off hold")
+            }
             // kosmos#7180: told because what the hold waited for happened, not because of the room's posts.
             if let met = s("met") {
-                // kosmos#10958: an event with a date to ask again came due on its date; Kosmos cannot see the event itself.
-                if let event = s("metEvent") {
-                    return "Its date to ask again passed (" + timed(met) + "), waiting for " + event + "; "
-                        + (isFalse(ev["reached"]) ? "Kosmos could not reach " + who : who + " was asked whether it can come off hold")
-                }
                 return "What its hold waited for happened (" + timed(met) + "); "
                     + (isFalse(ev["reached"]) ? "Kosmos could not reach " + who : who + " was told it can come off hold")
             }
