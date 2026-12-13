@@ -72,7 +72,8 @@ test('kosmos#10944: a run made before the rule was set answers nothing, so its s
   assert.equal(r.holdsNoWorkNow(under, at(2026, 10, 6, 10, 5)), true, 'CONTROL: the same run under the rule did not answer 10:00');
 });
 
-/* The Assigner reads the real clock, so each Assigner test pins it (tc.mock.timers, as agentnudge.test.js does) at
+/* hasOpenWork and stallable take a clock, but whoMayGet and the busyHold calls under it read the real one, so each
+   Assigner test pins it (tc.mock.timers, as agentnudge.test.js does) at
    10:05, five minutes after the 10:00 slot: past the 2-minute run grace, inside the 15-minute miss grace. The run is
    10 minutes before the slot (inside the 15-minute early window) or 20 minutes before (outside it). */
 const PINNED = at(2026, 10, 6, 10, 5);

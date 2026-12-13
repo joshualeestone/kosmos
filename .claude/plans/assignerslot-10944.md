@@ -16,12 +16,10 @@ the agent busy, gave it no other work, and nobody nudged it. Up to an hour of an
 repeating task is somebody's work now:
 
 - `engine/assigner.js`: `hasOpenWork`, `busyHold`, `stallable`
-- `hasOpenWork` and `failoverPick` take the step's `now` (hasOpenWork's is optional) and failoverPick hands it to
-  `busyHold`, so step's busy test, the stall test (stalledParts, already on the step's clock) and failover's busy test
-  read one instant.
-- NOT changed: the tree-lock callers of busyHold (whoMayGet, treeIsOthers and the pick path) keep the real clock, as
-  they did with waitingForNextRun before this branch. Threading a clock through the tree rules is wider than this card;
-  at a slot edge a pick and a failover in one step can still read instants a few milliseconds apart.
+- `hasOpenWork` and `failoverPick` take the step's `now` (both optional), and `pick` and failoverPick hand it to
+  `busyHold`, so everything one step decides about a repeating task reads one instant.
+- NOT changed: busyHold's callers with no clock in scope (whoMayGet, treeHeldBy, the tree checks they serve) keep the
+  real clock, as they did with waitingForNextRun before this branch.
 - `engine/agentnudge.js`: `openParts` (the Prompter). Its own `missedRuns` check already skipped an early-answered
   slot (#10939); asking the same helper first keeps the three callers on one rule.
 
@@ -45,6 +43,8 @@ gets other work there. The card's own suggestion carries the same premise.
   rule was set, a one-off task); hasOpenWork and stallable on an early-answered slot, with a control that an unanswered
   slot keeps the agent busy; busyHold through assigner.whoMayGet (an early-answered slot leaves its subtask open to
   another member, an unanswered one does not). The Assigner tests pin the clock at 10:05.
+- `engine/assigner.test.js`: step itself offers the holder of an early-answered hourly task other work (two steps
+  around a slot at T0, so a step that read the real clock would give nothing), with a 20-minutes-early control.
 - `engine/agentnudge.test.js`: Baron's #10939 round-4 pin flipped (the Assigner now agrees), with a control that a
   missed run still counts.
 - Sweep: every test file naming hasOpenWork, openParts, stallable, busyHold, waitingForNextRun, holdsNoWorkNow or

@@ -641,7 +641,8 @@ test('#10939: the nudge names the latest missed run, not one still in its grace;
   assert.equal(tr.waitingForNextRun(early, now), false, 'fixture: a run ten minutes early leaves the task not between runs');
   assert.equal(tr.missedRuns(early, now), null, 'fixture: a run ten minutes early answers its slot');
   assert.equal(nudge.openParts('ag', proj(early), now).length, 0, 'a slot answered by an early run was nudged');
-  // hasOpenWork reads the real clock, so it is asked at this test's clock (review 6).
+  // hasOpenWork is asked at this test's clock (review 6). It takes one now (kosmos#10944), but the pin also keeps
+  // anything it calls without one on that clock.
   tc.mock.timers.enable({ apis: ['Date'], now });
   try {
     assert.equal(require('./assigner').hasOpenWork('ag', [{ id: 'rp10939b', archived: false, tasks: [early] }]), false,
