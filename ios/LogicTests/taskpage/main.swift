@@ -206,6 +206,10 @@ check(Board.activityPhrase(["kind": "edited", "by": "mara", "detail": "new words
 check(Board.activityPhrase(["kind": "edited", "by": "leo", "fromTitle": "a", "title": "b", "fromDetail": "x", "detailCleared": true], name: named) == "Leo changed the title from a to b and cleared the detail", "edited: both, the detail cleared")
 check(Board.activityPhrase(["kind": "edited", "fromTitle": "a", "title": "b"], name: named) == "Changed the title from a to b", "edited: nobody named")
 check(Board.activityPhrase(["kind": "edited"], name: named) == "Changed the task", "edited: no fields")
+// kosmos#10957: a new list that replaced different checks says what it replaced and how many reports went (as the engine and the page).
+check(Board.activityPhrase(["kind": "done-when-set", "by": "mara", "doneWhen": "1) it ships", "replaced": "1) it builds 2) it runs", "dropped": 2], name: named) == "Mara set what done means: 1) it ships. It replaced: 1) it builds 2) it runs (2 reports on them dropped)", "done-when-set: replaced, 2 dropped")
+check(Board.activityPhrase(["kind": "done-when-set", "by": "mara", "doneWhen": "1) it ships", "replaced": "1) it builds", "dropped": 1], name: named) == "Mara set what done means: 1) it ships. It replaced: 1) it builds (1 report on them dropped)", "done-when-set: replaced, 1 dropped")
+check(Board.activityPhrase(["kind": "done-when-set", "by": "mara", "doneWhen": "1) it ships", "replaced": "1) it builds"], name: named) == "Mara set what done means: 1) it ships. It replaced: 1) it builds", "done-when-set: replaced, none dropped")
 check(Board.activityPhrase(["kind": "check-reported", "by": "mara", "check": 2, "met": true, "how": "node --test, 40 of 40"], name: named) == "Mara says done-when check 2 is met: node --test, 40 of 40", "check-reported: met, with how")
 check(Board.activityPhrase(["kind": "check-reported", "check": 1, "met": false], name: named) == "An agent says done-when check 1 is not met", "check-reported: unmet, nobody named")
 // kosmos#10880 slice 2: check-corrected, with what it was, and a first report made after the close.

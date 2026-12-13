@@ -481,7 +481,13 @@ extension Board {
             if let n = integer(ev["changedCheck"]), n != 0 {
                 return (who.map { $0 + " changed" } ?? "Changed") + " done-when check \(n)" + (s("was").map { ", from: " + $0 } ?? "") + (s("doneWhen").map { ". Now: " + $0 } ?? "")
             }
-            return (who.map { $0 + " set" } ?? "Set") + " what done means" + (s("doneWhen").map { ": " + $0 } ?? "")
+            // kosmos#10957: a new list that replaced different checks says what it replaced and how many reports went (as the engine).
+            var lost = ""
+            if let was = s("replaced") {
+                let dropped = integer(ev["dropped"]) ?? 0
+                lost = ". It replaced: " + was + (dropped > 0 ? " (\(dropped) " + (dropped == 1 ? "report" : "reports") + " on them dropped)" : "")
+            }
+            return (who.map { $0 + " set" } ?? "Set") + " what done means" + (s("doneWhen").map { ": " + $0 } ?? "") + lost
         case "done-when-cleared":
             let who = person ? "You" : nameOf("by")
             return (who.map { $0 + " took" } ?? "Took") + " off what done means"
