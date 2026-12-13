@@ -219,6 +219,8 @@ final class TaskPageModel: ObservableObject {
             if reviewerShown != nil { reviewerShown = nil }
             // A refusal is about the press it answered: once the task reads otherwise (another device did it), it goes.
             if refusal != nil, let was = page, was.act != p.act { clearRefusal() }
+            // kosmos#10724: the words after an accept go once the task is built again (a new Accept the build is offered).
+            if acceptSay != nil, p.canAcceptBuild { acceptSay = nil }
             if p != page { page = p }
             if refusalAwaits {
                 refusalAwaits = false

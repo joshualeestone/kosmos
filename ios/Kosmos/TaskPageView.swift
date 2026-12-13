@@ -397,6 +397,7 @@ struct TaskPageView: View {
                 .disabled(busy)
                 .opacity(busy ? 0.6 : 1)
                 .accessibilityValue(model.accepting ? "In progress" : "")
+                .accessibilityHint("Takes the built mark off and keeps the task repeating.")
                 .accessibilityIdentifier("taskpage.accept")
             }
             if let said = model.acceptSay {
