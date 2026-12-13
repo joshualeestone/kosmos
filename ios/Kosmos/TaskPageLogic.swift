@@ -940,14 +940,22 @@ extension Board {
 
 extension Board {
     enum HoldFor: String, CaseIterable, Equatable {
-        case nothing = "", task, at
+        // kosmos#10964: `event` is an outside event an agent set (#10951). The person never chooses it; it is shown while one
+        // is stored, so choosing Nothing in particular is a change, and Save then clears it and keeps the hold (the board's
+        // disabled "An outside event" option).
+        case nothing = "", task, at, event
         var words: String {
             switch self {
             case .nothing: return "Nothing in particular"
             case .task: return "Another task to close"
             case .at: return "A date and time"
+            case .event: return "An outside event"
             }
         }
+    }
+    // What the Wait for menu offers: the three a person can choose, and the stored outside event while there is one.
+    static func holdForChoices(stored: HoldChoice) -> [HoldFor] {
+        [.nothing, .task, .at] + (stored.kind == .event ? [.event] : [])
     }
     // What the form holds. `task` and `at` keep their own value whichever kind shows, as the board's two inputs do.
     struct HoldChoice: Equatable {
@@ -973,7 +981,8 @@ extension Board {
         let untilGone: Bool
         let tasks: [HoldTask]
         // kosmos#10951: an outside event the hold waits for, as stored. Kosmos cannot see it happen, and its words are never
-        // read as a task or a time. The form has no case for it: Save keeps it, as it keeps any condition it cannot read.
+        // read as a task or a time. The form reads it as `.event` (kosmos#10964): an unchanged Save sends it back whole, and
+        // choosing Nothing in particular clears it.
         var untilEvent: String? = nil
     }
     static func holdMinute(_ d: Date) -> Date { Date(timeIntervalSince1970: (d.timeIntervalSince1970 / 60).rounded(.down) * 60) }
@@ -990,6 +999,7 @@ extension Board {
         let words = text(read?["words"])
         var stored = HoldChoice(why: text(t["onHoldBecause"]) ?? "")
         if let n = integer(raw?["task"]) { stored.kind = .task; stored.task = n }
+        else if text(raw?["event"]) != nil { stored.kind = .event }   // kosmos#10964: in the board's order (tkHoldStoredChoice)
         else if let at = text(raw?["at"]).flatMap(Tasks.parseISO) { stored.kind = .at; stored.at = holdMinute(at) }
         let named = text(raw?["event"]) == nil ? words.flatMap(holdUntilTask) : nil   // kosmos#10951: an event never names a task
         return TaskHold(
@@ -1044,6 +1054,7 @@ extension Board {
         case .nothing: return true
         case .task: return a.task == b.task
         case .at: return a.at.map(holdMinute) == b.at.map(holdMinute)
+        case .event: return true   // its words are not the form's to change
         }
     }
     static func holdSame(_ a: HoldChoice, _ b: HoldChoice) -> Bool { holdSameWait(a, b) && holdTidy(a.why) == holdTidy(b.why) }
@@ -1059,6 +1070,7 @@ extension Board {
         case .nothing: return true
         case .task: return c.task != nil
         case .at: return holdAheadOK(c, now: now)
+        case .event: return false   // never chosen: only kept as stored, which the line above already allows
         }
     }
     // A time was chosen, and it is not from a minute ahead to a year: the only thing wrong with the choice.

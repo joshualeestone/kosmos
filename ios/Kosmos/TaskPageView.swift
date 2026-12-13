@@ -435,7 +435,7 @@ struct TaskPageView: View {
                     c.kind = v
                     if v == .at, c.at == nil { c.at = Board.holdFirstTime(now: Date()) }
                 } })) {
-                    ForEach(Board.HoldFor.allCases, id: \.self) { Text($0.words).tag($0) }
+                    ForEach(Board.holdForChoices(stored: stored), id: \.self) { Text($0.words).tag($0) }   // kosmos#10964
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -446,7 +446,7 @@ struct TaskPageView: View {
                 .accessibilityIdentifier("taskpage.hold.for")
             }
             switch shown.kind {
-            case .nothing: EmptyView()
+            case .nothing, .event: EmptyView()   // kosmos#10964: an event has no Until row, as on the board
             case .task:
                 let options = Board.holdOptions(h, chosen: shown.task)
                 holdRow(Board.holdUntilLabel) {
