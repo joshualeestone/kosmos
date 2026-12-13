@@ -32,7 +32,7 @@ const EVENTS = [
   // #10949: an Assigner give says why; a failover move; a take-back with and without a holder.
   { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 22, others: 0, role: 'project management' },
   { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 1, others: 1, noRole: true }, { kind: 'assigned', who: 'leo-discord', via: 'assigner' }, { kind: 'assigned', who: 'leo-discord', via: 'assigner', freeMin: 9, others: 4, role: 'docs' },
-  { kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, others: 0 },
+  { kind: 'assigned', who: 'leo-discord', via: 'assigner', from: 'mara-discord', freeMin: 20, role: 'docs' },
   { kind: 'assigned', who: 'mara-discord', via: 'assigner', back: true }, { kind: 'assigned', via: 'assigner', back: true },
   { kind: 'part-added', sentence: 'write the docs' }, { kind: 'part-added' }, { kind: 'part-closed' }, { kind: 'part-reopened' },
   { kind: 'due-set', dueDate: '2026-10-20' }, { kind: 'due-set' }, { kind: 'due-cleared' },
