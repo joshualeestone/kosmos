@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # kosmos#11018: .github/workflows/runner-gc.yml compacts ONE self-hosted runner's own checkout. This runs the REAL
-# step body, taken from the parsed workflow, under GitHub's own shell flags, against throwaway repositories:
+# step body, taken from the parsed workflow, under the flags GitHub gives `shell: bash` (bash --noprofile --norc
+# -eo pipefail; the wiring pins that key), against throwaway repositories:
 # it acts only on the named runner, stops (changing nothing) on a local-only branch commit, a stash or a foreign
 # origin, and otherwise removes objects no ref reaches while every reachable one stays. With a control: the body
 # without its gc line leaves the unreachable object, so the removal case can fail. And it pins the wiring.
@@ -28,6 +29,7 @@ if ! ruby -ryaml -e '
   raise "no checkout step (the job works on the checkout already there)" if j["steps"].any? { |s| s["uses"].to_s.include?("checkout") }
   raise "one step" unless j["steps"].length == 1
   s = j["steps"][0]
+  raise "the step runs under shell: bash (-eo pipefail, as this test runs it)" unless s["shell"] == "bash"
   raise "the step reads the runner and origin through env" unless s["env"] == { "WANT" => "${{ inputs.runner }}", "ORIGIN" => "${{ github.server_url }}/${{ github.repository }}" }
   raise "never pastes a value into its script" if s["run"].include?("${{")
   raise "no rm in the step" if s["run"] =~ /\brm\s/
@@ -36,7 +38,7 @@ if ! ruby -ryaml -e '
 ' "$WF" "$T/body.sh" 2>"$T/rb.err"; then
   fail "runner-gc.yml wiring: $(head -2 "$T/rb.err")"
 else
-  pass "runner-gc.yml wiring (parsed): by hand only, a choice of the two runners, main only, read-only token, the self-hosted Mac, one step, no checkout, no rm, no --aggressive"
+  pass "runner-gc.yml wiring (parsed): by hand only, a choice of the two runners, main only, read-only token, the self-hosted Mac, one step under shell: bash, no checkout, no rm, no --aggressive"
 fi
 cp "$T/body.sh" "$T/body.real"
 
@@ -120,7 +122,7 @@ rc="$(run "$D" kosmos-ci-agent1s)"
 (cd "$D" && G update-ref -d refs/stash)
 
 rc="$(run "$T/nothing-here" kosmos-ci-agent1s)"
-[ "$rc" = 0 ] && grep -q 'no checkout at' "$T/log" && pass "no checkout yet on the runner: says so, rc 0" || fail "no checkout: rc $rc, $(head -2 "$T/log")"
+[ "$rc" = 1 ] && grep -q '^::error::NOT RUN: no checkout at' "$T/log" && pass "no checkout yet on the runner: red NOT RUN, rc 1" || fail "no checkout: rc $rc, $(head -2 "$T/log")"
 
 runnerize "$D" || { echo "FAIL could not shape the fixture as a runner's"; exit 1; }
 merge="$(cat "$D.merge")"; rlog="$(cat "$D.reflog")"; p0="$(packs "$D")"; i0="$(inpack "$D")"; n0="$(distinct "$D")"

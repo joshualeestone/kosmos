@@ -3,14 +3,14 @@ name: runner gc
 # kosmos#11018: each self-hosted runner's checkout (_work/kosmos/kosmos) had grown to 13 and 14 GB of .git/objects
 # on 12-13, while a full clone's pack is about 490 MiB. Measured then: 1611 and 1680 packs holding 6.1 and 6.5
 # million object copies, against 546 thousand objects in one full clone; each run's fetch adds a pack, and the same
-# objects pile up across them. Its branches and tags match GitHub's, and the 1316 and 1847 refs/remotes/pull/* refs
+# objects pile up across them. Its branches and tags match GitHub's, and the 1847 and 1316 refs/remotes/pull/* refs
 # are small. That left the Mac 90% full, too thin for a simulator half (#11018).
 # This job, started by hand, compacts ONE runner's own checkout, as that runner's own user, in its own workspace: it
 # expires the reflog and runs `git gc --prune=now` (not --aggressive), which rewrites the packs into one, keeping one
 # copy of each object, and drops objects no ref reaches. Every ref and its history stays, which test.yml needs
 # (#1794). Nothing is deleted with rm. What it discards: reflog entries, and objects nothing else reaches (old fetch
 # leftovers, a commit only a reflog held). It first stops, changing nothing, on a commit on a local branch that no
-# remote-tracking ref has, a stash, or a git lock file. (A local branch alone is not a stop: a push run leaves a
+# remote-tracking ref has, a stash, or a top-level git lock file (a stale gc.pid is git gc's own to judge). (A local branch alone is not a stop: a push run leaves a
 # local main that origin/main also has.) The before and after sizes are printed for #11018. Landing on the other
 # runner is a red run that changed nothing, so a green run always means this runner was compacted.
 #
@@ -51,7 +51,9 @@ jobs:
     steps:
       - id: gc
         name: Compact this runner's own checkout
-        # Values arrive through env, never pasted into the script.
+        # Values arrive through env, never pasted into the script. shell: bash is GitHub's -eo pipefail, which the
+        # test runs the body under.
+        shell: bash
         env:
           WANT: ${{ inputs.runner }}
           ORIGIN: ${{ github.server_url }}/${{ github.repository }}
@@ -62,13 +64,13 @@ jobs:
             exit 1
           fi
           ws="$GITHUB_WORKSPACE"
-          if [ ! -d "$ws/.git" ]; then echo "no checkout at $ws on $RUNNER_NAME: nothing to compact"; exit 0; fi
+          if [ ! -d "$ws/.git" ]; then echo "::error::NOT RUN: no checkout at $ws on $RUNNER_NAME, nothing to compact"; exit 1; fi
           cd "$ws" || exit 1
           top="$(git rev-parse --show-toplevel 2>/dev/null)" || top=""
           if [ "$top" != "$(pwd -P)" ]; then echo "::error::$ws is not the top of a git checkout: nothing changed"; exit 1; fi
           url="$(git config --get remote.origin.url)" || url=""
           if [ "$url" != "$ORIGIN" ] && [ "$url" != "$ORIGIN.git" ]; then echo "::error::this checkout's origin ($url) is not $ORIGIN: nothing changed"; exit 1; fi
-          for l in index.lock HEAD.lock config.lock packed-refs.lock shallow.lock gc.pid; do
+          for l in index.lock HEAD.lock config.lock packed-refs.lock shallow.lock; do
             if [ -e ".git/$l" ]; then echo "::error::.git/$l is present (a git command running, or one killed mid-way): nothing changed"; exit 1; fi
           done
           size() { du -sk .git/objects | cut -f1; }
