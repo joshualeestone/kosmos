@@ -5,8 +5,9 @@
  * touched from pump, send, stop, two timers and the board-write queue; here it is one object the supervisor calls into.
  *
  * STATES (`state()`):
- *   held      a spell is under way (the last turn failed on the sign-in or the limit), or a kept hold read late is
- *             waiting for the running turn to end (pendingHold). The queue holds; only the retry runs a turn.
+ *   held      a spell is under way (the last turn failed on the sign-in or the limit): the queue holds and only the
+ *             retry runs a turn. Also a kept hold read late, waiting for the running turn to end (pendingHold); it
+ *             holds the queue from that turn's end (beforePump), and a turn is always running while it waits.
  *   clearing  a recovery clear is on its way to the board. No turn starts until it settles.
  *   draining  the spell is over, and messages it kept are still waiting their turn (still on record in the kept file).
  *   released  none of these.
@@ -115,6 +116,7 @@ const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
  * queue (the supervisor's own array: the keeper puts messages back on it and takes them off it), say(action, because),
  * isRunning(), isTurning(), pump(); and for tests retryMs (one interval for both reasons), setTimeout/clearTimeout.
  */
+/* The states are a description for logs and tests; pump and send decide through mayRun, full and keepSent. */
 function createHoldKeeper(deps) {
   const d = deps || {};
   const name = d.name;
@@ -613,7 +615,7 @@ function createHoldKeeper(deps) {
     return 'released';
   }
 
-  /* For tests: the keeper's state as plain values. */
+  /* A test seam: the keeper's state as plain values (nothing in the supervisor reads it). */
   function snapshot() {
     return { state: state(), held, pendingHold, draining, clearing, clearOwed, strikes, spell, olderAhead,
       inFlight: inFlight ? inFlight.slice() : null, retryArmed: Boolean(retryTimer), keptOff, keptSaved };
