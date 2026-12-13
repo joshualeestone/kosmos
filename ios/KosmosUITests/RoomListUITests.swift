@@ -247,7 +247,6 @@ final class RoomListUITests: XCTestCase {
     // one place in a room where a drag must leave the keyboard up (closing it would close the list), so it is dragged first.
     // The sample project of 15 members, so that list must scroll, and it is checked to have scrolled.
     func testRoomDragLowersTheKeyboardAndKeepsTheDraft() throws {
-        guard UIKitListArm.on else { throw XCTSkip("the UIKit arm only (ui-sample.sh --uikit)") }
         let (app, list, box) = try Self.open(self, long: "30", extra: ["KOSMOS_SAMPLE_CROWD": "1", "KOSMOS_SAMPLE_PROJECT": "retail"])
         let keyboard = app.keyboards.firstMatch
         box.tap()

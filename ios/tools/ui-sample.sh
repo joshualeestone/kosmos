@@ -280,7 +280,7 @@ if [ "$uikit" = 1 ]; then
   classes="$classes RoomListUITests:10"
   # kosmos#7348, kosmos#8058: DesignShotsUITests (3), screenshots for a person's eye (a sent direct message; a file loading;
   #   kosmos#9863: a project room whose reads fail, KOSMOS_SAMPLE_ROOM_READFAIL),
-  #   kept as design shots (UI_SAMPLE_SHOTS above). This arm only: a phone draws a chat on the UIKit list.
+  #   kept as design shots (UI_SAMPLE_SHOTS above). This arm only: only its jobs set UI_SAMPLE_SHOTS.
   classes="$classes DesignShotsUITests:3"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well

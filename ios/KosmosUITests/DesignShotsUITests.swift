@@ -20,7 +20,6 @@ final class DesignShotsUITests: XCTestCase {
         env["KOSMOS_SAMPLE_THEME"] = dark ? "dark" : "light"
         if room { env["KOSMOS_SAMPLE_ROOMLIST"] = "1" }   // a sample run that names no list draws a room on the old one
         app.launchEnvironment = env
-        UIKitListArm.set(app)
         app.launch()
         if room {
             XCTAssertTrue(app.collectionViews["room-list-uikit"].waitForExistence(timeout: 30), "the room was not drawn by the UIKit list, the one a phone draws")
@@ -57,7 +56,6 @@ final class DesignShotsUITests: XCTestCase {
 
     private func gate() throws {
         guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
-        guard UIKitListArm.on else { throw XCTSkip("design shots are taken on the UIKit list, the one a phone draws; UIKit arm only") }
     }
 
     // kosmos#7348 (Josh's eye): the room kept under the newest message once a direct message has been sent and has settled,
