@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: storebadge-10934
-diff_hash: c92f0501b82d491234dd7ac18586510391fb6a84f9800c7b0e026086f53fcb9e
+diff_hash: 5c050b142b189de6c2b846c2f68d9dfefd1b4c25f35461252b5360eb4bcb7b15
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T02:11:13Z
+timestamp: 2026-12-13T05:09:16Z
 iterations: 8
 converged: true
 ---
@@ -80,6 +80,16 @@ converged: true
 - [WARNING] the gutter comment says the badge is about 120 wide; in that harness its artwork 404s and it is alt text --> DEFERRED (8-round rule): follow-up task, the x taken from the badge's measured right edge and the comment corrected.
 - [WARNING] the Shift-then-focus modality was measured on Mac WebKit only --> DEFERRED: if Linux disagrees the arm fails red (it cannot pass falsely); the follow-up then moves it to a real Tab onto the X.
 - NITs (a kapptabs focus rule kept for the plusnavy sweep; focus after the X closes the badge; Settings' bottom left unchecked) --> DEFERRED to the same follow-up.
+
+#### After round 8: Linux CI red, a fix, and two whole-branch reads
+- Linux CI red at 9aa683145c: the WebKit arm "the X shows while it has the keyboard focus" failed twice. Linux WebKit
+  does not count a modifier alone (Shift) as the key that makes a script's focus keyboard focus. ff1d7712e8 presses
+  Tab instead (Tab itself does not reach the X in the Mac's WebKit: 80 Shift+Tabs never did).
+- Final whole-branch read (opus): 0 BLOCKERs, 2 WARNINGs (the Linux proof was still to come from CI; two comments
+  claimed keyboard reach in the Mac app, where Tab reaches neither the badge nor its X by default) --> FIXED at
+  be93cea243 (both comments and the arm's label). 5 NITs --> DEFERRED: task 62.
+- Read after that fix (sonnet), at be93cea243: 0 BLOCKERs, 0 WARNINGs, 2 NITs --> DEFERRED: task 62.
+- CI at be93cea243: 19 of 19 green, browser-checks on Linux and macOS included.
 
 ### Validation
 - tools/pre-pr.sh: rc 0 at 677d546084 (582 test files and the gates); every web.* test (4425) passes; later commits re-ran web.storebadge-10934 and render-storebadge-10934 in both engines.
