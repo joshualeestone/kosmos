@@ -139,3 +139,13 @@ test('kosmos#10943 CONTROL: a non-default Claude row still gets the stop offer, 
   assert.equal(r.btn.textContent, 'Disconnect and stop Ada?', 'the ordinary stop offer, which this card leaves alone');
   assert.equal(r.moves.length, 0);
 });
+
+test('kosmos#10943 review 4: after a move, further presses never offer the move again on that button', async () => {
+  const r = rig({ list: [MINE, HERS], responses: [REFUSED, REFUSED, REFUSED, REFUSED], moveSays: 'Moved 2 agents.' });
+  await r.press(); await r.press(); await r.press();     // refused, armed with the move, moved then refused again
+  assert.equal(r.moves.length, 1);
+  await r.press(); await r.press();                      // a fresh try later: no second move is offered or run
+  assert.equal(r.moves.length, 1, 'the move ran again');
+  assert.doesNotMatch(r.btn.textContent, /^Move /);
+  assert.match(r.msg.textContent, /So this account was not removed\./);
+});

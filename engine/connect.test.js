@@ -3645,3 +3645,45 @@ driverTest('kosmos#10943 CONTROL: a finished sign-in on a labelled account leave
   assert.ok(accounts.removedDefault(), 'a sign-in on another account must not bring the removed default back');
   fs.rmSync(file, { force: true });
 });
+
+/* kosmos#10943 review 4: a removed default that a Claude session wrote back (same account, still live) is NOT restored
+   by a press of Connect taking the already-signed-in shortcut: the press runs a real sign-in, and the removal stays
+   until that sign-in finishes. The control: with no removal, the same state finishes connected at once. */
+const WRITTEN_BACK = { ...CONNECTED_CONFIG, oauthAccount: { ...CONNECTED_CONFIG.oauthAccount, emailAddress: 'owner@example.com' } };
+/* The sign-in written back where BOTH readers look: connect's override file, and the default folder's file the account
+   list reads (<home>/.claude.json, accounts.configFile's default branch). */
+function writeBack() {
+  writeClaudeConfig(WRITTEN_BACK);
+  const f = nodePath.join(require('./accounts').homeDir(), '.claude.json');
+  fs.mkdirSync(nodePath.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify(WRITTEN_BACK));
+  return f;
+}
+driverTest('kosmos#10943 review 4: Connect on a written-back removed default runs a real sign-in, and the removal stays', async () => {
+  const accounts = require('./accounts');
+  const file = markDefaultRemoved();
+  const back = writeBack();
+  assert.ok(accounts.hiddenDefault(), 'the written-back account must read as hidden first, or this asserts nothing');
+  subscription.setRunner(async () => ({ stdout: JSON.stringify({ loggedIn: true }), err: null }));
+  try {
+    const term = fakeTerminal();
+    connect.setRunner(term.runner);
+    connect.setDryRun(false);
+    await connect.start();
+    await new Promise((r) => setTimeout(r, 300));
+    assert.notEqual(connect.state().phase, connect.PHASE.CONNECTED, 'the shortcut restored the removed account with no sign-in');
+    assert.ok(accounts.removedDefault(), 'the removal must still be in place');
+  } finally { subscription.setRunner(null); fs.rmSync(file, { force: true }); fs.rmSync(back, { force: true }); }
+});
+
+driverTest('kosmos#10943 review 4 CONTROL: with no removal, the same written-back state finishes connected at once', async () => {
+  const back = writeBack();
+  subscription.setRunner(async () => ({ stdout: JSON.stringify({ loggedIn: true }), err: null }));
+  try {
+    const term = fakeTerminal();
+    connect.setRunner(term.runner);
+    connect.setDryRun(false);
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.CONNECTED, 5000);
+  } finally { subscription.setRunner(null); fs.rmSync(back, { force: true }); }
+});
