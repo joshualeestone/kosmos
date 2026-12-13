@@ -69,8 +69,8 @@ function markedSince(events) {
    atMs, markedMs, answeredMs }]. Read as the person's Tasks row and `kosmos task show` read them (engine/holdtold.js):
    atMs is when the agent first told them (onHoldToldAt, the age of the ask; it goes when the reason changes, a new
    question), or, once they answered and the agent asked again, the latest ask (onHoldLastToldAt): the wait on them
-   began again then, and the first tell would count the round they already answered. That can understate a wait asked
-   several times since the answer, never overstate it. Null when Kosmos has not seen it asked; markedMs is when the hold was marked for them, from the task's
+   began again then, and the first tell would count the round they already answered. That can understate a wait
+   asked several times since the answer, never overstate it. Null when Kosmos has not seen it asked; markedMs is when the hold was marked for them, from the task's
    history; answeredMs is set when they answered after the latest ask (holdtold.answeredOpen false), so it is not
    waiting on them. `projects` as projects.readAll() gives them, `isMine(holderName)` says whether a part's holder is
    this agent. */
@@ -96,28 +96,32 @@ function heldForPerson(projects, isMine, read) {
   return out;
 }
 
-/* The direct messages the agent sent after the person last wrote: { count, oldestMs }. Rows as the inbox reads them
-   (Kosmos's own notices already left out); the person's rows have no `from` and are not automatic (a picked option, with
-   `wire`, is theirs too). */
+/* The direct messages the agent sent after the person last wrote: { count, oldestMs, theyWrote }. Rows as the inbox
+   reads them, oldest first (Kosmos's own notices already left out); the person's rows have no `from` and are not
+   automatic (a picked option, with `wire`, is theirs too). A message counts only when it comes after their latest row
+   by position AND by date, so a row of theirs with no readable date still ends the count. theyWrote is false when they
+   never wrote, and the line then says so instead of "since they last wrote". */
 function sentSinceTheyWrote(messages, me) {
   const rows = Array.isArray(messages) ? messages : [];
   const timeOf = (m) => (m && typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)) ? Date.parse(m.at) : null);
   let lastThem = null;
-  for (const m of rows) {
-    if (!m || (typeof m.from === 'string' && m.from) || m.automatic === true) continue;
+  let lastThemAt = -1;
+  rows.forEach((m, i) => {
+    if (!m || (typeof m.from === 'string' && m.from) || m.automatic === true) return;
+    lastThemAt = i;
     const t = timeOf(m);
     if (t !== null && (lastThem === null || t > lastThem)) lastThem = t;
-  }
+  });
   let count = 0;
   let oldestMs = null;
-  for (const m of rows) {
-    if (!m || m.from !== me) continue;
+  rows.forEach((m, i) => {
+    if (!m || m.from !== me || i < lastThemAt) return;
     const t = timeOf(m);
-    if (t === null || (lastThem !== null && t <= lastThem)) continue;
+    if (t === null || (lastThem !== null && t <= lastThem)) return;
     count += 1;
     if (oldestMs === null || t < oldestMs) oldestMs = t;
-  }
-  return { count, oldestMs };
+  });
+  return { count, oldestMs, theyWrote: lastThemAt >= 0 };
 }
 
 /* All three as one list, oldest first, undated last, then the holds never told (kind 'unasked') and the holds they
@@ -134,7 +138,7 @@ function collect({ reading, projects, isMine, read, messages, me }) {
     else items.push({ kind: 'hold', ...h });
   }
   const m = sentSinceTheyWrote(messages, me);
-  if (m.count > 0) items.push({ kind: 'messages', atMs: m.oldestMs, count: m.count });
+  if (m.count > 0) items.push({ kind: 'messages', atMs: m.oldestMs, count: m.count, theyWrote: m.theyWrote !== false });
   const dated = (x) => Number.isFinite(x.atMs);
   return items.filter(dated).sort((a, b) => a.atMs - b.atMs).concat(items.filter((x) => !dated(x)), unasked, answered);
 }
@@ -156,7 +160,7 @@ function itemLine(x, now) {
     if (x.kind === 'unasked') return '- marked ' + (Number.isFinite(x.markedMs) ? ageWords(now - x.markedMs) + ' ago' : 'at a time not recorded') + ': ' + what;
     return '- ' + age + ': ' + what;
   }
-  return '- ' + age + ': ' + x.count + ' direct message' + (x.count === 1 ? '' : 's') + ' you sent them since they last wrote'
+  return '- ' + age + ': ' + x.count + ' direct message' + (x.count === 1 ? '' : 's') + (x.theyWrote === false ? ' you sent them, and they have not written to you' : ' you sent them since they last wrote')
     + ' (kosmos inbox shows them; Kosmos cannot tell which are questions)';
 }
 

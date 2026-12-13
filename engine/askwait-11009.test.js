@@ -80,13 +80,20 @@ test('#11009 direct messages sent after the person last wrote: counted from thei
   const m = (from, ms, extra) => ({ ...(from ? { from } : {}), text: 'x', at: iso(ms), ...extra });
   const rows = [m(null, NOW - 40 * H), m('leo', NOW - 39 * H), m(null, NOW - 30 * H), m('leo', NOW - 20 * H), m('leo', NOW - 5 * H),
     m(null, NOW - 2 * H, { automatic: true })];
-  assert.deepEqual(askwait.sentSinceTheyWrote(rows, 'leo'), { count: 2, oldestMs: NOW - 20 * H });
+  assert.deepEqual(askwait.sentSinceTheyWrote(rows, 'leo'), { count: 2, oldestMs: NOW - 20 * H, theyWrote: true });
   // An option the person picked (a row with `wire`) is them answering.
-  assert.deepEqual(askwait.sentSinceTheyWrote([...rows, m(null, NOW - H, { wire: 'yes, merge it' })], 'leo'), { count: 0, oldestMs: null }, 'a picked option did not count');
-  assert.deepEqual(askwait.sentSinceTheyWrote([...rows, m(null, NOW - 30 * 60000)], 'leo'), { count: 0, oldestMs: null }, 'their answer did not clear it');
+  assert.deepEqual(askwait.sentSinceTheyWrote([...rows, m(null, NOW - H, { wire: 'yes, merge it' })], 'leo'), { count: 0, oldestMs: null, theyWrote: true }, 'a picked option did not count');
+  assert.deepEqual(askwait.sentSinceTheyWrote([...rows, m(null, NOW - 30 * 60000)], 'leo'), { count: 0, oldestMs: null, theyWrote: true }, 'their answer did not clear it');
   // Never written to: every message of its own counts.
-  assert.deepEqual(askwait.sentSinceTheyWrote([m('leo', NOW - 3 * H), m('leo', NOW - H)], 'leo'), { count: 2, oldestMs: NOW - 3 * H });
-  assert.deepEqual(askwait.sentSinceTheyWrote([m('mara', NOW - H)], 'leo'), { count: 0, oldestMs: null }, 'another sender was counted');
+  assert.deepEqual(askwait.sentSinceTheyWrote([m('leo', NOW - 3 * H), m('leo', NOW - H)], 'leo'), { count: 2, oldestMs: NOW - 3 * H, theyWrote: false });
+  assert.deepEqual(askwait.sentSinceTheyWrote([m('mara', NOW - H)], 'leo'), { count: 0, oldestMs: null, theyWrote: false }, 'another sender was counted');
+  // Review: a row of theirs with no readable date still ends the count (by position), never counting from the start.
+  const undated = [m('leo', NOW - 40 * H), { text: 'answer', at: 'not a date' }, m('leo', NOW - 2 * H)];
+  assert.deepEqual(askwait.sentSinceTheyWrote(undated, 'leo'), { count: 1, oldestMs: NOW - 2 * H, theyWrote: true }, 'an undated answer was ignored');
+  // ... and never written to is said as such, not as "since they last wrote".
+  const never = askwait.text(askwait.collect({ reading: null, projects: [], isMine: () => true, messages: [m('leo', NOW - 3 * H)], me: 'leo' }), NOW, { questionRead: true, messagesRead: true, tasks: 'read' });
+  assert.match(never, /1 direct message you sent them, and they have not written to you/, never);
+  assert.doesNotMatch(never, /since they last wrote/, never);
 });
 
 test('#11009 the list is oldest first, an undated item last; the text gives each its age and never one it does not have', () => {
