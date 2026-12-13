@@ -255,7 +255,12 @@ enum Tasks {
     // A live update while the list is on screen (slice 1's rule): every row keeps the group and place it was drawn in,
     // with its fresh words; a row that is gone goes; a new row joins its own group, at the end. A row that changed
     // group moves only when the list is laid out again (on appearing, or a pull to refresh), never under the thumb.
-    static func keepingPlaces(_ shown: [Section], with fresh: Board.TasksRead, project: String?) -> [Section] {
+    /// kosmos#10161 review 8: `released` are rows the person just moved themselves (Leave it); they go to the group their
+    /// fresh state belongs to, as the page's re-render does, instead of staying where they were drawn with no buttons.
+    /// Review 10: one move only. A released row moves when it is drawn under Needs Your Decision (where Leave it was) and
+    /// its fresh state is not decision; once drawn elsewhere it keeps its place on every later read like any other row,
+    /// and a stale read that still says decision does not pull it back.
+    static func keepingPlaces(_ shown: [Section], with fresh: Board.TasksRead, project: String?, released: Set<String> = []) -> [Section] {
         let rows = scoped(fresh.tasks, project: project)
         var byId: [String: Board.TaskRow] = [:]
         for t in rows where Tasks.groups.contains(where: { $0.key == t.state }) { byId[t.id] = t }
@@ -263,7 +268,8 @@ enum Tasks {
         var kept: [String: [Board.TaskRow]] = [:]
         for s in shown {
             kept[s.group.key] = s.rows.compactMap { old in
-                guard let t = byId[old.id], placed.insert(old.id).inserted else { return nil }
+                guard let t = byId[old.id], !(released.contains(old.id) && s.group.key == "decision" && t.state != "decision"),
+                      placed.insert(old.id).inserted else { return nil }
                 return t
             }
         }
@@ -598,6 +604,66 @@ enum Tasks {
         guard t.repeatMissed >= 1, let words = t.repeatMissedWords else { return "" }
         if t.repeatMissed == 1 && !t.repeatMissedMore { return "Missed the run due " + words + "." }
         return "Missed " + (t.repeatMissedMore ? "more than " + String(t.repeatMissed) : String(t.repeatMissed)) + " runs, the latest due " + words + "."
+    }
+
+    // kosmos#10161: "Leave it" on a row waiting on the person for a run missed while Kosmos was not running, as the page's
+    // leaveBtn and tskLeaveMissed (kosmos#10153): the same rule that offers it in repeatSentence, so the button is never
+    // shown without the sentence that offers it, nor the sentence without the button.
+    static func offersLeaveMissed(_ t: Board.TaskRow) -> Bool {
+        t.repeating && t.repeatMissedDown && t.state == "decision" && !repeatMissed(t).isEmpty   // repeating: rowLine's gate for the sentence
+    }
+
+    // POST /api/project/<id>/task/<n>/missed-leave, body {}. The route takes the person's screen only (isViaScreen); every
+    // request BoardClient sends to the Mac says it is the board's own (#7075), so nothing is added here.
+    static func leaveMissedRequest(mac: URL, project: String, number: Int) -> URLRequest? {
+        // The id encoded as the page's encodeURIComponent does, so this file needs nothing outside the files every logic
+        // runner compiles with it (review 2: Board.isProjectId is in BoardRoom.swift, which most runners that compile this file do not).
+        var unreserved = CharacterSet.alphanumerics.intersection(CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+        unreserved.insert(charactersIn: "-_.!~*'()")
+        guard !project.isEmpty, number >= 1, let id = project.addingPercentEncoding(withAllowedCharacters: unreserved),
+              let url = URL(string: "/api/project/\(id)/task/\(number)/missed-leave", relativeTo: mac) else { return nil }
+        var r = URLRequest(url: url.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = Data("{}".utf8)
+        return r
+    }
+
+    /// kosmos#10161 review 5: the Tasks tab's one line, and whether it is Leave it's answer, the only line a return to
+    /// the tab clears (the page's tskLoad clears every line; the phone clears only Leave it's, on purpose). Every line is set here, so none can keep the flag of an earlier one.
+    struct TabNotice: Equatable {
+        private(set) var line: String?
+        private(set) var fromLeave = false
+        mutating func set(_ l: String?, fromLeave leave: Bool = false) { line = l; fromLeave = leave && l != nil }
+        /// The person came back to the tab: Leave it's line goes, unless one is still in the air or a sheet is open.
+        mutating func returned(leaving: Bool, sheetOpen: Bool) { if fromLeave && !leaving && !sheetOpen { set(nil) } }
+    }
+
+    /// kosmos#10161 review 5: one Leave it in the air at a time (the page's TSK.busy). Each start has its own token, so
+    /// only the latest request frees the buttons: a request for a Mac or account switched away from cannot free them
+    /// while a newer one is in flight.
+    struct LeaveFlight: Equatable {
+        private(set) var token = 0
+        private(set) var busy = false
+        /// A token for a new request, or nil while one is in the air.
+        mutating func start() -> Int? { guard !busy else { return nil }; token += 1; busy = true; return token }
+        /// Another Mac or account: whatever is in the air is not this one's, so the buttons are live at once.
+        mutating func dropped() { token += 1; busy = false }
+        /// A request ended: it frees the buttons only if it is still the latest.
+        mutating func ended(_ t: Int) { if t == token { busy = false } }
+    }
+
+    // The line the Tasks tab shows after a tap, in the page's words. A 409 "not waiting on you" means another device, or the
+    // agent's run, got there first: the goal is met, so it is said as that, never as an error. status 0: no answer came.
+    static func leaveMissedWords(number: Int, status: Int, body: Data?) -> String {
+        if (200...299).contains(status) { return "Left task \(number) for its next run." }
+        if status == 0 { return "We could not reach Kosmos, so nothing was changed." }
+        let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let why = obj?["error"] as? String ?? ""
+        if status == 409 && why.contains("not waiting on you") { return "Task \(number) is no longer waiting on you." }
+        let said = Board.sentence(why)
+        return said.isEmpty ? "That was not saved." : said
     }
 
     // tskRepeatSentence (with tskToldSentence): the schedule as the board words it.

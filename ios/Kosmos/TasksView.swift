@@ -18,7 +18,10 @@ struct TasksTab: View {
     @State private var listProject: String?
     // kosmos#7078: the New task sheet (its project, picked in the list) and the line it leaves after a create.
     @State private var newTaskFor: NewTaskStart?
-    @State private var notice: String?
+    // kosmos#10161 review 5: the tab's line and Leave it's flight, as tested rules (Tasks.TabNotice, Tasks.LeaveFlight).
+    @State private var notice = Tasks.TabNotice()
+    @State private var leaving = Tasks.LeaveFlight()
+    @State private var leftIds: Set<String> = []   // review 8: rows Leave it moved, released from their drawn group
     @State private var newTaskDraft = NewTask.Draft()   // kept when the sheet closes, as the board keeps its draft
     @State private var newTaskHeld: NewTask.Held?        // words that got "could not tell", kept with the draft
 
@@ -41,16 +44,21 @@ struct TasksTab: View {
                               answerAgent: { who in answer(who: who) },
                               answersOnBoard: { who in Board.opensBoardFor(who, agents: client.agents) && client.chatURL(session: who) != nil },   // review 6: only when the tap can open it
                               refresh: { await client.refreshTasks() },
-                              newTask: { picked in notice = nil; newTaskFor = NewTaskStart(picked: picked) },
-                              notice: notice, switcher: AnyView(MacSwitcher(client: client)), project: $listProject)
+                              newTask: { picked in notice.set(nil); newTaskFor = NewTaskStart(picked: picked) },
+                              leaveMissed: leaveMissed, leavingMissed: leaving.busy, leftIds: leftIds,
+                              notice: notice.line, switcher: AnyView(MacSwitcher(client: client)), project: $listProject)
                 }
             }
         } open: { opened }
+        // kosmos#10161 review 2: as the page's tskLoad, a line from an earlier visit is not news: it goes when the person comes
+        // back to the tab (a later miss can put the same task back, under a line saying it was left).
+        // Review 3: only Leave it's line; "Added task N" and the other lines stay as they did before this card.
+        .onAppear { notice.returned(leaving: leaving.busy, sheetOpen: newTaskFor != nil) }
         // On the tab, not its list: a fold moves the list (kosmos#9002), and would close a sheet on it.
         .sheet(item: $newTaskFor) { start in Group {
             NewTaskView(client: client, tasks: client.tasksList, picked: start.picked, draft: $newTaskDraft,
                         held: $newTaskHeld, heldFound: heldFound(in:)) { line in
-                notice = line
+                notice.set(line)
                 Task { await client.refreshTasks() }
             }
         }.appTextSize() }
@@ -62,8 +70,9 @@ struct TasksTab: View {
         }
         // Another account or Mac: its projects are not this one's, so the sheet, its draft and the added line go too.
         .onChange(of: client.chatEpoch) { _ in
+            leaving.dropped(); leftIds = []   // review 4: a Leave it for the old Mac or account is not this one's; its buttons are live at once
             openAgent = nil; openTask = nil
-            newTaskFor = nil; newTaskDraft = NewTask.Draft(); newTaskHeld = nil; notice = nil; listProject = nil
+            newTaskFor = nil; newTaskDraft = NewTask.Draft(); newTaskHeld = nil; notice.set(nil); listProject = nil
         }
         .onAppear {
             visible = true; client.show(BoardClient.tasksViewer)
@@ -89,7 +98,7 @@ struct TasksTab: View {
         }
         newTaskHeld = nil
         let line = NewTask.addedLine(number: number, projectName: name)
-        notice = line
+        notice.set(line)
         // Said aloud, as the sheet's own "made" says it: a sheet closing with nothing said reads as a failure.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { UIAccessibility.post(notification: .announcement, argument: line) }
     }
@@ -104,6 +113,22 @@ struct TasksTab: View {
     private static var sampleNewTaskShown = false
     // tskAgentName: the roster's name for a session, else the session name itself.
     private func name(_ session: String) -> String { client.agents.first { $0.session == session }?.name ?? session }
+    // kosmos#10161: Leave it, as the page's tskLeaveMissed: the answer becomes the tab's line, said aloud, and the list is
+    // read again so the row leaves Needs Your Decision. Another account or Mac meanwhile: the answer is not this one's.
+    private func leaveMissed(_ t: Board.TaskRow) {
+        guard let flight = leaving.start() else { return }
+        let epoch = client.chatEpoch
+        Task {
+            let got = await client.throughMac { Tasks.leaveMissedRequest(mac: $0, project: t.projectId, number: t.number) }
+            guard epoch == client.chatEpoch else { leaving.ended(flight); return }
+            let line = Tasks.leaveMissedWords(number: t.number, status: got?.1.statusCode ?? 0, body: got?.0)
+            notice.set(line, fromLeave: true)
+            if got != nil { leftIds.insert(t.id) }   // reviews 8, 9: any answer (a 409 too: no longer waiting), before the read, so it moves
+            UIAccessibility.post(notification: .announcement, argument: line)
+            await client.refreshTasks()
+            leaving.ended(flight)   // review 3: after the list is read again, so the row cannot be pressed a second time meanwhile
+        }
+    }
     // The agent the decision row waits on (the first named), in its native chat; one the roster does not list yet opens
     // its chat on the board instead.
     private func answer(_ t: Board.TaskRow) {
@@ -142,6 +167,9 @@ struct TasksView: View {
     // kosmos#7078: the New task sheet, opened with the project picked here (nil on All projects), and the line the
     // sheet leaves after a create ("Added task 12 to Launch."). Both optional, so the samples and checks need neither.
     var newTask: ((String?) -> Void)? = nil
+    var leaveMissed: ((Board.TaskRow) -> Void)? = nil   // kosmos#10161: optional, so the samples and checks need none
+    var leavingMissed = false   // review 1: one is in the air, so the buttons say so instead of doing nothing
+    var leftIds: Set<String> = []   // review 8: rows the person left; a live read moves them to their new group
     var notice: String? = nil
     // kosmos#7343: the computer switcher for the shared bar (TasksTab passes it; previews and tests need none).
     var switcher: AnyView? = nil
@@ -175,6 +203,7 @@ struct TasksView: View {
             .background(Palette.ground.ignoresSafeArea())
             .onAppear { completedOpen = Self.sampleCompletedOpen; layOut() }
             .onChange(of: read) { _ in update() }
+            .onChange(of: leftIds) { _ in update() }   // review 10: a poll can land first, and the next read is then equal
             .onChange(of: project) { _ in layOut() }
     }
 
@@ -377,6 +406,7 @@ struct TasksView: View {
                     + (crumb ? ", " + Tasks.partOf(t) : ""))
                 .accessibilityHint("Opens the task")
                 .modifier(AnswerAction(on: decision) { answer(t) })
+                .modifier(LeaveMissedAction(on: leaveMissed != nil && !leavingMissed && Tasks.offersLeaveMissed(t)) { leaveMissed?(t) })   // review 2: not while one is in the air
             if decision {
                 Button { answer(t) } label: {
                     answerWord(onBoard: t.waitingOn.first.map { answersOnBoard($0.who) } ?? false)
@@ -389,6 +419,20 @@ struct TasksView: View {
                 .accessibilityLabel("Answer")   // kosmos#8957: never the board icon's symbol name
                 .accessibilityHint(t.waitingOn.first.map { answersOnBoard($0.who) } ?? false ? "" : "Opens the chat")   // the note says it
                 if t.waitingOn.first.map({ answersOnBoard($0.who) }) ?? false { OpensOnBoardNote() }   // kosmos#8957
+            }
+            // kosmos#10161: the row's "leave it for the next run" as a button, below the row's lines and Answer (the page's
+            // leaveBtn, kosmos#10153, sits inline after its sentence; a phone row has no room inline). Outlined, not filled: Answer is the row's main act; this is the quieter choice.
+            if let leaveMissed, Tasks.offersLeaveMissed(t) {
+                Button { leaveMissed(t) } label: {
+                    Text("Leave it").font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .background(Capsule().stroke(Palette.primary, lineWidth: 1))
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(leavingMissed)
+                .opacity(leavingMissed ? 0.5 : 1)
+                .accessibilityLabel("Leave it: task \(t.number) of \(Tasks.chain(t).joined(separator: ", ")), for its next run")   // review 4: the project's whole chain, as the page's pjChainSpoken
             }
         }
         .padding(.vertical, 4)
@@ -470,7 +514,7 @@ struct TasksView: View {
         guard let read else { laidOutFor = "\u{0}"; project = nil; shown = []; return }
         if let p = project, !Tasks.pickerProjects(read).contains(where: { $0.id == p }) { project = nil; layOut(); return }
         if laidOutFor != project || shown.isEmpty { layOut(); return }
-        shown = Tasks.keepingPlaces(shown, with: read, project: project)
+        shown = Tasks.keepingPlaces(shown, with: read, project: project, released: leftIds)
     }
 }
 
@@ -479,6 +523,14 @@ private func answerWord(onBoard: Bool) -> Text {
     onBoard ? Text("Answer") + Text(" ") + Text(Image(systemName: Board.boardIcon)) : Text("Answer")
 }
 
+// kosmos#10161 review 1: Leave it as a VoiceOver action on the row too, beside Answer, so it is reached from the row.
+private struct LeaveMissedAction: ViewModifier {
+    let on: Bool
+    let run: () -> Void
+    @ViewBuilder func body(content: Content) -> some View {
+        if on { content.accessibilityAction(named: Text("Leave it for the next run"), run) } else { content }
+    }
+}
 // A decision row's Answer, also as a custom accessibility action (the spec), only on a row that has one.
 private struct AnswerAction: ViewModifier {
     let on: Bool

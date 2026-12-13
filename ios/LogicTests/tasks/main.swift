@@ -409,6 +409,127 @@ check(Tasks.spoken(rowWho, line: Tasks.spokenLines(["Marked built by Rex: the no
 check(Tasks.spokenLines(["a note", ""]) == "a note" && Tasks.spokenLines(["", ""]) == "", "control: one line alone is as it was, and none is none")
 check(page.contains("<span class=\"tsk-newinput\">New input' + (builtInputAgo ? ' ' + esc(builtInputAgo) : '') + '.</span>"), "the words are the board's (tskRow's builtLine)")
 
+section("kosmos#10161: Leave it on a row waiting on you for a missed run")
+check(Tasks.offersLeaveMissed(missedDown), "offered on a decision row whose run was missed while Kosmos was not running")
+check(!Tasks.offersLeaveMissed(missedReview), "control: a missed run you review (no repeatMissedDown) is not offered it")
+check(!Tasks.offersLeaveMissed(missedDownNotDecision), "control: not under Needs Your Decision, not offered")
+let downNoMiss = row(1, "decision") { $0.repeating = true; $0.repeatMissedDown = true }
+check(!Tasks.offersLeaveMissed(downNoMiss), "control: no missed run to name, no button (the offering sentence is absent too)")
+// The button and the sentence that offers it are one rule: each offered row's line carries the offer, and no other does.
+let notRepeating = row(1, "decision") { $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
+check(!Tasks.offersLeaveMissed(notRepeating), "review 1: not a repeating task, no button (rowLine has no sentence for it)")
+for (r, label) in [(missedDown, "down"), (missedReview, "review"), (missedDownNotDecision, "scheduled"), (downNoMiss, "no miss"), (notRepeating, "not repeating")] {
+    let offers = Tasks.rowLine(r, now: now, name: name).contains("leave it for the next run")
+    check(offers == Tasks.offersLeaveMissed(r), "the button and its sentence agree: \(label)")
+}
+let mac = URL(string: "http://127.0.0.1:7777")!
+let leave = Tasks.leaveMissedRequest(mac: mac, project: "launch-2", number: 4)
+check(leave?.url?.absoluteString == "http://127.0.0.1:7777/api/project/launch-2/task/4/missed-leave", "the route the page posts to")
+check(leave?.httpMethod == "POST" && leave?.httpBody == Data("{}".utf8), "a POST with an empty JSON body, as the page sends")
+check(Tasks.leaveMissedRequest(mac: mac, project: "a/b c", number: 4)?.url?.absoluteString == "http://127.0.0.1:7777/api/project/a%2Fb%20c/task/4/missed-leave", "the id is encoded as encodeURIComponent does: it stays one path segment")
+check(Tasks.leaveMissedRequest(mac: mac, project: "", number: 4) == nil, "no project, no request")
+check(Tasks.leaveMissedRequest(mac: mac, project: "launch", number: 0) == nil, "no task 0")
+check(Tasks.leaveMissedWords(number: 4, status: 200, body: Data(#"{"ok":true,"leftAt":"x"}"#.utf8)) == "Left task 4 for its next run.", "200: the page's words")
+check(Tasks.leaveMissedWords(number: 4, status: 409, body: Data(#"{"error":"that task is not waiting on you for a missed run"}"#.utf8)) == "Task 4 is no longer waiting on you.", "409 not waiting: another device or the run got there first, never an error")
+check(Tasks.leaveMissedWords(number: 4, status: 409, body: Data(#"{"error":"that task is closed"}"#.utf8)) == "That task is closed.", "409 closed: the Mac's words, as a sentence")
+check(Tasks.leaveMissedWords(number: 4, status: 404, body: Data(#"{"error":"there is no task by that number"}"#.utf8)) == "There is no task by that number.", "404: the Mac's words")
+check(Tasks.leaveMissedWords(number: 4, status: 0, body: nil) == "We could not reach Kosmos, so nothing was changed.", "no answer: nothing was changed")
+check(Tasks.leaveMissedWords(number: 4, status: 500, body: nil) == "That was not saved.", "an answer with no words")
+// Review 7: wiring is read from the view with // comments cut and whitespace collapsed, so a reflowed line still
+// matches and a line kept only in a comment does not. (A // inside a string literal would cut that line short; none of
+// the lines checked has one.)
+func codeOnly(_ src: String) -> String {
+    src.components(separatedBy: "\n").map { $0.components(separatedBy: "//").first ?? "" }.joined(separator: " ")
+        .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+}
+let viewCode = codeOnly(tasksView)
+check(viewCode.contains("if let leaveMissed, Tasks.offersLeaveMissed(t) {") && viewCode.contains("Tasks.leaveMissedRequest(mac: $0"), "review 2: the row draws the button by this rule and sends this request")
+// The page's own words, read from it, so the phone cannot drift from them.
+check(page.contains("'Left task ' + number + ' for its next run.'") && page.contains("'Task ' + number + ' is no longer waiting on you.'") && page.contains("/missed-leave"), "premise: the page says the same and posts to the same route")
+
+section("kosmos#10161 review 5: the tab's line and Leave it's flight are rules, not view state")
+var tn = Tasks.TabNotice()
+tn.set("Added task 12 to Launch."); tn.returned(leaving: false, sheetOpen: false)
+check(tn.line == "Added task 12 to Launch.", "a created task's line stays when the person comes back")
+tn.set("Left task 4 for its next run.", fromLeave: true); tn.returned(leaving: false, sheetOpen: false)
+check(tn.line == nil, "Leave it's line goes when the person comes back")
+tn.set("Left task 4 for its next run.", fromLeave: true); tn.set("Added task 12 to Launch.")
+tn.returned(leaving: false, sheetOpen: false)
+check(tn.line == "Added task 12 to Launch.", "a held task found after a Leave it: its line stays (the review 4 path)")
+tn.set("Left task 4 for its next run.", fromLeave: true); tn.returned(leaving: true, sheetOpen: false)
+check(tn.line != nil, "not while a Leave it is in the air")
+tn.returned(leaving: false, sheetOpen: true)
+check(tn.line != nil, "nor while a sheet is open")
+tn.set(nil, fromLeave: true)
+check(tn.line == nil && !tn.fromLeave, "no line carries no flag")
+var fl = Tasks.LeaveFlight()
+let flightA = fl.start()
+check(flightA != nil && fl.busy && fl.start() == nil, "one at a time: a second start while busy is refused")
+fl.dropped()
+check(!fl.busy, "a Mac or account switch frees the buttons at once")
+let flightB = fl.start()
+check(flightB != nil && flightB != flightA, "a new Leave it after the switch has its own token")
+fl.ended(flightA!)
+check(fl.busy, "the switched-away request ending does not free the new one's buttons (review 5)")
+fl.ended(flightB!)
+check(!fl.busy, "the latest request ending frees them")
+// The view holds no raw copy of either, so a new assignment cannot bypass the rules (review 6: self., _ and a line
+// ending in = count too). Only TasksTab's body is read (TasksView below has its own `notice`), with comments cut.
+let viewSrc = repoText("ios/Kosmos/TasksView.swift")
+let tabBody = viewSrc.components(separatedBy: "struct TasksTab: View {").dropFirst().first?.components(separatedBy: "\nstruct TasksView: View {").first ?? ""
+let declNotice = "@State private var notice = Tasks.TabNotice()", declLeaving = "@State private var leaving = Tasks.LeaveFlight()"
+check(tabBody.contains(declNotice) && tabBody.contains(declLeaving), "CONTROL: TasksTab's body was found, and keeps them as the tested types")
+let rawPattern = #"(^|[^\w$.])(self\.)?_?(notice|leaving)\s*=(?!=)"#
+let rawAssign = tabBody.components(separatedBy: "\n").map { ($0.components(separatedBy: "//").first ?? "").trimmingCharacters(in: .whitespaces) }
+    .filter { $0 != declNotice && $0 != declLeaving && $0.range(of: rawPattern, options: .regularExpression) != nil }
+check(rawAssign.isEmpty, "no raw assignment to notice or leaving in TasksTab: \(rawAssign)")
+for (form, label) in [("self.leaving = Tasks.LeaveFlight()", "self."), ("_notice = State(initialValue: Tasks.TabNotice())", "_"), ("notice =", "a line ending in ="), ("leaving=x", "no spaces")] {
+    check(form.range(of: rawPattern, options: .regularExpression) != nil, "CONTROL: the pattern catches \(label)")
+}
+check("notice.set(nil)".range(of: rawPattern, options: .regularExpression) == nil && "if leaving.busy == true".range(of: rawPattern, options: .regularExpression) == nil, "CONTROL: a call or a comparison is not an assignment")
+// And the three places the view hands its state to the rules (review 6: the rules alone do not prove the wiring).
+let tabCode = codeOnly(tabBody)
+check(tabCode.contains("leaving.dropped()"), "a Mac or account switch drops the flight")
+check(tabCode.contains(".onAppear { notice.returned(leaving: leaving.busy, sheetOpen: newTaskFor != nil) }"), "a return asks the rule, with the flight and the sheet")
+check(tabCode.contains("notice.set(line, fromLeave: true)"), "Leave it's answer is set as Leave it's, the one line a return clears")
+check(tabCode.range(of: #"notice\.set\(line, fromLeave: true\).*await client\.refreshTasks\(\) leaving\.ended\(flight\)"#, options: .regularExpression) != nil, "Leave it ends its flight after the list is read again")
+// Review 7: the three places the view honours the flight, each of which a mutant broke with every other check green.
+check(tabCode.contains("leavingMissed: leaving.busy"), "the rows are told a Leave it is in the air (their buttons dim and disable)")
+check(tabCode.contains("guard let flight = leaving.start() else { return }"), "a tap while one is in the air sends nothing")
+check(tabCode.contains("guard epoch == client.chatEpoch else { leaving.ended(flight); return }"), "an answer for a Mac or account switched away from is not written here")
+check(codeOnly("a(\n  b) // c\n  d") == "a( b) d", "CONTROL: codeOnly cuts comments and collapses whitespace")
+// Review 8: the VoiceOver action is offered by the same rule as the button, and never while one is in the air.
+check(viewCode.range(of: #"LeaveMissedAction\(on: leaveMissed != nil && !leavingMissed && Tasks\.offersLeaveMissed\(t\)\)"#, options: .regularExpression) != nil, "the row's VoiceOver action follows the button's rule")
+
+section("kosmos#10161 review 8: a row the person left moves to its new group at once")
+let drawnDecision = Tasks.sections(Board.TasksRead(tasks: [missedDown, row(2, "working")], rosterUnknown: false), project: nil)
+let afterLeave = Board.TasksRead(tasks: [row(1, "assigned") { $0.repeating = true }, row(2, "working")], rosterUnknown: false)   // review 9: a left task has someone, so assigned or working
+let stuck = Tasks.keepingPlaces(drawnDecision, with: afterLeave, project: nil)
+check(stuck.first(where: { $0.group.key == "decision" })?.rows.map(\.number) == [1], "CONTROL: without release the left row keeps its drawn group (the live-read rule)")
+let leftMoved = Tasks.keepingPlaces(drawnDecision, with: afterLeave, project: nil, released: [missedDown.id])
+check(leftMoved.first(where: { $0.group.key == "decision" }) == nil, "released, it leaves Needs Your Decision")
+check(leftMoved.contains(where: { s in s.group.key == "assigned" && s.rows.map(\.number) == [1] }), "and shows under its fresh group")
+check(leftMoved.first(where: { $0.group.key == "working" })?.rows.map(\.number) == [2], "other rows keep their places")
+let movedTiles = Tasks.tiles(leftMoved, rosterUnknown: false).first { $0.label == "Needs you" }?.count
+check(movedTiles == 0, "the Needs you tile counts it out")
+check(tabCode.contains("released: leftIds") || viewCode.contains("released: leftIds"), "the list's live read passes the left rows")
+check(tabCode.range(of: #"if got != nil \{ leftIds\.insert\(t\.id\) \}.*await client\.refreshTasks\(\)"#, options: .regularExpression) != nil, "a row is released on any answer (a 409 too), before the list is read again")
+// Review 9: a released row already in its fresh group keeps its place on later reads (not re-appended under the thumb).
+let settledDrawn = Tasks.sections(Board.TasksRead(tasks: [row(1, "working", created: 30), row(2, "working", created: 20), row(3, "working", created: 10)], rosterUnknown: false), project: nil)
+let settledRead = Board.TasksRead(tasks: [row(1, "working", created: 30), row(2, "working", created: 20), row(3, "working", created: 10), row(4, "working", created: 40)], rosterUnknown: false)
+let settledOrder = Tasks.keepingPlaces(settledDrawn, with: settledRead, project: nil, released: [row(2, "working").id]).first { $0.group.key == "working" }?.rows.map(\.number)
+let plainOrder = Tasks.keepingPlaces(settledDrawn, with: settledRead, project: nil).first { $0.group.key == "working" }?.rows.map(\.number)
+check(settledOrder == plainOrder && settledOrder?.firstIndex(of: 2) == plainOrder?.firstIndex(of: 2), "a released row already in its group keeps its place: \(String(describing: settledOrder)) vs \(String(describing: plainOrder))")
+check(plainOrder?.last == 4, "CONTROL: a new row joins at the end, so a re-appended row 2 would show")
+// Review 10: one move only. Once drawn outside Needs Your Decision, a later miss does not move it back under the thumb.
+let movedOnce = Tasks.keepingPlaces(drawnDecision, with: afterLeave, project: nil, released: [missedDown.id])
+let missedAgain = Board.TasksRead(tasks: [missedDown, row(2, "working")], rosterUnknown: false)
+let notPulled = Tasks.keepingPlaces(movedOnce, with: missedAgain, project: nil, released: [missedDown.id])
+check(notPulled.first(where: { $0.group.key == "assigned" })?.rows.map(\.number) == [1], "a left row that misses again keeps its place until the next layout")
+check(notPulled.first(where: { $0.group.key == "decision" }) == nil, "and is not pulled back into Needs Your Decision under the thumb")
+check(tabCode.contains("leftIds") && viewCode.contains(".onChange(of: leftIds) { _ in update() }"), "a release that comes after an equal read still moves the row")
+check(tabCode.contains("leaving.dropped(); leftIds = []"), "a Mac or account switch forgets them")
+
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
