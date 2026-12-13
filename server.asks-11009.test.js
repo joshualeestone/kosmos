@@ -1,0 +1,124 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11009: GET /api/asks (`kosmos asks`) lists the caller's own open questions to its person, oldest first, each
+ * with how long it has waited: its standing needs_you report, the open tasks it holds on hold for the person, and the
+ * direct messages it sent after the person last wrote. Only the caller's own: another agent's report, holds and messages
+ * never appear, and without the caller's own agent token the tasks are said not to have been looked at.
+ *
+ *   node --test server.asks-11009.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-11009asks-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(SANDBOX, 'panes.txt');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const { start, server, boardAuthState } = require('./server');
+const fleet = require('./test-support/fleet');
+const sendertoken = require('./engine/sendertoken');
+const selfreport = require('./engine/selfreport');
+const projects = require('./engine/projects');
+const tasks = require('./engine/tasks');
+const chat = require('./engine/chat');
+const { assertSandboxedDataRoot } = require('./test-support/data-root-sandbox');
+assertSandboxedDataRoot(SANDBOX, [require('./engine/store').ROOT, selfreport.fileFor('leo'), chat.threadFile(chat.DIRECT, 'leo')]);
+
+let base;
+test.before(async () => {
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  boardAuthState.on = false;
+});
+test.after(() => { try { server.close(); } catch { /* best effort */ } });
+
+const H = 3600 * 1000;
+function withBoard(fn2) {
+  const board = fleet.install([fleet.agent('leo', { state: 'idle' }), fleet.agent('mara', { state: 'idle' })]);
+  return Promise.resolve().then(() => fn2()).finally(() => board.restore());
+}
+const tokenFor = (name) => { const m = sendertoken.mint(name); assert.ok(m.ok, m.because); return m.token; };
+const get = (q, tok) => fetch(base + '/api/asks' + q, tok ? { headers: { 'x-kosmos-agent-token': tok } } : undefined);
+function reports(name, rows) {
+  const file = selfreport.fileFor(name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify({ v: 1, ...r, at: new Date(r.at).toISOString() })).join('\n') + '\n');
+}
+
+test('#11009 kosmos asks lists the caller\'s own question, held tasks and unanswered messages, oldest first, and only its own', async () => {
+  await withBoard(async () => {
+    const now = Date.now();
+    const site = projects.create({ name: 'Site' }).id;
+    projects.mutate(site, (p) => ({ ...p, agents: ['leo', 'mara'] }));
+    const held = tasks.create(site, { sentence: 'Pick the domain', who: 'leo' }).number;
+    tasks.setOnHold(site, held, true, { forPerson: true, because: 'which domain to buy' });
+    const plainHold = tasks.create(site, { sentence: 'Wait on the vendor', who: 'leo' }).number;
+    tasks.setOnHold(site, plainHold, true, {});                                  // held, but not for the person
+    const marasHold = tasks.create(site, { sentence: 'MARA-ONLY question', who: 'mara' }).number;
+    tasks.setOnHold(site, marasHold, true, { forPerson: true });                // another agent's
+    const closedHold = tasks.create(site, { sentence: 'Closed one', who: 'leo' }).number;
+    tasks.setOnHold(site, closedHold, true, { forPerson: true });
+    tasks.close(site, closedHold);
+
+    reports('leo', [{ state: 'needs_you', by: 'agent', because: 'May I merge the header?', at: now - 26 * H },
+      { state: 'idle', by: 'auto', at: now - 25 * H }, { state: 'needs_you', by: 'agent', because: 'May I merge the header?', at: now - 2 * H }]);
+    reports('mara', [{ state: 'needs_you', by: 'agent', because: 'MARA-ONLY report', at: now - 50 * H }]);
+    chat.appendMessage(chat.DIRECT, 'leo', { text: 'hello', at: new Date(now - 48 * H).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
+    chat.appendMessage(chat.DIRECT, 'leo', { from: 'leo', text: 'which colour?', at: new Date(now - 5 * H).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
+    chat.appendMessage(chat.DIRECT, 'leo', { from: 'leo', text: 'and the font?', at: new Date(now - 4 * H).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
+
+    const tok = tokenFor('leo');
+    const json = await (await get('', tok)).json();
+    assert.equal(json.ok, true, JSON.stringify(json));
+    assert.equal(json.tasksRead, true);
+    assert.deepEqual(json.items.map((x) => x.kind), ['question', 'messages', 'hold'], 'not oldest first: ' + JSON.stringify(json.items));
+    assert.equal(json.items[0].at, new Date(now - 26 * H).toISOString(), 'asking again reset the question\'s age');
+    assert.equal(json.items[1].count, 2);
+    assert.equal(json.items[2].number, held);
+
+    const text = await (await get('?as=text', tok)).text();
+    assert.match(text, /^Waiting on your person, oldest first \(3\):\n/);
+    assert.match(text, /- waiting 26 hours: your needs_you report, "May I merge the header\?"/);
+    assert.match(text, /- waiting 5 hours: 2 direct messages you sent them since they last wrote/);
+    assert.match(text, new RegExp('- waiting \\d+ minutes?: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain to buy"'));
+    assert.doesNotMatch(text, /MARA-ONLY|Wait on the vendor|Closed one/, 'another agent\'s or a non-person hold was listed: ' + text);
+
+    // The control: the person answers and the agent reports again, so nothing is waiting.
+    chat.appendMessage(chat.DIRECT, 'leo', { text: 'blue, and the usual font', at: new Date(now - 60000).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
+    reports('leo', [{ state: 'needs_you', by: 'agent', because: 'May I merge the header?', at: now - 26 * H }, { state: 'working', by: 'agent', because: 'merging', at: now - 30000 }]);
+    tasks.setOnHold(site, held, false, {});
+    const none = await (await get('?as=text', tok)).text();
+    assert.match(none, /^Nothing of yours is waiting on your person/, none);
+
+    // mara with her own token sees her own, never leo's.
+    const maras = await (await get('?as=text', tokenFor('mara'))).text();
+    assert.match(maras, /MARA-ONLY report/);
+    assert.match(maras, /MARA-ONLY question/);
+    assert.doesNotMatch(maras, /merge the header|Pick the domain/);
+    // Reports are read by the fleet fixture too: leave none behind for the next test.
+    for (const n of ['leo', 'mara']) fs.rmSync(selfreport.fileFor(n), { force: true });
+  });
+});
+
+test('#11009 without the caller\'s own agent token the tasks are said not to have been looked at, never reported as none', async () => {
+  await withBoard(async () => {
+    // fake-tmux answers one session for every pane, so the pane is mapped to leo (as server.away-openwork-9239's pane arm).
+    const messagesEngine = require('./engine/messages');
+    messagesEngine.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    let pane;
+    try { pane = await (await get('?as=text&from_pane=%251')).text(); } finally { messagesEngine.resetForTests(); }
+    assert.doesNotMatch(pane, /could not match|not something we can/, 'premise: the pane did not resolve to an agent: ' + pane);
+    assert.match(pane, /listed only when you run this with your own agent token/, pane);
+    assert.doesNotMatch(pane, /Nothing of yours|you hold no open task/, 'tasks never looked at read as none: ' + pane);
+  });
+});

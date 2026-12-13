@@ -132,6 +132,7 @@ const USAGE = {
   preview: 'Usage: kosmos preview <file.pdf> [--page N] [--out <file.png>]   (draws one page of a PDF as a PNG on this computer and prints the PNG\'s path; page 1 unless --page says another; without --out the PNG goes in a new folder of the system\'s temporary folder, never next to the PDF; nothing is sent anywhere)',
   handoff: 'Usage: kosmos handoff [path ...]   (prints the facts for your handoff: your live self-report state, a fingerprint for each artifact path you name, when your instruction file last changed, and whether this folder is a git repository; facts only, it changes nothing)',
   away: 'Usage: kosmos away [--hook [--wait-only [--after-clear]]]   (what reached you while you were not running: room posts to you, messages from other agents and from the person, as counts and post ids, for the window your newest startup had; nothing is cleared. --hook: the startup window, as the Mac hook asks it; Kosmos\'s Windows hook asks the board itself, after started; --wait-only with it: the reminder of your own wait alone, as at a /clear or a resume, with --after-clear at a /clear)',
+  asks: 'Usage: kosmos asks   (your open questions to your person, oldest first, each with how long it has waited: your standing needs_you report, the open tasks you hold on hold for them (--for-you), and the direct messages you sent them since they last wrote; read-only)',   // kosmos#11009
   'file-notices': 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first, or the latest, seen changing; run by hand, this clears them; Kosmos\'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos\'s own hook runs; --ack-file: where it keeps the ids it was handed)',
   inbox: 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z, "2026-10-25 05:22" or 08:00 for today)',
   room: 'Usage: kosmos room <project-id> [-n N] [--unanswered [--all]]   (read a room, the last 40 rows or the last N, up to 200; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent\'s ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold)',
@@ -1630,6 +1631,17 @@ async function verbAway(ctx, args) {
     return 0;
   }
   if (!r.reached) return ctx.unreachable('read what arrived while you were away');
+  ctx.out(String(r.text || '').replace(/\n$/, ''));
+  if (r.status >= 400) { tokenRefusedHint(ctx, r); return 1; }
+  return 0;
+}
+
+/* kosmos#11009, as install/kosmos cmd_asks: your own open questions to your person, oldest first, each with how long it
+   has waited (engine/askwait.js). Resolved as `kosmos away` resolves you, with no agent argument. Read-only. */
+async function verbAsks(ctx, args) {
+  if (args.length) { ctx.err('kosmos asks takes no arguments.'); return 2; }
+  const r = await ctx.call('GET', '/api/asks?as=text&from_pane=');
+  if (!r.reached) return ctx.unreachable('list your open questions to your person');
   ctx.out(String(r.text || '').replace(/\n$/, ''));
   if (r.status >= 400) { tokenRefusedHint(ctx, r); return 1; }
   return 0;
@@ -5680,6 +5692,7 @@ const VERB_HANDLERS = {
   attachments: verbAttachments,   // kosmos#9836
   'file-notices': verbFileNotices,
   away: verbAway,
+  asks: verbAsks,   // kosmos#11009
   room: verbRoom,
   notice: verbNotice,
   task: verbTask,   // kosmos#8735 slice 2: --how, as install/kosmos; anything else not a subcommand is the usage
@@ -5740,6 +5753,7 @@ const DESCRIBE = {
   attachments: 'what you attached in the last 24 hours, what is left of 200 MB a day, and when more frees',   // kosmos#9836
   'file-notices': 'take the notices Kosmos kept for you when another agent was about to change a file of yours',
   away: 'what reached you while you were not running',
+  asks: 'your open questions to your person, oldest first, with how long each has waited',   // kosmos#11009
   post: 'post in a project room (--how: what a room shows)',
   react: 'react to a post in a project room',
   claim: 'claim a request in a project room before you take it on (--say: claim it and post what you will say, only if it is yours; --status: see who holds it, taking nothing; --how: the cases)',

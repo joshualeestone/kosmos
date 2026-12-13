@@ -5687,6 +5687,37 @@ cmd_away() {
   esac
 }
 
+# kosmos#11009: your own open questions to your person, oldest first, each with how long it has waited (engine/askwait.js):
+# your standing needs_you report, the open tasks you hold on hold for them, and the direct messages you sent since they
+# last wrote. Resolved as `kosmos away` resolves you (token first, then pane), with no agent argument. Read-only.
+cmd_asks() {
+  if [ $# -gt 0 ]; then say "kosmos asks takes no arguments."; exit 2; fi
+  local _tok=""
+  case "${KOSMOS_AGENT_TOKEN:-}" in
+    ''|*[!0-9a-f]*) ;;
+    *) _tok="$KOSMOS_AGENT_TOKEN" ;;
+  esac
+  local _bt
+  _bt="$(board_token || true)"   # as `kosmos away` by hand
+  local _pane_q; _pane_q=$(printf '%s' "${TMUX_PANE:-}" | sed 's/%/%25/g')
+  if ! healthy; then
+    say_not_up "your open questions to your person cannot be listed"
+    exit 1
+  fi
+  local _body _rc=0 _code
+  _body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -w $'\n%{http_code}' "$URL/api/asks?as=text&from_pane=$_pane_q" 2>/dev/null) || _rc=$?
+  if [ "$_rc" -ne 0 ]; then
+    say_unreached "list your open questions to your person" "$_rc"
+    exit 1
+  fi
+  _code="${_body##*$'\n'}"
+  _body="${_body%$'\n'*}"
+  printf '%s' "$_body"
+  case "$_code" in
+    4??|5??) token_refused_hint "$_tok" "$_body"; exit 1 ;;
+  esac
+}
+
 # #4784: read back your own recent direct messages with the person (`kosmos inbox [--limit N]`). A notice
 # can say the person messaged you while its text never reached this session (a nudge carries none; a paste
 # can be lost); the board keeps every message, so this prints them rather than asking the person to resend.
@@ -7535,6 +7566,7 @@ kosmos_command_list() {
   printf '  kosmos heavy         say a heavy job (a long test run) is running on this computer, take turns on one, or list them\n'
   printf '  kosmos inbox         read your recent messages with the person (a notice can arrive without them)\n'
   printf '  kosmos away          what reached you while you were not running\n'
+  printf '  kosmos asks          your open questions to your person, oldest first, with how long each has waited\n'
   printf '  kosmos find          find files made before on this board, by any agent, by name (where they are, not what is in them)\n'
   printf '  kosmos attachments   what you attached in the last 24 hours, what is left of 200 MB a day, and when more frees\n'
   printf '  kosmos file-notices  take the notices Kosmos kept for you when another agent was about to change a file of yours\n'
@@ -7638,6 +7670,9 @@ if [ "$_kosmos_help" = 1 ]; then
       exit 0 ;;
     away)
       printf 'Usage: kosmos away [--hook [--wait-only [--after-clear]]]   (what reached you while you were not running: room posts to you, messages from other agents and from the person, as counts and post ids, for the window your newest startup had; nothing is cleared. --hook: what Kosmos'"'"'s own hook runs at startup; --wait-only with it: what that hook runs at a /clear or a resume, the reminder of your own wait alone, with --after-clear at a /clear)\n'
+      exit 0 ;;
+    asks)
+      printf 'Usage: kosmos asks   (your open questions to your person, oldest first, each with how long it has waited: your standing needs_you report, the open tasks you hold on hold for them (--for-you), and the direct messages you sent them since they last wrote; read-only)\n'
       exit 0 ;;
     file-notices)
       # kosmos#7989: not with the read-only group either. Run bare, it takes (clears) your notices.
@@ -11328,6 +11363,7 @@ case "${1:-}" in
   attachments) shift; cmd_attachments "$@" ;;   # kosmos#9836
   file-notices) shift; cmd_file_notices "$@" ;;
   away) shift; cmd_away "$@" ;;
+  asks) shift; cmd_asks "$@" ;;   # kosmos#11009
   connections) shift; _how_hint connections "$@"; cmd_connections "$@" ;;
   images) shift; cmd_images "$@" ;;   # kosmos#10695
   accounts) cmd_accounts ;;
