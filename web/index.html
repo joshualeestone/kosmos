@@ -19140,7 +19140,7 @@ window.kosmosMeasureScrollbarWidth();
         <p class="dhint" id="tk-hold-until" style="margin:4px 0 0;" hidden></p>
         <div class="tmeta" id="tk-hold-for-row" hidden><span>Wait for</span>
           <select id="tk-hold-for" class="tsk-sel" aria-label="Wait for: what this hold waits for">
-            <option value="">Nothing in particular</option><option value="task">Another task to close</option><option value="at">A date and time</option>
+            <option value="">Nothing in particular</option><option value="task">Another task to close</option><option value="at">A date and time</option><option value="event" id="tk-hold-for-event" disabled hidden>An outside event</option>
           </select>
         </div>
         <div class="tmeta" id="tk-hold-for-when" hidden><span>Until</span>
@@ -82487,6 +82487,7 @@ function tkHoldStoredChoice(t) {
   const u = t && t.onHoldUntil;
   const why = typeof t.onHoldBecause === 'string' ? t.onHoldBecause : '';   // kosmos#7749: part of what Save compares and sends
   if (u && Number.isInteger(u.task)) return { kind: 'task', task: u.task, why };
+  if (u && typeof u.event === 'string' && u.event) return { kind: 'event', why };   // kosmos#10951: set by an agent, kept or cleared here
   const at = u && typeof u.at === 'string' ? Date.parse(u.at) : NaN;
   if (Number.isFinite(at)) return { kind: 'at', at: tkHoldMinute(at), why };
   return { kind: '', why };
@@ -82500,6 +82501,7 @@ function tkHoldChoice() {
     const at = v ? Date.parse(v) : NaN;
     return { kind, at: Number.isFinite(at) ? tkHoldMinute(at) : null, why };
   }
+  if (kind === 'event') return { kind, why };
   return { kind: '', why };
 }
 function tkHoldLocalValue(ms) {
@@ -82516,7 +82518,7 @@ function tkHoldShowChoice(c) {
 }
 function tkHoldShowWhen() {
   const kind = document.getElementById('tk-hold-for').value;
-  document.getElementById('tk-hold-for-when').hidden = !kind || document.getElementById('tk-hold-for-row').hidden;
+  document.getElementById('tk-hold-for-when').hidden = !kind || kind === 'event' || document.getElementById('tk-hold-for-row').hidden;
   document.getElementById('tk-hold-task').hidden = kind !== 'task';
   document.getElementById('tk-hold-at').hidden = kind !== 'at';
 }
@@ -82589,6 +82591,7 @@ function tkPaintHoldUntil(p, t) {
   const edited = !newTask && choiceNow !== sel.dataset.stored;
   if (newTask) { document.getElementById('tk-hold-task').value = ''; document.getElementById('tk-hold-at').value = ''; if (typeof dtEmptyPaint === 'function') dtEmptyPaint(document.getElementById('tk-hold-at')); }   // round 4: nothing carries over from another task
   tkHoldTaskOptions(p, t);
+  document.getElementById('tk-hold-for-event').hidden = tkHoldStoredChoice(t).kind !== 'event';   // kosmos#10951
   if (newTask || (sel.dataset.stored !== stored && !edited)) {
     tkHoldShowChoice(tkHoldStoredChoice(t));
     sel.dataset.task = key;

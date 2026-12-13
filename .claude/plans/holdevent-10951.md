@@ -29,9 +29,18 @@ engine/holdevent-10951.test.js (engine, holdstale, list words, held mark, restat
 (escaping of quotes, backslashes, $ and backticks); docs/browser-checks/render-holduntil-7184.js gains an arm with
 event words that Date.parse accepts ("December 20, 2026"), which must read "Waiting for: ...".
 
-## Not changed
-The page's hold form edits only task and time conditions; an event condition set by an agent is kept on Save when the
-person did not change the condition (the form resends the stored one, as today).
+## The page's hold form
+The person cannot type an event (agents set them). When one is stored, the Wait-for select shows a disabled
+"An outside event" option, so it agrees with the line above it; Save with it unchanged keeps the event, and choosing
+"Nothing in particular" clears it while the task stays on hold.
+
+## Review rounds
+- Round 1: the hold record now names an event as untilEvent (not until, which both phrase renderers read as a time),
+  and the activity line says "waiting for <event>". Deferred: a project whose open tasks all wait on events reads as
+  parked (projectview); a hold with no condition reads the same way, and holdstale nudges both alike.
+- Round 2: an event may hold no bracket of any kind (NFKC Ps/Pe, < >) and no control character, so it cannot end or
+  forge a mark where it is printed (holdsOf reads the line's last mark). The form's select change above. The CLIs'
+  help again says a task or time condition is told to the owner.
 
 ## Weakest premise
 That the report's hold waited on an outside event rather than an unrecorded task or time (the report does not say).

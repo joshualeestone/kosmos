@@ -175,7 +175,7 @@ const USAGE = {
     '      --clear                                                  take its checks off',
     '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --file: a met one\'s proof, from your Files folder or this project\'s folder; --built: then mark it built)',
     '  kosmos task hold <project-id> <task-number>                   put it on hold (Kosmos stops nudging anyone about it or handing it out)',
-    '      [--until-task <n> | --until <date or time> | --until-event "<words>"]  ...and say what it waits for',
+    '      [--until-task <n> | --until <date or time> | --until-event "<words>"]  ...and say what it waits for; Kosmos tells its owner when a task or time is met',
     '      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them',
     '      [--suggest "<answer>"]                                      ...with --for-you: your suggested answer, shown beside the question',
     '      [--not-for-you]                                             ...or it no longer waits on them: it stays on hold, off their list',
