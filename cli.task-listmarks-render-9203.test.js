@@ -112,6 +112,9 @@ const FIXTURES = [
   { wakeMetWords: 'the branch moved', wakeToldAt: BUILT },
   { doneWhen: ['tests pass', 'the page loads'], doneWhenByPerson: true, doneWhenResults: [{ met: true, how: 'ran' }, { met: false, how: 'saw' }] },
   { doneWhen: ['tests pass'], doneWhenBy: 'mara' },
+  // kosmos#10725: an accepted build: a report made by the accept is counted apart (the list printers read buildAcceptedAt).
+  { doneWhen: ['tests pass', 'the page loads'], repeat: { every: 'week' }, buildAcceptedAt: '2026-11-22T10:00:00.000Z',
+    doneWhenResults: [{ met: true, how: 'ran', at: '2026-11-21T10:00:00.000Z' }, { met: true, how: 'saw', at: '2026-11-23T10:00:00.000Z' }] },
   { whoNames: ['otto', 'mara'], whoIsLeft: { left: ['otto'], finished: ['mara'] } },
   { lastActivityAt: '2026-11-20T10:00:00.000Z', leftUnder: 5 },
   { lastActivityAt: null },
