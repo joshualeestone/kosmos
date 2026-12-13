@@ -171,16 +171,18 @@ function waitsWords(x, now = Date.now()) {
     const paused = x.projectPaused === true ? '; its project is paused too' : '';
     const due = x.holdUntilMet === true
       || (x.holdUntilMet === undefined && x.onHoldUntil && typeof x.onHoldUntil.at === 'string' && Date.parse(x.onHoldUntil.at) <= now);
-    if (due) return 'its hold\'s condition is met, but it is still on hold' + (x.onHoldByPerson === true ? ' (only the person can lift it)' : '')
+    // kosmos#10958: an event with a date to ask again is due on the date; that is not the event happening.
+    const asked = x.onHoldUntil && typeof x.onHoldUntil.event === 'string' && x.onHoldUntil.event && typeof x.onHoldUntil.at === 'string';
+    if (due) return (asked ? 'its date to ask again about its hold has passed, but it is still on hold' : 'its hold\'s condition is met, but it is still on hold') + (x.onHoldByPerson === true ? ' (only the person can lift it)' : '')
       + (x.onHoldForPerson === true ? ', and it waits on the person' : '') + paused;
     const u = x.onHoldUntil;
     // Both parts when both hold (as stateWords says them): who it waits on, and what reopens it.
-    const until = u && Number.isInteger(u.task) ? 'task ' + u.task + ' to close' : u && typeof u.at === 'string' ? 'until ' + (whenWords(u.at) || one(u.at)) : '';
+    const until = u && Number.isInteger(u.task) ? 'task ' + u.task + ' to close' : u && typeof u.at === 'string' && !asked ? 'until ' + (whenWords(u.at) || one(u.at)) : '';
     const parts = [x.onHoldForPerson === true ? 'the person' : '', until.startsWith('task') ? until : ''].filter(Boolean);
     const on = parts.length ? 'waits on ' + parts.join(' and ') : '';
     const timed = until.startsWith('until') ? (on ? on + ', ' : 'waits ') + until : on;
     // kosmos#10951: an event outside the project, in the holder's words ("waits for the PR to merge").
-    const ev = u && typeof u.event === 'string' && u.event ? 'for ' + one(u.event) : '';
+    const ev = u && typeof u.event === 'string' && u.event ? 'for ' + one(u.event) + (asked ? ', to be asked about again at ' + (whenWords(u.at) || one(u.at)) : '') : '';
     const time = ev ? (timed ? timed + ', and ' : 'waits ') + ev : timed;
     // #8577 nit: a person's hold keeps saying so when it also names a condition (only the person lifts it).
     const held = x.onHoldByPerson === true ? 'held by the person' : '';
@@ -373,8 +375,10 @@ function stateWords(x) {
   if (x.isClosed) return Number.isInteger(x.replacedBy) ? 'closed, replaced by task ' + x.replacedBy : x.closedUnrun === true ? 'closed, not run' : 'done' + closedHowWords(x);   // kosmos#8301
   if (x.onHold === true) {
     const u = x.onHoldUntil;
-    const until = u && Number.isInteger(u.task) ? ' until task ' + u.task + ' is closed' : u && typeof u.at === 'string' ? ' until ' + (whenWords(u.at) || one(u.at))
-      : u && typeof u.event === 'string' && u.event ? ' for ' + one(u.event) : '';   // kosmos#10951, as the Windows list
+    // kosmos#10958: an event first, so an event with a date to ask again says both (as the Windows list).
+    const until = u && Number.isInteger(u.task) ? ' until task ' + u.task + ' is closed'
+      : u && typeof u.event === 'string' && u.event ? ' for ' + one(u.event) + (typeof u.at === 'string' ? ', to be asked about again at ' + (whenWords(u.at) || one(u.at)) : '')
+      : u && typeof u.at === 'string' ? ' until ' + (whenWords(u.at) || one(u.at)) : '';   // kosmos#10951, as the Windows list
     return 'on hold' + until + confirmedWords(x) + (x.onHoldByPerson === true ? ', put on hold by the person (only they can take it off)' : '')
       + (x.onHoldForPerson === true ? ', waiting on the person' + toldWords(x) : '')
       + (x.projectPaused === true ? '; its project is paused too' : '')   // review 5

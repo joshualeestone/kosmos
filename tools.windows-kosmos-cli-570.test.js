@@ -622,6 +622,30 @@ test('#10951 Windows task hold --until-event sends the event as words and says n
   assert.match(list.out, /\[on hold for the PR merges\] held for an event/);
 });
 
+test('#10958 Windows task hold: --until beside --until-event is the event\'s date to ask again, in any order; the list says both', async () => {
+  const stored = { event: 'the PR merges', at: '2026-12-20T00:00:00.000Z' };
+  const ok = () => ({ body: { task: { number: 3, onHold: true, onHoldUntil: stored } } });
+  const t = await run(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges', '--until', '2026-12-20'], ok);
+  assert.equal(t.code, 0, t.err);
+  assert.deepEqual(t.calls[0].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' } });
+  assert.match(t.out, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does; it asks you again at 2026-12-20T00:00:00\.000Z\./);
+  const b = await run(['task', 'hold', 'p1', '3', '--until', '2026-12-20', '--for-you', '--until-event', 'the PR merges', '--because', 'price first'], () => ({ body: { task: { number: 3, onHold: true, onHoldUntil: stored, onHoldForPerson: true } } }));
+  assert.equal(b.code, 0, b.err);
+  assert.deepEqual(b.calls[0].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' }, because: 'price first', forPerson: true });
+  const v = await run(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges', '--because', '--until'], ok);
+  assert.equal(v.code, 0, v.err);
+  assert.deepEqual(v.calls[0].body, { onHold: true, until: { event: 'the PR merges' }, because: '--until' });
+  for (const args of [['--until-event', 'x', '--until'], ['--until-event', 'x', '--until', 'next week'], ['--until-event', 'x', '--until', '2026-12-20', '--until-task', '5']]) {
+    const r = await run(['task', 'hold', 'p1', '3', ...args]);
+    assert.equal(r.code, 2, args.join(' ') + ': ' + r.err);
+    assert.equal(r.calls.length, 0, args.join(' ') + ' was sent');
+  }
+  const list = await run(['task', 'list', 'p1'], () => ({ body: { tasks: [
+    { number: 1, sentence: 'an event with a date', onHold: true, onHoldUntil: stored },
+  ] } }));
+  assert.match(list.out, /\[on hold for the PR merges, to be asked about again at 2026-12-20T00:00:00\.000Z\] an event with a date/);
+});
+
 test('#7180 Windows task hold --until-task / --until send the condition; bad values are sent nowhere; the list says what a hold waits for', async () => {
   const t = await run(['task', 'hold', 'p1', '3', '--until-task', '5'], () => ({ body: { task: { number: 3, onHold: true } } }));
   assert.equal(t.code, 0, t.err);

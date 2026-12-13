@@ -4212,7 +4212,9 @@ function blockBody(projects, sessionName) {
       // kosmos#10951: an outside event is not a moment, so it is said as what the hold waits for.
       /* kosmos#10951 review 6: an agent's event words are quoted (a " folded to '), so a colon in them cannot read as the end
          of the condition and the start of another hold's words. */
-      const waits = !until ? '' : until.kind === 'event' ? ', waiting for "' + String(until.words).replace(/"/g, "'") + '"' : ' until ' + until.words;
+      const waits = !until ? '' : until.kind === 'event' ? ', waiting for "' + String(until.words).replace(/"/g, "'") + '"'
+        + (until.at ? ', to be asked again at ' + until.at : '')   // kosmos#10958: and its date to ask again
+        : ' until ' + until.words;
       if (person) return ' [on hold' + waits + ': the person parked it; do not start it]';
       // Review 1: an agent's pause is lifted on the screen (no verb resumes one), so say so rather than "taken off hold".
       // Review 2: held AND paused needs both undone, so both are named.
@@ -4328,10 +4330,10 @@ function blockRules(sessionName, cliShown) {
          told of it here. */
       'When a hold has no natural end, give it a date to ask again: `--until <date>` (like 2026-12-15, which is midnight',
       'UTC, or 2026-12-15T15:00Z for a time). When it passes, Kosmos asks you whether it should still wait.',
-      /* kosmos#10951: an outside event can be named, but a hold has one condition, so the event and the date are a choice. */
+      /* kosmos#10951: an outside event can be named. kosmos#10958: with a date to ask again too, if one is given. */
       'When it waits on something outside Kosmos you can name (a PR merging, a reply), `--until-event "<what it waits for>"`',
-      'shows it as what the hold waits for. Kosmos cannot see that happen, so it never says it has, and never asks on a',
-      'date: to be asked on a date instead, give `--until <date>` and say the event in `--because`.',
+      'shows it as what the hold waits for. Kosmos cannot see that happen, so it never says it has. Add `--until <date>`',
+      'to be asked on that date whether it should still wait.',
       /* kosmos#9096 item 3 (an agent's feedback, 11-25): a "thanks, nothing needed" note arrived with the usual answer
          command, which costs a round trip. --no-reply exists on both (#2908, #7893) and is never
          inferred from the words, so the sender is taught it where it writes the closing note. */

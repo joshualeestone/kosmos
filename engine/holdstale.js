@@ -100,7 +100,9 @@ function owed(projects, log, now = Date.now(), o = {}) {
         const posts = (posted.get(p.id + '\u0000' + owner) || []).filter((at) => at > hold.at).length;
         if (!metNow && posts < MIN_POSTS) continue;
         out.push({
-          ...(metNow ? { met: until.words } : {}),
+          /* kosmos#10958: an event with a date comes due on the date, so `met` is the date (as a time hold's), and the event
+             goes in metEvent. A reader that knows only `met` then says the time passed, which is true. */
+          ...(metNow ? (until.kind === 'event' && until.at ? { met: until.at, metEvent: until.words } : { met: until.words }) : {}),
           projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
           owner, holdAt: hold.at, byPerson: hold.byPerson || t.onHoldByPerson === true, posts,
           ...(t.onHoldForPerson === true ? { forPerson: true } : {}),   // kosmos#7797: the met line says it waits on the person
@@ -198,8 +200,12 @@ function tellText(group, now = Date.now()) {
 function metText(items, now = Date.now()) {
   const idOf = (x) => (typeof x.projectId === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(x.projectId) && /[^.]/.test(x.projectId) ? x.projectId : '<project-id>');
   // holdAt is when this condition was set (a changed condition is a new hold), so the age is said of the condition.
-  const one = (x) => 'task #' + x.n + ', "' + plain(x.sentence, 120) + '", is on hold until ' + plain(x.met, 80)
-    + ' (set ' + agoWords(x.holdAt, now) + ' ago), and that has now happened';
+  /* kosmos#10958: an event with a date to ask again is told when the DATE passes. Kosmos cannot see the event, so the line
+     never says it happened. */
+  const one = (x) => 'task #' + x.n + ', "' + plain(x.sentence, 120) + '", '
+    + (x.metEvent ? 'waits for "' + plain(x.metEvent, 80).replace(/"/g, "'") + '", to be asked about again at ' + plain(x.met, 40)
+      + ' (set ' + agoWords(x.holdAt, now) + ' ago), and that time has passed'
+      : 'is on hold until ' + plain(x.met, 80) + ' (set ' + agoWords(x.holdAt, now) + ' ago), and that has now happened');
   /* kosmos#7797: a hold for the person also waits on their answer, so its owner lifts it only once they have answered;
      lifted sooner, it leaves Needs Your Decision unanswered. */
   const way = (x) => (x.byPerson ? 'ask the person to take #' + x.n + ' off hold (only they can lift their own hold, on the screen)'
@@ -237,7 +243,7 @@ function markTold(item, outcome) {
       return { ...x, [field]: { ...(x[field] && typeof x[field] === 'object' ? x[field] : {}), [item.owner]: at } };
     }),
   }));
-  taskchat.record(item.projectId, item.n, { kind: 'hold-stale', hold: at, told: item.owner, posts: item.posts, ...(item.met ? { met: item.met } : {}), reached: outcome === 'reached' });
+  taskchat.record(item.projectId, item.n, { kind: 'hold-stale', hold: at, told: item.owner, posts: item.posts, ...(item.met ? { met: item.met, ...(item.metEvent ? { metEvent: item.metEvent } : {}) } : {}), reached: outcome === 'reached' });
 }
 
 /**
