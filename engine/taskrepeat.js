@@ -623,17 +623,28 @@ function titleDayFix(sentence, rule) {
    at all, so a title holding & | < > ^ or % gets this form too (round 7: pasted there, & would start a second command).
    A title the person wrote (added on the page, or reworded there: personWords) is not an agent's to change (setText
    refuses it), so then the line says to ask the person, whose task page has the button (round 3).
-   titleFixBody is the line without its lead words, for kosmos task show's "Fix the title" field. */
-const FIX_LINE_UNSAFE = /['"\\\u2018-\u201b&|<>^%]|^-/;
+   titleFixBody is the line without its lead words, for kosmos task show's "Fix the title" field (the run form's
+   label is FIX_LINE_SHELLS_LABEL).
+   Task 63 (Fleet Builders): the board cannot know the agent's shell, and cmd.exe splits a single-quoted title at its
+   spaces, so the ready-to-run form's lead words say which shells it is for and what cmd.exe needs, before the command
+   (review 2: after it, a pasted line is a bash syntax error), and kosmos task show's field label says the same
+   (FIX_LINE_SHELLS_LABEL). Double quotes are safe there:
+   every title holding " or a cmd.exe special, ! included for delayed expansion, already gets the type-it form. The
+   project id is printed bare, so a missing id, or one that is not a plain slug, gets the type-it form too. */
+const FIX_LINE_UNSAFE = /['"\\\u2018-\u201b&|<>^%!]|^-/;
+const FIX_LINE_ID = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+const FIX_LINE_SHELLS_LABEL = 'Fix the title (in bash, zsh or PowerShell; in cmd.exe, put the title in double quotes)';
 function titleFixBody(project, number, fixed, { personWords = false } = {}) {
   if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return { kind: '', body: '' };
   // Round 7: the body itself says to ask, since kosmos task show prints it without the line's lead words.
   if (personWords) return { kind: 'person', body: fixed + " (ask the person: they wrote this title, and the button on the task's page changes it in one step)" };
-  const p = String(project || '<project-id>');
+  const p = String(project || '');
+  const idWords = !p ? '<the project id>' : !FIX_LINE_ID.test(p) ? '<the project id ' + p + ', quoted for your shell>' : '';
+  if (idWords) return { kind: 'type', body: fixed + ' (kosmos task edit ' + idWords + ' ' + number + ' --title <the new title, quoted for your shell>)' };
   if (FIX_LINE_UNSAFE.test(fixed)) return { kind: 'type', body: fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title <the new title, quoted for your shell>)' };
   return { kind: 'run', body: 'kosmos task edit ' + p + ' ' + number + " --title '" + fixed + "'" };
 }
-const FIX_LINE_LEAD = { run: 'To fix the title: ', type: 'To fix the title, change it to: ', person: 'To fix the title, change it to: ' };
+const FIX_LINE_LEAD = { run: 'To f' + FIX_LINE_SHELLS_LABEL.slice(1) + ': ', type: 'To fix the title, change it to: ', person: 'To fix the title, change it to: ' };
 function titleFixLine(project, number, fixed, opts) {
   const { kind, body } = titleFixBody(project, number, fixed, opts);
   return body ? FIX_LINE_LEAD[kind] + body : '';
@@ -643,7 +654,12 @@ const personWordsOf = (t) => !!t && (t.addedVia === 'screen' || t.textByPerson =
 /* kosmos#10972, after the rebase review: a webhook's task title is outside text, which Kosmos everywhere else prints
    marked as such (tasklist's titleOf). A fix line would hand it to an agent bare, as a ready-to-run command in Kosmos's
    own voice, so the agent-facing places (the repeat answer, kosmos task show) offer no fix for it. The person's button
-   on the page stays: they see the exact new title before they press. */
+   on the page stays: they see the exact new title before they press.
+   Task 63: a webhook title the person has since reworded on the page still gets no agent line. That errs toward
+   silence on purpose: textByPerson is set by a detail-only edit too, so it cannot tell a reworded title from a
+   webhook's own words, and kosmos task show still marks the title as outside text. The row's repeatTitleFix
+   (fieldsOf) is kept for every task: the page's button reads it, and as a data field it holds no more than the task's
+   own sentence does; every fix line for an agent is withheld. */
 const outsideWordsOf = (t) => !!t && t.addedVia === 'webhook';
 
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
@@ -827,4 +843,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody, personWordsOf, outsideWordsOf };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody, personWordsOf, outsideWordsOf, FIX_LINE_SHELLS_LABEL };

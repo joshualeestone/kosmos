@@ -183,6 +183,20 @@ test('kosmos#10972: the title fix line is printed after the clash (Mac and Windo
   let w = await runWin(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], () => ({ body: JSON.stringify(FIX) }));
   assert.equal(w.code, 0, w.err);
   assert.match(w.out, new RegExp('Check the day: [^\\n]*\\n *' + esc(LINE)));
+  // Task 63: the ready-to-run form, whose lead words carry a parenthesis and a semicolon, prints whole in both CLIs.
+  const RUNLINE = require('./engine/taskrepeat').titleFixLine('p1', 3, 'Friday report');
+  assert.match(RUNLINE, /\(in bash, zsh or PowerShell; .*\): kosmos task edit p1 3 --title 'Friday report'$/, 'precondition: the run form');
+  const RUNFIX = { ...CLASH, title_fix: 'Friday report', title_fix_line: RUNLINE };
+  if (!SKIP_POSIX_SHELL) {
+    await withBoard(() => [200, RUNFIX], async (env) => {
+      const r = await runCli(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], env);
+      assert.equal(r.code, 0, r.stderr);
+      assert.match(r.stdout, new RegExp('\\n *' + esc(RUNLINE) + '\\n'));
+    });
+  }
+  w = await runWin(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], () => ({ body: JSON.stringify(RUNFIX) }));
+  assert.equal(w.code, 0, w.err);
+  assert.match(w.out, new RegExp(esc(RUNLINE) + '(\\r?\\n|$)'));
   w = await runWin(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], () => ({ body: JSON.stringify(CLASH) }));
   assert.match(w.out, /Check the day/, 'control: the clash');
   assert.doesNotMatch(w.out, /To fix the title/, 'control: no line');
