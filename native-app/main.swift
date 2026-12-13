@@ -7232,7 +7232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// kosmos#10069: PURE. The Dock badge's state in fixed words and the count, for macOS's log.
     static func badgeStateWords(label: String?, allowed: Bool) -> String {
         guard let label, label == "999+" || (!label.isEmpty && label.allSatisfy({ $0.isASCII && $0.isNumber })) else { return "no number (nothing waiting, or the board gave no count)" }
-        return allowed ? "shows " + label : "hidden, " + label + " waiting (badges are off for Kosmos in System Settings)"
+        return allowed ? "shows " + label : "hidden, " + label + " waiting (notifications or badges are off for Kosmos in System Settings)"
     }
     static func badgeLabel(fromCount value: Any?) -> String? {
         guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }   // true is an NSNumber too
@@ -7256,11 +7256,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard Bundle.main.bundleIdentifier != nil else { done(true); return }
         if let last = badgeSettingAnswer, ProcessInfo.processInfo.systemUptime - last.at < 300 { done(last.allowed); return }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
-            /* kosmos#9827: Kosmos asks for notification permission now, and a person who says Don't Allow reads badgeSetting
-               .disabled. They refused notices, not the Dock count, which showed before Kosmos ever asked, so a refusal keeps
-               it. Badges turned off by name in System Settings, with notices allowed, still hide it. A denial with badges also
-               switched off reads the same as a plain denial (macOS reports .disabled for both), so it keeps the count too. */
-            let allowed = settings.authorizationStatus == .denied || settings.badgeSetting != .disabled
+            /* kosmos#10069: macOS draws no Dock number for an app whose notifications are off, whether the person said Don't
+               Allow when Kosmos asked (kosmos#9827) or turned badges off by name: both read badgeSetting .disabled. #9827 kept
+               the count after a refusal, on the premise that it had shown before Kosmos asked; on the fleet Mac it then logged
+               "shows 3447" over a Dock with no number. So .disabled hides it, and the log and Settings say why. An app that has
+               never asked (.notDetermined) still shows it, as it always did. */
+            let allowed = settings.badgeSetting != .disabled
             DispatchQueue.main.async { badgeSettingAnswer = (allowed, ProcessInfo.processInfo.systemUptime) }
             done(allowed)
         }
@@ -12237,7 +12238,7 @@ if CommandLine.arguments.contains("--kosmos-app-badge-selftest") {
     }
     state("232", true, "shows 232", "a number on the Dock is said with its count")
     state("999+", true, "shows 999+", "over 999 is said as the Dock shows it")
-    state("3", false, "hidden, 3 waiting (badges are off for Kosmos in System Settings)", "HIDDEN BY THE SETTING is told apart from nothing waiting")
+    state("3", false, "hidden, 3 waiting (notifications or badges are off for Kosmos in System Settings)", "HIDDEN BY THE SETTING is told apart from nothing waiting")
     state(nil, true, "no number (nothing waiting, or the board gave no count)", "no label is no number")
     state("<a>", true, "no number (nothing waiting, or the board gave no count)", "anything but a count never reaches the log")
     state("", true, "no number (nothing waiting, or the board gave no count)", "nor an empty label")

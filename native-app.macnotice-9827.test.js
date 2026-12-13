@@ -148,9 +148,11 @@ test('#9827: one message, one sound: the notice rings only for the open agent, w
   assert.equal((post.match(/content\.sound\s*=/g) || []).length, 1, 'the sound is set in one place, on ring');
 });
 
-test('#9827: a Don\'t Allow keeps the Dock badge; permission is asked once', () => {
+test('#9827, #10069: a Don\'t Allow hides the Dock badge, as macOS does; permission is asked once', () => {
   const allowed = SWIFT.slice(SWIFT.indexOf('static func badgesAllowed('), SWIFT.indexOf('static func badgesAllowed(') + 1400);
-  assert.match(allowed, /let allowed = settings\.authorizationStatus == \.denied \|\| settings\.badgeSetting != \.disabled/);
+  // kosmos#10069: macOS draws no Dock number once notifications are refused, so the app no longer claims one.
+  assert.match(allowed, /let allowed = settings\.badgeSetting != \.disabled\n/);
+  assert.doesNotMatch(allowed, /authorizationStatus == \.denied/, 'a refusal no longer counts as badges allowed');
   const said = SWIFT.slice(SWIFT.indexOf('func pageSaidNotice('), SWIFT.indexOf('private func postMacNotice('));
   // Josh 12-05: the one ask is shared with Settings' "Ask macOS now" (askNoticePermissionOnce); still asked once at a time.
   assert.match(said, /self\.askNoticePermissionOnce\(from: "a message"\) \{ granted in\s*self\.tellPageNoticeSetting\(\)/, 'the box repaints after the answer');
