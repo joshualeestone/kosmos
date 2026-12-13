@@ -247,6 +247,12 @@ test('kosmos#10934 follow-up: closed from the keyboard, the focus goes to the op
     d.document.lists = (sel) => (/^section\.panel:not\(\[hidden\]\) :is\(button/.test(sel) ? [ctl] : []); }, 0);
   assert.equal(ctl.focused, 0, 'a screen with a lit tab gave the focus to its first control');
   assert.equal(g.home.n, 1, 'focusBoardHome was not asked');
+  // The same screen with its lit tab not on screen (hidden behind the burger on a narrow window): the first control
+  // takes it, and the home focus is not asked.
+  const h = close((d) => { d.document.sec.shown = false; ctl = el(d, 'first-control'); d.document.litTab = { getClientRects: () => [] };
+    d.document.lists = (sel) => (/^section\.panel:not\(\[hidden\]\) :is\(button/.test(sel) ? [ctl] : []); }, 0);
+  assert.equal(h.dom.document.activeElement, ctl, 'a lit tab not on screen kept the focus from the first control');
+  assert.equal(h.home.n, 0);
   // A pointer close (detail 1), with the focus on the X as Chromium leaves it after a click: no focus moves.
   const d = close(() => {}, 1);
   assert.equal(d.dom.body.children.length, 0, 'the pointer close still closes');
