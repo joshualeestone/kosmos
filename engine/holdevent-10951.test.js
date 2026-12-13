@@ -28,6 +28,8 @@ const projects = require('../engine/projects');
 const tasks = require('../engine/tasks');
 const hs = require('../engine/holdstale');
 const tasklist = require('../engine/tasklist');
+const taskchat = require('../engine/taskchat');
+const { phrase } = require('../engine/taskactphrase');
 const fleet = require('../test-support/fleet');
 test.after(() => { try { fleet.restore(); } catch { /* best effort */ } fs.rmSync(FLEET_ROOT, { recursive: true, force: true }); });
 const BASE = fleet.install(['ada', 'rex'].map((n) => fleet.agent(n, { state: 'idle' }))).agents;
@@ -99,6 +101,17 @@ test('#10951 holdstale: an event parks nothing (the posts rule applies) and is n
   tasks.setOnHold(f.id, f.a, true, { until: { event: 'the PR merges' } });
   const fresh = () => [{ kind: 'hold-set', at: iso(Date.now() - 60000), via: 'agent' }];
   assert.deepEqual(hs.owed(only(), [], Date.now(), { read: fresh }), [], 'a fresh event hold was told about');
+});
+
+test('#10951 the hold record names the event, and its activity line says it as written, never as a time', () => {
+  const f = fixture();
+  tasks.setOnHold(f.id, f.a, true, { until: { event: 'December 20, 2026' } });
+  const sets = taskchat.read(f.id, f.a).filter((e) => e && e.kind === 'hold-set');
+  assert.equal(sets.length, 1);
+  assert.equal(sets[0].untilEvent, 'December 20, 2026', 'the hold record does not name the event: ' + JSON.stringify(sets[0]));
+  assert.equal(sets[0].until, undefined, 'an event was recorded where a time or task goes');
+  assert.equal(phrase(sets[0], () => null), 'Put on hold by an agent, waiting for December 20, 2026');
+  assert.equal(phrase(sets[0], () => null, { forAgent: true }), 'Put on hold by an agent, waiting for "December 20, 2026"');
 });
 
 test('#10951 an agent restating the person\'s event is no change; a different event is refused as theirs', () => {
