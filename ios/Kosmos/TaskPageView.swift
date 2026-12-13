@@ -376,9 +376,35 @@ struct TaskPageView: View {
                 .accessibilityValue(model.closingSubtasks ? "In progress" : "")
                 .accessibilityIdentifier("taskpage.closeall")
             }
+            // kosmos#10724: the board's tk-accept, beside Mark as done on an open, built, repeating task (the note above says
+            // that marking it done ends its runs; this keeps them).
+            if p.canAcceptBuild {
+                Button { model.touched(); Task {
+                    // Said aloud: the button goes once the build is accepted. Not over another page.
+                    if await model.acceptBuild(names: names), visible, let said = model.acceptSay {
+                        UIAccessibility.post(notification: .announcement, argument: said)
+                    }
+                } } label: {
+                    HStack(spacing: 8) {
+                        if model.accepting { SweepDots(scales: false) }
+                        Text(Board.acceptTitle).font(.body.weight(.semibold)).foregroundColor(Palette.link)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 10).stroke(Palette.secondary.opacity(0.4), lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .opacity(busy ? 0.6 : 1)
+                .accessibilityValue(model.accepting ? "In progress" : "")
+                .accessibilityIdentifier("taskpage.accept")
+            }
+            if let said = model.acceptSay {
+                Text(said).font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             let act = p.act
             // In progress on the one pressed, while it is there (a tick read mid-way can take Close them away).
-            let acting = model.pressing && !(model.closingSubtasks && p.allSubtasksBuilt)
+            let acting = model.pressing && !model.accepting && !(model.closingSubtasks && p.allSubtasksBuilt)
             Button { model.touched(); Task { await model.press(act, names: names) } } label: {
                 HStack(spacing: 8) {
                     if acting { SweepDots(colour: Palette.card, scales: false) }
@@ -1337,6 +1363,8 @@ struct TaskPageView: View {
     // hourly words and task 4's starting words are written as the board's describe says them), served back by
     // the next read. Task 4 starts on twice a day, the case where the controls keep a second time.
     private static var sampleRepeat: [Int: (rule: String, words: String)] = [4: (#"{"every":"day","at":["09:00","17:00"]}"#, "every day at 9am and 5pm")]
+    // kosmos#10724: when task 4's build was accepted (POST .../task/4/built {accept: true}); it is then no longer built.
+    private static var sampleAccepted: String?
     private static func sampleRule(_ body: [String: Any]) -> (rule: String, words: String)? {
         let at = body["at"] as? String ?? ""
         switch body["every"] as? String {
@@ -1414,6 +1442,12 @@ struct TaskPageView: View {
         let undoneNow: [Int: Int] = sampleLock.withLock { sampleUndone }
         let repeatNow: [Int: (rule: String, words: String)] = sampleLock.withLock { sampleRepeat }
         let dueNow: [Int: String] = sampleLock.withLock { sampleDue }
+        let acceptedNow: String? = sampleLock.withLock {
+            if r.httpMethod == "POST", path.hasSuffix("/task/4/built"),
+               (r.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?["accept"] as? Bool == true,
+               sampleClosed[4] == nil { sampleAccepted = ISO8601DateFormatter().string(from: Date()) }
+            return sampleAccepted
+        }
         let saidNow: [Int: [String]] = sampleLock.withLock { sampleSaid }
         let titleNow: [Int: String] = sampleLock.withLock { sampleTitle }
         let closedNow: [Int: String] = sampleLock.withLock {
@@ -1433,7 +1467,7 @@ struct TaskPageView: View {
         if path.hasSuffix("/projects") {
             body = #"{"projects":[{"id":"springcatalogue","name":"Spring catalogue","paused":false,"agents":[{"sessionName":"dana","name":"Dana"},{"sessionName":"eli","name":"Eli"}],"tasks":["#
                 + #"{"number":3,"sentence":"Print-ready catalogue","addedBy":"operator","addedVia":"screen","createdAt":""# + iso(4000) + #"",\#(closed(3, #""progress":{"done":0,"total":1,"closed":false}"#)),"parts":[{"id":1,"who":null,"sentence":"Print-ready catalogue"}]},"#
-                + #"{"number":4,"sentence":"# + Self.jsonString(titleNow[4] ?? "Pages 1 to 8") + #","detail":"Copy for pages 1 to 8, checked against the **price sheet**. Captions follow the March style guide.","parent":3,"addedBy":"operator","addedVia":"screen","createdAt":""# + iso(2900) + #"","# + (dueNow[4].map { $0.isEmpty ? "" : #""dueDate":"# + Self.jsonString($0) + "," } ?? #""dueDate":"2026-10-30","#) + (repeatNow[4].map { #""repeat":"# + $0.rule + #","repeatWords":"# + Self.jsonString($0.words) + "," } ?? "") + #""builtAt":""# + iso(40) + #"","builtBy":"dana","builtNote":"captions need a check","doneWhen":["Every caption matches the price sheet","The proofs are signed off"],"doneWhenResults":[{"met":true,"how":"checked all eight pages","by":"dana"},{"met":false,"how":"eli has the proofs","by":"dana","movedTo":8}],"wakeWords":"waits for PR #12 in acme/catalogue to merge",\#(holdNow)\#(closed(4, #""progress":{"done":0,"total":1,"closed":false}"#)),"parts":["# + partsNow + #"],"claim":{"claimed":true,"about":"dana"}},"#
+                + #"{"number":4,"sentence":"# + Self.jsonString(titleNow[4] ?? "Pages 1 to 8") + #","detail":"Copy for pages 1 to 8, checked against the **price sheet**. Captions follow the March style guide.","parent":3,"addedBy":"operator","addedVia":"screen","createdAt":""# + iso(2900) + #"","# + (dueNow[4].map { $0.isEmpty ? "" : #""dueDate":"# + Self.jsonString($0) + "," } ?? #""dueDate":"2026-10-30","#) + (repeatNow[4].map { #""repeat":"# + $0.rule + #","repeatWords":"# + Self.jsonString($0.words) + "," } ?? "") + (acceptedNow.map { #""buildAcceptedAt":""# + $0 + #"","# } ?? #""builtAt":""# + iso(40) + #"","builtBy":"dana","builtNote":"captions need a check","#) + #""doneWhen":["Every caption matches the price sheet","The proofs are signed off"],"doneWhenResults":[{"met":true,"how":"checked all eight pages","by":"dana"},{"met":false,"how":"eli has the proofs","by":"dana","movedTo":8}],"wakeWords":"waits for PR #12 in acme/catalogue to merge",\#(holdNow)\#(closed(4, #""progress":{"done":0,"total":1,"closed":false}"#)),"parts":["# + partsNow + #"],"claim":{"claimed":true,"about":"dana"}},"#
                 + #"{"number":8,"sentence":"Pages 9 to 12","parent":3,"addedBy":"operator","addedVia":"screen","createdAt":""# + iso(2800) + #"",\#(closed(8, #""progress":{"done":0,"total":1,"closed":false}"#)),"parts":[{"id":1,"who":"dana","sentence":"Pages 9 to 12"}]},"#
                 + #"{"number":9,"sentence":"Old pages 9 to 12","createdAt":""# + iso(5000) + #"","closedAt":""# + iso(2800) + #"","replacedBy":8,"progress":{"done":1,"total":1,"closed":true},"parts":[{"id":1,"who":null,"sentence":"Old pages 9 to 12"}]}"#
                 + #"]}]}"#
@@ -1463,6 +1497,7 @@ struct TaskPageView: View {
         } else if path.hasSuffix("/activity") {
             body = #"{"events":[{"at":""# + iso(2900) + #"","kind":"created","who":"dana","parent":3},{"at":""# + iso(300) + #"","kind":"said","text":"Use the March photos for the captions."},{"at":""# + iso(40) + #"","kind":"built","by":"dana","note":"captions need a check"}"#
                 + (saidNow[4] ?? []).map { #",{"at":""# + iso(0) + #"","kind":"said","text":"# + Self.jsonString($0) + "}" }.joined()
+                + (acceptedNow != nil ? #",{"at":""# + iso(0) + #"","kind":"build-accepted","person":true}"# : "")   // kosmos#10724
                 + (closedNow[4] != nil ? #",{"at":""# + iso(0) + #"","kind":"closed"}"# : "")
                 + (undoneNow[4].map { #",{"at":""# + iso(0) + #"","kind":"undone","files":"# + String($0) + "}" } ?? "") + "]}"
         } else {

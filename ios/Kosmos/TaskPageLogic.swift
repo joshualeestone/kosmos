@@ -100,6 +100,8 @@ extension Board {
         var movedHere: [MovedCheck] = []
         var wakeLine: String? = nil
         var closedHow: String? = nil
+        // kosmos#10724: whether it repeats (the board's t.repeat, a stored rule), for Accept the build and the close note.
+        var repeats = false
     }
 
     enum TaskPageRead: Equatable {
@@ -182,6 +184,7 @@ extension Board {
         fillRepeat(&row, t)
         if row.repeating { page.repeatRow = row }
         page.repeatStored = repeatStored(t["repeat"])
+        page.repeats = t["repeat"] is [String: Any]
         page.repeatReviewer = t["repeatReviewerPerson"] as? Bool == true ? "me" : text(t["repeatReviewer"]) ?? "none"
         page.memberOrder = memberOrder
         if closed { page.receiptKey = closedAt ?? rawParts.compactMap { text($0["closedAt"]) }.max() ?? "" }
@@ -334,15 +337,22 @@ extension Board.TaskPage {
     }
 
     // The tk-note close note: what Mark as done does not do. Keyed on the stored close time, as the board's.
+    // kosmos#10724 (the board's since kosmos#10704): on a repeating task it also says that marking it done ends its runs.
     func closeNote(roster: [String: String]) -> String? {
+        guard closedAt == nil else { return nil }
+        let endsRuns = repeats ? Board.endsRunsNote : nil
         let who = claim?.about.map { name($0, roster: roster) } ?? legacyWho.map { name($0, roster: roster) }
-        guard let who, closedAt == nil else { return nil }
+        guard let who else { return endsRuns }
         let says = claim?.claimed == true ? who + " says it is on this. " : ""
         return says + "Marking it done closes it here. It does not stop " + who + " or change what " + who + " is doing."
+            + (endsRuns.map { " " + $0 } ?? "")
     }
 
     // The one act the person owns, as the button promises it.
     var act: Board.TaskAct { closed ? .reopen : .close }
+
+    // kosmos#10724: Accept the build, only on an open, built, repeating task (the board's tk-accept, kosmos#10704).
+    var canAcceptBuild: Bool { !closed && repeats && builtAt != nil }
 }
 
 // MARK: Marking it done, and seen
@@ -386,6 +396,28 @@ extension Board {
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         if status != 0, let e = obj?["error"] as? String, !e.isEmpty { return .refused(e) }
         return .refused("we could not change that task")
+    }
+
+    // kosmos#10724: Accept the build (the board's tk-accept, kosmos#10704). The runs go on; the build's mark comes off, and a
+    // check reported by then is counted apart until it is reported again.
+    static let acceptTitle = "Accept the build"
+    static let endsRunsNote = "It repeats, so marking it done also ends its runs."
+    static let acceptFailed = "we could not accept that build"
+    static let acceptUnreached = "We could not reach Kosmos, so the build was not accepted."
+
+    // POST .../task/<n>/built {accept: true}, as the board's button sends it. Only from the screen: the Mac refuses an accept
+    // that is not (server.js), and this goes through BoardClient, which marks it so (Board.forMac).
+    static func taskAcceptRequest(mac: URL, project: String, number: Int) -> URLRequest? {
+        taskPost(taskRoute(mac: mac, project: project, number: number, "built"), ["accept": true])
+    }
+
+    enum AcceptResult: Equatable { case accepted(String), refused(String) }
+
+    // The board's words after the press: accepted, or not marked built any more (changed: false), else the Mac's refusal.
+    static func acceptResult(number: Int, status: Int, body: Data?) -> AcceptResult {
+        if case .refused(let why) = taskWriteResult(status: status, body: body, failed: acceptFailed, unreached: acceptUnreached) { return .refused(why) }
+        let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        return .accepted(obj?["changed"] as? Bool == false ? "Task \(number) was not marked built." : "Build accepted. Task \(number) keeps repeating.")
     }
 
     // POST .../task/<n>/seen: the person has this task in front of them (engine/taskseen.js).
@@ -1211,6 +1243,8 @@ extension Board {
         var movedTo: Int? = nil
         // kosmos#9803: reported before a file the task delivered was replaced (its name, "" when it has none).
         var replacedName: String? = nil
+        // kosmos#10724: made by the time the person accepted the last build, so about that build (the board's beforeAccept).
+        var beforeAccept = false
     }
     // A check of another task, reported not met there because its part moved to this one (kosmos#8668).
     struct MovedCheck: Equatable { let from: Int; let check: Int; let words: String }
@@ -1221,6 +1255,7 @@ extension Board {
 
     static func checkResults(_ t: [String: Any]) -> [TaskCheck] {
         let stored = t["doneWhenResults"] as? [Any] ?? []
+        let accepted = isoDate(t["buildAcceptedAt"] as? String)
         return (t["doneWhen"] as? [Any] ?? []).enumerated().map { i, raw in
             var c = TaskCheck(words: raw as? String ?? "")
             guard i < stored.count, let r = stored[i] as? [String: Any], isTrue(r["met"]) || isFalse(r["met"]), let how = r["how"] as? String else { return c }
@@ -1231,6 +1266,8 @@ extension Board {
             if !met, let n = integer(r["movedTo"]), n > 0 { c.movedTo = n }
             // kosmos#9803, as tkCheckResults: a stamp needs its name and a time, or it is not read.
             if let rp = r["replaced"] as? [String: Any], let name = rp["name"] as? String, let at = rp["at"] as? String, !at.isEmpty { c.replacedName = name }
+            // kosmos#10724, as tkCheckResults: compared as times; a report with no readable time is the accepted build's.
+            if let accepted { c.beforeAccept = !(isoDate(r["at"] as? String).map { $0 > accepted } ?? false) }
             return c
         }
     }
@@ -1275,7 +1312,9 @@ extension Board.TaskPage {
     func checkSays(_ c: Board.TaskCheck, roster: [String: String]) -> String {
         guard let met = c.met else { return Board.checkUnreported }
         return (c.by.map { name($0, roster: roster) } ?? "An agent") + " says " + (met ? "met" : "not met") + ": " + c.how
-            + (c.replacedName.map { " (reported before " + ($0.isEmpty ? "the file" : $0) + " was replaced, so not counted until it is reported again)" } ?? "")   // tkReplacedWords
+            // kosmos#10724: a later accept is what its line says instead (tkReplacedWords; the board's check row).
+            + (c.beforeAccept ? " (reported before the build was accepted, so not counted until it is reported again)"
+                : c.replacedName.map { " (reported before " + ($0.isEmpty ? "the file" : $0) + " was replaced, so not counted until it is reported again)" } ?? "")
     }
 }
 

@@ -1585,6 +1585,7 @@ do {
     check(r?.httpMethod == "POST" && r?.url?.path == "/api/project/springcatalogue/task/4/hold" && bodyOf(r)?["because"] as? String == "x" && bodyOf(r)?["onHold"] as? Bool == true, "to the hold route")
 }
 await b8ModelTests()
+await acceptModelTests()
 
 section("#8958 slice B9: when it is done, and what it waits to wake on")
 do {
@@ -1613,6 +1614,46 @@ do {
     if let p = one(#","doneWhen":["A","B."]"#) { check(p.checks.enumerated().map { p.checkSpoken($0, $1, roster: [:]) } == ["Check 1: A. Not reported yet", "Check 2: B. Not reported yet"], "each is said with its number, with one stop") }
     else { check(false, "the spoken fixture parses") }
     check(one(#","doneWhen":["A","B"],"doneWhenResults":[{"met":1,"how":"x"},{"met":0,"how":"y","movedTo":3}]"#)?.checks.map(\.met) == [nil, nil], "nor a number for yes or no, as the board")
+    // kosmos#10724: Accept the build (the board's tk-accept, kosmos#10704): when it shows, the close note on a repeating
+    // task, and a check reported by the time of an accept, as the board says each.
+    for words in ["id=\"tk-accept\" type=\"button\" hidden>Accept the build<", "'It repeats, so marking it done also ends its runs.'",
+                  "' (reported before the build was accepted, so not counted until it is reported again)'", "'we could not accept that build'",
+                  "'We could not reach Kosmos, so the build was not accepted.'", "'Task ' + t.number + ' was not marked built.'",
+                  "'Build accepted. Task ' + t.number + ' keeps repeating.'", "JSON.stringify({ accept: true })",
+                  "acceptBtn.hidden = !(!parentClosed && t.repeat && typeof t.builtAt === 'string' && t.builtAt !== '');"] { check(html.contains(words), "the board says: \(words)") }
+    check([Board.acceptTitle, Board.endsRunsNote, Board.acceptFailed, Board.acceptUnreached] == ["Accept the build", "It repeats, so marking it done also ends its runs.",
+        "we could not accept that build", "We could not reach Kosmos, so the build was not accepted."], "and so does the phone")
+    let rule = #","repeat":{"every":"day","at":["09:00"]}"#
+    let built = #","builtAt":"2026-12-10T09:00:00.000Z","builtBy":"dana""#
+    let done = #","closedAt":"2026-12-10T11:00:00.000Z","progress":{"done":1,"total":1,"closed":true}"#
+    check(one(rule + built)?.canAcceptBuild == true, "Accept the build on an open, built, repeating task")
+    check(one(built)?.canAcceptBuild == false, "CONTROL: none on a built one-off task")
+    check(one(rule)?.canAcceptBuild == false, "CONTROL: none on a repeating task that is not built")
+    check(one(rule + built + done)?.canAcceptBuild == false, "nor on a closed one")
+    check(one(#","repeat":null"# + built)?.canAcceptBuild == false && one(#","repeat":"day""# + built)?.canAcceptBuild == false, "a repeat that is not a stored rule is not one")
+    check(one(rule)?.closeNote(roster: roster) == "It repeats, so marking it done also ends its runs.", "a repeating task with nobody on it: the note says marking it done ends its runs")
+    check(one(rule + #","who":"dana""#)?.closeNote(roster: roster) == "Marking it done closes it here. It does not stop Dana (roster) or change what Dana (roster) is doing. It repeats, so marking it done also ends its runs.",
+          "with somebody on it, after what marking it done does not do")
+    check(one("")?.closeNote(roster: roster) == nil && one(rule + done)?.closeNote(roster: roster) == nil, "a one-off with nobody on it, or a closed repeating task: no note")
+    let acc = #","buildAcceptedAt":"2026-12-10T10:00:00.000Z","doneWhen":["A","B","C","D","E"],"doneWhenResults":[{"met":true,"how":"old","by":"dana","at":"2026-12-10T09:30:00.000Z"},{"met":true,"how":"new","by":"dana","at":"2026-12-10T10:00:01Z"},{"met":false,"how":"no time","by":"dana"},{"met":true,"how":"same","at":"2026-12-10T10:00:00.000Z"},{"met":true,"how":"both","at":"2026-12-10T09:00:00Z","replaced":{"name":"r.md","at":"2026-12-10T09:10:00Z"}}]"#
+    let after = one(acc)
+    check(after?.checks.map(\.beforeAccept) == [true, false, true, true, true], "reported by the time of the accept, compared as times; no readable time is the accepted build's")
+    let was = " (reported before the build was accepted, so not counted until it is reported again)"
+    check(after?.checks.map { after!.checkSays($0, roster: roster) } == ["Dana (roster) says met: old" + was, "Dana (roster) says met: new", "Dana (roster) says not met: no time" + was,
+        "An agent says met: same" + was, "An agent says met: both" + was], "and each says so; the accept is what a replaced file's line says instead")
+    check(one(#","doneWhen":["A"],"doneWhenResults":[{"met":true,"how":"x","at":"2026-12-10T09:30:00.000Z"}]"#)?.checks.first?.beforeAccept == false
+          && one(#","buildAcceptedAt":"soon","doneWhen":["A"],"doneWhenResults":[{"met":true,"how":"x"}]"#)?.checks.first?.beforeAccept == false, "CONTROL: no accept, or one with no readable time: none apart")
+    if let r = Board.taskAcceptRequest(mac: URL(string: "https://studio.kosmosplus.com")!, project: "springcatalogue", number: 4) {
+        check(r.httpMethod == "POST" && r.url?.path == "/api/project/springcatalogue/task/4/built", "the accept: POST .../task/4/built")
+        check((r.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?["accept"] as? Bool == true
+              && (r.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?.count == 1, "with the body the board sends, {accept: true}, and nothing else")
+    } else { check(false, "the accept request is built") }
+    check(Board.taskAcceptRequest(mac: URL(string: "https://studio.kosmosplus.com")!, project: "../x", number: 4) == nil, "never for a project id that is not one")
+    func said(_ s: Int, _ b: String?) -> Board.AcceptResult { Board.acceptResult(number: 4, status: s, body: b.map { Data($0.utf8) }) }
+    check(said(200, "{\"ok\":true,\"changed\":true}") == .accepted("Build accepted. Task 4 keeps repeating.") && said(200, nil) == .accepted("Build accepted. Task 4 keeps repeating."), "accepted: the board's words")
+    check(said(200, "{\"changed\":false}") == .accepted("Task 4 was not marked built."), "nothing changed: it was not marked built any more")
+    check(said(403, "{\"error\":\"only the person accepts a build, from the task's page\"}") == .refused("only the person accepts a build, from the task's page"), "a refusal is the Mac's own sentence")
+    check(said(0, nil) == .refused(Board.acceptUnreached) && said(500, "oops") == .refused(Board.acceptFailed), "no answer, or none it can read: the board's")
     // The wake line.
     func wake(_ own: String) -> String? { one(own)?.wakeLine }
     check(wake(#","wakeWords":"waits for PR #1 in a/b to merge""#) == "Waits for PR #1 in a/b to merge.", "what it waits for, as a sentence")
@@ -3635,4 +3676,50 @@ func b7ModelTests() async {
         await m.read()
         check(m.partSay == nil, "and goes when the members change")
     }
+}
+
+// kosmos#10724: Accept the build pressed on the phone: the accept, then the page and its activity read again; the board's words
+// after it, or the Mac's refusal where Mark as done's is said; nothing sent once the page no longer offers it.
+@MainActor
+func acceptModelTests() async {
+    section("kosmos#10724: Accept the build")
+    func projects(_ task: String) -> (Int, Data) {
+        (200, Data((#"{"projects":[{"id":"springcatalogue","name":"Spring catalogue","agents":[],"tasks":[{"number":4,"sentence":"Pages 1 to 8""# + task + "}]}]}").utf8))
+    }
+    let rule = #","repeat":{"every":"day","at":["09:00"]}"#
+    let built = projects(rule + #","builtAt":"2026-12-10T09:00:00.000Z","builtBy":"dana""#)
+    let accepted = projects(rule + #","buildAcceptedAt":"2026-12-10T10:00:00.000Z""#)
+    let mac = FakeMac()
+    mac.projects = built
+    let m = TaskPageModel(project: "springcatalogue", number: 4, send: { await mac.asyncSend($0) }, sleep: { _ in }, epoch: { mac.epoch }, now: { Date() })
+    m.onScreen = true
+    m.touched()
+    await m.read()
+    check(m.page?.canAcceptBuild == true, "premise: the page offers Accept the build")
+    mac.asked = []
+    var during: (Bool, Bool)?
+    var body: [String: Any]?
+    mac.onSend = { r in
+        if r.url!.path.hasSuffix("/built") { during = (m.pressing, m.accepting); body = r.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }; mac.projects = accepted }
+    }
+    let ok = await m.acceptBuild(names: [:])
+    mac.onSend = nil
+    check(mac.asked == ["POST /api/project/springcatalogue/task/4/built", "GET /api/projects", "GET /api/project/springcatalogue/task/4/activity"], "the accept, then the page and its activity read again")
+    check(body?["accept"] as? Bool == true, "sent as the board sends it, {accept: true}")
+    check(during.map { $0.0 && $0.1 } == true && !m.pressing && !m.accepting, "while it is in the air every button is off; then they are back")
+    check(ok && m.acceptSay == "Build accepted. Task 4 keeps repeating." && m.refusal == nil, "the board's words after it")
+    check(m.page?.builtAt == nil && m.page?.canAcceptBuild == false, "the task is no longer built, so the button goes")
+    await m.press(.close, names: [:])
+    check(m.acceptSay == nil, "a later press takes the accept's words down")
+    mac.projects = accepted
+    await m.read()
+    mac.asked = []
+    let again = await m.acceptBuild(names: [:])
+    check(!again && mac.asked.isEmpty, "CONTROL: a page that no longer offers it sends nothing")
+    mac.projects = built
+    await m.read()
+    mac.actAnswers = [(403, #"{"error":"only the person accepts a build, from the task's page"}"#)]
+    let refused = await m.acceptBuild(names: [:])
+    check(!refused, "a refused accept is not accepted")
+    check(m.refusal == "only the person accepts a build, from the task's page" && m.acceptSay == nil && !m.pressing, "the Mac's refusal is said where Mark as done's is")
 }
