@@ -15,7 +15,7 @@ out click on this page" at about 2.5s: R1 closing (on this Mac its shut starts 1
 the nightly's 2548ms counts from), the LO1 page before its click, and any light page during open()'s reload. The other
 light pages close after 12s. Closing a page probably cancels its polls the same way a navigation does (not reproduced
 here, see below). So the cut-off window also opens when a page's teardown starts (`unroute`, which `shut` and the final
-cleanup both call). Those are counted apart ("at teardown N", with up to eight kinds of page, how many each, and the
+cleanup both call). Those are counted apart ("at teardown N", with every kind of page (at most 11), how many each, and the
 first one's age after open), so a night with any names the kinds of page; a night with none says nothing either way.
 A red one now names its phase (below).
 
@@ -40,4 +40,5 @@ itself.
 - A page error with the board's own cut-off message, thrown once teardown starts: ignored and counted at teardown with
   the change (4); red "no page errors" without it, with the same "no Log out click on this page" text as the nightly.
 - The same message for another origin, at teardown: still red.
-- The unmodified check: 173 of 173 on this Mac.
+- The unmodified check: 173 of 173 on this Mac (174 with the bound check added in round 6).
+- The bound check: 7 distinct own-address cut-offs faked at every WebKit page's teardown fails it ("7"); 3 passes.

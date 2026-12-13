@@ -65,7 +65,8 @@ const LEAVING = new WeakSet();
    light remote.test page opened (OPENED_AT, stamped before open() loads it), with no Log out on it; on this Mac the
    reduced-motion arm (R1) starts its teardown about 1.8s after that same stamp. So LEAVING also opens when unroute
    starts, and those are counted apart (CLOSING, read only for that count) with the kinds of page they came from, so
-   a night with any says whether R1's teardown was one. */
+   a night with any says whether R1's teardown was one. The stamp is when Playwright delivers the error, so one raised
+   just before a teardown and delivered after it counts as that teardown's. */
 const CLOSING = new WeakSet();
 /* kosmos#10870: the nightly runner reports these cut-offs OUTSIDE LO1's window (ignored=0 on three red nights) and
    this Mac never reports them at all, so the failure text says when each one came, for the next red night to read. */
@@ -485,14 +486,14 @@ const teardownFails = [];
       await browser.close().catch((e) => teardownFails.push('browser.close: ' + (e && e.message)));
     }
   }
-  // The counts first: a red line is cut to 200 characters in the run's summary, so the kinds of page, last, survive
-  // only in the full log.
-  chk(errs.length === 0, 'no page errors', 'ignored cut-offs=' + ignored + ' (at teardown ' + atTeardown + ') '
-    + JSON.stringify(errs.slice(0, 3))
-    + [...teardownKinds].slice(0, 8)
+  // The errors first: a red line is cut to 200 characters in the run's summary, so the counts and the kinds of page
+  // after them survive only in the full log.
+  chk(errs.length === 0, 'no page errors', JSON.stringify(errs.slice(0, 3))
+    + ' ignored cut-offs=' + ignored + ' (at teardown ' + atTeardown + ')'
+    + [...teardownKinds]
       .map(([t, k]) => ' [teardown: ' + t + ' x' + k.n + ', first ' + k.first + 'ms after open]').join(''));
-  // kosmos#10870: a page's teardown cancels only what it had in flight (three polls on the 12-12 nightly), so the
-  // window above stays a diagnostic: many more on one page would be something else, and it is not ignored.
+  // kosmos#10870: a page's teardown can cancel only what it had in flight (if the 12-12 nightly's three came from one,
+  // that was three polls), so the window above stays a diagnostic: many more on one page would be something else.
   chk(teardownMost <= 6, 'no page had more than 6 of its own cut-offs at teardown', String(teardownMost));
   chk(unsettled === 0, 'every wait for the menu to settle settled', String(unsettled));
   chk(abortedLive === 0, 'no proxied remote.test request failed while its page was open (kosmos#5921)', abortedLive + ' ' + JSON.stringify(abortedWhy.slice(0, 3)));
