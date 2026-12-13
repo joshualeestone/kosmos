@@ -7810,6 +7810,13 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
    (opacity, not a filter: a filter would make each bubble a containing block for anything fixed inside it), and the
    Archived tag on a search hit, a word rather than a colour alone. */
 .pj-arch-head { display: flex; flex-wrap: wrap; gap: .5em; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid var(--k-rule); font-size: .85rem; }
+/* kosmos#11035: the room's pinned posts, a strip above the thread that every read carries, however long the room. */
+.pj-pins { border-bottom: 1px solid var(--k-rule); padding: 4px 12px; font-size: .85rem; }
+.pj-pin { display: flex; gap: .5em; align-items: baseline; padding: 3px 0; min-width: 0; }
+.pj-pin-kind { flex: none; font: 600 .75rem var(--font-ui); color: var(--label-2); text-transform: uppercase; letter-spacing: .04em; }
+.pj-pin-tx { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-pin-by { flex: none; color: var(--label-2); }
+.pj-pin .linkish { flex: none; font: inherit; }
 .pj-arch-edge { display: flex; flex-wrap: wrap; gap: .5em; justify-content: center; align-items: baseline; margin: 8px 0 12px; font-size: .8rem; color: var(--k-ink-2); }
 #pj-room.pj-arch-on .msg-bd { opacity: .82; }
 /* The archive's controls are links, as the room's other secondary actions are (design shots, 10-27: as bordered buttons
@@ -18796,6 +18803,8 @@ window.kosmosMeasureScrollbarWidth();
           <div class="fmsg" id="pjarch-msg" role="alert" aria-live="assertive"></div>
         </div>
       </div>
+      <!-- kosmos#11035: pinned posts, first in every read (pjPinsSet). Outside the thread, so the window's paging and the archive never move them. -->
+      <section class="pj-pins" id="pj-pins" aria-label="Pinned" hidden></section>
       <div class="dm-earlier-wrap"><p class="dm-earlier" id="pj-room-older" role="status" aria-live="polite" hidden><span id="pj-room-older-text"></span> <button type="button" class="btn-quiet" id="pj-room-older-show" hidden>Try again</button></p></div>
       <div class="thread" id="pj-room"></div>
       <!-- #8631: the room's one line when a block hides messages here (pjBlockedNoteSet), so they never vanish unexplained. -->
@@ -87393,6 +87402,23 @@ document.getElementById('pj-room').addEventListener('click', (e) => {
   row.classList.remove('msg-flash'); void row.offsetWidth; row.classList.add('msg-flash');
   setTimeout(() => row.classList.remove('msg-flash'), 1800);
 });
+/* kosmos#11035: Unpin, on the strip of pinned posts. Read again after, so the strip shows what the room now holds. */
+document.getElementById('pj-pins').addEventListener('click', async (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('button[data-pin-unpin]') : null;
+  if (!b || b.disabled || !PJ_CURRENT) return;
+  const pid = PJ_CURRENT, kind = b.getAttribute('data-pin-unpin');
+  b.disabled = true;
+  let ok = false;
+  try {
+    const res = await fetch('/api/project/' + encodeURIComponent(pid) + '/room/unpin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind }) });
+    ok = res.ok;
+  } catch { ok = false; }
+  if (pid !== PJ_CURRENT) return;
+  const say = ok ? 'Unpinned.' : 'We could not unpin it. Try again.';
+  document.getElementById('pj-room-msg').textContent = ok ? '' : say;
+  pjRoomAnnounce(say);
+  if (ok) loadRoom(); else b.disabled = false;
+});
 document.getElementById('pj-reply').addEventListener('click', (e) => {
   if (!e.target.closest('.pj-replying-x') || !PJ_CURRENT) return;
   const r = PJ_REPLY[PJ_CURRENT];
@@ -89311,14 +89337,16 @@ function msgMenuOpen(row, x, y, dots) {
     m.id = 'msg-menu'; m.className = 'msg-menu'; m.setAttribute('role', 'menu'); m.hidden = true;
     m.innerHTML = '<button type="button" role="menuitem" class="msg-menu-i" id="msg-menu-text">Copy message</button>'
       + '<button type="button" role="menuitem" class="msg-menu-i" id="msg-menu-copy">Copy message id</button>'
+      + '<button type="button" role="menuitem" class="msg-menu-i" id="msg-menu-pin">Pin to the top</button>'   // kosmos#11035
       + '<button type="button" role="menuitem" class="msg-menu-i msg-menu-danger" id="msg-menu-del">Delete message</button>';   // kosmos#7614
     document.body.appendChild(m);
     m.addEventListener('click', (e) => {
-      const item = e.target.closest('#msg-menu-copy, #msg-menu-text, #msg-menu-del');
+      const item = e.target.closest('#msg-menu-copy, #msg-menu-text, #msg-menu-del, #msg-menu-pin');
       if (!item) return;
       const ref = m.msgRef;
       const r = msgMenuRow(ref);
       if (item.id === 'msg-menu-del') { msgMenuClose(false); msgDelAsk(ref, r); return; }   // kosmos#7614: the dialog takes focus
+      if (item.id === 'msg-menu-pin') { msgMenuClose(true); pjPinPost(r); return; }   // kosmos#11035
       msgMenuClose(true);
       if (item.id === 'msg-menu-text') msgTextCopy(r); else msgRefCopy(r);
     });
@@ -89345,11 +89373,13 @@ function msgMenuOpen(row, x, y, dots) {
      (the touch bar's Copy reaches here without msgMenuRowFor's check). */
   const hasText = !!msgCopyText(row), hasRef = !!msgRefText(row);
   const hasDel = row.getAttribute('data-own') === '1';   // kosmos#7614: the person's own message
-  if (!hasText && !hasRef && !hasDel) { msgMenuClose(false); return; }
+  const hasPin = host === 'pj-room' && !!pjPinPostId(row);   // kosmos#11035: a room post (one with reactions), never a DM
+  if (!hasText && !hasRef && !hasDel && !hasPin) { msgMenuClose(false); return; }
   m.msgRef = { row, host, mid: row.getAttribute('data-mid') || '' };   // set only for a menu that opens
   document.getElementById('msg-menu-text').hidden = !hasText;
   document.getElementById('msg-menu-copy').hidden = !hasRef;
   document.getElementById('msg-menu-del').hidden = !hasDel;
+  document.getElementById('msg-menu-pin').hidden = !hasPin;
   /* kosmos#7614: opened from "...": focus goes back to it, and it says it is open. WebKit does not focus a clicked
      button, so the active element is not a reliable way back. */
   if (m.msgDots && m.msgDots !== dots) m.msgDots.setAttribute('aria-expanded', 'false');
@@ -89715,6 +89745,50 @@ async function xBlockedOpen() {
 }
 /* #8631: the room's one line when a block hides messages in it (the room read's hiddenBlocked), so messages that left
    are never unexplained. Set from every read, before the window decides whether to repaint. */
+/* kosmos#11035: the read's `pinned` list (present only when the room has pins, oldest set first; a pin whose post is
+   not in this room has row null) as the strip above the thread. Each line: the kind, who posted and the first line of
+   the post, who pinned it, and Unpin. Painted only when it changes, so a poll does not move focus off Unpin. */
+function pjPinLine(pin) {
+  const r = pin && pin.row && typeof pin.row === 'object' ? pin.row : null;
+  const who = r ? (r.operator === true ? 'You' : String(r.from || '')) : '';
+  const first = r ? String(r.text || '').split('\n')[0] : '';
+  const tx = r ? (who ? '<b>' + esc(who) + '</b> ' : '') + esc(first) : '<i>The pinned message is no longer in this room.</i>';
+  const by = pin.by === 'the person' ? 'pinned by you' : 'pinned by ' + esc(String(pin.by || ''));
+  return '<div class="pj-pin" data-pin-kind="' + esc(pin.kind) + '"><span class="pj-pin-kind">' + esc(pin.kind) + '</span>'
+    + '<span class="pj-pin-tx" title="' + esc(first) + '">' + tx + '</span>'
+    + '<span class="pj-pin-by">' + by + '</span>'
+    + '<button type="button" class="linkish" data-pin-unpin="' + esc(pin.kind) + '" aria-label="Unpin ' + esc(pin.kind) + '">Unpin</button></div>';
+}
+/* kosmos#11035: the post id a room row pins by: the id its reactions carry, which only a room post has. */
+function pjPinPostId(row) {
+  const box = row && row.querySelector ? row.querySelector('.rxns[data-post]') : null;
+  const id = box ? box.getAttribute('data-post') : '';
+  return id && !/^x-/.test(id) ? id : '';
+}
+/* kosmos#11035: "Pin to the top", from the message menu: pinned as the room's status (a new one replaces it). */
+async function pjPinPost(row) {
+  const id = pjPinPostId(row), pid = PJ_CURRENT;
+  if (!id || !pid) return;
+  let ok = false;
+  try {
+    const res = await fetch('/api/project/' + encodeURIComponent(pid) + '/room/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: id, kind: 'status' }) });
+    ok = res.ok;
+  } catch { ok = false; }
+  if (pid !== PJ_CURRENT) return;
+  const say = ok ? 'Pinned to the top of the room.' : 'We could not pin it. Try again.';
+  document.getElementById('pj-room-msg').textContent = ok ? '' : say;
+  pjRoomAnnounce(say);
+  if (ok) loadRoom();
+}
+function pjPinsSet(body) {
+  const el = document.getElementById('pj-pins');
+  if (!el) return;
+  const kindOk = (k) => typeof k === 'string' && /^[a-z0-9-]{1,32}$/.test(k);
+  const pins = body && Array.isArray(body.pinned) ? body.pinned.filter((x) => x && kindOk(x.kind)).slice(0, 5) : [];
+  const html = pins.map(pjPinLine).join('');
+  el.hidden = !pins.length;
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+}
 function pjBlockedNoteSet(body) {
   const el = document.getElementById('pj-blocked-note');
   if (!el) return;
@@ -91764,6 +91838,7 @@ async function loadRoom() {
       if (typeof pjHeldSayCheck === 'function') pjHeldSayCheck(body.rows);   // kosmos#10827 (guarded: tests lift loadRoom alone)
       body.__whole = true;   // a keystroke paints from this body only (review 7)
       if (typeof pjBlockedNoteSet === 'function') pjBlockedNoteSet(body);   // #8631 (guarded: tests lift loadRoom alone)
+      if (typeof pjPinsSet === 'function') pjPinsSet(body);   // kosmos#11035 (guarded, as above)
     } else {
       if (PJ_WIN.pid !== PJ_CURRENT) pjWinReset(PJ_CURRENT);
       const win = PJ_WIN.gen;
@@ -91772,6 +91847,7 @@ async function loadRoom() {
       if (typeof pjHeldSayCheck === 'function') pjHeldSayCheck(body.rows);   // kosmos#10827: before the returns below that paint nothing (guarded, as above)
       // #8631: the live part's line, set before the window decides whether to repaint; while the archive is showing, the
       // archive's own read sets it, and this one is kept for when the reader goes back to the room.
+      if (typeof pjPinsSet === 'function') pjPinsSet(body);   // kosmos#11035: every read carries the pins, archive open or not
       PJ_WIN.hiddenLive = body.hiddenBlocked;
       if (typeof pjBlockedNoteSet === 'function' && !(typeof pjArchShowing === 'function' && pjArchShowing())) pjBlockedNoteSet(body);
       /* The read worked: a "could not read" line from an earlier poll goes now, before the returns below that paint
