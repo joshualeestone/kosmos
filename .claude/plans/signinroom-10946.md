@@ -61,12 +61,13 @@ touch, but the run was in a class that turned the device, so the orientation lea
 run only on CI's hosted Macs (the PR's ui tests and uikit list jobs).
 
 CI, first run of the final code (ios run 49064390618, PR #10987): every other check passed, including the other 8
-tests of this class and the uikit list shard 2/2. The on-its-side test failed both tries: Send again ended at 230 pt
-with the pad's top at 226 (4 pt under; on its side the reported pad frame is the drawn pad). That flow, turning after
-the pad is up, was written after the local simulator stopped, so CI was its first run. Call: the turn's scroll now waits
-1 s instead of half a second, the likeliest cause being a scroll aimed before the turned pad settled, and the test waits
-3 s after the turn and prints a UI-NOTE with the positions, so the next run shows the numbers either way. Weakest
-premise: the timing cause is inferred, not measured; the #10986 probe's notes (turn trigger taken out) bear on it.
+tests of this class and the uikit list shard 2/2. The on-its-side test failed both tries, with the same reading each
+time: Send again ended at 230 pt with the reported pad top at 226. That flow, turning after the pad is up, was written
+after the local simulator stopped, so CI was its first run. Not a timing race: the two tries took 14 s and 25 s and read
+the same, a pad settling late would shrink the space and re-fire the shrink trigger, and point 1 measured that the scroll
+target does not move where the row lands on its side. The likelier cause is a fixed gap of about 4 pt on CI's iPhone
+between the scroll view's visible bottom and the pad frame XCTest reports (locally on the 17e the two were flush), which
+the #10986 probe measures. The test now prints a UI-NOTE with the positions, the scroll view's included.
 
 Not covered by any test: on its side at a large text size (where the boxes are most likely to go under the Back bar),
 and an iPad turned (no size-class change there; the pad's new height is the only trigger, and the removed skip never
