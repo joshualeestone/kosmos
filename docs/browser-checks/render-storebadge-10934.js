@@ -159,18 +159,19 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
     // agents screen (no page section) to its own tab, on Settings to the page. CONTROL: before the close the focus is
     // on the X, so the arm sees a move and not a focus that was never there.
     // An agent's conversation (#panel-detail) is shown here by hand, as openDetail leaves it: this page has no board.
-    for (const where of ['agents', 'settings', 'conversation']) {
+    for (const where of ['agents', 'settings', 'tasks', 'conversation']) {
       const { ctx, page } = await open(browser, {});
       await settle(page);
-      if (where === 'settings') await page.evaluate(() => showTab('settings'));
+      if (where === 'settings' || where === 'tasks') await page.evaluate((w) => showTab(w), where);
       if (where === 'conversation') await page.evaluate(() => { document.querySelectorAll('section.panel').forEach((p) => { p.hidden = true; }); document.getElementById('panel-detail').hidden = false; });
       await page.keyboard.press('Tab');
       await page.focus('#sbadge-x');
       const before = await page.evaluate(() => document.activeElement ? document.activeElement.id : '');
       await page.keyboard.press('Enter');
       const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '' }; });
-      const landed = where === 'agents' ? k.tab === 'agents' : where === 'settings' ? k.id === 'panel-settings' && k.tabindex === '-1' && k.outline === 'none' : k.id === 'd-sec-talk' && k.outline === 'none';
-      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : where === 'settings' ? 'the page, with no ring round it' : 'the open section, with no ring') + ' (not the body)', JSON.stringify({ before, ...k }));
+      const landed = where === 'agents' ? k.tab === 'agents' : where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'none'
+        : where === 'tasks' ? k.id === 'panel-tasks' && k.tabindex === '-1' && k.outline === 'none' : k.id === 'd-sec-talk' && k.outline === 'none';
+      say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'agents' ? 'its tab' : where === 'tasks' ? 'the page, with no ring round it' : 'its open section, with no ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();
     }
     // A close 31 days old: back (CONTROL for the reload above).
@@ -211,6 +212,36 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       if (after) await page.evaluate(after);
       const r = await look(page);
       say(!r.present || !r.shown, tag + ' ' + what + ': no badge on screen', JSON.stringify({ present: r.present, shown: r.shown }));
+      await ctx.close();
+    }
+    // Task 62: the hide and the My Agents padding rule are found, and exactly one matches either side of 1160 (so no
+    // whole width is left with the badge and no padding, or neither). It cannot reach a width
+    // between 1159 and 1160: measured, both engines lay a 1159.5px frame out 1160 wide, so the old max-width: 1159px
+    // passes here too, and the exact complement is kept as a definition, not a measured fix.
+    {
+      const { ctx, page } = await open(browser, {});
+      await settle(page);
+      const q = await page.evaluate(() => {
+        const css = [...document.styleSheets].flatMap((sh) => { try { return [...sh.cssRules]; } catch { return []; } });
+        const hide = css.find((r) => r.media && r.cssRules && [...r.cssRules].some((x) => x.selectorText === '.sbadge' && x.style.display === 'none'));
+        const pad = css.find((r) => r.media && r.cssRules && [...r.cssRules].some((x) => /body\.has-sbadge/.test(x.selectorText || '')));
+        return { hide: hide ? hide.media.mediaText : '', pad: pad ? pad.media.mediaText : '' };
+      });
+      // Each width is an iframe's: media queries inside it read the frame's width.
+      const rows = await page.evaluate(async ([a, b]) => {
+        const out = [];
+        for (const w of [1100, 1159, 1160, 1280]) {
+          const f = document.createElement('iframe');
+          f.style.cssText = 'position:fixed;left:0;top:0;border:0;height:50px;width:' + w + 'px';
+          document.body.appendChild(f);
+          await new Promise((r) => setTimeout(r, 30));
+          const m = f.contentWindow.matchMedia;
+          out.push({ w: f.contentWindow.innerWidth, frame: w, hide: m(a).matches, pad: m(b).matches });
+          f.remove();
+        }
+        return out;
+      }, [q.hide, q.pad]);
+      say(!!q.hide && !!q.pad && rows.length === 4 && rows.every((r) => r.hide !== r.pad), tag + ' the hide and the My Agents padding rule: exactly one matches either side of 1160', JSON.stringify({ q, rows }));
       await ctx.close();
     }
     // The Close them bar going away again brings the badge back (and is the control that the bar arm saw the bar).

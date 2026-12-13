@@ -1651,9 +1651,10 @@ html.kapptabs .sbadge, body.myagents-folded .sbadge { display: none; }
    them bar (#tsk-bulk) while tasks are selected, matched only while the Tasks page shows: a selection left there keeps
    the bar unhidden on a page nobody is looking at. */
 body.consolidated .sbadge, body:has(#panel-tasks:not([hidden]) #tsk-bulk:not([hidden])) .sbadge { display: none; }
-/* The exact complement of the My Agents rule below, in width and in hover, so every window falls in one of them: a
-   max-width of 1159px left a zoomed 1159 to 1160 in neither, and (hover: none) left a hover-on-demand screen in
-   neither. Not range syntax (width < 1160px): an older WebKit drops a query it cannot read, and with it the hide. */
+/* The exact complement of the My Agents rule below, written as its mirror clause for clause, so no width can fall in
+   neither (max-width: 1159px would leave any width between 1159 and 1160 out; neither engine lays one out today, as
+   measured in render-storebadge-10934). Not range syntax (width < 1160px): an older WebKit drops a query it cannot
+   read, and with it the hide. */
 @media not all and (min-width: 1160px), not all and (hover: hover) { .sbadge { display: none; } }
 /* The last row of My Agents scrolls clear of the badge. */
 @media (min-width: 1160px) and (hover: hover) { html:not(.kapptabs) body.has-sbadge:not(.myagents-folded) .myagents-list { padding-bottom: 72px; } }
@@ -54758,25 +54759,26 @@ function sbadgeClosedRecently(now) {
 function sbadgeClose() {
   try { localStorage.setItem(SBADGE_KEY, String(Date.now())); } catch { /* not kept: it comes back next launch */ }
   const el = document.getElementById('sbadge');
-  /* Closed with the focus inside it (from the keyboard), the focus would fall to the page's body, the start of the Tab
-     order. It goes to the screen on show instead: a page (section.panel, given tabindex -1 for as long as it holds the
-     focus, so never a Tab stop), an agent's open section (.dsec, which already takes focus), or else where the board's
-     own home focus goes (focusBoardHome: the lit tab, the burger, the heading). */
+  /* Closed with the focus inside it (from the keyboard; in Chromium a click focuses the X too, harmlessly: no scroll,
+     no ring), the focus would fall to the page's body, the start of the Tab order. It goes to the screen on show
+     instead: its open labelled section (.dsec, which already takes focus with no ring: Settings, an agent's page), else
+     the page itself (section.panel, given tabindex -1 for as long as it holds the focus, so never a Tab stop, and no
+     ring), else where the board's own home focus goes (focusBoardHome: the lit tab, the burger, the heading). */
   const had = !!(el && el.contains(document.activeElement));
   if (el) el.remove();
   if (had) {
-    const panel = document.querySelector('section.panel:not([hidden])');
-    const dsec = document.querySelector('#panel-detail:not([hidden]) .dsec:not([hidden])');
-    if (panel) {
-      if (!panel.hasAttribute('tabindex')) {
-        panel.setAttribute('tabindex', '-1');
-        panel.addEventListener('blur', () => panel.removeAttribute('tabindex'), { once: true });
-      }
+    const dsec = document.querySelector('section.panel:not([hidden]) .dsec:not([hidden]), #panel-detail:not([hidden]) .dsec:not([hidden])');
+    const panel = dsec ? null : document.querySelector('section.panel:not([hidden])');
+    if (dsec) dsec.focus({ preventScroll: true });
+    else if (panel) {
+      const added = !panel.hasAttribute('tabindex');
+      if (added) panel.setAttribute('tabindex', '-1');
       panel.focus({ preventScroll: true });
-      if (document.activeElement !== panel) panel.removeAttribute('tabindex');   // the focus did not take: leave nothing
-    } else if (dsec) dsec.focus({ preventScroll: true });
-    else if (typeof focusBoardHome === 'function') focusBoardHome();
+      if (added && document.activeElement !== panel) panel.removeAttribute('tabindex');   // the focus did not take
+      else if (added) panel.addEventListener('blur', () => panel.removeAttribute('tabindex'), { once: true });
+    } else if (typeof focusBoardHome === 'function') focusBoardHome();
   }
+
   document.body.classList.remove('has-sbadge');
 }
 function sbadgeInit() {
