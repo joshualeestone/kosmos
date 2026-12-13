@@ -15,10 +15,11 @@ PR #10950 (kosmos#10937) stopped at the 8-round review cap with four points left
 2. **Landscape: the skip is removed, not firmed up.** The card asked for a firmer landscape test for the skip review 7
    added (no scroll under 300 pt above the pad), on the premise that the row at the bottom edge would push the code boxes
    off the top. Measured on an iPhone 17e simulator, at the default and an accessibility text size, with the skip
-   removed: the boxes stay below the Back bar (80 pt and 99 pt, the bar at 42 and 32), and with the skip in place Sign
+   removed: the boxes stay below the Back bar (80 pt and 99 pt, the bar at 42 and 32), and with the skip in place Send
    again ended under the pad (235 pt, the pad at 219). The number pad has no return key and six digits do not submit, so Sign
    in is the only way on. So the row now scrolls into view in landscape too, and again when the iPhone turns with the
-   code field focused (a turn is not read as the pad opening, so nothing else would). The race the card names (a timer
+   code field focused (a turn is not read as the pad opening, so nothing else is sure to; the pad's new height on the
+   new layout may also fire, and no run has measured the turn trigger with the other taken out). The race the card names (a timer
    reading the height from before a slow pad) no longer matters, since no guard reads it. Rejected: deciding landscape by
    the size class (built first, then measured: it kept the harm) and by width against height (an iPhone SE upright with
    the pad and its suggestion bar up is wider than the space is tall, so it would read as landscape).
@@ -59,5 +60,7 @@ run only on CI's hosted Macs (the PR's ui tests and uikit list jobs).
 
 Not covered by any test: on its side at a large text size (where the boxes are most likely to go under the Back bar),
 and an iPad turned (no size-class change there; the pad's new height is the only trigger, and the removed skip never
-applied on an iPad, whose space is always over 300 pt). The portrait reset waits 2 s after a turn rather than
+applied on an iPad, whose space is always over 300 pt); the code step opening already on its side (the step and focus
+triggers now scroll there too); and a person who scrolled up to read the card with the pad up and then turns the phone,
+who is now brought back to the row. The turn trigger itself has no test that fails without it (see point 2). The portrait reset waits 2 s after a turn rather than
 reading the window, so it is a mitigation of the measured leak, not a proof against it.

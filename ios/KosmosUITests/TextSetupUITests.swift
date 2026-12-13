@@ -130,7 +130,8 @@ final class TextSetupUITests: XCTestCase {
 
     /// Send again and Sign in in view and not under the pad. kosmos#10946: upright, an iOS 27.0 pad is drawn about 17 pt
     /// above the frame XCTest reports for it (a screenshot showed a row flush with the drawn pad 17 pt clear of the frame),
-    /// so "not under the frame" upright still allows a row flush with the pad as drawn. On its side the two agree.
+    /// so "not under the frame" upright still allows a row up to about 17 pt under the pad as drawn: the upright callers
+    /// cannot see a row partly covered by the pad's top. On its side the two agree, so the landscape caller can.
     private func assertRowAbovePad(_ again: XCUIElement, _ signIn: XCUIElement, pad: XCUIElement, top: CGFloat,
                                    file: StaticString = #filePath, line: UInt = #line) {
         for (el, what) in [(again, "Send again"), (signIn, "Sign in")] {
@@ -158,8 +159,9 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(pad.exists, "the number pad went away on the turn")
         XCTAssertTrue(app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height, "the window is not on its side")
         XCTAssertLessThanOrEqual(boxes.frame.maxY, pad.frame.minY + 1, "on its side the code boxes end under the pad (boxes end \(Int(boxes.frame.maxY)), pad \(Int(pad.frame.minY)))")
-        // The boxes' top below the Back bar is pinned only where the space is as roomy as the iPhone 17e's (177 pt
-        // measured); on a smaller iPhone they may go partly under the bar, the trade the plan names, so it is not a red.
+        // The boxes' top below the Back bar is pinned only where the space is at least 150 pt (the iPhone 17e measured
+        // 177): there the boxes and the row, about 139 pt on the 17e, fit with some margin. On a smaller space they may go
+        // partly under the bar, the trade the plan names, so it is not a red.
         let space = pad.frame.minY - back.frame.maxY
         if space >= 150 {
             XCTAssertGreaterThanOrEqual(boxes.frame.minY, back.frame.maxY, "on its side, with \(Int(space)) pt above the pad, the code boxes start under the Back bar (boxes \(Int(boxes.frame.minY)), top \(Int(back.frame.maxY)))")
