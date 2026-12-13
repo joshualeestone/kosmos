@@ -60,6 +60,14 @@ code") and passed in the class and three times alone. Its cause is unmeasured: t
 touch, but the run was in a class that turned the device, so the orientation leak (now reset in setUp) may be it. From here the iPhone tests
 run only on CI's hosted Macs (the PR's ui tests and uikit list jobs).
 
+CI, first run of the final code (ios run 49064390618, PR #10987): every other check passed, including the other 8
+tests of this class and the uikit list shard 2/2. The on-its-side test failed both tries: Send again ended at 230 pt
+with the pad's top at 226 (4 pt under; on its side the reported pad frame is the drawn pad). That flow, turning after
+the pad is up, was written after the local simulator stopped, so CI was its first run. Call: the turn's scroll now waits
+1 s instead of half a second, the likeliest cause being a scroll aimed before the turned pad settled, and the test waits
+3 s after the turn and prints a UI-NOTE with the positions, so the next run shows the numbers either way. Weakest
+premise: the timing cause is inferred, not measured; the #10986 probe's notes (turn trigger taken out) bear on it.
+
 Not covered by any test: on its side at a large text size (where the boxes are most likely to go under the Back bar),
 and an iPad turned (no size-class change there; the pad's new height is the only trigger, and the removed skip never
 applied on an iPad, whose space is always over 300 pt); the code step opening already on its side (the step and focus

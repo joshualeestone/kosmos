@@ -695,8 +695,10 @@ struct SignInView: View {
             .onAppear { spaceSize = space.size }
             // kosmos#10946: a turn with the code field focused brings the row back into view on the new layout (the size
             // change above is not read as the pad, so nothing else is sure to). Unmeasured: no run has taken this line
-            // out to see whether the pad's new height alone moves the row.
-            .onChange(of: verticalSizeClass) { _ in if focused { showCodeRow(proxy) } }
+            // out to see whether the pad's new height alone moves the row. After 1 s, not the usual half: on CI's iPhone
+            // (ios run 49064390618) a scroll half a second after the turn left Send again 4 pt under the pad on its side,
+            // most likely aimed before the turned pad had settled.
+            .onChange(of: verticalSizeClass) { _ in if focused { showCodeRow(proxy, after: 1.0) } }
             // Review 2: a failed verify or Send again puts an error line above the row and grows the column, with focus
             // and the step unchanged; bring the row back into view then too.
             .onChange(of: model.error) { now in if now != nil { showCodeRow(proxy) } }
