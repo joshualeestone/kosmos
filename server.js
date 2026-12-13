@@ -27441,7 +27441,12 @@ const server = http.createServer(async (req, res) => {
        answer says mine and for whom, so a CLI can tell it from an older board's full list. */
     let mineCaller = null;
     let mineAsked = false;
-    try { mineAsked = new URL(req.url, ROUTING_BASE).searchParams.get('mine') === '1'; } catch { mineAsked = false; }
+    let mineRaw = null;
+    try { mineRaw = new URL(req.url, ROUTING_BASE).searchParams.get('mine'); } catch { mineRaw = null; }
+    /* Any other value (mine=true, mine=yes) is refused, not read as no filter: the full list must never answer a
+       caller that asked for its own (kosmos#8867, at the API). */
+    if (mineRaw !== null && mineRaw !== '0' && mineRaw !== '1') { sendJson(res, 400, { error: 'mine is 1 (only your own projects) or 0' }); return; }
+    mineAsked = mineRaw === '1';
     if (mineAsked) {
       mineCaller = agentTokenCaller(req);
       if (!mineCaller) { sendJson(res, 403, { error: 'Kosmos could not tell which agent this token belongs to, so it cannot say which projects are yours' }); return; }

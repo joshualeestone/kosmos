@@ -177,6 +177,10 @@ test('kosmos#11008 list mine=1: refused, never ignored, without a token that nam
   const unknown = await call('/api/projects/overview?mine=1', { ...asBoard(), 'x-kosmos-agent-token': 'ab'.repeat(32) });
   assert.equal(unknown.code, 403, 'a token that names nobody: ' + unknown.text);
   assert.equal((await call('/api/projects/overview?mine=0', asBoard())).code, 200, 'control: mine=0 is the full list');
+  for (const v of ['true', 'yes', '', '2']) {
+    const r = await call('/api/projects/overview?mine=' + v, asAgent());
+    assert.equal(r.code, 400, 'mine=' + v + ' must be refused, never read as the full list: ' + r.text);
+  }
 });
 
 test('#4581 show: folder, goal and done as written, tasks, and each member\'s family and summary', async (t) => {
