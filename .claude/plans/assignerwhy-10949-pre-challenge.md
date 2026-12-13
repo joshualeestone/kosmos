@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: assignerwhy-10949
-diff_hash: c6d4ef14d2f5b5e9c2f442883847a68fd9b334eea50e23a66c03d492539644a4
+diff_hash: 8adc9c861cc2fe8586d450856284432d34228e7196b79f1a86c1a21ea0721ecf
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T00:42:44Z
+timestamp: 2026-12-13T01:17:30Z
 iterations: 9
 converged: false
 ---
@@ -112,3 +112,7 @@ None.
 - Values checked at the write and again at every phrase; a screen give records nothing.
 - Every hop of the why is pinned: step, runOnce, tick, the server lambda, the real givePart including COULD_NOT.
 - Board, CLI and iPhone words are compared row for row, malformed rows included.
+
+### After the PR opened: CI finding (2026-12-13)
+
+- [BLOCKER] server.agyhold-4588.test.js:267, server.sweeproster-7693.test.js:46 - two source pins quote the Assigner's give lambda word for word and did not carry its new `why` argument (CI suite node linux 2/3 and 3/3 red). pre-pr leaves server.js's tests to CI, so the local run never reached them --> FIXED (9cadb9fabe). All six server tests that call givePart pass locally; a sweep of every test for the removed server.js lines (fixed-string, with a positive control, and escaped-regex) found no other pin. Full validation re-run PASSED at 8adc9c861cc2; the proof hash above is for that diff.
