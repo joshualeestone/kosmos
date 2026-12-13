@@ -4045,12 +4045,15 @@ cmd_post() {
   # back to ask about a question the agent owes the person in another room.
   # kosmos#10149: --check asks the board what this post would do and sends nothing; --send-anyway posts without the
   # look the board is otherwise asked for first (a script that has decided). Both only before the project id.
-  local no_reply=0 in_reply_to="" from_stdin=0 new_post=0 check_only=0 send_anyway=0 _trimmed _keep _orig=""
+  # kosmos#11035: --pin <word> pins the new post under that kind, so kosmos room shows it first. Only before the project id.
+  local no_reply=0 in_reply_to="" from_stdin=0 new_post=0 check_only=0 send_anyway=0 _trimmed _keep _orig="" _pin="" _pin_given=0
   while :; do
     case "${1:-}" in
       --check) check_only=1; shift ;;
       --send-anyway) send_anyway=1; shift ;;
       --no-reply) no_reply=1; shift ;;
+      --pin) [ "$_pin_given" = 0 ] || { say "Give --pin once."; exit 2; }; _pin_given=1; _pin="${2:-}"; shift 2 2>/dev/null || shift; [ -n "$_pin" ] || { say "--pin takes a word, like merge-hold."; exit 2; } ;;
+      --pin=*) [ "$_pin_given" = 0 ] || { say "Give --pin once."; exit 2; }; _pin_given=1; _pin="${1#--pin=}"; shift; [ -n "$_pin" ] || { say "--pin takes a word, like merge-hold."; exit 2; } ;;
       --stdin)    from_stdin=1; shift ;;
       --new)      new_post=1; shift ;;
       --in-reply-to) in_reply_to="${2:-}"; shift 2 2>/dev/null || { say "Usage: --in-reply-to needs a message id, like m12"; exit 2; }; case "$in_reply_to" in ''|--*) say "Usage: --in-reply-to needs a message id, like m12"; exit 2 ;; esac ;;
@@ -4068,7 +4071,7 @@ cmd_post() {
     exit 2
   fi
   project="${1:-}"
-  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$project" target ;; esac   # kosmos#4889
+  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$project" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   # kosmos#8769: a lone --stdin after the project id has one reading only (the message is on stdin), so it is taken as the
   # flag. With any other word beside it the intent is unclear, and it is refused as before (#2909).
@@ -4116,7 +4119,7 @@ cmd_post() {
         exit 2
       fi
     done
-    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$project" ] || { [ -z "$text" ] && [ -z "$_pfile" ]; }; then
@@ -4125,7 +4128,7 @@ cmd_post() {
     # reading it (review 2), so both lines are written to be true whether anything was piped or not, and name no word
     # of the caller's.
     say "Nothing was posted: kosmos post needs a project id, then the message."
-    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
+    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
     say "A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
     exit 2
   fi
@@ -4193,7 +4196,10 @@ cmd_post() {
       _file_field="$_file_field,\"files\":[$_pl]"
     fi
   fi
-  local _data="{\"project\":\"$esc_project\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"$_reply_field$_irt_field$_new_field$_file_field}"
+  # kosmos#11035: the kind word as typed; the board checks it and refuses the post, before sending it, if it is not one.
+  local _pin_field=""
+  [ "$_pin_given" = 0 ] || _pin_field=",\"pin\":\"$(printf '%s' "$_pin" | tr '\000-\037' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')\""
+  local _data="{\"project\":\"$esc_project\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"$_reply_field$_irt_field$_new_field$_file_field$_pin_field}"
   # #2909: the board drops a request body over its limit, which would read below as "could not
   # reach Kosmos". Measured on the escaped body, since escaping grows quotes, newlines and tabs.
   if [ "$(printf '%s' "$_data" | LC_ALL=C wc -c | LC_ALL=C tr -d ' ')" -gt "$POST_BODY_MAX_BYTES" ]; then
@@ -4275,6 +4281,23 @@ cmd_post() {
   # kosmos#10699: a board that took several files adds `,"attachedAll":[...]` after the delivery. It is lifted off here,
   # before anything reads the answer, because the notes below are read anchored on the answer's end ("}}). Taken from
   # the LAST such key: a file name or the post's words arrive JSON-escaped, so they cannot hold its unescaped quotes.
+  # kosmos#11035: a post sent with --pin answers `,"pinned":{...}` LAST, after any attachedAll; lifted off first, the
+  # same way and for the same reason. Its words are JSON-escaped, so they cannot hold the key's unescaped quotes.
+  local _ppin=""
+  case "$body" in
+    '{"delivery":'*',"pinned":{"kind":"'*'}}')
+      _ppin="${body##*,\"pinned\":}"
+      body="${body%,\"pinned\":*}}" ;;
+  esac
+  _say_post_pin() {
+    [ -n "$_ppin" ] || return 0
+    local _pk _pw _pr
+    _pk=$(printf '%s' "$_ppin" | sed -n 's/^{"kind":"\([^"]*\)".*/\1/p')
+    _pw=$(printf '%s' "$_ppin" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+    _pr=$(printf '%s' "$_ppin" | sed -n 's/.*"replaced":"\(m[0-9]*\)".*/\1/p')
+    if [ -n "$_pw" ]; then say "It was not pinned: $_pw. kosmos room pin $project <post-id> --kind $_pk pins it."; return 0; fi
+    say "Pinned as $_pk: kosmos room $project shows it first.${_pr:+ It replaces $_pr.}"
+  }
   local _pall=""
   case "$body" in
     '{"delivery":'*',"attachedAll":['*']}')
@@ -4382,6 +4405,7 @@ cmd_post() {
       fi
       if [ -n "$_placedWhy" ]; then say "Note: $_placedWhy."; fi
       _say_post_files   # kosmos#10699
+      _say_post_pin   # kosmos#11035
       _say_held_input   # kosmos#9656
       # #6925: it went through a held room as this member's one summary; say so, so the agent does not try another.
       case "$body" in   # a case on the captured body, not printf | grep -q (the SIGPIPE/pipefail rule above)
@@ -4421,6 +4445,7 @@ cmd_post() {
       else
         say "Posted, but not everyone is confirmed${because:+: $because}."
         _say_post_files   # kosmos#10699
+        _say_post_pin   # kosmos#11035
         _say_held_input   # kosmos#9656
         if [ -n "$_unsure" ]; then say "Kosmos may have typed it in, but could not confirm it, for: $_unsure. It may well have arrived."; fi
         if [ -n "$_missed" ]; then
@@ -7247,6 +7272,90 @@ cmd_room() {
     esac
     exit 0
   fi
+  # kosmos#11035: `kosmos room pin <project-id> <post-id> [--kind <word>]` pins a post, so `kosmos room` shows it
+  # first however far back it is; `kosmos room unpin <project-id> [<word>]` takes it off. One pin per kind word
+  # (status when none is given), up to 5 in a room; a new pin of a kind replaces the old. Same edge as reopen: a
+  # project whose id is literally "pin" or "unpin" is read from the board.
+  if [ "$project" = "pin" ] || [ "$project" = "unpin" ]; then
+    local _pverb="$project" _pproj="" _ppost="" _pkind="" _pa _ptok="" _pbt _prc=0 _pbody _pcode because esc_pane _pdata
+    local _pusage="Usage: kosmos room pin <project-id> <post-id> [--kind <word>]   or   kosmos room unpin <project-id> [<word>]   (status when no word is given)"
+    shift
+    while [ $# -gt 0 ]; do
+      _pa="$1"; shift
+      case "$_pa" in
+        --kind) [ "$_pverb" = pin ] || { say "$_pusage"; exit 2; }
+                [ -z "$_pkind" ] || { say "Give --kind once."; exit 2; }
+                _pkind="${1:-}"; shift 2>/dev/null || true
+                [ -n "$_pkind" ] || { say "--kind takes a word, like merge-hold."; exit 2; } ;;
+        --kind=*) [ "$_pverb" = pin ] || { say "$_pusage"; exit 2; }
+                  [ -z "$_pkind" ] || { say "Give --kind once."; exit 2; }
+                  _pkind="${_pa#--kind=}"
+                  [ -n "$_pkind" ] || { say "--kind takes a word, like merge-hold."; exit 2; } ;;
+        *) if [ -z "$_pproj" ]; then _pproj="$_pa"
+           elif [ "$_pverb" = pin ] && [ -z "$_ppost" ]; then _ppost="$_pa"
+           elif [ "$_pverb" = unpin ] && [ -z "$_pkind" ]; then _pkind="$_pa"
+           else say "$_pusage"; exit 2; fi ;;
+      esac
+    done
+    [ -n "$_pproj" ] || { say "$_pusage"; exit 2; }
+    [ -n "$_pkind" ] || _pkind="status"
+    # The letters spelled out, not a range: in some locales bash reads [a-z] in dictionary order, which takes capitals.
+    case "$_pkind" in
+      [abcdefghijklmnopqrstuvwxyz0123456789]*) case "$_pkind" in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) _pkind="!" ;; esac ;;
+      *) _pkind="!" ;;
+    esac
+    if [ "$_pkind" = "!" ] || [ "${#_pkind}" -gt 32 ]; then
+      say "A pin's kind is one word of lowercase letters, digits and hyphens, up to 32, like merge-hold."; exit 2
+    fi
+    if [ "$_pverb" = pin ]; then
+      [ -n "$_ppost" ] || { say "$_pusage"; exit 2; }
+      _ppost="${_ppost#[}"; _ppost="${_ppost%]}"
+      case "$_ppost" in
+        m[1-9]*) case "${_ppost#m}" in *[!0-9]*) _ppost="" ;; esac ;;
+        *) _ppost="" ;;
+      esac
+      if [ -z "$_ppost" ] || [ "${#_ppost}" -gt 13 ]; then
+        say "kosmos room pin takes a post id, like m42: the id in brackets before each post in kosmos room."; exit 2
+      fi
+    fi
+    require_valid_project_id "$_pproj"
+    if ! healthy; then
+      say_not_up "the post cannot be ${_pverb}ned"
+      exit 1
+    fi
+    case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0123456789abcdef]*) ;; *) _ptok="$KOSMOS_AGENT_TOKEN" ;; esac
+    _pbt="$(agent_board_token || true)"
+    esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+    if [ "$_pverb" = pin ]; then
+      _pdata="{\"post\":\"$_ppost\",\"kind\":\"$_pkind\",\"from_pane\":\"$esc_pane\"}"
+    else
+      _pdata="{\"kind\":\"$_pkind\",\"from_pane\":\"$esc_pane\"}"
+    fi
+    _pbody=$(kosmos_curl "$_pbt" "$_ptok" -sS -m 15 -w $'\n%{http_code}' -X POST "$URL/api/project/$_pproj/room/$_pverb" \
+      -H 'content-type: application/json' --data "$_pdata" 2>/dev/null) || _prc=$?
+    if [ "$_prc" -ne 0 ]; then
+      say_unreached "$_pverb that post" "$_prc" write
+      exit 1
+    fi
+    _pcode="${_pbody##*$'\n'}"
+    _pbody="${_pbody%$'\n'*}"
+    because=$(printf '%s' "$_pbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+    case "$_pcode" in
+      2??)
+        if [ "$_pverb" = pin ]; then
+          say "Pinned $_ppost in $_pproj as $_pkind. kosmos room $_pproj shows it first."
+          because=$(printf '%s' "$_pbody" | sed -n 's/.*"replaced":{"id":"\(m[0-9]*\)".*/\1/p')
+          [ -z "$because" ] || say "It replaces $because, which was pinned as $_pkind."
+        else
+          case "$_pbody" in
+            *'"cleared":true'*) say "Unpinned $_pkind in $_pproj." ;;
+            *) say "Nothing was pinned as $_pkind in $_pproj, so nothing changed." ;;
+          esac
+        fi
+        exit 0 ;;
+      *) say "Kosmos did not $_pverb that post: ${because:-it did not say why}."; exit 1 ;;
+    esac
+  fi
   # #4891 N8: `-n N` / `--limit N` (or `--limit=N`) reads only the last N rows (1 to 200; 40 without it). Before
   # this, -n was ignored and the whole tail printed. Either side of the project id.
   # #4926: --unanswered lists only the posts that asked you something and that no post of yours answers by id.
@@ -7278,7 +7387,7 @@ cmd_room() {
     esac
   done
   if [ -z "$project" ]; then
-    say "Usage: kosmos room <project-id> [-n N] [--unanswered [--all]] [--post <post-id> | --since <post-id>]   (read a room, the last 40 rows or the last N, up to 200; --post: that one post (not one in the room's archive); --since: the rows after that post in the room's order, oldest first, up to -n; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent's ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold)"
+    say "Usage: kosmos room <project-id> [-n N] [--unanswered [--all]] [--post <post-id> | --since <post-id>]   (read a room, the last 40 rows or the last N, up to 200; --post: that one post (not one in the room's archive); --since: the rows after that post in the room's order, oldest first, up to -n; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent's ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold; kosmos room pin <project-id> <post-id> [--kind <word>] to show a post first in every read; kosmos room unpin <project-id> [<word>] to take it off)"
     exit 2
   fi
   # kosmos#8616: a post id is m and a number, as kosmos room shows it in brackets ([m42] or m42 both read).
