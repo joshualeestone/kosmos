@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: defremove-10943
-diff_hash: 254288e232652829fbf7ef7f15e2e2bcd5ed5c5b90bc9d5ea3d436177429e203
+diff_hash: c750a1ba08272f8ed351b196721a4f904550146cd7dd6387201f862443c3fc03
 validation: local only. Focused set of 19 files (accounts, connect, firstrun, the forget and delete routes, the move, Settings' account rows, authprobe, and the repo lints fixture-discipline, tmpscope-first, every-test-runs) 340 pass, 0 fail, 1 skipped (an existing one), on 6ea6654d27. Browser checks render-accounts-openai and render-acct-stopmove-6214 passed on dc5fc9290f (frozen copy, sandboxed boards); the later page change is a function extraction covered by web.hidden-default-line-10943.test.js. The full suite runs on the PR's CI.
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-13T00:31:13Z
@@ -83,3 +83,10 @@ Every round's findings and what was done about each are in .claude/plans/defremo
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 1 NIT
 - [NIT] re-auth keys on the raw record, so a stale record (a different account already present) asks for a sign-in instead of skipping one --> LEFT (safe direction; the seen login clears it)
 - Confirmed: with nothing ever removed, first setup and an ordinary Connect behave exactly as before; a removed-default Connect cannot hang.
+
+### After the loop: CI fixes (no behaviour change)
+- engine/rawwrites-8718: the removal record now goes through securewrite.writeSecret(..., 0o600, { atomicOnly: true }),
+  the writer other engine records use, instead of a raw writeFileSync plus rename.
+- engine.runnable-not-directory (#1592): the reauth line in connect.js start() no longer opens with "(", which the
+  audit's enclosing-function finder read as a function named reauth. Same expression, operands swapped.
+- All 34 tests that sweep the source tree, plus those two: 677 run, 0 fail.
