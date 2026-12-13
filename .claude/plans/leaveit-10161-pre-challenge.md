@@ -1,35 +1,48 @@
 ---
-pre_challenge: true
+pre_challenge: passed
 method: challenge-loop
 branch: leaveit-10161
-diff_hash: edad184292ba004c203cee54c95a971984e33c112bb8ed4bb2c970543d820cfd
-subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-06T01:01:13Z
-iterations: 3
+diff_hash: 3b5013ed4386398c51768acef5decd7df9557de16705a1f9b407f6fad4e3fdae
+validation: pre-pr
+subdir_audit: n/a
+timestamp: 2026-12-13T22:56:02Z
+iterations: 11
 converged: true
 ---
 
-## [CHALLENGE-LOOP] Summary
+The full findings, and what each round changed, are in .claude/plans/leaveit-10161.md (iterations 1 to 11).
 
-**Iterations:** 3, one blind reviewer at a time, Sonnet, Opus, Sonnet; each on the branch's own commits over
-pjmissed-10153 (#10153, unmerged), rounds 2 and 3 whole-branch. The diff_hash is over origin/main and is refreshed after
-the rebase onto main.
+#### Iterations 1 to 5
+- [WARNING] Buttons did nothing while a request was in the air. They dim and disable now.
+- [WARNING] onAppear cleared every notice. Only Leave it's line is cleared now.
+- [WARNING] heldFound did not reset the flag. Fixed with setNotice.
+- [WARNING] Token race. Fixed with Tasks.LeaveFlight.
+- [WARNING] The notice rules were untested. Moved into Tasks.TabNotice and tested.
+- [NIT] VoiceOver label now names the project and chain.
 
-#### Iteration 1: Round 1 (Sonnet, blind)
-- [NIT, reasoned] The show rule lacked `repeating` (rowLine's gate for the sentence). Fixed, with a non-repeating fixture.
-- [WARNING, reasoned] No VoiceOver action on the row. Fixed: "Leave it for the next run".
-- [NIT, reasoned] A second tap in flight did nothing visibly. Fixed: disabled and dimmed.
+#### Iteration 6 (Opus)
+- [WARNING] The raw-assignment check missed self., _ and line-ending forms. Fixed, with controls.
+- [WARNING] The leaveMissedWords comment was displaced. Moved back.
 
-#### Iteration 2: Round 2 (Opus, blind)
-- [BLOCKER, measured] Board.isProjectId is in BoardRoom.swift, which 14 logic runners that compile TasksLogic.swift do
-  not compile; run-ready (in CI) failed. Fixed: the id is encoded as encodeURIComponent does, no dependency. Every runner
-  that compiles TasksLogic.swift passes.
-- [WARNING, reasoned] The tab's line stayed after the person left and came back. Fixed: cleared on return, as tskLoad.
-- [NIT, reasoned] No source check that the row uses the rule; VoiceOver action while one is in flight. Both fixed.
+#### Iteration 7 (Sonnet)
+- [WARNING] Wiring checks false-failed on reformatting. Now read with comments cut and whitespace collapsed.
+- [WARNING] Wiring checks missed the busy flag, the busy guard and the epoch guard. Checks added.
 
-#### Iteration 3: Round 3 (Sonnet, blind, whole branch)
-- [NIT, reasoned] A result that lands while the person is on another tab is cleared on return (VoiceOver still hears it). Accepted: the row has left the list.
-- No issues found at BLOCKER or WARNING. All 19 runners that compile TasksLogic.swift pass (measured).
+#### Iteration 8 (Opus)
+- [BLOCKER] After a successful Leave it, the row stayed under Needs Your Decision. Fixed: keepingPlaces takes `released`.
+- [WARNING] The VoiceOver action's rule was untested. Check added.
 
-## Final ledger
-Converged at iteration 3. Details: .claude/plans/leaveit-10161.md.
+#### Iteration 9 (Sonnet)
+- [WARNING] A 409 left the row in place. Any answer now releases it.
+- [WARNING] Released rows were re-appended on every read. Fixed.
+
+#### Iteration 10 (Opus)
+- [BLOCKER] server.ios-routes-6838.test.js could not read the new request. Fixed with a SITES entry.
+- [WARNING] A left row moved on every group change. Now it moves once.
+- [WARNING] A poll landing first left the row stuck. Fixed with onChange(of: leftIds).
+
+#### Iteration 11 (Sonnet)
+- No blocker, no warning.
+- [NIT] leftIds is never pruned. Filed as a follow-up, per the 8-round rule.
+- [NIT] A left row that misses again keeps its group until the next layout, as every live-read row does.
+- [NIT] Wiring-test brittleness.
