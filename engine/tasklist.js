@@ -509,6 +509,8 @@ function showLines(body, num, project) {
   // kosmos#10696: a holder's room post in the missed run's window (was it the run?), and a title naming another weekday.
   if (!x.isClosed && typeof x.repeatRunPostWords === 'string' && x.repeatRunPostWords) field('Was it run?', one(x.repeatRunPostWords));
   if (!x.isClosed && typeof x.repeatTitleClash === 'string' && x.repeatTitleClash) field('Check the day', one(x.repeatTitleClash));
+  // kosmos#10972: the one-step fix beside it.
+  if (!x.isClosed && x.repeatTitleClash && typeof x.repeatTitleFix === 'string' && x.repeatTitleFix) field('Fix the title', one(require('./taskrepeat').titleFixLine(project, n, x.repeatTitleFix).replace(/^To fix the title(, change it to)?: /, '')));
   /* kosmos#8669: what the task waits for (kosmos task wake), or what it woke on and who was told, in the board's words. */
   if (!x.isClosed && x.wakeWords) field('Wake', one(x.wakeWords) + (x.wakeProblem ? ' (not checked just now: ' + one(x.wakeProblem) + ')' : ''));
   if (!x.isClosed && x.wakeMetWords) {

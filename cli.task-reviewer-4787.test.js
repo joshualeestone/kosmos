@@ -159,3 +159,30 @@ test('#10696 part 2: the title-day words are said after a saved rule (Mac and Wi
   w = await runWin(['task', 'repeat', 'p1', '3', 'daily', '--at', '09:00'], () => ({ body: JSON.stringify(OK) }));
   assert.doesNotMatch(w.out, /Check the day/, 'control');
 });
+
+/* kosmos#10972: after "Check the day", both CLIs print the board's line that runs the fix, exactly (a quote and a $ in
+   it survive the Mac CLI's JSON reading); without title_fix_line (control) they print only the clash. */
+test('kosmos#10972: the title fix line is printed after the clash (Mac and Windows); control: none without it', async () => {
+  const CLASH = { ...OK, words: 'every Friday at 9am', title_clash: 'The title says Monday, but it repeats on Fridays.' };
+  const LINE = 'To fix the title: kosmos task edit p1 3 --title \'a "Friday" $HOME report\'';
+  const FIX = { ...CLASH, title_fix: 'a "Friday" $HOME report', title_fix_line: LINE };
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!SKIP_POSIX_SHELL) {
+    await withBoard(() => [200, FIX], async (env) => {
+      const r = await runCli(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], env);
+      assert.equal(r.code, 0, r.stderr);
+      assert.match(r.stdout, new RegExp('Check the day: [^\\n]*\\n *' + esc(LINE) + '\\n'));
+    });
+    await withBoard(() => [200, CLASH], async (env) => {
+      const r = await runCli(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], env);
+      assert.match(r.stdout, /Check the day/, 'control: the clash');
+      assert.doesNotMatch(r.stdout, /To fix the title/, 'control: no line');
+    });
+  }
+  let w = await runWin(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], () => ({ body: JSON.stringify(FIX) }));
+  assert.equal(w.code, 0, w.err);
+  assert.match(w.out, new RegExp('Check the day: [^\\n]*\\n *' + esc(LINE)));
+  w = await runWin(['task', 'repeat', 'p1', '3', 'weekly', '--on', 'fri', '--at', '09:00'], () => ({ body: JSON.stringify(CLASH) }));
+  assert.match(w.out, /Check the day/, 'control: the clash');
+  assert.doesNotMatch(w.out, /To fix the title/, 'control: no line');
+});

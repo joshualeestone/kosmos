@@ -1,0 +1,128 @@
+// Browser-check-surface: tk-title-fix tk-title-fix-row tk-repeat-line tk-repeat-msg tkPaintRepeat repeatTitleFix
+'use strict';
+/**
+ * A repeating task whose title names another weekday, fixed in one step on the task's page (kosmos#10972).
+ *
+ * What this pins, and why each line can fail:
+ *  - F1 "Monday report" repeating on Fridays: the repeat line says the clash, and a button under it offers
+ *    "Change the title to “Friday report”"; it is a real button the keyboard reaches,
+ *  - F2 pressing it changes the title (the page's head reads "Friday report"), says "Title changed", and the clash and the
+ *    button are gone; the task's activity records the edit,
+ *  - F3 CONTROL "Tuesday and Thursday sync" on Fridays: the clash is said, but there is no button (no single safe edit),
+ *  - F4 CONTROL "Friday report" on Fridays: no clash and no button,
+ *  - F5 light 1400 and dark 390, no sideways scroll and no page errors. Screenshots go to $SHOTS when it is set.
+ *
+ * Not part of `npm test` -- it needs a browser. See README.md in this directory.
+ *
+ *   node docs/browser-checks/render-dayfix-10972.js            # headed
+ *   HEADED=0 node docs/browser-checks/render-dayfix-10972.js   # headless
+ */
+require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dayfix-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dayfix-workers-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dayfix-projects-'));
+process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dayfix-launch-'));
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CONFIG_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dayfix-config-'));
+process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
+const SANDBOXES = [SANDBOX, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGENT_WORKFORCE_PROJECTS,
+  process.env.AGENT_WORKFORCE_LAUNCH, process.env.AGENT_WORKFORCE_CONFIG_ROOT];
+
+const { chromium } = require('playwright');
+const fleet = require('../../test-support/fleet');
+const srv = require('../../server.js');
+const projects = require('../../engine/projects');
+const tasks = require('../../engine/tasks');
+
+const fail = [];
+function chk(ok, label, extra) {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+}
+
+(async () => {
+  fleet.install([fleet.agent('ada', { state: 'idle', displayName: 'Ada', role: 'a writer' })]);
+  const FRI = { every: 'week', day: 5, at: '09:00' };
+  const looks = async (page) => page.evaluate(() => {
+    const line = document.getElementById('tk-repeat-line');
+    const row = document.getElementById('tk-title-fix-row');
+    const btn = document.getElementById('tk-title-fix');
+    const r = btn.getBoundingClientRect();
+    return { title: document.getElementById('tk-title').textContent.trim(), line: line && !line.hidden ? line.textContent : '',
+      shown: !row.hidden && r.width > 0 && r.height > 0, text: btn.textContent, msg: document.getElementById('tk-repeat-msg').textContent };
+  });
+  require('../../engine/store').writeSettings({ tasksTabShown: true });
+
+  const server = await srv.start(0);
+  const URL = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
+  const clearFirstRun = async (page) => { if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); } };
+  const shots = process.env.SHOTS || '';
+  try {
+    for (const [theme, width] of [['light', 1400], ['dark', 390]]) {
+      const tag = `[${theme} ${width}]`;
+      // A project of its own for each pass, so the first pass's fix does not change the second's starting state.
+      const pj = projects.create({ name: 'Weekly reports ' + theme });
+      projects.addAgent(pj.id, 'ada', null);
+      tasks.create(pj.id, { sentence: 'Monday report', who: 'ada' });
+      tasks.setRepeat(pj.id, 1, FRI);
+      tasks.create(pj.id, { sentence: 'Tuesday and Thursday sync', who: 'ada' });
+      tasks.setRepeat(pj.id, 2, FRI);
+      tasks.create(pj.id, { sentence: 'Friday report', who: 'ada' });
+      tasks.setRepeat(pj.id, 3, FRI);
+      const openTask = async (page, n) => {
+        await page.evaluate(async ([pid, num]) => { if (await tskGoToProject(pid)) openTaskPage(num); }, [pj.id, n]);
+        await page.waitForFunction((num) => typeof TK_OPEN !== 'undefined' && TK_OPEN === num && !document.getElementById('tk-repeat-line').hidden, n, { timeout: 6000 }).catch(() => {});
+        await page.waitForTimeout(200);
+      };
+      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme });
+      const errs = [];
+      page.on('pageerror', (e) => errs.push(e.message));
+      await page.goto(URL, { waitUntil: 'networkidle' });
+      await clearFirstRun(page);
+
+      await openTask(page, 1);
+      const before = await looks(page);
+      chk(/The title says Monday, but it repeats on Fridays\./.test(before.line) && before.shown && before.text === 'Change the title to “Friday report”',
+        `${tag} F1 the clash is said and the button offers the fixed title`, JSON.stringify(before));
+      const focusable = await page.evaluate(() => { const b = document.getElementById('tk-title-fix'); b.focus(); return document.activeElement === b && b.tagName === 'BUTTON' && !b.disabled; });
+      chk(focusable, `${tag} F1 it is a button the keyboard reaches`);
+      if (shots) await page.screenshot({ path: path.join(shots, `dayfix-${theme}-${width}-before.png`), fullPage: false });
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.getElementById('tk-title').textContent.trim() === 'Friday report', null, { timeout: 6000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const after = await looks(page);
+      chk(after.title === 'Friday report' && !/The title says/.test(after.line) && !after.shown && after.msg === 'Title changed',
+        `${tag} F2 the title is changed, the clash and the button are gone, and it says so`, JSON.stringify(after));
+      const stored = projects.get(pj.id).tasks.find((t) => t.number === 1).sentence;
+      chk(stored === 'Friday report', `${tag} F2 the board holds the new title`, stored);
+      const act = await page.evaluate(() => document.getElementById('tk-activity').textContent);
+      chk(/Friday report/.test(act), `${tag} F2 the task's activity records the edit`, act.slice(0, 200));
+      if (shots) await page.screenshot({ path: path.join(shots, `dayfix-${theme}-${width}-after.png`), fullPage: false });
+
+      await openTask(page, 2);
+      const two = await looks(page);
+      chk(/The title says Tuesday and Thursday, but it repeats on Fridays\./.test(two.line) && !two.shown,
+        `${tag} F3 CONTROL two days named: the clash, but no button`, JSON.stringify(two));
+      await openTask(page, 3);
+      const ok = await looks(page);
+      chk(!/The title says/.test(ok.line) && !ok.shown && /Repeats every Friday/.test(ok.line), `${tag} F4 CONTROL the rule's own day: no clash, no button`, JSON.stringify(ok));
+
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      chk(wide <= 0, `${tag} F5 no sideways scroll`, String(wide));
+      chk(errs.length === 0, `${tag} F5 no page errors`, JSON.stringify(errs));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+    for (const d of SANDBOXES) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
+  }
+  console.log(fail.length ? `\nFAIL: ${fail.length}` : '\nAll checks passed');
+  process.exit(fail.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

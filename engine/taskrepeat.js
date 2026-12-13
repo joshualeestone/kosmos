@@ -587,6 +587,35 @@ function titleDayClash(sentence, rule) {
   return 'The title says ' + said + ', but it repeats on ' + DAY_NAMES[r.day] + 's.';
 }
 
+/* kosmos#10972 (#10936 item 5): the one-step fix beside "Check the day": the title with its weekday changed to the rule's,
+   each use keeping its case and plural ("Monday report" on Fridays reads "Friday report"; "MONDAYS" reads "FRIDAYS").
+   '' when there is no single safe edit: no clash, two or more different days named (which one meant the rule's day is
+   a guess), or a new title over the edit limit (TITLE_FIX_MAX, tasks.js SENTENCE_MAX; a test holds them equal). Only
+   the title is offered: changing the rule's day is already one command. */
+const TITLE_FIX_MAX = 200;
+function titleDayFix(sentence, rule) {
+  if (!titleDayClash(sentence, rule)) return '';
+  const named = new Set([...sentence.matchAll(TITLE_DAY_RE)].map((m) => m[1].toLowerCase()));
+  if (named.size !== 1) return '';
+  const to = DAY_NAMES[normalise(rule).day];
+  const fixed = sentence.replace(TITLE_DAY_RE, (whole, day) => {
+    const word = day === day.toUpperCase() && day.length > 1 ? to.toUpperCase()
+      : day.charAt(0) === day.charAt(0).toUpperCase() ? to : to.toLowerCase();
+    return word + whole.slice(day.length);   // the plural "s" as it was written
+  });
+  return fixed.length <= TITLE_FIX_MAX ? fixed : '';
+}
+
+/* kosmos#10972: the line an agent reads after "Check the day" (the repeat answer in both CLIs, and kosmos task show):
+   the edit to run, with the title in single quotes, which bash, zsh and PowerShell all take literally. A title holding
+   a single quote has no such spelling in every shell, so then the line gives the title and the command's shape. */
+function titleFixLine(project, number, fixed) {
+  if (typeof fixed !== 'string' || !fixed || !Number.isSafeInteger(number)) return '';
+  const p = String(project || '<project-id>');
+  if (fixed.includes("'")) return 'To fix the title, change it to: ' + fixed + ' (kosmos task edit ' + p + ' ' + number + ' --title "<new title>")';
+  return "To fix the title: kosmos task edit " + p + ' ' + number + " --title '" + fixed + "'";
+}
+
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
    own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
    task has no next run. */
@@ -596,6 +625,8 @@ function fieldsOf(t, now = Date.now()) {
   const out = { repeatWords: describe(t.repeat), repeatNextAt: nextAt, repeatNextWords: whenWords(nextAt, now) };
   const clash = titleDayClash(t.sentence, t.repeat);   // kosmos#10696 part 2
   if (clash) out.repeatTitleClash = clash;
+  const fix = titleDayFix(t.sentence, t.repeat);   // kosmos#10972
+  if (fix) out.repeatTitleFix = fix;
   /* review 5: when the next slot would become missed, so an open screen knows when to read again. Review 6: the first
      slot whose grace has NOT yet passed (read at 09:05 for a 9am slot, that is 09:15 today, not 09:15 tomorrow). */
   const grace = missGraceFor(t.repeat);
@@ -766,4 +797,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX };

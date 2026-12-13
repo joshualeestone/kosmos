@@ -31873,6 +31873,11 @@ const server = http.createServer(async (req, res) => {
      with what the person was last told (`vs_told`); POST .../told { value? } records what the person was told (default:
      the last verified reading). Same callers and checks as ran. */
   const taskRepeat = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/(repeat|ran|told)$/);
+  /* kosmos#10972: beside the clash, the fixed title and the line that runs it (both CLIs print the line as it is). */
+  const titleFixOf = (project, task) => {
+    const fix = taskrepeat.titleDayFix(task.sentence, task.repeat);
+    return fix ? { title_fix: fix, title_fix_line: taskrepeat.titleFixLine(project, Number(task.number), fix) } : {};
+  };
   if (taskRepeat && req.method === 'POST') {
     const id = decodeSegment(taskRepeat[1]);
     if (id === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
@@ -31989,7 +31994,7 @@ const server = http.createServer(async (req, res) => {
       // Review 1: the reading SENT (masked as stored), never only the stored one, so a run absorbed as a duplicate still
       // answers for what it found.
       const vsTold = taskRepeat[3] === 'ran' && typeof body.value === 'string' && task ? tasks.versusTold(task, guideMasked(viaScreen ? null : by, body.value)) : null;
-      sendJson(res, 200, { task: taskForCaller(req, body, task), ...(vsTold ? { vs_told: vsTold } : {}), ...(task.duplicate ? { duplicate: true } : {}), ...(task.repeat ? { words: taskrepeat.describe(task.repeat), next_at: taskrepeat.nextAfter(task.repeat, Date.now()) } : {}), ...(taskRepeat[3] === 'repeat' && body && body.every !== undefined && task.repeat && taskrepeat.titleDayClash(task.sentence, task.repeat) ? { title_clash: taskrepeat.titleDayClash(task.sentence, task.repeat) } : {}) });   // kosmos#10696 part 2: said once, when a rule is saved (review 1: not for a reviewer-only change)
+      sendJson(res, 200, { task: taskForCaller(req, body, task), ...(vsTold ? { vs_told: vsTold } : {}), ...(task.duplicate ? { duplicate: true } : {}), ...(task.repeat ? { words: taskrepeat.describe(task.repeat), next_at: taskrepeat.nextAfter(task.repeat, Date.now()) } : {}), ...(taskRepeat[3] === 'repeat' && body && body.every !== undefined && task.repeat && taskrepeat.titleDayClash(task.sentence, task.repeat) ? { title_clash: taskrepeat.titleDayClash(task.sentence, task.repeat), ...titleFixOf(id, task) } : {}) });   // kosmos#10696 part 2: said once, when a rule is saved (review 1: not for a reviewer-only change)
     }).catch((err) => {
       sendJson(res, 400, { error: String((err && err.message) || 'we could not read that request') });
     });
