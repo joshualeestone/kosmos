@@ -7244,7 +7244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /* A forward check, not a switch the person can reach today: macOS lists an app under
        Notifications (with its Badges switch) only once it has asked for notification permission,
        and since kosmos#9827 Kosmos asks. Until it has asked this reads .notSupported and the badge shows; after,
-       badges turned off there hide it, while a refusal of notices keeps it (below). The in-app off
+       badges turned off there hide it, and so does a refusal of notices (kosmos#10069, below). The in-app off
        switch is Settings > Computer > App icon (#4025): off, the board serves counts.waiting as null
        and the badge clears. UNUserNotificationCenter needs a real bundle, so a bare binary
        (a selftest, the prototype build) skips the question. */

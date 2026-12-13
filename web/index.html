@@ -31677,6 +31677,7 @@ async function readWaitingBadge() {
     if (mine !== WB_EPOCH) return;
     if (!r || typeof r.waitingBadge !== 'boolean') throw new Error('no setting');   // an older board
     paintSwitch('wb-toggle', r.waitingBadge);
+    wbRefusedPaint();
     if (wbMsg) wbMsg.textContent = '';
   } catch {
     if (mine !== WB_EPOCH) return;
@@ -31685,9 +31686,19 @@ async function readWaitingBadge() {
     const tog = document.getElementById('wb-toggle');
     const hadFocus = !!tog && typeof document !== 'undefined' && document.activeElement === tog;
     paintSwitch('wb-toggle', null);
+    wbRefusedPaint();
     if (wbMsg) wbMsg.textContent = 'We could not read this setting just now. Open Settings again to retry.';
     if (hadFocus && wbMsg && typeof wbMsg.focus === 'function') wbMsg.focus();
   }
+}
+/* kosmos#10069: under App icon, "macOS is not showing notifications from Kosmos, so the Dock shows no count" shows only when
+   the Mac app says macOS refuses (WB_MAC_REFUSED) AND the count's own switch reads On. Off, the person chose no count, so
+   there is nothing to fix; unread (or a failed read), the page does not know, so it says nothing. */
+let WB_MAC_REFUSED = false;
+function wbRefusedPaint() {
+  const line = document.getElementById('wb-refused');
+  const tog = document.getElementById('wb-toggle');
+  if (line) line.hidden = !(WB_MAC_REFUSED && !!tog && tog.getAttribute('aria-checked') === 'true');
 }
 async function saveWaitingBadge() {
   const tog = document.getElementById('wb-toggle');
@@ -31702,6 +31713,7 @@ async function saveWaitingBadge() {
     if (mine !== WB_EPOCH) return;
     if (!res.ok || !out || typeof out.waitingBadge !== 'boolean') throw new Error('not saved');
     paintSwitch('wb-toggle', out.waitingBadge);   // what the board stored, not the click
+    wbRefusedPaint();
     if (wbMsg) wbMsg.textContent = '';
   } catch {
     if (mine === WB_EPOCH) {
@@ -31763,9 +31775,8 @@ if (typeof window !== 'undefined' && window.addEventListener) {
     paintSwitch('mn-toggle', typeof on === 'boolean' ? on : null);
     const refused = document.getElementById('mn-refused');
     if (refused) refused.hidden = !(on === true && e.detail.refused === true);   // only a real "macOS said no" shows it
-    // kosmos#10069: the Dock count is gone whenever macOS refuses, whatever the switch above says.
-    const dockRefused = document.getElementById('wb-refused');
-    if (dockRefused) dockRefused.hidden = e.detail.refused !== true;
+    // kosmos#10069: the Dock count is gone whenever macOS refuses, whatever the notifications switch above says.
+    if (typeof wbRefusedPaint === 'function') { WB_MAC_REFUSED = e.detail.refused === true; wbRefusedPaint(); }
     /* kosmos#9827: an app from before the state was sent says only on and refused. The board's log hears denied from
        it; the box paints no buttons for it, since that app has none of their handlers (review: Open System Settings
        would do nothing there). Its refusal line (mn-refused, above) still shows. */

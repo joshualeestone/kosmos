@@ -297,23 +297,36 @@ test('#9827: after a Don\'t Allow, Settings says macOS is not showing them, and 
   assert.equal(els['mn-refused'].hidden, true, 'only a real true');
 });
 
-test('#10069: under App icon, a refusal says the Dock shows no count, whatever the notifications switch says', () => {
+test('#10069: under App icon, a refusal says the Dock shows no count, only while the count is switched on', () => {
   assert.match(PAGE, /<p class="dhint" id="wb-refused"[^>]*hidden>macOS is not showing notifications from Kosmos, so the Dock shows no count\. To show it:/);
   const handlers = [];
-  const els = { 'mn-refused': { hidden: true }, 'wb-refused': { hidden: true } };
+  const tog = { attr: null, getAttribute: () => tog.attr };
+  const els = { 'mn-refused': { hidden: true }, 'wb-refused': { hidden: true }, 'wb-toggle': tog };
   const fake = { addEventListener: (n, f) => handlers.push([n, f]) };
+  const paint = SCRIPT.slice(SCRIPT.indexOf('let WB_MAC_REFUSED = false;'), SCRIPT.indexOf('async function saveWaitingBadge() {'));
+  assert.match(paint, /function wbRefusedPaint\(\)/, 'the paint function is where the test reads it');
   const src = SCRIPT.slice(SCRIPT.indexOf("  window.addEventListener('kosmos-notice-setting'"), SCRIPT.indexOf("document.getElementById('mn-toggle') && document.getElementById('mn-toggle').addEventListener"));
-  new Function('window', 'document', 'paintSwitch', '{\n' + src)(fake, { getElementById: (id) => els[id] || null }, () => {});
+  const api = new Function('window', 'document', 'paintSwitch', paint + '\n{\n' + src + '\nreturn wbRefusedPaint;')(fake, { getElementById: (id) => els[id] || null }, () => {});
   const fire = (detail) => handlers.find(([n]) => n === 'kosmos-notice-setting')[1]({ detail });
+  tog.attr = 'true';
   fire({ on: false, refused: true });
-  assert.equal(els['wb-refused'].hidden, false, 'switched off here and macOS refuses: the Dock line still shows');
+  assert.equal(els['wb-refused'].hidden, false, 'count on, notifications switched off here, macOS refuses: the Dock line shows');
   assert.equal(els['mn-refused'].hidden, true, 'while the notifications line stays hidden');
-  fire({ on: true, refused: true });
-  assert.equal(els['wb-refused'].hidden, false, 'switched on and refused: it shows');
   fire({ on: true, refused: false });
   assert.equal(els['wb-refused'].hidden, true, 'CONTROL: macOS allows: no line');
-  fire({ on: false, refused: 'yes' });
+  fire({ on: true, refused: 'yes' });
   assert.equal(els['wb-refused'].hidden, true, 'only a real true');
+  fire({ on: true, refused: true });
+  assert.equal(els['wb-refused'].hidden, false, 'refused again: it shows');
+  tog.attr = 'false'; api();
+  assert.equal(els['wb-refused'].hidden, true, 'the person switched the count off: nothing to fix, no line');
+  tog.attr = null; api();
+  assert.equal(els['wb-refused'].hidden, true, 'the setting is unread or failed to read: no line');
+  tog.attr = 'true'; api();
+  assert.equal(els['wb-refused'].hidden, false, 'switched back on: it shows again');
+  // Every place the count switch is painted repaints the line.
+  const painted = (SCRIPT.match(/paintSwitch\('wb-toggle', [^)]*\);[^\n]*\n\s*wbRefusedPaint\(\);/g) || []).length;
+  assert.equal(painted, (SCRIPT.match(/paintSwitch\('wb-toggle'/g) || []).length, 'each paint of wb-toggle is followed by wbRefusedPaint()');
 });
 
 test('#9827: the person\'s own click or key press drops a held click, so it never pulls them away later', () => {
