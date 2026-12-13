@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: holdevent-10951
-diff_hash: ca0d087271542f5c93f94e6a6d6e0b148835dfd5b3a294af3962934238257b29
+diff_hash: c20dc1daf20914f6c7a64d4f738bcdbf99e91f2d7ee24ca72e2f87acbca9f0aa
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T00:50:37Z
+timestamp: 2026-12-13T01:04:45Z
 iterations: 8
 converged: false
 ---
@@ -17,7 +17,7 @@ converged: false
 **Total findings:** 23 (0 BLOCKERs, 17 WARNINGs, 1 CONVENTION, 5 actioned NITs; further NITs listed below)
 **Fixed:** 17 | **Deferred:** 6 (three to follow-up cards #10958, #10959, #10964) | **Asked (awaiting user):** 0
 
-Final validation (6j) on 82e5426abe: type-check, lint-fix, test:pre-pr (6926 tests, 0 fail), build: PASSED, hash ca0d08727154; subdir audit rc 0. A run before it (on 19add342) failed on two reds the change caused (the #9203 printer-fixture guard and the phone parity suite); both fixed in 03f402f9f7 and recorded under iteration 5.
+Rebased onto main c72ed0dea4 (conflicts with #9945 in install/kosmos's list one-liner and the #9203 fixture rows, both resolved by keeping both sides); validation on the rebased tree PASSED, 6949 tests, 0 fail, hash c20dc1daf209. Before the rebase, final validation (6j) on 82e5426abe: type-check, lint-fix, test:pre-pr (6926 tests, 0 fail), build: PASSED, hash ca0d08727154; subdir audit rc 0. A run before it (on 19add342) failed on two reds the change caused (the #9203 printer-fixture guard and the phone parity suite); both fixed in 03f402f9f7 and recorded under iteration 5.
 
 ### Per-Iteration Breakdown
 
