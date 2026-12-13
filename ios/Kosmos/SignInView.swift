@@ -717,10 +717,18 @@ struct SignInView: View {
     }
 
     private static let codeRowID = "signin-code-row"
-    /// kosmos#10946: the room left between the row and the top of the pad when the row is scrolled into view. The row is
-    /// padded by this much under its id and the padding taken back outside it, so the scroll aims 8 pt lower than the
-    /// row's own bottom and the layout around the row is unchanged.
+    /// kosmos#10946: the room left between the row and the top of the pad when the row is scrolled into view.
     static let codeRowGap: CGFloat = 8
+    /// What the scroll aims at: a 1 pt mark laid over the row, its bottom 8 pt below the row's (an alignment guide, so it
+    /// is placed there, not only drawn there), so the row stops 8 pt above the pad. An overlay takes no room, so the
+    /// layout around the row is unchanged. Measured: padding under the id and taken back outside it did not move the
+    /// scroll (the row still ended flush with the pad on its side).
+    private var codeRowMark: some View {
+        Color.clear.frame(height: 1)
+            .alignmentGuide(.bottom) { d in d[.bottom] - Self.codeRowGap }
+            .accessibilityHidden(true)
+            .id(Self.codeRowID)
+    }
     private static let pairRadius: CGFloat = 12
     /// After the pad has opened (about 0.25 s; twice that, to be past it): a scroll made as it starts aims at the old height.
     /// If it lands early, the row may sit under the pad until the person scrolls; nothing else is lost. The step is read
@@ -796,7 +804,7 @@ struct SignInView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .contain)
-            .padding(.bottom, Self.codeRowGap).id(Self.codeRowID).padding(.bottom, -Self.codeRowGap)
+            .overlay(alignment: .bottom) { codeRowMark }
         case .code(let email):
             // A fresh sign-in (fixedEmail): the signed-in account's own address, so no card and no New to Kosmos+?.
             title("Check your email")
