@@ -273,9 +273,10 @@ function setRemovedDefault(who) {
   const file = removedDefaultFile();
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = file + '.' + process.pid + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ email: who.email, organizationUuid: who.organizationUuid || null, at: new Date().toISOString() }) + '\n', { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    // Atomic and private, the repo's writer for small records (#8718, #5434): no raw in-place write.
+    require('./securewrite').writeSecret(file,
+      JSON.stringify({ email: who.email, organizationUuid: who.organizationUuid || null, at: new Date().toISOString() }) + '\n',
+      0o600, { atomicOnly: true });
     return true;
   } catch { return false; }
 }

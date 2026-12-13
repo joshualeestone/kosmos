@@ -1670,7 +1670,7 @@ async function start(opts) {
        removed account back mid-flow, and a non-re-auth flow would then finish on that file with no login seen. */
     removedHere = (!cd || acc.isDefaultDir(cd) === true) ? acc.removedDefault() : null;
   } catch { removedHere = null; }
-  const reauth = (opts != null && opts.reauth === true) || !!removedHere;
+  const reauth = !!removedHere || (opts != null && opts.reauth === true);   // not opening with '(': #1592's audit names enclosing functions by `name = (`
   /* kosmos#8728: a sign-in started from a remote session (Kosmos+) must not open a browser on THIS computer's screen,
      where nobody is looking and where a press of Authorize would sign in whichever claude.ai account that browser
      holds (claude's self-opened link carries a localhost callback). The person uses the link the page shows and pastes
