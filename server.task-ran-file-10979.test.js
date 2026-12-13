@@ -140,3 +140,35 @@ test('#10979 review 5: on a disk that ignores case, a path spelled in another ca
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.task.lastRunFile.name, 'r.csv');
 });
+
+test('#10979 review 6: a file too deep, or inside a folder Kosmos does not list, is refused as what it is', async () => {
+  const { id, n, folder } = fresh('Ran file limits');
+  fs.mkdirSync(path.join(folder, 'a', 'b', 'c', 'd'), { recursive: true });
+  fs.writeFileSync(path.join(folder, 'a', 'b', 'c', 'd', 'deep.csv'), 'x');
+  fs.mkdirSync(path.join(folder, 'dist'));
+  fs.writeFileSync(path.join(folder, 'dist', 'out.csv'), 'x');
+  fs.writeFileSync(path.join(folder, 'a', 'b', 'c', 'ok.csv'), 'x');
+  const deep = await ran(id, n, { note: 'x', file: path.join(folder, 'a', 'b', 'c', 'd', 'deep.csv') });
+  assert.equal(deep.status, 400);
+  assert.match(deep.json.error, /more than 3 folders down in the project folder/);
+  const dist = await ran(id, n, { note: 'x', file: path.join(folder, 'dist', 'out.csv') });
+  assert.equal(dist.status, 400);
+  assert.match(dist.json.error, /inside a dist folder, which Kosmos does not look in/);
+  assert.doesNotMatch(dist.json.error, new RegExp(folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'no folder path echoed');
+  const ok = await ran(id, n, { note: 'x', file: path.join(folder, 'a', 'b', 'c', 'ok.csv') });
+  assert.equal(ok.status, 200, 'CONTROL: 3 folders down is in: ' + JSON.stringify(ok.json));
+});
+
+test('#10979 review 6: a retry of a recorded run is that run even if its file moved since', async () => {
+  const { id, n, folder } = fresh('Ran file retry');
+  fs.writeFileSync(path.join(folder, 'r.csv'), 'x');
+  const first = await ran(id, n, { note: 'x', file: path.join(folder, 'r.csv'), run_id: 'abcdef0123456789' });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  fs.renameSync(path.join(folder, 'r.csv'), path.join(folder, 'moved.csv'));
+  projects.mutate(id, (pr) => { const t = tasks.byNumber(pr, n); t.lastRunAt = new Date(Date.now() - 5 * 60 * 1000).toISOString(); return pr; });
+  const retry = await ran(id, n, { note: 'x', file: path.join(folder, 'r.csv'), run_id: 'abcdef0123456789' });
+  assert.equal(retry.status, 200, JSON.stringify(retry.json));
+  assert.equal(retry.json.duplicate, true);
+  const other = await ran(id, n, { note: 'x', file: path.join(folder, 'r.csv'), run_id: '0123456789abcdef' });
+  assert.equal(other.status, 400, 'CONTROL: a new command naming the moved file is refused');
+});

@@ -31927,6 +31927,12 @@ const server = http.createServer(async (req, res) => {
             if (typeof body.file !== 'string' || !body.file.trim() || body.file.length > 4096 || !path.isAbsolute(body.file)) throw new Error('name the file as a full path, so this run was not recorded');
             const projF = projects.readAll().find((x) => x && x.id === id) || null;
             if (!projF || typeof projF.folder !== 'string' || !projF.folder) throw new Error('this project has no folder, so a run cannot name a file in it');
+            // Review 6: a retry of a command whose first attempt was recorded is that run (recordRun's id rule), so its
+            // file is not judged again: the duplicate answer below says so, even if the file has moved since.
+            const tF = tasks.byNumber(projF, taskRepeat[2]);
+            const idKey = typeof body.run_id === 'string' && /^[0-9a-f]{8,64}$/.test(body.run_id) ? (viaScreen ? 'person' : by) + ':' + body.run_id : null;
+            const already = !!(idKey && tF && Array.isArray(tF.recentRunIds) && tF.recentRunIds.includes(idKey));
+            if (!already) {
             const abs = path.resolve(body.file);
             const outside = (r) => !r || r === '..' || r.startsWith('..' + path.sep) || path.isAbsolute(r);
             let rel = path.relative(projF.folder, abs);
@@ -31935,11 +31941,17 @@ const server = http.createServer(async (req, res) => {
               // project (on a Mac /var is /private/var), so both sides are also compared by their real paths.
               try { rel = path.relative(fs.realpathSync.native(projF.folder), path.join(fs.realpathSync.native(path.dirname(abs)), path.basename(abs))); } catch { /* the sentence below */ }
             }
-            if (outside(rel)) throw new Error('that file is not in this project\'s folder (' + projF.folder + '), so it cannot be this run\'s proof, and this run was not recorded');
+            if (outside(rel)) throw new Error('that file is not in this project\'s folder, so it cannot be this run\'s proof, and this run was not recorded');
             if (rel.length > 500) throw new Error('that file\'s name inside the project folder is longer than 500 characters, so this run was not recorded');
+            // Review 6: the Files list's own limits, said as what they are rather than "not a file in the folder".
+            const segs = rel.split(path.sep);
+            if (segs.length - 1 > projects.LIST_MAX_DEPTH) throw new Error('that file is more than ' + projects.LIST_MAX_DEPTH + ' folders down in the project folder, deeper than Kosmos looks, so this run was not recorded');
+            const skipped = segs.slice(0, -1).find((x) => projects.LIST_SKIP_DIRS.has(x));
+            if (skipped) throw new Error('that file is inside a ' + skipped + ' folder, which Kosmos does not look in, so this run was not recorded');
             const got = projects.resolveListedFile(projF.folder, rel.split(path.sep).join('/'), 'this project\'s folder', { listed: true, act: 'check' });
             if (!got.ok) throw new Error(got.because + ', so this run was not recorded');
             runFile = { name: got.given, mtimeMs: got.st.mtimeMs };
+            }
           }
           task = tasks.recordRun(id, taskRepeat[2], viaScreen ? null : by, typeof body.note === 'string' ? guideMasked(viaScreen ? null : by, body.note) : undefined, Date.now(), { person: viaScreen, unchanged: body.unchanged === true, ...(runFile ? { file: runFile } : {}), runId: typeof body.run_id === 'string' ? body.run_id : null, value: typeof body.value === 'string' ? guideMasked(viaScreen ? null : by, body.value) : undefined });
         } else if (taskRepeat[3] === 'told') {

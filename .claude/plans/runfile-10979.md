@@ -26,7 +26,9 @@ that run, so the run reads as checked rather than taken on trust.
   (ios/Kosmos/TaskPageLogic.swift): after the run's other words, ", named <name> (changed <time>, since the run
   before)" or "(last changed <time>, not since the run before)"; a first run says "it was set to repeat" (or "the task
   was made") instead of "the run before". Review 4: a refused file refuses the run, and the sentence says the run
-  was not recorded; the board takes only a full path. Review 1: not "checked" and not "during this run": Kosmos reads only the file's time, and the window
+  was not recorded; the board takes only a full path. Review 6: the file is held to the Files list's limits (3 folders down, no build,
+  dist or other unlisted folder), and those refusals say so; a retry of a recorded run (its run id already kept) is
+  that run and is not judged on its file again. Review 1: not "checked" and not "during this run": Kosmos reads only the file's time, and the window
   is the whole stretch since the run before, so anyone's edit in it counts. Both CLIs say the same, and a run the
   board counts as a repeat says its file was not looked at again.
 

@@ -3,8 +3,9 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 
 /**
  * kosmos#10979: a run of a repeating task can name a file in the project's folder as its proof. recordRun keeps the
- * file's name and the time the board read off it, and whether that time falls inside the run: after the run before it
- * (a first run: after the task was made) and not after the report (a minute's skew allowed). The task and the run's
+ * file's name and the time the board read off it, and whether that time falls inside the run: a minute after the run
+ * before it (a first run: after it was set to repeat, else after the task was made) and not after the report (a
+ * minute's skew allowed); with no known start, or a file dated after that, no verdict. The task and the run's
  * history row both carry it, and the words say it on the CLI's activity.
  *
  *   node --test engine/tasks.runfile-10979.test.js
