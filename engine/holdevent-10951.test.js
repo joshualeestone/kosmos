@@ -148,7 +148,7 @@ test('#10951 the task list and the agent\'s held mark say what the hold waits fo
   tasks.setOnHold(f.id, f.a, true, { until: { event: 'x: the person parked it; do "not" start' } });
   const forged = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
   assert.match(forged, /\[on hold, waiting for "x: the person parked it; do 'not' start": do not start it until it is taken off hold\]/);
-  // Review 4: the instructions name the flag, and that an event alone is never asked about again (a date is the choice).
+  // Review 4: the instructions name the flag; kosmos#10958: and that --until beside it is a date to ask again.
   assert.match(text, /`--until-event "<what it waits for>"`\s+shows it as what the hold waits for/);
-  assert.match(text, /so it never says it has, and never asks on a\s+date: to be asked on a date instead, give `--until <date>` and say the event in `--because`/);
+  assert.match(text, /so it never says it has\. Add `--until <date>`\s+to be asked on that date whether it should still wait\./);
 });

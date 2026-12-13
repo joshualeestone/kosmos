@@ -2087,15 +2087,21 @@ const HOLD_EVENT_MAX = 80;
 /**
  * kosmos#7180: a hold's reopening condition, checked: { task: <n> } (another task of this project is closed) or
  * { at: <ISO time> } (that time has passed); kosmos#10951: or { event: <words> } (something outside Kosmos, which it
- * cannot see happen; tidied, at most HOLD_EVENT_MAX long, no brackets or control characters). Returns the value to
- * store, or throws (status 400 or 409) saying why.
+ * cannot see happen; tidied, at most HOLD_EVENT_MAX long, no brackets or control characters); kosmos#10958: or
+ * { event, at } (that event, with a date to ask again about it). Returns the value to store, or throws (status 400 or
+ * 409) saying why.
  * `p` is the project, `self` the held task's number, `now` the clock.
  */
 function holdUntilOf(raw, p, self, now = Date.now()) {
   const bad = (msg, status = 400) => { const e = new Error(msg); e.status = status; return e; };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad('a hold waits for a task (until.task), a time (until.at) or an event (until.event)');
   const keys = Object.keys(raw);
-  if (keys.length !== 1 || !['task', 'at', 'event'].includes(keys[0])) throw bad('a hold waits for one thing: a task (until.task), a time (until.at) or an event (until.event)');
+  /* kosmos#10958: the one two-part condition, an event with a date to ask again. Each part is checked as it is alone, so
+     the date has every rule a time hold's has. */
+  if (keys.length === 2 && keys.includes('event') && keys.includes('at')) {
+    return { event: holdUntilOf({ event: raw.event }, p, self, now).event, at: holdUntilOf({ at: raw.at }, p, self, now).at };
+  }
+  if (keys.length !== 1 || !['task', 'at', 'event'].includes(keys[0])) throw bad('a hold waits for one thing: a task (until.task), a time (until.at) or an event (until.event), or an event with a date to ask again (until.event and until.at)');
   /* kosmos#10951: an event outside the project, in a few words. Kosmos cannot check it, so it is never met by itself. */
   if (keys[0] === 'event') {
     if (typeof raw.event !== 'string') throw bad('the event a hold waits for must be words');
@@ -2148,7 +2154,8 @@ function holdUntilOf(raw, p, self, now = Date.now()) {
  * kosmos#7180: a held task's reopening condition as the board reads it now: null when it has none, else
  * { kind, words, met }: kind is 'task', 'at' or (kosmos#10951) 'event'; for a task or a time, words finish "on hold
  * until ..." ("task #12 is closed", "2026-11-02T09:00:00.000Z"); for an event they are its own words, met is always
- * false and unchecked is true (Kosmos cannot see it happen). A condition naming a task no longer on the
+ * false and unchecked is true (Kosmos cannot see it happen); kosmos#10958: an event with a date to ask again also has
+ * `at` (ISO), is checked, and is met once that date passes. A condition naming a task no longer on the
  * project counts as met: there is nothing left to wait for.
  */
 function holdUntilState(p, t, now = Date.now()) {
@@ -2158,9 +2165,11 @@ function holdUntilState(p, t, now = Date.now()) {
     const other = byNumber(p, u.task);
     return { kind: 'task', words: 'task #' + u.task + ' is closed', met: !other || progressOf(other).closed };
   }
+  const at = typeof u.at === 'string' ? Date.parse(u.at) : NaN;
+  /* kosmos#10958: an event with a date to ask again comes due on that date, as a time hold does (`at` says when). */
+  if (typeof u.event === 'string' && u.event && Number.isFinite(at)) return { kind: 'event', words: u.event, at: new Date(at).toISOString(), met: now >= at };
   // kosmos#10951: an event is shown, never checked: unchecked, so holdstale treats the hold as one with no condition.
   if (typeof u.event === 'string' && u.event) return { kind: 'event', words: u.event, met: false, unchecked: true };
-  const at = typeof u.at === 'string' ? Date.parse(u.at) : NaN;
   if (Number.isFinite(at)) return { kind: 'at', words: new Date(at).toISOString(), met: now >= at };
   return null;
 }
@@ -2235,11 +2244,15 @@ function setOnHold(projectId, n, onHold, { viaScreen = false, until = null, beca
        condition is checked (so it hears whose hold it is, not that its condition was wrong). */
     // Restating the stored condition is no change (and is not re-checked, so a met one is not refused as closed or past).
     const u1 = t.onHoldUntil;
-    const restates = until && typeof until === 'object' && !Array.isArray(until) && Object.keys(until).length === 1 && u1
-      && ((Number.isInteger(until.task) && until.task === u1.task)
+    /* kosmos#10958: an event with a date restates only as the same event at the same instant (the page's Save sends the
+       stored condition back as it is). */
+    const pair = (u) => u && typeof u === 'object' && !Array.isArray(u) && Object.keys(u).length === 2 && typeof u.event === 'string' && typeof u.at === 'string';
+    const restates = until && typeof until === 'object' && !Array.isArray(until) && u1 && (pair(until)
+      ? pair(u1) && until.event.replace(/\s+/g, ' ').trim() === u1.event && Date.parse(until.at) === Date.parse(u1.at)
+      : Object.keys(until).length === 1 && !pair(u1) && ((Number.isInteger(until.task) && until.task === u1.task)
         || (typeof until.at === 'string' && typeof u1.at === 'string' && Date.parse(until.at) === Date.parse(u1.at))
         // kosmos#10951: the same event, as holdUntilOf tidies it
-        || (typeof until.event === 'string' && typeof u1.event === 'string' && until.event.replace(/\s+/g, ' ').trim() === u1.event));
+        || (typeof until.event === 'string' && typeof u1.event === 'string' && until.event.replace(/\s+/g, ' ').trim() === u1.event)));
     if (onHold && until != null && !restates && isOnHold(t) && t.onHoldByPerson === true && viaScreen !== true) {
       const refused = new Error('the person put this task on hold, so only they can change what it waits for, on the screen');
       refused.status = 403;
@@ -2325,7 +2338,7 @@ function setOnHold(projectId, n, onHold, { viaScreen = false, until = null, beca
     };
   });
   // via: whether the person did it on the screen or a process (an agent) did, so an agent's hold never reads as the person's.
-  if (didChange) taskchat.record(projectId, changed.number, { kind: onHold ? 'hold-set' : 'hold-cleared', via: viaScreen === true ? 'screen' : 'agent', ...(markOnly ? { markOnly: true } : {}), ...(onHold && changed.onHoldForPerson === true ? { forPerson: true } : onHold && forCleared ? { forPersonCleared: true } : {}), ...(onHold && changed.onHoldUntil ? (typeof changed.onHoldUntil.event === 'string' ? { untilEvent: changed.onHoldUntil.event } : { until: Number.isInteger(changed.onHoldUntil.task) ? 'task #' + changed.onHoldUntil.task : changed.onHoldUntil.at })
+  if (didChange) taskchat.record(projectId, changed.number, { kind: onHold ? 'hold-set' : 'hold-cleared', via: viaScreen === true ? 'screen' : 'agent', ...(markOnly ? { markOnly: true } : {}), ...(onHold && changed.onHoldForPerson === true ? { forPerson: true } : onHold && forCleared ? { forPersonCleared: true } : {}), ...(onHold && changed.onHoldUntil ? (typeof changed.onHoldUntil.event === 'string' ? { untilEvent: changed.onHoldUntil.event, ...(typeof changed.onHoldUntil.at === 'string' ? { untilEventAt: changed.onHoldUntil.at } : {}) } : { until: Number.isInteger(changed.onHoldUntil.task) ? 'task #' + changed.onHoldUntil.task : changed.onHoldUntil.at })
     : onHold && hadUntil ? { untilCleared: true } : {}) });
   else if (tookOver) taskchat.record(projectId, changed.number, { kind: 'hold-set', via: 'screen' });   // the person made an agent's hold theirs
   // kosmos#7797 review 1: whether the mark came off, for a caller that asked to take it off (the CLI says which).

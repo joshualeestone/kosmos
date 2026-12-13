@@ -102,6 +102,8 @@ function phrase(ev, nameOfMember, opts) {
     case 'hold-set': return (ev.via === 'agent' ? 'Put on hold by an agent' : 'Put on hold')
       + (typeof ev.until === 'string' && ev.until ? ' until ' + own(/^task #\d+$/.test(ev.until) ? ev.until + ' is closed' : when(ev.until))
         : typeof ev.untilEvent === 'string' && ev.untilEvent ? ', waiting for ' + own(ev.untilEvent)   // kosmos#10951, never read as a time
+          // kosmos#10958: and the date it is to be asked about again, when one was given
+          + (typeof ev.untilEventAt === 'string' && ev.untilEventAt ? ' (to be asked about again on ' + own(when(ev.untilEventAt)) + ')' : '')
         : ev.untilCleared === true ? ', no longer waiting for anything' : '')
       // kosmos#7788: an agent's hold that waits on the person, or one that stopped waiting on them.
       + (ev.forPerson === true ? ', waiting on ' + (agent ? 'the person' : 'you') : ev.forPersonCleared === true ? ', no longer waiting on ' + (agent ? 'the person' : 'you') : '');
@@ -130,6 +132,10 @@ function phrase(ev, nameOfMember, opts) {
       const who = nameOf(ev.told) || 'its owner';
       // kosmos#7180: told because what the hold waited for happened, not because of the room's posts.
       if (typeof ev.met === 'string' && ev.met) {
+        /* kosmos#10958: an event with a date to ask again came due on its date; Kosmos cannot see the event itself. */
+        if (typeof ev.metEvent === 'string' && ev.metEvent) {
+          return 'Its date to ask again passed (' + own(when(ev.met)) + '), waiting for ' + own(ev.metEvent) + '; ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was asked whether it can come off hold');
+        }
         return 'What its hold waited for happened (' + own(when(ev.met)) + '); ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was told it can come off hold');
       }
       return ev.reached === false ? 'Still on hold while ' + who + ' worked in its project room; Kosmos could not reach ' + who

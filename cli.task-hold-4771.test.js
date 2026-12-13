@@ -168,6 +168,34 @@ test('#10951 Mac CLI: task hold --until-event sends the event as words, escaped,
   });
 });
 
+test('#10958 Mac CLI: --until beside --until-event is the event\'s date to ask again, in any order', { skip: SKIP_POSIX_SHELL }, async () => {
+  const stored = { event: 'the PR merges', at: '2026-12-20T00:00:00.000Z' };
+  await withBoard((w) => [200, { task: { number: Number(w.n), onHold: true, onHoldUntil: stored, ...(w.body.forPerson ? { onHoldForPerson: true } : {}) } }], async (env, writes) => {
+    const r = await runCli(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges', '--until', '2026-12-20'], env);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.deepEqual(writes[0].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' } });
+    // The date said back is the board's stored one, as for --until alone.
+    assert.match(r.stdout, /It waits for: the PR merges\. Kosmos cannot see that happen, so take it off hold when it does; it asks you again at 2026-12-20T00:00:00\.000Z\./);
+    // The other order, with --because after both and --for-you between them.
+    const b = await runCli(['task', 'hold', 'p1', '3', '--until', '2026-12-20', '--for-you', '--until-event', 'the PR merges', '--because', 'price first'], env);
+    assert.equal(b.code, 0, b.stdout + b.stderr);
+    assert.deepEqual(writes[1].body, { onHold: true, until: { event: 'the PR merges', at: '2026-12-20' }, because: 'price first', forPerson: true });
+    // A --until that is the VALUE of --because is words, not a date.
+    const v = await runCli(['task', 'hold', 'p1', '3', '--until-event', 'the PR merges', '--because', '--until'], env);
+    assert.equal(v.code, 0, v.stdout + v.stderr);
+    assert.deepEqual(writes[2].body, { onHold: true, until: { event: 'the PR merges' }, because: '--until' });
+    // CONTROL: --until alone is still a time hold.
+    const t = await runCli(['task', 'hold', 'p1', '3', '--until', '2026-12-20'], env);
+    assert.equal(t.code, 0, t.stdout + t.stderr);
+    assert.deepEqual(writes[3].body, { onHold: true, until: { at: '2026-12-20' } });
+    for (const args of [['--until-event', 'x', '--until'], ['--until-event', 'x', '--until', 'next week'], ['--until-event', 'x', '--until', '2026-12-20', '--until-task', '5']]) {
+      const bad = await runCli(['task', 'hold', 'p1', '3', ...args], env);
+      assert.equal(bad.code, 2, args.join(' ') + ': ' + bad.stdout + bad.stderr);
+    }
+    assert.equal(writes.length, 4, 'a refused pair was sent');
+  });
+});
+
 test('#7180 Mac CLI: task list says what a hold waits for', { skip: SKIP_POSIX_SHELL }, async () => {
   const b = board(() => [200, {}]);
   b.server.removeAllListeners('request');
@@ -179,6 +207,7 @@ test('#7180 Mac CLI: task list says what a hold waits for', { skip: SKIP_POSIX_S
         { number: 2, sentence: 'waits for a time', onHold: true, onHoldUntil: { at: '2026-11-02T09:00:00.000Z' } },
         { number: 3, sentence: 'a bare hold', onHold: true },
         { number: 4, sentence: 'waits for an event', onHold: true, onHoldUntil: { event: 'the PR merges' } },   // kosmos#10951
+        { number: 5, sentence: 'an event with a date', onHold: true, onHoldUntil: { event: 'the PR merges', at: '2026-12-20T00:00:00.000Z' } },   // kosmos#10958
       ] }));
     }
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -193,6 +222,7 @@ test('#7180 Mac CLI: task list says what a hold waits for', { skip: SKIP_POSIX_S
     assert.match(r.stdout, /\[2\] \[on hold until 2026-11-02T09:00:00\.000Z\] waits for a time/);
     assert.match(r.stdout, /\[3\] \[on hold\] a bare hold/, 'CONTROL: a bare hold');
     assert.match(r.stdout, /\[4\] \[on hold for the PR merges\] waits for an event/);
+    assert.match(r.stdout, /\[5\] \[on hold for the PR merges, to be asked about again at 2026-12-20T00:00:00\.000Z\] an event with a date/);
   } finally { await new Promise((r) => b.server.close(r)); }
 });
 

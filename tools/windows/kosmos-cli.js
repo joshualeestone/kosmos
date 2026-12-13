@@ -181,7 +181,7 @@ const USAGE = {
     '      --clear                                                  take its checks off',
     '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --file: a met one\'s proof, from your Files folder or this project\'s folder; --built: then mark it built)',
     '  kosmos task hold <project-id> <task-number>                   put it on hold (Kosmos stops nudging anyone about it or handing it out; a reason is up to 200 characters)',
-    '      [--until-task <n> | --until <date or time> | --until-event "<words>"]  ...and say what it waits for; Kosmos tells its owner when a task or time is met',
+    '      [--until-task <n> | --until <date or time> | --until-event "<words>" [--until <date>]]  ...and say what it waits for; Kosmos tells its owner when a task or time is met',
     '      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them',
     '      [--suggest "<answer>"]                                      ...with --for-you: your suggested answer, shown beside the question',
     '      [--not-for-you]                                             ...or it no longer waits on them: it stays on hold, off their list',
@@ -2645,12 +2645,14 @@ function builtInputTag(x) {
 function holdUntilWords(x) {
   const u = x && x.onHoldUntil;
   if (u && Number.isInteger(u.task)) return ' until task ' + u.task + ' is closed';
+  // kosmos#10958: an event first, so an event with a date to ask again says both.
+  if (u && typeof u.event === 'string' && u.event.trim()) return ' for ' + u.event.replace(/\s+/g, ' ').trim()   // kosmos#10951
+    + (typeof u.at === 'string' ? ', to be asked about again at ' + String(u.at).replace(/\s+/g, ' ').trim() : '');
   if (u && typeof u.at === 'string') return ' until ' + String(u.at).replace(/\s+/g, ' ').trim();
-  if (u && typeof u.event === 'string' && u.event.trim()) return ' for ' + u.event.replace(/\s+/g, ' ').trim();   // kosmos#10951
   return '';
 }
 
-const HOLD_USAGE = 'Usage: kosmos task hold <project-id> <task-number> [--because "<why>"] [--for-you [--suggest "<answer>"] | --not-for-you] [--until-task <task-number> | --until-event "<what it waits for>" | --until <a date (midnight UTC) or a time with its zone, like 2026-11-02 or 2026-11-02T09:00-05:00>]   (--because and --suggest: up to 200 characters each)';
+const HOLD_USAGE = 'Usage: kosmos task hold <project-id> <task-number> [--because "<why>"] [--for-you [--suggest "<answer>"] | --not-for-you] [--until-task <task-number> | --until-event "<what it waits for>" [--until <a date to ask again>] | --until <a date (midnight UTC) or a time with its zone, like 2026-11-02 or 2026-11-02T09:00-05:00>]   (--because and --suggest: up to 200 characters each)';
 /* #4771, as install/kosmos cmd_task hold|unhold: put a task on hold, or take it off. A board write, like close. */
 function taskHoldAs(want) {
   return async function taskHold(ctx, args) {
@@ -2677,6 +2679,18 @@ function taskHoldAs(want) {
     if (sawSuggest && !(suggest && suggest.trim())) { ctx.err('--suggest needs a few words, so nothing was done.'); ctx.err(HOLD_USAGE); return 2; }
     if (sawSuggest && !forPerson) { ctx.err('--suggest goes with --for-you (a suggested answer to what you ask your person), so nothing was done.'); ctx.err(HOLD_USAGE); return 2; }
     if (forPerson && notForPerson) { ctx.err('Give --for-you or --not-for-you, not both, so nothing was done.'); ctx.err(HOLD_USAGE); return 2; }
+    /* kosmos#10958, as install/kosmos: --until <date> beside --until-event is the event's date to ask again. It is taken out
+       first, wherever it is, so the rest reads as a hold with the one condition. */
+    let askAt = null;
+    if (want) {
+      const optAt = (name) => { let prev = ''; for (let i = 2; i < args.length; i++) { if (args[i] === name && !TAKES.has(prev)) return i; prev = TAKES.has(prev) ? '' : args[i]; } return -1; };
+      const un = optAt('--until');
+      if (optAt('--until-event') >= 0 && un >= 0) {
+        askAt = args[un + 1] || '';
+        if (!/^[0-9TtZz:.+-]+$/.test(askAt)) { ctx.err('--until needs a date or time, like 2026-11-02 or 2026-11-02T09:00Z.'); return 2; }
+        args = [...args.slice(0, un), ...args.slice(un + 2)];
+      }
+    }
     /* kosmos#7749: why it is parked, right after the task number or after a condition, as install/kosmos. */
     let because = null;
     const at = want ? args.indexOf('--because') : -1;
@@ -2698,7 +2712,7 @@ function taskHoldAs(want) {
         if (!/^[1-9][0-9]*$/.test(value || '')) { ctx.err('--until-task needs a task number, from: kosmos task list <project-id>.'); return 2; }
         until = { task: Number(value) };
       } else if (flag === '--until-event') {
-        until = { event: value };   // kosmos#10951: an event outside the project; the board checks its length
+        until = askAt ? { event: value, at: askAt } : { event: value };   // kosmos#10951: an event outside the project; the board checks its length
       } else if (flag === '--until') {
         if (!/^[0-9TtZz:.+-]+$/.test(value || '')) { ctx.err('--until needs a date or time, like 2026-11-02 or 2026-11-02T09:00Z.'); return 2; }
         until = { at: value };
@@ -2734,7 +2748,11 @@ function taskHoldAs(want) {
       if (next) ctx.out(next);
       if (/assign it now\.$/.test(next)) ctx.out('  kosmos task assign ' + project + ' ' + num + ' <agent>');
       if (until && until.task) ctx.out('It waits for task ' + value + ' to be closed; Kosmos tells its owner when it is.');
-      else if (until && until.event) ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does.');
+      else if (until && until.event && until.at) {
+        // kosmos#10958: the date as the board stored it (UTC), as for --until alone.
+        const on = r.json.task.onHoldUntil && typeof r.json.task.onHoldUntil.at === 'string' ? r.json.task.onHoldUntil.at : until.at;
+        ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does; it asks you again at ' + on + '.');
+      } else if (until && until.event) ctx.out('It waits for: ' + value + '. Kosmos cannot see that happen, so take it off hold when it does.');
       else if (until) {
         // The time as the board stored it (UTC), not as typed: a bare date is midnight UTC.
         const at = r.json.task.onHoldUntil && typeof r.json.task.onHoldUntil.at === 'string' ? r.json.task.onHoldUntil.at : value;

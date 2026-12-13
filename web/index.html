@@ -81546,6 +81546,8 @@ function tkActPhrase(ev, p) {
     case 'hold-set': return (ev.via === 'agent' ? 'Put on hold by an agent' : 'Put on hold')
       + (typeof ev.until === 'string' && ev.until ? ' until ' + (/^task #\d+$/.test(ev.until) ? ev.until + ' is closed' : when(ev.until))
         : typeof ev.untilEvent === 'string' && ev.untilEvent ? ', waiting for ' + ev.untilEvent   // kosmos#10951, never read as a time
+          // kosmos#10958: and the date it is to be asked about again, when one was given
+          + (typeof ev.untilEventAt === 'string' && ev.untilEventAt ? ' (to be asked about again on ' + when(ev.untilEventAt) + ')' : '')
         : ev.untilCleared === true ? ', no longer waiting for anything' : '')
       // kosmos#7788: an agent's hold that waits on the person, or one that stopped waiting on them.
       + (ev.forPerson === true ? ', waiting on you' : ev.forPersonCleared === true ? ', no longer waiting on you' : '');
@@ -81574,6 +81576,10 @@ function tkActPhrase(ev, p) {
       const who = nameOf(ev.told) || 'its owner';
       // kosmos#7180: told because what the hold waited for happened, not because of the room's posts.
       if (typeof ev.met === 'string' && ev.met) {
+        /* kosmos#10958: an event with a date to ask again came due on its date; Kosmos cannot see the event itself. */
+        if (typeof ev.metEvent === 'string' && ev.metEvent) {
+          return 'Its date to ask again passed (' + when(ev.met) + '), waiting for ' + ev.metEvent + '; ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was asked whether it can come off hold');
+        }
         return 'What its hold waited for happened (' + when(ev.met) + '); ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was told it can come off hold');
       }
       return ev.reached === false ? 'Still on hold while ' + who + ' worked in its project room; Kosmos could not reach ' + who
@@ -83090,6 +83096,10 @@ function tkPaintHoldUntil(p, t) {
   const why2 = why + (sug ? '<span class="tk-hold-suggest" style="overflow-wrap:anywhere;">' + esc(sug) + '</span> ' : '');
   const html = why2 + (!u ? ''
     : ev ? 'Waiting for: ' + esc(ev) + (/[.!?]$/.test(ev) ? '' : '.')
+      // kosmos#10958: and the date to ask again about it, from the board's reading (u.at, u.met), never this page's clock.
+      + (typeof u.at === 'string' && Number.isFinite(Date.parse(u.at))
+        ? (u.met === true ? ' Its date to ask again has passed, so this can come off hold if that has happened.'
+          : ' To be asked about again ' + esc(tkHoldWhen(Date.parse(u.at))) + '.') : '')
     : m ? (gone ? 'Task ' + n + ' is no longer on this project, so this can come off hold.'
       : u.met === true ? 'Task ' + n + ' is closed, so this can come off hold.' : 'Waiting for task ' + n + ' to close.')
     : Number.isFinite(at) ? (u.met === true ? 'That time has passed, so this can come off hold.' : 'Waiting until ' + esc(tkHoldWhen(at)) + '.')
