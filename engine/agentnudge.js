@@ -72,7 +72,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
       if (tasks.isOnHold(t)) continue;
       if (require('./taskrepeat').holdsNoWorkNow(t, now)) continue;   // #4787, kosmos#10944: between runs (or answered early) no work
       const prog = tasks.progressOf(t);
-      // kosmos#10696 part 3: a built repeating task is still nudged for a due run (holdsNoWorkNow above skips it between runs).
+      // kosmos#10696 part 3: a built repeating task is still nudged for a due run (holdsNoWorkNow above skips it between runs, or when an early run answered the slot).
       if (prog.closed || (tasks.builtFor(t, session) && !t.repeat)) continue;   // kosmos#10696 part 3, as assigner.hasOpenWork
       if (require('./projects').isSwarmOff(p, session)) continue;
       // kosmos#9513: nothing on it can be looked at before a day to come. `seen.waiting`, for the caller that asked.

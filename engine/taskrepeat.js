@@ -370,7 +370,9 @@ function firstUnanswered(t, now) {
    while the slot that is due was already answered by an early run (firstUnanswered, missedRuns' rule): an hourly run
    reported at 09:50 answers 10:00, so from 10:00 to 11:00 nothing is owed, nothing is missed, and the agent is free for
    other work. waitingForNextRun keeps its own answer (a 09:55 run leaves 10:00 due in its tests); the Assigner and the
-   Prompter's open-work list ask this instead, so they agree with the missed count. */
+   Prompter's open-work list ask this instead, so they agree with the missed count. The second arm matters only where
+   the run grace is narrower than the early window (an hourly rule); for rules two hours or more apart the two are
+   equal, so waitingForNextRun already covers an early run. */
 function holdsNoWorkNow(t, now = Date.now()) {
   if (!t || !t.repeat) return false;
   if (waitingForNextRun(t, now)) return true;

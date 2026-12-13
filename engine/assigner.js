@@ -167,8 +167,9 @@ function hasOpenWork(session, projects) {
    holds nothing here, because the person turned its swarm work off; and a review-only holder (#7429) holds nothing
    here either; in both cases its tree is free to the others. Its callers have
    already left out closed tasks and paused projects, hasOpenWork's other two checks (review 7). */
-function busyHold(p, t, who) {
-  if (tasks.isOnHold(t) || require('./taskrepeat').holdsNoWorkNow(t)) return false;   // kosmos#10944: as hasOpenWork
+function busyHold(p, t, who, now = Date.now()) {
+  // kosmos#10944: as hasOpenWork. `now`: failoverPick passes the step's clock, the one stalledParts judged by.
+  if (tasks.isOnHold(t) || require('./taskrepeat').holdsNoWorkNow(t, now)) return false;
   /* #7429 review 1: a review-only member holding ANY part (usually a review subtask; a build task a person gave it by
      hand counts the same) never takes the tree's other tasks, so it does not lock the tree away from builders, as a
      member switched off does not. The cost, accepted: a builder can then be on a tree beside it. */
@@ -534,7 +535,7 @@ function personGiveAt(t, x) {
 
 /* #5382: the stalled part this idle agent takes, if any: in a project it belongs to (and is not swarm-off in), held by
    an agent on a DIFFERENT provider (the same provider is likely the same limit), not already moved this step. */
-function failoverPick(session, runner, stalled, projects, movedParts, taken = new Set()) {
+function failoverPick(session, runner, stalled, projects, movedParts, taken = new Set(), now = Date.now()) {
   for (const s of stalled) {
     if (!s.fromRunner || !runner || s.fromRunner === runner || movedParts.has(s.projectId + '#' + s.n + '#' + s.partId)) continue;
     const p = projects.find((q) => q.id === s.projectId);
@@ -549,10 +550,10 @@ function failoverPick(session, runner, stalled, projects, movedParts, taken = ne
     /* Review 3: the stalled holder is left out only if every busy part it holds in this tree is stalled (so movable);
        one it keeps (given after its limit began, say) would make it, and this agent, two builders on the tree. */
     const keeps = (p.tasks || []).some((x) => x && typeof x.number === 'number' && !tasks.progressOf(x).closed
-      && tasks.rootIn(tree, x) === root && busyHold(p, x, s.from)
+      && tasks.rootIn(tree, x) === root && busyHold(p, x, s.from, now)
       && tasks.progressOf(x).parts.some((y) => y.who === s.from && !y.closedAt
         && !stalled.some((z) => z.projectId === p.id && z.n === x.number && z.partId === y.id)));
-    if (treeIsOthers(p, tree, tasks.treeHolders(p, tree, (x, who) => busyHold(p, x, who)), root, session, taken, keeps ? null : s.from)) continue;
+    if (treeIsOthers(p, tree, tasks.treeHolders(p, tree, (x, who) => busyHold(p, x, who, now)), root, session, taken, keeps ? null : s.from)) continue;
     return { ...s, treeKey: p.id + '#tree#' + root + '#' + session };
   }
   return null;
@@ -635,7 +636,7 @@ function step({ prev, roster, setting, records, commitments, goals, now, runners
     if (held !== null) continue;
     /* #5382: work stalled on a rate-limited agent comes before the backlog: it was already started for somebody. */
     const heldBack = { young: false };   // #9168
-    const moved = stalled.length ? failoverPick(session, runnerOf.get(session) || null, stalled, projects, movedParts, taken) : null;
+    const moved = stalled.length ? failoverPick(session, runnerOf.get(session) || null, stalled, projects, movedParts, taken, now) : null;
     const choice = moved
       ? { projectId: moved.projectId, n: moved.n, partId: moved.partId, from: moved.from, treeKey: moved.treeKey }
       : pick(session, projects, taken, now, heldBack);

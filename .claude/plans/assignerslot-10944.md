@@ -7,7 +7,7 @@ Card: kosmos#10944 (found in review of #10939).
 The Assigner decides whether a repeating task holds work with `taskrepeat.waitingForNextRun`: the last run plus a
 2-minute run grace. `missedRuns` answers a slot with a run up to the early window before it (15 minutes for an hourly
 job). So an hourly run reported at 09:50 answers 10:00, nothing is owed until 11:00, yet from 10:00 the Assigner held
-the agent busy, gave it no other work, and nobody nudged it. Up to 75 idle minutes an hour.
+the agent busy, gave it no other work, and nobody nudged it. Up to an hour of an idle agent held as busy (from the slot to the next one; the card's 75 counts the next slot's grace, which is real work).
 
 ## The call
 
@@ -16,6 +16,8 @@ the agent busy, gave it no other work, and nobody nudged it. Up to 75 idle minut
 repeating task is somebody's work now:
 
 - `engine/assigner.js`: `hasOpenWork`, `busyHold`, `stallable`
+- `failoverPick` takes the step's `now` and hands it to `busyHold`, so the stall test (stalledParts, already on the
+  step's clock) and the busy test read one instant; other busyHold callers keep the real clock, as before.
 - `engine/agentnudge.js`: `openParts` (the Prompter). Its own `missedRuns` check already skipped an early-answered
   slot (#10939); asking the same helper first keeps the three callers on one rule.
 
