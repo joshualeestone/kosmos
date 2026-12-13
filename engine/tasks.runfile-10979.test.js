@@ -53,7 +53,7 @@ test('#10979: a file changed between the run before and this report is "in the r
   assert.equal(rows[2].fileInRun, false);
 });
 
-test('#10979 review 4: a first run is judged from when the repeat was set (else when the task was made); past the report it is not in the run', () => {
+test('#10979 review 4: a first run is judged from when the repeat was set (else when the task was made); past the report and its minute it gets no verdict', () => {
   const { id, n } = freshRepeating();
   const setAt = Date.parse(stored(id, n).repeatSetAt);
   assert.ok(Number.isFinite(setAt), 'CONTROL: setting the repeat records when');
@@ -75,7 +75,8 @@ test('#10979 review 4: a first run is judged from when the repeat was set (else 
   assert.equal(stored(c.id, c.n).lastRunFile.inRun, true, 'half a minute after the report: a clock a little ahead');
   const d = freshRepeating();
   tasks.recordRun(d.id, d.n, 'mara', 'export', T0, { file: { name: 'report.csv', mtimeMs: T0 + 5 * MIN } });
-  assert.equal(stored(d.id, d.n).lastRunFile.inRun, false, 'five minutes after the report is not this run');
+  assert.equal('inRun' in stored(d.id, d.n).lastRunFile, false, 'review 5: five minutes after the report is a file dated ahead: no verdict');
+  assert.equal('fileInRun' in runs(d.id, d.n)[0], false);
 });
 
 test('#10979: a run without a file clears the last one; a bad file shape is refused and records nothing', () => {
