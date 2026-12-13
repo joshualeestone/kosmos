@@ -5516,8 +5516,9 @@ body:not(.consolidated).pj-roadmap .pj-rm-strip {
    1.5rem. Josh 2026-08-19: "Header should be larger" — it carried no
    size rule at all before this and fell to the base h2. */
 /* kosmos#10981: overflow-wrap lets a task title with a long unbroken run (a pasted address) wrap inside the heading
-   instead of widening the page; ordinary words still break only at spaces. It matches the project name too, where that
-   heading's own nowrap rule (.pjtitle #pj-one-name, below) leaves it nothing to do. */
+   instead of widening the page; a word breaks inside itself only when it cannot fit a line alone. It also matches the
+   project name, which it leaves as it was (its own nowrap rule on a computer, the same rule already on a phone), and
+   the Documents heading (fixed words). */
 .pjtitle h2 { font-size: 1.375rem; margin: 0; overflow-wrap: anywhere; }
 .pj3 { display: grid; grid-template-columns: minmax(0, 20%) minmax(0, 1fr) minmax(0, 20%); gap: 16px; align-items: start; }
 @media (max-width: 68rem) { .pj3 { grid-template-columns: minmax(0, 1fr); } }
