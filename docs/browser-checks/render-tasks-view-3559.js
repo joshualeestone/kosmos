@@ -748,7 +748,9 @@ function chk(ok, label, extra) {
            that was the run instead of saying it was missed, and names the post. It stays red (a run is still not recorded).
            The post is taken out again, so the steps below see the room as before. Control: `never` above, no post. */
         const messagesEngine = require('../../engine/messages');
-        const nine = new Date(); nine.setHours(9, 0, 0, 0); if (nine.getTime() > Date.now()) nine.setDate(nine.getDate() - 1);
+        /* kosmos#10991: the latest MISSED 9am, not the latest 9am: a slot counts as missed only after the miss grace
+           (engine/taskrepeat.js MISS_GRACE_MS, 15 minutes), so from 9:00 to 9:15 it is still yesterday's. */
+        const nine = new Date(); nine.setHours(9, 0, 0, 0); if (nine.getTime() + 15 * 60000 > Date.now()) nine.setDate(nine.getDate() - 1);
         const roomPost = { kind: 'post', id: 'm10696', from: 'rex', project: news.id, to: [], text: 'bounced addresses cleaned', outcomes: {}, at: new Date(nine.getTime() + 5 * 60000).toISOString() };
         /* engine/messages.js record() gives no reader a post stamped before its project was made (#7185), and this
            project was made when the check started, after the post's time: so it is dated back with the repeat rule
