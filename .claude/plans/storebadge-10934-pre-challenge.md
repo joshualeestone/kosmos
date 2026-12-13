@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: storebadge-10934
-diff_hash: 5c79b6d781b65c6c5679e46eb301459ee9dbd6e8c838e7f967617ced4c5a4bef
+diff_hash: c92f0501b82d491234dd7ac18586510391fb6a84f9800c7b0e026086f53fcb9e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T00:35:42Z
-iterations: 7
+timestamp: 2026-12-13T02:11:13Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 7
-**Converged:** Yes. Round 7 (whole branch, Sonnet, after round 6 on Opus) found no BLOCKER and no WARNING. Rounds 3 to 7 followed the design review (Mona Lisa: the X outside the clear space and to the badge's right, one black Apple badge, 44 px store links), which changed the code after round 2.
+**Iterations:** 8
+**Converged:** Yes. Round 7 (whole branch, Sonnet, after round 6 on Opus) found no BLOCKER and no WARNING. Round 8 (whole branch, Opus, the last the 8-round rule allows) reviewed the two browser-check fixes made after CI's Linux browser-checks run and found no BLOCKER; its WARNINGs are deferred (below). Rounds 3 to 7 followed the design review (Mona Lisa: the X outside the clear space and to the badge's right, one black Apple badge, 44 px store links), which changed the code after round 2.
 **Total findings:** 4 WARNINGs and 8 NITs in round 1; 3 NITs in round 2
 **Fixed:** 4 WARNINGs and 2 NITs | **Kept, with reasons:** the rest (below)
 
@@ -71,6 +71,15 @@ converged: true
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 3 NITs
 - It swept every fixed and sticky rule in the page: nothing else at the bottom left at 1160 px or wider. NITs (the "(opens in your browser)" wording shared with What's New, a body-wide :has, the PNG test fallback) --> KEPT: wording matches #10681's and changes together if at all; cost reasoned negligible; the bytes are pinned elsewhere.
+
+#### Iteration 8 (whole branch, after CI's Linux browser-checks run)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 3 NITs
+- Both check fixes keep their checks able to fail: x 200 is bare canvas at 1280x1200 on the gutter arm's page; removing the :has(:focus-visible) rule turns the WebKit arm red, and its new :focus-visible assertion makes a missed keyboard modality loud.
+- [WARNING] neither fix has run on Linux yet --> DONE by pushing; the Linux browser-checks job on this head decides.
+- [WARNING] the gutter comment says the badge is about 120 wide; in that harness its artwork 404s and it is alt text --> DEFERRED (8-round rule): follow-up task, the x taken from the badge's measured right edge and the comment corrected.
+- [WARNING] the Shift-then-focus modality was measured on Mac WebKit only --> DEFERRED: if Linux disagrees the arm fails red (it cannot pass falsely); the follow-up then moves it to a real Tab onto the X.
+- NITs (a kapptabs focus rule kept for the plusnavy sweep; focus after the X closes the badge; Settings' bottom left unchecked) --> DEFERRED to the same follow-up.
 
 ### Validation
 - tools/pre-pr.sh: rc 0 at 677d546084 (582 test files and the gates); every web.* test (4425) passes; later commits re-ran web.storebadge-10934 and render-storebadge-10934 in both engines.
