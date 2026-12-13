@@ -9155,6 +9155,8 @@ html.has-speak .asp-speak { display: grid; }
           padding: var(--space-3) var(--space-3); border-radius: var(--radius-control);
           font: var(--text-callout) var(--font-ui); color: var(--k-ink); min-height: 24px; }
 .pj-doc:hover { background: var(--k-bg); }
+.pj-doc.pj-doc-gone { cursor: default; }
+.pj-doc.pj-doc-gone:hover { background: none; }   /* kosmos#11014: not a link, so no hover as if it were one */
 .pj-doc:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
 .pj-doc-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-doc-w { flex: 0 0 auto; font: var(--text-caption) var(--font-ui); color: var(--k-ink-2); }
@@ -85165,6 +85167,18 @@ async function openDocsView() {
       }
       if (!atts.length) return;
       for (const a of atts) {
+        /* kosmos#11014: a file the room route marks `gone` (kosmos#10780) is listed by name with the room card's words, and
+           is not a link: this list must not offer a file the board no longer holds. */
+        if (a.gone === 'backup' || a.gone === 'removed') {
+          const g = document.createElement('span');
+          g.className = 'pj-doc pj-doc-gone';
+          g.insertAdjacentHTML('afterbegin', fileIcon(a.name || ''));
+          const gn = document.createElement('span'); gn.className = 'pj-doc-n'; gn.textContent = a.name || 'a file';
+          const gw = document.createElement('span'); gw.className = 'pj-doc-w att-bad';
+          gw.textContent = a.gone === 'backup' ? 'This file was not in the backup' : 'This file is no longer here';
+          g.append(gn, gw); convo.append(g);
+          continue;
+        }
         const b = document.createElement('a');
         b.className = 'pj-doc'; b.href = a.url; b.target = '_blank'; b.rel = 'noopener';
         b.insertAdjacentHTML('afterbegin', fileIcon(a.name || ''));

@@ -6251,12 +6251,7 @@ function dmServeRows(rows, name, card) {
   });
   /* kosmos#11014: a file this chat no longer holds (left out of a backup, or taken away) is marked `gone`, as a room's
      post is (kosmos#10780), so neither the page nor the iPhone offers to open it. */
-  const present = reacted.map((m) => (m && (m.attachment || Array.isArray(m.attachments)) ? {
-    ...m,
-    ...(m.attachment && typeof m.attachment === 'object' ? { attachment: attachments.withPresence(m.attachment, name, 'agent') } : {}),
-    ...(Array.isArray(m.attachments) ? { attachments: m.attachments.map((a) => attachments.withPresence(a, name, 'agent')) } : {}),
-  } : m));
-  return withPreviews(present);
+  return withPreviews(reacted.map((m) => attachments.rowWithPresence(m, name, 'agent')));
 }
 /* The setup guide's words with anything shaped like a secret masked (engine/secretmask.js).
    Logs that a mask fired and which kinds, never the value. Any other agent's text passes unchanged. */
@@ -33495,11 +33490,7 @@ const server = http.createServer(async (req, res) => {
       project: { id: project.id, name: project.name },
       agent: member,
       // kosmos#11014: a file this project no longer holds is marked `gone`, as on the room's posts (kosmos#10780).
-      messages: withPreviews(guideMaskedRows(Array.isArray(messages) ? messages.map((m) => (m && (m.attachment || Array.isArray(m.attachments)) ? {
-        ...m,
-        ...(m.attachment && typeof m.attachment === 'object' ? { attachment: attachments.withPresence(m.attachment, id) } : {}),
-        ...(Array.isArray(m.attachments) ? { attachments: m.attachments.map((a) => attachments.withPresence(a, id)) } : {}),
-      } : m)) : messages, guideMember)),
+      messages: withPreviews(guideMaskedRows(Array.isArray(messages) ? messages.map((m) => attachments.rowWithPresence(m, id)) : messages, guideMember)),
       olderCount,
       historyBecause,
       // See the block above: withheld is not unreadable, and the page says a

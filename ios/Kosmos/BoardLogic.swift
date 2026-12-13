@@ -2628,7 +2628,8 @@ enum Board {
         }
     }
     static func attachmentMeta(_ a: Attachment) -> String {
-        [fileWord(type: a.type, name: a.name, kind: a.kind), sizeText(a.size), a.incomplete ? incompleteWords : "", goneWords(a) ?? ""]
+        // kosmos#11014: a file the Mac no longer holds says only that, as the board's card does (never "send again").
+        [fileWord(type: a.type, name: a.name, kind: a.kind), sizeText(a.size), a.incomplete && a.gone == nil ? incompleteWords : "", goneWords(a) ?? ""]
             .filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
     }
 

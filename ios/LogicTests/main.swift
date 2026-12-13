@@ -1960,6 +1960,9 @@ do {
         check(one("")?.gone == nil && Board.goneWords(one("")!) == nil && !Board.attachmentMeta(one("")!).contains("This file"),
               "kosmos#11014: control, no field: the file is there")
         check(one(#","gone":"elsewhere""#)?.gone == nil && one(#","gone":true"#)?.gone == nil, "kosmos#11014: only the two words the Mac writes count")
+        check(!Board.attachmentMeta(one(#","incomplete":true,"gone":"backup""#)!).contains("send again")
+              && Board.attachmentMeta(one(#","incomplete":true,"gone":"backup""#)!).hasSuffix("This file was not in the backup"),
+              "kosmos#11014: a file both cut short and gone says only that it is gone, as the board's card does")
     }
     let fw = { (t: String, n: String, k: String) in Board.fileWord(type: t, name: n, kind: k) }
     check(fw("", "x.XLSX", "other") == "Excel spreadsheet" && fw("application/vnd.ms-powerpoint", "x", "other") == "PowerPoint"
