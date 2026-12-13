@@ -92,7 +92,7 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     assert.deepEqual([json.items[2].number, json.items[2].at], [held, null]);
     const untold = await (await get('?as=text', tok)).text();
     assert.match(untold, /^Waiting on your person, oldest first \(2\):\n/, untold);
-    assert.match(untold, new RegExp('Kosmos has not seen you ask them[^\\n]*\\n- marked \\d+ minutes? ago: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain to buy"'), untold);
+    assert.match(untold, new RegExp('Kosmos has not seen you ask them[^\\n]*\\n- marked up to \\d+ minutes? ago: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain to buy"'), untold);
 
     // Told (holdtold's onHoldToldAt, the age of the ask): dated from the first tell, so it sorts first here.
     stamp({ onHoldToldAt: new Date(now - 30 * H).toISOString(), onHoldLastToldAt: new Date(now - 30 * H).toISOString() });
@@ -120,7 +120,7 @@ test('#11009 kosmos asks lists the caller\'s own question, held tasks and unansw
     assert.match(text, /^Waiting on your person, oldest first \(3\):\n/);
     assert.match(text, /- waiting 26 hours: your needs_you report, "May I merge the header\?"/);
     assert.match(text, /- waiting 5 hours: 2 direct messages you sent them since they last wrote/);
-    assert.match(text, new RegExp('- waiting 1 minute: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain, now with prices"'));
+    assert.match(text, new RegExp('- waiting at least 1 minute: task ' + held + ' of ' + site + ', on hold for them: "Pick the domain", because "which domain, now with prices"'));
     assert.doesNotMatch(text, /MARA-ONLY|Wait on the vendor|Closed one/, 'another agent\'s or a non-person hold was listed: ' + text);
 
     // A restart (an automatic started) ends the question, as on the board; the messages and the hold still wait.

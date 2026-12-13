@@ -91,7 +91,7 @@ function heldForPerson(projects, isMine, read) {
       const answered = typeof t.onHoldAnsweredAt === 'string' && !open && Number.isFinite(told) ? Date.parse(t.onHoldAnsweredAt) : NaN;
       const askedAgain = open && Number.isFinite(Date.parse(t.onHoldAnsweredAt)) ? Date.parse(t.onHoldLastToldAt) : NaN;
       out.push({ projectId: p.id, number: t.number, title: t.sentence || t.title || '', because: t.onHoldBecause || '',
-        atMs: Number.isFinite(askedAgain) ? askedAgain : Number.isFinite(told) ? told : null, markedMs: markedSince(events), answeredMs: Number.isFinite(answered) ? answered : null });
+        atMs: Number.isFinite(askedAgain) ? askedAgain : Number.isFinite(told) ? told : null, askedAgain: Number.isFinite(askedAgain), markedMs: markedSince(events), answeredMs: Number.isFinite(answered) ? answered : null });
     }
   }
   return out;
@@ -158,8 +158,10 @@ function itemLine(x, now) {
     const what = 'task ' + x.number + ' of ' + (id || plain(x.projectId, 80)) + ', on hold for them: "' + plain(x.title, TITLE_CAP) + '"'
       + (why ? ', because "' + why + '"' : '') + (id ? ' (kosmos task show ' + id + ' ' + x.number + ')' : '');
     if (x.kind === 'answered') return '- answered ' + ageWords(now - x.answeredMs) + ' ago: ' + what;
-    if (x.kind === 'unasked') return '- marked ' + (Number.isFinite(x.markedMs) ? ageWords(now - x.markedMs) + ' ago' : 'at a time not recorded') + ': ' + what;
-    return '- ' + age + ': ' + what;
+    // "up to": markedSince can date from an earlier hold when a hold-cleared record failed to write, never later.
+    if (x.kind === 'unasked') return '- marked ' + (Number.isFinite(x.markedMs) ? 'up to ' + ageWords(now - x.markedMs) + ' ago' : 'at a time not recorded') + ': ' + what;
+    // Asked again after their answer: dated from the latest ask, which can be later than the wait began, so "at least".
+    return '- ' + (x.askedAgain === true && Number.isFinite(x.atMs) ? 'waiting at least ' + ageWords(now - x.atMs) : age) + ': ' + what;
   }
   return '- ' + age + ': ' + x.count + ' direct message' + (x.count === 1 ? '' : 's') + (x.theyWrote === false ? ' you sent them, with no message from them in what Kosmos keeps of the conversation' : ' you sent them since they last wrote')
     + ' (kosmos inbox shows them; Kosmos cannot tell which are questions)';
