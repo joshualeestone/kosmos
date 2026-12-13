@@ -26,10 +26,12 @@ Decision and reasoning: kosmos#11022 comment of 2026-12-13 (Ice Cream Kitty).
 - The agent-token gate test: GET /api/teams/seeded admitted with only an agent token; HEAD and POST on the path not.
 
 ## Review round 1 (decided)
-- A token-only caller gets the catalogue's unforced refresh (its ten-minute gap holds even with no catalogue held);
-  the person's call keeps teamseed.refresh, which forces a download when none is held. Without this, an agent running
-  `kosmos agent teams` in a loop on an offline board made one download per call. Pinned by
-  server.agent-teams-download-11022.test.js, whose board-token arm is the control.
+- A call carrying a valid agent token gets the catalogue's unforced refresh (its ten-minute gap holds even with no
+  catalogue held); the person's call keeps teamseed.refresh, which forces a download when none is held. Without this,
+  an agent running `kosmos agent teams` in a loop on an offline board made one download per call. Round 2 found the
+  first version keyed this on "no board token", which the Mac CLI never is (it sends both), so it now keys on the agent
+  token itself. Pinned by server.agent-teams-download-11022.test.js (agent token alone, both tokens; the board token
+  alone is the control).
 - The Mac CLI's not-running line for `agent teams` is its own ("it cannot list the teams").
 - The board's reason is printed after "Could not list the teams: " (two of its sentences already begin "Kosmos").
 - Left as is: the Mac prints that line on stdout and Windows on stderr, as each CLI's siblings do; a catalogue group
