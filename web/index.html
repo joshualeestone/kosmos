@@ -79264,7 +79264,7 @@ function paintProjectTasks(p) {
       /* kosmos#8934: what the mark says it waits on. The person, or a mark that does not say, is "you": on this card, the
          person's own column, an unnamed wait has always meant theirs (#6501), so that default is kept on purpose. Inline,
          as the tests lift this function alone. */
-      + who + (builtOpen ? '<span class="tkcard-built">Built, ' + (t.builtWaitingOn === 'review' ? 'waiting on a review' : t.builtWaitingOn === 'release' ? 'waiting on a release' : 'waiting for you to check it') + '</span>' : '')
+      + who + (builtOpen ? '<span class="tkcard-built">Built, ' + (t.landedInMain === true ? 'its change is in main' : t.builtWaitingOn === 'review' ? 'waiting on a review' : t.builtWaitingOn === 'release' ? 'waiting on a release' : 'waiting for you to check it') + '</span>' : '')
       /* kosmos#8137: this column is the list most people see (the Tasks tab stays hidden under 25 tasks). typeof: tests lift this function alone. */
       + (typeof tkWhoLeftWords === 'function' && tkWhoLeftWords(t, (m) => tkMemberName(p, m))
         ? '<span class="tkcard-status tkcard-wholeft">' + esc(tkWhoLeftWords(t, (m) => tkMemberName(p, m))) + '</span>' : '')
@@ -79529,6 +79529,7 @@ function tskRepeatMissed(t) {
    for a mark that does not say. A fixed phrase, never the agent's text. */
 function tskBuiltWaitsWords(t) {
   const w = { person: 'you', review: 'a review', release: 'a release' };
+  if (t && t.landedInMain === true) return ', its change is in main';   // kosmos#10975: the board found it on the main branch
   return t && typeof t.builtWaitingOn === 'string' && Object.hasOwn(w, t.builtWaitingOn) ? ', waiting on ' + w[t.builtWaitingOn] : '';
 }
 function tskAgentName(sessionName) {
@@ -80007,7 +80008,7 @@ function tskRow(t, at) {
            amber (red is for a change that may be gone) and says what to do. An open row keeps the quiet words. */
         : t.state === 'closed' && t.landedOnRemote === false
           ? '<div class="why tsk-landed tsk-landed-local">Saved as change ' + esc(landedSha) + ', but only on this computer. Ask the agent that did it to save it online.</div>'
-          : '<div class="why tsk-landed">Saved as change ' + esc(landedSha) + (t.landedOnRemote === false ? ', only on this computer so far' : '') + '</div>';
+          : '<div class="why tsk-landed">Saved as change ' + esc(landedSha) + (t.landedInMain === true ? ', in main' : t.landedOnRemote === false ? ', only on this computer so far' : '') + '</div>';   // kosmos#10975
   /* #6923: a task closed as replaced says so under its row, so it does not read as delivered among the done ones. */
   const replacedLine = t.state === 'closed' && Number.isInteger(t.replacedBy) ? '<div class="why tsk-replaced">Replaced by task ' + t.replacedBy + '</div>'
     : t.state === 'closed' && t.closedUnrun === true ? '<div class="why tsk-replaced">Closed, not run</div>' : '';   // kosmos#8301: nor one that never ran

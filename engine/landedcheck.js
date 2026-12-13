@@ -100,6 +100,103 @@ function cachedFor(t, { now = Date.now } = {}) {
   return hit.result;
 }
 
-function resetForTests() { cache.clear(); pending.clear(); running = 0; }
+/* kosmos#10975 (feedback #10942 item 1): is a built task's landed commit already on the main branch? Many such tasks
+   still read "built, waiting", and a person reads that as not shipped. Kept apart from checkTask, whose answer other
+   readers pin, with its own cache; the route asks only for a built, open task whose commit is kept.
 
-module.exports = { checkTask, cachedFor, resetForTests, TTL_MS, UNKNOWN_TTL_MS, CHECK_WINDOW_MS, MAX_RUNNING };
+   The answer: true (on main), false (not found there) or null (could not tell; never shown either way).
+   - main is the remote's default branch: refs/remotes/origin/HEAD's target, else origin/main, else origin/master. A
+     repository with none of them answers null.
+   - (a) the commit is an ancestor of it: a merge-commit repository;
+   - (b) else its patch-id equals the patch-id of a commit on it since the mark (at most PATCH_SCAN commits): a rebase,
+     or a squash of that one commit, carries another sha with the same change. kosmos merges by rebase (see the header).
+   A squash of several commits matches no single recorded commit, so it stays false: never guessed. Read-only git, as
+   checkTask's, with the same switches; patch-id reads the log on its standard input. */
+const PATCH_SCAN = 200;
+const PATCH_MAX_BUFFER = 64 * 1024 * 1024;
+const PATCH_TIMEOUT_MS = 10000;
+const inMainCache = new Map();
+const inMainPending = new Map();
+let inMainRunning = 0;
+
+/** git with `input` on its standard input (patch-id), resolving stdout; the same switches and limits as runGit. */
+function runGitInput(args, input, { maxBuffer = PATCH_MAX_BUFFER, timeout = PATCH_TIMEOUT_MS } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = childProcess.execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + (process.platform === 'win32' ? 'NUL' : '/dev/null'), '-c', 'protocol.allow=never', '-c', 'core.alternateRefsCommand=', ...args],
+      { encoding: 'utf8', timeout, windowsHide: true, maxBuffer, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_CONFIG_NOSYSTEM: '1' } }, (err, stdout) => {
+      if (err) reject(err); else resolve(stdout);
+    });
+    child.stdin.on('error', () => {});   // a git that exits early closes its input; the callback reports why
+    child.stdin.end(input);
+  });
+}
+/* Big outputs (a log with its diffs) get a larger buffer and time limit than runGit's. */
+function runGitBig(args) {
+  return new Promise((resolve, reject) => {
+    childProcess.execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + (process.platform === 'win32' ? 'NUL' : '/dev/null'), '-c', 'protocol.allow=never', '-c', 'core.alternateRefsCommand=', ...args],
+      { encoding: 'utf8', timeout: PATCH_TIMEOUT_MS, windowsHide: true, maxBuffer: PATCH_MAX_BUFFER, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_CONFIG_NOSYSTEM: '1' } }, (err, stdout) => {
+      if (err) reject(err); else resolve(stdout);
+    });
+  });
+}
+/* The patch-ids `git patch-id --stable` prints for a patch stream, as a Set of ids (its lines are "<id> <commit>"). */
+const patchIds = (out) => new Set(String(out).split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((x) => /^[0-9a-f]{40,64}$/.test(x)));
+
+async function mainRef(repo, git) {
+  try {
+    const head = String(await git(['--git-dir', repo, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])).trim();
+    if (/^refs\/remotes\/origin\/[^\s]+$/.test(head)) return head;
+  } catch { /* not set: try the usual names */ }
+  for (const ref of ['refs/remotes/origin/main', 'refs/remotes/origin/master']) {
+    try { await git(['--git-dir', repo, 'rev-parse', '--verify', '--quiet', ref + '^{commit}']); return ref; } catch { /* next */ }
+  }
+  return null;
+}
+
+async function inMainAnswer({ repo, sha, since }, { git, big, input, exists }) {
+  if (!exists(repo)) return null;
+  const ref = await mainRef(repo, git);
+  if (!ref) return null;
+  try { await git(['--git-dir', repo, 'merge-base', '--is-ancestor', sha, ref]); return true; } catch (err) { if (!exitedOne(err)) return null; }
+  let own;
+  try { own = patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await big(['--git-dir', repo, 'diff-tree', '-p', '--no-color', '--root', sha]))); } catch { return null; }
+  if (own.size !== 1) return own.size === 0 ? false : null;   // an empty change has no patch-id: nothing on main can match it
+  const args = ['--git-dir', repo, 'log', '-p', '--no-color', '--no-merges', '-n', String(PATCH_SCAN)];
+  if (since) args.push('--since=' + since);
+  args.push(ref);
+  let theirs;
+  try { theirs = patchIds(await input(['--git-dir', repo, 'patch-id', '--stable'], await big(args))); } catch { return null; }
+  return theirs.has([...own][0]);
+}
+
+/**
+ * kosmos#10975: true, false or null (above) for task `t`'s landed commit, or undefined when it names none or this read's
+ * budget is spent. `budget` is { left: n }, shared with nothing else; the mark's own time bounds the scan (a day earlier,
+ * for clocks that differ). Cached as checkTask's answers are (null for UNKNOWN_TTL_MS). `git`, `big`, `input`, `exists`
+ * and `now` are test seams.
+ */
+async function inMainOf(t, { budget = { left: 5 }, git = runGit, big = runGitBig, input = runGitInput, exists = fs.existsSync, now = Date.now } = {}) {
+  if (!t || typeof t.landedCommit !== 'string' || typeof t.landedRepo !== 'string') return undefined;
+  const key = t.landedRepo + '\u0000' + t.landedCommit;
+  const hit = inMainCache.get(key);
+  if (hit && now() - hit.at < (hit.result === null ? UNKNOWN_TTL_MS : TTL_MS)) return hit.result;
+  if (inMainPending.has(key)) return inMainPending.get(key);
+  if (!(budget.left > 0) || inMainRunning >= MAX_RUNNING) return undefined;
+  budget.left -= 1;
+  inMainRunning += 1;
+  const at = Date.parse(t.landedAt || '');
+  const since = Number.isFinite(at) ? new Date(at - 24 * 60 * 60 * 1000).toISOString() : null;
+  const run = (async () => {
+    let result;
+    try { result = await inMainAnswer({ repo: t.landedRepo, sha: t.landedCommit, since }, { git, big, input, exists }); } catch { result = null; }
+    for (const [k, v] of inMainCache) if (now() - v.at >= (v.result === null ? UNKNOWN_TTL_MS : TTL_MS)) inMainCache.delete(k);
+    inMainCache.set(key, { result, at: now() });
+    return result;
+  })();
+  inMainPending.set(key, run);
+  try { return await run; } finally { inMainPending.delete(key); inMainRunning -= 1; }
+}
+
+function resetForTests() { cache.clear(); pending.clear(); running = 0; inMainCache.clear(); inMainPending.clear(); inMainRunning = 0; }
+
+module.exports = { checkTask, cachedFor, inMainOf, resetForTests, TTL_MS, UNKNOWN_TTL_MS, CHECK_WINDOW_MS, MAX_RUNNING, PATCH_SCAN };

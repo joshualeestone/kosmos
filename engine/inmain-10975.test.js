@@ -1,0 +1,98 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#10975 (feedback #10942 item 1): landedcheck.inMainOf against real repositories made here. A fix merged by a
+   merge commit (ancestor), or rebased onto main (another sha, the same patch-id), is on main; a fix not merged is not; a
+   squash of several commits matches none of them and stays not (never guessed); a repository with no remote main, or one
+   that is gone, cannot tell (null). Answers are cached and each read starts at most its budget. */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const landedcheck = require('./landedcheck');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-inmain-')));
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+test.beforeEach(() => landedcheck.resetForTests());
+
+const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'init.defaultBranch=main', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+/* A clone of a bare "origin" with main at a base commit, and a fix branch of `n` commits off it. */
+function setup(name, n = 1) {
+  const bare = path.join(SANDBOX, name + '-origin.git');
+  const dir = path.join(SANDBOX, name);
+  git(SANDBOX, 'init', '-q', '--bare', bare);
+  fs.mkdirSync(dir);
+  git(dir, 'init', '-q');
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'base\n');
+  fs.writeFileSync(path.join(dir, 'other.txt'), 'one\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'base');
+  git(dir, 'remote', 'add', 'origin', bare);
+  git(dir, 'push', '-q', '-u', 'origin', 'main');
+  git(dir, 'checkout', '-q', '-b', 'fix');
+  const shas = [];
+  for (let i = 1; i <= n; i += 1) {
+    fs.appendFileSync(path.join(dir, 'a.txt'), 'fix line ' + i + '\n');
+    git(dir, 'commit', '-q', '-am', 'fix part ' + i);
+    shas.push(git(dir, 'rev-parse', 'HEAD'));
+  }
+  git(dir, 'checkout', '-q', 'main');
+  /* main moves on in another file first, so a rebase gives the fix a new sha. */
+  fs.writeFileSync(path.join(dir, 'other.txt'), 'two\n');
+  git(dir, 'commit', '-q', '-am', 'someone else');
+  git(dir, 'push', '-q', 'origin', 'main');
+  return { dir, shas, repo: git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir') };
+}
+const task = (r, sha) => ({ landedCommit: sha, landedRepo: r.repo, landedAt: new Date().toISOString() });
+const pushMain = (r) => { git(r.dir, 'push', '-q', 'origin', 'main'); git(r.dir, 'fetch', '-q', 'origin'); };
+
+test('#10975 not merged is not on main; merged by a merge commit is (ancestor)', async () => {
+  const r = setup('merge');
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), false, 'CONTROL: an unmerged fix');
+  git(r.dir, 'merge', '-q', '--no-ff', '-m', 'merge fix', 'fix');
+  pushMain(r);
+  landedcheck.resetForTests();
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), true);
+});
+
+test('#10975 rebased onto main (another sha, the same change) is on main, by patch-id', async () => {
+  const r = setup('rebase');
+  git(r.dir, 'checkout', '-q', 'fix');
+  git(r.dir, 'rebase', '-q', 'main');
+  const rebased = git(r.dir, 'rev-parse', 'HEAD');
+  assert.notEqual(rebased, r.shas[0], 'FIXTURE: the rebase gave the fix a new sha');
+  git(r.dir, 'checkout', '-q', 'main');
+  git(r.dir, 'merge', '-q', '--ff-only', 'fix');
+  git(r.dir, 'branch', '-q', '-D', 'fix');
+  pushMain(r);
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), true, 'a rebased fix still read as not on main');
+});
+
+test('#10975 a squash of several commits matches none of them, so each stays not on main', async () => {
+  const r = setup('squash', 2);
+  git(r.dir, 'merge', '-q', '--squash', 'fix');
+  git(r.dir, 'commit', '-q', '-m', 'squashed fix');
+  pushMain(r);
+  for (const sha of r.shas) assert.equal(await landedcheck.inMainOf(task(r, sha)), false);
+});
+
+test('#10975 no remote main, or a repository that is gone, cannot tell; nothing to check gives undefined', async () => {
+  const r = setup('noremote');
+  git(r.dir, 'remote', 'remove', 'origin');
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0])), null);
+  assert.equal(await landedcheck.inMainOf({ landedCommit: r.shas[0], landedRepo: path.join(SANDBOX, 'gone.git') }), null);
+  assert.equal(await landedcheck.inMainOf({}), undefined);
+});
+
+test('#10975 answers are cached, and a read starts at most its budget of new checks', async () => {
+  const r = setup('budget', 2);
+  let calls = 0;
+  const counting = (args) => { calls += 1; return new Promise((res, rej) => require('node:child_process').execFile('git', args, { encoding: 'utf8' }, (e, o) => (e ? rej(e) : res(o)))); };
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0]), { git: counting }), false);
+  const after = calls;
+  assert.ok(after > 0, 'CONTROL: the check ran git');
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[0]), { git: counting }), false);
+  assert.equal(calls, after, 'a cached answer ran git again');
+  assert.equal(await landedcheck.inMainOf(task(r, r.shas[1]), { budget: { left: 0 } }), undefined, 'a spent budget started a check');
+});

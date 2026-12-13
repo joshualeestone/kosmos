@@ -1052,7 +1052,7 @@ function filePathValue(v) {
    closing keeps them (the check on a closed task needs them), while a clear, a reopen or new work drops them. The CLI
    resolved the ref in the agent's checkout; the board checks the shape. The repository is its shared git directory,
    which outlives a removed worktree. */
-const LANDED_FIELDS = ['landedCommit', 'landedRepo', 'landedOnRemote', 'landedBy', 'landedAt'];
+const LANDED_FIELDS = ['landedCommit', 'landedRepo', 'landedOnRemote', 'landedBy', 'landedAt', 'landedInMain' /* kosmos#10975 */];
 /* kosmos#8552: how a task closed, so a close on a written justification does not look like a close by a real change.
    Read from the built mark's fields as the task closes; close itself takes no flag for it. Closing drops the built mark
    (#3951), so the word is kept on the task as it closes (`closedHow`):
@@ -1101,6 +1101,28 @@ function saveOnRemote(projectId, n, sha, repo) {
       if (!t || t.landedCommit !== sha || t.landedRepo !== repo || t.landedOnRemote === true) throw NO_WRITE;
       changed = true;
       return { ...p, tasks: (p.tasks || []).map((x) => (x.number === t.number ? { ...t, landedOnRemote: true } : x)) };
+    });
+  } catch (err) {
+    return { ok: err === NO_WRITE, changed: false };
+  }
+  return { ok: true, changed };
+}
+/**
+ * kosmos#10975 (feedback #10942 item 1): the board's check found task n's landed commit on the main branch
+ * (landedcheck.inMainOf), so keep that on the task: a built row then says "in main" instead of what it waits on, here and
+ * in every reader of the store. As saveOnRemote: only upward, only for the commit and repository checked (a reopen, a
+ * clear or a new mark since has moved the task on, and LANDED_FIELDS drops it with the commit), once. Returns { ok,
+ * changed }; never throws.
+ */
+function saveInMain(projectId, n, sha, repo) {
+  if (typeof sha !== 'string' || !COMMIT_SHA_RE.test(sha) || typeof repo !== 'string' || !repo) return { ok: false, changed: false };
+  let changed = false;
+  try {
+    projects.mutate(projectId, (p) => {
+      const t = byNumber(p, n);
+      if (!t || t.landedCommit !== sha || t.landedRepo !== repo || t.landedInMain === true) throw NO_WRITE;
+      changed = true;
+      return { ...p, tasks: (p.tasks || []).map((x) => (x.number === t.number ? { ...t, landedInMain: true } : x)) };
     });
   } catch (err) {
     return { ok: err === NO_WRITE, changed: false };
@@ -1660,6 +1682,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         // #7508: a mark without --commit keeps a commit already recorded (a checker's mark is not new work).
         ...(landed ? { landedCommit: landed.sha, landedRepo: landed.repo, landedOnRemote: landedOnRemoteNow, landedBy: sameAgain && t.landedAt ? t.landedBy : who, landedAt: sameAgain && t.landedAt ? t.landedAt : new Date().toISOString() } : {}),   // kosmos#9945 review 6: the same mark again records no new commit
       };
+      /* kosmos#10975: "in main" belongs to the commit it was found for; a mark naming another commit (or repository) drops it. */
+      if (landed && changed.landedInMain === true && !(t.landedCommit === landed.sha && t.landedRepo === landed.repo)) delete changed.landedInMain;
       /* kosmos#9803: a replaced file marks every check report made before it (the first replacement each report saw is
          kept), so a check does not read as met against a file nobody checked. A withdrawal does not: most are a re-mark
          that forgot --file, and the same file sent back keeps its checks (#8307). */
@@ -4041,7 +4065,7 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
   return out.slice(0, 3);
 }
 
-module.exports = { deliveredRows /* kosmos#10880 */, CLOSED_DELIVERED_MAX, builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEEP, pairSaidCounts /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
+module.exports = { saveInMain /* kosmos#10975 */, deliveredRows /* kosmos#10880 */, CLOSED_DELIVERED_MAX, builtNotesOf /* kosmos#10697 */, checkFileOf, BUILT_NOTES_KEEP, pairSaidCounts /* kosmos#10598 */, HOLD_BECAUSE_MAX /* kosmos#10148: the usage lines are held to it */, droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, builtInputSinceOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, closedUnrunOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, saidWithId /* kosmos#10276 */, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
