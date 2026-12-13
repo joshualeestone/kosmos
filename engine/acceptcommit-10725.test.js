@@ -65,6 +65,7 @@ test('accept, then the same commit sent again: still the accepted build\'s (its 
 test('accept, then a new commit: reads as the new build\'s, as before', () => {
   const { id, n } = freshTask();
   mark(id, n, SHA);
+  const recorded = stored(id, n).landedAt;
   wait();
   assert.ok(tasks.acceptBuilt(id, n, { person: true }).changed);
   wait();
