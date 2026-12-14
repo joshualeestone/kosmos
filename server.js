@@ -34121,7 +34121,8 @@ function listedFileLine(folder, name) {
     if (!fileline.kindOf(name)) return '';
     const at = projects.resolveListedFile(folder, name, 'this project', { listed: true });
     // The stat the walk took is handed on: the file read must be that one (a swap after the walk gives no line).
-    return at && at.ok && typeof at.target === 'string' ? fileline.lineOf(at.target, at.st ? { st: at.st, same: projects.sameOpenedFile } : undefined) : '';
+    // kosmos#11057: the opened file's exact id too, so sameOpenedFile compares exact Windows ids on both sides.
+    return at && at.ok && typeof at.target === 'string' ? fileline.lineOf(at.target, at.st ? { st: at.st, same: projects.sameOpenedFile, opened: projects.exactOpenedStat } : undefined) : '';
   } catch { return ''; }
 }
 /* kosmos#9843: the same facts on the rows of the project's file list (GET /api/project/<id>/documents), so the page's

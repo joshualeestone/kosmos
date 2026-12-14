@@ -63,7 +63,9 @@ function fingerprint(file, expectDir = null) {
     if (typeof file !== 'string' || !path.isAbsolute(file)) return null;
     try { fd = fs.openSync(file, fs.constants.O_RDONLY | NOFOLLOW | NONBLOCK | NOCTTY); }
     catch (e) { return e && e.code === 'ENOENT' ? { existed: false, lines: [], whole: '' } : null; }
-    const st = fs.fstatSync(fd);
+    /* kosmos#11057: exact (bigint) stats. An NTFS file id is 64 bits and a number keeps 53, so two files made one after
+       the other can share a number id and the name check below would pass a file that is not the one opened (#7229). */
+    const st = fs.fstatSync(fd, { bigint: true });
     /* Review 2: O_NOFOLLOW does not stop a hard link, and one in the project can name a file outside it. */
     if (!st.isFile() || st.nlink > 1) return null;
     /* At most SCALE_MAX_BYTES + 1 bytes are read, whatever the size says (a file can grow while it is read). */
@@ -81,10 +83,11 @@ function fingerprint(file, expectDir = null) {
     /* Review 3: the name must still be the file that was opened, so a folder swapped to a link for just the moment of the
        open and back again is caught. (The link count is checked at the open only; a hard link made after it, or a link
        kept in place through this check, is part of the plan's stated residual.) */
-    const now = fs.lstatSync(file);
+    const now = fs.lstatSync(file, { bigint: true });
     if (now.dev !== st.dev || now.ino !== st.ino) return null;
-    /* Review 5: "too large" only AFTER those checks, so not even a size is said about a file that failed them. */
-    const id = { existed: true, dev: st.dev, ino: st.ino };
+    /* Review 5: "too large" only AFTER those checks, so not even a size is said about a file that failed them.
+       kosmos#11057: the ids kept as exact decimal strings (a bigint cannot go into the JSON the notice is saved in). */
+    const id = { existed: true, dev: String(st.dev), ino: String(st.ino) };
     if (big || got > SCALE_MAX_BYTES) return { ...id, tooLarge: true };
     const text = buf.subarray(0, got).toString('utf8');
     const lines = text.split('\n');
