@@ -217,10 +217,25 @@ if cmp -s "$T/body.sh" "$T/body.real"; then fail "the missing() line was not fou
 else rc="$(run "$D" kosmos-ci-agent1s)"
   [ "$rc" = 0 ] && grep -q '^reachable objects not on disk: 3 before, 10 after' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" \
     && grep -q '^::notice::7 reachable objects left the disk on kosmos-ci-agent1s' "$T/log" \
+    && [ "$(grep -n '^runner kosmos-ci-agent1s, after: ' "$T/log" | cut -d: -f1)" -lt "$(grep -n '^::notice::' "$T/log" | cut -d: -f1)" ] \
     && pass "reachable objects left the disk: noted with the count, the size after still printed, the job passes" \
     || fail "a rise in reachable objects not on disk: rc $rc, $(tail -3 "$T/log")"
 fi
 rm -f "$D.misscalls"
+cp "$T/body.real" "$T/body.sh"
+
+# A reachable COMMIT leaving the disk still fails the job (test.yml reads history, #1794): a mcommits() counting 0
+# before and 2 after stands in for it.
+sed 's/^ *mcommits() {.*/          mcommits() { c=$(cat "$GITHUB_WORKSPACE.mccalls" 2>\/dev\/null || echo 0); echo $((c + 1)) > "$GITHUB_WORKSPACE.mccalls"; if [ "$c" = 0 ]; then echo 0; else echo 2; fi; }/' "$T/body.real" > "$T/body.sh"
+make "$D" && runnerize "$D" || { echo "FAIL could not rebuild the fixture"; exit 1; }
+rm -f "$D.mccalls"
+if cmp -s "$T/body.sh" "$T/body.real"; then fail "the mcommits() line was not found, so the commit case changed nothing"
+else rc="$(run "$D" kosmos-ci-agent1s)"
+  [ "$rc" = 1 ] && grep -q '^::error::2 reachable commits left the disk on kosmos-ci-agent1s' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" \
+    && pass "reachable commits left the disk: the job fails with the count, after printing the size after" \
+    || fail "a rise in reachable commits not on disk: rc $rc, $(tail -3 "$T/log")"
+fi
+rm -f "$D.mccalls"
 cp "$T/body.real" "$T/body.sh"
 
 if [ "$fails" -ne 0 ]; then echo "test-ci-runner-gc-11018: $fails failed"; exit 1; fi

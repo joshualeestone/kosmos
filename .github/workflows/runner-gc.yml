@@ -7,7 +7,7 @@ name: runner gc
 # left the Mac 90% full, too thin for a simulator half (#11018). This job, started by hand, compacts ONE runner's
 # own checkout, as that runner's own user, in its own workspace: it packs the refs, expires the reflog and runs `git
 # gc --prune=now` (not --aggressive), which rewrites the packs into one with one copy of each object. Every ref and
-# its history stays, which test.yml needs (#1794). The step has no rm; git's own reflog expire and gc do the
+# its history stays, which test.yml needs (#1794); a run after which a reachable commit is missing fails. The step has no rm; git's own reflog expire and gc do the
 # removing. What it discards: reflog entries and objects no ref reaches outside promisor packs (a commit only a
 # reflog held); git keeps an object a promisor pack holds even when no ref reaches it, so the saving is the
 # duplicate copies. It sets GIT_NO_LAZY_FETCH, so nothing here can download a missing object; reflog expire, gc and
@@ -93,8 +93,10 @@ jobs:
           # Reachable objects not on disk (a partial clone's never-fetched blobs). Counted again after the gc and reported
           # if the number rose (see the notice below).
           missing() { git rev-list --objects --all --missing=print | awk '/^\?/ {n++} END {print n+0}'; }
+          # The same count over commits only: history test.yml needs (#1794). A rise here fails the job.
+          mcommits() { git rev-list --all --missing=print | awk '/^\?/ {n++} END {print n+0}'; }
           git --version
-          before=$(size); free_before=$(free); miss_before=$(missing)
+          before=$(size); free_before=$(free); miss_before=$(missing); mc_before=$(mcommits)
           echo "runner $RUNNER_NAME, before: .git/objects $((before / 1024)) MB, $((free_before / 1024 / 1024)) GB free"
           git count-objects -vH
           echo "local branches:"; git for-each-ref --format='  %(refname:short) %(objectname:short)' refs/heads
@@ -113,9 +115,11 @@ jobs:
           echo "runner $RUNNER_NAME, after: .git/objects $((after / 1024)) MB, $((free_after / 1024 / 1024)) GB free"
           echo "freed $(( (before - after) / 1024 )) MB of .git/objects"
           miss_after=$(missing) || { echo "::error::could not count reachable objects not on disk after the gc on $RUNNER_NAME (the fsck above passed)"; exit 1; }
-          echo "reachable objects not on disk: $miss_before before, $miss_after after"
+          mc_after=$(mcommits) || { echo "::error::could not count reachable commits not on disk after the gc on $RUNNER_NAME"; exit 1; }
+          echo "reachable objects not on disk: $miss_before before, $miss_after after (commits: $mc_before before, $mc_after after)"
+          if [ "$mc_after" -gt "$mc_before" ]; then echo "::error::$((mc_after - mc_before)) reachable commits left the disk on $RUNNER_NAME; history test.yml reads (#1794) may need a fetch. Say so on #11018"; exit 1; fi
           # kosmos#11018 (run 49189170771): on a real runner the gc dropped 507 such objects, which a partial clone fetches
           # again from GitHub when a job needs one. By this line the gc and fsck have finished, so failing here protected
           # nothing and hid the size after; it is reported for the card instead.
-          if [ "$miss_after" -gt "$miss_before" ]; then echo "::notice::$((miss_after - miss_before)) reachable objects left the disk on $RUNNER_NAME; each is fetched again from GitHub when a job needs it (kosmos#11018)"; fi
+          if [ "$miss_after" -gt "$miss_before" ]; then echo "::notice::$((miss_after - miss_before)) reachable objects left the disk on $RUNNER_NAME (no commits); a job that needs one fetches it again from GitHub while GitHub still serves it (kosmos#11018)"; fi
           git count-objects -vH
