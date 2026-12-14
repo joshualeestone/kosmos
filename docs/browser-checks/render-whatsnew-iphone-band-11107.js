@@ -13,8 +13,8 @@
  *  - beside the badge in a wide window there is room for a second store badge (Google Play's, once Android is in the
  *    box): the words keep their width with an extra 135 px badge added;
  *  - Tab goes X, See everything, the band's badge, X; Shift+Tab from the X goes to the band's badge;
- *  - light, dark by the system, and a forced Dark on a light system: exactly one badge image shows, the one for the
- *    window's colour;
+ *  - light, dark by the system, a forced Dark on a light system and a forced Light on a dark one: exactly one badge
+ *    image shows, the one for the window's colour;
  *  - no page error.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-whatsnew-iphone-band-11107.js
@@ -135,7 +135,7 @@ async function measure(page, highlights) {
     }
     // Light and dark: the visible image is the one for the window's colour.
     for (const [label, scheme, forced, want] of [['light', 'light', null, 'on-light'], ['dark system', 'dark', null, 'on-dark'],
-      ['forced Dark on a light system', 'light', 'dark', 'on-dark']]) {
+      ['forced Dark on a light system', 'light', 'dark', 'on-dark'], ['forced Light on a dark system', 'dark', 'light', 'on-light']]) {
       const tag = '[' + engine + ' ' + label + ']';
       const { ctx, page } = await open(browser, 1280, scheme);
       const shown = await page.evaluate(([f, h]) => {

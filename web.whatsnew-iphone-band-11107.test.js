@@ -47,7 +47,7 @@ test('kosmos#11107: the window always ends with the iPhone band, after the notes
   assert.equal(band(windowHtml(without)).at, -1);
 });
 
-test('kosmos#11107: wnOpen never removes or rewrites the band (only the title, tiles and link change per release)', () => {
+test('kosmos#11107: wnOpen does not name the band (the browser check measures that it stays the box\'s last part)', () => {
   const open = page.liftAll(SCRIPT, ['wnOpen']);
   assert.ok(/getElementById\('wn-tiles'\)/.test(open), 'CONTROL: wnOpen is the function that fills the tiles');
   assert.ok(!/wn-band|wn-stores/.test(open), 'wnOpen touches the band');
