@@ -75,6 +75,7 @@ const OPENED_AT = new WeakMap();   // page -> ms it was opened
 const PAGE_TAG = new WeakMap();   // page -> its host and open() options, for the teardown note below
 // kosmos#10870: page -> ms open() handed it to its arm; before that, open() is still loading and reloading it.
 const READY_AT = new WeakMap();
+const RELOADED_AT = new WeakMap();   // kosmos#10870: page -> ms open()'s own reload window closed
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },
@@ -222,7 +223,9 @@ const teardownFails = [];
           const now = Date.now(), t = LO1_AT.get(page);
           const ready = READY_AT.get(page);
           when = '[' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
-            + (ready ? 'arm +' + (now - ready) + 'ms, ' : 'in open(), ')
+            + (ready ? 'arm +' + (now - ready) + 'ms, '
+              : RELOADED_AT.has(page) ? 'in open(), ' + (now - RELOADED_AT.get(page)) + 'ms after its reload, '
+                : 'in open(), before its reload, ')
             + (!t ? 'no Log out click on this page'
               : (now - t.click) + 'ms after the LO1 click, '
                 + (t.newDoc ? (now - t.newDoc) + 'ms after the new document' : t.noDoc ? 'the wait for the new document ended without one' : 'before the new document'))
@@ -253,7 +256,7 @@ const teardownFails = [];
       try {
         await page.reload({ waitUntil: 'networkidle' });
         await page.waitForTimeout(250);
-      } finally { LEAVING.delete(page); }
+      } finally { LEAVING.delete(page); RELOADED_AT.set(page, Date.now()); }
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
       await page.waitForFunction(() => document.querySelectorAll('#alist .lrow, #grid .acard').length >= 2 && (document.getElementById('nav-badge-agents') || {}).hidden === false, null, { timeout: 15000 }).catch(() => {});
       READY_AT.set(page, Date.now());
