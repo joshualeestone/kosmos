@@ -868,19 +868,31 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
       const real = window.tipPlace; let calls = 0; window.tipPlace = function (...a) { calls++; return real.apply(this, a); };
       try {
         bd.scrollTop = 30; const at = bd.scrollTop;
+        /* kosmos#11079: the page's own tip tick (tipsCheck, every TIPS_CHECK_MS) queues a placement too, and one can
+           land in any wait here. So each read first lets a queued placement run (it clears on the next frame), up to
+           a bounded count, and then reads and dispatches synchronously, where no tick can land: a scroll on the words
+           must not queue a placement, and a scroll on the page (the control) and a resize must. `idle`, `idleAgain`
+           and `idle3` say each wait settled; a page that never stops queuing fails them rather than the reads.
+           Review 1: only these read-and-dispatch pairs are race-free. The wait for `after` below is not (ticks and
+           the resize's own placement run in it), which is why `byResize` is read before it, not counted across it. */
+        const settle = async () => { for (let i = 0; i < 30 && TIP_RELAYOUT !== false; i++) await new Promise((r) => requestAnimationFrame(r)); };
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        /* Read synchronously, so the page's own tip tick cannot land in the measurement: a scroll on the words
-           must not queue a placement, and a scroll on the page (the control) must. */
+        await settle();
         const idle = TIP_RELAYOUT === false;
         bd.dispatchEvent(new Event('scroll')); const byScroll = TIP_RELAYOUT;
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        await settle();
+        const idleAgain = TIP_RELAYOUT === false;
         document.dispatchEvent(new Event('scroll')); const byPage = TIP_RELAYOUT;
+        await settle();
+        const idle3 = TIP_RELAYOUT === false;
         const before = calls;
-        window.dispatchEvent(new Event('resize')); await new Promise((r) => setTimeout(r, 1300));
-        return { at, after: bd.scrollTop, idle, byScroll, byPage, byResize: calls - before };
+        window.dispatchEvent(new Event('resize')); const byResize = TIP_RELAYOUT;
+        await new Promise((r) => setTimeout(r, 1300));   // placements run (the resize's, and ticks): the words must stay put
+        return { at, after: bd.scrollTop, idle, byScroll, idleAgain, byPage, idle3, byResize, placed: calls - before };
       } finally { window.tipPlace = real; }
     });
-    chk(kept32.at > 0 && kept32.after === kept32.at && kept32.idle && kept32.byScroll === false && kept32.byPage === true && kept32.byResize > 0, 'T32f the words stay where the person scrolled them, and scrolling them places nothing', JSON.stringify(kept32));
+    chk(kept32.at > 0 && kept32.after === kept32.at && kept32.idle && kept32.byScroll === false && kept32.idleAgain && kept32.byPage === true && kept32.idle3 && kept32.byResize === true && kept32.placed > 0, 'T32f the words stay where the person scrolled them, and scrolling them places nothing', JSON.stringify(kept32));
     // T32g: a keyboard user on the scrolling words keeps focus in the card when the window grows and the words stop scrolling.
     await page.evaluate(() => document.querySelector('#tipcard .tip-bd').focus());
     await phoneTouchOff();   // T32g is a desktop keyboard arm: a mouse again before the window grows
