@@ -57,7 +57,7 @@ test('the strip is named Pinned; a pin that goes away closes; an Unpin leaves an
   const { el, f } = withStrip();
   const pin = { kind: 'merge-hold', id: 'm100', by: 'ada', row: ROW };
   f.pjPinsSet({ rows: [], pinned: [pin] });
-  assert.match(el.innerHTML, /^<div class="pj-pins-h" tabindex="-1">Pinned<\/div>/);
+  assert.match(el.innerHTML, /^<div class="pj-pins-h" id="pj-pins-h" tabindex="-1">Pinned<\/div>/);
   f.pjPinsOpen.add('merge-hold');
   f.pjPinsSet({ rows: [] });
   assert.equal(f.pjPinsOpen.has('merge-hold'), false, 'unpinned elsewhere: no open state left to come back');
@@ -115,7 +115,7 @@ test('a room row pins by its reactions\' post id; an outside guest\'s row or a r
 test('wiring: loadRoom paints the strip from both reads; the strip sits outside the thread; the menu offers Pin only in the room', () => {
   const load = page.liftAll(SCRIPT, ['loadRoom']);
   assert.equal((load.match(/pjPinsSet\(body\)/g) || []).length, 2, 'the search read and the window read');
-  assert.match(HTML, /<section class="pj-pins" id="pj-pins" aria-label="Pinned" hidden><\/section>\n\s*<div class="dm-earlier-wrap">[^\n]*\n\s*<div class="thread" id="pj-room"><\/div>/, 'above the thread, not in it');
+  assert.match(HTML, /<section class="pj-pins" id="pj-pins" aria-labelledby="pj-pins-h" hidden><\/section>\n\s*<div class="dm-earlier-wrap">[^\n]*\n\s*<div class="thread" id="pj-room"><\/div>/, 'above the thread, not in it');
   const open = page.liftAll(SCRIPT, ['msgMenuOpen']);
   assert.match(open, /const hasPin = host === 'pj-room' && !!pjPinPostId\(row\);/);
   assert.match(open, /getElementById\('msg-menu-pin'\)\.hidden = !hasPin;/);
