@@ -186,3 +186,17 @@ test('CONTROL (kosmos#11067): the live question still reads with the highlight o
   /* No highlight at all within reach: not read as the live question. */
   assert.equal(status.importsDialogIn(ANSWERED), false);
 });
+
+test('importsDialogIn: a numbered live dialog under a still-highlighted answered copy is not this question (kosmos#11067)', () => {
+  /* Compact, so the old copy's highlight sits within CONSENT_PROMPT_SELECTED_REACH of the footer: a walk that skips
+     numbered rows lands on it. */
+  const numbered = ['  Something else is asking', '  ❯ 1. Keep going', '    2. Stop', '  Enter to confirm · Esc to cancel'].join('\n');
+  const stacked = DIALOG + '\n' + numbered;
+  assert.ok(status.consentPrompt(stacked), 'premise: the screen is a consent-family dialog');
+  assert.equal(status.importsDialogIn(stacked), false);
+});
+
+test('CONTROL (kosmos#11067): the live question drawn inside a left frame still reads', () => {
+  const framed = DIALOG.split('\n').map((row) => '│ ' + row + ' │').join('\n');
+  assert.equal(status.importsDialogIn(framed), true);
+});

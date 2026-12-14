@@ -6,13 +6,18 @@ page's imports buttons (`importsAskNow` in server.js), the decline route (server
 typing refusal (engine/chat.js) all read it. It keyed on the answer rows: the last "Yes" row on screen must be "Yes,
 allow external imports", with "No, disable external imports" beside it. So an answered copy of the question still on
 screen, above a different live dialog with no "Yes" row of its own (`❯ Keep going` / `Stop`), read as the imports
-question, and the page offered "Continue without them" for a dialog that is not it. On a coded board, #11050's
-promote gate trusts the board's imports sentence, so the same stale label could excuse that dialog in the gate.
+question, and the page offered "Continue without them" for a dialog that is not it.
+
+**Not closed here: #11050's gate path.** On a coded board the promote gate trusts the board's imports sentence, which
+is the card's label from `consentPrompt`, not this function. That label is fixed by #11061 (April), which gives the
+imports heading entry a `selected` check. Until it merges, the board's label and this function disagree on the
+stacked screen: the label still says imports, and the page draws no imports button (review 1).
 
 ## The change
-- `importsDialogIn` also requires the LIVE highlighted row, meaning the last `❯ ` row within
-  `CONSENT_PROMPT_SELECTED_REACH` above the bottom row (found as `consentPrompt` finds it), to be one of the two
-  imports answers. The answer-row check is unchanged.
+- `importsDialogIn` also requires the LIVE highlighted row, meaning the last row within
+  `CONSENT_PROMPT_SELECTED_REACH` above the bottom row that starts with `❯ ` (numbered or not, under any left
+  frame), to be one of the two imports answers. Review 1: `consentPrompt`'s own walk skips numbered rows, so reusing
+  it let a numbered live dialog under a still-highlighted answered copy read as this question. The answer-row check is unchanged.
 - Tests in `engine/trust.decline-imports-8039.test.js`: the stacked screen (with the answered copy both still
   highlighted and not) reads false, and `startupDialogIn` still reads the live dialog, so chat's refusal holds
   through the consent path. Control: the live question reads true with the highlight on either answer, and with an
