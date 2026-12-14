@@ -24964,8 +24964,16 @@ const server = http.createServer(async (req, res) => {
       const by = viaScreen ? 'the person' : (caller.card && caller.card.sessionName) || '';
       if (unpin) {
         let out;
-        try { out = chatpins.clearPin(name); }
-        catch { sendJson(res, 503, { error: 'we could not read the pins just now, so ' + notDone }); return; }
+        /* With `at` (the page sends the pin it shows), only that pin comes off: a newer one pinned meanwhile (the agent can
+           pin too) stays, and the answer says so with 409 and newer. Without `at`, whatever is pinned comes off. */
+        if (body.at !== undefined && typeof body.at !== 'string') { sendJson(res, 400, { error: 'that is not a message time we can read' }); return; }
+        if (body.from !== undefined && body.from !== null && typeof body.from !== 'string') { sendJson(res, 400, { error: 'that is not a sender we can read' }); return; }
+        try {
+          if (typeof body.at === 'string') {
+            out = chatpins.clearPinAt(name, body.at, typeof body.from === 'string' ? body.from : undefined);
+            if (!out.cleared && dmPinnedOf(name, null)) { sendJson(res, 409, { error: 'a newer decision was pinned meanwhile, so it was left pinned', newer: true }); return; }
+          } else out = chatpins.clearPin(name);
+        } catch { sendJson(res, 503, { error: 'we could not read the pins just now, so ' + notDone }); return; }
         sendJson(res, 200, { ok: true, cleared: out.cleared });
         return;
       }
