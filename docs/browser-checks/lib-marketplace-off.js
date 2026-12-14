@@ -7,7 +7,8 @@
  *
  * marketplaceOffForThisRun(name) saves the switch off in the board's own data root (AGENT_WORKFORCE_DATA, which
  * tools/browser-checks.sh hands the check: the same root the board was booted with), and puts back exactly what was
- * there when this process exits, however it exits, so the shared board's later checks see what they saw before.
+ * there when this process exits, including on SIGINT or SIGTERM (a runner timeout, Ctrl-C), so the shared board's later
+ * checks see what they saw before. A SIGKILL cannot be caught.
  * The data root must be a sandbox (requireSandbox), since this writes a person's setting.
  *
  * It returns nothing to check: the caller asks the board (GET /api/marketplace-setting) and fails if it does not read
@@ -28,6 +29,8 @@ function marketplaceOffForThisRun(name) {
       else fs.writeFileSync(sw.FILE, before);
     } catch (e) { process.stderr.write(`${name}: could not put the marketplace setting back (${e && e.code})\n`); process.exitCode = 1; }
   });
+  // A signal skips 'exit' unless handled: exit with the usual 128+n code, which runs the restore above.
+  for (const [sig, n] of [['SIGINT', 2], ['SIGTERM', 15]]) process.once(sig, () => process.exit(128 + n));
   const saved = sw.setOn(false);
   if (!saved.ok) throw new Error(`${name}: could not turn the marketplace off in the sandbox (${saved.because})`);
 }

@@ -987,7 +987,7 @@ lists the checks that still do).
 
 `marketplaceOffForThisRun(name)` (kosmos#11116): for a check about the plain Team step. It refuses a data root that is
 not a sandbox (`requireSandbox`), saves the marketplace switch off in that root (the board's, so the board's team list
-reads it too, not only the page), and on exit puts back exactly the file that was there. The check then asks the board
+reads it too, not only the page), and on exit (also on SIGINT or SIGTERM) puts back exactly the file that was there. The check then asks the board
 for `/api/marketplace-setting` and fails unless it reads off, which is what shows both named the same root.
 
 ### `lib-past-firstrun.js` is a library, not a check

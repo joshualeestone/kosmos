@@ -13,8 +13,9 @@ keyed on the same switch) would still carry the catalogue's workflow teams once 
 ## Change
 
 - New `docs/browser-checks/lib-marketplace-off.js`: `marketplaceOffForThisRun(name)` requires a sandbox data root
-  (lib-sandbox-guard), saves the switch off there through engine/marketplaceswitch, and on process exit puts back
-  exactly the file that was there (or removes it).
+  (lib-sandbox-guard), saves the switch off there through engine/marketplaceswitch, and on process exit (SIGINT and
+  SIGTERM turned into an exit) puts back exactly the file that was there (or removes it). A SIGKILL leaves it off;
+  no later check on B8 reads the setting.
 - `render-orgchart-file-4559.js`, `render-orgchart-import-1280.js`: call it at load; drop the page-only stub; first
   check that the board itself answers `{ on: false, ok: true }` (that is what proves the board and the check named the
   same root).
@@ -34,6 +35,9 @@ engine/catalogue.workflowteams-10403.test.js. The mobile-shots board holds no ca
 difference either way; the shot now writes the board's setting, so it will be right when one does.
 
 ## Left out / weakest premise
+
+- The mobile `after` PUT is relative, so it relies on `go` leaving the page on the board's origin (both shots do). A
+  failed restore is reported as `ERROR after`, not silent.
 
 - A board that had no saved setting gets `{on:true}` written back after the two mobile shots (the route cannot delete
   the file). It reads the same, so later shots are unaffected.
