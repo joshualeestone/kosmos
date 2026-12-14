@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: wakebudget-11043
-diff_hash: 281b402f5c5a39ee0369c06f857ad0646051781a592e2a86b93b4ef4d1767ba4
+diff_hash: 19381d8d25a5787719b557e1d8b57b18e2bb826c3969b0cd070463ab873be78a
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-14T00:36:28Z
@@ -29,4 +29,4 @@ converged: true
 - No blocker, no warning; every sentence checked true against roomloop and messages. NITs declined: an unrecorded post's answer carries no count (rare; the post is still counted); a comment does not name the expired-pause case, where both lines are empty.
 
 #### Rebase onto main (after convergence)
-- main's #11035 pinned-posts block met this branch in the room text view (server.js). Rebased onto main e6b9e361ce (the repo merges by rebase, so no merge commit), keeping both: this branch's budget lines and main's res.end with the pinned block. The changed lines are identical to the earlier merged version. The diff against main in server.js is only this branch's lines. Validation 5 on the rebased tree PASSED (176 test files and the gates, 2884 pass); guards rc 0.
+- main's #11035 pinned-posts block met this branch in the room text view (server.js). Rebased onto main e6b9e361ce (the repo merges by rebase, so no merge commit), keeping both: this branch's budget lines and main's res.end with the pinned block. The changed lines are identical to the earlier merged version. The diff against main in server.js is only this branch's lines. Validation 5 on the rebased tree PASSED (176 test files and the gates, 2884 pass); guards rc 0. Rebased again onto main 43e5e0c2b0: engine/roomloop-7246.test.js met #11062's tests at the end of the file, both kept. Validation 6 PASSED (177 test files and the gates, 2895 pass); guards rc 0.
