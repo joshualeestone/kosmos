@@ -659,3 +659,17 @@ test('#11058: one writer is named alone; more than three are cut to three and a 
       /4 earlier posts in the last hour were not sent to you, from kano, ada, pigeonpete and 1 more\./);
   });
 });
+
+test('#11058 review 1: the person\'s missed post is "your person", even for a member named "you"', () => {
+  const withYou = [...room(), fleet.agent('you', { state: 'idle', displayName: 'You' })];
+  withFleet(withYou, (board) => {
+    // The person posts before these members are on the project, so the post is not sent to them.
+    arm();
+    messages.sendPost({ operator: true, project: PROJECT, text: 'the plan for tomorrow' }, board.agents, ['angel']);
+    const askMona = post(board, 'angel', '@monalisa did you see it?');
+    assert.match(typedTo(askMona.tmux, 'monalisa').join(''), /1 earlier post in the last hour was not sent to you, from your person\./);
+    armSender('angel-discord'); const tmux = arm();
+    messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@you did you see it?' }, board.agents, [...MEMBERS, 'you']);
+    assert.match(typedTo(tmux, 'you').join(''), /not sent to you, from your person/, 'a member named "you" took the person\'s post for its own');
+  });
+});
