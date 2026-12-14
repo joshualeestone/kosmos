@@ -245,6 +245,9 @@ enum NewTask {
     static func result(sent: Bool = true, status: Int, body: Data?) -> Result {
         if !sent { return .refused(fallback) }
         if status == 0 { return .unknown }
+        // kosmos#11028: a 401 or 403 is the phone's sign-in line, never the Mac's or a gate's words (kosmos#7840): the
+        // task was not made.
+        if status == 401 || status == 403 { return .refused(Board.phoneShutOut) }
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         if (200...299).contains(status) {
             let task = obj?["task"] as? [String: Any]

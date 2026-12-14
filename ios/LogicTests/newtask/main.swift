@@ -115,6 +115,10 @@ check(NewTask.result(status: 400, body: Data(#"{"error":"each done-when check ha
 check(repoText("engine/tasks.js").contains("return 'each done-when check has to be one line of plain text'"), "that is the Mac's own sentence")
 check(NewTask.result(status: 400, body: Data(#"{"error":"each done-when check has to be 200 characters or fewer"}"#.utf8)) == .refused(NewTask.doneWords), "its length form too")
 check(NewTask.result(status: 400, body: Data("not json".utf8)) == .refused(NewTask.fallback), "an unreadable refusal: the board's words")
+check(NewTask.result(status: 403, body: Data(#"{"error":"only the person can add a task here"}"#.utf8)) == .refused(Board.phoneShutOut),
+      "kosmos#11028: a 403 is the phone's sign-in line, never the Mac's words")
+check(NewTask.result(status: 403, body: Data("<html>Access denied by the gate</html>".utf8)) == .refused(Board.phoneShutOut), "kosmos#11028: a gate's 403 too")
+check(NewTask.result(status: 401, body: Data(#"{"error":"x"}"#.utf8)) == .refused(Board.phoneShutOut), "kosmos#11028: and a 401")
 check(NewTask.result(status: 500, body: Data("not json".utf8)) == .unknown, "a server error with no sentence of the Mac's: unknown")
 check(NewTask.result(status: 502, body: Data("BOARD_NOT_ANSWERING".utf8)) == .unknown, "the relay's plain 502 when the Mac stops answering: unknown")
 check(NewTask.result(status: 504, body: nil) == .unknown, "a gateway timeout: unknown")
