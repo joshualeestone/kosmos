@@ -160,3 +160,23 @@ test('kosmos#11076 review 3: the witness does not give an earlier press\'s refus
   assert.equal(update.alreadyInstalling(), false);
   assert.equal(update.lastAttempt().because, 'the update helper stopped before it could stop the board', 'a stale journal\'s reason was given');
 });
+
+test('kosmos#11076 review 5: a journal read that throws is "not yet", and the press is still answered', async () => {
+  update.setRollbackAnswerWaitForTests(450);
+  update.setWindowsRollback(async () => ({ ok: true, token: TOKEN }));
+  let n = 0;
+  update.setWindowsJournalReadForTests(() => { n += 1; if (n === 1) throw new Error('scanner holds it'); return { ...STAGED, phase: 'stopping' }; });
+  const first = await update.beginRollback();
+  assert.deepEqual(first, { ok: true });
+  assert.equal(update.alreadyInstalling(), true, 'a throwing read released the flag while the helper was running');
+});
+
+test('kosmos#11076 review 5: the forward update\'s witness gives the helper\'s own reason too (no token there)', async () => {
+  update.setWindowsHelperWitnessMs(60);
+  update.setWindowsJournalReadForTests(() => ({ state: 'finished', phase: 'staged', outcome: 'not-started', because: 'another update is already running', rollback: false, token: 'x' }));
+  update.setWindowsInstaller(async () => ({ ok: true }));   // the forward update: begin() names no token
+  update.beginInstall({});
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(update.alreadyInstalling(), false);
+  assert.equal(update.lastAttempt().because, 'the update did not start: another update is already running');
+});
