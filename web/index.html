@@ -72811,11 +72811,13 @@ function marketSay(text) { const m = document.getElementById('mk-msg'); m.textCo
 let MARKET_VIEW = null;
 /* The team page's Back names where it returns: the list it was opened from, else Discover. */
 const MARKET_COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+/* A shelf's title, with "{n}" as the number of rows it shows (at most nine). */
+function marketShelfTitle(sh, n) { return String(sh.title || '').replace('{n}', MARKET_COUNT_WORD[Math.min(n, 9)] || ''); }
 function marketBackLabel() {
   const v = MARKET_VIEW;
   if (!document.getElementById('cstep-market').hidden) document.getElementById('create-path-back').textContent = v ? '\u2190 Discover' : '\u2190 Choose another kind';
   const sh = v && v.shelf ? MARKET_SHELVES.find((s) => s.id === v.shelf) : null;
-  const to = v ? (v.group || (v.modules ? 'Modules' : (sh && !sh.title.includes('{n}') && sh.title) || 'Discover')) : 'Discover';
+  const to = v ? (v.group || (v.modules ? 'Modules' : (sh && !String(sh.title || '').includes('{n}') && sh.title) || 'Discover')) : 'Discover';
   document.getElementById('mk-back').textContent = '\u2190 ' + to;
 }
 function marketShown() {
@@ -72866,7 +72868,7 @@ function paintMarketplace() {
     else {
       const sh = MARKET_SHELVES.find((x) => x.id === MARKET_VIEW.shelf);
       list = sh ? marketShelfTeams(sh, teams, modules) : [];
-      title.textContent = sh ? (sh.title || 'Featured') : 'Discover';
+      title.textContent = sh ? (marketShelfTitle(sh, list.length) || 'Featured') : 'Discover';
     }
     sub.textContent = list.length ? (list.length === 1 ? '1 to choose from.' : list.length + ' to choose from.') : '';
     html = '<section class="mk-section mk-catlist"><div class="mk-rows mk-two">' + list.map((t) => marketRow(t, 0, true)).join('') + '</div></section>';
@@ -72890,7 +72892,7 @@ function paintMarketplace() {
     } else if (sh.kind === 'top') {
       // See All opens the whole heading, under the heading's own name (it holds more than nine). The title counts the
       // rows it shows, so a shorter list never promises nine (kosmos#11102).
-      html += marketShelf(sh.id, sh.title.replace('{n}', MARKET_COUNT_WORD[Math.min(list.length, 9)]), sh.note, '<div class="mk-rows">' + list.slice(0, 9).map((t, i) => marketRow(t, i + 1, false)).join('') + '</div>', list.length > 9, 'g:' + sh.group);
+      html += marketShelf(sh.id, marketShelfTitle(sh, list.length), sh.note, '<div class="mk-rows">' + list.slice(0, 9).map((t, i) => marketRow(t, i + 1, false)).join('') + '</div>', list.length > 9, 'g:' + sh.group);
     } else {
       const cls = sh.kind === 'modules' ? ' mk-modules' : '';
       html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-rows' + cls + '">' + list.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', list.length > 6)
@@ -73042,11 +73044,15 @@ function marketSignClause(line) {
    the words ending in "s" that are not verbs are listed; every other word takes the third-person rule, so a verb no list
    names still reads right (kosmos#11102). */
 function marketYouVerb(w) {
-  const listed = { is: 'are', was: 'were', has: 'have', always: 'always', sometimes: 'sometimes', perhaps: 'perhaps' };
+  // The irregular verbs, and the common words ending in "s" that follow "the person" without being its verb
+  // ("gives the person its draft", "hands it to the person as a draft").
+  const listed = { is: 'are', was: 'were', has: 'have', does: 'do', goes: 'go' };
+  const kept = ['always', 'sometimes', 'perhaps', 'its', 'as', 'his', 'hers', 'theirs', 'yours', 'ours', 'yes', 'news', 'plus', 'whereas'];
   const lw = String(w).toLowerCase();
   if (Object.prototype.hasOwnProperty.call(listed, lw)) return listed[lw];
-  if (/ies$/.test(lw)) return w.slice(0, -3) + 'y';
-  if (/(ch|sh|ss|x|zz|o)es$/.test(lw)) return w.slice(0, -2);
+  if (kept.includes(lw)) return w;
+  if (/ies$/.test(lw) && lw.length > 4) return w.slice(0, -3) + 'y';
+  if (/(ch|sh|ss|x|zz)es$/.test(lw)) return w.slice(0, -2);
   if (/s$/.test(lw) && !/(ss|us|is)$/.test(lw)) return w.slice(0, -1);
   return w;
 }
@@ -73055,7 +73061,7 @@ function marketFlowSplit(line) {
   const cap = (m, word) => (m.charAt(0) === 'T' ? word.replace(/^./, (c) => c.toUpperCase()) : word);
   let t = String(line).replace(/\bthe person you name\b/gi, (m) => cap(m, 'whoever you name')).replace(/\s+straight to the person\b/gi, ' to you').replace(/,?\s+and changes nothing\b/gi, '')
     .replace(/\bthe person's\b/gi, (m) => cap(m, 'your'))
-    .replace(/\bthe person\b((?:\s+(?:always|sometimes|perhaps|also|only|never|still|then|usually|often|first))*)(\s+(\w+))?/gi,
+    .replace(/\bthe person\b((?:\s+(?:always|sometimes|perhaps|also|only|never|still|usually|often))*)(\s+(\w+))?/gi,
       (m, adv, sp, w) => cap(m, 'you') + adv + (w ? sp.replace(w, marketYouVerb(w)) : '')).trim();   // past any adverb to the verb
   const end = t.search(/[.;](\s|$)/);
   let head = end > 0 ? t.slice(0, end) : t;
