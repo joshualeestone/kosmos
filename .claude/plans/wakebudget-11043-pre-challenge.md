@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: wakebudget-11043
-diff_hash: 512192c2579cd5915c8944a97424f92a74c9ee022d2026429e4f5ca23625102f
+diff_hash: 036f6b1f5a8fd1acf87797d070c6be16f26730d1d18ae3b779547c37c23882f0
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-14T00:36:28Z
@@ -27,3 +27,6 @@ converged: true
 
 #### Iteration 4 (sonnet, blind, whole branch): converged
 - No blocker, no warning; every sentence checked true against roomloop and messages. NITs declined: an unrecorded post's answer carries no count (rare; the post is still counted); a comment does not name the expired-pause case, where both lines are empty.
+
+#### Merge with main (after convergence)
+- main's #11035 pinned-posts block met this branch in the room text view (server.js). Resolved by keeping both: this branch's budget lines and main's res.end with the pinned block. The diff against main in server.js is only this branch's lines. Validation 4 after the merge PASSED (176 test files and the gates, 2883 pass); guards rc 0.
