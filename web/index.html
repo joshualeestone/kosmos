@@ -87455,14 +87455,14 @@ document.getElementById('pj-pins').addEventListener('click', async (e) => {
     if (!u || u.pid !== pid || u.busy) return;
     u.busy = true;
     const got = await pjPinSend(pid, u.post, u.kind);
-    if (pid !== PJ_CURRENT || pjPinUndo !== u) return;
     u.busy = false;
+    if (pid !== PJ_CURRENT) return;   // the answer still counts if the eight seconds ran out while it was on its way
     const ok = got.status >= 200 && got.status < 300;
     const say = ok ? 'Pinned ' + pjPinKindWords(u.kind) + ' again.' : pjPinRefusal(got);
     document.getElementById('pj-room-msg').textContent = ok ? '' : say;
     pjRoomAnnounce(say);
     if (!ok) return;
-    clearTimeout(u.timer); pjPinUndo = null;
+    clearTimeout(u.timer); if (pjPinUndo === u) pjPinUndo = null;
     pjPinsFocus = sel('data-pin-unpin', u.kind);
     loadRoom();
     return;
@@ -87485,13 +87485,15 @@ document.getElementById('pj-pins').addEventListener('click', async (e) => {
     pjRoomAnnounce(say);
     const again = document.querySelector(sel('data-pin-unpin', kind));
     if (again) again.disabled = false;
+    loadRoom();   // another screen may have unpinned it already: the read shows what the room holds
     return;
   }
   const dropped = pjPinUndo && pjPinUndo.kind !== kind ? pjPinUndo.kind : '';
   if (pjPinUndo) clearTimeout(pjPinUndo.timer);
   const u = post ? { pid, kind, post, busy: false, timer: 0 } : null;
-  if (u) u.timer = setTimeout(() => {
+  const expire = () => {
     if (pjPinUndo !== u) return;
+    if (u.busy) { u.timer = setTimeout(expire, 250); return; }   // an Undo on its way at the deadline: wait for its answer
     const hadFocus = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.pj-pin-undone'));
     pjPinUndo = null;
     pjPinsSet(pjPinsLast);
@@ -87500,7 +87502,8 @@ document.getElementById('pj-pins').addEventListener('click', async (e) => {
       const next = head || document.getElementById('pj-room-search');
       if (next) next.focus();
     }
-  }, 8000);
+  };
+  if (u) u.timer = setTimeout(expire, 8000);
   pjPinUndo = u;
   const say = 'Unpinned ' + pjPinKindWords(kind) + '.' + (dropped ? ' The Undo for ' + pjPinKindWords(dropped) + ' has gone.' : '');
   document.getElementById('pj-room-msg').textContent = '';
@@ -89888,7 +89891,7 @@ async function pjPinSend(pid, post, kind) {
   try {
     const res = await fetch('/api/project/' + encodeURIComponent(pid) + '/room/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post, kind }) });
     const body = res.ok ? null : await res.json().catch(() => null);
-    return { status: res.status, error: body && typeof body.error === 'string' ? body.error : '', replaced: false };
+    return { status: res.status, error: body && typeof body.error === 'string' ? body.error : '' };
   } catch { return { status: 0, error: '' }; }
 }
 function pjPinRefusal(got) {
@@ -89929,8 +89932,10 @@ function pjPinsSet(body) {
   if (el.dataset) el.dataset.pid = here == null ? '' : String(here);
   if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
   if (pjPinsFocus && el.querySelector) {
+    // Used by the next paint only: a read that came back without the target must not steal focus later.
     const target = el.querySelector(pjPinsFocus);
-    if (target) { target.focus(); pjPinsFocus = null; }
+    pjPinsFocus = null;
+    if (target) target.focus();
   }
 }
 /* kosmos#11035: the room changed. Nothing of the last room's strip carries over: its lines, which are open, its Undo

@@ -16,7 +16,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 function lift(doc) {
   return new Function('document', 'esc', page.liftConst(SCRIPT, 'pjPinsOpen') + '\nlet pjPinsLast = null; let pjPinUndo = null; let pjPinsFocus = null; let PJ_CURRENT = "p1";\n' + page.liftConst(SCRIPT, 'pjPinsBusy') + '\n\n'
     + page.liftAll(SCRIPT, ['pjPinKindWords', 'pjPinLine', 'pjPinPostId', 'pjPinsSet', 'pjPinRefusal', 'pjPinsReset'])
-    + '\nreturn { pjPinLine, pjPinPostId, pjPinsSet, pjPinRefusal, pjPinsReset, pjPinsOpen, setUndo: (u) => { pjPinUndo = u; }, getUndo: () => pjPinUndo, setHere: (p) => { PJ_CURRENT = p; } };')(doc, esc);
+    + '\nreturn { pjPinLine, pjPinPostId, pjPinsSet, pjPinRefusal, pjPinsReset, pjPinsOpen, setUndo: (u) => { pjPinUndo = u; }, getUndo: () => pjPinUndo, setHere: (p) => { PJ_CURRENT = p; }, setFocus: (s) => { pjPinsFocus = s; }, getFocus: () => pjPinsFocus };')(doc, esc);
 }
 const strip = () => ({ hidden: true, innerHTML: '', dataset: {}, paints: 0, set inner(v) { this.innerHTML = v; } });
 function withStrip() {
@@ -166,4 +166,17 @@ test('wiring: a room change resets the pins; the strip ignores a click painted f
   assert.match(SCRIPT, /if \(!t \|\| !PJ_CURRENT \|\| strip\.dataset\.pid !== String\(PJ_CURRENT\)\) return;/);
   assert.match(SCRIPT, /if \(pjPinsBusy\.has\(kind\)\) return;/);
   assert.match(SCRIPT, /if \(!u \|\| u\.pid !== pid \|\| u\.busy\) return;/);
+});
+
+test('a focus waiting for a paint is spent on the next paint, found or not, so a later read cannot steal focus', () => {
+  const focused = [];
+  const el = { hidden: true, dataset: {}, innerHTML: '', querySelector: (q) => (q === 'HIT' ? { focus: () => focused.push(q) } : null) };
+  const f = lift({ getElementById: (id) => (id === 'pj-pins' ? el : null) });
+  f.setFocus('MISS');
+  f.pjPinsSet({ rows: [] });
+  assert.equal(f.getFocus(), null, 'the read came back without the target: the wish is dropped');
+  f.setFocus('HIT');
+  f.pjPinsSet({ rows: [] });
+  assert.deepEqual(focused, ['HIT'], 'CONTROL: a paint that has the target focuses it');
+  assert.equal(f.getFocus(), null);
 });
