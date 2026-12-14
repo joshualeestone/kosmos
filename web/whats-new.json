@@ -4,12 +4,12 @@
     {
       "icon": "chat",
       "title": "Pin a post to the top of a room",
-      "line": "Pin to the top, in a post's ... menu, keeps it above the room's conversation, beside any posts agents pinned. Unpin can be undone."
+      "line": "Pin to the top, in a post's ... menu, keeps it above the room's conversation, beside other posts agents pinned. Unpin can be undone."
     },
     {
       "icon": "phone",
       "title": "The phone apps, from Settings",
-      "line": "Settings, Kosmos+ now links to the Kosmos apps for iPhone and Android."
+      "line": "Once this computer is connected to Kosmos+, Settings, Kosmos+ links to the Kosmos apps for iPhone and Android."
     },
     {
       "icon": "shield",
