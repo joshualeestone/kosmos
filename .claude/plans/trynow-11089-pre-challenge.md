@@ -2,11 +2,11 @@
 pre_challenge: passed
 method: challenge-loop
 branch: trynow-11089
-diff_hash: 1d8c17f41079cf391c39cdc92265a66a81d4872ceae7d5856a2d92b0c34a9afd
+diff_hash: c416630ff45e39e6670f72777002073f9f55891d71931c2ea5ee3239740fd53d
 validation: pre-pr PASSED (627 test files, 5737 tests, 0 fail, and the gates); browser check render-plus-certnow-11089 20 of 20 at 1400 and 390; 14 mutants each turn a check red
 subdir_audit: n/a
-timestamp: 2026-12-14T15:32:15Z
-iterations: 9
+timestamp: 2026-12-14T16:11:57Z
+iterations: 10
 converged: true
 ---
 
@@ -36,3 +36,10 @@ CONVERGED; 2 NIT, no change needed.
 
 #### Iteration 9 (Sonnet, delta only)
 The three repo-guard fixes pre-pr asked for after iteration 8 (test-seam excuse, tmpscope first, asSentence). CONVERGED; 1 cosmetic NIT on the plan, left.
+
+#### Iteration 10 (Sonnet, delta, Angel delivering)
+CI on dc455cf481 was red on tools.browser-checks-firstrun-9519.test.js: the new check passed first run with the one-look $('#firstrun:not([hidden])') spelling. Fixed in 5d7788e650: pastFirstRun(page), required once, called after each load. Lint 5/5. The check is 20 of 20 again, run queued through browser-checks.sh. All 8 browser-check lint files pass.
+Blind delta review: no BLOCKER, no WARNING. Usage matches four other checks. The routes (/api/remote, /api/remote/cert-now) do not catch /api/first-run, and FIRST_RUN_ASKED is set in firstRunBoot's finally, so the helper cannot hang here.
+[NIT] The commit message's "Lint 5/5" is a claim the reviewer did not re-run. It was run: ℹ pass 5, fail 0.
+The other red, suite (shell 1/2) "HUP part way", is the kosmos#10731 flake (the check and its test are untouched here); recorded on that card.
+
