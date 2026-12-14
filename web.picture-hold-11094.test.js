@@ -159,7 +159,14 @@ test('#11094: both repaints read the place again after their own restore, and wa
     assert.ok(mark > -1, name + ' no longer reads the place after a repaint; a picture loading next is held against the old one');
     assert.ok(src.lastIndexOf(restore) > -1, name + ': the restore this looks for is gone; this arm checks nothing');
     assert.ok(mark > src.lastIndexOf(restore), name + ' reads the place before its restore, so it keeps the pre-repaint place');
-    assert.ok(src.lastIndexOf('.__watchPictures()') > -1, name + ' no longer points the size watch at the pictures it just wrote');
+    /* The watch is pointed right after the write and before any return: a paint that ends at the newest message
+       returns through pinToBottom, and a reader who then scrolls back has pictures still loading. */
+    const write = name === 'setThread' ? 'el.innerHTML = html;' : 'setLive(box, html);';
+    const watch = src.indexOf('.__watchPictures()');
+    assert.ok(src.indexOf(write) > -1, name + ': the write this looks for is gone; this arm checks nothing');
+    assert.ok(watch > src.indexOf(write), name + ' does not point the size watch at the pictures it just wrote');
+    const firstReturn = src.indexOf('return', src.indexOf(write));
+    assert.ok(watch < firstReturn, name + ' can return after its write before pointing the size watch at the new pictures');
   }
 });
 
@@ -188,7 +195,10 @@ function watched() {
   makeHold(RO, () => {})(b);
   b.scrollTop = 950; b.fire('scroll');
   assert.equal(b.at(10), 50, 'sanity: the reader is on row 10, 50 px down');
-  return { b, img, watching: (t) => made.filter((o) => o.seen.includes(t)) };
+  const watching = (t) => made.filter((o) => o.seen.includes(t));
+  // What the engine does: report the picture's height, first when watching starts and then on each change.
+  const report = (t, h) => watching(t).forEach((o) => o.fn([{ target: t, contentRect: { height: h } }]));
+  return { b, img, watching, report };
 }
 
 test('CONTROL: a picture above taking its height with no load event moves the reader until its size is read', () => {
@@ -199,10 +209,31 @@ test('CONTROL: a picture above taking its height with no load event moves the re
 });
 
 test('#11094: a picture above taking its height with no load event puts the reader back when its size changes', () => {
-  const { b, img, watching } = watched();
+  const { b, img, report } = watched();
+  report(img, 100);   // the report every picture gets when watching starts
   b._h[3] += 400;
-  watching(img)[0].fn();
+  report(img, 500);
   assert.equal(b.at(10), 50);
+});
+
+test('#11094: the first report of a picture, which every picture gets, does not move the reader', () => {
+  /* Something else moved the content (render-dm-earlier-5841: the page placing the first message under the failure
+     line). The picture's first report is not a change, so the hold leaves the box alone. */
+  const { b, img, report } = watched();
+  b._h[3] += 400;
+  const before = b.writes;
+  report(img, 500);
+  assert.equal(b.writes, before, 'the first report wrote scrollTop');
+  assert.equal(b.at(10), 450);
+});
+
+test('#11094: a report with the same height as the last one does not move the reader', () => {
+  const { b, img, report } = watched();
+  report(img, 100);
+  b._h[3] += 400;
+  const before = b.writes;
+  report(img, 100);
+  assert.equal(b.writes, before);
 });
 
 test('#11094: after a repaint the hold watches the new pictures and lets go of the old ones', () => {
