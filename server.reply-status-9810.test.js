@@ -199,9 +199,23 @@ test('#11036 review 1: a digit button that answered a menu in the pane, a tap th
   keepAgentReply('nu', 'Ship it?', at(10), { options: ['Yes', 'No'] });
   chat.appendMessage(chat.DIRECT, 'nu', { text: 'Yes', at: at(20), delivery: { state: chat.DELIVERY.COULD_NOT } });
   const n = await status('nu');
-  assert.match(n.text, /they chose "Yes" at \S+ \([^)]*\)\. That answer has not reached your session\.\n$/);
+  assert.match(n.text, /they chose "Yes" at \S+ \([^)]*\)\. That answer did not reach your session\.\n$/);
   assert.equal((await status('nu', false)).json.answer.reached, false);
-  assert.doesNotMatch((await status('ka')).text, /has not reached your session/, 'CONTROL: a tap that reached it');
+  chat.appendMessage(chat.DIRECT, 'pi', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('pi', 'Ship it?', at(10), { options: ['Yes', 'No'] });
+  chat.appendMessage(chat.DIRECT, 'pi', { text: 'Yes', at: at(20), delivery: { state: chat.DELIVERY.UNCONFIRMED } });
+  assert.match((await status('pi')).text, /Kosmos cannot tell whether that answer reached your session\.\n$/, 'review 2: unconfirmed is not "did not"');
+  assert.equal((await status('pi', false)).json.answer.reached, null);
+  chat.appendMessage(chat.DIRECT, 'qu', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('qu', 'Ship it?', at(10), { options: ['Yes', 'No'] });
+  chat.appendMessage(chat.DIRECT, 'qu', { text: 'Yes', at: at(20), delivery: placed });
+  assert.doesNotMatch((await status('qu')).text, /reach your session|reached your session/, 'CONTROL: a tap that reached it');
+  assert.equal((await status('qu', false)).json.answer.reached, true);
+  // Review 2: Kosmos's own notice in the agent's name carrying buttons is never the ask.
+  chat.appendMessage(chat.DIRECT, 'ru', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('ru', 'Ship it?', at(10), { options: ['Yes', 'No'] });
+  keepAgentReply('ru', 'Kosmos: limit reached', at(15), { kosmos: true, options: ['Later'] });
+  assert.deepEqual((await status('ru', false)).json.answer.offered, ['Yes', 'No']);
 
   // Stored after the reply in the same millisecond: after it, as the page reads it.
   chat.appendMessage(chat.DIRECT, 'ot', { text: 'q', at: at(0), delivery: placed });
