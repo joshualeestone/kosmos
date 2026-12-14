@@ -19,7 +19,7 @@ Card: kosmos#11114 (from the agent feedback reports, 2026-12-14). When `kosmos r
 
 ## Wording (review rounds 1 to 5)
 The line: "this reply was sent at T. In a minute, run kosmos reply --status: if the time it gives for your last reply is T or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not."
-- T is the send time, UTC to the second, taken just before the request (`date -u` on the Mac, `new Date().toISOString()` without milliseconds on Windows). The board stores the reply after that, so a stored time is never earlier than T.
+- T is the send time, taken just before the request, in the board's own format with the fraction zeroed (`date -u +...%S.000Z` on the Mac, `toISOString()` with `.000Z` on Windows). The board stores the reply after that and writes milliseconds, so a stored time is never earlier than T, as a moment or as text (review round 7: a bare `...00Z` would sort after the board's `...00.456Z`).
 - `--status` reports the LAST reply, not this one, and names its time in each answer: "Sent: your last reply reached their conversation at T2" and "Not sent: ... Your last reply was T2". The time, not the label, says whether this reply landed: a stored reply after which the person wrote reads Not sent, with this reply's time.
 - Comparing with the send time, not reading "N minutes ago", makes the answer the same whenever the agent checks (a late check no longer reads a landed reply as old), and an earlier reply is earlier than T unless it was sent in the same second.
 - "No reply at all" covers "You have not replied to the person yet" and "You have not replied to them yet".
@@ -33,6 +33,6 @@ If `--status` itself cannot answer (unreachable, or 503), its own line says so, 
 
 ## Left out
 - A piped reply that times out keeps no copy (#4582: one that may have landed is not offered for re-sending). If the check says it did not arrive, the agent composed the text in its own session, so it sends it again from there.
-- Kosmos#11119 (follow-up): the Windows cut answer below, and the Mac's exit 1 for a cut answer.
+- The Mac exits 1 for a cut answer, where a timeout exits 3: kosmos#11119 too.
 - A cut answer on the Mac still exits 1 while a timeout exits 3 (maybe), so a job retrying on exit 1 ignores "do not send it again". Older than this card; the exit codes are kosmos#9243's.
-- On Windows a cut answer takes the "could not reach" branch, not the busy one, so it names no check. That branch is older than this card and says something different; a follow-up card if it matters.
+- On Windows a cut answer takes the "could not reach" branch, not the busy one, so it names no check: kosmos#11119.
