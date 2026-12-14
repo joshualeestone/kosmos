@@ -39,7 +39,8 @@ such a file as a plain span with "This file was not in the backup" / "This file 
 
 - ios/LogicTests/main.swift: gone read, preview dropped, both word sets, no field, only the two words count, canOpen
   (with a control), filesSpoken for a missing and an incomplete file, the page says the same words. Run:
-  `bash ios/LogicTests/run.sh` (PASS 3243/3243; canOpen made to return true fails 1).
+  `bash ios/LogicTests/run.sh` (every check passes; canOpen made to return true fails its check). A file both
+  incomplete and missing says only the missing words, on the card and for VoiceOver, as the board's card does.
 - iOS app sources typecheck for iOS 16 (swiftc -typecheck), with a planted-error control that fails.
 - docs/browser-checks/render-restoredfiles-11014.js: chromium and webkit, desktop and phone, control arm; a mutant that
   ignores gone in the docs list fails 12 checks.

@@ -1972,6 +1972,11 @@ do {
               "kosmos#11014: VoiceOver says why a missing file opens nothing")
         check(Board.filesSpoken([one(#","incomplete":true"#)!]) == "Files: deck.pdf (" + Board.incompleteWords + ")",
               "kosmos#9016: an incomplete file is still said the same way")
+        // A file both incomplete and missing says only that it is missing, as the board does.
+        let both = one(#","incomplete":true,"gone":"removed""#)!
+        check(Board.attachmentMeta(both) == "PDF \u{00B7} 2.4 MB \u{00B7} This file is no longer here"
+              && Board.filesSpoken([both]) == "Files: deck.pdf (This file is no longer here)",
+              "kosmos#11014: missing wins over incomplete, on the card and for VoiceOver")
         // The page's words, so the two never drift.
         let pageURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("web/index.html")

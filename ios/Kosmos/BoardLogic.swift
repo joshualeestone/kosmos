@@ -2627,12 +2627,13 @@ enum Board {
     // incomplete (kosmos#9016) or missing-file (kosmos#11014) words after it.
     static func filesSpoken(_ files: [Attachment]) -> String {
         "Files: " + files.map { f -> String in
-            let words = [f.incomplete ? incompleteWords : "", goneWords(f)].filter { !$0.isEmpty }
+            let words = [f.incomplete && canOpen(f) ? incompleteWords : "", goneWords(f)].filter { !$0.isEmpty }
             return words.isEmpty ? f.name : f.name + " (" + words.joined(separator: ", ") + ")"
         }.joined(separator: ", ")
     }
+    // A missing file says only that it is missing (as the board's card and docs list do), never also "incomplete".
     static func attachmentMeta(_ a: Attachment) -> String {
-        [fileWord(type: a.type, name: a.name, kind: a.kind), sizeText(a.size), a.incomplete ? incompleteWords : "", goneWords(a)]
+        [fileWord(type: a.type, name: a.name, kind: a.kind), sizeText(a.size), a.incomplete && canOpen(a) ? incompleteWords : "", goneWords(a)]
             .filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
     }
 

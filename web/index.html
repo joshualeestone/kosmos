@@ -85176,7 +85176,7 @@ async function openDocsView() {
         b.insertAdjacentHTML('afterbegin', fileIcon(a.name || ''));
         const n = document.createElement('span'); n.className = 'pj-doc-n'; n.textContent = a.name || 'a file';
         const w = document.createElement('span'); w.className = a.incomplete === true ? 'pj-doc-w att-bad' : 'pj-doc-w'; w.textContent = pjSize(a.size) + (a.incomplete === true ? ' · incomplete upload, please send again' : '');   // kosmos#9016
-        if (gone) { w.className = 'pj-doc-w att-bad'; w.textContent = pjSize(a.size) + ' · ' + gone; }
+        if (gone) { w.className = 'pj-doc-w att-bad'; w.textContent = [pjSize(a.size), gone].filter(Boolean).join(' · '); }
         b.append(n, w); convo.append(b);
       }
       document.getElementById('docs-seg').hidden = false;      // #4937: the switch names the two sources
