@@ -14,7 +14,7 @@
     {
       "icon": "shield",
       "title": "Remove your main Claude account",
-      "line": "Your first Claude account now has Remove in Settings, AI Models. It stays gone until you sign in to it again in Kosmos."
+      "line": "Your main Claude account now has Remove in Settings, AI Models. It stays gone until you sign in to it again in Kosmos."
     },
     {
       "icon": "tasks",
