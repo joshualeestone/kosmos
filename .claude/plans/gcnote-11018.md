@@ -73,6 +73,13 @@ premise above was added. NITs left: the notice line's length; the stub depends o
 - The counts before any change now fail with an error line too.
 - Not done: a step summary for the count. The notice carries the number, and after merge it is recorded on #11018.
 
+## Review 6 (opus)
+
+- Why the gc dropped reachable objects is NOT confirmed. One guess: objects in non-promisor packs under a tree missing
+  from disk, which the repack walk cannot reach. If so the loss can repeat and grow, so the notice count is recorded on
+  #11018 after EVERY dispatch, not only the next one; a count that grows run on run changes this call.
+- The before-gc error lines name which count failed; the main arm pins the commit count (0 before, 0 after).
+
 ## Tests
 
 `tools/test-ci-runner-gc-11018.sh`: a new arm stands in a `missing()` that counts 3 before and 10 after. The job passes,
@@ -81,4 +88,5 @@ with the old workflow fails the new arm.
 
 ## After merge
 
-Dispatch runner-gc on kosmos-ci-agent1s-2 and record its before and after on #11018.
+Dispatch runner-gc on kosmos-ci-agent1s-2 and record its before and after, and the notice count, on #11018. Every
+later dispatch records the notice count too.

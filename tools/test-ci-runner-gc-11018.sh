@@ -181,7 +181,7 @@ if [ "$rc" = 0 ] && ! has "$D" "$gone" && ! has "$D" "$rlog" && has "$D" "$head0
   && [ "$(cd "$D" && G rev-parse HEAD)" = "$merge" ] && [ "$(cd "$D" && G rev-parse refs/remotes/pull/1/merge)" = "$merge" ] \
   && [ "$(cd "$D" && G rev-parse refs/remotes/origin/main)" = "$head0" ] && [ "$(packs "$D")" = 1 ] && [ "$(missing "$D")" = "$m0" ] && [ "$(inpack "$D")" = "$(distinct "$D")" ] \
   && grep -q '^runner kosmos-ci-agent1s, before: ' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" && grep -q '^freed ' "$T/log" \
-  && grep -q "^reachable objects not on disk: $m0 before, $m0 after" "$T/log" && grep -q '^git version ' "$T/log" \
+  && grep -q "^reachable objects not on disk: $m0 before, $m0 after (commits: 0 before, 0 after)$" "$T/log" && grep -q '^git version ' "$T/log" \
   && ! grep -q 'left the disk' "$T/log"; then
   pass "the named runner: one pack, no duplicate copies; the unreachable and reflog-only commits gone; the pull merge, detached HEAD and origin/main stay; before and after printed; no network"
 else

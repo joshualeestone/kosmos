@@ -12,8 +12,7 @@ name: runner gc
 # objects no ref reaches outside promisor packs (a commit only a reflog held), and the duplicate copies, which are the
 # saving. It can also drop reachable blobs or trees the clone had fetched (507 on run 49189170771); that is a notice,
 # and a job that needs one fetches it again. It sets GIT_NO_LAZY_FETCH, so nothing here can download a missing
-# object; reflog expire, gc and
-# fsck need none (the test blocks https, with a reachable blob never fetched). It first stops, changing nothing, on
+# object; reflog expire, gc and fsck need none (the test blocks https, with a reachable blob never fetched). It first stops, changing nothing, on
 # a commit on HEAD or a local branch that no remote-tracking ref has, a stash, a top-level git lock file (a stale
 # gc.pid is git gc's own to judge), objects borrowed from another clone (alternates) or a second worktree. gc keeps
 # local branches and stashes; those two stops are there because either means someone worked by hand in this
@@ -92,14 +91,15 @@ jobs:
           done
           size() { du -sk .git/objects | cut -f1; }
           free() { df -k . | awk 'NR==2 {print $4}'; }
-          # Reachable objects not on disk (a partial clone's never-fetched blobs). Counted again after the gc and reported
+          # Reachable objects not on disk (a partial clone's never-fetched blobs, and trees). Counted again after the gc and reported
           # if the number rose (see the notice below).
           missing() { git rev-list --objects --all --missing=print | awk '/^\?/ {n++} END {print n+0}'; }
           # The same count over commits only: history test.yml needs (#1794). A rise here fails the job.
           mcommits() { git rev-list --all --missing=print | awk '/^\?/ {n++} END {print n+0}'; }
           git --version
           before=$(size); free_before=$(free)
-          miss_before=$(missing) && mc_before=$(mcommits) || { echo "::error::could not count reachable objects not on disk on $RUNNER_NAME: nothing changed"; exit 1; }
+          miss_before=$(missing) || { echo "::error::could not count reachable objects not on disk on $RUNNER_NAME: nothing changed"; exit 1; }
+          mc_before=$(mcommits) || { echo "::error::could not count reachable commits not on disk on $RUNNER_NAME: nothing changed"; exit 1; }
           echo "runner $RUNNER_NAME, before: .git/objects $((before / 1024)) MB, $((free_before / 1024 / 1024)) GB free"
           git count-objects -vH
           echo "local branches:"; git for-each-ref --format='  %(refname:short) %(objectname:short)' refs/heads
