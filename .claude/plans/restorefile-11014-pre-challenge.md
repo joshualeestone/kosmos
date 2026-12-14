@@ -2,15 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: restorefile-11014
-diff_hash: 2805bbaa943906dfbfdf670ec314774dff0b5b0e80f80e9e5c0645e3bdfad521
+diff_hash: 544cb478e7d62164e7604193f8a738ed3e751ded864d68ab97966c5446e90bea
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T21:43:02Z
+timestamp: 2026-12-14T05:17:44Z
 iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+Restamped after a clean rebase onto main (git range-diff: all eleven branch commits unchanged, no line of the change moved).
 
 **Iterations:** 8
 **Converged:** Yes
