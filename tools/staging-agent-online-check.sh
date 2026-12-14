@@ -918,8 +918,8 @@ create_and_wait() {
     # kosmos#11050: Claude Code's own "Allow external CLAUDE.md file imports?" question, which Kosmos leaves to the
     # person by design (#6063; #8039 shows it on the agent's card). Meeting it shows the board made the agent, Claude
     # started in its folder, and the board raised the question; it does not show a first message answered. Its own
-    # verdict (4), never answered here. Matched on the board's own sentence (engine/status.js IMPORTS_BECAUSE), which
-    # the test pins to that file. After the fallback check above: on an account the check fell back to it stays
+    # verdict (4), never answered here. Matched on the board's reason code (IMPORTS_REASON, kosmos#11061), or on its
+    # own sentence (engine/status.js IMPORTS_BECAUSE) when it gives no code; the test pins both to that file. After the fallback check above: on an account the check fell back to it stays
     # cannot-tell, as any first-run question there. On a board without reason codes the words "its folder" read as the
     # trust prompt (a refusal, inside the window) and never reach here; every board this gate promotes sends codes.
     # Excused only where this machine's own instructions import files (an @ line in the account's or the home folder's
