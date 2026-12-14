@@ -94,6 +94,37 @@ function hitsIn(messages, at, from) {
   return out;
 }
 
+/* The rows of the direct conversation `key` that `at` and `from` name: { status: 'ok', hits }, or status 'no-thread' or
+   'unreadable' (hits empty). */
+function rowsAt(key, at, from) {
+  const chat = require('./chat');   // lazy: chat.js is large and requires much of the engine
+  let thread;
+  try { thread = chat.readThread(chat.DIRECT, key); } catch (err) {
+    return { status: err && err.code === 'BAD_THREAD' ? 'no-thread' : 'unreadable', hits: [] };
+  }
+  let hits = hitsIn(thread.messages, at, from);
+  if (!hits.length && thread.continues) {
+    // kosmos#5841: a row older than the latest carried rows lives only in an earlier file. Pinning changes no row, so
+    // one there may be pinned too. The first file that holds it decides (a carried overlap is a copy, not a second row).
+    let earlier = [];
+    try { earlier = chat.asideChain(chat.DIRECT, key, true, thread.continues, thread.projectBornAt) || []; } catch { earlier = []; }
+    for (const part of earlier.slice().reverse()) {
+      const got = hitsIn(part && part.messages, at, from);
+      if (got.length) { hits = got; break; }
+    }
+  }
+  return { status: 'ok', hits };
+}
+
+/* True only when the conversation was read and no longer holds the pinned row (a removed agent's name taken again by a
+   new one, or a row gone some other way), so a reader leaves the pin out. A conversation that cannot be read answers
+   false: the pin is shown rather than hidden on a guess. Reads only; the pin stays in the file. */
+function pinRowGone(agentKey, pin) {
+  if (!pin || typeof pin.at !== 'string') return true;
+  const got = rowsAt(String(agentKey), pin.at, typeof pin.from === 'string' ? pin.from : null);
+  return got.status === 'no-thread' || (got.status === 'ok' && got.hits.length === 0);
+}
+
 /* The words a pin keeps of a row: its text, or the names of what it attached when it has no text. */
 function rowWords(m) {
   const text = typeof m.text === 'string' ? m.text.replace(/\s+$/, '') : '';
@@ -114,23 +145,10 @@ function setPin(agentKey, { at, from, by, mask } = {}, now = Date.now()) {
   if (typeof at !== 'string' || !at.trim() || at.length > AT_MAX) return { ok: false, status: 400, because: 'say which message to pin (its time)' };
   if (from !== undefined && from !== null && typeof from !== 'string') return { ok: false, status: 400, because: 'that is not a sender we can read' };
   const when = at.trim();
-  const chat = require('./chat');   // lazy: chat.js is large and requires much of the engine
-  let thread;
-  try { thread = chat.readThread(chat.DIRECT, key); } catch (err) {
-    if (err && err.code === 'BAD_THREAD') return { ok: false, status: 404, because: 'there is no conversation kept under that name' };
-    return { ok: false, status: 503, because: 'we cannot read this conversation right now, so nothing was pinned' };
-  }
-  let hits = hitsIn(thread.messages, when, from);
-  if (!hits.length && thread.continues) {
-    // kosmos#5841: a row older than the latest carried rows lives only in an earlier file. Pinning changes no row, so
-    // one there may be pinned too. The first file that holds it decides (a carried overlap is a copy, not a second row).
-    let earlier = [];
-    try { earlier = chat.asideChain(chat.DIRECT, key, true, thread.continues, thread.projectBornAt) || []; } catch { earlier = []; }
-    for (const part of earlier.slice().reverse()) {
-      const found = hitsIn(part && part.messages, when, from);
-      if (found.length) { hits = found; break; }
-    }
-  }
+  const found = rowsAt(key, when, from);
+  if (found.status === 'no-thread') return { ok: false, status: 404, because: 'there is no conversation kept under that name' };
+  if (found.status === 'unreadable') return { ok: false, status: 503, because: 'we cannot read this conversation right now, so nothing was pinned' };
+  const hits = found.hits;
   if (!hits.length) return { ok: false, status: 404, because: 'there is no message at that time in this conversation' };
   if (hits.length > 1) return { ok: false, status: 409, because: 'two messages in this conversation share that time, so we could not tell which one you meant' };
   const row = hits[0];
@@ -165,15 +183,16 @@ function clearPin(agentKey) {
   return { ok: true, cleared: had };
 }
 
-/** Take the pin off only when it names the message at `at` (that message was deleted, so its words must not stay in
+/** Take the pin off only when it names the message at `at`, sent by `from` when that is given ('' the person; that message was deleted, so its words must not stay in
  *  the strip). Returns { ok, cleared }. Throws as clearPin does. */
-function clearPinAt(agentKey, at) {
+function clearPinAt(agentKey, at, from) {
   const all = readAll({ strict: true });
   const key = String(agentKey);
-  const had = Object.prototype.hasOwnProperty.call(all, key) && all[key].at === at;
+  const had = Object.prototype.hasOwnProperty.call(all, key) && all[key].at === at
+    && (typeof from !== 'string' || all[key].from === from);
   if (had) delete all[key];
   if (had || all[SET_ASIDE]) writeAll(all);
   return { ok: true, cleared: had };
 }
 
-module.exports = { EXCERPT_MAX, fileFor, readAll, pinOf, setPin, clearPin, clearPinAt };
+module.exports = { EXCERPT_MAX, fileFor, readAll, pinOf, pinRowGone, setPin, clearPin, clearPinAt };

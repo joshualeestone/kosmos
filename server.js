@@ -8723,7 +8723,7 @@ const PINNED_HEAD = 'Pinned in this room:';   // kosmos#11035
 function dmPinnedOf(name, guideName) {
   let p = null;
   try { p = chatpins.pinOf(name); } catch { p = null; }
-  if (!p) return null;
+  if (!p || chatpins.pinRowGone(name, p)) return null;
   return guideName ? { ...p, excerpt: guideMasked(guideName, p.excerpt) } : p;
 }
 /* kosmos#11115: the pin first in an agent's plain read of its direct conversation (`kosmos inbox`), as a room's pins lead
@@ -25007,7 +25007,7 @@ const server = http.createServer(async (req, res) => {
         if (!out.ok) { sendJson(res, out.code || 400, { error: out.error, ...(out.gone === true ? { gone: true } : {}) }); return; }
         /* kosmos#11115: a pinned message that is deleted takes its pin with it, so its words do not stay in the strip or
            the agent's read. Best-effort: a pin file that cannot be read now keeps the pin, and the delete still stands. */
-        try { chatpins.clearPinAt(name, body.at); } catch { /* the delete stands */ }
+        try { chatpins.clearPinAt(name, body.at, ''); } catch { /* the delete stands */ }
         sendJson(res, 200, { deleted: true, at: body.at, told: out.told });
       })
       /* A thrown failure that is not a request error (a file this computer could not write) answers in a plain sentence:

@@ -91098,11 +91098,10 @@ async function dmPinMessage(row) {
   const at = bar ? bar.getAttribute('data-at') : '';
   if (!session || !at) return;
   const from = row.classList && row.classList.contains('you') ? '' : undefined;   // the person's own; else the agent's
-  const had = DM_PIN.session === session ? DM_PIN.last : null;
   const got = await dmPinSend(session, at, from);
   if (!CURRENT || CURRENT.sessionName !== session) return;
   const ok = got.status >= 200 && got.status < 300;
-  msgToast(!ok ? dmPinRefusal(got) : had && had.at !== at ? 'Pinned as the current decision, in place of the one before.' : 'Pinned as the current decision.');
+  msgToast(!ok ? dmPinRefusal(got) : got.replaced ? 'Pinned as the current decision, in place of the one before.' : 'Pinned as the current decision.');
   if (!ok) return;
   // A new pin replaces the one an Undo would bring back: that Undo would now overwrite it, so it goes.
   if (DM_PIN.undo && !DM_PIN.undo.busy) { clearTimeout(DM_PIN.undo.timer); DM_PIN.undo = null; }
