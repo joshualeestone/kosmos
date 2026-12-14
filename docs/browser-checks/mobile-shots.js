@@ -1653,7 +1653,8 @@ const SCREENS = [
   } },
   // kosmos#10681: What's New led by the pool's "Now available on iPhone" item with Apple's App Store badge, opened
   // through wnOpen, the window's own renderer. At iPhone size it shows a narrow window: What's New never opens on a
-  // phone (kosmos#7839).
+  // phone (kosmos#7839). Since kosmos#11107 every box also ends in the iPhone band, so this shot shows the badge twice:
+  // the one-time item's state, which releases now avoid (web.whatsnew-iphone-band-11107.test.js).
   { name: 'whatsnew-iphone-10681', owner: 'Angel', go: async (page) => {
     await at(page, '');
     await page.waitForFunction(() => typeof wnOpen === 'function', null, { timeout: 15000 });

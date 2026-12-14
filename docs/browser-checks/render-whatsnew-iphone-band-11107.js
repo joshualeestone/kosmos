@@ -106,8 +106,8 @@ async function measure(page, highlights) {
       await page.evaluate((h) => wnOpen(h.version, h.highlights), { version: VERSION, highlights: SERVED.mac.highlights });
       const r = await page.evaluate(() => {
         const stores = document.querySelector('#wn-band .wn-stores');
-        const extra = document.createElement('a'); extra.className = 'wn-badge';
-        extra.innerHTML = '<span style="display:inline-block;width:135px;height:40px"></span>';
+        const extra = document.createElement('span');   // a 135 px stand-in, measured only, never a focus stop
+        extra.style.cssText = 'display:inline-block;width:135px;height:40px';
         stores.appendChild(extra);
         const words = document.querySelector('#wn-band .wn-band-w').getBoundingClientRect();
         const badges = [...stores.children].map((c) => c.getBoundingClientRect());
