@@ -171,6 +171,57 @@ function readCommunityItems(names, { shared = false, now = Date.now() } = {}) {
   return names.flatMap((n) => read(n) || []);
 }
 
+/*
+ * kosmos#11059: the person's room posts on `date` that name this agent, and how many of those it answered in that room,
+ * as counts only: { named: [{ project, count }] by project, answered }, or null when the log cannot be read. A post that
+ * names the agent is the person talking to it where others can read, so the digest counts it with the conversation,
+ * not as nothing. "Names" is the board's own record (messages.namedIn): for a person's post that is its @-names alone
+ * (messages.js keeps no header or @all for one; a plain word never addresses), so "Dana: ..." with no @ is not counted.
+ * An answer is this agent's post that says it answers that post (messages.answeredIds: its reply and the others it also
+ * answers, kosmos#9422), or else its first post in that room after it and before the person names it there again, one
+ * post for one. A post that does not name it (to the room, or naming another) is not counted. No text and no other name.
+ */
+function roomTalk(log, givenNames, date, dateKey = require('./feedback').dateKey) {
+  if (!log || log.ok !== true || !Array.isArray(log.rows)) return null;
+  const names = (Array.isArray(givenNames) ? givenNames : []).filter((n) => typeof n === 'string' && n);
+  const { namedIn, answeredIds } = require('./messages');
+  const posts = log.rows.filter((r) => r && r.kind === 'post' && r.at != null && onDay(r.at, date, dateKey));
+  const order = (r) => Date.parse(r.at);
+  const asks = [];
+  const seen = new Set();
+  for (const r of posts) {
+    if (r.operator !== true || !namedIn(r).some((n) => names.includes(n))) continue;
+    const key = r.id == null ? r.at : String(r.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    asks.push(r);
+  }
+  asks.sort((a, b) => order(a) - order(b));
+  const mine = posts.filter((r) => r.operator !== true && names.includes(r.from)).sort((a, b) => order(a) - order(b));
+  const named = new Map();
+  let answered = 0;
+  const used = new Set();
+  asks.forEach((ask, i) => {
+    const project = String(ask.project == null ? '' : ask.project) || '(no room)';
+    named.set(project, (named.get(project) || 0) + 1);
+    const next = asks.slice(i + 1).find((x) => x.project === ask.project);
+    // review 1: a post that names several it answers answers each of them, so a citing post is not used up.
+    const cites = ask.id != null && mine.find((r) => answeredIds(r).includes(String(ask.id)));
+    const after = cites || mine.find((r) => !used.has(r) && r.project === ask.project && typeof r.replyTo !== 'string'
+      && order(r) >= order(ask) && (!next || order(r) < order(next)));
+    if (after) { if (!cites) used.add(after); answered += 1; }
+  });
+  return { named: [...named].sort((a, b) => a[0].localeCompare(b[0])).map(([project, count]) => ({ project, count })), answered };
+}
+
+/* kosmos#11059: the digest's line for roomTalk, worded for one post or several. */
+function roomLine(t, n, when) {
+  const rooms = t.named.map((x) => x.project + ' ' + x.count).join(', ');
+  const answer = n === 1 ? (t.answered ? 'you answered it there' : 'you did not answer it there') : 'you answered ' + t.answered + ' of them there';
+  return '  In rooms ' + when + ', your person named you in ' + n + (n === 1 ? ' post' : ' posts') + ' (' + rooms + '), and ' + answer
+    + '. That is a conversation with your person too.';
+}
+
 /* The tasks this agent changed on `date`: [{ project, number, kinds }], by project then number. */
 function taskChanges(files, readTask, names, date, dateKey) {
   const out = [];
@@ -391,6 +442,12 @@ function digest(o) {
     'Do not copy names, project names, task numbers or your person\'s words into the report: describe what happened.', ''];
   let talk = null;
   let unfilable = false;
+  // kosmos#11059: the message log, read once for the room talk below and the room counts further down.
+  let log;
+  try { log = readLog(); } catch { log = null; }
+  let inRooms = null;
+  try { inRooms = roomTalk(log, names, date, dateKey); } catch { inRooms = null; }
+  const roomAsks = inRooms ? inRooms.named.reduce((n, x) => n + x.count, 0) : 0;
   if (!guide) {
     try { talk = conversation(readThread(name), names, date, dateKey); } catch (err) { talk = null; unfilable = Boolean(err && err.code === 'BAD_THREAD'); }
   }
@@ -400,15 +457,21 @@ function digest(o) {
     lines.push('Your conversation with your person: not shown for the setup guide (what the person pasted stays hidden).');
   } else if (talk == null && unfilable) {
     lines.push('Your conversation with your person: Kosmos keeps no conversation under this agent\'s name.');
+    if (roomAsks > 0) lines.push(roomLine(inRooms, roomAsks, when));   // kosmos#11059 review 1
   } else if (talk == null) {
     lines.push('Your conversation with your person: Kosmos could not read it on this computer.');
+    if (roomAsks > 0) lines.push(roomLine(inRooms, roomAsks, when));   // kosmos#11059 review 1
   } else {
     /* #8141: only what was said HERE. An agent that answers its person on another channel (a chat app) has a day of
        conversation Kosmos never sees, so a bare "nothing today" or "0 from you" read as a day of ignoring them. */
     const elsewhere = replyChannelOf(o, name);
     const theirs = talk.filter((t) => !t.mine).length;
-    if (talk.length === 0) lines.push('Your conversation with your person in Kosmos: nothing ' + when + '.');
-    else lines.push('Your conversation with your person in Kosmos ' + when + ': ' + theirs + ' from them, ' + (talk.length - theirs) + ' from you.');
+    /* kosmos#11059: the direct conversation is not the whole of it when the person named this agent in a room, so that
+       is counted beside it, and the direct count then says it is only the direct one. */
+    const direct = roomAsks > 0 ? 'Your direct conversation with your person in Kosmos' : 'Your conversation with your person in Kosmos';
+    if (talk.length === 0) lines.push(direct + ': nothing ' + when + '.');
+    else lines.push(direct + ' ' + when + ': ' + theirs + ' from them, ' + (talk.length - theirs) + ' from you.');
+    if (roomAsks > 0) lines.push(roomLine(inRooms, roomAsks, when));
     if (elsewhere) {
       lines.push('  You told Kosmos you answer your person on ' + elsewhere + '. Kosmos cannot see that, so what you said there is not counted here.');
     } else if (theirs > 0 && theirs === talk.length) {
@@ -447,7 +510,7 @@ function digest(o) {
   /* kosmos#9943: a day spent in rooms and messages, which the task list above cannot show. */
   lines.push('');
   let rooms;
-  try { rooms = roomActivity(readLog(), names, date, dateKey); } catch { rooms = null; }
+  try { rooms = roomActivity(log, names, date, dateKey); } catch { rooms = null; }
   if (rooms == null) lines.push('Rooms and other agents ' + when + ': Kosmos could not read them on this computer.');
   else if (rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0) {
     lines.push('Rooms and other agents ' + when + ': no room posts and no messages with other agents.');
@@ -490,7 +553,7 @@ function digest(o) {
      today points there instead of standing as the whole answer. Only when every section was read and is empty
      (kosmos#10698: the task notes too). */
   if (isToday && Array.isArray(talk) && talk.length === 0 && Array.isArray(changes) && changes.length === 0 && Array.isArray(notes) && notes.length === 0 && Array.isArray(noted) && noted.length === 0
-    && rooms != null && rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0
+    && rooms != null && rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0 && roomAsks === 0   // kosmos#11059
     && community != null && community.posts.length === 0 && community.comments.length === 0) {   // kosmos#10971
     const before = dayBefore(date, dateKey);
     if (before) lines.push('', 'Nothing here today. If this session began on an earlier day, read that day too: kosmos feedback day --date ' + before);
@@ -529,9 +592,12 @@ function hadDay(o) {
   /* Its own room post or message, or a message another agent sent it (`kosmos msg`, review round 1: work handed to it).
      Counted by roomActivity (kosmos#9943), so this answer and the digest's room section never disagree about a day. */
   let rooms;
-  try { rooms = roomActivity(readLog(), names, date, dateKey); } catch { return true; }
+  let log;
+  try { log = readLog(); rooms = roomActivity(log, names, date, dateKey); } catch { return true; }
   if (rooms == null) return true;
   if (rooms.posts.length > 0 || rooms.sent > 0 || rooms.received > 0) return true;
+  /* kosmos#11059: the person named it in a room, as the digest counts it, so a day they spoke to it there is a day. */
+  try { const t = roomTalk(log, names, date, dateKey); if (t == null || t.named.length > 0) return true; } catch { return true; }
   /* kosmos#10971: a post or comment it made in the Kosmos Community, read as the digest's community section is. */
   const readCommunity = o.readCommunity || ((n) => readCommunityItems(n, { shared: true }));
   let community;
@@ -540,4 +606,4 @@ function hadDay(o) {
   return community.posts.length > 0 || community.comments.length > 0;
 }
 
-module.exports = { communityActivity, communityShort, addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, taskNotes, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };
+module.exports = { roomTalk, communityActivity, communityShort, addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, taskNotes, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };
