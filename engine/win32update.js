@@ -1858,8 +1858,8 @@ async function begin(opts) {
 /**
  * kosmos#11076: free the name previous-<fromVersion> for a rollback's H3. The call (written on the card): REPLACE a
  * leftover that oldbuilds.oldBuildOf proves is a build of this same version, holding only an update's own entries, by the
- * old-builds removal (its program files probed for a running program first, renamed aside, then removed). It is a copy
- * of the build in ROOT, so nothing is lost; keeping it under another name would only add a folder the sweep must clear.
+ * old-builds removal (its program files probed for a running program first, then renamed aside; the next start's
+ * sweep removes it). It is a copy of the build in ROOT, so nothing is lost.
  * Anything else there (another version, foreign entries, a link, a file in use) is refused with the reason, untouched.
  * A folder renamed aside but not wholly removed still frees the name; the next start's sweep clears the rest.
  */
@@ -1878,7 +1878,7 @@ function clearLeftoverCopyOfCurrent(work, fromVersion, inWork, apply, log, seams
   const leaveForSweep = () => { const e = new Error('left for the next start'); e.code = 'left for the next start'; throw e; };
   const r = oldbuilds.removeOldBuild(dir, { rm: leaveForSweep, ...(seams || {}), guard: inWork });   // seams: tests only (held, rename, rm)
   if (r.held) refuse(`a program may still be running from an earlier copy of ${fromVersion} in ${dir} (${r.file ? r.file + ' is in use' : 'a file in it is open: ' + r.because}). Restart this computer, then press Roll back again`);
-  log(`an earlier copy of ${fromVersion} was in ${dir} (left by a past rollback): ${oldbuilds.describe(r)}`);
+  log(`an earlier copy of ${fromVersion} was in ${dir} (left by a past rollback): ${r.leftover && r.because === 'left for the next start' ? 'set aside; the next start removes it' : oldbuilds.describe(r)}`);
 }
 
 /**
