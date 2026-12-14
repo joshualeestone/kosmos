@@ -2175,6 +2175,15 @@ const SCREENS = [
   /* kosmos#11115: the same conversation with the agent's latest message's menu open, showing "Pin as the current
      decision" (the item that sets the strip). */
   { name: 'agent-chat-dmpin-menu-11115', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => dmPinGo(page, data, true) },
+  /* kosmos#11115 (Splinter's design review): the strip clicked open, showing the whole decision and the pinned message
+     brought into view in the thread, briefly highlighted. */
+  { name: 'agent-chat-dmpin-open-11115', owner: 'Baron Draxum', noServiceWorker: true, go: async (page, data) => {
+    await dmPinGo(page, data, false);
+    await page.locator('#d-dmpin button[data-dmpin-open]').click({ timeout: 5000 });
+    await page.waitForSelector('#d-dmpin .pj-pin.open', { state: 'visible', timeout: 5000 });
+    await page.waitForSelector('#d-dmthread .msg.msg-flash', { timeout: 5000 });
+    await page.waitForTimeout(600);   // the smooth scroll settles; the highlight lasts 1.8 s
+  } },
   /* kosmos#7212 slice 2: an agent no message has reached for half an hour (engine/deliverystreak.js). The board's
      /api/status answer is stood in on the way to the page: the chat agent reads idle with a deliveryStall, so its card
      says so and it counts as an Issue. Nothing is written to the board. */

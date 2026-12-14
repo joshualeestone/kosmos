@@ -88475,10 +88475,18 @@ document.getElementById('d-dmpin').addEventListener('click', async (e) => {
     DM_PIN.open = !DM_PIN.open;
     DM_PIN.focus = 'button[data-dmpin-open]';
     dmPinSet(session, pin, DM_PIN.name);
+    /* Splinter, 12-14 (design review): opening the strip also jumps to the pinned message and briefly highlights it, as
+       a reply's header does (#4256), when it is loaded. When it is not (an older part of a long conversation), the
+       opened strip shows the whole of it. Focus stays on the strip's button, which closes it again. */
     if (DM_PIN.open && pin) {
-      const bar = [...document.querySelectorAll('#d-dmthread .rxns[data-at]')].find((b) => b.getAttribute('data-at') === pin.at);
-      const row = bar && bar.closest('.msg');
-      if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+      const row = document.querySelector('#d-dmthread .msg[data-mid="' + CSS.escape(pin.at) + '"]')
+        || ([...document.querySelectorAll('#d-dmthread .rxns[data-at]')].find((x) => x.getAttribute('data-at') === pin.at) || { closest: () => null }).closest('.msg');
+      if (row && row.scrollIntoView) {
+        const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+        row.classList.remove('msg-flash'); void row.offsetWidth; row.classList.add('msg-flash');
+        setTimeout(() => row.classList.remove('msg-flash'), 1800);
+      }
     }
     return;
   }
