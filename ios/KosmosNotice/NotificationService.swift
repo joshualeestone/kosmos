@@ -172,13 +172,16 @@ final class NotificationService: UNNotificationServiceExtension {
         ]
     }
 
-    static func keptMissed() -> String? {
-        guard var query = missedItem() else { return nil }
+    // The kept record, `read: false` when the keychain could not be read (then nothing is written over it).
+    static func keptMissed() -> (read: Bool, value: String?) {
+        guard var query = missedItem() else { return (false, nil) }
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &out)
+        if status == errSecItemNotFound { return (true, nil) }
+        guard status == errSecSuccess, let data = out as? Data, let text = String(data: data, encoding: .utf8) else { return (false, nil) }
+        return (true, text)
     }
 
     // Best effort: a keychain that cannot be written loses the record, never the notice.
@@ -200,7 +203,9 @@ final class NotificationService: UNNotificationServiceExtension {
     static func keepMissed(id: String, address: String, why: PhoneNotice.MissedWhy, code: Int? = nil, replacing: Bool = true) {
         missedLock.lock()
         defer { missedLock.unlock() }
-        writeMissed(PhoneNotice.missedAdding(PhoneNotice.Missed(id: id, why: why.rawValue, code: code, address: address), to: keptMissed(),
+        let kept = keptMissed()
+        guard kept.read else { return }
+        writeMissed(PhoneNotice.missedAdding(PhoneNotice.Missed(id: id, why: why.rawValue, code: code, address: address), to: kept.value,
                                              replacing: replacing))
     }
 
@@ -212,7 +217,9 @@ final class NotificationService: UNNotificationServiceExtension {
     static func forgetMissed(ids: [String]) {
         missedLock.lock()
         defer { missedLock.unlock() }
-        writeMissed(PhoneNotice.missedRemoving(ids: ids, from: keptMissed()))
+        let kept = keptMissed()
+        guard kept.read else { return }
+        writeMissed(PhoneNotice.missedRemoving(ids: ids, from: kept.value))
     }
 
     // What one fetch came back with. kosmos#11088: no answer at all (with the URL error's code) is told apart from an
@@ -253,7 +260,7 @@ final class NotificationService: UNNotificationServiceExtension {
                                wordsReady: (UNNotificationContent) -> Void) async -> UNNotificationContent? {
         guard let id = info["id"] as? String, let address = info["address"] as? String else { return nil }
         // kosmos#11088: what this phone could not ask this computer about before, carried on every try of this ask.
-        let carried = PhoneNotice.missedQuery(keptMissed(), forAddress: address)
+        let carried = PhoneNotice.missedQuery(keptMissed().value, forAddress: address)
         // iOS gives the extension about 30 seconds: the words get most of it (PhoneNotice.wordsBudget, over at most three
         // tries when a try gets no answer at all), the picture what is left after them.
         let started = Date()
@@ -296,7 +303,7 @@ final class NotificationService: UNNotificationServiceExtension {
         let type = http.value(forHTTPHeaderField: "Content-Type")
         // The board logged this ask and what it carried, so those entries can go; an answer from anything else is kept.
         if PhoneNotice.boardAnswered(status: http.statusCode, contentType: type) {
-            if let carried, PhoneNotice.boardLoggedMissed(data, count: carried.ids.count) { forgetMissed(ids: carried.ids) }
+            if let carried, PhoneNotice.boardReadMissed(data, count: carried.ids.count) { forgetMissed(ids: carried.ids) }
         } else {
             keepMissed(id: id, address: address, why: .status, code: http.statusCode)
         }

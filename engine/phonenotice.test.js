@@ -156,6 +156,12 @@ test('#11088 tryNumber reads 2 to 9 and nothing else', () => {
   for (const raw of [null, undefined, '', '1', '0', '10', '02', '2 ', ' 2', '2.0', 2, '-2']) assert.equal(pn.tryNumber(raw), null, JSON.stringify(raw));
 });
 
+test('#11088 missedRead counts every entry read, logged or refused, and nothing it could not read', () => {
+  assert.equal(pn.missedRead(JSON.stringify([{ id: 'post:m1', why: 'status' }, { id: 'post:m2', why: 'made-up' }])), 2);
+  assert.equal(pn.missedRead(JSON.stringify(Array.from({ length: 9 }, (_, i) => ({ id: 'post:m' + i, why: 'status' })))), pn.MISSED_MAX);
+  for (const bad of [null, '', 'not json', '{"id":"post:m1"}', '['.repeat(5000)]) assert.equal(pn.missedRead(bad), 0, String(bad).slice(0, 20));
+});
+
 test('#11088 missedReport keeps the last five entries it can read, as refs and kinds, never the ids', () => {
   const id = (n) => 'reply:2026-12-14T13:58:0' + n + '.000Z:claudebot';
   const list = [0, 1, 2, 3, 4, 5, 6].map((n) => ({ id: id(n), why: 'no-answer', code: -1000 - n }));

@@ -176,17 +176,17 @@ test('#11088 a retry says which try it is, and the pushes the phone could not as
   };
   const askWith = async (query, id = keptId) => {
     const r = await fetch(base + '/api/phone/notice?id=' + encodeURIComponent(id) + query);
-    return { status: r.status, logged: (await r.json()).missedLogged };
+    return { status: r.status, read: (await r.json()).missedRead };
   };
   const missed = JSON.stringify([{ id: missedId, why: 'no-answer', code: -1009 }, { id: 'post:m12', why: 'out-of-time' },
     { id: 'post:m13', why: 'made-up' }, { id: 'post:m14', why: 'status', code: 'x' }]);
   try {
-    // The answer says how many it logged: the phone removes its record only on that.
-    assert.deepEqual(await askWith('&try=2&missed=' + encodeURIComponent(missed)), { status: 200, logged: 3 });
-    assert.deepEqual(await askWith('&try=1'), { status: 200, logged: undefined }, 'CONTROL: nothing carried, nothing said');
-    assert.deepEqual(await askWith('&try=10&missed=' + encodeURIComponent('not json')), { status: 200, logged: 0 });
+    // The answer says how many it read: the phone removes its record only when that is all it carried.
+    assert.deepEqual(await askWith('&try=2&missed=' + encodeURIComponent(missed)), { status: 200, read: 4 }, 'four read, one of them refused');
+    assert.deepEqual(await askWith('&try=1'), { status: 200, read: undefined }, 'CONTROL: nothing carried, nothing said');
+    assert.deepEqual(await askWith('&try=10&missed=' + encodeURIComponent('not json')), { status: 200, read: 0 });
     assert.deepEqual(await askWith('&missed=' + encodeURIComponent(JSON.stringify([{ id: 'post:m15', why: 'too-big' }])), 'post:m999999'),
-      { status: 404, logged: 1 }, 'a notice with no words still says it logged the record');
+      { status: 404, read: 1 }, 'a notice with no words still says it logged the record');
   } finally { process.stderr.write = realWrite; }
   const ref = (id) => require('./engine/phonenotice').idRef(id);
   const asked = 'phonenotice: asked for the words of a notice (report) ref ' + ref(keptId) + ' for irma';

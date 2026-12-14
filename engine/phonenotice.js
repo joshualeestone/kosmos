@@ -257,10 +257,20 @@ function missedReport(raw) {
   return out;
 }
 
+/** kosmos#11088: how many entries of `missed` the board read (the last MISSED_MAX of a JSON array), whether or not
+ *  each could be logged. The answer says it, and the phone removes what it carried only when it matches: a record the
+ *  board could not read at all (too long, not JSON) stays, while one entry it refuses never pins the rest. */
+function missedRead(raw) {
+  if (typeof raw !== 'string' || !raw || raw.length > MISSED_RAW_MAX) return 0;
+  let list;
+  try { list = JSON.parse(raw); } catch { return 0; }
+  return Array.isArray(list) ? Math.min(list.length, MISSED_MAX) : 0;
+}
+
 /** kosmos#11088: one board-log line for one entry of missedReport, beside the "asked" lines it explains. */
 function missedLine(m) {
   return 'phonenotice: the phone could not ask for the words of a notice (' + m.kind + ') ref ' + m.ref + ': ' + m.why +
     (m.code === null ? '' : ' ' + m.code) + '\n';
 }
 
-module.exports = { STUCK_MS, makeCounter, BADGE_WAIT_MS, badgeOf, TEXT_MAX, REPORT_TAIL_BYTES, parseId, idKind, logName, idRef, shorten, reportNote, replyText, postWords, explain, wordsFor, tryNumber, MISSED_WHY, MISSED_MAX, missedReport, missedLine };
+module.exports = { STUCK_MS, makeCounter, BADGE_WAIT_MS, badgeOf, TEXT_MAX, REPORT_TAIL_BYTES, parseId, idKind, logName, idRef, shorten, reportNote, replyText, postWords, explain, wordsFor, tryNumber, MISSED_WHY, MISSED_MAX, missedReport, missedRead, missedLine };

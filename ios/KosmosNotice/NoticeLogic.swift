@@ -132,7 +132,7 @@ enum PhoneNotice {
 
     // The request for this notification's words, or nil when there is nothing to ask (not one of ours, no kept session
     // for that computer, or a malformed push).
-    // kosmos#11088: `attempt` above 1 rides as `try=<n>`, and `missed` (missedQuery, for this same computer) as `missed=`,
+    // kosmos#11088: `attempt` from 2 to 9 rides as `try=<n>`, and `missed` (missedQuery, for this same computer) as `missed=`,
     // so the board's log says which try answered and why earlier notices showed plain (engine/phonenotice.js).
     static func wordsRequest(userInfo: [AnyHashable: Any], stored: String?, attempt: Int = 1, missed: String? = nil) -> URLRequest? {
         guard let id = userInfo["id"] as? String, isAskable(id: id),
@@ -256,17 +256,17 @@ enum PhoneNotice {
         return .noSession
     }
 
-    // Whether the board says it logged all `count` entries this ask carried (`missedLogged` in its JSON answer). Only
-    // then are they removed: a board from before kosmos#11088, anything else that answers, or a board that logged
+    // Whether the board says it read all `count` entries this ask carried (`missedRead` in its JSON answer). Only
+    // then are they removed: a board from before kosmos#11088, anything else that answers, or a board that read
     // fewer leaves them kept.
-    static func boardLoggedMissed(_ data: Data, count: Int) -> Bool {
-        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let n = o["missedLogged"] as? Int
+    static func boardReadMissed(_ data: Data, count: Int) -> Bool {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let n = o["missedRead"] as? Int
         else { return false }
         return n == count
     }
 
     // Whether an answer came from the board itself (it answers this route 200 or 404, always as JSON; a sign-in page on
-    // the way is HTML): then the board has logged the ask, and the entries it carried can go.
+    // the way is HTML). Only its answer is the board's word on the notice; boardReadMissed says whether the record can go.
     static func boardAnswered(status: Int, contentType: String?) -> Bool {
         (status == 200 || status == 404) && (contentType ?? "").lowercased().hasPrefix("application/json")
     }
