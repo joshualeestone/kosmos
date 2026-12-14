@@ -640,10 +640,10 @@ function plan(name, opts) {
   let recs = null;
   let damagedSettings = false;
   if (!folder && !job) {
-    try { recs = namedRecords(clean, null, rosterLook); } catch {
+    try { recs = namedRecords(clean, null, rosterLook, platform); } catch {
       return { ok: false, because: `we could not check what Kosmos has stored for ${shown}, so we have not offered to delete anything. Try again in a moment.` };
     }
-    if (recs.kept) {
+    if (recs.kept && !recs.records.length) {   // kosmos#11047 round 3: a Codex home that is not shared still goes
       const kw = recs.keptWords;
       return { ok: false, because: `nothing of ${shown} is left on this computer except ${kw.words}, which stay${kw.plural ? '' : 's'} because ${recs.kept}, so there is nothing to delete.` };
     }
@@ -697,7 +697,7 @@ function plan(name, opts) {
        could come, and the task-only words would promise both. Such a name gets main's full delete (typed when a picture
        goes for good), after main's checks below. A look at the profile that fails refuses. */
     let stored;
-    try { stored = namedRecords(clean, null, rosterLook); } catch {
+    try { stored = namedRecords(clean, null, rosterLook, platform); } catch {
       return { ok: false, because: `we could not check what Kosmos has stored for ${shown}, so we have not offered to delete anything. Try again in a moment.` };
     }
     let hasProfile = true;
@@ -777,15 +777,20 @@ function plan(name, opts) {
      take them (the data root can be on another volume); otherwise deleted for good, and the plan says which. */
   /* A look that failed refuses, as the running check above does: read as "nothing stored", the plan would promise a
      free name and leave the profile behind. */
-  if (!recs) try { recs = namedRecords(clean, folder ? folder.path : null, rosterLook); } catch {
+  if (!recs) try { recs = namedRecords(clean, folder ? folder.path : null, rosterLook, platform); } catch {
     return { ok: false, because: `we could not check what Kosmos has stored for ${shown}, so we have not offered to delete anything. Try again in a moment.` };
   }
   const bin = binWords(platform);   // kosmos#7820
-  const recordsTrash = toTrash && recs.records.every((r) => trashCanTake(r.file, platform, undefined, probeHow(opts)));
+  /* kosmos#11047 review 2: a Linux leftover with only its systemd unit moves nothing (the unit is removed, not moved),
+     so toTrash is false there, which used to send its records for good with the false reason "cannot go to the
+     Trash". The unit does not decide where the records go: the Trash takes them when it can. (A Codex home can be
+     gigabytes of thread history.) A Windows task-only leftover is the taskOnly plan, records untouched, so not here. */
+  const unitOnly = !folder && Boolean(job && job.unit);
+  const recordsTrash = (toTrash || unitOnly) && recs.records.every((r) => trashCanTake(r.file, platform, undefined, probeHow(opts)));
   const recordsLost = recs.records.length > 0 && !recordsTrash;
   if (recs.records.length) {
     const w = recordsWords(recs.records);
-    loses.push(`${w.cap}: ${recordsTrash ? (recordsOnly ? `to ${bin}` : `to ${bin} with the files`) : 'deleted for good'}, and a new agent with this name starts without ${w.plural ? 'them' : 'it'}`);
+    loses.push(`${w.cap}: ${recordsTrash ? (recordsOnly || !folder ? `to ${bin}` : `to ${bin} with the files`) : 'deleted for good'}, and a new agent with this name starts without ${w.plural ? 'them' : 'it'}`);
   }
   if (damagedSettings) loses.push('Its settings file is not in a form Kosmos can read, so Kosmos could not check what it recorded before offering it');
   // Kept, and said before the click: a new agent under the name will share them.
@@ -823,11 +828,16 @@ function plan(name, opts) {
       /* kosmos#8471, kosmos#8475: a Windows task with no folder and settings left is the taskOnly plan above since
          #8475 (the task goes alone, the settings stay), so this arm is reached only if settings appear between that
          look and the one below. Kept so that race still reads true: the full delete would then delete them for good.
-         (A Linux unit-only leftover says "cannot go to the Trash", a reason that is not true; left as it is here.) */
+         (A Linux unit-only leftover reaches the other arm only when the Trash truly cannot take the records: kosmos#11047.) */
       /* One "and" per sentence: the settings (and picture, which recordsWords joins with its own "and") and what else
          does not come back are sentences of their own here. */
       ? `Its startup job is removed. ${w.cap} ${w.plural ? 'are' : 'is'} deleted for good${community ? '. Its community account does not come back' : waiting ? '. Anything it wrote for the community that has not gone out stays unsent' : ''}. After this, the name ${shown} is free for a new agent.`
       : `${toTrash ? `Its files go to ${bin}, where you can get them back until you empty it${job && (job.unit || job.task) ? ', and its startup job is removed' : ''}, but ` : ''}${toTrash ? w.words : w.cap} cannot go to ${bin}, so ${w.plural ? 'they are' : 'it is'} deleted for good${tail}`;
+  }
+  // kosmos#11047 review 2: the unit is removed and the records go to the Trash, so say both, and never "nothing you can lose".
+  if (unitOnly && recordsTrash && recs.records.length) {
+    const w = recordsWords(recs.records);
+    reassurance = `Its startup job is removed. ${w.cap} go${w.plural ? '' : 'es'} to ${bin}, where you can get ${w.plural ? 'them' : 'it'} back until you empty it${community ? '. Its community account does not come back' : waiting ? '. Anything it wrote for the community that has not gone out stays unsent' : ''}. After this, the name ${shown} is free for a new agent.`;
   }
   // kosmos#7825: only stored records are left, so every sentence is about them; there are no files or job to name.
   const rw = recordsOnly ? recordsWords(recs.records) : null;
@@ -843,8 +853,10 @@ function plan(name, opts) {
     ? (toTrash ? `Move ${filesWords(folder)} to ${bin}` : `Delete ${filesWords(folder)} for good`)
     /* kosmos#8471: the button names the settings when the full delete takes them for good. Since kosmos#8475 a Windows
        task with no folder and settings left is the taskOnly plan, so this is the same race-only arm as the sentence above
-       (Linux unit-only leftovers unchanged). */
+       (a Linux unit-only leftover names its records in the next arm when they go to the Trash: kosmos#11047). */
     : jobIsTask && recordsLost ? `Remove its startup job and delete ${recordsWords(recs.records).words}`
+    : unitOnly && recordsTrash && recs.records.length ? `Remove its startup job and move ${recordsWords(recs.records).words} to ${bin}`   // kosmos#11047 review 2
+    : unitOnly && recordsLost ? `Remove its startup job and delete ${recordsWords(recs.records).words}`   // kosmos#11047 round 4: as a Windows task's
     : jobIsService ? 'Remove its startup job'
       : (toTrash ? `Move the auto-start file to ${bin}` : 'Delete the auto-start file for good');
   const hint = recordsOnly
@@ -1161,7 +1173,7 @@ function strandedRefusal(name, shown) {
   let key;
   try { key = store.safeKey(name); } catch { key = null; }
   const sameKey = (n) => { try { return store.safeKey(n) === key; } catch { return false; } };
-  if (pending.some((n) => n === name || (key && sameKey(n)))) return { because: `${shown} is waiting to start on this computer, so its settings are not left over.` };
+  if (pending.some((n) => n === name || (key && sameKey(n)))) return { because: `${shown} is waiting to start on this computer, so what Kosmos has stored for it is not left over.` };
   const dir = typeof prof.dir === 'string' && prof.dir && path.isAbsolute(prof.dir) ? prof.dir : null;
   if (dir) {
     const where = resolveRecordedFolder(dir);
@@ -1206,17 +1218,28 @@ function runningNames(handed) {
   for (const c of look.claims) { const n = identity.nameInWorld(c.claim, world); if (n) names.push(n); }
   return names;
 }
-function namedRecords(name, folderPath, look) {
+/* kosmos#11047: a Codex agent's private Codex home (codexruntime.forAgent), or null. Not on Windows (it has none). A home
+   the supervisor would not use (a link: it refuses one) is not Kosmos's, so it is not offered. A look that fails other
+   than "not there" throws, so the plan refuses rather than reads "none". */
+function codexHomeOf(name, platform) {
+  if ((platform || process.platform) === 'win32') return null;
+  const home = require('./codexruntime').forAgent(name);
+  let st;
+  try { st = fs.lstatSync(home); } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return null; throw e; }
+  return st.isDirectory() && !st.isSymbolicLink() ? home : null;
+}
+function namedRecords(name, folderPath, look, platform) {
   const store = require('./store');
   let key;
   try { key = store.safeKey(name); } catch { return { records: [], kept: null }; }
   const real = (f) => { try { return fs.realpathSync.native(f); } catch { return null; } };
   const own = folderPath ? real(folderPath) : null;
   let kept = null;
+  const sharers = [];   // kosmos#11047 round 3: every name sharing the stored name, for the Codex home's own test below
   const note = (n, dir) => {
-    if (kept || n === name) return;
+    if (n === name) return;
     if (dir && own && real(dir) === own) return;   // this leftover's own folder, under its own spelling
-    try { if (store.safeKey(n) === key) kept = `${n} uses the same stored name`; } catch { /* not a name */ }
+    try { if (store.safeKey(n) === key) { sharers.push(n); if (!kept) kept = `${n} uses the same stored name`; } } catch { /* not a name */ }
   };
   for (const n of runningNames(look)) note(n, null);   // kosmos#8644: claims too, as plan() reads them
   // A workers folder that cannot be read throws (plan() refuses): read as empty it would hide a folder sharing the key.
@@ -1231,16 +1254,35 @@ function namedRecords(name, folderPath, look) {
   const pics = store.pictureFiles(name);
   for (const f of pics.pictures) records.push({ what: 'its picture', file: f });
   for (const f of pics.originals) records.push({ what: 'its picture', file: f });
-  // Kept only when there is something to keep: with nothing stored, there is nothing to say stays.
-  if (kept) return { records: [], kept: records.length ? kept : null, keptWords: records.length ? recordsWords(records) : null };
+  const codexHome = codexHomeOf(name, platform);
+  if (codexHome) records.push({ what: 'its Codex history', file: codexHome, dir: true });
+  /* Kept only when there is something to keep: with nothing stored, there is nothing to say stays.
+     kosmos#11047 round 3: settings and picture are filed by the stored name, so a name that shares it shares them. A Codex
+     home is filed by the exact name (codexruntime), so it is shared only when the other name leads to the same home:
+     compared without case, since a Mac disk ignores it (on Linux that keeps a home that may not be shared, the safe way).
+     Otherwise it is this name's alone, and kept it would be reused by the next agent given this name. */
+  if (kept) {
+    const fold = (f) => String(f).toLowerCase();
+    const sharedHome = (r) => sharers.some((n) => { try { return fold(require('./codexruntime').forAgent(n)) === fold(r.file); } catch { return true; } });
+    const stays = records.filter((r) => r.what !== 'its Codex history' || sharedHome(r));
+    const goes = records.filter((r) => !stays.includes(r));
+    return { records: goes, kept: stays.length ? kept : null, keptWords: stays.length ? recordsWords(stays) : null };
+  }
   return { records, kept: null };
 }
+/* The kinds of stored record, in the order they are named. kosmos#11047: a Codex agent's private Codex home
+   (codexruntime) is one: the supervisor reuses it for the next agent given the name, so it is left over exactly as the
+   settings are. Its two singular nouns take "is"; "its settings" takes "are". */
+const RECORD_KINDS = ['its settings', 'its picture', 'its Codex history'];
+const SINGULAR_RECORDS = new Set(['its picture', 'its Codex history']);
+const isRecordKind = (x) => RECORD_KINDS.includes(x);
 /* The words for what is stored, and whether they take a plural verb: "its settings" (plural), "its picture",
-   "its settings and picture". */
+   "its settings and picture", "its settings, picture and Codex history". */
 function recordsWords(records) {
-  const has = (w) => records.some((r) => r.what === w);
-  const words = has('its settings') && has('its picture') ? 'its settings and picture' : has('its settings') ? 'its settings' : 'its picture';
-  return { words, plural: words !== 'its picture', cap: words.charAt(0).toUpperCase() + words.slice(1) };
+  const kinds = RECORD_KINDS.filter((w) => records.some((r) => r.what === w));
+  const nouns = kinds.map((k) => k.replace(/^its /, ''));
+  const words = 'its ' + (nouns.length > 1 ? nouns.slice(0, -1).join(', ') + ' and ' + nouns[nouns.length - 1] : nouns[0] || 'picture');
+  return { words, plural: kinds.length > 1 || !SINGULAR_RECORDS.has(kinds[0] || 'its picture'), cap: words.charAt(0).toUpperCase() + words.slice(1) };
 }
 
 /* kosmos#8477: what the confirmation dialog promised, as one short string the page sends back with its DELETE, so del()
@@ -1311,11 +1353,11 @@ function* moveRecords(p, platform) {
         if (got && got.note) steps.notes = { ...(steps.notes || {}), [r.what]: got.note };
       } else if (p.records.trash) {
         fs.mkdirSync(TRASH(platform), { recursive: true });
-        const to = trashName(r.file, platform);
+        const to = trashName(r.file, platform, r.dir ? 'Codex history' : null);
         fs.renameSync(r.file, to);
         if (platform === 'linux') { try { writeTrashInfo(r.file, to); } catch { /* moved; only the put-back record is missing */ } }
       } else {
-        fs.rmSync(r.file, { force: true });
+        fs.rmSync(r.file, { force: true, recursive: Boolean(r.dir) });   // kosmos#11047: a Codex home is a folder
       }
       if (fs.existsSync(r.file)) throw new Error('still there');
       moved.add(r.what);
@@ -1323,7 +1365,7 @@ function* moveRecords(p, platform) {
       if (!failed.has(r.what)) failed.set(r.what, String((err && err.message) || err));
     }
   }
-  for (const what of ['its settings', 'its picture']) {
+  for (const what of RECORD_KINDS) {
     if (failed.has(what)) steps.push({ step: what, ok: false, because: failed.get(what) });
     else if (moved.has(what)) steps.push({ step: what, ok: true, ...(steps.notes && steps.notes[what] ? { note: steps.notes[what] } : {}) });
   }
@@ -1331,9 +1373,16 @@ function* moveRecords(p, platform) {
   return steps;
 }
 
-function trashName(p, platform) {
+/* kosmos#11047: `label` follows the name ("ava Codex history"), so two things of one agent with the same base name (its
+   folder and its Codex home are both "ava") are told apart in the Trash; and a name already there is never moved onto
+   (a rename onto a folder fails, onto a file replaces it): " 2", " 3" and so on are added until one is free. */
+function trashName(p, platform, label) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  return path.join(TRASH(platform), `${path.basename(p)} (Kosmos ${stamp})`);
+  const base = `${path.basename(p)}${label ? ' ' + label : ''} (Kosmos ${stamp})`;
+  for (let n = 1; ; n += 1) {
+    const at = path.join(TRASH(platform), n === 1 ? base : `${base} ${n}`);
+    try { fs.lstatSync(at); } catch (e) { if (e && e.code === 'ENOENT') return at; throw e; }
+  }
 }
 
 /* #5445: a Linux file manager lists a trashed item, and can put it back, only with its .trashinfo beside it in
@@ -1418,7 +1467,7 @@ function* delSteps(name, opts) {
     let removedNow = false;
     try { removedNow = remove.isRemoved(p.name) === true; } catch { removedNow = false; }   // as plan() reads it
     let stored = null;
-    try { stored = namedRecords(p.name, null).records; } catch { stored = null; }   // null: not named, never guessed
+    try { stored = namedRecords(p.name, null, undefined, platform).records; } catch { stored = null; }   // null: not named, never guessed
     /* review 5, review 7: the outcome has no lead sentence, so where the plan led with "cannot reach" the way back names
        the disk ('disk'); a path holding something that is not a folder is "in place of what is there now"; otherwise a
        plain moved folder. */
@@ -1611,7 +1660,7 @@ function* delSteps(name, opts) {
       if (st.ok) { if (!st.because) gone.push(st.step); } else stuck.push(st.step);
     }
   }
-  if (!stuck.includes('its settings') && !stuck.includes('its picture')) forgetRemoval();
+  if (!stuck.some(isRecordKind)) forgetRemoval();
   /* #4994: the name's community account. NOT best-effort, for the same reason as the tokens above: a new agent
      under the freed name would otherwise post as the old one, with its public posts and profile. The account is
      retired, not dropped (communitysend.requestRetire says why); this only records the request, which is applied
@@ -1621,7 +1670,7 @@ function* delSteps(name, opts) {
      hold it back only when they were all that was left (kosmos#7825): plan() offers those again, so a retry reaches it,
      and retiring while nothing was deleted would be the one step of a REFUSED delete that cannot be undone. */
   const recordsOnlyPlan = !p.folder && !p.job;
-  if (!stuck.some((s) => s !== 'its sender tokens' && (recordsOnlyPlan || (s !== 'its settings' && s !== 'its picture')))) {
+  if (!stuck.some((s) => s !== 'its sender tokens' && (recordsOnlyPlan || !isRecordKind(s)))) {
     try {
       require('./communitysend').requestRetire(p.name);
       steps.push({ step: 'its community account', ok: true });
@@ -1635,7 +1684,7 @@ function* delSteps(name, opts) {
      Kosmos has not measured against every Windows setting. */
   const binMissed = missed.length > 0;
   const binUnsure = unsure.length > 0;
-  const plural = (xs) => xs.length > 1 || xs[0] !== 'its picture';   // its files, its settings: plural nouns
+  const plural = (xs) => xs.length > 1 || !SINGULAR_RECORDS.has(xs[0]);   // its files, its settings: plural nouns
   const binNote = [
     binMissed ? `Kosmos could not find ${missed.join(' and ')} in the Recycle Bin afterwards, so Windows may have deleted ${plural(missed) ? 'them' : 'it'} for good.` : '',
     binUnsure ? `Kosmos could not check that Windows put ${unsure.join(' and ')} in the Recycle Bin, so look there before you empty it.` : '',
@@ -1643,7 +1692,7 @@ function* delSteps(name, opts) {
   if (stuck.length) {
     /* #7819: a record that would not move is still a leftover; since kosmos#7825 plan() offers it alone, so the sentence
        says what it means and that deleting again clears it. */
-    const left = stuck.filter((x) => x === 'its settings' || x === 'its picture');
+    const left = stuck.filter(isRecordKind);
     const lw = recordsWords(left.map((what) => ({ what })));
     /* The retry is promised only where a person can reach it (review 3): the removed list's row, kept above. An agent
        deleted from its own page that was never removed has no row, and with its folder gone no page either. */
@@ -1652,7 +1701,7 @@ function* delSteps(name, opts) {
     const tail = left.length ? ` ${lw.cap} ${lw.plural ? 'are' : 'is'} still on this computer, so a new agent with this name would start with ${lw.plural ? 'them' : 'it'}.${door ? ` Deleting what is left again from the removed agents list clears ${lw.plural ? 'them' : 'it'}.` : ''}` : '';
     // The verb for what could not go: a record follows the records' own mode, which can differ from the folder's.
     const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-    const verbFor = (x) => (x === 'its startup job' ? 'remove' : x === 'its sender tokens' ? 'revoke' : (x === 'its settings' || x === 'its picture') ? (p.records.trash ? 'move' : 'delete') : (p.toTrash ? 'move' : 'delete'));
+    const verbFor = (x) => (x === 'its startup job' ? 'remove' : x === 'its sender tokens' ? 'revoke' : isRecordKind(x) ? (p.records.trash ? 'move' : 'delete') : (p.toTrash ? 'move' : 'delete'));
     return {
       outcome: gone.length ? OUTCOME.PARTIAL : OUTCOME.REFUSED,
       /* #4994: the community account is retired, not moved or deleted, and only once everything else is gone, so a
@@ -1684,7 +1733,10 @@ function* delSteps(name, opts) {
       // kosmos#7820: a record the Recycle Bin did not keep, or that could not be checked, is said as such.
       ? (() => { const w = recordsWords(p.records.files); const n = w.words.replace(/^its /, ''); return binNote ? `${p.shown}'s ${n} ${w.plural ? 'are' : 'is'} gone. ${binNote} The name is free.` : `${p.shown}'s ${n} ${w.plural ? 'are' : 'is'} ${p.records.trash ? `in ${binWords(platform)}` : 'deleted'}. The name is free.`; })()
       : !p.folder && p.job && (p.job.task || p.job.unit)   // review 32: a unit-only leftover moved nothing either
-      ? `Nothing starts ${p.shown} any more. The name is free.`
+      // kosmos#11047 round 3: unless its records went to the Trash, which the plan promised, so the result says so too.
+      ? (p.records && p.records.trash && p.records.files.length
+        ? (() => { const w = recordsWords(p.records.files); return `Nothing starts ${p.shown} any more, and ${w.words} ${w.plural ? 'are' : 'is'} in ${binWords(platform)}. The name is free.`; })()
+        : `Nothing starts ${p.shown} any more. The name is free.`)
       : p.toTrash && (binMissed || binUnsure)
         // The folder's own files are said to be in the Recycle Bin when only a record was not.
         ? `${p.shown}'s files ${missed.includes('its files') || unsure.includes('its files') ? 'are gone from its folder' : `are in ${binWords(platform)}`}. ${binNote} The name is free.`
@@ -1717,7 +1769,8 @@ function settingsLeftovers(opts) {
   let running;
   // kosmos#8644 item 3: a session's name or a pane's claim, as plan() reads them, so the list never names an agent that
   // is running under another session name (its delete refused).
-  try { running = new Set(runningNames().map(fold)); } catch { return { ok: false, names: [] }; }
+  let look = null;   // kosmos#11047: one pane read, handed to runningNames and to each Codex home's namedRecords below
+  try { look = status.paneLook(); running = new Set(runningNames(look).map(fold)); } catch { return { ok: false, names: [] }; }
   /* Both spellings of the workers folder (review 3: /var is /private/var on a Mac); the workers folder exists, so
      resolving it cannot block on a share that is gone. The recorded folder itself is never looked at. One rule with the
      task-only delete's words (kosmos#8475): recordedOutsideWorkers. */
@@ -1746,7 +1799,36 @@ function settingsLeftovers(opts) {
   const names = s.agents
     .filter((a) => a.profile === true && a.folder === false && !a.removed && !waiting.has(keyOf(a.name)) && !running.has(fold(a.name))
       && (taskLeft(a) || (a.job === false && !outside(a.name))))
-    .map((a) => ({ name: a.name, shownAs: a.shownAs || a.name, ...(taskLeft(a) ? { startsAtLogin: true } : {}) }));
+    .map((a) => ({ name: a.name, shownAs: a.shownAs || a.name, ...(taskLeft(a) ? { startsAtLogin: true } : {}),
+      // review 1: its delete takes a Codex home too, so its row says so (never on Windows, which has none).
+      // round 4: only when the delete would take it (a home another name leads to stays, and so would the row's words).
+      ...(!taskLeft(a) && (() => { try { return codexHomeOf(a.name, platform) !== null && namedRecords(a.name, null, look, platform).records.some((r) => r.what === 'its Codex history'); } catch { return false; } })() ? { codexToo: true } : {}) }));
+  /* kosmos#11047: a name whose only remains are its private Codex home (a delete from before #11047 left it, and a new
+     agent under the name would start with its history), marked codexOnly so its row says so. Read from the homes
+     themselves (codexruntime.homes, one level), named in this world only. Left out: a name the survey knows (it has a
+     profile, folder or job, so it is listed or drawn another way), anything at its folder path or its job path, a
+     removed one (its own row is drawn), and one running or waiting, as above. Not on Windows, which has no such home. */
+  if (platform !== 'win32') {
+    const identity = require('./launchidentity');
+    const world = identity.currentWorldId();
+    const known = new Set([...s.agents.map((a) => fold(a.name)), ...names.map((x) => fold(x.name))]);
+    const jobAt = (name) => (platform === 'linux' ? require('./linuxjob').unitPath(name) : create.plistPath(name));
+    const nothingAt = (p) => { try { fs.lstatSync(p); return false; } catch (e) { return Boolean(e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')); } };
+    for (const home of require('./codexruntime').homes()) {
+      const name = identity.nameInWorld(path.basename(home), world);
+      if (!name || known.has(fold(name)) || running.has(fold(name)) || waiting.has(keyOf(name))) continue;
+      let gone = false;
+      /* review 1: only a row whose delete plan() would offer: a name it cannot act on, or one whose records are kept
+         because another agent shares its stored name, would be a row whose Delete always refuses. */
+      try {
+        gone = !remove.unsafeToActOn(name) && nothingAtFolder(name) && nothingAt(jobAt(name)) && !remove.isRemoved(name)
+          && namedRecords(name, null, look, platform).records.some((r) => r.what === 'its Codex history');
+      } catch { gone = false; }
+      if (!gone) continue;
+      known.add(fold(name));
+      names.push({ name, shownAs: name, codexOnly: true });
+    }
+  }
   return { ok: true, names };
 }
 
@@ -1894,4 +1976,4 @@ async function delAsync(name, opts) {
   }
 }
 
-module.exports = { sizeStep, OUTCOME, plan, del, startsAgainWords, planAsync, delAsync, deletingName, deletingNow, DELETING_BOARD_BECAUSE, DELETING_MOVE_BECAUSE, execAsync, settingsLeftovers, setRunner, resetForTests, run, measure, TRASH, writeTrashInfo, RECYCLE_SCRIPT, DRIVE_SCRIPT, DRIVE_TIMEOUT_MS, DRIVE_WARM_TIMEOUT_MS, recycleBinCanTake, binVerdict, CHANGED_SINCE_SHOWN_BECAUSE, UNCONFIRMED_FULL_DELETE_BECAUSE, COULD_NOT_READ_BECAUSE };   // the scripts, the drive time limits, execAsync, recycleBinCanTake and binVerdict are exported for tests (#5445, kosmos#7820, kosmos#7835); the three kosmos#8477 refusals too
+module.exports = { sizeStep, OUTCOME, plan, del, startsAgainWords, planAsync, delAsync, deletingName, deletingNow, DELETING_BOARD_BECAUSE, DELETING_MOVE_BECAUSE, execAsync, settingsLeftovers, setRunner, resetForTests, run, measure, TRASH, writeTrashInfo, RECYCLE_SCRIPT, DRIVE_SCRIPT, DRIVE_TIMEOUT_MS, DRIVE_WARM_TIMEOUT_MS, recycleBinCanTake, binVerdict, CHANGED_SINCE_SHOWN_BECAUSE, UNCONFIRMED_FULL_DELETE_BECAUSE, COULD_NOT_READ_BECAUSE, codexHomeOf };   // codexHomeOf: for tests (kosmos#11047)   // the scripts, the drive time limits, execAsync, recycleBinCanTake and binVerdict are exported for tests (#5445, kosmos#7820, kosmos#7835); the three kosmos#8477 refusals too

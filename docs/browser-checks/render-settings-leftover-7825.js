@@ -11,7 +11,8 @@
  * Arms: a first load whose leftovers read fails says so in the shared line (not on another screen), and a good read
  * takes it down; leftovers alone show the section with no Restore and no folder hint; mixed with a removed row the count is
  * both and the hint stays with the removed rows; a Windows task still registered with no folder says its startup job is
- * still set up and its folder is not found, never only its settings (kosmos#8475); the field absent (the board could not read it)
+ * still set up and its folder is not found, never only its settings (kosmos#8475); a Codex home left alone says only its
+ * Codex history is left (kosmos#11047); the field absent (the board could not read it)
  * keeps the rows last drawn; nothing removed and nothing left over hides the section (NEGATIVE); the door fetches the
  * plan and paints a refusal under the list. kosmos#8477: the delete sends what the dialog on screen promised (its plan's
  * `confirm`, not a fresher plan read meanwhile), and a refusal because what is left changed repaints the dialog with
@@ -120,6 +121,11 @@ const say = (ok, label, extra) => console.log((ok ? 'PASS  ' : 'FAIL  ') + label
     body = { agents: [], leftovers: [{ name: 'stray-7825', shownAs: 'Stray' }, { name: 'task-8475', shownAs: 'Tasked', startsAtLogin: true }] };
     await paintRemoved();
     out.task = snap();
+    // 2b'. kosmos#11047: a name whose only remains are its Codex home, beside a settings-only row
+    body = { agents: [], leftovers: [{ name: 'stray-7825', shownAs: 'Stray' }, { name: 'codex-11047', shownAs: 'Coder', codexOnly: true },
+      { name: 'both-11047', shownAs: 'Both', codexToo: true }] };
+    await paintRemoved();
+    out.codex = snap();
     // 2c. kosmos#8475: a task-only plan brings its own cancel words; the next plan without them gets the usual ones back
     openDeleteModal({ ok: true, name: 'task-8475', shown: 'Tasked', question: 'Remove Tasked\'s startup job?', reassurance: '', loses: [], verb: 'Remove its startup job', keep: 'Keep its startup job', typeToConfirm: null });
     out.keepTask = document.getElementById('del-keep').textContent;
@@ -290,6 +296,12 @@ const say = (ok, label, extra) => console.log((ok ? 'PASS  ' : 'FAIL  ') + label
   check(r.pageFiles.text === 'Delete its files…', 'kosmos#8475: and its files again over a plan that moves files', JSON.stringify(r.pageFiles));
   check(r.keepTask === 'Keep its startup job' && r.keepPlain === 'Keep the files', 'kosmos#8475: the cancel button takes a task-only plan\'s words, and the usual ones come back after', JSON.stringify({ task: r.keepTask, plain: r.keepPlain }));
   check(plain.when === 'Only its settings are left', 'kosmos#8475: beside it, a settings-only row still says only its settings', JSON.stringify(plain));
+  const coder = r.codex.rows.find((x) => x.who === 'Coder') || {};
+  const plain2 = r.codex.rows.find((x) => x.who === 'Stray') || {};
+  check(coder.when === 'Only its Codex history is left' && coder.del === 'codex-11047' && coder.delText === 'Delete what is left…' && coder.restore === false, 'kosmos#11047: a Codex home left alone says only its Codex history is left, with the usual delete door', JSON.stringify(coder));
+  check(plain2.when === 'Only its settings are left', 'kosmos#11047: CONTROL: beside it, a settings-only row still says only its settings', JSON.stringify(plain2));
+  const both = r.codex.rows.find((x) => x.who === 'Both') || {};
+  check(both.when === 'Only its settings and Codex history are left' && both.delText === 'Delete what is left…', 'kosmos#11047: settings with a Codex home say both are left', JSON.stringify(both));
 
   check(r.failed.rows.some((x) => x.who === 'Stray') && r.failed.rows.some((x) => x.who === 'Gone'), 'a failed leftovers read keeps the leftover rows last drawn', JSON.stringify(r.failed.rows));
   check(r.failed.stale === false, 'a fresh failed read keeps the rows without a stale line');

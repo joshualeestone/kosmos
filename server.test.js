@@ -5158,6 +5158,33 @@ test('kosmos#8475: on Windows the removed list marks a task still registered wit
   }
 });
 
+test('kosmos#11047: the removed list marks a name whose only remains are its Codex home, so its row says so', { skip: process.platform === 'win32' ? 'Windows has no private Codex home' : false }, async () => {
+  /* The row's words come from codexOnly, which the route maps field by field: a mapping that dropped it would make the
+     row say "Only its settings are left" over a Codex home, and only this test would notice. */
+  const status = require('./engine/status');
+  const name = 'codex-left-11047';
+  const home = require('./engine/codexruntime').forAgent(name);
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(nodePath.join(home, 'history.jsonl'), '{}\n');
+  status.setPaneSource(() => '');
+  try {
+    await req('/api/agent/no-such-11047/leftover', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' });   // forgets the remembered list
+    const body = JSON.parse((await req('/api/removed')).body);
+    assert.ok(Array.isArray(body.leftovers), 'the removed list carries no leftovers field: ' + JSON.stringify(body).slice(0, 200));
+    const row = body.leftovers.find((x) => x.name === name);
+    assert.deepEqual(row, { name, shownAs: name, codexOnly: true }, 'the row lost the field its words depend on: ' + JSON.stringify(row));
+    // Settings beside the home: the row is the settings row, marked codexToo (round 3: the route copies field by field).
+    store.writeProfile(name, { displayName: 'Coda' });
+    await req('/api/agent/no-such-11047/leftover', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const both = JSON.parse((await req('/api/removed')).body).leftovers.find((x) => x.name === name);
+    assert.deepEqual(both, { name, shownAs: 'Coda', codexToo: true }, 'the settings row lost codexToo: ' + JSON.stringify(both));
+  } finally {
+    status.setPaneSource(null);
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(store.profilePath(name), { force: true });
+  }
+});
+
 /**
  * Every `var(--x)` with no fallback names a property `:root` actually defines.
  *

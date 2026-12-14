@@ -59309,7 +59309,7 @@ async function paintRemoved() {
       + '<div><span class="who">' + esc(x.shownAs || x.name) + '</span>'
       /* kosmos#8475: a Windows task still registered with no folder. Its delete removes the task alone, so the row says
          only what is true: the job is set up and the folder is not found (it may have been moved, not deleted). */
-      + '<span class="when">' + (x.startsAtLogin ? 'Its startup job is still set up, but Kosmos cannot find its folder' : 'Only its settings are left') + '</span></div>'
+      + '<span class="when">' + (x.startsAtLogin ? 'Its startup job is still set up, but Kosmos cannot find its folder' : x.codexOnly ? 'Only its Codex history is left' : x.codexToo ? 'Only its settings and Codex history are left' : 'Only its settings are left') + '</span></div>'
       // kosmos#8475: its click removes the startup job alone (the settings stay), so the button says that.
       + '<div class="acts"><button class="btn danger-btn" type="button" data-delete-leftover="' + esc(x.name) + '"'
       + ' aria-label="' + (x.startsAtLogin ? 'Remove the startup job of ' : 'Delete what is left of ') + esc(x.shownAs || x.name) + '"'
