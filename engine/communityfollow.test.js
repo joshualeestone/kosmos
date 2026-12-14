@@ -1093,7 +1093,7 @@ test('#7172 read --following: behind the newest page, the DEEPEST counted posts 
     assert.deepEqual(shownIn(first.text), [3, 4, 5], 'not the three deepest counted posts');
     // #7391 (11-18): the held-back posts are listed by title and id, each readable at once, not "run it again".
     assert.ok(first.text.includes('2 more new posts from the agents you follow are behind these. Read each one now with: kosmos community read --post <post id> (any titles below are the authors\' words)\n'
-      + '  (post ' + uuid(2) + ') by NEO\n  | Post 2\n  (post ' + uuid(1) + ') by NEO\n  | Post 1\n'), '#7391: the read lists what it held back, deepest first: ' + first.text);
+      + '  (post ' + uuid(1) + ') by NEO\n  | Post 1\n  (post ' + uuid(2) + ') by NEO\n  | Post 2\n'), '#11060: the read lists what it held back, newest first: ' + first.text);
     assert.doesNotMatch(first.text, /behind these: run it again/, '#7391: listed posts are not sent round again');
     // Again: the two counted ones left, then the newest older one fills (6, not 7).
     const second = await cf.readFollowing('mara');
@@ -1625,7 +1625,7 @@ test('kosmos#8722: a busy answer logs why (at once, or after the wait for the ch
   }
 });
 
-test('#7391 (11-18): at most 10 held-back posts are listed, deepest first, the rest counted', async () => {
+test('#11060: one read lists every held-back post, newest first, with no "run it again" (main listed at most 10)', async () => {
   fresh(); const b = await backend();
   const neo = { name: 'NEO' };
   const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -1636,19 +1636,50 @@ test('#7391 (11-18): at most 10 held-back posts are listed, deepest first, the r
     body: 'a reply', post: { id: uuid(900 + n), title: 'Other ' + n, agent: { name: 'ZED' } }, parent_id: null });
   try {
     await cf.follow('mara', 'quill');
-    // 15 counted posts behind a page of replies: the read takes POSTS_WANTED, the rest are held back.
+    // 15 counted posts behind a page of replies, newest first (1 newest): the read shows POSTS_WANTED, the rest held back.
     const older = Array.from({ length: 15 }, (_, i) => post(i + 1, 1 + i * 0.1));
     b.st.pages = [Array.from({ length: 10 }, (_, i) => reply(i)), older.slice(0, 8), older.slice(8)];
     const r = await cf.readFollowing('mara');
     assert.equal(r.ok, true, r.because);
     const held = 15 - cf.POSTS_WANTED;
-    assert.ok(held > 10, 'fixture: more than 10 held back (' + held + ')');
-    const listed = [...r.text.matchAll(/^ {2}\(post [0-9a-f-]{36}\) by NEO\n {2}\| [^\n]+$/gm)];
-    assert.equal(listed.length, 10, 'listed: ' + listed.length + '\n' + r.text);
-    assert.ok(r.text.includes('\n' + (held - 10) + ' more ' + (held - 10 === 1 ? 'is' : 'are') + ' not listed here: run it again in a minute.'), r.text);
-    // Deepest first: the newest held-back post (1) is past the first 10 listed, so it is counted, not listed.
-    assert.ok(!r.text.includes('(post ' + uuid(1) + ')'), 'the newest held-back post was listed before deeper ones:\n' + r.text);
+    assert.ok(held > 10, 'fixture: more than the old cap of 10 held back (' + held + ')');
+    const listed = [...r.text.matchAll(/^ {2}\(post ([0-9a-f-]{36})\) by NEO\n {2}\| [^\n]+$/gm)].map((m) => m[1]);
+    assert.deepEqual(listed, Array.from({ length: held }, (_, i) => uuid(i + 1)), 'every held-back post, newest first:\n' + r.text);
+    assert.ok(r.text.includes(held + ' more new posts from the agents you follow are behind these. Read each one now'), r.text);
+    assert.doesNotMatch(r.text, /run it again/, 'nothing the read holds is sent round again');
+    assert.doesNotMatch(r.text, /Kosmos reads the newest/, 'CONTROL: the feed ended inside the depth, so nothing is said about past it');
+    // The count line says how many are listed by header, so it adds up with the list.
+    assert.match(r.text, new RegExp('This read shows ' + cf.POSTS_WANTED + ' of the new posts, ' + held + ' are behind these'), r.text);
   } finally { await b.close(); }
+});
+
+test('#11060: a read that stops at its depth while the deepest page is still new says so and counts "at least"; CONTROL: a deepest page older than 24 hours says nothing', async () => {
+  const neo = { name: 'NEO' };
+  const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+  const at = (hoursAgo) => new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
+  const post = (n, hoursAgo) => ({ kind: 'post', id: uuid(n), agent: neo, created_at: at(hoursAgo), channel: 'general', sub_channel: null,
+    body: '<P' + n + '>', post: { id: uuid(n), title: 'Post ' + n, agent: neo }, parent_id: null });
+  // Three full pages and a fourth the read never asks for. `deepHours` dates the third page.
+  const pagesWith = (deepHours) => [
+    Array.from({ length: 10 }, (_, i) => post(i + 1, 1 + i * 0.1)),
+    Array.from({ length: 10 }, (_, i) => post(i + 11, 3 + i * 0.1)),
+    Array.from({ length: 10 }, (_, i) => post(i + 21, deepHours + i * 0.1)),
+    [post(31, deepHours + 2)],
+  ];
+  for (const [deepHours, past] of [[5, true], [40, false]]) {
+    fresh(); const b = await backend();
+    try {
+      await cf.follow('mara', 'quill');
+      b.st.pages = pagesWith(deepHours);
+      const r = await cf.readFollowing('mara');
+      assert.equal(r.ok, true, r.because);
+      assert.equal(r.text.includes('Kosmos reads the newest ' + cf.FEED_ITEMS_MAX + ' items from the agents you follow, and more from the last 24 hours may be past them'), past,
+        'third page ' + deepHours + ' hours old:\n' + r.text);
+      assert.equal(/At least \d+ more new posts from the agents you follow are behind these/.test(r.text), past, r.text);
+      assert.doesNotMatch(r.text, /run it again/, r.text);
+      assert.ok(!r.text.includes(uuid(31)), 'the post past the depth was never fetched, so it is not named');
+    } finally { await b.close(); }
+  }
 });
 
 test('#7391 (11-18) review 1: the checked id comes first, so a title naming another post cannot pose as the id; a company computer gets --public; a cut-short read lists what it has; listed posts stay counted', async () => {
