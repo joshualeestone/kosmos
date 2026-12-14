@@ -85,6 +85,12 @@ pieces stay text, since the box joins them; they would show only if marked piece
 premise. Making `chunkMarked` cut at a space whenever the next piece still holds a word that is not a path would remove
 most of them, but it changes Gemini's cut too, so it is left for its own card.
 
+`chunkMarked` cannot move the line's own start, so its first piece can still be only paths. Measured on 2.1.346 with a
+line of nine image paths (1,007 bytes): unmarked it stayed text; marked, its first piece became "[Image #1] [Image #2]".
+So `marksFor(card, wire)` sends a line whose first piece is only path-looking words to Claude Code unmarked, as before
+this change. Gemini keeps its marks there, as #10813 chose. `ourClaudeChunkCount` counts our pieces with the same rule,
+so the composer reading and the paste agree. A test covers the line, Gemini and a one-word-before control.
+
 Not changed, measured: a line of two pieces starting with `/clear` clears the conversation marked as it does unmarked,
 so marks do not change how a slash command is read.
 Likewise a line of two pieces starting with `!` puts the box in shell mode, marked as unmarked (measured on 2.1.346).

@@ -1052,8 +1052,8 @@ function bufferArg(chunk) {
    before: it was never late. Codex takes 8,340 characters whole without them (7 of 7) and Grok 8,111 (9 of 9), so they
    get none, and Antigravity and Muse were not measured.
    kosmos#11042: Claude Code gets them too. Unmarked, our pieces reach it as one stream, and when a busy computer hands it
-   several at once (a pasted block of 1,002 characters and one of 1,022, four pieces each, in agents' transcripts on one install) it takes them as one
-   paste and folds them into a "[Pasted text #N]" chip: the agent then gets that stretch as a pasted block, cut
+   several at once (a pasted block of 1,002 characters and one of 1,022, four pieces each, in agents' transcripts on
+   one install) it takes them as one paste and folds them into a "[Pasted text #N]" chip: the agent then gets that stretch as a pasted block, cut
    mid-sentence, and the rest as typed text, which is how the idle reminder and the feedback request arrived cut in two.
    Marked, each piece is a paste of its own, at most PASTE_CHUNK_BYTES, under the size Claude Code folds (CHIP_MIN_CHARS),
    so no stretch of ours is ever a chip, however many pieces arrive together. Measured with all of a text's pieces
@@ -1088,6 +1088,22 @@ function chunkMarked(str, maxBytes) {
   }
   if (i < buf.length) chunks.push(buf.toString('utf8', i));
   return chunks;
+}
+/* chunkMarked keeps every piece after the first from starting with a path, but the first piece is the line's own start.
+   Claude Code turns a marked piece whose every word looks like a path into attachments (measured on 2.1.346: a line
+   of nine image paths stayed text unmarked, and marked its first piece became "[Image #1] [Image #2]"), so a line
+   whose first piece is only paths goes to Claude Code unmarked, as before kosmos#11042. Gemini keeps its marks
+   (kosmos#10813). */
+function marksFor(card, wire) {
+  if (!pasteMarked(card)) return false;
+  if (card.runner === 'gemini') return true;
+  const first = (chunkMarked(String(wire || ''), PASTE_CHUNK_BYTES)[0] || '').trim();
+  return !first || !first.split(/\s+/).every((w) => PATH_START.test(w));
+}
+/* How many pieces our line was pasted in, as a Claude Code pane gets it: the composer is read only for those panes. */
+function ourClaudeChunkCount(wire) {
+  const w = String(wire || '');
+  return pasteChunks(w, marksFor({ runner: 'claude' }, w)).chunks.length;
 }
 /* The pieces a line is pasted in: marked ones are cut by chunkMarked, and a line of one piece is never marked. One
    function, so the paste and the composer's count of our pieces (multiLineFoldOfOurs) cut alike (kosmos#11042). */
@@ -1243,7 +1259,7 @@ function multiLineFoldOfOurs(t, wire) {
   const chips = t.match(/\[Pastedtext#\d+\+\d+lines\]/g);
   if (!chips || chips.join('') !== t) return false;
   /* The composer is read for Claude Code panes only (composerReadable), so our pieces are counted as one is pasted. */
-  const chunks = pasteChunks(String(wire || ''), pasteMarked({ runner: 'claude' })).chunks.length;
+  const chunks = ourClaudeChunkCount(wire);
   if (chunks < 2 || chips.length !== chunks) return false;
   const nums = chips.map((c) => Number(/#(\d+)/.exec(c)[1]));
   return nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
@@ -1587,7 +1603,7 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
       const shown = squash(box.text);
       const pinned = pin ? pin.match(ANY_CHIP) || [] : [];
       const shownChips = new Set(shown.match(ANY_CHIP) || []);
-      const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && (String(wire).length >= CHIP_MIN_CHARS || pasteChunks(String(wire), pasteMarked({ runner: 'claude' })).chunks.length >= 2);   // the tie's own test (kosmos#8333: two chunks too)
+      const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && (String(wire).length >= CHIP_MIN_CHARS || ourClaudeChunkCount(wire) >= 2);   // the tie's own test (kosmos#8333: two chunks too)
       if (isLoneChip(box.text) || couldBeOurFold || pinned.some((c) => shownChips.has(c))) return { outcome: 'other', retried };
       if (!stillHoldsOurEnd(box.text, wire)) return { outcome: 'sent', retried };
       /* kosmos#10797: these boxes are not checked before the Enter, so a person's own words may stand there beside ours, and the
@@ -3402,7 +3418,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
      ours: nothing ties it to our paste. */
   /* kosmos#8333: or two paste chunks or more, which under load can fold one chip per chunk (multiLineFoldOfOurs); the one-line
      rule keeps its own CHIP_MIN_CHARS floor in foldedFromOurs. */
-  const chipTie = emptyBefore && (String(wire).length >= CHIP_MIN_CHARS || pasteChunks(String(wire), pasteMarked({ runner: 'claude' })).chunks.length >= 2) ? true : null;
+  const chipTie = emptyBefore && (String(wire).length >= CHIP_MIN_CHARS || ourClaudeChunkCount(wire) >= 2) ? true : null;
   let ourChip = null;
 
   // ⚠️ TWO STEPS, in this order, never one: put the text in, THEN a SEPARATE
@@ -3748,7 +3764,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   /* kosmos#9486 slice 15: deliverAsync's line (its pane already marked busy in deliveryQueues, so deliver() refuses it
      and every other typer that honours the mark waits) pastes off the board's thread, chunk by chunk, on the same
      condition the gap after it is awaited. Every other caller pastes synchronously, as before. */
-  const marked = pasteMarked(allowed.card);   // kosmos#10813
+  const marked = marksFor(allowed.card, wire);   // kosmos#10813, kosmos#11042
   if (asynchronousGap && deliveryQueues.has(target) && (pauser || !runner)) return pasteWireAsync(target, wire, marked, openedBetween).then(afterPaste);
   return afterPaste(pasteWire(target, wire, marked, openedBetween));
 }
@@ -6591,7 +6607,7 @@ module.exports = {
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, personWroteAt, dmUnreadAll, dmUnread, DM_SEEN,
-  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked, CHIP_MIN_CHARS, pasteMarked, composerReadable /* kosmos#11042 */ } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
+  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked, CHIP_MIN_CHARS, pasteMarked, composerReadable, marksFor /* kosmos#11042 */ } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
 
