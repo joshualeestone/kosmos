@@ -627,3 +627,35 @@ test('kosmos#7461 review 3: failed handoffs give back the project total too, so 
     assert.equal(typedTo(real.tmux, 'pigeonpete').length, 1, 'failed handoffs used up the project total');
   });
 });
+
+/* kosmos#11058: the catch-up note never counts the reader's own posts, and says who wrote the ones it counts. */
+test('#11058: the reader\'s own posts are never counted as missed, and the note names who wrote what it counts', () => {
+  withFleet(room(), (board) => {
+    post(board, 'monalisa', 'my own fyi, to no one');
+    post(board, 'monalisa', 'another of mine');
+    const ask = post(board, 'angel', '@monalisa one question');
+    assert.doesNotMatch(typedTo(ask.tmux, 'monalisa').join(''), /talking without you/, 'her own two posts were counted as missed');
+    post(board, 'pigeonpete', 'an fyi from pete');
+    post(board, 'angel', 'an fyi from angel');
+    post(board, 'pigeonpete', 'pete again');
+    post(board, 'monalisa', 'mine again, still not missed');
+    const again = post(board, 'angel', '@monalisa and now?');
+    assert.match(typedTo(again.tmux, 'monalisa').join(''),
+      /This room has been talking without you: 3 earlier posts in the last hour were not sent to you, from pigeonpete and angel\. Read the room with: kosmos room fleetbuilders\]/,
+      'CONTROL: others\' posts are counted, named once each in the order they first posted');
+  });
+});
+
+test('#11058: one writer is named alone; more than three are cut to three and a count', () => {
+  const four = [...room(), fleet.agent('kano', { state: 'idle', displayName: 'Kano' }), fleet.agent('ada', { state: 'idle', displayName: 'Ada' })];
+  const members = ['pigeonpete', 'monalisa', 'angel', 'kano', 'ada'];
+  withFleet(four, (board) => {
+    const say = (from, text) => { armSender(from + '-discord'); const tmux = arm();
+      messages.sendPost({ fromPane: '%7', project: PROJECT, text }, board.agents, members); return tmux; };
+    say('kano', 'kano alone');
+    assert.match(typedTo(say('angel', '@monalisa one'), 'monalisa').join(''), /1 earlier post in the last hour was not sent to you, from kano\./);
+    say('ada', 'ada says'); say('pigeonpete', 'pete says'); say('monalisa', 'mine'); say('angel', 'angel says');
+    assert.match(typedTo(say('angel', '@monalisa two'), 'monalisa').join(''),
+      /4 earlier posts in the last hour were not sent to you, from kano, ada, pigeonpete and 1 more\./);
+  });
+});
