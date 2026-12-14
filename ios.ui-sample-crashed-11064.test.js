@@ -28,7 +28,7 @@ function run(lines, env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uicr-'));
   const log = path.join(dir, 'xcodebuild.log');
   fs.writeFileSync(log, lines.join('\n') + '\n');
-  const sh = ['set -u', 'log=' + JSON.stringify(log), block(), 'echo "N=$ncrashed"', 'crashed_report'].join('\n');
+  const sh = ['set -u', 'log=' + JSON.stringify(log), block(), 'echo "N=$ncrashed"', 'crashed_report', 'killed_once_report'].join('\n');
   const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, env) });
   return { out: r.stdout.split('\n').filter(Boolean), err: r.stderr, status: r.status };
 }
@@ -49,10 +49,11 @@ test('#11064: CONTROL, every kind of result line counts as a result, on either t
   const r = run([tc(A, 'started (Iteration 1 of 2).'), tc(A, 'failed (12.3 seconds).'), tc(A, 'started (Iteration 2 of 2).'), tc(A, 'passed (12.3 seconds).'),
     tc(B, 'started (Iteration 1 of 2).'), tc(B, 'skipped (0.1 seconds).'),
     tc(C, 'started (Iteration 1 of 2).'), tc(C, 'exceeded execution time allowance of 7 minutes.'),
-    // A crash on the first try that was run again and passed is a pass, not a crash.
+    // A crash on the first try that was run again and passed is not CRASHED: it is named KILLED ONCE (review 3).
     tc('GoToRowUITests.testX', 'started (Iteration 1 of 2).'), tc('GoToRowUITests.testX', 'started (Iteration 2 of 2).'), tc('GoToRowUITests.testX', 'passed (1.0 seconds).')]);
   assert.equal(r.status, 0, r.err);
-  assert.deepEqual(r.out, ['N=0']);
+  assert.deepEqual(r.out, ['N=0', 'KILLED ONCE GoToRowUITests.testX: a try ended with no result line (killed mid-test), then a retry had a result (kosmos#11064)'],
+    'a failed then passed test (A) is FLAKY, not KILLED ONCE: only a try with no result line is a kill');
 });
 
 test('#11064 review 2: a test killed on its retry, after a failed first try, is named, in a normal run and in the relaunch run', MAC_ONLY, () => {
@@ -125,4 +126,13 @@ test('#11064 review 1: CONTROL, a test that failed to launch again in the relaun
   assert.equal(r.err, '');
   assert.ok(r.out.includes('APP DID NOT LAUNCH ' + A), r.out.join('\n'));
   assert.ok(!r.out.some((l) => l.startsWith('CRASHED')) && !/crashed/.test(r.out[0]), r.out.join('\n'));
+});
+
+test('#11064 review 3: a kill then a passing retry is named KILLED ONCE on a green run, with a warning on CI, and the PASS path calls it', MAC_ONLY, () => {
+  const r = run([tc(A, 'started (Iteration 1 of 2).'), tc(A, 'started (Iteration 2 of 2).'), tc(A, 'passed (9.0 seconds).'), tc(B, 'started (Iteration 1 of 2).'), tc(B, 'passed (2.0 seconds).')],
+    { GITHUB_ACTIONS: 'true' });
+  assert.deepEqual(r.out, ['N=0', '::warning title=ui-sample::KILLED ONCE, then passed on its retry: ' + A,
+    'KILLED ONCE ' + A + ': a try ended with no result line (killed mid-test), then a retry had a result (kosmos#11064)']);
+  const pass = SCRIPT.slice(SCRIPT.indexOf('echo "PASS  ui-sample:'), SCRIPT.indexOf('exit 0', SCRIPT.indexOf('echo "PASS  ui-sample:')));
+  assert.match(pass, /\n {2}killed_once_report\n/, 'a green run no longer names a test killed once');
 });
