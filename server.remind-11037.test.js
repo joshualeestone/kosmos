@@ -123,6 +123,13 @@ test('#11037: deleting a leftover for good clears its reminders and no one else\
   const name = 'stray-11037';
   store.writeProfile(name, { displayName: 'Stray', provider: 'openai' });
   status.setPaneSource(() => '');
+  // kosmos#11037 (Windows runner): on Windows the delete first asks the Task Scheduler whether anything still starts
+  // the agent at login, and a test process never reaches the real one, so the look fails and the delete is refused.
+  // Answered here as schtasks answers for a task that does not exist. Off Windows this query is never made.
+  const win32job = require('./engine/win32job');
+  win32job.setRunner((args) => (args[0] === '/Query'
+    ? { ok: false, out: 'ERROR: The system cannot find the file specified.' }
+    : { ok: false, out: 'not expected in this test' }));
   const T = Date.now();
   reminders.add(name, { when: { in: '20m' }, text: 'theirs' }, T);
   reminders.add('rm-bo', { when: { in: '20m' }, text: 'not theirs' }, T);
@@ -142,6 +149,7 @@ test('#11037: deleting a leftover for good clears its reminders and no one else\
     assert.equal(reminders.listFor('rm-bo', T).length, 1, 'another agent keeps its reminders');
   } finally {
     status.setPaneSource(null);
+    win32job.setRunner(null);
     fs.rmSync(store.profilePath(name), { force: true });
   }
 });
