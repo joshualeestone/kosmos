@@ -9,6 +9,15 @@ const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const page = require('./test-support/page');
+const os = require('node:os');
+/* The page's CURRENT is an agent card, so a real one from test-support/fleet (#fixture-discipline), in a sandbox set before
+   the fleet loads. */
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-chatpins-web-'));
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-chatpins-web-w-'));
+const fleet = require('./test-support/fleet');
+let LEO = null;
+const leoCard = () => (LEO = LEO || fleet.install([fleet.agent('leo')]).agents[0]);
 
 const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(HTML);
@@ -18,7 +27,7 @@ function lift(doc, current) {
     + page.liftAll(SCRIPT, ['dmWho', 'dmPinLine', 'dmPinSet', 'dmPinReset', 'dmPinRefusal'])
     + '\nreturn { dmPinLine, dmPinSet, dmPinReset, dmPinRefusal, DM_PIN };')(doc, esc, current);
 }
-function withStrip(current = { sessionName: 'leo', name: 'Leo' }) {
+function withStrip(current = leoCard()) {
   let html = '';
   const el = { hidden: true, dataset: {}, paints: 0, contains: () => false, querySelector: () => null };
   Object.defineProperty(el, 'innerHTML', { get: () => html, set: (v) => { html = v; el.paints++; } });
