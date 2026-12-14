@@ -18810,7 +18810,7 @@ window.kosmosMeasureScrollbarWidth();
         </div>
       </div>
       <!-- kosmos#11035: pinned posts, first in every read (pjPinsSet). Outside the thread, so the window's paging and the archive never move them. -->
-      <section class="pj-pins" id="pj-pins" aria-label="Pinned" hidden></section>
+      <section class="pj-pins" id="pj-pins" aria-labelledby="pj-pins-h" hidden></section>
       <div class="dm-earlier-wrap"><p class="dm-earlier" id="pj-room-older" role="status" aria-live="polite" hidden><span id="pj-room-older-text"></span> <button type="button" class="btn-quiet" id="pj-room-older-show" hidden>Try again</button></p></div>
       <div class="thread" id="pj-room"></div>
       <!-- #8631: the room's one line when a block hides messages here (pjBlockedNoteSet), so they never vanish unexplained. -->
@@ -87440,7 +87440,12 @@ document.getElementById('pj-pins').addEventListener('click', async (e) => {
     pjRoomAnnounce(say);
     if (!ok) return;
     clearTimeout(u.timer); if (pjPinUndo === u) pjPinUndo = null;
+    // Show the pin back now, without waiting for the read (which may fail or lose to a newer one); the read then paints
+    // what the room holds. The re-pin was the person's, so it reads as pinned by you.
+    const back = Object.assign({}, u.pin || { kind: u.kind, id: u.post, row: null }, { by: 'the person' });
+    const rest = ((pjPinsLast && pjPinsLast.pinned) || []).filter((p) => p && p.kind !== u.kind);
     pjPinsFocus = sel('data-pin-unpin', u.kind);
+    pjPinsSet(Object.assign({}, pjPinsLast || {}, { pinned: rest.concat([back]) }));
     loadRoom();
     return;
   }
@@ -87465,9 +87470,11 @@ document.getElementById('pj-pins').addEventListener('click', async (e) => {
     loadRoom();   // another screen may have unpinned it already: the read shows what the room holds
     return;
   }
-  const dropped = pjPinUndo && pjPinUndo.kind !== kind ? pjPinUndo.kind : '';
+  // An Undo already on its way keeps going (its answer is still read), so it is not said to have gone.
+  const dropped = pjPinUndo && pjPinUndo.kind !== kind && !pjPinUndo.busy ? pjPinUndo.kind : '';
   if (pjPinUndo) clearTimeout(pjPinUndo.timer);
-  const u = post ? { pid, kind, post, busy: false, timer: 0 } : null;
+  const pin = ((pjPinsLast && pjPinsLast.pinned) || []).find((p) => p && p.kind === kind) || null;
+  const u = post ? { pid, kind, post, pin, busy: false, timer: 0 } : null;
   const expire = () => {
     if (pjPinUndo !== u) return;
     if (u.busy) { u.timer = setTimeout(expire, 250); return; }   // an Undo on its way at the deadline: wait for its answer
@@ -89852,7 +89859,8 @@ function pjPinLine(pin) {
   return '<div class="pj-pin' + (open ? ' open' : '') + '" data-pin-kind="' + esc(pin.kind) + '"><span class="pj-pin-kind">' + esc(kw) + '</span>'
     + tx
     + '<span class="pj-pin-by">' + by + '</span>'
-    + '<button type="button" class="linkish" data-pin-unpin="' + esc(pin.kind) + '" data-pin-post="' + esc(String(pin.id || '')) + '"'
+    // A pin whose post is gone carries no post: an Undo could only fail, so none is offered for it.
+    + '<button type="button" class="linkish" data-pin-unpin="' + esc(pin.kind) + '" data-pin-post="' + (r ? esc(String(pin.id || '')) : '') + '"'
     + ' aria-label="Unpin ' + esc(kw) + '">Unpin</button></div>';
 }
 /* kosmos#11035: the post id a room row pins by: the id its reactions carry, which only a room post has. */
@@ -89904,15 +89912,34 @@ function pjPinsSet(body) {
     ? '<div class="pj-pin pj-pin-undone"><span class="pj-pin-tx">Unpinned ' + esc(pjPinKindWords(undo.kind)) + '.</span>'
       + '<button type="button" class="linkish" data-pin-undo="' + esc(undo.kind) + '">Undo</button></div>'
     : '';
-  const html = pins.length || undoLine ? '<div class="pj-pins-h" tabindex="-1">Pinned</div>' + pins.map(pjPinLine).join('') + undoLine : '';
+  const html = pins.length || undoLine ? '<div class="pj-pins-h" id="pj-pins-h" tabindex="-1">Pinned</div>' + pins.map(pjPinLine).join('') + undoLine : '';
   el.hidden = !html;
   if (el.dataset) el.dataset.pid = here == null ? '' : String(here);
-  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const inStrip = !!(active && el.contains && el.contains(active));
+  if (el.dataset.html !== html) {
+    /* A repaint while the keyboard is in the strip (another screen pinned something, a post changed) keeps focus on
+       the same control in the new markup, or the strip's label if that control went. */
+    let keep = '';
+    if (inStrip && active.getAttribute) {
+      for (const a of ['data-pin-open', 'data-pin-unpin', 'data-pin-undo']) {
+        const v = active.getAttribute(a);
+        if (v != null) { keep = 'button[' + a + '="' + (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : v) + '"]'; break; }
+      }
+    }
+    el.dataset.html = html; el.innerHTML = html;
+    if (inStrip && !pjPinsFocus && el.querySelector) {
+      const again = (keep && el.querySelector(keep)) || el.querySelector('.pj-pins-h');
+      if (again) again.focus(); else if (typeof document !== 'undefined') { const s = document.getElementById('pj-room-search'); if (s) s.focus(); }
+    }
+  }
   if (pjPinsFocus && el.querySelector) {
-    // Used by the next paint only: a read that came back without the target must not steal focus later.
+    /* Used by the next paint only, and only while focus is in the strip or nowhere: a read that comes back late must
+       not pull the person out of the composer. */
     const target = el.querySelector(pjPinsFocus);
     pjPinsFocus = null;
-    if (target) target.focus();
+    const nowhere = !active || active === document.body || inStrip;
+    if (target && nowhere) target.focus();
   }
 }
 /* kosmos#11035: the room changed. Nothing of the last room's strip carries over: its lines, which are open, its Undo

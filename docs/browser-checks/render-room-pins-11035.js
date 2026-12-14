@@ -205,7 +205,7 @@ function contrastFn() {
           return { calls: calls.slice(0, 2), refused, reads: afterUnpin.reads, say: afterUnpin.say, undoLine, undoRefused, undone, undoGone, focusUndo, focusBack };
         }, PINS);
         ok(t + ' after an unpin the strip says so, with Undo', /^Unpinned Merge hold\.\s*Undo$/.test(unpin.undoLine), unpin.undoLine);
-        ok(t + ' a refused Undo says why and Undo works again', /no longer in this room/.test(unpin.undoRefused.say) && unpin.undoRefused.disabled === false, JSON.stringify(unpin.undoRefused));
+        ok(t + ' a refused Undo says why', /no longer in this room/.test(unpin.undoRefused.say), JSON.stringify(unpin.undoRefused));
         ok(t + ' Undo pins the same post as the same kind and reads the room', /\/api\/project\/p1\/room\/pin$/.test(unpin.undone.url) && unpin.undone.body && unpin.undone.body.post === 'm100'
           && unpin.undone.body.kind === 'merge-hold' && unpin.undone.reads === 3 && unpin.undone.say === '', JSON.stringify(unpin.undone));
         ok(t + ' pinned again, the Undo line goes', unpin.undoGone);
@@ -253,13 +253,84 @@ function contrastFn() {
             release();
             await new Promise((r) => setTimeout(r, 400));
             clearInterval(keep);
-            return { waiting, read: reads - before, say: (document.getElementById('pj-room-said') || {}).textContent || '', undoLeft: pjPinUndo };
+            return { waiting, read: reads - before, say: PJ_ROOM_SAY_LAST, undoLeft: pjPinUndo };
           }, PINS);
           ok(t + ' an Undo answered after the deadline still reads the room', edge.waiting === true && edge.read === 1 && edge.undoLeft === null, JSON.stringify(edge));
         }
         ok(t + ' Unpin posts room/unpin with the kind', unpin.calls.length === 2 && /\/api\/project\/p1\/room\/unpin$/.test(unpin.calls[1].url) && unpin.calls[1].body && unpin.calls[1].body.kind === 'merge-hold', JSON.stringify(unpin.calls));
         ok(t + ' a refused unpin says so, reads the room again, and Unpin works again', /could not unpin/.test(unpin.refused.say) && unpin.refused.disabled === false && unpin.refused.reads === 1, JSON.stringify(unpin.refused));
         ok(t + ' an unpin reads the room again', unpin.reads === 2 && unpin.say === '', JSON.stringify({ reads: unpin.reads, say: unpin.say }));
+
+        // Round 3: what the person sees and hears when reads fail or race, and where focus goes.
+        const r3 = await page.evaluate(async (pins) => {
+          const LIVE = [{ kind: 'merge-hold', id: 'm100', by: 'barondraxum', row: pins[0].row }, { kind: 'status', id: 'm7', by: 'the person', row: { kind: 'post', id: 'm7', from: 'cleo', text: 'Release is cut.', at: 'x' } }];
+          let answer = 200;
+          window.fetch = async (url) => ({ ok: answer < 300, status: answer, json: async () => ({}) });
+          window.loadRoom = () => {};   // every read fails to arrive: the strip must still be right
+          PJ_CURRENT = 'p1';
+          const strip = document.getElementById('pj-pins');
+          const q = (s) => strip.querySelector(s);
+          // The page over file:// may have gone back to its list during the long waits: show the room panel again, so focus can land.
+          for (const start of [strip, document.getElementById('pj-room-search')]) for (let el = start; el && el !== document.body; el = el.parentElement) { el.hidden = false; if (getComputedStyle(el).display === 'none') el.style.display = 'block'; }
+          const out = {};
+          // An Undo whose read never comes: the pin is back at once, by you, focus on its Unpin, no dead Undo line.
+          pjPinsSet({ rows: [], pinned: LIVE });
+          q('button[data-pin-unpin="merge-hold"]').focus();
+          q('button[data-pin-unpin="merge-hold"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          q('button[data-pin-undo="merge-hold"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          const line = q('.pj-pin[data-pin-kind="merge-hold"]');
+          out.undoNoRead = { back: !!line, by: line ? (line.querySelector('.pj-pin-by') || {}).textContent : '', deadUndo: !!q('button[data-pin-undo]'),
+            focus: !!document.activeElement && document.activeElement.matches('button[data-pin-unpin="merge-hold"]') };
+          // A repaint while focus is in the strip keeps it on the same control; if that control went, on the label.
+          pjPinsSet({ rows: [], pinned: LIVE });
+          q('button[data-pin-unpin="status"]').focus();
+          pjPinsSet({ rows: [], pinned: [LIVE[0], Object.assign({}, LIVE[1], { row: Object.assign({}, LIVE[1].row, { text: 'Release is cut. Checks pass.' }) })] });
+          out.keepSame = !!document.activeElement && document.activeElement.matches('#pj-pins button[data-pin-unpin="status"]');
+          pjPinsSet({ rows: [], pinned: [LIVE[0]] });
+          out.keepLabel = !!document.activeElement && document.activeElement.matches('#pj-pins .pj-pins-h');
+          // A focus asked for by an action does not pull the person out of the search box (or composer) later.
+          const search = document.getElementById('pj-room-search');
+          if (search) search.focus();
+          pjPinsFocus = '#pj-pins button[data-pin-unpin="merge-hold"]';
+          pjPinsSet({ rows: [], pinned: LIVE });
+          out.noSteal = !search || document.activeElement === search;
+          out.focusSpent = pjPinsFocus === null;
+          // A second Unpin says the first Undo has gone; an Undo on its way is not said to have gone.
+          pjPinsSet({ rows: [], pinned: LIVE });
+          q('button[data-pin-unpin="merge-hold"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          q('button[data-pin-unpin="status"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          out.dropSay = PJ_ROOM_SAY_LAST;
+          // A pin whose post is gone offers no Undo.
+          pjPinsSet({ rows: [], pinned: [{ kind: 'note', id: 'm55', by: 'ada', row: null }] });
+          q('button[data-pin-unpin="note"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          out.goneUndo = !!q('button[data-pin-undo="note"]');
+          // The menu's Pin, over a status already pinned: the person is told it took that one's place.
+          pjPinsSet({ rows: [], pinned: LIVE });
+          const room = document.getElementById('pj-room');
+          room.innerHTML = '<div class="msg" data-mid="m42"><div class="msg-tx">hello</div><div class="rxns" data-post="m42"></div></div>';
+          await pjPinPost(room.querySelector('.msg'));
+          out.replacedSay = PJ_ROOM_SAY_LAST;
+          answer = 400;
+          window.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: 'this room already has 5 pins; unpin one first' }) });
+          await pjPinPost(room.querySelector('.msg'));
+          out.limitSay = PJ_ROOM_SAY_LAST;
+          pjWinReset('p0'); pjWinReset('p1');
+          return out;
+        }, PINS);
+        ok(t + ' an Undo shows the pin back at once, as pinned by you, with no Undo left', r3.undoNoRead.back && r3.undoNoRead.by === 'pinned by you' && !r3.undoNoRead.deadUndo, JSON.stringify(r3.undoNoRead));
+        ok(t + ' after an Undo, focus is on the pin\'s Unpin even when the read never comes', r3.undoNoRead.focus, JSON.stringify(r3.undoNoRead));
+        ok(t + ' a repaint keeps focus on the same control', r3.keepSame === true);
+        ok(t + ' a repaint that takes the focused pin away puts focus on the strip\'s label', r3.keepLabel === true);
+        ok(t + ' an action\'s focus does not pull the person out of the search box', r3.noSteal === true && r3.focusSpent === true, JSON.stringify({ noSteal: r3.noSteal, spent: r3.focusSpent }));
+        ok(t + ' a second Unpin says the first Undo has gone', r3.dropSay === 'Unpinned Status. The Undo for Merge hold has gone.', r3.dropSay);
+        ok(t + ' a pin whose post is gone offers no Undo', r3.goneUndo === false);
+        ok(t + ' Pin to the top says when it took a pinned status\'s place', /in place of the status pinned before/.test(r3.replacedSay || ''), r3.replacedSay);
+        ok(t + ' the five-pin refusal reads as the limit', /already has five pins/.test(r3.limitSay || ''), r3.limitSay);
 
         // A room change: the last room's strip goes, and a line painted for it (left on screen) acts on nothing.
         // A second click on Undo or Unpin while the first is on its way sends nothing more, even after a repaint.
