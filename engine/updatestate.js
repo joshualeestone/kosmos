@@ -8,8 +8,10 @@
  * or drove the window through UI Automation, because nothing gave it the current version, what was on offer, where a
  * rollback would go and how the last attempt ended (feedback collector, 2026-12-14, 0.8.60).
  *
- * Every fact comes from a call the status body already makes for the page (server.js buildStatusBody), plus the
- * Windows journal read, so the CLI and the page cannot disagree. Nothing here starts a look, an install or a
+ * Every fact comes from a call the status body already makes for the page (server.js buildStatusBody), plus a few
+ * reads the page does not need (what is published, whether this is an install, the Windows journal). The facts are the
+ * page's; the CLI's "nothing newer" is stricter than the page's "Up to date" (it keys on what is published, not on
+ * what this board offers; see the follow-up on kosmos#11104). Nothing here starts a look, an install or a
  * rollback, and nothing is written: each getter is a read of what the update code already holds.
  *
  * `u` is engine/update.js's exports (passed in, so a test hands a fake and the route hands the real one). One getter

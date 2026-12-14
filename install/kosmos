@@ -2894,7 +2894,8 @@ cmd_update_status() {
   body="${body%$'\n'*}"
   local prc=0
   printf '%s' "$body" | KOSMOS_HTTP_CODE="$code" KOSMOS_STATE_JSON="$_json" "$_node" -e '
-    let renderLines; try { ({ renderLines } = require(process.argv[1])); } catch { process.exit(4); }   // a partial install: no stack trace, no path
+    let renderLines = null;   // --json needs no words, so a partial install can still print the answer (as on Windows)
+    if (process.env.KOSMOS_STATE_JSON !== "1") { try { ({ renderLines } = require(process.argv[1])); } catch { process.exit(4); } }   // no stack trace, no path
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
       let j = null; try { j = JSON.parse(s); } catch { j = null; }
       const code = Number(process.env.KOSMOS_HTTP_CODE);

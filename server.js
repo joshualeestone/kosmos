@@ -21923,7 +21923,7 @@ const server = http.createServer(async (req, res) => {
   /**
    * kosmos#11104: the update state as one read-only answer, for `kosmos update --status` on both CLIs: the running
    * version, what is on offer and how, the rollback target, the last unfinished or failed attempt, and the Windows update
-   * helper's journal. The same calls the status body makes for the page (engine/updatestate.js), so the two agree. It
+   * helper's journal. The same getters the status body reads for the page, plus a few reads it does not need (engine/updatestate.js). It
    * starts no look, install or rollback and writes nothing. Board token, like every /api read.
    */
   if (pathname === '/api/update/state' && (req.method === 'GET' || req.method === 'HEAD')) {

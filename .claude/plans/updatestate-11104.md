@@ -68,3 +68,8 @@ prints it, so a stale look reads as stale rather than as current.
   failed, which the words treat alike: neither is ever worded as a fact.
 - Fixed: a finished Windows journal now names the version it was for as well as its time, so a journal kept from an
   older update cannot read as this one beside a newer running version.
+- Fixed: with no attempt on record and a Windows journal that is unfinished, unreadable or records a run that did not
+  finish (the new board mid-swap), the words no longer also say "no failed or unfinished update is on record".
+- Deferred: words for the installer's refusal codes (locked, immutable, appmanagement, permissions). The code is
+  printed inside a sentence that already says the installer refused before removing anything; a word list for four
+  codes would be a second copy of text the page keeps.
