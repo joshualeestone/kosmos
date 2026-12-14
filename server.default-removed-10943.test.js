@@ -52,7 +52,7 @@ test('kosmos#10943 routes: removed default stays hidden through a write-back unt
       srv.close(); process.exit(0);
     });
   `;
-  const raw = execFileSync(process.execPath, ['-e', script], {
+  const raw = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), '-e', script], {   // kosmos#10913: fake tmux's reads on Windows
     encoding: 'utf8', timeout: 60000,
     env: {
       ...process.env,
@@ -127,7 +127,7 @@ test('kosmos#10943 review 5: no removal of the default while a move runs or a mo
       srv.close(); process.exit(0);
     });
   `;
-  const raw = execFileSync(process.execPath, ['-e', script], {
+  const raw = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), '-e', script], {   // kosmos#10913: fake tmux's reads on Windows
     encoding: 'utf8', timeout: 60000,
     env: {
       ...process.env,
