@@ -44,7 +44,8 @@ Rejected:
 - **A new owner notice.** Duplicates the nudge; the right fix for a nudge that does not fire is in the nudge.
 
 **Weakest premise:** that two hourly runs missed in a row also belong on the person. An hourly task whose owner is busy
-for two hours will now buzz the person once (the push is limited to one an hour per task). I kept it because the nudge
+for about three hours will now buzz the person once (each counted miss must also be past its grace and the wake window,
+so the second one counts roughly three hours after the first was due) (the push is limited to one an hour per task). I kept it because the nudge
 should have answered within the first hour; if it proves noisy, raising the threshold for hourly rules is a one-line
 change. **What would change my mind:** a report of hourly tasks putting people in Needs Your Decision for routine delays.
 
@@ -95,3 +96,11 @@ before the update) was rejected: the card's own case is a task that had already 
   - `docs/browser-checks/render-tasks-view-3559.js`: the #4787 and #5444 steps now miss one run (they assert the exact
     line), and a new #11034 step checks the row is the person's, says why and offers Leave it, with those two steps'
     states (`assigned`) as its controls.
+
+## Re-review after the rebase onto #10161 (12-14)
+
+- Hand resolution: Tasks.offersLeaveMissed reads repeatMissedDown || repeatMissedRow, as the page's leaveBtn. Rejected:
+  gating it on !repeatRunPost (the page does not, and a row whose run may have happened would have no way off it).
+- Iteration 1 (sonnet): two "a later miss brings it back" comments made one miss sound enough for this card's reason
+  (fixed); the plan understated the hourly lag (fixed). Deferred: the route, the icon count and the push read the down
+  list separately; all go through unreviewedMissed, so they differ only if a down time is recorded between two reads.

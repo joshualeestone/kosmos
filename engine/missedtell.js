@@ -189,8 +189,8 @@ function unreviewedMissed(t, now = Date.now(), downs = []) {
 }
 
 /* kosmos#10153 (Mona Lisa's "Leave it", 12-05): the person leaves the runs missed so far for the next run. Records the
-   latest missed run as left (repeatMissedLeftAt), so the row, the project's pill and the icon let it go; a later miss
-   puts it back. Only a task on the person for this reason (unreviewedMissedDown, or kosmos#11034's runs missed in a row:
+   latest missed run as left (repeatMissedLeftAt), so the row, the project's pill and the icon let it go; it comes back when
+   its reason does again (one later miss during a down time, or two more in a row for kosmos#11034's). Only a task on the person for this reason (unreviewedMissedDown, or kosmos#11034's runs missed in a row:
    unreviewedMissed), so no other wait is cleared by it.
    Returns { ok, error }. */
 function leaveMissed(projectId, n, now = Date.now(), downs = []) {
