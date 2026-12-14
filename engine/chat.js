@@ -1058,7 +1058,8 @@ function bufferArg(chunk) {
    so no stretch of ours is ever a chip, however many pieces arrive together. Measured with all of a text's pieces
    written to it at once: 2,017 characters gave 2 chips unmarked and none marked, 8,071 gave 8 and none, on 2.1.312 and
    2.1.346, each marked text arriving as one turn identical to the one sent. Weakest premise: that a marked piece is
-   never folded under any load; that was not measured under real load, only with the pieces written at once. */
+   never folded under any load; that was not measured under real load, only with the pieces written at once. How Claude
+   Code folds a paste, and how the board reads a chip, is kosmos#6717. */
 const pasteMarked = (card) => !!card && (card.runner === 'gemini' || String(card.runner || 'claude') === 'claude');
 /* Gemini rewrites a marked piece in which EVERY word is the path of a file that exists, to "@path", and then reads the file
    in or asks about it (0.61.0, parsePastedPaths: a word counts when it starts with / ~ . or a drive letter; quotes and
@@ -6586,7 +6587,7 @@ module.exports = {
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, personWroteAt, dmUnreadAll, dmUnread, DM_SEEN,
-  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked, CHIP_MIN_CHARS /* kosmos#11042 */ } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
+  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked, CHIP_MIN_CHARS, pasteMarked, composerReadable /* kosmos#11042 */ } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
 
