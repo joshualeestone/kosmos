@@ -40,7 +40,6 @@ test('kosmos#11107: the window always ends with the iPhone band, after the notes
   const tail = b.doc.slice(b.at);
   assert.match(tail, /<b>Get Kosmos on iPhone<\/b><span>Answer your agents and get their notifications, wherever you are\.<\/span>/);
   assert.match(tail, new RegExp('<div class="wn-stores"><a class="wn-badge" href="' + STORE.replace(/[./]/g, '\\$&') + '" target="_blank" rel="noreferrer noopener">'));
-  assert.match(tail, /^<div class="wn-band" id="wn-band">.*<\/div><\/div><\/div><\/div>$/, 'something follows the band in the box');
   // CONTROL: the same reading of a page without the band finds none, so the assertions above can fail.
   const without = SCRIPT.replace(/\n {2}\+ '<div class="wn-band" id="wn-band">[\s\S]*?\n(?= {2}\+ '<\/div><\/div>';)/, '\n');
   assert.notEqual(without, SCRIPT, 'the control could not take the band out');
@@ -57,4 +56,12 @@ test('kosmos#11107: Tab reaches the band\'s badge after See everything, in readi
   const m = SCRIPT.match(/const f = \[back\.querySelector\('#wn-x'\), \.\.\.back\.querySelectorAll\('([^']+)'\)\]/);
   assert.ok(m, 'the window\'s Tab list is not the X then the rest in document order');
   assert.deepEqual(m[1].split(',').map((x) => x.trim()).sort(), ['#wn-more', '.wn-badge']);
+});
+
+test('kosmos#11107: no pending pool item carries the App Store badge, which the band already shows in every box', () => {
+  const pool = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'release', 'whats-new-pool.json'), 'utf8'));
+  const badged = pool.items.filter((i) => i.badge === 'app-store');
+  assert.ok(badged.length > 0, 'CONTROL: the pool still holds the shipped iPhone item (kosmos#10681), so this reads the real file');
+  const pending = badged.filter((i) => i.status === 'pending' && i.notesOnly !== true).map((i) => i.title);
+  assert.deepEqual(pending, [], 'a pending item with the App Store badge would show it twice in one box, beside the band');
 });

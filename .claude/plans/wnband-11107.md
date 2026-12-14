@@ -20,5 +20,7 @@ Rides 0.8.62.
 - No Google Play badge now (Splinter: leave the space). The slot is `.wn-stores`, flex with a 10 px gap.
 - The band reaches the edges through the box's padding as variables (--wn-px, --wn-pb), set again in
   the 560 px rule, so the narrow window's smaller padding moves the band too.
-- Weakest premise: a future release whose pool item carries the App Store badge (#10681) would show the
-  badge twice in one box. The only such item shipped in 0.8.57; not guarded here.
+- A pool item with the App Store badge (#10681) would show the badge twice beside the band. The only one
+  shipped in 0.8.57; web.whatsnew-iphone-band-11107.test.js fails if the committed pool gains a pending one.
+  The pool tool's own rules still allow one (its #10681 tests); retiring that badge there is a separate call.
+- Weakest premise: room for Google Play is measured with a 135 px stand-in, not Google's artwork.

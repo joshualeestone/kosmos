@@ -1674,8 +1674,9 @@ const SCREENS = [
     } finally { try { fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); } catch { /* a temp folder left behind */ } }
     if (!got) throw new Error('the window would not show the App Store item');
     await page.evaluate(([v, h]) => wnOpen(v, h), [version, got.highlights]);
-    await page.waitForSelector('#whatsnew .wn-badge', { state: 'visible', timeout: 15000 });
-    await page.waitForFunction(() => [...document.querySelectorAll('#whatsnew .wn-badge img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
+    // #wn-tiles: the item's badge, not the iPhone band's (kosmos#11107), which every box has.
+    await page.waitForSelector('#wn-tiles .wn-badge', { state: 'visible', timeout: 15000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('#wn-tiles .wn-badge img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   } },
   /* #5018: the login-expiry notice floating over the page under the header, with its account line, the agents'
      given names and its X. The advisory is stubbed onto this screen's own /api/status reads (gone with it). */
