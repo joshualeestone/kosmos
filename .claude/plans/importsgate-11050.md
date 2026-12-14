@@ -41,6 +41,12 @@ The 0.8.60 promote rerun on the build Mac refused (PROMOTE_RUN_EXIT=21): the gat
 - The import-line match is tightened to what Claude Code reads as an import: a line that is only @<path>, the path holding a / or ending .md, outside a ``` fence. The refusal fixture now holds an email, an @ mention and a fenced import, so a looser match turns that case red (mutant: fence skip removed, red). Checked against the real ~/.claude/CLAUDE.md on the build Mac and on this Mac: 4 import lines found in each.
 - The exit-code and prose-grep warnings repeat reviews 1 and 3 (deferred; pinned by test).
 
+## Review 6
+- The home file is read from the board's home (AGENT_WORKFORCE_HOME first, as engine/importsfrom.js), and the account arm falls back to the home .claude when the board names no account folder. Tests: an account whose own CLAUDE.md imports a file with a home that imports none (pass, untested); the board's home importing while HOME does not (pass, untested). A mutant for each arm reddens its own case.
+- The match is described as a deliberately narrower subset of Claude Code's import syntax (an inline import is not counted, which can only refuse).
+- Not taken: engine/importsfrom.js fromHomeInstructions as the rule. It answers whether the files listed on the agent's screen come from the home file, to word the card; it says no for an account that is the home .claude or whose own CLAUDE.md imports, because Claude Code's wording there was never measured. The gate asks whether this machine's own instructions explain the question at all, and in both those cases they do. Refusing there would refuse the 0.8.60 rerun, whose gate uses the home .claude.
+- Residual, named: an agent folder outside the home folder does not read the home file, and the gate does not check where the board put its agent. With home imports present and none in the account, such a question would be excused. The board puts gate agents under its workers folder in the home folder today.
+
 ## Weakest premise
 On a run that meets this question, Claude's own first-message path, and any Claude first-run step after that question, is not exercised; a build that broke only Claude's first message would pass that run. For 0.8.60 that path was shown on 12-12 (the same board answered "ready"). If Claude Code shows this question on most new folders from now on, the fix is a gate account whose CLAUDE.md has no imports, set up by the machine's owner.
 

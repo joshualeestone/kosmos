@@ -240,7 +240,7 @@ case "$route" in
       emit "{\"accounts\":[$rows]}" 200
     else
       if [ "$a" = both ] || [ "$a" = no-openai ]; then
-        rows='{"provider":"anthropic","dir":"/x/.claude","connection":{"state":"connected","badge":"working"}}'; first=0
+        rows="{\"provider\":\"anthropic\",\"dir\":\"${MOCK_CLAUDE_DIR:-/x/.claude}\",\"connection\":{\"state\":\"connected\",\"badge\":\"working\"}}"; first=0
       fi
       if [ "$a" = both ]; then
         [ "$first" = 1 ] || rows="$rows,"
@@ -539,7 +539,7 @@ run_case() {
   # exported scenario and goes red with nothing naming why. The "CALLER exports" case below is the control for this
   # list: the caller exports every name on it.
   outp="$(env -u KOSMOS_HOME -u KOSMOS_AGENT_REPLY_TIMEOUT -u KOSMOS_AGENT_RESEND_AFTER -u KOSMOS_WORLD \
-    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_NAME -u MOCK_PRE_ACCOUNT_LAST -u MOCK_PRE_STATE -u MOCK_STATUS_FIRST -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
+    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_NAME -u MOCK_PRE_ACCOUNT_LAST -u MOCK_PRE_STATE -u MOCK_STATUS_FIRST -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_CLAUDE_DIR -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
     AGENT_WORKFORCE_LAUNCH="$root/LaunchAgents" AGENT_WORKFORCE_WORKERS="$root/workers" AGENT_WORKFORCE_DATA="$root/data" \
     `# #7086: before "$@", so a case's own value wins (env keeps the last one)` \
     KOSMOS_AOC_LOST_TRIES=3 KOSMOS_AOC_LOST_GAP=0 \
@@ -658,19 +658,23 @@ run_case "waiting on ANOTHER first-run question -> do-not-promote (1)" 1 --expec
 # kosmos#11050: a home folder whose ~/.claude/CLAUDE.md imports a file (as the build Mac's does), and one that does not.
 H11050="$FIXDIR/home11050"; mkdir -p "$H11050/imp/.claude" "$H11050/none/.claude"
 printf '# rules\n@~/.claude/RULES.md\n' > "$H11050/imp/.claude/CLAUDE.md"
+# review 6: an account folder whose own CLAUDE.md imports a file, for a home that imports none.
+mkdir -p "$H11050/acct"; printf '@./RULES.md\n' > "$H11050/acct/CLAUDE.md"
 # review 5: no import line Claude Code would read: an email, a mention, and an import shown inside a code fence.
 printf '# rules, and an email: a@b.c\n@someone said hello\n```\n@~/.claude/RULES.md\n```\n' > "$H11050/none/.claude/CLAUDE.md"
 # kosmos#11050: Claude Code's external imports question, which Kosmos leaves to the person (#6063).
-run_case "#11050: Claude on the imports question, OpenAI answered -> pass with Claude's first message NOT tested (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/imp"
-run_case "#11050: Claude on the imports question, OpenAI wedged -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-wedge HOME="$H11050/imp"
-run_case "#11050: Claude on the imports question, OpenAI on a usage limit -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-limit HOME="$H11050/imp"
-run_case "#11050: the imports question on the OpenAI arm too is not excused there (a refusal), so no arm answered -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-both HOME="$H11050/imp"
-run_case "#11050 review 1: the imports question on an account the check fell back to stays cannot-tell (2)" 2 --expect "on an account the check fell back to" --reject "PASS" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/imp"
-run_case "#11050 review 1: idle on one poll, then the imports question: not two online polls, never a pass (2)" 2 --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle-then-imports HOME="$H11050/imp"
+run_case "#11050: Claude on the imports question, OpenAI answered -> pass with Claude's first message NOT tested (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11050: Claude on the imports question, OpenAI wedged -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-wedge HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11050: Claude on the imports question, OpenAI on a usage limit -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-limit HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11050: the imports question on the OpenAI arm too is not excused there (a refusal), so no arm answered -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-both HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11050 review 1: the imports question on an account the check fell back to stays cannot-tell (2)" 2 --expect "on an account the check fell back to" --reject "PASS" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11050 review 1: idle on one poll, then the imports question: not two online polls, never a pass (2)" 2 --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle-then-imports HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
 run_case "#11050 review 2: on a board without reason codes the imports words read as the trust prompt, a refusal (1)" 1 --expect "WEDGED at the trust prompt" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-oldboard
-run_case "#11050 review 4: the imports question with no import in the account's or the home's CLAUDE.md is the build's own: a refusal (1)" 1 --expect "this build raised it itself" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/none"
-run_case "#11050 review 4: Claude online, the imports question on the OpenAI arm only: not excused there, PARTIAL (3)" 3 --reject "NOT tested" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=openai-imports-claude-ok HOME="$H11050/imp"
-run_case "#11050 control: a near miss of the board's sentence stays a refusal (1)" 1 --expect "first-run wedge" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-near HOME="$H11050/imp"
+run_case "#11050 review 4: the imports question with no import in the account's or the home's CLAUDE.md is the build's own: a refusal (1)" 1 --expect "this build raised it itself" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/none" AGENT_WORKFORCE_HOME="$H11050/none"
+run_case "#11050 review 4: Claude online, the imports question on the OpenAI arm only: not excused there, PARTIAL (3)" 3 --reject "NOT tested" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=openai-imports-claude-ok HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11050 review 6: the account's own CLAUDE.md imports a file, the home's does not: excused, Claude NOT tested (0)" 0 --expect "PASS (Claude first message NOT tested)" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_CLAUDE_DIR="$H11050/acct" HOME="$H11050/none" AGENT_WORKFORCE_HOME="$H11050/none"
+run_case "#11050 review 6: the board's home (AGENT_WORKFORCE_HOME) imports, HOME does not: excused (0)" 0 --expect "PASS (Claude first message NOT tested)" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/none" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11050 control: a near miss of the board's sentence stays a refusal (1)" 1 --expect "first-run wedge" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-near HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
 run_case "a rate_limited account -> cannot-tell (2), not a refusal" 2 --expect "rate-limited" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=rate-limited
 # #9701: a board that sends reason codes is routed on the code, never on the words.
 run_case "coded board: reason null, idle -> online (0)" 0 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-idle
