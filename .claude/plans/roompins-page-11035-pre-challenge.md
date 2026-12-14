@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roompins-page-11035
-diff_hash: 3c6f58b955d553b3d863d2c8390be4dcaacffa43c388276a9e2cfec27978f049
+diff_hash: a4107167e942c68ac548138c6304cc75ee2bdbff05cdcd983c0f92d5f4e85bff
 validation: "web.roompins-11035 14/14; render-room-pins-11035 206 checks in light and dark at desktop and phone; render-msgref-4631, render-msgdelete-7614, render-room-archive-7365, render-room-block-8631 (90), render-head-row (10), render-room-msgbox-2806, render-unread-edge-3743, render-composer-giphy-10648, render-kept-post-10782, render-signin-visible-3892 (142), render-dm-reactions-3650, render-room-reply-3745 all pass; every browser-checks-*.test.js lint, fixture-discipline, web.consolidated-980, web.room-761, reason-grep 7/7, mobile-shots tests 21/8/3 pass. Controls: each round's new checks fail against the page before that round's fix (round 1: 24, round 2: 13, round 3: 6 of 9, round 4: 4, round 5: 2 unit)."
 subdir_audit: "web/index.html, web.roompins-11035.test.js, docs/browser-checks (render-room-pins-11035.js, render-msgref-4631.js, render-msgdelete-7614.js, mobile-shots.js, gated.txt, README.md), browser-checks-reason-grep.test.js"
-timestamp: 2026-12-14T01:31:31Z
+timestamp: 2026-12-14T01:54:48Z
 iterations: 6
 converged: true
 ---
@@ -56,3 +56,6 @@ Design: reviewed by Mona Lisa on the shots (four points, all taken) and approved
 [NIT] Pin to the top over a status offers no Undo for the one it replaced. Not taken here; it is announced, and a follow-up if wanted.
 [NIT] The unit file checks the click handler only by source regex; the browser check is the real coverage. Agreed; no change.
 Converged: no blocker and no warning.
+
+## After the loop: CI
+CI's web.open-sentence-1199 refused a ninth inline capitalizer (pjPinKindWords). It now uses the page's frCap (a label takes no full stop, so not asSentence). No behaviour change: the 14 unit tests and 206 browser checks pass, and so do all 4457 web.* tests, run from the worktree.
