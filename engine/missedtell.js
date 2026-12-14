@@ -133,8 +133,8 @@ function joinedDowns(downs) {
    Kosmos itself was not running (the computer asleep or off; `downs` as engine/boardup.js downs()). No agent nudge could
    cover that run while it was due; the owner is told when Kosmos comes back (repeatdue), and if it has still not run an
    hour after that (review 3: WAKE_WINDOW_MS, so a night asleep does not flash every morning's tasks red), it waits on the person, in Needs Your Decision, until it
-   runs again: one item per task however many runs a long sleep missed. A miss while Kosmos was running is left to the
-   owner's nudge, as before. Never a held task or one in a paused or archived project, as personReviewMissed. Review 1:
+   runs again: one item per task however many runs a long sleep missed. One miss while Kosmos was running is left to the
+   owner's nudge (two or more are kosmos#11034's unreviewedMissedRepeat). Never a held task or one in a paused or archived project, as personReviewMissed. Review 1:
    never a task that repeats every few minutes: a short sleep (boardup keeps any gap over three minutes) misses one of
    its runs, which the owner's nudge has run again within minutes, so the person would only see a flash of red. */
 function unreviewedMissedDown(t, now = Date.now(), downs = []) {
@@ -157,7 +157,7 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
 
 /* kosmos#11034 (feedback: a weekly task missed two runs and nothing the person looks at said so): a repeating task with
    NO reviewer named with MISSED_IN_A_ROW or more of its scheduled runs missed, none run since, at times Kosmos was
-   running. The owner's nudge is the first answer to one miss (repeatdue, agentnudge); a second miss means that answer
+   running (a run missed in a down time between two of them does not break the count: tested). The owner's nudge is the first answer to one miss (repeatdue, agentnudge); a second miss means that answer
    did not come, so the task waits on the person, in Needs Your Decision, with one phone notification (missedPushOwed)
    and the app icon's count. One item per task however many runs it missed, until it runs again or the person leaves
    the missed runs for the next run (leaveMissed: missedRuns counts from the first run not left, so a left run is not

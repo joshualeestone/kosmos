@@ -106,6 +106,9 @@ test('#11034 review 1: runs due while Kosmos was not running are not counted her
   const overOne = [{ from: NOW - 15 * D, to: NOW - 13 * D }];     // off over the first one only
   assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, overOne), true, 'CONTROL: two misses while Kosmos ran');
   assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, []), true, 'CONTROL: no down time at all');
+  // The middle Sunday missed while off, the first and the last while Kosmos ran: still two, still the person's.
+  const overMiddle = [{ from: NOW - 8 * D, to: NOW - 6 * D }];
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, overMiddle), true, 'a down between two misses broke the count');
   // An hourly task across a night asleep: every slot inside the down, and the wake was minutes ago.
   const hourly = weekly(0, { repeat: { every: 'hour', minute: 0 }, lastRunAt: iso(NOW - 10 * H) });
   assert.ok(taskrepeat.missedSlots(hourly, NOW).length >= 8, 'CONTROL: it missed the night');
@@ -125,6 +128,10 @@ test('#11034 review 1: excluded by the gap between runs, not by the rule kind', 
   assert.equal(mt.unreviewedMissedRepeat(halfHourPair, NOW), false, 'two times 30 minutes apart');
   const hourly = weekly(0, { repeat: { every: 'hour', minute: 0 }, lastRunAt: iso(NOW - 5 * H) });
   assert.equal(mt.unreviewedMissedRepeat(hourly, NOW), true, 'CONTROL: hourly is an hour apart and counts');
+  // The boundary: every 60 minutes is an hour apart, as hourly is, and counts; every 45 minutes does not.
+  assert.equal(taskrepeat.repeatProblem(minutes(60).repeat), null, 'CONTROL: a real every-60-minutes rule');
+  assert.equal(mt.unreviewedMissedRepeat(minutes(60), NOW), true);
+  assert.equal(mt.unreviewedMissedRepeat(minutes(45), NOW), false);
 });
 
 test('#11034 review 1: the board seeds the phone notification under a new mark, so stalls found at update are not each sent', () => {
