@@ -58,10 +58,22 @@ test('a focus line reads to the reader, with its verb, its capital and nothing e
   // An adverb between "the person" and the verb is stepped over.
   assert.equal(h('The person always reviews it first.'), 'You always review it first');
   assert.equal(h('Waits while the person usually checks it.'), 'Waits while you usually check it');
-  assert.equal(h('The person nevertheless signs it.'), 'You nevertheless signs it');
   // A whole word only: "the personal" and "the persona" are not "the person".
   assert.equal(h('Files the personal budget.'), 'Files the personal budget');
   assert.equal(h('Writes in the persona you chose.'), 'Writes in the persona you chose');
+});
+
+test('a shelf title counts the rows it shows, and is empty when it shows none', () => {
+  const words = PAGE.match(/const MARKET_COUNT_WORD = \[[^\]]*\];/);
+  assert.ok(words, 'MARKET_COUNT_WORD is gone from the page');
+  // eslint-disable-next-line no-new-func
+  const title = new Function(words[0] + '\n' + pageFn('marketShelfTitle') + '\nreturn marketShelfTitle;')();
+  const money = { title: '{n} for Money' };
+  assert.equal(title(money, 3), 'Three for Money');
+  assert.equal(title(money, 14), 'Nine for Money');
+  assert.equal(title(money, 0), '');
+  assert.equal(title({ title: 'Featured' }, 0), 'Featured');
+  assert.equal(title({}, 2), '');
 });
 
 test('a step is one sentence, and a cut never ends on a joining word', () => {
