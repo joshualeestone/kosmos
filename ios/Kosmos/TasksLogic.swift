@@ -45,6 +45,7 @@ extension Board {
         var repeatMissedMore = false
         var repeatMissedWords: String? = nil
         var repeatMissedDown = false   // kosmos#10146: on the person because the run was due while Kosmos was not running
+        var repeatMissedRow = false    // kosmos#11034: on the person because runs were missed in a row with no reviewer named
         var repeatNextWords: String? = nil
         var lastRunAt: String? = nil
         var lastRunBy: String? = nil
@@ -100,6 +101,7 @@ extension Board {
         t.repeatMissedMore = (row["repeatMissedMore"] as? Bool) == true
         t.repeatMissedWords = str("repeatMissedWords")
         t.repeatMissedDown = (row["repeatMissedDown"] as? Bool) == true
+        t.repeatMissedRow = (row["repeatMissedRow"] as? Bool) == true
         t.repeatNextWords = str("repeatNextWords")
         t.lastRunAt = str("lastRunAt")
         t.lastRunBy = str("lastRunBy")
@@ -625,8 +627,10 @@ enum Tasks {
     // kosmos#10161: "Leave it" on a row waiting on the person for a run missed while Kosmos was not running, as the page's
     // leaveBtn and tskLeaveMissed (kosmos#10153): the same rule that offers it in repeatSentence, so the button is never
     // shown without the sentence that offers it, nor the sentence without the button.
+    // kosmos#11034: or for runs missed in a row with nobody named to review them, as the page's leaveBtn
+    // (repeatMissedDown || repeatMissedRow); repeatSentence offers it for that reason too (missedRowWhy).
     static func offersLeaveMissed(_ t: Board.TaskRow) -> Bool {
-        t.repeating && t.repeatMissedDown && t.state == "decision" && !repeatMissed(t).isEmpty   // repeating: rowLine's gate for the sentence
+        t.repeating && (t.repeatMissedDown || t.repeatMissedRow) && t.state == "decision" && !repeatMissed(t).isEmpty   // repeating: rowLine's gate for the sentence
     }
 
     // POST /api/project/<id>/task/<n>/missed-leave, body {}. The route takes the person's screen only (isViaScreen); every
@@ -685,6 +689,9 @@ enum Tasks {
         return said.isEmpty ? "That was not saved." : said
     }
 
+    // kosmos#11034: the page's words (tskRepeatSentence), pinned to web/index.html by the tasks logic tests.
+    static let missedRowWhy = " Nobody is set to be told about missed runs, so it waits on you. Ask its agent to run it now, or leave it for the next run."
+
     // tskRepeatSentence (with tskToldSentence): the schedule as the board words it.
     static func repeatSentence(_ t: Board.TaskRow, now: Date, name: (String) -> String) -> String {
         let words = t.repeatWords ?? "on a schedule"
@@ -692,7 +699,9 @@ enum Tasks {
         // kosmos#10146: as the page: why it is on the person, and the choice (Mona Lisa's wording).
         let down = !missed.isEmpty && t.repeatMissedDown && t.state == "decision"
             ? " Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run." : ""
-        var s = missed + down + (missed.isEmpty ? "" : " ") + "Repeats " + words + "."
+        // kosmos#11034: as the page's tskRepeatSentence, the reason for runs missed in a row with nobody named to review them.
+        let rowWhy = !missed.isEmpty && down.isEmpty && t.repeatMissedRow && t.state == "decision" ? Tasks.missedRowWhy : ""
+        var s = missed + down + rowWhy + (missed.isEmpty ? "" : " ") + "Repeats " + words + "."
         if t.lastRunAt != nil {
             let a = ago(t.lastRunAt, now: now)
             let who = t.lastRunByPerson ? "you" : t.lastRunBy.map(name) ?? ""

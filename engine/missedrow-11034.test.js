@@ -97,24 +97,38 @@ test('#11034: Leave it takes the runs missed so far off the person; two more mis
   assert.equal(mt.unreviewedMissed(t, Date.now() + 2 * D + H, []), true, 'two later misses in a row come back');
 });
 
-test('#11034 review 1: runs due while Kosmos was not running are not counted here; two outside a down still are', () => {
+test('#11034: a long down time holds its runs back until an hour after Kosmos came back; a short nap is Kosmos running', () => {
   // weekly(3) missed three Sundays at 9am: 14 days, 7 days and 3 hours back.
   const slots = taskrepeat.missedSlots(weekly(3), NOW);
   assert.deepEqual(slots, [NOW - 14 * D - 3 * H, NOW - 7 * D - 3 * H, NOW - 3 * H], 'CONTROL: the slots are the three Sundays');
-  const overTwo = [{ from: NOW - 15 * D, to: NOW - 6 * D }];      // a computer off for nine days over the first two
-  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, overTwo), false, 'two of its misses were in a down time');
-  const overOne = [{ from: NOW - 15 * D, to: NOW - 13 * D }];     // off over the first one only
-  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, overOne), true, 'CONTROL: two misses while Kosmos ran');
+  // Off for 15 days and back 30 minutes ago: every run was in the down, and the owner has not had their hour yet.
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, [{ from: NOW - 15 * D, to: NOW - 30 * 60000 }]), false);
+  // The same down, back two hours ago: the owner had their hour, so the runs count.
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, [{ from: NOW - 15 * D, to: NOW - 2 * H }]), true, 'held past the wake window');
+  // Back 30 minutes ago from a down over the last two only: one run (14 days back) still counts, one is not two.
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, [{ from: NOW - 8 * D, to: NOW - 30 * 60000 }]), false);
   assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, []), true, 'CONTROL: no down time at all');
-  // The middle Sunday missed while off, the first and the last while Kosmos ran: still two, still the person's.
-  const overMiddle = [{ from: NOW - 8 * D, to: NOW - 6 * D }];
-  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, overMiddle), true, 'a down between two misses broke the count');
-  // An hourly task across a night asleep: every slot inside the down, and the wake was minutes ago.
+  // The card's silence: a run missed while Kosmos ran, then one missed in a ten-minute nap at its time. Still two.
+  // Read 30 minutes after that run's time, 25 minutes after the nap ended (inside the wake window).
+  const nap = [{ from: NOW - 3 * H - 5 * 60000, to: NOW - 3 * H + 5 * 60000 }];
+  const soon = NOW - 3 * H + 30 * 60000;
+  assert.equal(taskrepeat.missedSlots(weekly(2), soon).length, 2, 'CONTROL: both runs are missed by then');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), soon, nap), true, 'a short nap hid a missed run');
+  assert.equal(mt.unreviewedMissed(weekly(2), soon, nap), true);
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), soon, [{ from: NOW - 4 * H, to: NOW - 3 * H + 5 * 60000 }]), false,
+    'CONTROL: the same timing after an hour-long down is held');
+  // Asleep five minutes AFTER the run's time, inside its grace, and back ten minutes ago: the owner's nudge only went
+  // out at the wake, so it is not counted yet; an hour later it is.
+  const afterSlot = [{ from: NOW - 3 * H + 5 * 60000, to: NOW - 10 * 60000 }];
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), NOW, afterSlot), false, 'a run whose grace ran into a sleep alarmed at once');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), NOW + 2 * H, afterSlot), true, 'CONTROL: after the wake window it counts');
+  // Asleep from well after the grace: that run was nudged while Kosmos ran, so it counts at once.
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), NOW, [{ from: NOW - 2 * H, to: NOW - 10 * 60000 }]), true);
+  // An hourly task across a night asleep, back five minutes ago: not counted yet.
   const hourly = weekly(0, { repeat: { every: 'hour', minute: 0 }, lastRunAt: iso(NOW - 10 * H) });
   assert.ok(taskrepeat.missedSlots(hourly, NOW).length >= 8, 'CONTROL: it missed the night');
-  assert.equal(mt.unreviewedMissedRepeat(hourly, NOW, [{ from: NOW - 10 * H + 60000, to: NOW - 5 * 60000 }]), false);
   assert.equal(mt.unreviewedMissed(hourly, NOW, [{ from: NOW - 10 * H + 60000, to: NOW - 5 * 60000 }]), false,
-    'the combined rule leaves a just-ended sleep to its own wake window');
+    'a just-ended sleep is left to its wake window');
 });
 
 test('#11034 review 1: excluded by the gap between runs, not by the rule kind', () => {

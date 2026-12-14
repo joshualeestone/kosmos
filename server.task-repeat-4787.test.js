@@ -462,6 +462,53 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   assert.equal(await iconCount(), 0);
 });
 
+test('kosmos#11034: with no reviewer named, two runs missed in a row while Kosmos ran wait on the person (Tasks and the app icon); a fresh sleep is the other reason', async () => {
+  const boardup = require('./engine/boardup');
+  const n = newTask('Weekly digest');
+  const mona = sendertoken.mint('mona');
+  // Daily at the local time three hours ago, set 50 hours back: yesterday's and today's runs are missed.
+  const three = new Date(Date.now() - 3 * 3600000);
+  const at = String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0');
+  let r = await post(`/api/project/${projectId}/task/${n}/repeat`, { every: 'daily', at }, { 'x-kosmos-agent-token': mona.token });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const ago = new Date(Date.now() - 50 * 3600000).toISOString();
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: ago } : t)) }));
+  const rowOf = async () => (await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json()).tasks.find((t) => t.number === n);
+  const iconCount = async () => (await (await fetch(base + '/api/status', { headers: screen })).json()).counts.missedForYou;
+  fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(), downs: [] }));
+  boardup.atStart(Date.now());
+  let row = await rowOf();
+  assert.equal(row.repeatMissed, 2, 'precondition: two runs are missed');
+  assert.equal(row.state, 'decision', 'two runs missed in a row are not in Needs Your Decision');
+  assert.equal(row.repeatMissedRow, true, 'the page is not told why it is on the person');
+  assert.equal('repeatMissedDown' in row, false);
+  assert.equal(await iconCount(), 1, 'the app icon does not count it, once');
+  // Kosmos was off for three days and came back ten minutes ago: both runs were in that down time. Not this reason,
+  // and not yet the other one (its owner has an hour after the wake): neither the row nor the icon.
+  fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(),
+    downs: [{ from: new Date(Date.now() - 3 * 86400000).toISOString(), to: new Date(Date.now() - 10 * 60000).toISOString() }] }));
+  boardup.atStart(Date.now());
+  row = await rowOf();
+  assert.notEqual(row.state, 'decision', 'a fresh wake put the runs it missed on the person');
+  assert.equal('repeatMissedRow' in row, false);
+  assert.equal(await iconCount(), 0);
+  // Back two hours ago instead: the sleep's own reason now (the latest run was in it), and only that one.
+  fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(),
+    downs: [{ from: new Date(Date.now() - 3 * 86400000).toISOString(), to: new Date(Date.now() - 2 * 3600000).toISOString() }] }));
+  boardup.atStart(Date.now());
+  row = await rowOf();
+  assert.equal(row.state, 'decision');
+  assert.equal(row.repeatMissedDown, true);
+  assert.equal('repeatMissedRow' in row, false, 'both reasons were sent');
+  assert.equal(await iconCount(), 1);
+  // A run clears it.
+  fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(), downs: [] }));
+  boardup.atStart(Date.now());
+  projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, lastRunAt: new Date().toISOString() } : t)) }));
+  assert.notEqual((await rowOf()).state, 'decision');
+  assert.equal(await iconCount(), 0);
+});
+
 /* kosmos#10696 part 2: saving a weekly rule whose day the title does not name says so once, in the answer, and the task
    list carries the words for the page; an agreeing title says nothing (control). */
 test('#10696 part 2: the repeat answer and the task list say when the title names another weekday; control: the same day', async () => {
