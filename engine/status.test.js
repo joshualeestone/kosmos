@@ -6153,6 +6153,10 @@ test('kosmos#11061: the external imports question carries its own code, external
   assert.equal(r.reason, 'external_imports', 'a reader routes on this code, not on the words');
   assert.match(r.because, /import files from outside its folder/, 'the sentence for a person is unchanged');
   assert.equal(consentPrompt(EXTERNAL_IMPORTS_LIVE).reason, 'external_imports', 'the consent reader returns it too');
+  /* Review 2: the highlight moved to the other answer is still this question (the `selected` rule's second branch). */
+  const onYes = EXTERNAL_IMPORTS_LIVE.replace('  ❯ No, disable external imports\n    Yes, allow external imports', '    No, disable external imports\n  ❯ Yes, allow external imports');
+  assert.notEqual(onYes, EXTERNAL_IMPORTS_LIVE, 'the fixture edit took');
+  assert.equal(consentPrompt(onYes).reason, 'external_imports', 'the highlight on Yes keeps the code');
 
   /* CONTROLS: a code only where this entry labels the live dialog. Each of these is a needs_you with no imports code. */
   const unlabelled = EXTERNAL_IMPORTS_LIVE.replace('  Allow external CLAUDE.md file imports?', '  Allow something nobody has seen yet?');

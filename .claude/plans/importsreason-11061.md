@@ -44,9 +44,14 @@ that slice once #11050 merges.
     "Yes" row; the trust prompt keeps `trust_prompt`.
   - a real `snapshot()` card carries `reason: 'external_imports'`, with an idle card's null as the control.
 - Mutants, each caught: the code removed from the entry (fail 2), `classify` dropping it (2), every label coded (1),
-  a code with no label (1), the `selected` rule removed (1).
+  a code with no label (1), the `selected` rule removed (1), its "Yes" branch removed (1, review 2's case with the
+  highlight on "Yes, allow external imports").
 - Related: 51 files that mention the question, the consent reader, `reason`, `trust_prompt`, the golden card or the
   auto-compact notice: 1633 pass, 0 fail, 36 skipped.
 
 ## Review
-(filled by the challenge loop)
+| Round | Severity | Finding | Fixed by |
+|---|---|---|---|
+| 1 Opus | MINOR | an answered imports question above a live dialog with no "Yes" row kept the label, and would keep the code | `selected` on the entry; a test of that screen |
+| 1 | NIT | the screen-leads comment said only the trust dialog sets a question row | reworded |
+| 2 Sonnet | NIT | no case with the live highlight on the "Yes" answer | one assertion; mutant without that branch caught |
