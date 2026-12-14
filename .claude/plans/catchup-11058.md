@@ -12,4 +12,7 @@
 engine/messages.js, the catch-up note in sendPostWithDelivery.
 
 ## Tests
-engine/roomloop-7246.test.js: own posts not counted (control: others' are, named once each in first-post order); one writer; more than three. engine/messages.test.js #314 updated for the new words. Mutations: counting own posts, repeating names: each fails.
+engine/roomloop-7246.test.js: own posts not counted (control: others' are, named once each in first-post order); one writer; more than three. engine/messages.test.js #314 updated for the new words. The person's post as "your person", also for a member named "you". Mutations: counting own posts, repeating names, dropping the person's arm, dropping the person's label: each fails.
+
+## Reviews
+1 (opus): no blocker, no warning; the card's claim checked true against sender resolution, outbox replay, federated and other-computer rows (kind external, never counted). Nits taken: names checked by the envelope's own rule; tests for the person's label and for a member named "you".

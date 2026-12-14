@@ -4329,11 +4329,11 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     /* kosmos#11058: and who wrote them, so the reader can judge whether to read the room (a Windows agent took the count
        for its own post; on this computer 11,342 agent posts matched a member's name exactly, and a post's sender must be
        a member spelled exactly, so the reader's own post never counts). Names in the order they first posted, the person
-       as "your person", at most three, then how many more. Session names hold no bracket (create.js), so none can end the
-       note early. */
+       as "your person", at most three, then how many more. A name outside the rule every sender passes (the one above,
+       for the envelope) reads as "someone", so no older row can end the note early. */
     const missedBy = [];
     for (const m of missedRows) {
-      const who = m.operator === true ? 'your person' : typeof m.from === 'string' && m.from && !/[\[\]]/.test(m.from) ? m.from : 'someone';
+      const who = m.operator === true ? 'your person' : typeof m.from === 'string' && /^[A-Za-z0-9._ -]+$/.test(m.from) ? m.from : 'someone';
       if (!missedBy.includes(who)) missedBy.push(who);
     }
     const byWords = missedBy.length > 3 ? missedBy.slice(0, 3).join(', ') + ' and ' + (missedBy.length - 3) + ' more'
