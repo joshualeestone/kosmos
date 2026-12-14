@@ -709,8 +709,7 @@ test('#11043: a waking post carries the count from half the cap, with this post 
     for (let i = 5; i < 8; i++) post(board, 'angel', '@monalisa ping ' + i);
     assert.match(post(board, 'angel', '@monalisa ping 8').sent.wakeNote, /^Near the automatic limit: .* 9 of 10 /);
     assert.match(post(board, 'angel', '@monalisa ping 9').sent.wakeNote, /^At the automatic limit: .* 10 of 10 /, 'review 1: the post that used the last wake is told');
-    const keys = Object.keys(post(board, 'angel', '@monalisa @pigeonpete over').sent);
-    assert.equal('wakeNote' in Object.fromEntries(keys.map((k) => [k, 1])), false, 'a paused post carries no count');
+    assert.equal('wakeNote' in post(board, 'angel', '@monalisa @pigeonpete over').sent, false, 'a paused post carries no count');
     const person = messages.sendPost({ operator: true, project: PROJECT, text: '@monalisa are you there' }, board.agents, MEMBERS);
     assert.equal('wakeNote' in person, false, 'a person\'s post never carries it');
   });
