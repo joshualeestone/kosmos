@@ -920,8 +920,9 @@ create_and_wait() {
     # started in its folder, and the board raised the question; it does not show a first message answered. Its own
     # verdict (4), never answered here. Matched on the board's reason code (IMPORTS_REASON, kosmos#11061), or on its
     # own sentence (engine/status.js IMPORTS_BECAUSE) when it gives no code; the test pins both to that file. After the
-    # fallback check above: on an account the check fell back to it stays cannot-tell, as any first-run question there. On a board without reason codes the words "its folder" read as the
-    # trust prompt (a refusal, inside the window) and never reach here; every board this gate promotes sends codes.
+    # fallback check above: on an account the check fell back to it stays cannot-tell, as any first-run question there.
+    # On a board without reason codes the words "its folder" read as the trust prompt (a refusal, inside the window)
+    # and never reach here; every board this gate promotes sends codes.
     # Excused only where this machine's own instructions import files (an @ line in the account's or the home folder's
     # CLAUDE.md): with none, the build itself raised the question, and that is a wedge. A pass here leaves Claude's first
     # message, and any Claude first-run step after this question, untested (kosmos#11063 tracks testing them again).

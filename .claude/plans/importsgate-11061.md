@@ -33,3 +33,4 @@ matched on the board's exact sentence. This slice makes the gate match the code,
 | 1 | NIT | the #11050 comment still said the question is matched on the sentence | reworded: code first, sentence when no code |
 | 2 Sonnet | MINOR | the caller-exports control never reaches the imports mock, so it cannot fail for MOCK_IMPORTS_KIND | a case run with the caller exporting wrongcode that must see the sentence alone and pass; a mutant dropping the clear is caught |
 | 2 | NIT | the reworded comment ran onto one long line | re-wrapped |
+| 3 Opus | NIT | the round 2 re-wrap joined the next sentence, leaving a 186-character line | wrapped; comment lines only, after the suite and pre-pr ran |
