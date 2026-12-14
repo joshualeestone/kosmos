@@ -279,10 +279,10 @@ test('#4466 `kosmos msg` whose reply is CUT twice (not timed out) is a maybe: ex
   assert.doesNotMatch(out.stdout, /Is it running|kosmos start/);
 }));
 
-test('#11114 `kosmos reply` whose answer is CUT names its check: wait, then kosmos reply --status for a Sent time near the send', { skip: SKIP_POSIX_SHELL }, () => withBoard('replycut', async (port) => {
+test('#11114 `kosmos reply` whose answer is CUT names its check: wait, then kosmos reply --status for the last reply\'s time', { skip: SKIP_POSIX_SHELL }, () => withBoard('replycut', async (port) => {
   const out = await runCli(['reply', 'plain', 'words'], baseEnv(port, { TMUX_PANE: '%42' }));
   assert.equal(out.code, 1, out.stdout + out.stderr);
-  assert.match(out.stdout, /could not keep that\. It may still have happened: wait a minute, then run kosmos reply --status: Sent at about the time you sent it means it arrived, so do not send it again; Not sent, or an older time, means it did not\. It does not need a restart\./);
+  assert.match(out.stdout, /could not keep that\. It may still have happened: wait a minute, then run kosmos reply --status and find the time of your last reply in what it says: about the time you sent this one means it arrived, so do not send it again; an older time, or none, means it did not\. It does not need a restart\./);
   assert.doesNotMatch(out.stdout, /Is it running|kosmos start/);
 }));
 
