@@ -1978,6 +1978,8 @@ do {
         let pageText = (try? String(contentsOf: pageURL, encoding: .utf8)) ?? ""
         check(pageText.contains("a.gone === 'backup' ? 'This file was not in the backup' : a.gone === 'removed' ? 'This file is no longer here'"),
               "kosmos#11014: the page's pjGoneWords says the same words (read from web/index.html)")
+        check(pageText.contains("(a.gone === 'backup' ? 'This file was not in the backup' : 'This file is no longer here')"),
+              "kosmos#11014: and so does the room card's own copy in pjAttachmentCard (kosmos#10780)")
     }
     let fw = { (t: String, n: String, k: String) in Board.fileWord(type: t, name: n, kind: k) }
     check(fw("", "x.XLSX", "other") == "Excel spreadsheet" && fw("application/vnd.ms-powerpoint", "x", "other") == "PowerPoint"

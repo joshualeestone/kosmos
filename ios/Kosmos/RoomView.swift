@@ -2610,7 +2610,8 @@ struct RoomBubble: View {
                 if !mine && last && row.kind != .external { Button("Open \(name)'s chat", action: openAgent) }
             }
             // The post is read as one element and its cards are not buttons in it, so each file is an action on it
-            // (kosmos#7062), saying what the card would: opening, another file opening, failed, or opens on the board.
+            // (kosmos#7062), saying what the card would: opening, another file opening, failed, or opens on the board. A file
+            // the Mac no longer holds gets none (kosmos#11014); the post's "Files: ..." label says why.
             ForEach(Array(row.attachments.filter(Board.canOpen).enumerated()), id: \.offset) { _, f in
                 Button(fileActionName(f)) { openFile(f) }
             }
