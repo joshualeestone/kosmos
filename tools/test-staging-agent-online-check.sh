@@ -546,7 +546,7 @@ run_case() {
   # exported scenario and goes red with nothing naming why. The "CALLER exports" case below is the control for this
   # list: the caller exports every name on it.
   outp="$(env -u KOSMOS_HOME -u KOSMOS_AGENT_REPLY_TIMEOUT -u KOSMOS_AGENT_RESEND_AFTER -u KOSMOS_WORLD \
-    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_NAME -u MOCK_PRE_ACCOUNT_LAST -u MOCK_PRE_STATE -u MOCK_STATUS_FIRST -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_CLAUDE_DIR -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
+    -u KOSMOS_AOC_ACCT_READS -u KOSMOS_AOC_ACCT_GAP -u MOCK_ACCOUNTS -u MOCK_PRE_ACCOUNT -u MOCK_PRE_NAME -u MOCK_PRE_ACCOUNT_LAST -u MOCK_PRE_STATE -u MOCK_STATUS_FIRST -u MOCK_PRE_PROVIDER -u MOCK_AGENT_STATE -u MOCK_IMPORTS_KIND -u MOCK_CLAUDE_DIR -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
     AGENT_WORKFORCE_LAUNCH="$root/LaunchAgents" AGENT_WORKFORCE_WORKERS="$root/workers" AGENT_WORKFORCE_DATA="$root/data" \
     `# #7086: before "$@", so a case's own value wins (env keeps the last one)` \
     KOSMOS_AOC_LOST_TRIES=3 KOSMOS_AOC_LOST_GAP=0 \
@@ -752,7 +752,7 @@ run_case "a made agent with nothing left on disk is a warning (0)" 0 --expect "f
 # kosmos#5849 control: the CALLER exports every fixture variable and a broken home; a case that names no scenario
 # still gets the default one, both agents online and answering.
 mkdir -p "$FIXDIR/badhome/runtime/bin"; printf '#!/bin/sh\nexit 0\n' > "$FIXDIR/badhome/runtime/bin/node"; chmod +x "$FIXDIR/badhome/runtime/bin/node"
-KOSMOS_HOME="$FIXDIR/badhome" MOCK_ACCOUNTS=no-openai MOCK_AGENT_STATE=auth MOCK_CREATE=refuse400 MOCK_PREEXISTING=5 MOCK_REPLY=none MOCK_SEND=refuse MOCK_REMOVE=fail MOCK_LEFTOVER=running MOCK_LEFTOVER_TYPED=1 MOCK_LABEL_SUFFIX=+x MOCK_SHOWN=Leaked MOCK_WRITE_HOME=1 MOCK_PLAN=fail MOCK_NO_FILES=1 KOSMOS_AGENT_REPLY_TIMEOUT=0 KOSMOS_AGENT_RESEND_AFTER=0 \
+KOSMOS_HOME="$FIXDIR/badhome" MOCK_ACCOUNTS=no-openai MOCK_AGENT_STATE=auth MOCK_IMPORTS_KIND=wrongcode MOCK_CREATE=refuse400 MOCK_PREEXISTING=5 MOCK_REPLY=none MOCK_SEND=refuse MOCK_REMOVE=fail MOCK_LEFTOVER=running MOCK_LEFTOVER_TYPED=1 MOCK_LABEL_SUFFIX=+x MOCK_SHOWN=Leaked MOCK_WRITE_HOME=1 MOCK_PLAN=fail MOCK_NO_FILES=1 KOSMOS_AGENT_REPLY_TIMEOUT=0 KOSMOS_AGENT_RESEND_AFTER=0 \
   run_case "default scenario, the CALLER exports a broken home and every fixture variable -> still both online, and cleared" 0 --expect "cleared 'verify2129-claude-"
 run_case "unreadable /api/status (200, no agent list) -> FAIL CLOSED" 2 --expect "cannot count the fleet" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=status-garbage
 run_case "Claude ONLINE, OpenAI WEDGED -> PARTIAL (3, surface not auto-hold)" 3 --expect "PARTIAL" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-ok-openai-wedge

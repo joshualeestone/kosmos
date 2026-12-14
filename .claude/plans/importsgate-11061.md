@@ -24,3 +24,10 @@ matched on the board's exact sentence. This slice makes the gate match the code,
 ## Tests
 - Mock cases: coded -> pass (0); coded with reworded words -> pass (0); the sentence under another code -> refusal (1);
   coded with no import line -> refusal (1). The existing #11050 cases (sentence, no code) still pass unchanged.
+
+## Reviews
+
+| Round | Severity | Finding | Fixed by |
+|---|---|---|---|
+| 1 Opus | MINOR | MOCK_IMPORTS_KIND not cleared per case, so an exported value would turn the sentence-only cases into coded ones | added to run_case's clear-list and to the caller-exports control; a mutant removing the sentence fallback with the caller exporting coded is caught by 7 cases |
+| 1 | NIT | the #11050 comment still said the question is matched on the sentence | reworded: code first, sentence when no code |
