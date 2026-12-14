@@ -1,8 +1,9 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
- * The marketplace switch (kosmos#10403 slice B). Default ON with no file (kosmos#11111), ON and OFF survive a restart, an unreadable or
- * malformed file reads OFF and not ok, and a write repairs it. Sandboxed data root before the require.
+ * The marketplace switch (kosmos#10403 slice B). Default ON with no file (kosmos#11111), ON and OFF survive a
+ * restart, an unreadable or malformed file reads OFF and not ok, and a write repairs it. Sandboxed data root before
+ * the require.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
