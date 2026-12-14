@@ -20,7 +20,7 @@ const H = 60 * 60 * 1000;
 const D = 24 * H;
 const NOW = new Date(2026, 11, 13, 12, 0).getTime();   // a Sunday noon
 const iso = (ms) => new Date(ms).toISOString();
-/* The card's case: a weekly task (Sundays at 9am). `weeks` is how many weeks ago it last ran, at 10am: 1 means only
+/* The card's case: a weekly task (Sundays at 9am). `weeks` is how many weeks ago it last ran, at 11am: 1 means only
    today's run is missed, 3 means today's and the two Sundays before it. */
 const weekly = (weeks, o = {}) => ({ number: 1, repeat: { every: 'week', day: 0, at: '09:00' }, createdAt: iso(NOW - 90 * D),
   repeatSetAt: iso(NOW - 90 * D), lastRunAt: iso(NOW - weeks * 7 * D - 2 * H + H), parts: [{ id: 1, who: 'ada-1' }], ...o });
@@ -95,4 +95,49 @@ test('#11034: Leave it takes the runs missed so far off the person; two more mis
   assert.equal(mt.unreviewedMissed(t, Date.now(), []), false);
   assert.equal(mt.unreviewedMissed(t, Date.now() + D + H, []), false, 'one later miss is the owner\'s to answer');
   assert.equal(mt.unreviewedMissed(t, Date.now() + 2 * D + H, []), true, 'two later misses in a row come back');
+});
+
+test('#11034 review 1: runs due while Kosmos was not running are not counted here; two outside a down still are', () => {
+  // weekly(3) missed three Sundays at 9am: 14 days, 7 days and 3 hours back.
+  const slots = taskrepeat.missedSlots(weekly(3), NOW);
+  assert.deepEqual(slots, [NOW - 14 * D - 3 * H, NOW - 7 * D - 3 * H, NOW - 3 * H], 'CONTROL: the slots are the three Sundays');
+  const overTwo = [{ from: NOW - 15 * D, to: NOW - 6 * D }];      // a computer off for nine days over the first two
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, overTwo), false, 'two of its misses were in a down time');
+  const overOne = [{ from: NOW - 15 * D, to: NOW - 13 * D }];     // off over the first one only
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, overOne), true, 'CONTROL: two misses while Kosmos ran');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, []), true, 'CONTROL: no down time at all');
+  // An hourly task across a night asleep: every slot inside the down, and the wake was minutes ago.
+  const hourly = weekly(0, { repeat: { every: 'hour', minute: 0 }, lastRunAt: iso(NOW - 10 * H) });
+  assert.ok(taskrepeat.missedSlots(hourly, NOW).length >= 8, 'CONTROL: it missed the night');
+  assert.equal(mt.unreviewedMissedRepeat(hourly, NOW, [{ from: NOW - 10 * H + 60000, to: NOW - 5 * 60000 }]), false);
+  assert.equal(mt.unreviewedMissed(hourly, NOW, [{ from: NOW - 10 * H + 60000, to: NOW - 5 * 60000 }]), false,
+    'the combined rule leaves a just-ended sleep to its own wake window');
+});
+
+test('#11034 review 1: excluded by the gap between runs, not by the rule kind', () => {
+  const minutes = (n) => weekly(0, { repeat: { every: 'minutes', n }, lastRunAt: iso(NOW - 30 * H) });
+  assert.equal(taskrepeat.repeatProblem(minutes(360).repeat), null, 'CONTROL: a real every-6-hours rule');
+  assert.equal(mt.unreviewedMissedRepeat(minutes(360), NOW), true, 'every 6 hours is far apart, so it counts');
+  assert.equal(mt.unreviewedMissedRepeat(minutes(30), NOW), false, 'every 30 minutes is restarted within minutes');
+  const halfHourPair = weekly(0, { repeat: { every: 'day', at: ['09:00', '09:30'] }, lastRunAt: iso(NOW - 3 * D) });
+  assert.equal(taskrepeat.repeatProblem(halfHourPair.repeat), null, 'CONTROL: a real two-times daily rule');
+  assert.ok(taskrepeat.missedSlots(halfHourPair, NOW).length >= 2, 'CONTROL: it missed runs');
+  assert.equal(mt.unreviewedMissedRepeat(halfHourPair, NOW), false, 'two times 30 minutes apart');
+  const hourly = weekly(0, { repeat: { every: 'hour', minute: 0 }, lastRunAt: iso(NOW - 5 * H) });
+  assert.equal(mt.unreviewedMissedRepeat(hourly, NOW), true, 'CONTROL: hourly is an hour apart and counts');
+});
+
+test('#11034 review 1: the board seeds the phone notification under a new mark, so stalls found at update are not each sent', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(src, /seedMark: path\.join\(store\.ROOT, 'missedpush-seeded-11034'\)/);
+  assert.doesNotMatch(src, /'missedpush-seeded'\)/, 'the old mark is not read any more');
+  const list = [{ id: 'g2', name: 'G', tasks: [weekly(3, { number: 7 })] }];
+  const mutate = (id, fn) => { const i = list.findIndex((p) => p.id === id); list[i] = fn(list[i]); };
+  const sent = [];
+  mt.missedPushSweep({ projects: list, now: NOW, downs: [], mutate, seed: true, happened: (ev) => { sent.push(ev); return true; },
+    acked: () => true, nameOf: (sn) => sn });
+  assert.deepEqual(sent, [], 'a seeding sweep sends nothing');
+  mt.missedPushSweep({ projects: list, now: NOW + 60000, downs: [], mutate, seed: false, happened: (ev) => { sent.push(ev); return true; },
+    acked: () => true, nameOf: (sn) => sn });
+  assert.deepEqual(sent, [], 'and the stall it recorded is not sent on the next sweep');
 });

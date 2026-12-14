@@ -412,7 +412,9 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   const at = String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0');
   let r = await post(`/api/project/${projectId}/task/${n}/repeat`, { every: 'daily', at }, { 'x-kosmos-agent-token': mona.token });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  const ago = new Date(Date.now() - 2 * 86400000).toISOString();
+  /* Set 20 hours ago, so exactly ONE run is missed (today's, three hours ago): kosmos#11034 puts two missed in a row on
+     the person whatever Kosmos did, and this test is about one. */
+  const ago = new Date(Date.now() - 20 * 3600000).toISOString();
   projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: ago } : t)) }));
   const rowOf = async () => (await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json()).tasks.find((t) => t.number === n);
   const iconCount = async () => (await (await fetch(base + '/api/status', { headers: screen })).json()).counts.missedForYou;
@@ -420,7 +422,7 @@ test('kosmos#10146: with no reviewer named, a run missed while Kosmos was not ru
   fs.writeFileSync(boardup.file(), JSON.stringify({ lastBeatAt: new Date().toISOString(), downs: [] }));
   boardup.atStart(Date.now());
   let row = await rowOf();
-  assert.ok(row.repeatMissed >= 1, 'precondition: a run is missed');
+  assert.equal(row.repeatMissed, 1, 'precondition: exactly one run is missed');
   assert.notEqual(row.state, 'decision', 'a miss while Kosmos ran was put on the person');
   assert.equal('repeatMissedDown' in row, false);
   assert.equal(await iconCount(), 0);

@@ -194,7 +194,7 @@ test('#10152: the board runs the sweep each minute with the phone sender and its
   const body = src.slice(start, src.indexOf('}, 60000);', start));
   assert.match(body, /missedtell\.missedPushTick\(\{/);
   assert.match(body, /readDowns: \(\) => require\('\.\/engine\/boardup'\)\.read\(\)/);
-  assert.match(body, /seedMark: path\.join\(store\.ROOT, 'missedpush-seeded'\)/);
+  assert.match(body, /seedMark: path\.join\(store\.ROOT, 'missedpush-seeded-11034'\)/);   // kosmos#11034: a new mark for the new rule's first sweep
   assert.match(body, /happened: \(ev\) => phonenotify\.happened\(ev\)/);
   assert.match(body, /acked: \(id\) => phonenotify\.acked\(id\)/);
   const del = src.slice(src.indexOf("if (proj && req.method === 'DELETE')"));

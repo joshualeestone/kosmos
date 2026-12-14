@@ -390,6 +390,16 @@ function missedRuns(t, now = Date.now()) {
   return { count, more: slot !== null && slot + grace <= now, lastAt: latestAtOrBefore(t.repeat, first, now - grace) };
 }
 
+/* kosmos#11034: the times of the scheduled runs missedRuns counts at `now`, oldest first, at most MISSED_CAP of them. */
+function missedSlots(t, now = Date.now()) {
+  if (!t || !t.repeat || t.isClosed === true || t.closedAt) return [];
+  const grace = missGraceFor(t.repeat);
+  const out = [];
+  let slot = firstUnanswered(t, now);
+  while (slot !== null && slot + grace <= now && out.length < MISSED_CAP) { out.push(slot); slot = nextAfter(t.repeat, slot); }
+  return out;
+}
+
 /* kosmos#5920: the scheduled slots a run at `at` comes AFTER with none of them run: the slots missedRuns counts at `at`,
    less the one this run answers (answeredSlot, the same rule runIsLate uses). A recovery that lands hours late (a retry
    that held the agent) records ONE run, and moving lastRunAt past the slots it skipped would otherwise make them vanish
@@ -844,4 +854,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody, personWordsOf, outsideWordsOf, FIX_LINE_SHELLS_LABEL };
+module.exports = { missedSlots, gapOf, titleDayClash, runPostFor, runPostWords, roomPostsOf, missedLine, missedWhileDown, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, holdsNoWorkNow, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP, titleDayFix, titleFixLine, TITLE_FIX_MAX, titleFixBody, personWordsOf, outsideWordsOf, FIX_LINE_SHELLS_LABEL };

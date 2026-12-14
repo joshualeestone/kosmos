@@ -28070,7 +28070,7 @@ const server = http.createServer(async (req, res) => {
       // kosmos#10146: or, with no reviewer named, a run missed while Kosmos was not running (the person was never told otherwise).
       const missedDown = missedtell.unreviewedMissedDown(t, readAt, downsNow);   // never a person-reviewed task (its own rule)
       // kosmos#11034: or, with no reviewer named, two or more runs in a row missed while Kosmos ran (the owner's nudge did not answer).
-      const missedRow = !missedDown && missedtell.unreviewedMissedRepeat(t, readAt);
+      const missedRow = !missedDown && missedtell.unreviewedMissedRepeat(t, readAt, downsNow);
       const runMissed = missedDown || missedRow || missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;
       const state = tasks.taskState(Object.assign({}, t, { claim, waitingOnPerson }));
@@ -35883,7 +35883,7 @@ function start(port = PORT) {
            ack once it no longer does (engine/missedtell.js missedPushSweep). Its own try: it runs whatever the tell does. */
         try {
           missedtell.missedPushTick({ projects: projs, now: Date.now(), readDowns: () => require('./engine/boardup').read(),
-            seedMark: path.join(store.ROOT, 'missedpush-seeded'),
+            seedMark: path.join(store.ROOT, 'missedpush-seeded-11034'),   // kosmos#11034: a new mark, so tasks the new rule finds already waiting are recorded at its first sweep, not each sent
             happened: (ev) => phonenotify.happened(ev), acked: (id) => phonenotify.acked(id),
             nameOf: (sn) => { try { const c = safeRoster().find((a) => a && a.sessionName === sn); return (c && c.name) || sn; } catch { return sn; } } });
         } catch { /* best-effort, as the tell below */ }

@@ -156,26 +156,36 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
 }
 
 /* kosmos#11034 (feedback: a weekly task missed two runs and nothing the person looks at said so): a repeating task with
-   NO reviewer named whose last MISSED_IN_A_ROW or more scheduled runs all did not happen, while Kosmos was running. The
-   owner's nudge is the first answer to one miss (repeatdue, agentnudge); a second miss in a row means that answer did not
-   come, so the task waits on the person, in Needs Your Decision, with one phone notification (missedPushOwed) and the
-   app icon's count, as a miss while Kosmos was not running does (unreviewedMissedDown). One item per task however many
-   runs it missed, until it runs again or the person leaves the missed runs for the next run (leaveMissed). missedRuns
-   counts from the first slot left unanswered, so the runs counted are consecutive, and a run the person left is not
-   counted. Never a task that repeats every few minutes (its misses are restarted within minutes), a held task, or one in
-   a paused or archived project. */
+   NO reviewer named with MISSED_IN_A_ROW or more of its scheduled runs missed, none run since, at times Kosmos was
+   running. The owner's nudge is the first answer to one miss (repeatdue, agentnudge); a second miss means that answer
+   did not come, so the task waits on the person, in Needs Your Decision, with one phone notification (missedPushOwed)
+   and the app icon's count. One item per task however many runs it missed, until it runs again or the person leaves
+   the missed runs for the next run (leaveMissed: missedRuns counts from the first run not left, so a left run is not
+   counted). A run due while Kosmos was not running (inside any of `downs`, joined as joinedDowns) is not counted here:
+   unreviewedMissedDown answers those, an hour after Kosmos comes back. Never a task whose runs are less than an hour
+   apart (taskrepeat.gapOf: its misses are restarted within minutes), a held task, or one in a paused or archived
+   project. */
 const MISSED_IN_A_ROW = 2;
-function unreviewedMissedRepeat(t, now = Date.now()) {
-  if (!t || !t.repeat || t.repeat.every === 'minutes' || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
+const ROW_MIN_GAP_MS = 60 * 60 * 1000;
+function unreviewedMissedRepeat(t, now = Date.now(), downs = []) {
+  if (!t || !t.repeat || t.repeatReviewer || t.repeatReviewerPerson === true) return false;
+  if (!(taskrepeat.gapOf(t.repeat) >= ROW_MIN_GAP_MS)) return false;
   if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
-  const missed = taskrepeat.missedRuns(t, now);
-  return !!missed && Number.isFinite(missed.lastAt) && (missed.count >= MISSED_IN_A_ROW || missed.more === true);
+  const slots = taskrepeat.missedSlots(t, now);
+  if (slots.length < MISSED_IN_A_ROW) return false;
+  const off = joinedDowns(downs);
+  let n = 0;
+  for (const s of slots) {
+    if (!off.some((d) => s >= d.from && s <= d.to)) n += 1;
+    if (n >= MISSED_IN_A_ROW) return true;
+  }
+  return false;
 }
 
 /* kosmos#11034: either reason a task with no reviewer waits on the person for missed runs. Every reader of the wait
    (the Tasks route, the icon's count, the phone notification, Leave it) asks this, so the four never disagree. */
 function unreviewedMissed(t, now = Date.now(), downs = []) {
-  return unreviewedMissedDown(t, now, downs) || unreviewedMissedRepeat(t, now);
+  return unreviewedMissedDown(t, now, downs) || unreviewedMissedRepeat(t, now, downs);
 }
 
 /* kosmos#10153 (Mona Lisa's "Leave it", 12-05): the person leaves the runs missed so far for the next run. Records the
