@@ -13,8 +13,8 @@ keyed on the same switch) would still carry the catalogue's workflow teams once 
 ## Change
 
 - New `docs/browser-checks/lib-marketplace-off.js`: `marketplaceOffForThisRun(name)` requires a sandbox data root
-  (lib-sandbox-guard), saves the switch off there through engine/marketplaceswitch, and on process exit (SIGINT and
-  SIGTERM turned into an exit) puts back exactly the file that was there (or removes it). A SIGKILL leaves it off;
+  (lib-sandbox-guard), saves the switch off there through engine/marketplaceswitch, and on process exit (SIGHUP,
+  SIGINT and SIGTERM turned into an exit) puts back exactly the file that was there (or removes it). A SIGKILL leaves it off;
   no later check on B8 reads the setting.
 - `render-orgchart-file-4559.js`, `render-orgchart-import-1280.js`: call it at load; drop the page-only stub; first
   check that the board itself answers `{ on: false, ok: true }` (that is what proves the board and the check named the
