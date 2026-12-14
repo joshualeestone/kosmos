@@ -3800,9 +3800,10 @@ cmd_reply() {
   # it is a "maybe" (exit 3, do not re-send, nothing saved), as the Windows CLI already says.
   # kosmos#11114: how to tell whether a reply that may have gone arrived. --status names the LAST reply's time in each of
   # its answers (Sent, and Not sent when the person wrote since), so that time, not the label, says whether this one
-  # landed: near this send (not "just now", which is under a minute; the wait is a minute) or not. The wait lets a busy
+  # landed. The line reads its "N minutes ago" figure, not the UTC time: a minute or two after the wait is this reply
+  # (not "just now", which is under a minute). The wait lets a busy
   # board finish storing it before the check reads.
-  local _reply_check="wait a minute, then run kosmos reply --status and find the time of your last reply in what it says: about the time you sent this one means it arrived, so do not send it again; an older time, or none, means it did not."
+  local _reply_check="wait a minute, then run kosmos reply --status and read how long ago it says your last reply was. A minute or two ago means this one arrived, so do not send it again; longer ago, or no reply at all, means it did not."
   local rc=0
   body=$(printf '%s' "$_data" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/reply" \
     -H 'content-type: application/json' \
