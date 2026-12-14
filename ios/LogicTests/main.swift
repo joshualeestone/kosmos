@@ -6019,7 +6019,6 @@ check(PhoneNotice.missedList(PhoneNotice.missedAdding(PhoneNotice.Missed(id: "po
 check(PhoneNotice.missedAdding(PhoneNotice.Missed(id: "crashloop:irma:2026-10-26T17:23:00.000Z", why: "no-session", address: here), to: nil) == nil, "an id the phone never asks about is not kept")
 check(PhoneNotice.missedQuery(nil, forAddress: here) == nil && PhoneNotice.missedList("not json").isEmpty, "nothing kept, or unreadable: nothing")
 check(PhoneNotice.missedList(String(repeating: " ", count: PhoneNotice.missedStoredMax + 1)).isEmpty, "a kept record past its size is not read")
-for why in PhoneNotice.MissedWhy.allCases { check(!why.rawValue.isEmpty, "reason \(why.rawValue)") }
 check(PhoneNotice.MissedWhy.allCases.map(\.rawValue).sorted() == ["no-answer", "no-session", "other-computer", "out-of-time", "status", "too-big", "unreadable"], "the reasons engine/phonenotice.js MISSED_WHY reads")
 
 // Why there is no request.
@@ -6036,6 +6035,9 @@ check(PhoneNotice.whyNoRequest(userInfo: badHost, stored: nil) == nil, "an addre
 check(PhoneNotice.boardAnswered(status: 200, contentType: "application/json; charset=utf-8") && PhoneNotice.boardAnswered(status: 404, contentType: "application/json"), "the board's 200 and 404")
 check(!PhoneNotice.boardAnswered(status: 200, contentType: "text/html"), "a sign-in page on the way is not the board")
 check(!PhoneNotice.boardAnswered(status: 302, contentType: "application/json") && !PhoneNotice.boardAnswered(status: 502, contentType: nil), "nor a redirect or a gateway error")
+check(PhoneNotice.worthRetrying(status: 502, contentType: "text/html") && PhoneNotice.worthRetrying(status: 503, contentType: nil) && PhoneNotice.worthRetrying(status: 504, contentType: "text/plain"), "a gateway error on the way is tried again")
+check(!PhoneNotice.worthRetrying(status: 404, contentType: "application/json") && !PhoneNotice.worthRetrying(status: 200, contentType: "application/json"), "the board's own answer never is")
+check(!PhoneNotice.worthRetrying(status: 500, contentType: "text/html") && !PhoneNotice.worthRetrying(status: 302, contentType: nil) && !PhoneNotice.worthRetrying(status: 401, contentType: nil), "nor any other status (a sign-in page, a redirect, a server error)")
 var crashloop = pushed; crashloop["id"] = "crashloop:2026-10-22T18:28:40.123Z:irma"
 check(PhoneNotice.wordsRequest(userInfo: crashloop, stored: savedMac) == nil, "a kind of push the computer has no words for: no request")
 for bad in ["m-abc123.kosmosplus.com/x", "m-abc123.kosmosplus.com:444", "user@m-abc123.kosmosplus.com", "", ".kosmosplus.com", "m..x.com"] {

@@ -181,6 +181,14 @@ test('#11088 missedReport drops what it cannot trust, and reads garbage as nothi
   }
 });
 
+test('#11088 the reasons the board reads are exactly the iPhone\'s (NoticeLogic.swift MissedWhy)', () => {
+  const swift = fs.readFileSync(path.join(__dirname, '..', 'ios', 'KosmosNotice', 'NoticeLogic.swift'), 'utf8');
+  const block = swift.slice(swift.indexOf('enum MissedWhy'), swift.indexOf('static let missedAccount'));
+  const phone = [...block.matchAll(/case \w+ = "([a-z-]+)"/g)].map((m) => m[1]).sort();
+  assert.ok(phone.length >= 5, 'the Swift reasons were not found: ' + phone.length);
+  assert.deepEqual(phone, [...pn.MISSED_WHY].sort());
+});
+
 test('#11088 missedLine names the kind, the ref, the reason and the number, on one line', () => {
   assert.equal(pn.missedLine({ ref: 'abc123', kind: 'reply', why: 'no-answer', code: -1009 }),
     'phonenotice: the phone could not ask for the words of a notice (reply) ref abc123: no-answer -1009\n');
