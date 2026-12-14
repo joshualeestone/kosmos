@@ -29,12 +29,16 @@ room pin / unpin / post --pin (#11041), kosmos remind (#11052), kosmos asks (#11
 
 ## Left out of the window (desktop, user-facing, smaller)
 
-A tap on a picture changes it (#10940); the saved picture shown once it lands (#10953); long task titles wrap (#10984, #10992, #10994); "in main" on a built task whose commit is on main (#10983); Only check results on a task's Conversation (#10977); the one-step title fix beside Check the day (#10980); the Dock count and why Settings says it is hidden (#11031, Mac); the Kosmos Guide knows the desktop and phone apps (#10941); Delete what is left takes a Codex agent's history (#11055); Windows rollback answers when it is refused (#11081); a restored chat never offers to open a file that is no longer there, and `kosmos inbox` names it as gone (#11014); a repeating task with two or more runs missed in a row waits on the person (#11034).
+A tap on a picture changes it (#10940); the saved picture shown once it lands (#10953); long task titles wrap (#10984, #10992, #10994); "in main" on a built task whose commit is on main (#10983); Only check results on a task's Conversation (#10977); the one-step title fix beside Check the day (#10980); the Dock count and why Settings says it is hidden (#11031, Mac); the Kosmos Guide knows the desktop and phone apps (#10941); Delete what is left takes a Codex agent's history (#11055); Windows rollback answers when it is refused (#11081); a restored chat never offers to open a file that is no longer there, and `kosmos inbox` names it as gone (#11014); a repeating task with two or more runs missed in a row waits on the person (#11034). Also left out, checked against Angel's freeze list (12-14 11:05, 104 PRs): Try again now while a computer waits for its first certificate (#11092); a project whose tasks all wait on outside events keeps its quiet notice (#10999); the kept commit reads as the accepted build's (#11027); App Store badge follow-ups (#10990); the title-fix line's checks (#11001); Windows agent browser no longer opens Edge's downloads tab (#10976).
 
 ## iPhone only: these arrive with an iPhone build, not this desktop release
 
 The desktop window never shows them (the iPhone does not show What's New), so none is in the pool:
 Leave it for a missed run on the Tasks tab (#11029); clearing a hold's outside event on the task page (#11000); the sign-in code step's card and layout (#10950, #10987, #10998); the App Store rating ask on the fifth open (#10931, #11023); VoiceOver's Links in this message action (#10657); a file copied in Files pastes into a chat or room as a file (#10047); Accept the build on the iPhone task page (#11021); Leave it follow-ups (#11028); an outside contact shown and searched under the name the owner gave them (#10515); a notice whose preview arrives without words is fetched again, and the board records why (#11091, kosmos#11088).
+
+## Freeze (Splinter 10:58)
+
+0.8.61 freezes at 15:00 CST on main as it stands then; this PR merges last. Every PR the four highlights and the agent notes name is on Angel's freeze list. #11094 (chat jump) is added to the left-out list only if it has merged by 15:00; the marketplace (#11093) rides 0.8.62 and is not named.
 
 ## Not covered
 
