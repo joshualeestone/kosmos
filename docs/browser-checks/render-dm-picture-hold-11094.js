@@ -1,0 +1,152 @@
+// Browser-check-surface: d-dmthread
+'use strict';
+
+/**
+ * kosmos#11094 (Josh, 2026-12-14 10:11: "the conversation keeps jumping back up randomly", in his conversation with
+ * Splinter while replies carrying 3 or 4 pictures each kept landing): a picture has no height until it loads, so a
+ * picture ABOVE the reader that loads late pushes the message they are on down the screen and they see older
+ * messages. An engine with scroll anchoring holds them by itself; a WebKit without it does not (the Mac app runs on
+ * the Mac's own WebKit, back to macOS 13.5), and nothing in the page held them. This asserts, on the REAL rendered
+ * direct conversation (paintTalk), with the picture previews served late by a local server:
+ *   - with the engine's anchoring OFF (overflow-anchor: none, the WebKit-without-anchoring case), a reader parked
+ *     back in the conversation stays on the message they were on while the pictures above it load
+ *     (CONTROL: those pictures did load, and grew the conversation by more than a screen);
+ *   - the same with anchoring ON (the page's hold does not fight the engine's);
+ *   - a reply with pictures landing then does not move them either;
+ *   - a reader at the newest message is still at the newest message once a reply's pictures have loaded.
+ * Measured before the fix with this file's own arms: with anchoring off the message moved 2,060 px (Chromium).
+ *
+ * The page is served over http (not file://) so the pictures' /api/attachment/... addresses reach the server, which
+ * answers each after DELAY ms with a 900x600 PNG. Every other fetch is answered from fixtures in the page.
+ *
+ *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-dm-picture-hold-11094.js
+ */
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { chromium } = require('playwright');
+
+const WEB = path.join(path.resolve(__dirname, '..', '..'), 'web');
+const DELAY = 400;
+
+const fail = [];
+const chk = (ok, label, extra) => {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+};
+
+/* A plain 900x600 PNG, made here so the check needs no picture file. */
+function png(w, h) {
+  const crcT = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
+  const crc = (b) => { let c = -1; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = 0x55; raw[o + 1] = 0x88; raw[o + 2] = 0xaa; }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const PNG = png(900, 600);
+
+const srv = http.createServer((req, res) => {
+  const u = req.url.split('?')[0];
+  if (u.startsWith('/api/attachment/')) {
+    setTimeout(() => { res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }); res.end(PNG); }, DELAY);
+    return;
+  }
+  const f = path.join(WEB, u === '/' ? 'index.html' : u);
+  if (!f.startsWith(WEB + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'content-type': f.endsWith('.html') ? 'text/html' : 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+
+(async () => {
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + srv.address().port + '/';
+  const browser = await chromium.launch({ headless: process.env.HEADED === '0', args: ['--use-mock-keychain', '--password-store=basic'] });
+  try {
+    for (const anchoring of [false, true]) {
+      const tag = anchoring ? '(engine anchoring on)' : '(engine anchoring off)';
+      const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+      const errs = [];
+      page.on('pageerror', (e) => errs.push('pageerror ' + e.message));
+      await page.addInitScript(() => {
+        // Every 3rd message carries pictures (1 to 3), the rest are words only.
+        const msg = (i, files) => ({ id: 'M' + i, from: i % 2 ? 'Splinter' : undefined, at: new Date(Date.UTC(2026, 11, 14, 15, 0, 0) + i * 20000).toISOString(),
+          text: 'msg-' + i + '! ' + 'words '.repeat(30),
+          attachments: Array.from({ length: files }, (_, k) => { const id = String(i * 10 + k).padStart(24, '0'); return { url: '/api/attachment/' + id, preview: '/api/attachment/' + id + '/preview', name: 'shot-' + i + '-' + k + '.png', type: 'image/png', kind: 'image', size: 200000 }; }) });
+        window.__msg = msg;
+        window.__all = Array.from({ length: 60 }, (_, i) => msg(i, i % 3 === 0 ? 1 + (i % 3 === 0 ? (i / 3) % 3 : 0) : 0));
+        const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+        window.setInterval = () => 0;
+        window.fetch = async (url) => {
+          const u = String(url);
+          if (/\/api\/agent\/[^/]+\/thread\/older/.test(u)) return enc({ messages: [], olderCount: 0 });
+          if (/\/api\/agent\/[^/]+\/thread/.test(u)) return enc({ messages: window.__all.slice(), olderCount: 0, historyBecause: null, historyUnfilable: false, presence: 'on', presenceBecause: null, asking: false, question: null, questionBecause: null, options: null });
+          if (u.includes('/api/status')) return enc({ agents: [], version: '0.0.0' });
+          return enc({});
+        };
+      });
+      await page.goto(base);
+      await page.evaluate(() => {
+        document.getElementById('panel-detail').hidden = false;
+        const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
+        document.querySelectorAll('body > *').forEach((el) => { el.inert = false; });
+      });
+      await page.addStyleTag({ content: '#d-dmthread { height: 500px !important; max-height: 500px !important; min-height: 0 !important; flex: none !important; }'
+        + (anchoring ? '' : ' #d-dmthread, #d-dmthread * { overflow-anchor: none !important; }') });
+      const poll = () => page.evaluate(() => { CURRENT = { sessionName: 'claudebot', name: 'Splinter' }; return paintTalk('claudebot', 'Splinter'); });
+      // Where a message sits in the box, and what the pictures above it have done.
+      const look = (mid) => page.evaluate((m) => {
+        const t = document.getElementById('d-dmthread');
+        const r = t.querySelector('[data-mid="' + m + '"]');
+        const boxTop = t.getBoundingClientRect().top;
+        let loadedAbove = 0, heightAbove = 0;
+        t.querySelectorAll('.att-pic img').forEach((im) => { const b = im.getBoundingClientRect(); if (b.top < (r ? r.getBoundingClientRect().top : 0)) { if (im.complete && im.naturalHeight) loadedAbove += 1; heightAbove += b.height; } });
+        return { at: r ? Math.round(r.getBoundingClientRect().top - boxTop) : null, loadedAbove, heightAbove: Math.round(heightAbove), gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), view: t.clientHeight };
+      }, mid);
+
+      // Opened at the newest message; no picture has had time to load.
+      await poll(); await page.waitForTimeout(50);
+      // The reader scrolls back to M30, 100 px under the top, before the pictures above it come in.
+      await page.evaluate(() => { const t = document.getElementById('d-dmthread'); const r = t.querySelector('[data-mid="M31"]');
+        t.scrollTop += r.getBoundingClientRect().top - t.getBoundingClientRect().top - 100; t.dispatchEvent(new Event('scroll')); });
+      const before = await look('M31');
+      // They scroll on up, the way a person reads back, a screen at a time, then stop.
+      for (let k = 0; k < 3; k += 1) {
+        await page.evaluate(() => { const t = document.getElementById('d-dmthread'); t.scrollTop -= 400; t.dispatchEvent(new Event('scroll')); });
+        await page.waitForTimeout(60);
+      }
+      const parkedOn = await page.evaluate(() => { const t = document.getElementById('d-dmthread'); const tb = t.getBoundingClientRect().top;
+        const r = [...t.querySelectorAll('[data-mid]')].find((x) => x.getBoundingClientRect().top - tb >= 0); return r.getAttribute('data-mid'); });
+      const parked = await look(parkedOn);
+      await page.waitForTimeout(DELAY * 4);
+      const after = await look(parkedOn);
+      chk(before.at === 100 && before.loadedAbove === 0, 'CONTROL ' + tag + ': parked back in the conversation before any picture above had loaded', JSON.stringify(before));
+      chk(after.loadedAbove >= 2 && after.heightAbove > parked.view, 'CONTROL ' + tag + ': the pictures above the reader then loaded and grew by more than a screen', JSON.stringify([parked, after]));
+      chk(after.at !== null && Math.abs(after.at - parked.at) <= 2, '#11094 ' + tag + ': the message the reader was on (' + parkedOn + ') stayed where they had it as the pictures above it loaded', JSON.stringify([parked.at, after.at]));
+
+      // A reply with three pictures lands (the 5 s poll repaints) while they read back.
+      await page.evaluate(() => { const i = window.__all.length; window.__all.push(window.__msg(i, 3)); });
+      await poll(); await page.waitForTimeout(DELAY * 3);
+      const afterReply = await look(parkedOn);
+      chk(afterReply.at !== null && Math.abs(afterReply.at - parked.at) <= 2, '#11094 ' + tag + ': a reply with pictures landing did not move them either', JSON.stringify([parked.at, afterReply.at]));
+
+      // At the newest message, a reply with three pictures lands: they end at the newest message, its pictures shown.
+      await page.evaluate(() => { const t = document.getElementById('d-dmthread'); pinToBottom(t); });
+      await page.waitForTimeout(DELAY * 3);
+      await page.evaluate(() => { const i = window.__all.length; window.__all.push(window.__msg(i, 3)); });
+      await poll(); await page.waitForTimeout(DELAY * 3);
+      const floor = await page.evaluate(() => { const t = document.getElementById('d-dmthread'); const imgs = [...t.querySelectorAll('[data-mid="M' + (window.__all.length - 1) + '"] .att-pic img')];
+        return { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), shown: imgs.filter((im) => im.complete && im.naturalHeight).length }; });
+      chk(floor.gap <= 4 && floor.shown === 3, '#11094 ' + tag + ': a reader at the newest message stays at it once the reply\'s pictures load', JSON.stringify(floor));
+      chk(errs.length === 0, 'no page errors ' + tag, JSON.stringify(errs));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    srv.close();
+  }
+  if (fail.length) { console.log('FAIL: ' + fail.length); process.exit(1); }
+  console.log('All checks passed');
+})().catch((e) => { console.error(e); srv.close(); process.exit(2); });

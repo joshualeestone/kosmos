@@ -48153,7 +48153,46 @@ function holdFloorOnResize(el) {
     const was = Math.max(seenHeight, el.clientHeight);
     seenHeight = el.clientHeight;
     el.__wasOnFloor = el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK;
+    /* #11094: the message a reader back in the conversation is on, kept at every look (see the picture hold below). */
+    el.__readAnchor = el.__wasOnFloor ? null : readerAnchor();
   }, { passive: true });
+  /* #11094 (Josh 2026-12-14 10:11, in his conversation with Splinter while replies with 3 or 4 pictures each kept
+     landing: "the conversation keeps jumping back up randomly"): a picture has no height until it loads, so one above
+     the reader that loads late pushes the message they are on down the screen, and they see older messages instead.
+     An engine with scroll anchoring holds them on its own; a WebKit without it (the Mac app runs on the Mac's own
+     WebKit, back to macOS 13.5) does not, and with the browser's anchoring off a reader moved 340 px (WebKit) and
+     2,060 px (Chromium) with no input at all. So when a picture in the box loads or fails, a reader who is not at the
+     newest message is put back on the message they were on, where they had it. Where the engine already held them
+     this sets the same scrollTop again and nothing moves. A reader at the newest message is left to pinToBottom and the
+     resize hold above. Capture phase, because load and error do not bubble.
+     ⚠️ HELD BY THE FIRST MESSAGE THAT STARTS IN VIEW, not threadAnchor's row cut off at the top: that row's own picture
+     sits below its words, so holding its words let everything under them, all the reader can see, move down by the
+     picture (measured: 343 px). threadAnchor is the right hold for a repaint (#1926) and is left as it is. A message
+     taller than the view, with none starting in it, is held by threadAnchor's row, the only one on screen. */
+  const readerAnchor = () => {
+    /* Where a row sits is read on screen, against the box: offsetTop counts from the row's offsetParent, which need
+       not be the box (in the agent panel it is #panel-detail). The delta kept is offsetTop - scrollTop, the form
+       restoreThreadAnchor puts back. */
+    if (typeof el.getBoundingClientRect !== 'function') return threadAnchor(el);
+    const box = el.getBoundingClientRect();
+    const rows = el.querySelectorAll('[data-mid]');
+    for (let i = 0; i < rows.length; i += 1) {
+      const r = rows[i];
+      if (!r.offsetHeight) continue;
+      const at = r.getBoundingClientRect().top - box.top - (el.clientTop || 0);
+      if (at >= 0) {
+        return at < el.clientHeight ? { mid: r.getAttribute('data-mid'), delta: r.offsetTop - el.scrollTop } : threadAnchor(el);
+      }
+    }
+    return threadAnchor(el);
+  };
+  const holdReader = (ev) => {
+    if (!ev || !ev.target || ev.target.tagName !== 'IMG') return;
+    if (el.__wasOnFloor !== false || !el.__readAnchor || !el.clientHeight) return;
+    restoreThreadAnchor(el, el.__readAnchor);
+  };
+  el.addEventListener('load', holdReader, true);
+  el.addEventListener('error', holdReader, true);
   if (typeof ResizeObserver !== 'function') return;
   new ResizeObserver(() => {
     seenHeight = el.clientHeight;

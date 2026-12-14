@@ -66,6 +66,10 @@ function load() {
   const raf = (fn) => { frames.push(fn); };
   const hold = new Function('ResizeObserver', 'requestAnimationFrame', [
     'const THREAD_BOTTOM_SLACK = 4;',
+    // #11094: the hold reads the reader's place at every scroll, with the page's own anchor functions.
+    pageFnSource('threadRowWordsTop'),
+    pageFnSource('threadAnchor'),
+    pageFnSource('restoreThreadAnchor'),
     pageFnSource('holdFloorOnResize'),
     'return holdFloorOnResize;',
   ].join('\n'))(RO, raf);
