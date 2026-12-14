@@ -5948,8 +5948,8 @@ cmd_inbox() {
   esac
 }
 
-# kosmos#10403 slice B: the marketplace switch. On: New Agent's "Create a Team of Agents" opens the marketplace. Off
-# (the default): the Team step as before. The person's setting, so it goes with the board token and no agent token,
+# kosmos#10403 slice B: the marketplace switch. On (the default since kosmos#11111): New Agent's "Create a Team of
+# Agents" opens the marketplace. Off: the Team step as before. The person's setting, so it goes with the board token and no agent token,
 # and an agent may read it (status) but not change it: on and off refuse before anything is sent. A deterrent, like
 # agent_board_guard; the route's own refusal of an agent token is the boundary.
 cmd_marketplace() {
