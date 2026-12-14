@@ -1839,7 +1839,10 @@ function beginRollback(opts) {
   /* kosmos#11076: the press is answered with the first real word, not before it. The preparation (rollbackToPrevious)
      refuses in this process; the helper refuses in its own, by finishing the journal as not-started. Either is a
      refusal { ok: false, because }. { ok: true } once the helper is past `staged` (it is stopping this board), or when
-     neither has spoken within ROLLBACK_ANSWER_WAIT_MS (the witness still watches, as before). Never rejects. */
+     neither has spoken within ROLLBACK_ANSWER_WAIT_MS. Not covered: a helper that ends WITHOUT writing the journal
+     (it could not take the update lock, or could not read under it) leaves it at `staged`, so the press is answered
+     ok and the witness ends the attempt later. The `.catch` below makes this never reject; it would also turn a throw
+     from armWindowsHelperWitness (none today) into a refusal although a helper was started. */
   return Promise.resolve()
     .then(() => runRollback({
       root,
@@ -1847,7 +1850,7 @@ function beginRollback(opts) {
       boardPid: Number.isInteger(boardContext.pid) ? boardContext.pid : undefined,
     }))
     .then((r) => {
-      if (r && r.ok) { armWindowsHelperWitness(owner, opts); return helperFirstWord(owner, opts, r.token); }   // the helper is starting; it stops and restarts this board
+      if (r && r.ok) { armWindowsHelperWitness(owner, opts, r.token); return helperFirstWord(owner, opts, r.token); }   // the helper is starting; it stops and restarts this board
       installStarted = false;
       const because = (r && r.because) || 'the rollback could not be started';
       noteAttemptEnd(owner, null, because);
@@ -1939,7 +1942,7 @@ function windowsHelperWitnessMs() {
  * event to bind as wireChild does; a bounded timer plus the journal-phase check is the observable
  * substitute. unref'd, so it never holds the process open and dies with it when the helper wins.
  */
-function armWindowsHelperWitness(owner, opts) {
+function armWindowsHelperWitness(owner, opts, token) {
   const t = setTimeout(() => {
     if (!installStarted || owner !== lastAttempt) return;   // already released, or a newer attempt superseded it
     const j = windowsJournalRead();
@@ -1955,7 +1958,9 @@ function armWindowsHelperWitness(owner, opts) {
     if (j.state !== 'none' && j.phase !== 'staged') return;        // the swap began: leave the flag to the helper
     installStarted = false;
     /* kosmos#11076: a helper that refused before its first step finished the journal as not-started, with its reason. */
-    const refused = j.state === 'finished' && j.outcome === 'not-started';
+    /* With a token (a rollback names the journal it wrote), only that journal's refusal is this attempt's. The forward
+       update names none and keeps reading the journal it just wrote, as before. */
+    const refused = j.state === 'finished' && j.outcome === 'not-started' && (!token || j.token === token);
     noteAttemptEnd(owner, null, refused ? helperRefusalSentence(j) : 'the update helper stopped before it could stop the board');
     if (opts && opts.auto) autoFailedAt = Date.now();
   }, windowsHelperWitnessMs());

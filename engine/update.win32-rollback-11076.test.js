@@ -149,3 +149,14 @@ test('kosmos#11076 review 2 (control): a rollback that names no token is never a
   const first = await update.beginRollback();
   assert.deepEqual(first, { ok: true, unconfirmed: true });
 });
+
+test('kosmos#11076 review 3: the witness does not give an earlier press\'s refusal as this attempt\'s reason', async () => {
+  update.setWindowsHelperWitnessMs(60);
+  update.setRollbackAnswerWaitForTests(0);
+  update.setWindowsRollback(async () => ({ ok: true, token: TOKEN }));
+  update.setWindowsJournalReadForTests(() => ({ state: 'finished', phase: 'staged', outcome: 'not-started', because: HOMERS_BECAUSE, rollback: true, token: 'ffffffffffffffff' }));
+  await update.beginRollback();
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(update.alreadyInstalling(), false);
+  assert.equal(update.lastAttempt().because, 'the update helper stopped before it could stop the board', 'a stale journal\'s reason was given');
+});
