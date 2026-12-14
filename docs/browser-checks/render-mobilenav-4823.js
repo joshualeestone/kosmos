@@ -75,7 +75,7 @@ const OPENED_AT = new WeakMap();   // page -> ms it was opened
 const PAGE_TAG = new WeakMap();   // page -> its host and open() options, for the teardown note below
 // kosmos#10870: page -> ms open() handed it to its arm; before that, open() is still loading and reloading it.
 const READY_AT = new WeakMap();
-const RELOADED_AT = new WeakMap();   // kosmos#10870: page -> ms open()'s own reload window closed
+const RELOADED_AT = new WeakMap();   // kosmos#10870: page -> ms open()'s own reload committed (its new document began)
 const RELOADING = new WeakSet();   // kosmos#10870: pages inside open()'s own reload window, counted apart
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
@@ -234,7 +234,7 @@ const teardownFails = [];
           const ready = READY_AT.get(page);
           when = '[' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
             + (ready ? 'arm +' + (now - ready) + 'ms, '
-              : RELOADED_AT.has(page) ? 'in open(), ' + (now - RELOADED_AT.get(page)) + 'ms after its reload, '
+              : RELOADED_AT.has(page) ? 'in open(), ' + (now - RELOADED_AT.get(page)) + 'ms after its reload committed, '
                 : 'in open(), before its reload, ')
             + (!t ? 'no Log out click on this page'
               : (now - t.click) + 'ms after the LO1 click, '
@@ -259,15 +259,19 @@ const teardownFails = [];
       await page.goto('http://' + host + ':' + port + '/', { waitUntil: 'networkidle' });
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
       await page.evaluate(() => { try { localStorage.setItem('kosmos.layout.agents', 'grid'); } catch { /* reported by the saved arm */ } });
-      /* kosmos#10870: this reload probably cancels any board poll in flight, as LO1's does. Three nights (12-12 to 12-14)
-         failed on /api/status, /api/tips and /api/setup-guide cut off "in open()", 2.2 to 3.2s after the page opened,
-         which fits this reload. Open from just before it until the new document is up, plus 250ms, as for LO1; counted
-         apart, and held to a handful per page below. */
+      /* kosmos#10870: three nights (12-12 to 12-14) failed on /api/status, /api/tips and /api/setup-guide cut off "in
+         open()", 2.2 to 3.2s after the page opened. This reload cancels whatever the old document has in flight, as LO1's
+         does, so that is allowed, as for LO1: from just before it until the new document commits, plus 250ms, counted
+         apart and held to a handful per page below. The new document's own startup is NOT covered: the network-idle
+         wait comes after the window. Measured on this Mac, the reload comes about 1.1s after open on WebKit with no
+         request in flight, so this reload may not be the cause; the failure text says which side of it a cut-off fell. */
       LEAVING.add(page); RELOADING.add(page);
       try {
-        await page.reload({ waitUntil: 'networkidle' });
+        await page.reload({ waitUntil: 'commit' });
+        RELOADED_AT.set(page, Date.now());
         await page.waitForTimeout(250);
-      } finally { LEAVING.delete(page); RELOADING.delete(page); RELOADED_AT.set(page, Date.now()); }
+      } finally { LEAVING.delete(page); RELOADING.delete(page); }
+      await page.waitForLoadState('networkidle');
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
       await page.waitForFunction(() => document.querySelectorAll('#alist .lrow, #grid .acard').length >= 2 && (document.getElementById('nav-badge-agents') || {}).hidden === false, null, { timeout: 15000 }).catch(() => {});
       READY_AT.set(page, Date.now());
@@ -519,7 +523,8 @@ const teardownFails = [];
   // real teardown fault with 6 or fewer own-address cut-offs on a page is still hidden; 6 is a guess, not a measure.
   chk(teardownMost <= 6, 'no page had more than 6 of its own cut-offs at teardown',
     teardownMost + (teardownMostTag ? ' (' + teardownMostTag + ')' : ''));
-  // kosmos#10870: open()'s reload can cancel only what the page had in flight, the same bound as teardown's.
+  // kosmos#10870: open()'s reload can cancel only what the old document had in flight, so the bound is teardown's. A real
+  // fault with 6 or fewer own-address cut-offs in that window is still hidden; 6 is a guess, not a measure.
   chk(reloadMost <= 6, 'no page had more than 6 of its own cut-offs at open()\'s reload',
     reloadMost + (reloadMostTag ? ' (' + reloadMostTag + ')' : ''));
   chk(unsettled === 0, 'every wait for the menu to settle settled', String(unsettled));
