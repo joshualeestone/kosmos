@@ -42,7 +42,7 @@ test('#11064: a test that started and has no result line is named CRASHED, once,
     tc(C, 'started (Iteration 1 of 2).'), tc(C, 'passed (22.328 seconds).')]);
   assert.equal(r.status, 0, r.err);
   assert.equal(r.err, '');
-  assert.deepEqual(r.out, ['N=1', 'CRASHED ' + B + ': started, then no passed, failed or skipped line (killed mid-test; the result bundle says why, kosmos#11064)']);
+  assert.deepEqual(r.out, ['N=1', 'CRASHED ' + B + ': started, then no result line (killed mid-test; the result bundle says why, kosmos#11064)']);
 });
 
 test('#11064: CONTROL, every kind of result line counts as a result, on either try', MAC_ONLY, () => {
@@ -73,4 +73,44 @@ test('#11064: the FAIL summary says how many crashed, and calls the report', () 
   const fail = SCRIPT.slice(at);
   assert.match(fail, /\ncrashed_report\n/, 'the FAIL path no longer names the crashed tests');
   assert.ok(SCRIPT.indexOf(END) < at, 'the crashed block must run before the FAIL summary reads it');
+});
+
+/* Review 1: in the #10478 relaunch run a test is judged by its lines in that run alone, so one killed there is CRASHED
+ * (it kept its first run's "failed" line), and is not called APP DID NOT LAUNCH. Run as the script reaches the FAIL summary:
+ * the #10478 functions, this block, then the summary. */
+const MARK = 'ui-sample: kosmos#10478 relaunch run starts here';
+const LAUNCH = 'Failed to launch <XCUIApplicationImpl: 0x1 io.kosmos.app> via Xcode: Timed out while launching application via Xcode.';
+const err = (t, words) => '/Users/runner/work/kosmos/ios/KosmosUITests/X.swift:42: error: -[KosmosUITests.' + t.replace('.', ' ') + '] : ' + words;
+function failSummary(lines) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uicf-'));
+  const log = path.join(dir, 'xcodebuild.log');
+  fs.writeFileSync(log, lines.join('\n') + '\n');
+  const relaunch = SCRIPT.slice(SCRIPT.indexOf('# kosmos#10478 START'), SCRIPT.indexOf('# kosmos#10478 END'));
+  const fns = relaunch.slice(relaunch.indexOf('launch_words='), relaunch.indexOf('relaunched=""'));
+  const a = SCRIPT.indexOf('stillred="$(printf');
+  const b = SCRIPT.indexOf("  printf '%s\\n' \"$nolaunch\" | sed 's/^/APP DID NOT LAUNCH /'\n", a);
+  assert.ok(fns.length > 0 && a > 0 && b > a, 'the #10478 functions or the FAIL summary moved: re-anchor this test');
+  const summary = SCRIPT.slice(a, SCRIPT.indexOf('fi\n', b) + 3);
+  const sh = ['set -u', 'here=' + JSON.stringify(path.join(__dirname, 'ios', 'tools')), 'log=' + JSON.stringify(log), fns,
+    'relaunch_mark=' + JSON.stringify(MARK), 'tally="$("$here/ui-sample-tally.sh" "$log")"',
+    'ran="$(printf \'%s\\n\' "$tally" | grep -c -E \' (passed|failed|skipped)$\')"', 'failed="$(printf \'%s\\n\' "$tally" | grep -c \' failed$\')"',
+    'want=$ran', 'rc=65', 'short=""', 'retried=""', 'relaunched=""', 'relaunched_tests=' + JSON.stringify(A), block(), summary, 'crashed_report'].join('\n');
+  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: CLEAN_ENV });
+  return { out: r.stdout.split('\n').filter(Boolean), err: r.stderr };
+}
+const firstRunNoLaunch = [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed (65.7 seconds).'), tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed (65.7 seconds).'), MARK];
+
+test('#11064 review 1: a test killed in the relaunch run is CRASHED, not APP DID NOT LAUNCH', MAC_ONLY, () => {
+  const r = failSummary([...firstRunNoLaunch, tc(A, 'started')]);
+  assert.equal(r.err, '');
+  assert.match(r.out[0], /^FAIL {2}ui-sample: 1 of 1 ran, 1 failed, 1 crashed \(named below\) \(xcodebuild exited 65\)$/);
+  assert.ok(r.out.includes('CRASHED ' + A + ': started, then no result line (killed mid-test; the result bundle says why, kosmos#11064)'), r.out.join('\n'));
+  assert.ok(!r.out.some((l) => l.startsWith('APP DID NOT LAUNCH')), r.out.join('\n'));
+});
+
+test('#11064 review 1: CONTROL, a test that failed to launch again in the relaunch run is APP DID NOT LAUNCH, not CRASHED', MAC_ONLY, () => {
+  const r = failSummary([...firstRunNoLaunch, tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed (65.7 seconds).')]);
+  assert.equal(r.err, '');
+  assert.ok(r.out.includes('APP DID NOT LAUNCH ' + A), r.out.join('\n'));
+  assert.ok(!r.out.some((l) => l.startsWith('CRASHED')) && !/crashed/.test(r.out[0]), r.out.join('\n'));
 });

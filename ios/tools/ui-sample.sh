@@ -738,12 +738,18 @@ timedout_report() {
 # A test that started and then has no result line at all (no passed, failed, skipped or time-allowance line) was killed mid-test:
 # xcodebuild records it as "Test crashed with signal term" in the result bundle only, and the summary read "0 failed" with one
 # missing (run 49174149491: the simulator restarted under the test, so every process in it got signal 15). Named here, so a
-# crashed test cannot read as one never scheduled. A test with any result line, on any try, is not one.
-crashed="$(awk -v q="'" '
+# crashed test cannot read as one never scheduled. A test with any result line, on any try, is not one, except in the
+# #10478 relaunch run: a test run again there is judged by its lines in that run alone (review 1), so one killed there is
+# named too, and not called APP DID NOT LAUNCH.
+crashed="$(awk -v mark="${relaunch_mark:-}" '
+  mark != "" && $0 == mark { after = 1; next }
   match($0, /^Test Case .-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]. /) {
     t = substr($0, 1, RLENGTH); sub(/^Test Case .-\[KosmosUITests\./, "", t); sub(/\]. $/, "", t); sub(/ /, ".", t)
     rest = substr($0, RLENGTH + 1)
-    if (rest ~ /^started/) { if (!(t in seen)) order[++n] = t; seen[t] = 1 }
+    if (rest ~ /^started/) {
+      if (!(t in seen)) order[++n] = t; seen[t] = 1
+      if (after && !(t in again)) { again[t] = 1; delete done[t] }
+    }
     else if (rest ~ /^(passed|failed|skipped|exceeded execution time allowance)/) done[t] = 1
   }
   END { for (i = 1; i <= n; i++) if (!(order[i] in done)) print order[i] }' "$log")"
@@ -751,7 +757,7 @@ ncrashed="$(printf '%s' "$crashed" | grep -c .)"
 crashed_report() {
   [ -n "$crashed" ] || return 0
   [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error title=ui-sample::CRASHED (started, then no result line; the result bundle has the reason): $(printf '%s' "$crashed" | paste -sd ' ' -)"
-  printf '%s\n' "$crashed" | sed 's/^/CRASHED /; s/$/: started, then no passed, failed or skipped line (killed mid-test; the result bundle says why, kosmos#11064)/'
+  printf '%s\n' "$crashed" | sed 's/^/CRASHED /; s/$/: started, then no result line (killed mid-test; the result bundle says why, kosmos#11064)/'
 }
 # kosmos#11064 END
 # kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look).
@@ -793,7 +799,8 @@ why=""
 # failed check, and the count says how many of the failed it is.
 nolaunch=""
 if [ -n "$stillred" ]; then
-  while IFS= read -r t; do launch_only "$t" && nolaunch="$nolaunch$t
+  # kosmos#11064 review 1: a test killed in the relaunch run is CRASHED, not a launch timeout.
+  while IFS= read -r t; do printf '%s\n' "${crashed:-}" | grep -q -x -F "$t" && continue; launch_only "$t" && nolaunch="$nolaunch$t
 "; done <<EOF
 $stillred
 EOF
