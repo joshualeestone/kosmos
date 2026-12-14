@@ -50057,7 +50057,7 @@ async function paintTalk(sessionName, agentName) {
   const box = document.getElementById('d-talk-box');
   if (!box) return;
   if (EARLIER.session !== sessionName) earlierReset(sessionName);   // kosmos#5841: before any await
-  if (typeof dmPinReset === 'function' && DM_PIN.session !== sessionName) dmPinReset(sessionName);   // kosmos#11115: another conversation's pin goes
+  if (DM_PIN.session !== sessionName) dmPinReset(sessionName);   // kosmos#11115: another conversation's pin goes
   /* #4256: this agent's pending reply, not the last one's, before any read answers: the read's failure arm
      returns without painting rows, and must not leave another agent's "Replying to" up. */
   dmReplyPaint(sessionName);
@@ -50568,7 +50568,7 @@ async function paintTalk(sessionName, agentName) {
   /* kosmos#5841: a thread that SHRANK below the earlier rows' end (a file set aside) would duplicate them: close. */
   if (earlierOn(sessionName) && Array.isArray(body.messages) && (Number(body.olderCount) || 0) < EARLIER.end) earlierReset(sessionName);   // a FAILED read reports olderCount 0: not a shrink
   paintTalkThread(body, name);
-  if (typeof dmPinSet === 'function') dmPinSet(sessionName, body.pinned, name);   // kosmos#11115: the current decision, above the thread
+  dmPinSet(sessionName, body.pinned, name);   // kosmos#11115: the current decision, above the thread
   /* #8629: AFTER the paint, so setThread measures the reader with the line still there and does not take a
      reader who stopped within a line of the floor for one at it. */
   dmReadFailLine(thread, null);
@@ -88494,7 +88494,7 @@ document.getElementById('d-dmpin').addEventListener('click', async (e) => {
     const u = DM_PIN.undo;
     if (!u || u.session !== session || u.busy) return;
     u.busy = true;
-    const got = await dmPinSend(session, u.pin.at, typeof u.pin.from === 'string' ? u.pin.from : undefined);
+    const got = await dmPinSend(session, u.pin.at, typeof u.pin.from === 'string' ? u.pin.from : undefined, true);
     u.busy = false;
     if (!CURRENT || CURRENT.sessionName !== session) return;   // the answer still counts if the eight seconds ran out meanwhile
     const ok = got.status >= 200 && got.status < 300;
@@ -91077,15 +91077,16 @@ function dmPinReset(session) {
 }
 /* kosmos#11115: pin the message at `at` (from '' the person's own; undefined any one message at that time):
    { status, error, pin, replaced }. The board refuses a time no message has (404) and two messages sharing it (409). */
-async function dmPinSend(session, at, from) {
+async function dmPinSend(session, at, from, ifNone) {
   try {
-    const res = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(from === undefined ? { at } : { at, from }) });
+    const res = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ at }, from === undefined ? {} : { from }, ifNone ? { ifNone: true } : {})) });
     const body = await res.json().catch(() => null);
-    return { status: res.status, error: body && typeof body.error === 'string' ? body.error : '', pin: (res.ok && body && body.pin) || null, replaced: !!(res.ok && body && body.replaced) };
+    return { status: res.status, error: body && typeof body.error === 'string' ? body.error : '', pin: (res.ok && body && body.pin) || null, replaced: !!(res.ok && body && body.replaced), newer: !!(!res.ok && body && body.newer === true) };
   } catch { return { status: 0, error: '', pin: null, replaced: false }; }
 }
 function dmPinRefusal(got) {
   const status = got && got.status;
+  if (got && got.newer) return 'A newer decision was pinned meanwhile, so the earlier one was not put back.';
   return status === 404 ? 'That message is no longer in this conversation, so it cannot be pinned.'
     : status === 409 ? 'Two messages here share that time, so we could not tell which one to pin.'
     : 'We could not pin it. Try again.';

@@ -119,10 +119,22 @@ function rowsAt(key, at, from) {
 /* True only when the conversation was read and no longer holds the pinned row (a removed agent's name taken again by a
    new one, or a row gone some other way), so a reader leaves the pin out. A conversation that cannot be read answers
    false: the pin is shown rather than hidden on a guess. Reads only; the pin stays in the file. */
+const GONE_SEEN = new Map();   // agentKey -> { sig, gone }: the last answer, for as long as the pin and the thread file are unchanged
 function pinRowGone(agentKey, pin) {
   if (!pin || typeof pin.at !== 'string') return true;
-  const got = rowsAt(String(agentKey), pin.at, typeof pin.from === 'string' ? pin.from : null);
-  return got.status === 'no-thread' || (got.status === 'ok' && got.hits.length === 0);
+  const key = String(agentKey);
+  // Every thread poll and inbox read asks this, so the answer is kept while the pin and the conversation's file (its size
+  // and time) are unchanged: a stat, not a read of the conversation and its earlier files, on each poll.
+  let stamp = null;
+  try { const st = fs.statSync(require('./chat').threadFile(require('./chat').DIRECT, key)); stamp = st.size + ':' + st.mtimeMs; } catch { stamp = null; }
+  const sig = [pin.at, pin.from, pin.setAt, stamp].join('|');
+  const seen = GONE_SEEN.get(key);
+  if (stamp !== null && seen && seen.sig === sig) return seen.gone;
+  const got = rowsAt(key, pin.at, typeof pin.from === 'string' ? pin.from : null);
+  if (got.status === 'unreadable') return false;
+  const gone = got.status === 'no-thread' || got.hits.length === 0;
+  if (stamp !== null) { if (GONE_SEEN.size > 500) GONE_SEEN.clear(); GONE_SEEN.set(key, { sig, gone }); }
+  return gone;
 }
 
 /* The words a pin keeps of a row: its text, or the names of what it attached when it has no text. */
@@ -139,7 +151,7 @@ function rowWords(m) {
    Returns { ok, pin, replaced } with replaced the pin it took the place of (or null), or { ok: false, status, because }
    with status 400 (a bad shape), 404 (no such message), 409 (two messages share that time) or 503 (the conversation or
    the pins could not be read; nothing changed). */
-function setPin(agentKey, { at, from, by, mask } = {}, now = Date.now()) {
+function setPin(agentKey, { at, from, by, mask, onlyIfNone = false } = {}, now = Date.now()) {
   const key = typeof agentKey === 'string' ? agentKey : '';
   if (!key) return { ok: false, status: 400, because: 'we could not tell which conversation this is' };
   if (typeof at !== 'string' || !at.trim() || at.length > AT_MAX) return { ok: false, status: 400, because: 'say which message to pin (its time)' };
@@ -165,6 +177,8 @@ function setPin(agentKey, { at, from, by, mask } = {}, now = Date.now()) {
   let all;
   try { all = readAll({ strict: true, now }); } catch { return { ok: false, status: 503, because: 'we could not read the pins just now, so nothing was pinned' }; }
   const had = all[key] || null;
+  // An Undo puts an unpinned decision back only while nothing has been pinned since (onlyIfNone).
+  if (onlyIfNone && had) return { ok: false, status: 409, newer: true, because: 'a newer decision was pinned meanwhile, so the earlier one was not put back' };
   // Pinning the same message again replaces nothing (a retried request does this).
   const replaced = had && (had.at !== pin.at || had.from !== pin.from) ? { ...had } : null;
   all[key] = pin;

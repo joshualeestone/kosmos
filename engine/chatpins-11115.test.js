@@ -144,6 +144,25 @@ test('#11115: pinRowGone is true only when the conversation was read and the pin
   assert.equal(pins.pinOf('leo').at, AT2, 'reading changes nothing in the file');
 });
 
+test('#11115: onlyIfNone (an Undo) refuses while another decision is pinned, and pins when there is none', () => {
+  pins.setPin('leo', { at: AT2, from: 'leo' });
+  const r = pins.setPin('leo', { at: AT1, from: '', onlyIfNone: true });
+  assert.equal(r.ok, false); assert.equal(r.status, 409); assert.equal(r.newer, true);
+  assert.equal(pins.pinOf('leo').at, AT2, 'the newer pin stays');
+  pins.clearPin('leo');
+  assert.equal(pins.setPin('leo', { at: AT1, from: '', onlyIfNone: true }).ok, true, 'with nothing pinned it is put back (control)');
+});
+
+test('#11115: pinRowGone keeps its answer only while the conversation file is unchanged', () => {
+  pins.setPin('leo', { at: AT2, from: 'leo' });
+  const pin = pins.pinOf('leo');
+  assert.equal(pins.pinRowGone('leo', pin), false);
+  const file = chat.threadFile(chat.DIRECT, 'leo');
+  fs.writeFileSync(file, JSON.stringify({ project: chat.DIRECT, agent: 'leo', messages: [{ at: AT1, text: 'only this one now' }] }));
+  fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
+  assert.equal(pins.pinRowGone('leo', pin), true, 'a changed file is read again');
+});
+
 test('#11115: an agent key such as __proto__ is an ordinary key', () => {
   const all = pins.readAll();
   assert.equal(Object.getPrototypeOf(all), null);
