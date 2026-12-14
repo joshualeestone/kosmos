@@ -108,6 +108,7 @@ function contrastFn() {
             cut: tx ? tx.scrollWidth > tx.clientWidth && getComputedStyle(tx).textOverflow === 'ellipsis' : false,
             inside: lines.every((l) => [...l.children].every((c) => { const r = c.getBoundingClientRect(); return r.right <= sr.right + 1 && r.left >= sr.left - 1; })),
             stripFits: strip.scrollWidth <= strip.clientWidth + 1,
+            txFrac: tx ? tx.getBoundingClientRect().width / sr.width : 0,
             unH: un ? un.getBoundingClientRect().height : 0,
             ratios: { kind: kind ? contrast(getComputedStyle(kind).color, bg) : 0, by: by ? contrast(getComputedStyle(by).color, bg) : 0, tx: tx ? contrast(getComputedStyle(tx).color, bg) : 0 },
           };
@@ -123,6 +124,7 @@ function contrastFn() {
         ok(t + ' a long post is cut with an ellipsis', drawn.cut);
         ok(t + ' nothing runs past the strip', drawn.inside && drawn.stripFits);
         for (const [k, v] of Object.entries(drawn.ratios)) ok(t + ' AA contrast: ' + k + ' ' + v.toFixed(2), v >= 4.5);
+        if (size.touch) ok(t + ' on a phone the post\'s words take the strip\'s width, on a line of their own', drawn.txFrac >= 0.8, drawn.txFrac.toFixed(2));
         if (size.touch) ok(t + ' Unpin is a 44px tap target on a touchscreen', drawn.unH >= 44, String(drawn.unH));
 
         // Unpin: posts the kind and reads the room again; a refusal says so and leaves Unpin usable.

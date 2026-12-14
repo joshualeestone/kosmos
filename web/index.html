@@ -7818,6 +7818,8 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .pj-pin-by { flex: none; color: var(--label-2); }
 .pj-pin .linkish { flex: none; font: inherit; }
 @media (hover: none) { .pj-pin { align-items: center; } .pj-pin .linkish { min-height: 44px; padding: 0 6px; } }   /* a phone tap target */
+/* A phone: the post's words get a full-width line under the kind, who pinned it and Unpin (one line squeezed them to a word). */
+@media (max-width: 560px) { .pj-pin { flex-wrap: wrap; row-gap: 0; } .pj-pin-by { margin-left: auto; } .pj-pin-tx { order: 3; flex-basis: 100%; } }
 .pj-arch-edge { display: flex; flex-wrap: wrap; gap: .5em; justify-content: center; align-items: baseline; margin: 8px 0 12px; font-size: .8rem; color: var(--k-ink-2); }
 #pj-room.pj-arch-on .msg-bd { opacity: .82; }
 /* The archive's controls are links, as the room's other secondary actions are (design shots, 10-27: as bordered buttons
