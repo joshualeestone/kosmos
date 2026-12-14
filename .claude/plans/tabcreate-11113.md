@@ -19,4 +19,4 @@ Card: kosmos#11113 (found in review of #11111). `marketRead()` was called only b
 - Mutants: each `marketRead()` removed turns its own arm red.
 
 ## Weakest premise
-That the read lands before the person clicks the Team card. As on `openCreate()`, `MARKET_ON` is false until the answer arrives, so a click in that window opens the Team step. That is the existing behaviour of every path, not new here.
+That the read lands before the person clicks the Team card. As on `openCreate()`, `MARKET_ON` is false until the answer arrives, so a click in that window opens the Team step. That is the existing behaviour of every path, not new here. A kept form comes back on the name step, so the person passes that step before reaching the Team card and the read almost always lands first; the check's kept-form arm jumps straight back to the kinds, a test-only shortcut, because it is about the read, not the way back.
