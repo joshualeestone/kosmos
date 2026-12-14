@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnpool-0861
-diff_hash: 02347515d6a87f2d7c79ab56f38ff3b32e262ec380995df8d6434634388ddc08
+diff_hash: 24e7fc293dbd6e753a4af64553662bde8f5203cdfc4955579f22dbb32d6e8a79
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-14T17:03:07Z
-iterations: 7
+timestamp: 2026-12-14T21:53:51Z
+iterations: 10
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 7 (3 before the rebase onto main 28a9e7408a, 2 after it, 2 after the rebase onto 6b0db6a659 and the check against Angel's 0.8.61 freeze list)
+**Iterations:** 10 (3 after the rebase onto efbf0a9fd4 at 15:45, which added the #11108 note; 3 before the rebase onto main 28a9e7408a, 2 after it, 2 after the rebase onto 6b0db6a659 and the check against Angel's 0.8.61 freeze list)
 **Converged:** Yes
 **Total findings:** 27 (0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 25 NITs)
 **Fixed:** 9 (both WARNINGs and seven NITs on wording) | **Deferred:** 0 actionable | **Asked (awaiting user):** 0
@@ -87,6 +87,32 @@ Between iterations 3 and 4 the branch was rebased onto main 28a9e7408a (clean, n
 - [NIT] pool - wake-count note could say agents see it
 
 Checks at 87c0bfafa0: whats-new-check 0.8.61 passes (mac 4, windows 4); the tool's offline build of the pool equals web/whats-new.json; the ten What's New test files 125 of 125; subdir audit clean. The full suite runs in CI on the push and again through the queue before the cut.
+
+After the rebase onto efbf0a9fd4 (15:45): validation (yarn test:pre-pr through validation-log) PASSED on head e93be93f6c, 4959 tests, 4953 pass, 0 fail, hash 24e7fc293dbd.
+
+#### Iteration 8 (after the rebase onto efbf0a9fd4 and the #11108 note)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] .claude/plans/wnpool-0861.md:41 - names #10683 as merged; it closed, and the Android shell merged as #11101 --> FIXED (19cd9322dd)
+- [NIT] plan - #10094's command-line side not called --> taken (19cd9322dd)
+- [NIT] Remove line under-claims the ways back (deliberate, recorded in the plan)
+- [NIT] plan re-read time (accepted)
+
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] web/whats-new.json:15 - "now has Remove" presents as new what 0.8.60 already had (Disconnect, da3b52ee02 web/index.html:34528) --> FIXED (e93be93f6c: "A removed Claude account stays removed"; the line says the removal now sticks)
+- [NIT] plan should name the re-read sha --> taken (e93be93f6c, efbf0a9fd4)
+- [NIT] the ways back (as iteration 8)
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+- [NIT] the 0.8.60 notesOnly item still pending (by design, stamped)
+- [NIT] re-read at the cut (the plan's open step)
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
