@@ -3,7 +3,7 @@
 
 /**
  * kosmos#11094 (Josh, 2026-12-14 10:11: "the conversation keeps jumping back up randomly", in his conversation with
- * Splinter while replies carrying 3 or 4 pictures each kept landing): a picture has no height until it loads, so a
+ * Splinter while replies carrying 1 to 4 files each kept landing): a picture has no height until it loads, so a
  * picture ABOVE the reader that loads late pushes the message they are on down the screen and they see older
  * messages. An engine with scroll anchoring holds them by itself; a WebKit without it does not (the Mac app runs on
  * the Mac's own WebKit, back to macOS 13.5), and nothing in the page held them. This asserts, on the REAL rendered
@@ -14,7 +14,7 @@
  *   - the same with anchoring ON (the page's hold does not fight the engine's);
  *   - a reply with pictures landing then does not move them either;
  *   - a reader at the newest message is still at the newest message once a reply's pictures have loaded.
- * Measured before the fix with this file's own arms: with anchoring off the message moved 2,060 px (Chromium).
+ * Measured before the fix with this file's own arms: with anchoring off the message moved 2,058 px (Chromium).
  *
  * The page is served over http (not file://) so the pictures' /api/attachment/... addresses reach the server, which
  * answers each after DELAY ms with a 900x600 PNG. Every other fetch is answered from fixtures in the page.
@@ -76,7 +76,7 @@ const srv = http.createServer((req, res) => {
           text: 'msg-' + i + '! ' + 'words '.repeat(30),
           attachments: Array.from({ length: files }, (_, k) => { const id = String(i * 10 + k).padStart(24, '0'); return { url: '/api/attachment/' + id, preview: '/api/attachment/' + id + '/preview', name: 'shot-' + i + '-' + k + '.png', type: 'image/png', kind: 'image', size: 200000 }; }) });
         window.__msg = msg;
-        window.__all = Array.from({ length: 60 }, (_, i) => msg(i, i % 3 === 0 ? 1 + (i % 3 === 0 ? (i / 3) % 3 : 0) : 0));
+        window.__all = Array.from({ length: 60 }, (_, i) => msg(i, i % 3 === 0 ? 1 + (i / 3) % 3 : 0));
         const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
         window.setInterval = () => 0;
         window.fetch = async (url) => {
@@ -108,7 +108,7 @@ const srv = http.createServer((req, res) => {
 
       // Opened at the newest message; no picture has had time to load.
       await poll(); await page.waitForTimeout(50);
-      // The reader scrolls back to M30, 100 px under the top, before the pictures above it come in.
+      // The reader scrolls back to M31, 100 px under the top, before the pictures above it come in.
       await page.evaluate(() => { const t = document.getElementById('d-dmthread'); const r = t.querySelector('[data-mid="M31"]');
         t.scrollTop += r.getBoundingClientRect().top - t.getBoundingClientRect().top - 100; t.dispatchEvent(new Event('scroll')); });
       const before = await look('M31');

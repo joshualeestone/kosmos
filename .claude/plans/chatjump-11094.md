@@ -21,11 +21,19 @@ while replies carrying 1 to 4 files each kept landing (09:41 to 10:17).
 
 ## The change
 
-`holdFloorOnResize` (attached to both conversation boxes, the agent's and the room's) now:
-- records, at every scroll by a reader who is not at the newest message, the first message that STARTS in view
-  (falling back to threadAnchor's row when one message fills the view);
-- on a picture's load or error inside the box (capture phase), puts that message back where it was with
-  restoreThreadAnchor. Where the engine already anchored, this sets the same scrollTop and nothing moves.
+`holdFloorOnResize` now keeps the reader's place in the direct conversation:
+- the place is the first message that STARTS in view, held by where its words start (falling back to threadAnchor's
+  row when one message fills the view);
+- it is read at a scroll that moved the box, at the end of every repaint (setThread, paintThreadInto), and when a
+  scroll event says the reader just left the floor and no place has been read yet;
+- a scroll event that finds the box where the hold last read or put it does not re-read it: that is the hold's own
+  restore arriving late, and a picture can take its height before its load event (1 red run in 4 under load before);
+- on the load or error of any picture in the box (capture phase), the held message is put back if it is off its place
+  by a pixel or more, and nothing is written when it is not (a write mid-scroll can stop a trackpad's momentum).
+  Rejected: acting only on pictures above the held message. Measured: the held row moved 1,029 px with the only
+  event after it a picture BELOW it loading, so something above can take its height with no load event of its own.
+Scope: only rows stamped data-mid are held, which is the direct conversation (dmRow). The room's posts carry
+data-post, so the room box gets no hold from this change; a room with late pictures is a follow-up.
 
 Rejected: holding threadAnchor's row (the one cut off at the top). Its own picture sits below its words, so holding its
 words let everything visible move by the picture (measured: 343 px). threadAnchor stays as it is for repaints (#1926).
@@ -39,5 +47,8 @@ and the next step is a numbers-only desktop shift recorder like the iPhone's cha
 
 ## Checks
 
-- docs/browser-checks/render-dm-picture-hold-11094.js: anchoring off and on; fails on origin/main (104 -> 2162 px).
+- docs/browser-checks/render-dm-picture-hold-11094.js: anchoring off and on; fails on origin/main (the message moved
+  from 104 px to 2,162 px, 2,058 px).
+- web.picture-hold-11094.test.js: each rule broken on its own (picture above, below or inside, not a picture, reader at
+  the floor, a repaint reading the place before the scroll event); three mutants each caught (no hold, no write guard, no floor re-read).
 - web.resize-floor.test.js lifts the anchor helpers the hold now reads.
