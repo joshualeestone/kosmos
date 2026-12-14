@@ -300,6 +300,14 @@ check(!Tasks.rowLine(missedRowNotDecision, now: now, name: name).contains("Nobod
 let missedBoth = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true; $0.repeatMissedRow = true }
 check(!Tasks.rowLine(missedBoth, now: now, name: name).contains("Nobody is set"), "kosmos#11034: the not-running reason wins, as the page")
 check(page.contains("? '" + Tasks.missedRowWhy + "' : '';"), "kosmos#11034: the reason is the page's tskRepeatSentence words")
+// Review 4: with a post that may have been the run, the page states neither reason (it asks instead); so does the app.
+let missedRowPost = row(1, "decision") { $0.repeating = true; $0.repeatWords = "weekly"; $0.repeatMissed = 2; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedRow = true; $0.repeatRunPost = true }
+check(!Tasks.rowLine(missedRowPost, now: now, name: name).contains("Nobody is set"), "kosmos#11034 review 4: a run post holds the row reason back, as the page")
+let missedDownPost = row(1, "decision") { $0.repeating = true; $0.repeatWords = "daily"; $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true; $0.repeatRunPost = true }
+check(!Tasks.rowLine(missedDownPost, now: now, name: name).contains("Kosmos was not running"), "kosmos#11034 review 4: and the not-running reason, as the page")
+let postRead = Board.parseTasks(Data(#"{"tasks":[{"projectId":"p1","number":1,"state":"decision","repeatRunPost":"m12"},{"projectId":"p1","number":2,"state":"decision","repeatRunPost":""}]}"#.utf8))
+check(postRead?.tasks.first?.repeatRunPost == true && postRead?.tasks.last?.repeatRunPost == false, "kosmos#11034 review 4: repeatRunPost reads as present only when non-empty")
+check(page.contains("t.repeatMissedRow === true && t.state === 'decision' && !t.repeatRunPost") && page.contains("t.repeatMissedDown === true && t.state === 'decision' && !t.repeatRunPost"), "premise: the page holds both reasons back on a run post")
 let builtDecision = row(1, "decision") { $0.waitingOn = [.init(who: "cleo-discord", reason: "question")]; $0.waitingSince = iso(24); $0.builtAt = iso(7200); $0.builtBy = "rex-discord" }
 check(Tasks.rowLine(builtDecision, now: now, name: name) == "Cleo: Waiting for your answer for 24 seconds.\nMarked built by Rex 2 hours ago", "a built task under Needs Your Decision keeps both the wait and who marked it")
 let kidsDecision = row(1, "decision") { $0.subtasks = .init(done: 1, total: 3, built: 2); $0.waitingOn = [.init(who: "cleo-discord", reason: "question")]; $0.waitingSince = iso(24) }
