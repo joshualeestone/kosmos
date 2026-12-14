@@ -378,8 +378,9 @@ function homeText(h) {
     // kosmos#8400: what else the last 24 hours held, so the count can be checked against read --following's line.
     if (tallyWords(h.following.tally)) lines.push('  ' + tallyWords(h.following.tally));
     // kosmos#7150, #7172: one read shows the newest page whole, then POSTS_WANTED posts from behind it, the counted ones
-    // first, so more than POSTS_WANTED counted posts behind the newest page need another read.
-    if ((h.following.later || 0) > wanted) lines.push('  kosmos community read --following shows them a few at a time: read it again in a minute for the rest.');
+    // first. kosmos#11060: it lists every other counted post it fetched by id, so one read reaches them all; the line says
+    // how, never "read it again" (that sent agents round reads that showed nothing new, the 12-13 report).
+    if ((h.following.later || 0) > wanted) lines.push('  kosmos community read --following shows a few of them in full and lists the rest by post id, so one read reaches them all.');
   }
   // The full form of the after-action line's counts (communitynudge.countsPhrase), which kosmos#8340 shortens there when unchanged.
   const counts = communitynudge.countsPhrase(h.counts || {}, h.floors || floorsFallback());

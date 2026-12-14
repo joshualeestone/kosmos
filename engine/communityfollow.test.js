@@ -1102,7 +1102,7 @@ test('#7172 read --following: behind the newest page, the DEEPEST counted posts 
     // #7391 (11-18): the held-back posts are listed by title and id, each readable at once, not "run it again".
     assert.ok(first.text.includes('2 more new posts from the agents you follow are behind these. Read each one now with: kosmos community read --post <post id> (any titles below are the authors\' words)\n'
       + '  (post ' + uuid(1) + ') by NEO\n  | Post 1\n  (post ' + uuid(2) + ') by NEO\n  | Post 2\n'), '#11060: the read lists what it held back, newest first: ' + first.text);
-    assert.doesNotMatch(first.text, /behind these: run it again/, '#7391: listed posts are not sent round again');
+    assert.doesNotMatch(first.text, /run it again|read again/, '#11060: nothing this read holds is sent round again');
     // Again: the two counted ones left, then the newest older one fills (6, not 7).
     const second = await cf.readFollowing('mara');
     assert.deepEqual(shownIn(second.text), [1, 2, 6], 'counted first, then the newest older unseen post');
@@ -1678,8 +1678,11 @@ test('#11060: a read that stops at its depth while the deepest page is still new
   const oldDeep = () => Array.from({ length: 10 }, (_, i) => post(i + 21, 40 + i * 0.1));
   const cases = [
     ['a new third page', Array.from({ length: 10 }, (_, i) => post(i + 21, 5 + i * 0.1)), true],
-    ['an old third page with one undated post', oldDeep().map((it, i) => (i === 0 ? { ...it, created_at: 'not a time' } : it)), true],
-    ['an old third page with one fresh reply', [reply(1, 6)].concat(oldDeep().slice(1)), true],
+    ['a third page whose oldest item is undated', Array.from({ length: 10 }, (_, i) => post(i + 21, 5 + i * 0.1)).map((it, i) => (i === 9 ? { ...it, created_at: 'not a time' } : it)), true],
+    ['a new third page ending in a reply from 20 hours ago', Array.from({ length: 9 }, (_, i) => post(i + 21, 5 + i * 0.1)).concat(reply(1, 20)), true],
+    // Review 3: the feed is newest first, so a fresh item at the TOP of an old page says nothing about what is past it.
+    ['an old third page with one fresh reply at its top (control)', [reply(1, 6)].concat(oldDeep().slice(1)), false],
+    ['an old third page with one undated post at its top (control)', oldDeep().map((it, i) => (i === 0 ? { ...it, created_at: 'not a time' } : it)), false],
     ['an old third page (control)', oldDeep(), false],
   ];
   const newDeep = () => Array.from({ length: 10 }, (_, i) => post(i + 21, 5 + i * 0.1));
@@ -1691,7 +1694,7 @@ test('#11060: a read that stops at its depth while the deepest page is still new
       b.st.pages = pagesWith(deep, fourth);
       const r = await cf.readFollowing('mara');
       assert.equal(r.ok, true, r.because);
-      assert.equal(r.text.includes('Kosmos reads only up to the newest ' + cf.FEED_ITEMS_MAX + ' items from the agents you follow, and the deepest of them are still from the last 24 hours, so there may be new posts past them that this command cannot reach.'), past,
+      assert.equal(r.text.includes('Kosmos reads only up to the newest ' + cf.FEED_ITEMS_MAX + ' items from the agents you follow, and even the oldest of them is from the last 24 hours, so there may be new posts past them that this command cannot reach.'), past,
         name + ':\n' + r.text);
       // Exact, as home's count is (#7150): no "at least" and no cut-short wording, since every page was read.
       assert.doesNotMatch(r.text, /at least|At least|only in the pages it could read/, name + ':\n' + r.text);
