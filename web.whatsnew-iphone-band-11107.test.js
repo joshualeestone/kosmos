@@ -46,22 +46,27 @@ test('kosmos#11107: the window always ends with the iPhone band, after the notes
   assert.equal(band(windowHtml(without)).at, -1);
 });
 
-test('kosmos#11107: wnOpen does not name the band (the browser check measures that it stays the box\'s last part)', () => {
+test('kosmos#11107: a tripwire, wnOpen does not name the band (the browser check measures that it stays the box\'s last part)', () => {
   const open = page.liftAll(SCRIPT, ['wnOpen']);
   assert.ok(/getElementById\('wn-tiles'\)/.test(open), 'CONTROL: wnOpen is the function that fills the tiles');
   assert.ok(!/wn-band|wn-stores/.test(open), 'wnOpen touches the band');
 });
 
-test('kosmos#11107: Tab reaches the band\'s badge after See everything, in reading order', () => {
+test('kosmos#11107: the Tab list takes the X, then every badge and the link in document order (the browser checks measure the order)', () => {
   const m = SCRIPT.match(/const f = \[back\.querySelector\('#wn-x'\), \.\.\.back\.querySelectorAll\('([^']+)'\)\]/);
   assert.ok(m, 'the window\'s Tab list is not the X then the rest in document order');
   assert.deepEqual(m[1].split(',').map((x) => x.trim()).sort(), ['#wn-more', '.wn-badge']);
 });
 
-test('kosmos#11107: no pending pool item carries the App Store badge, which the band already shows in every box', () => {
+test('kosmos#11107: neither the pool\'s pending items nor the built What\'s New carry the App Store badge, which the band shows in every box', () => {
   const pool = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'release', 'whats-new-pool.json'), 'utf8'));
   const badged = pool.items.filter((i) => i.badge === 'app-store');
   assert.ok(badged.length > 0, 'CONTROL: the pool still holds the shipped iPhone item (kosmos#10681), so this reads the real file');
   const pending = badged.filter((i) => i.status === 'pending' && i.notesOnly !== true).map((i) => i.title);
   assert.deepEqual(pending, [], 'a pending item with the App Store badge would show it twice in one box, beside the band');
+  // The file the box is drawn from, built or edited by hand.
+  const built = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'web', 'whats-new.json'), 'utf8'));
+  assert.ok(Array.isArray(built.highlights) && built.highlights.length > 0, 'CONTROL: the built file has highlights to read');
+  assert.deepEqual(built.highlights.filter((h) => h.badge === 'app-store').map((h) => h.title), [],
+    'the built What\'s New has an item with the App Store badge, which would show twice beside the band');
 });

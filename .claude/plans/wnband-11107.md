@@ -22,5 +22,7 @@ Rides 0.8.62.
   the 560 px rule, so the narrow window's smaller padding moves the band too.
 - A pool item with the App Store badge (#10681) would show the badge twice beside the band. The only one
   shipped in 0.8.57; web.whatsnew-iphone-band-11107.test.js fails if the committed pool gains a pending one.
-  The pool tool's own rules still allow one (its #10681 tests); retiring that badge there is a separate call.
+  The same test reads the built web/whats-new.json, so a hand edit is caught too. The engine and the pool tool
+  still accept the badge (#10681's own tests); retiring it there, or dropping the tile's badge in wnOpen, changes
+  #10681's behaviour and is left out of this PR. The #10681 design shot now shows both, and says so.
 - Weakest premise: room for Google Play is measured with a 135 px stand-in, not Google's artwork.
