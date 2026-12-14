@@ -11,6 +11,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-plus-certnow-11089.js
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -64,7 +65,7 @@ const GOT = 'Your certificate is here. This computer connects within two minutes
         return { box: vis('plus-certnow'), btn: vis('plus-certnow-btn'), said: t('plus-certnow-said'), status: t('plus-status') };
       });
       await page.goto(BASE, { waitUntil: 'networkidle' });
-      if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+      await pastFirstRun(page);
       await page.evaluate(() => showTab('settings'));
       await page.evaluate(() => { const b = document.querySelector('#s-nav button[data-go="plus"]'); if (b) b.click(); });
       await page.waitForSelector('#plus-flow', { state: 'visible', timeout: 5000 });
