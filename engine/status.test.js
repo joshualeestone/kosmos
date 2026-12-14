@@ -849,6 +849,28 @@ test('snapshot itself never returns the same agent twice', () => {
   }
 });
 
+test('kosmos#11061: a card stopped on the external imports question carries reason external_imports', () => {
+  // As the #9701 test below: invented names and a stubbed capture. The promote gate reads this field off the card.
+  try {
+    setPaneSource(() => [
+      'yara-discord\t0.0\t2.1.212\t0\tWorking',
+      'wren-discord\t0.0\t2.1.212\t0\tIdle',
+    ].join('\n'));
+    setPaneCapture((t) => (String(t || '').startsWith('yara')
+      ? 'Worked for 2m 10s\n' + EXTERNAL_IMPORTS_LIVE : 'Worked for 1m 02s\n> \n'));
+    const board = snapshot();
+    const yara = board.agents.find((a) => a.sessionName === 'yara');
+    const wren = board.agents.find((a) => a.sessionName === 'wren');
+    assert.ok(yara && wren, 'both cards are on the board');
+    assert.equal(yara.state, STATE.NEEDS_YOU, 'control: the imports question was read (else this test proves nothing)');
+    assert.equal(yara.reason, 'external_imports');
+    assert.equal(wren.reason, null, 'control: an idle card has no code');
+  } finally {
+    setPaneSource(null);
+    setPaneCapture(null);
+  }
+});
+
 test('#9701: every card carries reason (the trust prompt\'s code, null otherwise), so a reader can route on it', () => {
   // Invented names and a stubbed capture, as the test above. The release gate (tools/staging-agent-online-check.sh)
   // reads `reason` off this card; its presence, even as null, is how the gate knows this board sends codes.
@@ -6122,6 +6144,43 @@ test('#6063: an agent stopped on the external imports question reads needs_you a
   assert.match(r.because, /import files from outside its folder/, 'the reason is still the generic one');
   assert.equal(r.evidence, 'Allow external CLAUDE.md file imports?', 'the evidence is the question, not the footer');
   assert.doesNotMatch(r.because, /default|highlight/, 'the detector does not read which answer is highlighted');
+});
+
+test('kosmos#11061: the external imports question carries its own code, external_imports, beside the sentence', () => {
+  const { consentPrompt } = require('./status');
+  const r = classify(pane(), EXTERNAL_IMPORTS_LIVE);
+  assert.equal(r.state, STATE.NEEDS_YOU);
+  assert.equal(r.reason, 'external_imports', 'a reader routes on this code, not on the words');
+  assert.match(r.because, /import files from outside its folder/, 'the sentence for a person is unchanged');
+  assert.equal(consentPrompt(EXTERNAL_IMPORTS_LIVE).reason, 'external_imports', 'the consent reader returns it too');
+
+  /* CONTROLS: a code only where this entry labels the live dialog. Each of these is a needs_you with no imports code. */
+  const unlabelled = EXTERNAL_IMPORTS_LIVE.replace('  Allow external CLAUDE.md file imports?', '  Allow something nobody has seen yet?');
+  assert.notEqual(unlabelled, EXTERNAL_IMPORTS_LIVE, 'the fixture edit took');
+  const g = classify(pane(), unlabelled);
+  assert.equal(g.state, STATE.NEEDS_YOU, 'control: the unlabelled dialog is still read');
+  assert.equal(g.reason, undefined, 'a dialog nobody labelled has no code');
+  const quoted = consentPrompt(' Earlier it asked "Allow external CLAUDE.md file imports?" and I said No.\n' + unlabelled);
+  assert.ok(quoted, 'control: the dialog beneath is still a dialog');
+  assert.equal(quoted.reason, undefined, 'prose quoting the heading gives the dialog beneath no code');
+  const other = ['  Something nobody has seen yet?', '', '  ❯ No, exit', '    Yes, go', '', '  Enter to confirm · Esc to cancel'].join('\n');
+  const stacked = consentPrompt(EXTERNAL_IMPORTS_LIVE.replace(/\n+$/, '') + '\n\n' + other);
+  assert.ok(stacked, 'control: the live dialog beneath is still a dialog');
+  assert.equal(stacked.reason, undefined, 'an answered copy above another live dialog gives it no code');
+  /* The other way up, the imports question is the live one, and keeps its code. */
+  assert.equal(consentPrompt(other + '\n\n' + EXTERNAL_IMPORTS_LIVE.replace(/\n+$/, '')).reason, 'external_imports');
+  /* The trust prompt keeps its own code (#9701), so the two are never confused. */
+  assert.equal(classify(pane(), TRUST_DIALOG_LIVE).reason, 'trust_prompt');
+  /* The other LABELLED dialogs (bypass, the auto-compact notice) have their own sentence and no code: the code is this
+     entry's, not every label's. Each control first proves its dialog was labelled. */
+  const bypass = classify(pane(), BYPASS_CONSENT_LIVE);
+  assert.match(bypass.because, /Bypass Permissions/, 'control: the bypass dialog was labelled');
+  assert.equal(bypass.reason, undefined, 'the bypass label has no code');
+  const autocompact = consentPrompt([
+    '  Autocompact now defaults to 400K tokens', '', '  ❯ Use 400K', '    Keep 1M', '', '  Enter to confirm · Esc to cancel',
+  ].join('\n'));
+  assert.match(autocompact.because, /compacted/, 'control: the auto-compact notice was labelled');
+  assert.equal(autocompact.reason, undefined, 'the auto-compact label has no code');
 });
 
 test('#6063 CONTROL: a confirm dialog nobody labelled keeps the generic reason, and prose about imports labels nothing', () => {

@@ -1,0 +1,45 @@
+# kosmos#11061 slice 1: the external imports question gets its own reason code
+
+## Why
+The board reports Claude Code's "Allow external CLAUDE.md file imports?" question as `needs_you` with a sentence
+and no reason code; only the trust prompt has one (`trust_prompt`, #9701). #11050 makes the promote gate give this
+question its own verdict, and with no code it has to match the sentence, which the gate's own rule forbids on a
+coded board.
+
+## This slice (engine only)
+- `engine/status.js`: the imports entry in `CONSENT_PROMPT_HEADINGS` carries `reason: 'external_imports'`.
+  `consentPrompt` returns the matched heading's code (only when a heading labels the live dialog), and `classify`
+  passes it through, as it does `trust_prompt`. Every later path (the screen-leads reconcile, the card) already
+  carries `reason` whatever its value, so nothing else changes. The card comment names the new code.
+- Nothing changes in the promote gate on main: it treats any coded `needs_you` other than `trust_prompt` as
+  "not trust, not online", which is what it does for this question today.
+
+## Not in this slice
+The gate half (match `reason = external_imports` on a coded board, keep the sentence as the fallback) changes
+`tools/staging-agent-online-check.sh` as #11050 leaves it. #11050 is open (Baron's) and runs from a tools worktree
+at the 0.8.60 freeze, so building on it now would mean editing code that is not on main. The card stays open for
+that slice once #11050 merges.
+
+## Decisions
+- **Code name `external_imports`**, the one the card proposes. Rejected: `imports_prompt` (closer to
+  `trust_prompt`), since the card and #11050's review already use the other name.
+- **The code lives on the heading entry** rather than in `classify`, so it is set exactly when the entry labels the
+  live dialog, with all its existing guards (the accept row must be the last "Yes" row, below the heading).
+  Weakest premise: a later labelled entry that should carry a code must remember to add one; the test pins that the
+  other labels (bypass, auto-compact) carry none, so adding one is a deliberate change.
+- **No key when there is no code** from `consentPrompt` (absent, not null), so its existing callers and tests that
+  read `because`/`evidence` see the same object as before. The card still always carries `reason` (null when none).
+
+## Tests
+- `engine/status.test.js`, two tests:
+  - `classify` and `consentPrompt` give `external_imports` on the live question; controls with no code on an
+    unlabelled dialog, a quoted heading, an answered copy above another dialog, the bypass dialog and the
+    auto-compact notice (each first proven labelled); the trust prompt keeps `trust_prompt`.
+  - a real `snapshot()` card carries `reason: 'external_imports'`, with an idle card's null as the control.
+- Mutants, each caught: the code removed from the entry (fail 2), `classify` dropping it (2), every label coded (1),
+  a code with no label (1).
+- Related: 48 files that mention the question, the consent reader, `reason`, `trust_prompt` or the golden card:
+  1580 pass, 0 fail, 36 skipped.
+
+## Review
+(filled by the challenge loop)
