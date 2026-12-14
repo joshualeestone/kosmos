@@ -16,9 +16,9 @@ Asked by Splinter 12-14 02:34, done the way #10926 did 0.8.60.
 
 ## The four highlights
 
-1. Pin a post to the top of a room: #11041 (store, routes, CLIs), #11056 (the room page's Pinned strip, Pin to the top in a post's ... menu, Unpin with Undo). Both platforms.
+1. Pin a post to the top of a room: #11041 (store, routes, CLIs), #11056 (the room page's Pinned strip, Pin to the top in a post's ... menu, Unpin with Undo). Both platforms. The line does not say five: the menu always pins as the kind status, and a new status pin replaces the last (engine/roompins.js, pjPinPost), so a person holds one pin from the menu; agents' other kinds make up the five, and the CLI note says so.
 2. The phone apps, from Settings: #10955. Settings, Kosmos+ shows the App Store and Google Play badges, each linking to its listing. Both platforms. Left out of the line: the desktop App Store badge at the bottom left, which shows only in a wide window with hover and can be closed for 30 days.
-3. Remove your main Claude account: #10961. "Its agents can be moved first" rather than "Kosmos offers to move them": the offer appears only when another Claude account is checked live and Move would accept it. "Stays gone until you sign in again" rather than "stays removed": it comes back on a Kosmos sign-in there, a different account in that folder, or Show it.
+3. Remove your main Claude account: #10961. "Until you sign in to it again in Kosmos": a Claude session writing the same sign-in back does not bring it back; a sign-in finished in Kosmos does (as do a different account in that folder, or Show it). The line leaves out the offer to move its agents first, which appears only when another Claude account is checked live and Move would accept it.
 4. The Assigner says why: #10963. The reason is written to the task's activity (board, `kosmos task show`, iPhone).
 
 **Android (highlight 2):** named because the Play link #10955 shows is a live public listing, read 12-14 02:42 (Install button, 10+ downloads, updated Oct 13, 2026; a made-up id is Google's not-found page). Splinter 02:39: name Android only if so. Recorded on #11086.

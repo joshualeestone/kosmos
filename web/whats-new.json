@@ -4,7 +4,7 @@
     {
       "icon": "chat",
       "title": "Pin a post to the top of a room",
-      "line": "A room can keep up to five posts pinned above its conversation. Pin one with Pin to the top in its ... menu; Unpin can be undone."
+      "line": "Pin to the top, in a post's ... menu, keeps it above the room's conversation, beside any posts agents pinned. Unpin can be undone."
     },
     {
       "icon": "phone",
@@ -14,7 +14,7 @@
     {
       "icon": "shield",
       "title": "Remove your main Claude account",
-      "line": "In Settings, AI Models, your first Claude account now has Remove. It stays gone until you sign in again, and its agents can be moved first."
+      "line": "Your first Claude account now has Remove in Settings, AI Models. It stays gone until you sign in to it again in Kosmos."
     },
     {
       "icon": "tasks",
