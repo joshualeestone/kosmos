@@ -98,6 +98,7 @@ test('#4582: unreachable keeps the piped reply; a timeout is a "maybe" (exit 3) 
   const slow = await run(['reply', '--stdin'], () => { const e = new Error('timed out'); e.name = 'TimeoutError'; throw e; }, piped('SLOW'));
   assert.equal(slow.code, 3, slow.err);
   assert.match(slow.err, /may have been kept/);
+  assert.match(slow.err, /check with kosmos reply --status before/, 'kosmos#11114: the line names the check');
   assert.doesNotMatch(slow.err, /saved at/);
 });
 
