@@ -889,9 +889,10 @@ function storedProblem(raw) {
  *      single-LINE 1198B paste lost ~600B off its head, so it is paste VOLUME,
  *      not line count). (kosmos#11042: on Claude Code 2.1.346 that head is not
  *      lost; it is folded into a "[Pasted text #N]" chip, which a screen read
- *      cannot see into, and the agent still gets it.) The body is pasted in sub-threshold chunks with NO Enter
- *      between them; the composer accumulates them and the single Enter below
- *      submits the whole thing as one turn. 256B stays well under the ceiling.
+ *      cannot see into, and the agent still gets it.) The body is pasted in
+ *      sub-threshold chunks with NO Enter between them; the composer
+ *      accumulates them and the single Enter below submits the whole thing as
+ *      one turn. 256B stays well under the ceiling.
  *
  *   2. WAIT BEFORE THE ENTER. paste-buffer streams the buffer's bytes into the
  *      pane; an Enter that arrives before that stream has flushed through the
@@ -952,8 +953,8 @@ function pasteToEnterMs(byteLen) {
  * in fact reassemble — but keeping cuts on character boundaries matches
  * claude-msg, keeps each chunk independently valid UTF-8 (so a stray decode in
  * any consumer cannot corrupt it), and stays correct with bracketed-paste `-p`
- * (which DOES insert markers between chunks): Gemini gets that, cut by
- * chunkMarked below.
+ * (which DOES insert markers between chunks): Gemini and Claude Code get that,
+ * cut by chunkMarked below (kosmos#11042).
  *
  * ⚠️ EXPORTED so the suite exercises THIS boundary logic rather than a copy of
  * it — the same reason claude-msg exposes its `--split-chunks` seam.
@@ -1050,7 +1051,7 @@ function bufferArg(chunk) {
    before: it was never late. Codex takes 8,340 characters whole without them (7 of 7) and Grok 8,111 (9 of 9), so they
    get none, and Antigravity and Muse were not measured.
    kosmos#11042: Claude Code gets them too. Unmarked, our pieces reach it as one stream, and when a busy computer hands it
-   several at once (four pieces, 1,002 and 1,022 characters, in this computer's own transcripts) it takes them as one
+   several at once (four pieces, 1,002 and 1,022 characters, in agents' transcripts on one install) it takes them as one
    paste and folds them into a "[Pasted text #N]" chip: the agent then gets that stretch as a pasted block, cut
    mid-sentence, and the rest as typed text, which is how the idle reminder and the feedback request arrived cut in two.
    Marked, each piece is a paste of its own, at most PASTE_CHUNK_BYTES, under the size Claude Code folds (CHIP_MIN_CHARS),
@@ -1083,11 +1084,15 @@ function chunkMarked(str, maxBytes) {
   if (i < buf.length) chunks.push(buf.toString('utf8', i));
   return chunks;
 }
+/* The pieces a line is pasted in: marked ones are cut by chunkMarked, and a line of one piece is never marked. One
+   function, so the paste and the composer's count of our pieces (multiLineFoldOfOurs) cut alike (kosmos#11042). */
+function pasteChunks(wire, marked) {
+  const plain = chunkUtf8(wire, PASTE_CHUNK_BYTES);
+  return marked && plain.length > 1 ? { chunks: chunkMarked(wire, PASTE_CHUNK_BYTES), marks: ['-p'] } : { chunks: plain, marks: [] };
+}
 /* `opened` (kosmos#10797): asked before every piece after the first; true means a question is open now, and no more is typed. */
 function* pasteWireSteps(target, wire, marked, opened) {
-  const plain = chunkUtf8(wire, PASTE_CHUNK_BYTES);
-  const marks = marked && plain.length > 1 ? ['-p'] : [];
-  const chunks = marks.length ? chunkMarked(wire, PASTE_CHUNK_BYTES) : plain;
+  const { chunks, marks } = pasteChunks(wire, marked);
   // ⚠️ DEFENSIVE: an empty wire pastes nothing, and if this returned "success"
   // deliver would press a BARE Enter — a submit into whatever is on screen, which
   // on a permission prompt takes the highlighted default. `messageProblem` +
@@ -1232,7 +1237,8 @@ function foldedFromOurs(t, wire) {
 function multiLineFoldOfOurs(t, wire) {
   const chips = t.match(/\[Pastedtext#\d+\+\d+lines\]/g);
   if (!chips || chips.join('') !== t) return false;
-  const chunks = chunkUtf8(String(wire || ''), PASTE_CHUNK_BYTES).length;
+  /* The composer is read for Claude Code panes only (composerReadable), so our pieces are counted as one is pasted. */
+  const chunks = pasteChunks(String(wire || ''), pasteMarked({ runner: 'claude' })).chunks.length;
   if (chunks < 2 || chips.length !== chunks) return false;
   const nums = chips.map((c) => Number(/#(\d+)/.exec(c)[1]));
   return nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);

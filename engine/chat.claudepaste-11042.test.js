@@ -70,9 +70,10 @@ test('#11042: no marked piece is big enough for Claude Code to fold, and the pie
   assert.ok(chat.PASTE_CHUNK_BYTES < CHIP_MIN_CHARS, chat.PASTE_CHUNK_BYTES + ' vs ' + CHIP_MIN_CHARS);
   for (const text of [REQUEST, STRESS]) {
     const { sets } = deliverTo('claude', text);
-    for (const piece of sets) assert.ok(Buffer.byteLength(piece) <= chat.PASTE_CHUNK_BYTES, 'a piece of ' + Buffer.byteLength(piece) + ' bytes');
     /* A piece that ends in a semicolon is written escaped (bufferArg, kosmos#10395); tmux stores it unescaped. */
-    assert.equal(sets.map((p) => (p.endsWith('\\;') ? p.slice(0, -2) + ';' : p)).join(''), chat.cleanMessage(text));
+    const stored = sets.map((p) => (p.endsWith('\\;') ? p.slice(0, -2) + ';' : p));
+    for (const piece of stored) assert.ok(Buffer.byteLength(piece) <= chat.PASTE_CHUNK_BYTES, 'a piece of ' + Buffer.byteLength(piece) + ' bytes');
+    assert.equal(stored.join(''), chat.cleanMessage(text));
   }
 });
 
@@ -85,3 +86,28 @@ test('#11042: a short line still goes to Claude Code as one unmarked piece, and 
   assert.ok(codex.pastes.length >= 2, 'the notice did not go to Codex in pieces: ' + JSON.stringify(codex.verdict));
   assert.equal(codex.pastes.some((c) => c.includes('-p')), false, 'Codex was sent marks it was never measured with');
 });
+
+/* The composer's count of our pieces (a fold of one several-lines chip per piece, kosmos#8333) follows the cut the paste
+   used. Marked pieces are cut by chunkMarked, which can give a different count from chunkUtf8 for the same line. */
+test('#11042: a fold of one chip per marked piece is still read as ours when the two cuts count differently', () => {
+  const { chunkMarked } = chat._pasteForTest;
+  const words = ['alpha', '/tmp/x', '~/notes', './run.sh', 'C:/x', 'a-much-longer-word-here', 'b', '"q"'];
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;   // fixed seed: the same lines every run
+  let wire = '';
+  for (let t = 0; t < 2000 && !wire; t += 1) {
+    const len = 300 + Math.floor(rnd() * 3000);
+    let w = '';
+    while (w.length < len) w += words[Math.floor(rnd() * words.length)] + ' ';
+    w = w.trim();
+    if (chunkUtf8Count(w) !== chunkMarked(w, chat.PASTE_CHUNK_BYTES).length) wire = w;
+  }
+  assert.ok(wire, 'no line found whose two cuts count differently, so this test would prove nothing');
+  const n = chunkMarked(wire, chat.PASTE_CHUNK_BYTES).length;
+  const box = Array.from({ length: n }, (_, i) => `[Pasted text #${i + 3} +2 lines]`).join('');
+  assert.equal(chat.composerHolds(box, wire, true), 'ours', n + ' marked pieces vs ' + chunkUtf8Count(wire) + ' plain');
+  /* The control: a chip count that matches neither cut is not ours. */
+  const extra = box + `[Pasted text #${n + 3} +2 lines]`;
+  assert.equal(chat.composerHolds(extra, wire, true), 'other');
+});
+function chunkUtf8Count(w) { return chat.chunkUtf8(w, chat.PASTE_CHUNK_BYTES).length; }
