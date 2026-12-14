@@ -434,6 +434,13 @@ check(Tasks.leaveMissedWords(number: 4, status: 409, body: Data(#"{"error":"that
 check(Tasks.leaveMissedWords(number: 4, status: 409, body: Data(#"{"error":"that task is closed"}"#.utf8)) == "That task is closed.", "409 closed: the Mac's words, as a sentence")
 check(Tasks.leaveMissedWords(number: 4, status: 404, body: Data(#"{"error":"there is no task by that number"}"#.utf8)) == "There is no task by that number.", "404: the Mac's words")
 check(Tasks.leaveMissedWords(number: 4, status: 0, body: nil) == "We could not reach Kosmos, so nothing was changed.", "no answer: nothing was changed")
+check(Tasks.leaveMissedWords(number: 4, status: 403, body: Data(#"{"error":"only the person can leave a missed run"}"#.utf8)) == Board.phoneShutOut,
+      "kosmos#11028: the Mac's own 403 is the phone's sign-in line, never its words")
+check(Tasks.leaveMissedWords(number: 4, status: 403, body: Data("<html>Access denied by the gate</html>".utf8)) == Board.phoneShutOut,
+      "kosmos#11028: a gate's or the relay's 403 is too")
+check(Tasks.leaveMissedWords(number: 4, status: 401, body: Data(#"{"error":"sign in"}"#.utf8)) == Board.phoneShutOut, "kosmos#11028: and a 401")
+check(Tasks.leaveMissedWords(number: 4, status: 400, body: Data(#"{"error":"we could not read that request"}"#.utf8)) == "We could not read that request.",
+      "kosmos#11028 CONTROL: any other refusal is still the Mac's own sentence")
 check(Tasks.leaveMissedWords(number: 4, status: 500, body: nil) == "That was not saved.", "an answer with no words")
 // Review 7: wiring is read from the view with // comments cut and whitespace collapsed, so a reflowed line still
 // matches and a line kept only in a comment does not. (A // inside a string literal would cut that line short; none of
@@ -527,7 +534,42 @@ let missedAgain = Board.TasksRead(tasks: [missedDown, row(2, "working")], roster
 let notPulled = Tasks.keepingPlaces(movedOnce, with: missedAgain, project: nil, released: [missedDown.id])
 check(notPulled.first(where: { $0.group.key == "assigned" })?.rows.map(\.number) == [1], "a left row that misses again keeps its place until the next layout")
 check(notPulled.first(where: { $0.group.key == "decision" }) == nil, "and is not pulled back into Needs Your Decision under the thumb")
-check(tabCode.contains("leftIds") && viewCode.contains(".onChange(of: leftIds) { _ in update() }"), "a release that comes after an equal read still moves the row")
+check(viewCode.contains(".onChange(of: leftIds) { _ in update() }"), "a release that comes after an equal read still moves the row")   // kosmos#11028: the vacuous tabCode half is gone
+
+section("kosmos#11028 item 3: a left row is forgotten once it has moved, or once a layout places it")
+check(Tasks.stillLeft([missedDown.id], drawn: drawnDecision, laidOut: false) == [missedDown.id], "still under Needs Your Decision after a live read: it is still waiting for its move")
+check(Tasks.stillLeft([missedDown.id], drawn: leftMoved, laidOut: false).isEmpty, "drawn in its new group: the move is done, so it is forgotten")
+check(Tasks.stillLeft([missedDown.id], drawn: drawnDecision, laidOut: true).isEmpty, "a layout that draws it under Needs Your Decision: there on its own account, so it is forgotten")
+check(Tasks.stillLeft(["p9#77"], drawn: drawnDecision, laidOut: false).isEmpty, "drawn nowhere (gone, or another project chosen): forgotten")
+// The bug: a forgotten row that returns to Needs Your Decision and is answered some other way keeps its place.
+let back = Tasks.sections(missedAgain, project: nil)
+let answeredElsewhere = Board.TasksRead(tasks: [row(1, "working") { $0.repeating = true }, row(2, "working")], rosterUnknown: false)
+let kept11028 = Tasks.keepingPlaces(back, with: answeredElsewhere, project: nil, released: Tasks.stillLeft([missedDown.id], drawn: back, laidOut: true))
+check(kept11028.first(where: { $0.group.key == "decision" })?.rows.map(\.number) == [1], "a row a layout drew back under Needs Your Decision does not jump out under the thumb")
+let jumped = Tasks.keepingPlaces(back, with: answeredElsewhere, project: nil, released: [missedDown.id])
+check(jumped.first(where: { $0.group.key == "decision" }) == nil, "CONTROL: still released, it would jump (the card's bug)")
+// The project filter together with released: a left row in the chosen project moves; one in another project is not drawn.
+let leftTwoProjects = Board.TasksRead(tasks: [missedDown, row(5, "decision", project: "p2")], rosterUnknown: false)
+let drawnP1 = Tasks.sections(leftTwoProjects, project: "p1")
+let afterP1 = Tasks.keepingPlaces(drawnP1, with: Board.TasksRead(tasks: [row(1, "assigned") { $0.repeating = true }, row(5, "decision", project: "p2")], rosterUnknown: false),
+                                  project: "p1", released: [missedDown.id, row(5, "decision", project: "p2").id])
+check(afterP1.contains(where: { $0.group.key == "assigned" && $0.rows.map(\.number) == [1] }) && afterP1.first(where: { $0.group.key == "decision" }) == nil,
+      "filtered to one project, its left row still moves, and the other project's row is not drawn")
+check(Tasks.stillLeft([row(5, "decision", project: "p2").id], drawn: drawnP1, laidOut: false).isEmpty, "a left row of a project not shown is forgotten")
+check(viewCode.contains("forgetSettled(laidOut: false)") && viewCode.contains("forgetSettled(laidOut: true)"), "both the live read and the layout forget settled rows")
+// Review 1: what is handed back, both ways, and a layout while a Leave it is in the air.
+check(Tasks.settled([missedDown.id], drawn: leftMoved, laidOut: false, leaving: false) == [missedDown.id], "a moved row is handed back to forget")
+check(Tasks.settled([missedDown.id], drawn: drawnDecision, laidOut: false, leaving: false).isEmpty, "one still waiting to move is not")
+check(Tasks.settled([missedDown.id], drawn: drawnDecision, laidOut: true, leaving: false) == [missedDown.id], "a layout's row is handed back")
+check(Tasks.settled([missedDown.id], drawn: drawnDecision, laidOut: true, leaving: true).isEmpty, "but not while a Leave it is in the air: that layout may have drawn a read from before its answer")
+check(viewCode.contains("let done = Tasks.settled(leftIds, drawn: shown, laidOut: laidOut, leaving: leavingMissed) if !done.isEmpty { forgetLeft(done) }"), "the list hands back exactly what Tasks.settled names")
+check(tabCode.contains("forgetLeft: { leftIds.subtract($0) }"), "the tab drops what the list hands back")
+
+section("kosmos#11028 item 2: Leave it's answer is brought into view")
+check(tabCode.range(of: #"notice\.set\(line, fromLeave: true\); leaveAnswers \+= 1"#, options: .regularExpression) != nil, "every answer counts, refusals too")
+check(tabCode.contains("leaveAnswers: leaveAnswers"), "the list is told")
+check(viewCode.contains(".onChange(of: leaveAnswers) { _ in withAnimation(reduceMotion ? nil : .default) { scroller.scrollTo(Self.noticeAnchor, anchor: .top) } }"), "a new answer scrolls to the line, without motion when Reduce Motion is on")
+check(viewCode.range(of: #"Text\(notice\)[^}]*\} \} \.id\(Self\.noticeAnchor\) \}"#, options: .regularExpression) != nil, "review 1: the anchor is the header itself (a visible element), not the empty section")
 check(tabCode.contains("leaving.dropped(); leftIds = []"), "a Mac or account switch forgets them")
 
 print("")

@@ -259,7 +259,8 @@ enum Tasks {
     /// fresh state belongs to, as the page's re-render does, instead of staying where they were drawn with no buttons.
     /// Review 10: one move only. A released row moves when it is drawn under Needs Your Decision (where Leave it was) and
     /// its fresh state is not decision; once drawn elsewhere it keeps its place on every later read like any other row,
-    /// and a stale read that still says decision does not pull it back.
+    /// and a stale read that still says decision does not pull it back. kosmos#11028: a left row that misses again keeps
+    /// its drawn group until the next layout, as every row a live read changes does; stillLeft forgets it once moved.
     static func keepingPlaces(_ shown: [Section], with fresh: Board.TasksRead, project: String?, released: Set<String> = []) -> [Section] {
         let rows = scoped(fresh.tasks, project: project)
         var byId: [String: Board.TaskRow] = [:]
@@ -284,6 +285,21 @@ enum Tasks {
             if ts.isEmpty && ask.isEmpty && !unknown { return nil }
             return Section(group: g, rows: ts, unknown: unknown, asking: ask)
         }
+    }
+
+    /// kosmos#11028 item 3: the left rows still waiting for their one move. A row stays released only while a live read
+    /// still draws it under Needs Your Decision, where Leave it was. It is forgotten once it is drawn anywhere else (the move
+    /// is done), once it is drawn nowhere (gone, or another project chosen), and once a layout draws it at all (a layout
+    /// places every row by its own state, so a row it puts under Needs Your Decision is there again on its own account:
+    /// still released, it would jump out of the group under the thumb when it is next answered some other way).
+    static func stillLeft(_ released: Set<String>, drawn: [Section], laidOut: Bool) -> Set<String> {
+        guard !laidOut else { return [] }
+        return released.filter { id in drawn.contains { $0.group.key == "decision" && $0.rows.contains { $0.id == id } } }
+    }
+    /// kosmos#11028 review 1: what the list hands back to forget after a live read or a layout. While a Leave it is in the
+    /// air a layout counts as a live read: it may have drawn a read from before the answer, and the row must still move.
+    static func settled(_ released: Set<String>, drawn: [Section], laidOut: Bool, leaving: Bool) -> Set<String> {
+        released.subtracting(stillLeft(released, drawn: drawn, laidOut: laidOut && !leaving))
     }
 
     // The questions a live update shows (reviews 1 and 2 of #7797). Every place shows the FRESH row, and the route never
@@ -659,6 +675,9 @@ enum Tasks {
     static func leaveMissedWords(number: Int, status: Int, body: Data?) -> String {
         if (200...299).contains(status) { return "Left task \(number) for its next run." }
         if status == 0 { return "We could not reach Kosmos, so nothing was changed." }
+        // kosmos#11028: a 401 or 403 is the phone's sign-in line, never the Mac's or a gate's words (kosmos#7840's rule,
+        // as Files, Settings, Agent info and AI policies have it; the Mac's own 403 here is "only the person can ...").
+        if status == 401 || status == 403 { return Board.phoneShutOut }
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let why = obj?["error"] as? String ?? ""
         if status == 409 && why.contains("not waiting on you") { return "Task \(number) is no longer waiting on you." }

@@ -22,6 +22,7 @@ struct TasksTab: View {
     @State private var notice = Tasks.TabNotice()
     @State private var leaving = Tasks.LeaveFlight()
     @State private var leftIds: Set<String> = []   // review 8: rows Leave it moved, released from their drawn group
+    @State private var leaveAnswers = 0   // kosmos#11028 item 2: counts Leave it's answers, so the list brings its line into view
     @State private var newTaskDraft = NewTask.Draft()   // kept when the sheet closes, as the board keeps its draft
     @State private var newTaskHeld: NewTask.Held?        // words that got "could not tell", kept with the draft
 
@@ -46,6 +47,7 @@ struct TasksTab: View {
                               refresh: { await client.refreshTasks() },
                               newTask: { picked in notice.set(nil); newTaskFor = NewTaskStart(picked: picked) },
                               leaveMissed: leaveMissed, leavingMissed: leaving.busy, leftIds: leftIds,
+                              forgetLeft: { leftIds.subtract($0) }, leaveAnswers: leaveAnswers,
                               notice: notice.line, switcher: AnyView(MacSwitcher(client: client)), project: $listProject)
                 }
             }
@@ -122,7 +124,7 @@ struct TasksTab: View {
             let got = await client.throughMac { Tasks.leaveMissedRequest(mac: $0, project: t.projectId, number: t.number) }
             guard epoch == client.chatEpoch else { leaving.ended(flight); return }
             let line = Tasks.leaveMissedWords(number: t.number, status: got?.1.statusCode ?? 0, body: got?.0)
-            notice.set(line, fromLeave: true)
+            notice.set(line, fromLeave: true); leaveAnswers += 1   // kosmos#11028: a refusal changes no row, so its line must be seen
             if got != nil { leftIds.insert(t.id) }   // reviews 8, 9: any answer (a 409 too: no longer waiting), before the read, so it moves
             UIAccessibility.post(notification: .announcement, argument: line)
             await client.refreshTasks()
@@ -170,6 +172,8 @@ struct TasksView: View {
     var leaveMissed: ((Board.TaskRow) -> Void)? = nil   // kosmos#10161: optional, so the samples and checks need none
     var leavingMissed = false   // review 1: one is in the air, so the buttons say so instead of doing nothing
     var leftIds: Set<String> = []   // review 8: rows the person left; a live read moves them to their new group
+    var forgetLeft: (Set<String>) -> Void = { _ in }   // kosmos#11028 item 3: rows whose one move is done, or a layout placed
+    var leaveAnswers = 0   // kosmos#11028 item 2: a new Leave it answer scrolls its line into view
     var notice: String? = nil
     // kosmos#7343: the computer switcher for the shared bar (TasksTab passes it; previews and tests need none).
     var switcher: AnyView? = nil
@@ -180,6 +184,7 @@ struct TasksView: View {
     @State private var completedOpen = false
     @State private var sampleScrolled = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion   // kosmos#11028 review 1, as SignInView's
 
     var body: some View {
         content
@@ -261,6 +266,9 @@ struct TasksView: View {
                         Text(notice).font(.footnote).foregroundColor(Palette.primary).textCase(nil)
                     }
                 }
+                // kosmos#11028 item 2: as the page's msg.focus(), Leave it's answer is scrolled to. Review 1: on the header
+                // itself, a visible element, as Settings' targets are (this section has no rows to land on).
+                .id(Self.noticeAnchor)
             }
             ForEach(shown, id: \.group.key) { s in
                 if s.group.key == "closed" {
@@ -290,6 +298,9 @@ struct TasksView: View {
         .scrollContentBackground(.hidden)
         .background(Palette.ground)
         .dotsRefresh { await refresh(); layOut() }
+        // kosmos#11028 item 2: Leave it's answer is the header line, so on a row scrolled down a refusal (closed, 404,
+        // unreachable) would change nothing a sighted person can see. Its line is brought into view, as the page does.
+        .onChange(of: leaveAnswers) { _ in withAnimation(reduceMotion ? nil : .default) { scroller.scrollTo(Self.noticeAnchor, anchor: .top) } }
         // A moment after appearing: at appear the rows are not drawn yet and a scroll goes nowhere, and `shown` is
         // already set by then, so a change of it never fires either (both tried, both shot the top of the list).
         .onAppear {
@@ -307,6 +318,8 @@ struct TasksView: View {
         }
         }
     }
+
+    static let noticeAnchor = "tasks-notice"
 
     // Screenshots only (a Debug build with KOSMOS_SAMPLE_AGENTS=1, as the other tabs' samples): Completed open, and the
     // list scrolled to its end, for the design review's "Completed clears the tab bar" shot. Release has neither.
@@ -506,6 +519,7 @@ struct TasksView: View {
         if let p = project, !Tasks.pickerProjects(read).contains(where: { $0.id == p }) { project = nil }
         shown = Tasks.sections(read, project: project)
         laidOutFor = project
+        forgetSettled(laidOut: true)
     }
     // A live read: rows change in place and keep their group until the next layout (slice 1's rule).
     // A read that is gone (another Mac, signed out) carries nothing over: the next one is laid out afresh, All projects.
@@ -515,6 +529,12 @@ struct TasksView: View {
         if let p = project, !Tasks.pickerProjects(read).contains(where: { $0.id == p }) { project = nil; layOut(); return }
         if laidOutFor != project || shown.isEmpty { layOut(); return }
         shown = Tasks.keepingPlaces(shown, with: read, project: project, released: leftIds)
+        forgetSettled(laidOut: false)
+    }
+    // kosmos#11028 item 3: hands back the left rows that no longer wait for a move (Tasks.stillLeft), so none stays released.
+    private func forgetSettled(laidOut: Bool) {
+        let done = Tasks.settled(leftIds, drawn: shown, laidOut: laidOut, leaving: leavingMissed)
+        if !done.isEmpty { forgetLeft(done) }
     }
 }
 
