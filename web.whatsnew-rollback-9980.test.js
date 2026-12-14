@@ -164,11 +164,11 @@ test('kosmos#9980 review 2: the rollback route records the version as seen only 
   assert.notEqual(at, -1);
   const route = server.slice(at, server.indexOf("say(200, { ok: true, rollingBackTo: rollback.version, startedAt: startedStamp('rollback') });", at));
   const began = route.indexOf('try { started = updates.beginRollback(); }');
-  /* kosmos#11076: and only once the rollback's first word is not a refusal (a refused press records nothing). */
-  const refused = route.indexOf("if (first && first.ok === false) { say(409,");
+  /* kosmos#11076 review 1: and BEFORE the press waits for the helper's first word, which can stop this board first. */
+  const waits = route.indexOf('Promise.resolve(started).then(');
   const seen = route.indexOf("require('./engine/whatsnew').seenAfterRollback(rec, rollback.version, updates.newer)");
   assert.ok(began !== -1 && seen > began, 'the seen record is not raised after beginRollback in the rollback route');
-  assert.ok(refused > began && seen > refused, 'the seen record is raised before a refused rollback is answered');
+  assert.ok(waits !== -1 && seen < waits, 'the seen record waits for the helper, which can stop the board before it is written');
   assert.match(route.slice(seen), /store\.saveFlushed\(seenFile, JSON\.stringify\(next\) \+ '\\n'\)/);
 });
 
