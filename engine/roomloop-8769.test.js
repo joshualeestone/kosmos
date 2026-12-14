@@ -160,19 +160,19 @@ test('review 7: `held` as a function is asked only when a line is said, and one 
 /* kosmos#11043: the step before the pause. budgetNote says how many times agents' posts woke one another in the last hour,
    from half the cap, as a warning from 80% of it, at the cap with no pause begun as the last word before one, and
    nothing while a pause lasts (the pause lines say that). */
-test('#11043: the wake count is said from half the cap, warned from 80%, and not at the cap or in a pause; reading starts nothing', () => {
+test('#11043: the wake count is said from half the cap, warned from 80%, said as the last word at the cap, not in a pause; reading starts nothing', () => {
   roomloop.setCapForTests(10);
   const now = 1_000_000_000_000;
   for (let i = 0; i < 4; i++) roomloop.noteWake('p', now - 100 - i);
   assert.equal(roomloop.budgetNote('p', now), '', 'CONTROL: under half the cap says nothing');
   roomloop.noteWake('p', now - 50);
-  assert.equal(roomloop.budgetNote('p', now), 'Agents\' posts here have woken one another 5 of 10 times in the last hour. At 10, Kosmos pauses agents waking each other in this project for an hour (your person\'s post in the room ends it)');
+  assert.equal(roomloop.budgetNote('p', now), 'Agents\' posts here have woken one another 5 of 10 times in the last hour. At 10, the next agent post here starts an hour\'s pause on agents waking each other (your person\'s post in the room ends it)');
   roomloop.noteWake('p', now - 40); roomloop.noteWake('p', now - 30);
   assert.match(roomloop.budgetNote('p', now), /^Agents' posts here have woken one another 7 of 10 /, '70% is not yet a warning');
   roomloop.noteWake('p', now - 20);
   assert.match(roomloop.budgetNote('p', now), /^Near the automatic limit: agents' posts here have woken one another 8 of 10 times in the last hour\. At 10, /);
   roomloop.noteWake('p', now - 10); roomloop.noteWake('p', now - 5);
-  assert.match(roomloop.budgetNote('p', now), /^At the automatic limit: agents' posts here have woken one another 10 of 10 times in the last hour\. The next agent post here starts a pause of an hour/, 'review 1: the post that used the last wake is told');
+  assert.match(roomloop.budgetNote('p', now), /^At the automatic limit: agents' posts here have woken one another 10 of 10 times in the last hour\. While the count stays there, the next agent post here starts an hour's pause, in which a post that asks more than one member wakes no one \(a post to exactly one member may still get through; /, 'review 1: the post that used the last wake is told');
   assert.equal(roomloop.pausedNow('p', now), true);
   assert.equal(roomloop.readerNote('p', now) !== '', true, 'CONTROL: the reader line speaks at the cap');
   // The read started nothing: no pause is recorded, so a wake aging out brings the count back below the cap.

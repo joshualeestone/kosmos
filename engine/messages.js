@@ -4647,7 +4647,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      posts started meanwhile all read "not paused" and run past the cap. `charged` is the members this post wakes. A post
      that then reaches nobody still counts: the cap is a backstop, and it errs toward quiet. */
   if (operator !== true && !loopPaused && charged > 0) require('./roomloop').noteWake(projectId);
-  /* kosmos#11043: taken here, once the wake is counted, so it includes this post; built into the answer by result(). */
+  /* kosmos#11043: taken here, once the wake is counted, so it includes this post; built into the answer by result(), which
+     runs only through finishDeliveries below. A finishDeliveries call moved above this line would read it before it exists. */
   const wakeNote = operator !== true && !loopPaused && charged > 0 ? require('./roomloop').budgetNote(projectId) : '';
   if (oneThrough) require('./roomloop').pairTake(projectId, from, askedHere[0]);   // kosmos#7461: spent only by a post that got this far
 

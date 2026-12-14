@@ -127,7 +127,7 @@ test('kosmos#8569: a post that reached nobody (every other member switched off h
 
 /* kosmos#11043, as install/kosmos: the wake count is printed after the verdict and before the ambiguous-mention note. */
 test('kosmos#11043: a placed or unconfirmed post prints the wake count, before the note; none without it', async () => {
-  const WAKE = 'Agents\' posts here have woken one another 20 of 40 times in the last hour. At 40, Kosmos pauses agents waking each other in this project for an hour (your person\'s post in the room ends it)';
+  const WAKE = 'Agents\' posts here have woken one another 20 of 40 times in the last hour. At 40, the next agent post here starts an hour\'s pause on agents waking each other (your person\'s post in the room ends it)';
   const r = await post({ state: 'placed', id: 'm1', outcomes: { a: 'placed' }, wakeNote: WAKE, ambiguousNote: NOTE });
   assert.equal(r.code, 0);
   assert.deepEqual(r.out, ['Posted to proj. Everyone on it has it waiting.', WAKE + '.', NOTE]);
