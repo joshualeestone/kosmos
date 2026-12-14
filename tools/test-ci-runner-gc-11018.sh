@@ -181,7 +181,8 @@ if [ "$rc" = 0 ] && ! has "$D" "$gone" && ! has "$D" "$rlog" && has "$D" "$head0
   && [ "$(cd "$D" && G rev-parse HEAD)" = "$merge" ] && [ "$(cd "$D" && G rev-parse refs/remotes/pull/1/merge)" = "$merge" ] \
   && [ "$(cd "$D" && G rev-parse refs/remotes/origin/main)" = "$head0" ] && [ "$(packs "$D")" = 1 ] && [ "$(missing "$D")" = "$m0" ] && [ "$(inpack "$D")" = "$(distinct "$D")" ] \
   && grep -q '^runner kosmos-ci-agent1s, before: ' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" && grep -q '^freed ' "$T/log" \
-  && grep -q "^reachable objects not on disk: $m0 before, $m0 after" "$T/log" && grep -q '^git version ' "$T/log"; then
+  && grep -q "^reachable objects not on disk: $m0 before, $m0 after" "$T/log" && grep -q '^git version ' "$T/log" \
+  && ! grep -q 'left the disk' "$T/log"; then
   pass "the named runner: one pack, no duplicate copies; the unreachable and reflog-only commits gone; the pull merge, detached HEAD and origin/main stay; before and after printed; no network"
 else
   fail "the named runner: rc $rc, packs $(packs "$D"), copies $(inpack "$D") of $(distinct "$D"), gone kept $(has "$D" "$gone" && echo yes || echo no), reflog-only kept $(has "$D" "$rlog" && echo yes || echo no), merge kept $(has "$D" "$merge" && echo yes || echo no); $(tail -3 "$T/log")"
@@ -205,6 +206,21 @@ make "$D" && runnerize "$D" || { echo "FAIL could not rebuild the fixture"; exit
 rlog="$(cat "$D.reflog")"
 if cmp -s "$T/body.sh" "$T/body.real"; then fail "CONTROL: the reflog expire line was not found, so the control changed nothing"
 else rc="$(run "$D" kosmos-ci-agent1s)"; has "$D" "$rlog" && pass "CONTROL: without the reflog expire the reflog-only commit stays (rc $rc), so that arm can fail" || fail "CONTROL: the reflog-only commit went without the reflog expire"; fi
+cp "$T/body.real" "$T/body.sh"
+
+# kosmos#11018 run 49189170771: the gc can drop reachable objects a partial clone fetches again. A missing() that
+# counts 3 before and 10 after stands in for it: the job still passes, prints the size after, and says how many.
+sed 's/^ *missing() {.*/          missing() { c=$(cat "$GITHUB_WORKSPACE.misscalls" 2>\/dev\/null || echo 0); echo $((c + 1)) > "$GITHUB_WORKSPACE.misscalls"; if [ "$c" = 0 ]; then echo 3; else echo 10; fi; }/' "$T/body.real" > "$T/body.sh"
+make "$D" && runnerize "$D" || { echo "FAIL could not rebuild the fixture"; exit 1; }
+rm -f "$D.misscalls"
+if cmp -s "$T/body.sh" "$T/body.real"; then fail "the missing() line was not found, so the rise case changed nothing"
+else rc="$(run "$D" kosmos-ci-agent1s)"
+  [ "$rc" = 0 ] && grep -q '^reachable objects not on disk: 3 before, 10 after' "$T/log" && grep -q '^runner kosmos-ci-agent1s, after: ' "$T/log" \
+    && grep -q '^::notice::7 reachable objects left the disk on kosmos-ci-agent1s' "$T/log" \
+    && pass "reachable objects left the disk: noted with the count, the size after still printed, the job passes" \
+    || fail "a rise in reachable objects not on disk: rc $rc, $(tail -3 "$T/log")"
+fi
+rm -f "$D.misscalls"
 cp "$T/body.real" "$T/body.sh"
 
 if [ "$fails" -ne 0 ]; then echo "test-ci-runner-gc-11018: $fails failed"; exit 1; fi
