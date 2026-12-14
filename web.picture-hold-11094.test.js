@@ -1,0 +1,136 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11094 (Josh, 2026-12-14 10:11: "the conversation keeps jumping back up randomly"): a picture above a reader
+ * who is back in the direct conversation must not move the message they are on when it loads late. holdFloorOnResize
+ * keeps that place (the first message starting in view) and puts it back on a picture's load or error. This drives the
+ * real page functions against a stub box whose rows have positions, so each rule can be broken on its own:
+ *   - a picture ABOVE the held message loading and growing puts the reader back (CONTROL: without the hold they move);
+ *   - a picture BELOW it, or inside it, leaves it where it was, so scrollTop is not written at all;
+ *   - a reader at the newest message is left alone (that is pinToBottom's work);
+ *   - a repaint that re-reads the place before the scroll event says the reader left the floor does not lose the place.
+ * The browser check docs/browser-checks/render-dm-picture-hold-11094.js runs the same in a real engine.
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const nodePath = require('node:path');
+
+function pageFnSource(name) {
+  const raw = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+  const script = raw.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const start = script.indexOf('function ' + name + '(');
+  assert.ok(start > -1, name + ' vanished from the page');
+  let depth = 0;
+  for (let k = script.indexOf('{', start); k < script.length; k += 1) {
+    if (script[k] === '{') depth += 1;
+    else if (script[k] === '}') { depth -= 1; if (depth === 0) return script.slice(start, k + 1); }
+  }
+  throw new Error('could not find the end of ' + name);
+}
+
+const hold = new Function('ResizeObserver', 'requestAnimationFrame', [
+  'const THREAD_BOTTOM_SLACK = 4;',
+  pageFnSource('threadRowWordsTop'),
+  pageFnSource('threadAnchor'),
+  pageFnSource('restoreThreadAnchor'),
+  pageFnSource('holdFloorOnResize'),
+  'return holdFloorOnResize;',
+].join('\n'))(undefined, undefined);
+
+/* A box of rows, each `h` tall, stacked from 0. scrollTop clamps like a real box. Positions are read live, so growing
+   a row moves every row under it, which is what a late picture does. */
+function makeBox(heights, view) {
+  const box = {
+    _h: heights.slice(), _top: 0, _view: view, _listeners: {}, writes: 0,
+    get clientHeight() { return this._view; },
+    get scrollHeight() { return this._h.reduce((a, b) => a + b, 0); },
+    get scrollTop() { return this._top; },
+    set scrollTop(v) { this.writes += 1; this._top = Math.max(0, Math.min(v, Math.max(0, this.scrollHeight - this._view))); },
+    getBoundingClientRect() { return { top: 0 }; },
+    addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
+    fire(ev, e) { (this._listeners[ev] || []).forEach((f) => f(e)); },
+    rows: [],
+    querySelectorAll(sel) { return sel === '[data-mid]' ? this.rows : []; },
+  };
+  const topOf = (i) => box._h.slice(0, i).reduce((a, b) => a + b, 0);
+  box.rows = heights.map((_, i) => ({
+    get offsetTop() { return topOf(i); },
+    get offsetHeight() { return box._h[i]; },
+    getAttribute(n) { return n === 'data-mid' ? 'M' + i : null; },
+    getBoundingClientRect() { return { top: topOf(i) - box._top }; },
+    querySelector() { return null; },
+  }));
+  /* A picture in row `i`. The hold does not ask where it is: it puts the held row back if it moved. */
+  box.picIn = () => ({ tagName: 'IMG' });
+  box.at = (i) => topOf(i) - box._top;
+  return box;
+}
+
+/* 20 rows of 100, a 300 view: the reader scrolls back so row 10 starts 50 px under the top. */
+function parked() {
+  const b = makeBox(Array(20).fill(100), 300);
+  hold(b);
+  b.scrollTop = 950; b.fire('scroll');
+  assert.equal(b.at(10), 50, 'sanity: the reader is on row 10, 50 px down');
+  return b;
+}
+
+test('CONTROL: a picture above growing moves the reader when nothing holds them', () => {
+  const b = parked();
+  b._h[3] += 400;   // a picture in row 3 takes its height
+  assert.equal(b.at(10), 450, 'the fixture must show the move the hold exists to undo');
+});
+
+test('#11094: a picture above the held message loading puts the reader back on it', () => {
+  const b = parked();
+  b._h[3] += 400;
+  b.fire('load', { target: b.picIn(3) });
+  assert.equal(b.at(10), 50);
+});
+
+test('#11094: a picture that fails to load is held the same way (its broken box has a height too)', () => {
+  const b = parked();
+  b._h[3] += 40;
+  b.fire('error', { target: b.picIn(3) });
+  assert.equal(b.at(10), 50);
+});
+
+test('#11094: a picture below the held message, or inside it, does not write scrollTop', () => {
+  const b = parked();
+  const before = b.writes;
+  b._h[14] += 400; b.fire('load', { target: b.picIn(14) });
+  b._h[10] += 400; b.fire('load', { target: b.picIn(10) });
+  assert.equal(b.writes, before, 'a write here can undo a scroll the reader is in the middle of');
+  assert.equal(b.at(10), 50);
+});
+
+test('#11094: something other than a picture loading is ignored', () => {
+  const b = parked();
+  b._h[3] += 400;
+  b.fire('load', { target: { tagName: 'IFRAME' } });
+  assert.equal(b.at(10), 450);
+});
+
+test('CONTROL: a reader at the newest message is left to pinToBottom', () => {
+  const b = makeBox(Array(20).fill(100), 300);
+  hold(b);
+  b.scrollTop = 1700; b.fire('scroll');
+  const before = b.writes;
+  b._h[18] += 400;
+  b.fire('load', { target: b.picIn(18) });
+  assert.equal(b.writes, before);
+});
+
+test('#11094: a repaint that reads the place before the scroll event lands does not lose it', () => {
+  const b = makeBox(Array(20).fill(100), 300);
+  hold(b);
+  b.scrollTop = 1700; b.fire('scroll');   // on the floor
+  b.scrollTop = 950;                        // they scroll back; the scroll event has not been dispatched yet
+  b.__markReader();                         // a repaint (setThread) reads the place now, with the old floor flag
+  b.fire('scroll');                         // the event lands, at the scrollTop the repaint recorded
+  b._h[3] += 400;
+  b.fire('load', { target: b.picIn(3) });
+  assert.equal(b.at(10), 50, 'the place must be read once the scroll event says they left the floor');
+});

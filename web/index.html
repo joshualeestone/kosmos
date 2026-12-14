@@ -48163,20 +48163,24 @@ function holdFloorOnResize(el) {
     const was = Math.max(seenHeight, el.clientHeight);
     seenHeight = el.clientHeight;
     el.__wasOnFloor = el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK;
-    /* #11094: the message a reader back in the conversation is on (see the picture hold below). Read again only when the reader (or the engine's own anchoring) moved the box. A scroll event that finds it where
-       this hold last read or put it is our own restore arriving late, and a picture can take its height before its
-       load event fires: reading the place then would record a reader who has already been moved, and keep them there. */
-    if (el.scrollTop !== el.__markedTop) el.__markReader();
+    /* #11094: the message a reader back in the conversation is on (see the picture hold below). Read again when the
+       box moved since this hold last read or put it, or when the reader has just left the floor with no place read
+       (a repaint read it a moment earlier, while the floor flag still said they were at the bottom). A scroll event
+       that finds the box where the hold left it is the hold's own restore arriving late, and a picture can take its
+       height before its load event: reading the place then would keep a reader who has already been moved. */
+    if (el.scrollTop !== el.__markedTop || (el.__wasOnFloor === false && !el.__readAnchor)) el.__markReader();
   }, { passive: true });
-  /* #11094 (Josh 2026-12-14 10:11, in his conversation with Splinter while replies with 3 or 4 pictures each kept
+  /* #11094 (Josh 2026-12-14 10:11, in his conversation with Splinter while replies with 1 to 4 files each kept
      landing: "the conversation keeps jumping back up randomly"): a picture has no height until it loads, so one above
      the reader that loads late pushes the message they are on down the screen, and they see older messages instead.
      An engine with scroll anchoring holds them on its own; a WebKit without it (the Mac app runs on the Mac's own
-     WebKit, back to macOS 13.5) does not, and with the browser's anchoring off a reader moved 340 px (WebKit) and
-     2,060 px (Chromium) with no input at all. So when a picture in the box loads or fails, a reader who is not at the
-     newest message is put back on the message they were on, where they had it. Where the engine already held them
-     this sets the same scrollTop again and nothing moves. A reader at the newest message is left to pinToBottom and the
-     resize hold above. Capture phase, because load and error do not bubble.
+     WebKit, back to macOS 13.5) does not. So when a picture in the box loads or fails, a reader who is not at the newest
+     message is put back on the message they were on, where they had it; when it is still there nothing is written (a
+     write mid-scroll can stop a trackpad's momentum). A reader at the newest message is
+     left to pinToBottom and the resize hold above. Capture phase, because load and error do not bubble. Only rows
+     stamped data-mid are held: the direct conversation's (dmRow). The room's posts carry data-post, so in the room
+     box this finds no place and does nothing.
+     web.picture-hold-11094.test.js and docs/browser-checks/render-dm-picture-hold-11094.js break each rule.
      ⚠️ HELD BY THE FIRST MESSAGE THAT STARTS IN VIEW, not threadAnchor's row cut off at the top: that row's own picture
      sits below its words, so holding its words let everything under them, all the reader can see, move down by the
      picture (measured: 343 px). threadAnchor is the right hold for a repaint (#1926) and is left as it is. A message
@@ -48202,9 +48206,20 @@ function holdFloorOnResize(el) {
   };
   el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; };
   const holdReader = (ev) => {
-    if (!ev || !ev.target || ev.target.tagName !== 'IMG') return;
-    if (el.__wasOnFloor !== false || !el.__readAnchor || !el.clientHeight) return;
-    restoreThreadAnchor(el, el.__readAnchor);
+    const img = ev && ev.target;
+    if (!img || img.tagName !== 'IMG') return;
+    const a = el.__readAnchor;
+    if (el.__wasOnFloor !== false || !a || !el.clientHeight) return;
+    const rows = el.querySelectorAll('[data-mid]');
+    let row = null;
+    for (let i = 0; i < rows.length; i += 1) if (rows[i].getAttribute('data-mid') === a.mid) { row = rows[i]; break; }
+    if (!row || !row.offsetHeight) return;
+    /* Written only when the held message is off its place by a pixel or more. Which picture loaded does not decide
+       it: something above can take its height with no load event of its own (measured: a picture below the held row
+       loading was the only event after the held row had moved 1,029 px). */
+    const target = Number.isFinite(a.words) ? threadRowWordsTop(row) - a.words : row.offsetTop - a.delta;
+    if (Math.abs(target - el.scrollTop) < 1) return;
+    el.scrollTop = target;
     el.__markedTop = el.scrollTop;
   };
   el.addEventListener('load', holdReader, true);
