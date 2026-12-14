@@ -746,7 +746,7 @@ const screen = (page) => page.evaluate(() => {
         CREATE_KEPT = Date.now();
         createEnter();
         await new Promise((r) => setTimeout(r, 150));
-        cstep('kind');
+        cstep('kind');   // straight back to the kinds: this arm is about the read createEnter makes, not the way back
       });
       await kf.page.click('#cstep-kind [data-path="team"]');
       await kf.page.waitForTimeout(300);
