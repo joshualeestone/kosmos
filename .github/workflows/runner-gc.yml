@@ -8,10 +8,10 @@ name: runner gc
 # own checkout, as that runner's own user, in its own workspace: it packs the refs, expires the reflog and runs `git
 # gc --prune=now` (not --aggressive), which rewrites the packs into one with one copy of each object. Every ref and
 # its history stays, which test.yml needs (#1794): a run after which more reachable commits are missing than
-# before fails. The step has no rm; git's own reflog expire and gc do the
-# removing. What it discards: reflog entries and objects no ref reaches outside promisor packs (a commit only a
-# reflog held); git keeps an object a promisor pack holds even when no ref reaches it, so the saving is the
-# duplicate copies. It sets GIT_NO_LAZY_FETCH, so nothing here can download a missing object; reflog expire, gc and
+# before fails. The step has no rm; git's own reflog expire and gc do the removing. What it discards: reflog entries,
+# objects no ref reaches outside promisor packs (a commit only a reflog held), and the duplicate copies, which are the
+# saving. It can also drop reachable blobs or trees the clone had fetched (507 on run 49189170771); that is a notice,
+# and a job that needs one fetches it again. It sets GIT_NO_LAZY_FETCH, so nothing here can download a missing object; reflog expire, gc and
 # fsck need none (the test blocks https, with a reachable blob never fetched). It first stops, changing nothing, on
 # a commit on HEAD or a local branch that no remote-tracking ref has, a stash, a top-level git lock file (a stale
 # gc.pid is git gc's own to judge), objects borrowed from another clone (alternates) or a second worktree. gc keeps
