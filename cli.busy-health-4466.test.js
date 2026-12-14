@@ -97,6 +97,7 @@ const server = http.createServer((req, res) => {
   if (health === 'reporthang' && req.method === 'GET' && !slowOnceDone) { slowOnceDone = true; setTimeout(reply, delayMs); return; }
   if (health === 'roomhang' && req.url.includes('/room')) return;
   if (health === 'msgcut' && req.method === 'POST' && req.url.startsWith('/api/msg')) { req.socket.destroy(); return; }
+  if (health === 'replycut' && req.method === 'POST' && req.url.startsWith('/api/reply')) { req.socket.destroy(); return; }   // kosmos#11114
   // kosmos#9243: a send answered as not confirmed, with its id; and a send never answered (curl's -m runs out), counted.
   if (health === 'msgnottold' && req.method === 'POST' && req.url.startsWith('/api/msg')) {   // kosmos#10797
     req.resume();
@@ -275,6 +276,13 @@ test('#4466 `kosmos msg` whose reply is CUT twice (not timed out) is a maybe: ex
   assert.equal(out.code, 3, out.stdout + out.stderr);
   assert.match(out.stdout, /Kosmos did not answer, and did not answer when asked once more\. The message may have been delivered; with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again\./);
   assert.doesNotMatch(out.stdout, /check before doing it again/);
+  assert.doesNotMatch(out.stdout, /Is it running|kosmos start/);
+}));
+
+test('#11114 `kosmos reply` whose answer is CUT names its check: kosmos reply --status (a write that names none keeps the plain line)', { skip: SKIP_POSIX_SHELL }, () => withBoard('replycut', async (port) => {
+  const out = await runCli(['reply', 'plain', 'words'], baseEnv(port, { TMUX_PANE: '%42' }));
+  assert.equal(out.code, 1, out.stdout + out.stderr);
+  assert.match(out.stdout, /could not keep that\. It may still have happened: check with kosmos reply --status before doing it again\. It does not need a restart\./);
   assert.doesNotMatch(out.stdout, /Is it running|kosmos start/);
 }));
 

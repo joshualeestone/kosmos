@@ -1013,12 +1013,17 @@ healthy() {
 # A request that failed AFTER the health check passed (#4466). A timeout or a cut reply is a busy board,
 # not a stopped one, so it must not ask "is it running?" (the question agents answered with a restart).
 # After a WRITE the board may already have acted, so it says to check rather than to try again.
-say_unreached() {   # <what could not happen, e.g. "record that"> <curl exit> [write]
+# kosmos#11114: a write may name the command that says whether it happened (4th argument), so "check" names the check.
+say_unreached() {   # <what could not happen, e.g. "record that"> <curl exit> [write] [the check, e.g. "kosmos reply --status"]
   case "${2:-}" in
     130) say "Stopped before anything was sent, so we did not $1 (KOSMOS_CURL_STOP is set: unset it if this was not an interrupt)." ;;
     18|28|52|56)
       if [ "${3:-}" = write ]; then
-        say "Kosmos is running but did not answer in time, so we could not $1. It may still have happened: check before doing it again. It does not need a restart."
+        if [ -n "${4:-}" ]; then
+          say "Kosmos is running but did not answer in time, so we could not $1. It may still have happened: check with $4 before doing it again. It does not need a restart."
+        else
+          say "Kosmos is running but did not answer in time, so we could not $1. It may still have happened: check before doing it again. It does not need a restart."
+        fi
       else
         say "Kosmos is running but did not answer in time, so we could not $1. Wait a minute and try again; it does not need a restart."
       fi ;;
@@ -3798,10 +3803,10 @@ cmd_reply() {
     -H 'content-type: application/json' \
     --data-binary @- 2>/dev/null) || rc=$?
   if [ "$rc" -eq 28 ]; then
-    say "Kosmos was slow to answer and we stopped waiting. Your message may have been kept; check your conversation before sending it again."
+    say "Kosmos was slow to answer and we stopped waiting. Your message may have been kept; check with kosmos reply --status before sending it again."
     exit 3
   elif [ "$rc" -ne 0 ]; then
-    say_unreached "keep that" "$rc" write   # #4466: a cut reply (52/56) is busy too, not "is it running?"
+    say_unreached "keep that" "$rc" write "kosmos reply --status"   # #4466: a cut reply (52/56) is busy too, not "is it running?"
     case "$rc" in 18|52|56) _keep_piped maybe ;; *) _keep_piped ;; esac   # a cut reply may have been kept (cmd_msg asks once more first)
     exit 1
   fi
