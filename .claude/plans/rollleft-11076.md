@@ -18,10 +18,14 @@ Card: kosmos#11076 (Homer's box, 0.8.60, 12-14).
 
 ## Changes
 - engine/win32oldbuilds.js: oldBuildOf(..., { sameVersion }) proves a copy of exactly the installed version.
-- engine/win32update.js: clearLeftoverCopyOfCurrent in rollbackToPrevious, under the lock, before the kept rename.
+- engine/win32update.js: clearLeftoverCopyOfCurrent in rollbackToPrevious, under the lock, before the kept rename. It
+  sets the leftover aside (removing-previous-<v>-<stamp>); the next start's sweep removes it.
 - engine/update.js: beginRollback resolves with the first word (helperFirstWord polls the journal up to 8 s, reading
   only the journal whose token rollbackToPrevious returned); the witness uses the helper's own reason, for the same
   token; windowsJournalRead returns outcome, because, rollback, token.
+- engine/update.js, the forward Windows update too: its witness now gives a helper's own refusal ("the update did not
+  start: <reason>") in place of "the update helper stopped before it could stop the board". It names no token, so it
+  reads the journal begin() has just written, as before.
 - server.js: the rollback route awaits that word; a refusal is a 409 "Kosmos did not roll back: <reason>".
 
 ## Tests

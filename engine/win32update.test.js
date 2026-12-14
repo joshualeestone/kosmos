@@ -2158,7 +2158,8 @@ test('kosmos#11076: a leftover copy of the build in use is cleared, so the secon
   assert.equal(j.previous, c.leftover, 'H3 keeps the build in use under the name the leftover had');
   assert.ok(typeof r.token === 'string' && r.token === j.token, 'the press cannot tell its own journal from an earlier one');
   assert.equal(fs.existsSync(c.leftover), false, 'the helper would refuse: previous-<current> is still there');
-  assert.deepEqual(fs.readdirSync(c.work).filter((n) => n.startsWith('removing-')), [], 'the set-aside copy was not removed');
+  /* Review 7: set aside, not removed on the board's thread; the next start's sweep removes it. */
+  assert.equal(fs.readdirSync(c.work).filter((n) => /^removing-previous-/.test(n)).length, 1, 'the leftover was not set aside for the next sweep');
   assert.equal(fs.existsSync(c.staged), true, 'the kept build is staged');
   assert.equal(spawned.length, 1);
   assert.ok(c.log.some((l) => l.includes(`an earlier copy of ${INSTALLED} was in ${c.leftover}`) && l.includes('removed')), c.log.join('\n'));
@@ -2168,7 +2169,7 @@ test('kosmos#11076: a previous-<current> whose app says another version (not Kos
   const c = leftoverCase({ version: '0.6.54' });
   const r = await win32update.rollbackToPrevious(rollbackOpts(c, { spawn: () => assert.fail('nothing may be started') }));
   assert.equal(r.ok, false);
-  assert.equal(r.because, `${c.leftover} is already there and Kosmos will not remove it (its app does not say it is Kosmos ${INSTALLED}), so the rollback was not started. Move that folder out of the way (or delete it if nothing in it is yours), then press Roll back again`);
+  assert.equal(r.because, `${c.leftover} is already there and Kosmos will not remove it (its app does not say it is Kosmos ${INSTALLED}). Move that folder out of the way (or delete it if nothing in it is yours), then press Roll back again`);
   assert.equal(fs.existsSync(path.join(c.leftover, 'app', 'package.json')), true, 'the folder was touched');
   assert.equal(fs.existsSync(c.previousDir), true, 'the kept build moved');
   assert.equal(fs.existsSync(c.staged), false);
@@ -2190,7 +2191,7 @@ test('kosmos#11076: a leftover copy a program still runs from is refused with a 
     leftoverSeams: { held: () => 'runtime\\node.exe' },
   }));
   assert.equal(r.ok, false);
-  assert.equal(r.because, `a program may still be running from an earlier copy of ${INSTALLED} in ${c.leftover} (runtime\\node.exe), so the rollback was not started. Restart this computer, then press Roll back again`);
+  assert.equal(r.because, `a program may still be running from an earlier copy of ${INSTALLED} in ${c.leftover} (runtime\\node.exe is in use). Restart this computer, then press Roll back again`);
   assert.equal(fs.existsSync(path.join(c.leftover, 'app', 'package.json')), true, 'a held copy was touched');
   assert.equal(fs.existsSync(c.previousDir), true, 'the kept build moved');
   assert.equal(fs.existsSync(c.staged), false);
