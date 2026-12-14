@@ -48186,16 +48186,23 @@ function holdFloorOnResize(el) {
      picture (measured: 343 px). threadAnchor is the right hold for a repaint (#1926) and is left as it is. A message
      taller than the view, with none starting in it, is held by threadAnchor's row, the only one on screen. */
   const readerAnchor = () => {
-    /* Where a row sits is read on screen, against the box: offsetTop counts from the row's offsetParent, which need
-       not be the box (in the agent panel it is #panel-detail). The delta kept is offsetTop - scrollTop, the form
-       restoreThreadAnchor puts back. */
-    if (typeof el.getBoundingClientRect !== 'function') return threadAnchor(el);
-    const box = el.getBoundingClientRect();
+    /* The delta kept is offsetTop - scrollTop, the form restoreThreadAnchor puts back. */
     const rows = el.querySelectorAll('[data-mid]');
+    if (!rows.length) return null;   // a box of other rows (the room's data-post): no place to hold
+    if (typeof el.getBoundingClientRect !== 'function') return threadAnchor(el);
+    /* Where a row sits in the box is read on screen: offsetTop counts from the rows' offsetParent, which need not be
+       the box (in the agent panel it is #panel-detail). One rect read, not one per row (this runs on every scroll):
+       the rows share that offsetParent, so a row's place in the box is its offsetTop plus one constant, measured on
+       the first row with a height. */
+    let k = null;
+    for (let i = 0; i < rows.length && k === null; i += 1) {
+      if (rows[i].offsetHeight) k = rows[i].getBoundingClientRect().top - el.getBoundingClientRect().top - (el.clientTop || 0) - rows[i].offsetTop;
+    }
+    if (k === null) return null;
     for (let i = 0; i < rows.length; i += 1) {
       const r = rows[i];
       if (!r.offsetHeight) continue;
-      const at = r.getBoundingClientRect().top - box.top - (el.clientTop || 0);
+      const at = r.offsetTop + k;
       if (at >= 0) {
         /* Held by where its WORDS start, as threadAnchor holds (#6119): a reply's "further back" line can go away above
            them between two paints of the same message. */
@@ -48208,8 +48215,11 @@ function holdFloorOnResize(el) {
   const holdReader = (ev) => {
     const img = ev && ev.target;
     if (!img || img.tagName !== 'IMG') return;
+    if (el.__wasOnFloor !== false || !el.__readAnchor || !el.clientHeight) return;
+    /* The box moved since the hold last read or put it, and the scroll event saying so has not run yet: the reader is
+       scrolling. Their new place is read instead of the old one being put back over their scroll. */
+    if (el.scrollTop !== el.__markedTop) { el.__markReader(); return; }
     const a = el.__readAnchor;
-    if (el.__wasOnFloor !== false || !a || !el.clientHeight) return;
     const rows = el.querySelectorAll('[data-mid]');
     let row = null;
     for (let i = 0; i < rows.length; i += 1) if (rows[i].getAttribute('data-mid') === a.mid) { row = rows[i]; break; }
