@@ -154,8 +154,11 @@ test('#11035: a pin whose post is not in the room reads as such, not as nothing'
 test('#11035 review 3: each pinned post carries its day; an agent\'s pin is hidden from agents only when the person archived the post after it', async () => {
   const roompins = require('./engine/roompins');
   const marker = roomarchive.markerFor(room.busy);   // m1 is 40 days old and behind the person's marker, set before these pins
-  roompins.setPin(room.busy, { kind: 'by-person', id: 'm1', by: 'the person' });
-  roompins.setPin(room.busy, { kind: 'by-agent', id: 'm1', by: 'leo' });
+  // Two distinct times, the person's first: pins in the same millisecond list by kind, and by-agent sorts before
+  // by-person, which split the head below the wrong way round (a flake on Linux CI, seen by Angel 12-13).
+  const pinAt = Date.now();
+  roompins.setPin(room.busy, { kind: 'by-person', id: 'm1', by: 'the person' }, pinAt);
+  roompins.setPin(room.busy, { kind: 'by-agent', id: 'm1', by: 'leo' }, pinAt + 1);
   const pinnedHead = async () => {
     const head = (await get(room.busy, '?as=text&n=1')).text.split('\n\n')[0];
     return head.split(/\n(?=\[by-agent\])/);
