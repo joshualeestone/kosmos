@@ -54,11 +54,12 @@ test('#10813: a Gemini agent gets a long text marked as a paste, every piece of 
   assert.equal(verdict.state, chat.DELIVERY.PLACED);
 });
 
-test('#10813: a line of one piece goes to Gemini as before, and the other providers get no marks at all', () => {
+/* kosmos#11042: Claude Code gets the marks too now (engine/chat.claudepaste-11042.test.js); Codex still gets none. */
+test('#10813: a line of one piece goes to Gemini as before, and Codex gets no marks at all', () => {
   const short = pastes('gemini', 'please read the two files');
   assert.equal(short.calls.length, 1);
   assert.equal(short.calls[0].includes('-p'), false);
-  for (const runner of ['claude', 'codex']) {
+  for (const runner of ['codex']) {
     const { calls, verdict } = pastes(runner, LONG);
     assert.ok(calls.length >= 7, runner + ': the text did not go in pieces: ' + JSON.stringify(verdict));
     assert.equal(calls.some((c) => c.includes('-p')), false, runner + ' was sent marks it was never measured with');

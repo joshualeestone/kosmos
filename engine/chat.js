@@ -887,7 +887,9 @@ function storedProblem(raw) {
  *      bytes at the PTY/input layer, before any Enter (measured on the fleet TUI
  *      2026-09-01: every clean send ≤782B, head-truncation by ~931B — and a
  *      single-LINE 1198B paste lost ~600B off its head, so it is paste VOLUME,
- *      not line count). The body is pasted in sub-threshold chunks with NO Enter
+ *      not line count). (kosmos#11042: on Claude Code 2.1.346 that head is not
+ *      lost; it is folded into a "[Pasted text #N]" chip, which a screen read
+ *      cannot see into, and the agent still gets it.) The body is pasted in sub-threshold chunks with NO Enter
  *      between them; the composer accumulates them and the single Enter below
  *      submits the whole thing as one turn. 256B stays well under the ceiling.
  *
@@ -898,10 +900,9 @@ function storedProblem(raw) {
  *      with body size because the flush cost grows with the paste. (Accuracy
  *      note: `paste-buffer` is issued WITHOUT `-p`, matching the proven
  *      claude-msg, so tmux itself adds NO bracketed-paste ESC[200~/ESC[201~
- *      markers — those need `-p`, which only a long text to Gemini gets, see
- *      `pasteMarked`. The receiving Claude TUI has bracketed-paste
- *      mode on, but the dependency this delay covers is the byte-stream flush,
- *      not a tmux-inserted close marker.) This is why the codex-only 500ms gap
+ *      markers; those need `-p`, which a long text to Gemini or Claude Code gets
+ *      (kosmos#11042), see `pasteMarked`. The dependency this delay covers is the
+ *      byte-stream flush, not a tmux-inserted close marker.) This is why the codex-only 500ms gap
  *      that used to be the ONLY pause is now folded into a size-adaptive delay
  *      paid before EVERY submit (see `deliver`).
  *
@@ -1046,9 +1047,18 @@ function bufferArg(chunk) {
    draws its box again for each piece, slower the longer the text gets: 1,865 characters need about 2 s, 3,700 about 16,
    and an Enter that arrives meanwhile becomes a line break, so the message stood in the box unsent while we said it was
    delivered (measured on 0.61.0: 0 of 6 from 1,865 characters up; 6 of 6 with the marks, up to 8,348). One piece goes as
-   before: it was never late. Not for the others: Codex takes 8,340 characters whole without them (7 of 7) and Grok
-   8,111 (9 of 9), Claude Code folds a paste into a chip by rules of its own (kosmos#6717), and Antigravity and Muse were not measured. */
-const pasteMarked = (card) => !!card && card.runner === 'gemini';
+   before: it was never late. Codex takes 8,340 characters whole without them (7 of 7) and Grok 8,111 (9 of 9), so they
+   get none, and Antigravity and Muse were not measured.
+   kosmos#11042: Claude Code gets them too. Unmarked, our pieces reach it as one stream, and when a busy computer hands it
+   several at once (four pieces, 1,002 and 1,022 characters, in this computer's own transcripts) it takes them as one
+   paste and folds them into a "[Pasted text #N]" chip: the agent then gets that stretch as a pasted block, cut
+   mid-sentence, and the rest as typed text, which is how the idle reminder and the feedback request arrived cut in two.
+   Marked, each piece is a paste of its own, at most PASTE_CHUNK_BYTES, under the size Claude Code folds (CHIP_MIN_CHARS),
+   so no stretch of ours is ever a chip, however many pieces arrive together. Measured with all of a text's pieces
+   written to it at once: 2,017 characters gave 2 chips unmarked and none marked, 8,071 gave 8 and none, on 2.1.312 and
+   2.1.346, each marked text arriving as one turn identical to the one sent. Weakest premise: that a marked piece is
+   never folded under any load; that was not measured under real load, only with the pieces written at once. */
+const pasteMarked = (card) => !!card && (card.runner === 'gemini' || String(card.runner || 'claude') === 'claude');
 /* Gemini rewrites a marked piece in which EVERY word is the path of a file that exists, to "@path", and then reads the file
    in or asks about it (0.61.0, parsePastedPaths: a word counts when it starts with / ~ . or a drive letter; quotes and
    backslashes are taken off first). A piece of ours is a cut through a text, so a list of files would be caught. One word
@@ -6570,7 +6580,7 @@ module.exports = {
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
   dmSeenRead, markDmSeen, dmSummaryAll, personWroteAt, dmUnreadAll, dmUnread, DM_SEEN,
-  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
+  setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked, CHIP_MIN_CHARS /* kosmos#11042 */ } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
 
