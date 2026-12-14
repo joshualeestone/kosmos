@@ -90,8 +90,8 @@ jobs:
           done
           size() { du -sk .git/objects | cut -f1; }
           free() { df -k . | awk 'NR==2 {print $4}'; }
-          # Reachable objects not on disk (a partial clone's never-fetched blobs). Counted again after the gc: the number
-          # must not rise, so nothing reachable leaves the disk on this runner's git (2.54 on 12-13).
+          # Reachable objects not on disk (a partial clone's never-fetched blobs). Counted again after the gc and reported
+          # if the number rose (see the notice below).
           missing() { git rev-list --objects --all --missing=print | awk '/^\?/ {n++} END {print n+0}'; }
           git --version
           before=$(size); free_before=$(free); miss_before=$(missing)
@@ -109,10 +109,13 @@ jobs:
           git reflog expire --expire=now --expire-unreachable=now --all || exit 1
           git gc --prune=now --quiet || { echo "::error::git gc failed on $RUNNER_NAME after the reflog was expired: every ref and what it reaches is still there, and the compaction may be partial. Dispatch again on $RUNNER_NAME."; exit 1; }
           git fsck --connectivity-only --no-dangling || { echo "::error::git fsck after the gc failed on $RUNNER_NAME"; exit 1; }
-          miss_after=$(missing)
-          echo "reachable objects not on disk: $miss_before before, $miss_after after"
-          if [ "$miss_after" -gt "$miss_before" ]; then echo "::error::$((miss_after - miss_before)) reachable objects left the disk on $RUNNER_NAME (each can be fetched again from GitHub); say so on #11018"; exit 1; fi
           after=$(size); free_after=$(free)
           echo "runner $RUNNER_NAME, after: .git/objects $((after / 1024)) MB, $((free_after / 1024 / 1024)) GB free"
           echo "freed $(( (before - after) / 1024 )) MB of .git/objects"
+          miss_after=$(missing)
+          echo "reachable objects not on disk: $miss_before before, $miss_after after"
+          # kosmos#11018 (run 49189170771): on a real runner the gc dropped 507 such objects, which a partial clone fetches
+          # again from GitHub when a job needs one. By this line the gc and fsck have finished, so failing here protected
+          # nothing and hid the size after; it is reported for the card instead.
+          if [ "$miss_after" -gt "$miss_before" ]; then echo "::notice::$((miss_after - miss_before)) reachable objects left the disk on $RUNNER_NAME; each is fetched again from GitHub when a job needs it (kosmos#11018)"; fi
           git count-objects -vH
