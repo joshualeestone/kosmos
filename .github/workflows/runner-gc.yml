@@ -112,7 +112,7 @@ jobs:
           after=$(size); free_after=$(free)
           echo "runner $RUNNER_NAME, after: .git/objects $((after / 1024)) MB, $((free_after / 1024 / 1024)) GB free"
           echo "freed $(( (before - after) / 1024 )) MB of .git/objects"
-          miss_after=$(missing)
+          miss_after=$(missing) || { echo "::error::could not count reachable objects not on disk after the gc on $RUNNER_NAME (the fsck above passed)"; exit 1; }
           echo "reachable objects not on disk: $miss_before before, $miss_after after"
           # kosmos#11018 (run 49189170771): on a real runner the gc dropped 507 such objects, which a partial clone fetches
           # again from GitHub when a job needs one. By this line the gc and fsck have finished, so failing here protected

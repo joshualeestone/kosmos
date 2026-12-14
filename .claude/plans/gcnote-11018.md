@@ -32,6 +32,14 @@ the right origin), and the fsck after the gc, are unchanged.
 
 That a job fetching those objects again costs little. They were fetched once already for some job, and a partial clone
 fetches lazily in small batches; if a later run on that runner shows a slow first fetch, that changes the call.
+Also that GitHub still serves them: the count covers only objects reachable from this checkout's refs, which match what
+the remote advertised at its last fetch, so a ref GitHub has since dropped (a closed pull request's merge ref) could
+name an object it no longer serves. A job that needs that ref fetches it again anyway.
+
+## Review 1 (sonnet)
+
+The count after the gc now fails with an error line if git cannot count (it ran bare under -e before). The availability
+premise above was added. NITs left: the notice line's length; the stub depends on the call order (a change fails loudly).
 
 ## Tests
 
