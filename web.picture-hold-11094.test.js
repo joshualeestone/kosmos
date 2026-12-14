@@ -244,3 +244,19 @@ test('#11094: after a repaint the hold watches the new pictures and lets go of t
   assert.equal(watching(img).length, 0, 'a picture no longer in the box is not watched');
   assert.equal(watching(fresh).length, 1);
 });
+
+test('#11094: a box shown again reads the reader\'s place from its rows before any scroll', () => {
+  /* Hidden, every row has no height, so a repaint then reads no place at all. Shown again with no scroll, a picture
+     loading above the reader would find nothing to hold unless the place is read when the box gets its height back. */
+  const { b, img, watching } = watched();
+  const boxObserver = watching(b)[0];
+  assert.ok(boxObserver, 'the hold watches the box itself');
+  const heights = b._h.slice();
+  b._view = 0; b._h = b._h.map(() => 0); boxObserver.fn([]);
+  b.__markReader();
+  assert.equal(b.__readAnchor, null, 'sanity: a hidden box gives no place to hold');
+  b._h = heights; b._view = 300; boxObserver.fn([]);
+  b._h[3] += 400;
+  b.fire('load', { target: img });
+  assert.equal(b.at(10), 50);
+});
