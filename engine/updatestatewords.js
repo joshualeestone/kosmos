@@ -84,10 +84,10 @@ function renderLines(s) {
   }
   const j = s.journal && typeof s.journal === 'object' ? s.journal : null;
   // During a Windows swap the new board holds no attempt yet while the helper's journal is unfinished, and a journal
-  // can record a run that did not finish. "No failed or unfinished update" is then not said: the journal line speaks.
+  // can record a run that did not finish. the no-record line is then not said: the journal line speaks.
   const journalSpeaks = !!j && (j.state === 'unreadable' || j.state === 'unfinished' || (!!j.outcome && j.outcome !== 'updated'));
   if (!a && !journalSpeaks) {
-    lines.push('No failed or unfinished update is on record. A finished update leaves no record: the version running above is its proof.');
+    lines.push('This board holds no record of a failed or unfinished update. A finished update leaves no record: the version running above is its proof.');
   }
   if (j && j.state === 'unreadable') {
     lines.push('The update helper\'s journal is there but could not be read.');

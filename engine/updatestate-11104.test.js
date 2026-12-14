@@ -50,7 +50,7 @@ test('kosmos#11104: a board on the latest build says what runs, that nothing new
   assert.deepEqual(renderLines(s), [
     'Kosmos 0.8.60 is running, on the prod channel.',
     'Nothing newer is out (Kosmos last looked at ' + AT_ISO + ').',
-    'No failed or unfinished update is on record. A finished update leaves no record: the version running above is its proof.',
+    'This board holds no record of a failed or unfinished update. A finished update leaves no record: the version running above is its proof.',
   ]);
 });
 
@@ -150,10 +150,10 @@ test('kosmos#11104: the Windows journal says how the helper\'s last run ended, i
   // Mid-swap: the new board holds no attempt while the journal is unfinished. The answer must not also say "nothing on record".
   for (const jr of [{ state: 'unfinished', phase: 'starting', outcome: null }, { state: 'finished', outcome: 'stuck' }, { state: 'unreadable' }]) {
     const l = lines({ lastAttempt: () => null, windowsJournalRead: () => jr }, 'win32');
-    assert.ok(!l.some((x) => /No failed or unfinished update/.test(x)), JSON.stringify(jr) + ': ' + l.join('\n'));
+    assert.ok(!l.some((x) => /no record of a failed or unfinished update/.test(x)), JSON.stringify(jr) + ': ' + l.join('\n'));
   }
   const ok = lines({ lastAttempt: () => null, windowsJournalRead: () => ({ state: 'finished', outcome: 'updated' }) }, 'win32');
-  assert.ok(ok.some((x) => /No failed or unfinished update/.test(x)), 'a finished update keeps the no-record line: ' + ok.join('\n'));
+  assert.ok(ok.some((x) => /no record of a failed or unfinished update/.test(x)), 'a finished update keeps the no-record line: ' + ok.join('\n'));
   // A finished journal with no outcome still says something.
   assert.ok(lines({ windowsJournalRead: () => ({ state: 'finished', to: '0.8.58', at: AT_ISO }) }, 'win32')
     .includes('The update helper\'s last run to Kosmos 0.8.58 at ' + AT_ISO + ' finished, and its journal does not say how.'));
@@ -178,7 +178,7 @@ test('kosmos#11104: an answer that is not an object gets one sentence, not a thr
   assert.deepEqual(renderLines({}), [
     'Kosmos could not say which version is running.',
     'Kosmos has not looked for a newer version since this board started, so it cannot say whether one is out.',
-    'No failed or unfinished update is on record. A finished update leaves no record: the version running above is its proof.',
+    'This board holds no record of a failed or unfinished update. A finished update leaves no record: the version running above is its proof.',
   ]);
 });
 

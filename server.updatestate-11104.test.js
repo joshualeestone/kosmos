@@ -153,7 +153,7 @@ test('kosmos#11104: CONTROL, with no board running the Mac CLI says so and exits
   try {
     const mac = await macCli(sb, 'http://127.0.0.1:1', ['--status']);
     assert.equal(mac.code, 1, mac.both);
-    assert.doesNotMatch(mac.both, /is running|Nothing newer|No failed or unfinished/);
+    assert.doesNotMatch(mac.both, /is running|Nothing newer|no record of a failed or unfinished/);
   } finally {
     fs.rmSync(sb, { recursive: true, force: true });
   }
