@@ -31,6 +31,9 @@ const playwright = require('playwright');
 
 const BASE = process.argv[2] || 'http://127.0.0.1:4399';
 const HEADED = process.env.HEADED !== '0';
+// kosmos#11116: this check is about the plain Team step's org chart, so the marketplace is off on the board itself
+// (its team list included), not only in the page; put back when the run ends.
+require('./lib-marketplace-off.js').marketplaceOffForThisRun('render-orgchart-import-1280.js');
 
 const results = [];
 function check(name, pass, detail) {
@@ -41,9 +44,9 @@ function check(name, pass, detail) {
 (async () => {
   const browser = await playwright.chromium.launch({ headless: !HEADED });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
-  // kosmos#11111: the marketplace is on unless set off. This check is about the plain Team step's org chart, so its
-  // page reads the setting as off.
-  await ctx.route('**/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' }));
+  const setting = await fetch(BASE + '/api/marketplace-setting').then((r) => r.json()).catch(() => null);
+  check('the board itself reads the marketplace off (kosmos#11116: the same data root as this run)',
+    setting && setting.on === false && setting.ok === true, JSON.stringify(setting));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message)));

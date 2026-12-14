@@ -30,6 +30,9 @@ const { chromium } = require('playwright');
 const BASE = process.argv[2] || process.env.KOSMOS_URL || 'http://127.0.0.1:17461';
 const SHOTS = process.env.SHOT_DIR || '';
 const FIX = path.join(__dirname, '..', '..', 'test-support', 'orgchart-4559');
+// kosmos#11116: this check is about the plain Team step's org chart, so the marketplace is off on the board itself
+// (its team list included), not only in the page; put back when the run ends.
+require('./lib-marketplace-off.js').marketplaceOffForThisRun('render-orgchart-file-4559.js');
 
 const fails = [];
 function check(name, pass, detail) {
@@ -86,11 +89,11 @@ const PICTURE_ROWS = [
 ];
 
 async function run() {
+  const setting = await fetch(BASE + '/api/marketplace-setting').then((r) => r.json()).catch(() => null);
+  check('the board itself reads the marketplace off (kosmos#11116: the same data root as this run)',
+    setting && setting.on === false && setting.ok === true, JSON.stringify(setting));
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
-  // kosmos#11111: the marketplace is on unless set off. This check is about the plain Team step's org chart, so its
-  // page reads the setting as off.
-  const page = (opts = {}) => browser.newContext({ viewport: { width: 1280, height: 1000 }, ...opts })
-    .then(async (c) => { await c.route('**/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' })); return c.newPage(); });
+  const page = (opts = {}) => browser.newContext({ viewport: { width: 1280, height: 1000 }, ...opts }).then((c) => c.newPage());
   try {
     // CSV (unmocked read; the team create is answered at the browser and recorded)
     const p1 = await page();

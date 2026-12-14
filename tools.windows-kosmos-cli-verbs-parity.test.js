@@ -53,7 +53,7 @@ const PERSON_ONLY_VERBS = {
   open: 'opens the dashboard; Kosmos.exe does',
   agents: 'lists tmux agents for a person at a terminal',
   adopt: 'one-time tmux adoption (#570), which has no Windows arm (audit #39)',
-  marketplace: 'the person\'s switch for the team marketplace (kosmos#10403; an agent may read it with status, but on and off are the person\'s and the route refuses an agent token), on by default since kosmos#11111; a Windows board has no way to turn it off yet, which is recorded on that card',
+  marketplace: 'the person\'s switch for the team marketplace (kosmos#10403; an agent may read it with status, but on and off are the person\'s and the route refuses an agent token), on by default since kosmos#11111; a Windows board has no way to turn it off yet, which is recorded on kosmos#11111',
 };
 
 // ── what the Mac command has, read out of install/kosmos ────────────────────
