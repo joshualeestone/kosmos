@@ -755,7 +755,7 @@ struct RoomView: View {
     // kosmos#7062: a post's file, fetched from the computer and shown by filePreview, exactly as the chat opens one
     // (ChatView.openFile), one file at a time.
     private func openFile(_ f: Board.Attachment) {
-        guard !fileStates.values.contains(.loading), previewURL == nil else { return }
+        guard f.gone == nil, !fileStates.values.contains(.loading), previewURL == nil else { return }
         fileStates[f.id] = .loading
         let opened = client.chatEpoch
         Task {
@@ -2611,7 +2611,7 @@ struct RoomBubble: View {
             }
             // The post is read as one element and its cards are not buttons in it, so each file is an action on it
             // (kosmos#7062), saying what the card would: opening, another file opening, failed, or opens on the board.
-            ForEach(Array(row.attachments.enumerated()), id: \.offset) { _, f in
+            ForEach(Array(row.attachments.filter { $0.gone == nil }.enumerated()), id: \.offset) { _, f in
                 Button(fileActionName(f)) { openFile(f) }
             }
             // kosmos#10605 (review 3): the post's links, its text's and its tables' and the preview card's (kosmos#7864

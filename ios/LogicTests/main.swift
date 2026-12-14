@@ -1953,6 +1953,25 @@ do {
         check(one(#","incomplete":"yes""#)?.incomplete == false, "kosmos#9016: only a real true counts")
         check(one(#","incomplete":1"#)?.incomplete == false, "kosmos#9016: a number 1 is not true (the board checks === true)")
     }
+    // kosmos#11014: a file the Mac no longer holds says so after its kind and size, in the board's words, and has no picture.
+    do {
+        func one(_ extra: String) -> Board.Attachment? {
+            let body = #"{"attachments":[{"url":"/api/attachment/0123456789abcdef01234567","name":"deck.pdf","type":"application/pdf","size":2516582,"kind":"pdf","preview":"/api/attachment/0123456789abcdef01234567/preview""# + extra + "}]}"
+            guard let o = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] else { return nil }
+            return Board.parseAttachments(o).first
+        }
+        check(one(#","gone":"backup""#)?.gone == "backup" && one(#","gone":"backup""#)?.preview == nil, "kosmos#11014: gone backup is read, and drops the picture")
+        check(Board.attachmentMeta(one(#","gone":"backup""#)!) == "PDF \u{00B7} 2.4 MB \u{00B7} This file was not in the backup", "kosmos#11014: the backup words")
+        check(Board.attachmentMeta(one(#","gone":"removed""#)!).hasSuffix(" \u{00B7} This file is no longer here"), "kosmos#11014: the removed words")
+        check(one("")?.gone == nil && one("")?.preview != nil && !Board.attachmentMeta(one("")!).contains("This file"), "kosmos#11014: no field: a file that is there, with its picture")
+        check(one(#","gone":"other""#)?.gone == nil && one(#","gone":true"#)?.gone == nil, "kosmos#11014: only the two words the Mac sends count")
+        // The page's words, so the two never drift.
+        let pageURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("web/index.html")
+        let pageText = (try? String(contentsOf: pageURL, encoding: .utf8)) ?? ""
+        check(pageText.contains("a.gone === 'backup' ? 'This file was not in the backup' : a.gone === 'removed' ? 'This file is no longer here'"),
+              "kosmos#11014: the page's pjGoneWords says the same words (read from web/index.html)")
+    }
     let fw = { (t: String, n: String, k: String) in Board.fileWord(type: t, name: n, kind: k) }
     check(fw("", "x.XLSX", "other") == "Excel spreadsheet" && fw("application/vnd.ms-powerpoint", "x", "other") == "PowerPoint"
           && fw("image/png", "x", "other") == "Image" && fw("", "data.csv", "other") == "CSV" && fw("text/markdown", "x", "text") == "Text"

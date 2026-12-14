@@ -2552,6 +2552,9 @@ enum Board {
         // kosmos#9016: the Mac found a zip-based file's ending missing (engine/attachments.js incompleteZip), so it may be
         // cut short; the card says so (attachmentMeta). Absent on older Macs: not incomplete.
         var incomplete: Bool = false
+        // kosmos#11014: the Mac no longer holds the file (engine/attachments.js withPresence): "backup" when a restore left
+        // it out, "removed" otherwise. Absent on older Macs and for a file that is there.
+        var gone: String? = nil
     }
 
     // `attachments` when it has any, else `attachment`; a file whose address is not under /api/ is dropped (the board
@@ -2565,11 +2568,12 @@ enum Board {
             guard let url = a["url"] as? String, let id = attachmentId(url) else { return nil }
             let name = (a["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             let kind = a["kind"] as? String ?? "other"
-            let preview = (a["preview"] as? String).flatMap { $0 == url + "/preview" ? $0 : nil }
+            let gone = (a["gone"] as? String).flatMap { ["backup", "removed"].contains($0) ? $0 : nil }
+            let preview = gone != nil ? nil : (a["preview"] as? String).flatMap { $0 == url + "/preview" ? $0 : nil }
             return Attachment(id: id, name: (name?.isEmpty == false ? name! : "a file"),
                               type: a["type"] as? String ?? "", size: integer(a["size"]),
                               kind: ["image", "pdf", "text"].contains(kind) ? kind : "other", url: url, preview: preview,
-                              incomplete: isTrue(a["incomplete"]))
+                              incomplete: isTrue(a["incomplete"]), gone: gone)
         }
     }
 
@@ -2613,8 +2617,12 @@ enum Board {
     // "PDF · 2.4 MB", and for a file the Mac found cut short, "· incomplete upload, please send again" (kosmos#9016, the
     // board's words for it).
     static let incompleteWords = "incomplete upload, please send again"
+    // kosmos#11014: the board's pjGoneWords, for a file the Mac no longer holds; "" for one that is there.
+    static func goneWords(_ a: Attachment) -> String {
+        a.gone == "backup" ? "This file was not in the backup" : a.gone == "removed" ? "This file is no longer here" : ""
+    }
     static func attachmentMeta(_ a: Attachment) -> String {
-        [fileWord(type: a.type, name: a.name, kind: a.kind), sizeText(a.size), a.incomplete ? incompleteWords : ""]
+        [fileWord(type: a.type, name: a.name, kind: a.kind), sizeText(a.size), a.incomplete ? incompleteWords : "", goneWords(a)]
             .filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
     }
 

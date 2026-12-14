@@ -8354,6 +8354,8 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .att-bad { font: 600 var(--text-caption) var(--font-ui); color: var(--warn-ink); }
 .attach-chip .att-bad { flex: 0 1 auto; white-space: normal; }   /* kosmos#9016: the words wrap, so the name keeps room */
 .att.att-gone { cursor: default; }   /* kosmos#10780: a file the board no longer holds: not a link, nothing opens */
+.pj-doc.att-gone { cursor: default; }
+.pj-doc.att-gone:hover { background: none; }   /* kosmos#11014: the same in the docs view's conversation files */
 .attach-chip-name:has(+ .att-bad), .pj-doc-n:has(+ .att-bad) { min-width: 5rem; }
 
 /* #4930: the full-page preview of a file a message carries. Very dark, the file fitted to the screen, X top right.
@@ -85119,6 +85121,12 @@ function docsSegShow(which) {
     to.focus();
   });
 })();
+/* kosmos#11014: the words the room card (pjAttachmentCard, kosmos#10780) says for a file the board no longer holds, for the
+   docs view's conversation files; '' for a file that is there. pjAttachmentCard keeps its own copy, as several tests lift it
+   alone; render-restoredfiles-11014.js checks both say the same. */
+function pjGoneWords(a) {
+  return !a ? '' : a.gone === 'backup' ? 'This file was not in the backup' : a.gone === 'removed' ? 'This file is no longer here' : '';
+}
 async function openDocsView() {
   PJ_DOCS_VIEW_PARTIAL = false; // #2245: a failed read must not inherit the last project's flag
   PJ_DOCS_VIEW_UNREAD = '';     // kosmos#10274: nor its unreadable folders
@@ -85159,11 +85167,16 @@ async function openDocsView() {
       }
       if (!atts.length) return;
       for (const a of atts) {
-        const b = document.createElement('a');
-        b.className = 'pj-doc'; b.href = a.url; b.target = '_blank'; b.rel = 'noopener';
+        /* kosmos#11014: a file the board no longer holds (a restore left it out) is named with the room card's words,
+           and is a plain row with no link to open. */
+        const gone = pjGoneWords(a);
+        const b = document.createElement(gone ? 'span' : 'a');
+        if (gone) b.className = 'pj-doc att-gone';
+        else { b.className = 'pj-doc'; b.href = a.url; b.target = '_blank'; b.rel = 'noopener'; }
         b.insertAdjacentHTML('afterbegin', fileIcon(a.name || ''));
         const n = document.createElement('span'); n.className = 'pj-doc-n'; n.textContent = a.name || 'a file';
         const w = document.createElement('span'); w.className = a.incomplete === true ? 'pj-doc-w att-bad' : 'pj-doc-w'; w.textContent = pjSize(a.size) + (a.incomplete === true ? ' · incomplete upload, please send again' : '');   // kosmos#9016
+        if (gone) { w.className = 'pj-doc-w att-bad'; w.textContent = gone; }
         b.append(n, w); convo.append(b);
       }
       document.getElementById('docs-seg').hidden = false;      // #4937: the switch names the two sources

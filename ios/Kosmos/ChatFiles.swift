@@ -316,13 +316,14 @@ struct FileCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
-        .disabled(state == .loading || waiting)
+        // kosmos#11014: a file the Mac no longer holds is named, and opens nothing.
+        .disabled(file.gone != nil || state == .loading || waiting)
         .opacity(waiting ? 0.5 : 1)
         .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(file.gone == nil ? .isButton : [])
         .accessibilityLabel(file.name + ", " + Board.attachmentMeta(file))
         .accessibilityValue(state == .loading ? "Opening" : state == .failed ? "Could not open it" : "")
-        .accessibilityHint(state == .failed ? "Tries again." : "Opens the file.")
+        .accessibilityHint(file.gone != nil ? "" : state == .failed ? "Tries again." : "Opens the file.")
         .onChange(of: state) { now in
             if now == .failed { UIAccessibility.post(notification: .announcement, argument: "Could not open " + file.name + ".") }
         }
