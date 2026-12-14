@@ -54,15 +54,13 @@ const switchTo = (on) => { if (on === null) fs.rmSync(sw.FILE, { force: true });
 test('#10403: switch OFF: exactly the "teams" an older board lists, and no workflow team anywhere', async () => {
   const c = await hold((x) => { x.workflowTeams = [wfTeam(x.teams[0], 'bills-paid')]; });
   const plain = c.teams.map((t) => t.key).sort();
-  {
-    switchTo(false);
-    assert.deepEqual(listed(), plain, 'the Team step lists exactly "teams"');
-    assert.deepEqual(catalogue.teams().map((t) => t.key).sort(), plain);
-    assert.equal(catalogue.team('bills-paid'), null, 'a workflow team cannot be read by key');
-    assert.ok(teamseed.detail('bills-paid').notFound, 'nor shown on the confirm screen');
-    assert.match(catalogue.memberProblem('bills-paid', 'lead'), /no prebuilt team/, 'nor made');
-    assert.equal(catalogue.status().teams, plain.length);
-  }
+  switchTo(false);
+  assert.deepEqual(listed(), plain, 'the Team step lists exactly "teams"');
+  assert.deepEqual(catalogue.teams().map((t) => t.key).sort(), plain);
+  assert.equal(catalogue.team('bills-paid'), null, 'a workflow team cannot be read by key');
+  assert.ok(teamseed.detail('bills-paid').notFound, 'nor shown on the confirm screen');
+  assert.match(catalogue.memberProblem('bills-paid', 'lead'), /no prebuilt team/, 'nor made');
+  assert.equal(catalogue.status().teams, plain.length);
 });
 
 test('#10403 #11111: switch ON (and never set): the workflow teams are listed with their workflow, and OFF again takes them away', async () => {

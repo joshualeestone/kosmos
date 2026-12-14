@@ -5,11 +5,11 @@
  * marketplace; with it off, that tile goes to the Team step as before. Set by `kosmos marketplace on|off`, read each
  * time New Agent opens (GET /api/marketplace-setting), so a change needs no restart.
  *
- * Its own file under the one data root, modelled on engine/communityswitch.js, with two differences on purpose:
- * no file reads ON (kosmos#11111: the marketplace is on unless the person turns it off; it was off until it was
- * finished), and a failed read is not retried, because it only decides which screen opens and the next open reads it
- * again. A file that cannot be read stays OFF: the person may have written it, and an unreadable setting should not
- * turn on what they may have turned off.
+ * Its own file under the one data root, modelled on engine/communityswitch.js. As there, no file reads ON
+ * (kosmos#11111; it read OFF while the marketplace was being built). One difference on purpose: a failed read is not
+ * retried, because it only decides which screen opens and the next open reads it again. A file that cannot be read
+ * stays OFF: the person may have written it, and an unreadable setting should not turn on what they may have turned
+ * off.
  */
 
 const fs = require('node:fs');
