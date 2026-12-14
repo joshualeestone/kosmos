@@ -1,5 +1,10 @@
 plugins {
     id 'com.android.application'
+    // kosmos#8046: native Android code is Kotlin (SweepLogic/SweepDots and on). Declared/version-pinned
+    // in the root build.gradle.
+    id 'org.jetbrains.kotlin.android'
+    // kosmos#8046 hybrid shell: Jetpack Compose for the native screens and chrome.
+    id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 // Release-signing inputs, resolved ONCE from the environment so the two config
@@ -14,6 +19,36 @@ def uploadStorePassword = System.getenv("KOSMOS_UPLOAD_STORE_PASSWORD")
 def uploadKeyPassword   = System.getenv("KOSMOS_UPLOAD_KEY_PASSWORD")
 def uploadKeyAlias      = System.getenv("KOSMOS_UPLOAD_KEY_ALIAS") ?: "kosmos-upload"
 
+// kosmos#8046 native push: the Firebase app's settings, read from google-services.json at the path in
+// KOSMOS_FIREBASE_CONFIG (the file is filed with /add-secret, never committed). They become BuildConfig fields
+// that FirebasePush reads. With no file every field is empty and the build has no push; it still builds and tests.
+def firebaseSettings = { ->
+    def path = System.getenv("KOSMOS_FIREBASE_CONFIG")
+    def none = [appId: "", apiKey: "", projectId: "", senderId: ""]
+    if (!path) return none
+    def f = new File(path)
+    if (!f.isFile()) throw new GradleException("KOSMOS_FIREBASE_CONFIG names no file: " + path)
+    def json = new groovy.json.JsonSlurper().parse(f)
+    def client = json.client?.find { it.client_info?.android_client_info?.package_name == "io.kosmos.app" }
+    if (client == null) throw new GradleException("google-services.json has no Android app io.kosmos.app")
+    return [
+        appId: client.client_info.mobilesdk_app_id ?: "",
+        apiKey: (client.api_key?.find { it.current_key }?.current_key) ?: "",
+        projectId: json.project_info?.project_id ?: "",
+        senderId: json.project_info?.project_number ?: "",
+    ]
+}()
+
+// Round 9 review: a release with no Firebase settings has no native push, and nothing else would say so. It fails unless
+// built with -PkosmosNoPush (CI's release builds pass it: CI does not carry the settings). Debug builds are unaffected.
+gradle.taskGraph.whenReady { graph ->
+    def release = graph.allTasks.any { it.project == project && it.name ==~ /(assemble|bundle|package)Release/ }
+    if (release && firebaseSettings.appId.toString().isEmpty() && !project.hasProperty("kosmosNoPush")) {
+        throw new GradleException("This release would have no native push: set KOSMOS_FIREBASE_CONFIG (android/README.md, Push), " +
+            "or build with -PkosmosNoPush to make one without it on purpose.")
+    }
+}
+
 android {
     namespace 'io.kosmos.app'
     compileSdk 36
@@ -26,8 +61,23 @@ android {
         applicationId "io.kosmos.app"
         minSdk 24
         targetSdk 36
-        versionCode 4
-        versionName "0.1.3"
+        versionCode 5
+        versionName "0.2.0"
+        // kosmos#8046 native push: empty unless KOSMOS_FIREBASE_CONFIG is set (see firebaseSettings above).
+        // Written as Java string literals, so a quote or backslash in the file cannot break the generated class.
+        def javaString = { String v -> '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+        buildConfigField "String", "FIREBASE_APP_ID", javaString(firebaseSettings.appId.toString())
+        buildConfigField "String", "FIREBASE_API_KEY", javaString(firebaseSettings.apiKey.toString())
+        buildConfigField "String", "FIREBASE_PROJECT_ID", javaString(firebaseSettings.projectId.toString())
+        buildConfigField "String", "FIREBASE_SENDER_ID", javaString(firebaseSettings.senderId.toString())
+        // The same settings as the resources Firebase's own start-up provider reads (what the google-services plugin
+        // would generate), so the default FirebaseApp exists before any receiver or service in a cold process.
+        if ([firebaseSettings.appId, firebaseSettings.apiKey, firebaseSettings.projectId, firebaseSettings.senderId].every { it }) {
+            resValue "string", "google_app_id", firebaseSettings.appId.toString()
+            resValue "string", "google_api_key", firebaseSettings.apiKey.toString()
+            resValue "string", "project_id", firebaseSettings.projectId.toString()
+            resValue "string", "gcm_defaultSenderId", firebaseSettings.senderId.toString()
+        }
     }
 
     signingConfigs {
@@ -46,9 +96,9 @@ android {
 
     buildTypes {
         release {
-            // No shrinking for the skeleton: a TWA has almost no app code, and
-            // R8 on the browser-helper library adds build friction with no payoff
-            // until there is real native code to shrink.
+            // No shrinking yet. The release now carries the whole native app, so
+            // turning R8 on (with keep rules for Firebase and androidx.browser) is
+            // a decision to make before the Play upload, not settled here.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             // Attach the upload signing config only when the keystore AND both
@@ -74,9 +124,21 @@ android {
         }
     }
 
+    buildFeatures {
+        // kosmos#8046 hybrid shell: enable the Compose build path (compiler plugin applied above).
+        compose true
+        // kosmos#8046 native push: FirebasePush reads the Firebase settings from BuildConfig.
+        buildConfig true
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Match the Kotlin bytecode target to the Java source/target level above (JDK 17 on this box + CI).
+    kotlinOptions {
+        jvmTarget = '17'
     }
 
     testOptions {
@@ -96,6 +158,24 @@ dependencies {
     // AndroidManifest.xml and the TwaLauncher that OpenAddressActivity uses (#2854).
     implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
 
+    // kosmos#8046 hybrid shell: the board WebView host. androidx.webkit gives the document-start script
+    // hand-over (WebViewCompat.addDocumentStartJavaScript / WebViewFeature.DOCUMENT_START_SCRIPT) that the
+    // native shell uses to carry the app's session into the page before its restore() reads localStorage.
+    implementation 'androidx.webkit:webkit:1.12.1'
+
+    // kosmos#8046 hybrid shell: Jetpack Compose for the native shell chrome and screens. The BOM pins the
+    // library versions together; activity-compose hosts setContent in a ComponentActivity. The custom
+    // SweepDots loader stays a plain Android View, embedded via AndroidView.
+    implementation platform('androidx.compose:compose-bom:2024.09.03')
+    implementation 'androidx.activity:activity-compose:1.9.2'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+
+    // kosmos#8046 native push: FCM only (no Analytics). Configured from BuildConfig, not the google-services plugin.
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
+
     // Plain JVM tests for the address rule (AddressChoice has no Android types).
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'androidx.test:core:1.6.1'
@@ -104,4 +184,11 @@ dependencies {
     // API-35 pin was removed in #5700 -- so they cover the forced edge-to-edge / predictive-back
     // behaviour. API-36 Robolectric needs JDK 17+ (this box + CI use 21) and the --add-exports in testOptions.
     testImplementation 'org.robolectric:robolectric:4.17'
+    // tablelinks-8046: Compose's test rule over Robolectric, for the chat's semantics tree (what TalkBack is given: its
+    // stops, labels and custom actions, which a device layout dump does not list). The manifest piece registers the
+    // empty activity the rule hosts its content in. That activity (exported, empty) is merged into every debug APK,
+    // the sideloaded debug builds included, never into a release (the unit tests run testDebugUnitTest).
+    testImplementation platform('androidx.compose:compose-bom:2024.09.03')
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }
