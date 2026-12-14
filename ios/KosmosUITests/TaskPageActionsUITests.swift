@@ -116,8 +116,11 @@ final class TaskPageActionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Mark as done"].exists, "Mark as done went with it (the task is still open, and repeats)")
         XCTAssertTrue(any.matching(NSPredicate(format: "label CONTAINS %@", "reported before the build was accepted")).firstMatch.waitForExistence(timeout: 10),
                       "a check reported before the accept does not say so")
-        XCTAssertTrue(any.matching(NSPredicate(format: "label CONTAINS %@", "You accepted the build; it keeps repeating")).firstMatch.waitForExistence(timeout: 15),
-                      "the activity has no row for the accept")
+        // The activity is below this block and its rows are laid out lazily (a repeating task's history is long), so a row
+        // off screen does not exist yet: scroll to it, as the message test does.
+        let acceptedRow = any.matching(NSPredicate(format: "label CONTAINS %@", "You accepted the build; it keeps repeating")).firstMatch
+        untilDone(10, { acceptedRow.exists }) { app.swipeUp() }
+        XCTAssertTrue(acceptedRow.waitForExistence(timeout: 15), "the activity has no row for the accept")
         shot(app, "build accepted")
     }
 
