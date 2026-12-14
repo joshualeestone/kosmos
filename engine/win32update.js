@@ -1857,7 +1857,7 @@ async function begin(opts) {
 
 /**
  * kosmos#11076: free the name previous-<fromVersion> for a rollback's H3. The call (written on the card): REPLACE a
- * leftover that is proved to be a whole-enough copy of this same version, holding only an update's own entries, by the
+ * leftover that oldbuilds.oldBuildOf proves is a build of this same version, holding only an update's own entries, by the
  * old-builds removal (its program files probed for a running program first, renamed aside, then removed). It is a copy
  * of the build in ROOT, so nothing is lost; keeping it under another name would only add a folder the sweep must clear.
  * Anything else there (another version, foreign entries, a link, a file in use) is refused with the reason, untouched.

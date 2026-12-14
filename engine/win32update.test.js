@@ -2164,7 +2164,7 @@ test('kosmos#11076: a leftover copy of the build in use is cleared, so the secon
   assert.ok(c.log.some((l) => l.includes(`an earlier copy of ${INSTALLED} was in ${c.leftover}`) && l.includes('removed')), c.log.join('\n'));
 });
 
-test('kosmos#11076: a previous-<current> whose app is another version is refused, and nothing is moved', T, async () => {
+test('kosmos#11076: a previous-<current> whose app says another version (not Kosmos <current>) is refused, and nothing is moved', T, async () => {
   const c = leftoverCase({ version: '0.6.54' });
   const r = await win32update.rollbackToPrevious(rollbackOpts(c, { spawn: () => assert.fail('nothing may be started') }));
   assert.equal(r.ok, false);

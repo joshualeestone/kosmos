@@ -1886,10 +1886,13 @@ function helperRefusalSentence(j) {
 function helperFirstWord(owner, opts, token) {
   const waitMs = Number.isFinite(rollbackAnswerWaitOverride) ? rollbackAnswerWaitOverride : ROLLBACK_ANSWER_WAIT_MS;
   const until = Date.now() + waitMs;
+  /* No token: no journal can be told to be this press's, so there is nothing to wait for. */
+  if (typeof token !== 'string' || token === '') return Promise.resolve({ ok: true, unconfirmed: true });
   return new Promise((resolve) => {
     const look = () => {
-      const j = windowsJournalRead();
-      const ours = typeof token === 'string' && token !== '' && j.token === token;
+      let j;
+      try { j = windowsJournalRead() || {}; } catch { j = {}; }   // a read that throws is "not yet", never a crash
+      const ours = j.token === token;
       if (ours && j.state === 'finished' && j.outcome === 'not-started') {
         /* Only this attempt's refusal releases the flag: the witness, or a newer attempt, may have settled it already. */
         if (installStarted && owner === lastAttempt) {
