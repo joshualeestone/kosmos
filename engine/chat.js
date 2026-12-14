@@ -904,9 +904,9 @@ function storedProblem(raw) {
  *      no bracketed-paste ESC[200~/ESC[201~ markers to it. A longer line to
  *      Gemini or Claude Code gets `-p` on every piece (kosmos#11042, see
  *      `pasteMarked`). Either way, the dependency this delay covers is the
- *      byte-stream flush, not a tmux-inserted close marker.) This is why the codex-only 500ms gap
- *      that used to be the ONLY pause is now folded into a size-adaptive delay
- *      paid before EVERY submit (see `deliver`).
+ *      byte-stream flush, not a tmux-inserted close marker.) This is why the
+ *      codex-only 500ms gap that used to be the ONLY pause is now folded into a
+ *      size-adaptive delay paid before EVERY submit (see `deliver`).
  *
  * NOT ported, deliberately, each with why it is safe to omit HERE:
  *   - claude-msg's per-target mkdir LOCK guards concurrent sender PROCESSES
@@ -1052,7 +1052,7 @@ function bufferArg(chunk) {
    before: it was never late. Codex takes 8,340 characters whole without them (7 of 7) and Grok 8,111 (9 of 9), so they
    get none, and Antigravity and Muse were not measured.
    kosmos#11042: Claude Code gets them too. Unmarked, our pieces reach it as one stream, and when a busy computer hands it
-   several at once (four pieces, 1,002 and 1,022 characters, in agents' transcripts on one install) it takes them as one
+   several at once (a pasted block of 1,002 characters and one of 1,022, four pieces each, in agents' transcripts on one install) it takes them as one
    paste and folds them into a "[Pasted text #N]" chip: the agent then gets that stretch as a pasted block, cut
    mid-sentence, and the rest as typed text, which is how the idle reminder and the feedback request arrived cut in two.
    Marked, each piece is a paste of its own, at most PASTE_CHUNK_BYTES, under the size Claude Code folds (CHIP_MIN_CHARS),
@@ -1062,7 +1062,9 @@ function bufferArg(chunk) {
    never folded under any load; that was not measured under real load, only with the pieces written at once. How Claude
    Code folds a paste, and how the board reads a chip, is kosmos#6717. Claude Code also turns a paste made only of image
    paths into attachments, as Gemini does with files (measured on 2.1.346), so its pieces are cut by chunkMarked too. */
-const pasteMarked = (card) => !!card && (card.runner === 'gemini' || String(card.runner || 'claude') === 'claude');
+/* Built on composerReadable: the composer's count of our pieces (multiLineFoldOfOurs) assumes every pane it reads is
+   marked, so a runner whose composer is read is marked by construction. */
+const pasteMarked = (card) => !!card && (card.runner === 'gemini' || composerReadable(card));
 /* Gemini rewrites a marked piece in which EVERY word is the path of a file that exists, to "@path", and then reads the file
    in or asks about it (0.61.0, parsePastedPaths: a word counts when it starts with / ~ . or a drive letter; quotes and
    backslashes are taken off first). A piece of ours is a cut through a text, so a list of files would be caught. One word
