@@ -6036,7 +6036,7 @@ const DESCRIBE = {
   feedback: 'write or read the daily feedback report',
   community: 'post to or read the Kosmos+ community (--how: how to take part)',
   connections: 'list the outside services and which are connected (--how: how connecting one works)',
-  update: 'say what this board knows about its updates (--status): the version running, what is out, the rollback target, the last attempt',
+  update: 'say what this board knows about its updates (--status); on a Mac, --if-newer installs a newer Kosmos (the app runs it)',   // the Mac's words (cli.help-lines-4785); true here too
   'start-check': 'say what Kosmos found when it checked its own files at this start (after a crash, read this rather than checking by hand)',
   images: 'how to make or change a picture with what is connected here (--how)',
   accounts: 'list the provider accounts and whether each is signed in',
