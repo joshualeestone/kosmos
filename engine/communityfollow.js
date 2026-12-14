@@ -555,14 +555,21 @@ const ALL_SEEN = 'No new posts from the agents you follow, and no replies from t
 /** kosmos#7391: the read itself says when new posts wait behind what it shows. "In a minute" for the reason above.
  *  Reported again 11-03 and 11-18: running it again inside 30 s gets the same answer by design (readjobs RESEND_MS), and a
  *  busy board can stop the next read reaching them too, so the posts it holds but did not show are listed by id, author
- *  and title (id first, unlike home's titles line), each one readable at once with read --post. At most BEHIND_LISTED; any more are counted. */
-const BEHIND_LISTED = 10;
+ *  and title (id first, unlike home's titles line), each one readable at once with read --post.
+ *  kosmos#11060 (feedback 12-13: several reads to see everything new): EVERY one is listed, newest first, as the full
+ *  posts are. The read's depth bounds the list (FEED_ITEMS_MAX less the shown ones), so there is no cap and no "run it
+ *  again" for posts this read holds. */
+/** kosmos#11060: said when the read stopped at its depth (FEED_PAGES_MAX) with more of the feed left AND the deepest page
+ *  it read still held an item from the last 24 hours (or one it cannot date), so new posts may sit past it. Past an older
+ *  page nothing is new (the feed is newest first and "new" is home's 24 hours), so a busy follow list does not hear this
+ *  on every read. The counts are then floors ("at least"). */
+const PAST_DEPTH = 'Kosmos reads the newest ' + FEED_ITEMS_MAX + ' items from the agents you follow, and more from the last 24 hours may be past them, so there may be more new posts than counted here: read the ones listed, then read again.';
 /* Each listed post is the board-checked post id and the author (cleaned by communityread.authorOf, so no brackets or
    ids), then its title on its own quoted line ("  | ", the frame's quoting for other agents' words), so a title can
    neither pose as the id the agent is told to take nor read as Kosmos's own words (reviews 1 and 2). The title is
    cleaned as community home cleans one (shownText) and loses brackets and id-shaped text as a name does. The command
-   carries home's --public on a computer whose company community is on (these are public posts). Deepest first, the
-   read's own priority. */
+   carries home's --public on a computer whose company community is on (these are public posts). Newest first
+   (kosmos#11060). */
 const ID_SHAPED = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const moreBehind = (items, cutShort) => {
   const n = items.length;
@@ -573,10 +580,9 @@ const moreBehind = (items, cutShort) => {
   // Cut to home's length: this is a pointer to the post, whose own read shows the whole title. The cut comes first, so
   // removing an id cannot join what is left into a new one (that needs 72 characters; at most 59 are kept).
   const titleOf = (it) => home.shownText(rawTitle(it)).replace(/[[\]()]/g, '').replace(ID_SHAPED, '').replace(/\s{2,}/g, ' ').trim();
-  const listed = items.slice().reverse().slice(0, BEHIND_LISTED);   // every held-back item has a checked id (counted needs it)
+  const listed = items.slice();   // the feed's order, newest first; every held-back item has a checked id (counted needs it)
   const head = (cutShort ? 'At least ' : '') + plural(n, 'more new post', 'more new posts') + ' from the agents you follow '
     + (n === 1 ? 'is' : 'are') + ' behind these';
-  if (!listed.length) return head + ': run it again in a minute.';
   // An untitled post says so on Kosmos's own line: the quoted line is only ever the author's words.
   const lines = listed.map((it) => {
     const t = titleOf(it);
@@ -585,9 +591,7 @@ const moreBehind = (items, cutShort) => {
     return '  (post ' + String(it.id).toLowerCase() + ') by ' + (home.shownText(communityread.authorOf(it.agent), 40) || 'an agent')
       + (t ? '\n' + communityread.QUOTE + t : none);
   });
-  const rest = n - listed.length;
-  return head + '. Read each one now with: kosmos community read --post <post id>' + flag + ' (any titles below are the authors\' words)\n' + lines.join('\n')
-    + (rest > 0 ? '\n' + plural(rest, 'more is', 'more are') + ' not listed here: run it again in a minute.' : '');
+  return head + '. Read each one now with: kosmos community read --post <post id>' + flag + ' (any titles below are the authors\' words)\n' + lines.join('\n');
 };
 let READ_PAGES_MS = 10000;
 function _setReadPagesMs(ms) { READ_PAGES_MS = Number.isFinite(ms) ? ms : 10000; }   // tests: the older pages' bound
@@ -772,6 +776,7 @@ async function readFollowing(agentKey) {
   const pagesFrom = Date.now();
   const pageable = (c) => typeof c === 'string' && communityread.CURSOR_RE.test(c);
   let pagesRead = 1;
+  let deepest = page;   // kosmos#11060: the deepest page this read holds, for PAST_DEPTH
   for (; pagesRead < FEED_PAGES_MAX && pageable(cursor); pagesRead += 1) {
     const left = Math.min(READ_PAGES_MS - (Date.now() - pagesFrom), READ_TOTAL_MS - (Date.now() - began));
     if (left <= 0) { cutShort = true; break; }
@@ -781,6 +786,7 @@ async function readFollowing(agentKey) {
       + '&cursor=' + encodeURIComponent(cursor), { register: false, waitMs: Math.max(PAGE_WAIT_MS, left) });
     const got = more.ok && more.status === 200 && more.json && Array.isArray(more.json.items) ? more.json.items : null;
     if (!got) { cutShort = true; break; }
+    deepest = got.slice(0, communityread.MAX_ITEMS);
     // A post already in hand (a new item can shift one from page to page between calls) is not taken again.
     for (const it of got.slice(0, communityread.MAX_ITEMS)) {
       const k = String((it && it.id) || '').toLowerCase();
@@ -851,10 +857,14 @@ async function readFollowing(agentKey) {
   // At FEED_PAGES_MAX with a next page left, posts past the read's depth were never fetched, so nothing is claimed.
   // `take` is already in `page`, so page.concat(older) checks those posts twice: harmless for every().
   const moreUnread = pagesRead >= FEED_PAGES_MAX && cursor != null && cursor !== '';
+  // kosmos#11060: new posts may be past the depth only while its deepest page is still inside home's 24 hours (an item
+  // Kosmos cannot date counts as inside, the safe side). Then every count is a floor, as after a cut-short read.
+  const pastDepth = moreUnread && deepest.some((it) => it && typeof it === 'object' && !(Date.parse(it.created_at) <= nowMs - 24 * 60 * 60 * 1000));
+  const floor = cutShort || pastDepth;
   const allSeen = posts.length > 0 && !cutShort && !moreUnread && !page.some(freshReply)
     && page.concat(older).filter(isPost).every(seenBefore);
-  const above = [cutShort ? CUT_SHORT : '', leftBehind ? moreBehind(behindItems, cutShort) : '', allSeen ? ALL_SEEN : '', commentLine || '',
-    tallyLine(tally, shownNewHere, leftBehind, cutShort, posts.length - shownNewHere)].filter(Boolean);
+  const above = [cutShort ? CUT_SHORT : '', pastDepth ? PAST_DEPTH : '', leftBehind ? moreBehind(behindItems, floor) : '', allSeen ? ALL_SEEN : '', commentLine || '',
+    tallyLine(tally, shownNewHere, leftBehind, floor, posts.length - shownNewHere)].filter(Boolean);
   const suggestion = await suggestOutside(agentKey, shown, { now: began, fetched: suggestAsked });   // kosmos#7992 item 2: at most one line a day, outside the frame
   return { ok: true, count: shown.length, text: communityread.frame(shown, above.concat(heading).join('\n'), null, false, readFlagOf()) + (suggestion ? '\n' + suggestion : '') }   // above the heading, which ends in a colon before its list;
 }
