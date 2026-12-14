@@ -33,12 +33,13 @@ function build(u, platform) {
   return {
     platform: str(platform),
     running,
-    // false on a board run from its source folder: it updates from git, so no offer means nothing there.
-    installed: read(() => u.installedRoot()) ? true : false,
+    // false on a board run from its source folder (it updates from git); null when that could not be read, which the
+    // words treat as "cannot say", never as a source run.
+    installed: (() => { try { return u.installedRoot() ? true : false; } catch { return null; } })(),
     channel: str(read(() => u.updateChannel())),
     look: look && typeof look === 'object'
       ? { looked: look.looked === true, reached: look.reached === true, readable: look.readable === true,
-        at: Number.isFinite(look.at) && look.at > 0 ? new Date(look.at).toISOString() : null }
+        at: Number.isFinite(look.at) && look.at > 0 ? read(() => new Date(look.at).toISOString()) : null }
       : null,
     offer: versionOf(read(() => u.installOffer())),
     // The three forms manualOffer gives: a command (Linux), a download (Windows under OneDrive or Program Files), or

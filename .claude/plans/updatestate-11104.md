@@ -31,8 +31,9 @@ view: the current version, the version on offer, the rollback target, and the la
 3. `kosmos update --status` on the Mac CLI and the Windows CLI's `update --status`, printing those lines.
    `--json` prints the route's answer as it came, for an agent.
 4. Tests: the words over each shape (nothing on offer, offer, manual with each of its three forms, rollback, each
-   attempt outcome, a failed look); the route's shape with the update seams stubbed; the Mac CLI shell test
-   (registered in test:shell) against a fake board; the Windows CLI verb against the same fixture.
+   attempt outcome, a failed look, an install that could not be read) in engine/updatestate-11104.test.js; the real
+   board and the real Mac CLI in server.updatestate-11104.test.js (as server.startcheck-8865 does, so no separate
+   shell test); and the Windows verb in its own test there, not skipped off the Mac, so a Windows runner runs it.
 
 ## What it does not do
 

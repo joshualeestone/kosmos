@@ -84,8 +84,19 @@ test('kosmos#11104: a board run from its source folder says it updates from git,
   assert.ok(!l.some((x) => /Nothing newer/.test(x)), l.join('\n'));
 });
 
+test('kosmos#11104: an install that could not be read is "cannot say", never a source run and never "nothing newer"', () => {
+  const s = build(fake({ installedRoot: () => { throw new Error('boom'); } }), 'darwin');
+  assert.equal(s.installed, null);
+  const l = renderLines(s);
+  assert.ok(l.includes('Kosmos could not tell whether it is installed here, so it cannot say whether a newer version is out.'), l.join('\n'));
+  assert.ok(!l.some((x) => /source folder|Nothing newer/.test(x)), l.join('\n'));
+  // An offer still reads as an offer: it is only the no-offer sentence that needs to know the install.
+  assert.ok(renderLines(build(fake({ installedRoot: () => { throw new Error('boom'); }, installOffer: () => ({ version: '0.8.61' }) }), 'darwin'))
+    .includes('Kosmos 0.8.61 is out, and this board can install it.'));
+});
+
 test('kosmos#11104: Windows names the rollback target, or that there is none, and a version a rollback landed on', () => {
-  assert.ok(lines({ rollbackOffer: () => ({ version: '0.8.59' }) }, 'win32').includes('Roll back would return to Kosmos 0.8.59, the build kept from before the last update.'));
+  assert.ok(lines({ rollbackOffer: () => ({ version: '0.8.59' }) }, 'win32').includes('The Roll back button would return to Kosmos 0.8.59, the build kept from before the last update.'));
   assert.ok(lines({}, 'win32').includes('No earlier build is kept, so there is nothing to roll back to.'));
   assert.ok(!lines({}, 'darwin').some((x) => /roll back/i.test(x)), 'the Mac has no rollback, so it says nothing about one');
   assert.ok(lines({ rolledBackTo: (v) => v === '0.8.60' }, 'win32').includes('This version is where a rollback landed.'));
@@ -133,7 +144,7 @@ test('kosmos#11104: an answer that is not an object gets one sentence, not a thr
   for (const bad of [null, undefined, 'x', 3, []]) assert.equal(renderLines(bad).length, 1);
   assert.deepEqual(renderLines({}), [
     'Kosmos could not say which version is running.',
-    'Kosmos has not looked for a newer version since this board started, so it cannot say whether one is out.',
+    'Kosmos could not tell whether it is installed here, so it cannot say whether a newer version is out.',
     'No failed or unfinished update is on record. A finished update leaves no record: the version running above is its proof.',
   ]);
 });
