@@ -73,3 +73,9 @@ prints it, so a stale look reads as stale rather than as current.
 - Deferred: words for the installer's refusal codes (locked, immutable, appmanagement, permissions). The code is
   printed inside a sentence that already says the installer refused before removing anything; a word list for four
   codes would be a second copy of text the page keeps.
+- Changed existing test: tools.windows-kosmos-cli-verbs-parity.test.js no longer lists `update` in PERSON_ONLY_VERBS,
+  since Windows now has the verb (`update --status`).
+- Not changed: "This version is where a rollback landed." rests on update.js rolledBackTo(running), which is keyed on
+  the running version and returns false off Windows, so it cannot outlive a later update.
+- Reworded: the no-attempt line says "This board holds no record of a failed or unfinished update", since a record
+  is cleared by a later success or a restart.
