@@ -31,8 +31,14 @@ The 0.8.60 promote rerun on the build Mac refused (PROMOTE_RUN_EXIT=21): the gat
 - A test ties the sentence promote-channel looks for to the gate's own `say` line and to promote-channel's grep; a mutant rewording the gate's line goes red.
 - The distinct exit code for an untested Claude pass was raised again; still deferred as in review 1. promote-channel is the gate's only caller (promote-run runs promote-channel; win-staging-verified only names the gate in a comment), and it now says the pass was not a Claude test.
 
+## Review 4
+- Narrowed: the imports question is excused only on a reason-coded board and only where the account's own CLAUDE.md or the home folder's ~/.claude/CLAUDE.md has an @ import line. With neither, the build raised it itself, and that is a refusal (exit 1). A build that adds imports to the agent's own folder on a machine with no home imports is refused; on the build Mac (home imports present) it would still pass, which kosmos#11063 closes.
+- kosmos#11063 filed: a gate account and an agent folder outside the home folder, so the Claude arm is tested on the build Mac again. Measured there: only ~/.claude/CLAUDE.md has imports (4); the account-d, -e and -g folders have no CLAUDE.md.
+- A test for Claude online with the question on the OpenAI arm only: PARTIAL (3), not excused.
+- Deferred: teeing promote-channel's hand-set gate command path. Its summary there already says Claude may not have been tested, which is the safe direction; that path is for tests and hand runs.
+
 ## Weakest premise
-On a run that meets this question, Claude's own first-message path is not exercised; a build that broke only Claude's first message would pass that run. For 0.8.60 that path was shown on 12-12 (the same board answered "ready"). If Claude Code shows this question on most new folders from now on, the fix is a gate account whose CLAUDE.md has no imports, set up by the machine's owner.
+On a run that meets this question, Claude's own first-message path, and any Claude first-run step after that question, is not exercised; a build that broke only Claude's first message would pass that run. For 0.8.60 that path was shown on 12-12 (the same board answered "ready"). If Claude Code shows this question on most new folders from now on, the fix is a gate account whose CLAUDE.md has no imports, set up by the machine's owner.
 
 ## Tests (tools/test-staging-agent-online-check.sh)
 - Claude on the question, OpenAI answered: exit 0, "PASS (Claude first message NOT tested)".
