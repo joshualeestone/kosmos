@@ -1,6 +1,6 @@
 # tabcreate-11113: New Agent asks whether the marketplace is on, however it opens
 
-Card: kosmos#11113 (found in review of #11111). `marketRead()` was called only by `openCreate()`, so New Agent reached another way kept `MARKET_ON` at its first value, false, and "Create a Team of Agents" opened the plain Team step even with the marketplace on.
+Card: kosmos#11113 (found in review of #11111). `marketRead()` was called only by `openCreate()`, so New Agent reached another way never asked. On `/?tab=create` that left `MARKET_ON` at its first value, false, so "Create a Team of Agents" opened the plain Team step even with the marketplace on. A kept form kept whatever the last `openCreate()` read, stale in either direction.
 
 ## Decision: its own PR, not folded into #11117
 #11117 (default on) has converged and passed validation; folding this in would reopen its review. This fix stands alone: on main today it also matters to a board where `kosmos marketplace on` was run. It should merge before #11117, or with it.

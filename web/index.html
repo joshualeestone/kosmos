@@ -72608,9 +72608,10 @@ function chooseCreatePath(path, how) {
   loadRoles(path === 'swarm' ? 'list' : 'pm');
 }
 
-/* kosmos#10403 slice B: the team marketplace. MARKET_ON is read each time New Agent opens (openCreate), and the
-   Team tile decides from it synchronously: until the answer is in, and whenever it cannot be read, the switch is off
-   and the tile goes to the Team step exactly as before. Tiles are drawn from GET /api/teams/seeded's summary (look,
+/* kosmos#10403 slice B: the team marketplace. MARKET_ON is read each time New Agent opens (openCreate, a kept form
+   in createEnter, and the /?tab=create start-up: kosmos#11113), and the Team tile decides from it synchronously:
+   until the answer is in, and whenever it cannot be read, the switch is off and the tile goes to the Team step
+   exactly as before. Tiles are drawn from GET /api/teams/seeded's summary (look,
    workflow { promise, featured, questions }); one team's detail is read only when its tile is opened. */
 let MARKET_ON = false;
 let MARKET_GEN = 0;
@@ -106066,9 +106067,8 @@ if (BOOT_TAB === 'settings' && PARAMS.get('sec')) settingsOpen(PARAMS.get('sec')
 // menu. Without this it renders an empty role list and a dead Continue —
 // exactly the failure the instruction editor had when it shipped enabled and
 // empty on its own deep link.
-if (BOOT_TAB === 'create') loadRoles(undefined, true);
 // kosmos#11113: and asks whether the marketplace is on, as openCreate does; this deep link never goes through it.
-if (BOOT_TAB === 'create') marketRead();
+if (BOOT_TAB === 'create') { marketRead(); loadRoles(undefined, true); }
 /* 🔑 THE BOARD NEEDS THE CATALOGUE TOO, and until now only the create form
    ever fetched it. An agent card reads its role out of the agent's own
    instruction file as prose, so "project manager" is what is on disk and what
