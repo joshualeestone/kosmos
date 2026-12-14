@@ -27,6 +27,12 @@ that slice once #11050 merges.
   live dialog, with all its existing guards (the accept row must be the last "Yes" row, below the heading).
   Weakest premise: a later labelled entry that should carry a code must remember to add one; the test pins that the
   other labels (bypass, auto-compact) carry none, so adding one is a deliberate change.
+- **Review 1: the imports entry also requires the live highlight to be one of its own answers** (`selected`, as the
+  auto-compact entry). Without it, an answered copy of the question above a live dialog with no "Yes" row kept the
+  label, and would have kept the code, which the gate half will route on. This also changes the LABEL on that one
+  screen (to the generic sentence), which is the true reading: the live dialog is not this question. The list's
+  comment no longer names that limit. Weakest premise: the highlight must sit within 8 rows above the footer
+  (`CONSENT_PROMPT_SELECTED_REACH`), as it does on the captured screen (3 rows) and on the auto-compact notice.
 - **No key when there is no code** from `consentPrompt` (absent, not null), so its existing callers and tests that
   read `because`/`evidence` see the same object as before. The card still always carries `reason` (null when none).
 
@@ -34,12 +40,13 @@ that slice once #11050 merges.
 - `engine/status.test.js`, two tests:
   - `classify` and `consentPrompt` give `external_imports` on the live question; controls with no code on an
     unlabelled dialog, a quoted heading, an answered copy above another dialog, the bypass dialog and the
-    auto-compact notice (each first proven labelled); the trust prompt keeps `trust_prompt`.
+    auto-compact notice (each first proven labelled), and (review 1) an answered copy above a live dialog with no
+    "Yes" row; the trust prompt keeps `trust_prompt`.
   - a real `snapshot()` card carries `reason: 'external_imports'`, with an idle card's null as the control.
 - Mutants, each caught: the code removed from the entry (fail 2), `classify` dropping it (2), every label coded (1),
-  a code with no label (1).
-- Related: 48 files that mention the question, the consent reader, `reason`, `trust_prompt` or the golden card:
-  1580 pass, 0 fail, 36 skipped.
+  a code with no label (1), the `selected` rule removed (1).
+- Related: 51 files that mention the question, the consent reader, `reason`, `trust_prompt`, the golden card or the
+  auto-compact notice: 1633 pass, 0 fail, 36 skipped.
 
 ## Review
 (filled by the challenge loop)
