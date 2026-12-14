@@ -521,6 +521,7 @@ let dialingSince = null;
 let localPort = null;
 // kosmos#4640: the waiting-to-be-allowed refusal is recognised in engine/allowwait.js (pure; remote-report.js asks it too).
 const { allowWaitSentence } = require('./allowwait');
+const { firstCertWait } = require('./firstcert');
 
 /** Ensure the state dir exists and is owner-only. It holds the identity key
     and the TLS key; the binary writes those 0600, but the directory around
@@ -1473,10 +1474,23 @@ function status() {
     const waitFor = raw.state === 'restarting' ? raw.because : (raw.state === 'connecting' && !raw.because ? lastTunnelFailure : null);
     const waitSaid = allowWaitSentence(waitFor);
     if (waitSaid) return { state: 'waiting-allow', address: null, because: waitSaid };
+    /* kosmos#11089: waiting for its first certificate. `because` stays the tunnel's own line (engine/remote-report.js
+       classifies it as cert-first-fetch); firstCert carries the plain words and is what the page's Try again now reads.
+       Kept across a bare reconnect, the same way as the wait above. */
+    /* The tunnel's line outlives the certificate by up to its next session (about 90 seconds), so once tls.crt
+       is on disk (the same file renew.rs tests) this computer is no longer waiting, whatever the line still says. */
+    const hasCert = fs.existsSync(path.join(STATE_DIR(), 'tls.crt'));
+    const firstCert = hasCert ? null : firstCertWait(waitFor);
+    /* While that old line lasts, the page shows these words instead of it. `because` stays the tunnel's own
+       line, which engine/remote-report.js classifies (cert-first-fetch). */
+    const certArrived = hasCert && firstCertWait(waitFor)
+      ? { words: 'This computer has its certificate. It connects within two minutes.' } : null;
     return {
       state: raw.state === 'restarting' ? 'restarting' : 'connecting',
       address: null,
       because: raw.because || 'connecting to the relay',
+      ...(firstCert ? { firstCert } : {}),
+      ...(certArrived ? { certArrived } : {}),
     };
   } catch (err) {
     return { state: 'off', address: null, because: 'status unreadable: ' + (err && err.message) };
@@ -1865,6 +1879,50 @@ async function secondReset() {
   const had = v && typeof v.had === 'string' && v.had.trim() ? v.had : v && v.had === null ? null : undefined;
   return { ok: true, because: null, had };
 }
+
+/* kosmos#11089: Try again now, for a computer waiting for its FIRST certificate (kosmos#4737). The tunnel spaces its
+   own asks, growing to 4 hours (kosmos-relay#989); `kosmos-tunnel setup cert` asks at once and is never held by that
+   spacing (setup::fetch_certificate does not read the record). One try at a time, and at most one a minute from this
+   board: every try that reaches the certificate authority can be an order against the same weekly limit.
+   No restart afterwards: the tunnel starts its next session within about 90 seconds (a 60-second backoff plus jitter)
+   and finds the certificate on disk. */
+const CERT_NOW_EVERY_MS = 60 * 1000;
+/* The hold covers how old the tunnel's line can be (about 90 seconds: the 60-second session backoff plus its
+   jitter) AND how long a try runs (a healthy order held the call 65 seconds on production, "a minute or two", see
+   registerTimeoutMs), since the tunnel's ask during a try that has not yet written the certificate is a second order. */
+const CERT_NOW_CLEAR_SECS = 300;
+let certNowAt = null;      // performance.now() of the last try that ran
+let certNowRun = null;     // the try in flight
+async function certNow(now = performance.now()) {
+  if (certNowRun) return { ok: false, because: 'a try is already running', busy: true };
+  { const b = busy(); if (b) return b; }
+  if (!enrolled()) return { ok: false, because: 'this computer is not set up for Kosmos+' };
+  const st = status();
+  // A second try after one that got the certificate would be a second order; the file is the proof.
+  if (fs.existsSync(path.join(STATE_DIR(), 'tls.crt'))) return { ok: false, because: 'this computer has its certificate already, and connects within two minutes', has: true };
+  if (!st || !st.firstCert) return { ok: false, because: 'this computer is not waiting for a certificate' };
+  /* Renet (m15064): nothing locks the tunnel's own ask against this one, so two could cross and place two orders. The
+     tunnel records each ask's wait BEFORE asking, so right after any failed ask its next is at least 10 minutes off;
+     only its spacing line can name a near one. A try is held while that line names under CERT_NOW_CLEAR_SECS (the
+     line's age plus the try's own length, above). The ask IN FLIGHT (the one
+     moment a cross costs an order, Renet m15072) is held by the same rule: while the tunnel asks, its status reads a
+     bare connecting and firstCert is the line before, and only a spacing line naming less than the backoff leads to an
+     ask; a failure line means the ask just ended, 10 minutes or more before the next. */
+  if (st.firstCert.nextInSecs !== null && st.firstCert.nextInSecs < CERT_NOW_CLEAR_SECS) {
+    return { ok: false, because: 'Kosmos is about to ask for it on its own, within a few minutes', soon: true };
+  }
+  if (certNowAt !== null && now - certNowAt < CERT_NOW_EVERY_MS) {
+    const secs = Math.ceil((CERT_NOW_EVERY_MS - (now - certNowAt)) / 1000);
+    return { ok: false, because: 'you can try again in ' + secs + (secs === 1 ? ' second' : ' seconds'), retryInSecs: secs };
+  }
+  certNowAt = now;
+  certNowRun = tracked(setupRun(['setup', 'cert', '--coordinator', COORDINATOR(), '--state-dir', STATE_DIR()], null, registerTimeoutMs()));
+  try {
+    const r = await certNowRun;
+    return { ok: r.ok === true, because: r.ok ? null : r.because, words: require('./firstcert').tryResultWords(r.ok === true, r.because) };
+  } finally { certNowRun = null; }
+}
+function resetCertNowForTests() { certNowAt = null; certNowRun = null; }
 
 /** The email step: ask the coordinator to send the code. */
 async function setupStart(email) {
@@ -4583,6 +4641,7 @@ module.exports = {
   certWatch, setCertWatch, ackCertWatchLost, serviceKeys,
   ensure,
   status,
+  certNow, resetCertNowForTests, CERT_NOW_EVERY_MS, CERT_NOW_CLEAR_SECS,   // kosmos#11089
   setupStart,
   setupComplete,
   managedOrg,

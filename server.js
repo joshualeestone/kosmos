@@ -16364,6 +16364,16 @@ const server = http.createServer(async (req, res) => {
       .catch(() => sendJson(res, 400, { error: 'we could not check that code' }));
     return;
   }
+  /* kosmos#11089: Try again now for a computer waiting for its first certificate. Not step-up gated: it moves no secret
+     and lets nobody in (it asks Kosmos+ for this computer's own certificate), and engine/remote.js holds it to one try
+     a minute. Answers the plain words either way, so the page shows the result as it is. */
+  if (pathname === '/api/remote/cert-now' && req.method === 'POST') {
+    remote.certNow()
+      .then((got) => sendJson(res, got.ok ? 200 : 400, got.ok ? { ok: true, words: got.words }
+        : { error: got.because, ...(got.words ? { words: got.words } : {}), ...(got.retryInSecs ? { retryInSecs: got.retryInSecs } : {}) }))
+      .catch(() => sendJson(res, 500, { error: 'we could not try that just now' }));
+    return;
+  }
   if (pathname === '/api/remote/second-reset' && req.method === 'POST') {
     remote.secondReset()
       // #6611: `had` passes through when the connector reported it (null: nothing was cleared).
