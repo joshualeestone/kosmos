@@ -3815,8 +3815,9 @@ cmd_reply() {
     exit 3
   elif [ "$rc" -ne 0 ]; then
     say_unreached "keep that" "$rc" write "$_reply_check"   # #4466: a cut reply (52/56) is busy too, not "is it running?"
-    case "$rc" in 18|52|56) _keep_piped maybe ;; *) _keep_piped ;; esac   # a cut reply may have been kept (cmd_msg asks once more first)
-    exit 1
+    # kosmos#11119: a cut reply may have been kept, so it is a maybe (exit 3) like the timeout above and like cmd_msg
+    # (kosmos#9243), and keeps a piped copy for the did-not case; anything else was not sent (exit 1).
+    case "$rc" in 18|52|56) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
   fi
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   case "$body" in

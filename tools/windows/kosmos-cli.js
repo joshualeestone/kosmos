@@ -1092,6 +1092,13 @@ async function verbReply(ctx, args) {
   const r = await ctx.call('POST', '/api/reply', body);
   if (!r.reached) {
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your reply may have been kept: ' + replyCheck(sentAt));
+    /* kosmos#11119, as install/kosmos: a cut answer (the connection dropped after the request went: not refused, not
+       turned away before sending) may come after the board kept the reply. A maybe, with the same check, never
+       "Is it running?"; a piped reply keeps its copy for the did-not case. */
+    if (!r.notConnected) {
+      if (fromStdin) keepPipedCopy(ctx, text, true);
+      return maybe(ctx.err, 'Kosmos is running but did not answer, so we could not keep that. It may still have happened: ' + replyCheck(sentAt) + ' It does not need a restart.');
+    }
     const code = ctx.unreachable('keep that');
     keepPiped();
     return code;
