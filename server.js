@@ -23068,7 +23068,8 @@ const server = http.createServer(async (req, res) => {
           t += ' Your reply of ' + oa.askedAt + ' (' + ago(oa.askedAt) + ') offered answer buttons (' + oa.offered.map((o) => '"' + o + '"').join(', ') + '): '
             + (oa.state === 'chose' ? 'they chose "' + oa.chose + '" at ' + oa.answeredAt + ' (' + ago(oa.answeredAt) + ').'
               : oa.state === 'own_words' ? 'they answered in their own words at ' + oa.answeredAt + ' (' + ago(oa.answeredAt) + '), not with a button. To read it: kosmos inbox.'
-                : 'they have not answered yet.');
+                : 'they have not answered yet.')
+            + (oa.state !== 'waiting' && !oa.reached ? ' That answer has not reached your session.' : '');
         }
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(t + '\n');
         return;
