@@ -1,0 +1,199 @@
+{
+ "ok": true,
+ "team": {
+  "key": "accounts-payable",
+  "label": "Accounts Payable Team",
+  "purpose": "For a business that pays suppliers against purchase orders. The team reads each invoice you put in its folder, matches it to the order and the receipt, holds anything that does not fit with a reason, and routes the rest to the right approver. A person posts every invoice and releases every payment.",
+  "caution": "The lead briefs the rest of the team and checks their work on its own.",
+  "project": {
+   "name": "Accounts Payable",
+   "goal": "Every invoice read, matched and routed, with every exception held and explained."
+  },
+  "lead": "lead",
+  "workflow": {
+   "promise": "Each invoice read, matched to its order and receipt, and routed to the right approver, with every exception held and explained. You post and pay.",
+   "setup": [
+    {
+     "key": "business-name",
+     "ask": "What is your business's name, as it appears on your purchase orders?"
+    },
+    {
+     "key": "invoice-folder",
+     "ask": "Which folder on this computer will you put invoices, purchase orders and receipts in?",
+     "help": "The team reads files you put there, not your mailbox or accounting system. Add a recent bill and payment export so it can spot duplicates from past weeks."
+    },
+    {
+     "key": "accounting-system",
+     "ask": "Which accounting system do you post invoices in?",
+     "help": "The team prepares a list of entries for you to post. It never posts.",
+     "choices": [
+      "QuickBooks Online",
+      "Xero",
+      "NetSuite",
+      "Sage",
+      "Microsoft Dynamics",
+      "Other"
+     ]
+    },
+    {
+     "key": "currencies",
+     "ask": "Which currencies do your invoices arrive in?",
+     "help": "Until answered, the team holds any invoice in a currency other than its order's.",
+     "asked": "later"
+    },
+    {
+     "key": "po-required",
+     "ask": "Must every invoice have a purchase order?",
+     "choices": [
+      "Yes, every invoice",
+      "No, invoices without one are allowed",
+      "Only above an amount (say which)"
+     ]
+    },
+    {
+     "key": "receipt-match",
+     "ask": "Do you match invoices to a goods receipt as well as the purchase order?",
+     "choices": [
+      "Yes, order and receipt (three-way)",
+      "No, the order only (two-way)"
+     ]
+    },
+    {
+     "key": "price-tolerance",
+     "ask": "How far over the order price may an invoice line be before it is held? Give a percentage or an amount.",
+     "help": "With no answer, the team holds every line that differs from the order.",
+     "optional": true
+    },
+    {
+     "key": "quantity-tolerance",
+     "ask": "How many units over the order or receipt may an invoice line be before it is held?",
+     "help": "With no answer, the team holds every line whose quantity differs.",
+     "asked": "later",
+     "optional": true
+    },
+    {
+     "key": "approval-threshold",
+     "ask": "Above what invoice amount does it go to a senior approver rather than the usual one?",
+     "help": "Every invoice still goes to a person to approve and post."
+    },
+    {
+     "key": "approvers",
+     "ask": "Who approves invoices? List each amount band or cost center and the person, by role and work email.",
+     "help": "The team routes to these people exactly as listed and sends anything outside them back to you."
+    },
+    {
+     "key": "non-po-approver",
+     "ask": "Who approves an invoice that has no purchase order?",
+     "help": "Until answered, the team holds every invoice with no purchase order and sends it to you.",
+     "asked": "later"
+    },
+    {
+     "key": "duplicate-check",
+     "ask": "Which details make two invoices the same invoice?",
+     "help": "Until answered, the team holds any invoice whose supplier and invoice number match another one.",
+     "choices": [
+      "Supplier and invoice number",
+      "Supplier, invoice number and amount",
+      "Supplier, amount and invoice date",
+      "Other (say which)"
+     ],
+     "asked": "later"
+    },
+    {
+     "key": "payment-terms",
+     "ask": "Which payment terms do your suppliers use, and do any offer an early-payment discount?",
+     "help": "Until answered, the team uses the terms printed on each invoice.",
+     "asked": "later"
+    },
+    {
+     "key": "bank-change-check",
+     "ask": "How do you confirm a supplier's change of bank details today, for example a call back to a number you already hold?",
+     "help": "The team never changes bank details. It sends every such request to you with this check named, and records nothing from it.",
+     "asked": "later"
+    },
+    {
+     "key": "coding-rules",
+     "ask": "Any default account codes or cost-center rules for coding invoice lines?",
+     "help": "Optional. Without them the team leaves coding blank for you.",
+     "asked": "later",
+     "optional": true
+    }
+   ]
+  },
+  "flowOrder": [
+   "lead",
+   "intake",
+   "match",
+   "exceptions",
+   "approvals"
+  ]
+ },
+ "members": [
+  {
+   "slot": "lead",
+   "title": "Payables Lead",
+   "role": "payables",
+   "name": "Jessica",
+   "reportsTo": null,
+   "portrait": true,
+   "presentation": "woman",
+   "focus": [
+    "Routes each invoice to the right specialist, tracks its status, runs a daily sweep of held and past-due items, and flags any early-payment discount the terms offer.",
+    "Never pays, never posts, and never changes a supplier's details: hands those to the person with the reason.",
+    "Writes the one summary the person reads; colleagues report to the lead, not to the person."
+   ]
+  },
+  {
+   "slot": "intake",
+   "title": "Invoice Intake Clerk",
+   "role": "books",
+   "name": "Kenneth",
+   "reportsTo": "lead",
+   "portrait": true,
+   "presentation": "man",
+   "focus": [
+    "Reads each invoice and records its supplier, number, date, currency, lines, tax and total, and flags anything missing or unreadable."
+   ]
+  },
+  {
+   "slot": "match",
+   "title": "Matching Specialist",
+   "role": "evidence-reviewer",
+   "name": "Laura",
+   "reportsTo": "lead",
+   "portrait": true,
+   "presentation": "woman",
+   "focus": [
+    "Ties each invoice line to its purchase order and receipt, applies only the tolerances set at setup, and holds every line outside them with a reason code.",
+    "Holds any invoice whose currency differs from its order, or, once the setup list is given, is not on it."
+   ]
+  },
+  {
+   "slot": "exceptions",
+   "title": "Exceptions and Controls Analyst",
+   "role": "control-review-analyst",
+   "name": "Brandon",
+   "reportsTo": "lead",
+   "portrait": true,
+   "presentation": "man",
+   "focus": [
+    "Checks every invoice for a duplicate before it goes on the posting list, and works price, quantity and missing-order exceptions.",
+    "Sends a change of bank details, a likely duplicate or a sign of fraud straight to the person, and changes nothing."
+   ]
+  },
+  {
+   "slot": "approvals",
+   "title": "Approvals and Posting Coordinator",
+   "role": "document-review-coordinator",
+   "name": "Phoenix",
+   "reportsTo": "lead",
+   "portrait": true,
+   "presentation": "nonbinary person",
+   "focus": [
+    "Routes each matched invoice to its approver as set at setup and keeps the approval trail.",
+    "Prepares the list of approved entries for the person to post, each line coded by the setup coding rules or left blank.",
+    "Writes a weekly report of exceptions, holds and overrides for the person."
+   ]
+  }
+ ]
+}

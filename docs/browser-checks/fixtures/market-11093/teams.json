@@ -1,0 +1,840 @@
+{
+ "teams": [
+  {
+   "key": "accounts-payable",
+   "label": "Accounts Payable Team",
+   "blurb": "Reads, matches and routes your supplier invoices; you approve, post and pay",
+   "kind": "business",
+   "rank": 49,
+   "count": 5,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "Each invoice read, matched to its order and receipt, and routed to the right approver, with every exception held and explained. You post and pay.",
+    "featured": false,
+    "questions": 15
+   },
+   "plus": true
+  },
+  {
+   "key": "month-end-close",
+   "label": "Month-End Close Team",
+   "blurb": "Drafts your month-end entries, reconciliations and variance notes for you, or whoever you name, to approve, post and sign",
+   "kind": "business",
+   "rank": 50,
+   "count": 5,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "Each month's entries drafted with their support, your reconciliations prepared, and the variances explained, ready for you, or whoever you name, to approve, post and sign.",
+    "featured": false,
+    "questions": 12
+   },
+   "plus": true
+  },
+  {
+   "key": "sales-lead-generation",
+   "label": "Sales Lead Generation Team",
+   "blurb": "Researches prospects, finds the right contacts and drafts first emails; you approve and send",
+   "kind": "business",
+   "rank": 51,
+   "count": 5,
+   "group": "Marketing and sales",
+   "look": {
+    "icon": "megaphone",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "A sourced brief, the right people to reach and a draft first email for each prospect you give it, waiting for you to approve and send.",
+    "featured": false,
+    "questions": 16
+   },
+   "plus": true
+  },
+  {
+   "key": "billing-reconciliation",
+   "label": "Billing Reconciliation Team",
+   "blurb": "Pairs every line you billed with what you delivered and names each difference; you decide every correction",
+   "kind": "business",
+   "rank": 52,
+   "count": 2,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "Billed matches delivered: every line paired, every difference named, and every correction left for you to make.",
+    "featured": false,
+    "questions": 9
+   },
+   "plus": true
+  },
+  {
+   "key": "expense-review",
+   "label": "Expense Review Team",
+   "blurb": "Checks every expense claim against its receipt and your policy; a person decides every flagged line",
+   "kind": "business",
+   "rank": 53,
+   "count": 2,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "Receipts checked against policy: each line read or marked unreadable, every exception explained, and every decision left to a person.",
+    "featured": false,
+    "questions": 8
+   },
+   "plus": true
+  },
+  {
+   "key": "budget-vs-actual",
+   "label": "Budget vs Actual Team",
+   "blurb": "Compares each month's actual figures with your budget, says what moved and explains it where your files show why; you decide what to do",
+   "kind": "business",
+   "rank": 54,
+   "count": 2,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "Your monthly variance, in plain words: each line it can pair compared, what moved explained where your transaction report shows why, and every next step left to you.",
+    "featured": false,
+    "questions": 8
+   },
+   "plus": true
+  },
+  {
+   "key": "cash-and-collections",
+   "label": "Cash and Collections Team",
+   "blurb": "Matches the payments you received to your open invoices and drafts kind reminders; you apply the cash and send each one",
+   "kind": "business",
+   "rank": 55,
+   "count": 3,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "Payments matched to your open invoices, and a reminder on your schedule for each overdue one with no exact or likely match, unless its customer is excluded; you confirm, apply the cash and send.",
+    "featured": false,
+    "questions": 8
+   },
+   "plus": true
+  },
+  {
+   "key": "year-end-close",
+   "label": "Year-End Close Team",
+   "blurb": "Ties out each month your files allow, drafts year-end adjustments and workpapers, and orders a binder for your accountant; you approve every change",
+   "kind": "business",
+   "rank": 56,
+   "count": 5,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "Each month of your year tied out where your files allow, year-end adjustments and workpapers drafted, and a binder ready for your accountant; you approve every change and share it.",
+    "featured": false,
+    "questions": 9
+   },
+   "plus": true
+  },
+  {
+   "key": "payroll-prep",
+   "label": "Payroll Prep Team",
+   "blurb": "Checks each pay period's hours and pay changes before you run payroll, and hands you one sheet of what to look at; you resolve every flag and run it",
+   "kind": "business",
+   "rank": 57,
+   "count": 2,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "Every person's hours and pay changes for the period checked against your files, on one review sheet; you resolve each flag and run payroll yourself.",
+    "featured": false,
+    "questions": 8
+   },
+   "plus": true
+  },
+  {
+   "key": "sales-tax-prep",
+   "label": "Sales Tax Prep Team",
+   "blurb": "Sorts your period's sales by place and drafts a workpaper for each place, with totals you can trace; you check the rates, file and pay",
+   "kind": "business",
+   "rank": 58,
+   "count": 2,
+   "group": "Money",
+   "look": {
+    "icon": "coins",
+    "colour": "green"
+   },
+   "workflow": {
+    "promise": "A draft workpaper for each place you collect sales tax for, totals traced to your sales, rates only from your own files, and a short list to check; you approve, file and pay.",
+    "featured": false,
+    "questions": 8
+   },
+   "plus": true
+  },
+  {
+   "key": "pricing-and-catalog",
+   "label": "Pricing and Catalog Team",
+   "blurb": "Drafts one price change for every place you sell, checks it against your pricing rules, and holds any line that fails; you approve and post",
+   "kind": "business",
+   "rank": 59,
+   "count": 3,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "Price changes everywhere, rules checked: one draft for each place, failing lines held at the old price, and every price left for you to post.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "vendor-onboarding",
+   "label": "Vendor Onboarding Team",
+   "blurb": "Checks each new supplier's forms against your list, drafts the requests for anything missing, and writes one supplier record for you to sign off",
+   "kind": "business",
+   "rank": 60,
+   "count": 2,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "New suppliers set up without the chase: forms checked, requests for what is missing drafted, and every sign-off and send left for you.",
+    "featured": false,
+    "questions": 6
+   },
+   "plus": true
+  },
+  {
+   "key": "weekly-ops-report",
+   "label": "Weekly Ops Report Team",
+   "blurb": "Turns the notes and files you save during the week into one page of wins, watch-outs and decisions waiting, each line tied to its source",
+   "kind": "business",
+   "rank": 61,
+   "count": 2,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "One clear page each time it runs: wins, watch-outs and decisions waiting, each tied to its source, and sharing it left to you.",
+    "featured": false,
+    "questions": 4
+   },
+   "plus": true
+  },
+  {
+   "key": "deal-desk",
+   "label": "Deal Desk Team",
+   "blurb": "Turns each new ask into a draft order, priced from the deals you already closed, with those deals shown beside the price",
+   "kind": "business",
+   "rank": 62,
+   "count": 3,
+   "group": "Marketing and sales",
+   "look": {
+    "icon": "megaphone",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "A draft order for each ask you save, each line priced from deals you already closed or marked unknown, those deals beside the price, and the send left to you.",
+    "featured": false,
+    "questions": 7
+   },
+   "plus": true
+  },
+  {
+   "key": "rfp-and-pitch",
+   "label": "RFP and Pitch Team",
+   "blurb": "Turns a buyer's questionnaire or brief into a first draft built from your best past answers, each one cited, every gap flagged for you",
+   "kind": "business",
+   "rank": 63,
+   "count": 3,
+   "group": "Marketing and sales",
+   "look": {
+    "icon": "megaphone",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "A cited first draft for each questionnaire you save, built from your past answers, with every gap flagged and the send left to you.",
+    "featured": false,
+    "questions": 6
+   },
+   "plus": true
+  },
+  {
+   "key": "lead-router",
+   "label": "Lead Router Team",
+   "blurb": "Gives each new lead you save one owner by your own rules, with the reason and a two-line brief, and lists any lead it cannot give one, with why",
+   "kind": "business",
+   "rank": 64,
+   "count": 2,
+   "group": "Marketing and sales",
+   "look": {
+    "icon": "megaphone",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "Each lead you save given one owner by your rules, with the reason and a two-line brief, or listed for you with why it has none; handing it out stays with you.",
+    "featured": false,
+    "questions": 6
+   },
+   "plus": true
+  },
+  {
+   "key": "pipeline-report",
+   "label": "Pipeline Report Team",
+   "blurb": "Turns the deal exports you save into one page: what moved, slipped, closed or stalled since the last one, worst news first",
+   "kind": "business",
+   "rank": 65,
+   "count": 2,
+   "group": "Marketing and sales",
+   "look": {
+    "icon": "megaphone",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "One page from the deal exports you save: what moved, slipped, closed or stalled, worst news first, with each deal's owner where your file shows it; who to call stays your choice.",
+    "featured": false,
+    "questions": 4
+   },
+   "plus": true
+  },
+  {
+   "key": "help-desk",
+   "label": "Help Desk Team",
+   "blurb": "Drafts short answers to staff questions on one topic from your own policy pages, with the page each came from, and writes up the rest for a person",
+   "kind": "business",
+   "rank": 66,
+   "count": 2,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "A short answer to each staff question on your topic that your policy pages answer, with the page named; a handoff note or a line for you for the rest; you send every reply.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "support-inbox",
+   "label": "Support Inbox Team",
+   "blurb": "Sorts the customer messages you save into needs you, draft ready and no reply needed, and drafts the routine replies for you to send, in your tone when you name past replies",
+   "kind": "business",
+   "rank": 67,
+   "count": 2,
+   "group": "Customers",
+   "look": {
+    "icon": "people",
+    "colour": "pink"
+   },
+   "workflow": {
+    "promise": "Every customer message you save that it can read, sorted into needs you, draft ready or no reply needed, with a draft reply for each routine one; you send every reply.",
+    "featured": false,
+    "questions": 6
+   },
+   "plus": true
+  },
+  {
+   "key": "refund-desk",
+   "label": "Refund Desk Team",
+   "blurb": "Checks each refund request you save against your refund policy and your orders export, names the rule and the gaps, and drafts a kind reply to most for you to decide and send",
+   "kind": "business",
+   "rank": 68,
+   "count": 2,
+   "group": "Customers",
+   "look": {
+    "icon": "people",
+    "colour": "pink"
+   },
+   "workflow": {
+    "promise": "Each refund request you save that it can read, checked against your policy and orders export and marked, with a draft reply unless it is no request or raises legal, chargeback, injury or privacy.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "ad-campaign-ops",
+   "label": "Ad Campaign Ops Team",
+   "blurb": "Turns your campaign brief into a launch sheet, checks the spend in your ad platform's exports against your cap, and writes a wrap each run; you launch and change every campaign",
+   "kind": "business",
+   "rank": 69,
+   "count": 3,
+   "group": "Marketing and sales",
+   "look": {
+    "icon": "megaphone",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "A launch sheet from each brief you save, and a wrap each run from your ad platform's exports with spend checked against your cap; you launch and change every campaign.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "content-calendar",
+   "label": "Content Calendar Team",
+   "blurb": "Turns the ideas and dates you save into next month's content calendar and a draft of each post where your ideas allow, in your voice when you name past posts; you edit and publish every one",
+   "kind": "business",
+   "rank": 70,
+   "count": 3,
+   "group": "Marketing and sales",
+   "look": {
+    "icon": "megaphone",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "Next month's content calendar from your ideas and key dates, at your pace where your ideas allow, with a draft of each post, in your voice when you name past posts; you edit and publish every one.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "social-replies",
+   "label": "Social Replies Team",
+   "blurb": "Sorts the comments you export from your social accounts and drafts a short reply to each routine one, in your voice when you name past replies; you approve and post every one",
+   "kind": "business",
+   "rank": 71,
+   "count": 2,
+   "group": "Marketing and sales",
+   "look": {
+    "icon": "megaphone",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "Every comment you save that it can read, sorted into needs you, draft ready or no reply needed, with a short draft reply to each routine one; nothing is posted, you post every reply.",
+    "featured": false,
+    "questions": 6
+   },
+   "plus": true
+  },
+  {
+   "key": "new-hire-onboarding",
+   "label": "New Hire Onboarding Team",
+   "blurb": "For each new starter you save, drafts a welcome note, a first-week plan and a dated kit and accounts checklist from your own steps; you send, order and set up everything",
+   "kind": "business",
+   "rank": 72,
+   "count": 3,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "For each new starter you save: a welcome note, a first-week plan and a dated kit and accounts checklist from your own steps, with what is still open; you send, order and set up everything.",
+    "featured": false,
+    "questions": 4
+   },
+   "plus": true
+  },
+  {
+   "key": "hiring-pipeline",
+   "label": "Hiring Pipeline Team",
+   "blurb": "Reads each application you save against your role's stated must-haves and notes what it shows and does not; for those you shortlist, drafts the invite and an interviewer brief; you decide every one",
+   "kind": "business",
+   "rank": 73,
+   "count": 3,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "Each application you save read against your role's stated must-haves, noting what it shows and does not; a drafted invite and a brief for each you shortlist; you decide and send every one.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "policy-answers",
+   "label": "Policy Answers Team",
+   "blurb": "Answers your own questions about time off and your handbook from your handbook pages only, naming the page, and says plainly what the pages do not say",
+   "kind": "business",
+   "rank": 74,
+   "count": 2,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "Your own questions about time off and your handbook answered only from your handbook pages, with the page named and checked; what the pages do not say, said plainly, with who to ask.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "risk-and-compliance-review",
+   "label": "Risk and Compliance Review Team",
+   "blurb": "Reads each item you save against the rules you write, clears what matches with the rule it met, holds the rest with the gap in one line, and names who should see each hold",
+   "kind": "business",
+   "rank": 75,
+   "count": 3,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "Each item you save read against your own rules: cleared with the rule it met, or held with the gap in one line and who should see it. Your rules only, never law; you make every call.",
+    "featured": false,
+    "questions": 4
+   },
+   "plus": true
+  },
+  {
+   "key": "contract-redlines",
+   "label": "Contract Redline Team",
+   "blurb": "Compares each contract you save, clause by clause, with your own playbook, and drafts redlines using only the fallback wording your playbook already gives; you decide what goes back",
+   "kind": "business",
+   "rank": 76,
+   "count": 2,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "Each contract you save compared with your playbook: every clause that misses your position quoted, with a redline in your own fallback wording; what your playbook does not cover, listed. You decide.",
+    "featured": false,
+    "questions": 3
+   },
+   "plus": true
+  },
+  {
+   "key": "nda-desk",
+   "label": "NDA Desk Team",
+   "blurb": "Fills your own standard NDA from each request you save, by the next run, changing nothing but the blanks; anything outside your standard is listed for you, and you sign and send",
+   "kind": "business",
+   "rank": 77,
+   "count": 2,
+   "group": "Operations and people",
+   "look": {
+    "icon": "gear",
+    "colour": "slate"
+   },
+   "workflow": {
+    "promise": "Your own standard NDA filled from each request you save, by the next run, with only the blanks changed and checked word for word; anything outside your standard listed for you. You sign and send.",
+    "featured": false,
+    "questions": 3
+   },
+   "plus": true
+  },
+  {
+   "key": "release-notes",
+   "label": "Release Notes Team",
+   "blurb": "Turns the changes you save for each release into a plain-language draft note, and lists what it left out and why; you edit the note and send it where your notes go",
+   "kind": "business",
+   "rank": 78,
+   "count": 2,
+   "group": "Technology",
+   "look": {
+    "icon": "chip",
+    "colour": "blue"
+   },
+   "workflow": {
+    "promise": "A plain-language draft note for each release from the changes you save, with everything it left out listed beside it; you edit it and send it where your notes go.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "bug-triage",
+   "label": "Bug Triage Team",
+   "blurb": "Reads the bug reports you save, labels each, ranks each bug by your own rules, routes it to the owner you name, and drafts questions for missing details; you assign, reply and close",
+   "kind": "business",
+   "rank": 79,
+   "count": 2,
+   "group": "Technology",
+   "look": {
+    "icon": "chip",
+    "colour": "blue"
+   },
+   "workflow": {
+    "promise": "Every bug report you save is read, labelled, routed by your own rules and, if it is a bug, ranked, in a dated triage sheet, with questions drafted for missing details; you assign, reply and close.",
+    "featured": false,
+    "questions": 6
+   },
+   "plus": true
+  },
+  {
+   "key": "on-call-summary",
+   "label": "On-call Summary Team",
+   "blurb": "Reads the alerts, chat and deploy logs you save from the night and writes a morning brief of at most five lines, each naming its source; you act on every alert yourself",
+   "kind": "business",
+   "rank": 80,
+   "count": 2,
+   "group": "Technology",
+   "look": {
+    "icon": "chip",
+    "colour": "blue"
+   },
+   "workflow": {
+    "promise": "A morning brief of last night from the alerts, chat and deploy logs you save: at most five lines, what needs you first, each with its source named. You act on every alert yourself.",
+    "featured": false,
+    "questions": 5
+   },
+   "plus": true
+  },
+  {
+   "key": "inbox-zero",
+   "label": "Inbox Zero Team",
+   "blurb": "Reads the mail you save to a folder, leaves a short list of what needs you, and drafts the short replies; you send them",
+   "kind": "personal",
+   "rank": 30,
+   "count": 2,
+   "group": "Plans and projects",
+   "look": {
+    "icon": "calendar",
+    "colour": "purple"
+   },
+   "workflow": {
+    "promise": "One list on the schedule you pick: what needs you, what can wait, and the short replies drafted. Nothing sends until you send it.",
+    "featured": false,
+    "questions": 7
+   },
+   "plus": true
+  },
+  {
+   "key": "job-search",
+   "label": "Job Search Team",
+   "blurb": "Shortlists the postings you save, drafts a letter and CV for each from your own experience, and tracks every reply; you apply and send",
+   "kind": "personal",
+   "rank": 31,
+   "count": 3,
+   "group": "Health, learning and work",
+   "look": {
+    "icon": "heart",
+    "colour": "red"
+   },
+   "workflow": {
+    "promise": "Roles that fit, a letter for each from your own CV, and every reply on one list. Nothing is sent until you send it.",
+    "featured": false,
+    "questions": 8
+   },
+   "plus": true
+  },
+  {
+   "key": "trip-planner",
+   "label": "Trip Planner Team",
+   "blurb": "Turns a loose trip idea into a place and a day-by-day draft, with every time and price from your own files or marked to check; you book",
+   "kind": "personal",
+   "rank": 32,
+   "count": 2,
+   "group": "Plans and projects",
+   "look": {
+    "icon": "calendar",
+    "colour": "purple"
+   },
+   "workflow": {
+    "promise": "From idea to a day-by-day draft: a place that fits, the days at your pace, and nothing booked for you.",
+    "featured": false,
+    "questions": 7
+   },
+   "plus": true
+  },
+  {
+   "key": "family-budget",
+   "label": "Family Budget Team",
+   "blurb": "Sorts your bank and card exports into household groups and writes a short, kind note on where the money went; no money moves",
+   "kind": "personal",
+   "rank": 33,
+   "count": 2,
+   "group": "Money and paperwork",
+   "look": {
+    "icon": "folder",
+    "colour": "teal"
+   },
+   "workflow": {
+    "promise": "Where the money went, kindly explained: spending sorted into groups, lines it cannot place marked, surprises flagged, and nothing moved or paid for you.",
+    "featured": false,
+    "questions": 6
+   },
+   "plus": true
+  },
+  {
+   "key": "home-paperwork",
+   "label": "Home Paperwork Team",
+   "blurb": "Keeps one register of your bills, warranties and renewals from the papers you save, and lists coming dates on the schedule you pick; nothing is paid or moved",
+   "kind": "personal",
+   "rank": 34,
+   "count": 2,
+   "group": "Money and paperwork",
+   "look": {
+    "icon": "folder",
+    "colour": "teal"
+   },
+   "workflow": {
+    "promise": "Bills, warranties and renewals in one register, with coming dates listed on the schedule you pick. Nothing is paid, renewed or moved for you.",
+    "featured": false,
+    "questions": 4
+   },
+   "plus": true
+  },
+  {
+   "key": "csv-cleaner",
+   "label": "CSV Cleaner",
+   "blurb": "Fixes messy exports in one pass",
+   "kind": "module",
+   "rank": 1,
+   "count": 1,
+   "module": true,
+   "look": {
+    "icon": "gear",
+    "colour": "teal"
+   },
+   "workflow": {
+    "promise": "Drop in a messy export and get back a tidy copy, with every change listed and the original untouched.",
+    "featured": false,
+    "questions": 3
+   },
+   "plus": true
+  },
+  {
+   "key": "invoice-reader",
+   "label": "Invoice Reader",
+   "blurb": "Reads invoices into fields you can check",
+   "kind": "module",
+   "rank": 2,
+   "count": 1,
+   "module": true,
+   "look": {
+    "icon": "folder",
+    "colour": "blue"
+   },
+   "workflow": {
+    "promise": "Drop in an invoice and get its fields as printed, with the math checked and anything uncertain listed for you.",
+    "featured": false,
+    "questions": 1
+   },
+   "plus": true
+  },
+  {
+   "key": "receipt-matcher",
+   "label": "Receipt Matcher",
+   "blurb": "Pairs receipts with card and bank lines",
+   "kind": "module",
+   "rank": 3,
+   "count": 1,
+   "module": true,
+   "look": {
+    "icon": "coins",
+    "colour": "gold"
+   },
+   "workflow": {
+    "promise": "Drop in receipts and a card or bank export and see which ones pair, on what, and what is still open.",
+    "featured": false,
+    "questions": 2
+   },
+   "plus": true
+  },
+  {
+   "key": "meeting-notes",
+   "label": "Meeting Notes",
+   "blurb": "Notes and to-dos from a call's transcript",
+   "kind": "module",
+   "rank": 4,
+   "count": 1,
+   "module": true,
+   "look": {
+    "icon": "calendar",
+    "colour": "indigo"
+   },
+   "workflow": {
+    "promise": "Drop in a call's transcript or notes and get the decisions, to-dos and open questions, each from what was said.",
+    "featured": false,
+    "questions": 2
+   },
+   "plus": true
+  },
+  {
+   "key": "document-translator",
+   "label": "Document Translator",
+   "blurb": "Your document in another language, your tone kept",
+   "kind": "module",
+   "rank": 5,
+   "count": 1,
+   "module": true,
+   "look": {
+    "icon": "book",
+    "colour": "purple"
+   },
+   "workflow": {
+    "promise": "Drop in a document and get a clean translation in the language you choose, with anything unsure listed for you.",
+    "featured": false,
+    "questions": 3
+   },
+   "plus": true
+  },
+  {
+   "key": "slide-maker",
+   "label": "Slide Maker",
+   "blurb": "A first deck from your outline",
+   "kind": "module",
+   "rank": 6,
+   "count": 1,
+   "module": true,
+   "look": {
+    "icon": "chart",
+    "colour": "orange"
+   },
+   "workflow": {
+    "promise": "Drop in an outline and get a first deck to present, or take into PowerPoint or Keynote, with no fact you did not give and every gap marked.",
+    "featured": false,
+    "questions": 3
+   },
+   "plus": true
+  },
+  {
+   "key": "invoice-chaser",
+   "label": "Invoice Chaser",
+   "blurb": "Polite payment reminders, ready for you to send",
+   "kind": "module",
+   "rank": 7,
+   "count": 1,
+   "module": true,
+   "look": {
+    "icon": "megaphone",
+    "colour": "red"
+   },
+   "workflow": {
+    "promise": "Tell me what you are owed and, each time you check in, see where it all stands and get a polite reminder drafted for anything overdue by the days you choose, ready for you to send.",
+    "featured": false,
+    "questions": 3
+   },
+   "plus": true
+  }
+ ]
+}

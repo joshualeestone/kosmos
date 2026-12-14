@@ -10938,7 +10938,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
    and picks the colour from its own tokens, so the catalogue carries no picture and no colour value. */
 :root { --mk-blue: #2c5aa0; --mk-green: #2f7d5a; --mk-orange: #a85600; --mk-purple: #6b4fa0; --mk-teal: #1f7373;
         --mk-red: #b3261e; --mk-gold: #876812; --mk-pink: #a3376a; --mk-slate: #4a5563; --mk-indigo: #3b4aa8; }
-#panel-create:has(#cstep-market:not([hidden])) { max-width: 60rem; }
+#panel-create:has(:is(#cstep-market, #cstep-marketteam):not([hidden])) { max-width: 78rem; }
 .mk-bar { display: flex; align-items: center; gap: 12px; margin: -4px 0 6px; }
 .mk-bar[hidden] { display: none; }
 .mk-filter { display: inline-flex; align-items: center; gap: 8px; font-size: .9375rem; color: var(--label-2); cursor: pointer; }
@@ -10974,6 +10974,204 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 @media (max-width: 40rem) {
   .mk-grid { grid-template-columns: 1fr; }
   .mk-tile { min-height: 0; }
+}
+/* kosmos#11093: the marketplace as a store (April's v6 mock-ups, #9738). The art is each team's own (#9792), so the page
+   draws only the frame around it: the sidebar, the shelf headings, the names under the pictures, and the detail page. */
+.mk-store { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 28px; align-items: start; }
+.mk-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 2px; font-size: .9375rem; }
+.mk-side h4 { font: 600 .75rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .05em; color: var(--label-2); margin: 16px 10px 6px; }
+.mk-side button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 7px 10px; border: 0;
+                  border-radius: 9px; background: none; color: var(--k-ink); font: inherit; cursor: pointer; }
+.mk-side button:hover { background: color-mix(in srgb, var(--k-ink) 6%, transparent); }
+.mk-side button[aria-current="page"] { background: color-mix(in srgb, var(--gold) 20%, transparent); font-weight: 600; }
+.mk-side button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.mk-side .mk-icon { width: 24px; height: 24px; border-radius: 7px; }
+.mk-side .mk-icon svg { width: 16px; height: 16px; }
+.mk-side .mk-tile.mk-scratch { min-height: 0; padding: 7px 10px; border: 1px dashed var(--separator); margin-top: 14px; flex-direction: row; }
+.mk-main { min-width: 0; }
+.mk-main > h2 { font: 700 2rem/1.15 var(--font-ui); margin: 0 0 4px; letter-spacing: -.01em; }
+.mk-sub { margin: 0 0 6px; }
+.mk-main .mk-bar { margin: 26px 0 0; }
+.mk-shelf { margin-top: 30px; }
+.mk-shelf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px;
+                 padding-top: 14px; border-top: 1px solid var(--separator); }
+.mk-shelf-head h3 { font: 700 1.25rem/1.2 var(--font-ui); margin: 0; color: var(--k-ink); text-transform: none; letter-spacing: 0; }
+.mk-shelf-head p { margin: 2px 0 0; font-size: .875rem; color: var(--label-2); }
+.mk-all { border: 0; background: none; color: var(--k-link, var(--gold)); font: 600 .9375rem var(--font-ui); cursor: pointer; padding: 0 6px; white-space: nowrap;
+  min-height: 44px; margin: -9px 0; }
+.mk-all:focus-visible { outline: 2px solid var(--gold); border-radius: 6px; }
+/* Every shelf item is still a .mk-tile button with the team's key, so one click handler opens any of them. */
+.mk-tile.mk-pic { padding: 0; border: 0; background: none; min-height: 0; gap: 8px; border-radius: 0; }
+.mk-pic .mk-art { display: block; width: 100%; border-radius: 16px; overflow: hidden; position: relative;
+                  box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 18px rgba(0,0,0,.08); transition: transform .15s ease; }
+.mk-pic:hover .mk-art { transform: translateY(-2px); }
+.mk-pic:hover { border: 0; }
+.mk-pic .mk-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mk-pic .mk-under { display: flex; align-items: center; gap: 10px; padding: 0 2px; min-width: 0; width: 100%; }
+.mk-under .mk-name { font-size: .9375rem; }
+.mk-under .mk-desc { display: block; font-size: .8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-under > span:last-child { min-width: 0; display: flex; flex-direction: column; }
+.mk-heroes { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory;
+             scrollbar-width: none; padding-bottom: 4px; }
+.mk-heroes::-webkit-scrollbar { display: none; }
+.mk-heroes > * { scroll-snap-align: start; }
+.mk-heroes .mk-art { aspect-ratio: 1060 / 380; }
+.mk-dots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
+/* Mona's review: a pale cover is dimmed a little on a dark page, so it does not sit as a bright slab. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mk-lightart img, :root:not([data-theme="light"]) img.mk-lightart { filter: brightness(.8); } }
+/* Mona's review: a dot is drawn small but each is a 44pt target. */
+.mk-dots button { width: 44px; height: 44px; border: 0; padding: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.mk-dots button::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--separator); }
+.mk-dots button[aria-current="true"]::before { background: var(--k-ink); width: 18px; border-radius: 4px; }
+.mk-pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.mk-pairs .mk-art { aspect-ratio: 1060 / 380; }
+.mk-threes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.mk-threes .mk-art { aspect-ratio: 360 / 200; }
+/* The cover of a team with no art of its own: its heading's colour and icon, its name and its line. */
+.mk-art.mk-noart { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 18px 20px; box-sizing: border-box;
+                   color: #fff; text-align: left;
+                   background: linear-gradient(135deg, var(--mk-tone, #4a5563), color-mix(in srgb, #000 38%, var(--mk-tone, #4a5563))); }
+.mk-noart .mk-icon { color: #fff; background: rgba(255,255,255,.18); width: 44px; height: 44px; border-radius: 12px; }
+.mk-noart .mk-icon svg { width: 26px; height: 26px; }
+.mk-noart b { font: 700 1.25rem/1.2 var(--font-ui); }
+.mk-noart i { font-style: normal; font-size: .875rem; opacity: .85; }
+.mk-threes .mk-noart b { font-size: 1.0625rem; }
+.mk-noart.mk-t-blue { --mk-tone: #2c5aa0; } .mk-noart.mk-t-green { --mk-tone: #2f7d5a; } .mk-noart.mk-t-orange { --mk-tone: #a85600; }
+.mk-noart.mk-t-purple { --mk-tone: #6b4fa0; } .mk-noart.mk-t-teal { --mk-tone: #1f7373; } .mk-noart.mk-t-red { --mk-tone: #b3261e; }
+.mk-noart.mk-t-gold { --mk-tone: #876812; } .mk-noart.mk-t-pink { --mk-tone: #a3376a; } .mk-noart.mk-t-indigo { --mk-tone: #3b4aa8; }
+/* App icons: the team's own squircle, or its heading's icon on its heading's colour. */
+.mk-app { flex: none; width: 56px; height: 56px; border-radius: 22.5%; overflow: hidden; display: grid; place-items: center;
+          box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 10%, transparent); }
+.mk-app img { width: 100%; height: 100%; display: block; }
+.mk-app .mk-icon { width: 100%; height: 100%; border-radius: 0; }
+.mk-app .mk-icon svg { width: 55%; height: 55%; }
+.mk-under .mk-app { width: 40px; height: 40px; }
+.mk-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 22px; }
+.mk-rows.mk-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mk-tile.mk-row { flex-direction: row; align-items: center; gap: 12px; padding: 10px 2px; min-height: 0; border: 0; border-radius: 0;
+                  background: none; border-bottom: 1px solid var(--separator); }
+.mk-tile.mk-row:hover { border-color: var(--separator); background: color-mix(in srgb, var(--k-ink) 3%, transparent); }
+.mk-row .mk-num { font: 700 1.125rem/1 var(--font-ui); color: var(--label-2); width: 1.4em; text-align: center; flex: none; }
+.mk-row .mk-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
+.mk-row .mk-name { font-size: .9375rem; }
+.mk-row .mk-desc { font-size: .8125rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mk-row .mk-go { flex: none; font: 600 .8125rem var(--font-ui); padding: 5px 14px; border-radius: 999px; color: var(--k-ink);
+                 background: color-mix(in srgb, var(--k-ink) 8%, transparent); }
+.mk-catlist .mk-tile.mk-row .mk-meta { margin-top: 4px; }
+/* The team's page. */
+.mkd-head { display: flex; gap: 24px; align-items: flex-start; margin: 6px 0 18px; }
+.mkd-icon .mk-app { width: 128px; height: 128px; }
+.mkd-titles { min-width: 0; }
+.mkd-titles h2 { font: 700 2rem/1.15 var(--font-ui); margin: 4px 0 4px; letter-spacing: -.01em; }
+.mkd-by { margin: 0; color: var(--label-2); font-size: .9375rem; }
+.mkd-blurb { margin: 8px 0 0; font-size: 1.0625rem; line-height: 1.4; max-width: 40rem; }
+.mkd-act { display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+.mkd-act .btn { border-radius: 999px; padding-inline: 22px; }
+.mkd-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 22px; padding: 12px 0;
+             border-block: 1px solid var(--separator); }
+.mkd-stats > div { text-align: center; padding: 2px 8px; border-left: 1px solid var(--separator); }
+.mkd-stats > div:first-child { border-left: 0; }
+.mkd-stats dt { font: 600 .6875rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .05em; color: var(--label-2); }
+.mkd-stats dd { margin: 6px 0 0; font: 700 1.25rem/1.2 var(--font-ui); }
+.mkd-stats dd small { display: block; font: 400 .75rem/1.3 var(--font-ui); color: var(--label-2); margin-top: 2px; }
+.mkd-shots { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
+.mkd-shots img { height: 15rem; width: auto; flex: none; border-radius: 14px; display: block; box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 8%, transparent); }
+.mkd-sec { margin-top: 26px; }
+.mkd-sec p { line-height: 1.5; max-width: 46rem; }
+#cstep-marketteam .mk-wf { margin-top: 26px; padding: 18px 20px; border-radius: 16px; }
+.mkd-steps { margin: 10px 0 0; padding: 0; list-style: none; counter-reset: q; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
+.mkd-steps li { counter-increment: q; display: flex; gap: 10px; font-size: .875rem; line-height: 1.4; }
+.mkd-steps li::before { content: counter(q); flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+                        font: 600 .75rem var(--font-ui); background: color-mix(in srgb, var(--gold) 24%, transparent); }
+.mkd-steps li.mkd-later { color: var(--label-2); }
+#mk-team-members { margin-top: 26px; }
+#mk-team-members .mk-members { list-style: none; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 14px; }
+#mk-team-members .mk-members li { margin: 0; text-align: center; padding: 14px 10px; border-radius: 14px; border: 1px solid var(--separator); background: var(--bg-elevated); }
+.mkd-face { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 8px; background: var(--separator); }
+.mkd-face.mkd-noface { display: grid; place-items: center; font: 700 1.5rem var(--font-ui); color: var(--label-2); }
+#mk-team-members .mk-members b { display: block; font: 600 .9375rem/1.25 var(--font-ui); }
+#mk-team-members .mk-members span { display: block; font-size: .8125rem; color: var(--label-2); line-height: 1.3; margin-top: 2px; }
+#mk-team-members .mk-members em { display: inline-block; font-style: normal; font: 600 .6875rem var(--font-ui); text-transform: uppercase; letter-spacing: .04em;
+                                   margin-top: 6px; color: var(--label-2); }
+.mkd-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mkd-chips span { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--separator); font-size: .875rem; }
+@media (max-width: 60rem) {
+  .mk-store { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .mk-side { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 6px; padding-bottom: 4px; }
+  .mk-side::-webkit-scrollbar { display: none; }
+  .mk-side h4 { display: none; }
+  .mk-side button { width: auto; white-space: nowrap; border: 1px solid var(--separator); border-radius: 999px; padding: 6px 12px; min-height: 44px; }
+  .mk-filter { min-height: 44px; }
+  #mk-add { min-height: 44px; }
+  .mk-side .mk-icon { display: none; }
+  .mk-side .mk-tile.mk-scratch { margin-top: 0; }
+  .mk-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 40rem) {
+  .mk-main > h2, .mkd-titles h2 { font-size: 1.625rem; }
+  .mk-heroes { grid-auto-columns: 92%; }
+  .mk-pairs, .mk-threes { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .mk-pairs > *, .mk-threes > * { scroll-snap-align: start; }
+  .mk-threes { grid-auto-columns: 64%; }
+  .mk-rows, .mk-rows.mk-two { grid-template-columns: minmax(0, 1fr); }
+  .mkd-head { gap: 16px; }
+  .mkd-icon .mk-app { width: 88px; height: 88px; }
+  .mkd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+  .mkd-stats > div:nth-child(3) { border-left: 0; }
+  .mkd-shots img { height: 9.5rem; }
+  .mkd-steps { grid-template-columns: minmax(0, 1fr); }
+}
+/* kosmos#11093: the swim lane on a team's page. Lanes are rows; the dark column names each lane; steps sit in their
+   lane in order, left to right; the wires are drawn over the bands and under the boxes. */
+.mkd-flow { margin-top: 28px; }
+.mkf-key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .75rem; color: var(--label-2); margin: 0 0 10px; }
+.mkf-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.mkf-sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.mkf-sw-agent { background: color-mix(in srgb, var(--gold) 22%, var(--bg-elevated)); border: 1px solid var(--gold); }
+.mkf-sw-you { background: var(--bg-elevated); border: 2px dashed var(--gold); }
+.mkf-keyline { display: inline-block; width: 24px; border-top: 1.5px solid var(--label-2); }
+.mkf-scroll { overflow-x: auto; border-radius: 14px; border: 1px solid var(--separator); scrollbar-width: thin; }
+.mkf-grid { --mkf-cols: 1; --mkf-lanes: 1; position: relative; display: grid; grid-template-columns: 9.25rem repeat(var(--mkf-cols), minmax(7.5rem, 1fr));
+            grid-template-rows: repeat(var(--mkf-lanes), minmax(3.75rem, auto)); column-gap: 14px; min-width: min-content; }
+.mkf-band { grid-column: 1 / -1; background: var(--bg-elevated); border-top: 1px solid var(--separator); z-index: 0; }
+.mkf-band.mkf-alt { background: color-mix(in srgb, var(--k-ink) 3%, var(--bg-elevated)); }
+.mkf-band.mkf-youband { background: color-mix(in srgb, var(--gold) 7%, var(--bg-elevated)); }
+.mkf-lane { grid-column: 1; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 6px 12px; color: #F7F3E8;
+            background: #1F2A36; border-top: 1px solid rgba(255,255,255,.08); }
+.mkf-lane b { display: block; font: 600 .875rem/1.2 var(--font-ui); }
+.mkf-lane small { display: block; font-size: .6875rem; line-height: 1.25; opacity: .75; }
+.mkf-face { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; background: rgba(255,255,255,.15); }
+.mkf-face.mkd-noface { display: grid; place-items: center; font: 700 .9375rem var(--font-ui); color: #F7F3E8; }
+.mkf-youface { display: grid; place-items: center; font: 700 .6875rem var(--font-ui); color: #1F2A36; background: var(--gold); }
+.mkf-step { z-index: 2; align-self: center; margin: 6px 0; padding: 6px 9px; border-radius: 10px; font-size: .8125rem; line-height: 1.35;
+            background: color-mix(in srgb, var(--gold) 16%, var(--bg-elevated)); border: 1px solid color-mix(in srgb, var(--gold) 70%, transparent); }
+.mkf-step b { display: block; font: 600 .75rem/1.3 var(--font-ui); }
+.mkf-step span { display: block; color: var(--label-2); font-size: .75rem; margin-top: 3px;
+                 display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mkf-step.mkf-you { background: var(--bg-elevated); border: 2px dashed var(--gold); }
+.mkf-wires { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; }
+.mkf-wires path.mkf-w { fill: none; stroke: var(--label-2); stroke-width: 1.4; }
+.mkf-wires path.mkf-w-gold { stroke: var(--gold); stroke-width: 2; stroke-dasharray: 5 4; }
+.mkf-wires marker path { fill: var(--label-2); }
+.mkf-wires #mkf-arr-gold path { fill: var(--gold); }
+.mkf-foot { font-size: .75rem; color: var(--label-2); margin: 8px 0 0; }
+.mkf-list { display: none; }
+@media (max-width: 40rem) {
+  .mkf-grid { grid-template-columns: 7.5rem repeat(var(--mkf-cols), 10rem); column-gap: 20px; }
+  .mkf-lane { padding: 8px; gap: 6px; }
+  .mkf-face { width: 28px; height: 28px; }
+  .mkf-scroll { display: none; }
+  .mkf-list { display: block; list-style: none; margin: 0; padding: 0; }
+  .mkf-li { position: relative; padding: 0 0 22px 0; }
+  .mkf-li:not(:last-child)::after { content: ''; position: absolute; left: 50%; bottom: 3px; height: 16px; border-left: 1.5px solid var(--label-2); }
+  .mkf-li .mkf-who { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .mkf-li.mkf-same { margin-top: -10px; }
+  .mkf-li .mkf-who b { font: 600 .875rem var(--font-ui); }
+  .mkf-li .mkf-who small { font-size: .75rem; color: var(--label-2); }
+  .mkf-li .mkf-face { background: var(--separator); }
+  .mkf-li .mkf-step { display: block; margin: 0; }
+  .mkf-li .mkf-you { margin-top: 10px; position: relative; }
+  .mkf-li .mkf-you::before { content: ''; position: absolute; left: 50%; top: -12px; height: 10px; border-left: 2px dashed var(--gold); }
 }
 .fr-back { position: fixed; inset: 0; z-index: 60;
            overflow-y: auto; display: flex; justify-content: center;
@@ -12735,6 +12933,8 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 
 :root[data-theme="dark"] { --mk-blue: #8fb3ea; --mk-green: #79c59d; --mk-orange: #f0a04b; --mk-purple: #b9a1e6;
     --mk-teal: #6cc7c7; --mk-red: #ff8c82; --mk-gold: #e3b341; --mk-pink: #f095c0; --mk-slate: #aab4c0; --mk-indigo: #9aa6f0; }
+
+:root[data-theme="dark"] .mk-lightart img, :root[data-theme="dark"] img.mk-lightart { filter: brightness(.8); }
 
 :root[data-theme="dark"] #firstrun { --label-2: #4a4f57; --separator: #e3e1dc; }
 
@@ -17774,22 +17974,40 @@ window.kosmosMeasureScrollbarWidth();
   <!-- kosmos#10403 slice B: the team marketplace, Create a Team of Agents' screen while `kosmos marketplace on`.
        Every ready-made team by heading, a featured row, a Workflow included filter, and a from-scratch tile that
        leads to the Team step below. -->
+  <!-- kosmos#11093: the marketplace as a store. A sidebar of the catalogue's headings beside Discover, a page of editorial
+       shelves (covers, pairs, three-ups, icon lists, a numbered nine), each team in its own art from the #9792 designs. -->
   <div id="cstep-market" hidden>
-    <h2 id="cstep-market-title" tabindex="-1">Create a Team of Agents</h2>
-    <p class="dhint" style="margin:-6px 0 14px;">Pick a ready-made team, or start one from scratch.</p>
-    <div class="mk-bar"><label class="mk-filter"><input type="checkbox" id="mk-wf-only"> Only teams with a workflow included</label></div>
-    <p class="dhint" id="mk-msg" role="status" aria-live="polite" hidden></p>
-    <div id="mk-list"></div>
+    <div class="mk-store">
+      <nav class="mk-side" id="mk-side" aria-label="Marketplace"></nav>
+      <div class="mk-main">
+        <h2 id="cstep-market-title" tabindex="-1">Discover</h2>
+        <p class="dhint mk-sub" id="mk-sub">Ready-made teams of agents, each with its work already planned.</p>
+        <div class="mk-bar"><label class="mk-filter"><input type="checkbox" id="mk-wf-only"> Only teams with a workflow included</label></div>
+        <p class="dhint" id="mk-msg" role="status" aria-live="polite" hidden></p>
+        <div id="mk-list"></div>
+      </div>
+    </div>
   </div>
   <div id="cstep-marketteam" hidden>
-    <button class="back" id="mk-back" type="button">&#8592; All teams</button>
-    <div class="mk-head"><span id="mk-team-icon"></span><h2 id="mk-team-title" tabindex="-1"></h2></div>
-    <p class="dhint" id="mk-team-blurb"></p>
-    <p id="mk-team-purpose"></p>
-    <div id="mk-team-members"></div>
+    <button class="back" id="mk-back" type="button">&#8592; Discover</button>
+    <header class="mkd-head" id="mkd-head">
+      <span class="mkd-icon" id="mk-team-icon"></span>
+      <div class="mkd-titles">
+        <h2 id="mk-team-title" tabindex="-1"></h2>
+        <p class="mkd-by" id="mkd-by"></p>
+        <p class="mkd-blurb" id="mk-team-blurb"></p>
+        <div class="mkd-act"><button class="btn uprime" id="mk-add" type="button">Add this team</button><span class="mk-tag" id="mkd-plus" hidden>Comes with Kosmos+</span></div>
+      </div>
+    </header>
+    <dl class="mkd-stats" id="mkd-stats"></dl>
+    <div class="mkd-shots" id="mkd-shots"></div>
+    <section class="mkd-flow" id="mkd-flow" hidden></section>
+    <section class="mkd-sec"><h3 class="mk-label">About this team</h3><p id="mk-team-purpose"></p></section>
     <div class="mk-wf" id="mk-team-wf" hidden></div>
+    <div id="mk-team-members"></div>
+    <section class="mkd-sec" id="mkd-works" hidden></section>
     <p class="rolelimit" id="mk-team-msg" role="status" aria-live="polite" hidden></p>
-    <div class="sfoot"><button class="btn uprime" id="mk-add" type="button">Add this team</button></div>
+    <section class="mkd-sec" id="mkd-more" hidden></section>
   </div>
 
   <!-- #4556: the Team path's second screen. A ready-made team from the seeded catalogue (#4555, created by
@@ -72332,7 +72550,7 @@ function cstep(which) {
   /* #4556: Back to the three-way choice, only from a path's second screen. */
   document.getElementById('create-path-back').hidden = !(which === 'role' || which === 'team' || which === 'market');
   // kosmos#10403: from scratch in the marketplace, this Back returns to the marketplace, so it says so.
-  document.getElementById('create-path-back').textContent = (which === 'team' && TEAM_VIA_MARKET) ? '\u2190 All teams' : '\u2190 Choose another kind';
+  document.getElementById('create-path-back').textContent = (which === 'team' && TEAM_VIA_MARKET) ? '\u2190 Discover' : (which === 'market' ? (MARKET_VIEW ? '\u2190 Discover' : '\u2190 Back') : '\u2190 Choose another kind');
   if (which === 'team') teamStepScratchLayout(TEAM_VIA_MARKET);
   /* Mona's review: one back link on a second screen, "Choose another kind"; All agents is one step further back.
      #4557 round 30: the same on the team step, whose own Back (#tc-back) returns to the Team screen. */
@@ -72351,6 +72569,8 @@ function chooseCreatePath(path, how) {
   if (path === 'team' && MARKET_ON && how !== 'scratch') {   // kosmos#10403
     // A fresh open from the Team card starts with every team shown; Back from a team or from scratch keeps the filter.
     document.getElementById('mk-wf-only').checked = false;
+    MARKET_VIEW = null;   // kosmos#11093: a fresh open starts on Discover
+    marketBackLabel();
     openMarketplace(); return;
   }
   if (path === 'team') TEAM_VIA_MARKET = how === 'scratch';
@@ -72468,43 +72688,229 @@ function marketCount(t) {
   const n = Number.isFinite(Number(t.count)) ? Number(t.count) : null;
   return n ? n + (n === 1 ? ' agent' : ' agents') : '';
 }
-function marketTile(t) {
+/* kosmos#11093: the marketplace as a store. Each team's own art (app icon, grid tile, cover) from the #9792 designs ships
+   with the app in web/market-art/ (served by GET /market-art/<key>-<piece>.webp); this table says which teams have it, whether
+   its cover is dark or light, and whether the team has its own icon. A team the table does
+   not name (a catalogue team newer than this page) is drawn in its heading's look, never with a broken picture. */
+const MARKET_ART = {
+  'accounts-payable': { dark: false, icon: true },
+  'ad-campaign-ops': { dark: true, icon: true },
+  'billing-reconciliation': { dark: true, icon: true },
+  'budget-vs-actual': { dark: false, icon: true },
+  'bug-triage': { dark: true, icon: true },
+  'cash-and-collections': { dark: false, icon: true },
+  'content-calendar': { dark: true, icon: true },
+  'contract-redlines': { dark: true, icon: true },
+  'csv-cleaner': { dark: true, icon: true },
+  'deal-desk': { dark: false, icon: true },
+  'document-translator': { dark: true, icon: true },
+  'expense-review': { dark: true, icon: true },
+  'family-budget': { dark: false, icon: true },
+  'help-desk': { dark: true, icon: true },
+  'hiring-pipeline': { dark: true, icon: true },
+  'inbox-zero': { dark: false, icon: true },
+  'invoice-chaser': { dark: false, icon: true },
+  'invoice-reader': { dark: true, icon: true },
+  'job-search': { dark: false, icon: true },
+  'lead-router': { dark: true, icon: false },
+  'meeting-notes': { dark: true, icon: true },
+  'month-end-close': { dark: true, icon: true },
+  'nda-desk': { dark: true, icon: true },
+  'new-hire-onboarding': { dark: true, icon: true },
+  'on-call-summary': { dark: true, icon: true },
+  'payroll-prep': { dark: true, icon: true },
+  'pipeline-report': { dark: true, icon: true },
+  'policy-answers': { dark: true, icon: true },
+  'pricing-and-catalog': { dark: false, icon: true },
+  'receipt-matcher': { dark: false, icon: true },
+  'refund-desk': { dark: false, icon: true },
+  'release-notes': { dark: true, icon: true },
+  'rfp-and-pitch': { dark: true, icon: true },
+  'risk-and-compliance-review': { dark: false, icon: true },
+  'sales-tax-prep': { dark: false, icon: true },
+  'slide-maker': { dark: false, icon: false },
+  'social-replies': { dark: true, icon: true },
+  'support-inbox': { dark: true, icon: true },
+  'trip-planner': { dark: true, icon: true },
+  'vendor-onboarding': { dark: true, icon: true },
+  'weekly-ops-report': { dark: true, icon: true },
+  'year-end-close': { dark: true, icon: true },
+};
+let MARKET_FROM = '';   // the shelf the open team's tile was clicked on, for Back
+function marketHasArt(t) { return Boolean(t && Object.prototype.hasOwnProperty.call(MARKET_ART, t.key)); }
+/* The shelves of Discover, in order. Editorial picks by key: a key the catalogue does not list is skipped, and a shelf
+   left with nothing is not drawn. "top" ranks one heading by the catalogue's own order. Every team is also reachable
+   from its heading in the sidebar, so a shelf choosing some teams hides none. */
+const MARKET_SHELVES = [
+  { id: 'week', kind: 'heroes', keys: ['month-end-close', 'support-inbox', 'job-search', 'content-calendar', 'year-end-close'] },
+  { id: 'staff', kind: 'pairs', title: 'Staff favorites', note: 'The teams we would add first.',
+    keys: ['help-desk', 'deal-desk', 'cash-and-collections', 'inbox-zero', 'vendor-onboarding', 'payroll-prep'] },
+  { id: 'start', kind: 'threes', title: 'Start here', note: 'Small teams to begin with.',
+    keys: ['weekly-ops-report', 'policy-answers', 'release-notes', 'pipeline-report', 'expense-review', 'social-replies'] },
+  { id: 'new', kind: 'rows', title: 'New in the marketplace',
+    keys: ['hiring-pipeline', 'nda-desk', 'pricing-and-catalog', 'refund-desk', 'on-call-summary', 'rfp-and-pitch'] },
+  { id: 'money', kind: 'top', group: 'Money', title: 'Nine for Money', note: 'Bills, the monthly close and more.' },
+  { id: 'home', kind: 'pairs', title: 'At home', note: 'For the household: budget, trips, paperwork and a job search.',
+    keys: ['family-budget', 'trip-planner', 'home-paperwork', 'job-search'] },
+  { id: 'modules', kind: 'modules', title: 'Modules', note: 'One agent for one job.' },
+];
+/* The catalogue names every team "<name> Team"; the store shows the name, as its art does. */
+function marketName(t) { return String(t.label || '').replace(/\s+Team$/, ''); }
+function marketApp(t) {
+  const own = marketHasArt(t) && MARKET_ART[t.key].icon;
+  return '<span class="mk-app" aria-hidden="true">' + (own ? '<img src="/market-art/' + esc(t.key) + '-icon.webp" alt="" loading="lazy">' : marketIcon(t.look)) + '</span>';
+}
+function marketArt(t, piece) {
+  if (marketHasArt(t)) return '<span class="mk-art' + (MARKET_ART[t.key].dark ? '' : ' mk-lightart') + '"><img src="/market-art/' + esc(t.key) + '-' + piece + '.webp" alt="" loading="lazy"></span>';
+  const tone = t.look && MARKET_COLOURS.has(t.look.colour) ? ' mk-t-' + t.look.colour : '';
   const blurb = t.blurb ? String(t.blurb).trim() : '';
-  return '<button type="button" class="mk-tile" data-key="' + esc(t.key) + '">' + marketIcon(t.look)
-    + '<span class="mk-name">' + esc(t.label) + '</span>'
-    + (blurb ? '<span class="mk-desc">' + esc(blurb) + '</span>' : '')
-    + '<span class="mk-meta">' + esc(marketCount(t)) + (t.workflow ? '<span class="mk-tag">Workflow included</span>' : '') + (t.plus === true ? '<span class="mk-tag">Comes with Kosmos+</span>' : '') + '</span>'
+  return '<span class="mk-art mk-noart' + tone + '">' + marketIcon(t.look) + '<b>' + esc(marketName(t)) + '</b>' + (blurb ? '<i>' + esc(blurb) + '</i>' : '') + '</span>';
+}
+function marketLine(t) {
+  return t.kind === 'module' ? 'Module' : [typeof t.group === 'string' ? t.group : '', marketCount(t)].filter(Boolean).join(' · ');
+}
+function marketPic(t, piece, under) {
+  return '<button type="button" class="mk-tile mk-pic" data-key="' + esc(t.key) + '" aria-label="' + esc(t.label) + '">' + marketArt(t, piece)
+    + (under ? '<span class="mk-under">' + marketApp(t) + '<span><span class="mk-name">' + esc(marketName(t)) + '</span><span class="mk-desc">' + esc(marketLine(t)) + '</span></span></span>' : '')
     + '</button>';
 }
+function marketRow(t, n, meta) {
+  const blurb = t.blurb ? String(t.blurb).trim() : '';
+  return '<button type="button" class="mk-tile mk-row" data-key="' + esc(t.key) + '">' + (n ? '<span class="mk-num">' + n + '</span>' : '') + marketApp(t)
+    + '<span class="mk-txt"><span class="mk-name">' + esc(marketName(t)) + '</span>' + (blurb ? '<span class="mk-desc">' + esc(blurb) + '</span>' : '')
+    + (meta ? '<span class="mk-meta">' + esc(marketCount(t)) + (t.workflow ? '<span class="mk-tag">Workflow included</span>' : '') + (t.plus === true ? '<span class="mk-tag">Comes with Kosmos+</span>' : '') + '</span>' : '')
+    + '</span><span class="mk-go" aria-hidden="true">View</span></button>';
+}
+function marketShelf(id, title, note, body, all, allId) {
+  return '<section class="mk-section mk-shelf" data-shelf="' + esc(id) + '"><div class="mk-shelf-head"><div><h3>' + esc(title) + '</h3>'
+    + (note ? '<p>' + esc(note) + '</p>' : '') + '</div>' + (all ? '<button type="button" class="mk-all" data-all="' + esc(allId || id) + '">See All</button>' : '') + '</div>' + body + '</section>';
+}
 function marketSay(text) { const m = document.getElementById('mk-msg'); m.textContent = text; m.hidden = !text; }
-function paintMarketplace() {
-  const teams = SEEDED_TEAMS || [];
+/* What the marketplace shows: Discover (null), one heading ({ group }), the modules ({ modules: true }) or one shelf's
+   whole list ({ shelf }). Kept while a team's page is open, so Back returns to the same place. */
+let MARKET_VIEW = null;
+/* The team page's Back names where it returns: the list it was opened from, else Discover. */
+function marketBackLabel() {
+  const v = MARKET_VIEW;
+  if (!document.getElementById('cstep-market').hidden) document.getElementById('create-path-back').textContent = v ? '\u2190 Discover' : '\u2190 Back';
+  const sh = v && v.shelf ? MARKET_SHELVES.find((s) => s.id === v.shelf) : null;
+  const to = v ? (v.group || (v.modules ? 'Modules' : (sh && sh.title) || 'Discover')) : 'Discover';
+  document.getElementById('mk-back').textContent = '\u2190 ' + to;
+}
+function marketShown() {
   const wfOnly = document.getElementById('mk-wf-only').checked;
-  const shown = wfOnly ? teams.filter((t) => t.workflow) : teams;
+  const teams = (SEEDED_TEAMS || []).filter((t) => !wfOnly || t.workflow);
+  const modules = (MARKET_MODULES || []).filter((t) => !wfOnly || t.workflow);
+  return { teams, modules, wfOnly };
+}
+function marketShelfTeams(sh, teams, modules) {
+  if (sh.kind === 'modules') return modules;
+  if (sh.kind === 'top') return teams.filter((t) => t.group === sh.group).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  const byKey = new Map(teams.map((t) => [t.key, t]));
+  const picked = (sh.keys || []).map((k) => byKey.get(k)).filter(Boolean);
+  if (sh.kind !== 'heroes') return picked;
+  /* #10403: a team the catalogue itself features (workflow.featured) leads the week's covers, before the page's own picks. */
   const featured = teams.filter((t) => t.workflow && t.workflow.featured === true)
     .sort((a, b) => String(a.label).localeCompare(String(b.label), undefined, { sensitivity: 'base' }));
-  const anyModule = Boolean(MARKET_MODULES && MARKET_MODULES.length);   // kosmos#10432 review 1: modules count as something listed
-  document.querySelector('#cstep-market .mk-bar').hidden = !teams.length && !anyModule;   // no filter beside "coming soon"
-  let html = '<section class="mk-section"><div class="mk-grid">'
-    + '<button type="button" class="mk-tile mk-scratch" data-scratch="1">' + marketIcon({ icon: 'people' })
-    + '<span class="mk-name">Start from scratch</span><span class="mk-desc">Pick the team yourself, or upload an org chart.</span></button>'
-    + '</div></section>';
-  if (featured.length && !wfOnly) {
-    html += '<section class="mk-section"><h3>Featured</h3><div class="mk-grid">' + featured.map(marketTile).join('') + '</div></section>';
-  }
-  /* kosmos#10432: modules under their own heading inside the marketplace (never a tile of their own on New Agent, April's
-     placement). Every module has a workflow, so the workflow filter keeps them. */
-  const modules = (MARKET_MODULES || []).filter((t) => !wfOnly || t.workflow);
-  if (modules.length) {
-    html += '<section class="mk-section mk-modules"><h3>Modules</h3><div class="mk-grid">' + modules.map(marketTile).join('') + '</div></section>';
-  }
-  html += seededTeamGroups(shown).map((g) =>
-    '<section class="mk-section"><h3>' + esc(g.name) + '</h3><div class="mk-grid">' + g.teams.map(marketTile).join('') + '</div></section>').join('');
-  document.getElementById('mk-list').innerHTML = html;
-  marketSay(!teams.length && !anyModule ? 'Ready-made teams are coming soon.' : (wfOnly && !shown.length && !modules.length ? 'No team has a workflow included yet.' : ''));
+  return featured.concat(picked.filter((t) => !featured.includes(t)));
 }
+function paintMarketSide(groups, anyModule) {
+  const cur = MARKET_VIEW ? (MARKET_VIEW.group ? 'g:' + MARKET_VIEW.group : (MARKET_VIEW.modules ? 'modules' : 'discover')) : 'discover';   // a shelf's list is part of Discover
+  const item = (id, icon, text) => '<button type="button" data-side="' + esc(id) + '"' + (cur === id ? ' aria-current="page"' : '') + '>' + icon + '<span>' + esc(text) + '</span></button>';
+  document.getElementById('mk-side').innerHTML = item('discover', marketIcon({ icon: 'star', colour: 'gold' }), 'Discover')
+    /* The catalogue's headings fall under business or personal ("Money" is a business heading, "Money and
+       paperwork" a personal one), so the sidebar says which, rather than listing the two side by side. */
+    + [[0, 'For business'], [1, 'For you and your family'], [2, 'More']].map(([kind, title]) => {
+      const gs = groups.filter((g) => g.kind === kind);
+      return gs.length ? '<h4>' + title + '</h4>' + gs.map((g) => item('g:' + g.name, marketIcon(g.teams[0] && g.teams[0].look), g.name)).join('') : '';
+    }).join('')
+    + (anyModule ? '<h4>Single agents</h4>' + item('modules', marketIcon({ icon: 'chip', colour: 'slate' }), 'Modules') : '')
+    + '<button type="button" class="mk-tile mk-scratch" data-scratch="1">' + marketIcon({ icon: 'people' }) + '<span class="mk-name">Build my own</span></button>';
+}
+function paintMarketplace() {
+  const { teams, modules, wfOnly } = marketShown();
+  const all = SEEDED_TEAMS || [];
+  const anyModule = Boolean(MARKET_MODULES && MARKET_MODULES.length);   // kosmos#10432 review 1: modules count as something listed
+  document.querySelector('#cstep-market .mk-bar').hidden = !all.length && !anyModule;   // no filter beside "coming soon"
+  const groups = seededTeamGroups(teams);
+  for (const g of groups) g.teams.sort((a, b) => (a.rank || 0) - (b.rank || 0) || String(a.label).localeCompare(String(b.label)));
+  paintMarketSide(seededTeamGroups(all), anyModule);
+  const title = document.getElementById('cstep-market-title');
+  const sub = document.getElementById('mk-sub');
+  let html = '';
+  if (MARKET_VIEW) {
+    let list = [];
+    if (MARKET_VIEW.group) { list = (groups.find((g) => g.name === MARKET_VIEW.group) || { teams: [] }).teams; title.textContent = MARKET_VIEW.group; }
+    else if (MARKET_VIEW.modules) { list = modules; title.textContent = 'Modules'; }
+    else {
+      const sh = MARKET_SHELVES.find((x) => x.id === MARKET_VIEW.shelf);
+      list = sh ? marketShelfTeams(sh, teams, modules) : [];
+      title.textContent = sh ? (sh.title || 'Featured') : 'Discover';
+    }
+    sub.textContent = list.length ? (list.length === 1 ? '1 to choose from.' : list.length + ' to choose from.') : '';
+    html = '<section class="mk-section mk-catlist"><div class="mk-rows mk-two">' + list.map((t) => marketRow(t, 0, true)).join('') + '</div></section>';
+    document.getElementById('mk-list').innerHTML = html;
+    marketSay(!list.length ? (wfOnly ? 'No team here has a workflow included yet.' : 'Nothing here yet.') : '');
+    return;
+  }
+  title.textContent = 'Discover';
+  sub.textContent = all.length || anyModule ? 'Ready-made teams of agents, each with its work already planned.' : '';
+  for (const sh of MARKET_SHELVES) {
+    const list = marketShelfTeams(sh, teams, modules);
+    if (!list.length) continue;
+    if (sh.kind === 'heroes') {
+      html += '<section class="mk-section mk-shelf mk-week" data-shelf="' + esc(sh.id) + '"><div class="mk-heroes" id="mk-heroes">' + list.map((t) => marketPic(t, 'hero', false)).join('') + '</div>'
+        + (list.length > 1 ? '<div class="mk-dots" role="group" aria-label="Featured teams">' + list.map((t, i) => '<button type="button" data-dot="' + i + '" aria-label="' + esc(marketName(t)) + '"' + (i ? '' : ' aria-current="true"') + '></button>').join('') + '</div>' : '')
+        + '</section>';
+    } else if (sh.kind === 'pairs') {
+      html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-pairs">' + list.slice(0, 2).map((t) => marketPic(t, 'hero', true)).join('') + '</div>', list.length > 2);
+    } else if (sh.kind === 'threes') {
+      html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-threes">' + list.slice(0, 3).map((t) => marketPic(t, 'tile', true)).join('') + '</div>', list.length > 3);
+    } else if (sh.kind === 'top') {
+      // See All opens the whole heading, under the heading's own name (it holds more than nine).
+      html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-rows">' + list.slice(0, 9).map((t, i) => marketRow(t, i + 1, false)).join('') + '</div>', list.length > 9, 'g:' + sh.group);
+    } else {
+      const cls = sh.kind === 'modules' ? ' mk-modules' : '';
+      html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-rows' + cls + '">' + list.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', list.length > 6)
+        .replace('class="mk-section mk-shelf"', 'class="mk-section mk-shelf' + cls + '"');
+    }
+  }
+  /* Every heading after the editorial shelves, so each team is on Discover at least once. */
+  for (const g of groups) {
+    html += marketShelf('g:' + g.name, g.name, '', '<div class="mk-rows">' + g.teams.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', g.teams.length > 6);
+  }
+  html += '<section class="mk-section mk-shelf"><div class="mk-shelf-head"><div><h3>Build your own</h3><p>Pick the team yourself, or upload an org chart.</p></div></div>'
+    + '<div class="mk-rows"><button type="button" class="mk-tile mk-row mk-scratch" data-scratch="1"><span class="mk-app" aria-hidden="true">' + marketIcon({ icon: 'people' }) + '</span>'
+    + '<span class="mk-txt"><span class="mk-name">Start from scratch</span><span class="mk-desc">Choose each agent and who reports to whom.</span></span><span class="mk-go" aria-hidden="true">Start</span></button></div></section>';
+  document.getElementById('mk-list').innerHTML = html;
+  const heroes = document.getElementById('mk-heroes');
+  if (heroes) {
+    heroes.addEventListener('scroll', () => {
+      const i = Math.round(heroes.scrollLeft / Math.max(1, heroes.clientWidth));
+      document.querySelectorAll('#mk-list .mk-dots button').forEach((b, n) => { if (n === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    }, { passive: true });
+  }
+  marketSay(!all.length && !anyModule ? 'Ready-made teams are coming soon.' : (wfOnly && !teams.length && !modules.length ? 'No team has a workflow included yet.' : ''));
+}
+function marketGo(view) {
+  MARKET_VIEW = view;
+  marketBackLabel();
+  paintMarketplace();
+  document.getElementById('cstep-market-title').focus();
+  const panel = document.getElementById('panel-create');
+  if (panel && panel.scrollTo) panel.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0 });
+}
+document.getElementById('mk-side').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.scratch) { MARKET_VIEW = null; chooseCreatePath('team', 'scratch'); return; }   // its Back returns to Discover
+  const id = b.dataset.side || '';
+  marketGo(id === 'discover' ? null : (id === 'modules' ? { modules: true } : { group: id.slice(2) }));
+});
 async function openMarketplace(focusOn) {
   cstep('market');
+  marketFlowShow(document.getElementById('mkd-flow'), '');   // the team page's lane, and its watcher, go with it
   const gen = ++SEEDED_GEN;
   // kosmos#10432: also read again when the Team screen read the teams first, which never asks for the modules.
   if (!SEEDED_TEAMS || SEEDED_STALE || MARKET_MODULES === null) {
@@ -72526,8 +72932,279 @@ async function openMarketplace(focusOn) {
   paintMarketplace();
   const sel = focusOn === 'scratch' ? '#mk-list .mk-scratch'
     : (focusOn ? '#mk-list .mk-tile[data-key="' + CSS.escape(focusOn) + '"]' : null);
-  const el = sel && document.querySelector(sel);
+  /* A team can sit on more than one shelf: Back goes to the tile it was opened from, else its first. */
+  const from = sel && MARKET_FROM ? document.querySelector('#mk-list [data-shelf="' + CSS.escape(MARKET_FROM) + '"] ' + sel.replace('#mk-list ', '')) : null;
+  MARKET_FROM = '';
+  const el = from || (sel && document.querySelector(sel));
   (el || document.getElementById('cstep-market-title')).focus();
+}
+/* kosmos#11093: the strip under a team's name: its agents, its setup, its heading, and its workflow. Only what the catalogue
+   says; no rating or hours figure, because Kosmos has none to show. */
+function marketDetailStats(t, d, waits) {
+  const n = d && Array.isArray(d.members) ? d.members.length : (Number(t.count) || 0);
+  const w = d && d.team ? d.team.workflow : null;
+  const qs = w && Array.isArray(w.setup) ? w.setup : null;
+  const now = qs ? qs.filter((q) => q && q.asked !== 'later').length : (t.workflow && Number(t.workflow.questions)) || 0;
+  const later = qs ? qs.length - now : 0;
+  const cell = (dt, dd, small) => '<div><dt>' + esc(dt) + '</dt><dd>' + esc(dd) + (small ? '<small>' + esc(small) + '</small>' : '') + '</dd></div>';
+  document.getElementById('mkd-stats').innerHTML = cell(n === 1 ? 'Agent' : 'Agents', n ? String(n) : '-', t.kind === 'module' ? 'one job' : 'one team')
+    /* Mona's review: the big number is the whole setup, and the small line says how much is asked when you add it. */
+    + cell('Setup', now + later ? String(now + later) : '-', now + later ? (later ? now + ' when you add it, ' + later + ' later' : (now === 1 ? 'question' : 'questions')) : '')
+    + cell('Category', t.kind === 'module' ? 'Module' : (t.group || 'Team'), '')
+    /* Once the lane is drawn, its gold boxes are the count of steps that wait for you; until then, whether a plan comes. */
+    + (typeof waits === 'number' ? cell('Waits for you', String(waits), waits === 1 ? 'step' : 'steps')
+      : cell('Workflow', t.workflow ? 'Included' : 'None', t.workflow ? 'planned for you' : ''));
+}
+/* Mona's review: what setup asks when you add the team, and what its lead (or a module's agent) asks later. */
+function marketSetupLine(total, later, module) {
+  const now = total - later;
+  const q = (n) => n + (n === 1 ? ' question' : ' questions');
+  const who = module ? 'The agent' : 'The team\'s lead';
+  const when = module ? 'once it is working' : 'once the team is working';
+  if (!now) return who + ' asks ' + (later === 1 ? 'its one question ' : 'all ' + later + ' questions ') + when + '.';
+  return 'You answer ' + q(now) + ' when you add it.' + (later ? ' ' + who + ' asks ' + (later === 1 ? 'one more' : 'the other ' + later) + ' ' + when + '.' : '');
+}
+/* The tools a team's setup offers to work with (the choices its questions list), shown as Works with. */
+function marketDetailWorks(w) {
+  const el = document.getElementById('mkd-works');
+  const seen = [];
+  for (const q of (w && Array.isArray(w.setup) ? w.setup : [])) {
+    // Only a question asking which system or tool: a schedule or a preference is not something the team works with.
+    if (!q || !/\b(system|software|app|apps|tool|tools|platform|service|program)\b/i.test(String(q.ask || ''))) continue;
+    for (const c of (Array.isArray(q.choices) ? q.choices : [])) {
+      const v = String(c).trim();
+      if (!v || /^(other|none|yes|no)\b/i.test(v) || v.length > 28 || seen.includes(v)) continue;
+      seen.push(v);
+    }
+  }
+  el.hidden = seen.length < 2;
+  el.innerHTML = seen.length < 2 ? '' : '<h3 class="mk-label">Works with</h3><div class="mkd-chips">' + seen.slice(0, 12).map((v) => '<span>' + esc(v) + '</span>').join('') + '</div>';
+}
+function marketDetailMore(t) {
+  const el = document.getElementById('mkd-more');
+  const pool = t.kind === 'module' ? (MARKET_MODULES || []) : (SEEDED_TEAMS || []).filter((x) => x.group === t.group);
+  const more = pool.filter((x) => x.key !== t.key).slice(0, 6);
+  el.hidden = !more.length;
+  el.innerHTML = more.length ? '<h3 class="mk-label">' + esc(t.kind === 'module' ? 'More modules' : 'More in ' + (t.group || 'the marketplace')) + '</h3><div class="mk-rows">'
+    + more.map((x) => marketRow(x, 0, false)).join('') + '</div>' : '';
+}
+document.getElementById('mkd-more').addEventListener('click', (e) => {
+  const tile = e.target.closest('.mk-tile');
+  if (tile && tile.dataset.key) { MARKET_FROM = ''; openMarketTeam(tile.dataset.key); window.scrollTo({ top: 0 }); }
+});
+/* kosmos#11093: the team's work as a swim lane, one lane per agent and a lane for you. The catalogue lists no separate
+   steps, so each step is one of the agent's own focus lines (a line starting "Never" is a rule, not a step). Arrows are
+   hand-offs, and dashed gold into your lane for each step that waits for you. */
+const MARKET_SIGNOFF = /\b(approv(e|es|al|als|ing)|sign-?off|sign off|to post|to send|posts? (each|every)|for your review|straight to the person)\b/i;
+const MARKET_SIGNER = /\b(the person|you|your)\b/i;
+const MARKET_NAMED = /\b((whoever|the person) you name|(approver|person) (they|you) named)\b/i;   // the owner's choice of signer, often the owner
+const MARKET_THIRD = /\b(setup approver|approvers?|approval trail|sign-?off name)\b/gi;
+function marketFlowLines(m) {
+  return (Array.isArray(m.focus) ? m.focus : []).filter((x) => typeof x === 'string' && x.trim() && !/^\s*never\b/i.test(x)).map((x) => x.trim());
+}
+/* A line waits for you only when one of its sentences names a sign-off AND names you ("the person
+   approves every change", "for the person to post"). An approver set at setup, an approval trail or a sign-off name is
+   someone else's, so those words are set aside for the test. Returns that sentence as written, or ''. */
+function marketSignClause(line) {
+  for (const s of String(line).split(/[.;]\s+/)) {
+    const t = s.replace(MARKET_THIRD, '');
+    if (MARKET_SIGNOFF.test(t) && MARKET_SIGNER.test(t)) return s;
+  }
+  return '';
+}
+/* Mona's review: a step is its line's first sentence, to a full stop or a semicolon, never cut at a comma (on Accounts
+   Payable that made "Sends a change of bank details, a likely duplicate or a sign of fraud straight to the person" read
+   as the agent changing bank details). A longer one ends at a word with an ellipsis, and so does one whose line goes on.
+   The lane speaks to the reader, so the catalogue's "the person" is "you". */
+/* "The person reads" is "you read": the catalogue's verbs after "the person", in the form that follows "you". */
+const MARKET_YOU_VERB = { is: 'are', was: 'were', has: 'have', does: 'do', goes: 'go', says: 'say', reads: 'read', sends: 'send', files: 'file',
+  approves: 'approve', decides: 'decide', saves: 'save', hands: 'hand', checks: 'check', confirms: 'confirm', signs: 'sign', posts: 'post',
+  pays: 'pay', publishes: 'publish', books: 'book', wants: 'want', needs: 'need', chooses: 'choose', asks: 'ask', gets: 'get', keeps: 'keep',
+  names: 'name', picks: 'pick', writes: 'write', adds: 'add', replies: 'reply', opens: 'open', sees: 'see', knows: 'know', prefers: 'prefer',
+  agrees: 'agree', marks: 'mark', uses: 'use', likes: 'like', answers: 'answer', receives: 'receive', reviews: 'review', sets: 'set' };
+function marketFlowSplit(line) {
+  // A rewrite at the start of a sentence keeps its capital ("The person" is "You").
+  const cap = (m, word) => (m.charAt(0) === 'T' ? word.replace(/^./, (c) => c.toUpperCase()) : word);
+  let t = String(line).replace(/\bthe person you name\b/gi, (m) => cap(m, 'whoever you name')).replace(/\s+straight to the person\b/gi, ' to you').replace(/,?\s+and changes nothing\b/gi, '')
+    .replace(/\bthe person's\b/gi, (m) => cap(m, 'your'))
+    .replace(/\bthe person\b(\s+(\w+))?/gi, (m, sp, w) => cap(m, 'you') + (w ? sp.replace(w, MARKET_YOU_VERB[w.toLowerCase()] || w) : '')).trim();
+  const end = t.search(/[.;](\s|$)/);
+  let head = end > 0 ? t.slice(0, end) : t;
+  let cut = end > 0 && t.slice(end + 1).trim() !== '';
+  if (head.length > 100) { head = head.slice(0, 100).replace(/\s+\S*$/, ''); cut = true; }
+  // A cut never ends on a joining word ("and…").
+  for (let i = 0; i < 3 && cut; i++) head = head.replace(/[,:;]?\s+(and|or|but|the|a|an|to|of|with|for|from|by|in|on|at|its|each|every)$/i, '');
+  head = head.replace(/[,:;]\s*$/, '');
+  return { head: head + (cut ? '\u2026' : '') };
+}
+function marketFlow(d) {
+  const ms = Array.isArray(d.members) ? d.members.filter((m) => m && m.slot) : [];
+  if (!ms.length || !ms.some((m) => marketFlowLines(m).length)) return { waits: 0, html: '' };
+  const lead = d.team && d.team.lead;
+  const reports = ms.filter((m) => m.slot !== lead);
+  const head = ms.find((m) => m.slot === lead);
+  const ordered = Array.isArray(d.team.flowOrder) ? d.team.flowOrder.map((sl) => ms.find((m) => m.slot === sl)).filter(Boolean) : [];
+  /* The catalogue's personSteps, when the team has them, are the only source of the steps that wait for you: each names the
+     agent whose work waits, what you do and to what. Without them, a line's own words are read (marketSignClause). */
+  const ps = Array.isArray(d.team.personSteps) ? d.team.personSteps.filter((e) => e && ms.some((m) => m.slot === e.from)) : null;
+  const signOf = (line) => (ps ? '' : marketSignClause(line));
+  const youStep = (from, lane, col, e) => ({ id: 'y' + from.id + (e && e.n ? '-' + e.n : ''), lane, col, kind: 'you', head: 'You ' + e.does, note: e.what, named: e.named === true });
+  const lanes = ordered.length === ms.length ? ordered : reports.concat(head ? [head] : []);
+  const width = (m) => Math.min(2, Math.max(1, marketFlowLines(m).length));
+  const reportCols = reports.reduce((n, m) => Math.max(n, width(m)), 0);
+  const steps = [];   // { id, lane, col, head, note, sign, kind }
+  const arrows = [];  // [from, to, kind]
+  let youCol = 0;
+  if (ordered.length === ms.length) {
+    /* kosmos#11093: the team says the order its work runs in, so each agent's work follows the one before it: its first
+       line, and any later line that waits for you, and each of your sign-offs sits right under the step that sends it. */
+    let col = 1; let prev = null;
+    lanes.forEach((m, lane) => {
+      let mine = null;   // this agent's own last step: a person step never hangs off another agent's
+      const lines = marketFlowLines(m);
+      const pick = lines.slice(0, 1).concat(lines.slice(1).filter((x) => signOf(x))).slice(0, 2);
+      pick.forEach((line, i) => {
+        const s = { id: 's' + lane + '-' + i, lane, col: col++, kind: 'agent', ...marketFlowSplit(line), sign: signOf(line) };
+        steps.push(s);
+        if (prev) arrows.push([prev.id, s.id, 'hand']);
+        prev = s; mine = s;
+      });
+      // Each of this agent's person steps sits under its last step; a second one takes a column of its own. An agent with
+      // no step of its own draws none, as without an order.
+      if (ps && mine) ps.filter((e) => e.from === m.slot).forEach((e, i) => {
+        const y = youStep(mine, lanes.length, i ? col++ : mine.col, { ...e, n: i });
+        steps.push(y); arrows.push([mine.id, y.id, 'sign']);
+      });
+    });
+  }
+  const firstOf = new Map(); const lastOf = new Map();   // each agent's first and last step, by slot
+  if (ordered.length !== ms.length) lanes.forEach((m, lane) => {
+    const all = marketFlowLines(m);
+    const signs = all.slice(1).filter((x) => signOf(x));
+    const lines = all.slice(0, 1).concat(signs.length ? signs : all.slice(1)).slice(0, 2);
+    const start = m.slot === lead ? reportCols + 1 : 1;
+    let prev = null;
+    lines.forEach((line, i) => {
+      const s = { id: 's' + lane + '-' + i, lane, col: start + i, kind: 'agent', ...marketFlowSplit(line), sign: signOf(line) };
+      steps.push(s);
+      if (prev) arrows.push([prev.id, s.id, 'hand']);
+      prev = s;
+    });
+    firstOf.set(m.slot, steps.find((s) => s.lane === lane));
+    lastOf.set(m.slot, prev);
+  });
+  const youLane = lanes.length;
+  if (ordered.length !== ms.length) {
+    youCol = (head ? reportCols + width(head) : reportCols) + 1;
+    for (const m of reports) {
+      if (head && lastOf.get(m.slot) && firstOf.get(head.slot)) arrows.push([lastOf.get(m.slot).id, firstOf.get(head.slot).id, 'hand']);
+    }
+  }
+  if (ps && ordered.length !== ms.length) ps.forEach((e, i) => {
+    const last = lastOf.get(e.from);
+    if (!last) return;
+    const y = youStep(last, youLane, youCol++, { ...e, n: i });
+    steps.push(y); arrows.push([last.id, y.id, 'sign']);
+  });
+  for (const s of steps.filter((x) => x.sign)) {
+    const who = lanes[s.lane];
+    const c = s.sign;
+    /* An agent that sends something straight to you (a changed bank account, a likely fraud) is a decision only you make. */
+    const verb = /\bto post\b|\bposts? (each|every)\b/i.test(c) ? 'You post' : (/approv/i.test(c) ? 'You approve'
+      : (/straight to the person/i.test(c) ? 'You decide' : (/\bto send\b/i.test(c) ? 'You send' : 'You sign off')));
+    const y = { id: 'y' + s.id, lane: youLane, col: ordered.length === ms.length ? s.col : youCol++, kind: 'you', head: verb, note: 'what ' + (who.name || who.title || 'the agent') + ' sends you', named: MARKET_NAMED.test(c) };
+    steps.push(y);
+    arrows.push([s.id, y.id, 'sign']);
+  }
+  const signs = steps.filter((s) => s.kind === 'you').length;
+  /* "Or whoever you name" belongs to each box the owner can hand off; the lane and the footer say it only when every box is
+     one (Mona Lisa: Accounts Payable's approver is named at setup, its post and pay are not). */
+  const yous = steps.filter((s) => s.kind === 'you');
+  const named = yous.length > 0 && yous.every((s) => s.named);
+  // The lane's own caption is the boxes' verbs ("decide and send"), read before any box gains "or whoever you name".
+  const verbs = [...new Set(yous.map((y) => y.head.replace(/^You /, '').toLowerCase()))];
+  const doesWhat = verbs.length > 1 ? verbs.slice(0, -1).join(', ') + ' and ' + verbs[verbs.length - 1] : (verbs[0] || '');
+  for (const y of yous) if (y.named && !named) y.head += ', or whoever you name';
+  const cols = Math.max(youCol - 1, 1, ...steps.map((s) => s.col));
+  const face = (m) => (m.portrait ? '<img class="mkf-face" alt="" loading="lazy" src="/api/catalogue/portrait?team=' + encodeURIComponent(d.team.key) + '&amp;slot=' + encodeURIComponent(m.slot) + '">'
+    : '<span class="mkf-face mkd-noface" aria-hidden="true">' + esc(String(m.name || m.title || '?').trim().charAt(0).toUpperCase()) + '</span>');
+  let html = '<div class="mkf-grid" style="--mkf-cols:' + cols + ';--mkf-lanes:' + (lanes.length + (signs ? 1 : 0)) + '">';
+  lanes.forEach((m, lane) => {
+    html += '<div class="mkf-lane" style="grid-row:' + (lane + 1) + '">' + face(m) + '<span><b>' + esc(m.name || m.title || '') + '</b><small>' + esc(m.title || '') + '</small></span></div>'
+      + '<div class="mkf-band' + (lane % 2 ? ' mkf-alt' : '') + '" style="grid-row:' + (lane + 1) + '"></div>';
+  });
+  /* The lane for you is drawn only when a step waits for you; a conservative reading finding none says nothing about it. */
+  if (signs) html += '<div class="mkf-lane mkf-youlane" style="grid-row:' + (youLane + 1) + '"><span class="mkf-face mkf-youface" aria-hidden="true">You</span><span><b>You</b><small>'
+    + doesWhat + (named ? ', or whoever you name' : '') + '</small></span></div>'
+    + '<div class="mkf-band mkf-youband" style="grid-row:' + (youLane + 1) + '"></div>';
+  // One number per step, in reading order (left to right, then top to bottom), the same on a computer and a phone.
+  const numOf = new Map(steps.filter((s) => s.kind === 'agent').sort((a, b) => a.col - b.col || a.lane - b.lane).map((s, i) => [s.id, i + 1]));
+  for (const s of steps) {
+    const num = s.kind === 'agent' ? numOf.get(s.id) + '. ' : '';
+    const said = s.kind === 'you' ? s.note : '';
+    html += '<div class="mkf-step mkf-' + s.kind + (s.sign ? ' mkf-signs' : '') + '" data-step="' + s.id + '" style="grid-row:' + (s.lane + 1) + ';grid-column:' + (s.col + 1) + '"'
+      + '>'
+      + '<b>' + esc(num + s.head) + '</b>' + (said ? '<span>' + esc(said) + '</span>' : '') + '</div>';
+  }
+  html += '<svg class="mkf-wires" aria-hidden="true"><defs><marker id="mkf-arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z"/></marker>'
+    + '<marker id="mkf-arr-gold" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z"/></marker></defs></svg></div>';
+  /* On a phone the same steps read top to bottom: each with its agent, your sign-off right after the step that sends it. */
+  const byId = new Map(steps.map((s) => [s.id, s]));
+  const after = new Map();
+  for (const [from, to, kind] of arrows) if (kind === 'sign') after.set(from, (after.get(from) || []).concat(byId.get(to)));
+  let lastLane = -1;
+  const list = steps.filter((s) => s.kind === 'agent').sort((a, b) => a.col - b.col || a.lane - b.lane).map((s) => {
+    const m = lanes[s.lane];
+    const same = s.lane === lastLane;   // Mona's review: an agent's steps in a row sit under its name once
+    lastLane = s.lane;
+    return '<li class="mkf-li' + (same ? ' mkf-same' : '') + '">' + (same ? '' : '<span class="mkf-who">' + face(m) + '<b>' + esc(m.name || m.title || '') + '</b><small>' + esc(m.title || '') + '</small></span>')
+      + '<span class="mkf-step mkf-agent"><b>' + esc(numOf.get(s.id) + '. ' + s.head) + '</b></span>'
+      + (after.get(s.id) || []).map((y) => '<span class="mkf-step mkf-you"><b>' + esc(y.head) + '</b><span>' + esc(y.note) + '</span></span>').join('') + '</li>';
+  }).join('');
+  return { waits: signs, html: '<h3 class="mk-label">How the work flows</h3>'
+    + '<p class="mkf-key"><span><i class="mkf-sw mkf-sw-agent"></i>Agent step</span><span><i class="mkf-keyline"></i>Hand-off</span>' + (signs ? '<span><i class="mkf-sw mkf-sw-you"></i>Waits for you</span>' : '') + '</p>'
+    + '<div class="mkf-scroll" data-arrows="' + esc(JSON.stringify(arrows)) + '">' + html + '</div>'
+    + '<ol class="mkf-list">' + list + '</ol><p class="mkf-foot">Drawn from what each agent is set up to do.' + (signs ? ' Nothing in a gold box goes further without ' + (named ? 'you, or whoever you name.' : 'you.') : '') + '</p>' };
+}
+/* The hand-off arrows, drawn once the boxes are laid out (and again when the page is resized). */
+function marketFlowWire(root) {
+  const box = root && root.querySelector('.mkf-scroll');
+  const grid = box && box.querySelector('.mkf-grid');
+  const svg = grid && grid.querySelector('.mkf-wires');
+  if (!svg) return;
+  let arrows = [];
+  try { arrows = JSON.parse(box.dataset.arrows || '[]'); } catch { arrows = []; }
+  const g = grid.getBoundingClientRect();
+  svg.setAttribute('width', g.width); svg.setAttribute('height', g.height);
+  svg.querySelectorAll('path.mkf-w').forEach((p) => p.remove());
+  const at = (id) => { const el = grid.querySelector('[data-step="' + id + '"]'); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left - g.left, r: r.right - g.left, t: r.top - g.top, b: r.bottom - g.top, y: r.top - g.top + r.height / 2 }; };
+  for (const [from, to, kind] of arrows) {
+    const a = at(from); const b = at(to);
+    if (!a || !b) continue;
+    let d;
+    const ax = (a.l + a.r) / 2; const bx = (b.l + b.r) / 2;
+    if (Math.abs(ax - bx) < 4 && b.t > a.b) d = 'M' + ax + ',' + a.b + ' V' + (b.t - 2);
+    // A sign-off leaves from under the step that sends it, so it never seems to come from the step beside it.
+    else if (kind === 'sign' && b.t > a.b) d = 'M' + ax + ',' + a.b + ' V' + b.y + ' H' + (b.l - 2);
+    else if (Math.abs(a.y - b.y) < 2) d = 'M' + a.r + ',' + a.y + ' H' + (b.l - 2);
+    else { const x = Math.max(a.r + 10, b.l - 16); d = 'M' + a.r + ',' + a.y + ' H' + x + ' V' + b.y + ' H' + (b.l - 2); }
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d); p.setAttribute('class', 'mkf-w' + (kind === 'sign' ? ' mkf-w-gold' : ''));
+    p.setAttribute('marker-end', kind === 'sign' ? 'url(#mkf-arr-gold)' : 'url(#mkf-arr)');
+    svg.appendChild(p);
+  }
+}
+let MARKET_FLOW_RO = null;
+function marketFlowShow(el, html) {
+  if (MARKET_FLOW_RO) { MARKET_FLOW_RO.disconnect(); MARKET_FLOW_RO = null; }   // no lane, no watcher left behind
+  el.innerHTML = html;
+  el.hidden = !html;
+  if (!html) return;
+  requestAnimationFrame(() => marketFlowWire(el));
+  if (typeof ResizeObserver === 'function') {
+    MARKET_FLOW_RO = new ResizeObserver(() => marketFlowWire(el));
+    MARKET_FLOW_RO.observe(el);
+  }
 }
 async function openMarketTeam(key) {
   const t = marketEntry(key);
@@ -72536,12 +73213,22 @@ async function openMarketTeam(key) {
   MARKET_PLUS = null;
   cstep('marketteam');
   const gen = ++SEEDED_GEN;
-  document.getElementById('mk-team-icon').innerHTML = marketIcon(t.look);
-  document.getElementById('mk-team-title').textContent = t.label;
+  document.getElementById('mk-team-icon').innerHTML = marketApp(t);
+  document.getElementById('mk-team-title').textContent = marketName(t);
+  document.getElementById('mkd-by').textContent = 'Made by Kosmos' + (t.kind === 'module' ? ' \u00b7 Module' : (typeof t.group === 'string' && t.group ? ' \u00b7 ' + t.group : ''));
   document.getElementById('mk-team-blurb').textContent = t.blurb ? String(t.blurb).trim() : '';
   document.getElementById('mk-team-blurb').hidden = false;
+  document.getElementById('mkd-plus').hidden = t.plus !== true;
   document.getElementById('mk-team-purpose').textContent = '';
   document.getElementById('mk-team-members').innerHTML = '';
+  marketDetailStats(t, null);
+  document.getElementById('mkd-shots').innerHTML = marketHasArt(t)
+    ? '<img' + (MARKET_ART[t.key].dark ? '' : ' class="mk-lightart"') + ' src="/market-art/' + esc(t.key) + '-hero.webp" alt="' + esc(marketName(t)) + ', its cover">'
+      + '<img class="mkd-tileshot' + (MARKET_ART[t.key].dark ? '' : ' mk-lightart') + '" src="/market-art/' + esc(t.key) + '-tile.webp" alt="' + esc(marketName(t)) + ', its tile">' : '';
+  document.getElementById('mkd-shots').hidden = !marketHasArt(t);
+  const works = document.getElementById('mkd-works'); works.hidden = true; works.innerHTML = '';
+  marketFlowShow(document.getElementById('mkd-flow'), '');
+  marketDetailMore(t);
   const wf = document.getElementById('mk-team-wf'); wf.hidden = true; wf.textContent = '';
   const msg = document.getElementById('mk-team-msg'); msg.hidden = true; msg.textContent = '';
   const add = document.getElementById('mk-add');
@@ -72554,20 +73241,35 @@ async function openMarketTeam(key) {
     if (gen !== SEEDED_GEN) return;
     if (!res.ok || !d || !d.team) { msg.textContent = (d && d.error) || 'Kosmos could not read this team just now.'; msg.hidden = false; return; }
     document.getElementById('mk-team-purpose').textContent = d.team.purpose || '';
-    // Mona's design review: the team's own description replaces its tile line, so the page says it once.
-    document.getElementById('mk-team-blurb').hidden = Boolean(String(d.team.purpose || '').trim());
+    /* kosmos#11093: the store's page keeps the team's one line under its name (as a store does) and its fuller
+       description under About, so both show. */
     add.disabled = !(typeof window.openTeamCreate === 'function' || (t.workflow && typeof window.guidedSetupOpen === 'function'));
     MARKET_PLUS = d.plus && typeof d.plus === 'object' ? d.plus : null;
     const ms = Array.isArray(d.members) ? d.members : [];
     if (ms.length) {
-      document.getElementById('mk-team-members').innerHTML = '<h3 class="mk-label">Who is on it</h3><ul class="mk-members">'
-        + ms.map((m) => '<li>' + esc(m.title || m.role || '') + '</li>').join('') + '</ul>';
+      /* kosmos#11093: each agent's catalogue portrait (photorealistic, #4720), its suggested name and its job. */
+      const lead = d.team.lead;
+      document.getElementById('mk-team-members').innerHTML = '<h3 class="mk-label">' + (ms.length === 1 ? 'The agent' : 'Meet the ' + ms.length + ' agents') + '</h3><ul class="mk-members">'
+        + ms.map((m) => '<li>' + (m.portrait && m.slot
+          ? '<img class="mkd-face" alt="" loading="lazy" src="/api/catalogue/portrait?team=' + encodeURIComponent(key) + '&amp;slot=' + encodeURIComponent(m.slot) + '">'
+          : '<span class="mkd-face mkd-noface" aria-hidden="true">' + esc(String(m.name || m.title || '?').trim().charAt(0).toUpperCase()) + '</span>')
+          + (m.name ? '<b>' + esc(m.name) + '</b>' : '') + '<span>' + esc(m.title || m.role || '') + '</span>'
+          + (lead && m.slot === lead && ms.length > 1 ? '<em>Leads the team</em>' : '') + '</li>').join('') + '</ul>';
     }
+    marketDetailWorks(d.team.workflow);
+    const map = marketFlow({ team: { key, lead: d.team.lead, flowOrder: d.team.flowOrder, personSteps: d.team.personSteps }, members: ms });
+    marketFlowShow(document.getElementById('mkd-flow'), map.html);
+    // Mona's review: with a lane drawn, the stat counts its gold boxes, the steps that wait for you.
+    // The lane's own boxes, not the phone list's copies of them.
+    marketDetailStats(t, d, map.waits || undefined);   // none found is not "none waits": the Workflow cell says only what is known
     const w = d.team.workflow;
     if (w && typeof w.promise === 'string') {
       const n = Array.isArray(w.setup) ? w.setup.length : 0;
-      wf.innerHTML = '<span class="mk-tag">Workflow included</span><p style="margin:8px 0 0;">' + esc(w.promise) + '</p>'
-        + (n ? '<p class="dhint" style="margin:4px 0 0;">After you add it, ' + (n === 1 ? '1 question sets' : n + ' questions set') + (t.kind === 'module' ? ' it' : ' the team') + ' up for how you work.</p>' : '');
+      const asks = Array.isArray(w.setup) ? w.setup.filter((q) => q && typeof q.ask === 'string') : [];
+      wf.innerHTML = '<h3 class="mk-label">What you get</h3><span class="mk-tag">Workflow included</span><p style="margin:8px 0 0;">' + esc(w.promise) + '</p>'
+        + (asks.length ? '<h3 class="mk-label" style="margin-top:18px;">What setup asks you</h3><ol class="mkd-steps">'
+          + asks.map((q) => '<li' + (q.asked === 'later' ? ' class="mkd-later"' : '') + '><span>' + esc(q.ask) + (q.asked === 'later' ? ' (asked later)' : '') + '</span></li>').join('') + '</ol>' : '')
+        + (n ? '<p class="dhint" style="margin:4px 0 0;">' + esc(marketSetupLine(n, w.setup.filter((q) => q && q.asked === 'later').length, t.kind === 'module')) + '</p>' : '');
       wf.hidden = false;
     }
     /* Without Kosmos+, the page says why before Add is pressed, workflow box or not (review: a workflow the board
@@ -72582,9 +73284,15 @@ async function openMarketTeam(key) {
   }
 }
 document.getElementById('mk-list').addEventListener('click', (e) => {
+  const all = e.target.closest('.mk-all');
+  if (all) { const id = all.dataset.all || ''; marketGo(id.startsWith('g:') ? { group: id.slice(2) } : (id === 'modules' ? { modules: true } : { shelf: id })); return; }
+  const dot = e.target.closest('.mk-dots button');
+  if (dot) { const h = document.getElementById('mk-heroes'); if (h) h.scrollTo({ left: h.clientWidth * Number(dot.dataset.dot), behavior: 'smooth' }); return; }
   const tile = e.target.closest('.mk-tile');
   if (!tile) return;
-  if (tile.dataset.scratch) { chooseCreatePath('team', 'scratch'); return; }
+  if (tile.dataset.scratch) { MARKET_VIEW = null; chooseCreatePath('team', 'scratch'); return; }   // its Back returns to Discover
+  const shelf = tile.closest('[data-shelf]');
+  MARKET_FROM = shelf ? shelf.dataset.shelf : '';
   openMarketTeam(tile.dataset.key);
 });
 document.getElementById('mk-wf-only').addEventListener('change', paintMarketplace);
@@ -72765,6 +73473,8 @@ document.querySelectorAll('#cstep-kind .nak-btn').forEach((b) => {
   b.addEventListener('click', () => chooseCreatePath(b.dataset.path));
 });
 document.getElementById('create-path-back').addEventListener('click', () => {
+  // kosmos#11093: inside a heading's or a shelf's list, Back returns to Discover, one level up, not out of the store.
+  if (CREATE_PATH === 'team' && !document.getElementById('cstep-market').hidden && MARKET_VIEW) { marketGo(null); return; }
   /* kosmos#10403: the Team step reached from the marketplace's from-scratch tile goes back to the marketplace. */
   if (TEAM_VIA_MARKET && CREATE_PATH === 'team' && !document.getElementById('cstep-team').hidden) {
     resetTeamStep(); openMarketplace('scratch'); return;

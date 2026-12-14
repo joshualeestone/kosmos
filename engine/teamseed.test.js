@@ -555,3 +555,45 @@ test('#10405 specs: each bad answer set is refused with words, and nothing is ma
   // A null setup is the same as none (a page that sends the field empty).
   assert.deepEqual(teamseed.specs({ team: 'marketing', names: NAMES, setup: null }, guided(fixture())), teamseed.specs({ team: 'marketing', names: NAMES }, guided(fixture())));
 });
+
+test('kosmos#11093 detail: focus lines ride along, strings only, and an order that names every member once is kept', () => {
+  const f = fixture();
+  const mk = f.team('marketing');
+  mk.members[0].focus = ['Drafts each post', 7, null, 'Never posts'];
+  assert.deepEqual(teamseed.detail('marketing', f).members.find((m) => m.slot === 'content').focus, ['Drafts each post', 'Never posts']);
+  assert.deepEqual(teamseed.detail('home', f).members.map((m) => m.focus), [[], []], 'a member with no focus has an empty list');
+  assert.equal(teamseed.detail('marketing', f).team.flowOrder, null, 'no order in the catalogue: none');
+  mk.flowOrder = ['lead', 'content', 'social'];
+  assert.deepEqual(teamseed.detail('marketing', f).team.flowOrder, ['lead', 'content', 'social']);
+  assert.notEqual(teamseed.detail('marketing', f).team.flowOrder, mk.flowOrder, 'a copy, never the catalogue\'s own array');
+  // Anything but every member exactly once is dropped, so the page falls back to its own rule.
+  for (const bad of [['lead', 'content'], ['lead', 'content', 'content'], ['lead', 'content', 'ghost'], ['lead', 'content', 'social', 'ghost'], 'lead,content,social', { 0: 'lead' }]) {
+    mk.flowOrder = bad;
+    assert.equal(teamseed.detail('marketing', f).team.flowOrder, null, JSON.stringify(bad));
+  }
+});
+
+test('kosmos#11093 detail: person steps are kept only when every one is well formed, and copied', () => {
+  const f = fixture();
+  const mk = f.team('marketing');
+  assert.equal(teamseed.detail('marketing', f).team.personSteps, null, 'none in the catalogue: none');
+  mk.personSteps = [{ from: 'content', does: 'publish', what: ' each post ' }, { from: 'lead', does: 'approve', what: 'the plan', named: true }];
+  const got = teamseed.detail('marketing', f).team.personSteps;
+  assert.deepEqual(got, [{ from: 'content', does: 'publish', what: 'each post', named: false }, { from: 'lead', does: 'approve', what: 'the plan', named: true }]);
+  assert.notEqual(got[0], mk.personSteps[0], 'a copy, never the catalogue\'s own entry');
+  for (const v of ['approve', 'post', 'send', 'sign', 'decide', 'pay', 'file', 'publish', 'book']) {
+    mk.personSteps = [{ from: 'lead', does: v, what: 'x' }];
+    assert.equal(teamseed.detail('marketing', f).team.personSteps[0].does, v, v);
+  }
+  // One bad entry drops the whole list, so the page never draws half of what the catalogue meant.
+  const good = { from: 'lead', does: 'approve', what: 'the plan' };
+  for (const bad of [{ ...good, from: 'ghost' }, { ...good, does: 'launch' }, { ...good, what: '' }, { ...good, what: '   ' }, { ...good, what: 'x'.repeat(61) },
+    { ...good, named: 'yes' }, { ...good, extra: 1 }, null, 'lead', [good]]) {
+    mk.personSteps = [good, bad];
+    assert.equal(teamseed.detail('marketing', f).team.personSteps, null, JSON.stringify(bad));
+  }
+  for (const bad of [[], 'lead', { 0: good }]) {
+    mk.personSteps = bad;
+    assert.equal(teamseed.detail('marketing', f).team.personSteps, null, JSON.stringify(bad));
+  }
+});
