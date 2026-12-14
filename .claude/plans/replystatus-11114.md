@@ -28,9 +28,11 @@ The line: "this reply was sent at T. In a minute, run kosmos reply --status: if 
 - One sentence per platform: `_reply_check` in `cmd_reply` (timeout and cut-answer lines), `replyCheck(sentAt)` in the Windows CLI. The tests match the whole sentence and check, by backreference, that both times in it are the same.
 
 ## Weakest premise
-That the CLI's clock and the board's agree. They run on the same computer, so they read one clock. A later reply sent by the agent after this one would also be T or later; that is a reply it chose to send, so it has already decided.
+That the board stamps a reply after the CLI reads the clock, on one clock: they run on the same computer, and the CLI reads it before sending. Two replies in the same second can both read T or later; that is a known, rare misreading. A later reply sent by the agent after this one would also be T or later; that is a reply it chose to send, so it has already decided.
 If `--status` itself cannot answer (unreachable, or 503), its own line says so, and nothing tells the agent to send again.
 
 ## Left out
+- A piped reply that times out keeps no copy (#4582: one that may have landed is not offered for re-sending). If the check says it did not arrive, the agent composed the text in its own session, so it sends it again from there.
+- Kosmos#11119 (follow-up): the Windows cut answer below, and the Mac's exit 1 for a cut answer.
 - A cut answer on the Mac still exits 1 while a timeout exits 3 (maybe), so a job retrying on exit 1 ignores "do not send it again". Older than this card; the exit codes are kosmos#9243's.
 - On Windows a cut answer takes the "could not reach" branch, not the busy one, so it names no check. That branch is older than this card and says something different; a follow-up card if it matters.
