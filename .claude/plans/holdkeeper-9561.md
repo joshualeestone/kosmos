@@ -7,7 +7,7 @@ Renet Tilley, 2026-12-13. Branch `holdkeeper-9561`, off main.
 The signed-out / out-of-usage hold in `engine/win32codexsup.js` (#5948, merged in #9626) is about fifteen flags in the
 supervisor's closure, touched from `pump`, `send`, `stop`, two timers and the board-write queue. Move it into a module
 of its own, with named states and transitions that `pump` and `send` call into and unit tests of its own. Behaviour
-does not change. The contract is the #5948 suite (`engine/win32codexsup.signedout-5948.test.js`, 62 tests), which
+does not change, except the two fixes below (items 1 and 2). The contract is the #5948 suite (`engine/win32codexsup.signedout-5948.test.js`, 62 tests), which
 keeps passing unchanged.
 
 ## The shape
