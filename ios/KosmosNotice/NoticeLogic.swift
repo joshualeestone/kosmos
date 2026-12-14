@@ -146,8 +146,8 @@ enum PhoneNotice {
     }
 
     // kosmos#11088 (Josh 12-14: "They should show the actual message."): the extension asks again when a try gets no
-    // answer at all (a transport error or a timeout; never after an answer, since a 404 is the computer saying it has no
-    // words). The words get `wordsBudget` seconds in all, so the picture keeps its time inside the 30 iOS gives.
+    // answer at all (a transport error or a timeout) or a gateway error (worthRetrying); never after the computer's own
+    // answer, since its 404 says it has no words. The words get `wordsBudget` seconds in all, so the picture keeps its time inside the 30 iOS gives.
     static let wordsBudget: TimeInterval = 18
     static let firstTry: TimeInterval = 10
     static let tryWaits: [TimeInterval] = [1, 2]
@@ -185,22 +185,41 @@ enum PhoneNotice {
     // Where the phone keeps them: the keychain group the app and the extension share, under its own account (never the
     // session's item).
     static let missedAccount = "notice-missed"
-    static let missedKept = 5
+    static let missedKept = 5        // for each computer, so pushes from one cannot push out another's
+    static let missedKeptAll = 20    // for all computers together
     static let missedStoredMax = 8 * 1024
     static let missedQueryMax = 4096
+
+    // The newest missedKept for each computer, and missedKeptAll in all, oldest first.
+    private static func missedTrimmed(_ list: [Missed]) -> [Missed] {
+        var perComputer: [String: Int] = [:]
+        var kept: [Missed] = []
+        for m in list.reversed() where kept.count < missedKeptAll {
+            let a = m.address.lowercased()
+            guard perComputer[a, default: 0] < missedKept else { continue }
+            perComputer[a, default: 0] += 1
+            kept.append(m)
+        }
+        return kept.reversed()
+    }
 
     static func missedList(_ stored: String?) -> [Missed] {
         guard let stored, stored.utf8.count <= missedStoredMax,
               let list = try? JSONDecoder().decode([Missed].self, from: Data(stored.utf8)) else { return [] }
-        return Array(list.suffix(missedKept))
+        return missedTrimmed(list)
     }
 
     private static func missedStored(_ list: [Missed]) -> String? {
-        guard !list.isEmpty, let data = try? JSONEncoder().encode(Array(list.suffix(missedKept))) else { return nil }
-        return String(data: data, encoding: .utf8)
+        var list = missedTrimmed(list)
+        while !list.isEmpty {
+            guard let data = try? JSONEncoder().encode(list), let text = String(data: data, encoding: .utf8) else { return nil }
+            if text.utf8.count <= missedStoredMax { return text }
+            list.removeFirst()
+        }
+        return nil
     }
 
-    // The kept list with `m` added (newest last, one entry per id, at most missedKept), as stored text. Only an id the
+    // The kept list with `m` added (newest last, one entry per id, missedTrimmed), as stored text. Only an id the
     // phone asks about is kept (no other is ever sent). `replacing: false` keeps an entry already there for that id, so
     // iOS's time limit, which can land just after a truer reason was kept, never overwrites it.
     static func missedAdding(_ m: Missed, to stored: String?, replacing: Bool = true) -> String? {
@@ -235,6 +254,13 @@ enum PhoneNotice {
         if saved(stored, forAddress: address) != nil { return nil }
         if let stored, let s = try? JSONDecoder().decode(Saved.self, from: Data(stored.utf8)), !s.cookie.isEmpty { return .otherComputer }
         return .noSession
+    }
+
+    // Whether the board says it logged what this ask carried (`missedLogged` in its JSON answer). Only then are the
+    // carried entries removed: a board from before kosmos#11088, or anything else that answers, leaves them kept.
+    static func boardLoggedMissed(_ data: Data) -> Bool {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return o["missedLogged"] is NSNumber
     }
 
     // Whether an answer came from the board itself (it answers this route 200 or 404, always as JSON; a sign-in page on
