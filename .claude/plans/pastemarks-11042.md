@@ -69,8 +69,20 @@ whose two cuts disagree into one chip per marked piece and expects "ours"; rever
 The two `>= 2` checks (`couldBeOurFold`, `chipTie`) are unchanged: marks apply only to a line of more than one plain
 piece, and `chunkMarked` then also gives two or more, so both cuts agree on them.
 
-`chunkMarked` (Gemini's cut, which never starts a piece with a path-looking word) is used for Claude Code too. It costs
-nothing there and keeps a piece from being only a path.
+`chunkMarked` (Gemini's cut, which never starts a piece after the first with a path-looking word) is used for Claude
+Code too, because Claude Code needs the same protection. Measured on 2.1.346 with marked pastes of an existing image
+file: a paste that is only its path became "[Image #1]" (also after typed text), two such paths became two images, and a
+paste with any other word in it ("please look at <path> and tell me", "<path> and more") stayed text. So a marked piece
+made only of paths would turn into attachments.
+
+The cost, measured by a reviewer: on a line that is nearly all paths, `chunkMarked` cuts inside a word where `chunkUtf8`
+would cut at a space (a 30-path message: 5 of 6 cuts mid-word, against 0). The agent never sees those cuts while the
+pieces stay text, since the box joins them; they would show only if marked pieces folded, which is this plan's weakest
+premise. Making `chunkMarked` cut at a space whenever the next piece still holds a word that is not a path would remove
+most of them, but it changes Gemini's cut too, so it is left for its own card.
+
+Not changed, measured: a line of two pieces starting with `/clear` clears the conversation marked as it does unmarked,
+so marks do not change how a slash command is read.
 
 ## Weakest premise
 

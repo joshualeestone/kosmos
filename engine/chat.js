@@ -1059,7 +1059,8 @@ function bufferArg(chunk) {
    written to it at once: 2,017 characters gave 2 chips unmarked and none marked, 8,071 gave 8 and none, on 2.1.312 and
    2.1.346, each marked text arriving as one turn identical to the one sent. Weakest premise: that a marked piece is
    never folded under any load; that was not measured under real load, only with the pieces written at once. How Claude
-   Code folds a paste, and how the board reads a chip, is kosmos#6717. */
+   Code folds a paste, and how the board reads a chip, is kosmos#6717. Claude Code also turns a paste made only of image
+   paths into attachments, as Gemini does with files (measured on 2.1.346), so its pieces are cut by chunkMarked too. */
 const pasteMarked = (card) => !!card && (card.runner === 'gemini' || String(card.runner || 'claude') === 'claude');
 /* Gemini rewrites a marked piece in which EVERY word is the path of a file that exists, to "@path", and then reads the file
    in or asks about it (0.61.0, parsePastedPaths: a word counts when it starts with / ~ . or a drive letter; quotes and

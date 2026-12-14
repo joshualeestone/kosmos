@@ -123,3 +123,17 @@ test('#11042: every runner whose composer is read is marked the way Claude Code 
   assert.ok(read.includes('claude'), 'the control: Claude Code\'s composer is read');
   for (const r of read) assert.equal(pasteMarked({ runner: r }), pasteMarked({ runner: 'claude' }), r);
 });
+
+/* Claude Code turns a paste made only of image paths into attachments (measured on 2.1.346), so a Claude line is cut as
+   Gemini's is: no piece after the first starts with a path, and so no piece is only paths. */
+test('#11042: a line full of paths reaches Claude Code in pieces none of which, after the first, starts with a path', () => {
+  const { chunkMarked } = chat._pasteForTest;
+  const line = 'please look at ' + Array.from({ length: 30 }, (_, i) => `/Users/someone/project/src/file${i}.png`).join(' ') + ' and report back';
+  const { sets } = deliverTo('claude', line);
+  const stored = sets.map((p) => (p.endsWith('\\;') ? p.slice(0, -2) + ';' : p));
+  assert.deepEqual(stored, chunkMarked(chat.cleanMessage(line), chat.PASTE_CHUNK_BYTES));
+  const startsWithPath = stored.slice(1).filter((p) => /^\s*(?:["'\\/~.]|[A-Za-z]:)/.test(p));
+  assert.deepEqual(startsWithPath, [], 'a piece starts with a path');
+  /* The control: the plain cut of the same line does start a piece with a path, so this line can tell the two apart. */
+  assert.ok(chat.chunkUtf8(chat.cleanMessage(line), chat.PASTE_CHUNK_BYTES).slice(1).some((p) => /^\s*\//.test(p)));
+});
