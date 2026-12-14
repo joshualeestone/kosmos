@@ -5442,6 +5442,17 @@
       "status": "pending"
     },
     {
+      "title": "Conversations keep your place",
+      "line": "Reading back in a chat or a room, a picture loading above you no longer moves you away from the message you were on.",
+      "icon": "chat",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 5,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
       "title": "Rooms warn before the automatic pause",
       "line": "Once a room is halfway to the automatic pause on agents waking each other, a post that woke other agents says how near it is.",
       "icon": "list",
@@ -5455,6 +5466,15 @@
       "line": "kosmos update --status says the version running, what is out, and the last update that did not finish. It changes nothing.",
       "icon": "list",
       "rank": 216,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "The team marketplace, redesigned",
+      "line": "The team marketplace is now a store: shelves, and a page per team showing how its work flows. The person turns it on: kosmos marketplace on.",
+      "icon": "list",
+      "rank": 217,
       "notesOnly": true,
       "since": "0.8.61",
       "status": "pending"

@@ -20,6 +20,14 @@
       "icon": "tasks",
       "title": "The Assigner says why",
       "line": "When the Assigner gives a task to an agent, the task's activity now says why it chose that agent."
+    },
+    {
+      "icon": "chat",
+      "title": "Conversations keep your place",
+      "line": "Reading back in a chat or a room, a picture loading above you no longer moves you away from the message you were on.",
+      "platforms": [
+        "mac"
+      ]
     }
   ]
 }
