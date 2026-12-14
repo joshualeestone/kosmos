@@ -6024,8 +6024,9 @@ check(PhoneNotice.missedList(crowded).filter { $0.address == "m-other.kosmosplus
 var many: String? = nil
 for n in 1...30 { many = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m\(n)", why: "status", address: "m-c\(n).kosmosplus.com"), to: many) }
 check(PhoneNotice.missedList(many).count == PhoneNotice.missedKeptAll && PhoneNotice.missedList(many).last?.id == "post:m30", "at most twenty in all, newest kept")
-check(PhoneNotice.boardLoggedMissed(Data(#"{"error":"no words","missedLogged":2}"#.utf8)), "the board's answer says it logged the record")
-check(!PhoneNotice.boardLoggedMissed(Data(#"{"error":"we have no words for that notification"}"#.utf8)) && !PhoneNotice.boardLoggedMissed(Data()) && !PhoneNotice.boardLoggedMissed(Data(#"{"missedLogged":"2"}"#.utf8)), "an answer without it (an older board, a gateway, no body) keeps the record")
+check(PhoneNotice.boardLoggedMissed(Data(#"{"error":"no words","missedLogged":2}"#.utf8), count: 2), "the board's answer says it logged the record")
+check(!PhoneNotice.boardLoggedMissed(Data(#"{"error":"no words","missedLogged":1}"#.utf8), count: 2) && !PhoneNotice.boardLoggedMissed(Data(#"{"missedLogged":0}"#.utf8), count: 2), "a board that logged fewer than were carried keeps the record")
+check(!PhoneNotice.boardLoggedMissed(Data(#"{"error":"we have no words for that notification"}"#.utf8), count: 2) && !PhoneNotice.boardLoggedMissed(Data(), count: 2) && !PhoneNotice.boardLoggedMissed(Data(#"{"missedLogged":"2"}"#.utf8), count: 2), "an answer without it (an older board, a gateway, no body) keeps the record")
 let truer = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m9", why: "status", code: 502, address: here), to: nil)
 let late = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m9", why: "out-of-time", address: here), to: truer, replacing: false)
 check(PhoneNotice.missedList(late).map(\.why) == ["status"], "the time limit never overwrites a truer reason already kept")

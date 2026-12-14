@@ -256,11 +256,13 @@ enum PhoneNotice {
         return .noSession
     }
 
-    // Whether the board says it logged what this ask carried (`missedLogged` in its JSON answer). Only then are the
-    // carried entries removed: a board from before kosmos#11088, or anything else that answers, leaves them kept.
-    static func boardLoggedMissed(_ data: Data) -> Bool {
-        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-        return o["missedLogged"] is NSNumber
+    // Whether the board says it logged all `count` entries this ask carried (`missedLogged` in its JSON answer). Only
+    // then are they removed: a board from before kosmos#11088, anything else that answers, or a board that logged
+    // fewer leaves them kept.
+    static func boardLoggedMissed(_ data: Data, count: Int) -> Bool {
+        guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let n = o["missedLogged"] as? Int
+        else { return false }
+        return n == count
     }
 
     // Whether an answer came from the board itself (it answers this route 200 or 404, always as JSON; a sign-in page on
