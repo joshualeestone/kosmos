@@ -241,6 +241,12 @@ enum PhoneNotice {
         (status == 200 || status == 404) && (contentType ?? "").lowercased().hasPrefix("application/json")
     }
 
+    // A gateway's 502, 503 or 504 on the way to the computer (Kosmos+ while the computer's tunnel reconnects) is worth
+    // another try, as no answer is. The board never answers this route with them.
+    static func worthRetrying(status: Int, contentType: String?) -> Bool {
+        [502, 503, 504].contains(status) && !boardAnswered(status: status, contentType: contentType)
+    }
+
     // kosmos#9745: the app icon's number from the computer's answer, words or none (server.js /api/phone/notice: the Dock's
     // number, worked out when the phone asks; engine/phonenotice.js badgeOf). nil, so the icon stays as it is, for no
     // number (a computer too busy to count in time says none), a body too big, or anything that is not a whole number at

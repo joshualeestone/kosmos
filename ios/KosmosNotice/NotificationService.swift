@@ -266,7 +266,17 @@ final class NotificationService: UNNotificationServiceExtension {
             if Task.isCancelled { return nil }
             switch got {
             case .answer(let data, let http):
-                answered = (data, http)
+                // A gateway error on the way (the tunnel reconnecting) is tried again like no answer; the board's own
+                // answers never are.
+                guard PhoneNotice.worthRetrying(status: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type")),
+                      let next = PhoneNotice.nextTry(after: attempt, elapsed: Date().timeIntervalSince(started)) else {
+                    answered = (data, http)
+                    break
+                }
+                try? await Task.sleep(nanoseconds: UInt64(next.wait * 1_000_000_000))
+                if Task.isCancelled { return nil }
+                attempt += 1
+                within = next.within
             case .tooBig:
                 keepMissed(id: id, address: address, why: .tooBig)
                 return nil

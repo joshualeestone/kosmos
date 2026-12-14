@@ -11317,8 +11317,9 @@ const server = http.createServer(async (req, res) => {
     } catch { noticeId = null; }
     /* kosmos#11088: which try this is, and the pushes this phone could not ask about since its last answer here
        (engine/phonenotice.js tryNumber, missedReport): both only for the log, so a plain notice explains itself. */
-    const noticeTry = require('./engine/phonenotice').tryNumber(rawTry);
-    const noticeMissed = require('./engine/phonenotice').missedReport(rawMissed);
+    const pnotice = require('./engine/phonenotice');
+    const noticeTry = pnotice.tryNumber(rawTry);
+    const noticeMissed = pnotice.missedReport(rawMissed);
     /* kosmos#9745: the app icon's number rides every answer, words or none, so the phone sets it either way. Worked out
        NOW, so it counts the event that sent this push (a reading from the last status poll was taken before it). The
        answer waits for it at most BADGE_WAIT_MS: a board too busy to count in time gives no number, and the phone leaves
@@ -11336,7 +11337,6 @@ const server = http.createServer(async (req, res) => {
     const borrowed = !!got && borrowedName(got.session);
     /* kosmos#6487: say in the board's log what was answered, so a plain notice explains itself. The id's kind and the
        session only, never the words. Any caller of this gated route is logged, not only a phone. */
-    const pnotice = require('./engine/phonenotice');
     for (const m of noticeMissed) process.stderr.write(pnotice.missedLine(m));
     process.stderr.write('phonenotice: asked for the words of a notice (' + pnotice.idKind(noticeId) + ') ref ' + pnotice.idRef(noticeId) +
       (got ? ' for ' + pnotice.logName(got.session) : '') + (noticeTry ? ', on try ' + noticeTry : '') + '; ' + (got && !borrowed ? 'answered them' : 'answered nothing (' + (borrowed ? 'borrowed-name' : why) + '), so it shows plain') + '\n');
