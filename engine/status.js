@@ -6166,10 +6166,9 @@ function startupMenuIn(text) {
    (consentPrompt) whose LAST "Yes" row is this question's, with its "No" row beside it. Keyed on the two answer rows, not
    the heading: twelve or more imported files, or a narrow pane, push the heading out of the 25-row tail while the answer
    rows stay at the bottom (review 2, W5).
-   kosmos#11067: and the LIVE highlighted row (the last `❯ ` row within reach above the bottom row, as consentPrompt
-   finds it) must be one of those two answers. Without it, an answered copy of this question still on screen above a
-   different live dialog with no "Yes" row of its own (`❯ Keep going` / `Stop`) read as this question, so the page
-   offered "Continue without them" for a dialog that is not it, and #11050's promote gate could excuse that dialog. */
+   kosmos#11067: and the LIVE highlighted row (the last row within reach above the bottom row that starts with `❯ `,
+   numbered or not, under any left frame) must be one of those two answers. Without it, an answered copy of this
+   question still on screen above a different live dialog with no "Yes" row of its own read as this question. */
 const IMPORTS_YES_ROW = /^Yes, allow external imports$/;
 const IMPORTS_NO_ROW = /^No, disable external imports$/;
 function importsDialogIn(tail) {
@@ -6180,7 +6179,7 @@ function importsDialogIn(tail) {
   while (last >= 0 && raw[last] === '') last -= 1;
   let live = null;
   for (let i = last - 1; i >= Math.max(0, last - CONSENT_PROMPT_SELECTED_REACH); i -= 1) {
-    if (CONSENT_PROMPT_SELECTED.test(raw[i])) { live = rows[i]; break; }
+    if (/^❯\s+\S/.test(raw[i].replace(/^[\s│├└─*]+/, ''))) { live = rows[i]; break; }
   }
   if (live === null || !(IMPORTS_YES_ROW.test(live) || IMPORTS_NO_ROW.test(live))) return false;
   let lastAccept = -1;
