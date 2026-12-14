@@ -2162,7 +2162,7 @@ test('kosmos#11076: a leftover copy of the build in use is cleared, so the secon
   assert.equal(fs.readdirSync(c.work).filter((n) => /^removing-previous-/.test(n)).length, 1, 'the leftover was not set aside for the next sweep');
   assert.equal(fs.existsSync(c.staged), true, 'the kept build is staged');
   assert.equal(spawned.length, 1);
-  assert.ok(c.log.some((l) => l.includes(`an earlier copy of ${INSTALLED} was in ${c.leftover}`) && l.includes('removed')), c.log.join('\n'));
+  assert.ok(c.log.some((l) => l === `an earlier copy of ${INSTALLED} was in ${c.leftover} (left by a past rollback): set aside; the next start removes it`), c.log.join('\n'));
 });
 
 test('kosmos#11076: a previous-<current> whose app says another version (not Kosmos <current>) is refused, and nothing is moved', T, async () => {
