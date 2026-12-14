@@ -1325,7 +1325,7 @@ async function verbPost(ctx, args) {
   /* #4653 parity with install/kosmos: an @-word that named two members reached neither as a request, and
      the board's sentence saying so follows the verdict, on the same stream. */
   const ambig = typeof d.ambiguousNote === 'string' ? d.ambiguousNote.trim() : '';
-  const wake = typeof d.wakeNote === 'string' ? d.wakeNote.trim() : '';   // kosmos#11043, as install/kosmos
+  const wakeNote = typeof d.wakeNote === 'string' ? d.wakeNote.trim() : '';   // kosmos#11043, as install/kosmos
   if (d.state === 'checked') {   // kosmos#10149: nothing was sent
     if (checkOnly) {
       const wake = Array.isArray(d.wouldWake) ? d.wouldWake.filter((x) => typeof x === 'string') : [];
@@ -1364,7 +1364,7 @@ async function verbPost(ctx, args) {
     sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
     if (d.closing === true) ctx.out('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
-    if (wake) ctx.out(wake + '.');
+    if (wakeNote) ctx.out(wakeNote + '.');
     if (ambig) ctx.out(ambig);
     return 0;
   }
@@ -1401,7 +1401,7 @@ async function verbPost(ctx, args) {
     }
     // #6925 parity with install/kosmos: an unconfirmed summary still used this member's one.
     if (d.closing === true) ctx.err('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
-    if (wake) ctx.err(wake + '.');
+    if (wakeNote) ctx.err(wakeNote + '.');
     if (ambig) ctx.err(ambig);
     return code;
   }

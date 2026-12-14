@@ -708,7 +708,7 @@ test('#11043: a waking post carries the count from half the cap, with this post 
     assert.equal('wakeNote' in quietLater.sent, false, 'a post that woke no one carries no count, even past half the cap');
     for (let i = 5; i < 8; i++) post(board, 'angel', '@monalisa ping ' + i);
     assert.match(post(board, 'angel', '@monalisa ping 8').sent.wakeNote, /^Near the automatic limit: .* 9 of 10 /);
-    assert.equal('wakeNote' in post(board, 'angel', '@monalisa ping 9').sent, false, 'at the cap the pause lines speak');
+    assert.match(post(board, 'angel', '@monalisa ping 9').sent.wakeNote, /^At the automatic limit: .* 10 of 10 /, 'review 1: the post that used the last wake is told');
     const keys = Object.keys(post(board, 'angel', '@monalisa @pigeonpete over').sent);
     assert.equal('wakeNote' in Object.fromEntries(keys.map((k) => [k, 1])), false, 'a paused post carries no count');
     const person = messages.sendPost({ operator: true, project: PROJECT, text: '@monalisa are you there' }, board.agents, MEMBERS);
@@ -726,4 +726,20 @@ test('#11043: when both are given, wakeNote comes before ambiguousNote, which ko
     const keys = Object.keys(s);
     assert.equal(keys[keys.length - 1], 'ambiguousNote');
   });
+});
+
+test('#11043 review 1: a retry folded into a post still being typed carries no wake count of its own', async () => {
+  roomloop.setCapForTests(4);
+  const board = fleet.install(room());
+  try {
+    post(board, 'angel', '@monalisa ping 1');
+    armSender('angel-discord');
+    arm();
+    const first = messages.sendPostAsync({ fromPane: '%7', project: PROJECT, text: '@monalisa the same words twice' }, board.agents, MEMBERS);
+    const again = messages.sendPostAsync({ fromPane: '%7', project: PROJECT, text: '@monalisa the same words twice' }, board.agents, MEMBERS);
+    const [a, b] = await Promise.all([first, again]);
+    assert.equal(b.duplicate, true, 'fixture: the retry was folded into the first');
+    assert.match(String(a.wakeNote), /2 of 4 times/, 'CONTROL: the first copy carries it');
+    assert.equal('wakeNote' in b, false, 'the folded retry woke no one');
+  } finally { board.restore(); }
 });
