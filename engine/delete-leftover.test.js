@@ -829,10 +829,22 @@ test('#7819: a job-only leftover whose settings go for good asks for the name, a
   assert.equal(plain.ok, true, plain.because);
   assert.equal(plain.typeToConfirm, null, 'CONTROL: a job-only leftover with nothing stored asks for no typing');
   store.writeProfile(name, { displayName: 'Unit' });
+  // kosmos#11047 review 2: the unit does not decide where the settings go, so with a Trash that takes them they go there.
   const p = leftover.plan(name, { platform: 'linux' });
-  assert.equal(p.typeToConfirm, 'Unit', 'settings deleted for good, yet no typing was asked');
-  assert.doesNotMatch(p.reassurance, /Nothing you can lose/);
-  assert.match(p.reassurance, /^Its settings cannot go to the Trash, so they are deleted for good\. After this, the name Unit is free for a new agent\.$/);
+  assert.equal(p.typeToConfirm, null, 'settings going to the Trash asked for typing');
+  assert.doesNotMatch(p.reassurance, /Nothing you can lose|cannot go to the Trash/);
+  assert.equal(p.reassurance, 'Its startup job is removed. Its settings go to the Trash, where you can get them back until you empty it. After this, the name Unit is free for a new agent.');
+  // A Trash that cannot take them: deleted for good, the name typed, and the sentence says so (now a true reason).
+  const trash = process.env.AGENT_WORKFORCE_TRASH;
+  fs.rmSync(trash, { recursive: true, force: true });
+  fs.writeFileSync(trash, 'not a folder');
+  try {
+    const lost = leftover.plan(name, { platform: 'linux' });
+    assert.equal(lost.typeToConfirm, 'Unit', 'settings deleted for good, yet no typing was asked');
+    assert.doesNotMatch(lost.reassurance, /Nothing you can lose/);
+    assert.match(lost.reassurance, /^Its settings cannot go to the Trash, so they are deleted for good\. After this, the name Unit is free for a new agent\.$/);
+    assert.equal(lost.verb, 'Remove its startup job and delete its settings', 'kosmos#11047 round 4: the button hides the for-good delete');
+  } finally { fs.rmSync(trash, { force: true }); fs.mkdirSync(trash, { recursive: true }); }
   fs.rmSync(unit, { force: true });
 });
 
@@ -981,7 +993,7 @@ test('kosmos#7825: a pending world start\'s profile is never offered, and a dele
   withWorldStarts([{ name, why: 'paused', because: 'held for a retry' }], () => {
     const p = mac.plan(name);
     assert.equal(p.ok, false, 'a waiting world start was offered for deleting');
-    assert.match(p.because, /^ws7825 is waiting to start on this computer, so its settings are not left over\.$/);
+    assert.match(p.because, /^ws7825 is waiting to start on this computer, so what Kosmos has stored for it is not left over\.$/);
     assert.equal(mac.del(name).outcome, leftover.OUTCOME.REFUSED);
   });
   assert.equal(fs.existsSync(store.profilePath(name)), true, 'the delete took a waiting world start\'s profile');
@@ -1386,4 +1398,345 @@ test('kosmos#7825 PR 2 review 1: settingsLeftovers leaves out a running agent an
     quiet();
     for (const n of [run, away, inside, spelled]) fs.rmSync(store.profilePath(n), { force: true });
   }
+});
+
+/* kosmos#11047: a Codex agent's private Codex home (codexruntime.forAgent) goes with what is left of it. The supervisor
+   makes that home with mkdir -p, so a home left behind is reused by the next agent given the name. */
+function codexHome(name, { link = true } = {}) {
+  const home = require('./codexruntime').forAgent(name);
+  fs.mkdirSync(nodePath.join(home, 'sessions'), { recursive: true });
+  fs.writeFileSync(nodePath.join(home, 'history.jsonl'), '{"text":"old thread"}\n');
+  if (link) {
+    // auth.json is a link to the account's credential, never a copy: the delete moves the link, not the credential.
+    const cred = nodePath.join(SANDBOX, 'account-auth-' + name + '.json');
+    fs.writeFileSync(cred, '{}');
+    fs.symlinkSync(cred, nodePath.join(home, 'auth.json'));
+  }
+  return home;
+}
+
+test('kosmos#11047: a Codex agent\'s Codex home goes to the Trash with its files, and the account\'s credential stays', { skip: skipOnWin32('a symlink fixture') }, () => {
+  quiet();
+  const name = leftoverAgent('codex11047');
+  const home = codexHome(name);
+  const p = mac.plan(name);
+  assert.equal(p.ok, true, p.because);
+  assert.ok(p.loses.includes('Its Codex history: to the Trash with the files, and a new agent with this name starts without it'), JSON.stringify(p.loses));
+  const r = mac.del(name);
+  assert.equal(r.outcome, leftover.OUTCOME.DELETED, r.because + ' ' + JSON.stringify(r.steps));
+  assert.equal(fs.existsSync(home), false, 'the Codex home outlived the delete');
+  assert.ok(trashHas('codex11047 Codex history'), 'the Codex home did not go to the Trash under its own name');
+  assert.ok(trashHas('codex11047'), 'CONTROL: the folder went to the Trash too');
+  assert.equal(fs.existsSync(nodePath.join(SANDBOX, 'account-auth-codex11047.json')), true, 'the account credential the link pointed at was moved or deleted');
+  // CONTROL: a leftover with no Codex home says nothing about one.
+  const bare = leftoverAgent('bare11047');
+  assert.ok(!mac.plan(bare).loses.some((l) => /Codex/.test(l)), 'a leftover with no Codex home is told it goes');
+});
+
+test('kosmos#11047: settings and a Codex home are named together, settings first', () => {
+  quiet();
+  const name = leftoverAgent('both11047');
+  store.writeProfile(name, { displayName: 'Both' });
+  codexHome(name, { link: false });
+  assert.ok(mac.plan(name).loses.includes('Its settings and Codex history: to the Trash with the files, and a new agent with this name starts without them'), JSON.stringify(mac.plan(name).loses));
+  fs.mkdirSync(store.AVATARS, { recursive: true });
+  fs.writeFileSync(nodePath.join(store.AVATARS, 'both11047.png'), 'png');
+  assert.ok(mac.plan(name).loses.includes('Its settings, picture and Codex history: to the Trash with the files, and a new agent with this name starts without them'), JSON.stringify(mac.plan(name).loses));
+  assert.equal(mac.del(name).outcome, leftover.OUTCOME.DELETED);
+});
+
+test('kosmos#11047: a Codex home with nothing else left (the gate\'s 89) is offered alone, listed, and cleared; the name then starts fresh', () => {
+  quiet();
+  const name = 'verify2129-openai-1796481361-582';
+  const home = codexHome(name, { link: false });
+  // Listed on the removed list as Codex history only.
+  const row = leftover.settingsLeftovers({ platform: 'darwin' }).names.find((x) => x.name === name);
+  assert.deepEqual(row, { name, shownAs: name, codexOnly: true });
+  const p = mac.plan(name);
+  assert.equal(p.ok, true, p.because);
+  assert.equal(p.folder, null);
+  assert.equal(p.job, null);
+  assert.deepEqual(p.loses, ['Its Codex history: to the Trash, and a new agent with this name starts without it']);
+  assert.equal(p.verb, 'Move its Codex history to the Trash');
+  assert.equal(p.typeToConfirm, null);
+  const r = mac.del(name);
+  assert.equal(r.outcome, leftover.OUTCOME.DELETED, r.because);
+  assert.equal(r.said, `${name}'s Codex history is in the Trash. The name is free.`);
+  assert.equal(fs.existsSync(home), false);
+  assert.ok(!leftover.settingsLeftovers({ platform: 'darwin' }).names.some((x) => x.name === name), 'still listed after its delete');
+  assert.match(mac.plan(name).because, /^nothing of verify2129-openai-1796481361-582 is left on this computer/, 'CONTROL: nothing left now');
+});
+
+test('kosmos#11047: without a Trash a Codex home is deleted for good, after the typed name', () => {
+  quiet();
+  const trash = process.env.AGENT_WORKFORCE_TRASH;
+  const name = 'goneforgood11047';
+  const home = codexHome(name, { link: false });
+  fs.rmSync(trash, { recursive: true, force: true });
+  fs.writeFileSync(trash, 'not a folder');   // a Trash that cannot take anything
+  try {
+    const p = mac.plan(name);
+    assert.equal(p.ok, true, p.because);
+    assert.deepEqual(p.loses, ['Its Codex history: deleted for good, and a new agent with this name starts without it']);
+    assert.equal(p.typeToConfirm, name, 'a Codex home deleted for good is not confirmed by the typed name');
+    const r = mac.del(name, { typed: name });
+    assert.equal(r.outcome, leftover.OUTCOME.DELETED, r.because);
+    assert.equal(fs.existsSync(home), false, 'a Codex home (a folder) was not deleted for good');
+  } finally { fs.rmSync(trash, { force: true }); fs.mkdirSync(trash, { recursive: true }); }
+});
+
+test('kosmos#11047: a Codex home that is not Kosmos\'s, or whose agent is still something else, is not listed alone', { skip: skipOnWin32('a symlink fixture') }, () => {
+  quiet();
+  // A link where a home would be: the supervisor never uses one, so it is nobody's leftover here.
+  const elsewhere = nodePath.join(SANDBOX, 'elsewhere-home');
+  fs.mkdirSync(elsewhere, { recursive: true });
+  const linked = require('./codexruntime').forAgent('linked11047');
+  fs.mkdirSync(nodePath.dirname(linked), { recursive: true });
+  fs.symlinkSync(elsewhere, linked);
+  // A home whose agent still has its folder: that agent is drawn another way.
+  const withDir = leftoverAgent('withdir11047', { job: false });
+  codexHome(withDir, { link: false });
+  // A home whose agent still has only its startup job.
+  const jobbed = 'jobbed11047';
+  codexHome(jobbed, { link: false });
+  fs.mkdirSync(nodePath.dirname(create.plistPath(jobbed)), { recursive: true });
+  fs.writeFileSync(create.plistPath(jobbed), '<plist/>');
+  // CONTROL: a plain home alone is listed.
+  const alone = 'alone11047';
+  codexHome(alone, { link: false });
+  try {
+    const names = leftover.settingsLeftovers({ platform: 'darwin' }).names.map((x) => x.name);
+    assert.ok(names.includes(alone), 'CONTROL: a lone Codex home was not listed: ' + JSON.stringify(names));
+    for (const n of ['linked11047', withDir, jobbed]) assert.ok(!names.includes(n), `${n} was listed as Codex history only`);
+    assert.match(mac.plan('linked11047').because, /^nothing of linked11047 is left/, 'a linked home was offered for deletion');
+    // Running: left out, as every leftover is.
+    status.setPaneSource(() => fleet.line({ session: alone, claim: alone, title: '✳ Codex' }));
+    assert.ok(!leftover.settingsLeftovers({ platform: 'darwin' }).names.some((x) => x.name === alone), 'a running agent\'s Codex home was listed');
+  } finally {
+    quiet();
+    fs.rmSync(linked, { force: true });
+    fs.rmSync(create.plistPath(jobbed), { force: true });
+    for (const n of [withDir, jobbed, alone]) fs.rmSync(require('./codexruntime').forAgent(n), { recursive: true, force: true });
+  }
+});
+
+test('kosmos#11047: a Trash name already taken is never moved onto; the next free one is used', (t) => {
+  quiet();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-13T12:00:00Z') });
+  const name = 'twice11047';
+  store.writeProfile(name, { displayName: 'Twice' });
+  const trash = process.env.AGENT_WORKFORCE_TRASH;
+  const taken = nodePath.join(trash, 'twice11047.json (Kosmos 2026-12-13T12-00-00)');
+  fs.mkdirSync(trash, { recursive: true });
+  fs.writeFileSync(taken, 'an earlier delete of the same name, the same second');
+  const r = mac.del(name);
+  assert.equal(r.outcome, leftover.OUTCOME.DELETED, r.because);
+  assert.equal(fs.readFileSync(taken, 'utf8'), 'an earlier delete of the same name, the same second', 'the earlier entry in the Trash was replaced');
+  assert.equal(fs.existsSync(taken + ' 2'), true, 'the profile did not go to the next free name');
+});
+
+test('kosmos#11047 review 1: a lone Codex home is listed only when its delete would be offered', () => {
+  quiet();
+  const cr = require('./codexruntime');
+  const made = [];
+  const home = (key) => { const h = cr.forSession(key); fs.mkdirSync(h, { recursive: true }); made.push(h); return h; };
+  // CONTROL: a plain lone home is listed.
+  home('plain11047');
+  // Another world's home is not this world's leftover.
+  home('other11047+qa');
+  // A name plan() cannot act on: its Delete would always refuse.
+  home('-dash11047');
+  // A removed agent: its own removed row is drawn, and its delete reaches the home.
+  const gone = leftoverAgent('removedhome11047', { job: false });
+  assert.notEqual(remove.remove(gone).outcome, remove.OUTCOME.REFUSED);
+  fs.rmSync(create.workerDir(gone), { recursive: true, force: true });
+  home(gone);
+  // Waiting to start under that name.
+  home('waithome11047');
+  /* Round 3: another agent's folder has the same stored name, but the home is filed by the exact name, so it is this
+     name's alone and listed (it used to be kept, and reused by the next pear.11047). */
+  leftoverAgent('pear11047', { job: false });
+  home('pear.11047');
+  try {
+    withWorldStarts([{ name: 'waithome11047', why: 'import' }], () => {
+      const names = leftover.settingsLeftovers({ platform: 'darwin' }).names.map((x) => x.name);
+      assert.ok(names.includes('plain11047'), 'CONTROL: a plain lone home was not listed: ' + JSON.stringify(names));
+      assert.ok(names.includes('pear.11047'), 'a home sharing only the stored name was not listed: ' + JSON.stringify(names));
+      for (const n of ['other11047', 'other11047+qa', '-dash11047', gone, 'waithome11047']) assert.ok(!names.includes(n), `${n} was listed`);
+    });
+    assert.ok(leftover.settingsLeftovers({ platform: 'darwin' }).names.some((x) => x.name === 'waithome11047'), 'CONTROL: without its world start it is listed');
+    // Inside the qa world, its home is listed under its own name and the default world's is not.
+    const had = process.env.KOSMOS_WORLD;
+    process.env.KOSMOS_WORLD = 'qa';
+    try {
+      const inQa = leftover.settingsLeftovers({ platform: 'darwin' }).names.map((x) => x.name);
+      assert.ok(inQa.includes('other11047'), 'the qa world\'s home was not listed by its name there: ' + JSON.stringify(inQa));
+      assert.ok(!inQa.includes('plain11047'), 'the default world\'s home was listed inside the qa world');
+    } finally { if (had === undefined) delete process.env.KOSMOS_WORLD; else process.env.KOSMOS_WORLD = had; }
+  } finally {
+    for (const h of made) fs.rmSync(h, { recursive: true, force: true });
+    try { remove.forget(gone); } catch { /* best effort */ }
+  }
+});
+
+test('kosmos#11047 review 1: a settings row whose name also has a Codex home says both go', () => {
+  quiet();
+  const name = strandedProfile('setcodex11047');
+  const home = codexHome(name, { link: false });
+  try {
+    assert.deepEqual(leftover.settingsLeftovers({ platform: 'darwin' }).names.find((x) => x.name === name), { name, shownAs: name, codexToo: true });
+    fs.rmSync(home, { recursive: true, force: true });
+    assert.deepEqual(leftover.settingsLeftovers({ platform: 'darwin' }).names.find((x) => x.name === name), { name, shownAs: name }, 'CONTROL: without the home, settings only');
+  } finally { fs.rmSync(store.profilePath(name), { force: true }); fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('kosmos#11047 review 1: a Codex home that appears after the dialog opened refuses the delete, with nothing touched', () => {
+  quiet();
+  const name = leftoverAgent('late11047');
+  const shown = mac.plan(name);
+  assert.equal(shown.ok, true, shown.because);
+  const home = codexHome(name, { link: false });
+  const r = leftover.del(name, { platform: 'darwin', confirmed: shown.confirm });
+  assert.equal(r.outcome, leftover.OUTCOME.REFUSED, 'a delete went ahead over a home the dialog never named');
+  assert.equal(fs.existsSync(home), true, 'the home was touched');
+  assert.equal(fs.existsSync(create.workerDir(name)), true, 'the folder was touched');
+  // CONTROL: confirmed against the fresh plan, it goes.
+  const fresh = mac.plan(name);
+  assert.equal(leftover.del(name, { platform: 'darwin', confirmed: fresh.confirm }).outcome, leftover.OUTCOME.DELETED);
+  assert.equal(fs.existsSync(home), false);
+});
+
+test('kosmos#11047 review 2: a Linux leftover with only its unit sends its settings and Codex home to the Trash, never "cannot go to the Trash"', () => {
+  quiet();
+  const name = 'unitcodex11047';
+  const unit = require('./linuxjob').unitPath(name);
+  fs.mkdirSync(nodePath.dirname(unit), { recursive: true });
+  fs.writeFileSync(unit, '[Unit]\n');
+  store.writeProfile(name, { displayName: 'Unity' });
+  const home = codexHome(name, { link: false });
+  try {
+    const p = leftover.plan(name, { platform: 'linux' });
+    assert.equal(p.ok, true, p.because);
+    assert.ok(p.loses.includes('Its settings and Codex history: to the Trash, and a new agent with this name starts without them'), JSON.stringify(p.loses));
+    assert.equal(p.reassurance, 'Its startup job is removed. Its settings and Codex history go to the Trash, where you can get them back until you empty it. After this, the name Unity is free for a new agent.');
+    assert.equal(p.verb, 'Remove its startup job and move its settings and Codex history to the Trash');
+    assert.equal(p.typeToConfirm, null, 'nothing goes for good, yet typing was asked');
+    const r = leftover.del(name, { confirmed: p.confirm, platform: 'linux' });
+    assert.equal(r.outcome, leftover.OUTCOME.DELETED, r.because);
+    assert.equal(fs.existsSync(home), false);
+    assert.ok(trashHas('unitcodex11047 Codex history'), 'the Codex home did not go to the Trash');
+    assert.ok(trashHas('unitcodex11047.json'), 'the settings did not go to the Trash');
+  } finally { fs.rmSync(unit, { force: true }); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(store.profilePath(name), { force: true }); }
+});
+
+test('kosmos#11047 review 2: on Windows a Codex home is never offered, listed or named', () => {
+  quiet();
+  const name = 'wincodex11047';
+  const home = codexHome(name, { link: false });
+  try {
+    const rows = leftover.settingsLeftovers({ platform: 'win32' }).names;
+    assert.ok(!rows.some((x) => x.name === name || x.codexOnly || x.codexToo), 'a Codex home was listed on Windows: ' + JSON.stringify(rows));
+    assert.ok(leftover.settingsLeftovers({ platform: 'darwin' }).names.some((x) => x.name === name && x.codexOnly), 'CONTROL: the Mac lists it');
+    const p = leftover.plan(name, { platform: 'win32' });
+    assert.ok(!(p.loses || []).some((l) => /Codex/.test(l)), 'a Windows plan named the home: ' + JSON.stringify(p));
+    assert.equal(fs.existsSync(home), true);
+    /* On this Mac a Windows plan stops at the Task Scheduler read, before any record, so the guard every Windows path
+       goes through (plan, del, the settings row's codexToo) is asserted where it lives. */
+    assert.equal(leftover.codexHomeOf(name, 'win32'), null, 'a Codex home was found for Windows');
+    assert.equal(leftover.codexHomeOf(name, 'darwin'), home, 'CONTROL: the Mac finds it');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('kosmos#11047 review 2: a picture and a Codex home are two things, so "them"', () => {
+  quiet();
+  const name = leftoverAgent('piccodex11047');
+  fs.mkdirSync(store.AVATARS, { recursive: true });
+  fs.writeFileSync(nodePath.join(store.AVATARS, 'piccodex11047.png'), 'png');
+  codexHome(name, { link: false });
+  assert.ok(mac.plan(name).loses.includes('Its picture and Codex history: to the Trash with the files, and a new agent with this name starts without them'), JSON.stringify(mac.plan(name).loses));
+  assert.equal(mac.del(name).outcome, leftover.OUTCOME.DELETED);
+});
+
+test('kosmos#11047 round 3: a name sharing only the stored name keeps the settings, never the Codex home, which is this name\'s alone', () => {
+  quiet();
+  leftoverAgent('fig11047', { job: false });   // another agent's folder: same stored name as fig.11047, a different home
+  const name = 'fig.11047';
+  store.writeProfile(name, { displayName: 'Fig' });
+  const home = codexHome(name, { link: false });
+  const otherHome = require('./codexruntime').forAgent('fig11047');
+  assert.notEqual(otherHome.toLowerCase(), home.toLowerCase(), 'fixture: the two names lead to one home');
+  try {
+    const p = mac.plan(name);
+    assert.equal(p.ok, true, p.because);
+    assert.ok(p.loses.includes('Its Codex history: to the Trash, and a new agent with this name starts without it'), JSON.stringify(p.loses));
+    assert.ok(p.loses.includes('Its settings stay: fig11047 uses the same stored name, and a new agent with this name shares them'), JSON.stringify(p.loses));
+    assert.ok(leftover.settingsLeftovers({ platform: 'darwin' }).names.some((x) => x.name === name), 'the lone home with a kept profile was not listed');
+    const r = mac.del(name, { confirmed: p.confirm });
+    assert.equal(r.outcome, leftover.OUTCOME.DELETED, r.because);
+    assert.equal(fs.existsSync(home), false, 'the home stayed for the next fig.11047');
+    assert.equal(fs.existsSync(store.profilePath(name)), true, 'the shared settings were taken');
+    assert.match(r.said, /Its settings stay \(fig11047 uses the same stored name\)/);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(store.profilePath(name), { force: true }); }
+});
+
+test('kosmos#11047 round 3: a name that leads to the same home (another case, on a Mac) keeps it', () => {
+  quiet();
+  const name = 'Plum11047';
+  const home = codexHome('plum11047', { link: false });   // the home a running plum11047 uses
+  status.setPaneSource(() => fleet.line({ session: 'plum11047', claim: 'plum11047', title: '✳ Codex' }));
+  try {
+    const p = mac.plan(name);
+    assert.equal(p.ok, false, 'a running agent\'s Codex home was offered: ' + JSON.stringify(p));
+    assert.equal(fs.existsSync(home), true);
+  } finally { quiet(); fs.rmSync(home, { recursive: true, force: true }); }
+  /* Past the running check: a Linux plan matches running names by exact case, so Kiwi11047 is offered beside a running
+     kiwi11047 and reaches the records, where the other name leads to the same home (this disk ignores case) and keeps it. */
+  const shared = codexHome('kiwi11047', { link: false });
+  store.writeProfile('kiwi11047', { displayName: 'kiwi' });
+  status.setPaneSource(() => fleet.line({ session: 'kiwi11047', claim: 'kiwi11047', title: '✳ Codex' }));
+  try {
+    const p = leftover.plan('Kiwi11047', { platform: 'linux' });
+    assert.equal(p.ok, false, 'a home another name leads to was offered: ' + JSON.stringify(p));
+    assert.match(p.because, /except its settings and Codex history, which stay because kiwi11047 uses the same stored name/);
+    assert.equal(fs.existsSync(shared), true);
+  } finally { quiet(); fs.rmSync(shared, { recursive: true, force: true }); fs.rmSync(store.profilePath('kiwi11047'), { force: true }); }
+});
+
+test('kosmos#11047 round 3: a Linux unit-only delete says where its records went', () => {
+  quiet();
+  const name = 'unitsaid11047';
+  const unit = require('./linuxjob').unitPath(name);
+  fs.mkdirSync(nodePath.dirname(unit), { recursive: true });
+  fs.writeFileSync(unit, '[Unit]\n');
+  const home = codexHome(name, { link: false });
+  try {
+    const p = leftover.plan(name, { platform: 'linux' });
+    const r = leftover.del(name, { confirmed: p.confirm, platform: 'linux' });
+    assert.equal(r.outcome, leftover.OUTCOME.DELETED, r.because);
+    assert.equal(r.said, 'Nothing starts unitsaid11047 any more, and its Codex history is in the Trash. The name is free.');
+  } finally { fs.rmSync(unit, { force: true }); fs.rmSync(home, { recursive: true, force: true }); }
+  // CONTROL: a unit alone still says only that nothing starts it.
+  const bare = 'unitbare11047';
+  const u2 = require('./linuxjob').unitPath(bare);
+  fs.writeFileSync(u2, '[Unit]\n');
+  try {
+    const p2 = leftover.plan(bare, { platform: 'linux' });
+    assert.equal(leftover.del(bare, { confirmed: p2.confirm, platform: 'linux' }).said, 'Nothing starts unitbare11047 any more. The name is free.');
+  } finally { fs.rmSync(u2, { force: true }); }
+});
+
+test('kosmos#11047 round 4: a settings row says Codex history only when its delete would take the home', () => {
+  quiet();
+  // On a Linux listing a running Date11047 is another name (exact case) leading to the same home on this disk: kept.
+  const name = 'date11047';
+  store.writeProfile(name, { displayName: 'Date' });
+  const home = codexHome(name, { link: false });
+  try {
+    assert.equal(leftover.settingsLeftovers({ platform: 'darwin' }).names.find((x) => x.name === name).codexToo, true, 'CONTROL: a home the delete takes is said');
+    status.setPaneSource(() => fleet.line({ session: 'Date11047', claim: 'Date11047', title: '✳ Codex' }));
+    const rows = leftover.settingsLeftovers({ platform: 'linux' }).names;
+    const row = rows.find((x) => x.name === name);
+    assert.ok(row, 'fixture: the settings row was not listed beside the running name: ' + JSON.stringify(rows));
+    assert.equal(row.codexToo, undefined, 'a row promised a home another name leads to: ' + JSON.stringify(row));
+  } finally { quiet(); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(store.profilePath(name), { force: true }); }
 });
