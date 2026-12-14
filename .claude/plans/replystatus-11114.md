@@ -17,11 +17,16 @@ Card: kosmos#11114 (from the agent feedback reports, 2026-12-14). When `kosmos r
 - `cli.busy-health-4466.test.js`, new `replycut` board: a reply whose answer is cut names it too.
 - Mutants: each fails its test (no 4th argument on the reply call; the old timeout line, Mac and Windows).
 
-## Wording (review round 1)
-`kosmos reply --status` says "Sent" when the LAST reply is newer than the person's last message. It does not say whether the reply that just timed out was stored: after an earlier reply, with the person silent since, it reads Sent either way. So the line tells the agent to look for a Sent time of just now. And a timeout means the board may still be storing the reply, so the line says to wait a minute first, or the check can read Not sent and the agent sends it twice. The sentence is defined once in `cmd_reply` (`_reply_check`) and used by both the timeout line and the cut-answer line; Windows carries the same words.
+## Wording (review rounds 1 and 2)
+The line: "wait a minute, then run kosmos reply --status: Sent at about the time you sent it means it arrived, so do not send it again; Not sent, or an older time, means it did not."
+- `--status` says "Sent" when the LAST reply is newer than the person's last message. It does not say which reply: after an earlier reply, with the person silent since, it reads Sent either way. So the line asks for a Sent time near this send, not just Sent.
+- Not "just now": the server prints that under one minute only, and the timeout (15 s) plus the wait puts the check past a minute, so a reply that arrived reads "1 minute ago".
+- The wait: after a timeout the board may still be storing the reply, and a check at once could read Not sent and lead to a second copy.
+- Every answer is covered: Sent near the send (arrived), Sent at an older time (did not), Not sent (did not), "You have not replied" (did not).
+- The sentence is defined once in `cmd_reply` (`_reply_check`) and used by the timeout and cut-answer lines; Windows carries the same words.
 
 ## Weakest premise
-That an agent can tell "just now" from an earlier time. The Sent line gives the time and how long ago ("N minutes ago"), so a reply sent a minute before reads as minutes, and an earlier one as longer. If replies are seconds apart, the two can read alike; that case is a person answering slowly to a burst of replies, where a second copy is the lesser harm.
+Two edges the line cannot tell apart, both rare: replies seconds apart (the earlier one's time is also "about the time you sent it"), and the person writing in the minute of the wait (a stored reply then reads Not sent). The first can drop a reply, the second can send it twice. If `--status` itself cannot answer (unreachable, or 503), its own line says so, and nothing tells the agent to send again.
 
 ## Left out
 - On Windows a cut answer takes the "could not reach" branch, not the busy one, so it names no check. That branch is older than this card and says something different; a follow-up card if it matters.
