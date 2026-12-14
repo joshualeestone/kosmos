@@ -11307,7 +11307,16 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/phone/notice' && req.method === 'GET') {
     statusBuilder = buildStatusBody;   // kosmos#9773, as in the status route
     let noticeId = null;
-    try { noticeId = new URL(req.url, ROUTING_BASE).searchParams.get('id'); } catch { noticeId = null; }
+    let noticeTry = null;
+    let noticeMissed = [];
+    try {
+      const q = new URL(req.url, ROUTING_BASE).searchParams;
+      noticeId = q.get('id');
+      /* kosmos#11088: which try this is, and the pushes this phone could not ask about since its last answer here
+         (engine/phonenotice.js tryNumber, missedReport): both only for the log, so a plain notice explains itself. */
+      noticeTry = require('./engine/phonenotice').tryNumber(q.get('try'));
+      noticeMissed = require('./engine/phonenotice').missedReport(q.get('missed'));
+    } catch { noticeId = null; }
     /* kosmos#9745: the app icon's number rides every answer, words or none, so the phone sets it either way. Worked out
        NOW, so it counts the event that sent this push (a reading from the last status poll was taken before it). The
        answer waits for it at most BADGE_WAIT_MS: a board too busy to count in time gives no number, and the phone leaves
@@ -11326,8 +11335,9 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#6487: say in the board's log what was answered, so a plain notice explains itself. The id's kind and the
        session only, never the words. Any caller of this gated route is logged, not only a phone. */
     const pnotice = require('./engine/phonenotice');
+    for (const m of noticeMissed) process.stderr.write(pnotice.missedLine(m));
     process.stderr.write('phonenotice: asked for the words of a notice (' + pnotice.idKind(noticeId) + ') ref ' + pnotice.idRef(noticeId) +
-      (got ? ' for ' + pnotice.logName(got.session) : '') + '; ' + (got && !borrowed ? 'answered them' : 'answered nothing (' + (borrowed ? 'borrowed-name' : why) + '), so it shows plain') + '\n');
+      (got ? ' for ' + pnotice.logName(got.session) : '') + (noticeTry ? ', on try ' + noticeTry : '') + '; ' +(got && !borrowed ? 'answered them' : 'answered nothing (' + (borrowed ? 'borrowed-name' : why) + '), so it shows plain') + '\n');
     let badge = null;
     if (counting) {
       let timer = null;

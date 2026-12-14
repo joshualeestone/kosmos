@@ -163,3 +163,35 @@ test('#6487 each ask writes one board-log line saying what the phone was answere
   assert.match(ref('x'), /^[0-9a-f]{6}$/);
   assert.ok(!lines.join('').includes('Logged words'), 'the words reached the log');
 });
+
+test('#11088 a retry says which try it is, and the pushes the phone could not ask about get a line each (never their ids)', async () => {
+  const kept = selfreport.record('irma', { state: 'needs_you', because: 'Logged words stay out of the log.' });
+  const keptId = 'report:' + kept.at + ':irma';
+  const missedId = 'reply:2026-12-14T13:58:04.093Z:claudebot';
+  const lines = [];
+  const realWrite = process.stderr.write;
+  process.stderr.write = function (s, ...rest) {
+    if (String(s).startsWith('phonenotice:')) { lines.push(String(s)); return true; }
+    return realWrite.call(this, s, ...rest);
+  };
+  const askWith = async (query) => (await fetch(base + '/api/phone/notice?id=' + encodeURIComponent(keptId) + query)).status;
+  const missed = JSON.stringify([{ id: missedId, why: 'no-answer', code: -1009 }, { id: 'post:m12', why: 'out-of-time' },
+    { id: 'post:m13', why: 'made-up' }, { id: 'post:m14', why: 'status', code: 'x' }]);
+  try {
+    assert.equal(await askWith('&try=2&missed=' + encodeURIComponent(missed)), 200);
+    assert.equal(await askWith('&try=1'), 200);
+    assert.equal(await askWith('&try=10&missed=' + encodeURIComponent('not json')), 200);
+  } finally { process.stderr.write = realWrite; }
+  const ref = (id) => require('./engine/phonenotice').idRef(id);
+  const asked = 'phonenotice: asked for the words of a notice (report) ref ' + ref(keptId) + ' for irma';
+  assert.deepEqual(lines, [
+    'phonenotice: the phone could not ask for the words of a notice (reply) ref ' + ref(missedId) + ': no-answer -1009\n',
+    'phonenotice: the phone could not ask for the words of a notice (post) ref ' + ref('post:m12') + ': out-of-time\n',
+    'phonenotice: the phone could not ask for the words of a notice (post) ref ' + ref('post:m14') + ': status\n',
+    asked + ', on try 2; answered them\n',
+    // CONTROL: try=1 is the first try, and try=10 is not a try number: both log as a plain ask.
+    asked + '; answered them\n',
+    asked + '; answered them\n',
+  ]);
+  assert.ok(!lines.join('').includes('claudebot') && !lines.join('').includes('13:58'), 'a missed id reached the log');
+});

@@ -126,7 +126,9 @@ seen it on a real phone.
 
 When an iPhone notification for one of the four events below arrives, the iPhone asks the person's own computer, through
 Kosmos+ remote and the sign-in the app already keeps for that computer, for the words behind it. If the computer answers
-within 15 seconds, the notification shows them as a message from the agent:
+within 18 seconds, the notification shows them as a message from the agent. A try that gets no answer at all (no
+connection, or no reply in time) is tried again, up to three tries in those 18 seconds; an answer, even "no words for
+that", is never retried (kosmos#11088):
 
 | Event | Title | Subtitle | Text | Picture |
 |---|---|---|---|---|
@@ -157,6 +159,19 @@ send. A sent line is written when the notification leaves for Kosmos+, not when 
 with no ask after it says only that this computer was never asked: the push did not reach an iPhone with the
 extension (refused, lost, Android, the browser, an older build, or no phone registered), or that iPhone could not
 reach the computer. Neither line carries the words.
+
+**What the iPhone could not ask about, and which try answered (kosmos#11088).** An ask that took a second or third try
+says so: `..., on try 2; answered them`. When an iPhone cannot ask about a notice at all, it keeps a short record on
+the phone (the notice's id, why, a number when there is one, and which computer it came from; never words, at most the
+five newest), and its next ask to that same computer carries it, never to another computer. The board then writes one
+`phonenotice: the phone could not ask for the words of a notice (<id kind>) ref <ref>: <why>` line per entry before
+the ask's own line, with the same `<ref>` as the notice's sent line. The reasons: `no-session` (no sign-in kept for a
+computer, or it could not be read), `other-computer` (the sign-in kept is for another computer), `no-answer <URL
+error>` (every try got no answer), `out-of-time` (iOS's 30 seconds ran out before the words), `too-big`, `status
+<code>` (an answer that was not the board's own, such as a sign-in page), and `unreadable` (the board answered, and the
+phone could not use it). A record is removed only once an ask that carried it gets the board's own answer. So a "can
+ask" line that never gets an ask, and is never reported missed by a later ask, means the iPhone did not run its
+extension for it at all.
 
 **A permission request puts the command on the lock screen.** When an agent stops to ask permission, its report's
 reason names the tool and the command (up to 200 characters of it), and that is the text an iPhone shows. The
