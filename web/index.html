@@ -7818,7 +7818,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .pj-pin-tx { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.pj-pin-tx { display: block; font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
 .pj-pin.open .pj-pin-tx { white-space: pre-wrap; overflow-wrap: anywhere; }   /* opened in place: the whole post */
-.pj-pin-by { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--label-2); }   /* a long name with no spaces breaks, never widens the strip */
+.pj-pin-by { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-2); }   /* one line; a long name is cut, never widens the strip */
 .pj-pin .linkish { flex: none; font: inherit; }
 @media (hover: none) { .pj-pin { align-items: center; } .pj-pin .linkish { min-height: 44px; padding: 0 6px; } button.pj-pin-tx { padding: 6px 0; } }   /* phone tap targets */
 /* A phone: the post's words get a full-width line under the kind, who pinned it and Unpin (one line squeezed them to a word). */

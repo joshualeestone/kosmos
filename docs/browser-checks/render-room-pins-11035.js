@@ -116,6 +116,7 @@ function contrastFn() {
             kindCase: kind ? getComputedStyle(kind).textTransform : '',
             label: (strip.querySelector('.pj-pins-h') || {}).textContent || '',
             txH: tx ? tx.getBoundingClientRect().height : 0,
+            byOneLine: lines.every((l) => { const bb = l.querySelector('.pj-pin-by'); return !bb || bb.getBoundingClientRect().height <= lh * 1.6; }),
             cut: tx ? tx.scrollWidth > tx.clientWidth && getComputedStyle(tx).textOverflow === 'ellipsis' : false,
             inside: lines.every((l) => [...l.children].every((c) => { const r = c.getBoundingClientRect(); return r.right <= sr.right + 1 && r.left >= sr.left - 1; })),
             stripFits: strip.scrollWidth <= strip.clientWidth + 1,
@@ -133,6 +134,7 @@ function contrastFn() {
         ok(t + ' the strip is named Pinned', drawn.label === 'Pinned', drawn.label);
         ok(t + ' a pin whose post is gone says so', /no longer in this room/.test(drawn.texts[1] || ''), drawn.texts[1]);
         ok(t + ' who pinned it', drawn.bys[0] === 'pinned by barondraxum' && drawn.bys[1] === 'pinned by you', JSON.stringify(drawn.bys));
+        ok(t + ' who pinned it stays on one line', drawn.byOneLine);
         ok(t + ' each pin is one line', drawn.oneRow.every(Boolean), JSON.stringify(drawn.oneRow));
         ok(t + ' a long post is cut with an ellipsis', drawn.cut);
         ok(t + ' nothing runs past the strip', drawn.inside && drawn.stripFits);
