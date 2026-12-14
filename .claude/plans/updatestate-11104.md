@@ -63,3 +63,8 @@ prints it, so a stale look reads as stale rather than as current.
 - Deferred: a timestamp in the plan file's name. Most plans in this repo's .claude/plans/ are named by branch alone
   (measured 2026-12-14: 550 of 10,474 names carry an eight-digit date), and the pre-PR hook finds the proof by
   branch name.
+- Deferred: a per-field "unreadable" list in the answer. `installed: null` already means its read failed (it is
+  always asked, so null is never "not asked"), and every other field is null only when its getter had nothing or
+  failed, which the words treat alike: neither is ever worded as a fact.
+- Fixed: a finished Windows journal now names the version it was for as well as its time, so a journal kept from an
+  older update cannot read as this one beside a newer running version.
