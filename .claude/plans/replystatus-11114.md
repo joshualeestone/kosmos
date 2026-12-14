@@ -33,6 +33,5 @@ If `--status` itself cannot answer (unreachable, or 503), its own line says so, 
 
 ## Left out
 - A piped reply that times out keeps no copy (#4582: one that may have landed is not offered for re-sending). If the check says it did not arrive, the agent composed the text in its own session, so it sends it again from there.
-- The Mac exits 1 for a cut answer, where a timeout exits 3: kosmos#11119 too.
-- A cut answer on the Mac still exits 1 while a timeout exits 3 (maybe), so a job retrying on exit 1 ignores "do not send it again". Older than this card; the exit codes are kosmos#9243's.
+- A cut answer on the Mac still exits 1 while a timeout exits 3 (maybe), so a job retrying on exit 1 ignores "do not send it again". Older than this card (the exit codes are kosmos#9243's); kosmos#11119.
 - On Windows a cut answer takes the "could not reach" branch, not the busy one, so it names no check: kosmos#11119.
