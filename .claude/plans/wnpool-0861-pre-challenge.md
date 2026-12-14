@@ -2,19 +2,19 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnpool-0861
-diff_hash: a95ab891ea2bc51c81ce470a018f43490ca834c4ef102a92e9f7d2b33e6863cf
+diff_hash: 02347515d6a87f2d7c79ab56f38ff3b32e262ec380995df8d6434634388ddc08
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-14T10:13:04Z
-iterations: 5
+timestamp: 2026-12-14T17:03:07Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5 (3 before the rebase onto main 28a9e7408a, 2 after it)
+**Iterations:** 7 (3 before the rebase onto main 28a9e7408a, 2 after it, 2 after the rebase onto 6b0db6a659 and the check against Angel's 0.8.61 freeze list)
 **Converged:** Yes
-**Total findings:** 18 (0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 16 NITs)
+**Total findings:** 27 (0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 25 NITs)
 **Fixed:** 9 (both WARNINGs and seven NITs on wording) | **Deferred:** 0 actionable | **Asked (awaiting user):** 0
 
 Full validation (yarn test:pre-pr through validation-log, queued) on the converged head 4300991a09: PASSED, 4936 tests, 4930 pass, 0 fail; tree guards 1997 pass, 0 fail. Validation hash a95ab891ea2b matches this proof's diff_hash.
@@ -65,6 +65,28 @@ Between iterations 3 and 4 the branch was rebased onto main 28a9e7408a (clean, n
 - [NIT] an API-key Claude row has no Remove --> no change: the line names the first (signed-in) account
 - [NIT] "Settings, Kosmos+ links" reads oddly --> no change: it names the place as the app does
 - [NIT] prod and Play reads cannot be re-checked from the branch --> no change: recorded on #11086 with the control
+
+#### Iteration 6 (after the rebase onto 6b0db6a659 and the freeze-list check)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 7 NITs
+**Self-generated:** 0 of the above
+- [NIT] plan - card numbers where PR numbers belong (#11014, #11034, #10515, #11028) --> taken (87c0bfafa0)
+- [NIT] plan - iPhone list missed #10053 and #10094 --> taken (87c0bfafa0)
+- [NIT] plan - Source line still named 5a165d2a7e --> taken (87c0bfafa0)
+- [NIT] plan - other agent and engine fixes neither noted nor left out --> one line added (87c0bfafa0)
+- [NIT] pool - pin note said one-word kind; kinds take hyphens --> reworded within the 140-character window limit (87c0bfafa0)
+- [NIT] web/whats-new.json - main vs first Claude account --> one term (87c0bfafa0)
+- [NIT] plan - #11094 as an open step at the cut --> taken (87c0bfafa0)
+
+#### Iteration 7
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Converged** - no new actionable findings.
+- [NIT] proof file ships in the diff (by design)
+- [NIT] pool - wake-count note could say agents see it
+
+Checks at 87c0bfafa0: whats-new-check 0.8.61 passes (mac 4, windows 4); the tool's offline build of the pool equals web/whats-new.json; the ten What's New test files 125 of 125; subdir audit clean. The full suite runs in CI on the push and again through the queue before the cut.
 
 ### Final Ledger
 
