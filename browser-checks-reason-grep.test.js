@@ -525,6 +525,7 @@ const SITE_COUNTS = {
   'render-restore-dircheck-2615.js': [1, 1],
   'render-restore-refused-4976.js': [2, 1],
   'render-restored-agents-10783.js': [1, 1],
+  'render-restoredfiles-11014.js': [1, 1],
   'render-reviewerptr-6817.js': [1, 0],
   'render-richtext-room-2239.js': [1, 0],
   'render-role-limit.js': [1, 0],

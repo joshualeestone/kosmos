@@ -142,4 +142,4 @@ async function one(browser, engineName, [w, h], control) {
   }
   if (fail.length) { console.log(`render-restoredfiles-11014: ${fail.length} FAILED`); process.exit(1); }
   console.log('render-restoredfiles-11014: All checks passed');
-})().catch((e) => { console.log('render-restoredfiles-11014: crashed: ' + (e && e.stack || e)); process.exit(1); });
+})().catch((e) => { console.error('FAIL  render-restoredfiles-11014: ' + (e && e.stack ? e.stack : e)); process.exit(1); });
