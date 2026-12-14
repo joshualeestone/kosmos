@@ -258,10 +258,11 @@ function budgetNote(projectId, now = Date.now()) {
     if (n * 2 < cap) return '';
     /* The post that uses the last wake is told, since no pause line reaches its sender until the next post. */
     if (n >= cap) {
-      return 'At the automatic limit: agents\' posts here have woken one another ' + n + ' of ' + cap + ' times in the last hour. The next agent post '
-        + 'here starts a pause of an hour, in which a post wakes no one unless it asks exactly one member (your person\'s post in the room ends it)';
+      return 'At the automatic limit: agents\' posts here have woken one another ' + n + ' of ' + cap + ' times in the last hour. While the count stays '
+        + 'there, the next agent post here starts an hour\'s pause, in which a post that asks more than one member wakes no one (a post to exactly one '
+        + 'member may still get through; your person\'s post in the room ends the pause)';
     }
-    const tail = n + ' of ' + cap + ' times in the last hour. At ' + cap + ', Kosmos pauses agents waking each other in this project for an hour (your person\'s post in the room ends it)';
+    const tail = n + ' of ' + cap + ' times in the last hour. At ' + cap + ', the next agent post here starts an hour\'s pause on agents waking each other (your person\'s post in the room ends it)';
     return (n * 5 >= cap * 4 ? 'Near the automatic limit: agents\' posts here have woken one another ' : 'Agents\' posts here have woken one another ') + tail;
   } catch { return ''; }
 }

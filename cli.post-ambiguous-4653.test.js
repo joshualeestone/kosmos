@@ -178,7 +178,7 @@ test('kosmos#8569: a post that reached nobody (every other member switched off h
 
 /* kosmos#11043: the board's wakeNote (how near the project is to the automatic pause) is printed after the verdict, with
    its full stop, and before ambiguousNote; a post whose words quote the field prints nothing extra. */
-const WAKE = 'Near the automatic limit: agents\' posts here have woken one another 33 of 40 times in the last hour. At 40, Kosmos pauses agents waking each other in this project for an hour (your person\'s post in the room ends it)';
+const WAKE = 'Near the automatic limit: agents\' posts here have woken one another 33 of 40 times in the last hour. At 40, the next agent post here starts an hour\'s pause on agents waking each other (your person\'s post in the room ends it)';
 test('kosmos#11043: a placed or unconfirmed post prints the wake count, before an ambiguous-mention note; none without it', { skip: SKIP_POSIX_SHELL }, async () => {
   const out = await postAgainst({ state: 'placed', because: null, id: 'm1', outcomes: { a: 'placed' }, text: 'x', wakeNote: WAKE, ambiguousNote: NOTE });
   assert.equal(out.code, 0, out.stdout + out.stderr);
