@@ -7291,10 +7291,15 @@ test('kosmos#11093: the marketplace art is served as WebP, and no other path und
   // A picture is checked again each time and answers 304 while unchanged, so a release that replaces one is seen at once.
   assert.equal(r.headers.get('cache-control'), 'no-cache');
   const tag = r.headers.get('etag');
-  assert.match(tag || '', /^"[0-9a-z]+-[0-9a-z]+"$/);
+  // kosmos#11102: the tag is a hash of the picture's bytes, so it names the content, not the file's size and time.
+  assert.equal(tag, '"' + require('node:crypto').createHash('sha256').update(b).digest('base64url').slice(0, 22) + '"');
   const again = await fetch(base + '/market-art/month-end-close-hero.webp', { headers: { 'if-none-match': tag } });
   assert.equal(again.status, 304);
   assert.equal((await again.arrayBuffer()).byteLength, 0, 'a 304 carried a body');
+  // A weak tag, or the right tag in a list, is the same picture.
+  for (const asked of ['W/' + tag, '"stale-0", ' + tag]) {
+    assert.equal((await fetch(base + '/market-art/month-end-close-hero.webp', { headers: { 'if-none-match': asked } })).status, 304, asked);
+  }
   const other = await fetch(base + '/market-art/month-end-close-hero.webp', { headers: { 'if-none-match': '"stale-0"' } });
   assert.equal(other.status, 200, 'an old tag gets the picture');
   const head = await req('/market-art/month-end-close-icon.webp', { method: 'HEAD' });

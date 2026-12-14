@@ -126,6 +126,32 @@
    "match",
    "exceptions",
    "approvals"
+  ],
+  "personSteps": [
+   {
+    "from": "exceptions",
+    "does": "decide",
+    "what": "what to do about each bank change, duplicate or fraud sign",
+    "named": false
+   },
+   {
+    "from": "approvals",
+    "does": "approve",
+    "what": "each matched invoice",
+    "named": true
+   },
+   {
+    "from": "approvals",
+    "does": "post",
+    "what": "the approved entries",
+    "named": false
+   },
+   {
+    "from": "approvals",
+    "does": "pay",
+    "what": "each approved invoice",
+    "named": false
+   }
   ]
  },
  "members": [

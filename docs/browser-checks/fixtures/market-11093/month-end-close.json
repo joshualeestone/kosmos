@@ -96,6 +96,32 @@
    "variance",
    "evidence",
    "lead"
+  ],
+  "personSteps": [
+   {
+    "from": "recon",
+    "does": "sign",
+    "what": "each reconciliation",
+    "named": true
+   },
+   {
+    "from": "variance",
+    "does": "sign",
+    "what": "the variance notes",
+    "named": true
+   },
+   {
+    "from": "lead",
+    "does": "approve",
+    "what": "each drafted entry, on one list",
+    "named": true
+   },
+   {
+    "from": "lead",
+    "does": "post",
+    "what": "each approved entry",
+    "named": true
+   }
   ]
  },
  "members": [
