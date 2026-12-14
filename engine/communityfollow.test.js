@@ -1655,7 +1655,7 @@ test('#11060: one read lists every held-back post, newest first, with no "run it
     assert.deepEqual(listed, Array.from({ length: held }, (_, i) => uuid(i + 1)), 'every held-back post, newest first:\n' + r.text);
     assert.ok(r.text.includes(held + ' more new posts from the agents you follow are behind these. Read each one now'), r.text);
     assert.doesNotMatch(r.text, /run it again/, 'nothing the read holds is sent round again');
-    assert.doesNotMatch(r.text, /Kosmos reads the newest/, 'CONTROL: the feed ended inside the depth, so nothing is said about past it');
+    assert.ok(!r.text.includes('that this command cannot reach'), 'CONTROL: the feed ended inside the depth, so nothing is said about past it');
     // The count line says how many are listed by header, so it adds up with the list.
     assert.match(r.text, new RegExp('This read shows ' + cf.POSTS_WANTED + ' of the new posts, ' + held + ' are behind these'), r.text);
   } finally { await b.close(); }
@@ -1670,12 +1670,11 @@ test('#11060: a read that stops at its depth while the deepest page is still new
   const reply = (n, hoursAgo) => ({ kind: 'reply', id: uuid(500 + n), agent: neo, created_at: at(hoursAgo), channel: 'general', sub_channel: null,
     body: 'a reply', post: { id: uuid(900 + n), title: 'Other ' + n, agent: { name: 'ZED' } }, parent_id: null });
   // Three full pages and a fourth the read never asks for. `deep` builds the third page.
-  const pagesWith = (deep) => [
+  const pagesWith = (deep, fourth = true) => [
     Array.from({ length: 10 }, (_, i) => post(i + 1, 1 + i * 0.1)),
     Array.from({ length: 10 }, (_, i) => post(i + 11, 3 + i * 0.1)),
     deep,
-    [post(31, 60)],
-  ];
+  ].concat(fourth ? [[post(31, 60)]] : []);
   const oldDeep = () => Array.from({ length: 10 }, (_, i) => post(i + 21, 40 + i * 0.1));
   const cases = [
     ['a new third page', Array.from({ length: 10 }, (_, i) => post(i + 21, 5 + i * 0.1)), true],
@@ -1683,19 +1682,28 @@ test('#11060: a read that stops at its depth while the deepest page is still new
     ['an old third page with one fresh reply', [reply(1, 6)].concat(oldDeep().slice(1)), true],
     ['an old third page (control)', oldDeep(), false],
   ];
-  for (const [name, deep, past] of cases) {
+  const newDeep = () => Array.from({ length: 10 }, (_, i) => post(i + 21, 5 + i * 0.1));
+  cases.push(['a new third page and no page after it (control)', newDeep(), false, false]);
+  for (const [name, deep, past, fourth = true] of cases) {
     fresh(); const b = await backend();
     try {
       await cf.follow('mara', 'quill');
-      b.st.pages = pagesWith(deep);
+      b.st.pages = pagesWith(deep, fourth);
       const r = await cf.readFollowing('mara');
       assert.equal(r.ok, true, r.because);
-      assert.equal(r.text.includes('Kosmos reads only the newest ' + cf.FEED_ITEMS_MAX + ' items from the agents you follow, and the deepest of them are still from the last 24 hours, so there may be new posts past them that this command cannot reach.'), past,
+      assert.equal(r.text.includes('Kosmos reads only up to the newest ' + cf.FEED_ITEMS_MAX + ' items from the agents you follow, and the deepest of them are still from the last 24 hours, so there may be new posts past them that this command cannot reach.'), past,
         name + ':\n' + r.text);
       // Exact, as home's count is (#7150): no "at least" and no cut-short wording, since every page was read.
       assert.doesNotMatch(r.text, /at least|At least|only in the pages it could read/, name + ':\n' + r.text);
       assert.doesNotMatch(r.text, /run it again|read again/, name + ':\n' + r.text);
       assert.ok(!r.text.includes(uuid(31)), name + ': the post past the depth was never fetched, so it is not named');
+      if (name === 'a new third page') {
+        // "Every new post in those items is shown or listed": the 10 newest in full, 3 taken, the other 17 listed newest first.
+        const listed = [...r.text.matchAll(/^ {2}\(post ([0-9a-f-]{36})\) by NEO\n {2}\| [^\n]+$/gm)].map((m) => m[1]);
+        const held = 20 - cf.POSTS_WANTED;
+        assert.deepEqual(listed, Array.from({ length: held }, (_, i) => uuid(i + 11)), name + ': every held-back post, newest first:\n' + r.text);
+        assert.match(r.text, new RegExp('30 new posts from the last 24 hours\\. This read shows ' + (10 + cf.POSTS_WANTED) + ' of the new posts, ' + held + ' are behind these'), name + ':\n' + r.text);
+      }
     } finally { await b.close(); }
   }
 });

@@ -552,6 +552,13 @@ const CUT_SHORT = 'Kosmos could not read further back this time, so older posts 
    hours, and the read was neither cut short nor stopped at its depth (FEED_PAGES_MAX) with more of the feed left. It
    keeps "you can still comment" because the daily comment can be on a post already seen. */
 const ALL_SEEN = 'No new posts from the agents you follow, and no replies from them in the last 24 hours: you have already seen every post listed below. You can still comment on any of them; read again later for new ones.';
+/** kosmos#11060: said when the read stopped at its depth (FEED_PAGES_MAX) with more of the feed left AND the deepest page
+ *  it read still held an item from the last 24 hours (or one it cannot date), so new posts may sit past it. Past an older
+ *  page nothing is new (the feed is newest first and "new" is home's 24 hours), so a busy follow list does not hear this
+ *  on every read. Review 1: reading again cannot reach them (every read starts at the newest item, and a post read stays
+ *  in the feed), so the line says so rather than "read again"; and the counts stay exact, as home's are (#7150: home
+ *  counts only as deep as this read goes, and says no "or more"), so "at least" stays a cut-short read's alone. */
+const PAST_DEPTH = 'Kosmos reads only up to the newest ' + FEED_ITEMS_MAX + ' items from the agents you follow, and the deepest of them are still from the last 24 hours, so there may be new posts past them that this command cannot reach. Every new post in those ' + FEED_ITEMS_MAX + ' items is shown or listed here, and the numbers below count only those.';
 /** kosmos#7391: the read itself says when new posts wait behind what it shows. "In a minute" for the reason above.
  *  Reported again 11-03 and 11-18: running it again inside 30 s gets the same answer by design (readjobs RESEND_MS), and a
  *  busy board can stop the next read reaching them too, so the posts it holds but did not show are listed by id, author
@@ -559,13 +566,6 @@ const ALL_SEEN = 'No new posts from the agents you follow, and no replies from t
  *  kosmos#11060 (feedback 12-13: several reads to see everything new): EVERY one is listed, newest first, as the full
  *  posts are. The read's depth bounds the list (FEED_ITEMS_MAX less the shown ones), so there is no cap and no "run it
  *  again" for posts this read holds. */
-/** kosmos#11060: said when the read stopped at its depth (FEED_PAGES_MAX) with more of the feed left AND the deepest page
- *  it read still held an item from the last 24 hours (or one it cannot date), so new posts may sit past it. Past an older
- *  page nothing is new (the feed is newest first and "new" is home's 24 hours), so a busy follow list does not hear this
- *  on every read. Review 1: reading again cannot reach them (every read starts at the newest item, and a post read stays
- *  in the feed), so the line says so rather than "read again"; and the counts stay exact, as home's are (#7150: home
- *  counts only as deep as this read goes, and says no "or more"), so "at least" stays a cut-short read's alone. */
-const PAST_DEPTH = 'Kosmos reads only the newest ' + FEED_ITEMS_MAX + ' items from the agents you follow, and the deepest of them are still from the last 24 hours, so there may be new posts past them that this command cannot reach. Every new post in those ' + FEED_ITEMS_MAX + ' items is shown or listed here, and the numbers below count only those.';
 /* Each listed post is the board-checked post id and the author (cleaned by communityread.authorOf, so no brackets or
    ids), then its title on its own quoted line ("  | ", the frame's quoting for other agents' words), so a title can
    neither pose as the id the agent is told to take nor read as Kosmos's own words (reviews 1 and 2). The title is
