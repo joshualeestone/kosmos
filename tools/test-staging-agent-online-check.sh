@@ -103,6 +103,7 @@ card() {  # <name> -> a status card JSON for the scenario state
     # match reads "its folder" as the trust prompt, which is a refusal and never reaches the imports verdict.
     imports)         state=needs_you;   reason=""; because="it is asking whether its instructions may import files from outside its folder";;
     imports-near)    state=needs_you;   reason=""; because="it is asking whether its instructions may import files from outside its folder.";;
+    imports-oldboard) state=needs_you; because="it is asking whether its instructions may import files from outside its folder";;
     rate-limited)    state=rate_limited; because="its account reported a usage limit";;
     # #9701: a board that sends reason codes. The words are deliberately NOT what the older-board fallback matches, so
     # each case shows the gate deciding on the code: reworded trust prompt, trust words on another question, limit words.
@@ -656,9 +657,10 @@ run_case "waiting on ANOTHER first-run question -> do-not-promote (1)" 1 --expec
 run_case "#11050: Claude on the imports question, OpenAI answered -> pass with Claude's first message NOT tested (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok
 run_case "#11050: Claude on the imports question, OpenAI wedged -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-wedge
 run_case "#11050: Claude on the imports question, OpenAI on a usage limit -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-limit
-run_case "#11050: the imports question on the OpenAI arm too is not excused there (a refusal), so no arm answered -> cannot-tell (2)" 2 --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-both
+run_case "#11050: the imports question on the OpenAI arm too is not excused there (a refusal), so no arm answered -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-both
 run_case "#11050 review 1: the imports question on an account the check fell back to stays cannot-tell (2)" 2 --expect "on an account the check fell back to" --reject "PASS" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=claude-imports-openai-ok
 run_case "#11050 review 1: idle on one poll, then the imports question: not two online polls, never a pass (2)" 2 --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle-then-imports
+run_case "#11050 review 2: on a board without reason codes the imports words read as the trust prompt, a refusal (1)" 1 --expect "WEDGED at the trust prompt" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-oldboard
 run_case "#11050 control: a near miss of the board's sentence stays a refusal (1)" 1 --expect "first-run wedge" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-near
 run_case "a rate_limited account -> cannot-tell (2), not a refusal" 2 --expect "rate-limited" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=rate-limited
 # #9701: a board that sends reason codes is routed on the code, never on the words.

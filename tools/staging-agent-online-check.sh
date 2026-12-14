@@ -721,7 +721,8 @@ POLL_INT="${KOSMOS_AGENT_ONLINE_POLL_INT:-5}"
 case "$POLL_SECS" in ''|*[!0-9]*) POLL_SECS=180 ;; esac
 case "$POLL_INT"  in ''|0|*[!0-9]*) POLL_INT=5 ;; esac
 
-# create_and_wait <provider> <account-dir> -> echoes verdict, returns 0 online / 1 red / 2 cannot
+# create_and_wait <provider> <account-dir> -> echoes verdict, returns 0 online / 1 red / 2 cannot / 4 Claude on the
+# external imports question (kosmos#11050)
 create_and_wait() {
   local prov="$1" dir="$2" nm body sess
   # kosmos#6906: at most 32 characters. The board refuses a name over 32 ("keep it to 32 characters or fewer"), and the
