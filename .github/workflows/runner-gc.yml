@@ -7,7 +7,8 @@ name: runner gc
 # left the Mac 90% full, too thin for a simulator half (#11018). This job, started by hand, compacts ONE runner's
 # own checkout, as that runner's own user, in its own workspace: it packs the refs, expires the reflog and runs `git
 # gc --prune=now` (not --aggressive), which rewrites the packs into one with one copy of each object. Every ref and
-# its history stays, which test.yml needs (#1794); a run after which a reachable commit is missing fails. The step has no rm; git's own reflog expire and gc do the
+# its history stays, which test.yml needs (#1794): a run after which more reachable commits are missing than
+# before fails. The step has no rm; git's own reflog expire and gc do the
 # removing. What it discards: reflog entries and objects no ref reaches outside promisor packs (a commit only a
 # reflog held); git keeps an object a promisor pack holds even when no ref reaches it, so the saving is the
 # duplicate copies. It sets GIT_NO_LAZY_FETCH, so nothing here can download a missing object; reflog expire, gc and
@@ -121,5 +122,5 @@ jobs:
           # kosmos#11018 (run 49189170771): on a real runner the gc dropped 507 such objects, which a partial clone fetches
           # again from GitHub when a job needs one. By this line the gc and fsck have finished, so failing here protected
           # nothing and hid the size after; it is reported for the card instead.
-          if [ "$miss_after" -gt "$miss_before" ]; then echo "::notice::$((miss_after - miss_before)) reachable objects left the disk on $RUNNER_NAME (no commits); a job that needs one fetches it again from GitHub while GitHub still serves it (kosmos#11018)"; fi
+          if [ "$miss_after" -gt "$miss_before" ]; then echo "::notice::$((miss_after - miss_before)) reachable objects left the disk on $RUNNER_NAME; a job that needs one fetches it again from GitHub while GitHub still serves it (kosmos#11018)"; fi
           git count-objects -vH
