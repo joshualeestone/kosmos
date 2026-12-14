@@ -2168,7 +2168,7 @@ test('kosmos#11076: a previous-<current> whose app says another version (not Kos
   const c = leftoverCase({ version: '0.6.54' });
   const r = await win32update.rollbackToPrevious(rollbackOpts(c, { spawn: () => assert.fail('nothing may be started') }));
   assert.equal(r.ok, false);
-  assert.equal(r.because, `${c.leftover} is already there and Kosmos will not remove it (its app does not say it is Kosmos ${INSTALLED}), so the rollback was not started`);
+  assert.equal(r.because, `${c.leftover} is already there and Kosmos will not remove it (its app does not say it is Kosmos ${INSTALLED}), so the rollback was not started. Move that folder out of the way (or delete it if nothing in it is yours), then press Roll back again`);
   assert.equal(fs.existsSync(path.join(c.leftover, 'app', 'package.json')), true, 'the folder was touched');
   assert.equal(fs.existsSync(c.previousDir), true, 'the kept build moved');
   assert.equal(fs.existsSync(c.staged), false);
