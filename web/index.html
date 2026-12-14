@@ -89751,10 +89751,13 @@ async function xBlockedOpen() {
    the post, who pinned it, and Unpin. Painted only when it changes, so a poll does not move focus off Unpin. */
 function pjPinLine(pin) {
   const r = pin && pin.row && typeof pin.row === 'object' ? pin.row : null;
-  const who = r ? (r.operator === true ? 'You' : String(r.from || '')) : '';
+  // An agent by the name the room shows it under (as pjRoomRow does), not its session id.
+  const proj = typeof pjById === 'function' && typeof PJ_CURRENT !== 'undefined' ? pjById(PJ_CURRENT) : null;
+  const nameOf = (s) => (typeof pjNameOf === 'function' && proj ? pjNameOf(proj, s) : '') || s;
+  const who = r ? (r.operator === true ? 'You' : nameOf(String(r.from || ''))) : '';
   const first = r ? String(r.text || '').split('\n')[0] : '';
   const tx = r ? (who ? '<b>' + esc(who) + '</b> ' : '') + esc(first) : '<i>The pinned message is no longer in this room.</i>';
-  const by = pin.by === 'the person' ? 'pinned by you' : 'pinned by ' + esc(String(pin.by || ''));
+  const by = pin.by === 'the person' ? 'pinned by you' : 'pinned by ' + esc(nameOf(String(pin.by || '')));
   return '<div class="pj-pin" data-pin-kind="' + esc(pin.kind) + '"><span class="pj-pin-kind">' + esc(pin.kind) + '</span>'
     + '<span class="pj-pin-tx" title="' + esc(first) + '">' + tx + '</span>'
     + '<span class="pj-pin-by">' + by + '</span>'
