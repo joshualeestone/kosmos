@@ -630,7 +630,9 @@ enum Tasks {
     // leaveBtn and tskLeaveMissed (kosmos#10153): the same rule that offers it in repeatSentence, so the button is never
     // shown without the sentence that offers it, nor the sentence without the button.
     // kosmos#11034: or for runs missed in a row with nobody named to review them, as the page's leaveBtn
-    // (repeatMissedDown || repeatMissedRow); repeatSentence offers it for that reason too (missedRowWhy).
+    // (repeatMissedDown || repeatMissedRow); repeatSentence offers it for that reason too (missedRowWhy). One exception, as
+    // the page: a row the board found a post for (repeatRunPost) keeps the button with no offering sentence (the page
+    // puts it at the line's end), so the person can still clear a wait whose run may have happened.
     static func offersLeaveMissed(_ t: Board.TaskRow) -> Bool {
         t.repeating && (t.repeatMissedDown || t.repeatMissedRow) && t.state == "decision" && !repeatMissed(t).isEmpty   // repeating: rowLine's gate for the sentence
     }

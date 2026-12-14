@@ -435,7 +435,11 @@ check(!Tasks.offersLeaveMissed(downNoMiss), "control: no missed run to name, no 
 // The button and the sentence that offers it are one rule: each offered row's line carries the offer, and no other does.
 let notRepeating = row(1, "decision") { $0.repeatMissed = 1; $0.repeatMissedWords = "today at 9am"; $0.repeatMissedDown = true }
 check(!Tasks.offersLeaveMissed(notRepeating), "review 1: not a repeating task, no button (rowLine has no sentence for it)")
-for (r, label) in [(missedDown, "down"), (missedReview, "review"), (missedDownNotDecision, "scheduled"), (downNoMiss, "no miss"), (notRepeating, "not repeating")] {
+check(Tasks.offersLeaveMissed(missedRowRow) && Tasks.offersLeaveMissed(missedBoth), "kosmos#11034: offered for runs missed in a row with nobody named, alone or with the down reason")
+check(!Tasks.offersLeaveMissed(missedRowNotDecision), "kosmos#11034 control: runs missed in a row, not under Needs Your Decision, not offered")
+check(Tasks.offersLeaveMissed(missedRowPost) && Tasks.offersLeaveMissed(missedDownPost) && !Tasks.rowLine(missedRowPost, now: now, name: name).contains("leave it for the next run"), "kosmos#11034: a row the board found a post for keeps its button with no offering sentence, as the page")
+check(page.contains("const leaveBtn = (t.repeatMissedDown === true || t.repeatMissedRow === true) && t.state === 'decision' && tskRepeatMissed(t)"), "premise: the page offers Leave it for both reasons and does not read repeatRunPost")
+for (r, label) in [(missedDown, "down"), (missedReview, "review"), (missedDownNotDecision, "scheduled"), (downNoMiss, "no miss"), (notRepeating, "not repeating"), (missedRowRow, "in a row"), (missedRowNotDecision, "in a row, scheduled"), (missedBoth, "both reasons")] {
     let offers = Tasks.rowLine(r, now: now, name: name).contains("leave it for the next run")
     check(offers == Tasks.offersLeaveMissed(r), "the button and its sentence agree: \(label)")
 }
