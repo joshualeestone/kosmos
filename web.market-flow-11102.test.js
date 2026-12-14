@@ -58,8 +58,6 @@ test('a focus line reads to the reader, with its verb, its capital and nothing e
   // An adverb between "the person" and the verb is stepped over.
   assert.equal(h('The person always reviews it first.'), 'You always review it first');
   assert.equal(h('Waits while the person usually checks it.'), 'Waits while you usually check it');
-  // A limit, pinned rather than endorsed: "nevertheless" is not "never", so it is not stepped over and the verb after it
-  // is left as it is.
   assert.equal(h('The person nevertheless signs it.'), 'You nevertheless signs it');
   // A whole word only: "the personal" and "the persona" are not "the person".
   assert.equal(h('Files the personal budget.'), 'Files the personal budget');
