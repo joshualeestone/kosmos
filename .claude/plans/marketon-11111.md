@@ -10,8 +10,13 @@ Card: kosmos#11111. Splinter's call (2026-12-14 16:21): with no setting saved, t
 4. Browser checks that open New Agent and expect the Team step from "Create a Team of Agents" must set the switch off themselves, rather than inherit the default. Which ones break is measured, not guessed. Measured under the new default: newagent-paths-4556 (150), teamsort-5021, marketplace-10403, orgchart-file-4559 and orgchart-import-1280 pass unchanged. teamcreate-4557 timed out on the Team step's select, so it now answers the setting as off with one page.route, like mobile-shots.js answers it as on; it passes again.
 5. What's New for 0.8.62: one line, in that release's notes (not here).
 
+6. **The same switch decides what the catalogue offers** (`engine/catalogue.js` `marketplaceOn()`): while it is on, the board lists and makes the workflow teams and the modules, in the Team step as well as the marketplace. So default ON means every board that never set it behaves as one that ran `kosmos marketplace on` today: that is the intended meaning, and what Josh's yes covers. `kosmos marketplace off` gives back exactly what an older board lists.
+7. Tests that pinned the old default: `engine/marketplaceswitch.test.js` (no file reads ON) and `engine/catalogue.workflowteams-10403.test.js` (never set lists the workflow teams; OFF lists only "teams"). The 20 test files that mention the switch, workflow teams, modules or teamseed: 650 tests, 0 fail.
+8. `web/index.html`: `MARKET_SEEN` starts at the server's default (true), so a first answer of on does not mark the team list stale and ask for it again.
+9. `kosmos marketplace` usage line says on is the default.
+
 ## Left out
 - The page's fallback when it cannot read the setting stays off (an old server, or a failed fetch). That is the safe side, and it only applies when the server does not answer.
 
 ## Weakest premise
-That nobody depends on the default being off. Measured by running the Team-step browser checks against the new default.
+That nobody depends on the default being off. Two unit tests and one browser check did, and are updated (items 4 and 7); anything else that did would be a test the 20-file run and the full suite did not cover.

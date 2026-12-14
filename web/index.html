@@ -72641,9 +72641,9 @@ function teamStepScratchLayout(scratch) {
 let TEAM_BACK = null;
 /* The board lists workflow teams only while the switch is on (engine/catalogue.js), so a team list read under the
    other position is marked stale when the answer changes (or cannot be read), and the next screen that opens asks
-   for the list again. It is marked, not dropped: a Team step already showing it keeps working. Off is the default,
-   so a first answer of off marks nothing. */
-let MARKET_SEEN = false;
+   for the list again. It is marked, not dropped: a Team step already showing it keeps working. On is the default
+   (kosmos#11111), so a first answer of on marks nothing. */
+let MARKET_SEEN = true;
 let SEEDED_STALE = false;
 function marketRead() {
   const gen = ++MARKET_GEN;

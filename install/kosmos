@@ -5949,11 +5949,11 @@ cmd_inbox() {
 }
 
 # kosmos#10403 slice B: the marketplace switch. On (the default since kosmos#11111): New Agent's "Create a Team of
-# Agents" opens the marketplace. Off: the Team step as before. The person's setting, so it goes with the board token and no agent token,
-# and an agent may read it (status) but not change it: on and off refuse before anything is sent. A deterrent, like
-# agent_board_guard; the route's own refusal of an agent token is the boundary.
+# Agents" opens the marketplace. Off: the Team step as before. The person's setting, so it goes with the board token
+# and no agent token, and an agent may read it (status) but not change it: on and off refuse before anything is sent.
+# A deterrent, like agent_board_guard; the route's own refusal of an agent token is the boundary.
 cmd_marketplace() {
-  local KOSMOS_MKT_USAGE="Usage: kosmos marketplace on|off|status   (on: Create a Team of Agents opens the marketplace; off: it opens the Team step)"
+  local KOSMOS_MKT_USAGE="Usage: kosmos marketplace on|off|status   (on, the default: Create a Team of Agents opens the marketplace; off: it opens the Team step)"
   [ $# -eq 1 ] || { say "$KOSMOS_MKT_USAGE"; exit 2; }
   local _on=""
   case "$1" in on) _on=true ;; off) _on=false ;; status) ;; *) say "$KOSMOS_MKT_USAGE"; exit 2 ;; esac
