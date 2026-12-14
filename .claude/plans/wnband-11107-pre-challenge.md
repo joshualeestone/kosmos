@@ -25,39 +25,39 @@ Validation: the repo's pre-PR run (test:pre-pr, kosmos#9486 scope; CI runs the w
 **Reviewer model:** opus
 **New findings:** 1 BLOCKER, 1 WARNING, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [BLOCKER] docs/browser-checks/render-reload-toast.js:187,217-227 — the band breaks this ungated check: link within 48 px of the box bottom, and Tab X, link, X --> FIXED (bcc972de4: link measured above the band, Tab goes on to the band's badge, Shift+Tab lands on it)
-- [WARNING] web/index.html:1605 — the band's words on a new tint, contrast unmeasured --> FIXED (bcc972de4: band title and line join render-reload-toast's 4.5:1 list; passed in the queued run)
-- [NIT] render-whatsnew-iphone-band-11107.js — no forced-Light arm --> taken (64080f72f)
-- [NIT] web.whatsnew-iphone-band-11107.test.js — test title overstated --> taken (64080f72f)
-- [NIT] plan — the pool could refuse a pending App Store item (raised again as a WARNING in iteration 2)
+- [BLOCKER] docs/browser-checks/render-reload-toast.js:187,217-227 - the band breaks this ungated check: link within 48 px of the box bottom, and Tab X, link, X --> FIXED (bcc972de4: link measured above the band, Tab goes on to the band's badge, Shift+Tab lands on it)
+- [WARNING] web/index.html:1605 - the band's words on a new tint, contrast unmeasured --> FIXED (bcc972de4: band title and line join render-reload-toast's 4.5:1 list; passed in the queued run)
+- [NIT] render-whatsnew-iphone-band-11107.js - no forced-Light arm --> taken (64080f72f)
+- [NIT] web.whatsnew-iphone-band-11107.test.js - test title overstated --> taken (64080f72f)
+- [NIT] plan - the pool could refuse a pending App Store item (raised again as a WARNING in iteration 2)
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] docs/browser-checks/mobile-shots.js:1637 — the 10681 screen's waits are satisfied by the band's badge --> FIXED (8c95904f4: scoped to #wn-tiles)
-- [WARNING] web/index.html:54672 — a pending App Store pool item would show the badge twice --> FIXED (8c95904f4: a test fails if the pool gains one; control red)
-- [NIT] web.whatsnew-iphone-band-11107.test.js:43 — four-closer regex overstated --> removed (8c95904f4)
-- [NIT] README — the 135 px second badge is a stand-in --> said so (8c95904f4)
-- [NIT] web/index.html:1602 — band contrast measured in Chromium only (accepted)
+- [WARNING] docs/browser-checks/mobile-shots.js:1637 - the 10681 screen's waits are satisfied by the band's badge --> FIXED (8c95904f4: scoped to #wn-tiles)
+- [WARNING] web/index.html:54672 - a pending App Store pool item would show the badge twice --> FIXED (8c95904f4: a test fails if the pool gains one; control red)
+- [NIT] web.whatsnew-iphone-band-11107.test.js:43 - four-closer regex overstated --> removed (8c95904f4)
+- [NIT] README - the 135 px second badge is a stand-in --> said so (8c95904f4)
+- [NIT] web/index.html:1602 - band contrast measured in Chromium only (accepted)
 
 #### Iteration 3
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
 **Duplicates of prior findings (confirmed resolved):** 0
-- [WARNING] web/index.html:54674 — the guard read only the pool; a hand-edited built file gets past it --> FIXED (7572478e0: the test reads web/whats-new.json too; control red). The engine and pool tool still accept the badge (#10681's own tests); retiring it is recorded in the plan as out of scope.
-- [WARNING] docs/browser-checks/mobile-shots.js:1637 — the 10681 design shot now shows two badges --> FIXED (7572478e0: its comment says so)
+- [WARNING] web/index.html:54674 - the guard read only the pool; a hand-edited built file gets past it --> FIXED (7572478e0: the test reads web/whats-new.json too; control red). The engine and pool tool still accept the badge (#10681's own tests); retiring it is recorded in the plan as out of scope.
+- [WARNING] docs/browser-checks/mobile-shots.js:1637 - the 10681 design shot now shows two badges --> FIXED (7572478e0: its comment says so)
 - [NIT] tripwire test title; [NIT] Tab test title; [NIT] the stand-in badge was a focusable-looking link; [NIT] band radius 21px untied --> all taken (7572478e0)
 
 #### Iteration 4
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [NIT] web/index.html:54672 — a hand-built box with the item badge still shows two links (known, disclosed, guarded for committed files)
+- [NIT] web/index.html:54672 - a hand-built box with the item badge still shows two links (known, disclosed, guarded for committed files)
 - [NIT] tripwire test is low value (accepted; the browser check carries the behaviour)
 - [NIT] render-reload-toast color-mix parsing (its rgb() reads color(srgb ...), and the queued run passed)
-**Converged** — no new actionable findings.
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
