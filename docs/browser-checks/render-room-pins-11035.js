@@ -16,7 +16,7 @@
  *   - on a touchscreen (hover: none) Unpin is at least 44px tall;
  *   - a pin whose post is not in this room says so;
  *   - CONTROL: a read with no pinned list leaves the strip hidden, taking no height;
- *   - Unpin posts room/unpin with the kind and reads the room again; a refused unpin says so and Unpin works again;
+ *   - Unpin posts room/unpin with the kind and reads the room again; a refused unpin says so, reads the room (another screen may have unpinned it) and Unpin works again;
  *   - "Pin to the top" in a room post's message menu posts room/pin with that post and kind status; a 404 says the
  *     message is no longer in the room. CONTROL: a direct conversation's message menu has no Pin.
  *
@@ -207,7 +207,7 @@ function contrastFn() {
         ok(t + ' after an unpin the strip says so, with Undo', /^Unpinned Merge hold\.\s*Undo$/.test(unpin.undoLine), unpin.undoLine);
         ok(t + ' a refused Undo says why and Undo works again', /no longer in this room/.test(unpin.undoRefused.say) && unpin.undoRefused.disabled === false, JSON.stringify(unpin.undoRefused));
         ok(t + ' Undo pins the same post as the same kind and reads the room', /\/api\/project\/p1\/room\/pin$/.test(unpin.undone.url) && unpin.undone.body && unpin.undone.body.post === 'm100'
-          && unpin.undone.body.kind === 'merge-hold' && unpin.undone.reads === 2 && unpin.undone.say === '', JSON.stringify(unpin.undone));
+          && unpin.undone.body.kind === 'merge-hold' && unpin.undone.reads === 3 && unpin.undone.say === '', JSON.stringify(unpin.undone));
         ok(t + ' pinned again, the Undo line goes', unpin.undoGone);
         ok(t + ' after an Unpin, focus is on Undo', unpin.focusUndo === true);
         ok(t + ' after an Undo, focus is back on the pin\'s Unpin', unpin.focusBack === true);
@@ -227,10 +227,39 @@ function contrastFn() {
             return { at5, at82: has() };
           }, PINS);
           ok(t + ' Undo is offered for eight seconds, then goes', timed.at5 === true && timed.at82 === false, JSON.stringify(timed));
+          // An Undo pressed just before the deadline whose answer comes after it still counts: the line waits for the
+          // answer, then the room is read again and the person is told.
+          const edge = await page.evaluate(async (pins) => {
+            let release; const gate = new Promise((r) => { release = r; });
+            let hold = false, reads = 0;
+            window.fetch = async () => { if (hold) await gate; return { ok: true, status: 200, json: async () => ({}) }; };
+            window.loadRoom = () => { reads += 1; };
+            /* Over file:// the page finds no projects and goes back to its list after a while, which lets go of the room;
+               in a real room PJ_CURRENT stays put, so hold it for this block's long waits. */
+            PJ_CURRENT = 'p1';
+            const keep = setInterval(() => { PJ_CURRENT = 'p1'; }, 20);
+            pjPinsSet({ rows: [], pinned: pins });
+            document.querySelector('#pj-pins button[data-pin-unpin="merge-hold"]').click();
+            await new Promise((r) => setTimeout(r, 50));
+            pjPinsSet({ rows: [], pinned: [pins[1]] });
+            await new Promise((r) => setTimeout(r, 7500));
+            hold = true;
+            const before = reads;
+            if (!document.querySelector('#pj-pins button[data-pin-undo="merge-hold"]')) clearInterval(keep);
+            if (!document.querySelector('#pj-pins button[data-pin-undo="merge-hold"]')) return { waiting: 'no Undo at 7.5s', html: document.getElementById('pj-pins').innerHTML.slice(0, 300), undo: JSON.stringify(pjPinUndo), here: PJ_CURRENT, pid: document.getElementById('pj-pins').dataset.pid };
+            document.querySelector('#pj-pins button[data-pin-undo="merge-hold"]').click();
+            await new Promise((r) => setTimeout(r, 1000));   // past the deadline, the answer still on its way
+            const waiting = !!document.querySelector('#pj-pins button[data-pin-undo="merge-hold"]');
+            release();
+            await new Promise((r) => setTimeout(r, 400));
+            clearInterval(keep);
+            return { waiting, read: reads - before, say: (document.getElementById('pj-room-said') || {}).textContent || '', undoLeft: pjPinUndo };
+          }, PINS);
+          ok(t + ' an Undo answered after the deadline still reads the room', edge.waiting === true && edge.read === 1 && edge.undoLeft === null, JSON.stringify(edge));
         }
         ok(t + ' Unpin posts room/unpin with the kind', unpin.calls.length === 2 && /\/api\/project\/p1\/room\/unpin$/.test(unpin.calls[1].url) && unpin.calls[1].body && unpin.calls[1].body.kind === 'merge-hold', JSON.stringify(unpin.calls));
-        ok(t + ' a refused unpin says so, reads nothing, and Unpin works again', /could not unpin/.test(unpin.refused.say) && unpin.refused.disabled === false && unpin.refused.reads === 0, JSON.stringify(unpin.refused));
-        ok(t + ' an unpin reads the room again', unpin.reads === 1 && unpin.say === '', JSON.stringify({ reads: unpin.reads, say: unpin.say }));
+        ok(t + ' a refused unpin says so, reads the room again, and Unpin works again', /could not unpin/.test(unpin.refused.say) && unpin.refused.disabled === false && unpin.refused.reads === 1, JSON.stringify(unpin.refused));
+        ok(t + ' an unpin reads the room again', unpin.reads === 2 && unpin.say === '', JSON.stringify({ reads: unpin.reads, say: unpin.say }));
 
         // A room change: the last room's strip goes, and a line painted for it (left on screen) acts on nothing.
         // A second click on Undo or Unpin while the first is on its way sends nothing more, even after a repaint.
