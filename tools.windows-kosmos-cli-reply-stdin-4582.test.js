@@ -42,7 +42,7 @@ const kept = () => ({ body: { kept: true } });
 const piped = (text) => async () => ({ text, ended: true });
 const noRead = (why) => async () => { throw new Error('stdin was read ' + why); };
 function takeSaved(r) {
-  const m = r.err.match(/saved at (\S+)/);
+  const m = r.err.match(/saved at (\S+?),?(?:\s|$)/);   // kosmos#11119: the maybe wording puts a comma after the path
   assert.ok(m, 'the piped reply was not kept: ' + r.err);
   const body = fs.readFileSync(m[1], 'utf8');
   fs.rmSync(path.dirname(m[1]), { recursive: true });
@@ -100,6 +100,15 @@ test('#4582: unreachable keeps the piped reply; a timeout is a "maybe" (exit 3) 
   assert.match(slow.err, /may have been kept/);
   assert.match(slow.err, /this reply was sent at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z)\. In a minute, run kosmos reply --status: if the time it gives for your last reply is \1 or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not\./, 'kosmos#11114: the line names the check');
   assert.doesNotMatch(slow.err, /saved at/);
+});
+
+test('#11119: a reply whose answer is CUT after it went is a "maybe" (exit 3) that names the check and keeps the piped copy, never "Is it running?"', async () => {
+  const cut = await run(['reply', '--stdin'], () => { const e = new TypeError('fetch failed'); e.cause = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }); throw e; }, piped('CUT'));
+  assert.equal(cut.code, 3, cut.err);
+  assert.match(cut.err, /could not keep that\. It may still have happened: this reply was sent at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z)\. In a minute, run kosmos reply --status: if the time it gives for your last reply is \1 or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not\. It does not need a restart\./);
+  assert.doesNotMatch(cut.err, /Is it running/);
+  assert.match(cut.err, /may not have been sent; a copy is saved at/);
+  assert.equal(takeSaved(cut), 'CUT');
 });
 
 test('#4582: a reply too large for the board is refused before sending, and kept', async () => {
