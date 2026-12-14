@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnpool-0861
-diff_hash: 24e7fc293dbd6e753a4af64553662bde8f5203cdfc4955579f22dbb32d6e8a79
+diff_hash: 59b1fdccdf170a3dd243d1c199de2b679e637d83278ce7e9313d7154f59518dc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-14T21:53:51Z
-iterations: 10
+timestamp: 2026-12-14T22:33:28Z
+iterations: 12
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 10 (3 after the rebase onto efbf0a9fd4 at 15:45, which added the #11108 note; 3 before the rebase onto main 28a9e7408a, 2 after it, 2 after the rebase onto 6b0db6a659 and the check against Angel's 0.8.61 freeze list)
+**Iterations:** 12 (2 after the rebase onto the 0.8.61 freeze base f88e7e2a5d; 3 after the rebase onto efbf0a9fd4 at 15:45, which added the #11108 note; 3 before the rebase onto main 28a9e7408a, 2 after it, 2 after the rebase onto 6b0db6a659 and the check against Angel's 0.8.61 freeze list)
 **Converged:** Yes
 **Total findings:** 27 (0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 25 NITs)
 **Fixed:** 9 (both WARNINGs and seven NITs on wording) | **Deferred:** 0 actionable | **Asked (awaiting user):** 0
@@ -112,6 +112,26 @@ After the rebase onto efbf0a9fd4 (15:45): validation (yarn test:pre-pr through v
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
 - [NIT] the 0.8.60 notesOnly item still pending (by design, stamped)
 - [NIT] re-read at the cut (the plan's open step)
+**Converged** - no new actionable findings.
+
+At the freeze (rebased onto f88e7e2a5d, Splinter 16:19): validation PASSED on head b8db9da2a2, 4959 tests, 4953 pass, 0 fail, hash 59b1fdccdf17.
+
+#### Iteration 11 (at the freeze: highlight 5 and the marketplace note)
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [BLOCKER] release/whats-new-pool.json (the marketplace note) - untagged, so Windows agents were told of a verb their CLI lacks (PERSON_ONLY_VERBS) --> FIXED (b8db9da2a2: tagged mac)
+- [WARNING] same note - taught agents the person-only switch, kosmos marketplace on, while it is Josh's trial --> FIXED (b8db9da2a2: the note names no switch)
+- [WARNING] .claude/plans/wnpool-0861.md:24 - "none is tagged to a platform" false for that note --> FIXED (b8db9da2a2)
+- [NIT] highlight 5's Mac tag rests on #11097's inferred premise --> recorded in the plan (b8db9da2a2)
+- [NIT] the 0.8.60 note left pending (by design)
+
+#### Iteration 12
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+- [NIT] removed-account line could name Show it (deliberate, as iterations 8 and 9)
+- [NIT] feedback day's Community section (#10971) not named in the plan (left out as smaller, per the plan's rule)
+- [NIT] Source section's PR count dated to an earlier re-read
 **Converged** - no new actionable findings.
 
 ### Final Ledger
