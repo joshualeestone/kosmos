@@ -5346,7 +5346,7 @@
     },
     {
       "title": "Remove your main Claude account",
-      "line": "Your first Claude account now has Remove in Settings, AI Models. It stays gone until you sign in to it again in Kosmos.",
+      "line": "Your main Claude account now has Remove in Settings, AI Models. It stays gone until you sign in to it again in Kosmos.",
       "icon": "shield",
       "rank": 3,
       "since": "0.8.61",
@@ -5362,7 +5362,7 @@
     },
     {
       "title": "Pin a post from the command line",
-      "line": "kosmos room pin and unpin, and kosmos post --pin, keep up to five posts at the top of a room, one for each one-word kind such as status.",
+      "line": "kosmos room pin and unpin, and kosmos post --pin, keep up to five posts at the top of a room, one for each kind, such as status.",
       "icon": "list",
       "rank": 206,
       "notesOnly": true,
