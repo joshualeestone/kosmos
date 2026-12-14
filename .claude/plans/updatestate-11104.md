@@ -26,7 +26,7 @@ view: the current version, the version on offer, the rollback target, and the la
    does not need them and an agent does: `available()` (what is published, whatever this board can do about it),
    `installedRoot()` (is this an install that updates itself), `rolledBackTo(running)` (did a rollback land here),
    and `windowsJournalRead()` (the Windows helper's own last outcome, now exported, with the journal's `updatedAt`).
-   Fields: platform, running, installed, channel, look, latest, offer, manual, rollback, rolledBackHere, phase,
+   Fields: platform, running, installed, channel, look, newer, offer, manual, rollback, rolledBackHere, phase,
    attempt, journal. It starts no install, no look and no network call: a test pins that the route calls none of
    poke, refresh, beginInstall or rollback.
 2. `engine/updatestatewords.js`: pure, requires nothing, the lines both CLIs print. It says "nothing newer is out"
@@ -79,3 +79,13 @@ prints it, so a stale look reads as stale rather than as current.
   the running version and returns false off Windows, so it cannot outlive a later update.
 - Reworded: the no-attempt line says "This board holds no record of a failed or unfinished update", since a record
   is cleared by a later success or a restart.
+- Fixed: on Windows a null rollback offer says "This board offers no rollback right now", not "no earlier build is
+  kept": rollbackOffer() is also null when a kept build is withheld (another board owns the install, a OneDrive or
+  Program Files location, the kept copy being removed).
+- Fixed: the not-an-install line no longer names a source run as its cause (on Windows a bundle running from the
+  updater's work folder reads the same).
+- Renamed: the answer's `latest` field is `newer` (a published version newer than the one running, else null).
+- Changed existing test: cli.exit-status-help-7886 pins "kosmos update --if-newer also ends with 3", since
+  `--status` exits 1 on a refusal like most verbs.
+- Deferred: a Windows status record cannot say whether a failed run was a rollback (windowsStatusRecord drops that
+  flag), so the attempt line words it as an update; the journal line beside it does say rollback.

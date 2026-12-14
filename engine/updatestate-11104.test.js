@@ -45,7 +45,7 @@ test('kosmos#11104: a board on the latest build says what runs, that nothing new
   assert.deepEqual(s, {
     platform: 'darwin', running: '0.8.60', installed: true, channel: 'prod',
     look: { looked: true, reached: true, readable: true, at: AT_ISO },
-    latest: null, offer: null, manual: null, rollback: null, rolledBackHere: false, phase: null, attempt: null, journal: null,
+    newer: null, offer: null, manual: null, rollback: null, rolledBackHere: false, phase: null, attempt: null, journal: null,
   });
   assert.deepEqual(renderLines(s), [
     'Kosmos 0.8.60 is running, on the prod channel.',
@@ -80,7 +80,7 @@ test('kosmos#11104: an offer, and each of the three manual forms, say the versio
 });
 
 test('kosmos#11104: a Kosmos that is not an install says so, and still says what is published', () => {
-  const NOT = 'This Kosmos is not an install that updates itself (a copy run from its source folder updates from git), so it offers no update here.';
+  const NOT = 'This Kosmos is not an install that updates itself, so it offers no update here.';
   const l = lines({ installedRoot: () => null });
   assert.ok(l.includes(NOT), l.join('\n'));
   assert.ok(l.includes('Nothing newer is out (Kosmos last looked at ' + AT_ISO + ').'), 'nothing newer is a fact about the release list: ' + l.join('\n'));
@@ -107,7 +107,8 @@ test('kosmos#11104: an install that could not be read is never called a source r
 
 test('kosmos#11104: Windows names the rollback target, or that there is none, and a version a rollback landed on', () => {
   assert.ok(lines({ rollbackOffer: () => ({ version: '0.8.59' }) }, 'win32').includes('The Roll back button would return to Kosmos 0.8.59, the build kept from before the last update.'));
-  assert.ok(lines({}, 'win32').includes('No earlier build is kept, so there is nothing to roll back to.'));
+  assert.ok(lines({}, 'win32').includes('This board offers no rollback right now.'));
+  assert.ok(!lines({}, 'win32').some((x) => /No earlier build is kept/.test(x)), 'a withheld rollback is not "nothing kept"');
   assert.ok(!lines({}, 'darwin').some((x) => /roll back/i.test(x)), 'the Mac has no rollback, so it says nothing about one');
   assert.ok(lines({ rolledBackTo: (v) => v === '0.8.60' }, 'win32').includes('This version is where a rollback landed.'));
   assert.ok(!lines({ rolledBackTo: () => false }, 'win32').some((x) => /rollback landed/.test(x)));

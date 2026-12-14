@@ -108,14 +108,14 @@ test('kosmos#11104: the route answers the update state, and both CLIs print the 
     });
     assert.equal(got.status, 200);
     const b = got.body;
-    assert.deepEqual(Object.keys(b).sort(), ['attempt', 'channel', 'installed', 'journal', 'latest', 'look', 'manual', 'offer', 'phase', 'platform', 'rollback', 'rolledBackHere', 'running'].sort());
+    assert.deepEqual(Object.keys(b).sort(), ['attempt', 'channel', 'installed', 'journal', 'look', 'manual', 'newer', 'offer', 'phase', 'platform', 'rollback', 'rolledBackHere', 'running'].sort());
     assert.equal(b.running, require('./package.json').version);
     assert.equal(b.platform, process.platform);
     assert.equal(b.installed, false, 'a test board runs from its source folder');
 
     assert.equal(got.mac.code, 0, got.mac.both);
     assert.match(got.mac.stdout, new RegExp('^Kosmos ' + b.running.replace(/\./g, '\\.') + ' is running'));
-    assert.match(got.mac.stdout, /^This Kosmos is not an install that updates itself \(a copy run from its source folder updates from git\), so it offers no update here\.$/m);
+    assert.match(got.mac.stdout, /^This Kosmos is not an install that updates itself, so it offers no update here\.$/m);
     assert.ok(!got.mac.both.includes(sb), 'a path reached what the agent reads');
 
     assert.equal(got.json.code, 0, got.json.both);
@@ -182,5 +182,10 @@ test('kosmos#11104: the Windows verb prints the words for the board\'s answer, -
     assert.equal(bad.code, 2, args.join(' ') + ': ' + bad.both);
     assert.match(bad.both, /Usage: kosmos update --status \[--json\]/);
     assert.deepEqual(bad.asked, [], 'a usage error asks the board nothing');
+  }  for (const h of ['-h', '--help']) {   // asking for help is not an error, as on the Mac
+    const help = await windowsCli(['--status', h], {});
+    assert.equal(help.code, 0, h + ': ' + help.both);
+    assert.match(help.both, /Usage: kosmos update --status \[--json\]/);
+    assert.deepEqual(help.asked, []);
   }
 });

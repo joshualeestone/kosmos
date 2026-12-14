@@ -45,7 +45,7 @@ function build(u, platform) {
       : null,
     // What is published, whatever this board can do about it (available(): the cached look, never the network). The
     // words key "nothing newer" on this and the look, not on the offers below, which are also gated on this board.
-    latest: versionOf(read(() => u.available())),
+    newer: versionOf(read(() => u.available())),   // a published version newer than the one running, else null
     offer: versionOf(read(() => u.installOffer())),
     // The three forms manualOffer gives: a command (Linux), a download (Windows under OneDrive or Program Files), or
     // the reason this board holds back (an install it does not run). Only those fields: nothing else is passed on.

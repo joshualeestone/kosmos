@@ -5415,6 +5415,7 @@ async function verbStartCheck(ctx, args) {
    the app installs updates, so there is no --if-newer here. The board token only: it is the board's own state. */
 async function verbUpdate(ctx, args) {
   const a = args || [];
+  if (a[0] === '--status' && (a[1] === '-h' || a[1] === '--help')) { ctx.out(USAGE.update); return 0; }   // as the Mac CLI
   if (a[0] !== '--status' || a.length > 2 || (a.length === 2 && a[1] !== '--json')) { ctx.err(USAGE.update); return 2; }
   const r = await ctx.call('GET', '/api/update/state', undefined, { agent: false });
   if (!r.reached) return ctx.unreachable('read what it knows about its updates');

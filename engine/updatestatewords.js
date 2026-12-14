@@ -45,7 +45,7 @@ function renderLines(s) {
     ? 'Kosmos ' + s.running + ' is running' + (s.channel ? ', on the ' + s.channel + ' channel' : '') + '.'
     : 'Kosmos could not say which version is running.');
   if (s.installed === false) {
-    lines.push('This Kosmos is not an install that updates itself (a copy run from its source folder updates from git), so it offers no update here.');
+    lines.push('This Kosmos is not an install that updates itself, so it offers no update here.');
   }
   if (s.offer) {
     lines.push('Kosmos ' + s.offer + ' is out, and this board can install it.');
@@ -55,8 +55,8 @@ function renderLines(s) {
     else if (m.command) lines.push('Kosmos ' + m.version + ' is out. Install it with: ' + m.command);
     else if (m.download) lines.push('Kosmos ' + m.version + ' is out, but this folder cannot update itself. Download it from: ' + m.download);
     else lines.push('Kosmos ' + m.version + ' is out.');
-  } else if (s.latest) {
-    lines.push('Kosmos ' + s.latest + ' is out' + (s.installed === false ? '.' : ', but this board offers no way to install it from here.'));
+  } else if (s.newer) {
+    lines.push('Kosmos ' + s.newer + ' is out' + (s.installed === false ? '.' : ', but this board offers no way to install it from here.'));
   } else {
     const look = s.look && typeof s.look === 'object' ? s.look : null;
     if (!look || look.looked !== true) {
@@ -70,7 +70,7 @@ function renderLines(s) {
   if (s.platform === 'win32') {
     lines.push(s.rollback
       ? 'The Roll back button would return to Kosmos ' + s.rollback + ', the build kept from before the last update.'
-      : 'No earlier build is kept, so there is nothing to roll back to.');
+      : 'This board offers no rollback right now.');   // null also when a kept build is withheld (owner, location, removal)
   }
   if (s.rolledBackHere === true) lines.push('This version is where a rollback landed.');
   const a = s.attempt && typeof s.attempt === 'object' ? s.attempt : null;
