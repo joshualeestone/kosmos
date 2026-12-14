@@ -16,7 +16,7 @@ Card: kosmos#11111. Splinter's call (2026-12-14 16:21): with no setting saved, t
 9. `kosmos marketplace` usage line says on is the default.
 
 ## Left out
-- Opening New Agent from a `?tab=create` link never reads the setting, so "Create a Team of Agents" there opens the plain Team step even while the marketplace is on. That was true before this change for anyone who ran `kosmos marketplace on`; the default makes it everyone's. Workflow teams still go to guided setup from that step. A follow-up card, not this one.
+- Opening New Agent from a `?tab=create` link never reads the setting, so "Create a Team of Agents" there opens the plain Team step even while the marketplace is on. That was true before this change for anyone who ran `kosmos marketplace on`; the default makes it everyone's. Workflow teams still go to guided setup from that step. Filed as kosmos#11113 (two `showTab('create')` callers skip the read too).
 - The page's fallback when it cannot read the setting stays off (an old server, or a failed fetch). That is the safe side, and it only applies when the server does not answer.
 
 ## Weakest premise
