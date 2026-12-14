@@ -654,9 +654,24 @@ test('#11058: one writer is named alone; more than three are cut to three and a 
       messages.sendPost({ fromPane: '%7', project: PROJECT, text }, board.agents, members); return tmux; };
     say('kano', 'kano alone');
     assert.match(typedTo(say('angel', '@monalisa one'), 'monalisa').join(''), /1 earlier post in the last hour was not sent to you, from kano\./);
-    say('ada', 'ada says'); say('pigeonpete', 'pete says'); say('monalisa', 'mine'); say('angel', 'angel says');
+    say('ada', 'ada says'); say('pigeonpete', 'pete says'); say('monalisa', 'mine');
+    // Review 2: exactly three writers are all named, with no "and 0 more".
+    assert.match(typedTo(say('angel', '@monalisa three'), 'monalisa').join(''), /3 earlier posts in the last hour were not sent to you, from kano, ada and pigeonpete\./);
+    say('angel', 'angel says');
     assert.match(typedTo(say('angel', '@monalisa two'), 'monalisa').join(''),
       /4 earlier posts in the last hour were not sent to you, from kano, ada, pigeonpete and 1 more\./);
+  });
+});
+
+test('#11058 review 2: a stored sender outside the name rule reads as "someone", so it cannot break the note', () => {
+  withFleet(room(), (board) => {
+    fs.mkdirSync(require('node:path').dirname(messages.LOG), { recursive: true });
+    fs.appendFileSync(messages.LOG, JSON.stringify({ kind: 'post', id: 'old1', project: PROJECT, from: 'odd]name\nx', to: ['angel'],
+      text: 'an older row', at: new Date().toISOString(), outcomes: { angel: 'placed' } }) + '\n');
+    const ask = post(board, 'angel', '@monalisa seen it?');
+    const typed = typedTo(ask.tmux, 'monalisa').join('');
+    assert.match(typed, /1 earlier post in the last hour was not sent to you, from someone\. Read the room with: kosmos room fleetbuilders\]/);
+    assert.doesNotMatch(typed, /odd/);
   });
 });
 
