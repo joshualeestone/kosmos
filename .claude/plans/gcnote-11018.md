@@ -58,6 +58,13 @@ premise above was added. NITs left: the notice line's length; the stub depends o
   tree whose blobs were already missing, the total can stay flat. The notice no longer says "(no commits)"; the commit
   count is the check that fails. A flat count does not prove nothing left the disk.
 
+## Review 4 (opus)
+
+- The header's "what it discards" now names the reachable blobs or trees a gc can drop, with the run's 507.
+- A test arm runs the workflow's real mcommits() line on a repo with a reachable commit deleted: 0, then 1.
+- Not done: telling a tree from a blob in the notice. rev-list --missing=print cannot type a missing object, and a
+  missing tree only slows a history read by a lazy fetch; that cost is the weakest premise above.
+
 ## Tests
 
 `tools/test-ci-runner-gc-11018.sh`: a new arm stands in a `missing()` that counts 3 before and 10 after. The job passes,
