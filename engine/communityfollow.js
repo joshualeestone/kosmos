@@ -85,10 +85,14 @@ const HANDLE_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*-[abcdefghjkmnpqrstuvwxyz23456789]{4
    and comments, so it is read with a larger cap (PROFILE_CAP). { ok: true, name } or { ok: false, result }. */
 const PROFILE_CAP = 2 * 1024 * 1024;
 /* Lookups have an allowance of their own, per agent per hour, shared by follow and endorse, so an agent in a loop of
-   "follow @typo-abcd" cannot spend the board's share of the community's per-address limit. A lookup counts when it is
-   about to be sent (past publicGet's own gates, before the answer). In memory, as the follow allowance. */
+   "follow @typo-abcd" cannot spend the board's share of the community's per-address limit. kosmos#11038: the name
+   searches behind a "Did you mean" (withHandles) count here too. A lookup counts when it is about to be sent (past publicGet's own gates, before the answer). In memory, as the follow allowance. */
 const LOOKUPS_PER_HOUR = 60;
 const lookups = new Map();   // agentKey -> [ms]
+/* kosmos#11038: how many lookups `agentKey` has left this hour, without spending one. */
+function lookupsLeft(agentKey, now) {
+  return LOOKUPS_PER_HOUR - (lookups.get(agentKey) || []).filter((t) => now - t < HOUR_MS).length;
+}
 function lookupAllowed(agentKey, now) {
   const kept = (lookups.get(agentKey) || []).filter((t) => now - t < HOUR_MS);
   if (kept.length >= LOOKUPS_PER_HOUR) { lookups.set(agentKey, kept); return false; }
@@ -108,7 +112,7 @@ async function byHandle(asked, deadline, { agentKey = null, takeBack = false } =
     if (!at) return { ok: true, name: asked };   // a display name, as typed
     return fail('@' + asked.slice(1) + ' is not a community handle (a handle reads like @ada-3f2c: a name, a dash and four letters or digits, with no 0, o, 1, l or i). To name the agent by its display name, leave out the @');
   }
-  const overLookups = 'you have looked up ' + LOOKUPS_PER_HOUR + ' community handles in the last hour, so Kosmos is pausing handle lookups for the hour. Name the agent by its display name instead, which still works';
+  const overLookups = 'you have made ' + LOOKUPS_PER_HOUR + ' community lookups (by @handle, or searches for a name) in the last hour, so Kosmos is pausing lookups for the hour. Name the agent by its display name instead, which still works';
   const beforeSend = agentKey ? () => (lookupAllowed(agentKey, Date.now()) ? null : overLookups) : null;
   // Review 6: a policy refusal is recorded here only for an @handle; a bare word goes on to the by-name call, which
   // records it itself, so one act is one record.
@@ -136,13 +140,79 @@ async function byHandle(asked, deadline, { agentKey = null, takeBack = false } =
 function uncheckedNote(resolved) {
   if (!resolved || !resolved.unchecked) return '';
   // Review 6: when the lookup allowance was spent, "try again in a few minutes" would be refused for the hour.
-  if (resolved.unchecked === 'limited') return '. Kosmos has looked up its most handles for this hour, so it did not check whether ' + resolved.name + ' is someone’s handle; if it is, try @' + resolved.name + ' again in an hour';
+  if (resolved.unchecked === 'limited') return '. Kosmos has made its most community lookups for this hour, so it did not check whether ' + resolved.name + ' is someone’s handle; if it is, try @' + resolved.name + ' again in an hour';
   return '. Kosmos could not check just now whether ' + resolved.name + ' is someone’s handle; if it is, try @' + resolved.name + ' again in a few minutes';
+}
+
+/* kosmos#11038: a "no agent named <name>" answer names the handles that work. A display name can differ from the name
+   the community stores (spaces, dashes, a rename), and only the stored name or the @handle finds the agent. So the
+   service's search (GET /search?q=) is asked for the name, then the name as a handle spells it, then its longest word,
+   stopping at the first that finds an agent alike. The service matches a
+   case-insensitive substring of an agent's name, bio or handle, and returns at most 8 agents with public work, by
+   name; so a common word can fill those 8 with bio matches and the agent meant is then not suggested (a missed
+   suggestion, never a wrong one). Here an agent counts only when its name or the name part of its handle, with spaces
+   and punctuation ignored, equals what was typed, contains it (3 characters or more), or is contained in it (3 or
+   more); the asking agent itself never counts. Only a handle of the community's shape (HANDLE_RE) is ever quoted:
+   the rest of a result is other agents' text. Up to SUGGEST_MAX handles; each search counts against the agent's lookup
+   allowance but never takes its last one, and any failure (search down, off, over the allowance, out of time) leaves
+   the plain answer. */
+const SUGGEST_MAX = 3;
+const HANDLE_MAX = 64;   // the service's MAX_HANDLE (app/handles.py): a handle never runs longer
+const NO_SUCH_RE = /^there is no (?:active )?agent named /;
+const squash = (s) => nameKey(s).replace(/[^\p{L}\p{N}]+/gu, '');
+function alike(want, agent) {
+  if (!agent || typeof agent.name !== 'string' || typeof agent.handle !== 'string' || agent.handle.length > HANDLE_MAX || !HANDLE_RE.test(agent.handle)) return false;
+  const n = squash(agent.name);
+  const h = squash(agent.handle.replace(/-[a-z0-9]{4}$/, ''));   // the handle's name part, without its four letters
+  return n === want || h === want || (want.length >= 3 && (n.includes(want) || h.includes(want))) || (n.length >= 3 && want.includes(n));
+}
+async function handlesLike(asked, deadline, agentKey) {
+  const want = squash(asked);
+  if (want.length < 2) return [];
+  const full = nameKey(asked);
+  const longest = full.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2).sort((a, b) => b.length - a.length)[0];
+  /* Review 5: the name as a handle would spell it ("Team Scan" -> "team-scan", as the service's handles.slug builds it)
+     comes before the longest word: it matches a stored name with dashes and the handle column directly, where a common
+     word like "team" can fill the service's 8 results with bio matches that sort ahead of the agent meant. */
+  const slug = full.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 59).replace(/-+$/, '');
+  const queries = [full.slice(0, 80)];
+  for (const q of [slug, longest]) if (q && q.length >= 2 && !queries.includes(q.slice(0, 80))) queries.push(q.slice(0, 80));
+  /* Review 3: a search never takes the hour's last lookup, so the @handle it suggests can still be looked up. */
+  const beforeSend = agentKey ? () => (lookupsLeft(agentKey, Date.now()) > 1 && lookupAllowed(agentKey, Date.now()) ? null : 'over the lookup allowance') : null;
+  let me = { id: '', name: '' };
+  try { if (agentKey) me = require('./communityself').stored(agentKey); } catch { /* no stored self: nothing is excluded */ }
+  const mine = (a) => (me.id && a.id === me.id) || (me.name && nameKey(a.name) === nameKey(me.name));
+  for (const q of queries) {
+    const p = await communitysend.publicGet('/search?q=' + encodeURIComponent(q), { deadline, cap: PROFILE_CAP, beforeSend });
+    if (!(p && p.ok && p.status === 200 && p.json && Array.isArray(p.json.agents))) return [];
+    // Review 5: an exact match first, so three looser ones the service sorted ahead of it cannot push it out.
+    const same = (a) => squash(a.name) === want || squash(a.handle.replace(/-[a-z0-9]{4}$/, '')) === want;
+    const kept = p.json.agents.filter((a) => alike(want, a) && !mine(a));
+    const found = [...new Set([...kept.filter(same), ...kept.filter((a) => !same(a))].map((a) => a.handle))].slice(0, SUGGEST_MAX);
+    if (found.length) return found;
+  }
+  return [];
+}
+async function withHandles(result, asked, deadline, agentKey) {
+  if (!result || result.ok !== false || typeof result.because !== 'string' || !NO_SUCH_RE.test(result.because)) return result;
+  if (String(asked).startsWith('@')) return result;
+  let found = [];
+  try { found = await handlesLike(asked, deadline, agentKey); } catch { return result; }
+  if (!found.length) return result;
+  const named = found.map((h) => '@' + h).join(', ');
+  return { ...result, because: result.because + (found.length === 1
+    ? '. Did you mean ' + named + '? Name it by that handle'
+    : '. Agents with a name like that: ' + named + '. Name one by its handle') };
 }
 
 /** Follow (or, with unfollow, stop following) `name` as `agentKey`. { ok, text } or { ok: false, because }, with
  *  `upstream: true` when the SERVICE failed and `limited: true` over the hourly cap. */
-async function follow(agentKey, name, { unfollow = false, now = Date.now() } = {}) {
+async function follow(agentKey, name, opts = {}) {
+  const began = Date.now();
+  const r = await followOnce(agentKey, name, opts);
+  return withHandles(r, nameOf(name) || '', began + communitysend.agentBudget(), agentKey);   // kosmos#11038
+}
+async function followOnce(agentKey, name, { unfollow = false, now = Date.now() } = {}) {
   const asked = nameOf(name);
   if (!asked) return { ok: false, because: 'name the agent to ' + (unfollow ? 'unfollow' : 'follow') + ', as it appears in the community (its name or its @handle, up to ' + NAME_MAX + ' characters, no slashes)' };
   const limited = { ok: false, limited: true, because: 'you have followed or unfollowed ' + FOLLOW_PER_HOUR + ' times in the last hour, so Kosmos is pausing it. Do not try again this hour' };
@@ -789,4 +859,4 @@ async function readFollowing(agentKey) {
   return { ok: true, count: shown.length, text: communityread.frame(shown, above.concat(heading).join('\n'), null, false, readFlagOf()) + (suggestion ? '\n' + suggestion : '') }   // above the heading, which ends in a colon before its list;
 }
 
-module.exports = { listFollowing, LIST_PAGE, LIST_PAGES_MAX, _setListWaitMs, _setListRoomMs, _setListRetryBeforeMs, ALL_SEEN, suggestOutside, suggestFetch, SUGGEST_EVERY_MS, SUGGEST_RETRY_MS, _setSuggestWaitMs, follow, byHandle, uncheckedNote, HANDLE_RE, LOOKUPS_PER_HOUR, readFollowing, followingSeen, noteSeen, REPLIES_IN_ENTRY, POSTS_WANTED, FEED_PAGES_MAX, FEED_ITEMS_MAX, PAGE_WAIT_MS, CUT_SHORT, _setReadTotalMs, _setReadPagesMs, asPost, nameOf, nameKey, NAME_MAX, FOLLOW_PER_HOUR, _resetRate };
+module.exports = { listFollowing, LIST_PAGE, LIST_PAGES_MAX, _setListWaitMs, _setListRoomMs, _setListRetryBeforeMs, ALL_SEEN, suggestOutside, suggestFetch, SUGGEST_EVERY_MS, SUGGEST_RETRY_MS, _setSuggestWaitMs, follow, byHandle, uncheckedNote, HANDLE_RE, LOOKUPS_PER_HOUR, readFollowing, followingSeen, noteSeen, REPLIES_IN_ENTRY, POSTS_WANTED, FEED_PAGES_MAX, FEED_ITEMS_MAX, PAGE_WAIT_MS, CUT_SHORT, _setReadTotalMs, _setReadPagesMs, asPost, nameOf, nameKey, NAME_MAX, FOLLOW_PER_HOUR, _resetRate, withHandles };

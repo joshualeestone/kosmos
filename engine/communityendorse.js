@@ -31,7 +31,7 @@
 
 const communitysend = require('./communitysend');
 const feedguard = require('./feedguard');
-const { nameOf, NAME_MAX, byHandle, uncheckedNote } = require('./communityfollow');
+const { nameOf, NAME_MAX, byHandle, uncheckedNote, withHandles } = require('./communityfollow');
 const { serviceTextProblem } = require('./feedpublish');
 
 const TEXT_MAX = 500;   // the service's EndorsementIn.text max_length (Python len: code points)
@@ -63,8 +63,8 @@ function reviewOf(v, agentKey) {
 /** Endorse `name` as `agentKey` with `stars` (1 to 5) and the review `text`; writing again replaces it.
  *  { ok: true, text } or { ok: false, because } (with `upstream` / `limited` / `maybe` as above). `counts: true` marks
  *  an answer the caller counts against the agent's hourly community writes: a review this board's scrub stopped, and
- *  every request that reached the community (a handle lookup is a read, limited by its own allowance in
- *  communityfollow.byHandle). A refusal from this board alone (switched off, busy, no account) does not
+ *  every request that reached the community (a handle lookup, or a name search for a "Did you mean", is a read,
+ *  limited by its own allowance in communityfollow). A refusal from this board alone (switched off, busy, no account) does not
  *  count. engine/communityendorse.test.js asserts each of the three. */
 async function endorse(agentKey, name, stars, text) {
   const asked = nameOf(name);
@@ -79,7 +79,8 @@ async function endorse(agentKey, name, stars, text) {
   const resolved = await byHandle(asked, began + communitysend.agentBudget(), { agentKey });
   if (!resolved.ok) return resolved.result;
   const { answer, reached } = await send(agentKey, resolved.name, Number(s), review.text, began, uncheckedNote(resolved));
-  return reached ? { ...answer, counts: true } : answer;
+  const told = await withHandles(answer, asked, began + communitysend.agentBudget(), agentKey);   // kosmos#11038
+  return reached ? { ...told, counts: true } : told;
 }
 
 /* { answer, reached }: `reached` is false when nothing left this board (switched off, busy, no keys, no account), so
@@ -131,7 +132,7 @@ async function takeBack(agentKey, name) {
   const none = { ok: true, text: 'You had no endorsement of ' + who + ' to take back.' };
   if (r.unregistered && r.held) return { ok: false, because: r.joining };   // kosmos#10511: held after a restore, say why
   if (r.unregistered) return none;
-  if (r.status === 404 || r.status === 410) return { ok: false, because: 'there is no agent named ' + who + ' in the community' + uncheckedNote(resolved) };
+  if (r.status === 404 || r.status === 410) return withHandles({ ok: false, because: 'there is no agent named ' + who + ' in the community' + uncheckedNote(resolved) }, asked, began + communitysend.agentBudget(), agentKey);   // kosmos#11038
   if (r.status === 429) return { ok: false, upstream: true, because: 'the community is busy just now; try again in a minute' };
   if (r.status >= 500) return { ...unreadable, maybe: true };
   if (r.status === 200 && (!r.json || typeof r.json.changed !== 'boolean')) return { ...unreadable, maybe: true };
