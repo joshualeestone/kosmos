@@ -65,6 +65,15 @@ card() {  # <name> -> a status card JSON for the scenario state
       *)        st=idle ;;
     esac
   fi
+  # kosmos#11050: the Claude agent on Claude Code's external imports question; the OpenAI arm idle, wedged, or on it too.
+  case "$st" in
+    claude-imports-openai-ok|claude-imports-openai-wedge|claude-imports-openai-limit|imports-both)
+      case "$nm" in
+        *openai*) case "$st" in claude-imports-openai-ok) st=idle ;; claude-imports-openai-wedge) st=trust-wedge ;;
+                    claude-imports-openai-limit) st=needs-you-other ;; *) st=imports ;; esac ;;
+        *)        st=imports ;;
+      esac ;;
+  esac
   if [ "$st" = claude-ok-openai-wedge ]; then
     case "$nm" in
       *openai*) st=trust-wedge ;;
@@ -89,6 +98,10 @@ card() {  # <name> -> a status card JSON for the scenario state
     stopped-forever) state=stopped;     because="Claude is not running for this one";;
     needs-you-other) state=needs_you;   because="it has hit its usage limit";;
     needs-you-firstrun) state=needs_you; because="it is asking whether to turn on bypass permissions mode";;
+    # kosmos#11050: a board that sends reason codes (#9701), as every board this gate promotes does: the older-board word
+    # match reads "its folder" as the trust prompt, which is a refusal and never reaches the imports verdict.
+    imports)         state=needs_you;   reason=""; because="it is asking whether its instructions may import files from outside its folder";;
+    imports-near)    state=needs_you;   reason=""; because="it is asking whether its instructions may import files from outside its folder.";;
     rate-limited)    state=rate_limited; because="its account reported a usage limit";;
     # #9701: a board that sends reason codes. The words are deliberately NOT what the older-board fallback matches, so
     # each case shows the gate deciding on the code: reworded trust prompt, trust words on another question, limit words.
@@ -638,6 +651,12 @@ run_case "#9384: an answer to the first message prints the verdict and no resend
 run_case "a create whose answer is lost is still removed (2)" 2 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_CREATE=lost
 run_case "waiting on a usage limit -> cannot-tell (2), not a refusal" 2 --expect "usage or rate limit" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=needs-you-other
 run_case "waiting on ANOTHER first-run question -> do-not-promote (1)" 1 --expect "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=needs-you-firstrun
+# kosmos#11050: Claude Code's external imports question, which Kosmos leaves to the person (#6063).
+run_case "#11050: Claude on the imports question, OpenAI answered -> pass with Claude's first message NOT tested (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok
+run_case "#11050: Claude on the imports question, OpenAI wedged -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-wedge
+run_case "#11050: Claude on the imports question, OpenAI on a usage limit -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-limit
+run_case "#11050: the imports question on the OpenAI arm too is not excused there (a refusal), so no arm answered -> cannot-tell (2)" 2 --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-both
+run_case "#11050 control: a near miss of the board's sentence stays a refusal (1)" 1 --expect "first-run wedge" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-near
 run_case "a rate_limited account -> cannot-tell (2), not a refusal" 2 --expect "rate-limited" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=rate-limited
 # #9701: a board that sends reason codes is routed on the code, never on the words.
 run_case "coded board: reason null, idle -> online (0)" 0 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-idle
@@ -902,6 +921,13 @@ rm -rf "$R" "$ST"*
 NOTOK="$(mktemp -d "${TMPDIR:-/tmp}/aoc-notok.XXXXXX")"
 KOSMOS_STORE_ROOT="$NOTOK" bash "$CHECK" 16180 >/dev/null 2>&1; rc=$?; rm -rf "$NOTOK"
 [ "$rc" = 2 ] && pass "no board.token -> cannot-tell (exit 2)" || bad "no board.token: expected 2, got $rc"
+
+# kosmos#11050: the gate matches the board's own words for the imports question; they must stay the same sentence.
+HERE11050="$(cd "$(dirname "$0")/.." && pwd)"
+gate_words="$(sed -n "s/^IMPORTS_BECAUSE='\(.*\)'$/\1/p" "$HERE11050/tools/staging-agent-online-check.sh")"
+board_words="$(sed -n "s/^const IMPORTS_BECAUSE = '\(.*\)';$/\1/p" "$HERE11050/engine/status.js")"
+if [ -n "$gate_words" ] && [ "$gate_words" = "$board_words" ]; then pass "#11050: the gate's imports sentence is engine/status.js IMPORTS_BECAUSE"
+else bad "#11050: gate imports sentence '$gate_words' != status.js '$board_words'"; fi
 
 rm -rf "$FIXDIR"
 if [ "$fail" = 0 ]; then echo "test-staging-agent-online-check: all arms passed"; exit 0; fi

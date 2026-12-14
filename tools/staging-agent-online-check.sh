@@ -28,6 +28,8 @@
 # spawn wedge definitively; a separate OpenAI/Codex spawn issue may remain and must NOT block
 # shipping the Claude fix + the OpenAI-only gating.
 # Exit 0 both providers came ONLINE (state idle|working, confirmed on 2 consecutive polls) and answered a first message.
+#        Or (kosmos#11050) the Claude agent stopped at Claude Code's external imports question, which Kosmos leaves to the
+#        person, and the OpenAI agent answered a first message; the verdict says Claude's first message was not tested.
 #      1 DO-NOT-PROMOTE (proven bad build, non-forceable): the CLAUDE agent wedged at the trust
 #        prompt (#2129) or another first-run question (anything but a usage or rate limit; on the usual Claude account, see 2), stayed stopped, hit auth_failed, or its create
 #        was refused with a real provider sign-in failure. The #2129 Claude fix is not working.
@@ -42,6 +44,8 @@
 #        that is not the trust prompt, met on a Claude account the check fell back to. Also: the Claude arm is online but the
 #        OpenAI arm could not be determined. Stopped by INT, TERM, HUP or PIPE part way (its agents are still removed).
 #        The invariant: cannot-tell never reads as a pass.
+#        kosmos#11050: the Claude agent stopped at Claude Code's external imports question and the OpenAI arm did not
+#        answer a first message.
 #      3 PARTIAL - the CLAUDE arm is ONLINE but the OpenAI/Codex arm FAILED to come online. This
 #        may be a separate codex-spawn issue #2129 does not fix. The promoter SURFACES which arm
 #        failed and routes the decision (forceable); it must NOT auto-hold the whole promote,
@@ -50,6 +54,8 @@ set -uo pipefail
 
 PORT="${1:-${KOSMOS_PORT:-}}"
 say() { printf '%s\n' "$*"; }
+# kosmos#11050: the board's words for Claude Code's external imports question (engine/status.js IMPORTS_BECAUSE).
+IMPORTS_BECAUSE='it is asking whether its instructions may import files from outside its folder'
 
 # --- store.ROOT + board.token, resolved the same way setup.sh / staging-experience-check
 # do (bundled node reading engine/store) so it cannot drift. Overridable for the test. ---
@@ -883,6 +889,15 @@ create_and_wait() {
     # The cost, taken on purpose: "the usual account is not signed in" is read from this board, the build under test.
     # A build that wrongly reads it so AND brings in a new first-run question is held here, where it was refused.
     # A signed-in default listed after the account used (defaultlater) is not a fallback: FELLBACK_FROM stays empty.
+    # kosmos#11050: Claude Code's own "Allow external CLAUDE.md file imports?" question, which Kosmos leaves to the
+    # person by design (#6063; #8039 shows it on the agent's card). Meeting it shows the board made the agent, Claude
+    # started in its folder, and the board raised the question; it does not show a first message answered. Its own
+    # verdict (4), never answered here. Matched on the board's own sentence (engine/status.js IMPORTS_BECAUSE), which
+    # the test pins to that file.
+    if [ "$prov" = anthropic ] && [ "$because" = "$IMPORTS_BECAUSE" ]; then
+      say "  [$prov] waiting on Claude Code's external imports question at ${POLL_SECS}s: '$because' - Claude started and the board raised the question, which Kosmos leaves to the person (kosmos#6063). Not answered here; its first message was not tested."
+      return 4
+    fi
     if [ "$prov" = anthropic ] && [ -n "$FELLBACK_FROM" ]; then
       say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - on an account the check fell back to, so this is not shown to be the build: cannot tell (HOLD)."
       return 2
@@ -911,10 +926,21 @@ create_and_wait openai "$OPENAI_DIR"; OPENAI_RC=$?
 #     OPENAI_RC 1 -> exit 3 (Claude ONLINE, OpenAI/Codex FAILED: a possible separate codex
 #                            issue #2129 does not fix - SURFACE + route, do not auto-hold)
 #     OPENAI_RC 2 -> exit 2 (Claude ONLINE, OpenAI cannot-tell: HOLD, forceable)
+#   CLAUDE_RC 4 (kosmos#11050: Claude waiting on its external imports question):
+#     OPENAI_RC 0 -> exit 0, said plainly: the OpenAI arm answered its first message on this run, so the board's send
+#                    path was shown; Claude's own first message was not
+#     otherwise   -> exit 2 (cannot tell: neither arm answered a first message)
 [ -z "$ACCOUNT_NOTE" ] || say "$ACCOUNT_NOTE"
 if   [ "$CLAUDE_RC" -eq 1 ]; then
   say "FAIL: the CLAUDE agent did not come online (trust wedge / auth / timeout). DO NOT PROMOTE - the #2129 Claude fix is not working in this build."
   exit 1
+elif [ "$CLAUDE_RC" -eq 4 ]; then
+  if [ "$OPENAI_RC" -eq 0 ]; then
+    say "PASS (Claude first message NOT tested): the Claude agent started and stopped at Claude Code's own external imports question, which Kosmos leaves to the person (kosmos#6063, kosmos#11050); the OpenAI agent came ONLINE and answered a first message. Claude's first message was not tested on this run."
+    exit 0
+  fi
+  say "CANNOT-TELL: the Claude agent stopped at Claude Code's external imports question (kosmos#11050), and the OpenAI arm did not answer a first message, so no arm showed a first message answered. Not a pass; not a proven failure."
+  exit 2
 elif [ "$CLAUDE_RC" -eq 2 ]; then
   say "CANNOT-TELL: could not determine the CLAUDE arm (board/create error, shape mismatch, no enforcing board, or a first-run question on an account the check fell back to). Not a pass; not a proven failure."
   [ -z "$FELLBACK_FROM" ] || say "  This machine's usual Claude account was not used ($FELLBACK_FROM: $FELLBACK_WHY). Sign it in again and run the check again, or check by hand."
