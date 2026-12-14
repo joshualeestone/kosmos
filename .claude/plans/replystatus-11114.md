@@ -17,17 +17,19 @@ Card: kosmos#11114 (from the agent feedback reports, 2026-12-14). When `kosmos r
 - `cli.busy-health-4466.test.js`, new `replycut` board: a reply whose answer is cut names it too.
 - Mutants: each fails its test (no 4th argument on the reply call; the old timeout line, Mac and Windows).
 
-## Wording (review rounds 1 to 4)
-The line: "wait a minute, then run kosmos reply --status and read how long ago it says your last reply was. A minute or two ago means this one arrived, so do not send it again; longer ago, or no reply at all, means it did not."
-- `--status` reports the LAST reply, not this one, and names its time in each answer: "Sent: your last reply reached their conversation at T (N minutes ago)" and "Not sent: ... Your last reply was T (N minutes ago)". The time, not the label, says whether this reply landed: a stored reply after which the person wrote reads Not sent, with this reply's time.
-- The "ago" figure, not the UTC time: an agent need not know its own clock. After the 15 s timeout and the wait, this reply reads "1 minute ago" or "2 minutes ago", never "just now" (the server says that under one minute only).
+## Wording (review rounds 1 to 5)
+The line: "this reply was sent at T. In a minute, run kosmos reply --status: if the time it gives for your last reply is T or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not."
+- T is the send time, UTC to the second, taken just before the request (`date -u` on the Mac, `new Date().toISOString()` without milliseconds on Windows). The board stores the reply after that, so a stored time is never earlier than T.
+- `--status` reports the LAST reply, not this one, and names its time in each answer: "Sent: your last reply reached their conversation at T2" and "Not sent: ... Your last reply was T2". The time, not the label, says whether this reply landed: a stored reply after which the person wrote reads Not sent, with this reply's time.
+- Comparing with the send time, not reading "N minutes ago", makes the answer the same whenever the agent checks (a late check no longer reads a landed reply as old), and an earlier reply is earlier than T unless it was sent in the same second.
 - "No reply at all" covers "You have not replied to the person yet" and "You have not replied to them yet".
-- The wait: after a timeout the board may still be storing the reply, and a check at once could show an older time and lead to a second copy.
+- "In a minute": after a timeout the board may still be storing the reply, so an immediate check can show an earlier time and lead to a second copy.
 - A piped reply also gets "a copy is saved at <file>, so nothing is lost if it did not arrive": the same advice, the copy is for the did-not case.
-- One sentence per platform: `_reply_check` in `cmd_reply` (timeout and cut-answer lines), `REPLY_CHECK` in the Windows CLI.
+- One sentence per platform: `_reply_check` in `cmd_reply` (timeout and cut-answer lines), `replyCheck(sentAt)` in the Windows CLI. The tests match the whole sentence and check, by backreference, that both times in it are the same.
 
 ## Weakest premise
-Replies seconds apart: the earlier one also reads a minute or two ago, so a reply that did not land can read as landed. That needs two replies in under a minute and the second one timing out. If `--status` itself cannot answer (unreachable, or 503), its own line says so, and nothing tells the agent to send again.
+That the CLI's clock and the board's agree. They run on the same computer, so they read one clock. A later reply sent by the agent after this one would also be T or later; that is a reply it chose to send, so it has already decided.
+If `--status` itself cannot answer (unreachable, or 503), its own line says so, and nothing tells the agent to send again.
 
 ## Left out
 - A cut answer on the Mac still exits 1 while a timeout exits 3 (maybe), so a job retrying on exit 1 ignores "do not send it again". Older than this card; the exit codes are kosmos#9243's.
