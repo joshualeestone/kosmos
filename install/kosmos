@@ -3798,12 +3798,13 @@ cmd_reply() {
   fi
   # rc via `|| rc=$?` (as cmd_msg): a curl timeout (28) may come AFTER the board kept the reply, so
   # it is a "maybe" (exit 3, do not re-send, nothing saved), as the Windows CLI already says.
-  # kosmos#11114: how to tell whether a reply that may have gone arrived. --status names the LAST reply's time in each of
-  # its answers (Sent, and Not sent when the person wrote since), so that time, not the label, says whether this one
-  # landed. The line reads its "N minutes ago" figure, not the UTC time: a minute or two after the wait is this reply
-  # (not "just now", which is under a minute). The wait lets a busy
-  # board finish storing it before the check reads.
-  local _reply_check="wait a minute, then run kosmos reply --status and read how long ago it says your last reply was. A minute or two ago means this one arrived, so do not send it again; longer ago, or no reply at all, means it did not."
+  # kosmos#11114: how to tell whether a reply that may have gone arrived. --status names the LAST reply's time (UTC, as
+  # this) in each of its answers, Sent and Not sent, so that time, not the label, says whether this one landed. The send
+  # time is taken just before the request (to the second, so a stored time is never earlier), which makes the answer the
+  # same whenever the agent checks, and an earlier reply reads as earlier (unless in the same second). The minute lets
+  # a busy board finish.
+  local _sent_at; _sent_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  local _reply_check="this reply was sent at $_sent_at. In a minute, run kosmos reply --status: if the time it gives for your last reply is $_sent_at or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not."
   local rc=0
   body=$(printf '%s' "$_data" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/reply" \
     -H 'content-type: application/json' \
