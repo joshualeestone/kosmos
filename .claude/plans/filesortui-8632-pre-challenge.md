@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: filesortui-8632
-diff_hash: a151348bee7c78e4c2fde6f6743f8ad9c85fc691692ffd79e7517b6689734340
+diff_hash: 03a92af2a849eb507659b61ab02d3448265e1a3285cc523d0135a2f221e19e1e
 validation: focused
 subdir_audit: passed
-timestamp: 2026-12-13T07:21:39Z
+timestamp: 2026-12-14T02:54:25Z
 iterations: 4
 converged: true
 ---
@@ -88,3 +88,12 @@ Rebased clean, no line changed: git patch-id --stable is the same before and aft
 ### Rebase onto main 7dc92afd44 (rebased clean, no line changed)
 
 Rebased onto main 7dc92afd44 on 2026-12-13 with no conflicts. The added and removed lines are identical to the pre-rebase branch (backup-filesortui-8632-1213); only diff context moved, so the hash is restamped. No issues found; no [BLOCKER].
+
+## Fix after CI, 2026-12-13 (resolved by hand, re-reviewed 1 round)
+
+CI's "ui tests 2/2" ran both FilesSortUITests checks twice and both stayed red at their first step ("Dana's chat did not
+open"). They were written before #10800 folded the chat's info button and room-info into the bar's "..." menus, so after
+the rebase onto 7dc92afd44 they looked for buttons that no longer exist. Both now open the pages through #10800's BarMenu
+helpers, as its own checks do. FilesSortUITests passes 2 of 2 on a throwaway iPhone 17e simulator (iOS 27.0), created and
+deleted by the run. One blind Sonnet round on the fix: no BLOCKER or MAJOR; every selector in the file checked against the
+app; one NIT (a stale note in ui-sample.sh), fixed. The ui-sample list tests pass 57 of 57.
