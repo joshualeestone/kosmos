@@ -141,7 +141,7 @@ test('#4582: a reply that times out is a "maybe": exit 3, do not re-send, and no
   const out = await runCli(['reply', '--stdin'], envFor(port), 'SLOW-BODY', 45000);
   assert.equal(out.code, 3, out.stdout + out.stderr);
   assert.match(out.stdout, /may have been kept/);
-  assert.match(out.stdout, /kosmos reply --status and find the time of your last reply in what it says: about the time you sent this one means it arrived, so do not send it again; an older time, or none, means it did not\./, 'kosmos#11114: the line names the check');
+  assert.match(out.stdout, /kosmos reply --status and read how long ago it says your last reply was\. A minute or two ago means this one arrived, so do not send it again; longer ago, or no reply at all, means it did not\./, 'kosmos#11114: the line names the check');
   assert.doesNotMatch(out.stdout, /saved at/, 'a reply that may have landed is not offered for re-sending');
   assert.equal(seen.length, 1, 'the board did receive it');
 }, null, 17000));

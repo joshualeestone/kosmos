@@ -98,7 +98,7 @@ test('#4582: unreachable keeps the piped reply; a timeout is a "maybe" (exit 3) 
   const slow = await run(['reply', '--stdin'], () => { const e = new Error('timed out'); e.name = 'TimeoutError'; throw e; }, piped('SLOW'));
   assert.equal(slow.code, 3, slow.err);
   assert.match(slow.err, /may have been kept/);
-  assert.match(slow.err, /kosmos reply --status and find the time of your last reply in what it says: about the time you sent this one means it arrived, so do not send it again; an older time, or none, means it did not\./, 'kosmos#11114: the line names the check');
+  assert.match(slow.err, /kosmos reply --status and read how long ago it says your last reply was\. A minute or two ago means this one arrived, so do not send it again; longer ago, or no reply at all, means it did not\./, 'kosmos#11114: the line names the check');
   assert.doesNotMatch(slow.err, /saved at/);
 });
 
