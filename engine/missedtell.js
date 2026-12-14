@@ -161,7 +161,8 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
    the person, in Needs Your Decision, with one phone notification (missedPushOwed) and the app icon's count, until it
    runs or the person leaves the missed runs (leaveMissed). Down times are read as unreviewedMissedDown reads them: a
    run due, or inside its grace, during a down time of LONG_DOWN_MS or more is not counted until WAKE_WINDOW_MS after
-   Kosmos came back, so the owner is nudged first; a shorter gap is Kosmos running. Never a task whose runs are less than
+   Kosmos came back, so the owner is nudged first; a shorter gap is Kosmos running. A run is counted only WAKE_WINDOW_MS
+   after its grace, the owner's hour to answer the nudge, so a run its agent is doing now is not counted against it. Never a task whose runs are less than
    an hour apart (taskrepeat.gapOf), a held task, or one in a paused or archived project. */
 const MISSED_IN_A_ROW = 2;
 const ROW_MIN_GAP_MS = 60 * 60 * 1000;
@@ -175,7 +176,7 @@ function unreviewedMissedRepeat(t, now = Date.now(), downs = []) {
   const fresh = joinedDowns(downs).filter((d) => d.to - d.from >= LONG_DOWN_MS && now - d.to < WAKE_WINDOW_MS);
   let n = 0;
   for (const s of slots) {
-    if (!fresh.some((d) => s <= d.to && s + grace >= d.from)) n += 1;
+    if (s + grace + WAKE_WINDOW_MS <= now && !fresh.some((d) => s <= d.to && s + grace >= d.from)) n += 1;
     if (n >= MISSED_IN_A_ROW) return true;
   }
   return false;
