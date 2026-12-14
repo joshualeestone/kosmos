@@ -150,3 +150,40 @@ test('#6487 logName blanks controls, separators, zero-width and direction marks,
   assert.equal(pn.logName('a\u061cb\u2060c'), 'a b c');
   assert.equal(pn.logName('z'.repeat(79) + '\u{1F600}x'), 'z'.repeat(79) + '\u{1F600}', 'the 80th character is a whole emoji');
 });
+
+test('#11088 tryNumber reads 2 to 9 and nothing else', () => {
+  for (const [raw, want] of [['2', 2], ['3', 3], ['9', 9]]) assert.equal(pn.tryNumber(raw), want, raw);
+  for (const raw of [null, undefined, '', '1', '0', '10', '02', '2 ', ' 2', '2.0', 2, '-2']) assert.equal(pn.tryNumber(raw), null, JSON.stringify(raw));
+});
+
+test('#11088 missedReport keeps the last five entries it can read, as refs and kinds, never the ids', () => {
+  const id = (n) => 'reply:2026-12-14T13:58:0' + n + '.000Z:claudebot';
+  const list = [0, 1, 2, 3, 4, 5, 6].map((n) => ({ id: id(n), why: 'no-answer', code: -1000 - n }));
+  const got = pn.missedReport(JSON.stringify(list));
+  assert.deepEqual(got.map((m) => m.ref), [2, 3, 4, 5, 6].map((n) => pn.idRef(id(n))), 'the newest five, in order');
+  assert.deepEqual(got[0], { ref: pn.idRef(id(2)), kind: 'reply', why: 'no-answer', code: -1002 });
+  assert.ok(!JSON.stringify(got).includes('claudebot'), 'an id reached the report');
+  for (const why of pn.MISSED_WHY) assert.equal(pn.missedReport(JSON.stringify([{ id: 'post:m1', why }])).length, 1, why);
+});
+
+test('#11088 missedReport drops what it cannot trust, and reads garbage as nothing', () => {
+  const one = (m) => pn.missedReport(JSON.stringify([m]));
+  assert.deepEqual(one({ id: 'post:m1', why: 'invented' }), [], 'a reason outside the list');
+  assert.deepEqual(one({ id: '', why: 'no-session' }), [], 'an empty id');
+  assert.deepEqual(one({ id: 'x'.repeat(301), why: 'no-session' }), [], 'an id longer than a push carries');
+  assert.deepEqual(one({ id: 7, why: 'no-session' }), [], 'an id that is not text');
+  assert.equal(one({ id: 'post:m1', why: 'status', code: 100000 })[0].code, null, 'a code past five digits');
+  assert.equal(one({ id: 'post:m1', why: 'status', code: 1.5 })[0].code, null, 'a code that is not whole');
+  assert.equal(one({ id: 'post:m1', why: 'status', code: '404' })[0].code, null, 'a code that is text');
+  assert.equal(one({ id: 'post:m1', why: 'status', code: 404 })[0].code, 404, 'CONTROL: a whole number is kept');
+  for (const raw of [null, undefined, '', 'not json', '{}', '"a"', 'null', JSON.stringify([null, 3, 'x']), '['.repeat(5000)]) {
+    assert.deepEqual(pn.missedReport(raw), [], String(raw).slice(0, 20));
+  }
+});
+
+test('#11088 missedLine names the kind, the ref, the reason and the number, on one line', () => {
+  assert.equal(pn.missedLine({ ref: 'abc123', kind: 'reply', why: 'no-answer', code: -1009 }),
+    'phonenotice: the phone could not ask for the words of a notice (reply) ref abc123: no-answer -1009\n');
+  assert.equal(pn.missedLine({ ref: 'abc123', kind: 'post', why: 'out-of-time', code: null }),
+    'phonenotice: the phone could not ask for the words of a notice (post) ref abc123: out-of-time\n');
+});

@@ -148,9 +148,13 @@ test('#6487: the iPhone shows the agent as the title, the original line as the s
   assert.match(server, /if \(pathname === '\/api\/phone\/notice' && req\.method === 'GET'\)/, 'the route moved; update the page');
   assert.match(server, /sendJson\(res, 200, \{ kind: got\.kind, session: got\.session, agent: [^}]*text: got\.text, picture(,| \}\);)/,
     'the answer no longer carries the picture; update the page');
-  // "within 15 seconds" for the words, "its own 8 seconds" for the picture.
-  assert.match(PROSE, /within 15 seconds, the notification shows them/);
-  assert.match(svc, /await fetch\(ask, within: 15,/);
+  // "within 18 seconds" for the words over up to three tries (kosmos#11088), "its own 8 seconds" for the picture.
+  assert.match(PROSE, /within 18 seconds, the notification shows them/);
+  assert.match(PROSE, /up to three tries in those 18 seconds/);
+  const logic = read('ios/KosmosNotice/NoticeLogic.swift');
+  assert.match(logic, /static let wordsBudget: TimeInterval = 18\n/);
+  assert.match(logic, /static let tryWaits: \[TimeInterval\] = \[1, 2\]\n/, 'the page says three tries; the waits are two');
+  assert.match(svc, /await fetch\(ask, within: within, maxBytes: PhoneNotice\.maxAnswerBytes\)/);
   assert.match(PROSE, /picture is fetched after the words with its own 8 seconds/);
   assert.match(svc, /await fetch\(r, within: 8,/);
 });

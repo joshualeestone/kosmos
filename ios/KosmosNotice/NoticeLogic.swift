@@ -130,12 +130,111 @@ enum PhoneNotice {
 
     // The request for this notification's words, or nil when there is nothing to ask (not one of ours, no kept session
     // for that computer, or a malformed push).
-    static func wordsRequest(userInfo: [AnyHashable: Any], stored: String?) -> URLRequest? {
+    // kosmos#11088: `attempt` above 1 rides as `try=<n>`, and `missed` (missedQuery, for this same computer) as `missed=`,
+    // so the board's log says which try answered and why earlier notices showed plain (engine/phonenotice.js).
+    static func wordsRequest(userInfo: [AnyHashable: Any], stored: String?, attempt: Int = 1, missed: String? = nil) -> URLRequest? {
         guard let id = userInfo["id"] as? String, isAskable(id: id),
               let address = userInfo["address"] as? String,
               let s = saved(stored, forAddress: address)
         else { return nil }
-        return request(host: address.lowercased(), path: "/api/phone/notice", query: [URLQueryItem(name: "id", value: id)], cookie: s.cookie)
+        var query = [URLQueryItem(name: "id", value: id)]
+        if attempt >= 2 && attempt <= 9 { query.append(URLQueryItem(name: "try", value: String(attempt))) }
+        if let missed, !missed.isEmpty, missed.utf8.count <= missedQueryMax { query.append(URLQueryItem(name: "missed", value: missed)) }
+        return request(host: address.lowercased(), path: "/api/phone/notice", query: query, cookie: s.cookie)
+    }
+
+    // kosmos#11088 (Josh 12-14: "They should show the actual message."): the extension asks again when a try gets no
+    // answer at all (a transport error or a timeout; never after an answer, since a 404 is the computer saying it has no
+    // words). The words get `wordsBudget` seconds in all, so the picture keeps its time inside the 30 iOS gives.
+    static let wordsBudget: TimeInterval = 18
+    static let firstTry: TimeInterval = 10
+    static let tryWaits: [TimeInterval] = [1, 2]
+    static let shortestTry: TimeInterval = 2
+
+    // After try `n` (from 1) got no answer, `elapsed` seconds into the words' budget: how long to wait, and how long the
+    // next try may take; nil when there is no next try (all tried, or too little time left to be worth one).
+    static func nextTry(after n: Int, elapsed: TimeInterval) -> (wait: TimeInterval, within: TimeInterval)? {
+        guard n >= 1, n <= tryWaits.count, elapsed >= 0 else { return nil }
+        let wait = tryWaits[n - 1]
+        let left = wordsBudget - elapsed - wait
+        guard left >= shortestTry else { return nil }
+        return (wait, min(firstTry, left))
+    }
+
+    // kosmos#11088: a push the phone could not ask about, kept on the phone until the next ask to the SAME computer
+    // carries it there: the push's id (the computer made it), why, a number when there is one (the URL error, or the
+    // status), and that computer's address. Never words. An entry is never sent to another computer.
+    struct Missed: Codable, Equatable {
+        let id: String
+        let why: String
+        var code: Int? = nil
+        let address: String
+    }
+    // The reasons, as engine/phonenotice.js MISSED_WHY reads them.
+    enum MissedWhy: String, CaseIterable {
+        case noSession = "no-session"            // no session kept on the phone (or it could not be read)
+        case otherComputer = "other-computer"    // the kept session is for another computer
+        case noAnswer = "no-answer"              // every try got no answer; the code is the last URL error
+        case outOfTime = "out-of-time"           // iOS's time limit came before the words
+        case tooBig = "too-big"                  // an answer past maxAnswerBytes
+        case status = "status"                   // a status that is not the board's own (200 or 404); the code is it
+        case unreadable = "unreadable"           // the board answered, and the answer could not be used
+    }
+    // Where the phone keeps them: the keychain group the app and the extension share, under its own account (never the
+    // session's item).
+    static let missedAccount = "notice-missed"
+    static let missedKept = 5
+    static let missedStoredMax = 8 * 1024
+    static let missedQueryMax = 4096
+
+    static func missedList(_ stored: String?) -> [Missed] {
+        guard let stored, stored.utf8.count <= missedStoredMax,
+              let list = try? JSONDecoder().decode([Missed].self, from: Data(stored.utf8)) else { return [] }
+        return Array(list.suffix(missedKept))
+    }
+
+    private static func missedStored(_ list: [Missed]) -> String? {
+        guard !list.isEmpty, let data = try? JSONEncoder().encode(Array(list.suffix(missedKept))) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    // The kept list with `m` added (newest last, one entry per id, at most missedKept), as stored text.
+    static func missedAdding(_ m: Missed, to stored: String?) -> String? {
+        missedStored(missedList(stored).filter { $0.id != m.id } + [m])
+    }
+
+    // The kept list without the ids an answered ask carried; nil when nothing is left (the item is then removed).
+    static func missedRemoving(ids: [String], from stored: String?) -> String? {
+        missedStored(missedList(stored).filter { !ids.contains($0.id) })
+    }
+
+    // This computer's entries as `missed=` (a JSON array of { id, why, code }) and their ids, or nil when it has none.
+    static func missedQuery(_ stored: String?, forAddress address: String) -> (value: String, ids: [String])? {
+        let mine = missedList(stored).filter { $0.address.lowercased() == address.lowercased() && isAskable(id: $0.id) }
+        guard !mine.isEmpty else { return nil }
+        let sent: [[String: Any]] = mine.map { m in
+            var d: [String: Any] = ["id": m.id, "why": m.why]
+            if let c = m.code { d["code"] = c }
+            return d
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: sent, options: [.sortedKeys]),
+              let value = String(data: data, encoding: .utf8), value.utf8.count <= missedQueryMax else { return nil }
+        return (value, mine.map(\.id))
+    }
+
+    // Why no request could be made for this push, or nil when one can be (or the push is not one the phone asks about).
+    static func whyNoRequest(userInfo: [AnyHashable: Any], stored: String?) -> MissedWhy? {
+        guard let id = userInfo["id"] as? String, isAskable(id: id), let address = userInfo["address"] as? String,
+              isHostName(address.lowercased()) else { return nil }
+        if saved(stored, forAddress: address) != nil { return nil }
+        if let stored, let s = try? JSONDecoder().decode(Saved.self, from: Data(stored.utf8)), !s.cookie.isEmpty { return .otherComputer }
+        return .noSession
+    }
+
+    // Whether an answer came from the board itself (it answers this route 200 or 404, always as JSON; a sign-in page on
+    // the way is HTML): then the board has logged the ask, and the entries it carried can go.
+    static func boardAnswered(status: Int, contentType: String?) -> Bool {
+        (status == 200 || status == 404) && (contentType ?? "").lowercased().hasPrefix("application/json")
     }
 
     // kosmos#9745: the app icon's number from the computer's answer, words or none (server.js /api/phone/notice: the Dock's

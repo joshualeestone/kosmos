@@ -16,6 +16,9 @@ final class NotificationService: UNNotificationServiceExtension {
     // kosmos#9745: the icon's number, once the computer has said it (only a notice with words to ask for asks, so a
     // "has work ready" notice leaves the icon as it is): whichever notice is finally shown carries it.
     private var badge: Int?
+    // kosmos#11088: the push being asked about (its id and its computer), so iOS's time limit can be recorded as why it
+    // showed plain.
+    private var asking: (id: String, address: String)?
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         // kosmos#7017 review 4: whatever Allow and Deny a push arrived with is cleared first, on every path this extension
@@ -28,7 +31,10 @@ final class NotificationService: UNNotificationServiceExtension {
         lock.unlock()
         let info = arrived.userInfo
         let stored = Self.keptMacSession()
-        guard let ask = PhoneNotice.wordsRequest(userInfo: info, stored: stored) else {
+        // kosmos#11088: a push the phone cannot ask about is kept on the phone with why, for the next ask to carry.
+        if let why = PhoneNotice.whyNoRequest(userInfo: info, stored: stored) { Self.keepMissed(info: info, why: why) }
+        guard PhoneNotice.wordsRequest(userInfo: info, stored: stored) != nil,
+              let id = info["id"] as? String, let address = info["address"] as? String else {
             // kosmos#7345: no words to ask for (a "ready"): the notice as it came, with its agent's picture when the push
             // names one.
             guard let picture = PhoneNotice.pictureOnlyRequest(userInfo: info, stored: stored) else { finish(arrived); return }
@@ -41,8 +47,11 @@ final class NotificationService: UNNotificationServiceExtension {
             lock.unlock()
             return
         }
+        lock.lock()
+        asking = (id, address)
+        lock.unlock()
         let task = Task { [weak self] in
-            let shown = await Self.messageContent(original: arrived, ask: ask, info: info, stored: stored, badgeSaid: { n in
+            let shown = await Self.messageContent(original: arrived, info: info, stored: stored, badgeSaid: { n in
                 guard let self else { return }
                 self.lock.lock()
                 self.badge = n
@@ -74,8 +83,11 @@ final class NotificationService: UNNotificationServiceExtension {
         lock.lock()
         let kept = wordsOnly ?? original
         let task = work
+        let missed = wordsOnly == nil && handler != nil ? asking : nil
         lock.unlock()
         task?.cancel()
+        // kosmos#11088: the words never came in time: kept, so the next ask says so.
+        if let missed { Self.keepMissed(id: missed.id, address: missed.address, why: .outOfTime) }
         if let kept { finish(kept) }
     }
 
@@ -107,7 +119,7 @@ final class NotificationService: UNNotificationServiceExtension {
     // kosmos#7345: a notice with no words to ask for, shown as it came, with its agent's picture attached.
     static func pictureOnlyContent(original: UNNotificationContent, picture: URLRequest, info: [AnyHashable: Any]) async -> UNNotificationContent? {
         guard let session = info["session"] as? String,
-              let (pd, ph) = await fetch(picture, within: 20, maxBytes: PhoneNotice.maxPictureBytes),
+              case let .answer(pd, ph) = await fetch(picture, within: 20, maxBytes: PhoneNotice.maxPictureBytes),
               let data = PhoneNotice.pictureData(status: ph.statusCode, contentType: ph.value(forHTTPHeaderField: "Content-Type"), data: pd),
               let shown = PhoneNotice.attachable(data, contentType: ph.value(forHTTPHeaderField: "Content-Type")),
               !Task.isCancelled,
@@ -136,39 +148,145 @@ final class NotificationService: UNNotificationServiceExtension {
         return String(data: data, encoding: .utf8)
     }
 
+    // kosmos#11088: the kept list of pushes the phone could not ask about (PhoneNotice.Missed), in the shared keychain
+    // group under its own account. One read-change-write at a time in this process.
+    private static let missedLock = NSLock()
+
+    private static func missedItem() -> [String: Any]? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: PhoneNotice.sharedGroupKey) as? String,
+              PhoneNotice.hasTeamPrefix(group) else { return nil }
+        return [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: PhoneNotice.keychainService,
+            kSecAttrAccount as String: PhoneNotice.missedAccount,
+            kSecAttrAccessGroup as String: group,
+        ]
+    }
+
+    static func keptMissed() -> String? {
+        guard var query = missedItem() else { return nil }
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    // Best effort: a keychain that cannot be written loses the record, never the notice.
+    private static func writeMissed(_ value: String?) {
+        guard let item = missedItem() else { return }
+        guard let value else { SecItemDelete(item as CFDictionary); return }
+        let update: [String: Any] = [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let status = SecItemUpdate(item as CFDictionary, update as CFDictionary)
+        guard status == errSecItemNotFound else { return }
+        var add = item
+        add.merge(update) { _, new in new }
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    static func keepMissed(id: String, address: String, why: PhoneNotice.MissedWhy, code: Int? = nil) {
+        missedLock.lock()
+        defer { missedLock.unlock() }
+        writeMissed(PhoneNotice.missedAdding(PhoneNotice.Missed(id: id, why: why.rawValue, code: code, address: address), to: keptMissed()))
+    }
+
+    static func keepMissed(info: [AnyHashable: Any], why: PhoneNotice.MissedWhy) {
+        guard let id = info["id"] as? String, let address = info["address"] as? String else { return }
+        keepMissed(id: id, address: address, why: why)
+    }
+
+    static func forgetMissed(ids: [String]) {
+        missedLock.lock()
+        defer { missedLock.unlock() }
+        writeMissed(PhoneNotice.missedRemoving(ids: ids, from: keptMissed()))
+    }
+
+    // What one fetch came back with. kosmos#11088: no answer at all (with the URL error's code) is told apart from an
+    // answer, since only no answer is worth another try.
+    enum Fetched {
+        case answer(Data, HTTPURLResponse)
+        case noAnswer(Int?)
+        case tooBig
+    }
+
     // `within`: the whole fetch's limit in seconds (a request's own timeout restarts on every piece that arrives).
     // `maxBytes`: an answer longer than this is dropped as it streams, never held whole (the extension's memory is small).
-    private static func fetch(_ r: URLRequest, within: TimeInterval, maxBytes: Int) async -> (Data, HTTPURLResponse)? {
+    private static func fetch(_ r: URLRequest, within: TimeInterval, maxBytes: Int) async -> Fetched {
         // No redirect is followed, as in the app (BoardClient+App.swift NoRedirects): the request carries the computer's
         // session cookie, which must never go to another host. A redirect is then a 3xx, and the notice shows as it came.
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForResource = within
         let session = URLSession(configuration: config, delegate: NoticeNoRedirects(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
-        guard let (bytes, response) = try? await session.bytes(for: r), let http = response as? HTTPURLResponse,
-              http.expectedContentLength <= Int64(maxBytes) else { return nil }
+        let bytes: URLSession.AsyncBytes
+        let response: URLResponse
+        do { (bytes, response) = try await session.bytes(for: r) } catch { return .noAnswer((error as? URLError)?.code.rawValue) }
+        guard let http = response as? HTTPURLResponse else { return .noAnswer(nil) }
+        guard http.expectedContentLength <= Int64(maxBytes) else { return .tooBig }
         var data = Data()
         do {
             for try await byte in bytes {
                 data.append(byte)
-                if data.count > maxBytes { return nil }
+                if data.count > maxBytes { return .tooBig }
             }
-        } catch { return nil }
-        return (data, http)
+        } catch { return .noAnswer((error as? URLError)?.code.rawValue) }
+        return .answer(data, http)
     }
 
     // The notice as a message from the agent, or nil to show it as it came.
-    static func messageContent(original: UNNotificationContent, ask: URLRequest, info: [AnyHashable: Any], stored: String?,
+    static func messageContent(original: UNNotificationContent, info: [AnyHashable: Any], stored: String?,
                                badgeSaid: (Int) -> Void = { _ in },
                                wordsReady: (UNNotificationContent) -> Void) async -> UNNotificationContent? {
-        // iOS gives the extension about 30 seconds: the words get most of it, the picture what is left after them.
-        guard let (data, http) = await fetch(ask, within: 15, maxBytes: PhoneNotice.maxAnswerBytes) else { return nil }
+        guard let id = info["id"] as? String, let address = info["address"] as? String else { return nil }
+        // kosmos#11088: what this phone could not ask this computer about before, carried on every try of this ask.
+        let carried = PhoneNotice.missedQuery(keptMissed(), forAddress: address)
+        // iOS gives the extension about 30 seconds: the words get most of it (PhoneNotice.wordsBudget, over at most three
+        // tries when a try gets no answer at all), the picture what is left after them.
+        let started = Date()
+        var attempt = 1
+        var within = PhoneNotice.firstTry
+        var answered: (Data, HTTPURLResponse)?
+        while answered == nil {
+            guard let ask = PhoneNotice.wordsRequest(userInfo: info, stored: stored, attempt: attempt, missed: carried?.value) else { return nil }
+            let got = await fetch(ask, within: within, maxBytes: PhoneNotice.maxAnswerBytes)
+            // Cancelled: iOS's time limit, which records it as out-of-time itself.
+            if Task.isCancelled { return nil }
+            switch got {
+            case .answer(let data, let http):
+                answered = (data, http)
+            case .tooBig:
+                keepMissed(id: id, address: address, why: .tooBig)
+                return nil
+            case .noAnswer(let code):
+                guard let next = PhoneNotice.nextTry(after: attempt, elapsed: Date().timeIntervalSince(started)) else {
+                    keepMissed(id: id, address: address, why: .noAnswer, code: code)
+                    return nil
+                }
+                try? await Task.sleep(nanoseconds: UInt64(next.wait * 1_000_000_000))
+                if Task.isCancelled { return nil }
+                attempt += 1
+                within = next.within
+            }
+        }
+        guard let (data, http) = answered else { return nil }
+        let type = http.value(forHTTPHeaderField: "Content-Type")
+        // The board logged this ask and what it carried, so those entries can go; an answer from anything else is kept.
+        if PhoneNotice.boardAnswered(status: http.statusCode, contentType: type) {
+            if let carried { forgetMissed(ids: carried.ids) }
+        } else {
+            keepMissed(id: id, address: address, why: .status, code: http.statusCode)
+        }
         // kosmos#9745: the icon's number, from any answer that says one, before the words are checked.
-        if let n = PhoneNotice.badge(status: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type"), data: data) { badgeSaid(n) }
-        guard let words = PhoneNotice.words(status: http.statusCode, contentType: http.value(forHTTPHeaderField: "Content-Type"), data: data, userInfo: info),
-              !Task.isCancelled,
-              let content = original.mutableCopy() as? UNMutableNotificationContent
-        else { return nil }
+        if let n = PhoneNotice.badge(status: http.statusCode, contentType: type, data: data) { badgeSaid(n) }
+        guard let words = PhoneNotice.words(status: http.statusCode, contentType: type, data: data, userInfo: info) else {
+            // The board answered with words, and they could not be used (another agent than the push named, or unreadable).
+            if http.statusCode == 200 && PhoneNotice.boardAnswered(status: 200, contentType: type) { keepMissed(id: id, address: address, why: .unreadable) }
+            return nil
+        }
+        guard !Task.isCancelled, let content = original.mutableCopy() as? UNMutableNotificationContent else { return nil }
         // What the notice already said stays above the words: "Irma needs you" and, when it named one, "in Spring catalogue".
         content.subtitle = original.body.isEmpty ? original.title : "\(original.title), \(original.body)"
         content.title = words.agent
@@ -194,7 +312,7 @@ final class NotificationService: UNNotificationServiceExtension {
 
         // The picture, as a small PNG or JPEG iOS can show (never a full decode of a huge one: the extension's memory is small).
         var shown: (Data, String)?
-        if let r = PhoneNotice.pictureRequest(words, userInfo: info, stored: stored), let (pd, ph) = await fetch(r, within: 8, maxBytes: PhoneNotice.maxPictureBytes),
+        if let r = PhoneNotice.pictureRequest(words, userInfo: info, stored: stored), case let .answer(pd, ph) = await fetch(r, within: 8, maxBytes: PhoneNotice.maxPictureBytes),
            let picture = PhoneNotice.pictureData(status: ph.statusCode, contentType: ph.value(forHTTPHeaderField: "Content-Type"), data: pd) {
             shown = PhoneNotice.attachable(picture, contentType: ph.value(forHTTPHeaderField: "Content-Type"))
         }

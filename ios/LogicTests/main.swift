@@ -5960,6 +5960,77 @@ check(PhoneNotice.wordsRequest(userInfo: otherMac, stored: savedMac) == nil, "a 
 check(PhoneNotice.wordsRequest(userInfo: pushed, stored: nil) == nil, "no kept session: no request")
 check(PhoneNotice.wordsRequest(userInfo: pushed, stored: "not json") == nil, "an unreadable kept session: no request")
 check(PhoneNotice.wordsRequest(userInfo: pushed, stored: #"{"name":"S","address":"m-abc123.kosmosplus.com","cookie":"","owner":"x"}"#) == nil, "an empty cookie: no request")
+
+// kosmos#11088: a notice that shows plain says why, and a try with no answer is tried again.
+section("phone notice: tries, and the pushes the phone could not ask about (kosmos#11088)")
+if let r = PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, attempt: 2, missed: #"[{"id":"post:m1","why":"no-answer"}]"#),
+   let items = URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems {
+    check(items.first { $0.name == "try" }?.value == "2", "a second try says so")
+    check(items.first { $0.name == "missed" }?.value == #"[{"id":"post:m1","why":"no-answer"}]"#, "and carries what the phone could not ask about")
+    check(items.first { $0.name == "id" }?.value == "report:2026-10-22T18:28:40.123Z:irma", "the id is still the push's")
+} else { check(false, "a second try makes a request") }
+check(PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, attempt: 1)?.url?.query == "id=report:2026-10-22T18:28:40.123Z:irma", "CONTROL: a first try with nothing kept asks exactly as before")
+check(PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, attempt: 10)?.url?.query?.contains("try=") == false, "a try number past 9 is not sent")
+check(PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, missed: String(repeating: "x", count: PhoneNotice.missedQueryMax + 1))?.url?.query?.contains("missed=") == false, "a record too long for the query is not sent")
+
+// The schedule: 10 s, then a 1 s wait, then a 2 s wait, inside 18 s; never a try with less than 2 s.
+if let t2 = PhoneNotice.nextTry(after: 1, elapsed: 0.2) {
+    check(t2.wait == 1 && t2.within == 10, "a fast failure: wait 1 s, then a full try (\(t2))")
+} else { check(false, "a fast failure is tried again") }
+if let t2 = PhoneNotice.nextTry(after: 1, elapsed: 10) {
+    check(t2.wait == 1 && t2.within == 7, "a first try that timed out: the second gets what is left of 18 s (\(t2))")
+} else { check(false, "a timed-out first try is tried again") }
+if let t3 = PhoneNotice.nextTry(after: 2, elapsed: 1.4) {
+    check(t3.wait == 2 && t3.within == 10, "a third try after a 2 s wait (\(t3))")
+} else { check(false, "two fast failures get a third try") }
+check(PhoneNotice.nextTry(after: 2, elapsed: 18) == nil, "no time left: no third try")
+check(PhoneNotice.nextTry(after: 2, elapsed: 14.5) == nil, "less than 2 s left after the wait: no try")
+check(PhoneNotice.nextTry(after: 2, elapsed: 13.9) != nil, "CONTROL: 2.1 s left after the wait is a try")
+check(PhoneNotice.nextTry(after: 3, elapsed: 0) == nil, "three tries at most")
+check(PhoneNotice.nextTry(after: 0, elapsed: 0) == nil && PhoneNotice.nextTry(after: 1, elapsed: -1) == nil, "nonsense asks for no try")
+var worst: TimeInterval = 0
+var n = 1
+var spent = PhoneNotice.firstTry
+while let next = PhoneNotice.nextTry(after: n, elapsed: spent) { spent += next.wait + next.within; n += 1 }
+worst = spent
+check(worst <= PhoneNotice.wordsBudget && worst + 8 < 30, "every try timing out still leaves the picture its 8 s inside iOS's 30 (\(worst) s)")
+
+// The record: newest last, one per id, five at most, sent only to its own computer.
+let here = "m-abc123.kosmosplus.com"
+var kept: String? = nil
+for i in 0..<7 { kept = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m\(i)", why: "no-answer", code: -1009, address: here), to: kept) }
+check(PhoneNotice.missedList(kept).map(\.id) == ["post:m2", "post:m3", "post:m4", "post:m5", "post:m6"], "five kept, the newest")
+kept = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m3", why: "out-of-time", address: here), to: kept)
+check(PhoneNotice.missedList(kept).map(\.id) == ["post:m2", "post:m4", "post:m5", "post:m6", "post:m3"] && PhoneNotice.missedList(kept).last?.why == "out-of-time", "one entry per id, the latest reason")
+kept = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "reply:2026-12-14T13:58:04.093Z:claudebot", why: "no-session", address: "m-other.kosmosplus.com"), to: kept)
+if let q = PhoneNotice.missedQuery(kept, forAddress: "M-ABC123.kosmosplus.com") {
+    check(!q.value.contains("claudebot") && !q.value.contains("m-other") && !q.value.contains("address"), "another computer's entry, and any address, never leave for this one: \(q.value)")
+    check(q.ids == ["post:m4", "post:m5", "post:m6", "post:m3"], "this computer's entries, in order (\(q.ids))")
+    check(q.value.hasPrefix(#"[{"code":-1009,"id":"post:m4","why":"no-answer"}"#), "as the board reads them: \(q.value.prefix(60))")
+    let left = PhoneNotice.missedRemoving(ids: q.ids, from: kept)
+    check(PhoneNotice.missedList(left).map(\.id) == ["reply:2026-12-14T13:58:04.093Z:claudebot"], "an answer removes only what it carried")
+    check(PhoneNotice.missedRemoving(ids: ["reply:2026-12-14T13:58:04.093Z:claudebot"], from: left) == nil, "nothing left: nothing to keep")
+} else { check(false, "this computer's entries are sent") }
+check(PhoneNotice.missedQuery(kept, forAddress: "m-third.kosmosplus.com") == nil, "a computer with no entries is sent none")
+check(PhoneNotice.missedQuery(nil, forAddress: here) == nil && PhoneNotice.missedList("not json").isEmpty, "nothing kept, or unreadable: nothing")
+check(PhoneNotice.missedList(String(repeating: " ", count: PhoneNotice.missedStoredMax + 1)).isEmpty, "a kept record past its size is not read")
+for why in PhoneNotice.MissedWhy.allCases { check(!why.rawValue.isEmpty, "reason \(why.rawValue)") }
+check(PhoneNotice.MissedWhy.allCases.map(\.rawValue).sorted() == ["no-answer", "no-session", "other-computer", "out-of-time", "status", "too-big", "unreadable"], "the reasons engine/phonenotice.js MISSED_WHY reads")
+
+// Why there is no request.
+check(PhoneNotice.whyNoRequest(userInfo: pushed, stored: savedMac) == nil, "a request can be made: nothing to keep")
+check(PhoneNotice.whyNoRequest(userInfo: pushed, stored: nil) == .noSession, "no session kept")
+check(PhoneNotice.whyNoRequest(userInfo: pushed, stored: "not json") == .noSession, "an unreadable session")
+check(PhoneNotice.whyNoRequest(userInfo: otherMac, stored: savedMac) == .otherComputer, "a session for another computer")
+var unaskable = pushed; unaskable["id"] = "crashloop:irma:2026-10-26T17:23:00.000Z"
+check(PhoneNotice.whyNoRequest(userInfo: unaskable, stored: nil) == nil, "a push the phone never asks about is not a miss")
+var badHost = pushed; badHost["address"] = "https://evil/x"
+check(PhoneNotice.whyNoRequest(userInfo: badHost, stored: nil) == nil, "an address that is not a host name is not kept")
+
+// Whose answer it was.
+check(PhoneNotice.boardAnswered(status: 200, contentType: "application/json; charset=utf-8") && PhoneNotice.boardAnswered(status: 404, contentType: "application/json"), "the board's 200 and 404")
+check(!PhoneNotice.boardAnswered(status: 200, contentType: "text/html"), "a sign-in page on the way is not the board")
+check(!PhoneNotice.boardAnswered(status: 302, contentType: "application/json") && !PhoneNotice.boardAnswered(status: 502, contentType: nil), "nor a redirect or a gateway error")
 var crashloop = pushed; crashloop["id"] = "crashloop:2026-10-22T18:28:40.123Z:irma"
 check(PhoneNotice.wordsRequest(userInfo: crashloop, stored: savedMac) == nil, "a kind of push the computer has no words for: no request")
 for bad in ["m-abc123.kosmosplus.com/x", "m-abc123.kosmosplus.com:444", "user@m-abc123.kosmosplus.com", "", ".kosmosplus.com", "m..x.com"] {

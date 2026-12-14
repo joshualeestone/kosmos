@@ -225,4 +225,42 @@ function makeCounter(clock = Date.now, mono = () => performance.now()) {
   return { count, running: () => running };
 }
 
-module.exports = { STUCK_MS, makeCounter, BADGE_WAIT_MS, badgeOf, TEXT_MAX, REPORT_TAIL_BYTES, parseId, idKind, logName, idRef, shorten, reportNote, replyText, postWords, explain, wordsFor };
+/** kosmos#11088 (Josh 12-14: "They should show the actual message."): which try of the phone's this ask is. The
+ *  extension asks again when a try gets no answer at all (ios/KosmosNotice NoticeLogic.swift nextTry), and says so as
+ *  `try=<n>`. 2 to 9, or null: the first try sends nothing, and anything else is not a try number. */
+function tryNumber(raw) {
+  const m = /^[2-9]$/.exec(typeof raw === 'string' ? raw : '');
+  return m ? Number(m[0]) : null;
+}
+
+/** kosmos#11088: the reasons a phone may give for a push it could not ask about (NoticeLogic.swift Missed). */
+const MISSED_WHY = new Set(['no-session', 'other-computer', 'no-answer', 'out-of-time', 'too-big', 'status', 'unreadable']);
+const MISSED_MAX = 5;
+const MISSED_RAW_MAX = 4096;
+
+/** kosmos#11088: the pushes a phone could not ask about, as its next ask to this board reports them (`missed=`, a JSON
+ *  array of { id, why, code? }): at most MISSED_MAX entries of [{ ref, kind, why, code }], for the board's log. Never
+ *  the id itself (idRef, as the "asked" line does), never a reason outside MISSED_WHY, a code only as a whole number
+ *  of at most five digits; anything else is dropped, and anything unreadable is []. */
+function missedReport(raw) {
+  if (typeof raw !== 'string' || !raw || raw.length > MISSED_RAW_MAX) return [];
+  let list;
+  try { list = JSON.parse(raw); } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const m of list.slice(-MISSED_MAX)) {
+    if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !m.id || m.id.length > 300) continue;
+    if (typeof m.why !== 'string' || !MISSED_WHY.has(m.why)) continue;
+    const code = Number.isInteger(m.code) && Math.abs(m.code) <= 99999 ? m.code : null;
+    out.push({ ref: idRef(m.id), kind: idKind(m.id), why: m.why, code });
+  }
+  return out;
+}
+
+/** kosmos#11088: one board-log line for one entry of missedReport, beside the "asked" lines it explains. */
+function missedLine(m) {
+  return 'phonenotice: the phone could not ask for the words of a notice (' + m.kind + ') ref ' + m.ref + ': ' + m.why +
+    (m.code === null ? '' : ' ' + m.code) + '\n';
+}
+
+module.exports = { STUCK_MS, makeCounter, BADGE_WAIT_MS, badgeOf, TEXT_MAX, REPORT_TAIL_BYTES, parseId, idKind, logName, idRef, shorten, reportNote, replyText, postWords, explain, wordsFor, tryNumber, MISSED_WHY, MISSED_MAX, missedReport, missedLine };
