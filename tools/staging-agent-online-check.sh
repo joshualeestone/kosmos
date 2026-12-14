@@ -889,18 +889,20 @@ create_and_wait() {
     # The cost, taken on purpose: "the usual account is not signed in" is read from this board, the build under test.
     # A build that wrongly reads it so AND brings in a new first-run question is held here, where it was refused.
     # A signed-in default listed after the account used (defaultlater) is not a fallback: FELLBACK_FROM stays empty.
+    if [ "$prov" = anthropic ] && [ -n "$FELLBACK_FROM" ]; then
+      say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - on an account the check fell back to, so this is not shown to be the build: cannot tell (HOLD)."
+      return 2
+    fi
     # kosmos#11050: Claude Code's own "Allow external CLAUDE.md file imports?" question, which Kosmos leaves to the
     # person by design (#6063; #8039 shows it on the agent's card). Meeting it shows the board made the agent, Claude
     # started in its folder, and the board raised the question; it does not show a first message answered. Its own
     # verdict (4), never answered here. Matched on the board's own sentence (engine/status.js IMPORTS_BECAUSE), which
-    # the test pins to that file.
+    # the test pins to that file. After the fallback check above: on an account the check fell back to it stays
+    # cannot-tell, as any first-run question there. On a board without reason codes the words "its folder" read as the
+    # trust prompt (a refusal, inside the window) and never reach here; every board this gate promotes sends codes.
     if [ "$prov" = anthropic ] && [ "$because" = "$IMPORTS_BECAUSE" ]; then
       say "  [$prov] waiting on Claude Code's external imports question at ${POLL_SECS}s: '$because' - Claude started and the board raised the question, which Kosmos leaves to the person (kosmos#6063). Not answered here; its first message was not tested."
       return 4
-    fi
-    if [ "$prov" = anthropic ] && [ -n "$FELLBACK_FROM" ]; then
-      say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - on an account the check fell back to, so this is not shown to be the build: cannot tell (HOLD)."
-      return 2
     fi
     say "  [$prov] still waiting on a question that is not the trust prompt at ${POLL_SECS}s: '$because' - a first-run wedge: do not promote."
     return 1
