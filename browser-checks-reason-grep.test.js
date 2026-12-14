@@ -396,6 +396,7 @@ const SITE_COUNTS = {
   'render-dm-earlier-5841.js': [1, 0],
   'render-dm-emoji-3744.js': [2, 1],
   'render-dm-owes-4340.js': [1, 1],
+  'render-dm-picture-hold-11094.js': [1, 0],
   'render-dm-reactions-3650.js': [1, 1],
   'render-dm-sideways-3969.js': [1, 0],
   'render-dmchoices-5406.js': [2, 1],
