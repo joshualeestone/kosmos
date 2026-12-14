@@ -427,6 +427,10 @@ Sq1="$(make_site)"; bash "$PUBLISH" "$Sq1" >/dev/null 2>&1
 out="$(env -u KOSMOS_PROMOTE_AGENT_GATE_CMD KOSMOS_PROMOTE_AGENT_QUEUE="$QIMP" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 bash "$PROMOTE" "$Sq1" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && has "$out" "PASSED with Claude's first message NOT tested" && ! has "$out" "a fresh Claude and OpenAI agent came online" && pass "promote: #11050 a gate pass with Claude untested is said so" || bad "promote #11050 untested (rc=$rc, out=$out)"
 [ -f "$Sq1/dist/latest.json" ] && pass "promote: #11050 ... and it still promotes" || bad "promote #11050 untested did not promote"
+# kosmos#11050 review 3: the sentence promote-channel looks for is the one the real gate prints, and promote-channel looks for it.
+_g11050="$(dirname "$PROMOTE")/staging-agent-online-check.sh"
+_w11050="PASS (Claude first message NOT tested)"
+[ -s "$_g11050" ] && grep -qF "say \"$_w11050" "$_g11050" && grep -qF "grep -q \"$_w11050\"" "$PROMOTE" && pass "promote: #11050 the gate prints the sentence promote-channel looks for" || bad "promote #11050 sentence pin (gate=$_g11050)"
 Sq3="$(make_site)"; bash "$PUBLISH" "$Sq3" >/dev/null 2>&1
 out="$(env -u KOSMOS_PROMOTE_AGENT_GATE_CMD KOSMOS_PROMOTE_AGENT_QUEUE="$QFAIL" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 bash "$PROMOTE" "$Sq3" 2>&1)"; rc=$?
 [ "$rc" = 2 ] && has "$out" "never got a turn" && ! has "$out" "PARTIAL" && [ ! -f "$Sq3/dist/latest.json" ] && pass "promote: queue exits 3 without running the gate -> cannot-tell HOLD (2), not PARTIAL" || bad "promote queued-gate-qfail (rc=$rc, out=$out)"
