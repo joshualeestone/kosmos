@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: fingerprint-bigint-11057
-diff_hash: f173241549da7df75fbe3ae68bb8de9534432500449fc5a4ec3a6ccae0266bfb
+diff_hash: 4be7174411887865211425deef03d1e257f89057dc589c4f1ee9ca7a036ecc2b
 validation: passed (targeted through no-schtasks-preload: the full-suite helper is not run on this Windows box)
 subdir_audit: not run (no subdir CLAUDE.md in the diff)
 timestamp: 2026-12-14T02:25:07Z
@@ -16,6 +16,11 @@ converged: true
 **Converged:** Yes
 **Total findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
 **Fixed:** 2 NITs applied | **Deferred:** 0 | **Asked (awaiting user):** 0
+
+**Rebased 2026-12-14T04:12Z onto origin/main** (to pick up #11066, the fix for the room-pins flake that turned
+suite node linux 1/3 red on the first CI run). No line of this branch changed: the old and new diffs are identical once
+hunk headers and index lines are removed (checked with diff). diff_hash updated only because the hunk offsets moved;
+it was f173241549da7df75fbe3ae68bb8de9534432500449fc5a4ec3a6ccae0266bfb at the reviewed head 6904920453.
 
 Validation (both rounds, same commands, all green): node -r kosmos-scripts/no-schtasks-preload.cjs --test on
 engine/filenotices.ino-11057.test.js, engine/filenotices-scale-8464.test.js, engine/fileline-9843.test.js,
