@@ -126,6 +126,24 @@ test('#11115: clearPinAt takes the pin off only when it names that message', () 
   assert.equal(pins.pinOf('leo'), null);
 });
 
+test('#11115: clearPinAt with a sender clears only that sender\'s row at that time', () => {
+  pins.setPin('leo', { at: AT2, from: 'leo' });
+  assert.deepEqual(pins.clearPinAt('leo', AT2, ''), { ok: true, cleared: false }, 'the person\'s row at that time is not the pinned one');
+  assert.equal(pins.pinOf('leo').at, AT2);
+  assert.deepEqual(pins.clearPinAt('leo', AT2, 'leo'), { ok: true, cleared: true });
+});
+
+test('#11115: pinRowGone is true only when the conversation was read and the pinned row is not in it', () => {
+  pins.setPin('leo', { at: AT2, from: 'leo' });
+  const pin = pins.pinOf('leo');
+  assert.equal(pins.pinRowGone('leo', pin), false, 'the row is there (control)');
+  writeThread('leo', [{ at: AT1, text: 'A new conversation under the same name.' }]);
+  assert.equal(pins.pinRowGone('leo', pin), true, 'the row is gone');
+  assert.equal(pins.pinRowGone('leo', { ...pin, from: '' }), true, 'a row at that time from someone else is not it');
+  assert.equal(pins.pinRowGone('nobody-here', pin), true, 'no conversation kept under that name');
+  assert.equal(pins.pinOf('leo').at, AT2, 'reading changes nothing in the file');
+});
+
 test('#11115: an agent key such as __proto__ is an ordinary key', () => {
   const all = pins.readAll();
   assert.equal(Object.getPrototypeOf(all), null);
