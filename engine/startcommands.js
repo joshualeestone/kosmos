@@ -356,10 +356,10 @@ function shellWords(cmd, vars = {}) {
    an absolute path to bash.exe, sh.exe, bash or sh that exists (<git>\bin or <git>\usr\bin); else C:\Program Files\Git,
    then C:\Program Files (x86)\Git, when bin\bash.exe is there; else the first git on PATH (<git>\cmd; which programs count
    is gitBashRoots's), whose <git>\bin\bash.exe exists. Claude Code applies its settings env before it looks, so a value
-   the settings env gives (`vars`) is used too, and the folders BOTH ways find are named (a deny guard: one too many is harmless). Returns the
-   Windows paths, or null when no Git folder can be found or the two PATH rules disagree in any env (the caller reports
-   the word, fail closed). Off Windows, or for
-   a path that is not POSIX-rooted, the path as before. `env`, `vars` and `exists` are seams.
+   the settings env gives (`vars`) is used too, and the folders BOTH ways find are named (a deny guard: one too many is
+   harmless). Returns the Windows paths, or null when no Git folder can be found or the two PATH rules disagree in any
+   env (the caller reports the word, fail closed). Off Windows, or for a path that is not POSIX-rooted, the path as
+   before. `env`, `vars` and `exists` are seams.
    Which programs on PATH count (kosmos#8451): not verified. The binary holds "only git.exe counts" and, read for
    #10023 below, a finder taking git.com, .exe, .bat or .cmd; which one the Git Bash lookup uses is not known, so
    gitBashRoots names the folder each rule finds (`programs` here). Not read: a lookup in the start folder first.
@@ -385,8 +385,7 @@ function gitBashRoot(env = process.env, exists = fs.existsSync, programs = ['git
   }
   return null;
 }
-/* The Git folders both rules find: git.exe only, and any of git.com, git.exe, git.bat or git.cmd (see above). They differ
-   only when no Git is under Program Files and another of those comes earlier on PATH than any git.exe. Empty when
+/* The Git folders both rules find: git.exe only, and any of git.com, git.exe, git.bat or git.cmd (see above). Empty when
    neither finds one (no Git Bash in this env); null when only one does: what Claude Code runs then is not known, so the
    caller reports the word rather than naming a folder (reviews 5 and 7). */
 const GIT_PROGRAMS_ANY = ['git.com', 'git.exe', 'git.bat', 'git.cmd'];
