@@ -64,10 +64,11 @@ keeps passing unchanged.
 
 ## Checks
 
-- The #5948 contract suite and every other `win32codexsup*` test, unchanged. Baseline on main 2026-12-13: 150 tests,
-  148 pass, 2 skipped across the nine files.
+- The #5948 contract suite and every other `win32codexsup*` test, unchanged. On this branch 2026-12-13 17:59: 122 tests,
+  121 pass, 1 skipped across the seven `engine/win32codexsup*.test.js` files.
 - New `engine/win32holdkeeper.test.js`: the transitions on their own, with a fake store, board and timers, plus a test for
-  each of the three items. Items 1 and 2 fail on a keeper with the old behaviour put back.
+  each of the three items. Items 1 and 2 fail on a keeper with the old behaviour put back, item 2 also for the kept
+  file's order while a retry runs (review 5).
 - Windows: Homer runs the contract suite and the new tests on the box (through Splinter).
 
 ## Not done here

@@ -204,6 +204,25 @@ test('kosmos#9561 item 2: a batch that goes back while a late read restored olde
   assert.deepEqual(r.queue, ['old1', 'old2', 'cur', 'newer']);
 });
 
+test('kosmos#9561 review 5: while a retry runs, the kept file lists a late read first, then the retry\'s batch, then the rest', async () => {
+  const r = rig({ load: { ok: false, because: 'busy' }, standing: { found: false } });
+  r.keeper.restore();
+  await flush();
+  const reloadT = [...r.timers].find((t) => t.tag === 'reload');
+  r.keeper.beginTurn(['cur']);
+  r.keeper.turnHeld('signedOut', ['cur'], null);
+  await flush();
+  r.queue.push('later');
+  const parts = r.queue.splice(0, 1);
+  assert.equal(r.keeper.beginTurn(parts).wasRetry, true, 'the retry is running');
+  assert.deepEqual(r.keeper.snapshot().inFlight, ['cur']);
+  r.setTurning(true);
+  r.setLoad({ ok: true, parts: ['old'], kind: 'signedOut', owed: true });
+  r.fire(reloadT);
+  assert.deepEqual(r.queue, ['old', 'later'], 'read late, at the front of the queue');
+  assert.deepEqual(r.saved.at(-1).parts, ['old', 'cur', 'later'], 'oldest first on disk while the retry runs');
+});
+
 /* Round 8 item 3, kept on purpose: the cap refuses new sends; a joined read is never cut to fit it. */
 test('kosmos#9561 item 3: a late read that joins a full hold keeps every message; only the next send is refused', async () => {
   const many = Array.from({ length: hk.MAX_KEPT }, (_, i) => 'n' + i);

@@ -7,7 +7,7 @@
  * STATES (`state()`):
  *   held      a spell is under way (the last turn failed on the sign-in or the limit): the queue holds and only the
  *             retry runs a turn. Also a kept hold read late, waiting for the running turn to end (pendingHold); it
- *             holds the queue from that turn's end (beforePump), and a turn is always running while it waits.
+ *             holds the queue from that turn's end (beforePump).
  *   clearing  a recovery clear is on its way to the board. No turn starts until it settles.
  *   draining  the spell is over, and messages it kept are still waiting their turn (still on record in the kept file).
  *   released  none of these.
