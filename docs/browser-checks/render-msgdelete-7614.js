@@ -288,7 +288,7 @@ const STUBS = () => {
     await ph.locator('#d-dmthread .msg.rxn-show .rxn-dots').tap(); await ph.waitForTimeout(250);
     const menu = await ph.evaluate(() => ({ items: (() => { const m = document.getElementById('msg-menu'); return m && !m.hidden ? [...m.querySelectorAll('.msg-menu-i:not([hidden])')].map((i) => i.textContent.trim()).join('|') : null; })(),
       barOpen: !!document.querySelector('#d-dmthread .msg.rxn-show') }));
-    chk(menu.items === 'Copy message|Copy message id|Delete message' && !menu.barOpen, 'D12 phone: "..." opens the menu with Delete message last and closes the bar', JSON.stringify(menu));
+    chk(menu.items === 'Copy message|Copy message id|Pin as the current decision|Delete message' && !menu.barOpen, 'D12 phone: "..." opens the menu with Delete message last and closes the bar', JSON.stringify(menu));
     if (menu.items) { await ph.locator('#msg-menu-del').tap(); await ph.waitForTimeout(150); }
     const dlg = await ph.evaluate(() => ({ open: !document.getElementById('msgdel-modal').hidden, focus: document.activeElement && document.activeElement.id }));
     chk(dlg.open && dlg.focus === 'msgdel-keep', 'D12 phone: Delete message opens the dialog, Keep it focused', JSON.stringify(dlg));
