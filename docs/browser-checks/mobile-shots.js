@@ -1641,6 +1641,46 @@ const UNREAD_DOCS_10274 = {
   files: [{ name: 'brief.md', size: 1240, modified: '2026-12-08T15:02:00.000Z' }, { name: 'notes/plan.txt', size: 320, modified: '2026-12-07T10:00:00.000Z' }],
   names: ['brief.md', 'notes/plan.txt'], unreadFolders: ['private-drafts'], unreadFolderCount: 1,
 };
+/* kosmos#11115: a direct conversation where the decision moved, as the card describes, and (unless menu) the last
+   recommendation pinned. The agent's rows carry its session name, read from the thread's own URL. */
+async function dmPinGo(page, data, menu) {
+  await page.route('**/thread*', async (r) => {
+    try {
+      if (r.request().method() !== 'GET') { await r.continue(); return; }
+      const res = await r.fetch();
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
+      const m = /\/api\/agent\/([^/]+)\/thread/.exec(new URL(r.request().url()).pathname);
+      const who = m ? decodeURIComponent(m[1]) : String(data.chatAgent);
+      const t = (mins) => new Date(Date.now() - mins * 60e3).toISOString();
+      const last = 'Go with the shared calendar plus a weekly summary email. It keeps the team on one tool, fits the budget you set, and the email covers the two people who never open the calendar.';
+      body.messages = (Array.isArray(body.messages) ? body.messages : []).concat([
+        { at: t(42), text: 'We need a way to plan the team week. What do you suggest?' },
+        { at: t(40), from: who, text: 'A project board with a column per day would give everyone one view of the week.' },
+        { at: t(31), text: 'Half the team will not use a new tool. And nothing that costs more than the calendar we already pay for.' },
+        { at: t(29), from: who, text: 'Then skip the board. Use the shared calendar you already have, with a color per project.' },
+        { at: t(12), text: 'Two people never open the calendar at all.' },
+        { at: t(10), from: who, text: last },
+      ]);
+      body.pinned = menu ? null : { at: t(10), from: who, by: 'the person', setAt: t(8), excerpt: last };
+      await r.fulfill({ response: res, body: JSON.stringify(body) });
+    } catch { /* the page closed at teardown (#6022) */ }
+  });
+  await at(page, '?agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+  await page.waitForSelector('#d-sec-talk', { state: 'visible', timeout: 5000 });
+  if (!menu) { await page.waitForSelector('#d-dmpin .pj-pin', { state: 'visible', timeout: 5000 }); return; }
+  await page.waitForSelector('#d-dmthread .msg', { state: 'visible', timeout: 5000 });
+  await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#d-dmthread .msg')];
+    const row = rows[rows.length - 1];
+    row.scrollIntoView({ block: 'center' });
+    const r = row.getBoundingClientRect();
+    msgMenuOpen(row, Math.min(r.left + 40, innerWidth - 40), r.top + 20);
+  });
+  await page.waitForSelector('#msg-menu-dmpin', { state: 'visible', timeout: 5000 });
+}
 const SCREENS = [
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
@@ -2126,6 +2166,13 @@ const SCREENS = [
     await page.waitForSelector('#d-sec-talk', { state: 'visible', timeout: 5000 });
     await page.waitForSelector('#d-dmthread .delivery.held', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#11115 (Baron Draxum): a direct conversation whose recommendation changed as the person added constraints,
+     with the agent's latest answer pinned as the current decision in the strip above the thread (#d-dmpin). The thread
+     the board serves gets the rows and the pin added on the way to the page; nothing is written to the board. */
+  { name: 'agent-chat-dmpin-11115', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => dmPinGo(page, data, false) },
+  /* kosmos#11115: the same conversation with the agent's latest message's menu open, showing "Pin as the current
+     decision" (the item that sets the strip). */
+  { name: 'agent-chat-dmpin-menu-11115', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => dmPinGo(page, data, true) },
   /* kosmos#7212 slice 2: an agent no message has reached for half an hour (engine/deliverystreak.js). The board's
      /api/status answer is stood in on the way to the page: the chat agent reads idle with a deliveryStall, so its card
      says so and it counts as an Issue. Nothing is written to the board. */
