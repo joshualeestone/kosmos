@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: filesortui-8632
-diff_hash: 03a92af2a849eb507659b61ab02d3448265e1a3285cc523d0135a2f221e19e1e
+diff_hash: 8b7fc1fd7fff6a3c7b8599720d48a2f2287373032c7f2b2e64812a3007c75459
 validation: focused
 subdir_audit: passed
-timestamp: 2026-12-14T02:54:25Z
+timestamp: 2026-12-14T02:55:20Z
 iterations: 4
 converged: true
 ---
@@ -97,3 +97,9 @@ the rebase onto 7dc92afd44 they looked for buttons that no longer exist. Both no
 helpers, as its own checks do. FilesSortUITests passes 2 of 2 on a throwaway iPhone 17e simulator (iOS 27.0), created and
 deleted by the run. One blind Sonnet round on the fix: no BLOCKER or MAJOR; every selector in the file checked against the
 app; one NIT (a stale note in ui-sample.sh), fixed. The ui-sample list tests pass 57 of 57.
+
+## Rebase onto main ba34a33dd2 (resolved by hand, re-reviewed 0 rounds: list-line union only)
+
+Main gained PasteFileUITests (#10047) at the same place in ios/tools/ui-sample.sh where this branch adds FilesSortUITests.
+Both lines kept, main's first; no other conflict, and the branch's diff is still the same five files. The ui-sample list
+tests pass 57 of 57 on the new base; FilesSortUITests is run again locally on the rebased tree before the push.
