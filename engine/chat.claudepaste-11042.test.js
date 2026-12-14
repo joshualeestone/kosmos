@@ -56,7 +56,9 @@ test('#11042: the feedback request is long enough to go in several pieces (the c
 });
 
 test('#11042: a Claude Code agent gets every piece of a long notice marked as a paste', () => {
-  for (const text of [REQUEST, STRESS]) {
+  /* A line just over one piece (two pieces) is the smallest that gets marks. */
+  const TWO = 'x'.repeat(chat.PASTE_CHUNK_BYTES - 10) + ' ' + 'y'.repeat(30);
+  for (const text of [TWO, REQUEST, STRESS]) {
     const { pastes, verdict } = deliverTo('claude', text);
     const label = text.length + ' characters: ';
     assert.equal(verdict.state, chat.DELIVERY.PLACED, label + JSON.stringify(verdict));
@@ -111,3 +113,13 @@ test('#11042: a fold of one chip per marked piece is still read as ours when the
   assert.equal(chat.composerHolds(extra, wire, true), 'other');
 });
 function chunkUtf8Count(w) { return chat.chunkUtf8(w, chat.PASTE_CHUNK_BYTES).length; }
+
+/* multiLineFoldOfOurs counts our pieces as a Claude Code line is pasted, because the composer is read only for Claude
+   Code panes. If another runner's composer is ever read, it must be marked as Claude Code is, or that count is wrong. */
+test('#11042: every runner whose composer is read is marked the way Claude Code is', () => {
+  const { pasteMarked, composerReadable } = chat._pasteForTest;
+  const runners = ['claude', '', 'codex', 'gemini', 'grok', 'antigravity', 'muse', 'qwen'];
+  const read = runners.filter((r) => composerReadable({ runner: r }));
+  assert.ok(read.includes('claude'), 'the control: Claude Code\'s composer is read');
+  for (const r of read) assert.equal(pasteMarked({ runner: r }), pasteMarked({ runner: 'claude' }), r);
+});
