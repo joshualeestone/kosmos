@@ -28069,7 +28069,7 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#4787 slice 3: a repeating task the PERSON reviews waits on them while a run is missed (they asked to be told). */
       // kosmos#10146: or, with no reviewer named, a run missed while Kosmos was not running (the person was never told otherwise).
       const missedDown = missedtell.unreviewedMissedDown(t, readAt, downsNow);   // never a person-reviewed task (its own rule)
-      // kosmos#11034: or, with no reviewer named, two or more runs in a row missed while Kosmos ran (the owner's nudge did not answer).
+      // kosmos#11034: or, with no reviewer named, two or more runs in a row missed and not inside a just-ended down time (the owner's nudge did not answer).
       const missedRow = !missedDown && missedtell.unreviewedMissedRepeat(t, readAt, downsNow);
       const runMissed = missedDown || missedRow || missedtell.personReviewMissed(t);   // read once: both lines below must agree
       const waitingOnPerson = tasks.waitingOnPerson(t, roster, membersOf.get(t.projectId)) || runMissed;

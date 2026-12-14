@@ -53,7 +53,8 @@ change. **What would change my mind:** a report of hourly tasks putting people i
 the moment this ships, all at once (an agent that does the work without `kosmos task ran` leaves every run looking
 missed). That is the card's point, so it is not held back, but the phone notification is: the new seed mark records those
 stalls at the first sweep instead of sending each. The release note says that missed runs now come to the person: Baron
-adds that line to release/whats-new-pool.json at the first cut that carries this change. A time floor (ignore runs due
+adds that line to release/whats-new-pool.json at the first cut that carries this change (the duty and the line's
+words are on kosmos#11034, which stays open until a served release carries them). A time floor (ignore runs due
 before the update) was rejected: the card's own case is a task that had already missed two runs, and a floor would hide it.
 
 ## Reviews
@@ -104,3 +105,6 @@ before the update) was rejected: the card's own case is a task that had already 
 - Iteration 1 (sonnet): two "a later miss brings it back" comments made one miss sound enough for this card's reason
   (fixed); the plan understated the hourly lag (fixed). Deferred: the route, the icon count and the push read the down
   list separately; all go through unreviewedMissed, so they differ only if a down time is recorded between two reads.
+- Iteration 2 (opus): the What's New promise had no durable home (now on kosmos#11034); a server.js comment overstated
+  the rule (reworded). NITs kept as they are: comment width, the two rules' different down-overlap tests (deliberate,
+  review 3), the extra slot walk per read, and the seed rename recording same-minute stalls of the old rules.
