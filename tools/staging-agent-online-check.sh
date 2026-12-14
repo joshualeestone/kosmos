@@ -721,6 +721,16 @@ POLL_INT="${KOSMOS_AGENT_ONLINE_POLL_INT:-5}"
 case "$POLL_SECS" in ''|*[!0-9]*) POLL_SECS=180 ;; esac
 case "$POLL_INT"  in ''|0|*[!0-9]*) POLL_INT=5 ;; esac
 
+# home_imports <account-dir>: 0 when the account's own CLAUDE.md or the home folder's ~/.claude/CLAUDE.md has an @ import
+# line, the instructions Claude Code asks its external imports question about (kosmos#11050).
+home_imports() {
+  local f
+  for f in "${1:+$1/CLAUDE.md}" "${HOME:+$HOME/.claude/CLAUDE.md}"; do
+    [ -n "$f" ] && [ -f "$f" ] && grep -qE '^[[:space:]]*@[^[:space:]]' "$f" && return 0
+  done
+  return 1
+}
+
 # create_and_wait <provider> <account-dir> -> echoes verdict, returns 0 online / 1 red / 2 cannot / 4 Claude on the
 # external imports question (kosmos#11050)
 create_and_wait() {
@@ -901,7 +911,14 @@ create_and_wait() {
     # the test pins to that file. After the fallback check above: on an account the check fell back to it stays
     # cannot-tell, as any first-run question there. On a board without reason codes the words "its folder" read as the
     # trust prompt (a refusal, inside the window) and never reach here; every board this gate promotes sends codes.
-    if [ "$prov" = anthropic ] && [ "$because" = "$IMPORTS_BECAUSE" ]; then
+    # Excused only where this machine's own instructions import files (an @ line in the account's or the home folder's
+    # CLAUDE.md): with none, the build itself raised the question, and that is a wedge. A pass here leaves Claude's first
+    # message, and any Claude first-run step after this question, untested (kosmos#11063 tracks testing them again).
+    if [ "$prov" = anthropic ] && [ "$coded" = 1 ] && [ "$because" = "$IMPORTS_BECAUSE" ]; then
+      if ! home_imports "$dir"; then
+        say "  [$prov] waiting on Claude Code's external imports question at ${POLL_SECS}s, but neither the account's nor the home folder's CLAUDE.md imports any file, so this build raised it itself - a first-run wedge: do not promote."
+        return 1
+      fi
       say "  [$prov] waiting on Claude Code's external imports question at ${POLL_SECS}s: '$because' - Claude started and the board raised the question, which Kosmos leaves to the person (kosmos#6063). Not answered here; its first message was not tested."
       return 4
     fi
