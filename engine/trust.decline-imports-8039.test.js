@@ -152,3 +152,37 @@ test('importsDialogIn keys on the answer rows, so a long import list that pushes
   /* CONTROL: the same tail without the No row is not this question. */
   assert.equal(status.importsDialogIn(long.replace('No, disable external imports', 'No, exit')), false);
 });
+
+/* kosmos#11067: an answered copy of the question still on screen, above a different live dialog with no "Yes" row of
+   its own. The last "Yes" row on screen is still this question's, so only the live highlight can tell them apart. */
+const KEEP_GOING = [
+  '',
+  '  Something else is asking',
+  '',
+  '  ❯ Keep going',
+  '    Stop',
+  '',
+  '  Enter to confirm · Esc to cancel',
+].join('\n');
+const ANSWERED = DIALOG.replace('  ❯ No, disable external imports', '    No, disable external imports');
+
+test('importsDialogIn: an answered copy above a different live dialog is not this question (kosmos#11067)', () => {
+  for (const above of [DIALOG, ANSWERED]) {
+    const stacked = above + '\n' + KEEP_GOING;
+    assert.ok(status.consentPrompt(stacked), 'premise: the live dialog below is a consent-family dialog');
+    assert.equal(status.importsDialogIn(stacked), false);
+    /* The typing refusal stays safe: the live dialog is still read, through the consent path, not the imports one. */
+    assert.ok(status.startupDialogIn(stacked), 'the live dialog must still stop chat from typing');
+  }
+});
+
+test('CONTROL (kosmos#11067): the live question still reads with the highlight on either answer', () => {
+  const onYes = DIALOG.replace('  ❯ No, disable external imports', '    No, disable external imports')
+    .replace('    Yes, allow external imports', '  ❯ Yes, allow external imports');
+  assert.equal(status.importsDialogIn(DIALOG), true, 'highlight on No');
+  assert.equal(status.importsDialogIn(onYes), true, 'highlight on Yes');
+  /* And under the stacked screen's leftovers: an earlier, different dialog above the live question changes nothing. */
+  assert.equal(status.importsDialogIn(KEEP_GOING.replace('❯ Keep going', '  Keep going') + '\n' + DIALOG), true);
+  /* No highlight at all within reach: not read as the live question. */
+  assert.equal(status.importsDialogIn(ANSWERED), false);
+});
