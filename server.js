@@ -21921,10 +21921,6 @@ const server = http.createServer(async (req, res) => {
   }
 
   /**
-   * kosmos#5960 slice 2: Settings' old-builds row. GET is the poll-cheap state (a cached measure, re-read in a child
-   * when stale); null when there is nothing to show (not Windows, not this board's install, an update in flight).
-   */
-  /**
    * kosmos#11104: the update state as one read-only answer, for `kosmos update --status` on both CLIs: the running
    * version, what is on offer and how, the rollback target, the last unfinished or failed attempt, and the Windows update
    * helper's journal. The same calls the status body makes for the page (engine/updatestate.js), so the two agree. It
@@ -21937,6 +21933,10 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, out);
     return;
   }
+  /**
+   * kosmos#5960 slice 2: Settings' old-builds row. GET is the poll-cheap state (a cached measure, re-read in a child
+   * when stale); null when there is nothing to show (not Windows, not this board's install, an update in flight).
+   */
   if (pathname === '/api/update/old-builds' && req.method === 'GET') {
     let state = null;
     try { state = updates.oldBuildsState(); } catch { state = null; }

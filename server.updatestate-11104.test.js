@@ -130,7 +130,7 @@ test('kosmos#11104: the route answers the update state, and both CLIs print the 
   }
 });
 
-test('kosmos#11104: a wrong word is the usage (exit 2) on both CLIs, and asks the board nothing', { skip: NO_MAC_CLI }, async () => {
+test('kosmos#11104: a wrong word is the Mac CLI\'s usage (exit 2)', { skip: NO_MAC_CLI }, async () => {
   const sb = sandbox();
   try {
     for (const args of [['--status', '--bogus'], ['--status', '--json', 'x']]) {
@@ -143,12 +143,6 @@ test('kosmos#11104: a wrong word is the usage (exit 2) on both CLIs, and asks th
     assert.equal(bare.code, 2);
     assert.match(bare.both, /^\s*Usage: kosmos update --if-newer/);   // `say` indents its lines
     assert.match(bare.both, /kosmos update --status \[--json\]/);
-    for (const args of [[], ['--if-newer'], ['--status', '--bogus'], ['--status', '--json', 'x']]) {
-      const win = await windowsCli(args, {});
-      assert.equal(win.code, 2, args.join(' ') + ': ' + win.both);
-      assert.match(win.both, /Usage: kosmos update --status \[--json\]/);
-      assert.deepEqual(win.asked, [], 'a usage error asks the board nothing');
-    }
   } finally {
     fs.rmSync(sb, { recursive: true, force: true });
   }
@@ -162,5 +156,31 @@ test('kosmos#11104: CONTROL, with no board running the Mac CLI says so and exits
     assert.doesNotMatch(mac.both, /is running|Nothing newer|No failed or unfinished/);
   } finally {
     fs.rmSync(sb, { recursive: true, force: true });
+  }
+});
+
+/* The Windows verb on its own, so it runs on a Windows runner too (the tests above need the Mac CLI, a bash script). */
+test('kosmos#11104: the Windows verb prints the words for the board\'s answer, --json gives it as it came, and a wrong word is the usage', async () => {
+  const { build } = require('./engine/updatestate');
+  const { renderLines } = require('./engine/updatestatewords');
+  const answer = build({ RUNNING: '0.8.60', updateChannel: () => 'prod', installedRoot: () => 'C:\\Kosmos',
+    lastLook: () => ({ looked: true, reached: true, readable: true, at: Date.UTC(2026, 11, 14) }),
+    installOffer: () => null, manualOffer: () => null, rollbackOffer: () => ({ version: '0.8.59' }), rolledBackTo: () => true,
+    updatePhase: () => null, lastAttempt: () => null,
+    windowsJournalRead: () => ({ state: 'finished', outcome: 'updated', because: null, rollback: true }) }, 'win32');
+  const win = await windowsCli(['--status'], answer);
+  assert.equal(win.code, 0, win.both);
+  assert.equal(win.both, renderLines(answer).join('\n'));
+  assert.match(win.both, /The Roll back button would return to Kosmos 0\.8\.59/);
+  assert.match(win.both, /This version is where a rollback landed\./);
+  assert.deepEqual(win.asked, ['GET /api/update/state'], 'the Windows verb only reads');
+  const json = await windowsCli(['--status', '--json'], answer);
+  assert.equal(json.code, 0, json.both);
+  assert.deepEqual(JSON.parse(json.both), answer);
+  for (const args of [[], ['--if-newer'], ['--status', '--bogus'], ['--status', '--json', 'x']]) {
+    const bad = await windowsCli(args, {});
+    assert.equal(bad.code, 2, args.join(' ') + ': ' + bad.both);
+    assert.match(bad.both, /Usage: kosmos update --status \[--json\]/);
+    assert.deepEqual(bad.asked, [], 'a usage error asks the board nothing');
   }
 });

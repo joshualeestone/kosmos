@@ -48,6 +48,8 @@ function renderLines(s) {
     else if (m.command) lines.push('Kosmos ' + m.version + ' is out. Install it with: ' + m.command);
     else if (m.download) lines.push('Kosmos ' + m.version + ' is out, but this folder cannot update itself. Download it from: ' + m.download);
     else lines.push('Kosmos ' + m.version + ' is out.');
+  } else if (s.installed !== true) {
+    lines.push('Kosmos could not tell whether it is installed here, so it cannot say whether a newer version is out.');
   } else {
     const look = s.look && typeof s.look === 'object' ? s.look : null;
     if (!look || look.looked !== true) {
@@ -60,7 +62,7 @@ function renderLines(s) {
   }
   if (s.platform === 'win32') {
     lines.push(s.rollback
-      ? 'Roll back would return to Kosmos ' + s.rollback + ', the build kept from before the last update.'
+      ? 'The Roll back button would return to Kosmos ' + s.rollback + ', the build kept from before the last update.'
       : 'No earlier build is kept, so there is nothing to roll back to.');
   }
   if (s.rolledBackHere === true) lines.push('This version is where a rollback landed.');
