@@ -5993,7 +5993,7 @@ var n = 1
 var spent = PhoneNotice.firstTry
 while let next = PhoneNotice.nextTry(after: n, elapsed: spent) { spent += next.wait + next.within; n += 1 }
 worst = spent
-check(worst <= PhoneNotice.wordsBudget && worst + 8 < 30, "every try timing out still leaves the picture its 8 s inside iOS's 30 (\(worst) s)")
+check(worst <= PhoneNotice.wordsBudget && worst + 8 < 30, "the tries' own limits, all timing out, plus the picture's 8 s stay under iOS's 30 (\(worst) s with the waits; the keychain reads are not counted)")
 
 // The record: newest last, one per id, five at most, sent only to its own computer.
 let here = "m-abc123.kosmosplus.com"
@@ -6012,6 +6012,11 @@ if let q = PhoneNotice.missedQuery(kept, forAddress: "M-ABC123.kosmosplus.com") 
     check(PhoneNotice.missedRemoving(ids: ["reply:2026-12-14T13:58:04.093Z:claudebot"], from: left) == nil, "nothing left: nothing to keep")
 } else { check(false, "this computer's entries are sent") }
 check(PhoneNotice.missedQuery(kept, forAddress: "m-third.kosmosplus.com") == nil, "a computer with no entries is sent none")
+let truer = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m9", why: "status", code: 502, address: here), to: nil)
+let late = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m9", why: "out-of-time", address: here), to: truer, replacing: false)
+check(PhoneNotice.missedList(late).map(\.why) == ["status"], "the time limit never overwrites a truer reason already kept")
+check(PhoneNotice.missedList(PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m8", why: "out-of-time", address: here), to: truer, replacing: false)).map(\.id) == ["post:m9", "post:m8"], "CONTROL: it is kept for an id with no entry")
+check(PhoneNotice.missedAdding(PhoneNotice.Missed(id: "crashloop:irma:2026-10-26T17:23:00.000Z", why: "no-session", address: here), to: nil) == nil, "an id the phone never asks about is not kept")
 check(PhoneNotice.missedQuery(nil, forAddress: here) == nil && PhoneNotice.missedList("not json").isEmpty, "nothing kept, or unreadable: nothing")
 check(PhoneNotice.missedList(String(repeating: " ", count: PhoneNotice.missedStoredMax + 1)).isEmpty, "a kept record past its size is not read")
 for why in PhoneNotice.MissedWhy.allCases { check(!why.rawValue.isEmpty, "reason \(why.rawValue)") }

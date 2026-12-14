@@ -11307,16 +11307,18 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/phone/notice' && req.method === 'GET') {
     statusBuilder = buildStatusBody;   // kosmos#9773, as in the status route
     let noticeId = null;
-    let noticeTry = null;
-    let noticeMissed = [];
+    let rawTry = null;
+    let rawMissed = null;
     try {
       const q = new URL(req.url, ROUTING_BASE).searchParams;
       noticeId = q.get('id');
-      /* kosmos#11088: which try this is, and the pushes this phone could not ask about since its last answer here
-         (engine/phonenotice.js tryNumber, missedReport): both only for the log, so a plain notice explains itself. */
-      noticeTry = require('./engine/phonenotice').tryNumber(q.get('try'));
-      noticeMissed = require('./engine/phonenotice').missedReport(q.get('missed'));
+      rawTry = q.get('try');
+      rawMissed = q.get('missed');
     } catch { noticeId = null; }
+    /* kosmos#11088: which try this is, and the pushes this phone could not ask about since its last answer here
+       (engine/phonenotice.js tryNumber, missedReport): both only for the log, so a plain notice explains itself. */
+    const noticeTry = require('./engine/phonenotice').tryNumber(rawTry);
+    const noticeMissed = require('./engine/phonenotice').missedReport(rawMissed);
     /* kosmos#9745: the app icon's number rides every answer, words or none, so the phone sets it either way. Worked out
        NOW, so it counts the event that sent this push (a reading from the last status poll was taken before it). The
        answer waits for it at most BADGE_WAIT_MS: a board too busy to count in time gives no number, and the phone leaves
@@ -11337,7 +11339,7 @@ const server = http.createServer(async (req, res) => {
     const pnotice = require('./engine/phonenotice');
     for (const m of noticeMissed) process.stderr.write(pnotice.missedLine(m));
     process.stderr.write('phonenotice: asked for the words of a notice (' + pnotice.idKind(noticeId) + ') ref ' + pnotice.idRef(noticeId) +
-      (got ? ' for ' + pnotice.logName(got.session) : '') + (noticeTry ? ', on try ' + noticeTry : '') + '; ' +(got && !borrowed ? 'answered them' : 'answered nothing (' + (borrowed ? 'borrowed-name' : why) + '), so it shows plain') + '\n');
+      (got ? ' for ' + pnotice.logName(got.session) : '') + (noticeTry ? ', on try ' + noticeTry : '') + '; ' + (got && !borrowed ? 'answered them' : 'answered nothing (' + (borrowed ? 'borrowed-name' : why) + '), so it shows plain') + '\n');
     let badge = null;
     if (counting) {
       let timer = null;

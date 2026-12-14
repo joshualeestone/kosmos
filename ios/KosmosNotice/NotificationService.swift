@@ -62,6 +62,8 @@ final class NotificationService: UNNotificationServiceExtension {
                 self.wordsOnly = words
                 self.lock.unlock()
             }
+            // Asked and settled: from here the time limit has nothing to keep.
+            self?.settled()
             self?.finish(shown ?? arrived)
         }
         lock.lock()
@@ -87,8 +89,14 @@ final class NotificationService: UNNotificationServiceExtension {
         lock.unlock()
         task?.cancel()
         // kosmos#11088: the words never came in time: kept, so the next ask says so.
-        if let missed { Self.keepMissed(id: missed.id, address: missed.address, why: .outOfTime) }
+        if let missed { Self.keepMissed(id: missed.id, address: missed.address, why: .outOfTime, replacing: false) }
         if let kept { finish(kept) }
+    }
+
+    private func settled() {
+        lock.lock()
+        asking = nil
+        lock.unlock()
     }
 
     // Hands iOS one content, once: whichever of the answer and the time limit comes first. kosmos#7345: with the Mac's
@@ -187,10 +195,12 @@ final class NotificationService: UNNotificationServiceExtension {
         SecItemAdd(add as CFDictionary, nil)
     }
 
-    static func keepMissed(id: String, address: String, why: PhoneNotice.MissedWhy, code: Int? = nil) {
+    // In this process only: two extension processes writing at once can lose one entry, which costs a log line.
+    static func keepMissed(id: String, address: String, why: PhoneNotice.MissedWhy, code: Int? = nil, replacing: Bool = true) {
         missedLock.lock()
         defer { missedLock.unlock() }
-        writeMissed(PhoneNotice.missedAdding(PhoneNotice.Missed(id: id, why: why.rawValue, code: code, address: address), to: keptMissed()))
+        writeMissed(PhoneNotice.missedAdding(PhoneNotice.Missed(id: id, why: why.rawValue, code: code, address: address), to: keptMissed(),
+                                             replacing: replacing))
     }
 
     static func keepMissed(info: [AnyHashable: Any], why: PhoneNotice.MissedWhy) {

@@ -198,9 +198,13 @@ enum PhoneNotice {
         return String(data: data, encoding: .utf8)
     }
 
-    // The kept list with `m` added (newest last, one entry per id, at most missedKept), as stored text.
-    static func missedAdding(_ m: Missed, to stored: String?) -> String? {
-        missedStored(missedList(stored).filter { $0.id != m.id } + [m])
+    // The kept list with `m` added (newest last, one entry per id, at most missedKept), as stored text. Only an id the
+    // phone asks about is kept (no other is ever sent). `replacing: false` keeps an entry already there for that id, so
+    // iOS's time limit, which can land just after a truer reason was kept, never overwrites it.
+    static func missedAdding(_ m: Missed, to stored: String?, replacing: Bool = true) -> String? {
+        let list = missedList(stored)
+        guard isAskable(id: m.id), replacing || !list.contains(where: { $0.id == m.id }) else { return missedStored(list) }
+        return missedStored(list.filter { $0.id != m.id } + [m])
     }
 
     // The kept list without the ids an answered ask carried; nil when nothing is left (the item is then removed).

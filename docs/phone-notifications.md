@@ -169,7 +169,10 @@ the ask's own line, with the same `<ref>` as the notice's sent line. The reasons
 computer, or it could not be read), `other-computer` (the sign-in kept is for another computer), `no-answer <URL
 error>` (every try got no answer), `out-of-time` (iOS's 30 seconds ran out before the words), `too-big`, `status
 <code>` (an answer that was not the board's own, such as a sign-in page), and `unreadable` (the board answered, and the
-phone could not use it). A record is removed only once an ask that carried it gets the board's own answer. So a "can
+phone could not use it). A record is removed only once an ask that carried it gets the board's own answer. Two things
+can make the record imperfect, and both cost only a log line: two notices handled at the same moment can each write the
+record and one entry can be lost, and a try whose answer was lost on the way back sends the same entries again, so
+they are logged twice. So a "can
 ask" line that never gets an ask, and is never reported missed by a later ask, means the iPhone did not run its
 extension for it at all.
 
