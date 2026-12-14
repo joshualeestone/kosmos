@@ -23,8 +23,8 @@ between builds, and an agent can run either.
 (default `['git.exe']`, unchanged), and `gitBashRoots` returns the folders for git.exe only and for any of git.com,
 git.exe, git.bat or git.cmd (review 3: #10023's comment in the same file read the finder as taking all four, so which
 rule the Git Bash lookup uses is not known). `gitBashPaths` names a POSIX path under each. For a deny guard one name too
-many is harmless and a missing one is a hole, so the union covers either rule. When either rule finds no folder, none
-is named and the word is reported (review 5): what Claude Code runs then is not known, and before this branch a git.exe
+many is harmless and a missing one is a hole, so the union covers either rule. When only one rule finds a folder, in
+any env the reader checks (the board's, the settings env, each settings tier), the word is reported (reviews 5, 7): what Claude Code runs then is not known, and before this branch a git.exe
 rule that found nothing was reported too. **The cost, accepted (review 6):** with Git outside Program Files and a
 git.cmd, git.bat or git.com shim earlier on PATH in a folder with no ..\bin\bash.exe, every POSIX-rooted word is now
 reported where the git.exe rule alone named a folder before. Rejected: naming whatever was found, since an unknown
@@ -65,6 +65,7 @@ on a Mac; Homer ran the file on Windows at ba7601c1da on 12-13 (3 pass, 0 fail, 
 ## Checks
 
 - `startcommands.gitbash-8451.test.js` new case: both folders named; the CONTROL (`gitBashRoot` alone) names only the
-  git.exe one; a wrapper folder with no bin\bash.exe adds nothing; a Program Files Git still wins. Removing the any-git
+  git.exe one; when only one rule finds a folder, in any env (review 7: a settings tier too), the word is reported;
+  an env where neither finds one adds nothing; a Program Files Git still wins. Removing the any-git
   rule from `gitBashRoots` fails it.
 - The guard files that pin the finder's PATH split (win32-separator-guard, windows-coupling-audit-1732) pass unchanged.

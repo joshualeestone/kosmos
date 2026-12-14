@@ -236,20 +236,28 @@ test('kosmos#8451 item 2: a program in a package folder is named on Windows too'
   assert.ok(!parse('node C:/opt/tools/srv/dist/index.js').unsafe.some((u) => /package folder/.test(u)));
 });
 
-test('kosmos#8451: a git.cmd or git.bat earlier on PATH than any git.exe names the folder each rule finds', () => {
+test('kosmos#8451: a git.cmd or git.bat earlier on PATH than any git.exe names the folder each rule finds, and reports the word when they disagree', () => {
   const files = is('E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe');
   const env = { Path: 'E:\\W\\cmd;E:\\G\\cmd' };
   assert.deepEqual(win('/opt/x', env, files).sort(), ['E:\\G\\opt\\x', 'E:\\W\\opt\\x']);
   assert.deepEqual(sc.gitBashRoots(env, files), ['E:\\G', 'E:\\W'], 'the git.exe rule first, then any git');
   // CONTROL: the git.exe rule alone names only E:\G, so the wrapper folder comes from the any-git rule.
   assert.equal(sc.gitBashRoot(env, files), 'E:\\G');
-  // git.bat and git.com count for that rule too; a wrapper folder with no bin\bash.exe names nothing more.
+  // git.bat and git.com count for that rule too.
   assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\W\\cmd;E:\\G\\cmd' }, is('E:\\W\\cmd\\git.bat', 'E:\\W\\bin\\bash.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G', 'E:\\W']);
   assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\W\\cmd;E:\\G\\cmd' }, is('E:\\W\\cmd\\git.com', 'E:\\W\\bin\\bash.exe', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), ['E:\\G', 'E:\\W']);
-  // Review 5: when either rule finds no folder, none is named, so the word is reported (fail closed), both ways round.
-  assert.deepEqual(sc.gitBashRoots(env, is('E:\\W\\cmd\\git.cmd', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), []);
-  assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\W\\cmd' }, is('E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe')), []);
+  // Reviews 5 and 7: when only one rule finds a folder, what runs is not known: null, and the word is reported, both
+  // ways round (a wrapper folder with no bin\bash.exe first; no git.exe at all). Neither finding one is no Git Bash: [].
+  assert.equal(sc.gitBashRoots(env, is('E:\\W\\cmd\\git.cmd', 'E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe')), null);
+  assert.equal(sc.gitBashRoots({ Path: 'E:\\W\\cmd' }, is('E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe')), null);
   assert.equal(win('/opt/x', { Path: 'E:\\W\\cmd' }, is('E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe')), null);
+  assert.deepEqual(sc.gitBashRoots({ Path: 'E:\\N' }, is()), []);
+  // Review 7: one env that disagrees reports the word even when another env finds Git. CONTROL: without it, E:\G.
+  const two = is('E:\\G\\cmd\\git.exe', 'E:\\G\\bin\\bash.exe', 'E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe');
+  assert.deepEqual(win('/opt/x', { Path: 'E:\\G\\cmd' }, two), ['E:\\G\\opt\\x']);
+  assert.equal(win('/opt/x', { Path: 'E:\\G\\cmd' }, two, { [sc.GIT_BASH_TIERS]: [{ PATH: 'E:\\W\\cmd' }] }), null);
+  // A tier where neither rule finds Git adds nothing and reports nothing.
+  assert.deepEqual(win('/opt/x', { Path: 'E:\\G\\cmd' }, two, { [sc.GIT_BASH_TIERS]: [{ PATH: 'E:\\N' }] }), ['E:\\G\\opt\\x']);
   // A Program Files Git comes first for both rules: one folder, as before.
   assert.deepEqual(sc.gitBashRoots(env, is(GIT + '\\bin\\bash.exe', 'E:\\W\\cmd\\git.cmd', 'E:\\W\\bin\\bash.exe')), [GIT]);
 });
