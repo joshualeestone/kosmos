@@ -60,3 +60,20 @@ and the next step is a numbers-only desktop shift recorder like the iPhone's cha
   the floor, a repaint reading the place before the scroll event); five mutants each caught (no hold, no write guard, no floor re-read, no mid-scroll
   re-read, no re-read after paintThreadInto's restore).
 - web.resize-floor.test.js lifts the anchor helpers the hold now reads.
+
+## After the first CI run (2026-12-14 afternoon)
+
+- CI red on Linux: a picture took its height after its load event, and no later event came, so the held message ended
+  345 px off. The hold now also watches each picture's size (one ResizeObserver per box, pointed at the pictures right
+  after each write). Only a CHANGE in a picture's height counts: the report every picture gets when watching starts
+  ran the hold at each repaint and broke render-dm-earlier-5841 (#6086).
+- A box shown again after being hidden reads the reader's place when it gets its height back.
+- The browser check runs every arm at 400 and 450 px (450 reproduces the Linux failure on a Mac), in Chromium and, from
+  its own run_one line, WebKit (400 px only). WebKit on origin/main moved the message 679 px and the room post 856 px.
+
+## Known limits, deferred in review
+
+- readerAnchor walks the rows from the top on each scroll that moves the box: a few hundred offsetTop reads on clean
+  layout. A binary search was not worth the risk.
+- A programmatic jump (scrollIntoView) followed in the same frame by a picture growing, before the scroll event: the
+  hold reads the new place and does not restore the old one, so that one picture can move the reader, as on main.
