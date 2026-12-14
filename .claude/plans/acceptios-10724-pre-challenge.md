@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: acceptios-10724
-diff_hash: 2baec9dcc0438f360a4873a11e1683fc9cbed3036878ac0a76c6bfc0a63bd69c
+diff_hash: a4a64babceb0e7f4fd26fabbe6220f1b91240c345344538ee7aa93128461a2af
 validation: "ios/LogicTests/run-taskpage.sh on a frozen copy of HEAD: PASS 1347/1347. Controls: canAcceptBuild without the repeat test FAILs exactly the 2 when-it-shows checks; the beforeAccept line removed FAILs exactly the 2 check-words checks. server.ios-routes-6838.test.js 5/5. iPhone UI test runs on CI's hosted Macs."
 subdir_audit: "ios/Kosmos (TaskPageLogic, TaskPageModel, TaskPageView), ios/LogicTests/taskpage, ios/KosmosUITests/TaskPageActionsUITests, server.ios-routes-6838.test.js"
-timestamp: 2026-12-13T22:11:09Z
+timestamp: 2026-12-14T02:23:28Z
 iterations: 1
 converged: true
 ---
@@ -30,3 +30,6 @@ converged: true
 - The press guards and flags against Mark as done's press, and that `busy` covers it.
 - The sample accept against `acceptBuilt` plus `withoutBuilt` (mark fields off, buildAcceptedAt set, results kept), and the activity row's words.
 - That the UI test can fail: its absence check is preceded by a presence check of the same query.
+
+## After the loop: CI
+The hosted iPhone run failed testAcceptTheBuildKeepsItRepeating on its last assertion only (the activity row), twice. The activity sits below the Accept block in a LazyVStack and sample task 4's history is long, so the row did not exist until scrolled to. The test now swipes up to it, as testAMessageIsSent does. Test-only; the app is unchanged. Verified on CI's hosted Macs (no simulator on the build Mac).
