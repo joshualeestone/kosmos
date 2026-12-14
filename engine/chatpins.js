@@ -176,7 +176,9 @@ function setPin(agentKey, { at, from, by, mask, onlyIfNone = false } = {}, now =
   // Read, change and write in one synchronous turn: only the board process writes this file.
   let all;
   try { all = readAll({ strict: true, now }); } catch { return { ok: false, status: 503, because: 'we could not read the pins just now, so nothing was pinned' }; }
-  const had = all[key] || null;
+  // A pin whose message is gone is hidden from every read (pinRowGone), so it is no pin here either: nothing is
+  // "replaced" that the person never saw, and an Undo is not refused for it.
+  const had = all[key] && !pinRowGone(key, all[key]) ? all[key] : null;
   // An Undo puts an unpinned decision back only while nothing has been pinned since (onlyIfNone).
   if (onlyIfNone && had) return { ok: false, status: 409, newer: true, because: 'a newer decision was pinned meanwhile, so the earlier one was not put back' };
   // Pinning the same message again replaces nothing (a retried request does this).

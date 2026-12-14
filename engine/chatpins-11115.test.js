@@ -163,6 +163,16 @@ test('#11115: pinRowGone keeps its answer only while the conversation file is un
   assert.equal(pins.pinRowGone('leo', pin), true, 'a changed file is read again');
 });
 
+test('#11115: a pin whose message is gone counts as no pin: nothing is replaced and an Undo is not refused', () => {
+  pins.setPin('leo', { at: AT2, from: 'leo' });
+  writeThread('leo', [{ at: AT1, text: 'A new conversation under the same name.' }]);
+  const file = chat.threadFile(chat.DIRECT, 'leo');
+  fs.utimesSync(file, new Date(), new Date(Date.now() + 9000));
+  const r = pins.setPin('leo', { at: AT1, from: '', onlyIfNone: true });
+  assert.equal(r.ok, true, r.because);
+  assert.equal(r.replaced, null);
+});
+
 test('#11115: an agent key such as __proto__ is an ordinary key', () => {
   const all = pins.readAll();
   assert.equal(Object.getPrototypeOf(all), null);

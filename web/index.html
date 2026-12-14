@@ -88511,14 +88511,20 @@ document.getElementById('d-dmpin').addEventListener('click', async (e) => {
   if (!b || DM_PIN.busy) return;
   DM_PIN.busy = true; b.disabled = true;
   const pin = DM_PIN.last;
-  let ok = false;
+  let ok = false, newer = false;
   try {
-    const res = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/unpin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const res = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/unpin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pin ? { at: pin.at, from: typeof pin.from === 'string' ? pin.from : null } : {}) });
     ok = res.ok;
-    await res.text().catch(() => '');
+    const said = await res.json().catch(() => null);
+    newer = !ok && !!(said && said.newer === true);
   } catch { ok = false; }
   DM_PIN.busy = false;
   if (!CURRENT || CURRENT.sessionName !== session) return;
+  if (!ok && newer) {
+    msgToast('A newer decision was pinned meanwhile, so it was left pinned.');
+    try { await paintTalk(session, CURRENT.name); } catch { /* the next poll repaints */ }
+    return;
+  }
   if (!ok) {
     msgToast('We could not unpin it. Try again.');
     const again = strip.querySelector('button[data-dmpin-unpin]');

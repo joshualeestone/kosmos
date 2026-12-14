@@ -115,6 +115,21 @@ test('#11115: the person pins an agent\'s reply; the thread read carries it; unp
   assert.deepEqual((await pinCall('leo', 'unpin', {})).json, { ok: true, cleared: false });
 });
 
+test('#11115: an Unpin that names the pin it saw leaves a newer one (409, newer); an Undo (ifNone) is refused while one is pinned', async () => {
+  await pinCall('leo', 'pin', { at: AT2, from: 'leo' });
+  await pinCall('leo', 'pin', { at: AT3, from: 'leo' }, { 'x-kosmos-agent-token': leoTok });   // the agent pins meanwhile
+  const stale = await pinCall('leo', 'unpin', { at: AT2, from: 'leo' });
+  assert.equal(stale.code, 409, stale.text);
+  assert.equal(stale.json.newer, true);
+  assert.equal((await threadPinned('leo')).at, AT3, 'the newer pin stays');
+  const undo = await pinCall('leo', 'pin', { at: AT2, from: 'leo', ifNone: true });
+  assert.equal(undo.code, 409, undo.text);
+  assert.equal(undo.json.newer, true);
+  assert.deepEqual((await pinCall('leo', 'unpin', { at: AT3, from: 'leo' })).json, { ok: true, cleared: true }, 'the pin it saw comes off (control)');
+  assert.equal((await pinCall('leo', 'pin', { at: AT2, from: 'leo', ifNone: true })).code, 200, 'with nothing pinned the Undo puts it back');
+  await pinCall('leo', 'unpin', {});
+});
+
 test('#11115: one pin per conversation: a newer pin replaces the old one and says which', async () => {
   await pinCall('leo', 'pin', { at: AT2, from: 'leo' });
   const r = await pinCall('leo', 'pin', { at: AT1, from: '' });
