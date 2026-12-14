@@ -350,8 +350,8 @@ struct FileCard: View {
         case .failed:
             Text("Could not open it. Try again.").font(.caption).foregroundColor(Palette.dangerWord).lineLimit(lines)
         case .ready:
-            // kosmos#9016: a file the Mac found cut short says so in the warning colour, as the board's att-bad does
-            Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete ? nil : lines)   // the warning is never cut off
+            // kosmos#9016: a file the Mac found cut short says so in the warning colour, as the board's att-bad does; so does a file it no longer holds (kosmos#11014)
+            Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || file.gone != nil ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || file.gone != nil ? nil : lines)   // the warning is never cut off
         }
     }
 }
