@@ -5425,7 +5425,7 @@
     },
     {
       "title": "A hold can wait for an outside event",
-      "line": "kosmos task hold --until-event names the outside event a hold waits for, and the task page shows it.",
+      "line": "kosmos task hold --until-event names the outside event a hold waits for, and --until can add a date to ask again; the task page shows them.",
       "icon": "list",
       "rank": 213,
       "notesOnly": true,
