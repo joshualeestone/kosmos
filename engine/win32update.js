@@ -1856,6 +1856,28 @@ async function begin(opts) {
 /* ─── S5: the user-initiated rollback ────────────────────────────────────────────────────── */
 
 /**
+ * kosmos#11076: free the name previous-<fromVersion> for a rollback's H3. The call (written on the card): REPLACE a
+ * leftover that is proved to be a whole-enough copy of this same version, holding only an update's own entries, by the
+ * old-builds removal (its program files probed for a running program first, renamed aside, then removed). It is a copy
+ * of the build in ROOT, so nothing is lost; keeping it under another name would only add a folder the sweep must clear.
+ * Anything else there (another version, foreign entries, a link, a file in use) is refused with the reason, untouched.
+ * A folder renamed aside but not wholly removed still frees the name; the next start's sweep clears the rest.
+ */
+function clearLeftoverCopyOfCurrent(work, fromVersion, inWork, apply, log, seams) {
+  const oldbuilds = require('./win32oldbuilds');
+  const name = apply.PREVIOUS_PREFIX + fromVersion;
+  const dir = path.join(work, name);
+  let there = false;
+  try { fs.lstatSync(dir); there = true; } catch (e) { if (!e || e.code !== 'ENOENT') refuse(`${dir} could not be read (code=${(e && e.code) || 'unknown'}), so the rollback was not started`); }
+  if (!there) return;
+  const proof = oldbuilds.oldBuildOf(work, name, fromVersion, [...ENTRIES, apply.ANCHORED_NODE_COPY_NAME], { sameVersion: true });
+  if (!proof.ok) refuse(`${dir} is already there and Kosmos will not remove it (${proof.because}), so the rollback was not started`);
+  const r = oldbuilds.removeOldBuild(dir, { ...(seams || {}), guard: inWork });   // seams: tests only (held, rename, rm)
+  if (r.held) refuse(`a program may still be running from an earlier copy of ${fromVersion} in ${dir} (${r.file || r.because}), so the rollback was not started. Restart this computer, then press Roll back again`);
+  log(`an earlier copy of ${fromVersion} was in ${dir} (left by a past rollback): ${oldbuilds.describe(r)}`);
+}
+
+/**
  * The build a rollback would restore: the newest `previous-*` folder in WORK that is a whole-enough
  * app STRICTLY OLDER than the one now in ROOT. `{ dir, version }` or null. Light (a readdir plus one
  * package.json per candidate, no node spawn), so the status offer (update.rollbackOffer) can call it
@@ -2041,6 +2063,11 @@ async function rollbackToPrevious(opts) {
       fs.rmSync(inWork(path.join(work, DOWNLOAD_PART_NAME)), { force: true });
       adoptOrphanedRollbackBuild(root, env, home, staged, inWork, o.runStagedNode, log);
       fs.rmSync(inWork(staged), { recursive: true, force: true });
+      /* kosmos#11076: H3 keeps the build in use as previous-<from>, and the helper refuses when that name is taken. After
+         update, rollback, update it is: the first rollback kept this same version there, and the update since kept
+         only its own from-version. Cleared here, under the lock, before anything moves, or the press is refused here
+         with the reason (never at the helper, after the board was told a rollback started). */
+      clearLeftoverCopyOfCurrent(work, fromVersion, inWork, apply, log, o.leftoverSeams);
       /* One atomic same-volume rename makes the kept build fit the journal's derived `staged` path. */
       win32swap.renameWithRetry(inWork(kept.dir), inWork(staged));
       renamed = true;

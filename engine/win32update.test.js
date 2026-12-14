@@ -2137,6 +2137,83 @@ test('S5: a test process that never armed live execution throws rather than stag
   assert.equal(fs.existsSync(c.staged), false);
 });
 
+/* ─── kosmos#11076: update, rollback, update leaves previous-<current> behind ─────────────── */
+
+/** Homer's box after update, rollback, update: ROOT on INSTALLED, the older build kept, and the copy of INSTALLED the
+    first rollback kept still at previous-<INSTALLED>. */
+function leftoverCase(o = {}) {
+  const c = rollbackCase();
+  c.leftover = path.join(c.work, `previous-${INSTALLED}`);
+  writeDirBuild(c.leftover, o.version || INSTALLED);
+  if (o.extra) fs.writeFileSync(path.join(c.leftover, o.extra), 'not an update entry');
+  return c;
+}
+
+test('kosmos#11076: a leftover copy of the build in use is cleared, so the second rollback can run', T, async () => {
+  const c = leftoverCase();
+  const spawned = [];
+  const r = await win32update.rollbackToPrevious(rollbackOpts(c, { spawn: (file, args) => { spawned.push(args); return fakeChild(); } }));
+  assert.equal(r.ok, true, r.because);
+  const j = require('./win32apply').readJournal(c.journalAt).journal;
+  assert.equal(j.previous, c.leftover, 'H3 keeps the build in use under the name the leftover had');
+  assert.equal(fs.existsSync(c.leftover), false, 'the helper would refuse: previous-<current> is still there');
+  assert.deepEqual(fs.readdirSync(c.work).filter((n) => n.startsWith('removing-')), [], 'the set-aside copy was not removed');
+  assert.equal(fs.existsSync(c.staged), true, 'the kept build is staged');
+  assert.equal(spawned.length, 1);
+  assert.ok(c.log.some((l) => l.includes(`an earlier copy of ${INSTALLED} was in ${c.leftover}`) && l.includes('removed')), c.log.join('\n'));
+});
+
+test('kosmos#11076: a previous-<current> whose app is another version is refused, and nothing is moved', T, async () => {
+  const c = leftoverCase({ version: '0.6.54' });
+  const r = await win32update.rollbackToPrevious(rollbackOpts(c, { spawn: () => assert.fail('nothing may be started') }));
+  assert.equal(r.ok, false);
+  assert.equal(r.because, `${c.leftover} is already there and Kosmos will not remove it (its app does not say it is Kosmos ${INSTALLED}), so the rollback was not started`);
+  assert.equal(fs.existsSync(path.join(c.leftover, 'app', 'package.json')), true, 'the folder was touched');
+  assert.equal(fs.existsSync(c.previousDir), true, 'the kept build moved');
+  assert.equal(fs.existsSync(c.staged), false);
+});
+
+test('kosmos#11076: a previous-<current> holding something an update never puts there is refused, untouched', T, async () => {
+  const c = leftoverCase({ extra: 'notes.txt' });
+  const r = await win32update.rollbackToPrevious(rollbackOpts(c, { spawn: () => assert.fail('nothing may be started') }));
+  assert.equal(r.ok, false);
+  assert.match(r.because, /will not remove it \(it holds something an update never puts there\)/);
+  assert.equal(fs.existsSync(path.join(c.leftover, 'notes.txt')), true);
+  assert.equal(fs.existsSync(c.previousDir), true);
+});
+
+test('kosmos#11076: a leftover copy a program still runs from is refused with a way out, and nothing is moved', T, async () => {
+  const c = leftoverCase();
+  const r = await win32update.rollbackToPrevious(rollbackOpts(c, {
+    spawn: () => assert.fail('nothing may be started'),
+    leftoverSeams: { held: () => 'runtime\\node.exe' },
+  }));
+  assert.equal(r.ok, false);
+  assert.equal(r.because, `a program may still be running from an earlier copy of ${INSTALLED} in ${c.leftover} (runtime\\node.exe), so the rollback was not started. Restart this computer, then press Roll back again`);
+  assert.equal(fs.existsSync(path.join(c.leftover, 'app', 'package.json')), true, 'a held copy was touched');
+  assert.equal(fs.existsSync(c.previousDir), true, 'the kept build moved');
+  assert.equal(fs.existsSync(c.staged), false);
+});
+
+test('kosmos#11076: a leftover renamed aside but not wholly removed still frees the name; the rollback runs', T, async () => {
+  const c = leftoverCase();
+  const r = await win32update.rollbackToPrevious(rollbackOpts(c, {
+    spawn: () => fakeChild(),
+    leftoverSeams: { rm: () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); } },
+  }));
+  assert.equal(r.ok, true, r.because);
+  assert.equal(fs.existsSync(c.leftover), false);
+  assert.equal(fs.readdirSync(c.work).filter((n) => /^removing-previous-/.test(n)).length, 1, 'the set-aside copy is left for the next sweep');
+});
+
+test('kosmos#11076 (control): with no leftover the rollback is as before, and nothing is set aside', T, async () => {
+  const c = rollbackCase();
+  const r = await win32update.rollbackToPrevious(rollbackOpts(c, { spawn: () => fakeChild() }));
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(fs.readdirSync(c.work).filter((n) => n.startsWith('removing-')), []);
+  assert.ok(!c.log.some((l) => l.includes('an earlier copy of')), 'a log line about a leftover that was not there');
+});
+
 test('S5: keptPreviousBuild picks the newest build strictly older than the running one', T, () => {
   const c = freshCase();   // ROOT at 0.6.55
   writeDirBuild(path.join(c.work, 'previous-0.6.40'), '0.6.40');
