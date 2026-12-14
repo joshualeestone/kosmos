@@ -2433,6 +2433,14 @@ const SCREENS = [
     await page.evaluate(() => { const s = document.getElementById('pj-pins'); if (s) s.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); });
     await page.mouse.move(1, 1);
   } },
+  /* kosmos#11035 slice 2: the same room with the newest pin opened in place to its whole post (a click on its words). */
+  { name: 'room-pins-open-11035', owner: 'Angel', go: async (page, data) => {
+    await SCREENS.find((s) => s.name === 'room-pins-11035').go(page, data);
+    const lines = page.locator('#pj-pins button[data-pin-open]');
+    await lines.nth((await lines.count()) - 1).click();
+    await page.waitForSelector('#pj-pins .pj-pin.open', { timeout: 8000 });
+    await page.mouse.move(1, 1);
+  } },
   /* kosmos#7196 (Mona Lisa's conditions): a busy room at its newest row with the page at its top as the room opens, a
      short room, and the keyboard up (phone only: the visible height shrinks by a keyboard's 336px). Each verifies, at a
      phone width, that the newest row sits above the composer, so a shot of the bug never reaches the review. */

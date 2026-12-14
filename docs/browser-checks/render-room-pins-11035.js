@@ -2,9 +2,14 @@
  * kosmos#11035 slice 2: the room's pinned posts, a strip above the thread.
  *
  * Asserts, in light and dark, at a desktop width and a phone width, through the page's own functions:
- *   - a read with two pins draws the strip above the thread (not inside it), one line per pin: the kind, who posted, the
- *     post's first line cut with an ellipsis, who pinned it, and Unpin; every line is one row tall and nothing in the
- *     strip runs past its box;
+ *   - a read with two pins draws the strip, named "Pinned", above the thread (not inside it), one line per pin: the kind
+ *     in words ("Merge hold", in the page's own case), who posted, the post cut to one line with an ellipsis, who pinned
+ *     it, and Unpin; every line is one row tall and nothing in the strip runs past its box;
+ *   - a click on a pin's words opens it in place to the whole post, inside the strip, and a second click closes it to one
+ *     line again, with focus kept on it;
+ *   - after an Unpin the strip says so with an Undo, which pins the same post as the same kind again and reads the room;
+ *     a refused Undo says why; the Undo goes when the pin is back, and by itself after eight seconds (CONTROL: still
+ *     there at five);
  *   - the kind, the pinner and the post text are drawn in colours that pass AA against the strip's background;
  *   - on a touchscreen (hover: none) Unpin is at least 44px tall;
  *   - a pin whose post is not in this room says so;
@@ -104,7 +109,11 @@ function contrastFn() {
             kinds: lines.map((l) => l.getAttribute('data-pin-kind')),
             texts: lines.map((l) => (l.querySelector('.pj-pin-tx') || {}).textContent),
             bys: lines.map((l) => (l.querySelector('.pj-pin-by') || {}).textContent),
-            oneRow: lines.map((l) => { const tt = l.querySelector('.pj-pin-tx'); return tt ? tt.getBoundingClientRect().height <= lh * 1.6 : false; }),
+            oneRow: lines.map((l) => { const tt = l.querySelector('.pj-pin-tx'); if (!tt) return false; const cs = getComputedStyle(tt); return tt.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) <= lh * 1.6; }),
+            kindText: kind ? kind.textContent : '',
+            kindCase: kind ? getComputedStyle(kind).textTransform : '',
+            label: (strip.querySelector('.pj-pins-h') || {}).textContent || '',
+            txH: tx ? tx.getBoundingClientRect().height : 0,
             cut: tx ? tx.scrollWidth > tx.clientWidth && getComputedStyle(tx).textOverflow === 'ellipsis' : false,
             inside: lines.every((l) => [...l.children].every((c) => { const r = c.getBoundingClientRect(); return r.right <= sr.right + 1 && r.left >= sr.left - 1; })),
             stripFits: strip.scrollWidth <= strip.clientWidth + 1,
@@ -117,7 +126,9 @@ function contrastFn() {
         ok(t + ' CONTROL: no pinned list, no strip', drawn.before.hidden === true && drawn.before.h === 0 && drawn.before.html === '', JSON.stringify(drawn.before));
         ok(t + ' two pins shown', drawn.hidden === false && drawn.n === 2 && drawn.kinds.join() === 'merge-hold,status', JSON.stringify(drawn.kinds));
         ok(t + ' the strip is above the thread, outside it', drawn.aboveThread);
-        ok(t + ' who posted and only the first line', /^barondraxum MERGE HOLD LIFTED/.test(drawn.texts[0] || '') && !/second line/.test(drawn.texts[0] || ''), drawn.texts[0]);
+        ok(t + ' who posted, then the post', /^barondraxum MERGE HOLD LIFTED/.test(drawn.texts[0] || ''), drawn.texts[0]);
+        ok(t + ' the kind reads as words in the page\'s own case', drawn.kindText === 'Merge hold' && drawn.kindCase === 'none', drawn.kindText + ' ' + drawn.kindCase);
+        ok(t + ' the strip is named Pinned', drawn.label === 'Pinned', drawn.label);
         ok(t + ' a pin whose post is gone says so', /no longer in this room/.test(drawn.texts[1] || ''), drawn.texts[1]);
         ok(t + ' who pinned it', drawn.bys[0] === 'pinned by barondraxum' && drawn.bys[1] === 'pinned by you', JSON.stringify(drawn.bys));
         ok(t + ' each pin is one line', drawn.oneRow.every(Boolean), JSON.stringify(drawn.oneRow));
@@ -126,6 +137,30 @@ function contrastFn() {
         for (const [k, v] of Object.entries(drawn.ratios)) ok(t + ' AA contrast: ' + k + ' ' + v.toFixed(2), v >= 4.5);
         if (size.touch) ok(t + ' on a phone the post\'s words take the strip\'s width, on a line of their own', drawn.txFrac >= 0.8, drawn.txFrac.toFixed(2));
         if (size.touch) ok(t + ' Unpin is a 44px tap target on a touchscreen', drawn.unH >= 44, String(drawn.unH));
+
+        // A click on a pin's words opens it in place to the whole post, and a second click closes it; focus stays on it.
+        const opened = await page.evaluate(async (pins) => {
+          PJ_CURRENT = 'p1';
+          pjPinsSet({ rows: [], pinned: pins });
+          const strip = document.getElementById('pj-pins');
+          const sr = () => strip.getBoundingClientRect();
+          const txOf = () => strip.querySelector('button[data-pin-open="merge-hold"]');
+          const lh = parseFloat(getComputedStyle(txOf()).lineHeight) || 20;
+          const closedH = txOf().getBoundingClientRect().height;
+          txOf().click();
+          const o = txOf();
+          const open = { cls: o.closest('.pj-pin').classList.contains('open'), aria: o.getAttribute('aria-expanded'), h: o.getBoundingClientRect().height,
+            focus: document.activeElement === o, inside: o.getBoundingClientRect().right <= sr().right + 1, fits: strip.scrollWidth <= strip.clientWidth + 1,
+            ws: getComputedStyle(o).whiteSpace };
+          o.click();
+          const c = txOf();
+          const closed = { cls: c.closest('.pj-pin').classList.contains('open'), aria: c.getAttribute('aria-expanded'), h: c.getBoundingClientRect().height, focus: document.activeElement === c };
+          return { lh, closedH, open, closed };
+        }, PINS);
+        ok(t + ' a click on a pin opens it to the whole post', opened.open.cls && opened.open.aria === 'true' && opened.open.ws === 'pre-wrap' && opened.open.h >= opened.closedH + opened.lh, JSON.stringify(opened));
+        ok(t + ' an opened pin stays inside the strip', opened.open.inside && opened.open.fits, JSON.stringify(opened.open));
+        ok(t + ' a second click closes it to one line', !opened.closed.cls && opened.closed.aria === 'false' && Math.abs(opened.closed.h - opened.closedH) < 1, JSON.stringify(opened.closed));
+        ok(t + ' focus stays on the pin through open and close', opened.open.focus && opened.closed.focus, JSON.stringify({ o: opened.open.focus, c: opened.closed.focus }));
 
         // Unpin: posts the kind and reads the room again; a refusal says so and leaves Unpin usable.
         const unpin = await page.evaluate(async (pins) => {
@@ -144,8 +179,47 @@ function contrastFn() {
           answer = 200;
           document.querySelector('#pj-pins button[data-pin-unpin="merge-hold"]').click();
           await new Promise((r) => setTimeout(r, 50));
-          return { calls, refused, reads, say: say.textContent };
+          const afterUnpin = { reads, say: say.textContent, calls: calls.length };
+          // The read after the unpin no longer carries merge-hold: the strip offers Undo in its place.
+          pjPinsSet({ rows: [], pinned: [pins[1]] });
+          const undoB = () => document.querySelector('#pj-pins button[data-pin-undo="merge-hold"]');
+          const undoLine = undoB() ? undoB().closest('.pj-pin').textContent : '';
+          if (!undoB()) return { calls: calls.slice(0, 2), refused, reads: afterUnpin.reads, say: afterUnpin.say, undoLine, undoRefused: {}, undone: {}, undoGone: false };
+          answer = 404;
+          undoB().click();
+          await new Promise((r) => setTimeout(r, 50));
+          const undoRefused = { say: say.textContent, disabled: undoB() ? undoB().disabled : null };
+          answer = 200;
+          undoB().click();
+          await new Promise((r) => setTimeout(r, 50));
+          const undoCall = calls[calls.length - 1];
+          const undone = { url: undoCall.url, body: undoCall.body, reads, say: say.textContent };
+          pjPinsSet({ rows: [], pinned: pins });
+          const undoGone = !undoB();
+          return { calls: calls.slice(0, 2), refused, reads: afterUnpin.reads, say: afterUnpin.say, undoLine, undoRefused, undone, undoGone };
         }, PINS);
+        ok(t + ' after an unpin the strip says so, with Undo', /^Unpinned Merge hold\.\s*Undo$/.test(unpin.undoLine), unpin.undoLine);
+        ok(t + ' a refused Undo says why and Undo works again', /no longer in this room/.test(unpin.undoRefused.say) && unpin.undoRefused.disabled === false, JSON.stringify(unpin.undoRefused));
+        ok(t + ' Undo pins the same post as the same kind and reads the room', /\/api\/project\/p1\/room\/pin$/.test(unpin.undone.url) && unpin.undone.body && unpin.undone.body.post === 'm100'
+          && unpin.undone.body.kind === 'merge-hold' && unpin.undone.reads === 2 && unpin.undone.say === '', JSON.stringify(unpin.undone));
+        ok(t + ' pinned again, the Undo line goes', unpin.undoGone);
+        if (theme === 'light' && size.name === 'desktop') {
+          // The Undo is offered for eight seconds, then the line goes by itself. CONTROL: it is still there at five.
+          const timed = await page.evaluate(async (pins) => {
+            window.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+            window.loadRoom = () => {};
+            pjPinsSet({ rows: [], pinned: pins });
+            document.querySelector('#pj-pins button[data-pin-unpin="merge-hold"]').click();
+            await new Promise((r) => setTimeout(r, 50));
+            pjPinsSet({ rows: [], pinned: [pins[1]] });
+            const has = () => !!document.querySelector('#pj-pins button[data-pin-undo]');
+            await new Promise((r) => setTimeout(r, 5000));
+            const at5 = has();
+            await new Promise((r) => setTimeout(r, 3200));
+            return { at5, at82: has() };
+          }, PINS);
+          ok(t + ' Undo is offered for eight seconds, then goes', timed.at5 === true && timed.at82 === false, JSON.stringify(timed));
+        }
         ok(t + ' Unpin posts room/unpin with the kind', unpin.calls.length === 2 && /\/api\/project\/p1\/room\/unpin$/.test(unpin.calls[1].url) && unpin.calls[1].body && unpin.calls[1].body.kind === 'merge-hold', JSON.stringify(unpin.calls));
         ok(t + ' a refused unpin says so, reads nothing, and Unpin works again', /could not unpin/.test(unpin.refused.say) && unpin.refused.disabled === false && unpin.refused.reads === 0, JSON.stringify(unpin.refused));
         ok(t + ' an unpin reads the room again', unpin.reads === 1 && unpin.say === '', JSON.stringify({ reads: unpin.reads, say: unpin.say }));
