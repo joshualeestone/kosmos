@@ -7,8 +7,12 @@ Card: kosmos#11119 (follow-up to #11114). Stacked on `replystatus-11114` (PR #11
 - Mac: the same cut answer named the check (#11114) but exited 1, while a timeout exits 3 ("maybe", kosmos#9243). A job that retries on exit 1 resends a reply that may have landed.
 
 ## Changes
-1. `tools/windows/kosmos-cli.js`, cmd reply: after the timeout line, any failure that is not `notConnected` (the connection was made, so the request went) is a maybe: exit 3, "Kosmos is running but did not answer, so we could not keep that. It may still have happened: <replyCheck(sentAt)> It does not need a restart.", the same words as the Mac's `say_unreached` line, and a piped reply keeps its copy with the maybe wording (`keepPipedCopy(ctx, text, true)`). Refused, not proven, or never connected still go to `ctx.unreachable` (nothing was sent).
+1. `tools/windows/kosmos-cli.js`, cmd reply: after the timeout line, any failure that is not `notConnected` (the connection was made, so the request went) is a maybe: exit 3, "Kosmos is running but did not answer, so we could not keep that. It may still have happened: <replyCheck(sentAt)> It does not need a restart.", the Mac's `say_unreached` sentence without its "in time" (a cut connection is not a slow one), and a piped reply keeps its copy with the maybe wording (`keepPipedCopy(ctx, text, true)`). Refused, not proven, or never connected still go to `ctx.unreachable` (nothing was sent).
 2. `install/kosmos`, cmd_reply: a cut answer (curl 18/52/56) exits 3; anything else not sent still exits 1.
+
+The copy line comes first on Windows and after the sentence on the Mac, as each CLI's msg already does; the tests match each line on its own.
+
+The Windows header comment said a timeout on msg, reply or task message exits 1 on the Mac; all three exit 3 there now (cmd_msg, cmd_reply, the task message), and with this change a cut reply does too, so the header says they match.
 
 ## Decision: exit 3 on the Mac too
 The card asked to decide. Every other "may have landed" in both CLIs is exit 3 (msg, post, the reply timeout), and the line itself says "do not send it again". Exit 1 contradicted the words for any script that reads the code. Nothing in the repo checks for the old 1 on this path except the #11114 test, which now expects 3.
