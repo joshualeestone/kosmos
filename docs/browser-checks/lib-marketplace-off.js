@@ -23,18 +23,26 @@ function marketplaceOffForThisRun(name) {
   const sw = require('../../engine/marketplaceswitch');
   let before = null;
   try { before = fs.readFileSync(sw.FILE, 'utf8'); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
-  process.on('exit', () => {
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
     try {
       if (before === null) fs.rmSync(sw.FILE, { force: true });
       else fs.writeFileSync(sw.FILE, before);
     } catch (e) {
       process.stderr.write(`${name}: could not put the marketplace setting back (${e && e.code})\n`);
-      process.exitCode = 1;
+      process.exitCode = 1;   // deliberate: a failed restore fails the run, even after the check's own exit(0)
     }
-  });
-  // A signal skips 'exit' unless handled: exit with the usual 128+n code, which runs the restore above.
+  };
+  process.on('exit', restore);
+  /* A signal skips 'exit'. Put the setting back at once; then, if nothing else listens for that signal (Playwright
+     adds its own, to close the browser before it exits), exit with the usual 128+n code ourselves. */
   for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) {
-    process.once(sig, () => process.exit(128 + n));
+    process.once(sig, () => {
+      restore();
+      if (process.listenerCount(sig) === 0) process.exit(128 + n);
+    });
   }
   const saved = sw.setOn(false);
   if (!saved.ok) throw new Error(`${name}: could not turn the marketplace off in the sandbox (${saved.because})`);
