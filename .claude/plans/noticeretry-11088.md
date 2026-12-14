@@ -16,12 +16,13 @@ Card: kosmos#11088 (Josh, 2026-12-14 07:59: "They should show the actual message
 - The next ask to that SAME computer carries the record (`missed=`, JSON). The board logs one line per entry, with the
   id's six-character ref and kind (never the id), the reason and the number. Entries for another computer are never
   sent to this one.
-- A record is removed from the phone only when the board's answer says it logged it (`missedLogged`), so an older
+- A record is removed from the phone only when the board's answer says it logged all of it (`missedLogged`, a count), so an older
   board, a gateway or a sign-in page never clears it.
 - Accepted: the record is a read-change-write on one keychain item, locked only within one extension process, so two
   notices handled at once can lose one entry; a try whose answer was lost resends its entries, which the board logs
   again, and so does an ask whose answer was too big. These cost a log line, never a notice.
-- The time-limit record is written after the notice is handed to iOS, so a slow keychain cannot cost the notice.
+- At iOS's time limit, where no time is left, the record is written after the notice is handed over. Every other
+  record is written before, inside the 30 seconds, where a keychain write is far shorter than the time left.
 - Unit tests: the try schedule, the record (add, cap, per-computer query, removal), the request's query; the board's
   parsing of `try` and `missed` (refusing anything else) and its log lines.
 

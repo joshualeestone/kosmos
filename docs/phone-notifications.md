@@ -170,7 +170,7 @@ computer, or it could not be read), `other-computer` (the sign-in kept is for an
 error>` (every try got no answer), `out-of-time` (iOS's 30 seconds ran out before the words), `too-big`, `status
 <code>` (an answer that was not the board's own, such as a sign-in page, or a gateway error on the last try), and
 `unreadable` (the board answered with words the phone could not use, including words for another agent than the
-notice named). A record is removed only when the board's answer says it logged it (`missedLogged`). Two things
+notice named). A record is removed only when the board's answer says it logged every entry (`missedLogged`, a count). Two things
 can make the record imperfect, and both cost only a log line: two notices handled at the same moment can each write the
 record and one entry can be lost, and a try whose answer was lost on the way back sends the same entries again, so
 they are logged twice.

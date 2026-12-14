@@ -296,7 +296,7 @@ final class NotificationService: UNNotificationServiceExtension {
         let type = http.value(forHTTPHeaderField: "Content-Type")
         // The board logged this ask and what it carried, so those entries can go; an answer from anything else is kept.
         if PhoneNotice.boardAnswered(status: http.statusCode, contentType: type) {
-            if let carried, PhoneNotice.boardLoggedMissed(data) { forgetMissed(ids: carried.ids) }
+            if let carried, PhoneNotice.boardLoggedMissed(data, count: carried.ids.count) { forgetMissed(ids: carried.ids) }
         } else {
             keepMissed(id: id, address: address, why: .status, code: http.statusCode)
         }
