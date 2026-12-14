@@ -734,6 +734,26 @@ timedout_report() {
     echo "TIMED OUT $t (last result: ${last:-none})"
   done
 }
+# kosmos#11064 START
+# A test that started and then has no result line at all (no passed, failed, skipped or time-allowance line) was killed mid-test:
+# xcodebuild records it as "Test crashed with signal term" in the result bundle only, and the summary read "0 failed" with one
+# missing (run 49174149491: the simulator restarted under the test, so every process in it got signal 15). Named here, so a
+# crashed test cannot read as one never scheduled. A test with any result line, on any try, is not one.
+crashed="$(awk -v q="'" '
+  match($0, /^Test Case .-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]. /) {
+    t = substr($0, 1, RLENGTH); sub(/^Test Case .-\[KosmosUITests\./, "", t); sub(/\]. $/, "", t); sub(/ /, ".", t)
+    rest = substr($0, RLENGTH + 1)
+    if (rest ~ /^started/) { if (!(t in seen)) order[++n] = t; seen[t] = 1 }
+    else if (rest ~ /^(passed|failed|skipped|exceeded execution time allowance)/) done[t] = 1
+  }
+  END { for (i = 1; i <= n; i++) if (!(order[i] in done)) print order[i] }' "$log")"
+ncrashed="$(printf '%s' "$crashed" | grep -c .)"
+crashed_report() {
+  [ -n "$crashed" ] || return 0
+  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error title=ui-sample::CRASHED (started, then no result line; the result bundle has the reason): $(printf '%s' "$crashed" | paste -sd ' ' -)"
+  printf '%s\n' "$crashed" | sed 's/^/CRASHED /; s/$/: started, then no passed, failed or skipped line (killed mid-test; the result bundle says why, kosmos#11064)/'
+}
+# kosmos#11064 END
 # kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look).
 # Only in a run that holds the design-shot class: the other half would export every kept attachment to find none.
 # Both bundles: after a relaunch (kosmos#10478) the first run's bundle is result-launch1.xcresult and holds the shots
@@ -781,13 +801,14 @@ fi
 nolaunch="${nolaunch%
 }"
 nnolaunch="$(printf '%s' "$nolaunch" | grep -c .)"
-echo "FAIL  ui-sample: $ran of $want ran, $failed failed (xcodebuild exited $rc)$retried$relaunched${short:+; per class:$short}${nolaunch:+; $nnolaunch of them never launched (APP DID NOT LAUNCH, below)}"
+echo "FAIL  ui-sample: $ran of $want ran, $failed failed${crashed:+, $ncrashed crashed (named below)} (xcodebuild exited $rc)$retried$relaunched${short:+; per class:$short}${nolaunch:+; $nnolaunch of them never launched (APP DID NOT LAUNCH, below)}"
 [ -n "$why" ] && printf '%s\n' "$why"
 [ -n "$stillred" ] && printf '%s\n' "$stillred" | sed 's/^/STILLRED /'
 if [ -n "$nolaunch" ]; then
   printf '%s\n' "$nolaunch" | sed 's/^/APP DID NOT LAUNCH /'
   [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error title=ui-sample::the app did not launch on the simulator for $(printf '%s' "$nolaunch" | paste -sd ' ' -): a launch timeout, not a failed check (kosmos#10478)"
 fi
+crashed_report
 timedout_report
 flaky_report
 # kosmos#7609: as ui-keyboard.sh does, the read-higher-up check's scroll trace, read from the app's own data container
