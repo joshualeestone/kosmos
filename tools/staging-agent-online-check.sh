@@ -721,12 +721,15 @@ POLL_INT="${KOSMOS_AGENT_ONLINE_POLL_INT:-5}"
 case "$POLL_SECS" in ''|*[!0-9]*) POLL_SECS=180 ;; esac
 case "$POLL_INT"  in ''|0|*[!0-9]*) POLL_INT=5 ;; esac
 
-# home_imports <account-dir>: 0 when the account's own CLAUDE.md or the home folder's ~/.claude/CLAUDE.md has an import
-# line, the instructions Claude Code asks its external imports question about (kosmos#11050): a line that is only
-# @<path>, the path holding a / or ending .md, outside a ``` fence. A mention such as "@someone said" is not one.
+# home_imports <account-dir>: 0 when this machine's own instructions import a file, so they, not the build, explain Claude
+# Code's external imports question (kosmos#11050). Two files: the account's own CLAUDE.md (its user instructions; the
+# home .claude when the board names no account folder), and the home folder's .claude/CLAUDE.md, which Claude Code reads
+# for an agent folder under the home folder (the board's home: AGENT_WORKFORCE_HOME first, as engine/importsfrom.js).
+# The import lines matched are a narrower subset of Claude Code's own: a line that is only @<path>, the path holding a
+# / or ending .md, outside a ``` fence. An inline import is not counted, which can only refuse, never excuse.
 home_imports() {
-  local f
-  for f in "${1:+$1/CLAUDE.md}" "${HOME:+$HOME/.claude/CLAUDE.md}"; do
+  local f acct="${1:-${HOME:+$HOME/.claude}}" home="${AGENT_WORKFORCE_HOME:-$HOME}"
+  for f in "${acct:+$acct/CLAUDE.md}" "${home:+$home/.claude/CLAUDE.md}"; do
     [ -n "$f" ] && [ -f "$f" ] || continue
     awk '/^[[:space:]]*```/ { fence = !fence; next }
          !fence && /^[[:space:]]*@[^[:space:]]+[[:space:]]*$/ && ($0 ~ /\// || $0 ~ /\.md[[:space:]]*$/) { found = 1; exit }
