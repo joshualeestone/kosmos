@@ -69,7 +69,7 @@ function renderLines(s) {
   }
   if (s.platform === 'win32') {
     lines.push(s.rollback
-      ? 'The Roll back button would return to Kosmos ' + s.rollback + ', the build kept from before the last update.'
+      ? 'The Roll back button would return to Kosmos ' + s.rollback + ', an earlier build kept on this computer.'
       : 'This board offers no rollback right now.');   // null also when a kept build is withheld (owner, location, removal)
   }
   if (s.rolledBackHere === true) lines.push('This version is where a rollback landed.');
@@ -84,7 +84,7 @@ function renderLines(s) {
   }
   const j = s.journal && typeof s.journal === 'object' ? s.journal : null;
   // During a Windows swap the new board holds no attempt yet while the helper's journal is unfinished, and a journal
-  // can record a run that did not finish. the no-record line is then not said: the journal line speaks.
+  // can record a run that did not finish. The no-record line is then not said: the journal line speaks.
   const journalSpeaks = !!j && (j.state === 'unreadable' || j.state === 'unfinished' || (!!j.outcome && j.outcome !== 'updated'));
   if (!a && !journalSpeaks) {
     lines.push('This board holds no record of a failed or unfinished update. A finished update leaves no record: the version running above is its proof.');
