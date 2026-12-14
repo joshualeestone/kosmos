@@ -368,9 +368,12 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(400);
     const lx = await page.evaluate(() => { const g = document.querySelector('#mkd-flow .mkf-grid'); const sm = document.querySelector('#mkd-flow .mkf-youlane small');
       const right = Math.max(...Array.from(g.querySelectorAll('.mkf-step')).map((e) => e.getBoundingClientRect().right));
-      return { cap: sm ? sm.textContent : '', img: !!(sm && sm.querySelector('img')), pwned: !!window.__pwned, room: g.getBoundingClientRect().right - right }; });
+      const gr = g.getBoundingClientRect().right;
+      const bandGap = Math.max(...Array.from(g.querySelectorAll('.mkf-band')).map((e) => gr - e.getBoundingClientRect().right));
+      return { cap: sm ? sm.textContent : '', img: !!(sm && sm.querySelector('img')), pwned: !!window.__pwned, room: gr - right, bandGap }; });
     chk(/^<img src=x/.test(lx.cap) && !lx.img && !lx.pwned, `${name}: the lane's caption is text, never markup`, JSON.stringify(lx));
     chk(lx.room >= 8, `${name}: the lane's last box leaves room before the lane's right edge`, JSON.stringify(lx));
+    chk(lx.bandGap <= 1, `${name}: every lane's band runs to the lane's right edge, through that room`, JSON.stringify(lx));
     // "The person" is "you", with the verb that follows it in the form that follows "you".
     const said = await page.evaluate(() => ['Marks the binder as a draft until the person approves it.', 'Reads each posting the person saves, once the person says so.',
       'Notes where the person is and what the person has.', 'Brings it to the person, or the approver they named.', 'The person signs each one.', 'Files the personal budget.'].map((l) => marketFlowSplit(l).head));
