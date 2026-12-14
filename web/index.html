@@ -48060,6 +48060,7 @@ function setThread(el, html, key) {
     if (el.id === 'd-dmthread') rxnCloseDmPicker();
     el.__lastThread = shape;
     el.innerHTML = html;
+    if (typeof el.__watchPictures === 'function') el.__watchPictures();   // #11094, before any return below
   } else {
     refreshWhens(el);
   }
@@ -48090,8 +48091,8 @@ function setThread(el, html, key) {
     if (el.__heldTop !== undefined && el.scrollTop !== el.__heldTop) el.scrollTop = el.__heldTop;
   }
   /* #11094: the reader's place is read again now, from the rows just written, so a picture that loads before the next
-     scroll event is held against this paint and not the one before it; and the hold watches the new pictures' sizes. */
-  if (typeof el.__markReader === 'function') { el.__markReader(); el.__watchPictures(); }
+     scroll event is held against this paint and not the one before it. */
+  if (typeof el.__markReader === 'function') el.__markReader();
 }
 /**
  * Put the thread on its newest row, and KEEP it there while the rows it just
@@ -48230,9 +48231,21 @@ function holdFloorOnResize(el) {
   };
   /* And whenever a picture's size changes, read after layout and before paint: a picture's height can reach the layout
      with no load event after it, and then nothing else would put the reader back (measured: the held message ended
-     342 px off, its own correction computed but never run). One observer per box, re-pointed at the pictures after
-     each repaint (setThread, paintThreadInto) and dropped from the old ones. */
-  const pictureSizes = typeof ResizeObserver === 'function' ? new ResizeObserver(putReaderBack) : null;
+     342 px off, its own correction computed but never run). One observer per box, re-pointed at the pictures each
+     repaint writes (setThread, paintThreadInto) and dropped from the old ones.
+     Only a CHANGE counts. An observer reports every picture once as soon as it starts watching it, size changed or
+     not; acting on that ran the hold at every repaint and moved a reader #6086 had just placed (render-dm-earlier-5841:
+     the first message slid under the failure line). The first report of a picture only records its height. */
+  const seenSizes = new WeakMap();
+  const pictureSizes = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+    let changed = false;
+    for (const e of entries) {
+      const h = e.contentRect ? e.contentRect.height : 0;
+      if (seenSizes.has(e.target) && seenSizes.get(e.target) !== h) changed = true;
+      seenSizes.set(e.target, h);
+    }
+    if (changed) putReaderBack();
+  }) : null;
   el.__watchPictures = () => {
     if (!pictureSizes) return;
     pictureSizes.disconnect();
@@ -91645,6 +91658,7 @@ function paintThreadInto(box, html, hasRows, queryChanged, filtering) {
     if (rxnPk && !rxnPk.hidden) rxnCloseAllPickers();
   }
   setLive(box, html);
+  if (typeof box.__watchPictures === 'function') box.__watchPictures();   // #11094, before any return below
   box.__roomHadRows = hasRows;
   // A note is not what the person came to read, and moving them inside one
   // would only move them again when the rows come back.
@@ -91698,7 +91712,7 @@ function paintThreadInto(box, html, hasRows, queryChanged, filtering) {
   if (box.__roomHeldTop !== undefined && box.scrollTop !== box.__roomHeldTop) {
     box.scrollTop = box.__roomHeldTop;
   }
-  if (typeof box.__markReader === 'function') { box.__markReader(); box.__watchPictures(); }   // #11094, as in setThread
+  if (typeof box.__markReader === 'function') box.__markReader();   // #11094, as in setThread
 }
 function paintRoom(body) {
   convPaint();   // #5624 review 1: the toggle follows the room on screen, whatever this paint shows
