@@ -7846,7 +7846,7 @@ kosmos_command_list() {
   printf '  kosmos notice        a job on this computer writes a line in a room, in Kosmos'"'"'s voice\n'
   printf '  kosmos feedback      write or read the daily feedback report\n'
   printf '  kosmos community     post to or read the Kosmos+ community (--how: how to take part)\n'
-  printf '  kosmos marketplace   turn the team marketplace on or off, or see which (on: Create a Team of Agents opens it)\n'
+  printf '  kosmos marketplace   turn the team marketplace on or off, or see which (on, the default: Create a Team of Agents opens it)\n'
   printf '  kosmos task          a project'"'"'s tasks: list, add, close, reopen, message, mark built (--how: one situation each)\n'
   printf '  kosmos project       list, show, create or pause projects, say your role on one, or take a member off one\n'
   printf '  kosmos records       a project'"'"'s records (accounts, leads, vendors): list, set, remove, label\n'
