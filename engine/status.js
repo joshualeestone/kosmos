@@ -3180,11 +3180,13 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
      an old `bypass permissions on` mode footer, or an imported file with those words in its path, used to label
      this dialog as the bypass one. When this entry's two rows agree it is this dialog and nothing else. Its
      limits, all falling back to the generic reason or needing a screen nobody has seen: a heading wrapped by a
-     narrow pane; twelve or more imported files (the heading leaves the 25-row tail); and an answered copy above
-     a live dialog that has no "Yes" row of its own, which would keep this label.
+     narrow pane; and twelve or more imported files (the heading leaves the 25-row tail).
      kosmos#11061: `reason`, a stable code beside the sentence (as the trust prompt's `trust_prompt`, #9701), so a reader
-     such as the promote gate routes on the code, never on the words. Set only when this entry labels the live dialog. */
-  { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, because: IMPORTS_BECAUSE, reason: 'external_imports' },
+     such as the promote gate routes on the code, never on the words. With a code to route on, the label must be the
+     live dialog's, so `selected` (as the auto-compact entry below): the LIVE highlighted row must be one of this
+     question's own two answers. That closes the limit this list used to name: an answered copy of the question above
+     a live dialog with no "Yes" row of its own kept this label, and would have kept the code. */
+  { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, selected: /^(?:No, disable|Yes, allow) external imports$/, because: IMPORTS_BECAUSE, reason: 'external_imports' },
   /* kosmos#9948: `selected`: the label is this dialog's only while the LIVE highlighted row (the last `❯ ` row above
      the footer) is one of its own answers, so a leftover copy of the heading above any other live dialog labels
      nothing. Before the Bypass entry, whose words can be anywhere on screen. */
@@ -10537,8 +10539,8 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
        state and its words; the screen's row rides along when it has one. */
     const project = { project: (typeof reported.project === 'string' && reported.project) ? reported.project : null, projectInferred: reported.projectInferred === true };
     if (scraped.state === STATE.NEEDS_YOU && scraped.evidence) {
-      /* The screen carries a question row (today only the trust dialog sets
-         one) while the report is prose about a question. The inference, not
+      /* The screen carries a question row (the trust dialog and the consent
+         dialogs set one; kosmos#11061) while the report is prose about a question. The inference, not
          a measurement: a report never mentions that dialog, because an agent
          cannot report from inside it, so the two are different questions.
          The screen's reason and row lead, since that is the question standing

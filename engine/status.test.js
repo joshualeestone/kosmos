@@ -6167,6 +6167,14 @@ test('kosmos#11061: the external imports question carries its own code, external
   const stacked = consentPrompt(EXTERNAL_IMPORTS_LIVE.replace(/\n+$/, '') + '\n\n' + other);
   assert.ok(stacked, 'control: the live dialog beneath is still a dialog');
   assert.equal(stacked.reason, undefined, 'an answered copy above another live dialog gives it no code');
+  /* Review 1: an answered copy above a live dialog with NO "Yes" row of its own (so the imports question's accept row
+     is still the last "Yes" row on screen). The live highlight is the other dialog's, so neither the label nor the
+     code is the imports question's. */
+  const noYes = ['  Pick one', '', '  ❯ Keep going', '    Stop', '', '  Enter to confirm · Esc to cancel'].join('\n');
+  const above = consentPrompt(EXTERNAL_IMPORTS_LIVE.replace(/\n+$/, '') + '\n\n' + noYes);
+  assert.ok(above, 'control: the live dialog beneath is still a dialog');
+  assert.equal(above.reason, undefined, 'an answered imports question above a dialog with no Yes row gives it no code');
+  assert.equal(above.because, 'it is waiting for you to answer a prompt', 'nor the imports label');
   /* The other way up, the imports question is the live one, and keeps its code. */
   assert.equal(consentPrompt(other + '\n\n' + EXTERNAL_IMPORTS_LIVE.replace(/\n+$/, '')).reason, 'external_imports');
   /* The trust prompt keeps its own code (#9701), so the two are never confused. */
