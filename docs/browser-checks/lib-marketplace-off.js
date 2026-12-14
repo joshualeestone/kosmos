@@ -18,6 +18,8 @@
 const fs = require('node:fs');
 const { requireSandbox } = require('./lib-sandbox-guard.js');
 
+const BROWSER_CLOSE_MS = 3000;
+
 function marketplaceOffForThisRun(name) {
   requireSandbox(name);
   const sw = require('../../engine/marketplaceswitch');
@@ -36,12 +38,14 @@ function marketplaceOffForThisRun(name) {
     }
   };
   process.on('exit', restore);
-  /* A signal skips 'exit'. Put the setting back at once; then, if nothing else listens for that signal (Playwright
-     adds its own, to close the browser before it exits), exit with the usual 128+n code ourselves. */
+  /* A signal skips 'exit'. Put the setting back at once, then end with the usual 128+n code: at once when nothing
+     else listens for that signal, or after BROWSER_CLOSE_MS when something does (Playwright's handlers close the
+     browser; for SIGTERM and SIGHUP they do not exit). */
   for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) {
     process.once(sig, () => {
       restore();
       if (process.listenerCount(sig) === 0) process.exit(128 + n);
+      else setTimeout(() => process.exit(128 + n), BROWSER_CLOSE_MS);
     });
   }
   const saved = sw.setOn(false);

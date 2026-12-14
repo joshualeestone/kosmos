@@ -21,7 +21,9 @@
  *     mkdir -p "$SB/data/Kosmos"
  *     echo '{"completedAt":"2026-01-01T00:00:00.000Z"}' > "$SB/data/Kosmos/first-run.json"
  *
- * Run: see the README in this directory (same shape as render-found-undo.js).
+ * Run: see the README in this directory (same shape as render-found-undo.js), and also set AGENT_WORKFORCE_DATA to
+ * that board's sandbox data root: kosmos#11116 saves the marketplace off there, so it refuses a root that is not
+ * a sandbox.
  *
  * // Browser-check-surface: team-orgchart-open cstep-team orgchartpick orgchart-text orgchart-usenames orgchart-preview orgchart-preview-box orgchart-count orgchart-list orgchart-create orgchart-edit orgchart-msg orgchart-undo orgchart-undo-go orgchart-undo-keep create-tell orgchart-tell orgchart-tell-row
  */

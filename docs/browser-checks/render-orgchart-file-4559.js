@@ -20,7 +20,9 @@
  *             reportsTo '') and the result says so.
  * Light and dark screenshots of the picture preview with its Check this line (SHOT_DIR).
  *
- *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-orgchart-file-4559.js http://127.0.0.1:PORT
+ *   AGENT_WORKFORCE_DATA=<that board's sandbox>/data NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 \
+ *     node docs/browser-checks/render-orgchart-file-4559.js http://127.0.0.1:PORT
+ * (kosmos#11116: it saves the marketplace off in that root, so it refuses a root that is not a sandbox.)
  */
 
 const fs = require('node:fs');
