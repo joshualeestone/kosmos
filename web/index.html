@@ -73022,28 +73022,24 @@ function marketSignClause(line) {
    Payable that made "Sends a change of bank details, a likely duplicate or a sign of fraud straight to the person" read
    as the agent changing bank details). A longer one ends at a word with an ellipsis, and so does one whose line goes on.
    The lane speaks to the reader, so the catalogue's "the person" is "you". */
-/* "The person reads" is "you read": the word after "the person", in the form that follows "you". Irregular forms and
-   the words ending in "s" that are not verbs are listed; every other word takes the third-person rule, so a verb no list
-   names still reads right (kosmos#11102). */
+/* "The person reads" is "you read": the catalogue's verbs after "the person", in the form that follows "you". */
+const MARKET_YOU_VERB = { is: 'are', was: 'were', has: 'have', does: 'do', goes: 'go', says: 'say', reads: 'read', sends: 'send', files: 'file',
+  approves: 'approve', decides: 'decide', saves: 'save', hands: 'hand', checks: 'check', confirms: 'confirm', signs: 'sign', posts: 'post',
+  pays: 'pay', publishes: 'publish', books: 'book', wants: 'want', needs: 'need', chooses: 'choose', asks: 'ask', gets: 'get', keeps: 'keep',
+  names: 'name', picks: 'pick', writes: 'write', adds: 'add', replies: 'reply', opens: 'open', sees: 'see', knows: 'know', prefers: 'prefer',
+  agrees: 'agree', marks: 'mark', uses: 'use', likes: 'like', answers: 'answer', receives: 'receive', reviews: 'review', sets: 'set' };
+/* The listed verbs only: a word the list does not name is left as it is. A rule for "-s" would also cut nouns after an
+   object "the person" ("asks the person questions"), so a missing verb reads "you approves" instead (kosmos#11102). */
 function marketYouVerb(w) {
-  // The irregular verbs, and the common words ending in "s" that follow "the person" without being its verb
-  // ("gives the person its draft", "hands it to the person as a draft").
-  const listed = { is: 'are', was: 'were', has: 'have', does: 'do', goes: 'go' };
-  const kept = ['always', 'sometimes', 'perhaps', 'its', 'as', 'his', 'hers', 'theirs', 'yours', 'ours', 'yes', 'news', 'plus', 'whereas'];
   const lw = String(w).toLowerCase();
-  if (Object.prototype.hasOwnProperty.call(listed, lw)) return listed[lw];
-  if (kept.includes(lw)) return w;
-  if (/ies$/.test(lw) && lw.length > 4) return w.slice(0, -3) + 'y';
-  if (/(ch|sh|ss|x|zz)es$/.test(lw)) return w.slice(0, -2);
-  if (/s$/.test(lw) && !/(ss|us|is)$/.test(lw)) return w.slice(0, -1);
-  return w;
+  return Object.prototype.hasOwnProperty.call(MARKET_YOU_VERB, lw) ? MARKET_YOU_VERB[lw] : w;
 }
 function marketFlowSplit(line) {
   // A rewrite at the start of a sentence keeps its capital ("The person" is "You").
   const cap = (m, word) => (m.charAt(0) === 'T' ? word.replace(/^./, (c) => c.toUpperCase()) : word);
   let t = String(line).replace(/\bthe person you name\b/gi, (m) => cap(m, 'whoever you name')).replace(/\s+straight to the person\b/gi, ' to you').replace(/,?\s+and changes nothing\b/gi, '')
     .replace(/\bthe person's\b/gi, (m) => cap(m, 'your'))
-    .replace(/\bthe person\b((?:\s+(?:always|sometimes|perhaps|also|only|never|still|usually|often))*)(\s+(\w+))?/gi,
+    .replace(/\bthe person\b((?:\s+(?:always|sometimes|perhaps|usually|never))*)(\s+(\w+))?/gi,
       (m, adv, sp, w) => cap(m, 'you') + adv + (w ? sp.replace(w, marketYouVerb(w)) : '')).trim();   // past any adverb to the verb
   const end = t.search(/[.;](\s|$)/);
   let head = end > 0 ? t.slice(0, end) : t;

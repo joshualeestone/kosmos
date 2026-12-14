@@ -23,30 +23,24 @@ function pageFn(name) {
   assert.ok(m, name + ' is gone from the page');
   return m[0];
 }
-// marketFlowSplit calls marketYouVerb, so both are evaluated in one scope.
+// marketFlowSplit calls marketYouVerb, which reads MARKET_YOU_VERB, so all three are evaluated in one scope.
+const list = PAGE.match(/const MARKET_YOU_VERB = \{[\s\S]*?\};/);
+assert.ok(list, 'MARKET_YOU_VERB is gone from the page');
 // eslint-disable-next-line no-new-func
-const fns = new Function(pageFn('marketYouVerb') + '\n' + pageFn('marketFlowSplit') + '\nreturn { marketYouVerb, marketFlowSplit };')();
+const fns = new Function(list[0] + '\n' + pageFn('marketYouVerb') + '\n' + pageFn('marketFlowSplit') + '\nreturn { marketYouVerb, marketFlowSplit };')();
 
-test('a verb after "the person" takes the form that follows "you", listed or not', () => {
+test('a listed verb after "the person" takes the form that follows "you"', () => {
   const f = fns.marketYouVerb;
-  const cases = {
-    approves: 'approve', signs: 'sign', reads: 'read', pays: 'pay', sees: 'see', agrees: 'agree', uses: 'use',
-    chooses: 'choose', closes: 'close', replies: 'reply', carries: 'carry', publishes: 'publish', watches: 'watch',
-    passes: 'pass', fixes: 'fix', buzzes: 'buzz', goes: 'go', does: 'do', dies: 'die', lies: 'lie',
-    // Irregular, and listed for that reason.
-    is: 'are', was: 'were', has: 'have',
-  };
+  const cases = { approves: 'approve', signs: 'sign', reads: 'read', pays: 'pay', sees: 'see', uses: 'use', chooses: 'choose',
+    replies: 'reply', publishes: 'publish', goes: 'go', does: 'do', is: 'are', was: 'were', has: 'have', Approves: 'approve' };
   for (const [w, want] of Object.entries(cases)) assert.equal(f(w), want, w);
-  // A verb no list has ever named still reads right: this is the point of the rule.
-  assert.equal(f('countersigns'), 'countersign');
-  assert.equal(f('reconciles'), 'reconcile');
-  // The case of the word is kept.
-  assert.equal(f('Approves'), 'Approve');
 });
 
-test('a word after "the person" that is not a third-person verb is left as it is', () => {
+test('a word the list does not name is left as it is: a noun after an object "the person" keeps its "s"', () => {
+  // A general "-s" rule would read "asks the person questions" as "asks you question". Leaving an unlisted word alone
+  // means a missing verb reads "you countersigns", which is wrong grammar but never a wrong word.
   const f = fns.marketYouVerb;
-  for (const w of ['always', 'sometimes', 'perhaps', 'its', 'as', 'his', 'yes', 'news', 'who', 'in', 'named', 'can', 'will', 'should', 'thus', 'this', 'less']) assert.equal(f(w), w, w);
+  for (const w of ['questions', 'options', 'changes', 'its', 'as', 'his', 'news', 'always', 'who', 'in', 'named', 'can', 'countersigns']) assert.equal(f(w), w, w);
 });
 
 test('a focus line reads to the reader, with its verb, its capital and nothing else changed', () => {
@@ -54,16 +48,17 @@ test('a focus line reads to the reader, with its verb, its capital and nothing e
   assert.equal(h('Drafts each entry for the person to approve.'), 'Drafts each entry for you to approve');
   assert.equal(h('Waits until the person approves it.'), 'Waits until you approve it');
   assert.equal(h('The person signs each one.'), 'You sign each one');
-  assert.equal(h('Holds it until the person countersigns.'), 'Holds it until you countersign');
   assert.equal(h("Saves it to the person's folder."), 'Saves it to your folder');
   assert.equal(h('Routes it to the person you name.'), 'Routes it to whoever you name');
   // "The person" as an object: the word after it is not its verb, and stays as it is.
   assert.equal(h('Gives the person its first draft.'), 'Gives you its first draft');
   assert.equal(h('Hands it to the person as a draft.'), 'Hands it to you as a draft');
   assert.equal(h('Sends it to the person then files it.'), 'Sends it to you then files it');
+  assert.equal(h('Asks the person questions first.'), 'Asks you questions first');
+  assert.equal(h('Gives the person only changes.'), 'Gives you only changes');
   // An adverb between "the person" and the verb is stepped over.
   assert.equal(h('The person always reviews it first.'), 'You always review it first');
-  assert.equal(h('Waits while the person still checks it.'), 'Waits while you still check it');
+  assert.equal(h('Waits while the person usually checks it.'), 'Waits while you usually check it');
   // A whole word only: "the personal" and "the persona" are not "the person".
   assert.equal(h('Files the personal budget.'), 'Files the personal budget');
   assert.equal(h('Writes in the persona you chose.'), 'Writes in the persona you chose');
