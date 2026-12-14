@@ -89857,7 +89857,7 @@ function pjPinLine(pin) {
     ? '<button type="button" class="pj-pin-tx" data-pin-open="' + esc(pin.kind) + '" aria-expanded="' + (open ? 'true' : 'false') + '">'
       + (who ? '<b>' + esc(who) + '</b> ' : '') + esc(words) + '</button>'
     : '<span class="pj-pin-tx"><i>The pinned message is no longer in this room.</i></span>';
-  const by = pin.by === 'the person' ? 'pinned by you' : 'pinned by ' + esc(nameOf(String(pin.by || '')));
+  const by = pin.by === 'the person' ? 'pinned by you' : pin.by ? 'pinned by ' + esc(nameOf(String(pin.by))) : 'pinned';   // a process nobody could name: no name
   return '<div class="pj-pin' + (open ? ' open' : '') + '" data-pin-kind="' + esc(pin.kind) + '"><span class="pj-pin-kind">' + esc(kw) + '</span>'
     + tx
     + '<span class="pj-pin-by">' + by + '</span>'
@@ -89915,7 +89915,7 @@ function pjPinsSet(body) {
   const undo = pjPinUndo && pjPinUndo.pid === here && !pins.some((p) => p.kind === pjPinUndo.kind) ? pjPinUndo : null;
   const undoLine = undo
     ? '<div class="pj-pin pj-pin-undone"><span class="pj-pin-tx">Unpinned ' + esc(pjPinKindWords(undo.kind)) + '.</span>'
-      + '<button type="button" class="linkish" data-pin-undo="' + esc(undo.kind) + '">Undo</button></div>'
+      + '<button type="button" class="linkish" data-pin-undo="' + esc(undo.kind) + '" aria-label="Undo unpin ' + esc(pjPinKindWords(undo.kind)) + '">Undo</button></div>'
     : '';
   const html = pins.length || undoLine ? '<div class="pj-pins-h" id="pj-pins-h" tabindex="-1">Pinned</div>' + pins.map(pjPinLine).join('') + undoLine : '';
   el.hidden = !html;

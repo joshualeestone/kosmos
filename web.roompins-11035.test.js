@@ -64,7 +64,7 @@ test('the strip is named Pinned; a pin that goes away closes; an Unpin leaves an
   f.setUndo({ pid: 'p1', kind: 'merge-hold', post: 'm100' });
   f.pjPinsSet({ rows: [] });
   assert.equal(el.hidden, false, 'no pins, but the Undo line shows');
-  assert.match(el.innerHTML, /Unpinned Merge hold\.<\/span><button type="button" class="linkish" data-pin-undo="merge-hold">Undo<\/button>/);
+  assert.match(el.innerHTML, /Unpinned Merge hold\.<\/span><button type="button" class="linkish" data-pin-undo="merge-hold" aria-label="Undo unpin Merge hold">Undo<\/button>/);
   f.pjPinsSet({ rows: [], pinned: [pin] });
   assert.doesNotMatch(el.innerHTML, /data-pin-undo/, 'pinned again (Undo, or anyone): the Undo line goes');
   f.setUndo({ pid: 'p2', kind: 'merge-hold', post: 'm100' });
@@ -179,4 +179,12 @@ test('a focus waiting for a paint is spent on the next paint, found or not, so a
   f.pjPinsSet({ rows: [] });
   assert.deepEqual(focused, ['HIT'], 'CONTROL: a paint that has the target focuses it');
   assert.equal(f.getFocus(), null);
+});
+
+test('a pin set by a process nobody could name says only "pinned"; CONTROL: a named pinner is named', () => {
+  const { f } = withStrip();
+  const nobody = f.pjPinLine({ kind: 'status', id: 'm1', by: '', row: ROW });
+  assert.match(nobody, /<span class="pj-pin-by">pinned<\/span>/);
+  assert.doesNotMatch(nobody, /pinned by /);
+  assert.match(f.pjPinLine({ kind: 'status', id: 'm1', by: 'ada', row: ROW }), /<span class="pj-pin-by">pinned by ada<\/span>/);
 });
