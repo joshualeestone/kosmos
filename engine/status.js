@@ -3184,8 +3184,10 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
      kosmos#11061: `reason`, a stable code beside the sentence (as the trust prompt's `trust_prompt`, #9701), so a reader
      such as the promote gate routes on the code, never on the words. With a code to route on, the label must be the
      live dialog's, so `selected` (as the auto-compact entry below): the LIVE highlighted row must be one of this
-     question's own two answers. That closes the limit this list used to name: an answered copy of the question above
-     a live dialog with no "Yes" row of its own kept this label, and would have kept the code. */
+     question's own two answers. That closes, for the label and the code, the limit this list used to name: an
+     answered copy of the question above a live dialog with no "Yes" row of its own kept this label, and would have
+     kept the code. `importsDialogIn` below (the page's imports buttons, chat's typing refusal) keys on the answer rows
+     and still has that limit, on the safe side (it refuses typing at a dialog); kosmos#11061 review 3 left it. */
   { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, selected: /^(?:No, disable|Yes, allow) external imports$/, because: IMPORTS_BECAUSE, reason: 'external_imports' },
   /* kosmos#9948: `selected`: the label is this dialog's only while the LIVE highlighted row (the last `❯ ` row above
      the footer) is one of its own answers, so a leftover copy of the heading above any other live dialog labels
@@ -6142,7 +6144,7 @@ function startupDialogIn(text) {
   const tail = stripEscapes(text).trimEnd().split('\n').slice(-25).join('\n');
   /* The trust dialog first, as `classify` reads it, so its sentence keeps "the default answer exits". */
   const trust = trustPrompt(tail);
-  if (trust !== null) return { because: TRUST_PROMPT_BECAUSE, evidence: trust };
+  if (trust !== null) return { because: TRUST_PROMPT_BECAUSE, reason: 'trust_prompt', evidence: trust };   // kosmos#11061: as classify
   return consentPrompt(tail);
 }
 

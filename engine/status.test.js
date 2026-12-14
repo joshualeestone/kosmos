@@ -6183,6 +6183,10 @@ test('kosmos#11061: the external imports question carries its own code, external
   assert.equal(consentPrompt(other + '\n\n' + EXTERNAL_IMPORTS_LIVE.replace(/\n+$/, '')).reason, 'external_imports');
   /* The trust prompt keeps its own code (#9701), so the two are never confused. */
   assert.equal(classify(pane(), TRUST_DIALOG_LIVE).reason, 'trust_prompt');
+  /* Review 3: the startup-dialog reader (a raw capture, no card) gives the same codes as classify. */
+  const { startupDialogIn } = require('./status');
+  assert.equal(startupDialogIn(TRUST_DIALOG_LIVE).reason, 'trust_prompt');
+  assert.equal(startupDialogIn(EXTERNAL_IMPORTS_LIVE).reason, 'external_imports');
   /* The other LABELLED dialogs (bypass, the auto-compact notice) have their own sentence and no code: the code is this
      entry's, not every label's. Each control first proves its dialog was labelled. */
   const bypass = classify(pane(), BYPASS_CONSENT_LIVE);
