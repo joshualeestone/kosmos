@@ -72590,8 +72590,8 @@ function chooseCreatePath(path, how) {
 }
 
 /* kosmos#10403 slice B: the team marketplace. MARKET_ON is read each time New Agent opens (openCreate), and the
-   Team tile decides from it synchronously: until the answer is in, and whenever it cannot be read, the switch is off
-   here and the tile goes to the Team step (the board's own default is on since kosmos#11111). Tiles are drawn from GET /api/teams/seeded's summary (look,
+   Team tile decides from it synchronously: until the answer is in, and whenever it cannot be read, the page takes
+   the switch as off and the tile goes to the Team step. The board's own default is on (kosmos#11111). Tiles are drawn from GET /api/teams/seeded's summary (look,
    workflow { promise, featured, questions }); one team's detail is read only when its tile is opened. */
 let MARKET_ON = false;
 let MARKET_GEN = 0;
