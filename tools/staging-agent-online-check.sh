@@ -56,6 +56,10 @@ PORT="${1:-${KOSMOS_PORT:-}}"
 say() { printf '%s\n' "$*"; }
 # kosmos#11050: the board's words for Claude Code's external imports question (engine/status.js IMPORTS_BECAUSE).
 IMPORTS_BECAUSE='it is asking whether its instructions may import files from outside its folder'
+# kosmos#11061: the board's reason code for that question (engine/status.js, the imports entry's reason). A board that
+# sends it is matched on the code, whatever its words; the sentence decides only for a board that gives no code for
+# it (0.8.60 and earlier sent the sentence alone).
+IMPORTS_REASON='external_imports'
 
 # --- store.ROOT + board.token, resolved the same way setup.sh / staging-experience-check
 # do (bundled node reading engine/store) so it cannot drift. Overridable for the test. ---
@@ -921,7 +925,12 @@ create_and_wait() {
     # Excused only where this machine's own instructions import files (an @ line in the account's or the home folder's
     # CLAUDE.md): with none, the build itself raised the question, and that is a wedge. A pass here leaves Claude's first
     # message, and any Claude first-run step after this question, untested (kosmos#11063 tracks testing them again).
-    if [ "$prov" = anthropic ] && [ "$coded" = 1 ] && [ "$because" = "$IMPORTS_BECAUSE" ]; then
+    # kosmos#11061: the code first; the exact sentence only when the board gave no code, so a board that names
+    # another question with these words is not excused.
+    local is_imports=0
+    if [ "$reason" = "$IMPORTS_REASON" ]; then is_imports=1
+    elif [ -z "$reason" ] && [ "$because" = "$IMPORTS_BECAUSE" ]; then is_imports=1; fi
+    if [ "$prov" = anthropic ] && [ "$coded" = 1 ] && [ "$is_imports" = 1 ]; then
       if ! home_imports "$dir"; then
         say "  [$prov] waiting on Claude Code's external imports question at ${POLL_SECS}s, but neither the account's nor the home folder's CLAUDE.md imports any file, so this build raised it itself - a first-run wedge: do not promote."
         return 1

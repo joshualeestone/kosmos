@@ -103,7 +103,14 @@ card() {  # <name> -> a status card JSON for the scenario state
     needs-you-firstrun) state=needs_you; because="it is asking whether to turn on bypass permissions mode";;
     # kosmos#11050: a board that sends reason codes (#9701), as every board this gate promotes does: the older-board word
     # match reads "its folder" as the trust prompt, which is a refusal and never reaches the imports verdict.
-    imports)         state=needs_you;   reason=""; because="it is asking whether its instructions may import files from outside its folder";;
+    # kosmos#11061: MOCK_IMPORTS_KIND gives the question its code (coded), the code with other words (coded-reworded),
+    # or the sentence under another code (wrongcode); unset, the sentence alone, as 0.8.60 sends it.
+    imports)         state=needs_you;   reason=""; because="it is asking whether its instructions may import files from outside its folder"
+                     case "${MOCK_IMPORTS_KIND:-}" in
+                       coded) reason=external_imports ;;
+                       coded-reworded) reason=external_imports; because="it wants to know whether outside files may be read in" ;;
+                       wrongcode) reason=some_other_question ;;
+                     esac ;;
     imports-near)    state=needs_you;   reason=""; because="it is asking whether its instructions may import files from outside its folder.";;
     imports-oldboard) state=needs_you; because="it is asking whether its instructions may import files from outside its folder";;
     rate-limited)    state=rate_limited; because="its account reported a usage limit";;
@@ -675,6 +682,11 @@ run_case "#11050 review 4: Claude online, the imports question on the OpenAI arm
 run_case "#11050 review 6: the account's own CLAUDE.md imports a file, the home's does not: excused, Claude NOT tested (0)" 0 --expect "PASS (Claude first message NOT tested)" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_CLAUDE_DIR="$H11050/acct" HOME="$H11050/none" AGENT_WORKFORCE_HOME="$H11050/none"
 run_case "#11050 review 6: the board's home (AGENT_WORKFORCE_HOME) imports, HOME does not: excused (0)" 0 --expect "PASS (Claude first message NOT tested)" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/none" AGENT_WORKFORCE_HOME="$H11050/imp"
 run_case "#11050 control: a near miss of the board's sentence stays a refusal (1)" 1 --expect "first-run wedge" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-near HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+# kosmos#11061: a board that sends the imports code is matched on it; the sentence is only the fallback for a board with none.
+run_case "#11061: the imports question with its code external_imports, OpenAI answered -> pass, Claude NOT tested (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_IMPORTS_KIND=coded HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11061: the code with reworded words is still the imports question (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_IMPORTS_KIND=coded-reworded HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11061: the imports sentence under another code is that other question: a refusal (1)" 1 --expect "first-run wedge" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_IMPORTS_KIND=wrongcode HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
+run_case "#11061: the code still needs this machine's own import line: with none it is the build's, a refusal (1)" 1 --expect "this build raised it itself" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_IMPORTS_KIND=coded HOME="$H11050/none" AGENT_WORKFORCE_HOME="$H11050/none"
 run_case "a rate_limited account -> cannot-tell (2), not a refusal" 2 --expect "rate-limited" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=rate-limited
 # #9701: a board that sends reason codes is routed on the code, never on the words.
 run_case "coded board: reason null, idle -> online (0)" 0 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-idle
@@ -946,6 +958,11 @@ gate_words="$(sed -n "s/^IMPORTS_BECAUSE='\(.*\)'$/\1/p" "$HERE11050/tools/stagi
 board_words="$(sed -n "s/^const IMPORTS_BECAUSE = '\(.*\)';$/\1/p" "$HERE11050/engine/status.js")"
 if [ -n "$gate_words" ] && [ "$gate_words" = "$board_words" ]; then pass "#11050: the gate's imports sentence is engine/status.js IMPORTS_BECAUSE"
 else bad "#11050: gate imports sentence '$gate_words' != status.js '$board_words'"; fi
+# kosmos#11061: and the code the gate matches is the one engine/status.js gives that question.
+gate_code="$(sed -n "s/^IMPORTS_REASON='\\(.*\\)'$/\\1/p" "$HERE11050/tools/staging-agent-online-check.sh")"
+board_codes="$(grep -c "because: IMPORTS_BECAUSE, reason: '$gate_code'" "$HERE11050/engine/status.js")"
+if [ -n "$gate_code" ] && [ "$board_codes" = 1 ]; then pass "#11061: the gate's imports code '$gate_code' is the code status.js gives IMPORTS_BECAUSE"
+else bad "#11061: gate imports code '$gate_code' is not status.js's code for IMPORTS_BECAUSE ($board_codes matches)"; fi
 
 rm -rf "$FIXDIR"
 if [ "$fail" = 0 ]; then echo "test-staging-agent-online-check: all arms passed"; exit 0; fi
