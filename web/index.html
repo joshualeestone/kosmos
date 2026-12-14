@@ -89840,7 +89840,7 @@ let pjPinsFocus = null;         // a selector inside the strip to focus after th
 const pjPinsBusy = new Set();   // kinds with an Unpin on its way, so a repaint's fresh button cannot send it twice
 function pjPinKindWords(kind) {
   const s = String(kind || '').replace(/-/g, ' ');
-  return s.charAt(0).toUpperCase() + s.slice(1);
+  return frCap(s);   // a label, not a sentence: capitalised, with no full stop
 }
 function pjPinLine(pin) {
   const r = pin && pin.row && typeof pin.row === 'object' ? pin.row : null;

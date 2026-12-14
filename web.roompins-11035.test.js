@@ -14,7 +14,7 @@ const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(HTML);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function lift(doc) {
-  return new Function('document', 'esc', page.liftConst(SCRIPT, 'pjPinsOpen') + '\nlet pjPinsLast = null; let pjPinUndo = null; let pjPinsFocus = null; let PJ_CURRENT = "p1";\n' + page.liftConst(SCRIPT, 'pjPinsBusy') + '\n\n'
+  return new Function('document', 'esc', page.liftConst(SCRIPT, 'frCap') + '\n' + page.liftConst(SCRIPT, 'pjPinsOpen') + '\nlet pjPinsLast = null; let pjPinUndo = null; let pjPinsFocus = null; let PJ_CURRENT = "p1";\n' + page.liftConst(SCRIPT, 'pjPinsBusy') + '\n\n'
     + page.liftAll(SCRIPT, ['pjPinKindWords', 'pjPinLine', 'pjPinPostId', 'pjPinsSet', 'pjPinRefusal', 'pjPinsReset'])
     + '\nreturn { pjPinLine, pjPinPostId, pjPinsSet, pjPinRefusal, pjPinsReset, pjPinsOpen, setUndo: (u) => { pjPinUndo = u; }, getUndo: () => pjPinUndo, setHere: (p) => { PJ_CURRENT = p; }, setFocus: (s) => { pjPinsFocus = s; }, getFocus: () => pjPinsFocus };')(doc, esc);
 }
@@ -126,7 +126,7 @@ test('wiring: loadRoom paints the strip from both reads; the strip sits outside 
 
 test('an agent shows under the name the room gives it, for who posted and who pinned; CONTROL: no name known keeps the id', () => {
   const lifted = new Function('document', 'esc', 'pjById', 'PJ_CURRENT', 'pjNameOf',
-    page.liftConst(SCRIPT, 'pjPinsOpen') + '\n' + page.liftAll(SCRIPT, ['pjPinKindWords', 'pjPinLine']) + '\nreturn pjPinLine;');
+    page.liftConst(SCRIPT, 'frCap') + '\n' + page.liftConst(SCRIPT, 'pjPinsOpen') + '\n' + page.liftAll(SCRIPT, ['pjPinKindWords', 'pjPinLine']) + '\nreturn pjPinLine;');
   const names = { basil: 'Basil', barondraxum: 'Baron' };
   const line = lifted({}, esc, () => ({ id: 'p1' }), 'p1', (p, s) => names[s] || '')({ kind: 'status', id: 'm1', by: 'barondraxum', row: { ...ROW, from: 'basil' } });
   assert.match(line, /<b>Basil<\/b>/);
