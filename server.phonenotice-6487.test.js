@@ -174,13 +174,19 @@ test('#11088 a retry says which try it is, and the pushes the phone could not as
     if (String(s).startsWith('phonenotice:')) { lines.push(String(s)); return true; }
     return realWrite.call(this, s, ...rest);
   };
-  const askWith = async (query) => (await fetch(base + '/api/phone/notice?id=' + encodeURIComponent(keptId) + query)).status;
+  const askWith = async (query, id = keptId) => {
+    const r = await fetch(base + '/api/phone/notice?id=' + encodeURIComponent(id) + query);
+    return { status: r.status, logged: (await r.json()).missedLogged };
+  };
   const missed = JSON.stringify([{ id: missedId, why: 'no-answer', code: -1009 }, { id: 'post:m12', why: 'out-of-time' },
     { id: 'post:m13', why: 'made-up' }, { id: 'post:m14', why: 'status', code: 'x' }]);
   try {
-    assert.equal(await askWith('&try=2&missed=' + encodeURIComponent(missed)), 200);
-    assert.equal(await askWith('&try=1'), 200);
-    assert.equal(await askWith('&try=10&missed=' + encodeURIComponent('not json')), 200);
+    // The answer says how many it logged: the phone removes its record only on that.
+    assert.deepEqual(await askWith('&try=2&missed=' + encodeURIComponent(missed)), { status: 200, logged: 3 });
+    assert.deepEqual(await askWith('&try=1'), { status: 200, logged: undefined }, 'CONTROL: nothing carried, nothing said');
+    assert.deepEqual(await askWith('&try=10&missed=' + encodeURIComponent('not json')), { status: 200, logged: 0 });
+    assert.deepEqual(await askWith('&missed=' + encodeURIComponent(JSON.stringify([{ id: 'post:m15', why: 'too-big' }])), 'post:m999999'),
+      { status: 404, logged: 1 }, 'a notice with no words still says it logged the record');
   } finally { process.stderr.write = realWrite; }
   const ref = (id) => require('./engine/phonenotice').idRef(id);
   const asked = 'phonenotice: asked for the words of a notice (report) ref ' + ref(keptId) + ' for irma';
@@ -192,6 +198,8 @@ test('#11088 a retry says which try it is, and the pushes the phone could not as
     // CONTROL: try=1 is the first try, and try=10 is not a try number: both log as a plain ask.
     asked + '; answered them\n',
     asked + '; answered them\n',
+    'phonenotice: the phone could not ask for the words of a notice (post) ref ' + ref('post:m15') + ': too-big\n',
+    'phonenotice: asked for the words of a notice (post) ref ' + ref('post:m999999') + '; answered nothing (no-post), so it shows plain\n',
   ]);
   assert.ok(!lines.join('').includes('claudebot') && !lines.join('').includes('13:58'), 'a missed id reached the log');
 });

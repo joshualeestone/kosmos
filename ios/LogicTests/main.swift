@@ -5999,7 +5999,7 @@ while let next = PhoneNotice.nextTry(after: n, elapsed: spent) { spent += next.w
 worst = spent
 check(worst <= PhoneNotice.wordsBudget && worst + 8 < 30, "the tries' own limits, all timing out, plus the picture's 8 s stay under iOS's 30 (\(worst) s with the waits; the keychain reads are not counted)")
 
-// The record: newest last, one per id, five at most, sent only to its own computer.
+// The record: newest last, one per id, five at most for each computer, sent only to its own computer.
 let here = "m-abc123.kosmosplus.com"
 var kept: String? = nil
 for i in 0..<7 { kept = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m\(i)", why: "no-answer", code: -1009, address: here), to: kept) }
@@ -6009,13 +6009,23 @@ check(PhoneNotice.missedList(kept).map(\.id) == ["post:m2", "post:m4", "post:m5"
 kept = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "reply:2026-12-14T13:58:04.093Z:claudebot", why: "no-session", address: "m-other.kosmosplus.com"), to: kept)
 if let q = PhoneNotice.missedQuery(kept, forAddress: "M-ABC123.kosmosplus.com") {
     check(!q.value.contains("claudebot") && !q.value.contains("m-other") && !q.value.contains("address"), "another computer's entry, and any address, never leave for this one: \(q.value)")
-    check(q.ids == ["post:m4", "post:m5", "post:m6", "post:m3"], "this computer's entries, in order (\(q.ids))")
-    check(q.value.hasPrefix(#"[{"code":-1009,"id":"post:m4","why":"no-answer"}"#), "as the board reads them: \(q.value.prefix(60))")
+    check(q.ids == ["post:m2", "post:m4", "post:m5", "post:m6", "post:m3"], "this computer's entries, in order, none pushed out by the other computer's (\(q.ids))")
+    check(q.value.hasPrefix(#"[{"code":-1009,"id":"post:m2","why":"no-answer"}"#), "as the board reads them: \(q.value.prefix(60))")
     let left = PhoneNotice.missedRemoving(ids: q.ids, from: kept)
     check(PhoneNotice.missedList(left).map(\.id) == ["reply:2026-12-14T13:58:04.093Z:claudebot"], "an answer removes only what it carried")
     check(PhoneNotice.missedRemoving(ids: ["reply:2026-12-14T13:58:04.093Z:claudebot"], from: left) == nil, "nothing left: nothing to keep")
 } else { check(false, "this computer's entries are sent") }
 check(PhoneNotice.missedQuery(kept, forAddress: "m-third.kosmosplus.com") == nil, "a computer with no entries is sent none")
+var crowded: String? = nil
+for n in 1...3 { crowded = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m\(n)", why: "status", address: here), to: crowded) }
+for n in 10...19 { crowded = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m\(n)", why: "no-session", address: "m-other.kosmosplus.com"), to: crowded) }
+check(PhoneNotice.missedQuery(crowded, forAddress: here)?.ids == ["post:m1", "post:m2", "post:m3"], "pushes from another computer never push out this computer's entries")
+check(PhoneNotice.missedList(crowded).filter { $0.address == "m-other.kosmosplus.com" }.map(\.id) == ["post:m15", "post:m16", "post:m17", "post:m18", "post:m19"], "CONTROL: that computer keeps its own newest five")
+var many: String? = nil
+for n in 1...30 { many = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m\(n)", why: "status", address: "m-c\(n).kosmosplus.com"), to: many) }
+check(PhoneNotice.missedList(many).count == PhoneNotice.missedKeptAll && PhoneNotice.missedList(many).last?.id == "post:m30", "at most twenty in all, newest kept")
+check(PhoneNotice.boardLoggedMissed(Data(#"{"error":"no words","missedLogged":2}"#.utf8)), "the board's answer says it logged the record")
+check(!PhoneNotice.boardLoggedMissed(Data(#"{"error":"we have no words for that notification"}"#.utf8)) && !PhoneNotice.boardLoggedMissed(Data()) && !PhoneNotice.boardLoggedMissed(Data(#"{"missedLogged":"2"}"#.utf8)), "an answer without it (an older board, a gateway, no body) keeps the record")
 let truer = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m9", why: "status", code: 502, address: here), to: nil)
 let late = PhoneNotice.missedAdding(PhoneNotice.Missed(id: "post:m9", why: "out-of-time", address: here), to: truer, replacing: false)
 check(PhoneNotice.missedList(late).map(\.why) == ["status"], "the time limit never overwrites a truer reason already kept")

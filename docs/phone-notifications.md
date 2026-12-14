@@ -163,14 +163,14 @@ reach the computer. Neither line carries the words.
 **What the iPhone could not ask about, and which try answered (kosmos#11088).** An ask that took a second or third try
 says so: `..., on try 2; answered them`. When an iPhone cannot ask about a notice at all, it keeps a short record on
 the phone (the notice's id, why, a number when there is one, and which computer it came from; never words, at most the
-five newest), and its next ask to that same computer carries it, never to another computer. The board then writes one
+five newest for each computer), and its next ask to that same computer carries it, never to another computer. The board then writes one
 `phonenotice: the phone could not ask for the words of a notice (<id kind>) ref <ref>: <why>` line per entry before
 the ask's own line, with the same `<ref>` as the notice's sent line. The reasons: `no-session` (no sign-in kept for a
 computer, or it could not be read), `other-computer` (the sign-in kept is for another computer), `no-answer <URL
 error>` (every try got no answer), `out-of-time` (iOS's 30 seconds ran out before the words), `too-big`, `status
 <code>` (an answer that was not the board's own, such as a sign-in page, or a gateway error on the last try), and
 `unreadable` (the board answered with words the phone could not use, including words for another agent than the
-notice named). A record is removed only once an ask that carried it gets the board's own answer. Two things
+notice named). A record is removed only when the board's answer says it logged it (`missedLogged`). Two things
 can make the record imperfect, and both cost only a log line: two notices handled at the same moment can each write the
 record and one entry can be lost, and a try whose answer was lost on the way back sends the same entries again, so
 they are logged twice.

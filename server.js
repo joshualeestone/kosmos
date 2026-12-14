@@ -11350,6 +11350,8 @@ const server = http.createServer(async (req, res) => {
       clearTimeout(timer);
     }
     const badged = badge === null ? {} : { badge };
+    /* kosmos#11088: the phone removes its record only on this, so an answer from anything else keeps it. */
+    if (rawMissed !== null) badged.missedLogged = noticeMissed.length;
     if (!got || borrowed) { sendJson(res, 404, { error: 'we have no words for that notification', ...badged }); return; }
     const roster = safeRoster();
     const card = ourCardByName(roster, got.session);   // as the thread readers find it: any spelling, tied only

@@ -11,11 +11,13 @@ Card: kosmos#11088 (Josh, 2026-12-14 07:59: "They should show the actual message
 - When the phone cannot ask about a push (no session kept, a session for another computer, no answer after every try,
   iOS's time limit, an answer too big, a status that is not the board's, or an answer it could not read), it keeps a
   short record on the phone: the push's id, the reason, an optional number (the URL error or the status), and the
-  computer it came from. No words. At most five, newest kept.
+  computer it came from. No words. At most five for each computer and twenty in all, newest kept, so one
+  computer's pushes never crowd out another's.
 - The next ask to that SAME computer carries the record (`missed=`, JSON). The board logs one line per entry, with the
   id's six-character ref and kind (never the id), the reason and the number. Entries for another computer are never
   sent to this one.
-- A record is removed from the phone only after an ask that carried it got the board's own answer (200 or 404).
+- A record is removed from the phone only when the board's answer says it logged it (`missedLogged`), so an older
+  board, a gateway or a sign-in page never clears it.
 - Accepted: the record is a read-change-write on one keychain item, locked only within one extension process, so two
   notices handled at once can lose one entry; a try whose answer was lost resends its entries, which the board logs
   again, and so does an ask whose answer was too big. These cost a log line, never a notice.
