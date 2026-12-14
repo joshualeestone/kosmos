@@ -41,6 +41,16 @@ name an object it no longer serves. A job that needs that ref fetches it again a
 The count after the gc now fails with an error line if git cannot count (it ran bare under -e before). The availability
 premise above was added. NITs left: the notice line's length; the stub depends on the call order (a change fails loudly).
 
+## Review 2 (opus)
+
+- Commits are no longer covered by the notice: a separate count over commits only (`rev-list --all --missing=print`
+  without --objects; checked on git 2.53 to count a deleted commit) still fails the job if it rises, so the header's
+  "every ref and its history stays" stays true for test.yml (#1794). Blobs and trees get the notice.
+- The notice no longer states as fact that every object comes back: "while GitHub still serves it".
+- No upper bound on the blob count: a blob a job needs is fetched on demand, and the count is printed for the card;
+  a bound would only turn a finished gc red again. That is the call; a run that later shows slow fetches changes it.
+- The rise arm also checks the size-after line comes before the notice.
+
 ## Tests
 
 `tools/test-ci-runner-gc-11018.sh`: a new arm stands in a `missing()` that counts 3 before and 10 after. The job passes,
