@@ -86,8 +86,9 @@ function fingerprint(file, expectDir = null) {
     const now = fs.lstatSync(file, { bigint: true });
     if (now.dev !== st.dev || now.ino !== st.ino) return null;
     /* Review 5: "too large" only AFTER those checks, so not even a size is said about a file that failed them.
-       kosmos#11057: the ids kept as exact decimal strings (a bigint cannot go into the JSON the notice is saved in). */
-    const id = { existed: true, dev: String(st.dev), ino: String(st.ino) };
+       kosmos#11057: the ids kept as exact decimal strings (a bigint cannot go into the JSON the notice is saved in),
+       unsigned as projects.js keeps them (node fills a bigint stat from a signed array, so a top-bit id reads negative). */
+    const id = { existed: true, dev: String(BigInt.asUintN(64, st.dev)), ino: String(BigInt.asUintN(64, st.ino)) };
     if (big || got > SCALE_MAX_BYTES) return { ...id, tooLarge: true };
     const text = buf.subarray(0, got).toString('utf8');
     const lines = text.split('\n');
