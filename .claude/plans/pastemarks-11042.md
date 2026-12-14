@@ -90,6 +90,8 @@ line of nine image paths (1,007 bytes): unmarked it stayed text; marked, its fir
 So `marksFor(card, wire)` sends a line whose first piece is only path-looking words to Claude Code unmarked, as before
 this change. Gemini keeps its marks there, as #10813 chose. `ourClaudeChunkCount` counts our pieces with the same rule,
 so the composer reading and the paste agree. A test covers the line, Gemini and a one-word-before control.
+Relative names are not a case: marked pastes of `pic1.png pic2.png pic3.png` and of two `folder/name.png` paths, all
+existing files in the agent's folder, stayed text on 2.1.346, so the rule needs only the path-looking start it checks.
 
 Not changed, measured: a line of two pieces starting with `/clear` clears the conversation marked as it does unmarked,
 so marks do not change how a slash command is read.
