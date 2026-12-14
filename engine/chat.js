@@ -1584,7 +1584,7 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
       const shown = squash(box.text);
       const pinned = pin ? pin.match(ANY_CHIP) || [] : [];
       const shownChips = new Set(shown.match(ANY_CHIP) || []);
-      const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && (String(wire).length >= CHIP_MIN_CHARS || chunkUtf8(String(wire), PASTE_CHUNK_BYTES).length >= 2);   // the tie's own test (kosmos#8333: two chunks too)
+      const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && (String(wire).length >= CHIP_MIN_CHARS || pasteChunks(String(wire), pasteMarked({ runner: 'claude' })).chunks.length >= 2);   // the tie's own test (kosmos#8333: two chunks too)
       if (isLoneChip(box.text) || couldBeOurFold || pinned.some((c) => shownChips.has(c))) return { outcome: 'other', retried };
       if (!stillHoldsOurEnd(box.text, wire)) return { outcome: 'sent', retried };
       /* kosmos#10797: these boxes are not checked before the Enter, so a person's own words may stand there beside ours, and the
@@ -3399,7 +3399,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
      ours: nothing ties it to our paste. */
   /* kosmos#8333: or two paste chunks or more, which under load can fold one chip per chunk (multiLineFoldOfOurs); the one-line
      rule keeps its own CHIP_MIN_CHARS floor in foldedFromOurs. */
-  const chipTie = emptyBefore && (String(wire).length >= CHIP_MIN_CHARS || chunkUtf8(String(wire), PASTE_CHUNK_BYTES).length >= 2) ? true : null;
+  const chipTie = emptyBefore && (String(wire).length >= CHIP_MIN_CHARS || pasteChunks(String(wire), pasteMarked({ runner: 'claude' })).chunks.length >= 2) ? true : null;
   let ourChip = null;
 
   // ⚠️ TWO STEPS, in this order, never one: put the text in, THEN a SEPARATE

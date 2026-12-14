@@ -66,8 +66,12 @@ path-heavy texts). The cut is now one function, `pasteChunks(wire, marked)`, whi
 count uses (with Claude Code's marking, since the composer is read only for Claude Code panes). A new test folds a line
 whose two cuts disagree into one chip per marked piece and expects "ours"; reverting the count to `chunkUtf8` fails it.
 
-The two `>= 2` checks (`couldBeOurFold`, `chipTie`) are unchanged: marks apply only to a line of more than one plain
-piece, and `chunkMarked` then also gives two or more, so both cuts agree on them.
+The two `>= 2` checks (`couldBeOurFold`, `chipTie`) count through `pasteChunks` too, so no place restates the cut.
+Their answer does not change: marks apply only to a line of more than one plain piece, and `chunkMarked` then also gives
+two or more.
+
+Multi-line text is not a case here: `deliver` flattens the message with `cleanMessage` and builds the wire on one line,
+and its own comment says the transport depends on that, so a marked piece never carries a newline.
 
 `chunkMarked` (Gemini's cut, which never starts a piece after the first with a path-looking word) is used for Claude
 Code too, because Claude Code needs the same protection. Measured on 2.1.346 with marked pastes of an existing image
