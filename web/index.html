@@ -21809,6 +21809,12 @@ window.kosmosMeasureScrollbarWidth();
       <div class="setrow">
         <div>
           <p class="fhint" id="plus-status" aria-live="polite"></p>
+          <!-- kosmos#11089: a computer waiting for its first certificate. The tunnel asks again on its own (the wait grows to
+               4 hours, kosmos-relay#989); this asks now. Shown only while the status carries firstCert (paintPlusCertNow). -->
+          <div class="plus-certnow" id="plus-certnow" hidden>
+            <button class="btn" type="button" id="plus-certnow-btn">Try again now</button>
+            <p class="fhint" id="plus-certnow-said" role="status"></p>
+          </div>
           <!-- kosmos#6602: what this computer's daily check of the public certificate logs found, and its switch.
                Painted by paintPlusCertWatch. The line shows only when there is something to say. -->
           <!-- Never hidden itself: a live region that is out of the accessibility tree when its text arrives is often
@@ -63149,7 +63155,8 @@ async function paintPlus() {
     if (lg && lg.dataset && !lg.dataset.drawn && typeof kplusBarDrawMark === 'function') { try { kplusBarDrawMark(lg, 22); lg.dataset.drawn = '1'; } catch { /* the label still says Kosmos+ */ } } }
   const st = document.getElementById('plus-status');
   const stat = r.status || {};
-  const because = plusWords(stat.because || '');
+  /* kosmos#11089: waiting for a first certificate, the plain words (engine/firstcert.js) stand in for the tunnel's line. */
+  const because = plusWords((stat.firstCert && stat.firstCert.words) || (stat.certArrived && stat.certArrived.words) || stat.because || '');
   const up = stat.state === 'up' && /^[a-z0-9.-]+$/i.test(String(stat.address || ''));   // a hostname, nothing else
   const pill = document.getElementById('plus-pill');
   if (pill) {
@@ -63187,6 +63194,7 @@ async function paintPlus() {
   /* r.on === true: a reply that does not say Kosmos+ is on counts as off, which quiets only the cannot-confirm
      sentences (the safe direction); a finding is said either way. */
   if (typeof paintPlusCertWatch === 'function') paintPlusCertWatch(r.certWatch, r.on === true);
+  if (typeof paintPlusCertNow === 'function') paintPlusCertNow(r.on === true ? stat.firstCert : null, up || Boolean(stat.certArrived), r.on === true);   // kosmos#11089
   /* kosmos#6587: whether the pinned coordinator key is on the signed service key set this version shipped. */
   if (typeof paintPlusServiceKeys === 'function') paintPlusServiceKeys(r.serviceKeys);
   /* #4794: while this computer waits for one of the person's computers to allow it, the pairing code replaces the
@@ -65192,6 +65200,48 @@ document.getElementById('plus-join').addEventListener('click', async (e) => {
   { const el = document.getElementById('plus-join'); if (el) el.__lastJoin = null; }
   paintPlusJoin(); plusJoinTick();
 });
+/* kosmos#11089: Try again now, while this computer waits for its first certificate. The block shows while the status
+   carries firstCert. After a try that got the certificate it stays, with its line and without the button, so the good
+   news is not wiped by a poll that no longer carries firstCert; it steps aside once the status line says it instead
+   (certArrived) or the computer is connected, when Kosmos+ is switched off, or after 3 minutes. */
+var PLUS_CERTNOW_GOT = false;
+var PLUS_CERTNOW_SAID_AT = 0;   // Date.now() of the last answer said under the button
+/* The good news goes when the computer is connected OR Kosmos+ is off; any other answer goes after a minute
+   (it is about that press, and a held press's "in 30 seconds" would otherwise go on saying 30 seconds). */
+function paintPlusCertNow(firstCert, up, on) {
+  const box = document.getElementById('plus-certnow');
+  const btn = document.getElementById('plus-certnow-btn');
+  const said = document.getElementById('plus-certnow-said');
+  if (!box || !btn || !said) return;
+  // `up` is also true once the status says the certificate came: the status line then carries the news.
+  if (up || on === false) PLUS_CERTNOW_GOT = false;
+  // A tunnel that fails for another reason after the certificate came must not keep the good news forever.
+  if (PLUS_CERTNOW_GOT && Date.now() - PLUS_CERTNOW_SAID_AT > 180000) { PLUS_CERTNOW_GOT = false; said.textContent = ''; }
+  // Never while a try runs (its "Asking" line is the only sign the press did anything).
+  if (!PLUS_CERTNOW_GOT && !btn.disabled && said.textContent && Date.now() - PLUS_CERTNOW_SAID_AT > 60000) said.textContent = '';
+  const show = Boolean(firstCert) || PLUS_CERTNOW_GOT;
+  box.hidden = !show;
+  btn.hidden = !firstCert || PLUS_CERTNOW_GOT;
+  if (!show) said.textContent = '';
+}
+async function plusCertNow() {
+  const btn = document.getElementById('plus-certnow-btn');
+  const said = document.getElementById('plus-certnow-said');
+  if (!btn || !said || btn.disabled) return;
+  btn.disabled = true;
+  said.textContent = 'Asking Kosmos+ for this computer\'s certificate\u2026';
+  try {
+    const res = await fetch('/api/remote/cert-now', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const j = (await res.json().catch(() => null)) || {};
+    if (res.ok && j.ok) PLUS_CERTNOW_GOT = true;
+    const words = j.words || asSentence(j.error) || 'That did not work.';
+    said.textContent = words;
+    PLUS_CERTNOW_SAID_AT = Date.now();
+  } catch { said.textContent = 'That did not work: Kosmos could not be reached.'; PLUS_CERTNOW_SAID_AT = Date.now(); }
+  btn.disabled = false;
+  if (typeof paintPlus === 'function') paintPlus();
+}
+{ const b = document.getElementById('plus-certnow-btn'); if (b) b.addEventListener('click', plusCertNow); }
 /* The engine's honest-but-technical sentence for a missing binary, said
    the way this page speaks. Everything else relays verbatim. */
 function plusWords(text) {

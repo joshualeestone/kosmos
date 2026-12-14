@@ -74,6 +74,19 @@ if (args[0] === 'second' && args[1] === 'reset') {
   console.log(JSON.stringify(h === 'absent' ? { ok: true } : { ok: true, had: h === 'null' ? null : h }));
   process.exit(0);
 }
+// kosmos#11089: the hand try for a first certificate. FAKE_CERT picks the answer: refused (the coordinator's refusal
+// line, as the tunnel prints it), down (never sent), or by default fetched.
+if (args[0] === 'setup' && args[1] === 'cert') {
+  const c = process.env.FAKE_CERT || '';
+  if (c === 'refused') { process.stderr.write('Error: fetching the certificate: Kosmos+ refused this computer: the certificate limit clears on its own, in about 5 hours (HTTP 429 on /v1/mac/cert, code cert_limit)\\n'); process.exit(1); }
+  if (c === 'down') { process.stderr.write('Error: fetching the certificate: Kosmos+ unreachable for /v1/mac/cert: connection refused\\n'); process.exit(1); }
+  if (c.startsWith('hang:')) {   // a slow order: wait (at most 20s) until the test makes this file, then fetch
+    const until = Date.now() + 20000; const nap = new Int32Array(new SharedArrayBuffer(4));
+    while (!fs.existsSync(c.slice(5)) && Date.now() < until) Atomics.wait(nap, 0, 0, 50);
+  }
+  fs.writeFileSync(path.join(flag('--state-dir'), 'tls.crt'), 'fake certificate');   // as the real one does
+  process.exit(0);
+}
 if (args[0] === 'setup' && args[1] === 'start') {
   if ((flag('--email') || '').includes('down')) {
     process.stderr.write('the coordinator is unreachable: connect refused\\n');
@@ -1050,6 +1063,129 @@ test('kosmos#4640: the waiting-to-be-allowed refusal is recognised in both spell
   assert.equal(remote.allowWaitSentence('Kosmos+ refused this Mac: standing lapsed (HTTP 403 on /v1/mac/relay-ticket)'), null, 'an ordinary refusal');
   assert.equal(remote.allowWaitSentence('relay refused the tunnel: bad ticket'), null);
   assert.equal(remote.allowWaitSentence(null), null);
+});
+
+const FIRST_WAIT = "this computer has no certificate yet: this computer's certificate was asked for 120s ago; asking again in 480s";
+test('kosmos#11089: a first-certificate wait carries firstCert beside the tunnel\'s own line, and Try again now runs setup cert once a minute', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9459';
+  remote.setOn(true);
+  await remote.setupStart('her@example.com');
+  await remote.setupComplete('123456', 'hers');
+  const certCalls = () => recorded().filter((c) => c[0] === 'setup' && c[1] === 'cert');
+  // A computer that waits for its first certificate (kosmos#4737) was registered with no certificate and the tunnel's
+  // `held` marker in its place (engine/enrolment.js): the fixture's register wrote both files, so make it that computer.
+  const done = recorded().find((c) => c[0] === 'setup' && c[1] === 'complete');
+  const stateDir = done[done.indexOf('--state-dir') + 1];
+  const unCert = () => { for (const f of ['tls.crt', 'tls.key']) fs.rmSync(nodePath.join(stateDir, f), { force: true }); fs.writeFileSync(nodePath.join(stateDir, 'held'), ''); };
+  unCert();
+  assert.equal(remote.enrolled(), true, 'fixture: a held computer with no certificate must still be set up');
+  try {
+    // CONTROL first: an ordinary failure has no firstCert, and Try again now refuses without running anything.
+    remote.resetForTests(); remote.resetCertNowForTests();
+    process.env.FAKE_TUNNEL_MODE = 'retry-loop';
+    process.env.FAKE_TUNNEL_BECAUSE = 'relay refused the tunnel: bad ticket';
+    remote.ensure(4391);
+    await until(() => remote.status().state === 'restarting', 'the control failure to be seen', 15000);
+    assert.equal(remote.status().firstCert, undefined, 'an ordinary failure read as a certificate wait');
+    fs.rmSync(RECORD, { force: true });
+    const notWaiting = await remote.certNow();
+    assert.equal(notWaiting.ok, false);
+    assert.match(notWaiting.because, /not waiting for a certificate/);
+    assert.deepEqual(certCalls(), [], 'a computer not waiting asked for a certificate');
+
+    remote.resetForTests(); remote.resetCertNowForTests();
+    process.env.FAKE_TUNNEL_BECAUSE = FIRST_WAIT;
+    remote.ensure(4391);
+    await until(() => remote.status().firstCert, 'the wait to read as firstCert', 15000);
+    const st = remote.status();
+    assert.equal(st.because, FIRST_WAIT, 'the tunnel\'s own line changed (engine/remote-report.js classifies it)');
+    assert.equal(st.firstCert.nextInSecs, 480);
+    assert.equal(st.firstCert.words, 'This computer is waiting for its certificate. Kosmos asks for it again on its own in about 8 minutes.');
+    assert.equal(require('./remote-report').build().error, 'cert-first-fetch', 'the report lost its code');
+    await until(() => { try { return JSON.parse(fs.readFileSync(nodePath.join(DATA_ROOT, 'remote-status.json'), 'utf8')).state === 'connecting'; } catch { return false; } }, 'the tunnel to retry', 15000);
+    assert.ok(remote.status().firstCert, 'the wait was lost while the tunnel dialled again');
+
+    // A refused try shows Kosmos+'s own sentence, and a second try inside the minute is held without running.
+    fs.rmSync(RECORD, { force: true });
+    process.env.FAKE_CERT = 'refused';
+    const t0 = 1000000;
+    const refused = await remote.certNow(t0);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.words, 'Kosmos+ said: the certificate limit clears on its own, in about 5 hours.');
+    assert.equal(certCalls().length, 1, 'the try did not run setup cert');
+    assert.ok(certCalls()[0].includes('--state-dir') && certCalls()[0].includes('--coordinator'), 'setup cert lacks its flags: ' + JSON.stringify(certCalls()[0]));
+    const held = await remote.certNow(t0 + 30 * 1000);
+    assert.equal(held.ok, false);
+    assert.equal(held.retryInSecs, 30);
+    assert.equal(certCalls().length, 1, 'a second try inside the minute ran');
+    // After the minute it runs again, and a fetched certificate says so.
+    delete process.env.FAKE_CERT;
+    const got = await remote.certNow(t0 + remote.CERT_NOW_EVERY_MS);
+    assert.equal(got.ok, true);
+    assert.equal(got.words, 'Your certificate is here. This computer connects within two minutes.');
+    assert.equal(certCalls().length, 2);
+    // Once the certificate is on disk the wait is over, even while the tunnel's old line still shows, and
+    // another try (a reloaded page, a second tab) runs nothing: it would be a second order.
+    const ran = certCalls()[1];
+    assert.equal(ran[ran.indexOf('--state-dir') + 1], stateDir, 'setup cert was handed another folder than the computer\'s');
+    const certFile = nodePath.join(stateDir, 'tls.crt');
+    assert.ok(fs.existsSync(certFile), 'fixture: the fake setup cert wrote no tls.crt at ' + certFile);
+    assert.equal(remote.status().firstCert, undefined, 'a computer with its certificate still read as waiting');
+    // And the page has plain words for the minute the tunnel's old line lasts; `because` is still that line.
+    assert.equal(remote.status().certArrived && remote.status().certArrived.words, 'This computer has its certificate. It connects within two minutes.');
+    // A computer with its certificate whose tunnel fails for ANY other reason keeps that reason; the arrival
+    // words are for the first-certificate line only.
+    remote.resetForTests(); remote.resetCertNowForTests();
+    process.env.FAKE_TUNNEL_BECAUSE = 'relay refused the tunnel: bad ticket';
+    remote.ensure(4391);
+    await until(() => /bad ticket/.test(remote.status().because || ''), 'the ordinary failure to show', 15000);
+    assert.ok(fs.existsSync(certFile), 'fixture: this arm needs the certificate on disk');
+    assert.equal(remote.status().certArrived, undefined, 'an ordinary failure read as the certificate arriving');
+    assert.equal(remote.status().firstCert, undefined);
+    process.env.FAKE_TUNNEL_BECAUSE = FIRST_WAIT;
+    const again = await remote.certNow(t0 + 10 * remote.CERT_NOW_EVERY_MS);
+    assert.equal(again.ok, false);
+    assert.equal(again.has, true, JSON.stringify(again));
+    assert.equal(certCalls().length, 2, 'a try ran after the certificate came');
+    unCert();
+
+    // The tunnel's own ask is near (or in flight): the try is held, so the two cannot cross (Renet, m15064/m15072).
+    // Literal seconds on both sides of the bound: 299 is held, 300 runs.
+    assert.ok(remote.CERT_NOW_CLEAR_SECS >= 90 + 150, 'the hold no longer covers the line\'s age and a try\'s length');
+    for (const [secs, held] of [[299, true], [300, false]]) {
+      remote.resetForTests(); remote.resetCertNowForTests();
+      process.env.FAKE_TUNNEL_BECAUSE = FIRST_WAIT.replace('in 480s', 'in ' + secs + 's');
+      remote.ensure(4391);
+      await until(() => remote.status().firstCert && remote.status().firstCert.nextInSecs === secs, 'the ' + secs + 's wait to read as firstCert', 15000);
+      fs.rmSync(RECORD, { force: true });
+      const r = await remote.certNow();
+      assert.equal(r.soon === true, held, secs + 's: ' + JSON.stringify(r));
+      assert.equal(certCalls().length, held ? 0 : 1, secs + 's: setup cert ' + (held ? 'ran beside the tunnel\'s own ask' : 'did not run'));
+    }
+
+    // One try at a time: a healthy order can outlast the one-a-minute floor (65 seconds measured), and until it writes
+    // tls.crt the computer still reads as waiting, so only the in-flight guard stops a second press (another tab, a
+    // reloaded page) placing a second order beside it.
+    remote.resetForTests(); remote.resetCertNowForTests(); unCert();
+    const release = nodePath.join(stateDir, 'release-11089');
+    fs.rmSync(release, { force: true });
+    process.env.FAKE_CERT = 'hang:' + release;
+    process.env.FAKE_TUNNEL_BECAUSE = FIRST_WAIT;
+    remote.ensure(4391);
+    await until(() => remote.status().firstCert, 'the wait to read as firstCert', 15000);
+    fs.rmSync(RECORD, { force: true });
+    const t1 = 1e9;
+    const slow = remote.certNow(t1);
+    await until(() => certCalls().length === 1, 'the slow try to start', 15000);
+    assert.ok(remote.status().firstCert, 'fixture: the computer must still read as waiting while the order runs');
+    const second = await remote.certNow(t1 + 2 * remote.CERT_NOW_EVERY_MS);
+    assert.equal(second.busy, true, 'a second press while an order runs: ' + JSON.stringify(second));
+    assert.equal(certCalls().length, 1, 'a second order ran beside the first');
+    fs.writeFileSync(release, '');
+    assert.equal((await slow).ok, true);
+    assert.equal(certCalls().length, 1);
+    fs.rmSync(release, { force: true });
+  } finally { delete process.env.FAKE_TUNNEL_MODE; delete process.env.FAKE_TUNNEL_BECAUSE; delete process.env.FAKE_CERT; remote.resetForTests(); remote.resetCertNowForTests(); }
 });
 
 test('kosmos#4640: status() reads a waiting computer as waiting-allow, keeps it through the retry, and drops it on up or another failure', async () => {
