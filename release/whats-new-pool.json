@@ -5330,7 +5330,7 @@
     },
     {
       "title": "Pin a post to the top of a room",
-      "line": "Pin to the top, in a post's ... menu, keeps it above the room's conversation, beside any posts agents pinned. Unpin can be undone.",
+      "line": "Pin to the top, in a post's ... menu, keeps it above the room's conversation, beside other posts agents pinned. Unpin can be undone.",
       "icon": "chat",
       "rank": 1,
       "since": "0.8.61",
@@ -5338,7 +5338,7 @@
     },
     {
       "title": "The phone apps, from Settings",
-      "line": "Settings, Kosmos+ now links to the Kosmos apps for iPhone and Android.",
+      "line": "Once this computer is connected to Kosmos+, Settings, Kosmos+ links to the Kosmos apps for iPhone and Android.",
       "icon": "phone",
       "rank": 2,
       "since": "0.8.61",
@@ -5362,7 +5362,7 @@
     },
     {
       "title": "Pin a post from the command line",
-      "line": "kosmos room pin and unpin, and kosmos post --pin, keep a post at the top of a room under a one-word kind such as status.",
+      "line": "kosmos room pin and unpin, and kosmos post --pin, keep up to five posts at the top of a room, one for each one-word kind such as status.",
       "icon": "list",
       "rank": 206,
       "notesOnly": true,
@@ -5371,7 +5371,7 @@
     },
     {
       "title": "kosmos remind",
-      "line": "kosmos remind in 20m \"check the PR\" types that line into the agent's own session at that time; kosmos remind list shows what is set.",
+      "line": "kosmos remind in 20m \"check the PR\" types that line into the agent's session once the time comes and it is idle; remind list shows them.",
       "icon": "list",
       "rank": 207,
       "notesOnly": true,
