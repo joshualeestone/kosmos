@@ -48,9 +48,8 @@
  *
  * Exit codes follow install/kosmos: 0 done, 1 failed or refused, 2 usage,
  * 3 "maybe" -- never 1 for a maybe, which would invite the duplicate a retry
- * sends. A timeout, or an answer cut after the request went, on msg, reply or task
- * message is 3 in both. Deliberate difference: `--help` exits 0 having sent
- * nothing, for every verb including whoami.
+ * sends. Deliberate difference: `--help` exits 0 having sent nothing, for every
+ * verb including whoami.
  */
 
 const fs = require('node:fs');
@@ -1091,12 +1090,10 @@ async function verbReply(ctx, args) {
   const r = await ctx.call('POST', '/api/reply', body);
   if (!r.reached) {
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your reply may have been kept: ' + replyCheck(sentAt));
-    /* kosmos#11119, as install/kosmos: a cut answer (the connection dropped after the request went: not refused, not
-       turned away before sending) may come after the board kept the reply. A maybe, with the same check, never
-       "Is it running?"; a piped reply keeps its copy for the did-not case. */
+    // kosmos#11119: any failure call() does not count as not connected (#4373 part B) is a maybe, as in msg (#4580).
     if (!r.notConnected) {
       if (fromStdin) keepPipedCopy(ctx, text, true);
-      return maybe(ctx.err, 'Kosmos is running but did not answer, so we could not keep that. It may still have happened: ' + replyCheck(sentAt) + ' It does not need a restart.');
+      return maybe(ctx.err, 'Kosmos did not answer, so we cannot tell whether it kept that reply. It may still have happened: ' + replyCheck(sentAt));
     }
     const code = ctx.unreachable('keep that');
     keepPiped();

@@ -3797,7 +3797,7 @@ cmd_reply() {
     exit 2
   fi
   # rc via `|| rc=$?` (as cmd_msg): a curl timeout (28) may come AFTER the board kept the reply, so
-  # it is a "maybe" (exit 3, do not re-send, nothing saved), as the Windows CLI already says.
+  # it is a "maybe" (exit 3, do not re-send).
   # kosmos#11114: how to tell whether a reply that may have gone arrived. --status names the LAST reply's time (UTC, as
   # this) in each of its answers, Sent and Not sent, so that time, not the label, says whether this one landed. The send
   # time is taken just before the request, in the board's own format with the fraction zeroed, so a stored time is
