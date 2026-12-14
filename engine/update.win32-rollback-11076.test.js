@@ -53,12 +53,13 @@ function journalSequence(first, then, afterMs) {
   const at = Date.now();
   return () => (Date.now() - at < afterMs ? first : then);
 }
-const STAGED = { state: 'unfinished', phase: 'staged', outcome: null, because: null, rollback: true };
+const TOKEN = 'a1b2c3d4e5f60718';   // the journal rollbackToPrevious wrote for this press
+const STAGED = { state: 'unfinished', phase: 'staged', outcome: null, because: null, rollback: true, token: TOKEN };
 
 test('kosmos#11076: the helper refusing (not-started) answers the press as a refusal, with its reason, and frees the flag', async () => {
-  update.setWindowsRollback(async () => ({ ok: true }));
+  update.setWindowsRollback(async () => ({ ok: true, token: TOKEN }));
   update.setWindowsJournalReadForTests(journalSequence(STAGED,
-    { state: 'finished', phase: 'staged', outcome: 'not-started', because: HOMERS_BECAUSE, rollback: true }, 60));
+    { state: 'finished', phase: 'staged', outcome: 'not-started', because: HOMERS_BECAUSE, rollback: true, token: TOKEN }, 60));
   const first = await update.beginRollback();
   assert.equal(first.ok, false, 'a refused helper was answered as a rollback under way');
   assert.equal(first.because, HOMERS_BECAUSE, 'the press is not given the helper\'s own reason (the route prefixes it)');
@@ -67,16 +68,16 @@ test('kosmos#11076: the helper refusing (not-started) answers the press as a ref
 });
 
 test('kosmos#11076 review 1: a not-started journal with no reason is still a refusal, said plainly', async () => {
-  update.setWindowsRollback(async () => ({ ok: true }));
+  update.setWindowsRollback(async () => ({ ok: true, token: TOKEN }));
   update.setWindowsJournalReadForTests(journalSequence(STAGED,
-    { state: 'finished', phase: 'staged', outcome: 'not-started', because: null, rollback: true }, 60));
+    { state: 'finished', phase: 'staged', outcome: 'not-started', because: null, rollback: true, token: TOKEN }, 60));
   const first = await update.beginRollback();
   assert.deepEqual(first, { ok: false, because: 'the helper refused it before it began' });
   assert.equal(update.alreadyInstalling(), false);
 });
 
 test('kosmos#11076 (control): a helper that goes past staged answers ok, and the flag stays held for it', async () => {
-  update.setWindowsRollback(async () => ({ ok: true }));
+  update.setWindowsRollback(async () => ({ ok: true, token: TOKEN }));
   update.setWindowsJournalReadForTests(journalSequence(STAGED, { ...STAGED, phase: 'stopping' }, 60));
   const first = await update.beginRollback();
   assert.deepEqual(first, { ok: true });
@@ -84,7 +85,7 @@ test('kosmos#11076 (control): a helper that goes past staged answers ok, and the
 });
 
 test('kosmos#11076: a helper that says nothing within the wait is answered ok, as before (the witness still watches)', async () => {
-  update.setWindowsRollback(async () => ({ ok: true }));
+  update.setWindowsRollback(async () => ({ ok: true, token: TOKEN }));
   update.setWindowsJournalReadForTests(() => STAGED);
   const t0 = Date.now();
   const first = await update.beginRollback();
@@ -110,7 +111,7 @@ test('kosmos#11076: a preparation that throws is a refusal too, never a rejected
 
 test('kosmos#11076: a press while one is already running answers already, without a second start', async () => {
   let calls = 0;
-  update.setWindowsRollback(async () => { calls += 1; return { ok: true }; });
+  update.setWindowsRollback(async () => { calls += 1; return { ok: true, token: TOKEN }; });
   update.setWindowsJournalReadForTests(() => ({ ...STAGED, phase: 'stopping' }));
   await update.beginRollback();
   const again = await update.beginRollback();
@@ -121,14 +122,30 @@ test('kosmos#11076: a press while one is already running answers already, withou
 test('kosmos#11076: the witness gives a refused helper\'s own reason, not "stopped before it could stop the board"', async () => {
   update.setWindowsHelperWitnessMs(60);
   update.setRollbackAnswerWaitForTests(0);   // the press is answered at once (unconfirmed); the witness settles it later
-  update.setWindowsRollback(async () => ({ ok: true }));
+  update.setWindowsRollback(async () => ({ ok: true, token: TOKEN }));
   let refused = false;
   update.setWindowsJournalReadForTests(() => (refused
-    ? { state: 'finished', phase: 'staged', outcome: 'not-started', because: HOMERS_BECAUSE, rollback: true } : STAGED));
+    ? { state: 'finished', phase: 'staged', outcome: 'not-started', because: HOMERS_BECAUSE, rollback: true, token: TOKEN } : STAGED));
   const first = await update.beginRollback();
   assert.equal(first.ok, true);
   refused = true;
   await new Promise((r) => setTimeout(r, 150));
   assert.equal(update.alreadyInstalling(), false);
   assert.equal(update.lastAttempt().because, 'the rollback did not start: ' + HOMERS_BECAUSE);
+});
+
+test('kosmos#11076 review 2: an earlier rollback\'s refused journal never answers for this press', async () => {
+  update.setWindowsRollback(async () => ({ ok: true, token: TOKEN }));
+  // The journal still on disk is an EARLIER press's refusal (another token): this press must not read it as its own.
+  update.setWindowsJournalReadForTests(() => ({ state: 'finished', phase: 'staged', outcome: 'not-started', because: HOMERS_BECAUSE, rollback: true, token: 'ffffffffffffffff' }));
+  const first = await update.beginRollback();
+  assert.deepEqual(first, { ok: true, unconfirmed: true }, 'a stale journal was read as this press\'s refusal');
+  assert.equal(update.alreadyInstalling(), true, 'a stale journal freed the flag while this press\'s helper may be running');
+});
+
+test('kosmos#11076 review 2 (control): a rollback that names no token is never answered from the journal', async () => {
+  update.setWindowsRollback(async () => ({ ok: true }));
+  update.setWindowsJournalReadForTests(() => ({ ...STAGED, phase: 'stopping', token: null }));
+  const first = await update.beginRollback();
+  assert.deepEqual(first, { ok: true, unconfirmed: true });
 });

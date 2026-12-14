@@ -2079,11 +2079,12 @@ async function rollbackToPrevious(opts) {
       const anchoredNode = path.join(anchorDir, win32anchor.NODE_NAME);
       const runtimeChanged = interpreterDiffers(path.join(staged, 'runtime', win32anchor.NODE_NAME), anchoredNode);
       const board = { pid: Number.isInteger(o.boardPid) ? o.boardPid : null, port: Number.isInteger(o.port) ? o.port : DEFAULT_BOARD_PORT };
-      apply.writeRollbackJournal(journalAt, {
+      const written = apply.writeRollbackJournal(journalAt, {
         root, anchor: anchorDir, fromVersion, fromIdentity,
         to: { version: kept.version, identity: toIdentity }, runtimeChanged, board, now: Date.now(),
       });
-      result = { ok: true, version: kept.version, from: fromVersion, stagedDir: staged, runtimeChanged, expectedIdentity: toIdentity };
+      /* kosmos#11076 review 2: the journal's token, so the press reads THIS journal's first word, never an earlier one's. */
+      result = { ok: true, version: kept.version, from: fromVersion, stagedDir: staged, runtimeChanged, expectedIdentity: toIdentity, token: written && written.token };
     }
   } catch (e) {
     result = { ok: false, because: e instanceof PrepareRefusal ? e.message : `the rollback could not be prepared (${firstLine(e)})` };
