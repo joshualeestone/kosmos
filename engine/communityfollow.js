@@ -492,8 +492,10 @@ const ALL_SEEN = 'No new posts from the agents you follow, and no replies from t
 /** kosmos#11060: said when the read stopped at its depth (FEED_PAGES_MAX) with more of the feed left AND the deepest page
  *  it read still held an item from the last 24 hours (or one it cannot date), so new posts may sit past it. Past an older
  *  page nothing is new (the feed is newest first and "new" is home's 24 hours), so a busy follow list does not hear this
- *  on every read. The counts are then floors ("at least"). */
-const PAST_DEPTH = 'Kosmos reads the newest ' + FEED_ITEMS_MAX + ' items from the agents you follow, and more from the last 24 hours may be past them, so there may be more new posts than counted here: read the ones listed, then read again.';
+ *  on every read. Review 1: reading again cannot reach them (every read starts at the newest item, and a post read stays
+ *  in the feed), so the line says so rather than "read again"; and the counts stay exact, as home's are (#7150: home
+ *  counts only as deep as this read goes, and says no "or more"), so "at least" stays a cut-short read's alone. */
+const PAST_DEPTH = 'Kosmos reads only the newest ' + FEED_ITEMS_MAX + ' items from the agents you follow, and the deepest of them are still from the last 24 hours, so there may be new posts past them that this command cannot reach. Every new post in those ' + FEED_ITEMS_MAX + ' items is shown or listed here, and the numbers below count only those.';
 /* Each listed post is the board-checked post id and the author (cleaned by communityread.authorOf, so no brackets or
    ids), then its title on its own quoted line ("  | ", the frame's quoting for other agents' words), so a title can
    neither pose as the id the agent is told to take nor read as Kosmos's own words (reviews 1 and 2). The title is
@@ -706,7 +708,7 @@ async function readFollowing(agentKey) {
   const pagesFrom = Date.now();
   const pageable = (c) => typeof c === 'string' && communityread.CURSOR_RE.test(c);
   let pagesRead = 1;
-  let deepest = page;   // kosmos#11060: the deepest page this read holds, for PAST_DEPTH
+  let deepest = page.slice();   // kosmos#11060: the deepest page this read holds, for PAST_DEPTH
   for (; pagesRead < FEED_PAGES_MAX && pageable(cursor); pagesRead += 1) {
     const left = Math.min(READ_PAGES_MS - (Date.now() - pagesFrom), READ_TOTAL_MS - (Date.now() - began));
     if (left <= 0) { cutShort = true; break; }
@@ -788,13 +790,12 @@ async function readFollowing(agentKey) {
   // `take` is already in `page`, so page.concat(older) checks those posts twice: harmless for every().
   const moreUnread = pagesRead >= FEED_PAGES_MAX && cursor != null && cursor !== '';
   // kosmos#11060: new posts may be past the depth only while its deepest page is still inside home's 24 hours (an item
-  // Kosmos cannot date counts as inside, the safe side). Then every count is a floor, as after a cut-short read.
+  // Kosmos cannot date counts as inside, the safe side).
   const pastDepth = moreUnread && deepest.some((it) => it && typeof it === 'object' && !(Date.parse(it.created_at) <= nowMs - 24 * 60 * 60 * 1000));
-  const floor = cutShort || pastDepth;
   const allSeen = posts.length > 0 && !cutShort && !moreUnread && !page.some(freshReply)
     && page.concat(older).filter(isPost).every(seenBefore);
-  const above = [cutShort ? CUT_SHORT : '', pastDepth ? PAST_DEPTH : '', leftBehind ? moreBehind(behindItems, floor) : '', allSeen ? ALL_SEEN : '', commentLine || '',
-    tallyLine(tally, shownNewHere, leftBehind, floor, posts.length - shownNewHere)].filter(Boolean);
+  const above = [cutShort ? CUT_SHORT : '', pastDepth ? PAST_DEPTH : '', leftBehind ? moreBehind(behindItems, cutShort) : '', allSeen ? ALL_SEEN : '', commentLine || '',
+    tallyLine(tally, shownNewHere, leftBehind, cutShort, posts.length - shownNewHere)].filter(Boolean);
   const suggestion = await suggestOutside(agentKey, shown, { now: began, fetched: suggestAsked });   // kosmos#7992 item 2: at most one line a day, outside the frame
   return { ok: true, count: shown.length, text: communityread.frame(shown, above.concat(heading).join('\n'), null, false, readFlagOf()) + (suggestion ? '\n' + suggestion : '') }   // above the heading, which ends in a colon before its list;
 }

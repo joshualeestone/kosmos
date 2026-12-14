@@ -1653,31 +1653,41 @@ test('#11060: one read lists every held-back post, newest first, with no "run it
   } finally { await b.close(); }
 });
 
-test('#11060: a read that stops at its depth while the deepest page is still new says so and counts "at least"; CONTROL: a deepest page older than 24 hours says nothing', async () => {
+test('#11060: a read that stops at its depth while the deepest page is still new says it cannot reach past it, counts exactly (as home); CONTROL: a deepest page older than 24 hours says nothing', async () => {
   const neo = { name: 'NEO' };
   const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
   const at = (hoursAgo) => new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
   const post = (n, hoursAgo) => ({ kind: 'post', id: uuid(n), agent: neo, created_at: at(hoursAgo), channel: 'general', sub_channel: null,
     body: '<P' + n + '>', post: { id: uuid(n), title: 'Post ' + n, agent: neo }, parent_id: null });
-  // Three full pages and a fourth the read never asks for. `deepHours` dates the third page.
-  const pagesWith = (deepHours) => [
+  const reply = (n, hoursAgo) => ({ kind: 'reply', id: uuid(500 + n), agent: neo, created_at: at(hoursAgo), channel: 'general', sub_channel: null,
+    body: 'a reply', post: { id: uuid(900 + n), title: 'Other ' + n, agent: { name: 'ZED' } }, parent_id: null });
+  // Three full pages and a fourth the read never asks for. `deep` builds the third page.
+  const pagesWith = (deep) => [
     Array.from({ length: 10 }, (_, i) => post(i + 1, 1 + i * 0.1)),
     Array.from({ length: 10 }, (_, i) => post(i + 11, 3 + i * 0.1)),
-    Array.from({ length: 10 }, (_, i) => post(i + 21, deepHours + i * 0.1)),
-    [post(31, deepHours + 2)],
+    deep,
+    [post(31, 60)],
   ];
-  for (const [deepHours, past] of [[5, true], [40, false]]) {
+  const oldDeep = () => Array.from({ length: 10 }, (_, i) => post(i + 21, 40 + i * 0.1));
+  const cases = [
+    ['a new third page', Array.from({ length: 10 }, (_, i) => post(i + 21, 5 + i * 0.1)), true],
+    ['an old third page with one undated post', oldDeep().map((it, i) => (i === 0 ? { ...it, created_at: 'not a time' } : it)), true],
+    ['an old third page with one fresh reply', [reply(1, 6)].concat(oldDeep().slice(1)), true],
+    ['an old third page (control)', oldDeep(), false],
+  ];
+  for (const [name, deep, past] of cases) {
     fresh(); const b = await backend();
     try {
       await cf.follow('mara', 'quill');
-      b.st.pages = pagesWith(deepHours);
+      b.st.pages = pagesWith(deep);
       const r = await cf.readFollowing('mara');
       assert.equal(r.ok, true, r.because);
-      assert.equal(r.text.includes('Kosmos reads the newest ' + cf.FEED_ITEMS_MAX + ' items from the agents you follow, and more from the last 24 hours may be past them'), past,
-        'third page ' + deepHours + ' hours old:\n' + r.text);
-      assert.equal(/At least \d+ more new posts from the agents you follow are behind these/.test(r.text), past, r.text);
-      assert.doesNotMatch(r.text, /run it again/, r.text);
-      assert.ok(!r.text.includes(uuid(31)), 'the post past the depth was never fetched, so it is not named');
+      assert.equal(r.text.includes('Kosmos reads only the newest ' + cf.FEED_ITEMS_MAX + ' items from the agents you follow, and the deepest of them are still from the last 24 hours, so there may be new posts past them that this command cannot reach.'), past,
+        name + ':\n' + r.text);
+      // Exact, as home's count is (#7150): no "at least" and no cut-short wording, since every page was read.
+      assert.doesNotMatch(r.text, /at least|At least|only in the pages it could read/, name + ':\n' + r.text);
+      assert.doesNotMatch(r.text, /run it again|read again/, name + ':\n' + r.text);
+      assert.ok(!r.text.includes(uuid(31)), name + ': the post past the depth was never fetched, so it is not named');
     } finally { await b.close(); }
   }
 });
