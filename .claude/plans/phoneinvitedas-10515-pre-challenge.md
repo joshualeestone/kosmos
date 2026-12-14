@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: phoneinvitedas-10515
-diff_hash: 01746088e8f91f6036f4087454fa7ae1e8a293f4c03ac8278fc4d83ef78c8015
+diff_hash: 9c7d686b0f74eeb9b819db577970629235a28f9767cf77b3399aa8ace699400d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T07:26:07Z
+timestamp: 2026-12-14T08:59:07Z
 iterations: 8
 converged: true
 ---
@@ -118,3 +118,7 @@ None.
 ### Rebase onto main 7dc92afd44 (resolved by hand, re-reviewed 0 rounds: one test file)
 
 Rebased onto main 7dc92afd44 on 2026-12-13 (backup-phoneinvitedas-10515-1213). One conflict, in ios/LogicTests/room/main.swift: main's new kosmos#10858 section and this branch's kosmos#10515 section were both appended at the end of the file, each opening a do block. Resolution keeps both, main's first, each closed. run-room.sh passes 1404 of 1404, both sections included. No other file changed. No issues found; no [BLOCKER].
+
+## Rebase onto main 4ee0d369b8 (rebased clean, no line changed)
+
+No conflict. ios/LogicTests/run-room.sh passes 1404 of 1404 on the rebased tree.
