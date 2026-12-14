@@ -21869,7 +21869,8 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#9980 review 2: the version rolled back to is recorded as seen now, while this (newer) build runs, so the
          older build's page, which may not know a rollback when it sees one, does not announce it as an update. Only ever
          raised (engine/whatsnew.seenAfterRollback); a courtesy, never a reason to fail the press. Written here, before
-         the wait below (kosmos#11076): once the helper is past `staged` it stops this board, which would skip it. */
+         the wait below (kosmos#11076): once the helper is past `staged` it stops this board, which would skip it. Accepted:
+         a press the helper then refuses (409) has raised it too. */
       try {
         const seenFile = path.join(store.ROOT, 'seen-version.json');
         let rec = null;

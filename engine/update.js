@@ -1451,16 +1451,16 @@ function windowsAnchorDir() {
   try { return require('./win32anchor').anchorDir(updatePlatform(), os.homedir(), process.env); }
   catch { return null; }
 }
+let windowsJournalReadOverride = null;   // kosmos#11076 tests: off Windows the anchor is not a real path; resetCache clears it
+function setWindowsJournalReadForTests(fn) { windowsJournalReadOverride = typeof fn === 'function' ? fn : null; }
 /**
- * win32 only: the current update journal, as `{ state, phase }`. `state` is win32apply.readJournal's:
+ * win32 only: the current update journal, as `{ state, phase, outcome, because, rollback, token }`. `state` is win32apply.readJournal's:
  * 'none' (no journal file), 'unreadable' (a file EXISTS but could not be read/parsed -- torn mid-swap,
  * a scanner holding it), or 'unfinished'/'finished' (a valid journal, `phase` set). A require/anchor
  * failure reads as 'unreadable' -- "a file may exist and we cannot tell" -- so a caller that must fail
  * closed can. Read-only; never throws. The distinction between 'none' and 'unreadable' is why the
  * helper witness reads THIS rather than updatePhase(), which collapses both to null.
  */
-let windowsJournalReadOverride = null;   // kosmos#11076 tests: off Windows the anchor is not a real path; resetCache clears it
-function setWindowsJournalReadForTests(fn) { windowsJournalReadOverride = typeof fn === 'function' ? fn : null; }
 function windowsJournalRead() {
   if (windowsJournalReadOverride) return windowsJournalReadOverride();
   if (updatePlatform() !== 'win32') return { state: 'none' };
