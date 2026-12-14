@@ -2156,6 +2156,7 @@ test('kosmos#11076: a leftover copy of the build in use is cleared, so the secon
   assert.equal(r.ok, true, r.because);
   const j = require('./win32apply').readJournal(c.journalAt).journal;
   assert.equal(j.previous, c.leftover, 'H3 keeps the build in use under the name the leftover had');
+  assert.ok(typeof r.token === 'string' && r.token === j.token, 'the press cannot tell its own journal from an earlier one');
   assert.equal(fs.existsSync(c.leftover), false, 'the helper would refuse: previous-<current> is still there');
   assert.deepEqual(fs.readdirSync(c.work).filter((n) => n.startsWith('removing-')), [], 'the set-aside copy was not removed');
   assert.equal(fs.existsSync(c.staged), true, 'the kept build is staged');

@@ -1459,7 +1459,7 @@ function windowsAnchorDir() {
  * closed can. Read-only; never throws. The distinction between 'none' and 'unreadable' is why the
  * helper witness reads THIS rather than updatePhase(), which collapses both to null.
  */
-let windowsJournalReadOverride = null;   // kosmos#11076 tests: off Windows the anchor is not a real path
+let windowsJournalReadOverride = null;   // kosmos#11076 tests: off Windows the anchor is not a real path; resetCache clears it
 function setWindowsJournalReadForTests(fn) { windowsJournalReadOverride = typeof fn === 'function' ? fn : null; }
 function windowsJournalRead() {
   if (windowsJournalReadOverride) return windowsJournalReadOverride();
@@ -1473,7 +1473,8 @@ function windowsJournalRead() {
     /* kosmos#11076: the outcome and its reason too, so a helper that refused (not-started) is told apart from one that
        died before its first step, and the person is given the helper's own reason. */
     return { state: read.state, phase: j ? j.phase : null, outcome: j && typeof j.outcome === 'string' ? j.outcome : null,
-      because: j && typeof j.because === 'string' ? j.because : null, rollback: !!(j && j.rollback === true) };
+      because: j && typeof j.because === 'string' ? j.because : null, rollback: !!(j && j.rollback === true),
+      token: j && typeof j.token === 'string' ? j.token : null };
   } catch { return { state: 'unreadable' }; }
 }
 /**
@@ -1846,7 +1847,7 @@ function beginRollback(opts) {
       boardPid: Number.isInteger(boardContext.pid) ? boardContext.pid : undefined,
     }))
     .then((r) => {
-      if (r && r.ok) { armWindowsHelperWitness(owner, opts); return helperFirstWord(owner, opts); }   // the helper is starting; it stops and restarts this board
+      if (r && r.ok) { armWindowsHelperWitness(owner, opts); return helperFirstWord(owner, opts, r.token); }   // the helper is starting; it stops and restarts this board
       installStarted = false;
       const because = (r && r.because) || 'the rollback could not be started';
       noteAttemptEnd(owner, null, because);
@@ -1872,14 +1873,21 @@ function helperReason(j) { return j.because || 'the helper refused it before it 
 function helperRefusalSentence(j) {
   return (j.rollback ? 'the rollback did not start: ' : 'the update did not start: ') + helperReason(j);
 }
-/** Resolve with the helper's first word on the journal (see beginRollback). Releases single-flight on a refusal. */
-function helperFirstWord(owner, opts) {
+/** Resolve with the helper's first word on the journal (see beginRollback). Releases single-flight on a refusal.
+    `token`: the journal rollbackToPrevious wrote. A journal with another token is not this press's (review 2: an
+    earlier refused rollback's not-started journal must never answer for this one); one with none is not trusted either.
+    While it is not this press's journal, the press waits, and is answered ok when the wait is up, as before.
+    Accepted: while it waits, single-flight is held, so a second press in those seconds is answered `already`
+    (rolling back) even if this one is then refused; the page disables its button while a press is out. A refusal
+    has two writers of its end, this and the witness; whichever is first wins (both check owner === lastAttempt). */
+function helperFirstWord(owner, opts, token) {
   const waitMs = Number.isFinite(rollbackAnswerWaitOverride) ? rollbackAnswerWaitOverride : ROLLBACK_ANSWER_WAIT_MS;
   const until = Date.now() + waitMs;
   return new Promise((resolve) => {
     const look = () => {
       const j = windowsJournalRead();
-      if (j.state === 'finished' && j.outcome === 'not-started') {
+      const ours = typeof token === 'string' && token !== '' && j.token === token;
+      if (ours && j.state === 'finished' && j.outcome === 'not-started') {
         /* Only this attempt's refusal releases the flag: the witness, or a newer attempt, may have settled it already. */
         if (installStarted && owner === lastAttempt) {
           installStarted = false;
@@ -1889,7 +1897,7 @@ function helperFirstWord(owner, opts) {
         resolve({ ok: false, because: helperReason(j) });   // the route says "Kosmos did not roll back: " before it
         return;
       }
-      if ((j.state === 'unfinished' || j.state === 'finished') && j.phase && j.phase !== 'staged') { resolve({ ok: true }); return; }
+      if (ours && (j.state === 'unfinished' || j.state === 'finished') && j.phase && j.phase !== 'staged') { resolve({ ok: true }); return; }
       if (Date.now() >= until) { resolve({ ok: true, unconfirmed: true }); return; }
       setTimeout(look, ROLLBACK_ANSWER_POLL_MS);   // not unref'd: a press is waiting on it, for at most the wait above
     };
