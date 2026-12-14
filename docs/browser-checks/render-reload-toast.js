@@ -172,7 +172,9 @@ async function seenIsCurrent() {
           x: (() => { const b = box.querySelector('#wn-x'); if (!b) return null; const xr = b.getBoundingClientRect();
             return { label: b.getAttribute('aria-label'), topRight: xr.top - r.top < 40 && r.right - xr.right < 40 }; })(),
           ring: getComputedStyle(document.activeElement).outlineStyle,
-          link: (() => { const a = box.querySelector('#wn-more').getBoundingClientRect(); return { left: a.left - r.left < 48, bottom: r.bottom - a.bottom < 48 }; })(),
+          /* kosmos#11107: the iPhone band ends the box, so the link is the last thing above it (or above the box's bottom). */
+          link: (() => { const a = box.querySelector('#wn-more').getBoundingClientRect(); const band = box.querySelector('#wn-band');
+            const floor = band ? band.getBoundingClientRect().top : r.bottom; return { left: a.left - r.left < 48, bottom: floor - a.bottom < 48, band: !!band }; })(),
           icons: box.querySelectorAll('.wn-tile svg').length, focus: document.activeElement && document.activeElement.id,
           /* Centred over the dimmed layer it sits in, measured on that layer's own box: where scrollbars take width (the CI
              runner) neither innerWidth nor clientWidth says where the gutter is (CI reads 1400 for both, the page ends at 1385). */
@@ -184,7 +186,7 @@ async function seenIsCurrent() {
       if (wn) {
         chk(wn.title === 'Kosmos has been updated to 0.6.98' && !wn.pill, theme + ': the title names the version, with no version pill (Josh)', wn.title);
         chk(!wn.gotit && wn.x && wn.x.label === 'Close' && wn.x.topRight, theme + ': no Got it; an X top-right closes it (Josh)', JSON.stringify({ gotit: wn.gotit, x: wn.x }));
-        chk(wn.link.left && wn.link.bottom, theme + ': "See everything that changed" sits bottom-left (Josh)', JSON.stringify(wn.link));
+        chk(wn.link.left && wn.link.bottom && wn.link.band, theme + ': "See everything that changed" sits bottom-left, above the iPhone band (Josh)', JSON.stringify(wn.link));
         chk(wn.tiles === 4 && wn.icons === 4, theme + ': four highlight tiles, each with its icon', wn.tiles + ' tiles, ' + wn.icons + ' icons');
         chk(wn.focus === '' && wn.ring === 'none' && wn.centred, theme + ': focus on the window itself with no ring (Josh), the card centred over the dimmed app',
           JSON.stringify({ focus: wn.focus, ring: wn.ring, centred: wn.centred, dim: wn.dim }));
@@ -202,6 +204,9 @@ async function seenIsCurrent() {
           ['the tile line', cs(t.querySelector('.wn-words span')).color, cs(t).backgroundColor],
           ['the close X', cs(box.querySelector('#wn-x')).color, cs(box).backgroundColor],
           ['"See everything that changed"', cs(box.querySelector('#wn-more')).color, cs(box).backgroundColor],
+          // kosmos#11107: the iPhone band's words, on the band's own tint.
+          ['the iPhone band title', cs(box.querySelector('#wn-band b')).color, cs(box.querySelector('#wn-band')).backgroundColor],
+          ['the iPhone band line', cs(box.querySelector('#wn-band .wn-band-w span')).color, cs(box.querySelector('#wn-band')).backgroundColor],
         ];
       });
       for (const [what, fg, bg] of words) {
@@ -222,12 +227,16 @@ async function seenIsCurrent() {
       const kr = ratio(over(rgb(kring.color), rgb(kring.bg)), rgb(kring.bg).c);
       chk(kr >= 3, theme + ': the keyboard focus ring clears 3:1 on the window', kr.toFixed(2));
       chk(kring.style !== 'none' && !/^rgb\(0, 0, 0\)$|^rgb\(2[0-9], 2[0-9], 2[0-9]\)$/.test(kring.color), theme + ': a keyboard focus ring shows, not black', JSON.stringify(kring));
+      // kosmos#11107: after the link, the iPhone band's badge, then round to the X.
+      const named = () => pg.evaluate(() => { const e = document.activeElement; return e ? (e.closest('#wn-band') ? 'band-badge' : e.id) : null; });
       await pg.keyboard.press('Tab');
-      const wrap2 = await pg.evaluate(() => document.activeElement && document.activeElement.id);
-      chk(wrap2 === 'wn-x', theme + ': Tab stays inside the window', wrap2);
+      const toBand = await named();
+      await pg.keyboard.press('Tab');
+      const wrap2 = await named();
+      chk(toBand === 'band-badge' && wrap2 === 'wn-x', theme + ': Tab goes on to the iPhone band\'s badge, then stays inside the window', toBand + ' then ' + wrap2);
       await pg.keyboard.press('Shift+Tab');
-      at = await pg.evaluate(() => document.activeElement && document.activeElement.id);
-      chk(at === 'wn-more', theme + ': Shift+Tab stays inside it too', at);   // from the X back round to the link
+      at = await named();
+      chk(at === 'band-badge', theme + ': Shift+Tab stays inside it too', at);   // from the X back round to the band's badge
       // Escape closes it, focus goes back, and the version is recorded as seen on the board.
       await pg.keyboard.press('Escape');
       await pg.waitForTimeout(400);
