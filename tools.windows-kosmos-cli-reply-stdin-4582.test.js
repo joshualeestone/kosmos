@@ -105,7 +105,7 @@ test('#4582: unreachable keeps the piped reply; a timeout is a "maybe" (exit 3) 
 test('#11119: a reply whose answer is CUT after it went is a "maybe" (exit 3) that names the check and keeps the piped copy, never "Is it running?"', async () => {
   const cut = await run(['reply', '--stdin'], () => { const e = new TypeError('fetch failed'); e.cause = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }); throw e; }, piped('CUT'));
   assert.equal(cut.code, 3, cut.err);
-  assert.match(cut.err, /could not keep that\. It may still have happened: this reply was sent at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z)\. In a minute, run kosmos reply --status: if the time it gives for your last reply is \1 or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not\. It does not need a restart\./);
+  assert.match(cut.err, /Kosmos did not answer, so we cannot tell whether it kept that reply\. It may still have happened: this reply was sent at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z)\. In a minute, run kosmos reply --status: if the time it gives for your last reply is \1 or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not\.$/m);
   assert.doesNotMatch(cut.err, /Is it running/);
   assert.match(cut.err, /may not have been sent; a copy is saved at/);
   assert.equal(takeSaved(cut), 'CUT');
