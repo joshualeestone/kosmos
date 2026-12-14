@@ -740,20 +740,33 @@ timedout_report() {
 # "0 failed" with one missing (run 49174149491: the simulator broke and restarted under the test, so every process in it
 # got signal 15). Named here, so a crashed test cannot read as one never scheduled. Judged by its LAST try (review 2): a
 # kill followed by a passing retry is a pass, and a kill after an earlier failed try, in xcodebuild's retry or in the
-# #10478 relaunch run, is a crash, and is not called APP DID NOT LAUNCH. Such a test counts in "failed" too.
-crashed="$(awk '
+# #10478 relaunch run, is a crash, and is not called APP DID NOT LAUNCH. A kill after a failed try also counts in "failed";
+# a kill on the first try does not (it has no result line). Review 3: a kill followed by a passing retry is named too, as
+# KILLED ONCE, on a green run as well, the way a failed-then-passed test is FLAKY: otherwise that kill is silent.
+crash_lists="$(awk '
   match($0, /^Test Case .-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]. /) {
     t = substr($0, 1, RLENGTH); sub(/^Test Case .-\[KosmosUITests\./, "", t); sub(/\]. $/, "", t); sub(/ /, ".", t)
     rest = substr($0, RLENGTH + 1)
-    if (rest ~ /^started/) { if (!(t in seen)) order[++n] = t; seen[t] = 1; delete done[t] }
+    if (rest ~ /^started/) {
+      if (!(t in seen)) order[++n] = t
+      else if (!(t in done)) killed[t] = 1   # the try before this one ended with no result line
+      seen[t] = 1; delete done[t]
+    }
     else if (rest ~ /^(passed|failed|skipped|exceeded execution time allowance)/) done[t] = 1
   }
-  END { for (i = 1; i <= n; i++) if (!(order[i] in done)) print order[i] }' "$log")"
+  END { for (i = 1; i <= n; i++) { t = order[i]; if (!(t in done)) print "C " t; else if (t in killed) print "K " t } }' "$log")"
+crashed="$(printf '%s\n' "$crash_lists" | sed -n 's/^C //p')"
+killed_once="$(printf '%s\n' "$crash_lists" | sed -n 's/^K //p')"
 ncrashed="$(printf '%s' "$crashed" | grep -c .)"
 crashed_report() {
   [ -n "$crashed" ] || return 0
   [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error title=ui-sample::CRASHED (started, then no result line; the result bundle has the reason): $(printf '%s' "$crashed" | paste -sd ' ' -)"
   printf '%s\n' "$crashed" | sed 's/^/CRASHED /; s/$/: started, then no result line (killed mid-test; the result bundle says why, kosmos#11064)/'
+}
+killed_once_report() {
+  [ -n "$killed_once" ] || return 0
+  [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::KILLED ONCE, then passed on its retry: $(printf '%s' "$killed_once" | paste -sd ' ' -)"
+  printf '%s\n' "$killed_once" | sed 's/^/KILLED ONCE /; s/$/: a try ended with no result line (killed mid-test), then a retry had a result (kosmos#11064)/'
 }
 # kosmos#11064 END
 # kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look).
@@ -783,6 +796,7 @@ if [ "$rc" -eq 0 ] && [ "$ran" -eq "$want" ] && [ "$failed" -eq 0 ] && [ -z "$sh
   echo "PASS  ui-sample: $ran of $want UI checks passed on a fresh simulator$note$retried$relaunched"
   flaky_report
   timedout_report
+  killed_once_report
   # kosmos#7348: name them and why, since the log is deleted with the run.
   sed -n 's/.*-\[KosmosUITests\.\([A-Za-z0-9_]* [A-Za-z0-9_]*\)\] : Test skipped - /SKIPPED \1: /p' "$log" | cut -c1-300
   exit 0
@@ -812,6 +826,7 @@ if [ -n "$nolaunch" ]; then
   [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error title=ui-sample::the app did not launch on the simulator for $(printf '%s' "$nolaunch" | paste -sd ' ' -): a launch timeout, not a failed check (kosmos#10478)"
 fi
 crashed_report
+killed_once_report
 timedout_report
 flaky_report
 # kosmos#7609: as ui-keyboard.sh does, the read-higher-up check's scroll trace, read from the app's own data container
