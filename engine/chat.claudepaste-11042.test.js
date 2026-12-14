@@ -139,3 +139,22 @@ test('#11042: a line full of paths reaches Claude Code in pieces none of which, 
   /* The control: the plain cut of the same line does start a piece with a path, so this line can tell the two apart. */
   assert.ok(chat.chunkUtf8(chat.cleanMessage(line), chat.PASTE_CHUNK_BYTES).slice(1).some((p) => /^\s*\//.test(p)));
 });
+
+/* Claude Code turns a marked piece whose every word looks like a path into attachments, and chunkMarked cannot move the
+   line's own start, so a line whose first piece is only paths goes to Claude Code unmarked, as before (measured on
+   2.1.346). Gemini keeps its marks (kosmos#10813). */
+test('#11042: a line that starts with only paths goes to Claude Code unmarked; the same line to Gemini stays marked', () => {
+  const paths = Array.from({ length: 12 }, (_, i) => `/Users/someone/pictures/holiday/picture-number-${i}.png`).join(' ');
+  const claude = deliverTo('claude', paths);
+  assert.ok(claude.pastes.length >= 2, 'the line goes in pieces');
+  assert.equal(claude.pastes.some((p) => p.includes('-p')), false, 'a piece made only of paths was marked');
+  const gemini = deliverTo('gemini', paths);
+  assert.ok(gemini.pastes.every((p) => p.includes('-p')), 'Gemini lost its marks');
+  /* The control: one word before the paths, and the line is marked again. */
+  const worded = deliverTo('claude', 'see ' + paths);
+  assert.ok(worded.pastes.every((p) => p.includes('-p')));
+  /* The composer counts our pieces the same way it was pasted. */
+  const { marksFor } = chat._pasteForTest;
+  assert.equal(marksFor({ runner: 'claude' }, paths), false);
+  assert.equal(marksFor({ runner: 'claude' }, 'see ' + paths), true);
+});
