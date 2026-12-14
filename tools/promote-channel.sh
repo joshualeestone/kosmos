@@ -710,6 +710,7 @@ if [ "$FAMILY" = mac ]; then
   # the verdict is the gate's only when the queue's "QUEUED-HEAVY ... END rc=<n>" line says the gate ran and what it
   # answered. No such line: the gate never got a turn, which is cannot-tell (2), never PARTIAL and never a refusal.
   _pc_repo="$(cd "$(dirname "$0")/.." && pwd)"
+  _pc_claude_untested=""
   if [ -n "${KOSMOS_PROMOTE_AGENT_GATE_CMD:-}" ]; then
     AGENT_GATE_CMD="$KOSMOS_PROMOTE_AGENT_GATE_CMD"
     echo "promote-channel: running the agent-spawn gate: $AGENT_GATE_CMD${PORT:+ (port $PORT)}"
@@ -722,6 +723,8 @@ if [ "$FAMILY" = mac ]; then
     bash "$_pc_queue" agent-spawn-gate $AGENT_GATE_CMD ${PORT:+"$PORT"} 2>&1 | tee "$_pc_qlog"; _pc_qrc=${PIPESTATUS[0]}
     AGENT_RC="$(sed -n 's/^QUEUED-HEAVY [0-9:]* END rc=\([0-9][0-9]*\):.*/\1/p' "$_pc_qlog" | tail -1)"
     _pc_inherited=""; grep -q "agent-spawn-gate runs now, inside the turn" "$_pc_qlog" 2>/dev/null && _pc_inherited=1
+    # kosmos#11050: the gate's own verdict line when Claude stopped at Claude Code's external imports question.
+    grep -q "PASS (Claude first message NOT tested)" "$_pc_qlog" 2>/dev/null && _pc_claude_untested=1
     [ "$_pc_qlog" = /dev/null ] || rm -f "$_pc_qlog"; _pc_qlog=""   # #6922: the EXIT trap must not remove a reused name
     if [ -z "$AGENT_RC" ] && [ -n "$_pc_inherited" ]; then
       # Started inside a turn that already holds the machine (an inherited claim): the queue exec'd the gate itself and
@@ -749,7 +752,13 @@ if [ "$FAMILY" = mac ]; then
     AGENT_RC=2
   fi
   case "$AGENT_RC" in
-    0) echo "promote-channel: agent-spawn gate PASSED - a fresh Claude and OpenAI agent came online and answered a first message (the #2129 class is not present)."
+    0) if [ -n "$_pc_claude_untested" ]; then
+         echo "promote-channel: agent-spawn gate PASSED with Claude's first message NOT tested - the OpenAI agent answered a first message; the Claude agent stopped at Claude Code's external imports question, which Kosmos leaves to the person (kosmos#11050)."
+       elif [ -n "${KOSMOS_PROMOTE_AGENT_GATE_CMD:-}" ]; then
+         echo "promote-channel: agent-spawn gate PASSED (exit 0) - its verdict above says which agents answered a first message (kosmos#11050: Claude's may not have been tested)."
+       else
+         echo "promote-channel: agent-spawn gate PASSED - a fresh Claude and OpenAI agent came online and answered a first message (the #2129 class is not present)."
+       fi
        # #5084: it ran on the same board. When the experience gate could not tie that board to $V (cannot-tell,
        # then --force), this pass is not a check of $V either; say so beside it rather than let it read as one.
        [ "$GATE_RC" = 2 ] && echo "promote-channel: NOTE: that board was not shown to run $V (the experience gate above could not tell), so this agent-spawn pass is not a check of $V." >&2

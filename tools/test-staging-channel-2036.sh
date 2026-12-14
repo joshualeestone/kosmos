@@ -421,6 +421,12 @@ QFAIL="$T/stub-queue-fail.sh"; printf '#!/usr/bin/env bash\necho "QUEUED-HEAVY: 
 Sq0="$(make_site)"; bash "$PUBLISH" "$Sq0" >/dev/null 2>&1
 out="$(env -u KOSMOS_PROMOTE_AGENT_GATE_CMD KOSMOS_PROMOTE_AGENT_QUEUE="$QRAN" QRC=0 KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 bash "$PROMOTE" "$Sq0" 2>&1)"; rc=$?
 [ "$rc" = 0 ] && has "$out" "agent-spawn gate PASSED" && has "$out" "in the machine's queue" && [ -f "$Sq0/dist/latest.json" ] && pass "promote: queued gate END rc=0 -> promote" || bad "promote queued-gate-0 (rc=$rc, out=$out)"
+# kosmos#11050: a gate pass with Claude's first message not tested is said so, not "Claude and OpenAI answered".
+QIMP="$T/stub-queue-imports.sh"; printf '#!/usr/bin/env bash\necho "PASS (Claude first message NOT tested): the OpenAI agent answered"\necho "QUEUED-HEAVY 12:00:00 END rc=0: $1"\nexit 0\n' > "$QIMP"
+Sq1="$(make_site)"; bash "$PUBLISH" "$Sq1" >/dev/null 2>&1
+out="$(env -u KOSMOS_PROMOTE_AGENT_GATE_CMD KOSMOS_PROMOTE_AGENT_QUEUE="$QIMP" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 bash "$PROMOTE" "$Sq1" 2>&1)"; rc=$?
+[ "$rc" = 0 ] && has "$out" "PASSED with Claude's first message NOT tested" && ! has "$out" "a fresh Claude and OpenAI agent came online" && pass "promote: #11050 a gate pass with Claude untested is said so" || bad "promote #11050 untested (rc=$rc, out=$out)"
+[ -f "$Sq1/dist/latest.json" ] && pass "promote: #11050 ... and it still promotes" || bad "promote #11050 untested did not promote"
 Sq3="$(make_site)"; bash "$PUBLISH" "$Sq3" >/dev/null 2>&1
 out="$(env -u KOSMOS_PROMOTE_AGENT_GATE_CMD KOSMOS_PROMOTE_AGENT_QUEUE="$QFAIL" KOSMOS_PROMOTE_GATE_CMD="$GATE" GATE_RC_WANT=0 bash "$PROMOTE" "$Sq3" 2>&1)"; rc=$?
 [ "$rc" = 2 ] && has "$out" "never got a turn" && ! has "$out" "PARTIAL" && [ ! -f "$Sq3/dist/latest.json" ] && pass "promote: queue exits 3 without running the gate -> cannot-tell HOLD (2), not PARTIAL" || bad "promote queued-gate-qfail (rc=$rc, out=$out)"

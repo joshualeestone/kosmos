@@ -21,6 +21,12 @@ The 0.8.60 promote rerun on the build Mac refused (PROMOTE_RUN_EXIT=21): the gat
 - The script comment says why an older board never reaches the verdict.
 - Deferred: a distinct exit code for "passed, Claude first message not tested". The verdict line is printed in the promote log the release owner reads before saying served, and a new code changes the contract of four callers (promote-channel, promote-run, win-staging-verified and the hand check).
 
+## Review 2
+- promote-channel's summary for a gate exit 0 no longer says both agents answered when the gate's verdict reads "PASS (Claude first message NOT tested)" (queue path); with a hand-set gate command it points at the gate's verdict line. Test in test-staging-channel-2036.sh; mutant (detection removed) red.
+- A test that a board without reason codes reads the imports words as the trust prompt (exit 1).
+- The imports-both case now also expects its own cannot-tell sentence.
+- Deferred to kosmos#11061: a board reason code for the imports question, so the gate matches a code rather than the sentence. It needs an engine change, which the 0.8.60 board does not have.
+
 ## Weakest premise
 On a run that meets this question, Claude's own first-message path is not exercised; a build that broke only Claude's first message would pass that run. For 0.8.60 that path was shown on 12-12 (the same board answered "ready"). If Claude Code shows this question on most new folders from now on, the fix is a gate account whose CLAUDE.md has no imports, set up by the machine's owner.
 
