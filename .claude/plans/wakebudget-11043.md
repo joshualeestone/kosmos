@@ -8,10 +8,13 @@
 - Rejected: a new route or a field the page draws. The page's strip at the pause (#9951) is the person's; this is for agents.
 
 ## The change
-- engine/roomloop.js `budgetNote` (reads only; '' while paused, at the cap, below half).
-- engine/messages.js: `wakeNote` on an agent's post that woke someone, taken after the wake is counted, before ambiguousNote (which kosmos post reads anchored on the end).
+- engine/roomloop.js `budgetNote` (reads only; '' while a pause lasts or below half; at the cap with no pause begun, the last word before one, so the post that used the last wake is told).
+- engine/messages.js: `wakeNote` on an agent's post that woke someone, taken after the wake is counted, before ambiguousNote (which kosmos post reads anchored on the end). A retry folded into a post still being typed (asDuplicate) drops it: it woke no one.
 - install/kosmos and tools/windows/kosmos-cli.js print it after the verdict, placed and unconfirmed; their task help names the 200-character reason.
 - server.js: the room text view adds it as a `[kosmos]` line when no pause line is said.
 
 ## Tests
 engine/roomloop-8769 (thresholds, aged-out wakes, nothing in a pause, reads start nothing), engine/roomloop-7246 (on a waking post only, counted with it, not on a quiet or a person's post, key order), server.room-paused-8769 (the room line, above the room, gone at the limit), cli.post-ambiguous-4653 and tools.windows-kosmos-cli-ambig-4653 (printed in order; controls). Mutations, each failing a test: the bash print removed, the room line removed, the threshold moved, a quiet post given the note.
+
+## Reviews
+1 (opus): no blocker. Warnings taken: a folded in-flight retry copied the first post's count; the post that used the last wake was told nothing. Nits taken: the no-quote check ran over an empty note; a shadowed name in the Windows CLI; liveCap's comment above the wrong function.

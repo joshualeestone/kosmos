@@ -1704,7 +1704,10 @@ function quietSince(log, matched, inConversation) {
 // hands its refusal to the retry as it is, never marked duplicate: nothing went out to be a duplicate of.
 function asDuplicate(result) {
   if (!result || typeof result !== 'object') return result;
-  return result.state === chat.DELIVERY.PLACED || result.state === chat.DELIVERY.UNCONFIRMED ? { ...result, duplicate: true } : result;
+  if (result.state !== chat.DELIVERY.PLACED && result.state !== chat.DELIVERY.UNCONFIRMED) return result;
+  /* kosmos#11043: the first copy's wake count belongs to the first copy; a folded retry woke no one, so it carries none. */
+  const { wakeNote: _firstCopys, ...rest } = result;
+  return { ...rest, duplicate: true };
 }
 // The log keeps a send's state but not the words of its "unconfirmed"; a folded twin says what it knows.
 const FOLDED_UNCONFIRMED = 'this was sent a moment ago and was not confirmed then; it may already be there, so it was not sent again';

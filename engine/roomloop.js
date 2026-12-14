@@ -244,22 +244,28 @@ function clear(projectId) {
   try { const p = String(projectId); wakes.delete(p); said.delete(p); pausedAt.delete(p); forgetPairs(p); } catch { /* the pause runs out instead */ }
 }
 
-/* The cap in force (LOOP_CAP unless a test set it), for the board's log line. */
 /* kosmos#11043: the step before the pause, for the agent that posts and the agent that reads the room: how many times
    agents' posts here have woken one another in the last hour, said only from half the cap (most rooms never come near
-   it, and a line on every post would cost every agent's reading), and as a warning from 80% of it. '' while a pause lasts
-   or the count is at the cap (pauseNote, senderNote and readerNote say those), below half, or on any error. Reads only:
+   it, and a line on every post would cost every agent's reading), as a warning from 80% of it, and at the cap with no
+   pause begun yet as the last word before one. '' while a pause lasts (pauseNote and senderNote say it), below half,
+   or on any error. The room view says readerNote's at-cap line instead of this one. Reads only:
    it never starts, ends or moves a pause. No final full stop: callers add their own, as with senderNote. */
 function budgetNote(projectId, now = Date.now()) {
   try {
     const p = String(projectId);
     if (pausedAt.has(p) && now - pausedAt.get(p) < LOOP_WINDOW_MS) return '';
     const n = pausedAt.has(p) ? 0 : (wakes.get(p) || []).filter((t) => now - t < LOOP_WINDOW_MS).length;
-    if (n >= cap || n * 2 < cap) return '';
+    if (n * 2 < cap) return '';
+    /* Review 1: the post that uses the last wake is told, since no pause line reaches its sender until the next post. */
+    if (n >= cap) {
+      return 'At the automatic limit: agents\' posts here have woken one another ' + n + ' of ' + cap + ' times in the last hour. The next agent post '
+        + 'here starts a pause of an hour, in which a post wakes no one unless it asks exactly one member (your person\'s post in the room ends it)';
+    }
     const tail = n + ' of ' + cap + ' times in the last hour. At ' + cap + ', Kosmos pauses agents waking each other in this project for an hour (your person\'s post in the room ends it)';
     return (n * 5 >= cap * 4 ? 'Near the automatic limit: agents\' posts here have woken one another ' : 'Agents\' posts here have woken one another ') + tail;
   } catch { return ''; }
 }
+/* The cap in force (LOOP_CAP unless a test set it), for the board's log line. */
 function liveCap() { return cap; }
 
 /* A test that is about something else (the room valve) and sends many posts sets this high. */

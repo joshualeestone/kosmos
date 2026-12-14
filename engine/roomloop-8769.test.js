@@ -171,7 +171,7 @@ test('#11043: the wake count is said from half the cap, warned from 80%, and not
   roomloop.noteWake('p', now - 20);
   assert.match(roomloop.budgetNote('p', now), /^Near the automatic limit: agents' posts here have woken one another 8 of 10 times in the last hour\. At 10, /);
   roomloop.noteWake('p', now - 10); roomloop.noteWake('p', now - 5);
-  assert.equal(roomloop.budgetNote('p', now), '', 'at the cap the pause lines speak, not this one');
+  assert.match(roomloop.budgetNote('p', now), /^At the automatic limit: agents' posts here have woken one another 10 of 10 times in the last hour\. The next agent post here starts a pause of an hour/, 'review 1: the post that used the last wake is told');
   assert.equal(roomloop.pausedNow('p', now), true);
   assert.equal(roomloop.readerNote('p', now) !== '', true, 'CONTROL: the reader line speaks at the cap');
   // The read started nothing: no pause is recorded, so a wake aging out brings the count back below the cap.
@@ -179,5 +179,10 @@ test('#11043: the wake count is said from half the cap, warned from 80%, and not
   assert.equal(roomloop.paused('p', now), true, 'the post that finds the cap used starts the pause');
   assert.equal(roomloop.budgetNote('p', now + 1), '', 'nothing while the pause lasts');
   assert.equal(roomloop.budgetNote('q', now), '', 'another project is its own count');
-  for (const c of roomloop.budgetNote('p', now + HOUR).split('')) assert.ok(c !== '"' && c !== '\\');
+  // Review 1: over real notes (kosmos post reads them with sed, so no double quote or backslash).
+  roomloop.resetForTests(); roomloop.setCapForTests(10);
+  const said = [];
+  for (let i = 0; i < 10; i++) { roomloop.noteWake('r', now - 10 + i); said.push(roomloop.budgetNote('r', now)); }
+  assert.equal(said.filter(Boolean).length, 6, 'fixture: from 5 of 10 to 10 of 10');
+  for (const note of said) assert.ok(!/["\\]/.test(note), note);
 });
