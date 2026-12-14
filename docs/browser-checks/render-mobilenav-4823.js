@@ -56,8 +56,8 @@ const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', '
    on as a page error, though no page code raised it. LO1's Log out reloads the page, and four nightly runs (12-06 to
    12-10) failed "no page errors" on exactly that: /api/status, /api/tips and /api/setup-guide on remote.test, WebKit
    only, right after LO1. Ignored only for THIS board's own address, and only while LEAVING holds the page: from LO1's
-   click until the new document is up, plus 250ms, and from the start of the page's teardown (kosmos#10870, below). A
-   cross-origin failure, or one at any other moment, still counts. */
+   click until the new document is up, plus 250ms, the same around open()'s own reload, and from the start of the page's
+   teardown (kosmos#10870, below). A cross-origin failure, or one at any other moment, still counts. */
 const cutOffByReload = (msg, base) => /due to access control checks\.?$/.test(msg)
   && new RegExp('^(?:Fetch API cannot load )?(?:https?:)?/{0,2}' + base.replace(/^https?:\/\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/').test(msg);
 const LEAVING = new WeakSet();
@@ -246,7 +246,14 @@ const teardownFails = [];
       await page.goto('http://' + host + ':' + port + '/', { waitUntil: 'networkidle' });
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
       await page.evaluate(() => { try { localStorage.setItem('kosmos.layout.agents', 'grid'); } catch { /* reported by the saved arm */ } });
-      await page.reload({ waitUntil: 'networkidle' });
+      /* kosmos#10870: this reload cancels any board poll in flight, just as LO1's does. Three nights (12-12 to 12-14) failed
+         on /api/status, /api/tips and /api/setup-guide cut off "in open()", 2.2 to 3.2s after the page opened, which is this
+         reload. Open from just before it until the new document is up, plus 250ms, as for LO1. */
+      LEAVING.add(page);
+      try {
+        await page.reload({ waitUntil: 'networkidle' });
+        await page.waitForTimeout(250);
+      } finally { LEAVING.delete(page); }
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
       await page.waitForFunction(() => document.querySelectorAll('#alist .lrow, #grid .acard').length >= 2 && (document.getElementById('nav-badge-agents') || {}).hidden === false, null, { timeout: 15000 }).catch(() => {});
       READY_AT.set(page, Date.now());
