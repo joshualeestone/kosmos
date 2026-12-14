@@ -453,6 +453,8 @@ const SEAMS_5548 = {
   setInstallOwnerCheckForTests: 'engine/update.js',   // kosmos#9560: turns the install-owner check on for an injected root
   setInFlightForTests: 'engine/update.js',   // kosmos#5960: puts an update in flight, for the gates that refuse during one
   setOldBuildsChildForTests: 'engine/update.js',   // kosmos#5960 slice 2: stands in for the old-builds child process
+  setRollbackAnswerWaitForTests: 'engine/update.js',   // kosmos#11076: shortens how long the rollback press waits for the helper's first word
+  setWindowsJournalReadForTests: 'engine/update.js',   // kosmos#11076: stands in the update journal, whose win32 anchor is no real path off Windows
   setBoardOps: 'engine/boardrestart.js',
   setUid: 'engine/boardrestart.js',
   setReaderForTests: 'engine/claudeloginlive.js',
