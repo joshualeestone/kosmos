@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: holdeventdate-10958
-diff_hash: 577ad2b269a11a0e5b49ae7ace157d98fb6c32b85d5cef9e350c34cf9d8794ed
+diff_hash: 4709bdf2e8edacd13182531464d021a83f34c9bc7140d4438b5fb602dbfc9e0b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T23:37:48Z
+timestamp: 2026-12-14T06:26:45Z
 iterations: 1
 converged: true
 ---
@@ -59,3 +59,16 @@ test now expects `.event && at == nil`.
 ### Final validation
 The validation helper ran the pre-pr sequence on head 4dae290c5f at 17:36 CST: PASSED (755 test files and the gates),
 hash 577ad2b269a1, the same diff this proof certifies.
+
+## [CHALLENGE-LOOP] Rebase onto main, 2026-12-14 00:2x CST
+
+The branch conflicted with main (GitHub started no CI for 0afea9a460), in `install/kosmos` and `tools/windows/kosmos-cli.js`, at the `task hold` help lines and the task-list one-line node program. Main had added "a reason is up to 200 characters" and the accepted-build counting (`buildAcceptedAt`). Resolved by keeping main's first help line and the branch's second, and main's one-liner with the branch's `[on hold ...]` fragment, by a script that asserted each replaced segment was unique. `bash -n`, `node --check` on both CLIs and on the extracted node program pass. Tests naming the help text: 416 pass plus web.consolidated-980 (13) run from the repo root.
+
+#### Iteration (rebase round)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0
+- No issues found. [STRENGTH] the merged one-liner differs from main only in the `[on hold ...]` fragment; main's accepted-build counting is intact.
+
+Validation at c135eb55ce: PASSED (761 test files and the gates), hash 4709bdf2e8ed.
+
