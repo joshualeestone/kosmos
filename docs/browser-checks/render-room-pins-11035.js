@@ -9,7 +9,9 @@
  *     line again, with focus kept on it;
  *   - after an Unpin the strip says so with an Undo, which pins the same post as the same kind again and reads the room;
  *     a refused Undo says why; the Undo goes when the pin is back, and by itself after eight seconds (CONTROL: still
- *     there at five);
+ *     there at five); focus goes to Undo after an Unpin and back to the pin's Unpin after an Undo;
+ *   - a room change clears the last room's strip, and a line painted for another room acts on nothing; a second Unpin or
+ *     Undo while the first is on its way sends nothing, even after a repaint gives a fresh button;
  *   - the kind, the pinner and the post text are drawn in colours that pass AA against the strip's background;
  *   - on a touchscreen (hover: none) Unpin is at least 44px tall;
  *   - a pin whose post is not in this room says so;
@@ -180,6 +182,7 @@ function contrastFn() {
           document.querySelector('#pj-pins button[data-pin-unpin="merge-hold"]').click();
           await new Promise((r) => setTimeout(r, 50));
           const afterUnpin = { reads, say: say.textContent, calls: calls.length };
+          const focusUndo = !!document.activeElement && document.activeElement.matches('#pj-pins button[data-pin-undo="merge-hold"]');
           // The read after the unpin no longer carries merge-hold: the strip offers Undo in its place.
           pjPinsSet({ rows: [], pinned: [pins[1]] });
           const undoB = () => document.querySelector('#pj-pins button[data-pin-undo="merge-hold"]');
@@ -196,13 +199,16 @@ function contrastFn() {
           const undone = { url: undoCall.url, body: undoCall.body, reads, say: say.textContent };
           pjPinsSet({ rows: [], pinned: pins });
           const undoGone = !undoB();
-          return { calls: calls.slice(0, 2), refused, reads: afterUnpin.reads, say: afterUnpin.say, undoLine, undoRefused, undone, undoGone };
+          const focusBack = !!document.activeElement && document.activeElement.matches('#pj-pins button[data-pin-unpin="merge-hold"]');
+          return { calls: calls.slice(0, 2), refused, reads: afterUnpin.reads, say: afterUnpin.say, undoLine, undoRefused, undone, undoGone, focusUndo, focusBack };
         }, PINS);
         ok(t + ' after an unpin the strip says so, with Undo', /^Unpinned Merge hold\.\s*Undo$/.test(unpin.undoLine), unpin.undoLine);
         ok(t + ' a refused Undo says why and Undo works again', /no longer in this room/.test(unpin.undoRefused.say) && unpin.undoRefused.disabled === false, JSON.stringify(unpin.undoRefused));
         ok(t + ' Undo pins the same post as the same kind and reads the room', /\/api\/project\/p1\/room\/pin$/.test(unpin.undone.url) && unpin.undone.body && unpin.undone.body.post === 'm100'
           && unpin.undone.body.kind === 'merge-hold' && unpin.undone.reads === 2 && unpin.undone.say === '', JSON.stringify(unpin.undone));
         ok(t + ' pinned again, the Undo line goes', unpin.undoGone);
+        ok(t + ' after an Unpin, focus is on Undo', unpin.focusUndo === true);
+        ok(t + ' after an Undo, focus is back on the pin\'s Unpin', unpin.focusBack === true);
         if (theme === 'light' && size.name === 'desktop') {
           // The Undo is offered for eight seconds, then the line goes by itself. CONTROL: it is still there at five.
           const timed = await page.evaluate(async (pins) => {
@@ -223,6 +229,55 @@ function contrastFn() {
         ok(t + ' Unpin posts room/unpin with the kind', unpin.calls.length === 2 && /\/api\/project\/p1\/room\/unpin$/.test(unpin.calls[1].url) && unpin.calls[1].body && unpin.calls[1].body.kind === 'merge-hold', JSON.stringify(unpin.calls));
         ok(t + ' a refused unpin says so, reads nothing, and Unpin works again', /could not unpin/.test(unpin.refused.say) && unpin.refused.disabled === false && unpin.refused.reads === 0, JSON.stringify(unpin.refused));
         ok(t + ' an unpin reads the room again', unpin.reads === 1 && unpin.say === '', JSON.stringify({ reads: unpin.reads, say: unpin.say }));
+
+        // A room change: the last room's strip goes, and a line painted for it (left on screen) acts on nothing.
+        // A second click on Undo or Unpin while the first is on its way sends nothing more, even after a repaint.
+        const sw = await page.evaluate(async (pins) => {
+          const calls = [];
+          let release;
+          const gate = new Promise((r) => { release = r; });
+          let hold = false;
+          window.fetch = async (url, opts) => { calls.push({ url: String(url), body: opts && opts.body ? JSON.parse(opts.body) : null }); if (hold) await gate; return { ok: true, status: 200, json: async () => ({}) }; };
+          window.loadRoom = () => {};
+          const strip = document.getElementById('pj-pins');
+          PJ_CURRENT = 'p1'; pjWinReset('p1');
+          pjPinsSet({ rows: [], pinned: pins });
+          pjPinsOpen.add('merge-hold');
+          PJ_CURRENT = 'p2'; pjWinReset('p2');
+          const cleared = { hidden: strip.hidden, html: strip.innerHTML, open: pjPinsOpen.size };
+          // A strip left over from p1 (as if its paint were still on screen) while p2 is current.
+          PJ_CURRENT = 'p1'; pjPinsSet({ rows: [], pinned: pins }); PJ_CURRENT = 'p2';
+          strip.querySelector('button[data-pin-unpin="merge-hold"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          const staleCalls = calls.length;
+          // Double sends, in p2's own strip.
+          pjPinsSet({ rows: [], pinned: pins });
+          hold = true;
+          strip.querySelector('button[data-pin-unpin="merge-hold"]').click();
+          pjPinsSet({ rows: [], pinned: pins.concat([]) }); strip.dataset.html = '';   // a poll repaints a fresh, enabled Unpin
+          pjPinsSet({ rows: [], pinned: pins });
+          strip.querySelector('button[data-pin-unpin="merge-hold"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          const unpinSends = calls.filter((c) => /room\/unpin$/.test(c.url)).length;
+          release(); hold = false;
+          await new Promise((r) => setTimeout(r, 30));
+          pjPinsSet({ rows: [], pinned: [pins[1]] });
+          let release2; const gate2 = new Promise((r) => { release2 = r; });
+          window.fetch = async (url, opts) => { calls.push({ url: String(url), body: opts && opts.body ? JSON.parse(opts.body) : null }); await gate2; return { ok: true, status: 200, json: async () => ({}) }; };
+          strip.querySelector('button[data-pin-undo="merge-hold"]').click();
+          strip.dataset.html = ''; pjPinsSet({ rows: [], pinned: [pins[1]] });
+          strip.querySelector('button[data-pin-undo="merge-hold"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          const pinSends = calls.filter((c) => /room\/pin$/.test(c.url)).length;
+          release2();
+          await new Promise((r) => setTimeout(r, 30));
+          PJ_CURRENT = 'p1'; pjWinReset('p1');
+          return { cleared, staleCalls, unpinSends, pinSends };
+        }, PINS);
+        ok(t + ' a room change clears the last room\'s pins', sw.cleared.hidden === true && sw.cleared.html === '' && sw.cleared.open === 0, JSON.stringify(sw.cleared));
+        ok(t + ' a line left from another room acts on nothing', sw.staleCalls === 0, String(sw.staleCalls));
+        ok(t + ' a second Unpin while the first is on its way sends nothing', sw.unpinSends === 1, String(sw.unpinSends));
+        ok(t + ' a second Undo while the first is on its way sends nothing', sw.pinSends === 1, String(sw.pinSends));
 
         // Pin to the top, from a room post's message menu; and not in a direct conversation.
         const pin = await page.evaluate(async () => {

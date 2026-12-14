@@ -14,9 +14,9 @@ const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(HTML);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function lift(doc) {
-  return new Function('document', 'esc', page.liftConst(SCRIPT, 'pjPinsOpen') + '\nlet pjPinsLast = null; let pjPinUndo = null; let PJ_CURRENT = "p1";\n'
-    + page.liftAll(SCRIPT, ['pjPinKindWords', 'pjPinLine', 'pjPinPostId', 'pjPinsSet'])
-    + '\nreturn { pjPinLine, pjPinPostId, pjPinsSet, pjPinsOpen, setUndo: (u) => { pjPinUndo = u; } };')(doc, esc);
+  return new Function('document', 'esc', page.liftConst(SCRIPT, 'pjPinsOpen') + '\nlet pjPinsLast = null; let pjPinUndo = null; let pjPinsFocus = null; let PJ_CURRENT = "p1";\n' + page.liftConst(SCRIPT, 'pjPinsBusy') + '\n\n'
+    + page.liftAll(SCRIPT, ['pjPinKindWords', 'pjPinLine', 'pjPinPostId', 'pjPinsSet', 'pjPinRefusal', 'pjPinsReset'])
+    + '\nreturn { pjPinLine, pjPinPostId, pjPinsSet, pjPinRefusal, pjPinsReset, pjPinsOpen, setUndo: (u) => { pjPinUndo = u; }, getUndo: () => pjPinUndo, setHere: (p) => { PJ_CURRENT = p; } };')(doc, esc);
 }
 const strip = () => ({ hidden: true, innerHTML: '', dataset: {}, paints: 0, set inner(v) { this.innerHTML = v; } });
 function withStrip() {
@@ -32,7 +32,7 @@ test('a pin reads: its kind in words, who posted and the post (one line until op
   const line = f.pjPinLine({ kind: 'merge-hold', id: 'm100', by: 'barondraxum', setAt: '2026-12-12T23:53:00.000Z', row: ROW });
   assert.match(line, /<span class="pj-pin-kind">Merge hold<\/span>/, 'hyphens to spaces, sentence case');
   assert.doesNotMatch(line, /merge-hold<\/span>/, 'CONTROL: not the code word');
-  assert.match(line, /<button type="button" class="pj-pin-tx" data-pin-open="merge-hold" aria-expanded="false" aria-label="Merge hold: show the whole post"><b>baron<\/b> MERGE HOLD LIFTED: kosmos\nWhy: the cut is served<\/button>/,
+  assert.match(line, /<button type="button" class="pj-pin-tx" data-pin-open="merge-hold" aria-expanded="false"><b>baron<\/b> MERGE HOLD LIFTED: kosmos\nWhy: the cut is served<\/button>/,
     'the whole post is in the line (the CSS cuts it to one line); the words are a button that opens it');
   assert.match(line, /^<div class="pj-pin" /, 'closed');
   assert.match(line, /pinned by barondraxum/);
@@ -48,7 +48,7 @@ test('an opened pin says so; CONTROL: a pin whose post is gone has nothing to op
   f.pjPinsOpen.add('merge-hold');
   const line = f.pjPinLine({ kind: 'merge-hold', id: 'm100', by: 'ada', row: ROW });
   assert.match(line, /^<div class="pj-pin open" /);
-  assert.match(line, /aria-expanded="true" aria-label="Merge hold: show one line"/);
+  assert.match(line, /data-pin-open="merge-hold" aria-expanded="true">/, 'no aria-label: the name is its own words, so a screen reader reads the post');
   const gone = f.pjPinLine({ kind: 'merge-hold', id: 'm100', by: 'ada', row: null });
   assert.doesNotMatch(gone, /data-pin-open|class="pj-pin open"/);
 });
@@ -57,7 +57,7 @@ test('the strip is named Pinned; a pin that goes away closes; an Unpin leaves an
   const { el, f } = withStrip();
   const pin = { kind: 'merge-hold', id: 'm100', by: 'ada', row: ROW };
   f.pjPinsSet({ rows: [], pinned: [pin] });
-  assert.match(el.innerHTML, /^<div class="pj-pins-h">Pinned<\/div>/);
+  assert.match(el.innerHTML, /^<div class="pj-pins-h" tabindex="-1">Pinned<\/div>/);
   f.pjPinsOpen.add('merge-hold');
   f.pjPinsSet({ rows: [] });
   assert.equal(f.pjPinsOpen.has('merge-hold'), false, 'unpinned elsewhere: no open state left to come back');
@@ -134,4 +134,36 @@ test('an agent shows under the name the room gives it, for who posted and who pi
   const unknown = lifted({}, esc, () => ({ id: 'p1' }), 'p1', () => '')({ kind: 'status', id: 'm1', by: 'zed', row: { ...ROW, from: 'zed' } });
   assert.match(unknown, /<b>zed<\/b>/);
   assert.match(unknown, /pinned by zed/);
+});
+
+test('a 400 reads as the five-pin limit only when the board says so; anything else is the plain try-again', () => {
+  const { f } = withStrip();
+  assert.match(f.pjPinRefusal({ status: 400, error: 'this room already has 5 pins; unpin one first' }), /already has five pins/);
+  assert.equal(f.pjPinRefusal({ status: 400, error: 'that is not a post id (they look like m123)' }), 'We could not pin it. Try again.', 'CONTROL: another 400');
+  assert.match(f.pjPinRefusal({ status: 404, error: '' }), /no longer in this room/);
+  assert.equal(f.pjPinRefusal({ status: 503, error: 'x' }), 'We could not pin it. Try again.');
+  assert.equal(f.pjPinRefusal({ status: 0, error: '' }), 'We could not pin it. Try again.', 'the board did not answer');
+});
+
+test('a room change clears the last room\'s strip, open lines and Undo; the strip records the room it was painted for', () => {
+  const { el, f } = withStrip();
+  f.pjPinsSet({ rows: [], pinned: [{ kind: 'status', id: 'm1', by: 'ada', row: ROW }] });
+  assert.equal(el.dataset.pid, 'p1');
+  f.pjPinsOpen.add('status');
+  f.setUndo({ pid: 'p1', kind: 'merge-hold', post: 'm9', timer: 0 });
+  f.pjPinsReset();
+  assert.equal(el.hidden, true);
+  assert.equal(el.innerHTML, '');
+  assert.equal(f.pjPinsOpen.size, 0);
+  assert.equal(f.getUndo(), null);
+  f.setHere('p2');
+  f.pjPinsSet({ rows: [], pinned: [{ kind: 'status', id: 'm1', by: 'ada', row: ROW }] });
+  assert.equal(el.dataset.pid, 'p2', 'the next room\'s paint is marked as that room\'s');
+});
+
+test('wiring: a room change resets the pins; the strip ignores a click painted for another room; Unpin and Undo guard against a second send', () => {
+  assert.match(page.liftAll(SCRIPT, ['pjWinReset']), /if \(roomChanged\) \{[^}]*if \(typeof pjPinsReset === 'function'\) pjPinsReset\(\);/);
+  assert.match(SCRIPT, /if \(!t \|\| !PJ_CURRENT \|\| strip\.dataset\.pid !== String\(PJ_CURRENT\)\) return;/);
+  assert.match(SCRIPT, /if \(pjPinsBusy\.has\(kind\)\) return;/);
+  assert.match(SCRIPT, /if \(!u \|\| u\.pid !== pid \|\| u\.busy\) return;/);
 });
