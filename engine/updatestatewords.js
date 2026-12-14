@@ -81,10 +81,14 @@ function renderLines(s) {
     l += a.because ? ': ' + reason(a.because) + '.' : '.';
     if (a.refused) l += ' The installer refused before removing anything (' + a.refused + ').';
     lines.push(l);
-  } else {
-    lines.push('No failed or unfinished update is on record. A finished update leaves no record: the version running above is its proof.');
   }
   const j = s.journal && typeof s.journal === 'object' ? s.journal : null;
+  // During a Windows swap the new board holds no attempt yet while the helper's journal is unfinished, and a journal
+  // can record a run that did not finish. "No failed or unfinished update" is then not said: the journal line speaks.
+  const journalSpeaks = !!j && (j.state === 'unreadable' || j.state === 'unfinished' || (!!j.outcome && j.outcome !== 'updated'));
+  if (!a && !journalSpeaks) {
+    lines.push('No failed or unfinished update is on record. A finished update leaves no record: the version running above is its proof.');
+  }
   if (j && j.state === 'unreadable') {
     lines.push('The update helper\'s journal is there but could not be read.');
   } else if (j && j.state === 'unfinished') {
@@ -95,6 +99,8 @@ function renderLines(s) {
     let l = 'The update helper\'s last ' + (j.rollback ? 'rollback' : 'run') + (j.to ? ' to Kosmos ' + j.to : '') + when(j.at) + ' ' + (words || 'ended "' + j.outcome + '"');
     l += j.because ? ': ' + reason(j.because) + '.' : '.';
     lines.push(l);
+  } else if (j && j.state === 'finished') {
+    lines.push('The update helper\'s last ' + (j.rollback ? 'rollback' : 'run') + (j.to ? ' to Kosmos ' + j.to : '') + when(j.at) + ' finished, and its journal does not say how.');
   }
   return lines;
 }

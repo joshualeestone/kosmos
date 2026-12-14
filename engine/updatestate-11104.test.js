@@ -147,6 +147,16 @@ test('kosmos#11104: the Windows journal says how the helper\'s last run ended, i
   assert.ok(newer.includes('The update helper\'s last run ended "paused-by-owner".'), newer.join('\n'));
   assert.ok(lines({ windowsJournalRead: () => ({ state: 'unfinished', phase: 'stopping', outcome: null }) }, 'win32')
     .includes('The update helper\'s journal is unfinished, at its stopping step.'));
+  // Mid-swap: the new board holds no attempt while the journal is unfinished. The answer must not also say "nothing on record".
+  for (const jr of [{ state: 'unfinished', phase: 'starting', outcome: null }, { state: 'finished', outcome: 'stuck' }, { state: 'unreadable' }]) {
+    const l = lines({ lastAttempt: () => null, windowsJournalRead: () => jr }, 'win32');
+    assert.ok(!l.some((x) => /No failed or unfinished update/.test(x)), JSON.stringify(jr) + ': ' + l.join('\n'));
+  }
+  const ok = lines({ lastAttempt: () => null, windowsJournalRead: () => ({ state: 'finished', outcome: 'updated' }) }, 'win32');
+  assert.ok(ok.some((x) => /No failed or unfinished update/.test(x)), 'a finished update keeps the no-record line: ' + ok.join('\n'));
+  // A finished journal with no outcome still says something.
+  assert.ok(lines({ windowsJournalRead: () => ({ state: 'finished', to: '0.8.58', at: AT_ISO }) }, 'win32')
+    .includes('The update helper\'s last run to Kosmos 0.8.58 at ' + AT_ISO + ' finished, and its journal does not say how.'));
   assert.ok(lines({ windowsJournalRead: () => ({ state: 'unfinished', phase: 'stopping', outcome: null, at: AT_ISO }) }, 'win32')
     .includes('The update helper\'s journal is unfinished, at its stopping step (last written at ' + AT_ISO + ').'));
   assert.ok(lines({ windowsJournalRead: () => ({ state: 'unreadable' }) }, 'win32').includes('The update helper\'s journal is there but could not be read.'));
@@ -177,6 +187,7 @@ test('kosmos#11104: the route only reads (a source pin: an install, look or roll
   const start = src.indexOf("pathname === '/api/update/state'");
   assert.ok(start > 0, 'the /api/update/state route moved; re-pin this test');
   const body = src.slice(start, src.indexOf('\n  }\n', start));
+  assert.ok(body.includes('sendJson(res, 200, out)'), 'the slice must hold the whole route, or this test checks nothing');
   assert.match(body, /require\('\.\/engine\/updatestate'\)\.build\(updates, process\.platform\)/);
   assert.doesNotMatch(body, /beginInstall|poke|refresh|rollback\(|checkNow|readBody|writeFile/);
   const mod = fs.readFileSync(path.join(__dirname, 'updatestate.js'), 'utf8');
