@@ -51,6 +51,13 @@ premise above was added. NITs left: the notice line's length; the stub depends o
   a bound would only turn a finished gc red again. That is the call; a run that later shows slow fetches changes it.
 - The rise arm also checks the size-after line comes before the notice.
 
+## Review 3 (sonnet)
+
+- The header now says "more reachable commits missing than before", which is what the check compares.
+- The counts are a signal, not an inventory: rev-list cannot walk into a tree that is not on disk, so if the gc drops a
+  tree whose blobs were already missing, the total can stay flat. The notice no longer says "(no commits)"; the commit
+  count is the check that fails. A flat count does not prove nothing left the disk.
+
 ## Tests
 
 `tools/test-ci-runner-gc-11018.sh`: a new arm stands in a `missing()` that counts 3 before and 10 after. The job passes,
