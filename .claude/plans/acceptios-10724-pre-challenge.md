@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: acceptios-10724
-diff_hash: a4a64babceb0e7f4fd26fabbe6220f1b91240c345344538ee7aa93128461a2af
+diff_hash: 53d1d3ad87b8d8526b9fdcba37a4b9a6097cb60dc0fd1d3c6838ef7f1f96a99c
 validation: "ios/LogicTests/run-taskpage.sh on a frozen copy of HEAD: PASS 1347/1347. Controls: canAcceptBuild without the repeat test FAILs exactly the 2 when-it-shows checks; the beforeAccept line removed FAILs exactly the 2 check-words checks. server.ios-routes-6838.test.js 5/5. iPhone UI test runs on CI's hosted Macs."
 subdir_audit: "ios/Kosmos (TaskPageLogic, TaskPageModel, TaskPageView), ios/LogicTests/taskpage, ios/KosmosUITests/TaskPageActionsUITests, server.ios-routes-6838.test.js"
-timestamp: 2026-12-14T02:23:28Z
+timestamp: 2026-12-14T04:05:27Z
 iterations: 1
 converged: true
 ---
@@ -33,3 +33,4 @@ converged: true
 
 ## After the loop: CI
 The hosted iPhone run failed testAcceptTheBuildKeepsItRepeating on its last assertion only (the activity row), twice. The activity sits below the Accept block in a LazyVStack and sample task 4's history is long, so the row did not exist until scrolled to. The test now swipes up to it, as testAMessageIsSent does. Test-only; the app is unchanged. Verified on CI's hosted Macs (no simulator on the build Mac).
+The next run passed every test but failed the per-class count ("TaskPageActionsUITests=12/11"): ios/tools/ui-sample.sh pins each class's number and this branch adds the twelfth. The count and its comment now say 12; the ios.ui* tests pass (61).
