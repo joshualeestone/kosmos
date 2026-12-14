@@ -245,10 +245,25 @@ function clear(projectId) {
 }
 
 /* The cap in force (LOOP_CAP unless a test set it), for the board's log line. */
+/* kosmos#11043: the step before the pause, for the agent that posts and the agent that reads the room: how many times
+   agents' posts here have woken one another in the last hour, said only from half the cap (most rooms never come near
+   it, and a line on every post would cost every agent's reading), and as a warning from 80% of it. '' while a pause lasts
+   or the count is at the cap (pauseNote, senderNote and readerNote say those), below half, or on any error. Reads only:
+   it never starts, ends or moves a pause. No final full stop: callers add their own, as with senderNote. */
+function budgetNote(projectId, now = Date.now()) {
+  try {
+    const p = String(projectId);
+    if (pausedAt.has(p) && now - pausedAt.get(p) < LOOP_WINDOW_MS) return '';
+    const n = pausedAt.has(p) ? 0 : (wakes.get(p) || []).filter((t) => now - t < LOOP_WINDOW_MS).length;
+    if (n >= cap || n * 2 < cap) return '';
+    const tail = n + ' of ' + cap + ' times in the last hour. At ' + cap + ', Kosmos pauses agents waking each other in this project for an hour (your person\'s post in the room ends it)';
+    return (n * 5 >= cap * 4 ? 'Near the automatic limit: agents\' posts here have woken one another ' : 'Agents\' posts here have woken one another ') + tail;
+  } catch { return ''; }
+}
 function liveCap() { return cap; }
 
 /* A test that is about something else (the room valve) and sends many posts sets this high. */
 function setCapForTests(n) { cap = n; }
 function resetForTests() { wakes.clear(); said.clear(); pausedAt.clear(); pairWakes.clear(); throughWakes.clear(); cap = LOOP_CAP; }
 
-module.exports = { LOOP_CAP, LOOP_WINDOW_MS, paused, pausedNow, pairCanNow, noteWake, clear, liveCap, freesAt, pauseNote, senderNote, readerNote, pauseState, quietWhy, setCapForTests, resetForTests, pairCan, pairTake, pairRefund, PAIR_CAP, THROUGH_CAP };
+module.exports = { LOOP_CAP, LOOP_WINDOW_MS, paused, pausedNow, pairCanNow, noteWake, clear, liveCap, freesAt, pauseNote, senderNote, readerNote, budgetNote, pauseState, quietWhy, setCapForTests, resetForTests, pairCan, pairTake, pairRefund, PAIR_CAP, THROUGH_CAP };

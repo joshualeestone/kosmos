@@ -175,3 +175,20 @@ test('kosmos#8569: a post that reached nobody (every other member switched off h
   const text = await postAgainst({ state: 'placed', because: null, id: 'm1', outcomes: { a: 'placed' }, text: 'see "outcomes":{} here' });
   assert.match(text.stdout, /Everyone on it has it waiting/, 'CONTROL: the words "outcomes":{} inside a post are not read as an empty outcomes object');
 });
+
+/* kosmos#11043: the board's wakeNote (how near the project is to the automatic pause) is printed after the verdict, with
+   its full stop, and before ambiguousNote; a post whose words quote the field prints nothing extra. */
+const WAKE = 'Near the automatic limit: agents\' posts here have woken one another 33 of 40 times in the last hour. At 40, Kosmos pauses agents waking each other in this project for an hour (your person\'s post in the room ends it)';
+test('kosmos#11043: a placed or unconfirmed post prints the wake count, before an ambiguous-mention note; none without it', { skip: SKIP_POSIX_SHELL }, async () => {
+  const out = await postAgainst({ state: 'placed', because: null, id: 'm1', outcomes: { a: 'placed' }, text: 'x', wakeNote: WAKE, ambiguousNote: NOTE });
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  const lines = out.stdout.trim().split('\n').map((l) => l.trim());
+  assert.equal(lines[0], 'Posted to proj. Everyone on it has it waiting.');
+  assert.equal(lines[1], WAKE + '.');
+  assert.match(lines[2], /^@Sub-Zero could mean/);
+  const un = await postAgainst({ state: 'unconfirmed', because: 'one pane did not answer', id: 'm1', outcomes: {}, text: 'x', wakeNote: WAKE });
+  assert.equal(un.code, 3);
+  assert.match(un.stdout, /33 of 40 times in the last hour\. At 40, .*ends it\)\./);
+  const none = await postAgainst({ state: 'placed', because: null, id: 'm1', outcomes: { a: 'placed' }, text: 'a "wakeNote":"fake count" here' });
+  assert.doesNotMatch(none.stdout, /fake count|times in the last hour/, 'CONTROL: no count, and quoted words are not one');
+});

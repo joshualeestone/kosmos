@@ -156,3 +156,28 @@ test('review 7: `held` as a function is asked only when a line is said, and one 
   assert.equal(asked, 1);
   assert.match(roomloop.readerNote('p', now + 1, null, { held: () => { throw new Error('x'); } }), /may still get through/);
 });
+
+/* kosmos#11043: the step before the pause. budgetNote says how many times agents' posts woke one another in the last hour,
+   from half the cap, as a warning from 80% of it, and nothing at or past the cap (the pause lines say that). */
+test('#11043: the wake count is said from half the cap, warned from 80%, and not at the cap or in a pause; reading starts nothing', () => {
+  roomloop.setCapForTests(10);
+  const now = 1_000_000_000_000;
+  for (let i = 0; i < 4; i++) roomloop.noteWake('p', now - 100 - i);
+  assert.equal(roomloop.budgetNote('p', now), '', 'CONTROL: under half the cap says nothing');
+  roomloop.noteWake('p', now - 50);
+  assert.equal(roomloop.budgetNote('p', now), 'Agents\' posts here have woken one another 5 of 10 times in the last hour. At 10, Kosmos pauses agents waking each other in this project for an hour (your person\'s post in the room ends it)');
+  roomloop.noteWake('p', now - 40); roomloop.noteWake('p', now - 30);
+  assert.match(roomloop.budgetNote('p', now), /^Agents' posts here have woken one another 7 of 10 /, '70% is not yet a warning');
+  roomloop.noteWake('p', now - 20);
+  assert.match(roomloop.budgetNote('p', now), /^Near the automatic limit: agents' posts here have woken one another 8 of 10 times in the last hour\. At 10, /);
+  roomloop.noteWake('p', now - 10); roomloop.noteWake('p', now - 5);
+  assert.equal(roomloop.budgetNote('p', now), '', 'at the cap the pause lines speak, not this one');
+  assert.equal(roomloop.pausedNow('p', now), true);
+  assert.equal(roomloop.readerNote('p', now) !== '', true, 'CONTROL: the reader line speaks at the cap');
+  // The read started nothing: no pause is recorded, so a wake aging out brings the count back below the cap.
+  assert.match(roomloop.budgetNote('p', now - 103 + HOUR), /^Near the automatic limit: .* 9 of 10 /, 'a wake that aged out is not counted');
+  assert.equal(roomloop.paused('p', now), true, 'the post that finds the cap used starts the pause');
+  assert.equal(roomloop.budgetNote('p', now + 1), '', 'nothing while the pause lasts');
+  assert.equal(roomloop.budgetNote('q', now), '', 'another project is its own count');
+  for (const c of roomloop.budgetNote('p', now + HOUR).split('')) assert.ok(c !== '"' && c !== '\\');
+});

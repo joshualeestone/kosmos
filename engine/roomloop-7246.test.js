@@ -688,3 +688,42 @@ test('#11058 review 1: the person\'s missed post is "your person", even for a me
     assert.match(typedTo(tmux, 'you').join(''), /not sent to you, from your person/, 'a member named "you" took the person\'s post for its own');
   });
 });
+
+/* kosmos#11043: an agent's post that woke someone carries the room's wake count from half the cap (wakeNote), counted
+   with this post; a post that woke no one, a person's post and a post under half the cap carry none. */
+test('#11043: a waking post carries the count from half the cap, with this post in it; a post waking no one and a person\'s post do not', () => {
+  roomloop.setCapForTests(10);
+  withFleet(room(), (board) => {
+    for (let i = 0; i < 3; i++) assert.equal('wakeNote' in post(board, 'angel', '@monalisa ping ' + i).sent, false, 'under half the cap');
+    const quiet = post(board, 'angel', 'a note to the room, addressed to no one');
+    assert.deepEqual(quiet.woke, [], 'fixture: it woke no one');
+    assert.equal('wakeNote' in quiet.sent, false, 'CONTROL: a post that woke no one carries no count');
+    post(board, 'angel', '@monalisa ping 3');
+    const fifth = post(board, 'angel', '@pigeonpete @monalisa ping 4');
+    assert.deepEqual(fifth.woke.sort(), ['monalisa', 'pigeonpete'], 'fixture: it woke two, and counts once');
+    assert.equal(fifth.sent.wakeNote, roomloop.budgetNote(PROJECT), 'the note is roomloop\'s words');
+    assert.match(fifth.sent.wakeNote, /^Agents' posts here have woken one another 5 of 10 times in the last hour\./, 'counted with this post');
+    const quietLater = post(board, 'angel', 'another note to the room, addressed to no one');
+    assert.deepEqual(quietLater.woke, [], 'fixture: it woke no one');
+    assert.equal('wakeNote' in quietLater.sent, false, 'a post that woke no one carries no count, even past half the cap');
+    for (let i = 5; i < 8; i++) post(board, 'angel', '@monalisa ping ' + i);
+    assert.match(post(board, 'angel', '@monalisa ping 8').sent.wakeNote, /^Near the automatic limit: .* 9 of 10 /);
+    assert.equal('wakeNote' in post(board, 'angel', '@monalisa ping 9').sent, false, 'at the cap the pause lines speak');
+    const keys = Object.keys(post(board, 'angel', '@monalisa @pigeonpete over').sent);
+    assert.equal('wakeNote' in Object.fromEntries(keys.map((k) => [k, 1])), false, 'a paused post carries no count');
+    const person = messages.sendPost({ operator: true, project: PROJECT, text: '@monalisa are you there' }, board.agents, MEMBERS);
+    assert.equal('wakeNote' in person, false, 'a person\'s post never carries it');
+  });
+});
+
+test('#11043: when both are given, wakeNote comes before ambiguousNote, which kosmos post reads anchored on the end', () => {
+  roomloop.setCapForTests(4);
+  // kosmos#8270's note: an agent on this computer but not on the project, named with @, is said in ambiguousNote's slot.
+  withFleet([...room(), fleet.agent('kano', { state: 'idle', displayName: 'Kano' })], (board) => {
+    post(board, 'angel', '@monalisa ping'); post(board, 'angel', '@monalisa ping again');
+    const s = post(board, 'angel', '@monalisa and @kano ping').sent;
+    assert.ok(s.wakeNote && s.ambiguousNote, 'fixture: both notes');
+    const keys = Object.keys(s);
+    assert.equal(keys[keys.length - 1], 'ambiguousNote');
+  });
+});
