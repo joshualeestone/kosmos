@@ -131,17 +131,18 @@ async function run(engine, setting, viewport, opts) {
         return enc({});
       };
     }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams)]);
-    await page.goto(PAGE);
-    await page.evaluate(async () => {
+    // kosmos#11113: opts.tabCreate boots the page on /?tab=create, the deep link that does not go through openCreate.
+    await page.goto(opts && opts.tabCreate ? PAGE + '?tab=create' : PAGE);
+    await page.evaluate(async (tabCreate) => {
       const fr = document.getElementById('firstrun');
       if (fr) { fr.hidden = true; fr.style.display = 'none'; }
       for (const el of document.querySelectorAll('[inert]')) el.inert = false;
       // Recorded, then the page's own: the team step really opens, so its Back is pressed where a person presses it.
       const realTeamCreate = window.openTeamCreate;
       window.openTeamCreate = (key) => { window.__calls.push(['openTeamCreate', key]); return realTeamCreate(key); };
-      openCreate();
+      if (!tabCreate) openCreate();
       await new Promise((r) => setTimeout(r, 150));
-    });
+    }, Boolean(opts && opts.tabCreate));
     await page.click('#cstep-kind [data-path="team"]');
     await page.waitForTimeout(300);
     return { page, browser, errs };
@@ -727,6 +728,31 @@ const screen = (page) => page.evaluate(() => {
       chk(wf === '', `${name}: #10432 workflow-only with only a module: no "No team has a workflow" line`, JSON.stringify(wf));
       chk(nt.errs.length === 0, `${name}: #10432 no page errors (no teams)`, nt.errs.join(' | '));
       await nt.browser.close();
+    }
+    /* --- kosmos#11113: New Agent reached without openCreate still asks whether the marketplace is on --- */
+    {
+      const tc = await run(engine, 'on', null, { tabCreate: true });
+      chk(await shown(tc.page, 'cstep-market') && !(await shown(tc.page, 'cstep-team')), `${name}: #11113 /?tab=create with the switch on: the Team card opens the marketplace`);
+      chk(tc.errs.length === 0, `${name}: #11113 no page errors (?tab=create, on)`, tc.errs.join(' | '));
+      await tc.browser.close();
+      const tcOff = await run(engine, 'off', null, { tabCreate: true });
+      chk(await shown(tcOff.page, 'cstep-team') && !(await shown(tcOff.page, 'cstep-market')), `${name}: #11113 CONTROL: /?tab=create with the switch off opens the Team step`);
+      await tcOff.browser.close();
+      // A kept form (createEnter within its window) skips openCreate too: switched on since the last open, it reads on.
+      const kf = await run(engine, 'off', null);
+      chk(await shown(kf.page, 'cstep-team'), `${name}: #11113 precondition: the first open read off`);
+      await kf.page.evaluate(async () => {
+        window.__mkSetting = 'on';
+        CREATE_KEPT = Date.now();
+        createEnter();
+        await new Promise((r) => setTimeout(r, 150));
+        cstep('kind');
+      });
+      await kf.page.click('#cstep-kind [data-path="team"]');
+      await kf.page.waitForTimeout(300);
+      chk(await shown(kf.page, 'cstep-market'), `${name}: #11113 a kept form opened again reads the switch again (switched on since: the marketplace)`);
+      chk(kf.errs.length === 0, `${name}: #11113 no page errors (kept form)`, kf.errs.join(' | '));
+      await kf.browser.close();
     }
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     /* kosmos#11093: a carousel's later cards sit past the edge inside their own scroller, which is the point of it; what

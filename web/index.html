@@ -76986,6 +76986,7 @@ function createEnter() {
   CREATE_KEPT = 0;
   document.getElementById('create-msg').textContent = '';
   createKeptLine(true);   // kosmos#8051 item 1: say why the old form is back
+  marketRead();   // kosmos#11113: a kept form skips openCreate, so it asks too (the switch may have moved since)
   cstep('name');
   if (document.body.classList.contains('consolidated')) openConsolidatedCreate(); else showTab('create');
   document.getElementById('create-name').focus();
@@ -106029,6 +106030,8 @@ if (BOOT_TAB === 'settings' && PARAMS.get('sec')) settingsOpen(PARAMS.get('sec')
 // exactly the failure the instruction editor had when it shipped enabled and
 // empty on its own deep link.
 if (BOOT_TAB === 'create') loadRoles(undefined, true);
+// kosmos#11113: and asks whether the marketplace is on, as openCreate does; this deep link never goes through it.
+if (BOOT_TAB === 'create') marketRead();
 /* 🔑 THE BOARD NEEDS THE CATALOGUE TOO, and until now only the create form
    ever fetched it. An agent card reads its role out of the agent's own
    instruction file as prose, so "project manager" is what is on disk and what
