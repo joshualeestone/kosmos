@@ -2,15 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: uirunner-11018
-diff_hash: 1208774b00e5db4ba049a033e215887605d7472602e77133b9190bcabcea4d8a
+diff_hash: a3a6c24e9742a0cb4cb1d5eae083a613b3ab5c400c44f3f17d727f7654d1493f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-13T22:07:59Z
+timestamp: 2026-12-14T05:12:49Z
 iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+Restamped after a clean rebase onto main (git range-diff: all six branch commits unchanged, no line of the change moved; main had added a design-shot upload step to the ui halves, which uses $RUNNER_TEMP and upload-artifact and runs on any runner).
 
 **Iterations:** 5
 **Converged:** Yes
