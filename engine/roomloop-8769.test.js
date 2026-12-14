@@ -158,7 +158,8 @@ test('review 7: `held` as a function is asked only when a line is said, and one 
 });
 
 /* kosmos#11043: the step before the pause. budgetNote says how many times agents' posts woke one another in the last hour,
-   from half the cap, as a warning from 80% of it, and nothing at or past the cap (the pause lines say that). */
+   from half the cap, as a warning from 80% of it, at the cap with no pause begun as the last word before one, and
+   nothing while a pause lasts (the pause lines say that). */
 test('#11043: the wake count is said from half the cap, warned from 80%, and not at the cap or in a pause; reading starts nothing', () => {
   roomloop.setCapForTests(10);
   const now = 1_000_000_000_000;

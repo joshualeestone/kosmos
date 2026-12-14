@@ -256,7 +256,7 @@ function budgetNote(projectId, now = Date.now()) {
     if (pausedAt.has(p) && now - pausedAt.get(p) < LOOP_WINDOW_MS) return '';
     const n = pausedAt.has(p) ? 0 : (wakes.get(p) || []).filter((t) => now - t < LOOP_WINDOW_MS).length;
     if (n * 2 < cap) return '';
-    /* Review 1: the post that uses the last wake is told, since no pause line reaches its sender until the next post. */
+    /* The post that uses the last wake is told, since no pause line reaches its sender until the next post. */
     if (n >= cap) {
       return 'At the automatic limit: agents\' posts here have woken one another ' + n + ' of ' + cap + ' times in the last hour. The next agent post '
         + 'here starts a pause of an hour, in which a post wakes no one unless it asks exactly one member (your person\'s post in the room ends it)';
