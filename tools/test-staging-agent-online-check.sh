@@ -88,6 +88,7 @@ card() {  # <name> -> a status card JSON for the scenario state
   #    slow/flapping -> cannot-tell (exit 2), not a hard refuse.
   case "$st" in
     flip-wedge) if [ "${POLLNUM:-1}" -le 1 ]; then st=idle; else st=trust-wedge; fi ;;
+    idle-then-imports) if [ "${POLLNUM:-1}" -le 1 ]; then st=idle; else st=imports; fi ;;
     idle-once)  if [ "${POLLNUM:-1}" -le 1 ]; then st=idle; else st=stopped-forever; fi ;;
   esac
   case "$st" in
@@ -656,6 +657,8 @@ run_case "#11050: Claude on the imports question, OpenAI answered -> pass with C
 run_case "#11050: Claude on the imports question, OpenAI wedged -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-wedge
 run_case "#11050: Claude on the imports question, OpenAI on a usage limit -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-limit
 run_case "#11050: the imports question on the OpenAI arm too is not excused there (a refusal), so no arm answered -> cannot-tell (2)" 2 --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-both
+run_case "#11050 review 1: the imports question on an account the check fell back to stays cannot-tell (2)" 2 --expect "on an account the check fell back to" --reject "PASS" MOCK_ACCOUNTS=claude-default-out MOCK_AGENT_STATE=claude-imports-openai-ok
+run_case "#11050 review 1: idle on one poll, then the imports question: not two online polls, never a pass (2)" 2 --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle-then-imports
 run_case "#11050 control: a near miss of the board's sentence stays a refusal (1)" 1 --expect "first-run wedge" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=imports-near
 run_case "a rate_limited account -> cannot-tell (2), not a refusal" 2 --expect "rate-limited" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=rate-limited
 # #9701: a board that sends reason codes is routed on the code, never on the words.

@@ -15,6 +15,12 @@ The 0.8.60 promote rerun on the build Mac refused (PROMOTE_RUN_EXIT=21): the gat
 - Pointing the gate at another account: account-g's agents were each asked once by a person, so a new folder meets the same question.
 - Removing the @imports on the build Mac: strips the fleet rules from every agent and hides what a customer with imports sees.
 
+## Review 1
+- The imports verdict now comes after the fallback check: on an account the check fell back to, the question stays cannot-tell (exit 2), as before this change.
+- A test for idle on one poll, then the question: never a pass (exit 2).
+- The script comment says why an older board never reaches the verdict.
+- Deferred: a distinct exit code for "passed, Claude first message not tested". The verdict line is printed in the promote log the release owner reads before saying served, and a new code changes the contract of four callers (promote-channel, promote-run, win-staging-verified and the hand check).
+
 ## Weakest premise
 On a run that meets this question, Claude's own first-message path is not exercised; a build that broke only Claude's first message would pass that run. For 0.8.60 that path was shown on 12-12 (the same board answered "ready"). If Claude Code shows this question on most new folders from now on, the fix is a gate account whose CLAUDE.md has no imports, set up by the machine's owner.
 
@@ -22,10 +28,12 @@ On a run that meets this question, Claude's own first-message path is not exerci
 - Claude on the question, OpenAI answered: exit 0, "PASS (Claude first message NOT tested)".
 - Claude on the question, OpenAI wedged or on a usage limit: exit 2.
 - The same words on the OpenAI arm too: exit 2 (OpenAI refused, no arm answered).
+- On a fallback account: exit 2. Idle, then the question: exit 2.
 - Control: a near miss of the sentence stays a refusal (exit 1).
 - Pin: the gate's sentence equals engine/status.js IMPORTS_BECAUSE.
 - The cases use a board that sends reason codes (#9701), as every promoted board does; on an older board the words "its folder" read as the trust prompt, a refusal.
 - Mutants: the check removed, 4 red; the pass without OpenAI, 3 red.
+- yarn test:pre-pr passed (772 pass, 0 fail); the whole gate test file passed (166 checks) before review 1.
 
 ## After merge
 0.8.60 promotes from a tools worktree at da3b52ee02 plus only this commit (Splinter 18:59), named in the GO.
