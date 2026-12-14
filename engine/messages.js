@@ -4320,13 +4320,29 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
        would be noise on the arm that is explicitly not addressed to them.
        Counted from the log this send already read; posts they sent or
        received do not count as missed. */
-    const missed = log.filter((m) => m && m.kind === 'post' && m.project === projectId
-      && Date.parse(m.at) >= windowFrom && m.from !== name
-      && Array.isArray(m.to) && (!m.to.includes(name) || (m.outcomes && m.outcomes[name] === roomhold.QUIET))).length;   // #7246 slice 2: a quiet post did not reach it either
+    /* kosmos#11058: a person's post is never the reader's own, even if an agent were named "you" (from: 'you' is the
+       person's mark, with operator: true). */
+    const missedRows = log.filter((m) => m && m.kind === 'post' && m.project === projectId
+      && Date.parse(m.at) >= windowFrom && (m.operator === true || m.from !== name)
+      && Array.isArray(m.to) && (!m.to.includes(name) || (m.outcomes && m.outcomes[name] === roomhold.QUIET)));   // #7246 slice 2: a quiet post did not reach it either
+    const missed = missedRows.length;
+    /* kosmos#11058: and who wrote them, so the reader can judge whether to read the room (a Windows agent took the count
+       for its own post; on this computer 11,342 agent posts matched a member's name exactly, and a post's sender must be
+       a member spelled exactly, so the reader's own post never counts). Names in the order they first posted, the person
+       as "your person", at most three, then how many more. Session names hold no bracket (create.js), so none can end the
+       note early. */
+    const missedBy = [];
+    for (const m of missedRows) {
+      const who = m.operator === true ? 'your person' : typeof m.from === 'string' && m.from && !/[\[\]]/.test(m.from) ? m.from : 'someone';
+      if (!missedBy.includes(who)) missedBy.push(who);
+    }
+    const byWords = missedBy.length > 3 ? missedBy.slice(0, 3).join(', ') + ' and ' + (missedBy.length - 3) + ' more'
+      : missedBy.length > 1 ? missedBy.slice(0, -1).join(', ') + ' and ' + missedBy[missedBy.length - 1] : (missedBy[0] || '');
     const catchUp = asksMember(name) && missed > 0   // round 6: a member woken by rule B (an answer to its post) too
       /* kosmos#7886 item 4: "did not reach you" read as a delivery failure. */
       ? ' [This room has been talking without you: ' + missed + ' earlier post'
-        + (missed === 1 ? ' in the last hour was' : 's in the last hour were') + ' not sent to you.'
+        + (missed === 1 ? ' in the last hour was' : 's in the last hour were') + ' not sent to you'
+        + (byWords ? ', from ' + byWords : '') + '.'
         + ' Read the room with: kosmos room ' + projectId + ']'
       : '';
     /* #4624: posts held for this member in this room while it was working ride on this arrival, as one

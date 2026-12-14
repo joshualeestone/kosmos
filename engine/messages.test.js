@@ -2834,7 +2834,7 @@ test('a member brought in later is told what the room said without them, and onl
     const typed = tmux.pastedMessages().filter((t) => typeof t === 'string' && t.startsWith('['));
     const toApril = typed.find((t) => t.includes('message from your colleague'));
     const toMara = typed.find((t) => t.includes('background from your colleague'));
-    assert.match(toApril, /This room has been talking without you: 2 earlier posts in the last hour were not sent to you\. Read the room with: kosmos room saturday-plans\]$/,
+    assert.match(toApril, /This room has been talking without you: 2 earlier posts in the last hour were not sent to you, from leo\. Read the room with: kosmos room saturday-plans\]$/,
       'the mentioned late arrival was not told what she missed');
     // kosmos#7246 slice 2: an unaddressed member is quiet now: mara (the background recipient) is typed nothing at
     // all, so she can carry no missed count.
