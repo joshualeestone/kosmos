@@ -245,7 +245,7 @@ R="$T/mcrepo"; rm -rf "${R:?}"; mkdir -p "$R"
 if [ -z "$mcl" ]; then fail "the mcommits() line was not found in the workflow body"
 elif ! (cd "$R" && G init -q && G commit -q --allow-empty -m a && G commit -q --allow-empty -m b && G commit -q --allow-empty -m c); then fail "could not build the missing-commit repo"
 else
-  c0="$(cd "$R" && bash -eo pipefail -c "$mcl"'; mcommits')"
+  c0="$(cd "$R" && GIT_NO_LAZY_FETCH=1 bash -eo pipefail -c "$mcl"'; mcommits')"
   mid="$(cd "$R" && G rev-parse HEAD~1)"; rm -f "$R/.git/objects/${mid:0:2}/${mid:2}"
   c1="$(cd "$R" && GIT_NO_LAZY_FETCH=1 bash -eo pipefail -c "$mcl"'; mcommits')"
   [ "$c0" = 0 ] && [ "$c1" = 1 ] && pass "the real mcommits() counts a deleted reachable commit (0 before, 1 after)" || fail "real mcommits(): $c0 before the delete, $c1 after"

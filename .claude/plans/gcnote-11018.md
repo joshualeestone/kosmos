@@ -65,6 +65,14 @@ premise above was added. NITs left: the notice line's length; the stub depends o
 - Not done: telling a tree from a blob in the notice. rev-list --missing=print cannot type a missing object, and a
   missing tree only slows a history read by a lazy fetch; that cost is the weakest premise above.
 
+## Review 5 (sonnet)
+
+- The comment at the notice no longer argues that failing there protected nothing (the same is true of the kept commit
+  check, whose point is the signal); the reason is here. Why commits still fail: a missing commit breaks the history
+  test.yml reads (#1794), which a red run should say; a missing blob or tree is fetched again on demand.
+- The counts before any change now fail with an error line too.
+- Not done: a step summary for the count. The notice carries the number, and after merge it is recorded on #11018.
+
 ## Tests
 
 `tools/test-ci-runner-gc-11018.sh`: a new arm stands in a `missing()` that counts 3 before and 10 after. The job passes,
