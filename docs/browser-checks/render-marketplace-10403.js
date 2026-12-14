@@ -215,6 +215,11 @@ const screen = (page) => page.evaluate(() => {
     const heads = s.sections.filter((x) => x.shelf.startsWith('g:'));
     const all = heads.flatMap((x) => x.tiles.map((t) => t.name)).sort();
     chk(all.join() === TEAMS.map(NAME).sort().join(), `${name}: control: every team once in its heading's shelf`, all.join());
+    // kosmos#11102: the Money top list's title counts the rows it shows, so it never promises nine it does not have.
+    const money = await page.evaluate(() => { const m = document.querySelector('#mk-list [data-shelf="money"]');
+      return m ? { title: m.querySelector('h3').textContent, rows: m.querySelectorAll('.mk-row').length } : null; });
+    chk(money && money.rows >= 1 && money.rows <= 9 && money.title === ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][money.rows] + ' for Money',
+      `${name}: the Money list's title is the number of rows it shows`, JSON.stringify(money));
     chk(heads.map((x) => x.head).join('|') === 'Marketing and sales|Money|Strange|<b>Bold</b> heading|Home and family', `${name}: shelves by heading, business first, A to Z`, heads.map((x) => x.head).join('|'));
     const last = s.sections[s.sections.length - 1] || { tiles: [] };
     chk(last.tiles.length === 1 && last.tiles[0].scratch && last.tiles[0].name === 'Start from scratch', `${name}: Build your own, from scratch, comes last`, JSON.stringify(last));
@@ -356,6 +361,16 @@ const screen = (page) => page.evaluate(() => {
     const lsn = await lane();
     chk(JSON.stringify(lsn.you) === JSON.stringify(['You signeach timesheet']) && lsn.youLane === 'sign' && /Waits for you1step/.test(lsn.waits),
       `${name}: with no order too, a person step hangs off its agent's last step`, JSON.stringify(lsn));
+    // kosmos#11102: the lane's caption is the steps' own verbs, so it is escaped like every other catalogue word, and the
+    // widest lane leaves room before its right edge.
+    await page.evaluate(() => { window.__noOrder = false; window.__steps = [{ from: 'clerk', does: '<img src=x onerror="window.__pwned=1">', what: 'each entry' },
+      { from: 'lead', does: 'approve', what: 'the books' }, { from: 'lead', does: 'post', what: 'the books' }, { from: 'lead', does: 'pay', what: 'the books' }]; openMarketTeam('books'); });
+    await page.waitForTimeout(400);
+    const lx = await page.evaluate(() => { const g = document.querySelector('#mkd-flow .mkf-grid'); const sm = document.querySelector('#mkd-flow .mkf-youlane small');
+      const right = Math.max(...Array.from(g.querySelectorAll('.mkf-step')).map((e) => e.getBoundingClientRect().right));
+      return { cap: sm ? sm.textContent : '', img: !!(sm && sm.querySelector('img')), pwned: !!window.__pwned, room: g.getBoundingClientRect().right - right }; });
+    chk(/^<img src=x/.test(lx.cap) && !lx.img && !lx.pwned, `${name}: the lane's caption is text, never markup`, JSON.stringify(lx));
+    chk(lx.room >= 8, `${name}: the lane's last box leaves room before the lane's right edge`, JSON.stringify(lx));
     // "The person" is "you", with the verb that follows it in the form that follows "you".
     const said = await page.evaluate(() => ['Marks the binder as a draft until the person approves it.', 'Reads each posting the person saves, once the person says so.',
       'Notes where the person is and what the person has.', 'Brings it to the person, or the approver they named.', 'The person signs each one.', 'Files the personal budget.'].map((l) => marketFlowSplit(l).head));
@@ -396,7 +411,14 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     const up = await page.evaluate(() => ({ view: MARKET_VIEW, shown: !document.getElementById('cstep-market').hidden, back: document.getElementById('create-path-back').textContent }));
-    chk(up.view === null && up.shown && up.back === '\u2190 Back', `${name}: and it returns to Discover, inside the store`, JSON.stringify(up));
+    chk(up.view === null && up.shown && up.back === '\u2190 Choose another kind', `${name}: and it returns to Discover, inside the store`, JSON.stringify(up));
+    // kosmos#11102: at Discover itself, Back says where it goes, and goes there: the choice of kind.
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
+    chk(await page.evaluate(() => !document.getElementById('cstep-kind').hidden && document.getElementById('cstep-market').hidden),
+      `${name}: from Discover, "Choose another kind" goes to the choice of kind`);
+    await page.click('#cstep-kind .nak-btn[data-path="team"]');   // and back into the store for what follows
+    await page.waitForTimeout(250);
     // The next team's page shows its tile line again: here a team whose detail does not answer, so the line is all.
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="home"]');
     await page.waitForTimeout(250);

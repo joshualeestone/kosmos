@@ -11131,7 +11131,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mkf-sw-you { background: var(--bg-elevated); border: 2px dashed var(--gold); }
 .mkf-keyline { display: inline-block; width: 24px; border-top: 1.5px solid var(--label-2); }
 .mkf-scroll { overflow-x: auto; border-radius: 14px; border: 1px solid var(--separator); scrollbar-width: thin; }
-.mkf-grid { --mkf-cols: 1; --mkf-lanes: 1; position: relative; display: grid; grid-template-columns: 9.25rem repeat(var(--mkf-cols), minmax(7.5rem, 1fr));
+.mkf-grid { --mkf-cols: 1; --mkf-lanes: 1; padding-right: 12px; position: relative; display: grid; grid-template-columns: 9.25rem repeat(var(--mkf-cols), minmax(7.5rem, 1fr));
             grid-template-rows: repeat(var(--mkf-lanes), minmax(3.75rem, auto)); column-gap: 14px; min-width: min-content; }
 .mkf-band { grid-column: 1 / -1; background: var(--bg-elevated); border-top: 1px solid var(--separator); z-index: 0; }
 .mkf-band.mkf-alt { background: color-mix(in srgb, var(--k-ink) 3%, var(--bg-elevated)); }
@@ -72550,7 +72550,7 @@ function cstep(which) {
   /* #4556: Back to the three-way choice, only from a path's second screen. */
   document.getElementById('create-path-back').hidden = !(which === 'role' || which === 'team' || which === 'market');
   // kosmos#10403: from scratch in the marketplace, this Back returns to the marketplace, so it says so.
-  document.getElementById('create-path-back').textContent = (which === 'team' && TEAM_VIA_MARKET) ? '\u2190 Discover' : (which === 'market' ? (MARKET_VIEW ? '\u2190 Discover' : '\u2190 Back') : '\u2190 Choose another kind');
+  document.getElementById('create-path-back').textContent = (which === 'team' && TEAM_VIA_MARKET) ? '\u2190 Discover' : (which === 'market' ? (MARKET_VIEW ? '\u2190 Discover' : '\u2190 Choose another kind') : '\u2190 Choose another kind');
   if (which === 'team') teamStepScratchLayout(TEAM_VIA_MARKET);
   /* Mona's review: one back link on a second screen, "Choose another kind"; All agents is one step further back.
      #4557 round 30: the same on the team step, whose own Back (#tc-back) returns to the Team screen. */
@@ -72708,6 +72708,7 @@ const MARKET_ART = {
   'family-budget': { dark: false, icon: true },
   'help-desk': { dark: true, icon: true },
   'hiring-pipeline': { dark: true, icon: true },
+  'home-paperwork': { dark: true, icon: true },
   'inbox-zero': { dark: false, icon: true },
   'invoice-chaser': { dark: false, icon: true },
   'invoice-reader': { dark: true, icon: true },
@@ -72727,6 +72728,7 @@ const MARKET_ART = {
   'release-notes': { dark: true, icon: true },
   'rfp-and-pitch': { dark: true, icon: true },
   'risk-and-compliance-review': { dark: false, icon: true },
+  'sales-lead-generation': { dark: true, icon: true },
   'sales-tax-prep': { dark: false, icon: true },
   'slide-maker': { dark: false, icon: false },
   'social-replies': { dark: true, icon: true },
@@ -72749,7 +72751,7 @@ const MARKET_SHELVES = [
     keys: ['weekly-ops-report', 'policy-answers', 'release-notes', 'pipeline-report', 'expense-review', 'social-replies'] },
   { id: 'new', kind: 'rows', title: 'New in the marketplace',
     keys: ['hiring-pipeline', 'nda-desk', 'pricing-and-catalog', 'refund-desk', 'on-call-summary', 'rfp-and-pitch'] },
-  { id: 'money', kind: 'top', group: 'Money', title: 'Nine for Money', note: 'Bills, the monthly close and more.' },
+  { id: 'money', kind: 'top', group: 'Money', title: '{n} for Money', note: 'Bills, the monthly close and more.' },
   { id: 'home', kind: 'pairs', title: 'At home', note: 'For the household: budget, trips, paperwork and a job search.',
     keys: ['family-budget', 'trip-planner', 'home-paperwork', 'job-search'] },
   { id: 'modules', kind: 'modules', title: 'Modules', note: 'One agent for one job.' },
@@ -72790,11 +72792,12 @@ function marketSay(text) { const m = document.getElementById('mk-msg'); m.textCo
    whole list ({ shelf }). Kept while a team's page is open, so Back returns to the same place. */
 let MARKET_VIEW = null;
 /* The team page's Back names where it returns: the list it was opened from, else Discover. */
+const MARKET_COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 function marketBackLabel() {
   const v = MARKET_VIEW;
-  if (!document.getElementById('cstep-market').hidden) document.getElementById('create-path-back').textContent = v ? '\u2190 Discover' : '\u2190 Back';
+  if (!document.getElementById('cstep-market').hidden) document.getElementById('create-path-back').textContent = v ? '\u2190 Discover' : '\u2190 Choose another kind';
   const sh = v && v.shelf ? MARKET_SHELVES.find((s) => s.id === v.shelf) : null;
-  const to = v ? (v.group || (v.modules ? 'Modules' : (sh && sh.title) || 'Discover')) : 'Discover';
+  const to = v ? (v.group || (v.modules ? 'Modules' : (sh && !sh.title.includes('{n}') && sh.title) || 'Discover')) : 'Discover';
   document.getElementById('mk-back').textContent = '\u2190 ' + to;
 }
 function marketShown() {
@@ -72867,8 +72870,9 @@ function paintMarketplace() {
     } else if (sh.kind === 'threes') {
       html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-threes">' + list.slice(0, 3).map((t) => marketPic(t, 'tile', true)).join('') + '</div>', list.length > 3);
     } else if (sh.kind === 'top') {
-      // See All opens the whole heading, under the heading's own name (it holds more than nine).
-      html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-rows">' + list.slice(0, 9).map((t, i) => marketRow(t, i + 1, false)).join('') + '</div>', list.length > 9, 'g:' + sh.group);
+      // See All opens the whole heading, under the heading's own name (it holds more than nine). The title counts the
+      // rows it shows, so a shorter list never promises nine (kosmos#11102).
+      html += marketShelf(sh.id, sh.title.replace('{n}', MARKET_COUNT_WORD[Math.min(list.length, 9)]), sh.note, '<div class="mk-rows">' + list.slice(0, 9).map((t, i) => marketRow(t, i + 1, false)).join('') + '</div>', list.length > 9, 'g:' + sh.group);
     } else {
       const cls = sh.kind === 'modules' ? ' mk-modules' : '';
       html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-rows' + cls + '">' + list.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', list.length > 6)
@@ -73016,18 +73020,25 @@ function marketSignClause(line) {
    Payable that made "Sends a change of bank details, a likely duplicate or a sign of fraud straight to the person" read
    as the agent changing bank details). A longer one ends at a word with an ellipsis, and so does one whose line goes on.
    The lane speaks to the reader, so the catalogue's "the person" is "you". */
-/* "The person reads" is "you read": the catalogue's verbs after "the person", in the form that follows "you". */
-const MARKET_YOU_VERB = { is: 'are', was: 'were', has: 'have', does: 'do', goes: 'go', says: 'say', reads: 'read', sends: 'send', files: 'file',
-  approves: 'approve', decides: 'decide', saves: 'save', hands: 'hand', checks: 'check', confirms: 'confirm', signs: 'sign', posts: 'post',
-  pays: 'pay', publishes: 'publish', books: 'book', wants: 'want', needs: 'need', chooses: 'choose', asks: 'ask', gets: 'get', keeps: 'keep',
-  names: 'name', picks: 'pick', writes: 'write', adds: 'add', replies: 'reply', opens: 'open', sees: 'see', knows: 'know', prefers: 'prefer',
-  agrees: 'agree', marks: 'mark', uses: 'use', likes: 'like', answers: 'answer', receives: 'receive', reviews: 'review', sets: 'set' };
+/* "The person reads" is "you read": the word after "the person", in the form that follows "you". Irregular forms and
+   the words ending in "s" that are not verbs are listed; every other word takes the third-person rule, so a verb no list
+   names still reads right (kosmos#11102). */
+function marketYouVerb(w) {
+  const listed = { is: 'are', was: 'were', has: 'have', always: 'always', sometimes: 'sometimes', perhaps: 'perhaps' };
+  const lw = String(w).toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(listed, lw)) return listed[lw];
+  if (/ies$/.test(lw)) return w.slice(0, -3) + 'y';
+  if (/(ch|sh|ss|x|zz|o)es$/.test(lw)) return w.slice(0, -2);
+  if (/s$/.test(lw) && !/(ss|us|is)$/.test(lw)) return w.slice(0, -1);
+  return w;
+}
 function marketFlowSplit(line) {
   // A rewrite at the start of a sentence keeps its capital ("The person" is "You").
   const cap = (m, word) => (m.charAt(0) === 'T' ? word.replace(/^./, (c) => c.toUpperCase()) : word);
   let t = String(line).replace(/\bthe person you name\b/gi, (m) => cap(m, 'whoever you name')).replace(/\s+straight to the person\b/gi, ' to you').replace(/,?\s+and changes nothing\b/gi, '')
     .replace(/\bthe person's\b/gi, (m) => cap(m, 'your'))
-    .replace(/\bthe person\b(\s+(\w+))?/gi, (m, sp, w) => cap(m, 'you') + (w ? sp.replace(w, MARKET_YOU_VERB[w.toLowerCase()] || w) : '')).trim();
+    .replace(/\bthe person\b((?:\s+(?:always|sometimes|perhaps|also|only|never|still|then|usually|often|first))*)(\s+(\w+))?/gi,
+      (m, adv, sp, w) => cap(m, 'you') + adv + (w ? sp.replace(w, marketYouVerb(w)) : '')).trim();   // past any adverb to the verb
   const end = t.search(/[.;](\s|$)/);
   let head = end > 0 ? t.slice(0, end) : t;
   let cut = end > 0 && t.slice(end + 1).trim() !== '';
@@ -73135,7 +73146,7 @@ function marketFlow(d) {
   });
   /* The lane for you is drawn only when a step waits for you; a conservative reading finding none says nothing about it. */
   if (signs) html += '<div class="mkf-lane mkf-youlane" style="grid-row:' + (youLane + 1) + '"><span class="mkf-face mkf-youface" aria-hidden="true">You</span><span><b>You</b><small>'
-    + doesWhat + (named ? ', or whoever you name' : '') + '</small></span></div>'
+    + esc(doesWhat + (named ? ', or whoever you name' : '')) + '</small></span></div>'
     + '<div class="mkf-band mkf-youband" style="grid-row:' + (youLane + 1) + '"></div>';
   // One number per step, in reading order (left to right, then top to bottom), the same on a computer and a phone.
   const numOf = new Map(steps.filter((s) => s.kind === 'agent').sort((a, b) => a.col - b.col || a.lane - b.lane).map((s, i) => [s.id, i + 1]));
