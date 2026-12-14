@@ -687,6 +687,9 @@ run_case "#11061: the imports question with its code external_imports, OpenAI an
 run_case "#11061: the code with reworded words is still the imports question (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_IMPORTS_KIND=coded-reworded HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
 run_case "#11061: the imports sentence under another code is that other question: a refusal (1)" 1 --expect "first-run wedge" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_IMPORTS_KIND=wrongcode HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
 run_case "#11061: the code still needs this machine's own import line: with none it is the build's, a refusal (1)" 1 --expect "this build raised it itself" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok MOCK_IMPORTS_KIND=coded HOME="$H11050/none" AGENT_WORKFORCE_HOME="$H11050/none"
+# kosmos#11061 review 2: the control for MOCK_IMPORTS_KIND being cleared. The caller exports wrongcode; the case names no
+# kind, so it must see the sentence alone (0.8.60's shape) and pass. Left uncleared, the export makes it a refusal.
+MOCK_IMPORTS_KIND=wrongcode run_case "#11061 review 2: the CALLER exports MOCK_IMPORTS_KIND=wrongcode; a case naming no kind still sees the sentence alone (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/imp" AGENT_WORKFORCE_HOME="$H11050/imp"
 run_case "a rate_limited account -> cannot-tell (2), not a refusal" 2 --expect "rate-limited" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=rate-limited
 # #9701: a board that sends reason codes is routed on the code, never on the words.
 run_case "coded board: reason null, idle -> online (0)" 0 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-idle
