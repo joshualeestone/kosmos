@@ -64,7 +64,7 @@ function build(u, platform) {
     // Windows only: the update helper's own journal, which does record a success, and a helper that refused.
     journal: journal && typeof journal === 'object' && journal.state && journal.state !== 'none'
       ? { state: str(journal.state), phase: str(journal.phase), outcome: str(journal.outcome),
-        because: str(journal.because), rollback: journal.rollback === true, at: str(journal.at) }
+        because: str(journal.because), rollback: journal.rollback === true, at: str(journal.at), to: str(journal.to) }
       : null,
   };
 }

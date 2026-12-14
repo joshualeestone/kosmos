@@ -91,7 +91,8 @@ function renderLines(s) {
     lines.push('The update helper\'s journal is unfinished, at its ' + (j.phase || 'unknown') + ' step' + (j.at ? ' (last written' + when(j.at) + ')' : '') + '.');
   } else if (j && j.outcome) {
     const words = (j.rollback ? ROLLBACK_OUTCOMES : OUTCOMES)[j.outcome];
-    let l = 'The update helper\'s last ' + (j.rollback ? 'rollback' : 'run') + when(j.at) + ' ' + (words || 'ended "' + j.outcome + '"');
+    // The version it was for and when, so a journal kept from an older update cannot read as this one.
+    let l = 'The update helper\'s last ' + (j.rollback ? 'rollback' : 'run') + (j.to ? ' to Kosmos ' + j.to : '') + when(j.at) + ' ' + (words || 'ended "' + j.outcome + '"');
     l += j.because ? ': ' + reason(j.because) + '.' : '.';
     lines.push(l);
   }

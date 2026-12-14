@@ -1475,7 +1475,8 @@ function windowsJournalRead() {
     return { state: read.state, phase: j ? j.phase : null, outcome: j && typeof j.outcome === 'string' ? j.outcome : null,
       because: j && typeof j.because === 'string' ? j.because : null, rollback: !!(j && j.rollback === true),
       token: j && typeof j.token === 'string' ? j.token : null,
-      at: j && typeof j.updatedAt === 'string' ? j.updatedAt : null };   // kosmos#11104: when the journal last changed
+      at: j && typeof j.updatedAt === 'string' ? j.updatedAt : null,   // kosmos#11104: when the journal last changed
+      to: j && j.to && typeof j.to.version === 'string' ? j.to.version : null };   // kosmos#11104: the version it was for
   } catch { return { state: 'unreadable' }; }
 }
 /**

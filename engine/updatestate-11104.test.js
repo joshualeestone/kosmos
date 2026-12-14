@@ -136,6 +136,11 @@ test('kosmos#11104: the Windows journal says how the helper\'s last run ended, i
     assert.ok(l.includes('The update helper\'s last rollback at ' + AT_ISO + ' ' + words + '.'), outcome + ': ' + l.join('\n'));
     assert.ok(!l.some((x) => /rollback.*the update/.test(x)), l.join('\n'));
   }
+  // A journal kept from an older update names its version, so beside a newer running version it cannot read as this one.
+  const old = lines({ RUNNING: '0.8.60', available: () => ({ version: '0.8.61' }), installOffer: () => ({ version: '0.8.61' }),
+    windowsJournalRead: () => ({ state: 'finished', outcome: 'updated', because: null, rollback: false, at: AT_ISO, to: '0.8.58' }) }, 'win32');
+  assert.ok(old.includes('The update helper\'s last run to Kosmos 0.8.58 at ' + AT_ISO + ' finished the update.'), old.join('\n'));
+  assert.equal(build(fake({ windowsJournalRead: () => ({ state: 'finished', outcome: 'updated', to: '0.8.58' }) }), 'win32').journal.to, '0.8.58');
   const back = lines({ windowsJournalRead: () => ({ state: 'finished', outcome: 'updated', because: null, rollback: true }) }, 'win32');
   assert.ok(back.includes('The update helper\'s last rollback finished.'), 'no time when the journal has none: ' + back.join('\n'));
   const newer = lines({ windowsJournalRead: () => ({ state: 'finished', outcome: 'paused-by-owner', because: null }) }, 'win32');
