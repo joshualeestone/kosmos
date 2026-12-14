@@ -27,10 +27,15 @@ function marketplaceOffForThisRun(name) {
     try {
       if (before === null) fs.rmSync(sw.FILE, { force: true });
       else fs.writeFileSync(sw.FILE, before);
-    } catch (e) { process.stderr.write(`${name}: could not put the marketplace setting back (${e && e.code})\n`); process.exitCode = 1; }
+    } catch (e) {
+      process.stderr.write(`${name}: could not put the marketplace setting back (${e && e.code})\n`);
+      process.exitCode = 1;
+    }
   });
   // A signal skips 'exit' unless handled: exit with the usual 128+n code, which runs the restore above.
-  for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) process.once(sig, () => process.exit(128 + n));
+  for (const [sig, n] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) {
+    process.once(sig, () => process.exit(128 + n));
+  }
   const saved = sw.setOn(false);
   if (!saved.ok) throw new Error(`${name}: could not turn the marketplace off in the sandbox (${saved.because})`);
 }
