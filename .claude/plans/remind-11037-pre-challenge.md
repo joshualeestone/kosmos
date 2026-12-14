@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: remind-11037
-diff_hash: 3ee5c1cd5561a7eea348609a5f04a9a2b9e49d7b659980b957143d7680633329
+diff_hash: fcf19482a51d9a3878f845e891dc125dca4e1cbe2fc9d671b46e084c5e079abb
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-14T02:05:41Z
+timestamp: 2026-12-14T05:31:37Z
 iterations: 8
 converged: true
 ---
@@ -107,6 +107,11 @@ converged: true
 #### PR CI after the merge of main
 **Reviewer model:** none (synthetic, Windows shard 3)
 - [BLOCKER] final-validation: windows-tests NEW RED - cli.remind-11037.test.js skips all 8 tests on Windows (it runs the Mac CLI by its shebang) and was not in ALL_SKIP_OK; 378 files passed, 0 failed --> FIXED 1d95240f69 (listed with the same reason as its cli.* siblings); revalidated: 1845 pass, 0 fail.
+
+#### Rebuilt on current main for the pool (no review finding)
+Baron (23:26, 23:29): CI had tested a merge onto main d20ff8666e, 63 commits behind, and three of those commits touch this branch's files (install/kosmos, server.js, tools/windows/kosmos-cli.js). The pool's rebase merge refuses merge commits.
+- Merged origin/main (c58eb0ea0c), clean. 129 test files naming the remind code, the route pin and both CLIs: 2,373 pass, 0 fail. Full validation: 1,845 pass, 0 fail (hash fcf19482a51d).
+- Rebuilt as one commit on c58eb0ea0c with that merge's tree exactly (`git diff` between them prints nothing); no merge commits remain. The commit shas named in the ledger above are on the earlier branch history, kept locally under tag remind-11037-backup-merge.
 
 ### Final Ledger
 
