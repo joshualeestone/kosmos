@@ -1867,8 +1867,10 @@ function beginRollback(opts) {
 const ROLLBACK_ANSWER_WAIT_MS = 8000;
 const ROLLBACK_ANSWER_POLL_MS = 200;
 let rollbackAnswerWaitOverride = null;   // tests
+/* The helper's own reason, or a plain one when it gave none (finishWithoutChange always gives one today). */
+function helperReason(j) { return j.because || 'the helper refused it before it began'; }
 function helperRefusalSentence(j) {
-  return (j.rollback ? 'the rollback did not start: ' : 'the update did not start: ') + j.because;
+  return (j.rollback ? 'the rollback did not start: ' : 'the update did not start: ') + helperReason(j);
 }
 /** Resolve with the helper's first word on the journal (see beginRollback). Releases single-flight on a refusal. */
 function helperFirstWord(owner, opts) {
@@ -1877,14 +1879,14 @@ function helperFirstWord(owner, opts) {
   return new Promise((resolve) => {
     const look = () => {
       const j = windowsJournalRead();
-      if (j.state === 'finished' && j.outcome === 'not-started' && j.because) {
+      if (j.state === 'finished' && j.outcome === 'not-started') {
         /* Only this attempt's refusal releases the flag: the witness, or a newer attempt, may have settled it already. */
         if (installStarted && owner === lastAttempt) {
           installStarted = false;
           noteAttemptEnd(owner, null, helperRefusalSentence(j));
           if (opts && opts.auto) autoFailedAt = Date.now();
         }
-        resolve({ ok: false, because: helperRefusalSentence(j) });
+        resolve({ ok: false, because: helperReason(j) });   // the route says "Kosmos did not roll back: " before it
         return;
       }
       if ((j.state === 'unfinished' || j.state === 'finished') && j.phase && j.phase !== 'staged') { resolve({ ok: true }); return; }
@@ -1945,7 +1947,7 @@ function armWindowsHelperWitness(owner, opts) {
     if (j.state !== 'none' && j.phase !== 'staged') return;        // the swap began: leave the flag to the helper
     installStarted = false;
     /* kosmos#11076: a helper that refused before its first step finished the journal as not-started, with its reason. */
-    const refused = j.state === 'finished' && j.outcome === 'not-started' && j.because;
+    const refused = j.state === 'finished' && j.outcome === 'not-started';
     noteAttemptEnd(owner, null, refused ? helperRefusalSentence(j) : 'the update helper stopped before it could stop the board');
     if (opts && opts.auto) autoFailedAt = Date.now();
   }, windowsHelperWitnessMs());

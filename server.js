@@ -21826,9 +21826,10 @@ const server = http.createServer(async (req, res) => {
    * this one stops and restarts the board and swaps the bundle, the same destructive class as
    * /api/update. The refusals mirror that route (a state conflict is 409): no kept build to roll back
    * to, a source run, or a OneDrive/Program Files bundle whose destructive rename the updater refuses.
-   * Past those the answer is 200 BEFORE the detached helper stops this board; agents keep working
-   * throughout. beginRollback is idempotent through the shared single-flight, so a double press does not
-   * start a second helper.
+   * Past those the press waits for the rollback's first word (kosmos#11076): a refusal by its preparation or by
+   * its helper is a 409 with the reason; otherwise 200. The 200 can race the helper stopping this board and be
+   * lost; the page reads an unanswered press as "wait for the board" (#7207). Agents keep working throughout.
+   * beginRollback is idempotent through the shared single-flight, so a double press does not start a second helper.
    */
   if (pathname === '/api/update/rollback' && req.method === 'POST') {
     const say = updatePressAnswer(res, 'rollback');   // #6903: every refusal is logged with its reason
@@ -21865,21 +21866,22 @@ const server = http.createServer(async (req, res) => {
         say(500, { error: UPDATE_PRESS_FAILED.rollback });
         return;
       }
+      /* kosmos#9980 review 2: the version rolled back to is recorded as seen now, while this (newer) build runs, so the
+         older build's page, which may not know a rollback when it sees one, does not announce it as an update. Only ever
+         raised (engine/whatsnew.seenAfterRollback); a courtesy, never a reason to fail the press. Written here, before
+         the wait below (kosmos#11076): once the helper is past `staged` it stops this board, which would skip it. */
+      try {
+        const seenFile = path.join(store.ROOT, 'seen-version.json');
+        let rec = null;
+        try { rec = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch { rec = null; }
+        const next = require('./engine/whatsnew').seenAfterRollback(rec, rollback.version, updates.newer);
+        if (next) { fs.mkdirSync(store.ROOT, { recursive: true }); store.saveFlushed(seenFile, JSON.stringify(next) + '\n'); }
+      } catch { /* the rolled-back page decides as before */ }
       /* kosmos#11076: answered with the rollback's first real word. Its preparation, or its helper, can refuse (Homer's
          box: the helper refused a taken previous-<current> while this press said ok:true and rollingBackTo). A refusal
          is a 409 with the reason; the board stays on this build. engine/update.js beginRollback says what counts. */
       Promise.resolve(started).then((first) => {
         if (first && first.ok === false) { say(409, { error: 'Kosmos did not roll back: ' + (first.because || 'the rollback could not be started') }); return; }
-        /* kosmos#9980 review 2: the version rolled back to is recorded as seen now, while this (newer) build runs, so the
-           older build's page, which may not know a rollback when it sees one, does not announce it as an update. Only ever
-           raised (engine/whatsnew.seenAfterRollback); a courtesy, never a reason to fail the press. */
-        try {
-          const seenFile = path.join(store.ROOT, 'seen-version.json');
-          let rec = null;
-          try { rec = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch { rec = null; }
-          const next = require('./engine/whatsnew').seenAfterRollback(rec, rollback.version, updates.newer);
-          if (next) { fs.mkdirSync(store.ROOT, { recursive: true }); store.saveFlushed(seenFile, JSON.stringify(next) + '\n'); }
-        } catch { /* the rolled-back page decides as before */ }
         say(200, { ok: true, rollingBackTo: rollback.version, startedAt: startedStamp('rollback') });
       }).catch((err) => updatePressThrew(res, say, 'rollback', err));
       return;

@@ -4728,6 +4728,40 @@ test('#6903: an Update or Roll back press that throws answers with a sentence, t
   }
 });
 
+test('kosmos#11076: the Roll back press answers a refused rollback 409 with its reason, never ok:true', async () => {
+  const updates = require('./engine/update');
+  const saved = {};
+  for (const k of ['updateOwnerRefusal', 'rollbackOffer', 'installedRoot', 'windowsLocationRefusal', 'alreadyInstalling', 'beginRollback']) saved[k] = updates[k];
+  const realLog = console.log;
+  const lines = [];
+  console.log = (...a) => { lines.push(a.join(' ')); };
+  try {
+    updates.updateOwnerRefusal = () => null;
+    updates.rollbackOffer = () => ({ version: '0.8.59' });
+    updates.installedRoot = () => '/tmp/fake-kosmos-home';
+    updates.windowsLocationRefusal = () => null;
+    updates.alreadyInstalling = () => false;
+    const press = () => req('/api/update/rollback', { method: 'POST', headers: { 'content-type': 'application/json' } });
+
+    updates.beginRollback = () => Promise.resolve({ ok: false, because: 'previous-0.8.60 is already there' });
+    const refused = await press();
+    assert.equal(refused.status, 409, 'a refused rollback was answered ' + refused.status + ': ' + refused.body);
+    assert.deepEqual(JSON.parse(refused.body), { error: 'Kosmos did not roll back: previous-0.8.60 is already there' });
+    assert.ok(lines.some((l) => l === 'rollback press answered 409: Kosmos did not roll back: previous-0.8.60 is already there'), lines.join('\n'));
+
+    // CONTROL: the same press, with a rollback that starts, is the 200 the page expects.
+    updates.beginRollback = () => Promise.resolve({ ok: true });
+    const started = await press();
+    assert.equal(started.status, 200, started.body);
+    const body = JSON.parse(started.body);
+    assert.equal(body.ok, true);
+    assert.equal(body.rollingBackTo, '0.8.59');
+  } finally {
+    console.log = realLog;
+    for (const k of Object.keys(saved)) updates[k] = saved[k];
+  }
+});
+
 test('the open-sleep-settings route: guard-inherited, honest 409, and the engine speaks', async () => {
   const machine = require('./engine/machine');
   const real = machine.openSleepSettings;
