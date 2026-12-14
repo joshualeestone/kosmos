@@ -24971,8 +24971,8 @@ const server = http.createServer(async (req, res) => {
       }
       if (body.from !== undefined && body.from !== null && typeof body.from !== 'string') { sendJson(res, 400, { error: 'that is not a sender we can read' }); return; }
       const guide = isSetupGuide(name);   // #3769: the setup guide's thread is masked as read, and its pin too
-      const out = chatpins.setPin(name, { at: body.at, from: body.from, by, mask: guide ? (t) => guideMasked(name, t) : null });
-      if (!out.ok) { sendJson(res, out.status || 400, { error: out.because }); return; }
+      const out = chatpins.setPin(name, { at: body.at, from: body.from, by, mask: guide ? (t) => guideMasked(name, t) : null, onlyIfNone: body.ifNone === true });
+      if (!out.ok) { sendJson(res, out.status || 400, { error: out.because, ...(out.newer ? { newer: true } : {}) }); return; }
       sendJson(res, 200, { ok: true, pin: out.pin, ...(out.replaced ? { replaced: out.replaced } : {}) });
     }).catch((err) => {
       sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || 'we could not read that request') });

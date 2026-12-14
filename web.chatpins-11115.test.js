@@ -139,7 +139,8 @@ test('wiring: the strip sits above the direct thread; every read paints it; the 
 
 test('wiring: Pin, Unpin and Undo post the right bodies; Unpin and Undo guard against a second send; Undo lasts eight seconds', () => {
   const send = page.liftAll(SCRIPT, ['dmPinSend']);
-  assert.match(send, /'\/thread\/pin', \{ method: 'POST'[^}]*\}, body: JSON\.stringify\(from === undefined \? \{ at \} : \{ at, from \}\) \}/);
+  assert.match(send, /'\/thread\/pin', \{ method: 'POST'/);
+  assert.match(SCRIPT, /const got = await dmPinSend\(session, u\.pin\.at, typeof u\.pin\.from === 'string' \? u\.pin\.from : undefined, true\);/, 'Undo asks to put it back only if nothing is pinned now');
   const pin = page.liftAll(SCRIPT, ['dmPinMessage']);
   assert.match(pin, /const from = row\.classList && row\.classList\.contains\('you'\) \? '' : undefined;/, 'the person\'s own message says so');
   assert.match(SCRIPT, /'\/thread\/unpin', \{ method: 'POST', headers: \{ 'content-type': 'application\/json' \}, body: '\{\}' \}/);
@@ -147,4 +148,19 @@ test('wiring: Pin, Unpin and Undo post the right bodies; Unpin and Undo guard ag
   assert.match(SCRIPT, /if \(!b \|\| DM_PIN\.busy\) return;/);
   assert.match(SCRIPT, /if \(!u \|\| u\.session !== session \|\| u\.busy\) return;/);
   assert.match(SCRIPT, /if \(u\) u\.timer = setTimeout\(expire, 8000\);\n  DM_PIN\.undo = u;/);
+});
+
+test('#11115: dmPinSend sends from and ifNone only when given, and reads a refusal for a newer pin', async () => {
+  const sent = [];
+  const answer = { status: 409, ok: false, body: { error: 'x', newer: true } };
+  const fetch = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return { status: answer.status, ok: answer.ok, json: async () => answer.body }; };
+  const { dmPinSend, dmPinRefusal } = new Function('fetch', page.liftAll(SCRIPT, ['dmPinSend', 'dmPinRefusal']) + '\nreturn { dmPinSend, dmPinRefusal };')(fetch);
+  const got = await dmPinSend('leo', 'A', undefined, true);
+  await dmPinSend('leo', 'B', '');
+  await dmPinSend('leo', 'C');
+  assert.deepEqual(sent.map((s) => s.body), [{ at: 'A', ifNone: true }, { at: 'B', from: '' }, { at: 'C' }]);
+  assert.equal(sent[0].url, '/api/agent/leo/thread/pin');
+  assert.equal(got.newer, true);
+  assert.match(dmPinRefusal(got), /newer decision was pinned meanwhile/);
+  assert.match(dmPinRefusal({ status: 409 }), /share that time/, 'a 409 that is not a newer pin keeps its own words (control)');
 });
