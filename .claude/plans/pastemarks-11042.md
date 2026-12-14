@@ -87,6 +87,7 @@ most of them, but it changes Gemini's cut too, so it is left for its own card.
 
 Not changed, measured: a line of two pieces starting with `/clear` clears the conversation marked as it does unmarked,
 so marks do not change how a slash command is read.
+Likewise a line of two pieces starting with `!` puts the box in shell mode, marked as unmarked (measured on 2.1.346).
 
 ## Weakest premise
 

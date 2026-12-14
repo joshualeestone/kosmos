@@ -899,10 +899,11 @@ function storedProblem(raw) {
  *      tmux/PTY pipeline races the still-arriving paste and submits a partial
  *      line — the rest lands after, in the composer, unsent. The delay scales
  *      with body size because the flush cost grows with the paste. (Accuracy
- *      note: `paste-buffer` is issued WITHOUT `-p`, matching the proven
- *      claude-msg, so tmux itself adds NO bracketed-paste ESC[200~/ESC[201~
- *      markers; those need `-p`, which a long text to Gemini or Claude Code gets
- *      (kosmos#11042), see `pasteMarked`. The dependency this delay covers is the
+ *      note: a line of one piece, and every line to a runner other than Gemini
+ *      or Claude Code, is pasted WITHOUT `-p`, as claude-msg does, so tmux adds
+ *      no bracketed-paste ESC[200~/ESC[201~ markers to it. A longer line to
+ *      Gemini or Claude Code gets `-p` on every piece (kosmos#11042, see
+ *      `pasteMarked`). Either way, the dependency this delay covers is the
  *      byte-stream flush, not a tmux-inserted close marker.) This is why the codex-only 500ms gap
  *      that used to be the ONLY pause is now folded into a size-adaptive delay
  *      paid before EVERY submit (see `deliver`).

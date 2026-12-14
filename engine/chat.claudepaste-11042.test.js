@@ -69,6 +69,8 @@ test('#11042: a Claude Code agent gets every piece of a long notice marked as a 
 
 test('#11042: no marked piece is big enough for Claude Code to fold, and the pieces join back to the notice', () => {
   /* The control: the smallest size Claude Code is known to fold must be above a piece, or the marks protect nothing. */
+  /* Bytes against characters on purpose: a piece never has more characters than bytes, so under the byte cap is under the
+     character threshold too. */
   assert.ok(chat.PASTE_CHUNK_BYTES < CHIP_MIN_CHARS, chat.PASTE_CHUNK_BYTES + ' vs ' + CHIP_MIN_CHARS);
   for (const text of [REQUEST, STRESS]) {
     const { sets } = deliverTo('claude', text);
