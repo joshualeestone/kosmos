@@ -7,8 +7,8 @@
  * file led by the pool's App Store item (release/whats-new-pool.json), no board: the page and the two badge files from web/icons, served on a stub
  * http origin (WebKit does not route file:// requests), in Chromium and WebKit:
  *  - the badge link goes to the App Store listing, and its image has loaded (light: the black one);
- *  - Tab goes X, badge, "See everything", X, in WebKit too (which skips links on Tab unless the page moves focus);
- *    Shift+Tab from the X goes to "See everything";
+ *  - Tab goes X, badge, "See everything", the iPhone band's badge (kosmos#11107), X, in WebKit too (which skips links on
+ *    Tab unless the page moves focus); Shift+Tab from the X goes to the band's badge;
  *  - in a narrow window (393 px; What's New never opens on a phone, kosmos#7839) the badge sits under the words and the link is no wider than its artwork (the empty row is not a link);
  *  - dark, by the system or by a forced Dark on a light system, at 1280: the white badge shows and the black one does
  *    not (and the reverse on a light window);
@@ -72,9 +72,9 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       const errs = []; page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errs.push(e.message); });
       await page.goto(ORIGIN + '/');
       await page.evaluate((s) => wnOpen(s.version, s.highlights), { version: VERSION, highlights: SERVED.highlights });
-      await page.waitForFunction(() => { const i = document.querySelector('#whatsnew .wn-badge img.on-light'); return i && i.complete; }, null, { timeout: 15000 }).catch(() => {});
+      await page.waitForFunction(() => { const i = document.querySelector('#wn-tiles .wn-badge img.on-light'); return i && i.complete; }, null, { timeout: 15000 }).catch(() => {});
       const r = await page.evaluate(() => {
-        const a = document.querySelector('#whatsnew .wn-badge');
+        const a = document.querySelector('#wn-tiles .wn-badge');   // the item's, not the band's (kosmos#11107)
         if (!a) return { error: 'no .wn-badge in the window' };
         const img = a.querySelector('img.on-light');
         const words = a.closest('.wn-tile').querySelector('.wn-words').getBoundingClientRect();
@@ -91,15 +91,15 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       // Keyboard: the window's own Tab handling.
       await page.focus('#wn-x');
       const order = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         await page.keyboard.press('Tab');
-        order.push(await page.evaluate(() => { const e = document.activeElement; return e.id || (e.classList.contains('wn-badge') ? 'badge' : e.tagName); }));
+        order.push(await page.evaluate(() => { const e = document.activeElement; return e.id || (e.closest('#wn-band') ? 'band-badge' : e.classList.contains('wn-badge') ? 'badge' : e.tagName); }));
       }
-      say(order.join(',') === 'badge,wn-more,wn-x', tag + ' Tab goes X, badge, See everything, X', order.join(','));
+      say(order.join(',') === 'badge,wn-more,band-badge,wn-x', tag + ' Tab goes X, badge, See everything, band badge, X', order.join(','));
       await page.focus('#wn-x');
       await page.keyboard.press('Shift+Tab');
-      const back = await page.evaluate(() => document.activeElement.id);
-      say(back === 'wn-more', tag + ' Shift+Tab from the X goes round to See everything', back);
+      const back = await page.evaluate(() => (document.activeElement.closest('#wn-band') ? 'band-badge' : document.activeElement.id));
+      say(back === 'band-badge', tag + ' Shift+Tab from the X goes round to the band\'s badge', back);
       say(errs.length === 0, tag + ' no page error', errs.join(' | '));
       await ctx.close();
     }
@@ -143,7 +143,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
       const shown = await page.evaluate(([f, s]) => {
         if (f) document.documentElement.setAttribute('data-theme', f);
         wnOpen(s.version, s.highlights);
-        return [...document.querySelectorAll('#whatsnew .wn-badge img')].filter((i) => getComputedStyle(i).display !== 'none').map((i) => i.className);
+        return [...document.querySelectorAll('#wn-tiles .wn-badge img')].filter((i) => getComputedStyle(i).display !== 'none').map((i) => i.className);
       }, [forced, { version: VERSION, highlights: SERVED.highlights }]);
       say(shown.length === 1 && shown[0] === want, tag + ' only the ' + want + ' badge shows', JSON.stringify(shown));
       await ctx.close();
