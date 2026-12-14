@@ -4375,6 +4375,11 @@ cmd_post() {
   local _ambig
   # `|| true`: under set -e a failing sed would abort here, after the post has landed, and invite a re-post.
   _ambig=$(printf '%s' "$body" | sed -n 's/.*"ambiguousNote":"\([^"]*\)"}}$/\1/p') || true
+  # kosmos#11043: how near the project is to the automatic pause on agents waking each other, from half the limit. The
+  # board writes it with no double quote or backslash, and words in the post arrive JSON-escaped, so they cannot spell
+  # "wakeNote":" (a quote inside them is \").
+  local _wake
+  _wake=$(printf '%s' "$body" | sed -n 's/.*"wakeNote":"\([^"]*\)".*/\1/p') || true
   case "$body" in
     '{"delivery":{"state":"placed"'*)
       # Round 3: anchored on the route's own opening (state, then because), so a "because" quoted in the post's text is never read.
@@ -4418,6 +4423,7 @@ cmd_post() {
         *'"closing":true'*|*'"closing": true'*)
           say "This went through as your one summary while the room is held; anything more is not posted until the hold lifts." ;;
       esac
+      if [ -n "$_wake" ]; then say "$_wake."; fi   # kosmos#11043
       if [ -n "$_ambig" ]; then say "$_ambig"; fi
       ;;
     '{"delivery":{"state":"unconfirmed"'*)
@@ -4466,6 +4472,7 @@ cmd_post() {
         *'"closing":true'*|*'"closing": true'*)
           say "This went through as your one summary while the room is held; anything more is not posted until the hold lifts." ;;
       esac
+      if [ -n "$_wake" ]; then say "$_wake."; fi   # kosmos#11043
       if [ -n "$_ambig" ]; then say "$_ambig"; fi
       exit 3
       ;;
@@ -8480,7 +8487,7 @@ cmd_task() {
       say "  kosmos task done-when <project-id> <task-number> \"<check>\" [\"<check>\" [\"<check>\"]]  say what finished means for it, or --check <number> \"<wording>\" to change one"
       say "      --clear                                                  take its checks off"
       say "  kosmos task check <project-id> <task-number> <check-number> met|unmet \"<how you checked it>\" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one's part went to that task; --file: a met one's proof, from your Files folder or this project's folder; --built: then mark it built)"
-      say "  kosmos task hold <project-id> <task-number> [--because \"<why>\"]  put it on hold (Kosmos stops nudging anyone about it or handing it out)"
+      say "  kosmos task hold <project-id> <task-number> [--because \"<why>\"]  put it on hold (Kosmos stops nudging anyone about it or handing it out; a reason is up to 200 characters)"
       say "      [--until-task <n> | --until <date or time> | --until-event \"<words>\"]  ...and say what it waits for; Kosmos tells its owner when a task or time is met"
       say "      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them"
       say "      [--suggest \"<answer>\"]                                      ...with --for-you: your suggested answer, shown beside the question"

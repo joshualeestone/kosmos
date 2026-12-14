@@ -143,3 +143,24 @@ test('review 6: held for a big post but NOT for a one-member post, the pause lin
     roomloop.resetForTests();
   }
 });
+
+test('#11043: before any pause, the room view says how near the room is to one, from half the limit', async () => {
+  const p = projects.create({ name: 'Wake Budget Read' });
+  roomloop.resetForTests();
+  roomloop.setCapForTests(4);
+  try {
+    const now = Date.now();
+    roomloop.noteWake(p.id, now - 3000);
+    assert.doesNotMatch((await roomText(p.id)).text, /woken one another/, 'CONTROL: under half the limit says nothing');
+    roomloop.noteWake(p.id, now - 2000);
+    const half = (await roomText(p.id)).text;
+    const line = half.split('\n').find((l) => /woken one another/.test(l));
+    assert.equal(line, '[kosmos] ' + roomloop.budgetNote(p.id) + '.');
+    assert.match(line, /2 of 4 times in the last hour/);
+    assert.ok(half.indexOf(line) < half.indexOf('Nothing has been said in this room yet.'), 'above the room');
+    roomloop.noteWake(p.id, now - 1000); roomloop.noteWake(p.id, now - 500);
+    const atCap = (await roomText(p.id)).text;
+    assert.doesNotMatch(atCap, /woken one another \d+ of/, 'at the limit the pause line speaks instead');
+    assert.match(atCap, /Agents waking each other is at its limit/);
+  } finally { roomloop.resetForTests(); }
+});

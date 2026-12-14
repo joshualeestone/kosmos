@@ -179,7 +179,7 @@ const USAGE = {
     '  kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]  say what finished means for it, or --check <number> "<wording>" to change one',
     '      --clear                                                  take its checks off',
     '  kosmos task check <project-id> <task-number> <check-number> met|unmet "<how you checked it>" [--moved-to <task-number>] [--file <path>] [...] [--built]  report how done-when checks went, one or several (--moved-to: an unmet one\'s part went to that task; --file: a met one\'s proof, from your Files folder or this project\'s folder; --built: then mark it built)',
-    '  kosmos task hold <project-id> <task-number>                   put it on hold (Kosmos stops nudging anyone about it or handing it out)',
+    '  kosmos task hold <project-id> <task-number>                   put it on hold (Kosmos stops nudging anyone about it or handing it out; a reason is up to 200 characters)',
     '      [--until-task <n> | --until <date or time> | --until-event "<words>"]  ...and say what it waits for; Kosmos tells its owner when a task or time is met',
     '      [--for-you]                                                 ...and it waits on your person: it joins what is waiting on them',
     '      [--suggest "<answer>"]                                      ...with --for-you: your suggested answer, shown beside the question',
@@ -1325,6 +1325,7 @@ async function verbPost(ctx, args) {
   /* #4653 parity with install/kosmos: an @-word that named two members reached neither as a request, and
      the board's sentence saying so follows the verdict, on the same stream. */
   const ambig = typeof d.ambiguousNote === 'string' ? d.ambiguousNote.trim() : '';
+  const wake = typeof d.wakeNote === 'string' ? d.wakeNote.trim() : '';   // kosmos#11043, as install/kosmos
   if (d.state === 'checked') {   // kosmos#10149: nothing was sent
     if (checkOnly) {
       const wake = Array.isArray(d.wouldWake) ? d.wouldWake.filter((x) => typeof x === 'string') : [];
@@ -1363,6 +1364,7 @@ async function verbPost(ctx, args) {
     sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
     if (d.closing === true) ctx.out('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
+    if (wake) ctx.out(wake + '.');
     if (ambig) ctx.out(ambig);
     return 0;
   }
@@ -1399,6 +1401,7 @@ async function verbPost(ctx, args) {
     }
     // #6925 parity with install/kosmos: an unconfirmed summary still used this member's one.
     if (d.closing === true) ctx.err('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
+    if (wake) ctx.err(wake + '.');
     if (ambig) ctx.err(ambig);
     return code;
   }

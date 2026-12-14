@@ -4629,6 +4629,11 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       /* kosmos#8699: whether this post names the person (an @-name or its own header), which the route turns into the
          same names-you notice a reply to them gets. A boolean, never the words. */
       ...(personWord ? { namesPerson: true } : {}),
+      /* kosmos#11043: how near this project is to the automatic pause on agents waking each other, for an agent's post
+         that woke someone (counted below, before this answer is built), from half the cap (roomloop.budgetNote). Never on
+         a person's post, which clears the count. Words only from roomloop, with no double quote or backslash in them, so
+         kosmos post can read it with sed. */
+      ...(wakeNote ? { wakeNote } : {}),
       /* #4653: an ambiguous @-word reached nobody as a request; the sender is told, in these words (kosmos#8270: and an
          agent named who is not on the project; kosmos#8566: and a header name no member has). It stays the LAST key: kosmos post reads it anchored on the end of the answer. */
       ...(note4653 ? { ambiguousNote: note4653 } : {}) };
@@ -4639,6 +4644,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      posts started meanwhile all read "not paused" and run past the cap. `charged` is the members this post wakes. A post
      that then reaches nobody still counts: the cap is a backstop, and it errs toward quiet. */
   if (operator !== true && !loopPaused && charged > 0) require('./roomloop').noteWake(projectId);
+  /* kosmos#11043: taken here, once the wake is counted, so it includes this post; built into the answer by result(). */
+  const wakeNote = operator !== true && !loopPaused && charged > 0 ? require('./roomloop').budgetNote(projectId) : '';
   if (oneThrough) require('./roomloop').pairTake(projectId, from, askedHere[0]);   // kosmos#7461: spent only by a post that got this far
 
   if (asynchronousDelivery) {
