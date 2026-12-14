@@ -21882,7 +21882,7 @@ const server = http.createServer(async (req, res) => {
          is a 409 with the reason; the board stays on this build. engine/update.js beginRollback says what counts. */
       Promise.resolve(started).then((first) => {
         if (first && first.ok === false) { say(409, { error: 'Kosmos did not roll back: ' + (first.because || 'the rollback could not be started') }); return; }
-        say(200, { ok: true, rollingBackTo: rollback.version, startedAt: startedStamp('rollback') });
+        say(200, { ok: true, rollingBackTo: rollback.version, ...(first && first.already ? { already: true } : {}), startedAt: startedStamp('rollback') });
       }).catch((err) => updatePressThrew(res, say, 'rollback', err));
       return;
     } catch (err) {
