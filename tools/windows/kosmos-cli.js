@@ -48,9 +48,9 @@
  *
  * Exit codes follow install/kosmos: 0 done, 1 failed or refused, 2 usage,
  * 3 "maybe" -- never 1 for a maybe, which would invite the duplicate a retry
- * sends. Deliberate differences: a TIMEOUT on msg, reply or task message is also 3
- * here (the board may already have acted), where install/kosmos says 1; and
- * `--help` exits 0 having sent nothing, for every verb including whoami.
+ * sends. A timeout, or an answer cut after the request went, on msg, reply or task
+ * message is 3 in both. Deliberate difference: `--help` exits 0 having sent
+ * nothing, for every verb including whoami.
  */
 
 const fs = require('node:fs');
