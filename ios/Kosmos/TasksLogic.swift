@@ -46,6 +46,7 @@ extension Board {
         var repeatMissedWords: String? = nil
         var repeatMissedDown = false   // kosmos#10146: on the person because the run was due while Kosmos was not running
         var repeatMissedRow = false    // kosmos#11034: on the person because runs were missed in a row with no reviewer named
+        var repeatRunPost = false      // kosmos#11034 review 4: the board found a post that may have been the run (the page's !t.repeatRunPost)
         var repeatNextWords: String? = nil
         var lastRunAt: String? = nil
         var lastRunBy: String? = nil
@@ -102,6 +103,7 @@ extension Board {
         t.repeatMissedWords = str("repeatMissedWords")
         t.repeatMissedDown = (row["repeatMissedDown"] as? Bool) == true
         t.repeatMissedRow = (row["repeatMissedRow"] as? Bool) == true
+        t.repeatRunPost = !((row["repeatRunPost"] as? String) ?? "").isEmpty
         t.repeatNextWords = str("repeatNextWords")
         t.lastRunAt = str("lastRunAt")
         t.lastRunBy = str("lastRunBy")
@@ -678,10 +680,10 @@ enum Tasks {
         let words = t.repeatWords ?? "on a schedule"
         let missed = repeatMissed(t)
         // kosmos#10146: as the page: why it is on the person, and the choice (Mona Lisa's wording).
-        let down = !missed.isEmpty && t.repeatMissedDown && t.state == "decision"
+        let down = !missed.isEmpty && t.repeatMissedDown && t.state == "decision" && !t.repeatRunPost
             ? " Kosmos was not running then, so the run did not happen. Ask its agent to run it now, or leave it for the next run." : ""
         // kosmos#11034: as the page's tskRepeatSentence, the reason for runs missed in a row with nobody named to review them.
-        let rowWhy = !missed.isEmpty && down.isEmpty && t.repeatMissedRow && t.state == "decision" ? Tasks.missedRowWhy : ""
+        let rowWhy = !missed.isEmpty && down.isEmpty && t.repeatMissedRow && t.state == "decision" && !t.repeatRunPost ? Tasks.missedRowWhy : ""
         var s = missed + down + rowWhy + (missed.isEmpty ? "" : " ") + "Repeats " + words + "."
         if t.lastRunAt != nil {
             let a = ago(t.lastRunAt, now: now)
