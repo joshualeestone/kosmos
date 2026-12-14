@@ -106,7 +106,7 @@ test('kosmos#11104: an install that could not be read is never called a source r
 });
 
 test('kosmos#11104: Windows names the rollback target, or that there is none, and a version a rollback landed on', () => {
-  assert.ok(lines({ rollbackOffer: () => ({ version: '0.8.59' }) }, 'win32').includes('The Roll back button would return to Kosmos 0.8.59, the build kept from before the last update.'));
+  assert.ok(lines({ rollbackOffer: () => ({ version: '0.8.59' }) }, 'win32').includes('The Roll back button would return to Kosmos 0.8.59, an earlier build kept on this computer.'));
   assert.ok(lines({}, 'win32').includes('This board offers no rollback right now.'));
   assert.ok(!lines({}, 'win32').some((x) => /No earlier build is kept/.test(x)), 'a withheld rollback is not "nothing kept"');
   assert.ok(!lines({}, 'darwin').some((x) => /roll back/i.test(x)), 'the Mac has no rollback, so it says nothing about one');

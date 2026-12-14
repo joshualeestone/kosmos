@@ -182,7 +182,8 @@ test('kosmos#11104: the Windows verb prints the words for the board\'s answer, -
     assert.equal(bad.code, 2, args.join(' ') + ': ' + bad.both);
     assert.match(bad.both, /Usage: kosmos update --status \[--json\]/);
     assert.deepEqual(bad.asked, [], 'a usage error asks the board nothing');
-  }  for (const h of ['-h', '--help']) {   // asking for help is not an error, as on the Mac
+  }
+  for (const h of ['-h', '--help']) {   // asking for help is not an error, as on the Mac
     const help = await windowsCli(['--status', h], {});
     assert.equal(help.code, 0, h + ': ' + help.both);
     assert.match(help.both, /Usage: kosmos update --status \[--json\]/);
