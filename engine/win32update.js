@@ -1868,12 +1868,16 @@ function clearLeftoverCopyOfCurrent(work, fromVersion, inWork, apply, log, seams
   const name = apply.PREVIOUS_PREFIX + fromVersion;
   const dir = path.join(work, name);
   let there = false;
-  try { fs.lstatSync(dir); there = true; } catch (e) { if (!e || e.code !== 'ENOENT') refuse(`${dir} could not be read (code=${(e && e.code) || 'unknown'}), so the rollback was not started`); }
+  try { fs.lstatSync(dir); there = true; } catch (e) { if (!e || e.code !== 'ENOENT') refuse(`${dir} could not be read (code=${(e && e.code) || 'unknown'})`); }
   if (!there) return;
   const proof = oldbuilds.oldBuildOf(work, name, fromVersion, [...ENTRIES, apply.ANCHORED_NODE_COPY_NAME], { sameVersion: true });
-  if (!proof.ok) refuse(`${dir} is already there and Kosmos will not remove it (${proof.because}), so the rollback was not started. Move that folder out of the way (or delete it if nothing in it is yours), then press Roll back again`);
-  const r = oldbuilds.removeOldBuild(dir, { ...(seams || {}), guard: inWork });   // seams: tests only (held, rename, rm)
-  if (r.held) refuse(`a program may still be running from an earlier copy of ${fromVersion} in ${dir} (${r.file || r.because}), so the rollback was not started. Restart this computer, then press Roll back again`);
+  if (!proof.ok) refuse(`${dir} is already there and Kosmos will not remove it (${proof.because}). Move that folder out of the way (or delete it if nothing in it is yours), then press Roll back again`);
+  /* Only the rename aside is needed to free the name; the removal itself is left to the next start's sweep, which runs
+     off this board's thread (a recursive rm here, with Defender scanning each file, froze the board: update.js
+     sweepOldBuilds). The program-file probe before the rename still runs here. */
+  const leaveForSweep = () => { const e = new Error('left for the next start'); e.code = 'left for the next start'; throw e; };
+  const r = oldbuilds.removeOldBuild(dir, { rm: leaveForSweep, ...(seams || {}), guard: inWork });   // seams: tests only (held, rename, rm)
+  if (r.held) refuse(`a program may still be running from an earlier copy of ${fromVersion} in ${dir} (${r.file ? r.file + ' is in use' : 'a file in it is open: ' + r.because}). Restart this computer, then press Roll back again`);
   log(`an earlier copy of ${fromVersion} was in ${dir} (left by a past rollback): ${oldbuilds.describe(r)}`);
 }
 
