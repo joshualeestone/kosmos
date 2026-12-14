@@ -17,16 +17,17 @@ Card: kosmos#11114 (from the agent feedback reports, 2026-12-14). When `kosmos r
 - `cli.busy-health-4466.test.js`, new `replycut` board: a reply whose answer is cut names it too.
 - Mutants: each fails its test (no 4th argument on the reply call; the old timeout line, Mac and Windows).
 
-## Wording (review rounds 1 and 2)
-The line: "wait a minute, then run kosmos reply --status: Sent at about the time you sent it means it arrived, so do not send it again; Not sent, or an older time, means it did not."
-- `--status` says "Sent" when the LAST reply is newer than the person's last message. It does not say which reply: after an earlier reply, with the person silent since, it reads Sent either way. So the line asks for a Sent time near this send, not just Sent.
-- Not "just now": the server prints that under one minute only, and the timeout (15 s) plus the wait puts the check past a minute, so a reply that arrived reads "1 minute ago".
-- The wait: after a timeout the board may still be storing the reply, and a check at once could read Not sent and lead to a second copy.
-- Every answer is covered: Sent near the send (arrived), Sent at an older time (did not), Not sent (did not), "You have not replied" (did not).
-- The sentence is defined once in `cmd_reply` (`_reply_check`) and used by the timeout and cut-answer lines; Windows carries the same words.
+## Wording (review rounds 1 to 3)
+The line: "wait a minute, then run kosmos reply --status and find the time of your last reply in what it says: about the time you sent this one means it arrived, so do not send it again; an older time, or none, means it did not."
+- `--status` reports the LAST reply, not this one, and names its time in each answer: "Sent: your last reply reached their conversation at T" and "Not sent: ... Your last reply was T". The time, not the label, says whether this reply landed: a stored reply after which the person wrote reads Not sent, with this reply's time.
+- "None" covers the answers with no reply time ("You have not replied to the person yet", "You have not replied to them yet").
+- Not "just now": the server prints that under one minute only, and the timeout (15 s) plus the wait puts the check past a minute.
+- The wait: after a timeout the board may still be storing the reply, and a check at once could show an older time and lead to a second copy.
+- One sentence per platform: `_reply_check` in `cmd_reply` (timeout and cut-answer lines), `REPLY_CHECK` in the Windows CLI.
 
 ## Weakest premise
-Two edges the line cannot tell apart, both rare: replies seconds apart (the earlier one's time is also "about the time you sent it"), and the person writing in the minute of the wait (a stored reply then reads Not sent). The first can drop a reply, the second can send it twice. If `--status` itself cannot answer (unreachable, or 503), its own line says so, and nothing tells the agent to send again.
+Replies seconds apart: the earlier one's time is also "about the time you sent this one", so a reply that did not land can read as landed. That needs two replies in under a minute and the second one timing out. If `--status` itself cannot answer (unreachable, or 503), its own line says so, and nothing tells the agent to send again.
 
 ## Left out
+- A cut answer on the Mac still exits 1 while a timeout exits 3 (maybe), so a job retrying on exit 1 ignores "do not send it again". Older than this card; the exit codes are kosmos#9243's.
 - On Windows a cut answer takes the "could not reach" branch, not the busy one, so it names no check. That branch is older than this card and says something different; a follow-up card if it matters.

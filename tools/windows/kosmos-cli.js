@@ -965,6 +965,8 @@ function psHelpNote(verb) { return Object.prototype.hasOwnProperty.call(PS_HELP_
 const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REPLY_FILE_CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
 const REPLY_FILE_CONTROL_SAYS = 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then send it again.';
+/* kosmos#11114, as install/kosmos's _reply_check: how to tell whether a reply that may have gone arrived. */
+const REPLY_CHECK = 'wait a minute, then run kosmos reply --status and find the time of your last reply in what it says: about the time you sent this one means it arrived, so do not send it again; an older time, or none, means it did not.';
 const USAGE_REPLY_STATUS = '       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)';   // kosmos#9810, as install/kosmos
 const USAGE_REPLY_FILE_NEEDS_PATH = '--file needs the path of the file to attach, so nothing was sent: kosmos reply --file <path> "what it is"';
 /* #6726 and kosmos#9242: take --file <path> (or --file=<path>) out of args before `--`, wherever it sits (past `--` it is
@@ -1086,7 +1088,7 @@ async function verbReply(ctx, args) {
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was kept: that reply is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
   const r = await ctx.call('POST', '/api/reply', body);
   if (!r.reached) {
-    if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been kept: wait a minute, then run kosmos reply --status: Sent at about the time you sent it means it arrived, so do not send it again; Not sent, or an older time, means it did not.');
+    if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been kept: ' + REPLY_CHECK);
     const code = ctx.unreachable('keep that');
     keepPiped();
     return code;
