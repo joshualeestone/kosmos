@@ -5472,8 +5472,11 @@
     },
     {
       "title": "The team marketplace, redesigned",
-      "line": "The team marketplace is now a store: shelves, and a page per team showing how its work flows. The person turns it on: kosmos marketplace on.",
+      "line": "Where the team marketplace is on, it is now a store: shelves, and a page per team showing how its work flows.",
       "icon": "list",
+      "platforms": [
+        "mac"
+      ],
       "rank": 217,
       "notesOnly": true,
       "since": "0.8.61",
