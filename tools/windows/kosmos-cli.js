@@ -966,7 +966,7 @@ const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REPLY_FILE_CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
 const REPLY_FILE_CONTROL_SAYS = 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then send it again.';
 /* kosmos#11114, as install/kosmos's _reply_check: how to tell whether a reply that may have gone arrived, from the
-   time it was sent (UTC to the second, taken before the request, as --status prints the last reply's time). */
+   time it was sent (taken before the request, in the format --status prints, with the fraction zeroed). */
 const replyCheck = (sentAt) => 'this reply was sent at ' + sentAt + '. In a minute, run kosmos reply --status: if the time it gives for your last reply is ' + sentAt + ' or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not.';
 const USAGE_REPLY_STATUS = '       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)';   // kosmos#9810, as install/kosmos
 const USAGE_REPLY_FILE_NEEDS_PATH = '--file needs the path of the file to attach, so nothing was sent: kosmos reply --file <path> "what it is"';
@@ -1087,10 +1087,10 @@ async function verbReply(ctx, args) {
   if (options.length) body.options = options;   // kosmos#10699
   /* The board drops a request body over its read limit, which would read as unreachable. */
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was kept: that reply is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
-  const sentAt = new Date().toISOString().replace(/\.\d+Z$/, 'Z');   // kosmos#11114: to the second, before the request
+  const sentAt = new Date().toISOString().replace(/\.\d+Z$/, '.000Z');   // kosmos#11114: before the request, the board's format with the fraction zeroed
   const r = await ctx.call('POST', '/api/reply', body);
   if (!r.reached) {
-    if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been kept: ' + replyCheck(sentAt));
+    if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your reply may have been kept: ' + replyCheck(sentAt));
     const code = ctx.unreachable('keep that');
     keepPiped();
     return code;

@@ -3800,17 +3800,18 @@ cmd_reply() {
   # it is a "maybe" (exit 3, do not re-send, nothing saved), as the Windows CLI already says.
   # kosmos#11114: how to tell whether a reply that may have gone arrived. --status names the LAST reply's time (UTC, as
   # this) in each of its answers, Sent and Not sent, so that time, not the label, says whether this one landed. The send
-  # time is taken just before the request (to the second, so a stored time is never earlier), which makes the answer the
+  # time is taken just before the request, in the board's own format with the fraction zeroed, so a stored time is
+  # never earlier, as a moment or as text (the board writes milliseconds, and ".456Z" sorts before a bare "Z"), which makes the answer the
   # same whenever the agent checks, and an earlier reply reads as earlier (unless in the same second). The minute lets
   # a busy board finish.
-  local _sent_at; _sent_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  local _sent_at; _sent_at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
   local _reply_check="this reply was sent at $_sent_at. In a minute, run kosmos reply --status: if the time it gives for your last reply is $_sent_at or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not."
   local rc=0
   body=$(printf '%s' "$_data" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/reply" \
     -H 'content-type: application/json' \
     --data-binary @- 2>/dev/null) || rc=$?
   if [ "$rc" -eq 28 ]; then
-    say "Kosmos was slow to answer and we stopped waiting. Your message may have been kept: $_reply_check"
+    say "Kosmos was slow to answer and we stopped waiting. Your reply may have been kept: $_reply_check"
     exit 3
   elif [ "$rc" -ne 0 ]; then
     say_unreached "keep that" "$rc" write "$_reply_check"   # #4466: a cut reply (52/56) is busy too, not "is it running?"
