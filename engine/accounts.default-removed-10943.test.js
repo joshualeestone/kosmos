@@ -114,10 +114,13 @@ test('kosmos#10943 review 8: removing the default through the Delete door record
 
 test('kosmos#10943 review 2.3: a removal that could not be recorded says so (sticks: false), and nothing is hidden', () => {
   reset(); signIn('owner@example.com');
-  fs.mkdirSync(store.ROOT, { recursive: true });
-  fs.chmodSync(store.ROOT, 0o500);   // the data folder cannot be written
+  /* The record cannot be written: a non-empty folder sits at its path, so the atomic rename onto it fails on every
+     platform (kosmos#10913: a read-only folder made with chmod is not read-only on Windows, so the write went through). */
+  const blocked = nodePath.join(store.ROOT, 'claude-default-removed.json');
+  fs.mkdirSync(blocked, { recursive: true });
+  fs.writeFileSync(nodePath.join(blocked, 'keep'), 'x');
   let got;
-  try { got = accounts.forgetAccount(DEF, []); } finally { fs.chmodSync(store.ROOT, 0o700); }
+  try { got = accounts.forgetAccount(DEF, []); } finally { fs.rmSync(blocked, { recursive: true, force: true }); }
   assert.equal(got.ok, true, 'the sign-in is still cleared');
   assert.equal(got.sticks, false);
   assert.equal(accounts.removedDefault(), null);
