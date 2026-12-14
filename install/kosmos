@@ -7874,8 +7874,8 @@ kosmos_exit_status_help() {
   printf '\n  Most commands end with exit status 0 when it was done, 1 when it was not, 2 when the command was not\n'
   printf '  written right (its usage says how), and 3 when the answer is not a plain yes or no: usually it went\n'
   printf '  through, or may have, so read what it printed before you send it again. A few use other numbers too.\n'
-  # Mac only (Windows has no update verb): its three refusals exit 3, a plain no.
-  printf '  kosmos update also ends with 3 when it refuses to run.\n\n'
+  # kosmos update --if-newer is Mac only: its three refusals exit 3, a plain no.
+  printf '  kosmos update --if-newer also ends with 3 when it refuses to run.\n\n'
 }
 
 # kosmos#1674: -h / --help must never SEND.
@@ -11708,7 +11708,7 @@ case "${1:-}" in
   adopt)   shift; cmd_adopt "$@" ;;
   version) cmd_version ;;
   --version|-v) cmd_version ;;   # #6084: agents and people try --version first; it answered "Unknown"
-  update)  shift; cmd_update "$@" ;;   # #4382: the Mac app's update look on a computer with no board
+  update)  shift; cmd_update "$@" ;;   # #4382: --if-newer, the Mac app's update look on a computer with no board; kosmos#11104: --status
   msg)     shift; cmd_msg "$@" ;;
   reply)   shift; cmd_reply "$@" ;;
   reply-channel) shift; cmd_reply_channel "$@" ;;   # kosmos#5805 part 2
