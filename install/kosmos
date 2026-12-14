@@ -2868,6 +2868,46 @@ cmd_version() {
   fi
 }
 
+# ---- kosmos update --status [--json]  (kosmos#11104) ----------------------------------------
+# What this board says about its updates, from GET /api/update/state (engine/updatestate.js), in
+# engine/updatestatewords.js's words, which the Windows CLI's update --status prints too: the version running and its
+# channel, what is out and whether this board can install it, the rollback target (Windows), the last update that did
+# not finish or failed, and the Windows update helper's own last outcome. An agent verifying an update or a rollback read
+# the helper's journal by hand, or drove the window, for this (feedback, 2026-12-14). Read-only: it starts no look, no
+# install and no rollback. --json prints the board's answer as it came. The board token only: it is the board's own
+# state, the same for every agent.
+cmd_update_status() {
+  local _json=0
+  case "${1:-}" in
+    '') ;;
+    --json) _json=1 ;;
+    *) say "Usage: kosmos update --status [--json]"; exit 2 ;;
+  esac
+  [ $# -le 1 ] || { say "Usage: kosmos update --status [--json]"; exit 2; }
+  if ! healthy; then say_not_up "it cannot say what it knows about its updates"; exit 1; fi
+  local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to read the board's answer."; exit 1; }
+  local _bt; _bt="$(board_token || true)"
+  local body rc=0 code
+  body=$(kosmos_curl "$_bt" "" -sS -m 15 -w $'\n%{http_code}' "$URL/api/update/state" 2>/dev/null) || rc=$?
+  if [ "$rc" -ne 0 ]; then say_unreached "read what it knows about its updates" "$rc"; exit 1; fi
+  code="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  local prc=0
+  printf '%s' "$body" | KOSMOS_HTTP_CODE="$code" KOSMOS_STATE_JSON="$_json" "$_node" -e '
+    let renderLines; try { ({ renderLines } = require(process.argv[1])); } catch { process.exit(4); }   // a partial install: no stack trace, no path
+    let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+      let j = null; try { j = JSON.parse(s); } catch { j = null; }
+      const code = Number(process.env.KOSMOS_HTTP_CODE);
+      if (j && typeof j.error === "string" && code >= 400) { console.error("Kosmos refused that request: " + j.error.replace(/\.+$/, "") + "."); process.exit(3); }
+      if (code >= 400 || !j || typeof j !== "object" || Array.isArray(j)) process.exit(1);
+      if (process.env.KOSMOS_STATE_JSON === "1") { console.log(JSON.stringify(j, null, 2)); return; }
+      for (const l of renderLines(j)) console.log(l);
+    });' "$(kosmos_engine_module updatestatewords).js" || prc=$?
+  if [ "$prc" -eq 3 ]; then exit 1; fi
+  if [ "$prc" -eq 4 ]; then say "Kosmos could not find its own reader for its update state; this install looks incomplete."; exit 1; fi
+  if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its updates."; exit 1; fi
+}
+
 # ---- kosmos update --if-newer [--install] ------------------------------------------------
 # #4382: a Mac set to connect to agents on another computer (#4356) runs no board, and the board is
 # what looks for updates, so without this it would stay on the version it was installed with. The
@@ -2897,7 +2937,9 @@ cmd_version() {
 # The installer's own output goes to logs/install.log, as an update the board starts does.
 cmd_update() {
   local _install=0 _node _said _rc=0 _mode _board_installs kind v consent setup base pointer channel started code
-  [ "${1:-}" = "--if-newer" ] || { say "Usage: kosmos update --if-newer [--install]   (install a newer Kosmos when updates are on; --install installs it even when they are off)"; exit 2; }
+  # kosmos#11104: the read-only view, which needs the running board (the --if-newer path below needs none).
+  if [ "${1:-}" = "--status" ]; then shift; cmd_update_status "$@"; return; fi
+  [ "${1:-}" = "--if-newer" ] || { say "Usage: kosmos update --if-newer [--install]   (install a newer Kosmos when updates are on; --install installs it even when they are off)"; say "       kosmos update --status [--json]   (what this board says about its updates: the version running, what is out, the rollback target, and how the last attempt ended; it changes nothing)"; exit 2; }
   case "${2:-}" in
     '') ;;
     --install) _install=1 ;;
@@ -7783,7 +7825,7 @@ kosmos_command_list() {
   printf '  kosmos open          open the dashboard in your browser, starting Kosmos if needed\n'
   printf '  kosmos agents        list the terminal sessions on this computer (every agent: kosmos agent list)\n'
   printf '  kosmos version       say which version and build of Kosmos this is (also --version or -v)\n'
-  printf '  kosmos update        install a newer Kosmos when one is published (only on a computer set to connect elsewhere; the app runs it)\n'
+  printf '  kosmos update        --status: what this board says about its updates (the version running, what is out, how the last attempt ended); --if-newer: install a newer Kosmos (only on a computer set to connect elsewhere; the app runs it)\n'
   printf '  kosmos msg           send a message to one agent\n'
   printf '  kosmos post          post in a project room (--how: what a room shows)\n'
   printf '  kosmos reply         message the person in your conversation with them (an answer, or one you start)\n'

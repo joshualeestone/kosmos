@@ -285,6 +285,7 @@ const USAGE = {
     + '       kosmos connections found [--outside] <service> <action> <works|not-offered|needs-scope|needs-permission|off-by-policy|failed> [note]   (record one; --outside: a plugin from the person\'s own app)',
   attachments: 'Usage: kosmos attachments   (what you have attached to replies and room posts in the last 24 hours, how much of the 200 MB a day is left, and when more frees)',   // kosmos#9836
   find: 'Usage: kosmos find "<words>"   (find files made before on this board by name: which project or agent has one, and when it changed; names and places only, never what is in them)',
+  update: 'Usage: kosmos update --status [--json]   (what this board says about its updates: the version running, what is out, the rollback target, and how the last attempt ended; it changes nothing. On Windows the app installs updates.)',
   'start-check': 'Usage: kosmos start-check   (what this start\'s check of Kosmos\'s own files found: how many it looked at, which are damaged and what each holds, and whether a good copy is kept; it reads the board\'s answer and changes nothing)',   // kosmos#8865
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
@@ -5409,6 +5410,23 @@ async function verbStartCheck(ctx, args) {
   return 0;
 }
 
+/* kosmos#11104: as install/kosmos cmd_update_status. The update state (GET /api/update/state, engine/updatestate.js) in
+   engine/updatestatewords.js's words, or with --json the board's answer as it came. Read-only. Only --status: on Windows
+   the app installs updates, so there is no --if-newer here. The board token only: it is the board's own state. */
+async function verbUpdate(ctx, args) {
+  const a = args || [];
+  if (a[0] !== '--status' || a.length > 2 || (a.length === 2 && a[1] !== '--json')) { ctx.err(USAGE.update); return 2; }
+  let words;
+  try { words = ctx.engine('updatestatewords'); } catch { ctx.err('Kosmos could not find its own reader for its update state; this install looks incomplete.'); return 1; }
+  const r = await ctx.call('GET', '/api/update/state', undefined, { agent: false });
+  if (!r.reached) return ctx.unreachable('read what it knows about its updates');
+  if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); return 1; }
+  if (r.status >= 400 || !r.json || typeof r.json !== 'object' || Array.isArray(r.json)) { ctx.err('Kosmos gave an answer we could not read about its updates.'); return 1; }
+  if (a[1] === '--json') { ctx.out(JSON.stringify(r.json, null, 2)); return 0; }
+  for (const l of words.renderLines(r.json)) ctx.out(l);
+  return 0;
+}
+
 /* kosmos#10695, as install/kosmos cmd_images: prints engine/imagesguide.js guideText, a local read (bare or --how), or
    makes or changes a picture (make, engine/imagesrun.js). */
 async function verbImages(ctx, args) {
@@ -5945,6 +5963,7 @@ const VERB_HANDLERS = {
   community: verbCommunity,   // kosmos#8735: --how, as install/kosmos; anything else not a subcommand is the usage
   connections: verbConnections,
   'start-check': verbStartCheck,   // kosmos#8865
+  update: verbUpdate,   // kosmos#11104: --status only; the app installs updates on Windows
   images: verbImages,   // kosmos#10695
   accounts: verbAccounts,
   language: verbLanguage,
@@ -6016,6 +6035,7 @@ const DESCRIBE = {
   feedback: 'write or read the daily feedback report',
   community: 'post to or read the Kosmos+ community (--how: how to take part)',
   connections: 'list the outside services and which are connected (--how: how connecting one works)',
+  update: 'say what this board knows about its updates (--status): the version running, what is out, the rollback target, the last attempt',
   'start-check': 'say what Kosmos found when it checked its own files at this start (after a crash, read this rather than checking by hand)',
   images: 'how to make or change a picture with what is connected here (--how)',
   accounts: 'list the provider accounts and whether each is signed in',

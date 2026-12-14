@@ -53,7 +53,6 @@ const PERSON_ONLY_VERBS = {
   open: 'opens the dashboard; Kosmos.exe does',
   agents: 'lists tmux agents for a person at a terminal',
   adopt: 'one-time tmux adoption (#570), which has no Windows arm (audit #39)',
-  update: 'the Mac app\'s update look on a computer that runs no board (#4382); Windows updates through win32update (#4381)',
   marketplace: 'the person\'s switch for the team marketplace (kosmos#10403; an agent may read it with status, but on and off are the person\'s and the route refuses an agent token), off by default while Josh tries it on his own Kosmos; Windows gains it when the switch is offered to others',
 };
 
