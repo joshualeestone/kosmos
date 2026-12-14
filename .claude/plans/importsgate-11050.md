@@ -37,6 +37,10 @@ The 0.8.60 promote rerun on the build Mac refused (PROMOTE_RUN_EXIT=21): the gat
 - A test for Claude online with the question on the OpenAI arm only: PARTIAL (3), not excused.
 - Deferred: teeing promote-channel's hand-set gate command path. Its summary there already says Claude may not have been tested, which is the safe direction; that path is for tests and hand runs.
 
+## Review 5
+- The import-line match is tightened to what Claude Code reads as an import: a line that is only @<path>, the path holding a / or ending .md, outside a ``` fence. The refusal fixture now holds an email, an @ mention and a fenced import, so a looser match turns that case red (mutant: fence skip removed, red). Checked against the real ~/.claude/CLAUDE.md on the build Mac and on this Mac: 4 import lines found in each.
+- The exit-code and prose-grep warnings repeat reviews 1 and 3 (deferred; pinned by test).
+
 ## Weakest premise
 On a run that meets this question, Claude's own first-message path, and any Claude first-run step after that question, is not exercised; a build that broke only Claude's first message would pass that run. For 0.8.60 that path was shown on 12-12 (the same board answered "ready"). If Claude Code shows this question on most new folders from now on, the fix is a gate account whose CLAUDE.md has no imports, set up by the machine's owner.
 

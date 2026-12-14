@@ -721,12 +721,16 @@ POLL_INT="${KOSMOS_AGENT_ONLINE_POLL_INT:-5}"
 case "$POLL_SECS" in ''|*[!0-9]*) POLL_SECS=180 ;; esac
 case "$POLL_INT"  in ''|0|*[!0-9]*) POLL_INT=5 ;; esac
 
-# home_imports <account-dir>: 0 when the account's own CLAUDE.md or the home folder's ~/.claude/CLAUDE.md has an @ import
-# line, the instructions Claude Code asks its external imports question about (kosmos#11050).
+# home_imports <account-dir>: 0 when the account's own CLAUDE.md or the home folder's ~/.claude/CLAUDE.md has an import
+# line, the instructions Claude Code asks its external imports question about (kosmos#11050): a line that is only
+# @<path>, the path holding a / or ending .md, outside a ``` fence. A mention such as "@someone said" is not one.
 home_imports() {
   local f
   for f in "${1:+$1/CLAUDE.md}" "${HOME:+$HOME/.claude/CLAUDE.md}"; do
-    [ -n "$f" ] && [ -f "$f" ] && grep -qE '^[[:space:]]*@[^[:space:]]' "$f" && return 0
+    [ -n "$f" ] && [ -f "$f" ] || continue
+    awk '/^[[:space:]]*```/ { fence = !fence; next }
+         !fence && /^[[:space:]]*@[^[:space:]]+[[:space:]]*$/ && ($0 ~ /\// || $0 ~ /\.md[[:space:]]*$/) { found = 1; exit }
+         END { exit !found }' "$f" && return 0
   done
   return 1
 }

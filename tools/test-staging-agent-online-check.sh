@@ -657,7 +657,9 @@ run_case "waiting on a usage limit -> cannot-tell (2), not a refusal" 2 --expect
 run_case "waiting on ANOTHER first-run question -> do-not-promote (1)" 1 --expect "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=needs-you-firstrun
 # kosmos#11050: a home folder whose ~/.claude/CLAUDE.md imports a file (as the build Mac's does), and one that does not.
 H11050="$FIXDIR/home11050"; mkdir -p "$H11050/imp/.claude" "$H11050/none/.claude"
-printf '# rules\n@~/.claude/RULES.md\n' > "$H11050/imp/.claude/CLAUDE.md"; printf '# rules, and an email: a@b.c\n' > "$H11050/none/.claude/CLAUDE.md"
+printf '# rules\n@~/.claude/RULES.md\n' > "$H11050/imp/.claude/CLAUDE.md"
+# review 5: no import line Claude Code would read: an email, a mention, and an import shown inside a code fence.
+printf '# rules, and an email: a@b.c\n@someone said hello\n```\n@~/.claude/RULES.md\n```\n' > "$H11050/none/.claude/CLAUDE.md"
 # kosmos#11050: Claude Code's external imports question, which Kosmos leaves to the person (#6063).
 run_case "#11050: Claude on the imports question, OpenAI answered -> pass with Claude's first message NOT tested (0)" 0 --expect "PASS (Claude first message NOT tested)" --reject "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-ok HOME="$H11050/imp"
 run_case "#11050: Claude on the imports question, OpenAI wedged -> cannot-tell (2)" 2 --expect "no arm showed a first message answered" --reject "PASS" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-imports-openai-wedge HOME="$H11050/imp"
