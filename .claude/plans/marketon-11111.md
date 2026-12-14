@@ -17,6 +17,9 @@ Card: kosmos#11111. Splinter's call (2026-12-14 16:21): with no setting saved, t
 
 ## Left out
 - Opening New Agent from a `?tab=create` link never reads the setting, so "Create a Team of Agents" there opens the plain Team step even while the marketplace is on. That was true before this change for anyone who ran `kosmos marketplace on`; the default makes it everyone's. Workflow teams still go to guided setup from that step. Filed as kosmos#11113 (two `showTab('create')` callers skip the read too).
+- Until the board answers, the page treats the switch as off, so a click on "Create a Team of Agents" in that moment opens the Team step. It was so before; with on as the default it can reach anyone on a slow board. Left as it is: an unread setting stays on the safe side.
+- **Windows has no `kosmos marketplace` verb** (`tools/windows/kosmos-cli.js`), and the page has no switch, so on a Windows board the default cannot be turned off yet. Recorded on #11111 for Josh's yes; the parity test's reason now says so. Not built here: Windows-client work is not this card's.
+- **Backups do not carry the switch** (`engine/backupboard.js`, pinned by its tests). A restored board starts at the default, on, so someone who turned it off turns it off again after a restore. Recorded on #11111; changing what a backup carries is the backup's own decision.
 - The page's fallback when it cannot read the setting stays off (an old server, or a failed fetch). That is the safe side, and it only applies when the server does not answer.
 
 ## Weakest premise
