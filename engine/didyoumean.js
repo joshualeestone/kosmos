@@ -15,7 +15,7 @@
 
 /* Commands that take `list` as a subcommand on BOTH CLIs (engine/didyoumean-8948.test.js holds this to the Windows
    CLI's SUBCOMMANDS and to install/kosmos's dispatch), so a plural of one suggests the list. */
-const LISTABLE = Object.freeze(['task', 'project', 'agent', 'feedback']);
+const LISTABLE = Object.freeze(['task', 'project', 'agent', 'feedback', 'remind']);   // remind: kosmos#11037
 
 /* The number of single-character edits between two short words, a swap of two neighbouring letters counting as ONE
    (kosmos#9829: `pots` for post, `tsak` for task and `lsit` for list are one slip of the fingers, and plain Levenshtein

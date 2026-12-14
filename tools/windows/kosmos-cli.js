@@ -119,6 +119,7 @@ const WRONG_WORLD_STATUS = 421;
    subcommand it has (the parity test pins that against SUBCOMMANDS). */
 const USAGE = {
   msg: 'Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --no-reply: they are told no answer is wanted)',
+  remind: 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time><zone> "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are idle; at most 30 days ahead, 300 characters, 20 waiting. A time of day says its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input)',   // kosmos#11037
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
@@ -3696,6 +3697,76 @@ function heavySend(sub) {
   };
 }
 
+/* kosmos#11037, as install/kosmos cmd_remind: an agent's own reminders, typed into its session by the board once due.
+   The board names the caller from its token alone, so a session with no token is refused before any request. */
+function remindWhen(v) {
+  const t = new Date(v);
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return day[t.getDay()] + ' ' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') + ' '
+    + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+}
+async function verbRemind(ctx, args) {
+  if (args[0] === '--help' || args[0] === '-h') { ctx.out(USAGE.remind); return 0; }
+  if (!ctx.agentToken()) { ctx.err('A reminder is for an agent Kosmos started: this session has no agent token, so Kosmos cannot tell whose it would be.'); return 1; }
+  const sub = args[0] || '';
+  if (sub === '' || sub === 'list') {
+    if (args.length > 1) { ctx.err(USAGE.remind); return 2; }
+    const r = await ctx.call('GET', '/api/remind');
+    if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting.') : ctx.unreachable('list your reminders');
+    if (r.status === 200 && r.json && Array.isArray(r.json.reminders)) {
+      if (!r.json.reminders.length) ctx.out('You have no reminders.');
+      for (const x of r.json.reminders) {
+        const when = x.state === 'fired' ? 'fired ' + remindWhen(x.doneAt) : x.state === 'missed' ? 'MISSED (due ' + remindWhen(x.at) + ', never reached you)' : 'due ' + remindWhen(x.at);
+        ctx.out(x.id + '  ' + when + '  ' + x.text);
+      }
+      return 0;
+    }
+    if (ctx.refusedBy(r)) { ctx.err('Kosmos could not list your reminders: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
+    ctx.err('Kosmos gave an answer we could not read.');
+    return 1;
+  }
+  let body;
+  if (sub === 'cancel') {
+    if (args.length !== 2) { ctx.err(USAGE.remind); return 2; }
+    body = { id: args[1] };
+  } else {
+    let rest;
+    let when;
+    if (sub === 'in') { if (args.length < 2) { ctx.err(USAGE.remind); return 2; } when = { in: args[1] }; rest = args.slice(2); }
+    else if (/^\d{4}-/.test(sub)) { when = { at: sub }; rest = args.slice(1); }
+    else { ctx.err(USAGE.remind); return 2; }
+    const words = [];
+    let useStdin = false;
+    for (let i = 0; i < rest.length; i += 1) {
+      if (rest[i] === '--stdin') useStdin = true;
+      else if (rest[i] === '--') { words.push(...rest.slice(i + 1)); break; }
+      else if (/^--[A-Za-z]/.test(rest[i])) { refuseOption(ctx, 'remind', 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" (kosmos remind --help says more)', rest[i]); return 2; }
+      else words.push(rest[i]);
+    }
+    let text = words.join(' ');
+    if (useStdin) {
+      if (text) { ctx.err('Give the text once: on the command line or with --stdin, not both.'); return 2; }
+      const got = await readPipedMessage(ctx, 'set', 'kosmos remind in 20m --stdin, with the message piped in.');
+      if (got.code !== undefined) return got.code;
+      text = got.text;
+    }
+    if (!text) { ctx.err(USAGE.remind); return 2; }
+    /* As install/kosmos: far past the board's 300 characters, refused here in words (the board's 64 KB body limit
+       ends the connection instead). */
+    if (text.length > 8000) { ctx.err("A reminder's text can be at most 300 characters, so nothing was set."); return 1; }
+    body = { when, text };
+  }
+  const r = await ctx.call('POST', sub === 'cancel' ? '/api/remind/cancel' : '/api/remind', body);
+  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting, so it may or may not have done that; kosmos remind list says.') : ctx.unreachable('change your reminders');
+  const j = r.json;
+  if (r.status === 200 && j && j.ok === true && j.reminder) { ctx.out('Set ' + j.reminder.id + ' for ' + remindWhen(j.reminder.at) + ' (the clock of this computer). Kosmos types it into your session once it is due and you are idle. kosmos remind cancel ' + j.reminder.id + ' takes it back.'); return 0; }
+  if (r.status === 200 && j && j.ok === true && j.cancelled === true) { ctx.out('Cancelled. It will not be typed.'); return 0; }
+  if (r.status === 200 && j && j.ok === true && j.cancelled === false) { ctx.err('Nothing cancelled: ' + (j.because || 'there was nothing to cancel') + '.'); return 1; }
+  if (ctx.refusedBy(r)) { ctx.err('Kosmos did not do that: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
+  ctx.err('Kosmos gave an answer we could not read.');
+  return 1;
+}
+
 /* #5300, as install/kosmos cmd_project role: an agent says what it does on one project, for itself only (the board
    names the caller from its token). An empty role clears it. */
 async function projectRole(ctx, args) {
@@ -5828,6 +5899,7 @@ const VERB_HANDLERS = {
   reply: verbReply,
   'reply-channel': verbReplyChannel,
   heavy: verbHeavy,   // kosmos#9217
+  remind: verbRemind,   // kosmos#11037
   post: verbPost,
   react: verbReact,
   claim: verbClaim,
@@ -5869,6 +5941,7 @@ const SUBCOMMAND_HANDLERS = {
   },
   room: { reopen: roomReopen, pin: (ctx, args) => roomPin(ctx, args, 'pin'), unpin: (ctx, args) => roomPin(ctx, args, 'unpin') },   // kosmos#11035
   heavy: { start: heavySend('start'), end: heavySend('end'), take: heavySend('take'), release: heavySend('release') },   // kosmos#9217
+  remind: { list: (ctx, a) => verbRemind(ctx, ['list', ...a]), cancel: (ctx, a) => verbRemind(ctx, ['cancel', ...a]), in: (ctx, a) => verbRemind(ctx, ['in', ...a]) },   // kosmos#11037: a time (2026-...) goes to the verb
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, review: taskReview /* kosmos#10592 */, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
   project: { list: projectList, show: projectShow, find: projectFind, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
@@ -5898,6 +5971,7 @@ const DESCRIBE = {
   reply: 'message the person in your conversation with them (an answer, or one you start)',
   'reply-channel': 'say where you answer the person, when it is not kosmos reply',
   heavy: 'say a heavy job (a long test run) is running on this computer, take turns on one, or list them',
+  remind: 'set a reminder for yourself, typed into your session when its time comes (list, cancel)',   // kosmos#11037
   inbox: 'read your recent messages with the person (a notice can arrive without them)',
   find: 'find files made before on this board, by any agent, by name (where they are, not what is in them)',
   attachments: 'what you attached in the last 24 hours, what is left of 200 MB a day, and when more frees',   // kosmos#9836
