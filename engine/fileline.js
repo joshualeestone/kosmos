@@ -239,10 +239,16 @@ function lineOf(abs, deps) {
   if (typeof abs !== 'string' || !path.isAbsolute(abs) || !kindOf(abs)) return '';
   let fd = null;
   try {
-    const looked = (deps && deps.st) || io.lstatSync(abs);
+    /* kosmos#11057: this function's own look is exact (bigint): an NTFS file id is 64 bits and a number keeps 53, so two
+       files can share a number id (#7229) and a file swapped in between the look and the open would pass. */
+    const looked = (deps && deps.st) || io.lstatSync(abs, { bigint: true });
     if (!looked || typeof looked.isFile !== 'function' || !looked.isFile()) return '';
     fd = io.openSync(abs, fs.constants.O_RDONLY | (NOFOLLOW || 0) | (NONBLOCK || 0));
-    const st = io.fstatSync(fd);
+    /* kosmos#11057: the opened file's id as exact as the look's. A caller with its own exact reader passes it
+       (projects.exactOpenedStat, so projects.sameOpenedFile compares the exact id on BOTH sides; with a number stat
+       here that rule fell back to number ids). Otherwise a bigint stat when the look was one. */
+    const st = deps && typeof deps.opened === 'function' ? deps.opened(io.fstatSync(fd), fd)
+      : io.fstatSync(fd, typeof looked.ino === 'bigint' ? { bigint: true } : undefined);
     // The caller's own same-file rule where it has one (projects.sameOpenedFile knows Windows' file ids).
     const same = deps && typeof deps.same === 'function' ? deps.same : (a, b) => a.ino === b.ino && a.dev === b.dev;
     if (!st.isFile() || !same(looked, st)) return '';
