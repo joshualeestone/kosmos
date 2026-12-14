@@ -21858,23 +21858,30 @@ const server = http.createServer(async (req, res) => {
         say(200, { ok: true, rollingBackTo: rollback.version, already: true, operation: 'rollback', startedAt });
         return;
       }
-      try { updates.beginRollback(); }
+      let started;
+      try { started = updates.beginRollback(); }
       catch (err) {
         console.error('FAIL rollback press: ' + String((err && err.message) || err));
         say(500, { error: UPDATE_PRESS_FAILED.rollback });
         return;
       }
-      /* kosmos#9980 review 2: the version rolled back to is recorded as seen now, while this (newer) build runs, so the
-         older build's page, which may not know a rollback when it sees one, does not announce it as an update. Only ever
-         raised (engine/whatsnew.seenAfterRollback); a courtesy, never a reason to fail the press. */
-      try {
-        const seenFile = path.join(store.ROOT, 'seen-version.json');
-        let rec = null;
-        try { rec = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch { rec = null; }
-        const next = require('./engine/whatsnew').seenAfterRollback(rec, rollback.version, updates.newer);
-        if (next) { fs.mkdirSync(store.ROOT, { recursive: true }); store.saveFlushed(seenFile, JSON.stringify(next) + '\n'); }
-      } catch { /* the rolled-back page decides as before */ }
-      say(200, { ok: true, rollingBackTo: rollback.version, startedAt: startedStamp('rollback') });
+      /* kosmos#11076: answered with the rollback's first real word. Its preparation, or its helper, can refuse (Homer's
+         box: the helper refused a taken previous-<current> while this press said ok:true and rollingBackTo). A refusal
+         is a 409 with the reason; the board stays on this build. engine/update.js beginRollback says what counts. */
+      Promise.resolve(started).then((first) => {
+        if (first && first.ok === false) { say(409, { error: 'Kosmos did not roll back: ' + (first.because || 'the rollback could not be started') }); return; }
+        /* kosmos#9980 review 2: the version rolled back to is recorded as seen now, while this (newer) build runs, so the
+           older build's page, which may not know a rollback when it sees one, does not announce it as an update. Only ever
+           raised (engine/whatsnew.seenAfterRollback); a courtesy, never a reason to fail the press. */
+        try {
+          const seenFile = path.join(store.ROOT, 'seen-version.json');
+          let rec = null;
+          try { rec = JSON.parse(fs.readFileSync(seenFile, 'utf8')); } catch { rec = null; }
+          const next = require('./engine/whatsnew').seenAfterRollback(rec, rollback.version, updates.newer);
+          if (next) { fs.mkdirSync(store.ROOT, { recursive: true }); store.saveFlushed(seenFile, JSON.stringify(next) + '\n'); }
+        } catch { /* the rolled-back page decides as before */ }
+        say(200, { ok: true, rollingBackTo: rollback.version, startedAt: startedStamp('rollback') });
+      }).catch((err) => updatePressThrew(res, say, 'rollback', err));
       return;
     } catch (err) {
       /* #6903: a throw here used to reject the request handler, and with no process-level handler that ends the

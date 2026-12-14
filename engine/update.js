@@ -1459,14 +1459,21 @@ function windowsAnchorDir() {
  * closed can. Read-only; never throws. The distinction between 'none' and 'unreadable' is why the
  * helper witness reads THIS rather than updatePhase(), which collapses both to null.
  */
+let windowsJournalReadOverride = null;   // kosmos#11076 tests: off Windows the anchor is not a real path
+function setWindowsJournalReadForTests(fn) { windowsJournalReadOverride = typeof fn === 'function' ? fn : null; }
 function windowsJournalRead() {
+  if (windowsJournalReadOverride) return windowsJournalReadOverride();
   if (updatePlatform() !== 'win32') return { state: 'none' };
   const anchor = windowsAnchorDir();
   if (!anchor) return { state: 'none' };
   try {
     const apply = require('./win32apply');
     const read = apply.readJournal(apply.journalPathFor(anchor));
-    return { state: read.state, phase: read.journal ? read.journal.phase : null };
+    const j = read.journal;
+    /* kosmos#11076: the outcome and its reason too, so a helper that refused (not-started) is told apart from one that
+       died before its first step, and the person is given the helper's own reason. */
+    return { state: read.state, phase: j ? j.phase : null, outcome: j && typeof j.outcome === 'string' ? j.outcome : null,
+      because: j && typeof j.because === 'string' ? j.because : null, rollback: !!(j && j.rollback === true) };
   } catch { return { state: 'unreadable' }; }
 }
 /**
@@ -1813,14 +1820,14 @@ function beginWindowsInstall(opts) {
  * directly rather than through beginInstall's Mac/win32 fork.
  */
 function beginRollback(opts) {
-  if (installStarted) return;
+  if (installStarted) return Promise.resolve({ ok: true, already: true });
   /* kosmos#9557: asked here too, not only by the offer and the route: a rollback swaps the installed folder and restarts
      the board's task, so a sandboxed board never starts one, whoever calls. */
   const who = installOwner();
   if (who !== 'this') {
     const at = new Date().toISOString();
     lastAttempt = { startedAt: at, endedAt: at, code: null, because: ownerRefusal(who), log: null };
-    return;
+    return Promise.resolve({ ok: false, because: ownerRefusal(who) });
   }
   installStarted = true;
   inFlightKindVar = 'rollback';
@@ -1828,24 +1835,66 @@ function beginRollback(opts) {
   const owner = lastAttempt;
   const runRollback = windowsRollbackFn || ((o) => require('./win32update').rollbackToPrevious(o));
   const root = installedRoot();
-  Promise.resolve()
+  /* kosmos#11076: the press is answered with the first real word, not before it. The preparation (rollbackToPrevious)
+     refuses in this process; the helper refuses in its own, by finishing the journal as not-started. Either is a
+     refusal { ok: false, because }. { ok: true } once the helper is past `staged` (it is stopping this board), or when
+     neither has spoken within ROLLBACK_ANSWER_WAIT_MS (the witness still watches, as before). Never rejects. */
+  return Promise.resolve()
     .then(() => runRollback({
       root,
       port: Number.isInteger(boardContext.port) ? boardContext.port : undefined,
       boardPid: Number.isInteger(boardContext.pid) ? boardContext.pid : undefined,
     }))
     .then((r) => {
-      if (r && r.ok) { armWindowsHelperWitness(owner, opts); return; }   // the helper is starting; it stops and restarts this board
+      if (r && r.ok) { armWindowsHelperWitness(owner, opts); return helperFirstWord(owner, opts); }   // the helper is starting; it stops and restarts this board
       installStarted = false;
-      noteAttemptEnd(owner, null, (r && r.because) || 'the rollback could not be started');
+      const because = (r && r.because) || 'the rollback could not be started';
+      noteAttemptEnd(owner, null, because);
       if (opts && opts.auto) autoFailedAt = Date.now();
+      return { ok: false, because };
     })
     .catch((e) => {
       installStarted = false;
-      noteAttemptEnd(owner, null, 'the rollback could not be started: ' + String((e && e.message) || e));
+      const because = 'the rollback could not be started: ' + String((e && e.message) || e);
+      noteAttemptEnd(owner, null, because);
       if (opts && opts.auto) autoFailedAt = Date.now();
+      return { ok: false, because };
     });
 }
+
+/* kosmos#11076: how long the rollback press waits for the helper's first word. The helper's refusal (applyRefusal) is
+   its first act once it holds the lock, so it is seconds; a slower helper is answered ok, as every press was before. */
+const ROLLBACK_ANSWER_WAIT_MS = 8000;
+const ROLLBACK_ANSWER_POLL_MS = 200;
+let rollbackAnswerWaitOverride = null;   // tests
+function helperRefusalSentence(j) {
+  return (j.rollback ? 'the rollback did not start: ' : 'the update did not start: ') + j.because;
+}
+/** Resolve with the helper's first word on the journal (see beginRollback). Releases single-flight on a refusal. */
+function helperFirstWord(owner, opts) {
+  const waitMs = Number.isFinite(rollbackAnswerWaitOverride) ? rollbackAnswerWaitOverride : ROLLBACK_ANSWER_WAIT_MS;
+  const until = Date.now() + waitMs;
+  return new Promise((resolve) => {
+    const look = () => {
+      const j = windowsJournalRead();
+      if (j.state === 'finished' && j.outcome === 'not-started' && j.because) {
+        /* Only this attempt's refusal releases the flag: the witness, or a newer attempt, may have settled it already. */
+        if (installStarted && owner === lastAttempt) {
+          installStarted = false;
+          noteAttemptEnd(owner, null, helperRefusalSentence(j));
+          if (opts && opts.auto) autoFailedAt = Date.now();
+        }
+        resolve({ ok: false, because: helperRefusalSentence(j) });
+        return;
+      }
+      if ((j.state === 'unfinished' || j.state === 'finished') && j.phase && j.phase !== 'staged') { resolve({ ok: true }); return; }
+      if (Date.now() >= until) { resolve({ ok: true, unconfirmed: true }); return; }
+      setTimeout(look, ROLLBACK_ANSWER_POLL_MS);   // not unref'd: a press is waiting on it, for at most the wait above
+    };
+    look();
+  });
+}
+function setRollbackAnswerWaitForTests(ms) { rollbackAnswerWaitOverride = ms; }
 
 /* 🪟 S4: how long armWindowsHelperWitness waits for the helper to stop THIS board before it treats
    the helper as spawned-then-died and releases single-flight. Tied to
@@ -1895,7 +1944,9 @@ function armWindowsHelperWitness(owner, opts) {
     if (j.state === 'unreadable') return;                          // a journal exists but we cannot read it: hold
     if (j.state !== 'none' && j.phase !== 'staged') return;        // the swap began: leave the flag to the helper
     installStarted = false;
-    noteAttemptEnd(owner, null, 'the update helper stopped before it could stop the board');
+    /* kosmos#11076: a helper that refused before its first step finished the journal as not-started, with its reason. */
+    const refused = j.state === 'finished' && j.outcome === 'not-started' && j.because;
+    noteAttemptEnd(owner, null, refused ? helperRefusalSentence(j) : 'the update helper stopped before it could stop the board');
     if (opts && opts.auto) autoFailedAt = Date.now();
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();
@@ -2092,7 +2143,7 @@ function installPointer() {
   return cache && cache.channel === sub && (cache.pointer === 'prod' || cache.pointer === 'staging') ? cache.pointer : sub;
 }
 function setRecordedChannel(f) { recordedChannelFn = f; }   // #2969: null restores the real stamp
-function resetCache() { cache = emptyCache(); inFlight = null; installStarted = false; inFlightKindVar = null; autoFailedAt = 0; autoFailureSeeded = false; lastAttempt = null; linuxPressMemo = null; }
+function resetCache() { cache = emptyCache(); inFlight = null; installStarted = false; inFlightKindVar = null; windowsJournalReadOverride = null; rollbackAnswerWaitOverride = null; autoFailedAt = 0; autoFailureSeeded = false; lastAttempt = null; linuxPressMemo = null; }
 
 /**
  * #2934: has the build this box is RUNNING been published on prod?
@@ -2171,7 +2222,7 @@ module.exports = {
   pointerFamily, linuxBuildName, // kosmos#7281: the release family a platform+arch reads, and its tarball name
   pointerFor, pointerUrl, readManifest, updateChannel, releaseBase, manualOffer, windowsBuildName, windowsGenericName, // the per-platform check (win32-update-check)
   installOffer, // S4: the [Update] offer (installedRoot AND not a refused win32 location); one derivation
-  rollbackOffer, sweepOldBuilds /* kosmos#5960 */, oldBuildsState, removeOldBuilds, setOldBuildsChildForTests, setInFlightForTests, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
+  rollbackOffer, sweepOldBuilds /* kosmos#5960 */, oldBuildsState, removeOldBuilds, setOldBuildsChildForTests, setInFlightForTests, beginRollback, setRollbackAnswerWaitForTests, setWindowsJournalReadForTests /* kosmos#11076 */, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
   windowsLocationRefusal, // S4: decision 5 -- the OneDrive/Program Files refusal sentence, or null
   updatePhase, // S4: the win32 update journal phase for the client, or null
   setBoardContext, // S4: server tells update.js its own {port, pid} at listen time

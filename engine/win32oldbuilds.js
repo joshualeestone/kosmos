@@ -76,8 +76,10 @@ function realDir(dir) {
 /**
  * Whether `name` in `work` is an old build of ours: { ok: true, dir, version } or { ok: false, because }. Read-only.
  * `installed` is the version in ROOT\app (a folder not strictly older is never ours to remove).
+ * `o.sameVersion` (kosmos#11076) asks instead for a copy of exactly `installed`: the previous-<current> a first rollback
+ * leaves behind (update, rollback, update), which a second rollback needs the name of. Every other proof is the same.
  */
-function oldBuildOf(work, name, installed, allowedEntries) {
+function oldBuildOf(work, name, installed, allowedEntries, o = {}) {
   const m = NAME_RE.exec(String(name));
   if (!m) return { ok: false, because: 'its name is not previous-<version>' };
   const dir = path.join(work, name);
@@ -101,7 +103,9 @@ function oldBuildOf(work, name, installed, allowedEntries) {
     const pkg = readJson(pkgFile);
     if (!pkg || pkg.name !== PACKAGE_NAME || pkg.version !== m[1]) return { ok: false, because: 'its app does not say it is Kosmos ' + m[1] };
   }
-  if (typeof installed !== 'string' || !newer(installed, m[1])) return { ok: false, because: 'it is not older than the build in use' };
+  if (o.sameVersion) {
+    if (typeof installed !== 'string' || m[1] !== installed) return { ok: false, because: 'it is not a copy of the build in use' };
+  } else if (typeof installed !== 'string' || !newer(installed, m[1])) return { ok: false, because: 'it is not older than the build in use' };
   /* The update's own entries come from the caller (win32update.ENTRIES and the node.exe safety copy): no list, nothing is ours. */
   const inside = contentsRefusal(dir, allowedEntries);
   if (inside) return { ok: false, because: inside };
