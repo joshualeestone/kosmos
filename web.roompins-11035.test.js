@@ -14,7 +14,9 @@ const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(HTML);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function lift(doc) {
-  return new Function('document', 'esc', page.liftAll(SCRIPT, ['pjPinLine', 'pjPinPostId', 'pjPinsSet']) + '\nreturn { pjPinLine, pjPinPostId, pjPinsSet };')(doc, esc);
+  return new Function('document', 'esc', page.liftConst(SCRIPT, 'pjPinsOpen') + '\nlet pjPinsLast = null; let pjPinUndo = null; let PJ_CURRENT = "p1";\n'
+    + page.liftAll(SCRIPT, ['pjPinKindWords', 'pjPinLine', 'pjPinPostId', 'pjPinsSet'])
+    + '\nreturn { pjPinLine, pjPinPostId, pjPinsSet, pjPinsOpen, setUndo: (u) => { pjPinUndo = u; } };')(doc, esc);
 }
 const strip = () => ({ hidden: true, innerHTML: '', dataset: {}, paints: 0, set inner(v) { this.innerHTML = v; } });
 function withStrip() {
@@ -25,17 +27,49 @@ function withStrip() {
 }
 const ROW = { kind: 'post', id: 'm100', from: 'baron', text: 'MERGE HOLD LIFTED: kosmos\nWhy: the cut is served', at: '2026-12-12T23:53:00.000Z' };
 
-test('a pin reads: its kind, who posted and the first line, who pinned it, and Unpin naming the kind', () => {
+test('a pin reads: its kind in words, who posted and the post (one line until opened), who pinned it, and Unpin', () => {
   const { f } = withStrip();
   const line = f.pjPinLine({ kind: 'merge-hold', id: 'm100', by: 'barondraxum', setAt: '2026-12-12T23:53:00.000Z', row: ROW });
-  assert.match(line, /<span class="pj-pin-kind">merge-hold<\/span>/);
-  assert.match(line, /<b>baron<\/b> MERGE HOLD LIFTED: kosmos<\/span>/, 'only the first line of the post');
-  assert.doesNotMatch(line, /the cut is served/);
+  assert.match(line, /<span class="pj-pin-kind">Merge hold<\/span>/, 'hyphens to spaces, sentence case');
+  assert.doesNotMatch(line, /merge-hold<\/span>/, 'CONTROL: not the code word');
+  assert.match(line, /<button type="button" class="pj-pin-tx" data-pin-open="merge-hold" aria-expanded="false" aria-label="Merge hold: show the whole post"><b>baron<\/b> MERGE HOLD LIFTED: kosmos\nWhy: the cut is served<\/button>/,
+    'the whole post is in the line (the CSS cuts it to one line); the words are a button that opens it');
+  assert.match(line, /^<div class="pj-pin" /, 'closed');
   assert.match(line, /pinned by barondraxum/);
-  assert.match(line, /<button type="button" class="linkish" data-pin-unpin="merge-hold" aria-label="Unpin merge-hold">Unpin<\/button>/);
+  assert.match(line, /<button type="button" class="linkish" data-pin-unpin="merge-hold" data-pin-post="m100" aria-label="Unpin Merge hold">Unpin<\/button>/,
+    'Unpin carries the post, so Undo can pin it again');
   const mine = f.pjPinLine({ kind: 'status', id: 'm1', by: 'the person', setAt: 'x', row: { ...ROW, operator: true, from: 'person' } });
   assert.match(mine, /<b>You<\/b>/, 'the person\'s own post');
   assert.match(mine, /pinned by you/);
+});
+
+test('an opened pin says so; CONTROL: a pin whose post is gone has nothing to open', () => {
+  const { f } = withStrip();
+  f.pjPinsOpen.add('merge-hold');
+  const line = f.pjPinLine({ kind: 'merge-hold', id: 'm100', by: 'ada', row: ROW });
+  assert.match(line, /^<div class="pj-pin open" /);
+  assert.match(line, /aria-expanded="true" aria-label="Merge hold: show one line"/);
+  const gone = f.pjPinLine({ kind: 'merge-hold', id: 'm100', by: 'ada', row: null });
+  assert.doesNotMatch(gone, /data-pin-open|class="pj-pin open"/);
+});
+
+test('the strip is named Pinned; a pin that goes away closes; an Unpin leaves an Undo line until the pin is back', () => {
+  const { el, f } = withStrip();
+  const pin = { kind: 'merge-hold', id: 'm100', by: 'ada', row: ROW };
+  f.pjPinsSet({ rows: [], pinned: [pin] });
+  assert.match(el.innerHTML, /^<div class="pj-pins-h">Pinned<\/div>/);
+  f.pjPinsOpen.add('merge-hold');
+  f.pjPinsSet({ rows: [] });
+  assert.equal(f.pjPinsOpen.has('merge-hold'), false, 'unpinned elsewhere: no open state left to come back');
+  f.setUndo({ pid: 'p1', kind: 'merge-hold', post: 'm100' });
+  f.pjPinsSet({ rows: [] });
+  assert.equal(el.hidden, false, 'no pins, but the Undo line shows');
+  assert.match(el.innerHTML, /Unpinned Merge hold\.<\/span><button type="button" class="linkish" data-pin-undo="merge-hold">Undo<\/button>/);
+  f.pjPinsSet({ rows: [], pinned: [pin] });
+  assert.doesNotMatch(el.innerHTML, /data-pin-undo/, 'pinned again (Undo, or anyone): the Undo line goes');
+  f.setUndo({ pid: 'p2', kind: 'merge-hold', post: 'm100' });
+  f.pjPinsSet({ rows: [] });
+  assert.equal(el.hidden, true, 'CONTROL: an Undo for another room is not shown here');
 });
 
 test('a pin whose post is not in this room says so; text from a post is escaped', () => {
@@ -86,12 +120,13 @@ test('wiring: loadRoom paints the strip from both reads; the strip sits outside 
   assert.match(open, /const hasPin = host === 'pj-room' && !!pjPinPostId\(row\);/);
   assert.match(open, /getElementById\('msg-menu-pin'\)\.hidden = !hasPin;/);
   assert.match(SCRIPT, /'\/room\/unpin', \{ method: 'POST'[^}]*\}, body: JSON\.stringify\(\{ kind \}\)/);
-  assert.match(SCRIPT, /'\/room\/pin', \{ method: 'POST'[^}]*\}, body: JSON\.stringify\(\{ post: id, kind: 'status' \}\)/);
+  assert.match(SCRIPT, /'\/room\/pin', \{ method: 'POST'[^}]*\}, body: JSON\.stringify\(\{ post, kind \}\)/);
+  assert.match(page.liftAll(SCRIPT, ['pjPinPost']), /await pjPinSend\(pid, id, 'status'\)/, 'the menu pins as status');
 });
 
 test('an agent shows under the name the room gives it, for who posted and who pinned; CONTROL: no name known keeps the id', () => {
   const lifted = new Function('document', 'esc', 'pjById', 'PJ_CURRENT', 'pjNameOf',
-    page.liftAll(SCRIPT, ['pjPinLine']) + '\nreturn pjPinLine;');
+    page.liftConst(SCRIPT, 'pjPinsOpen') + '\n' + page.liftAll(SCRIPT, ['pjPinKindWords', 'pjPinLine']) + '\nreturn pjPinLine;');
   const names = { basil: 'Basil', barondraxum: 'Baron' };
   const line = lifted({}, esc, () => ({ id: 'p1' }), 'p1', (p, s) => names[s] || '')({ kind: 'status', id: 'm1', by: 'barondraxum', row: { ...ROW, from: 'basil' } });
   assert.match(line, /<b>Basil<\/b>/);
