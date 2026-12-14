@@ -72793,8 +72793,13 @@ function marketSay(text) { const m = document.getElementById('mk-msg'); m.textCo
    whole list ({ shelf }). Kept while a team's page is open, so Back returns to the same place. */
 let MARKET_VIEW = null;
 const MARKET_COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-/* A shelf's title, with "{n}" as the number of rows it shows (at most nine). */
-function marketShelfTitle(sh, n) { return String(sh.title || '').replace('{n}', MARKET_COUNT_WORD[Math.min(n, 9)] || ''); }
+/* A shelf's title, with "{n}" as the number of rows it shows (at most nine); '' when it shows none, so the caller's
+   fallback is used. */
+function marketShelfTitle(sh, n) {
+  const t = String(sh.title || '');
+  const word = MARKET_COUNT_WORD[Math.min(n, 9)];
+  return t.includes('{n}') && !word ? '' : t.replace('{n}', word);
+}
 /* The team page's Back names where it returns: the list it was opened from, else Discover. */
 function marketBackLabel() {
   const v = MARKET_VIEW;
