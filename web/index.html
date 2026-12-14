@@ -11131,7 +11131,8 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mkf-sw-you { background: var(--bg-elevated); border: 2px dashed var(--gold); }
 .mkf-keyline { display: inline-block; width: 24px; border-top: 1.5px solid var(--label-2); }
 .mkf-scroll { overflow-x: auto; border-radius: 14px; border: 1px solid var(--separator); scrollbar-width: thin; }
-.mkf-grid { --mkf-cols: 1; --mkf-lanes: 1; padding-right: 12px; position: relative; display: grid; grid-template-columns: 9.25rem repeat(var(--mkf-cols), minmax(7.5rem, 1fr));
+/* The last track is empty and 0 wide: the column gap before it is the room after a lane's last box, and the bands span it. */
+.mkf-grid { --mkf-cols: 1; --mkf-lanes: 1; position: relative; display: grid; grid-template-columns: 9.25rem repeat(var(--mkf-cols), minmax(7.5rem, 1fr)) 0;
             grid-template-rows: repeat(var(--mkf-lanes), minmax(3.75rem, auto)); column-gap: 14px; min-width: min-content; }
 .mkf-band { grid-column: 1 / -1; background: var(--bg-elevated); border-top: 1px solid var(--separator); z-index: 0; }
 .mkf-band.mkf-alt { background: color-mix(in srgb, var(--k-ink) 3%, var(--bg-elevated)); }
@@ -11157,7 +11158,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mkf-foot { font-size: .75rem; color: var(--label-2); margin: 8px 0 0; }
 .mkf-list { display: none; }
 @media (max-width: 40rem) {
-  .mkf-grid { grid-template-columns: 7.5rem repeat(var(--mkf-cols), 10rem); column-gap: 20px; }
+  .mkf-grid { grid-template-columns: 7.5rem repeat(var(--mkf-cols), 10rem) 0; column-gap: 20px; }
   .mkf-lane { padding: 8px; gap: 6px; }
   .mkf-face { width: 28px; height: 28px; }
   .mkf-scroll { display: none; }

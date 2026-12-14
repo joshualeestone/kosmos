@@ -13,7 +13,7 @@ Card: kosmos#11102 (claimed:pigeonpete). Built on #11093's head (PR #11103) and 
 4. **Art for home-paperwork and sales-lead-generation (card item 3).** These are Mona Lisa's six WebP files (hero, tile, icon), all `{ dark: true, icon: true }`. The table-to-files server test checks the pair.
 5. **Back at the root of the store (round 10 NIT).** On Discover with no list open, the page Back reads "Choose another kind", as on main, because that is where it goes.
 6. **The Money shelf counts what it shows (round 9 NIT).** The title is the number of rows shown ("Nine for Money" today), so a smaller catalogue or the workflow filter cannot leave it promising nine.
-7. **Room at the lane's right end (Mona Lisa, shots).** The grid gets inner padding on the right, so the widest lane's last box no longer sits on the border.
+7. **Room at the lane's right end (Mona Lisa, shots).** The grid ends in an empty track of zero width, so the column gap before it is the room after the last box, and the lane bands, which span every track, run through it to the border. Inner padding was tried first and rejected in review round 4: the bands stop at the padding, leaving a strip of a different colour at the end of every tinted lane. The browser check asserts both the room and that every band reaches the edge.
 8. **Art ETag (card item 4).** The tag is a hash of the picture's bytes, not its size and time, and `If-None-Match` is read as a list with weak tags accepted, the way the page-bundle route already reads it.
 9. **Shot fixtures.** `fixtures/market-11093` accounts-payable.json and month-end-close.json carry the published catalogue's personSteps and focus lines (b296eb378a), so the shots show the real lanes.
 
