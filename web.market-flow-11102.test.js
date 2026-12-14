@@ -32,7 +32,7 @@ test('a verb after "the person" takes the form that follows "you", listed or not
   const cases = {
     approves: 'approve', signs: 'sign', reads: 'read', pays: 'pay', sees: 'see', agrees: 'agree', uses: 'use',
     chooses: 'choose', closes: 'close', replies: 'reply', carries: 'carry', publishes: 'publish', watches: 'watch',
-    passes: 'pass', fixes: 'fix', buzzes: 'buzz', goes: 'go', does: 'do',
+    passes: 'pass', fixes: 'fix', buzzes: 'buzz', goes: 'go', does: 'do', dies: 'die', lies: 'lie',
     // Irregular, and listed for that reason.
     is: 'are', was: 'were', has: 'have',
   };
@@ -46,7 +46,7 @@ test('a verb after "the person" takes the form that follows "you", listed or not
 
 test('a word after "the person" that is not a third-person verb is left as it is', () => {
   const f = fns.marketYouVerb;
-  for (const w of ['always', 'sometimes', 'perhaps', 'who', 'in', 'named', 'can', 'will', 'should', 'thus', 'this', 'less']) assert.equal(f(w), w, w);
+  for (const w of ['always', 'sometimes', 'perhaps', 'its', 'as', 'his', 'yes', 'news', 'who', 'in', 'named', 'can', 'will', 'should', 'thus', 'this', 'less']) assert.equal(f(w), w, w);
 });
 
 test('a focus line reads to the reader, with its verb, its capital and nothing else changed', () => {
@@ -57,6 +57,10 @@ test('a focus line reads to the reader, with its verb, its capital and nothing e
   assert.equal(h('Holds it until the person countersigns.'), 'Holds it until you countersign');
   assert.equal(h("Saves it to the person's folder."), 'Saves it to your folder');
   assert.equal(h('Routes it to the person you name.'), 'Routes it to whoever you name');
+  // "The person" as an object: the word after it is not its verb, and stays as it is.
+  assert.equal(h('Gives the person its first draft.'), 'Gives you its first draft');
+  assert.equal(h('Hands it to the person as a draft.'), 'Hands it to you as a draft');
+  assert.equal(h('Sends it to the person then files it.'), 'Sends it to you then files it');
   // An adverb between "the person" and the verb is stepped over.
   assert.equal(h('The person always reviews it first.'), 'You always review it first');
   assert.equal(h('Waits while the person still checks it.'), 'Waits while you still check it');
