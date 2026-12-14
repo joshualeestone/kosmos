@@ -317,13 +317,13 @@ struct FileCard: View {
         }
         .buttonStyle(.plain)
         // kosmos#11014: a file the Mac no longer holds is named, and opens nothing.
-        .disabled(file.gone != nil || state == .loading || waiting)
+        .disabled(!Board.canOpen(file) || state == .loading || waiting)
         .opacity(waiting ? 0.5 : 1)
         .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(file.gone == nil ? .isButton : [])
+        .accessibilityAddTraits(Board.canOpen(file) ? .isButton : [])
         .accessibilityLabel(file.name + ", " + Board.attachmentMeta(file))
         .accessibilityValue(state == .loading ? "Opening" : state == .failed ? "Could not open it" : "")
-        .accessibilityHint(file.gone != nil ? "" : state == .failed ? "Tries again." : "Opens the file.")
+        .accessibilityHint(!Board.canOpen(file) ? "" : state == .failed ? "Tries again." : "Opens the file.")
         .onChange(of: state) { now in
             if now == .failed { UIAccessibility.post(notification: .announcement, argument: "Could not open " + file.name + ".") }
         }
@@ -351,7 +351,7 @@ struct FileCard: View {
             Text("Could not open it. Try again.").font(.caption).foregroundColor(Palette.dangerWord).lineLimit(lines)
         case .ready:
             // kosmos#9016: a file the Mac found cut short says so in the warning colour, as the board's att-bad does; so does a file it no longer holds (kosmos#11014)
-            Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || file.gone != nil ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || file.gone != nil ? nil : lines)   // the warning is never cut off
+            Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || !Board.canOpen(file) ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || !Board.canOpen(file) ? nil : lines)   // the warning is never cut off
         }
     }
 }

@@ -8,7 +8,7 @@
  *   - the room card: a file that is there is a link; a file marked gone 'backup' or 'removed' is named with its words
  *     ("This file was not in the backup", "This file is no longer here") and is not a link;
  *   - the Documents screen's "From this conversation" list: the same three files, the present one a link to its file,
- *     the two missing ones plain rows with the same words; a click on a missing one opens nothing (no popup, no
+ *     the two missing ones plain rows with their size and the same words; a click on a missing one opens nothing (no popup, no
  *     request for the file).
  * The room card and the docs list each hold their own copy of the words (several tests lift pjAttachmentCard alone), so
  * the same expected words in both arms keep the two the same.
@@ -110,10 +110,10 @@ async function one(browser, engineName, [w, h], control) {
   chk(rows.length === 3, tag + ' docs: three conversation files listed', String(rows.length));
   chk(by('kept.pdf').tag === 'A' && by('kept.pdf').href === FILES[0].url, tag + ' docs: the file that is there is a link to it', JSON.stringify(by('kept.pdf')));
   if (!control) {
-    chk(by('left-out.docx').tag === 'SPAN' && !by('left-out.docx').href && by('left-out.docx').w === 'This file was not in the backup' && by('left-out.docx').shown,
+    chk(by('left-out.docx').tag === 'SPAN' && !by('left-out.docx').href && / · This file was not in the backup$/.test(by('left-out.docx').w || '') && by('left-out.docx').shown,
       tag + ' docs: a file the backup left out is named, says so, and is not a link', JSON.stringify(by('left-out.docx')));
-    chk(by('deleted.xlsx').tag === 'SPAN' && !by('deleted.xlsx').href && by('deleted.xlsx').w === 'This file is no longer here',
-      tag + ' docs: a removed file says so and is not a link', JSON.stringify(by('deleted.xlsx')));
+    chk(by('deleted.xlsx').tag === 'SPAN' && !by('deleted.xlsx').href && / · This file is no longer here$/.test(by('deleted.xlsx').w || '') && by('deleted.xlsx').shown,
+      tag + ' docs: a removed file is named, says so, and is not a link', JSON.stringify(by('deleted.xlsx')));
     if (await page.locator('#docs-convo .pj-doc.att-gone').count() === 0) chk(false, tag + ' docs: no missing-file row to click');
     else {
       await page.locator('#docs-convo .pj-doc.att-gone').first().click();

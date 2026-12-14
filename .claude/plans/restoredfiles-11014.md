@@ -11,12 +11,14 @@ such a file as a plain span with "This file was not in the backup" / "This file 
 ## The gaps this branch closes
 
 1. **Web, Documents screen, "From this conversation"** (openDocsView): every file was an `<a href target=_blank>`,
-   so a missing file opened a broken tab. Now a gone file is a `<span class="pj-doc att-gone">` with the same words in
-   the warning ink, and no href. The list's own click handler (docs-list) is on another element, so nothing else opens it.
+   so a missing file opened a broken tab. Now a gone file is a `<span class="pj-doc att-gone">` with its size and the
+   same words in the warning ink, as the room card puts them after kind and size, and no href. The list's own click handler (docs-list) is on another element, so nothing else opens it.
 2. **iPhone**: `Board.Attachment` had no `gone`. Now parseAttachments reads it (only "backup" or "removed"; anything
-   else is a file that is there), drops the preview for a gone file (no thumbnail fetch), attachmentMeta says the same
-   words after kind and size, FileCard is disabled with no button trait or open hint, the room's VoiceOver file
-   actions skip gone files, and RoomView.openFile refuses one.
+   else is a file that is there) and drops its preview (no thumbnail fetch, and RoomView passes no cached one).
+   attachmentMeta puts the same words after kind and size on the card, in the warning ink with no line limit.
+   `Board.canOpen` is what every open path asks: FileCard is disabled with no button trait or open hint, the post's
+   VoiceOver "Open" actions skip such a file, and RoomView.openFile refuses one. In the room the cards are inside one
+   VoiceOver element, so `Board.filesSpoken` (the post's "Files: ..." label) says the words after the file's name.
 3. **No browser check** covered a restored room: render-restoredfiles-11014.js (gated).
 
 ## Decisions
@@ -35,8 +37,9 @@ such a file as a plain span with "This file was not in the backup" / "This file 
 
 ## Tests
 
-- ios/LogicTests/main.swift: gone read, preview dropped, both word sets, no field, only the two words count, the page
-  says the same words. Run: `bash ios/LogicTests/run.sh` (PASS 3240/3240).
+- ios/LogicTests/main.swift: gone read, preview dropped, both word sets, no field, only the two words count, canOpen
+  (with a control), filesSpoken for a missing and an incomplete file, the page says the same words. Run:
+  `bash ios/LogicTests/run.sh` (PASS 3243/3243; canOpen made to return true fails 1).
 - iOS app sources typecheck for iOS 16 (swiftc -typecheck), with a planted-error control that fails.
 - docs/browser-checks/render-restoredfiles-11014.js: chromium and webkit, desktop and phone, control arm; a mutant that
   ignores gone in the docs list fails 12 checks.

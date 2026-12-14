@@ -2621,6 +2621,16 @@ enum Board {
     static func goneWords(_ a: Attachment) -> String {
         a.gone == "backup" ? "This file was not in the backup" : a.gone == "removed" ? "This file is no longer here" : ""
     }
+    // kosmos#11014: whether a file can be opened at all: its card, its VoiceOver action and openFile all ask this.
+    static func canOpen(_ a: Attachment) -> Bool { a.gone == nil }
+    // What VoiceOver reads for a post's files (the cards inside are not read on their own): each name, with the
+    // incomplete (kosmos#9016) or missing-file (kosmos#11014) words after it.
+    static func filesSpoken(_ files: [Attachment]) -> String {
+        "Files: " + files.map { f -> String in
+            let words = [f.incomplete ? incompleteWords : "", goneWords(f)].filter { !$0.isEmpty }
+            return words.isEmpty ? f.name : f.name + " (" + words.joined(separator: ", ") + ")"
+        }.joined(separator: ", ")
+    }
     static func attachmentMeta(_ a: Attachment) -> String {
         [fileWord(type: a.type, name: a.name, kind: a.kind), sizeText(a.size), a.incomplete ? incompleteWords : "", goneWords(a)]
             .filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")

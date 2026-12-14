@@ -1965,6 +1965,13 @@ do {
         check(Board.attachmentMeta(one(#","gone":"removed""#)!).hasSuffix(" \u{00B7} This file is no longer here"), "kosmos#11014: the removed words")
         check(one("")?.gone == nil && one("")?.preview != nil && !Board.attachmentMeta(one("")!).contains("This file"), "kosmos#11014: no field: a file that is there, with its picture")
         check(one(#","gone":"other""#)?.gone == nil && one(#","gone":true"#)?.gone == nil, "kosmos#11014: only the two words the Mac sends count")
+        // What every open path asks (the card, its VoiceOver action, RoomView.openFile), and what VoiceOver reads for the files.
+        check(!Board.canOpen(one(#","gone":"backup""#)!) && !Board.canOpen(one(#","gone":"removed""#)!) && Board.canOpen(one("")!),
+              "kosmos#11014: a missing file cannot be opened; a file that is there can (CONTROL)")
+        check(Board.filesSpoken([one("")!, one(#","gone":"backup""#)!]) == "Files: deck.pdf, deck.pdf (This file was not in the backup)",
+              "kosmos#11014: VoiceOver says why a missing file opens nothing")
+        check(Board.filesSpoken([one(#","incomplete":true"#)!]) == "Files: deck.pdf (" + Board.incompleteWords + ")",
+              "kosmos#9016: an incomplete file is still said the same way")
         // The page's words, so the two never drift.
         let pageURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("web/index.html")
