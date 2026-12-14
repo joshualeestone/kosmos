@@ -7811,7 +7811,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
    Archived tag on a search hit, a word rather than a colour alone. */
 .pj-arch-head { display: flex; flex-wrap: wrap; gap: .5em; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid var(--k-rule); font-size: .85rem; }
 /* kosmos#11035: the room's pinned posts, a strip above the thread that every read carries, however long the room. */
-.pj-pins { border-bottom: 1px solid var(--k-rule); padding: 4px 12px; font-size: .85rem; }
+.pj-pins { border-bottom: 1px solid var(--k-rule); padding: 4px 12px; font-size: .85rem; max-height: 40vh; overflow-y: auto; }   /* opened pins never squeeze the thread away */
 .pj-pins-h { font-size: .75rem; color: var(--label-2); padding-top: 2px; }
 .pj-pin { display: flex; gap: .5em; align-items: baseline; padding: 3px 0; min-width: 0; }
 .pj-pin-kind { flex: none; font-weight: 600; color: var(--label-2); }
@@ -7822,7 +7822,7 @@ button.pj-pin-tx { display: block; font: inherit; color: inherit; text-align: le
 .pj-pin .linkish { flex: none; font: inherit; }
 @media (hover: none) { .pj-pin { align-items: center; } .pj-pin .linkish { min-height: 44px; padding: 0 6px; } button.pj-pin-tx { padding: 6px 0; } }   /* phone tap targets */
 /* A phone: the post's words get a full-width line under the kind, who pinned it and Unpin (one line squeezed them to a word). */
-@media (max-width: 560px) { .pjmid:not(:has(#pj-arch-head:not([hidden]), #pj-fed-own-phone:not([hidden]))) .pj-pins { margin-top: -16px; } .pj-pin { flex-wrap: wrap; row-gap: 0; } .pj-pin-by { margin-left: auto; } .pj-pin-tx { order: 3; flex-basis: 100%; } }   /* margin: the head above leaves 22px; even with the space under the last pin */
+@media (max-width: 560px) { .pjmid:not(:has(#pj-arch-head:not([hidden]), #pj-fed-own-phone:not([hidden]))) .pj-pins { margin-top: -16px; } .pj-pin { flex-wrap: wrap; row-gap: 0; } .pj-pin-by { margin-left: auto; } .pj-pin:not(.pj-pin-undone) .pj-pin-tx { order: 3; flex-basis: 100%; } }   /* margin: the head above leaves 22px; even with the space under the last pin */
 .pj-arch-edge { display: flex; flex-wrap: wrap; gap: .5em; justify-content: center; align-items: baseline; margin: 8px 0 12px; font-size: .8rem; color: var(--k-ink-2); }
 #pj-room.pj-arch-on .msg-bd { opacity: .82; }
 /* The archive's controls are links, as the room's other secondary actions are (design shots, 10-27: as bordered buttons
@@ -87466,7 +87466,7 @@ document.getElementById('pj-pins').addEventListener('click', async (e) => {
     document.getElementById('pj-room-msg').textContent = say;
     pjRoomAnnounce(say);
     const again = document.querySelector(sel('data-pin-unpin', kind));
-    if (again) again.disabled = false;
+    if (again) { again.disabled = false; again.focus(); }   // disabling it took the keyboard off it: put it back
     loadRoom();   // another screen may have unpinned it already: the read shows what the room holds
     return;
   }
@@ -87493,8 +87493,10 @@ document.getElementById('pj-pins').addEventListener('click', async (e) => {
   document.getElementById('pj-room-msg').textContent = '';
   pjRoomAnnounce(say);
   // Show the Undo now, without waiting for the read; the read then paints what the room holds.
-  if (u) pjPinsFocus = sel('data-pin-undo', kind);
+  // Focus goes to Undo; with no Undo (the post was gone), to the strip's label, or the search box if the strip emptied.
+  pjPinsFocus = u ? sel('data-pin-undo', kind) : '#pj-pins .pj-pins-h';
   pjPinsSet(Object.assign({}, pjPinsLast || {}, { pinned: ((pjPinsLast && pjPinsLast.pinned) || []).filter((p) => p && p.kind !== kind) }));
+  if (!u && (!document.activeElement || document.activeElement === document.body)) { const s = document.getElementById('pj-room-search'); if (s) s.focus(); }
   loadRoom();
 });
 document.getElementById('pj-reply').addEventListener('click', (e) => {
@@ -89897,7 +89899,10 @@ async function pjPinPost(row) {
   const say = !ok ? pjPinRefusal(got) : had && had.id !== id ? 'Pinned to the top of the room, in place of the status pinned before.' : 'Pinned to the top of the room.';
   document.getElementById('pj-room-msg').textContent = ok ? '' : say;
   pjRoomAnnounce(say);
-  if (ok) loadRoom();
+  if (!ok) return;
+  // A new status replaces the one an Undo would bring back: that Undo would now overwrite it, so it goes.
+  if (pjPinUndo && pjPinUndo.kind === 'status' && pjPinUndo.pid === pid && !pjPinUndo.busy) { clearTimeout(pjPinUndo.timer); pjPinUndo = null; }
+  loadRoom();
 }
 function pjPinsSet(body) {
   pjPinsLast = body;

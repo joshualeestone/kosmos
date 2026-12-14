@@ -332,6 +332,52 @@ function contrastFn() {
         ok(t + ' Pin to the top says when it took a pinned status\'s place', /in place of the status pinned before/.test(r3.replacedSay || ''), r3.replacedSay);
         ok(t + ' the five-pin refusal reads as the limit', /already has five pins/.test(r3.limitSay || ''), r3.limitSay);
 
+        // Round 4: five opened long pins never squeeze the thread away; focus survives a refused Unpin and an Unpin with
+        // no Undo; a new status from the menu ends the old status's Undo.
+        const r4 = await page.evaluate(async () => {
+          const strip = document.getElementById('pj-pins');
+          for (let el = strip; el && el !== document.body; el = el.parentElement) { el.hidden = false; if (getComputedStyle(el).display === 'none') el.style.display = 'block'; }
+          PJ_CURRENT = 'p1';
+          window.loadRoom = () => {};
+          const q = (s) => strip.querySelector(s);
+          const long = 'A long post that runs on. '.repeat(40);
+          const five = ['a', 'b', 'c', 'd', 'e'].map((k, i) => ({ kind: 'k' + k, id: 'm' + (200 + i), by: 'ada', row: { kind: 'post', id: 'm' + (200 + i), from: 'ada', text: long, at: 'x' } }));
+          pjPinsSet({ rows: [], pinned: five });
+          for (const p of five) pjPinsOpen.add(p.kind);
+          strip.dataset.html = ''; pjPinsSet({ rows: [], pinned: five });
+          const capped = { h: strip.getBoundingClientRect().height, vh: window.innerHeight, scrolls: strip.scrollHeight > strip.clientHeight + 1 };
+          pjPinsOpen.clear();
+          const out = { capped };
+          const two = [{ kind: 'status', id: 'm7', by: 'ada', row: { kind: 'post', id: 'm7', from: 'ada', text: 'Release is cut.', at: 'x' } }, { kind: 'note', id: 'm8', by: 'ada', row: null }];
+          window.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+          pjPinsSet({ rows: [], pinned: two });
+          q('button[data-pin-unpin="status"]').focus();
+          q('button[data-pin-unpin="status"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          out.refusedFocus = !!document.activeElement && document.activeElement.matches('#pj-pins button[data-pin-unpin="status"]');
+          window.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+          q('button[data-pin-unpin="note"]').focus();
+          q('button[data-pin-unpin="note"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          out.noUndoFocus = document.activeElement && document.activeElement !== document.body ? (document.activeElement.className || document.activeElement.id) : 'body';
+          // An Undo for status, then Pin to the top over it: that Undo goes.
+          pjPinsSet({ rows: [], pinned: two });
+          q('button[data-pin-unpin="status"]').click();
+          await new Promise((r) => setTimeout(r, 30));
+          const hadUndo = !!q('button[data-pin-undo="status"]');
+          const room = document.getElementById('pj-room');
+          room.innerHTML = '<div class="msg" data-mid="m42"><div class="msg-tx">hello</div><div class="rxns" data-post="m42"></div></div>';
+          await pjPinPost(room.querySelector('.msg'));
+          pjPinsSet({ rows: [], pinned: [two[1]] });
+          out.menuEndsUndo = { hadUndo, after: !!q('button[data-pin-undo="status"]'), undo: pjPinUndo };
+          pjWinReset('p0'); pjWinReset('p1');
+          return out;
+        });
+        ok(t + ' five opened long pins take at most 40% of the screen, and the strip scrolls', r4.capped.h <= r4.capped.vh * 0.4 + 1 && r4.capped.scrolls, JSON.stringify(r4.capped));
+        ok(t + ' a refused Unpin keeps focus on Unpin', r4.refusedFocus === true);
+        ok(t + ' an Unpin with no Undo leaves focus in the strip, not on the page', r4.noUndoFocus !== 'body', String(r4.noUndoFocus));
+        ok(t + ' Pin to the top over a status ends that status\'s Undo', r4.menuEndsUndo.hadUndo === true && r4.menuEndsUndo.after === false && r4.menuEndsUndo.undo === null, JSON.stringify(r4.menuEndsUndo));
+
         // A room change: the last room's strip goes, and a line painted for it (left on screen) acts on nothing.
         // A second click on Undo or Unpin while the first is on its way sends nothing more, even after a repaint.
         const sw = await page.evaluate(async (pins) => {
