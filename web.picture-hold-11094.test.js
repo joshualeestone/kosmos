@@ -4,12 +4,14 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#11094 (Josh, 2026-12-14 10:11: "the conversation keeps jumping back up randomly"): a picture above a reader
  * who is back in the direct conversation must not move the message they are on when it loads late. holdFloorOnResize
- * keeps that place (the first message starting in view) and puts it back on a picture's load or error. This drives the
- * real page functions against a stub box whose rows have positions, so each rule can be broken on its own:
+ * keeps that place (the first message starting in view) and puts it back on a picture's load, error or size change.
+ * This drives the real page functions against a stub box whose rows have positions, so each rule can be broken on its
+ * own:
  *   - a picture ABOVE the held message loading and growing puts the reader back (CONTROL: without the hold they move);
  *   - a picture BELOW it, or inside it, leaves it where it was, so scrollTop is not written at all;
  *   - a reader at the newest message is left alone (that is pinToBottom's work);
- *   - a repaint that re-reads the place before the scroll event says the reader left the floor does not lose the place.
+ *   - a repaint that re-reads the place before the scroll event says the reader left the floor does not lose the place;
+ *   - a picture whose height reaches the layout with no load event after it is held when its size changes.
  * The browser check docs/browser-checks/render-dm-picture-hold-11094.js runs the same in a real engine.
  */
 const test = require('node:test');
@@ -30,14 +32,15 @@ function pageFnSource(name) {
   throw new Error('could not find the end of ' + name);
 }
 
-const hold = new Function('ResizeObserver', 'requestAnimationFrame', [
+const makeHold = (RO, raf) => new Function('ResizeObserver', 'requestAnimationFrame', [
   'const THREAD_BOTTOM_SLACK = 4;',
   pageFnSource('threadRowWordsTop'),
   pageFnSource('threadAnchor'),
   pageFnSource('restoreThreadAnchor'),
   pageFnSource('holdFloorOnResize'),
   'return holdFloorOnResize;',
-].join('\n'))(undefined, undefined);
+].join('\n'))(RO, raf);
+const hold = makeHold(undefined, undefined);
 
 /* A box of rows, each `h` tall, stacked from 0. scrollTop clamps like a real box. Positions are read live, so growing
    a row moves every row under it, which is what a late picture does. */
@@ -52,7 +55,8 @@ function makeBox(heights, view) {
     addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
     fire(ev, e) { (this._listeners[ev] || []).forEach((f) => f(e)); },
     rows: [],
-    querySelectorAll(sel) { return sel === '[data-mid]' ? this.rows : []; },
+    imgs: [],
+    querySelectorAll(sel) { return sel === '[data-mid]' ? this.rows : sel === 'img' ? this.imgs : []; },
   };
   const topOf = (i) => box._h.slice(0, i).reduce((a, b) => a + b, 0);
   box.rows = heights.map((_, i) => ({
@@ -148,13 +152,14 @@ test('#11094: a picture loading while the reader is scrolling (their scroll even
   assert.equal(b._top, 1050);
 });
 
-test('#11094: both repaints read the place again after their own restore', () => {
+test('#11094: both repaints read the place again after their own restore, and watch the new pictures', () => {
   for (const [name, restore] of [['setThread', 'restoreThreadAnchor(el, anchor)'], ['paintThreadInto', 'box.scrollTop = ']]) {
     const src = pageFnSource(name);
     const mark = src.lastIndexOf('.__markReader()');
     assert.ok(mark > -1, name + ' no longer reads the place after a repaint; a picture loading next is held against the old one');
     assert.ok(src.lastIndexOf(restore) > -1, name + ': the restore this looks for is gone; this arm checks nothing');
     assert.ok(mark > src.lastIndexOf(restore), name + ' reads the place before its restore, so it keeps the pre-repaint place');
+    assert.ok(src.lastIndexOf('.__watchPictures()') > -1, name + ' no longer points the size watch at the pictures it just wrote');
   }
 });
 
@@ -166,4 +171,45 @@ test('#11094: a message taller than the view, none starting in it, is held by th
   b._h[0] += 400;
   b.fire('load', { target: b.pic() });
   assert.equal(b.at(2), -50, 'with no message starting in view, the tall one the reader is in must still be held');
+});
+
+/* A picture's height can reach the layout with no load event after it (measured in CI on Linux: the held message ended
+   342 px off and nothing ran its correction). The hold then watches each picture's size. Every observer the hold makes
+   is recorded, so the test finds the one watching the picture and runs it as the engine would. */
+function watched() {
+  const made = [];
+  const RO = function (fn) {
+    const o = { fn, seen: [], observe(t) { this.seen.push(t); }, disconnect() { this.seen = []; } };
+    made.push(o); return o;
+  };
+  const b = makeBox(Array(20).fill(100), 300);
+  const img = b.pic();
+  b.imgs = [img];
+  makeHold(RO, () => {})(b);
+  b.scrollTop = 950; b.fire('scroll');
+  assert.equal(b.at(10), 50, 'sanity: the reader is on row 10, 50 px down');
+  return { b, img, watching: (t) => made.filter((o) => o.seen.includes(t)) };
+}
+
+test('CONTROL: a picture above taking its height with no load event moves the reader until its size is read', () => {
+  const { b, img, watching } = watched();
+  assert.equal(watching(img).length, 1, 'exactly one observer watches the picture');
+  b._h[3] += 400;
+  assert.equal(b.at(10), 450, 'no event has run, so nothing has put the reader back yet');
+});
+
+test('#11094: a picture above taking its height with no load event puts the reader back when its size changes', () => {
+  const { b, img, watching } = watched();
+  b._h[3] += 400;
+  watching(img)[0].fn();
+  assert.equal(b.at(10), 50);
+});
+
+test('#11094: after a repaint the hold watches the new pictures and lets go of the old ones', () => {
+  const { b, img, watching } = watched();
+  const fresh = b.pic();
+  b.imgs = [fresh];
+  b.__watchPictures();
+  assert.equal(watching(img).length, 0, 'a picture no longer in the box is not watched');
+  assert.equal(watching(fresh).length, 1);
 });

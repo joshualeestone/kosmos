@@ -62,7 +62,9 @@ function makeBox(view) {
 function load() {
   let resize = null;
   const frames = [];
-  const RO = function (fn) { resize = fn; return { observe() {} }; };
+  /* The hold makes two observers: #11094's picture-size one first, then the box's own. `resize` keeps the last, the
+     box's, which is the one these tests drive. */
+  const RO = function (fn) { resize = fn; return { observe() {}, disconnect() {} }; };
   const raf = (fn) => { frames.push(fn); };
   const hold = new Function('ResizeObserver', 'requestAnimationFrame', [
     'const THREAD_BOTTOM_SLACK = 4;',

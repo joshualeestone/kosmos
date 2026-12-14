@@ -67,8 +67,11 @@ const srv = http.createServer((req, res) => {
   const base = 'http://127.0.0.1:' + srv.address().port + '/';
   const browser = await chromium.launch({ headless: process.env.HEADED === '0', args: ['--use-mock-keychain', '--password-store=basic'] });
   try {
-    for (const anchoring of [false, true]) {
-      const tag = anchoring ? '(engine anchoring on)' : '(engine anchoring off)';
+    /* Each arm at two reading steps. Where the reader stops decides which message they are on and which pictures sit
+       above it, and a step that held on this Mac lost the place on Linux CI (#11094: 400 px, the held message 345 px
+       off after the reply). 450 px reproduces that here, so both platforms check it. */
+    for (const [anchoring, step] of [[false, 400], [true, 400], [false, 450], [true, 450]]) {
+      const tag = '(engine anchoring ' + (anchoring ? 'on' : 'off') + ', back ' + step + ' px a step)';
       const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
       const errs = [];
       page.on('pageerror', (e) => errs.push('pageerror ' + e.message));
@@ -116,7 +119,7 @@ const srv = http.createServer((req, res) => {
       const before = await look('M31');
       // They scroll on up, the way a person reads back, a screen at a time, then stop.
       for (let k = 0; k < 3; k += 1) {
-        await page.evaluate(() => { const t = document.getElementById('d-dmthread'); t.scrollTop -= 400; t.dispatchEvent(new Event('scroll')); });
+        await page.evaluate((st) => { const t = document.getElementById('d-dmthread'); t.scrollTop -= st; t.dispatchEvent(new Event('scroll')); }, step);
         await page.waitForTimeout(60);
       }
       const parkedOn = await page.evaluate(() => { const t = document.getElementById('d-dmthread'); const tb = t.getBoundingClientRect().top;
@@ -165,7 +168,7 @@ const srv = http.createServer((req, res) => {
       await page.evaluate(() => { const t = document.getElementById('pj-room'); t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event('scroll')); });
       await page.waitForTimeout(50);
       for (let k = 0; k < 4; k += 1) {
-        await page.evaluate(() => { const t = document.getElementById('pj-room'); t.scrollTop -= 400; t.dispatchEvent(new Event('scroll')); });
+        await page.evaluate((st) => { const t = document.getElementById('pj-room'); t.scrollTop -= st; t.dispatchEvent(new Event('scroll')); }, step);
         await page.waitForTimeout(60);
       }
       const roomOn = await page.evaluate(() => { const t = document.getElementById('pj-room'); const tb = t.getBoundingClientRect().top;
