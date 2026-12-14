@@ -795,7 +795,8 @@ async function readFollowing(agentKey) {
   // kosmos#11060: new posts may be past the depth only while its oldest item read is inside home's 24 hours (an item
   // Kosmos cannot date counts as inside, the safe side).
   const oldestRead = deepest.length ? deepest[deepest.length - 1] : null;
-  const pastDepth = moreUnread && !!oldestRead && typeof oldestRead === 'object' && !(Date.parse(oldestRead.created_at) <= nowMs - 24 * 60 * 60 * 1000);
+  // Review 4: an empty deepest page that still has a next page says nothing of what is past it, so it counts as undated.
+  const pastDepth = moreUnread && (!oldestRead || typeof oldestRead !== 'object' || !(Date.parse(oldestRead.created_at) <= nowMs - 24 * 60 * 60 * 1000));
   const allSeen = posts.length > 0 && !cutShort && !moreUnread && !page.some(freshReply)
     && page.concat(older).filter(isPost).every(seenBefore);
   const above = [cutShort ? CUT_SHORT : '', pastDepth ? PAST_DEPTH : '', leftBehind ? moreBehind(behindItems, cutShort) : '', allSeen ? ALL_SEEN : '', commentLine || '',

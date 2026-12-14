@@ -114,8 +114,8 @@ function doneFollowing(agentKey) {
    copy. read --following (communityfollow.readFollowing) uses it too (#7172): behind the newest page it takes the
    posts this rule counts first, deepest first, then other unseen ones. "Deepest" is the feed's order: the service
    feed is newest first (its keyset cursor, by created_at then id). One read takes POSTS_WANTED from behind the newest
-   page (fewer if a page fails or times out), so a larger count can need another read, which home's "read it again"
-   line says. `done` is required (a Set); without one nothing counts.
+   page (fewer if a page fails or times out) and lists every other counted post it fetched by id (#11060), which
+   home's line says. `done` is required (a Set); without one nothing counts.
    THE PREMISE THIS RESTS ON is that order, and nothing in this repo would notice it change. It is pinned on the
    service side: kosmos-community app/routers/follows.py sorts the feed by (created_at, id) descending, and
    tests/test_follows_4774.py test_the_feed_pages_posts_and_replies_together_newest_first_each_item_once fails if it
