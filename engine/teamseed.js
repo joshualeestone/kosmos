@@ -358,13 +358,41 @@ function detail(key, cat) {
     reportsTo: m.reportsTo, portrait: Boolean(m.avatar && m.avatar.image),
     // kosmos#9794: the portrait's presentation, so the team screen suggests a name from the matching half of the pool.
     presentation: m.avatar && typeof m.avatar.presentation === 'string' ? m.avatar.presentation : null,
+    // kosmos#11093: the agent's job in the catalogue's words, for the marketplace's workflow map (strings only).
+    focus: Array.isArray(m.focus) ? m.focus.filter((x) => typeof x === 'string') : [],
   }));
   return {
     ok: true,
     team: { key: team.key, label: team.label, purpose: team.purpose, caution: typeof team.caution === 'string' ? team.caution : null, project: team.project || null, lead,
-      workflow: workflowOf(team), ...(team.module ? { module: true } : {}) },
+      workflow: workflowOf(team), ...(team.module ? { module: true } : {}),
+      // kosmos#11093: the order the agents' work runs in, for the marketplace's swim lane. Kept only when it names every
+      // member once; anything else is dropped and the page uses its own rule.
+      flowOrder: flowOrderOf(team),
+      // kosmos#11093: the steps that wait for the person (who acts, the verb, on what), for the swim lane's gold boxes.
+      personSteps: personStepsOf(team) },
     members,
   };
+}
+
+function flowOrderOf(team) {
+  const slots = membersOf(team).map((m) => m.slot);
+  const o = team && team.flowOrder;
+  if (!Array.isArray(o) || o.length !== slots.length || new Set(o).size !== o.length || !o.every((x) => slots.includes(x))) return null;
+  return o.slice();
+}
+
+// The verbs a person step may use.
+const PERSON_VERBS = ['approve', 'post', 'send', 'sign', 'decide', 'pay', 'file', 'publish', 'book'];
+function personStepsOf(team) {
+  const slots = membersOf(team).map((m) => m.slot);
+  const list = team && team.personSteps;
+  const ok = (e) => e && typeof e === 'object' && !Array.isArray(e)
+    && Object.keys(e).every((k) => ['from', 'does', 'what', 'named'].includes(k))
+    && slots.includes(e.from) && PERSON_VERBS.includes(e.does)
+    && typeof e.what === 'string' && e.what.trim() !== '' && e.what.trim().length <= 60
+    && (e.named === undefined || typeof e.named === 'boolean');
+  if (!Array.isArray(list) || !list.length || !list.every(ok)) return null;
+  return list.map((e) => ({ from: e.from, does: e.does, what: e.what.trim(), named: e.named === true }));
 }
 
 /** Lead first, then the reports in the seed's own order. */

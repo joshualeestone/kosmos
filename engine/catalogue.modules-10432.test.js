@@ -146,7 +146,7 @@ test('#10432: a module opens as one member, reporting to nobody, with its questi
   assert.equal(d.team.lead, 'module');
   assert.deepEqual(d.team.project, { name: 'Tidy exports', goal: 'Every export tidied, every change listed' });
   assert.equal(d.team.workflow.setup.length, 2);
-  assert.deepEqual(d.members, [{ slot: 'module', title: 'Data Tidier', role: 'ops', name: 'Matilda', reportsTo: null, portrait: true, presentation: 'woman' }]);
+  assert.deepEqual(d.members, [{ slot: 'module', title: 'Data Tidier', role: 'ops', name: 'Matilda', reportsTo: null, portrait: true, presentation: 'woman', focus: ['Tidies one export at a time'] }]);
 });
 
 test('#10432: a module builds as ONE agent whose skill is its whole instructions; its role is the catalogue\'s when this board has it, else ops', () => {

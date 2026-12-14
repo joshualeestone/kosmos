@@ -11,7 +11,7 @@
  *   - the filter shows only those teams and drops the Featured row;
  *   - an icon or colour name the page has no art for draws the plain square, with no colour class;
  *   - a tile opens the team's detail (members, the workflow's promise); Add hands a workflow team to
- *     guidedSetupOpen(key, onBack) and any other team to openTeamCreate(key); All teams goes back;
+ *     guidedSetupOpen(key, onBack) and any other team to openTeamCreate(key); Back (Discover) goes back;
  *   - from scratch opens the Team step, whose Back returns to the marketplace; the team step's Back returns to where
  *     Add or Create was pressed; the marketplace's Back returns to the choice on the Team card;
  *   - markup in a team's label, blurb or heading shows as text (catalogue text is untrusted);
@@ -46,8 +46,19 @@ const TEAMS = [
   { key: 'html', label: '<img src=x onerror="window.__xss=1">Tag Team', kind: 'personal', group: '<b>Bold</b> heading', blurb: '<script>window.__xss=2</script>', count: 1, workflow: WF(false) },
 ];
 const DETAIL = {
-  books: { team: { key: 'books', label: 'Bookkeeping Team', purpose: 'Your bookkeeping, done.', workflow: { promise: 'Keeps your books up to date every week.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c', asked: 'later' }] } },
-    members: [{ title: 'Bookkeeping Lead' }, { title: 'Accounts Clerk' }, { title: 'Payroll Clerk' }] },
+  // kosmos#11093: the swim lane is drawn from these focus lines and this order. Each line is here for one rule: a line that
+  // only names a third party's approver or a sign-off name is not yours to sign; one that says "not" is still a step; one
+  // that starts "Never" is a rule, not a step; a sentence naming you and a sign-off is a gold box.
+  books: { team: { key: 'books', label: 'Bookkeeping Team', purpose: 'Your bookkeeping, done.', lead: 'lead', flowOrder: ['clerk', 'payroll', 'lead'],
+    workflow: { promise: 'Keeps your books up to date every week.', setup: [
+      { key: 'a', ask: 'Which accounting system do you use?', choices: ['QuickBooks Online', 'Xero', 'Other'] },
+      { key: 'b', ask: 'How often should the team run?', choices: ['Weekly', 'Monthly'] }, { key: 'c', asked: 'later' }] } },
+    members: [
+      { slot: 'lead', title: 'Bookkeeping Lead', name: 'Roo', reportsTo: null, focus: ["Brings the month's books to the person. The person approves every change.", 'Never posts anything.'] },
+      { slot: 'clerk', title: 'Accounts Clerk', name: 'Pixel', reportsTo: 'lead', focus: ['Matches each bank line to an entry, and notes the rest.',
+        'Routes each matched bill to its approver as set at setup and keeps the approval trail.', 'Drafts each entry for the person to post.'] },
+      { slot: 'payroll', title: 'Payroll Clerk', name: 'Fig', reportsTo: 'lead', focus: ['Checks each timesheet, but does not change one.', 'Signs each note with the setup sign-off name.'] },
+    ] },
   sales: { team: { key: 'sales', label: 'Sales Team', purpose: 'Sells for you.', workflow: null }, members: [{ title: 'Sales Lead' }] },
   mkt: { team: { key: 'mkt', label: 'Marketing Team', purpose: 'Markets.', workflow: { promise: 'Posts every week.', setup: [{ key: 'a' }] } }, members: [{ title: 'Marketing Lead' }] },
 };
@@ -87,10 +98,18 @@ async function run(engine, setting, viewport, opts) {
           if (window.__holdDetail && k === 'csv-cleaner') await window.__holdDetail;   // kosmos#10432: an arm reads the step mid-load
           // #10414: an arm sets the Kosmos+ answer the detail carries for the Marketing Team.
           // __badWf: the Marketing Team's workflow block is one this board cannot read: null, as teamseed.detail() sends.
-          const team = d && k === 'mkt' && window.__badWf ? { ...d.team, workflow: null } : d && d.team;
+          const team = d && k === 'mkt' && window.__badWf ? { ...d.team, workflow: null }
+            // __noOrder: the catalogue gives no order; __steps: the catalogue's person steps (either, or both)
+            : (d && k === 'books' && (window.__noOrder || window.__steps)
+              ? { ...d.team, ...(window.__noOrder ? { flowOrder: undefined } : {}), ...(window.__steps ? { personSteps: window.__steps } : {}) } : d && d.team);
+          // __plain: no line names a sign-off; __named: the lead's line hands the sign-off to whoever the owner names.
+          const members = d && k === 'books' && window.__mute ? d.members.map((m) => (m.slot === 'payroll' ? { ...m, focus: ['Never changes a timesheet.'] } : m))
+            : d && k === 'books' && window.__plain ? d.members.map((m) => ({ ...m, focus: ['Does the work.'] }))
+            : (d && k === 'books' && window.__named ? d.members.map((m) => (m.slot === 'lead'
+              ? { ...m, focus: ["Brings the month's books to the person you name.", 'Gives the person, or the approver they named at setup, one clear list of what to approve.'] } : m)) : d && d.members);
           // The server always sends plus for a team the lock covers (the Marketing Team here): have:true unless an arm says otherwise.
           const plus = k === 'mkt' ? { plus: window.__plusDetail || { required: true, have: true } } : {};
-          return d ? enc({ ...d, team, ...plus }) : enc({ error: 'no such team' }, 404);
+          return d ? enc({ ...d, team, members, ...plus }) : enc({ error: 'no such team' }, 404);
         }
         // one arm: no teams yet (kosmos#10432: the modules still come when asked, in the arms that carry them)
         if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: mods && u.includes('modules=1') ? mods : [] });
@@ -132,7 +151,9 @@ const shown = (page, id) => page.evaluate((id) => !document.getElementById(id).h
 const screen = (page) => page.evaluate(() => {
   const sections = [...document.querySelectorAll('#mk-list .mk-section')].map((s) => ({
     head: (s.querySelector('h3') || {}).textContent || '',
-    tiles: [...s.querySelectorAll('.mk-tile')].map((t) => ({ name: t.querySelector('.mk-name').textContent, tag: Boolean(t.querySelector('.mk-tag')), scratch: Boolean(t.dataset.scratch) })),
+    shelf: s.dataset.shelf || '',
+    // kosmos#11093: a cover has no name under it on the week's carousel, so its name is its label (the full catalogue label).
+    tiles: [...s.querySelectorAll('.mk-tile')].map((t) => ({ name: t.querySelector('.mk-name') ? t.querySelector('.mk-name').textContent : t.getAttribute('aria-label'), tag: Boolean(t.querySelector('.mk-tag')), scratch: Boolean(t.dataset.scratch) })),
   }));
   return { sections };
 });
@@ -185,17 +206,37 @@ const screen = (page) => page.evaluate(() => {
     chk(await shown(page, 'cstep-market'), `${name}: switch on: the Team card opens the marketplace`);
     chk(!(await shown(page, 'cstep-team')), `${name}: switch on: not the Team step`);
     const s = await screen(page);
-    const first = s.sections[0] || { tiles: [] };
-    chk(first.head === '' && first.tiles.length === 1 && first.tiles[0].scratch, `${name}: the from-scratch tile comes first`, JSON.stringify(first));
-    const feat = s.sections.find((x) => x.head === 'Featured');
-    chk(feat && feat.tiles.map((t) => t.name).join() === 'Bookkeeping Team', `${name}: Featured holds the featured workflow team`, JSON.stringify(feat));
-    const rest = s.sections.slice(feat ? 2 : 1);
-    const all = rest.flatMap((x) => x.tiles.map((t) => t.name)).sort();
-    chk(all.join() === TEAMS.map((t) => t.label).sort().join(), `${name}: control: every team once in its section`, all.join());
-    chk(rest.map((x) => x.head).join('|') === 'Marketing and sales|Money|Strange|<b>Bold</b> heading|Home and family', `${name}: sections by heading, business first, A to Z`, rest.map((x) => x.head).join('|'));
-    const tagged = rest.flatMap((x) => x.tiles.filter((t) => t.tag).map((t) => t.name)).sort().join();
-    chk(tagged === '<img src=x onerror="window.__xss=1">Tag Team,Bookkeeping Team,Marketing Team', `${name}: the tag on exactly the workflow teams`, tagged);
-    const xss = await page.evaluate(() => ({ ran: window.__xss || 0, tags: document.querySelectorAll('#mk-list img, #mk-list script, #mk-list b').length }));
+    /* kosmos#11093: the store. Discover opens on the week's covers, led by the team the catalogue features; editorial
+       shelves come next (the stub's teams are on none of them, except the Money top list); then one shelf per heading,
+       business first, A to Z, every team once; then Build your own, the from-scratch row, last. */
+    const NAME = (t) => t.label.replace(/\s+Team$/, '');
+    const week = s.sections[0] || { tiles: [] };
+    chk(week.shelf === 'week' && week.tiles.map((t) => t.name).join() === 'Bookkeeping Team', `${name}: the week's covers lead with the team the catalogue features`, JSON.stringify(week));
+    const heads = s.sections.filter((x) => x.shelf.startsWith('g:'));
+    const all = heads.flatMap((x) => x.tiles.map((t) => t.name)).sort();
+    chk(all.join() === TEAMS.map(NAME).sort().join(), `${name}: control: every team once in its heading's shelf`, all.join());
+    chk(heads.map((x) => x.head).join('|') === 'Marketing and sales|Money|Strange|<b>Bold</b> heading|Home and family', `${name}: shelves by heading, business first, A to Z`, heads.map((x) => x.head).join('|'));
+    const last = s.sections[s.sections.length - 1] || { tiles: [] };
+    chk(last.tiles.length === 1 && last.tiles[0].scratch && last.tiles[0].name === 'Start from scratch', `${name}: Build your own, from scratch, comes last`, JSON.stringify(last));
+    chk(await page.evaluate(() => Boolean(document.querySelector('#mk-side [data-scratch]'))), `${name}: the sidebar offers Build my own too`);
+    const side = await page.evaluate(() => [...document.querySelectorAll('#mk-side h4, #mk-side [data-side]')].map((e) => e.textContent).join('|'));
+    chk(side === 'Discover|For business|Marketing and sales|Money|Strange|For you and your family|<b>Bold</b> heading|Home and family', `${name}: the sidebar heads business and personal headings apart`, side);
+    // The workflow and Kosmos+ tags are on a heading's own list (its sidebar entry), on exactly the teams that have them.
+    const listOf = async (side) => {
+      await page.click(`#mk-side [data-side="${side}"]`);
+      await page.waitForTimeout(100);
+      return page.evaluate(() => [...document.querySelectorAll('#mk-list .mk-catlist .mk-tile')].map((t) => ({ key: t.dataset.key, tags: [...t.querySelectorAll('.mk-tag')].map((e) => e.textContent) })));
+    };
+    const lists = [];
+    for (const g of ['Marketing and sales', 'Money', 'Strange', '<b>Bold</b> heading', 'Home and family']) lists.push(...(await listOf('g:' + g)));
+    const tagged = lists.filter((t) => t.tags.includes('Workflow included')).map((t) => t.key).sort().join();
+    chk(tagged === 'books,html,mkt', `${name}: the tag on exactly the workflow teams`, tagged);
+    const plusOn = lists.filter((t) => t.tags.includes('Comes with Kosmos+')).map((t) => t.key).join();
+    chk(plusOn === 'mkt', `${name}: a team that comes with Kosmos+ says so on its list, and only that team`, plusOn);
+    await page.click('#mk-side [data-side="discover"]');
+    await page.waitForTimeout(100);
+    const xss = await page.evaluate(() => ({ ran: window.__xss || 0, tags: document.querySelectorAll('#mk-list img[src="x"], #mk-side img[src="x"], #mk-list script, #mk-side script').length
+      + [...document.querySelectorAll('#mk-list b, #mk-side b')].filter((e) => e.textContent === 'Bold').length }));   // the page's own <b> (a cover's name) is fine
     chk(xss.ran === 0 && xss.tags === 0, `${name}: markup in catalogue text shows as text, never as elements`, JSON.stringify(xss));
     const odd = await page.evaluate(() => { const i = document.querySelector('#mk-list .mk-tile[data-key="odd"] .mk-icon'); return { cls: i.className, d: i.querySelector('path').getAttribute('d') }; });
     chk(odd.cls === 'mk-icon' && odd.d === 'M5 5h14v14H5z', `${name}: unknown icon and colour names draw the plain square`, JSON.stringify(odd));
@@ -204,8 +245,8 @@ const screen = (page) => page.evaluate(() => {
 
     await page.check('#mk-wf-only');
     const f = await screen(page);
-    const fNames = f.sections.slice(1).flatMap((x) => x.tiles.map((t) => t.name)).sort().join();
-    chk(fNames === '<img src=x onerror="window.__xss=1">Tag Team,Bookkeeping Team,Marketing Team' && !f.sections.some((x) => x.head === 'Featured'), `${name}: the filter shows only workflow teams, no Featured row`, fNames);
+    const fNames = f.sections.filter((x) => x.shelf.startsWith('g:')).flatMap((x) => x.tiles.map((t) => t.name)).sort().join();
+    chk(fNames === '<img src=x onerror="window.__xss=1">Tag,Bookkeeping,Marketing', `${name}: the filter shows only workflow teams`, fNames);
     // Opened afresh from the Team card, the marketplace starts with every team shown again.
     await page.click('#create-path-back');
     await page.waitForTimeout(100);
@@ -236,29 +277,126 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(250);
     chk(await shown(page, 'cstep-marketteam'), `${name}: a tile opens its detail`);
     const det = await page.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, members: document.querySelectorAll('#mk-team-members li').length, wf: document.getElementById('mk-team-wf').hidden ? '' : document.getElementById('mk-team-wf').textContent }));
-    chk(det.title === 'Bookkeeping Team' && det.members === 3 && /Keeps your books/.test(det.wf) && /3 questions set the team up/.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));
+    chk(det.title === 'Bookkeeping' && det.members === 3 && /Keeps your books/.test(det.wf) && /You answer 2 questions when you add it\. The team's lead asks one more once the team is working\./.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));
     const look = await page.evaluate(() => {
-      const h = [...document.querySelectorAll('#mk-team-members *')].find((e) => e.textContent.trim() === 'Who is on it');
+      const h = [...document.querySelectorAll('#mk-team-members *')].find((e) => e.textContent.trim() === 'Meet the 3 agents');
       const add = document.getElementById('mk-add'), go = document.getElementById('team-seeded-go');
       return { blurbHidden: document.getElementById('mk-team-blurb').hidden, purpose: document.getElementById('mk-team-purpose').textContent,
         label: h ? h.tagName + '.' + h.className : '', addBig: add.classList.contains('big'),
         sameSize: getComputedStyle(add).fontSize === getComputedStyle(go).fontSize && getComputedStyle(add).paddingTop === getComputedStyle(go).paddingTop };
     });
-    chk(look.blurbHidden && look.purpose === 'Your bookkeeping, done.', `${name}: the team's description replaces its tile line, said once`, JSON.stringify(look));
-    chk(look.label === 'H3.mk-label', `${name}: "Who is on it" is a section label`, JSON.stringify(look));
+    // kosmos#11093: as a store page does, the one-line description stays under the name and the fuller one is under About.
+    chk(!look.blurbHidden && look.purpose === 'Your bookkeeping, done.', `${name}: the team's one line under its name, its description under About`, JSON.stringify(look));
+    chk(look.label === 'H3.mk-label', `${name}: "Meet the 3 agents" is a section label`, JSON.stringify(look));
     chk(!look.addBig && look.sameSize, `${name}: Add this team is the same size as Create this team`, JSON.stringify(look));
+    // kosmos#11093: the swim lane. With the catalogue's order, each agent's first line in that order, plus any later line that
+    // waits for you, and a gold box only under a sentence that names you and a sign-off.
+    const lane = () => page.evaluate(() => {
+      const box = document.querySelector('#mkd-flow .mkf-scroll');
+      return { shown: !document.getElementById('mkd-flow').hidden,
+        steps: [...document.querySelectorAll('#mkd-flow .mkf-grid .mkf-step.mkf-agent b')].map((b) => b.textContent),
+        you: [...document.querySelectorAll('#mkd-flow .mkf-grid .mkf-step.mkf-you')].map((s) => s.textContent),
+        phone: document.querySelectorAll('#mkd-flow .mkf-list .mkf-step.mkf-agent').length,
+        arrows: box ? JSON.parse(box.dataset.arrows) : [], waits: document.getElementById('mkd-stats').textContent,
+        youLane: (document.querySelector('#mkd-flow .mkf-youlane small') || {}).textContent || '', key: (document.querySelector('#mkd-flow .mkf-key') || {}).textContent || '',
+        foot: (document.querySelector('#mkd-flow .mkf-foot') || {}).textContent || '',
+        works: [...document.querySelectorAll('#mkd-works .mkd-chips span')].map((s) => s.textContent).join('|'),
+        youCols: [...document.querySelectorAll('#mkd-flow .mkf-grid .mkf-step.mkf-you')].map((s) => s.style.gridColumn),
+        phoneYou: document.querySelectorAll('#mkd-flow .mkf-list .mkf-step.mkf-you').length,
+        phoneSteps: [...document.querySelectorAll('#mkd-flow .mkf-list .mkf-step.mkf-agent b')].map((b) => b.textContent) };
+    });
+    const ln = await lane();
+    chk(ln.shown && JSON.stringify(ln.steps) === JSON.stringify(['1. Matches each bank line to an entry, and notes the rest', '2. Drafts each entry for you to post',
+      '3. Checks each timesheet, but does not change one', "4. Brings the month's books to you\u2026"]) && ln.phone === 4,
+      `${name}: the lane follows the catalogue's order, and a line saying "not" is still a step while one starting "Never" is not`, JSON.stringify(ln));
+    chk(JSON.stringify(ln.you) === JSON.stringify(['You postwhat Pixel sends you', 'You approvewhat Roo sends you']) && /Waits for you2steps/.test(ln.waits),
+      `${name}: gold boxes only where a sentence names you and a sign-off (not an approver set at setup, not a sign-off name), and the stat counts them`, JSON.stringify(ln));
+    // Without an order: each agent's first two lines, the lead last, and each agent hands its last step to the lead's first.
+    await page.evaluate(() => { window.__noOrder = true; openMarketTeam('books'); });
+    await page.waitForTimeout(250);
+    const lf = await lane();
+    const hands = lf.arrows.filter((a) => a[2] === 'hand').map((a) => a[0] + '>' + a[1]);
+    // Steps are numbered in reading order, left to right, so Fig's first step (column 1) is 2 and Pixel's second is 3, on a phone too.
+    chk(lf.steps.length === 5 && lf.steps[1] === '3. Drafts each entry for you to post' && lf.steps[2] === '2. Checks each timesheet, but does not change one'
+      && JSON.stringify(lf.phoneSteps) === JSON.stringify([...lf.steps].sort()) && /^5\. Brings the month's books/.test(lf.steps[4]) && hands.includes('s0-1>s2-0') && hands.includes('s1-1>s2-0')
+      && JSON.stringify(lf.you) === JSON.stringify(['You postwhat Pixel sends you', 'You approvewhat Roo sends you']) && /Waits for you2steps/.test(lf.waits),
+      `${name}: with no order from the catalogue, the lead comes last, each agent hands its work to the lead, and a later sign-off line is kept`, JSON.stringify(lf));
+    chk(ln.works === 'QuickBooks Online|Xero', `${name}: Works with lists only the answers to a question about a system or tool`, ln.works);
+    // No line names a sign-off: no lane for you, no "Waits for you", and no claim that nothing waits.
+    await page.evaluate(() => { window.__noOrder = false; window.__plain = true; openMarketTeam('books'); });
+    await page.waitForTimeout(250);
+    const lp = await lane();
+    chk(lp.shown && lp.you.length === 0 && !lp.youLane && !/Waits for you/.test(lp.key + lp.waits) && /WorkflowIncluded/.test(lp.waits) && !/sign|without you/i.test(lp.foot),
+      `${name}: a lane that finds no sign-off draws no lane for you and claims nothing about one`, JSON.stringify(lp));
+    // Handed to whoever the owner names: still gold, said as such, and never "you you name".
+    await page.evaluate(() => { window.__plain = false; window.__named = true; openMarketTeam('books'); });
+    await page.waitForTimeout(250);
+    const lw = await lane();
+    chk(lw.steps[3] === "4. Brings the month's books to whoever you name" && lw.steps[4] === '5. Gives you, or the approver they named at setup, one clear list of what to approve'
+      && JSON.stringify(lw.you) === JSON.stringify(['You postwhat Pixel sends you', 'You approve, or whoever you namewhat Roo sends you']) && lw.youLane === 'post and approve'
+      && /goes further without you\.$/.test(lw.foot), `${name}: a sign-off handed to whoever you name is a gold box, and only that box says so`, JSON.stringify(lw));
+    // The catalogue's person steps, when present, are the only source of gold boxes: the lines' own sign-off words are not
+    // read, an agent with two gets a second column, and "named" says whoever you name.
+    await page.evaluate(() => { window.__named = false; window.__steps = [{ from: 'clerk', does: 'post', what: 'each drafted entry' },
+      { from: 'clerk', does: 'file', what: "the month's tax return" }, { from: 'lead', does: 'approve', what: "the month's books", named: true }]; openMarketTeam('books'); });
+    await page.waitForTimeout(250);
+    const ls = await lane();
+    chk(ls.steps.length === 3 && ls.steps[0] === '1. Matches each bank line to an entry, and notes the rest'
+      && JSON.stringify(ls.you) === JSON.stringify(['You posteach drafted entry', "You filethe month's tax return", "You approve, or whoever you namethe month's books"])
+      && new Set(ls.youCols).size === 3 && ls.phoneYou === 3 && ls.youLane === 'post, file and approve' && /goes further without you\.$/.test(ls.foot) && /Waits for you3steps/.test(ls.waits),
+      `${name}: the catalogue's person steps are the gold boxes, each in its own column, and nothing else is`, JSON.stringify(ls));
+    // Every box named: the lane and the footer say it once, and no box repeats it.
+    await page.evaluate(() => { window.__steps = [{ from: 'clerk', does: 'post', what: 'each drafted entry', named: true }, { from: 'lead', does: 'approve', what: "the month's books", named: true }]; openMarketTeam('books'); });
+    await page.waitForTimeout(250);
+    const la = await lane();
+    chk(JSON.stringify(la.you) === JSON.stringify(['You posteach drafted entry', "You approvethe month's books"]) && la.youLane === 'post and approve, or whoever you name'
+      && /goes further without you, or whoever you name\.$/.test(la.foot), `${name}: when every box is named, the lane and the footer say so once`, JSON.stringify(la));
+    await page.evaluate(() => { window.__steps = [{ from: 'payroll', does: 'sign', what: 'each timesheet' }]; window.__noOrder = true; openMarketTeam('books'); });
+    await page.waitForTimeout(250);
+    const lsn = await lane();
+    chk(JSON.stringify(lsn.you) === JSON.stringify(['You signeach timesheet']) && lsn.youLane === 'sign' && /Waits for you1step/.test(lsn.waits),
+      `${name}: with no order too, a person step hangs off its agent's last step`, JSON.stringify(lsn));
+    // "The person" is "you", with the verb that follows it in the form that follows "you".
+    const said = await page.evaluate(() => ['Marks the binder as a draft until the person approves it.', 'Reads each posting the person saves, once the person says so.',
+      'Notes where the person is and what the person has.', 'Brings it to the person, or the approver they named.', 'The person signs each one.', 'Files the personal budget.'].map((l) => marketFlowSplit(l).head));
+    chk(JSON.stringify(said) === JSON.stringify(['Marks the binder as a draft until you approve it', 'Reads each posting you save, once you say so',
+      'Notes where you are and what you have', 'Brings it to you, or the approver they named', 'You sign each one', 'Files the personal budget']), `${name}: "the person" reads as "you", verb and all`, JSON.stringify(said));
+    // A person step whose agent has no step of its own is drawn by neither path, never under another agent's step.
+    for (const noOrder of [false, true]) {
+      await page.evaluate((o) => { window.__noOrder = o; window.__mute = true; window.__steps = [{ from: 'payroll', does: 'sign', what: 'each timesheet' }]; openMarketTeam('books'); }, noOrder);
+      await page.waitForTimeout(250);
+      const lm = await lane();
+      chk(lm.shown && lm.you.length === 0 && !lm.youLane && !/Waits for you/.test(lm.waits), `${name}: ${noOrder ? 'with no order, ' : ''}a person step for an agent with no step of its own hangs off no one`, JSON.stringify(lm));
+    }
+    await page.evaluate(() => { window.__steps = null; window.__noOrder = false; window.__mute = false; });
+    await page.evaluate(() => { openMarketTeam('books'); });
+    await page.waitForTimeout(250);
     await page.evaluate(() => { window.guidedSetupOpen = (key, onBack) => { window.__calls.push(['guidedSetupOpen', key, typeof onBack]); window.__mkGsBack = onBack; }; });
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['guidedSetupOpen', 'books', 'function']]), `${name}: Add on a workflow team opens guided setup with a Back`, JSON.stringify(await page.evaluate(() => window.__calls)));
     // Guided setup's own Back (the closure Add hands it): back to this team's page, on the Team path. guidedSetupOpen opens
     // New Agent afresh, which clears the path, so the closure puts it back (review); the stub clears it the same way here.
     const gsBack = await page.evaluate(() => { CREATE_PATH = null; window.__mkGsBack(); return { path: CREATE_PATH, title: document.getElementById('mk-team-title').textContent }; });
-    chk((await shown(page, 'cstep-marketteam')) && gsBack.path === 'team' && gsBack.title === 'Bookkeeping Team', `${name}: guided setup's Back returns to the team's page, on the Team path`, JSON.stringify(gsBack));
+    chk((await shown(page, 'cstep-marketteam')) && gsBack.path === 'team' && gsBack.title === 'Bookkeeping', `${name}: guided setup's Back returns to the team's page, on the Team path`, JSON.stringify(gsBack));
     await page.waitForTimeout(250);
     await page.click('#mk-back');
     await page.waitForTimeout(150);
-    const focus = await page.evaluate(() => document.activeElement && document.activeElement.dataset.key);
-    chk((await shown(page, 'cstep-market')) && focus === 'books', `${name}: All teams goes back, to the tile it came from`, String(focus));
+    chk((await page.textContent('#mk-back')).trim() === '\u2190 Discover', `${name}: opened from Discover, the team page's Back says Discover`);
+    const focus = await page.evaluate(() => { const a = document.activeElement; const s = a && a.closest('.mk-section'); return a ? a.dataset.key + (s && s === s.parentElement.firstElementChild ? ' (first shelf)' : '') : ''; });
+    chk((await shown(page, 'cstep-market')) && focus === 'books', `${name}: Back goes back, to the tile it came from (not the same team on another shelf)`, String(focus));
+    // Opened from a heading's list, Back names that heading (and returns to it).
+    await page.evaluate(() => marketGo({ group: 'Money' }));
+    await page.waitForTimeout(150);
+    chk((await page.textContent('#create-path-back')).trim() === '\u2190 Discover', `${name}: inside a heading's list, the store's Back says Discover`, await page.textContent('#create-path-back'));
+    await page.click('#mk-list .mk-tile[data-key="books"]');
+    await page.waitForTimeout(250);
+    chk((await page.textContent('#mk-back')).trim() === '\u2190 Money', `${name}: opened from a heading's list, Back names the heading`, await page.textContent('#mk-back'));
+    await page.click('#mk-back');
+    await page.waitForTimeout(150);
+    await page.click('#create-path-back');
+    await page.waitForTimeout(150);
+    const up = await page.evaluate(() => ({ view: MARKET_VIEW, shown: !document.getElementById('cstep-market').hidden, back: document.getElementById('create-path-back').textContent }));
+    chk(up.view === null && up.shown && up.back === '\u2190 Back', `${name}: and it returns to Discover, inside the store`, JSON.stringify(up));
     // The next team's page shows its tile line again: here a team whose detail does not answer, so the line is all.
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="home"]');
     await page.waitForTimeout(250);
@@ -279,7 +417,7 @@ const screen = (page) => page.evaluate(() => {
     chk(await shown(page, 'cstep-teammake'), `${name}: Add opened the real team step`);
     await page.click('#tc-back');
     await page.waitForTimeout(250);
-    chk((await shown(page, 'cstep-marketteam')) && (await page.evaluate(() => document.getElementById('mk-team-title').textContent)) === 'Sales Team', `${name}: the team step's Back returns to the team's detail`);
+    chk((await shown(page, 'cstep-marketteam')) && (await page.evaluate(() => document.getElementById('mk-team-title').textContent)) === 'Sales', `${name}: the team step's Back returns to the team's detail`);
 
     // A workflow team on a page without guided setup still adds, through the team step. guidedSetupOpen is declared on
     // the page since #10405, and a declared global cannot be deleted, so the arm sets it to undefined.
@@ -289,18 +427,14 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="mkt"]');
     await page.waitForTimeout(250);
     const one = await page.textContent('#mk-team-wf');
-    chk(/1 question sets the team up/.test(one) && !/questions/.test(one), `${name}: one setup question is said in the singular`, one);
-    chk(await page.evaluate(() => document.getElementById("mk-team-blurb").hidden), `${name}: a team whose description arrives hides its tile line (second team)`);
+    chk(/You answer 1 question when you add it\./.test(one) && !/questions/.test(one), `${name}: one setup question is said in the singular`, one);
+    chk(await page.evaluate(() => !document.getElementById("mk-team-blurb").hidden && document.getElementById('mk-team-purpose').textContent === 'Markets.'), `${name}: a second team's page shows its own line and description`);
     await page.click('#mk-add');
     chk(JSON.stringify(await page.evaluate(() => window.__calls)) === JSON.stringify([['openTeamCreate', 'mkt']]), `${name}: a workflow team without guided setup goes to the team step`, JSON.stringify(await page.evaluate(() => window.__calls)));
 
     // #10414 (Mona, 03:41): a team that comes with Kosmos+. Its tile says so; without Kosmos+, Add leads to Kosmos+
     // (plusLead) before any setup question, or says why on a page without plusLead; with it, Add is guided setup as before.
-    const plusTags = await page.evaluate(() => {
-      const tagsOf = (k) => [...document.querySelectorAll('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="' + k + '"] .mk-tag')].map((e) => e.textContent);
-      return { mkt: tagsOf('mkt'), books: tagsOf('books') };
-    });
-    chk(plusTags.mkt.includes('Comes with Kosmos+') && !plusTags.books.includes('Comes with Kosmos+'), `${name}: a team that comes with Kosmos+ says so on its tile, and only that team`, JSON.stringify(plusTags));
+    // #10414's tile tag is checked on the heading lists above (the store's rows carry no tags on Discover).
     const openMkt = async () => {
       if (await shown(page, 'cstep-teammake')) { await page.click('#tc-back'); await page.waitForTimeout(200); }
       await page.click('#mk-back');
@@ -391,7 +525,7 @@ const screen = (page) => page.evaluate(() => {
     chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back still returns to the marketplace`);
     await page.click('#mk-list .mk-scratch');
     await page.waitForTimeout(200);
-    chk((await page.textContent('#create-path-back')).trim() === '\u2190 All teams', `${name}: from scratch, the Team step's Back says All teams`, await page.textContent('#create-path-back'));
+    chk((await page.textContent('#create-path-back')).trim() === '\u2190 Discover', `${name}: from scratch, the Team step's Back says Discover`, await page.textContent('#create-path-back'));
     const lay = await page.evaluate(() => ({
       title: document.getElementById('cstep-team-title').textContent,
       label: document.querySelector('label[for="team-seeded"]').textContent,
@@ -506,9 +640,15 @@ const screen = (page) => page.evaluate(() => {
       const heads = sc.sections.map((x) => x.head);
       const mod = sc.sections.find((x) => x.head === 'Modules');
       chk(Boolean(mod) && mod.tiles.length === 1 && mod.tiles[0].name === 'CSV Cleaner', `${name}: #10432 a Modules section lists CSV Cleaner`, JSON.stringify(heads));
-      chk(heads.indexOf('Modules') === heads.indexOf('Featured') + 1, `${name}: #10432 Modules comes right after Featured`, JSON.stringify(heads));
+      const firstHeading = sc.sections.findIndex((x) => x.shelf.startsWith('g:'));
+      chk(heads.indexOf('Modules') > 0 && heads.indexOf('Modules') < firstHeading, `${name}: #10432 Modules comes before the teams' headings`, JSON.stringify(heads));
       chk(sc.sections.filter((x) => x.head !== 'Modules').every((x) => x.tiles.every((t) => t.name !== 'CSV Cleaner')), `${name}: #10432 the module is in no team group`);
-      const meta = await mp.evaluate(() => (document.querySelector('#mk-list .mk-modules .mk-tile .mk-meta') || {}).textContent || '');
+      // Its own list (the sidebar's Modules) carries the count and the tags.
+      await mp.click('#mk-side [data-side="modules"]');
+      await mp.waitForTimeout(100);
+      const meta = await mp.evaluate(() => (document.querySelector('#mk-list .mk-catlist .mk-tile[data-key="csv-cleaner"] .mk-meta') || {}).textContent || '');
+      await mp.click('#mk-side [data-side="discover"]');
+      await mp.waitForTimeout(100);
       chk(/^1 agent/.test(meta) && /Comes with Kosmos\+/.test(meta), `${name}: #10432 its tile says 1 agent and Comes with Kosmos+`, JSON.stringify(meta));
       chk((await mp.evaluate(() => window.__listUrls || [])).some((u) => u.includes('modules=1')), `${name}: #10432 the marketplace asks the board for the modules`);
       await mp.click('#mk-list .mk-modules .mk-tile[data-key="csv-cleaner"]');
@@ -517,7 +657,7 @@ const screen = (page) => page.evaluate(() => {
         addOn: !document.getElementById('mk-add').disabled, members: document.getElementById('mk-team-members').textContent, wf: document.getElementById('mk-team-wf').textContent }));
       chk(det.title === 'CSV Cleaner' && det.addOn && /Data Tidier/.test(det.members), `${name}: #10432 its page opens, with its one agent`, JSON.stringify(det));
       chk(det.add === 'Add this agent', `${name}: #10432 Add says agent, not team`, det.add);
-      chk(/3 questions set it up/.test(det.wf), `${name}: #10432 the setup line says it, not the team`, JSON.stringify(det.wf));
+      chk(/You answer 2 questions when you add it\. The agent asks one more once it is working\./.test(det.wf), `${name}: #10432 the setup line says the agent, not the team`, JSON.stringify(det.wf));
       await mp.evaluate(() => { window.__gsReal = window.guidedSetupOpen; window.guidedSetupOpen = (k) => { window.__calls.push(['guidedSetupOpen', k]); }; });
       await mp.click('#mk-add');
       await mp.waitForTimeout(150);
@@ -589,8 +729,16 @@ const screen = (page) => page.evaluate(() => {
       await nt.browser.close();
     }
     const ph = await run(engine, 'on', { width: 390, height: 844 });
-    const wide = await ph.page.evaluate(() => [...document.querySelectorAll('#cstep-market *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length);
-    chk(wide === 0, `${name}: phone width: nothing wider than the screen`, String(wide));
+    /* kosmos#11093: a carousel's later cards sit past the edge inside their own scroller, which is the point of it; what
+       must fit is the scroller and everything outside one. */
+    const wide = await ph.page.evaluate(() => {
+      const inScroller = (e) => { for (let p = e.parentElement; p && p.id !== 'cstep-market'; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll') return true; } return false; };
+      return [...document.querySelectorAll('#cstep-market *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !inScroller(e))
+        .map((e) => e.tagName + '.' + String(e.className).split(' ')[0]);
+    });
+    chk(wide.length === 0, `${name}: phone width: nothing wider than the screen`, wide.slice(0, 8).join(' '));
+    const scrollers = await ph.page.evaluate(() => [...document.querySelectorAll('#cstep-market *')].filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowX)).length);
+    chk(scrollers > 0, `${name}: control: the phone layout has a scroller (so the exclusion above is not vacuous)`, String(scrollers));
     await ph.browser.close();
     ran += 1;
   }

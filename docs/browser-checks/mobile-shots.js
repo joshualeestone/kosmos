@@ -227,6 +227,46 @@ async function marketStub10403(page) {
   });
 }
 
+/* kosmos#11093: the store's screens with the real catalogue's teams (as GET /api/teams/seeded?modules=1 lists them on a board
+   that holds it), Month-End Close's page, and its five published portraits, from fixtures/market-11093. */
+async function marketStub11093(page) {
+  const fx = (f) => path.join(__dirname, 'fixtures', 'market-11093', f);
+  const list = JSON.parse(fs.readFileSync(fx('teams.json'), 'utf8'));
+  const json = (r, body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
+  await page.route((u) => new URL(u).pathname === '/api/marketplace-setting', (r) => json(r, { ok: true, on: true }));
+  await page.route((u) => new URL(u).pathname === '/api/teams/seeded', (r) => json(r, list));
+  await page.route((u) => new URL(u).pathname.startsWith('/api/teams/seeded/'), (r) => {
+    const key = decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop());
+    const file = /^[a-z-]+$/.test(key) && fx(key + '.json');
+    return file && fs.existsSync(file) ? json(r, { ...JSON.parse(fs.readFileSync(file, 'utf8')), plus: { have: true } }) : json(r, { error: 'no such team' }, 404);
+  });
+  await page.route((u) => new URL(u).pathname === '/api/catalogue/portrait', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const ok = /^[a-z-]+$/.test(q.get('team') || '') && /^[a-z]+$/.test(q.get('slot') || '');
+    const file = ok && fx(q.get('team') + '-' + q.get('slot') + '.webp');
+    return file && fs.existsSync(file) ? r.fulfill({ status: 200, contentType: 'image/webp', body: fs.readFileSync(file) }).catch(() => {}) : json(r, { error: 'no portrait' }, 404);
+  });
+}
+async function marketOpen11093(page, at, key) {
+  await marketStub11093(page);
+  /* Design shots of the store only: the throwaway board's subscription banner and the App Store badge are not the design. */
+  await page.addStyleTag({ content: '#conn, .asb, .asb-close, #sbadge { display: none !important; }' });
+  await page.click('#new-agent', { timeout: 5000 });
+  await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
+  await page.waitForSelector('#mk-list .mk-pic', { state: 'visible', timeout: 8000 });
+  if (at === 'team') {
+    await page.click('#mk-list .mk-tile[data-key="' + (key || 'month-end-close') + '"]', { timeout: 5000 });
+    await page.waitForSelector('#mk-team-members .mkd-face', { state: 'visible', timeout: 8000 });
+  }
+  await page.evaluate(() => Promise.race([new Promise((res) => setTimeout(res, 4000)), Promise.all([...document.images].filter((i) => { const r = i.getBoundingClientRect(); return i.offsetParent && r.bottom > 0 && r.top < innerHeight; }).map((i) => (i.complete ? null : new Promise((res) => { i.onload = i.onerror = res; }))))]));
+  await page.waitForTimeout(400);
+}
+async function marketScroll11093(page, sel) {
+  await page.evaluate((s) => { const el = document.querySelector(s); if (el) el.scrollIntoView({ block: 'start' }); }, sel);
+  await page.evaluate(() => Promise.race([new Promise((res) => setTimeout(res, 4000)), Promise.all([...document.images].filter((i) => { const r = i.getBoundingClientRect(); return i.offsetParent && r.bottom > 0 && r.top < innerHeight; }).map((i) => (i.complete ? null : new Promise((res) => { i.onload = i.onerror = res; }))))]));
+  await page.waitForTimeout(400);
+}
+
 const HELDCOUNT_8140 = { card: 'Winter catalogue', row: 'Winter catalogue tasks', page: 'Winter catalogue page' };
 async function heldCount8140(page, data, which) {
   const id = await page.evaluate(async ([name, chat]) => {
@@ -3576,6 +3616,26 @@ const SCREENS = [
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.click('#mk-list .mk-scratch', { timeout: 5000 });
     await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
+  } },
+  /* kosmos#11093: the marketplace as a store, with the real catalogue's teams and their #9792 art: Discover from the top,
+     two further screens down it, and Month-End Close's page with its agents. */
+  { name: 'store-discover', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => { await marketOpen11093(page); } },
+  { name: 'store-shelves', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await marketOpen11093(page); await marketScroll11093(page, '#mk-list [data-shelf="staff"]');
+  } },
+  { name: 'store-money', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await marketOpen11093(page); await marketScroll11093(page, '#mk-list [data-shelf="money"]');
+  } },
+  { name: 'store-team', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => { await marketOpen11093(page, 'team'); } },
+  { name: 'store-ap', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => { await marketOpen11093(page, 'team', 'accounts-payable'); } },
+  { name: 'store-ap-flow', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await marketOpen11093(page, 'team', 'accounts-payable'); await marketScroll11093(page, '#mkd-flow');
+  } },
+  { name: 'store-team-flow', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await marketOpen11093(page, 'team'); await marketScroll11093(page, '#mkd-flow');
+  } },
+  { name: 'store-team-agents', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
+    await marketOpen11093(page, 'team'); await marketScroll11093(page, '#mk-team-members');
   } },
   /* #4470: Create a Team in the new look, for the side by side with 'create-team'. */
   { name: 'nl-create-team', owner: 'Mona Lisa', go: async (page) => {

@@ -7281,6 +7281,49 @@ test('the reveal-app route opens Finder through the engine and honours nothing f
   }
 });
 
+test('kosmos#11093: the marketplace art is served as WebP, and no other path under /market-art/ gets the page', async () => {
+  const r = await fetch(base + '/market-art/month-end-close-hero.webp');
+  assert.equal(r.status, 200);
+  assert.equal((r.headers.get('content-type') || '').split(';')[0], 'image/webp');
+  const b = Buffer.from(await r.arrayBuffer());
+  assert.ok(b.length > 1000 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP', 'not a WebP');
+  assert.equal((await req('/market-art/month-end-close-tile.webp')).status, 200, 'the tile piece');
+  // A picture is checked again each time and answers 304 while unchanged, so a release that replaces one is seen at once.
+  assert.equal(r.headers.get('cache-control'), 'no-cache');
+  const tag = r.headers.get('etag');
+  assert.match(tag || '', /^"[0-9a-z]+-[0-9a-z]+"$/);
+  const again = await fetch(base + '/market-art/month-end-close-hero.webp', { headers: { 'if-none-match': tag } });
+  assert.equal(again.status, 304);
+  assert.equal((await again.arrayBuffer()).byteLength, 0, 'a 304 carried a body');
+  const other = await fetch(base + '/market-art/month-end-close-hero.webp', { headers: { 'if-none-match': '"stale-0"' } });
+  assert.equal(other.status, 200, 'an old tag gets the picture');
+  const head = await req('/market-art/month-end-close-icon.webp', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.type, 'image/webp');
+  assert.equal(head.body.length, 0, 'HEAD carried a body');
+  // A team with no art, another piece, another type, a cased or encoded spelling, a climb out of the folder: all JSON 404s.
+  for (const p of ['/market-art/no-such-team-hero.webp', '/market-art/month-end-close-cover.webp', '/market-art/month-end-close-hero.png',
+    '/Market-Art/month-end-close-hero.webp', '/market-art%2fmonth-end-close-hero.webp', '/market-art/..%2fserver.js', '/market-art/', '/market-art']) {
+    const res = await req(p);
+    assert.equal(res.status, 404, p + ' answered ' + res.status);
+    assert.match(res.type, /application\/json/, p + ' got the page');
+  }
+});
+
+test('kosmos#11093: the page\'s art table and the pictures in web/market-art agree, file for file', () => {
+  const page = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+  const block = page.match(/\nconst MARKET_ART = \{\n([\s\S]*?)\n\};/);
+  assert.ok(block, 'MARKET_ART not found in the page');
+  const rows = [...block[1].matchAll(/^\s*'([a-z0-9-]+)': \{[^}]*\bicon: (true|false)\b[^}]*\},?$/gm)];
+  assert.equal(rows.length, block[1].trim().split('\n').length, 'a row of the table did not parse');
+  assert.ok(rows.length > 30, 'the table is shorter than expected: ' + rows.length);
+  const want = new Set();
+  for (const [, key, icon] of rows) for (const piece of icon === 'true' ? ['hero', 'tile', 'icon'] : ['hero', 'tile']) want.add(key + '-' + piece + '.webp');
+  const have = new Set(fs.readdirSync(nodePath.join(__dirname, 'web', 'market-art')));
+  assert.deepEqual([...want].filter((f) => !have.has(f)), [], 'the table names pictures that are not there');
+  assert.deepEqual([...have].filter((f) => !want.has(f)), [], 'pictures the table does not name (or an icon its row says it lacks)');
+});
+
 test('the tab icons are served as images, and a wrong icon path cannot fall through to the page', async () => {
   // The page fallthrough serves HTML for every unmatched path, so without
   // the explicit route an icon URL would answer HTML at 200 -- a browser

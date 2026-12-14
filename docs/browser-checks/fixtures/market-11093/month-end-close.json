@@ -1,0 +1,169 @@
+{
+ "ok": true,
+ "team": {
+  "key": "month-end-close",
+  "label": "Month-End Close Team",
+  "purpose": "For a business that closes its books every month. From the trial balance, bank statements and schedules you put in its folder, the team drafts the recurring and accrual entries with their support, reconciles the accounts you name, explains the variances worth explaining, and keeps the close checklist. A named person posts every entry and a named person signs every reconciliation.",
+  "caution": "The lead briefs the rest of the team and checks their work on its own.",
+  "project": {
+   "name": "Month-End Close",
+   "goal": "Every month closed on the day you set, with each entry drafted with its support and each reconciliation ready to sign."
+  },
+  "lead": "lead",
+  "workflow": {
+   "promise": "Each month's entries drafted with their support, your reconciliations prepared, and the variances explained, ready for you, or whoever you name, to approve, post and sign.",
+   "setup": [
+    {
+     "key": "business-name",
+     "ask": "What is your business's name, and the name of each company or entity you close?"
+    },
+    {
+     "key": "close-folder",
+     "ask": "Which folder on this computer will you put each month's trial balance, bank statements and schedules in?",
+     "help": "The team reads files you put there. It does not sign in to your bank or your accounting system."
+    },
+    {
+     "key": "accounting-system",
+     "ask": "Which accounting system do you keep your books in?",
+     "help": "The team drafts entries for you to post. It never posts.",
+     "choices": [
+      "QuickBooks Online",
+      "Xero",
+      "NetSuite",
+      "Sage",
+      "Microsoft Dynamics",
+      "Other"
+     ]
+    },
+    {
+     "key": "close-day",
+     "ask": "By which business day after month end do you want the close finished?"
+    },
+    {
+     "key": "recon-accounts",
+     "ask": "Which accounts do you reconcile every month? For example each bank account, credit cards, receivables, payables, payroll liabilities."
+    },
+    {
+     "key": "recon-difference",
+     "ask": "Above what unexplained difference should a reconciliation come to you before anything else?",
+     "help": "With no answer, the team brings you every difference it cannot explain.",
+     "asked": "later",
+     "optional": true
+    },
+    {
+     "key": "recurring-entries",
+     "ask": "Which entries recur every month, for example depreciation, prepaid expenses, accrued payroll or rent?",
+     "help": "List each with where its figure comes from. The team drafts only entries whose figure it can trace to a file."
+    },
+    {
+     "key": "variance-rule",
+     "ask": "Which changes from the prior month need a written explanation? Give an amount, a percentage, or both.",
+     "help": "With no answer, the team lists every change and leaves the cut-off to you.",
+     "asked": "later",
+     "optional": true
+    },
+    {
+     "key": "intercompany",
+     "ask": "Do your companies bill or lend to each other?",
+     "choices": [
+      "No, one company only",
+      "Yes (name the companies and the accounts used)"
+     ]
+    },
+    {
+     "key": "entry-approver",
+     "ask": "Who approves and posts each journal entry? Give a role and work email.",
+     "help": "The team drafts and that person posts. Nobody on the team posts or signs."
+    },
+    {
+     "key": "recon-signer",
+     "ask": "Who signs off each reconciliation, if not the same person?",
+     "help": "With no answer, the person who approves entries signs off each reconciliation.",
+     "asked": "later",
+     "optional": true
+    },
+    {
+     "key": "commentary-reader",
+     "ask": "Who reads the variance notes, and who must sign them before they go further?",
+     "help": "Until answered, variance notes go to the person who approves entries and nowhere else.",
+     "asked": "later"
+    }
+   ]
+  },
+  "flowOrder": [
+   "journal",
+   "recon",
+   "variance",
+   "evidence",
+   "lead"
+  ]
+ },
+ "members": [
+  {
+   "slot": "lead",
+   "title": "Close Lead",
+   "role": "controller",
+   "name": "Alessandra",
+   "reportsTo": null,
+   "portrait": true,
+   "presentation": "woman",
+   "focus": [
+    "Keeps the month's close checklist, assigns each item, chases anything past its due day, and gives the person, or the approver they named at setup, one clear list of what to approve.",
+    "Never posts an entry, signs a reconciliation, changes an account mapping or touches a closed month.",
+    "Writes the one summary the person reads; colleagues report to the lead, not to the person."
+   ]
+  },
+  {
+   "slot": "journal",
+   "title": "Journal Entry Preparer",
+   "role": "books",
+   "name": "Xander",
+   "reportsTo": "lead",
+   "portrait": true,
+   "presentation": "man",
+   "focus": [
+    "Drafts the month's recurring and accrual entries, each with the file and figure it comes from attached, for the approver to post.",
+    "Lays each entry out for the accounting system set at setup."
+   ]
+  },
+  {
+   "slot": "recon",
+   "title": "Reconciliation Specialist",
+   "role": "books",
+   "name": "Celeste",
+   "reportsTo": "lead",
+   "portrait": true,
+   "presentation": "woman",
+   "focus": [
+    "Matches each named account's balance to its bank statement or subledger, lists every open item, and drafts the reconciliation for sign-off.",
+    "Sends any unexplained difference over the setup amount to the lead first.",
+    "Where companies bill each other, matches both sides and drafts the elimination entries."
+   ]
+  },
+  {
+   "slot": "variance",
+   "title": "Variance Analyst",
+   "role": "financial-reporting-analyst",
+   "name": "Beckett",
+   "reportsTo": "lead",
+   "portrait": true,
+   "presentation": "man",
+   "focus": [
+    "Compares the month with the one before, explains each change the setup rule asks about from the files, and marks any change it cannot explain as open.",
+    "Gives the notes to the lead, who sends them to the reader set at setup."
+   ]
+  },
+  {
+   "slot": "evidence",
+   "title": "Close Evidence Reviewer",
+   "role": "evidence-reviewer",
+   "name": "Lennon",
+   "reportsTo": "lead",
+   "portrait": true,
+   "presentation": "woman",
+   "focus": [
+    "Checks that every drafted entry and variance note cites its source, and assembles the month's support pack as each item is cleared."
+   ]
+  }
+ ]
+}

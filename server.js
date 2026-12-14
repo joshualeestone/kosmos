@@ -33933,6 +33933,27 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
+  /* kosmos#11093: the marketplace's team art (each ready-made team's app icon, grid tile and cover, from the #9792 designs),
+     shipped with the app under web/market-art/. The name is a team key and one of three pieces, so nothing outside that
+     folder can be asked for; a team with no art 404s as JSON and the page draws the team's group look instead. */
+  const artGet = pathname.match(/^\/market-art\/([a-z0-9]+(?:-[a-z0-9]+)*-(?:hero|tile|icon)\.webp)$/);
+  if (artGet && (req.method === 'GET' || req.method === 'HEAD')) {
+    const file = path.join(__dirname, 'web', 'market-art', artGet[1]);
+    fs.stat(file, (serr, st) => {
+      if (serr || !st.isFile()) { sendJson(res, 404, { error: 'no such picture' }); return; }
+      // The names never change, so a release that replaces a picture is seen at once: the browser asks again each time
+      // and an unchanged picture answers 304 with no body.
+      const tag = '"' + st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36) + '"';
+      const head = { 'content-type': 'image/webp', 'cache-control': 'no-cache', etag: tag };
+      if (req.headers['if-none-match'] === tag) { res.writeHead(304, head); res.end(); return; }
+      fs.readFile(file, (err, buf) => {
+        if (err) { sendJson(res, 404, { error: 'no such picture' }); return; }
+        res.writeHead(200, head);
+        res.end(req.method === 'HEAD' ? undefined : buf);
+      });
+    });
+    return;
+  }
   /* kosmos#10681: Apple's "Download on the App Store" badge, its own artwork unmodified (black for a light
      window, white for a dark one), for What's New's iPhone item. An allowlist of two, like the icons above. */
   const badgeGet = pathname.match(/^\/icons\/(app-store-(?:black|white)\.svg)$/);
@@ -33976,6 +33997,11 @@ const server = http.createServer(async (req, res) => {
   // belt-and-braces for probes.)
   if (/^\/icons(\/|$)/i.test(apiPath)) {
     sendJson(res, 404, { error: 'no such icon' });
+    return;
+  }
+  // kosmos#11093: the same for the marketplace art: no other spelling under /market-art/ gets the page.
+  if (/^\/market-art(\/|$)/i.test(apiPath)) {
+    sendJson(res, 404, { error: 'no such picture' });
     return;
   }
   // /favicon.ico 404s BY DESIGN, matching the site: the icon set is the
