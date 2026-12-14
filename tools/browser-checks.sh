@@ -1123,6 +1123,12 @@ run_one "render-msg-linespacing-1106" env ENGINES=chromium,webkit node docs/brow
 # lines run with the default engine only.
 run_one "render-file-preview-4930" env ENGINES=chromium,webkit node docs/browser-checks/render-file-preview-4930.js
 
+# --- #11094: a late picture must not move the reader off their message ------
+# Needs no board: it serves the real page with every /api call stubbed and paints real DM and room rows.
+# Its own run_one line, not a gated.txt entry (#3929), because it passes ENGINES=chromium,webkit: the Mac app
+# Josh reported this in runs on WebKit.
+run_one "render-dm-picture-hold-11094" env ENGINES=chromium,webkit node docs/browser-checks/render-dm-picture-hold-11094.js
+
 # --- #4997: the same preview from the three Files lists ----------------------
 # Boots its OWN sandboxed board (temp data roots; the reveal/open runner and the PDF renderer stubbed in-process, so
 # nothing opens on the machine) because what it proves is the board's Files routes, which a stub cannot. Chromium

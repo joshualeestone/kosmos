@@ -27,7 +27,13 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { chromium } = require('playwright');
+const pw = require('playwright');
+
+/* Chromium always; WebKit when asked (tools/browser-checks.sh runs ENGINES=chromium,webkit), because the Mac app this
+   card is about runs on WebKit. WebKit runs the 400 px arms only: the 450 px step reproduces the Linux Chromium failure,
+   and in WebKit the room's lazy pictures above the post at 450 px do not grow by a screen, so its control fails there. */
+const ALL_ENGINES = ['chromium', 'webkit'];
+const ENGINES = (process.env.ENGINES || 'chromium').split(',').map((e) => e.trim()).filter((e) => ALL_ENGINES.includes(e));
 
 const WEB = path.join(path.resolve(__dirname, '..', '..'), 'web');
 const DELAY = 400;
@@ -65,13 +71,16 @@ const srv = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + srv.address().port + '/';
-  const browser = await chromium.launch({ headless: process.env.HEADED === '0', args: ['--use-mock-keychain', '--password-store=basic'] });
+  if (!ENGINES.length) { console.error('FAIL  no known engine in ENGINES=' + process.env.ENGINES); process.exit(1); }
+  for (const engine of ENGINES) {
+  const browser = await pw[engine].launch({ headless: process.env.HEADED === '0', args: engine === 'chromium' ? ['--use-mock-keychain', '--password-store=basic'] : [] });
   try {
     /* Each arm at two reading steps. Where the reader stops decides which message they are on and which pictures sit
        above it, and a step that held on this Mac lost the place on Linux CI (#11094: 400 px, the held message 345 px
        off after the reply). 450 px reproduces that here, so both platforms check it. */
-    for (const [anchoring, step] of [[false, 400], [true, 400], [false, 450], [true, 450]]) {
-      const tag = '(engine anchoring ' + (anchoring ? 'on' : 'off') + ', back ' + step + ' px a step)';
+    const arms = [[false, 400], [true, 400], [false, 450], [true, 450]].filter(([, step]) => engine === 'chromium' || step === 400);
+    for (const [anchoring, step] of arms) {
+      const tag = '(' + engine + ', engine anchoring ' + (anchoring ? 'on' : 'off') + ', back ' + step + ' px a step)';
       const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
       const errs = [];
       page.on('pageerror', (e) => errs.push('pageerror ' + e.message));
@@ -187,8 +196,9 @@ const srv = http.createServer((req, res) => {
     }
   } finally {
     await browser.close();
-    srv.close();
   }
+  }
+  srv.close();
   if (fail.length) { console.log('FAIL: ' + fail.length); process.exit(1); }
   console.log('All checks passed');
 })().catch((e) => { console.error(e); srv.close(); process.exit(2); });
