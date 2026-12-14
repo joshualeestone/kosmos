@@ -12,7 +12,7 @@ Asked by Splinter 12-14 02:34, done the way #10926 did 0.8.60.
 
 ## Source
 
-93 PRs merged to main after the freeze (each one checked by ancestry: not in da3b52ee02, in origin/main at 4ee0d369b8).
+93 PRs merged to main after the freeze (each one checked by ancestry: not in da3b52ee02, in origin/main at 4ee0d369b8). Re-read after each move of main; up to 28a9e7408a this added #11002 (the hold note) and #11021 (iPhone only); the rest was CI and test work.
 
 ## The four highlights
 
@@ -25,7 +25,7 @@ Asked by Splinter 12-14 02:34, done the way #10926 did 0.8.60.
 
 ## Agent notes (notesOnly, `kosmos whats-new` only)
 
-room pin / unpin / post --pin (#11041), kosmos remind (#11052), kosmos asks (#11011), project list --mine (#11010), agent teams (#11025), reply --status on answer buttons (#11044), task review (#10595), task hold --until-event (#10965), task ran --file (#10985), the wake-count line before the automatic pause (#11048). Each is in both CLIs, or comes from the board, so none is tagged to a platform.
+room pin / unpin / post --pin (#11041), kosmos remind (#11052), kosmos asks (#11011), project list --mine (#11010), agent teams (#11025), reply --status on answer buttons (#11044), task review (#10595), task hold --until-event, with --until for a date to ask again (#10965, #11002), task ran --file (#10985), the wake-count line before the automatic pause (#11048). Each is in both CLIs, or comes from the board, so none is tagged to a platform.
 
 ## Left out of the window (desktop, user-facing, smaller)
 
@@ -34,7 +34,7 @@ A tap on a picture changes it (#10940); the saved picture shown once it lands (#
 ## iPhone only: these arrive with an iPhone build, not this desktop release
 
 The desktop window never shows them (the iPhone does not show What's New), so none is in the pool:
-Leave it for a missed run on the Tasks tab (#11029); clearing a hold's outside event on the task page (#11000); the sign-in code step's card and layout (#10950, #10987, #10998); the App Store rating ask on the fifth open (#10931, #11023); VoiceOver's Links in this message action (#10657); a file copied in Files pastes into a chat or room as a file (#10047).
+Leave it for a missed run on the Tasks tab (#11029); clearing a hold's outside event on the task page (#11000); the sign-in code step's card and layout (#10950, #10987, #10998); the App Store rating ask on the fifth open (#10931, #11023); VoiceOver's Links in this message action (#10657); a file copied in Files pastes into a chat or room as a file (#10047); Accept the build on the iPhone task page (#11021).
 
 ## Not covered
 
