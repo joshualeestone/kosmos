@@ -134,3 +134,24 @@ test('#11094: a repaint that reads the place before the scroll event lands does 
   b.fire('load', { target: b.picIn(3) });
   assert.equal(b.at(10), 50, 'the place must be read once the scroll event says they left the floor');
 });
+
+test('#11094: a picture loading while the reader is scrolling (their scroll event not run yet) does not pull them back', () => {
+  const b = parked();
+  b._top = 650;                             // they scroll on; the browser has not dispatched the scroll event yet
+  const before = b.writes;
+  b.fire('load', { target: b.picIn(15) });  // a picture lands in between
+  assert.equal(b.writes, before, 'the hold put back the place they were scrolling away from');
+  assert.equal(b._top, 650);
+  b._h[3] += 400;                           // and the place it read instead is the one now held
+  b.fire('load', { target: b.picIn(3) });
+  assert.equal(b._top, 1050);
+});
+
+test('#11094: both repaints read the place again after their own restore', () => {
+  for (const [name, call] of [['setThread', 'restoreThreadAnchor(el, anchor)'], ['paintThreadInto', '__markReader']]) {
+    const src = pageFnSource(name);
+    const mark = src.lastIndexOf('.__markReader()');
+    assert.ok(mark > -1, name + ' no longer reads the place after a repaint; a picture loading next is held against the old one');
+    if (name === 'setThread') assert.ok(mark > src.lastIndexOf(call), 'setThread reads the place before its restore, so it keeps the pre-repaint place');
+  }
+});

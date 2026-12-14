@@ -32,6 +32,10 @@ while replies carrying 1 to 4 files each kept landing (09:41 to 10:17).
   by a pixel or more, and nothing is written when it is not (a write mid-scroll can stop a trackpad's momentum).
   Rejected: acting only on pictures above the held message. Measured: the held row moved 1,029 px with the only
   event after it a picture BELOW it loading, so something above can take its height with no load event of its own.
+- a picture's load that finds the box moved since the hold last read or put it (the reader is scrolling and their
+  scroll event has not run) reads the new place instead of putting back the old one.
+- the place is read with one bounding-rect read per scroll (the rows share an offsetParent), and a box with no data-mid
+  rows returns at once.
 Scope: only rows stamped data-mid are held, which is the direct conversation (dmRow). The room's posts carry
 data-post, so the room box gets no hold from this change; a room with late pictures is a follow-up.
 
@@ -50,5 +54,6 @@ and the next step is a numbers-only desktop shift recorder like the iPhone's cha
 - docs/browser-checks/render-dm-picture-hold-11094.js: anchoring off and on; fails on origin/main (the message moved
   from 104 px to 2,162 px, 2,058 px).
 - web.picture-hold-11094.test.js: each rule broken on its own (picture above, below or inside, not a picture, reader at
-  the floor, a repaint reading the place before the scroll event); three mutants each caught (no hold, no write guard, no floor re-read).
+  the floor, a repaint reading the place before the scroll event); five mutants each caught (no hold, no write guard, no floor re-read, no mid-scroll
+  re-read, no re-read after paintThreadInto's restore).
 - web.resize-floor.test.js lifts the anchor helpers the hold now reads.
