@@ -6,11 +6,15 @@ Card: kosmos#11076 (Homer's box, 0.8.60, 12-14).
 - After update, rollback, update, a second rollback press runs: the leftover previous-<current> (a copy of the build
   in use) is cleared before the helper starts, so the helper's "previous-<v> is already there" refusal cannot happen.
 - A previous-<current> that is not proved to be such a copy, or that a program holds, refuses the press with the
-  reason and touches nothing.
-- POST /api/update/rollback never answers ok:true for a rollback the preparation refused, or that the helper refused
-  in its journal (not-started, this press's token): it answers 409 with the reason, and the single-flight is freed for
-  a retry. A helper that ends without writing the journal (lock not taken, unreadable under it) is still answered ok
-  after the wait and ended later by the witness: not this card.
+  reason and a next step (move or delete that folder; or restart this computer) and touches nothing. Nothing sweeps
+  such a folder on its own: it is not older than the build in use.
+- POST /api/update/rollback answers 409 with the reason, and frees the single-flight for a retry, for a rollback the
+  preparation refused, or that the helper refused in its journal (not-started, this press's token) within the 8 s
+  wait. Still answered ok, and ended later by the witness (not this card): a helper that refuses after the wait (a
+  slow start), or that ends without writing the journal (lock not taken, unreadable under it).
+- The ok answer now comes only once the helper is past staged, as it stops this board, so it is often lost; the page
+  already reads an unanswered press as "wait for the board" (#7207). A second press during the wait is answered
+  already (rolling back) even if the first is then refused.
 
 ## Changes
 - engine/win32oldbuilds.js: oldBuildOf(..., { sameVersion }) proves a copy of exactly the installed version.

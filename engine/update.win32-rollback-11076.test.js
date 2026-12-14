@@ -45,6 +45,7 @@ test.afterEach(() => {
   update.setKeptPreviousBuild(null);
   update.setWindowsRollback(null);
   update.setWindowsHelperWitnessMs(null);
+  update.setWindowsInstaller(null);
   update.setBoardContext({ port: null, pid: null });
 });
 

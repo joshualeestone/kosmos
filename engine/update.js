@@ -1960,8 +1960,8 @@ function armWindowsHelperWitness(owner, opts, token) {
     if (j.state === 'unreadable') return;                          // a journal exists but we cannot read it: hold
     if (j.state !== 'none' && j.phase !== 'staged') return;        // the swap began: leave the flag to the helper
     installStarted = false;
-    /* kosmos#11076: a helper that refused before its first step finished the journal as not-started, with its reason. */
-    /* With a token (a rollback names the journal it wrote), only that journal's refusal is this attempt's. The forward
+    /* kosmos#11076: a helper that refused before its first step finished the journal as not-started, with its reason.
+       With a token (a rollback names the journal it wrote), only that journal's refusal is this attempt's. The forward
        update names none and keeps reading the journal it just wrote, as before. */
     const refused = j.state === 'finished' && j.outcome === 'not-started' && (!token || j.token === token);
     noteAttemptEnd(owner, null, refused ? helperRefusalSentence(j) : 'the update helper stopped before it could stop the board');
