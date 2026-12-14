@@ -2,20 +2,26 @@
 pre_challenge: true
 method: challenge-loop
 branch: updatestate-11104
-diff_hash: 475ae97b1a738bb6426e08f4dcf86844a2547c5374735f65c139a4a6c0d3095e
-validation: passed
+diff_hash: 87c86b61e86fbf6906deb6a5b262a0949019c1d9816e1e3e1b20e0e17e175782
+validation: passed (full helper run at 628a3b9a66; the help-text files at 8c52599848, see below)
 subdir_audit: passed
-timestamp: 2026-12-14T20:03:35Z
-iterations: 7
+timestamp: 2026-12-14T20:43:00Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 7
-**Converged:** Yes (iteration 7 raised one WARNING, measured false on the head, and NITs only)
+**Iterations:** 8
+**Converged:** Yes (iteration 7 raised one WARNING, measured false on the head, and NITs only; iteration 8, run after a CI fix, NITs only)
 **Total findings:** 30 (0 BLOCKERs, 14 WARNINGs, 8 CONVENTIONs, 8+ NITs counted below)
 **Fixed:** 18 | **Deferred:** 6 | **Asked (awaiting user):** 0
+
+Re-entry after the PR opened: CI's cli.help-lines-4785 failed on #11108 (the Windows and Mac help described `update`
+in different words, and the exit-status line was read as update's row). Fixed in 13a254744b, then reviewed as
+iteration 8. The 71 test files that read the help text or the update usage ran on 8c52599848: 1125 tests, 1104
+pass, 0 fail. The full helper could not rerun there: the shared disk was at 15 GB, under the queue's 20 GB floor
+(REFUSED 14:42), so CI's full suite on the pushed head is the full run for the last two commits.
 
 Final validation (validation-log helper through queued-heavy, head 628a3b9a66): VALIDATION rc=0, AUDIT rc=0,
 1831 tests, 1793 pass, 0 fail. Full-suite-only guards (engine.reachable, install.reachable-1662,
@@ -93,6 +99,14 @@ No prose claim was deleted on the strength of a SELF reading.
 **Self-generated:** 0 recorded
 - [WARNING] install/kosmos - Mac `update --status --help`/`-h` exits 2 --> DEFERRED as not an issue: measured on head 628a3b9a66, both exit 0 and print the usage (a global help handler answers before cmd_update); the same concern as an iteration-2 NIT, measured then too
 - [NIT] two-form usage; installed IIFE; stale rolled-back journal suppresses the no-record line (the journal line carries version and time); HEAD body (134 routes share the pattern; Node sends 0 body bytes on HEAD, measured)
+**Converged** - no new actionable findings.
+
+#### Iteration 8 (re-entry after a CI fix)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 recorded
+- [NIT] lost line break in a test, lowercase sentence start, rollback line looser than rollbackOffer guarantees --> fixed (8c52599848)
+- [NIT] read-only pinned by source regex, not behaviour; Windows --status --help text differs from the Mac's (both exit 0) --> left
 **Converged** - no new actionable findings.
 
 ### Final Ledger
