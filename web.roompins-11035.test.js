@@ -88,3 +88,15 @@ test('wiring: loadRoom paints the strip from both reads; the strip sits outside 
   assert.match(SCRIPT, /'\/room\/unpin', \{ method: 'POST'[^}]*\}, body: JSON\.stringify\(\{ kind \}\)/);
   assert.match(SCRIPT, /'\/room\/pin', \{ method: 'POST'[^}]*\}, body: JSON\.stringify\(\{ post: id, kind: 'status' \}\)/);
 });
+
+test('an agent shows under the name the room gives it, for who posted and who pinned; CONTROL: no name known keeps the id', () => {
+  const lifted = new Function('document', 'esc', 'pjById', 'PJ_CURRENT', 'pjNameOf',
+    page.liftAll(SCRIPT, ['pjPinLine']) + '\nreturn pjPinLine;');
+  const names = { basil: 'Basil', barondraxum: 'Baron' };
+  const line = lifted({}, esc, () => ({ id: 'p1' }), 'p1', (p, s) => names[s] || '')({ kind: 'status', id: 'm1', by: 'barondraxum', row: { ...ROW, from: 'basil' } });
+  assert.match(line, /<b>Basil<\/b>/);
+  assert.match(line, /pinned by Baron/);
+  const unknown = lifted({}, esc, () => ({ id: 'p1' }), 'p1', () => '')({ kind: 'status', id: 'm1', by: 'zed', row: { ...ROW, from: 'zed' } });
+  assert.match(unknown, /<b>zed<\/b>/);
+  assert.match(unknown, /pinned by zed/);
+});
