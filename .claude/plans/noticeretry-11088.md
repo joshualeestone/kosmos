@@ -18,7 +18,8 @@ Card: kosmos#11088 (Josh, 2026-12-14 07:59: "They should show the actual message
 - A record is removed from the phone only after an ask that carried it got the board's own answer (200 or 404).
 - Accepted: the record is a read-change-write on one keychain item, locked only within one extension process, so two
   notices handled at once can lose one entry; a try whose answer was lost resends its entries, which the board logs
-  again. Both cost a log line, never a notice.
+  again, and so does an ask whose answer was too big. These cost a log line, never a notice.
+- The time-limit record is written after the notice is handed to iOS, so a slow keychain cannot cost the notice.
 - Unit tests: the try schedule, the record (add, cap, per-computer query, removal), the request's query; the board's
   parsing of `try` and `missed` (refusing anything else) and its log lines.
 

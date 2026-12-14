@@ -116,6 +116,8 @@ enum PhoneNotice {
         parts.host = host
         parts.path = path
         parts.queryItems = query
+        // A "+" is left as it is by URLComponents and read as a space by the board's URLSearchParams.
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = parts.url else { return nil }
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         // The cookie goes by hand on this one request; the extension keeps no cookie jar of its own.

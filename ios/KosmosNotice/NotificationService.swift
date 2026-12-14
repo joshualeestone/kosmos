@@ -88,9 +88,10 @@ final class NotificationService: UNNotificationServiceExtension {
         let missed = wordsOnly == nil && handler != nil ? asking : nil
         lock.unlock()
         task?.cancel()
-        // kosmos#11088: the words never came in time: kept, so the next ask says so.
-        if let missed { Self.keepMissed(id: missed.id, address: missed.address, why: .outOfTime, replacing: false) }
         if let kept { finish(kept) }
+        // kosmos#11088: the words never came in time: kept, so the next ask says so. After the notice is handed over,
+        // so a slow keychain cannot cost the notice itself.
+        if let missed { Self.keepMissed(id: missed.id, address: missed.address, why: .outOfTime, replacing: false) }
     }
 
     private func settled() {

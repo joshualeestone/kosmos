@@ -5971,6 +5971,10 @@ if let r = PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, attempt:
 } else { check(false, "a second try makes a request") }
 check(PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, attempt: 1)?.url?.query == "id=report:2026-10-22T18:28:40.123Z:irma", "CONTROL: a first try with nothing kept asks exactly as before")
 check(PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, attempt: 10)?.url?.query?.contains("try=") == false, "a try number past 9 is not sent")
+if let r = PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, attempt: 2, missed: #"[{"id":"report:2026-10-22T18:28:40.123Z:a+b","why":"status"}]"#) {
+    check(r.url?.query?.contains("+") == false && r.url?.query?.contains("%2B") == true, "a + in the record is sent as %2B, so the board does not read it as a space")
+    check(URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "missed" }?.value?.contains("a+b") == true, "CONTROL: and it decodes back to +")
+} else { check(false, "a record with a + makes a request") }
 check(PhoneNotice.wordsRequest(userInfo: pushed, stored: savedMac, missed: String(repeating: "x", count: PhoneNotice.missedQueryMax + 1))?.url?.query?.contains("missed=") == false, "a record too long for the query is not sent")
 
 // The schedule: 10 s, then a 1 s wait, then a 2 s wait, inside 18 s; never a try with less than 2 s.
