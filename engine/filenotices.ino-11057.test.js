@@ -101,6 +101,7 @@ test('kosmos#11057: fileline.lineOf as the server calls it (walk stat + sameOpen
     assert.equal(withCollision(inside, outside, () => fl.lineOf(inside, deps())), 'The plan');
   });
 
+/* A wiring tripwire, not proof: the behaviour is the Windows arm above; this only says the server still passes it. */
 test('kosmos#11057: server.js hands lineOf the exact reader for the opened file', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(src, /fileline\.lineOf\(at\.target, at\.st \? \{ st: at\.st, same: projects\.sameOpenedFile, opened: projects\.exactOpenedStat \}/);
@@ -113,7 +114,7 @@ test('kosmos#11057: a fingerprint goes into the saved notice and is handed over 
   const fp = saved.notices[0].fp;
   assert.ok(fp && fp.before, 'no fingerprint was saved with the notice');
   assert.equal(typeof fp.before.ino, 'string');
-  assert.equal(fp.before.ino, String(fs.lstatSync(f, { bigint: true }).ino), 'the saved id is the exact one');
+  assert.equal(fp.before.ino, String(BigInt.asUintN(64, fs.lstatSync(f, { bigint: true }).ino)), 'the saved id is the exact one');
   fs.appendFileSync(f, 'three\n');
   assert.match(fn.contextText(fn.handOver(who)), /the file has 1 line added and 0 lines removed, of 2 before/);
 });
