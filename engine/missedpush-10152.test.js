@@ -23,7 +23,7 @@ const daily = (o) => ({ number: 4, repeat: { every: 'day', at: '09:00' }, create
   lastRunAt: iso(NOW - D + H), parts: [{ id: 1, who: 'ada-1' }], ...o });
 /* kosmos#11034: last run yesterday at 1pm, so ONE run (today 9am) is missed: two in a row would go to the person while
    Kosmos ran too (missedtell.unreviewedMissedRepeat), and these cases are about the sleep. */
-const ASLEEP = [{ from: NOW - 2.5 * D, to: NOW - H }];   // the computer asleep over the last two 9am slots
+const ASLEEP = [{ from: NOW - D + 2 * H, to: NOW - H }];   // asleep from after that run until an hour ago, over today's 9am (kosmos#11034 review 5)
 const AWAKE_ONLY = [{ from: NOW - 40 * D, to: NOW - 39 * D }];
 
 /* An in-memory store: the sweep writes through `mutate`, and the next sweep reads what it wrote. */

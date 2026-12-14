@@ -466,12 +466,13 @@ test('kosmos#11034: with no reviewer named, two runs missed in a row while Kosmo
   const boardup = require('./engine/boardup');
   const n = newTask('Weekly digest');
   const mona = sendertoken.mint('mona');
-  // Daily at the local time three hours ago, set 50 hours back: yesterday's and today's runs are missed.
+  /* Daily at the local time three hours ago, set 40 hours back: yesterday's (about 27 hours ago) and today's runs are
+     missed, and the day before's (about 51) is not, with an hour of room either side for a clock change. */
   const three = new Date(Date.now() - 3 * 3600000);
   const at = String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0');
   let r = await post(`/api/project/${projectId}/task/${n}/repeat`, { every: 'daily', at }, { 'x-kosmos-agent-token': mona.token });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  const ago = new Date(Date.now() - 50 * 3600000).toISOString();
+  const ago = new Date(Date.now() - 40 * 3600000).toISOString();
   projects.mutate(projectId, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: ago } : t)) }));
   const rowOf = async () => (await (await fetch(base + '/api/tasks?view=tasks&project=' + encodeURIComponent(projectId), { headers: screen })).json()).tasks.find((t) => t.number === n);
   const iconCount = async () => (await (await fetch(base + '/api/status', { headers: screen })).json()).counts.missedForYou;

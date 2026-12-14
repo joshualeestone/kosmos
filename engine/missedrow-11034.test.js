@@ -82,10 +82,11 @@ test('#11034: Leave it takes the runs missed so far off the person; two more mis
   const tasks = require('./tasks');
   const p = projects.create({ name: 'mr leave ' + Math.random().toString(36).slice(2) });
   const n = tasks.create(p.id, { sentence: 'Weekly digest' }).number;
-  // Daily at the local time three hours ago, rule set 50 hours back: two runs missed (yesterday's and today's).
+  // Daily at the local time three hours ago, rule set 40 hours back: two runs missed (yesterday's and today's), with room
+  // either side of the day before's slot for a clock change.
   const three = new Date(Date.now() - 3 * H);
   tasks.setRepeat(p.id, n, { every: 'day', at: String(three.getHours()).padStart(2, '0') + ':' + String(three.getMinutes()).padStart(2, '0') });
-  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: iso(Date.now() - 50 * H), parts: [{ id: 1, who: 'ada-1' }] } : t)) }));
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, repeatSetAt: iso(Date.now() - 40 * H), parts: [{ id: 1, who: 'ada-1' }] } : t)) }));
   const summary = () => projects.list([]).find((x) => x.id === p.id).summary;
   assert.equal(summary().missedForYou, 1, 'CONTROL: two runs missed while Kosmos ran count on the project');
   const out = mt.leaveMissed(p.id, n, Date.now(), []);
@@ -109,13 +110,14 @@ test('#11034: a long down time holds its runs back until an hour after Kosmos ca
   assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, [{ from: NOW - 8 * D, to: NOW - 30 * 60000 }]), false);
   assert.equal(mt.unreviewedMissedRepeat(weekly(3), NOW, []), true, 'CONTROL: no down time at all');
   // The card's silence: a run missed while Kosmos ran, then one missed in a ten-minute nap at its time. Still two.
-  // Read 30 minutes after that run's time, 25 minutes after the nap ended (inside the wake window).
-  const nap = [{ from: NOW - 3 * H - 5 * 60000, to: NOW - 3 * H + 5 * 60000 }];
-  const soon = NOW - 3 * H + 30 * 60000;
+  // A 55-minute nap over that run's time, read 80 minutes after the run (past the owner's hour), 30 minutes after the
+  // nap ended (inside the wake window, so only its length can let the run count).
+  const nap = [{ from: NOW - 3 * H - 5 * 60000, to: NOW - 3 * H + 50 * 60000 }];
+  const soon = NOW - 3 * H + 80 * 60000;
   assert.equal(taskrepeat.missedSlots(weekly(2), soon).length, 2, 'CONTROL: both runs are missed by then');
   assert.equal(mt.unreviewedMissedRepeat(weekly(2), soon, nap), true, 'a short nap hid a missed run');
   assert.equal(mt.unreviewedMissed(weekly(2), soon, nap), true);
-  assert.equal(mt.unreviewedMissedRepeat(weekly(2), soon, [{ from: NOW - 4 * H, to: NOW - 3 * H + 5 * 60000 }]), false,
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), soon, [{ from: NOW - 4 * H, to: NOW - 3 * H + 50 * 60000 }]), false,
     'CONTROL: the same timing after an hour-long down is held');
   // Asleep five minutes AFTER the run's time, inside its grace, and back ten minutes ago: the owner's nudge only went
   // out at the wake, so it is not counted yet; an hour later it is.
@@ -129,6 +131,17 @@ test('#11034: a long down time holds its runs back until an hour after Kosmos ca
   assert.ok(taskrepeat.missedSlots(hourly, NOW).length >= 8, 'CONTROL: it missed the night');
   assert.equal(mt.unreviewedMissed(hourly, NOW, [{ from: NOW - 10 * H + 60000, to: NOW - 5 * 60000 }]), false,
     'a just-ended sleep is left to its wake window');
+});
+
+test('#11034 review 5: the latest run counts only an hour after its grace, so a run its agent is doing is not counted', () => {
+  // weekly(2): last Sunday's run and today's (9am) missed. Today's grace ends 9:15.
+  const at = (m) => NOW - 3 * H + m * 60000;
+  assert.equal(taskrepeat.missedSlots(weekly(2), at(20)).length, 2, 'CONTROL: both are missed at 9:20');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), at(20), []), false, 'a run maybe under way at 9:20 was put on the person');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), at(74), []), false, 'one minute before the owner\'s hour ends');
+  assert.equal(mt.unreviewedMissedRepeat(weekly(2), at(75), []), true, 'the owner\'s hour is over');
+  // Two older misses are already the person's whatever the latest one is doing.
+  assert.equal(mt.unreviewedMissedRepeat(weekly(3), at(20), []), true, 'CONTROL: two earlier misses');
 });
 
 test('#11034 review 1: excluded by the gap between runs, not by the rule kind', () => {

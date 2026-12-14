@@ -71,6 +71,13 @@ before the update) was rejected: the card's own case is a task that had already 
   reasons back on a run post, as the page does. Deferred: hiding Leave it on a run-post row (that row asks "Was that the
   run?" with no buttons of its own, so Leave it is the person's one action there); the iPhone Leave it button itself is
   kosmos#10161 (commented there that it must read repeatMissedRow too). Repeats of the update-day and hourly points above.
+- Review 5 (opus): a run its agent was doing could be counted 15 minutes after its time, buzzing the person about work
+  in progress. The latest run now counts only an hour after its grace (the owner's hour, the same length as the wake
+  window). Kept: the row stays the person's while a room post may have been the run, push included, because the row
+  then asks a question only the person can answer (was that the run?); the not-running reason already behaves the same.
+  Fixed two test NITs (a fixture recorded a run while Kosmos was off; a 40-hour set time keeps a clock change from adding
+  a run). Not changed: the iPhone sentence offers "leave it" with no button there yet (kosmos#10161, as for the other
+  reason); the per-task slot walk (a NIT).
 
 ## Files
 
