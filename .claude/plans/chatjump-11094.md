@@ -34,10 +34,13 @@ while replies carrying 1 to 4 files each kept landing (09:41 to 10:17).
   event after it a picture BELOW it loading, so something above can take its height with no load event of its own.
 - a picture's load that finds the box moved since the hold last read or put it (the reader is scrolling and their
   scroll event has not run) reads the new place instead of putting back the old one.
-- the place is read with one bounding-rect read per scroll (the rows share an offsetParent), and a box with no data-mid
-  rows returns at once.
-Scope: only rows stamped data-mid are held, which is the direct conversation (dmRow). The room's posts carry
-data-post, so the room box gets no hold from this change; a room with late pictures is a follow-up.
+- the place is read with one bounding-rect read per scroll (the rows share an offsetParent), and a box with no rows
+  returns at once.
+Scope: rows stamped data-mid are held, which is both the direct conversation (dmRow) and a project room (pjRoomRow
+stamps data-mid too, #3743), since paintRoom attaches the same hold and paintThreadInto re-reads the place. Measured with
+the check's room arms, anchoring off: on origin/main the post moved from 178 px to 3,631 px; on this branch it stays.
+(I first wrote that room rows carry only data-post and filed kosmos#11096 for the room; that was wrong: data-post is on
+the reaction strip inside a row.)
 
 Rejected: holding threadAnchor's row (the one cut off at the top). Its own picture sits below its words, so holding its
 words let everything visible move by the picture (measured: 343 px). threadAnchor stays as it is for repaints (#1926).

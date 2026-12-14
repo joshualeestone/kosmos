@@ -48170,10 +48170,9 @@ function holdFloorOnResize(el) {
      An engine with scroll anchoring holds them on its own; a WebKit without it (the Mac app runs on the Mac's own
      WebKit, back to macOS 13.5) does not. So when a picture in the box loads or fails, a reader who is not at the newest
      message is put back on the message they were on, where they had it; when it is still there nothing is written (a
-     write mid-scroll can stop a trackpad's momentum). A reader at the newest message is
-     left to pinToBottom and the resize hold above. Capture phase, because load and error do not bubble. Only rows
-     stamped data-mid are held: the direct conversation's (dmRow). The room's posts carry data-post, so in the room
-     box this finds no place and does nothing.
+     write mid-scroll can stop a trackpad's momentum). A reader at the newest message is left to pinToBottom and the
+     resize hold above. Capture phase, because load and error do not bubble. Rows stamped data-mid are held: the direct
+     conversation's (dmRow) and a project room's (pjRoomRow, #3743), so both boxes get it.
      web.picture-hold-11094.test.js and docs/browser-checks/render-dm-picture-hold-11094.js break each rule.
      ⚠️ HELD BY THE FIRST MESSAGE THAT STARTS IN VIEW, not threadAnchor's row cut off at the top: that row's own picture
      sits below its words, so holding its words let everything under them, all the reader can see, move down by the
@@ -48182,7 +48181,7 @@ function holdFloorOnResize(el) {
   const readerAnchor = () => {
     /* The delta kept is offsetTop - scrollTop, the form restoreThreadAnchor puts back. */
     const rows = el.querySelectorAll('[data-mid]');
-    if (!rows.length) return null;   // a box of other rows (the room's data-post): no place to hold
+    if (!rows.length) return null;   // no rows yet: no place to hold
     if (typeof el.getBoundingClientRect !== 'function') return threadAnchor(el);
     /* Where a row sits in the box is read on screen: offsetTop counts from the rows' offsetParent, which need not be
        the box (in the agent panel it is #panel-detail). One rect read, not one per row (this runs on every scroll):

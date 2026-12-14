@@ -62,8 +62,9 @@ function makeBox(heights, view) {
     getBoundingClientRect() { return { top: topOf(i) - box._top }; },
     querySelector() { return null; },
   }));
-  /* A picture in row `i`. The hold does not ask where it is: it puts the held row back if it moved. */
-  box.picIn = () => ({ tagName: 'IMG' });
+  /* A picture's load event. The hold does not ask where the picture is (the growth of `_h` is what moves rows): it
+     puts the held row back if it moved. */
+  box.pic = () => ({ tagName: 'IMG' });
   box.at = (i) => topOf(i) - box._top;
   return box;
 }
@@ -86,22 +87,22 @@ test('CONTROL: a picture above growing moves the reader when nothing holds them'
 test('#11094: a picture above the held message loading puts the reader back on it', () => {
   const b = parked();
   b._h[3] += 400;
-  b.fire('load', { target: b.picIn(3) });
+  b.fire('load', { target: b.pic() });
   assert.equal(b.at(10), 50);
 });
 
 test('#11094: a picture that fails to load is held the same way (its broken box has a height too)', () => {
   const b = parked();
   b._h[3] += 40;
-  b.fire('error', { target: b.picIn(3) });
+  b.fire('error', { target: b.pic() });
   assert.equal(b.at(10), 50);
 });
 
 test('#11094: a picture below the held message, or inside it, does not write scrollTop', () => {
   const b = parked();
   const before = b.writes;
-  b._h[14] += 400; b.fire('load', { target: b.picIn(14) });
-  b._h[10] += 400; b.fire('load', { target: b.picIn(10) });
+  b._h[14] += 400; b.fire('load', { target: b.pic() });
+  b._h[10] += 400; b.fire('load', { target: b.pic() });
   assert.equal(b.writes, before, 'a write here can undo a scroll the reader is in the middle of');
   assert.equal(b.at(10), 50);
 });
@@ -119,7 +120,7 @@ test('CONTROL: a reader at the newest message is left to pinToBottom', () => {
   b.scrollTop = 1700; b.fire('scroll');
   const before = b.writes;
   b._h[18] += 400;
-  b.fire('load', { target: b.picIn(18) });
+  b.fire('load', { target: b.pic() });
   assert.equal(b.writes, before);
 });
 
@@ -131,7 +132,7 @@ test('#11094: a repaint that reads the place before the scroll event lands does 
   b.__markReader();                         // a repaint (setThread) reads the place now, with the old floor flag
   b.fire('scroll');                         // the event lands, at the scrollTop the repaint recorded
   b._h[3] += 400;
-  b.fire('load', { target: b.picIn(3) });
+  b.fire('load', { target: b.pic() });
   assert.equal(b.at(10), 50, 'the place must be read once the scroll event says they left the floor');
 });
 
@@ -139,19 +140,30 @@ test('#11094: a picture loading while the reader is scrolling (their scroll even
   const b = parked();
   b._top = 650;                             // they scroll on; the browser has not dispatched the scroll event yet
   const before = b.writes;
-  b.fire('load', { target: b.picIn(15) });  // a picture lands in between
+  b.fire('load', { target: b.pic() });  // a picture lands in between
   assert.equal(b.writes, before, 'the hold put back the place they were scrolling away from');
   assert.equal(b._top, 650);
   b._h[3] += 400;                           // and the place it read instead is the one now held
-  b.fire('load', { target: b.picIn(3) });
+  b.fire('load', { target: b.pic() });
   assert.equal(b._top, 1050);
 });
 
 test('#11094: both repaints read the place again after their own restore', () => {
-  for (const [name, call] of [['setThread', 'restoreThreadAnchor(el, anchor)'], ['paintThreadInto', '__markReader']]) {
+  for (const [name, restore] of [['setThread', 'restoreThreadAnchor(el, anchor)'], ['paintThreadInto', 'box.scrollTop = ']]) {
     const src = pageFnSource(name);
     const mark = src.lastIndexOf('.__markReader()');
     assert.ok(mark > -1, name + ' no longer reads the place after a repaint; a picture loading next is held against the old one');
-    if (name === 'setThread') assert.ok(mark > src.lastIndexOf(call), 'setThread reads the place before its restore, so it keeps the pre-repaint place');
+    assert.ok(src.lastIndexOf(restore) > -1, name + ': the restore this looks for is gone; this arm checks nothing');
+    assert.ok(mark > src.lastIndexOf(restore), name + ' reads the place before its restore, so it keeps the pre-repaint place');
   }
+});
+
+test('#11094: a message taller than the view, none starting in it, is held by the row cut off at the top', () => {
+  const b = makeBox([100, 100, 800, 100, 100, 100, 100], 300);
+  hold(b);
+  b.scrollTop = 250; b.fire('scroll');      // row 2 (200 to 1000) fills the view; row 3 starts below it
+  assert.equal(b.at(2), -50, 'sanity: row 2 starts 50 px above the top and fills the view');
+  b._h[0] += 400;
+  b.fire('load', { target: b.pic() });
+  assert.equal(b.at(2), -50, 'with no message starting in view, the tall one the reader is in must still be held');
 });

@@ -1,4 +1,4 @@
-// Browser-check-surface: d-dmthread
+// Browser-check-surface: d-dmthread pj-room
 'use strict';
 
 /**
@@ -13,7 +13,9 @@
  *     (CONTROL: those pictures did load, and grew the conversation by more than a screen);
  *   - the same with anchoring ON (the page's hold does not fight the engine's);
  *   - a reply with pictures landing then does not move them either;
- *   - a reader at the newest message is still at the newest message once a reply's pictures have loaded.
+ *   - a reader at the newest message is still at the newest message once a reply's pictures have loaded;
+ *   - a project room (#pj-room, real pjRoomRow rows painted by paintThreadInto) holds a reader back in it the same way,
+ *     through the pictures loading and a post with pictures landing (room rows carry data-mid too, #3743).
  * Measured before the fix with this file's own arms: with anchoring off the message moved 2,058 px (Chromium).
  *
  * The page is served over http (not file://) so the pictures' /api/attachment/... addresses reach the server, which
@@ -140,6 +142,43 @@ const srv = http.createServer((req, res) => {
       const floor = await page.evaluate(() => { const t = document.getElementById('d-dmthread'); const imgs = [...t.querySelectorAll('[data-mid="M' + (window.__all.length - 1) + '"] .att-pic img')];
         return { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), shown: imgs.filter((im) => im.complete && im.naturalHeight).length }; });
       chk(floor.gap <= 4 && floor.shown === 3, '#11094 ' + tag + ': a reader at the newest message stays at it once the reply\'s pictures load', JSON.stringify(floor));
+
+      // The same in a project room: real room rows, painted as paintRoom paints them.
+      await page.addStyleTag({ content: '#pj-room { display: block !important; height: 500px !important; max-height: 500px !important; min-height: 0 !important; overflow-y: auto !important; flex: none !important; }'
+        + (anchoring ? '' : ' #pj-room, #pj-room * { overflow-anchor: none !important; }') });
+      const paintR = (first) => page.evaluate((f) => {
+        const box = document.getElementById('pj-room');
+        for (let el = box; el && el !== document.body; el = el.parentElement) { el.hidden = false; if (getComputedStyle(el).display === 'none') el.style.display = 'block'; }
+        const p = { id: 'fleetbuilders', name: 'Fleet Builders', members: [] };
+        holdFloorOnResize(box);
+        paintThreadInto(box, window.__room.map((m) => pjRoomRow(m, p)).join(''), true, f, false);
+      }, first);
+      const lookR = (mid) => page.evaluate((m) => {
+        const t = document.getElementById('pj-room');
+        const r = t.querySelector('[data-mid="' + m + '"]');
+        let loadedAbove = 0, heightAbove = 0;
+        t.querySelectorAll('.att-pic img').forEach((im) => { const b = im.getBoundingClientRect(); if (b.top < (r ? r.getBoundingClientRect().top : 0)) { if (im.complete && im.naturalHeight) loadedAbove += 1; heightAbove += b.height; } });
+        return { at: r ? Math.round(r.getBoundingClientRect().top - t.getBoundingClientRect().top) : null, loadedAbove, heightAbove: Math.round(heightAbove), view: t.clientHeight };
+      }, mid);
+      await page.evaluate(() => { window.__room = Array.from({ length: 60 }, (_, i) => window.__msg(100 + i, i % 3 === 0 ? 1 + (i / 3) % 3 : 0)); });
+      await paintR(true); await page.waitForTimeout(50);
+      await page.evaluate(() => { const t = document.getElementById('pj-room'); t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event('scroll')); });
+      await page.waitForTimeout(50);
+      for (let k = 0; k < 4; k += 1) {
+        await page.evaluate(() => { const t = document.getElementById('pj-room'); t.scrollTop -= 400; t.dispatchEvent(new Event('scroll')); });
+        await page.waitForTimeout(60);
+      }
+      const roomOn = await page.evaluate(() => { const t = document.getElementById('pj-room'); const tb = t.getBoundingClientRect().top;
+        const r = [...t.querySelectorAll('[data-mid]')].find((x) => x.getBoundingClientRect().top - tb >= 0); return r && r.getAttribute('data-mid'); });
+      const roomParked = await lookR(roomOn);
+      await page.waitForTimeout(DELAY * 4);
+      const roomAfter = await lookR(roomOn);
+      chk(roomParked.loadedAbove === 0 && roomAfter.loadedAbove >= 2 && roomAfter.heightAbove > roomParked.view, 'CONTROL ' + tag + ': in the room, the pictures above the reader loaded after they parked and grew by more than a screen', JSON.stringify([roomParked, roomAfter]));
+      chk(roomAfter.at !== null && Math.abs(roomAfter.at - roomParked.at) <= 2, '#11094 ' + tag + ': in the room, the post the reader was on (' + roomOn + ') stayed where they had it as the pictures above it loaded', JSON.stringify([roomParked.at, roomAfter.at]));
+      await page.evaluate(() => { window.__room.push(window.__msg(100 + window.__room.length, 3)); });
+      await paintR(false); await page.waitForTimeout(DELAY * 3);
+      const roomReply = await lookR(roomOn);
+      chk(roomReply.at !== null && Math.abs(roomReply.at - roomParked.at) <= 2, '#11094 ' + tag + ': in the room, a post with pictures landing did not move them either', JSON.stringify([roomParked.at, roomReply.at]));
       chk(errs.length === 0, 'no page errors ' + tag, JSON.stringify(errs));
       await page.close();
     }
