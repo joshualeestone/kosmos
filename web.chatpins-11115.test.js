@@ -1,0 +1,141 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#11115 slice 1: the direct conversation's "Current decision" strip. Lifted from the page's real script:
+   dmPinLine draws the pin, dmPinSet paints the strip from the thread read's `pinned` (null when there is none: the strip
+   stays hidden and empty, the control), dmPinReset clears it when another agent is opened, dmPinRefusal words a refused
+   pin. The menu item, Unpin and Undo are checked by their wiring in the page. */
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const page = require('./test-support/page');
+
+const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+const SCRIPT = page.scriptOf(HTML);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function lift(doc, current) {
+  return new Function('document', 'esc', 'CURRENT', page.liftConst(SCRIPT, 'DM_PIN') + '\n'
+    + page.liftAll(SCRIPT, ['dmWho', 'dmPinLine', 'dmPinSet', 'dmPinReset', 'dmPinRefusal'])
+    + '\nreturn { dmPinLine, dmPinSet, dmPinReset, dmPinRefusal, DM_PIN };')(doc, esc, current);
+}
+function withStrip(current = { sessionName: 'leo', name: 'Leo' }) {
+  let html = '';
+  const el = { hidden: true, dataset: {}, paints: 0, contains: () => false, querySelector: () => null };
+  Object.defineProperty(el, 'innerHTML', { get: () => html, set: (v) => { html = v; el.paints++; } });
+  return { el, f: lift({ getElementById: (id) => (id === 'd-dmpin' ? el : null), activeElement: null, body: {} }, current) };
+}
+const PIN = { at: '2026-12-14T10:05:00.000Z', from: 'leo', by: 'the person', setAt: '2026-12-14T11:00:00.000Z', excerpt: 'We ship on Friday.\nThe notes go out the day before.' };
+
+test('the pin reads: who wrote it and its words (one line until opened), who pinned it, and Unpin', () => {
+  const { f } = withStrip();
+  const line = f.dmPinLine(PIN, 'Leo');
+  assert.match(line, /^<div class="pj-pin">/, 'closed');
+  assert.match(line, /<button type="button" class="pj-pin-tx" data-dmpin-open aria-expanded="false"><b>Leo<\/b> We ship on Friday\.\nThe notes go out the day before\.<\/button>/,
+    'the agent by the name the page shows; the whole of what was kept is in the line (the CSS cuts it to one line)');
+  assert.match(line, /<span class="pj-pin-by">pinned by you<\/span>/);
+  assert.match(line, /<button type="button" class="linkish" data-dmpin-unpin aria-label="Unpin the current decision">Unpin<\/button>/);
+  const own = f.dmPinLine({ ...PIN, from: '', by: 'leo' }, 'Leo');
+  assert.match(own, /<b>You<\/b>/, 'the person\'s own message');
+  assert.match(own, /pinned by Leo/, 'pinned by the agent, under its name');
+  assert.match(f.dmPinLine({ ...PIN, by: '' }, 'Leo'), /<span class="pj-pin-by">pinned<\/span>/, 'a process nobody could name: no name');
+});
+
+test('words from a message are escaped', () => {
+  const { f } = withStrip();
+  const x = f.dmPinLine({ ...PIN, from: '<b>x</b>', by: '<i>ada</i>', excerpt: '<img src=x onerror=alert(1)>' }, 'Leo');
+  assert.doesNotMatch(x, /<img|<b>x<\/b>|<i>ada/, x);
+});
+
+test('the strip is named Current decision; CONTROL: a read with no pin leaves it hidden and empty', () => {
+  const { el, f } = withStrip();
+  f.dmPinSet('leo', null, 'Leo');
+  assert.equal(el.hidden, true, 'CONTROL: no pin, no strip');
+  assert.equal(el.innerHTML, '');
+  f.dmPinSet('leo', PIN, 'Leo');
+  assert.equal(el.hidden, false);
+  assert.match(el.innerHTML, /^<div class="pj-pins-h" id="d-dmpin-h" tabindex="-1">Current decision<\/div><div class="pj-pin">/);
+  assert.equal(el.dataset.session, 'leo', 'the strip records whose conversation it was painted for');
+  f.dmPinSet('leo', { excerpt: 'no time' }, 'Leo');
+  assert.equal(el.hidden, true, 'a pin with no time is not drawn');
+});
+
+test('opened, the line says so; a pin that goes away closes', () => {
+  const { el, f } = withStrip();
+  f.dmPinSet('leo', PIN, 'Leo');
+  f.DM_PIN.open = true;
+  f.dmPinSet('leo', PIN, 'Leo');
+  assert.match(el.innerHTML, /<div class="pj-pin open">/);
+  assert.match(el.innerHTML, /data-dmpin-open aria-expanded="true"/);
+  f.dmPinSet('leo', null, 'Leo');
+  assert.equal(f.DM_PIN.open, false, 'unpinned elsewhere: no open state left to come back');
+});
+
+test('an Unpin leaves an Undo line while there is no pin; CONTROL: an Undo for another conversation is not shown', () => {
+  const { el, f } = withStrip();
+  f.dmPinSet('leo', PIN, 'Leo');
+  f.DM_PIN.undo = { session: 'leo', pin: PIN, busy: false, timer: 0 };
+  f.dmPinSet('leo', null, 'Leo');
+  assert.equal(el.hidden, false, 'no pin, but the Undo line shows');
+  assert.match(el.innerHTML, /Unpinned the current decision\.<\/span><button type="button" class="linkish" data-dmpin-undo aria-label="Undo unpin the current decision">Undo<\/button>/);
+  f.dmPinSet('leo', PIN, 'Leo');
+  assert.doesNotMatch(el.innerHTML, /data-dmpin-undo/, 'pinned again: the Undo line goes');
+  f.DM_PIN.undo = { session: 'mara', pin: PIN, busy: false, timer: 0 };
+  f.dmPinSet('leo', null, 'Leo');
+  assert.equal(el.hidden, true, 'CONTROL: another conversation\'s Undo');
+});
+
+test('the strip repaints only when it changes, so a poll does not move focus off Unpin', () => {
+  const { el, f } = withStrip();
+  f.dmPinSet('leo', PIN, 'Leo'); const n = el.paints;
+  f.dmPinSet('leo', JSON.parse(JSON.stringify(PIN)), 'Leo');
+  assert.equal(el.paints, n, 'the same pin painted again');
+  f.dmPinSet('leo', { ...PIN, excerpt: 'new' }, 'Leo');
+  assert.equal(el.paints, n + 1, 'CONTROL: a changed pin repaints');
+});
+
+test('opening another agent clears the last one\'s strip, open line and Undo', () => {
+  const { el, f } = withStrip();
+  f.dmPinSet('leo', PIN, 'Leo');
+  f.DM_PIN.open = true;
+  f.DM_PIN.undo = { session: 'leo', pin: PIN, busy: false, timer: 0 };
+  f.dmPinSet('mara', null, 'Mara');
+  assert.equal(el.hidden, true);
+  assert.equal(el.innerHTML, '');
+  assert.equal(f.DM_PIN.open, false);
+  assert.equal(f.DM_PIN.undo, null);
+  assert.equal(el.dataset.session, 'mara');
+  f.dmPinReset('kip');
+  assert.equal(f.DM_PIN.session, 'kip');
+});
+
+test('a refused pin is worded by why: gone (404), two at one time (409), anything else the plain try-again', () => {
+  const { f } = withStrip();
+  assert.match(f.dmPinRefusal({ status: 404 }), /no longer in this conversation/);
+  assert.match(f.dmPinRefusal({ status: 409 }), /share that time/);
+  assert.equal(f.dmPinRefusal({ status: 503 }), 'We could not pin it. Try again.');
+  assert.equal(f.dmPinRefusal({ status: 0 }), 'We could not pin it. Try again.', 'the board did not answer');
+});
+
+test('wiring: the strip sits above the direct thread; every read paints it; the menu offers the pin only on a stored direct message', () => {
+  assert.match(HTML, /<section class="pj-pins dm-pin" id="d-dmpin" aria-labelledby="d-dmpin-h" hidden><\/section>\n\s*<div class="dm-earlier-wrap">[^\n]*\n\s*<div class="dmthread" id="d-dmthread"><\/div>/, 'above the thread, not in it');
+  const talk = page.liftAll(SCRIPT, ['paintTalk']);
+  assert.match(talk, /dmPinSet\(sessionName, body\.pinned, name\)/);
+  assert.match(talk, /DM_PIN\.session !== sessionName\) dmPinReset\(sessionName\)/, 'another agent opened: its strip goes before any read');
+  const open = page.liftAll(SCRIPT, ['msgMenuOpen']);
+  assert.match(open, /const hasDmPin = host === 'd-dmthread' && !!\(row\.querySelector && row\.querySelector\('\.rxns\[data-at\]'\)\);/);
+  assert.match(open, /getElementById\('msg-menu-dmpin'\)\.hidden = !hasDmPin;/);
+  assert.match(open, /id="msg-menu-dmpin">Pin as the current decision<\/button>/);
+  assert.match(open, /if \(item\.id === 'msg-menu-dmpin'\) \{ msgMenuClose\(true\); dmPinMessage\(r\); return; \}/);
+});
+
+test('wiring: Pin, Unpin and Undo post the right bodies; Unpin and Undo guard against a second send; Undo lasts eight seconds', () => {
+  const send = page.liftAll(SCRIPT, ['dmPinSend']);
+  assert.match(send, /'\/thread\/pin', \{ method: 'POST'[^}]*\}, body: JSON\.stringify\(from === undefined \? \{ at \} : \{ at, from \}\) \}/);
+  const pin = page.liftAll(SCRIPT, ['dmPinMessage']);
+  assert.match(pin, /const from = row\.classList && row\.classList\.contains\('you'\) \? '' : undefined;/, 'the person\'s own message says so');
+  assert.match(SCRIPT, /'\/thread\/unpin', \{ method: 'POST', headers: \{ 'content-type': 'application\/json' \}, body: '\{\}' \}/);
+  assert.match(SCRIPT, /if \(!t \|\| !session \|\| strip\.dataset\.session !== session\) return;/, 'a strip painted for another conversation answers nothing');
+  assert.match(SCRIPT, /if \(!b \|\| DM_PIN\.busy\) return;/);
+  assert.match(SCRIPT, /if \(!u \|\| u\.session !== session \|\| u\.busy\) return;/);
+  assert.match(SCRIPT, /if \(u\) u\.timer = setTimeout\(expire, 8000\);\n  DM_PIN\.undo = u;/);
+});

@@ -275,8 +275,8 @@ function repaint() {
         if (cpMenu.open) await page.locator('#msg-menu-text').tap();
         await page.waitForTimeout(200);
         const cp = await page.evaluate((a) => ({ copied: window.__copied.slice(), want: (typeof DM_ROWS !== 'undefined' && DM_ROWS.get(a)) ? DM_ROWS.get(a).text : null }), cpAt);
-        chk(!!cpAt && cpMenu.open && cpMenu.items === 'msg-menu-text|msg-menu-copy' && !!cp.want && cp.copied[0] === cp.want,
-          `${tag} "..." in the bar opens the menu with Copy message and Copy message id (no Delete on an agent's message), and Copy message copies that message whole (#5312)`, JSON.stringify(Object.assign({ cpAt }, cpMenu, cp)));
+        chk(!!cpAt && cpMenu.open && cpMenu.items === 'msg-menu-text|msg-menu-copy|msg-menu-dmpin' && !!cp.want && cp.copied[0] === cp.want,
+          `${tag} "..." in the bar opens the menu with Copy message, Copy message id and Pin as the current decision (kosmos#11115; no Delete on an agent's message), and Copy message copies that message whole (#5312)`, JSON.stringify(Object.assign({ cpAt }, cpMenu, cp)));
         // The full emoji list, opened from a tapped bar: a pick reacts to that message and closes the bar too.
         await lastAgent.tap(); await page.mouse.move(1, 1); await page.waitForTimeout(300);
         const beforeMore = await page.evaluate(() => { window.__reacts = []; const r = document.querySelector('#d-dmthread .msg.rxn-show'); return r ? r.querySelector('.rxns').getAttribute('data-at') : null; });

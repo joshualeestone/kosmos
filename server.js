@@ -1722,6 +1722,7 @@ const recordGuideOutcome = guidestate.makeRecorder({
 const heartbeat = require('./engine/heartbeat');
 const roomarchive = require('./engine/roomarchive'); // kosmos#7365 slice 3: which part of a room is archived
 const roompins = require('./engine/roompins'); // kosmos#11035: a room's pinned posts
+const chatpins = require('./engine/chatpins'); // kosmos#11115: a direct conversation's current decision
 const personhold = require('./engine/personhold'); // kosmos#10782: the person's room posts an agent's open question stopped
 const roomhold = require('./engine/roomhold'); // #4624: a colleague's un-addressed room post is held while the member works
 const repeatdue = require('./engine/repeatdue'); // kosmos#8581: a due repeat is told to its holder with the Prompter off
@@ -8526,9 +8527,11 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
    agent that is not on the project (notOnProjectRefusal). */
 /* kosmos#11035: room pin and unpin (POST .../room/pin, .../room/unpin) name the caller (processCaller) and refuse an agent
    that is not on the project (notOnProjectRefusal). */
+/* kosmos#11115: a direct conversation's pin and unpin (POST /api/agent/<name>/thread/pin, .../thread/unpin) name the caller
+   (processCaller) and refuse an agent that is not the conversation's own agent. */
 /* kosmos#10592: `kosmos task review` (POST .../task/<n>/review) joins on check's terms: its handler names the caller
    (token, else pane), refuses an agent that is not on the project, and refuses the screen and an unnamed caller. */
-const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \/api\/project\/[^/]+\/records$/, /^POST \/api\/project\/[^/]+\/records(?:\/(?:remove|label))?$/, /^GET \/api\/project\/[^/]+\/task\/\d+\/activity$/, /^POST \/api\/agent\/[^/]+\/instruction-add$/, /^POST \/api\/project\/[^/]+\/role$/, /^POST \/api\/project\/[^/]+\/room\/(?:pin|unpin)$/, /^POST \/api\/project\/[^/]+\/task\/\d+\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text|review)$/, /^POST \/api\/project\/[^/]+\/tasks$/, /^GET \/api\/project\/[^/]+\/overview$/, /^GET \/api\/project\/[^/]+\/room$/, /^DELETE \/api\/agent\/[^/]+\/removal$/];
+const AGENT_TOKEN_ROUTE_PATTERNS = [/^GET \/api\/project\/[^/]+\/records$/, /^POST \/api\/project\/[^/]+\/records(?:\/(?:remove|label))?$/, /^GET \/api\/project\/[^/]+\/task\/\d+\/activity$/, /^POST \/api\/agent\/[^/]+\/instruction-add$/, /^POST \/api\/project\/[^/]+\/role$/, /^POST \/api\/project\/[^/]+\/room\/(?:pin|unpin)$/, /^POST \/api\/agent\/[^/]+\/thread\/(?:pin|unpin)$/, /^POST \/api\/project\/[^/]+\/task\/\d+\/(?:message|built|close|assign|repeat|ran|told|done-when|check|text|review)$/, /^POST \/api\/project\/[^/]+\/tasks$/, /^GET \/api\/project\/[^/]+\/overview$/, /^GET \/api\/project\/[^/]+\/room$/, /^DELETE \/api\/agent\/[^/]+\/removal$/];
 const agentTokenRoute = (key) => AGENT_TOKEN_ROUTES.has(key) || AGENT_TOKEN_ROUTE_PATTERNS.some((re) => re.test(key));
 /* #4491 slice 3: do two agent names mean the same agent? Exactly, as the stored record and the roster spell them.
    `byKey` is only for a caller whose token resolved without a pane row (`paneless`, on the result or its card): the
@@ -8715,6 +8718,30 @@ const UNANSWERED_HEAD = 'Waiting on an answer from you: ';
    gives posts 'm' and a number). */
 const ROOM_BY_ID_HEAD = 'Read by id: ';
 const PINNED_HEAD = 'Pinned in this room:';   // kosmos#11035
+/* kosmos#11115: a direct conversation's pin ({ at, from, by, setAt, excerpt }) as the thread read and `kosmos inbox` serve
+   it, or null. `guideName`: the setup guide's thread, whose words are masked as read (#3769). Never throws. */
+function dmPinnedOf(name, guideName) {
+  let p = null;
+  try { p = chatpins.pinOf(name); } catch { p = null; }
+  if (!p) return null;
+  return guideName ? { ...p, excerpt: guideMasked(guideName, p.excerpt) } : p;
+}
+/* kosmos#11115: the pin first in an agent's plain read of its direct conversation (`kosmos inbox`), as a room's pins lead
+   `kosmos room`: who pinned it and when, then the message as inbox prints a row (its time, who sent it, its words with
+   every further line indented, so nothing typed can pass for a row). '' with no pin. `me` is the reading agent. */
+const DM_PINNED_HEAD = 'Current decision in this conversation';
+function dmPinnedBlock(pin, me) {
+  if (!pin || typeof pin.at !== 'string') return '';
+  const set = localstamp.stampWords(pin.setAt);
+  const by = pin.by === 'the person' ? 'the person' : pin.by && pin.by === me ? 'you' : pin.by ? oneLinePlain(pin.by) : '';
+  const head = DM_PINNED_HEAD + ' (pinned' + (by ? ' by ' + by : '') + (set ? ' ' + set : '') + '):';
+  const stamp = localstamp.stampWords(pin.at);
+  const who = !pin.from ? 'the person' : pin.from === me ? 'you' : oneLinePlain(pin.from);
+  const body = String(pin.excerpt || '').split(INBOX_BREAK).map((l) => l.replace(INBOX_DROP, ''));
+  const lines = ['  ' + (stamp ? stamp + ' ' : '') + who + ': ' + body[0], ...body.slice(1).map((l) => '      ' + l)];
+  if (Array.from(String(pin.excerpt || '')).length >= chatpins.EXCERPT_MAX) lines.push('      (the first ' + chatpins.EXCERPT_MAX + ' characters of it)');
+  return head + '\n' + lines.join('\n') + '\n\n';
+}
 const ROOM_POST_ID = /^m[1-9]\d{0,11}$/;
 /* kosmos#7969 (the 0.7.88 cross-seat report: 39, 41 and 102 old posts on three seats' --unanswered): an agent's ask older
    than this is counted, not listed, unless the reader adds --all. Measured on one seat in a busy room: of the 168 it
@@ -23219,11 +23246,15 @@ const server = http.createServer(async (req, res) => {
             : (m.delivery.state === chat.DELIVERY.COULD_NOT || m.delivery.state === 'held' ? 'no' : 'maybe'),
         };
       });
-      if (!asText) { sendJson(res, 200, { ok: true, messages: rows, later, nextAt }); return; }
+      /* kosmos#11115: the conversation's current decision, first, in a whole read (not --unanswered or --since, which say
+         what they are). The JSON read carries it as `pinned` only when there is one, so an unpinned read is unchanged. */
+      const inboxPin = dmPinnedOf(me, isSetupGuide(me) ? me : null);
+      if (!asText) { sendJson(res, 200, { ok: true, messages: rows, later, nextAt, ...(inboxPin ? { pinned: inboxPin } : {}) }); return; }
+      const pinBlock = filtered ? '' : dmPinnedBlock(inboxPin, me);
       /* #7689: the head goes out with the finished text, never before it: a throw while the rows were built used to
          reach this catch's fail(500) with a 200 head already out (a crash, then a cut since #7686). Now the catch answers
          with no head out. */
-      const sendTextBody = (t) => { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(t); };
+      const sendTextBody = (t) => { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(pinBlock + t); };
       if (!rows.length) {
         if (unanswered) { sendTextBody('Nothing unanswered from the person' + (since !== null ? ' since then' : '') + '.\n'); return; }
         if (since !== null) { sendTextBody('No messages between you and the person since then.\n'); return; }
@@ -24904,6 +24935,51 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* kosmos#11115 slice 1: pin one message of the direct conversation as "the current decision", or take the pin off.
+     One pin per conversation; a newer one replaces it (engine/chatpins.js). The message is named by its `at` (a direct
+     row has no id), with `from` ('' the person's rows, the agent's name its rows) when the page knows it. Behind the
+     react route's own gate (nameRefusal). Who may: the person (the screen, recorded as "the person"), a terminal nobody
+     can name (recorded with no name, as a room pin is), and the agent itself, named by its own token (or its pane), in
+     its OWN direct conversation only: an agent naming another agent's conversation is refused. */
+  const dmPin = pathname.match(/^\/api\/agent\/([^/]+)\/thread\/(pin|unpin)$/);
+  if (dmPin && req.method === 'POST') {
+    const name = decodeSegment(dmPin[1]);
+    if (name === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    const refusal = nameRefusal(name);
+    if (refusal) { sendJson(res, 404, nameRefusalBody(refusal, name)); return; }
+    const unpin = dmPin[2] === 'unpin';
+    readBody(req, 4096).then((raw) => {
+      let body = null;
+      try { body = JSON.parse(String(raw || '') || '{}'); } catch { body = null; }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+      const notDone = unpin ? 'nothing was unpinned' : 'nothing was pinned';
+      const viaScreen = isViaScreen(req, body);
+      const roster = safeRoster();
+      const caller = processCaller(req, body, roster, viaScreen, notDone);
+      if (caller.refusal) { sendJson(res, caller.refusal[0], { error: caller.refusal[1] }); return; }
+      if (caller.card && !sameAgentName(caller.card.sessionName, name, caller.byKey)) {
+        sendJson(res, 403, { error: 'an agent pins only in its own direct conversation with the person, so ' + notDone });
+        return;
+      }
+      const by = viaScreen ? 'the person' : (caller.card && caller.card.sessionName) || '';
+      if (unpin) {
+        let out;
+        try { out = chatpins.clearPin(name); }
+        catch { sendJson(res, 503, { error: 'we could not read the pins just now, so ' + notDone }); return; }
+        sendJson(res, 200, { ok: true, cleared: out.cleared });
+        return;
+      }
+      if (body.from !== undefined && body.from !== null && typeof body.from !== 'string') { sendJson(res, 400, { error: 'that is not a sender we can read' }); return; }
+      const guide = isSetupGuide(name);   // #3769: the setup guide's thread is masked as read, and its pin too
+      const out = chatpins.setPin(name, { at: body.at, from: body.from, by, mask: guide ? (t) => guideMasked(name, t) : null });
+      if (!out.ok) { sendJson(res, out.status || 400, { error: out.because }); return; }
+      sendJson(res, 200, { ok: true, pin: out.pin, ...(out.replaced ? { replaced: out.replaced } : {}) });
+    }).catch((err) => {
+      sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || 'we could not read that request') });
+    });
+    return;
+  }
+
   /* kosmos#7614: the person DELETES one of their own messages in a direct conversation, by its time (`at`, the row's
      identity). The person's only (not in AGENT_TOKEN_ROUTES), behind the same name gate as the react route above. The
      engine does the work (gone from the thread, a kept copy never typed, the agent told it was withdrawn if it was given
@@ -24929,6 +25005,9 @@ const server = http.createServer(async (req, res) => {
         const out = await chat.deleteDirectAsync(name, body.at, safeRoster());
         // `gone` (review 5): the message is not there (deleted already), said apart from any other 404, which the page shows as a sentence.
         if (!out.ok) { sendJson(res, out.code || 400, { error: out.error, ...(out.gone === true ? { gone: true } : {}) }); return; }
+        /* kosmos#11115: a pinned message that is deleted takes its pin with it, so its words do not stay in the strip or
+           the agent's read. Best-effort: a pin file that cannot be read now keeps the pin, and the delete still stands. */
+        try { chatpins.clearPinAt(name, body.at); } catch { /* the delete stands */ }
         sendJson(res, 200, { deleted: true, at: body.at, told: out.told });
       })
       /* A thrown failure that is not a request error (a file this computer could not write) answers in a plain sentence:
@@ -25495,6 +25574,10 @@ const server = http.createServer(async (req, res) => {
          And only for a menu that path answers by key (status.claudeAnswerableMenu): a question menu it reads (one question, a step of several, a tick-several form), or
          (#6054) Claude Code's permission prompt, whose press must carry this identity (its question line repeats). */
       asked: pressable ? chat.questionAbove(question.text) : null,
+      /* kosmos#11115: the conversation's current decision ({ at, from, by, setAt, excerpt }), or null. The excerpt was
+         kept when it was pinned (masked as read in the setup guide's thread, here as well). Best-effort: a pin file
+         that cannot be read reads as no pin. */
+      pinned: dmPinnedOf(name, guideThread ? guideName : null),
     });
     return;
   }

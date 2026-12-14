@@ -7823,6 +7823,8 @@ button.pj-pin-tx { display: block; font: inherit; color: inherit; text-align: le
 @media (hover: none) { .pj-pin { align-items: center; } .pj-pin .linkish { min-height: 44px; padding: 0 6px; } button.pj-pin-tx { padding: 6px 0; } }   /* phone tap targets */
 /* A phone: the post's words get a full-width line under the kind, who pinned it and Unpin (one line squeezed them to a word). */
 @media (max-width: 560px) { .pjmid:not(:has(#pj-arch-head:not([hidden]), #pj-fed-own-phone:not([hidden]))) .pj-pins { margin-top: -16px; } .pj-pin { flex-wrap: wrap; row-gap: 0; } .pj-pin-by { margin-left: auto; } .pj-pin:not(.pj-pin-undone) .pj-pin-tx { order: 3; flex-basis: 100%; } }   /* margin: the head above leaves 22px; even with the space under the last pin */
+/* kosmos#11115: a direct conversation's current decision, in the room strip's look (.pj-pins), above the thread. */
+.dm-pin { margin: 0 0 8px; border-top: 1px solid var(--k-rule); }
 .pj-arch-edge { display: flex; flex-wrap: wrap; gap: .5em; justify-content: center; align-items: baseline; margin: 8px 0 12px; font-size: .8rem; color: var(--k-ink-2); }
 #pj-room.pj-arch-on .msg-bd { opacity: .82; }
 /* The archive's controls are links, as the room's other secondary actions are (design shots, 10-27: as bordered buttons
@@ -14820,6 +14822,9 @@ window.kosmosMeasureScrollbarWidth();
          the line and button that stood under the newest message on every visit, which read as a notice that would
          not go away. While a page loads the wrapper has no height, so showing and hiding the line never moves a
          message; a failed load, which stays until the person acts, takes a row of its own above the thread. -->
+    <!-- kosmos#11115: the conversation's current decision, one pinned message (dmPinSet). Outside the thread, so paging
+         back and the thread's own repaints never move it. -->
+    <section class="pj-pins dm-pin" id="d-dmpin" aria-labelledby="d-dmpin-h" hidden></section>
     <div class="dm-earlier-wrap"><p class="dm-earlier" id="d-talk-older" role="status" aria-live="polite" hidden><span id="d-talk-older-text"></span> <button type="button" class="btn-quiet" id="d-talk-older-show" hidden>Try again</button></p></div>
     <div class="dmthread" id="d-dmthread"></div>
     <!-- 🔑 "WORKING", NEVER "TYPING". We can see that Claude is producing
@@ -50037,6 +50042,7 @@ async function paintTalk(sessionName, agentName) {
   const box = document.getElementById('d-talk-box');
   if (!box) return;
   if (EARLIER.session !== sessionName) earlierReset(sessionName);   // kosmos#5841: before any await
+  if (typeof dmPinReset === 'function' && DM_PIN.session !== sessionName) dmPinReset(sessionName);   // kosmos#11115: another conversation's pin goes
   /* #4256: this agent's pending reply, not the last one's, before any read answers: the read's failure arm
      returns without painting rows, and must not leave another agent's "Replying to" up. */
   dmReplyPaint(sessionName);
@@ -50547,6 +50553,7 @@ async function paintTalk(sessionName, agentName) {
   /* kosmos#5841: a thread that SHRANK below the earlier rows' end (a file set aside) would duplicate them: close. */
   if (earlierOn(sessionName) && Array.isArray(body.messages) && (Number(body.olderCount) || 0) < EARLIER.end) earlierReset(sessionName);   // a FAILED read reports olderCount 0: not a shrink
   paintTalkThread(body, name);
+  if (typeof dmPinSet === 'function') dmPinSet(sessionName, body.pinned, name);   // kosmos#11115: the current decision, above the thread
   /* #8629: AFTER the paint, so setThread measures the reader with the line still there and does not take a
      reader who stopped within a line of the floor for one at it. */
   dmReadFailLine(thread, null);
@@ -88414,6 +88421,80 @@ document.getElementById('pj-pins').addEventListener('click', async (e) => {
   if (!u && (!document.activeElement || document.activeElement === document.body)) { const s = document.getElementById('pj-room-search'); if (s) s.focus(); }
   loadRoom();
 });
+/* kosmos#11115: the current decision's strip. Its words open it to the whole of what was kept and close it again, and
+   bring the message into view when it is on screen; Unpin takes the pin off and offers Undo for eight seconds, with
+   focus on Undo; Undo pins the same message again, and focus goes back to Unpin. A strip painted for another agent's
+   conversation (its data-session is not the open one) answers nothing. */
+document.getElementById('d-dmpin').addEventListener('click', async (e) => {
+  const strip = e.currentTarget;
+  const t = e.target && e.target.closest ? e.target : null;
+  const session = typeof CURRENT !== 'undefined' && CURRENT ? CURRENT.sessionName : null;
+  if (!t || !session || strip.dataset.session !== session) return;
+  if (t.closest('button[data-dmpin-open]')) {
+    const pin = DM_PIN.last;
+    DM_PIN.open = !DM_PIN.open;
+    DM_PIN.focus = 'button[data-dmpin-open]';
+    dmPinSet(session, pin, DM_PIN.name);
+    if (DM_PIN.open && pin) {
+      const bar = [...document.querySelectorAll('#d-dmthread .rxns[data-at]')].find((b) => b.getAttribute('data-at') === pin.at);
+      const row = bar && bar.closest('.msg');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+    }
+    return;
+  }
+  if (t.closest('button[data-dmpin-undo]')) {
+    const u = DM_PIN.undo;
+    if (!u || u.session !== session || u.busy) return;
+    u.busy = true;
+    const got = await dmPinSend(session, u.pin.at, typeof u.pin.from === 'string' ? u.pin.from : undefined);
+    u.busy = false;
+    if (!CURRENT || CURRENT.sessionName !== session) return;   // the answer still counts if the eight seconds ran out meanwhile
+    const ok = got.status >= 200 && got.status < 300;
+    msgToast(ok ? 'Pinned the current decision again.' : dmPinRefusal(got));
+    if (!ok) return;
+    clearTimeout(u.timer); if (DM_PIN.undo === u) DM_PIN.undo = null;
+    // Shown back now, without waiting for the read; the re-pin was the person's, so it reads as pinned by you.
+    DM_PIN.focus = 'button[data-dmpin-unpin]';
+    dmPinSet(session, got.pin || Object.assign({}, u.pin, { by: 'the person' }), DM_PIN.name);
+    try { await paintTalk(session, CURRENT.name); } catch { /* the next poll repaints */ }
+    return;
+  }
+  const b = t.closest('button[data-dmpin-unpin]');
+  if (!b || DM_PIN.busy) return;
+  DM_PIN.busy = true; b.disabled = true;
+  const pin = DM_PIN.last;
+  let ok = false;
+  try {
+    const res = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/unpin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    ok = res.ok;
+    await res.text().catch(() => '');
+  } catch { ok = false; }
+  DM_PIN.busy = false;
+  if (!CURRENT || CURRENT.sessionName !== session) return;
+  if (!ok) {
+    msgToast('We could not unpin it. Try again.');
+    const again = strip.querySelector('button[data-dmpin-unpin]');
+    if (again) { again.disabled = false; again.focus(); }   // disabling it took the keyboard off it: put it back
+    return;
+  }
+  if (DM_PIN.undo) clearTimeout(DM_PIN.undo.timer);
+  const u = pin ? { session, pin, busy: false, timer: 0 } : null;
+  const expire = () => {
+    if (DM_PIN.undo !== u) return;
+    if (u.busy) { u.timer = setTimeout(expire, 250); return; }   // an Undo on its way at the deadline: wait for its answer
+    const hadFocus = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#d-dmpin'));
+    DM_PIN.undo = null;
+    dmPinSet(session, DM_PIN.last, DM_PIN.name);
+    if (hadFocus) { const say = document.getElementById('d-say'); if (say) say.focus(); }
+  };
+  if (u) u.timer = setTimeout(expire, 8000);
+  DM_PIN.undo = u;
+  msgToast('Unpinned the current decision.');
+  // Show the Undo now, without waiting for the read; the read then paints what the conversation holds.
+  DM_PIN.focus = u ? 'button[data-dmpin-undo]' : null;
+  dmPinSet(session, null, DM_PIN.name);
+  try { await paintTalk(session, CURRENT.name); } catch { /* the next poll repaints */ }
+});
 document.getElementById('pj-reply').addEventListener('click', (e) => {
   if (!e.target.closest('.pj-replying-x') || !PJ_CURRENT) return;
   const r = PJ_REPLY[PJ_CURRENT];
@@ -90333,15 +90414,17 @@ function msgMenuOpen(row, x, y, dots) {
     m.innerHTML = '<button type="button" role="menuitem" class="msg-menu-i" id="msg-menu-text">Copy message</button>'
       + '<button type="button" role="menuitem" class="msg-menu-i" id="msg-menu-copy">Copy message id</button>'
       + '<button type="button" role="menuitem" class="msg-menu-i" id="msg-menu-pin">Pin to the top</button>'   // kosmos#11035
+      + '<button type="button" role="menuitem" class="msg-menu-i" id="msg-menu-dmpin">Pin as the current decision</button>'   // kosmos#11115
       + '<button type="button" role="menuitem" class="msg-menu-i msg-menu-danger" id="msg-menu-del">Delete message</button>';   // kosmos#7614
     document.body.appendChild(m);
     m.addEventListener('click', (e) => {
-      const item = e.target.closest('#msg-menu-copy, #msg-menu-text, #msg-menu-del, #msg-menu-pin');
+      const item = e.target.closest('#msg-menu-copy, #msg-menu-text, #msg-menu-del, #msg-menu-pin, #msg-menu-dmpin');
       if (!item) return;
       const ref = m.msgRef;
       const r = msgMenuRow(ref);
       if (item.id === 'msg-menu-del') { msgMenuClose(false); msgDelAsk(ref, r); return; }   // kosmos#7614: the dialog takes focus
       if (item.id === 'msg-menu-pin') { msgMenuClose(true); pjPinPost(r); return; }   // kosmos#11035
+      if (item.id === 'msg-menu-dmpin') { msgMenuClose(true); dmPinMessage(r); return; }   // kosmos#11115
       msgMenuClose(true);
       if (item.id === 'msg-menu-text') msgTextCopy(r); else msgRefCopy(r);
     });
@@ -90369,12 +90452,14 @@ function msgMenuOpen(row, x, y, dots) {
   const hasText = !!msgCopyText(row), hasRef = !!msgRefText(row);
   const hasDel = row.getAttribute('data-own') === '1';   // kosmos#7614: the person's own message
   const hasPin = host === 'pj-room' && !!pjPinPostId(row);   // kosmos#11035: a room post (one with reactions), never a DM
-  if (!hasText && !hasRef && !hasDel && !hasPin) { msgMenuClose(false); return; }
+  const hasDmPin = host === 'd-dmthread' && !!(row.querySelector && row.querySelector('.rxns[data-at]'));   // kosmos#11115: a stored direct message
+  if (!hasText && !hasRef && !hasDel && !hasPin && !hasDmPin) { msgMenuClose(false); return; }
   m.msgRef = { row, host, mid: row.getAttribute('data-mid') || '' };   // set only for a menu that opens
   document.getElementById('msg-menu-text').hidden = !hasText;
   document.getElementById('msg-menu-copy').hidden = !hasRef;
   document.getElementById('msg-menu-del').hidden = !hasDel;
   document.getElementById('msg-menu-pin').hidden = !hasPin;
+  document.getElementById('msg-menu-dmpin').hidden = !hasDmPin;
   /* kosmos#7614: opened from "...": focus goes back to it, and it says it is open. WebKit does not focus a clicked
      button, so the active element is not a reliable way back. */
   if (m.msgDots && m.msgDots !== dots) m.msgDots.setAttribute('aria-expanded', 'false');
@@ -90871,6 +90956,110 @@ function pjPinsReset() {
   pjPinUndo = null;
   pjPinsFocus = null;
   pjPinsSet(null);
+}
+/* kosmos#11115 slice 1: the current decision of a direct conversation (the person and one agent), a strip above the
+   thread (#d-dmpin) in the room strip's look (.pj-pins). The thread read's `pinned` ({ at, from, by, setAt, excerpt }, or
+   null) is all it shows: who wrote the message and its words as kept when it was pinned (cut to one line; a click or tap
+   opens it in place to the whole of them, and brings the message into view when it is on screen), who pinned it, and
+   Unpin. After an Unpin the strip says so for eight seconds with an Undo, which pins the same message again. Painted only
+   when it changes, so a poll does not move focus off Unpin. Everything here belongs to one conversation: the strip
+   records whose it is (data-session), and opening another agent clears it (dmPinReset). */
+const DM_PIN = { session: null, last: null, name: '', open: false, undo: null, busy: false, focus: null };
+function dmPinLine(pin, name) {
+  const who = !pin.from ? 'You' : (typeof dmWho === 'function' ? dmWho(pin.from, name) : String(pin.from));
+  const words = String(pin.excerpt || '').replace(/\s+$/, '');
+  const pinner = pin.by === 'the person' ? 'pinned by you'
+    : pin.by ? 'pinned by ' + esc(typeof dmWho === 'function' ? dmWho(pin.by, name) : String(pin.by)) : 'pinned';   // a process nobody could name: no name
+  const open = DM_PIN.open;
+  /* The button's name is its own words (who, then the message), so a screen reader reads the decision. */
+  return '<div class="pj-pin' + (open ? ' open' : '') + '">'
+    + '<button type="button" class="pj-pin-tx" data-dmpin-open aria-expanded="' + (open ? 'true' : 'false') + '"><b>' + esc(who) + '</b> ' + esc(words) + '</button>'
+    + '<span class="pj-pin-by">' + pinner + '</span>'
+    + '<button type="button" class="linkish" data-dmpin-unpin aria-label="Unpin the current decision">Unpin</button></div>';
+}
+function dmPinSet(session, pinned, name) {
+  if (DM_PIN.session !== session) dmPinReset(session);
+  const pin = pinned && typeof pinned === 'object' && typeof pinned.at === 'string' && pinned.at ? pinned : null;
+  DM_PIN.last = pin;
+  if (name) DM_PIN.name = name;
+  if (!pin) DM_PIN.open = false;
+  const el = typeof document !== 'undefined' ? document.getElementById('d-dmpin') : null;
+  if (!el) return;
+  const undo = !pin && DM_PIN.undo && DM_PIN.undo.session === session ? DM_PIN.undo : null;
+  const undoLine = undo
+    ? '<div class="pj-pin pj-pin-undone"><span class="pj-pin-tx">Unpinned the current decision.</span>'
+      + '<button type="button" class="linkish" data-dmpin-undo aria-label="Undo unpin the current decision">Undo</button></div>'
+    : '';
+  const html = pin || undoLine
+    ? '<div class="pj-pins-h" id="d-dmpin-h" tabindex="-1">Current decision</div>' + (pin ? dmPinLine(pin, DM_PIN.name) : '') + undoLine : '';
+  el.hidden = !html;
+  if (el.dataset) el.dataset.session = session == null ? '' : String(session);
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const inStrip = !!(active && el.contains && el.contains(active));
+  if (el.dataset.html !== html) {
+    /* A repaint while the keyboard is in the strip keeps focus on the same control, or the strip's label. */
+    let keep = '';
+    if (inStrip && active.hasAttribute) {
+      for (const a of ['data-dmpin-open', 'data-dmpin-unpin', 'data-dmpin-undo']) if (active.hasAttribute(a)) { keep = 'button[' + a + ']'; break; }
+    }
+    el.dataset.html = html; el.innerHTML = html;
+    if (inStrip && !DM_PIN.focus && el.querySelector) {
+      const again = (keep && el.querySelector(keep)) || el.querySelector('.pj-pins-h');
+      if (again) again.focus();
+    }
+  }
+  if (DM_PIN.focus && el.querySelector) {
+    /* Used by the next paint only, and only while focus is in the strip or nowhere: a late read must not pull the
+       person out of the composer. */
+    const target = el.querySelector(DM_PIN.focus);
+    DM_PIN.focus = null;
+    const nowhere = !active || active === document.body || inStrip;
+    if (target && nowhere) target.focus();
+  }
+}
+/* kosmos#11115: another conversation was opened. Nothing of the last one's strip carries over: its line, whether it is
+   open, its Undo and its timer, and any focus waiting for a paint. */
+function dmPinReset(session) {
+  if (DM_PIN.undo) clearTimeout(DM_PIN.undo.timer);
+  Object.assign(DM_PIN, { session: session == null ? null : session, last: null, open: false, undo: null, busy: false, focus: null });
+  const el = typeof document !== 'undefined' ? document.getElementById('d-dmpin') : null;
+  if (!el) return;
+  el.hidden = true; el.innerHTML = '';
+  if (el.dataset) { el.dataset.html = ''; el.dataset.session = session == null ? '' : String(session); }
+}
+/* kosmos#11115: pin the message at `at` (from '' the person's own; undefined any one message at that time):
+   { status, error, pin, replaced }. The board refuses a time no message has (404) and two messages sharing it (409). */
+async function dmPinSend(session, at, from) {
+  try {
+    const res = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(from === undefined ? { at } : { at, from }) });
+    const body = await res.json().catch(() => null);
+    return { status: res.status, error: body && typeof body.error === 'string' ? body.error : '', pin: (res.ok && body && body.pin) || null, replaced: !!(res.ok && body && body.replaced) };
+  } catch { return { status: 0, error: '', pin: null, replaced: false }; }
+}
+function dmPinRefusal(got) {
+  const status = got && got.status;
+  return status === 404 ? 'That message is no longer in this conversation, so it cannot be pinned.'
+    : status === 409 ? 'Two messages here share that time, so we could not tell which one to pin.'
+    : 'We could not pin it. Try again.';
+}
+/* kosmos#11115: "Pin as the current decision", from a direct message's menu. A decision already pinned is replaced, and
+   the person is told so. */
+async function dmPinMessage(row) {
+  const session = typeof CURRENT !== 'undefined' && CURRENT ? CURRENT.sessionName : null;
+  const bar = row && row.querySelector ? row.querySelector('.rxns[data-at]') : null;
+  const at = bar ? bar.getAttribute('data-at') : '';
+  if (!session || !at) return;
+  const from = row.classList && row.classList.contains('you') ? '' : undefined;   // the person's own; else the agent's
+  const had = DM_PIN.session === session ? DM_PIN.last : null;
+  const got = await dmPinSend(session, at, from);
+  if (!CURRENT || CURRENT.sessionName !== session) return;
+  const ok = got.status >= 200 && got.status < 300;
+  msgToast(!ok ? dmPinRefusal(got) : had && had.at !== at ? 'Pinned as the current decision, in place of the one before.' : 'Pinned as the current decision.');
+  if (!ok) return;
+  // A new pin replaces the one an Undo would bring back: that Undo would now overwrite it, so it goes.
+  if (DM_PIN.undo && !DM_PIN.undo.busy) { clearTimeout(DM_PIN.undo.timer); DM_PIN.undo = null; }
+  if (got.pin) dmPinSet(session, got.pin, DM_PIN.name || CURRENT.name);
+  try { await paintTalk(session, CURRENT.name); } catch { /* the next poll repaints */ }
 }
 function pjBlockedNoteSet(body) {
   const el = document.getElementById('pj-blocked-note');
