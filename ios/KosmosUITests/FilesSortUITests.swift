@@ -79,10 +79,10 @@ final class FilesSortUITests: XCTestCase {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_FILES": "1"]
         if fresh { app.launchEnvironment["KOSMOS_SAMPLE_FILES_SORT_UNSET"] = "1" }
         app.launch()
-        // The chat's info button opens the agent's page, as a person opens it.
-        let info = app.buttons["Dana\u{2019}s profile and AI settings"]
-        XCTAssertTrue(info.waitForExistence(timeout: 20), "Dana's chat did not open")
-        info.tap()
+        // kosmos#10800: the agent's page is in the chat's "..." menu, as a person opens it. The "..." button appearing is
+        // how this knows Dana's chat opened.
+        XCTAssertTrue(BarMenu.chatMore(app).waitForExistence(timeout: 20), "Dana's chat did not open")
+        BarMenu.choose(app, more: BarMenu.chatMore(app), item: "Profile and AI settings")
         // The page opens on Profile; its Files part lists the newest files and View All.
         let part = app.segmentedControls.buttons["Files"]
         XCTAssertTrue(part.waitForExistence(timeout: 10), "the agent page has no Files part")
@@ -100,8 +100,9 @@ final class FilesSortUITests: XCTestCase {
     private func openProjectFiles(_ app: XCUIApplication) {
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue", "KOSMOS_SAMPLE_FILES": "1"]
         app.launch()
-        XCTAssertTrue(app.buttons["room-info"].waitForExistence(timeout: 20), "the sample room did not open")
-        app.buttons["room-info"].tap()
+        // kosmos#10800: the room's "..." button replaced room-info; Project info is in its menu.
+        XCTAssertTrue(BarMenu.roomMore(app).waitForExistence(timeout: 20), "the sample room did not open")
+        BarMenu.openProjectInfo(app)
         XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "the project page did not open")
         let files = app.buttons["project-files"]
         for _ in 0..<4 where !(files.exists && files.isHittable) {
