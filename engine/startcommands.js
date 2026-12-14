@@ -357,7 +357,8 @@ function shellWords(cmd, vars = {}) {
    then C:\Program Files (x86)\Git, when bin\bash.exe is there; else the first git on PATH (<git>\cmd; which programs count
    is gitBashRoots's), whose <git>\bin\bash.exe exists. Claude Code applies its settings env before it looks, so a value
    the settings env gives (`vars`) is used too, and the folders BOTH ways find are named (a deny guard: one too many is harmless). Returns the
-   Windows paths, or null when no Git folder can be found (the caller reports the word, fail closed). Off Windows, or for
+   Windows paths, or null when no Git folder can be found or the two PATH rules disagree in any env (the caller reports
+   the word, fail closed). Off Windows, or for
    a path that is not POSIX-rooted, the path as before. `env`, `vars` and `exists` are seams.
    Which programs on PATH count (kosmos#8451): not verified. The binary holds "only git.exe counts" and, read for
    #10023 below, a finder taking git.com, .exe, .bat or .cmd; which one the Git Bash lookup uses is not known, so
@@ -385,12 +386,14 @@ function gitBashRoot(env = process.env, exists = fs.existsSync, programs = ['git
   return null;
 }
 /* The Git folders both rules find: git.exe only, and any of git.com, git.exe, git.bat or git.cmd (see above). They differ
-   only when no Git is under Program Files and another of those comes earlier on PATH than any git.exe. Empty when either
-   rule finds no folder: what Claude Code runs then is not known, so the word is reported rather than named (review 5). */
+   only when no Git is under Program Files and another of those comes earlier on PATH than any git.exe. Empty when
+   neither finds one (no Git Bash in this env); null when only one does: what Claude Code runs then is not known, so the
+   caller reports the word rather than naming a folder (reviews 5 and 7). */
 const GIT_PROGRAMS_ANY = ['git.com', 'git.exe', 'git.bat', 'git.cmd'];
 function gitBashRoots(env = process.env, exists = fs.existsSync) {
   const roots = [gitBashRoot(env, exists), gitBashRoot(env, exists, GIT_PROGRAMS_ANY)];
-  if (roots.includes(null)) return [];
+  if (roots[0] === null && roots[1] === null) return [];
+  if (roots.includes(null)) return null;
   return roots[0] === roots[1] ? [roots[0]] : roots;
 }
 /* kosmos#10020: can the guard protect the bash a CLAUDE_CODE_GIT_BASH_PATH value names, on Windows? A bash install runs
@@ -529,7 +532,9 @@ function gitBashPaths(p, { platform = process.platform, env = process.env, exist
   }
   const bin = /^\/bin(?:\/(.*))?$/.exec(q);
   for (const e of envs) {
-    for (const root of gitBashRoots(e, exists)) add(bin ? w.join(root, 'usr', 'bin', bin[1] || '') : w.join(root, q.slice(1)));
+    const roots = gitBashRoots(e, exists);
+    if (roots === null) return null;
+    for (const root of roots) add(bin ? w.join(root, 'usr', 'bin', bin[1] || '') : w.join(root, q.slice(1)));
   }
   return out.length ? out : null;
 }
