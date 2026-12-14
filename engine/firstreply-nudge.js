@@ -335,7 +335,8 @@ function personOwes(rows, agent, pause) {
    its own, so the person's first message after that reply is the answer: its words equal to one button's (spaces at the
    ends aside) is that button, any other words are an answer in their own words. A typed copy of a button's words reads
    as that button; it is the same answer. null when no reply of the agent's carried buttons (the status reads as before
-   then), and also when the conversation cannot be read. The person's rows are the ones personOwes counts. */
+   then), and also when the conversation cannot be read. The person's rows: their own words with a readable time, never an
+   automatic line, a Kosmos notice or any row with a kind (the page's rule), in any delivery state. */
 function optionAnswer(rows, agent) {
   if (!Array.isArray(rows) || typeof agent !== 'string' || !agent) return null;
   const ms = (m) => (m && typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)) ? Date.parse(m.at) : null);
@@ -357,9 +358,12 @@ function optionAnswer(rows, agent) {
   /* Review 1: a tap of a button like "1" while a question menu is open in the agent's pane answers that menu, and the row
      keeps the menu item's words as its text and the tap in `wire`, so `wire` is matched too. */
   const hit = ask.offered.find((o) => o.trim() === first.text.trim() || (typeof first.wire === 'string' && o.trim() === first.wire.trim()));
-  /* Review 1: an answer that has not reached the agent's session (held, or refused) is still their answer, and is said
-     as one that has not reached it, since the rest of the status counts only what reached it. */
-  const reached = Boolean(first.delivery && first.delivery.state === require('./chat').DELIVERY.PLACED);
+  /* Review 1: an answer that did not reach the agent's session is still their answer, and is said so, since the rest of
+     the status counts only what reached it. Review 2: true only when placed, false only when it could not be placed,
+     null (Kosmos cannot tell) for anything else, such as unconfirmed. */
+  const D = require('./chat').DELIVERY;
+  const dst = first.delivery && typeof first.delivery === 'object' ? first.delivery.state : null;
+  const reached = dst === D.PLACED ? true : dst === D.COULD_NOT ? false : null;
   return { askedAt: ask.at, offered: ask.offered, state: hit !== undefined ? 'chose' : 'own_words', chose: hit !== undefined ? hit : null, answeredAt: first.at, reached };
 }
 
