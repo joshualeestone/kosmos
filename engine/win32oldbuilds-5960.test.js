@@ -846,3 +846,17 @@ test('review: only a build with its app FOLDER still there counts as partly remo
   const out = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
   assert.deepEqual(out.removed, ['previous-0.8.14']);
 });
+
+test('kosmos#11076: sameVersion proves a copy of exactly the build in use, and nothing older or newer', () => {
+  const { work } = root('0.8.40');
+  build(work, '0.8.40');
+  build(work, '0.8.30');
+  build(work, '0.8.41');
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.40', '0.8.40', ALLOWED, { sameVersion: true }).ok, true, 'a copy of the build in use');
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.40', '0.8.40', ALLOWED).ok, false, 'CONTROL: without sameVersion it is not an old build');
+  for (const v of ['0.8.30', '0.8.41']) {
+    const r = ob.oldBuildOf(work, 'previous-' + v, '0.8.40', ALLOWED, { sameVersion: true });
+    assert.deepEqual(r, { ok: false, because: 'it is not a copy of the build in use' }, v);
+  }
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.30', '0.8.40', ALLOWED).ok, true, 'CONTROL: the older one is still an old build');
+});
