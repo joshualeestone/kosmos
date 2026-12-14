@@ -37,10 +37,9 @@ test('a listed verb after "the person" takes the form that follows "you"', () =>
 });
 
 test('a word the list does not name is left as it is: a noun after an object "the person" keeps its "s"', () => {
-  // A general "-s" rule would read "asks the person questions" as "asks you question". Leaving an unlisted word alone
-  // means a missing verb reads "you countersigns", which is wrong grammar but never a wrong word.
+  // A general "-s" rule would read "asks the person questions" as "asks you question".
   const f = fns.marketYouVerb;
-  for (const w of ['questions', 'options', 'changes', 'its', 'as', 'his', 'news', 'always', 'who', 'in', 'named', 'can', 'countersigns']) assert.equal(f(w), w, w);
+  for (const w of ['questions', 'options', 'changes', 'its', 'as', 'his', 'news', 'always', 'who', 'in', 'named', 'can', 'countersigns', 'constructor', 'toString']) assert.equal(f(w), w, w);
 });
 
 test('a focus line reads to the reader, with its verb, its capital and nothing else changed', () => {
@@ -59,6 +58,7 @@ test('a focus line reads to the reader, with its verb, its capital and nothing e
   // An adverb between "the person" and the verb is stepped over.
   assert.equal(h('The person always reviews it first.'), 'You always review it first');
   assert.equal(h('Waits while the person usually checks it.'), 'Waits while you usually check it');
+  assert.equal(h('The person nevertheless signs it.'), 'You nevertheless signs it');
   // A whole word only: "the personal" and "the persona" are not "the person".
   assert.equal(h('Files the personal budget.'), 'Files the personal budget');
   assert.equal(h('Writes in the persona you chose.'), 'Writes in the persona you chose');
