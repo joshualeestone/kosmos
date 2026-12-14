@@ -2232,6 +2232,7 @@ module.exports = {
   canPressUpdate, boardUnitInCgroup, setLinuxPress, setLinuxPressReaders, // kosmos#8786 slice 1: the Linux press
   noteAutoUpdateAtBoot, setAutoLog, // kosmos#8421: the board log says an automatic update started, and how it ended
   rolledBackTo, // kosmos#9980: What's New does not announce a rollback as an update
+  windowsJournalRead,   // kosmos#11104: the helper's own last outcome, for GET /api/update/state
   paused, pauseRefusalNow, // kosmos#6620
   PAUSED_SENTENCE: manifestVerify.PAUSED_SENTENCE, // kosmos#6620
 
