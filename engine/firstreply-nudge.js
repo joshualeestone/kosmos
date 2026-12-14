@@ -340,20 +340,27 @@ function optionAnswer(rows, agent) {
   if (!Array.isArray(rows) || typeof agent !== 'string' || !agent) return null;
   const ms = (m) => (m && typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)) ? Date.parse(m.at) : null);
   let ask = null;
-  for (const m of rows) {
+  for (const [i, m] of rows.entries()) {
     if (!m || typeof m !== 'object' || m.from !== agent || m.kosmos === true || m.kind || !Array.isArray(m.options)) continue;
     const offered = m.options.filter((o) => typeof o === 'string' && o.trim());
     if (!offered.length || ms(m) === null) continue;
-    if (!ask || ms(m) >= ask.t) ask = { t: ms(m), at: m.at, offered };
+    if (!ask || ms(m) >= ask.t) ask = { t: ms(m), i, at: m.at, offered };
   }
   if (!ask) return null;
-  const person = rows.filter((m) => m && typeof m === 'object' && (m.from === undefined || m.from === null) && m.kosmos !== true
-    && m.automatic !== true && m.kind !== 'kosmos' && m.kind !== 'question' && typeof m.text === 'string' && ms(m) !== null && ms(m) > ask.t)
-    .sort((x, y) => ms(x) - ms(y));
-  if (!person.length) return { askedAt: ask.at, offered: ask.offered, state: 'waiting', chose: null, answeredAt: null };
+  // Review 1: any row with a kind is not the person's (the page's rule), and a row stored after the reply in the same
+  // millisecond is after it, as the page reads it.
+  const person = rows.map((m, i) => ({ m, i })).filter(({ m, i }) => m && typeof m === 'object' && (m.from === undefined || m.from === null)
+    && m.kosmos !== true && m.automatic !== true && !m.kind && typeof m.text === 'string' && ms(m) !== null && (ms(m) > ask.t || (ms(m) === ask.t && i > ask.i)))
+    .sort((x, y) => ms(x.m) - ms(y.m) || x.i - y.i).map((x) => x.m);
+  if (!person.length) return { askedAt: ask.at, offered: ask.offered, state: 'waiting', chose: null, answeredAt: null, reached: null };
   const first = person[0];
-  const hit = ask.offered.find((o) => o.trim() === first.text.trim());
-  return { askedAt: ask.at, offered: ask.offered, state: hit !== undefined ? 'chose' : 'own_words', chose: hit !== undefined ? hit : null, answeredAt: first.at };
+  /* Review 1: a tap of a button like "1" while a question menu is open in the agent's pane answers that menu, and the row
+     keeps the menu item's words as its text and the tap in `wire`, so `wire` is matched too. */
+  const hit = ask.offered.find((o) => o.trim() === first.text.trim() || (typeof first.wire === 'string' && o.trim() === first.wire.trim()));
+  /* Review 1: an answer that has not reached the agent's session (held, or refused) is still their answer, and is said
+     as one that has not reached it, since the rest of the status counts only what reached it. */
+  const reached = Boolean(first.delivery && first.delivery.state === require('./chat').DELIVERY.PLACED);
+  return { askedAt: ask.at, offered: ask.offered, state: hit !== undefined ? 'chose' : 'own_words', chose: hit !== undefined ? hit : null, answeredAt: first.at, reached };
 }
 
 function laterOwed(thread, pause, agent) {

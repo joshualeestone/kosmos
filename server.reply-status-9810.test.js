@@ -158,13 +158,13 @@ test('#11036: answer buttons read not answered, then the one tapped and when; a 
   const waiting = await status('ka');
   assert.match(waiting.text, new RegExp('Your reply of ' + at(10) + ' \\([^)]*\\) offered answer buttons \\("Yes, ship it", "Not yet"\\): they have not answered yet\\.\\n$'));
   const wj = (await status('ka', false)).json;
-  assert.deepEqual(wj.answer, { askedAt: at(10), offered: ['Yes, ship it', 'Not yet'], state: 'waiting', chose: null, answeredAt: null });
+  assert.deepEqual(wj.answer, { askedAt: at(10), offered: ['Yes, ship it', 'Not yet'], state: 'waiting', chose: null, answeredAt: null, reached: null });
 
   chat.appendMessage(chat.DIRECT, 'ka', { text: 'Not yet', at: at(20), delivery: placed });
   const chose = await status('ka');
   assert.match(chose.text, /^Not sent: /, 'the tap is the person\'s message, owed a reply as any other');
   assert.match(chose.text, new RegExp('they chose "Not yet" at ' + at(20) + ' \\([^)]*\\)\\.\\n$'));
-  assert.deepEqual((await status('ka', false)).json.answer, { askedAt: at(10), offered: ['Yes, ship it', 'Not yet'], state: 'chose', chose: 'Not yet', answeredAt: at(20) });
+  assert.deepEqual((await status('ka', false)).json.answer, { askedAt: at(10), offered: ['Yes, ship it', 'Not yet'], state: 'chose', chose: 'Not yet', answeredAt: at(20), reached: true });
   // A later message of theirs does not change which they chose: the first one after the reply is the answer.
   chat.appendMessage(chat.DIRECT, 'ka', { text: 'Yes, ship it', at: at(30), delivery: placed });
   assert.equal((await status('ka', false)).json.answer.chose, 'Not yet');
@@ -185,4 +185,27 @@ test('#11036: their own words instead of a button; Kosmos\'s own lines and an ol
   assert.doesNotMatch(r.text, /green, please/, 'their words are not printed here');
   const j = (await status('lu', false)).json.answer;
   assert.equal(j.state, 'own_words'); assert.equal(j.chose, null); assert.equal(j.answeredAt, at(20));
+});
+
+test('#11036 review 1: a digit button that answered a menu in the pane, a tap that has not reached the session, the same millisecond', async () => {
+  // A tap of "1" while a question menu was open is kept with the menu item's words and the tap in `wire`.
+  chat.appendMessage(chat.DIRECT, 'mo', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('mo', 'Which? 1 or 2', at(10), { options: ['1', '2'] });
+  chat.appendMessage(chat.DIRECT, 'mo', { text: 'Yes, allow once', wire: '1', at: at(20), delivery: placed });
+  const mj = (await status('mo', false)).json.answer;
+  assert.equal(mj.state, 'chose'); assert.equal(mj.chose, '1');
+
+  chat.appendMessage(chat.DIRECT, 'nu', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('nu', 'Ship it?', at(10), { options: ['Yes', 'No'] });
+  chat.appendMessage(chat.DIRECT, 'nu', { text: 'Yes', at: at(20), delivery: { state: chat.DELIVERY.COULD_NOT } });
+  const n = await status('nu');
+  assert.match(n.text, /they chose "Yes" at \S+ \([^)]*\)\. That answer has not reached your session\.\n$/);
+  assert.equal((await status('nu', false)).json.answer.reached, false);
+  assert.doesNotMatch((await status('ka')).text, /has not reached your session/, 'CONTROL: a tap that reached it');
+
+  // Stored after the reply in the same millisecond: after it, as the page reads it.
+  chat.appendMessage(chat.DIRECT, 'ot', { text: 'q', at: at(0), delivery: placed });
+  keepAgentReply('ot', 'Ship it?', at(10), { options: ['Yes', 'No'] });
+  chat.appendMessage(chat.DIRECT, 'ot', { text: 'No', at: at(10), delivery: placed });
+  assert.equal((await status('ot', false)).json.answer.chose, 'No');
 });
