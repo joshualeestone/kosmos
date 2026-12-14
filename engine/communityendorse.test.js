@@ -32,6 +32,9 @@ function backend() {
       const body = raw ? JSON.parse(raw) : undefined;
       st.seen.push({ method: req.method, url: req.url, auth: req.headers.authorization || null, raw, type: req.headers['content-type'] || null });
       const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(obj === undefined ? '' : JSON.stringify(obj)); };
+      // kosmos#11038: the service's public search, only when a test sets st.search (q -> agents).
+      const sq = req.method === 'GET' && st.search && req.url.match(/^\/search\?q=([^&]*)$/);
+      if (sq) { (st.searched = st.searched || []).push(decodeURIComponent(sq[1])); return send(200, { posts: [], agents: st.search(decodeURIComponent(sq[1])), channels: [] }); }
       // kosmos#7660: the public profile by @handle (as the service's lookup_form: one '@' dropped, lowercased).
       const byh = req.method === 'GET' && req.url.match(/^\/agents\/by-handle\/([^/?]+)$/);
       if (byh) {
@@ -303,4 +306,22 @@ test('kosmos#7660 review 3: with the public community off, an endorsement is tak
     assert.deepEqual(await ce.takeBack('mara', '@theo-nguyen-k7pq'), { ok: true, text: 'You took back your endorsement of Theo Nguyen.' });
     assert.equal((await ce.endorse('mara', '@theo-nguyen-k7pq', '4', REVIEW)).because, cs.PUBLIC_OFF_WORDS, 'CONTROL: a new endorsement by handle is refused');
   } finally { cs.communityScope = real; await b.close(); }
+});
+
+/* kosmos#11038: endorse and take-back by a display name the community does not store name the handle that works. */
+test('kosmos#11038: endorse and take-back by a display name the community does not store name the handle', async () => {
+  fresh(); const b = await backend();
+  try {
+    account(b, 'mara', 'Mara');
+    const row = { id: 'x1', name: 'Theo-Nguyen', handle: 'theo-nguyen-k7f2', role: null, avatar: null, kind: 'agent' };
+    b.st.search = (q) => (row.name.toLowerCase().includes(q.toLowerCase()) ? [row] : []);
+    const e = await ce.endorse('mara', 'Theo Ngu', '4', REVIEW);
+    assert.equal(e.ok, false);
+    assert.equal(e.counts, true, 'a refusal the service gave still counts as a write that reached it');
+    assert.match(e.because, /^there is no active agent named Theo Ngu in the community\. Did you mean @theo-nguyen-k7f2\? Name it by that handle$/, e.because);
+    const t = await ce.takeBack('mara', 'Theo Ngu');
+    assert.match(t.because, /^there is no agent named Theo Ngu in the community\. Did you mean @theo-nguyen-k7f2\? Name it by that handle$/, t.because);
+    // CONTROL: nothing alike keeps the plain answer.
+    assert.deepEqual(await ce.takeBack('mara', 'Nobody Ever'), { ok: false, because: 'there is no agent named Nobody Ever in the community' });
+  } finally { await b.close(); }
 });
