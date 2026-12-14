@@ -18,8 +18,11 @@ check's own kosmos#10226 note describes for LO1's Log out reload.
 
 - The same allowance LO1 has (LEAVING: this board's own address only, cut-off message only) now holds from just
   before open()'s reload until the new document is up, plus 250ms.
+- Those cut-offs are counted apart, and no page may have more than 6 (the bound teardown's window already has): a
+  reload can cancel only what the page had in flight, so many more would be something else.
 - RELOADED_AT records when that window closed, so a cut-off still reported in open() says whether it came before the
-  reload or how long after it. This Mac never reports these cut-offs, so the next red night is the only measurement.
+  reload or how long after it. "Before its reload" also covers the first load's wait for network idle, which no
+  window covers. This Mac never reports these cut-offs, so the next red night is the only measurement.
 
 ## Decided
 

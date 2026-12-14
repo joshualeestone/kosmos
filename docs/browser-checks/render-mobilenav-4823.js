@@ -76,6 +76,7 @@ const PAGE_TAG = new WeakMap();   // page -> its host and open() options, for th
 // kosmos#10870: page -> ms open() handed it to its arm; before that, open() is still loading and reloading it.
 const READY_AT = new WeakMap();
 const RELOADED_AT = new WeakMap();   // kosmos#10870: page -> ms open()'s own reload window closed
+const RELOADING = new WeakSet();   // kosmos#10870: pages inside open()'s own reload window, counted apart
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },
@@ -157,6 +158,9 @@ const teardownFails = [];
   const teardownKinds = new Map();
   const teardownPerPage = new WeakMap();
   let teardownMost = 0, teardownMostTag = '';
+  // kosmos#10870: the same for open()'s own reload window: how many, and the most any one page had.
+  let atReload = 0, reloadMost = 0, reloadMostTag = '';
+  const reloadPerPage = new WeakMap();
   for (const engine of ENGINES) {
     const browser = await playwright[engine].launch(engine === 'chromium'
       ? { headless: process.env.HEADED === '0', args: ['--host-resolver-rules=MAP remote.test 127.0.0.1'] }
@@ -207,6 +211,12 @@ const teardownFails = [];
       page.on('pageerror', (e) => {
         if (LEAVING.has(page) && cutOffByReload(e.message, 'http://' + host + ':' + port)) {
           ignored += 1;
+          if (RELOADING.has(page)) {
+            atReload += 1;
+            const mine = (reloadPerPage.get(page) || 0) + 1;
+            reloadPerPage.set(page, mine);
+            if (mine > reloadMost) { reloadMost = mine; reloadMostTag = engine + ' ' + theme + ' ' + PAGE_TAG.get(page); }
+          }
           if (CLOSING.has(page)) {
             atTeardown += 1;
             const tag = engine + ' ' + theme + ' ' + PAGE_TAG.get(page) + (LO1_AT.has(page) ? ' LO1' : '');
@@ -249,14 +259,15 @@ const teardownFails = [];
       await page.goto('http://' + host + ':' + port + '/', { waitUntil: 'networkidle' });
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
       await page.evaluate(() => { try { localStorage.setItem('kosmos.layout.agents', 'grid'); } catch { /* reported by the saved arm */ } });
-      /* kosmos#10870: this reload cancels any board poll in flight, just as LO1's does. Three nights (12-12 to 12-14) failed
-         on /api/status, /api/tips and /api/setup-guide cut off "in open()", 2.2 to 3.2s after the page opened, which is this
-         reload. Open from just before it until the new document is up, plus 250ms, as for LO1. */
-      LEAVING.add(page);
+      /* kosmos#10870: this reload probably cancels any board poll in flight, as LO1's does. Three nights (12-12 to 12-14)
+         failed on /api/status, /api/tips and /api/setup-guide cut off "in open()", 2.2 to 3.2s after the page opened,
+         which fits this reload. Open from just before it until the new document is up, plus 250ms, as for LO1; counted
+         apart, and held to a handful per page below. */
+      LEAVING.add(page); RELOADING.add(page);
       try {
         await page.reload({ waitUntil: 'networkidle' });
         await page.waitForTimeout(250);
-      } finally { LEAVING.delete(page); RELOADED_AT.set(page, Date.now()); }
+      } finally { LEAVING.delete(page); RELOADING.delete(page); RELOADED_AT.set(page, Date.now()); }
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
       await page.waitForFunction(() => document.querySelectorAll('#alist .lrow, #grid .acard').length >= 2 && (document.getElementById('nav-badge-agents') || {}).hidden === false, null, { timeout: 15000 }).catch(() => {});
       READY_AT.set(page, Date.now());
@@ -500,7 +511,7 @@ const teardownFails = [];
   // The errors first: a red line is cut to 200 characters in the run's summary, so the counts and the kinds of page
   // after them survive only in the full log.
   chk(errs.length === 0, 'no page errors', JSON.stringify(errs.slice(0, 3))
-    + ' ignored cut-offs=' + ignored + ' (at teardown ' + atTeardown + ')'
+    + ' ignored cut-offs=' + ignored + ' (at teardown ' + atTeardown + ', at open()\'s reload ' + atReload + ')'
     + [...teardownKinds]
       .map(([t, k]) => ' [teardown: ' + t + ' x' + k.n + ', first ' + k.first + 'ms after open]').join(''));
   // kosmos#10870: a page's teardown can cancel only what it had in flight (if the 12-12 nightly's three came from one,
@@ -508,6 +519,9 @@ const teardownFails = [];
   // real teardown fault with 6 or fewer own-address cut-offs on a page is still hidden; 6 is a guess, not a measure.
   chk(teardownMost <= 6, 'no page had more than 6 of its own cut-offs at teardown',
     teardownMost + (teardownMostTag ? ' (' + teardownMostTag + ')' : ''));
+  // kosmos#10870: open()'s reload can cancel only what the page had in flight, the same bound as teardown's.
+  chk(reloadMost <= 6, 'no page had more than 6 of its own cut-offs at open()\'s reload',
+    reloadMost + (reloadMostTag ? ' (' + reloadMostTag + ')' : ''));
   chk(unsettled === 0, 'every wait for the menu to settle settled', String(unsettled));
   chk(abortedLive === 0, 'no proxied remote.test request failed while its page was open (kosmos#5921)', abortedLive + ' ' + JSON.stringify(abortedWhy.slice(0, 3)));
   chk(teardownFails.length === 0, 'every context and browser closed cleanly (kosmos#5921)', JSON.stringify(teardownFails));
