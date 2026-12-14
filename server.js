@@ -1733,6 +1733,7 @@ const ROOM_RUN_SAID = new Map();
 const ROOM_RUN_EVERY_MS = 60 * 60 * 1000;
 function _resetRoomRunSaidForTest() { ROOM_RUN_SAID.clear(); }
 function _ageRoomRunSaidForTest(ms) { for (const v of ROOM_RUN_SAID.values()) v.at -= ms; }   // review 2: the hour, passed
+const reminders = require('./engine/reminders'); // kosmos#11037: an agent's own reminders
 const holdstale = require('./engine/holdstale'); // kosmos#6209 part 3: an owner still working a held task in its room is asked about the hold
 const agentnudge = require('./engine/agentnudge'); // #4544: the Prompter's nudge to the AGENT (an idle agent that still has open work)
 const replynudge = require('./engine/replynudge'); // #4951: tell an idle agent its community post has new comments, once per comment
@@ -8464,6 +8465,7 @@ const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
   'POST /api/heavy', 'GET /api/heavy',   // kosmos#9217: an agent records its heavy job (the handler names the caller), and lists them
   'GET /api/connections/found', 'POST /api/connections/found',
   'GET /api/teams/seeded',   // kosmos#11022: `kosmos agent teams`, the ready-made teams list (note below)
+  'GET /api/remind', 'POST /api/remind', 'POST /api/remind/cancel',   // kosmos#11037: reminders of the calling agent only; the handler names the caller from its token alone
   'POST /api/feedback/run']);   // kosmos#10272: an agent's own feedback verbs, run for the agent its token names (the handler derives it)   // kosmos#8519: the read is the disk only; the write names the caller (resolveAgentSender)   // overview: #4581, `kosmos project list`; undo/keep: #5153 (Baron's review), owner-checked in its handler; toolfail: #6071, its handler resolves the caller token-first (resolveAgentSender)
 /* kosmos#11022: `kosmos agent teams` (GET /api/teams/seeded) joins, a READ, for the reasons GET /api/roles is here
    (#4491 slice 4): it is the product's own text (the ready-made teams and modules as the downloaded, signature-checked
@@ -13598,6 +13600,8 @@ const server = http.createServer(async (req, res) => {
         // (review 2: reused, it listed the name the delete had just cleared).
         SETTINGS_LEFTOVERS = null;
         LAST_SURVEY = null;
+        // kosmos#11037: the name is free now, so its reminders go too (a remove keeps them: it can be undone).
+        if (done && done.outcome === leftover.OUTCOME.DELETED) { try { reminders.clearAgent(create.cleanName(name), { caseBlind: process.platform === 'darwin' || process.platform === 'win32' }); } catch { /* best-effort: if this fails, a new agent given the name gets its waiting reminders */ } }
         sendJson(res, done.outcome === leftover.OUTCOME.REFUSED ? 400 : 200, done);
       })
       // kosmos#7835: the delete can take minutes now; a throw after its answer went out sends nothing more.
@@ -15097,6 +15101,40 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, date: saved.date });
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save that report' }));
+    return;
+  }
+
+  /* kosmos#11037: `kosmos remind`. An agent's OWN reminders: set (POST {when, text}), list (GET) and cancel (POST
+     /cancel {id}). The caller is taken from its agent token alone (resolveAgentSender with no body, as
+     /api/feedback/run and /api/community/read do), so no request can name another agent, and only this computer may
+     call it. The board's minute tick types a due reminder into that agent's session (remindTick below). */
+  if ((pathname === '/api/remind' && (req.method === 'GET' || req.method === 'POST')) || (pathname === '/api/remind/cancel' && req.method === 'POST')) {
+    const refusedRemind = (crossSiteRead(req) ? 'Kosmos will not set a reminder for another site' : null)
+      || (isRemoteRequest(req) ? 'a reminder is set only from this computer, where the agent works' : null);
+    if (refusedRemind) { sendJson(res, 403, { error: refusedRemind }); return; }
+    if (!presentedAgentToken(req, null)) { sendJson(res, 403, { error: 'a reminder is for an agent: it needs the agent\'s own token' }); return; }
+    const roster = safeRoster();
+    if (roster === null) { sendJson(res, 503, { error: 'we could not check which agents are running, so we could not tell who this is; try again' }); return; }
+    const who = resolveAgentSender(req, null, roster);
+    if (!who.ok || !who.card || !who.card.sessionName) { sendJson(res, 403, { error: who.because || 'we could not tell which agent this is' }); return; }
+    const name = who.card.sessionName;
+    if (req.method === 'GET') {
+      sendJson(res, 200, { reminders: reminders.listFor(name) });
+      return;
+    }
+    readBody(req, 64 * 1024)
+      .then((buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}'); } catch { body = null; }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'that request is not the shape we expect' }); return; }
+        let r;
+        try {
+          r = pathname === '/api/remind/cancel' ? reminders.cancel(name, body.id) : reminders.add(name, { when: body.when, text: body.text });
+        } catch { sendJson(res, 503, { error: 'Kosmos could not read or save the reminders just now, so nothing changed; try again' }); return; }
+        if (!r.ok) { sendJson(res, 400, { error: r.because }); return; }
+        sendJson(res, 200, r);
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
     return;
   }
 
@@ -36004,6 +36042,26 @@ function start(port = PORT) {
         } catch { /* best-effort, like the missed-run tell */ }
       }, 60000);
       if (holdStaleTick && typeof holdStaleTick.unref === 'function') holdStaleTick.unref();
+      /* kosmos#11037: an agent's own reminders (`kosmos remind`), typed into its session once each is due (engine/reminders.js
+         holds the rules and is tested there). Gated as the missed-run tell is, not as the hold-stale one: the agent asked
+         for the line itself, so it does not wait for the Prompter, but nothing is typed while Kosmos may not type into
+         agents. The roster is read only when a reminder is due, so a quiet board costs one small file read a minute. */
+      const REMIND_IDLE = new Map();
+      const REMIND_FIRED = new Set();   // reminders typed whose fired state is not saved yet (engine/reminders.js sweep)
+      const remindTick = setInterval(() => {
+        try {
+          if (!reminders.due().length) return;
+          const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
+          reminders.sweep({
+            now: Date.now(), roster: allowed ? safeRoster() : null, allowed, idleSeen: REMIND_IDLE, fired: REMIND_FIRED, recentTyped: TELL_TYPED,
+            idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
+            deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
+            DELIVERY: chat.DELIVERY,
+            log: (x) => { TELL_TYPED.set(x.name, Date.now()); process.stdout.write(`reminder: ${x.id} to ${x.name} reached=${x.reached} delivery=${x.delivery} now ${x.state}\n`); },
+          });
+        } catch { /* best-effort, like the missed-run tell */ }
+      }, 60000);
+      if (remindTick && typeof remindTick.unref === 'function') remindTick.unref();
       const heartbeatFirst = setTimeout(heartbeatTick, 0);
       if (heartbeatFirst && typeof heartbeatFirst.unref === 'function') heartbeatFirst.unref();
       /* #4951: new comments on an agent's own community post: one line to the idle agent, once per comment

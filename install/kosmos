@@ -4593,6 +4593,96 @@ cmd_reply_channel() {
   esac
 }
 
+# ---- kosmos remind      (kosmos#11037)
+# An agent's own reminder: Kosmos types it into this agent's session once its time comes (when the agent is idle), so a
+# task made only to be held --until is not needed. Kept by the board, so a board restart or the agent's own loses nothing.
+#   kosmos remind in 20m "<text>"                 (m, h or d; at most 30 days)
+#   kosmos remind 2026-12-14T15:00-06:00 "<text>"  (a time of day says its zone)
+#   kosmos remind list                             what is waiting, soonest first, and what fired or was missed today
+#   kosmos remind cancel r12
+# --stdin reads the text from standard input instead.
+remind_usage() {
+  say 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time><zone> "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are idle; at most 30 days ahead, 300 characters, 20 waiting. A time of day says its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input)'
+}
+cmd_remind() {
+  local sub="${1:-}" _tok="" _bt _n body ans rc=0 when_k="" when_v="" text="" use_stdin=0 id=""
+  case "$sub" in --help|-h) remind_usage; exit 0 ;; esac
+  case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0123456789abcdef]*) ;; *) _tok="$KOSMOS_AGENT_TOKEN" ;; esac
+  if [ -z "$_tok" ]; then say "A reminder is for an agent Kosmos started: this session has no agent token, so Kosmos cannot tell whose it would be."; exit 1; fi
+  case "$sub" in
+    ''|list)
+      [ "$#" -le 1 ] || { remind_usage; exit 2; }
+      if ! healthy; then say_not_up "it cannot list your reminders"; exit 1; fi
+      _bt="$(agent_board_token || true)"
+      _n="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to read this."; exit 1; }
+      ans=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 "$URL/api/remind" 2>/dev/null) || rc=$?
+      [ "$rc" -eq 0 ] || { say_unreached "list your reminders" "$rc"; exit 1; }
+      printf '%s' "$ans" | "$_n" -e '
+        let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+          let j; try { j = JSON.parse(s); } catch { j = null; }
+          if (j && typeof j.error === "string") { console.log("Kosmos could not list your reminders: " + j.error + "."); process.exit(1); }
+          if (!j || !Array.isArray(j.reminders)) { console.log("Kosmos gave an answer we could not read."); process.exit(1); }
+          const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+          const at = (v) => { const t = new Date(v); return day[t.getDay()] + " " + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0") + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); };
+          if (!j.reminders.length) { console.log("You have no reminders."); return; }
+          for (const r of j.reminders) {
+            const when = r.state === "fired" ? "fired " + at(r.doneAt) : r.state === "missed" ? "MISSED (due " + at(r.at) + ", never reached you)" : "due " + at(r.at);
+            console.log(r.id + "  " + when + "  " + r.text);
+          }
+        });' 2>/dev/null || { token_refused_hint "$_tok" "$ans"; exit 1; }
+      exit 0 ;;
+    cancel)
+      [ "$#" -eq 2 ] || { remind_usage; exit 2; }
+      id="$2" ;;
+    in)
+      [ "$#" -ge 2 ] || { remind_usage; exit 2; }
+      when_k=in; when_v="$2"; shift 2 ;;
+    [0-9][0-9][0-9][0-9]-*)
+      when_k=at; when_v="$1"; shift ;;
+    *) remind_usage; exit 2 ;;
+  esac
+  if [ -n "$when_k" ]; then
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --stdin) use_stdin=1; shift ;;
+        --) shift; text="${text:+$text }$*"; break ;;
+        --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option remind 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" (kosmos remind --help says more)' "$1" ;;
+        *) text="${text:+$text }$1"; shift ;;
+      esac
+    done
+    if [ "$use_stdin" = 1 ]; then
+      [ -z "$text" ] || { say "Give the text once: on the command line or with --stdin, not both."; exit 2; }
+      _read_piped_message set "kosmos remind in 20m --stdin < reminder.txt"
+    fi
+    [ -n "$text" ] || { remind_usage; exit 2; }
+    # Far past what the board takes (300 characters once runs of spaces are one), and refused here so a long pipe is
+    # answered in words: the board's 64 KB body limit ends the connection instead.
+    [ "${#text}" -le 8000 ] || { say "A reminder's text can be at most 300 characters, so nothing was set."; exit 1; }
+  fi
+  if ! healthy; then say_not_up "it cannot change your reminders"; exit 1; fi
+  _n="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to send this."; exit 1; }
+  _bt="$(agent_board_token || true)"
+  if [ -n "$id" ]; then
+    body=$("$_n" -e 'process.stdout.write(JSON.stringify({ id: process.argv[1] }))' -- "$id" 2>/dev/null) || { say "Kosmos could not put that into a request."; exit 1; }
+    ans=$(printf '%s' "$body" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/remind/cancel" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
+  else
+    body=$("$_n" -e 'process.stdout.write(JSON.stringify({ when: { [process.argv[1]]: process.argv[2] }, text: process.argv[3] }))' -- "$when_k" "$when_v" "$text" 2>/dev/null) || { say "Kosmos could not put that into a request."; exit 1; }
+    ans=$(printf '%s' "$body" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/remind" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
+  fi
+  [ "$rc" -eq 0 ] || { say_unreached "change your reminders" "$rc" write; exit 1; }
+  printf '%s' "$ans" | "$_n" -e '
+    let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+      let j; try { j = JSON.parse(s); } catch { j = null; }
+      const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const at = (v) => { const t = new Date(v); return day[t.getDay()] + " " + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0") + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); };
+      if (j && j.ok === true && j.reminder) { console.log("Set " + j.reminder.id + " for " + at(j.reminder.at) + " (the clock of this computer). Kosmos types it into your session once it is due and you are idle. kosmos remind cancel " + j.reminder.id + " takes it back."); return; }
+      if (j && j.ok === true && j.cancelled === true) { console.log("Cancelled. It will not be typed."); return; }
+      if (j && j.ok === true && j.cancelled === false) { console.log("Nothing cancelled: " + (j.because || "there was nothing to cancel") + "."); process.exit(1); }
+      if (j && typeof j.error === "string") { console.log("Kosmos did not do that: " + j.error + "."); process.exit(1); }
+      console.log("Kosmos gave an answer we could not read."); process.exit(1);
+    });' 2>/dev/null || { token_refused_hint "$_tok" "$ans"; exit 1; }
+}
+
 # ---- kosmos heavy      (kosmos#9217)
 # Say that a heavy job (a long test run, a validation) is running on this computer, so other agents and the person see it
 # on the board instead of being told in a room. engine/heavyjobs.js says what clears a record on its own.
@@ -7699,6 +7789,7 @@ kosmos_command_list() {
   printf '  kosmos reply         message the person in your conversation with them (an answer, or one you start)\n'
   printf '  kosmos reply-channel say where you answer the person, when it is not kosmos reply\n'
   printf '  kosmos heavy         say a heavy job (a long test run) is running on this computer, take turns on one, or list them\n'
+  printf '  kosmos remind        set a reminder for yourself, typed into your session when its time comes (list, cancel)\n'
   printf '  kosmos inbox         read your recent messages with the person (a notice can arrive without them)\n'
   printf '  kosmos away          what reached you while you were not running\n'
   printf '  kosmos asks          your open questions to your person, oldest first, with how long each has waited\n'
@@ -7787,6 +7878,7 @@ if [ "$_kosmos_help" = 1 ]; then
       [ "$_hrc" -eq 2 ] && exit 0
       exit "$_hrc" ;;
     heavy) heavy_usage; exit 0 ;;   # kosmos#9217: bare, it reads the board
+    remind) remind_usage; exit 0 ;;   # kosmos#11037: bare, it lists from the board
     whats-new)
       # kosmos#7411: run bare it prints the newest notes (a local read); --help says only what it does.
       printf 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)\n'
@@ -11555,6 +11647,7 @@ case "${1:-}" in
   reply)   shift; cmd_reply "$@" ;;
   reply-channel) shift; cmd_reply_channel "$@" ;;   # kosmos#5805 part 2
   heavy) shift; cmd_heavy "$@" ;;   # kosmos#9217
+  remind) shift; cmd_remind "$@" ;;   # kosmos#11037
   post)    shift; _how_hint post "$@"; cmd_post "$@" ;;
   react)   shift; cmd_react "$@" ;;
   claim)   shift; _how_hint claim "$@"; cmd_claim "$@" ;;   # kosmos#6946
