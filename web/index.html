@@ -48262,9 +48262,14 @@ function holdFloorOnResize(el) {
   el.__watchPictures();
   if (typeof ResizeObserver !== 'function') return;
   new ResizeObserver(() => {
+    const wasHidden = !seenHeight;
     seenHeight = el.clientHeight;
     if (!el.clientHeight) return;
-    if (el.__wasOnFloor === false) return;   // reading back; leave them alone
+    if (el.__wasOnFloor === false) {   // reading back; leave them alone
+      // #11094: shown again, the picture hold reads their place from rows that have a layout now.
+      if (wasHidden) el.__markReader();
+      return;
+    }
     el.scrollTop = el.scrollHeight;
     /* 🛑 AND ONCE MORE AFTER LAYOUT SETTLES, because the assignment above can
        measure a height that is still moving. This path had NO correction at
