@@ -158,11 +158,13 @@ test('kosmos#9980 review 2: an OLD page (no rolledBack in its answer) opens noth
   assert.deepEqual(r.opened, [], 'the old page announced the version the press recorded as seen');
 });
 
-test('kosmos#9980 review 2: the rollback route records the version as seen only after the rollback has started', () => {
+test('kosmos#9980 review 2: the rollback route records the version as seen once the rollback has been started', () => {
   const server = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
   const at = server.indexOf("if (pathname === '/api/update/rollback' && req.method === 'POST')");
   assert.notEqual(at, -1);
-  const route = server.slice(at, server.indexOf("say(200, { ok: true, rollingBackTo: rollback.version, startedAt: startedStamp('rollback') });", at));
+  const end = server.indexOf("}).catch((err) => updatePressThrew(res, say, 'rollback', err));", at);
+  assert.notEqual(end, -1, 'the rollback route\'s end was not found, so the checks below would read the rest of server.js');
+  const route = server.slice(at, end);
   const began = route.indexOf('try { started = updates.beginRollback(); }');
   /* kosmos#11076 review 1: and BEFORE the press waits for the helper's first word, which can stop this board first. */
   const waits = route.indexOf('Promise.resolve(started).then(');
