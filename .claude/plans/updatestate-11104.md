@@ -20,14 +20,20 @@ view: the current version, the version on offer, the rollback target, and the la
 
 ## The change
 
-1. `GET /api/update/state` (and HEAD), board token like every /api read. It answers from the same calls the status
-   body makes, and nothing else: `running`, `channel`, `offer` (installOffer's version or null), `manual`
-   (manualOffer: version plus command, download or held reason), `rollback` (rollbackOffer's version or null),
-   `phase` (updatePhase), `attempt` (lastAttempt). It starts no install, no look and no network call: a test pins
-   that the route calls none of poke, refresh, beginInstall or rollback.
-2. `engine/updatestatewords.js`: pure, requires nothing, the lines both CLIs print. It never says "up to date" unless
-   the board's last look reached the release host (lastLook), because an offer of null after a failed look is not
-   "nothing newer".
+1. `GET /api/update/state` (and HEAD), board token like every /api read, built by engine/updatestate.js from
+   engine/update.js's own getters. Most are the ones the status body already reads for the page (installOffer,
+   manualOffer, rollbackOffer, updatePhase, lastAttempt, updateChannel, lastLook). Four are added because the page
+   does not need them and an agent does: `available()` (what is published, whatever this board can do about it),
+   `installedRoot()` (is this an install that updates itself), `rolledBackTo(running)` (did a rollback land here),
+   and `windowsJournalRead()` (the Windows helper's own last outcome, now exported, with the journal's `updatedAt`).
+   Fields: platform, running, installed, channel, look, latest, offer, manual, rollback, rolledBackHere, phase,
+   attempt, journal. It starts no install, no look and no network call: a test pins that the route calls none of
+   poke, refresh, beginInstall or rollback.
+2. `engine/updatestatewords.js`: pure, requires nothing, the lines both CLIs print. It says "nothing newer is out"
+   only when `available()` is empty AND the last look reached and read the release list, with the look's time. It
+   keys on `available()`, not on the two offers, because both offers are also gated on this board (ownership, the
+   Linux press), so an empty offer is not "nothing published". A Windows rollback is worded as a rollback, and the
+   journal's lines carry its time, since a finished journal is kept long after the swap.
 3. `kosmos update --status` on the Mac CLI and the Windows CLI's `update --status`, printing those lines.
    `--json` prints the route's answer as it came, for an agent.
 4. Tests: the words over each shape (nothing on offer, offer, manual with each of its three forms, rollback, each
@@ -46,3 +52,14 @@ view: the current version, the version on offer, the rollback target, and the la
 That `lastLook()` is a good enough witness for "the board asked the release host and heard back". If it can be
 stale (a look from hours ago), "up to date" must name when it looked. The words module takes the look's time and
 prints it, so a stale look reads as stale rather than as current.
+
+## Review decisions (challenge loop)
+
+- Deferred: a test pinning this module's "nothing newer" to the page's "Up to date" (repo convention 5). The page's
+  verdict lives inside a DOM painter that the render harnesses lift whole, so the two cannot share a function, and
+  they no longer derive from the same inputs: the CLI keys on `available()`, which is stricter than the page's
+  offers. The page's own gap (an "Up to date" while a newer build is published but not offered here) is noted on
+  kosmos#11104 as a follow-up rather than changed here.
+- Deferred: a timestamp in the plan file's name. Most plans in this repo's .claude/plans/ are named by branch alone
+  (measured 2026-12-14: 550 of 10,474 names carry an eight-digit date), and the pre-PR hook finds the proof by
+  branch name.

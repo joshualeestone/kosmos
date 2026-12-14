@@ -33,14 +33,17 @@ function build(u, platform) {
   return {
     platform: str(platform),
     running,
-    // false on a board run from its source folder (it updates from git); null when that could not be read, which the
-    // words treat as "cannot say", never as a source run.
+    // false when this Kosmos is not an install that updates itself (a source run, or a Windows bundle the updater does
+    // not own); null when that could not be read, which the words never treat as false.
     installed: (() => { try { return u.installedRoot() ? true : false; } catch { return null; } })(),
     channel: str(read(() => u.updateChannel())),
     look: look && typeof look === 'object'
       ? { looked: look.looked === true, reached: look.reached === true, readable: look.readable === true,
         at: Number.isFinite(look.at) && look.at > 0 ? read(() => new Date(look.at).toISOString()) : null }
       : null,
+    // What is published, whatever this board can do about it (available(): the cached look, never the network). The
+    // words key "nothing newer" on this and the look, not on the offers below, which are also gated on this board.
+    latest: versionOf(read(() => u.available())),
     offer: versionOf(read(() => u.installOffer())),
     // The three forms manualOffer gives: a command (Linux), a download (Windows under OneDrive or Program Files), or
     // the reason this board holds back (an install it does not run). Only those fields: nothing else is passed on.
@@ -61,7 +64,7 @@ function build(u, platform) {
     // Windows only: the update helper's own journal, which does record a success, and a helper that refused.
     journal: journal && typeof journal === 'object' && journal.state && journal.state !== 'none'
       ? { state: str(journal.state), phase: str(journal.phase), outcome: str(journal.outcome),
-        because: str(journal.because), rollback: journal.rollback === true }
+        because: str(journal.because), rollback: journal.rollback === true, at: str(journal.at) }
       : null,
   };
 }

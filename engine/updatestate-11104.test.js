@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { build } = require('./updatestate');
-const { renderLines, OUTCOMES } = require('./updatestatewords');
+const { renderLines, OUTCOMES, ROLLBACK_OUTCOMES } = require('./updatestatewords');
 
 const AT = Date.UTC(2026, 11, 14, 18, 40, 0);
 const AT_ISO = new Date(AT).toISOString();
@@ -27,6 +27,7 @@ function fake(over = {}) {
     updateChannel: () => 'prod',
     lastLook: () => ({ looked: true, reached: true, readable: true, at: AT }),
     installedRoot: () => '/Applications/Kosmos',
+    available: () => null,
     installOffer: () => null,
     manualOffer: () => null,
     rollbackOffer: () => null,
@@ -44,7 +45,7 @@ test('kosmos#11104: a board on the latest build says what runs, that nothing new
   assert.deepEqual(s, {
     platform: 'darwin', running: '0.8.60', installed: true, channel: 'prod',
     look: { looked: true, reached: true, readable: true, at: AT_ISO },
-    offer: null, manual: null, rollback: null, rolledBackHere: false, phase: null, attempt: null, journal: null,
+    latest: null, offer: null, manual: null, rollback: null, rolledBackHere: false, phase: null, attempt: null, journal: null,
   });
   assert.deepEqual(renderLines(s), [
     'Kosmos 0.8.60 is running, on the prod channel.',
@@ -78,18 +79,27 @@ test('kosmos#11104: an offer, and each of the three manual forms, say the versio
   assert.deepEqual(s.manual, { version: '0.8.61', command: 'c', download: null, held: null });
 });
 
-test('kosmos#11104: a board run from its source folder says it updates from git, whatever the look says', () => {
+test('kosmos#11104: a Kosmos that is not an install says so, and still says what is published', () => {
+  const NOT = 'This Kosmos is not an install that updates itself (a copy run from its source folder updates from git), so it offers no update here.';
   const l = lines({ installedRoot: () => null });
-  assert.ok(l.includes('This Kosmos runs from its source folder, so it updates from git, not from a release.'), l.join('\n'));
+  assert.ok(l.includes(NOT), l.join('\n'));
+  assert.ok(l.includes('Nothing newer is out (Kosmos last looked at ' + AT_ISO + ').'), 'nothing newer is a fact about the release list: ' + l.join('\n'));
+  const out = lines({ installedRoot: () => null, available: () => ({ version: '0.8.61' }) });
+  assert.ok(out.includes(NOT) && out.includes('Kosmos 0.8.61 is out.'), out.join('\n'));
+});
+
+test('kosmos#11104: "nothing newer" rests on what is published, not on the offers: a newer build with no offer says so', () => {
+  const l = lines({ available: () => ({ version: '0.8.61' }) }, 'linux');
+  assert.ok(l.includes('Kosmos 0.8.61 is out, but this board offers no way to install it from here.'), l.join('\n'));
   assert.ok(!l.some((x) => /Nothing newer/.test(x)), l.join('\n'));
 });
 
-test('kosmos#11104: an install that could not be read is "cannot say", never a source run and never "nothing newer"', () => {
+test('kosmos#11104: an install that could not be read is never called a source run', () => {
   const s = build(fake({ installedRoot: () => { throw new Error('boom'); } }), 'darwin');
   assert.equal(s.installed, null);
   const l = renderLines(s);
-  assert.ok(l.includes('Kosmos could not tell whether it is installed here, so it cannot say whether a newer version is out.'), l.join('\n'));
-  assert.ok(!l.some((x) => /source folder|Nothing newer/.test(x)), l.join('\n'));
+  assert.ok(!l.some((x) => /not an install|source folder/.test(x)), l.join('\n'));
+  assert.ok(l.includes('Nothing newer is out (Kosmos last looked at ' + AT_ISO + ').'), l.join('\n'));
   // An offer still reads as an offer: it is only the no-offer sentence that needs to know the install.
   assert.ok(renderLines(build(fake({ installedRoot: () => { throw new Error('boom'); }, installOffer: () => ({ version: '0.8.61' }) }), 'darwin'))
     .includes('Kosmos 0.8.61 is out, and this board can install it.'));
@@ -117,21 +127,29 @@ test('kosmos#11104: the last attempt reads as under way, failed with its reason,
 
 test('kosmos#11104: the Windows journal says how the helper\'s last run ended, in its own word when it is a new one', () => {
   for (const [outcome, words] of Object.entries(OUTCOMES)) {
-    const l = lines({ windowsJournalRead: () => ({ state: 'finished', phase: 'done', outcome, because: 'why.', rollback: false }) }, 'win32');
-    assert.ok(l.includes('The update helper\'s last run ' + words + ': why.'), outcome + ': ' + l.join('\n'));
+    const l = lines({ windowsJournalRead: () => ({ state: 'finished', phase: 'done', outcome, because: 'why.', rollback: false, at: AT_ISO }) }, 'win32');
+    assert.ok(l.includes('The update helper\'s last run at ' + AT_ISO + ' ' + words + ': why.'), outcome + ': ' + l.join('\n'));
+  }
+  // A rollback is worded as a rollback, never as an update (an agent checking a rollback reads this line).
+  for (const [outcome, words] of Object.entries(ROLLBACK_OUTCOMES)) {
+    const l = lines({ windowsJournalRead: () => ({ state: 'finished', outcome, because: null, rollback: true, at: AT_ISO }) }, 'win32');
+    assert.ok(l.includes('The update helper\'s last rollback at ' + AT_ISO + ' ' + words + '.'), outcome + ': ' + l.join('\n'));
+    assert.ok(!l.some((x) => /rollback.*the update/.test(x)), l.join('\n'));
   }
   const back = lines({ windowsJournalRead: () => ({ state: 'finished', outcome: 'updated', because: null, rollback: true }) }, 'win32');
-  assert.ok(back.includes('The update helper\'s last rollback finished the update.'), back.join('\n'));
+  assert.ok(back.includes('The update helper\'s last rollback finished.'), 'no time when the journal has none: ' + back.join('\n'));
   const newer = lines({ windowsJournalRead: () => ({ state: 'finished', outcome: 'paused-by-owner', because: null }) }, 'win32');
   assert.ok(newer.includes('The update helper\'s last run ended "paused-by-owner".'), newer.join('\n'));
   assert.ok(lines({ windowsJournalRead: () => ({ state: 'unfinished', phase: 'stopping', outcome: null }) }, 'win32')
     .includes('The update helper\'s journal is unfinished, at its stopping step.'));
+  assert.ok(lines({ windowsJournalRead: () => ({ state: 'unfinished', phase: 'stopping', outcome: null, at: AT_ISO }) }, 'win32')
+    .includes('The update helper\'s journal is unfinished, at its stopping step (last written at ' + AT_ISO + ').'));
   assert.ok(lines({ windowsJournalRead: () => ({ state: 'unreadable' }) }, 'win32').includes('The update helper\'s journal is there but could not be read.'));
   assert.equal(build(fake(), 'win32').journal, null, 'no journal file is no line');
 });
 
 test('kosmos#11104: one getter that throws leaves its own field empty and every other field as it was', () => {
-  const names = ['updateChannel', 'lastLook', 'installedRoot', 'installOffer', 'manualOffer', 'rollbackOffer', 'rolledBackTo', 'updatePhase', 'lastAttempt', 'windowsJournalRead'];
+  const names = ['updateChannel', 'lastLook', 'installedRoot', 'available', 'installOffer', 'manualOffer', 'rollbackOffer', 'rolledBackTo', 'updatePhase', 'lastAttempt', 'windowsJournalRead'];
   const all = build(fake({ installOffer: () => ({ version: '0.8.61' }), rollbackOffer: () => ({ version: '0.8.59' }), updatePhase: () => 'staged' }), 'win32');
   for (const n of names) {
     const one = build(fake({ installOffer: () => ({ version: '0.8.61' }), rollbackOffer: () => ({ version: '0.8.59' }), updatePhase: () => 'staged', [n]: () => { throw new Error(n); } }), 'win32');
@@ -144,7 +162,7 @@ test('kosmos#11104: an answer that is not an object gets one sentence, not a thr
   for (const bad of [null, undefined, 'x', 3, []]) assert.equal(renderLines(bad).length, 1);
   assert.deepEqual(renderLines({}), [
     'Kosmos could not say which version is running.',
-    'Kosmos could not tell whether it is installed here, so it cannot say whether a newer version is out.',
+    'Kosmos has not looked for a newer version since this board started, so it cannot say whether one is out.',
     'No failed or unfinished update is on record. A finished update leaves no record: the version running above is its proof.',
   ]);
 });

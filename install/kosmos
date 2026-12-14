@@ -7825,7 +7825,7 @@ kosmos_command_list() {
   printf '  kosmos open          open the dashboard in your browser, starting Kosmos if needed\n'
   printf '  kosmos agents        list the terminal sessions on this computer (every agent: kosmos agent list)\n'
   printf '  kosmos version       say which version and build of Kosmos this is (also --version or -v)\n'
-  printf '  kosmos update        --status: what this board says about its updates (the version running, what is out, how the last attempt ended); --if-newer: install a newer Kosmos (only on a computer set to connect elsewhere; the app runs it)\n'
+  printf '  kosmos update        say what this board knows about its updates (--status), or install a newer Kosmos (--if-newer; the app runs it)\n'
   printf '  kosmos msg           send a message to one agent\n'
   printf '  kosmos post          post in a project room (--how: what a room shows)\n'
   printf '  kosmos reply         message the person in your conversation with them (an answer, or one you start)\n'

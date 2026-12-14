@@ -5416,13 +5416,13 @@ async function verbStartCheck(ctx, args) {
 async function verbUpdate(ctx, args) {
   const a = args || [];
   if (a[0] !== '--status' || a.length > 2 || (a.length === 2 && a[1] !== '--json')) { ctx.err(USAGE.update); return 2; }
-  let words;
-  try { words = ctx.engine('updatestatewords'); } catch { ctx.err('Kosmos could not find its own reader for its update state; this install looks incomplete.'); return 1; }
   const r = await ctx.call('GET', '/api/update/state', undefined, { agent: false });
   if (!r.reached) return ctx.unreachable('read what it knows about its updates');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); return 1; }
   if (r.status >= 400 || !r.json || typeof r.json !== 'object' || Array.isArray(r.json)) { ctx.err('Kosmos gave an answer we could not read about its updates.'); return 1; }
-  if (a[1] === '--json') { ctx.out(JSON.stringify(r.json, null, 2)); return 0; }
+  if (a[1] === '--json') { ctx.out(JSON.stringify(r.json, null, 2)); return 0; }   // needs no words module
+  let words;
+  try { words = ctx.engine('updatestatewords'); } catch { ctx.err('Kosmos could not find its own reader for its update state; this install looks incomplete.'); return 1; }
   for (const l of words.renderLines(r.json)) ctx.out(l);
   return 0;
 }
