@@ -17,7 +17,7 @@ Card: kosmos#11114 (from the agent feedback reports, 2026-12-14). When `kosmos r
 - `cli.busy-health-4466.test.js`, new `replycut` board: a reply whose answer is cut names it too.
 - Mutants: each fails its test (no 4th argument on the reply call; the old timeout line, Mac and Windows).
 
-## Wording (review rounds 1 to 5)
+## Wording (review rounds 1 to 7)
 The line: "this reply was sent at T. In a minute, run kosmos reply --status: if the time it gives for your last reply is T or later, this one arrived, so do not send it again; an earlier time, or no reply at all, means it did not."
 - T is the send time, taken just before the request, in the board's own format with the fraction zeroed (`date -u +...%S.000Z` on the Mac, `toISOString()` with `.000Z` on Windows). The board stores the reply after that and writes milliseconds, so a stored time is never earlier than T, as a moment or as text (review round 7: a bare `...00Z` would sort after the board's `...00.456Z`).
 - `--status` reports the LAST reply, not this one, and names its time in each answer: "Sent: your last reply reached their conversation at T2" and "Not sent: ... Your last reply was T2". The time, not the label, says whether this reply landed: a stored reply after which the person wrote reads Not sent, with this reply's time.
