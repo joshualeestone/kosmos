@@ -58,15 +58,19 @@ Two comments corrected:
 - Swept: the 49 test files that name `paste-buffer` (1,815 tests, 0 fail), and the 11 that read chat.js's source (235
   tests, 0 fail).
 
-## Deliberately not changed
+## Counting our pieces the way they were pasted
 
-- `multiLineFoldOfOurs`, `couldBeOurFold` and `chipTie` count our pieces with `chunkUtf8`, while a marked line is cut by
-  `chunkMarked`. The two counts can differ (712 of 4,000 random path-heavy texts).
-  - These checks run only after a fold, and marked pieces did not fold in any measurement.
-  - If one ever does and the counts differ, the box reads as "other": the line is not pressed and is reported
-    unsubmitted. That is the safe direction, so no change.
-- `chunkMarked` (Gemini's cut, which never starts a piece with a path-looking word) is used for Claude Code too. It is
-  harmless there, and it keeps a piece from being only a file path, which Claude Code could also take as an attachment.
+`multiLineFoldOfOurs` recognises a fold of one several-lines chip per piece we pasted (kosmos#8333). It counted pieces
+with `chunkUtf8`, while a marked line is cut by `chunkMarked`, and the two counts can differ (712 of 4,000 random
+path-heavy texts). The cut is now one function, `pasteChunks(wire, marked)`, which `pasteWireSteps` pastes with and the
+count uses (with Claude Code's marking, since the composer is read only for Claude Code panes). A new test folds a line
+whose two cuts disagree into one chip per marked piece and expects "ours"; reverting the count to `chunkUtf8` fails it.
+
+The two `>= 2` checks (`couldBeOurFold`, `chipTie`) are unchanged: marks apply only to a line of more than one plain
+piece, and `chunkMarked` then also gives two or more, so both cuts agree on them.
+
+`chunkMarked` (Gemini's cut, which never starts a piece with a path-looking word) is used for Claude Code too. It costs
+nothing there and keeps a piece from being only a path.
 
 ## Weakest premise
 
