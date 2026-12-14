@@ -72809,10 +72809,10 @@ function marketSay(text) { const m = document.getElementById('mk-msg'); m.textCo
 /* What the marketplace shows: Discover (null), one heading ({ group }), the modules ({ modules: true }) or one shelf's
    whole list ({ shelf }). Kept while a team's page is open, so Back returns to the same place. */
 let MARKET_VIEW = null;
-/* The team page's Back names where it returns: the list it was opened from, else Discover. */
 const MARKET_COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 /* A shelf's title, with "{n}" as the number of rows it shows (at most nine). */
 function marketShelfTitle(sh, n) { return String(sh.title || '').replace('{n}', MARKET_COUNT_WORD[Math.min(n, 9)] || ''); }
+/* The team page's Back names where it returns: the list it was opened from, else Discover. */
 function marketBackLabel() {
   const v = MARKET_VIEW;
   if (!document.getElementById('cstep-market').hidden) document.getElementById('create-path-back').textContent = v ? '\u2190 Discover' : '\u2190 Choose another kind';
@@ -73047,7 +73047,7 @@ const MARKET_YOU_VERB = { is: 'are', was: 'were', has: 'have', does: 'do', goes:
   names: 'name', picks: 'pick', writes: 'write', adds: 'add', replies: 'reply', opens: 'open', sees: 'see', knows: 'know', prefers: 'prefer',
   agrees: 'agree', marks: 'mark', uses: 'use', likes: 'like', answers: 'answer', receives: 'receive', reviews: 'review', sets: 'set' };
 /* The listed verbs only: a word the list does not name is left as it is. A rule for "-s" would also cut nouns after an
-   object "the person" ("asks the person questions"), so a missing verb reads "you approves" instead (kosmos#11102). */
+   object "the person" ("asks the person questions") (kosmos#11102). */
 function marketYouVerb(w) {
   const lw = String(w).toLowerCase();
   return Object.prototype.hasOwnProperty.call(MARKET_YOU_VERB, lw) ? MARKET_YOU_VERB[lw] : w;
