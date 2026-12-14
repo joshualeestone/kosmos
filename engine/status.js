@@ -3181,8 +3181,10 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
      this dialog as the bypass one. When this entry's two rows agree it is this dialog and nothing else. Its
      limits, all falling back to the generic reason or needing a screen nobody has seen: a heading wrapped by a
      narrow pane; twelve or more imported files (the heading leaves the 25-row tail); and an answered copy above
-     a live dialog that has no "Yes" row of its own, which would keep this label. */
-  { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, because: IMPORTS_BECAUSE },
+     a live dialog that has no "Yes" row of its own, which would keep this label.
+     kosmos#11061: `reason`, a stable code beside the sentence (as the trust prompt's `trust_prompt`, #9701), so a reader
+     such as the promote gate routes on the code, never on the words. Set only when this entry labels the live dialog. */
+  { re: /^Allow external CLAUDE\.md file imports\?$/, accept: /^Yes, allow external imports$/, because: IMPORTS_BECAUSE, reason: 'external_imports' },
   /* kosmos#9948: `selected`: the label is this dialog's only while the LIVE highlighted row (the last `❯ ` row above
      the footer) is one of its own answers, so a leftover copy of the heading above any other live dialog labels
      nothing. Before the Bypass entry, whose words can be anywhere on screen. */
@@ -6103,6 +6105,7 @@ function consentPrompt(tail) {
   }
   const cap = (s) => (s.length > 240 ? cutUnits(s, 240) + '…' : s);
   let because = CONSENT_PROMPT_GENERIC_BECAUSE;
+  let reason = null;   // kosmos#11061: the matched heading's code, if it has one
   let headingRow = null;
   let lastAccept = -1;
   rows.forEach((row, i) => { if (CONSENT_PROMPT_ACCEPT.test(row)) lastAccept = i; });
@@ -6114,7 +6117,7 @@ function consentPrompt(tail) {
     else if (!h.accept) idx = rows.findIndex((row) => h.re.test(row));
     else if (lastAccept !== -1 && h.accept.test(rows[lastAccept])) idx = rows.slice(0, lastAccept).map((row) => h.re.test(row)).lastIndexOf(true);
     else idx = -1;
-    if (idx !== -1) { because = h.because; headingRow = rows[idx]; break; }
+    if (idx !== -1) { because = h.because; reason = h.reason || null; headingRow = rows[idx]; break; }
   }
   /* Evidence, in preference order: a recognised heading (most informative), else the
      `No, exit` row (shows the destructive default the card is about), else the confirm
@@ -6123,7 +6126,7 @@ function consentPrompt(tail) {
     || rows.find((row) => CONSENT_PROMPT_EXIT.test(row))
     || rows.find((row) => CONSENT_PROMPT_CONFIRM.test(row))
     || rows[last];
-  return { because, evidence: cap(evidence) };
+  return { because, ...(reason ? { reason } : {}), evidence: cap(evidence) };
 }
 
 /* A colour capture's escapes off: OSC (such as hyperlinks) and the CSI forms `tmux capture-pane -e` writes (SGR, with
@@ -6803,6 +6806,7 @@ function classify(pane, paneText) {
       state: STATE.NEEDS_YOU,
       confidence: CONFIDENCE.SCRAPED,
       because: consent.because,
+      ...(consent.reason ? { reason: consent.reason } : {}),   // kosmos#11061: e.g. 'external_imports', as the trust prompt's above
       evidence: consent.evidence,
     };
   }
@@ -11983,7 +11987,7 @@ function snapshot() {
       /* kosmos#9539: 2 or more of its reports were lost in the last day ({ count, last }), else null (see lostReportsCard). */
       lostReports: lostReportsCard(pane, now),
       because: status.because,
-      /* #9701: a stable code for WHY, beside the sentence for a person (today only 'trust_prompt'). Always present, null
+      /* #9701: a stable code for WHY, beside the sentence for a person ('trust_prompt'; kosmos#11061 'external_imports'). Always present, null
          when there is none, so a reader can tell a board that sends codes from an older one that does not. Route on
          this, never on `because`: the sentence is reworded for people, and a release gate that matches its words would
          read a rewording as a different reason (the 0.8.42 tunnel hold was a log-wording gate of the same class). */
