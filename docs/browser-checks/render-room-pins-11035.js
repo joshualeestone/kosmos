@@ -255,7 +255,7 @@ function contrastFn() {
             clearInterval(keep);
             return { waiting, read: reads - before, say: PJ_ROOM_SAY_LAST, undoLeft: pjPinUndo };
           }, PINS);
-          ok(t + ' an Undo answered after the deadline still reads the room', edge.waiting === true && edge.read === 1 && edge.undoLeft === null, JSON.stringify(edge));
+          ok(t + ' an Undo answered after the deadline still reads the room', edge.waiting === true && edge.read === 1 && edge.undoLeft === null && /again/.test(edge.say || ''), JSON.stringify(edge));
         }
         ok(t + ' Unpin posts room/unpin with the kind', unpin.calls.length === 2 && /\/api\/project\/p1\/room\/unpin$/.test(unpin.calls[1].url) && unpin.calls[1].body && unpin.calls[1].body.kind === 'merge-hold', JSON.stringify(unpin.calls));
         ok(t + ' a refused unpin says so, reads the room again, and Unpin works again', /could not unpin/.test(unpin.refused.say) && unpin.refused.disabled === false && unpin.refused.reads === 1, JSON.stringify(unpin.refused));
