@@ -48,6 +48,24 @@ for two hours will now buzz the person once (the push is limited to one an hour 
 should have answered within the first hour; if it proves noisy, raising the threshold for hourly rules is a one-line
 change. **What would change my mind:** a report of hourly tasks putting people in Needs Your Decision for routine delays.
 
+**At update:** every open repeating task with no reviewer whose last two runs went unrecorded is in Needs Your Decision
+the moment this ships, all at once (an agent that does the work without `kosmos task ran` leaves every run looking
+missed). That is the card's point, so it is not held back, but the phone notification is: the new seed mark records those
+stalls at the first sweep instead of sending each. The release note should say that missed runs now come to the person.
+
+## Reviews
+
+- Review 1 (opus): a sleeping Mac woke to red rows and a push; the rule kind decided the exclusion; the push would fire
+  for every stall at update; the #10146 server test's control had two misses. All four fixed.
+- Review 2 (sonnet): a stale comment, the 60-minute boundary, a down between two misses. Fixed. Deferred: the hourly
+  push (the weakest premise above); a lag between the last beat and a down's start (none: boardup.js:71 starts a down at
+  the last beat).
+- Review 3 (opus): a short nap hid a missed run, and a run whose grace ran into a sleep alarmed at the wake. Down times
+  are now read as unreviewedMissedDown reads them (an hour or more, held for the hour after the wake, the grace
+  included). The iPhone app now says the reason as the page does. A server test covers two misses through /api/tasks and
+  /api/status, and both reasons never together. Not changed: per-task cost of joining the down list (a NIT; the same
+  join runs in unreviewedMissedDown today).
+
 ## Files
 
 - `engine/missedtell.js`: `unreviewedMissedRepeat`, `unreviewedMissed`, `MISSED_IN_A_ROW`; the icon count, the push

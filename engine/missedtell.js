@@ -156,15 +156,13 @@ function unreviewedMissedDown(t, now = Date.now(), downs = []) {
 }
 
 /* kosmos#11034 (feedback: a weekly task missed two runs and nothing the person looks at said so): a repeating task with
-   NO reviewer named with MISSED_IN_A_ROW or more of its scheduled runs missed, none run since, at times Kosmos was
-   running (a run missed in a down time between two of them does not break the count: tested). The owner's nudge is the first answer to one miss (repeatdue, agentnudge); a second miss means that answer
-   did not come, so the task waits on the person, in Needs Your Decision, with one phone notification (missedPushOwed)
-   and the app icon's count. One item per task however many runs it missed, until it runs again or the person leaves
-   the missed runs for the next run (leaveMissed: missedRuns counts from the first run not left, so a left run is not
-   counted). A run due while Kosmos was not running (inside any of `downs`, joined as joinedDowns) is not counted here:
-   unreviewedMissedDown answers those, an hour after Kosmos comes back. Never a task whose runs are less than an hour
-   apart (taskrepeat.gapOf: its misses are restarted within minutes), a held task, or one in a paused or archived
-   project. */
+   NO reviewer named with MISSED_IN_A_ROW or more of its scheduled runs missed and none run since. The owner's nudge is
+   the first answer to one miss (repeatdue, agentnudge); a second means that answer did not come, so the task waits on
+   the person, in Needs Your Decision, with one phone notification (missedPushOwed) and the app icon's count, until it
+   runs or the person leaves the missed runs (leaveMissed). Down times are read as unreviewedMissedDown reads them: a
+   run due, or inside its grace, during a down time of LONG_DOWN_MS or more is not counted until WAKE_WINDOW_MS after
+   Kosmos came back, so the owner is nudged first; a shorter gap is Kosmos running. Never a task whose runs are less than
+   an hour apart (taskrepeat.gapOf), a held task, or one in a paused or archived project. */
 const MISSED_IN_A_ROW = 2;
 const ROW_MIN_GAP_MS = 60 * 60 * 1000;
 function unreviewedMissedRepeat(t, now = Date.now(), downs = []) {
@@ -173,10 +171,11 @@ function unreviewedMissedRepeat(t, now = Date.now(), downs = []) {
   if (t.projectPaused === true || t.projectArchived === true || require('./tasks').isOnHold(t)) return false;
   const slots = taskrepeat.missedSlots(t, now);
   if (slots.length < MISSED_IN_A_ROW) return false;
-  const off = joinedDowns(downs);
+  const grace = taskrepeat.missGraceFor(t.repeat);
+  const fresh = joinedDowns(downs).filter((d) => d.to - d.from >= LONG_DOWN_MS && now - d.to < WAKE_WINDOW_MS);
   let n = 0;
   for (const s of slots) {
-    if (!off.some((d) => s >= d.from && s <= d.to)) n += 1;
+    if (!fresh.some((d) => s <= d.to && s + grace >= d.from)) n += 1;
     if (n >= MISSED_IN_A_ROW) return true;
   }
   return false;
