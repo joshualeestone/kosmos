@@ -48090,10 +48090,14 @@ function setThread(el, html, key) {
   /* #1926: put the anchored MESSAGE back where it was in the viewport, so content
      that changed height above the reader (a ticking timestamp, a late image) does
      not slide them onto a different message. */
-  if (restoreThreadAnchor(el, anchor)) return;
-  // No anchor to find (a first list paint, or the row's id changed): fall back to
-  // the pixel offset, which is the old behaviour and no worse than it was.
-  if (el.__heldTop !== undefined && el.scrollTop !== el.__heldTop) el.scrollTop = el.__heldTop;
+  if (!restoreThreadAnchor(el, anchor)) {
+    // No anchor to find (a first list paint, or the row's id changed): fall back to
+    // the pixel offset, which is the old behaviour and no worse than it was.
+    if (el.__heldTop !== undefined && el.scrollTop !== el.__heldTop) el.scrollTop = el.__heldTop;
+  }
+  /* #11094: the reader's place is read again now, from the rows just written, so a picture that loads before the next
+     scroll event is held against this paint and not the one before it. */
+  if (typeof el.__markReader === 'function') el.__markReader();
 }
 /**
  * Put the thread on its newest row, and KEEP it there while the rows it just
@@ -48159,8 +48163,10 @@ function holdFloorOnResize(el) {
     const was = Math.max(seenHeight, el.clientHeight);
     seenHeight = el.clientHeight;
     el.__wasOnFloor = el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK;
-    /* #11094: the message a reader back in the conversation is on, kept at every look (see the picture hold below). */
-    el.__readAnchor = el.__wasOnFloor ? null : readerAnchor();
+    /* #11094: the message a reader back in the conversation is on (see the picture hold below). Read again only when the reader (or the engine's own anchoring) moved the box. A scroll event that finds it where
+       this hold last read or put it is our own restore arriving late, and a picture can take its height before its
+       load event fires: reading the place then would record a reader who has already been moved, and keep them there. */
+    if (el.scrollTop !== el.__markedTop) el.__markReader();
   }, { passive: true });
   /* #11094 (Josh 2026-12-14 10:11, in his conversation with Splinter while replies with 3 or 4 pictures each kept
      landing: "the conversation keeps jumping back up randomly"): a picture has no height until it loads, so one above
@@ -48187,15 +48193,19 @@ function holdFloorOnResize(el) {
       if (!r.offsetHeight) continue;
       const at = r.getBoundingClientRect().top - box.top - (el.clientTop || 0);
       if (at >= 0) {
-        return at < el.clientHeight ? { mid: r.getAttribute('data-mid'), delta: r.offsetTop - el.scrollTop } : threadAnchor(el);
+        /* Held by where its WORDS start, as threadAnchor holds (#6119): a reply's "further back" line can go away above
+           them between two paints of the same message. */
+        return at < el.clientHeight ? { mid: r.getAttribute('data-mid'), delta: r.offsetTop - el.scrollTop, words: threadRowWordsTop(r) - el.scrollTop } : threadAnchor(el);
       }
     }
     return threadAnchor(el);
   };
+  el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; };
   const holdReader = (ev) => {
     if (!ev || !ev.target || ev.target.tagName !== 'IMG') return;
     if (el.__wasOnFloor !== false || !el.__readAnchor || !el.clientHeight) return;
     restoreThreadAnchor(el, el.__readAnchor);
+    el.__markedTop = el.scrollTop;
   };
   el.addEventListener('load', holdReader, true);
   el.addEventListener('error', holdReader, true);
@@ -91700,6 +91710,7 @@ function paintThreadInto(box, html, hasRows, queryChanged, filtering) {
   if (box.__roomHeldTop !== undefined && box.scrollTop !== box.__roomHeldTop) {
     box.scrollTop = box.__roomHeldTop;
   }
+  if (typeof box.__markReader === 'function') box.__markReader();   // #11094, as in setThread
 }
 function paintRoom(body) {
   convPaint();   // #5624 review 1: the toggle follows the room on screen, whatever this paint shows
