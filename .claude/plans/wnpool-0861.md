@@ -1,0 +1,41 @@
+# wnpool-0861: the 0.8.61 What's New record (kosmos#11086)
+
+Asked by Splinter 12-14 02:34, done the way #10926 did 0.8.60.
+
+## What finished looks like
+
+- `release/whats-new-pool.json` records prod 0.8.60 (Mac and Windows), marks 0.8.60's four highlights shown and stamps its notes, all written by `node tools/whats-new-pool.js build 0.8.61` from what prod serves (both pointers read 0.8.60 on 12-14).
+- `web/whats-new.json` is the 0.8.61 window: four highlights, each about something merged to main after the 0.8.60 freeze (da3b52ee02), in plain words, true as written.
+- The agent notes for `kosmos whats-new` cover the new agent commands.
+- `node tools/whats-new-check.js 0.8.61` passes; the What's New tool and page tests pass.
+- The PR stays a DRAFT and merges last, at the cut, after Splinter names the freeze. Until then it is rebased on main and the list is re-read for anything merged since.
+
+## Source
+
+93 PRs merged to main after the freeze (each one checked by ancestry: not in da3b52ee02, in origin/main at 4ee0d369b8).
+
+## The four highlights
+
+1. Pin a post to the top of a room: #11041 (store, routes, CLIs), #11056 (the room page's Pinned strip, Pin to the top in a post's ... menu, Unpin with Undo). Both platforms.
+2. The phone apps, from Settings: #10955. Settings, Kosmos+ shows the App Store and Google Play badges, each linking to its listing. Both platforms. Left out of the line: the desktop App Store badge at the bottom left, which shows only in a wide window with hover and can be closed for 30 days.
+3. Remove your main Claude account: #10961. "Agents on it can be moved to another first" rather than "Kosmos offers to move them": the offer appears only when another Claude account is checked live and Move would accept it.
+4. The Assigner says why: #10963. The reason is written to the task's activity (board, `kosmos task show`, iPhone).
+
+**Weakest premise:** highlight 2 names Android. The Google Play listing is public and Josh asked for its badge in Settings (12-12), so it is already in the app; but this is the first time What's New says Kosmos is on Android. A one-word change if he would rather not.
+
+## Agent notes (notesOnly, `kosmos whats-new` only)
+
+room pin / unpin / post --pin (#11041), kosmos remind (#11052), kosmos asks (#11011), project list --mine (#11010), agent teams (#11025), reply --status on answer buttons (#11044), task review (#10595), task hold --until-event (#10965), task ran --file (#10985), the wake-count line before the automatic pause (#11048). Each is in both CLIs, or comes from the board, so none is tagged to a platform.
+
+## Left out of the window (desktop, user-facing, smaller)
+
+A tap on a picture changes it (#10940); the saved picture shown once it lands (#10953); long task titles wrap (#10984, #10992, #10994); "in main" on a built task whose commit is on main (#10983); Only check results on a task's Conversation (#10977); the one-step title fix beside Check the day (#10980); the Dock count and why Settings says it is hidden (#11031, Mac); the Kosmos Guide knows the desktop and phone apps (#10941); Delete what is left takes a Codex agent's history (#11055); Windows rollback answers when it is refused (#11081).
+
+## iPhone only: these arrive with an iPhone build, not this desktop release
+
+The desktop window never shows them (the iPhone does not show What's New), so none is in the pool:
+Leave it for a missed run on the Tasks tab (#11029); clearing a hold's outside event on the task page (#11000); the sign-in code step's card and layout (#10950, #10987, #10998); the App Store rating ask on the fifth open (#10931, #11023); VoiceOver's Links in this message action (#10657); a file copied in Files pastes into a chat or room as a file (#10047).
+
+## Not covered
+
+Anything merged after this branch's base. The branch is re-read against main at each rebase until the cut.

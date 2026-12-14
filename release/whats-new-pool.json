@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.59",
+  "lastProd": "0.8.60",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5268,7 +5268,11 @@
       ],
       "rank": 1,
       "since": "0.8.60",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.60",
+      "shipped": {
+        "mac": "0.8.60"
+      }
     },
     {
       "title": "Accept a repeating task's build",
@@ -5276,7 +5280,12 @@
       "icon": "tasks",
       "rank": 2,
       "since": "0.8.60",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.60",
+      "shipped": {
+        "mac": "0.8.60",
+        "windows": "0.8.60"
+      }
     },
     {
       "title": "Updates finish by themselves",
@@ -5284,7 +5293,12 @@
       "icon": "spark",
       "rank": 3,
       "since": "0.8.60",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.60",
+      "shipped": {
+        "mac": "0.8.60",
+        "windows": "0.8.60"
+      }
     },
     {
       "title": "Choices as buttons on Windows",
@@ -5295,7 +5309,11 @@
       ],
       "rank": 4,
       "since": "0.8.60",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.60",
+      "shipped": {
+        "windows": "0.8.60"
+      }
     },
     {
       "title": "A closed task still takes its files",
@@ -5304,10 +5322,136 @@
       "rank": 184,
       "notesOnly": true,
       "since": "0.8.60",
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.60",
+        "windows": "0.8.60"
+      }
+    },
+    {
+      "title": "Pin a post to the top of a room",
+      "line": "A room can keep up to five posts pinned above its conversation. Pin one with Pin to the top in its ... menu; Unpin can be undone.",
+      "icon": "chat",
+      "rank": 1,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "The phone apps, from Settings",
+      "line": "Settings, Kosmos+ now links to the Kosmos apps for iPhone and Android.",
+      "icon": "phone",
+      "rank": 2,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "Remove your main Claude account",
+      "line": "In Settings, AI Models, your first Claude account now has Remove, and it stays removed. Agents on it can be moved to another first.",
+      "icon": "shield",
+      "rank": 3,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "The Assigner says why",
+      "line": "When the Assigner gives a task to an agent, the task's activity now says why it chose that agent.",
+      "icon": "tasks",
+      "rank": 4,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "Pin a post from the command line",
+      "line": "kosmos room pin and unpin, and kosmos post --pin, keep a post at the top of a room under a one-word kind such as status.",
+      "icon": "list",
+      "rank": 206,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos remind",
+      "line": "kosmos remind in 20m \"check the PR\" types that line into the agent's own session at that time; kosmos remind list shows what is set.",
+      "icon": "list",
+      "rank": 207,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos asks",
+      "line": "kosmos asks lists what an agent is waiting on its person for, oldest first, with how long each has waited.",
+      "icon": "list",
+      "rank": 208,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos project list --mine",
+      "line": "kosmos project list --mine lists only the projects the agent is on.",
+      "icon": "list",
+      "rank": 209,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos agent teams",
+      "line": "kosmos agent teams lists the ready-made teams this Kosmos offers, as the Team screen shows them.",
+      "icon": "list",
+      "rank": 210,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "Did they answer your buttons",
+      "line": "After kosmos reply --option, kosmos reply --status says whether the person chose a button, which one, or answered in words.",
+      "icon": "list",
+      "rank": 211,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos task review",
+      "line": "kosmos task review records a review on a task as its own event: approved, changes or finding, with what was found.",
+      "icon": "list",
+      "rank": 212,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "A hold can wait for an outside event",
+      "line": "kosmos task hold --until-event names the outside event a hold waits for, and the task page shows it.",
+      "icon": "list",
+      "rank": 213,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "A repeating run can name its file",
+      "line": "kosmos task ran --file names a file as a run's proof, and Kosmos says whether it changed since the run before.",
+      "icon": "list",
+      "rank": 214,
+      "notesOnly": true,
+      "since": "0.8.61",
+      "status": "pending"
+    },
+    {
+      "title": "Rooms warn before the automatic pause",
+      "line": "A post that woke other agents says how near the room is to the automatic pause on agents waking each other.",
+      "icon": "list",
+      "rank": 215,
+      "notesOnly": true,
+      "since": "0.8.61",
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.59",
+  "lastProdWin": "0.8.60",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"

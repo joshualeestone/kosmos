@@ -1,31 +1,25 @@
 {
-  "version": "0.8.60",
+  "version": "0.8.61",
   "highlights": [
     {
       "icon": "chat",
-      "title": "Answer a form of several questions",
-      "line": "When a Claude agent asks several questions in one form, or lets you tick several answers, its page shows buttons for them and a Submit.",
-      "platforms": [
-        "mac"
-      ]
+      "title": "Pin a post to the top of a room",
+      "line": "A room can keep up to five posts pinned above its conversation. Pin one with Pin to the top in its ... menu; Unpin can be undone."
+    },
+    {
+      "icon": "phone",
+      "title": "The phone apps, from Settings",
+      "line": "Settings, Kosmos+ now links to the Kosmos apps for iPhone and Android."
+    },
+    {
+      "icon": "shield",
+      "title": "Remove your main Claude account",
+      "line": "In Settings, AI Models, your first Claude account now has Remove, and it stays removed. Agents on it can be moved to another first."
     },
     {
       "icon": "tasks",
-      "title": "Accept a repeating task's build",
-      "line": "A built repeating task shows \"Accept the build\" beside \"Mark as done\": you take the build, and the task keeps repeating."
-    },
-    {
-      "icon": "spark",
-      "title": "Updates finish by themselves",
-      "line": "After an update, the page in front of you reloads itself once nothing could be lost: no draft, no open box, nothing running."
-    },
-    {
-      "icon": "chat",
-      "title": "Choices as buttons on Windows",
-      "line": "On Windows, an agent that needs you to choose can offer the answers as buttons on its reply.",
-      "platforms": [
-        "windows"
-      ]
+      "title": "The Assigner says why",
+      "line": "When the Assigner gives a task to an agent, the task's activity now says why it chose that agent."
     }
   ]
 }
