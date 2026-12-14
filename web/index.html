@@ -1564,7 +1564,8 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 /* #3955: "Kosmos has been updated" (mock C): a centred card over the dimmed app, tiles two by two. */
 .wn-box { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; text-align: center;
   background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: 22px;
-  box-shadow: 0 24px 60px rgba(20, 18, 14, .22); padding: 32px 32px 26px; position: relative; }
+  box-shadow: 0 24px 60px rgba(20, 18, 14, .22); padding: 32px var(--wn-px) var(--wn-pb); position: relative;
+  --wn-px: 32px; --wn-pb: 26px; }
 /* Josh, 2026-09-26 review: an X top-right instead of Got it. The window opens with focus on itself (no
    ring at all); a keyboard Tab still shows where it is, in gold, never the black ring. */
 .wn-box:focus { outline: none; }
@@ -1593,7 +1594,19 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 /* --gold-edge, not --gold (round 11): --gold is 2.25:1 on the light theme's white, under 3:1. */
 .wn-x:focus-visible, .wn-more:focus-visible { outline: 2px solid var(--gold-edge); outline-offset: 2px; }
 .wn-more { color: var(--label-2); font-size: .84rem; text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 560px) { .wn-tiles { grid-template-columns: 1fr; } .wn-box { padding: 24px 18px 20px; } }
+@media (max-width: 560px) { .wn-tiles { grid-template-columns: 1fr; } .wn-box { padding-top: 24px; --wn-px: 18px; --wn-pb: 20px; } }
+/* kosmos#11107 (Josh picked B, the band, 2026-12-14): "Get Kosmos on iPhone" with Apple's badge, in every release's box,
+   as a band across the box's bottom edge, apart from that release's notes. It reaches the edges through the box's own
+   padding (--wn-px, --wn-pb), so a narrow window's smaller padding moves it too. The badges sit in .wn-stores, which
+   leaves room for Google Play's beside Apple's once Android is in the box (Josh: keep that space). */
+.wn-band { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; text-align: left;
+  margin: 22px calc(-1 * var(--wn-px)) calc(-1 * var(--wn-pb)); padding: 16px var(--wn-px);
+  border-top: 1px solid var(--border-strong); border-radius: 0 0 21px 21px;
+  background: color-mix(in srgb, var(--label) 4%, var(--bg-elevated)); }
+.wn-band-w { flex: 1 1 220px; min-width: 0; }
+.wn-band-w b { display: block; font-size: .9375rem; margin-bottom: 2px; color: var(--label); }
+.wn-band-w span { display: block; font-size: .84rem; line-height: 1.4; color: var(--label-2); }
+.wn-stores { flex: none; display: flex; flex-wrap: wrap; gap: 10px; }
 /* kosmos#10681: an item carrying Apple's App Store badge leads, across both columns. The badge is Apple's own
    artwork at its 40px minimum height: black on the light window, white on the dark one (Apple's badge guidelines). */
 .wn-tiles > .wn-tile.wide { grid-column: 1 / -1; align-items: center; }
@@ -54655,6 +54668,10 @@ const WN_HTML = '<div class="rm-back" id="whatsnew">'
   + '<ul class="wn-tiles" id="wn-tiles" hidden></ul>'   // no aria-label (round 12): it would replace the tiles as the dialog's description
   + '<div class="wn-acts">'
   + '<a class="wn-more" id="wn-more" href="' + WN_VERSIONS_PAGE + '" target="_blank" rel="noreferrer noopener">See everything that changed<span class="vh"> (opens in your browser)</span></a></div>'
+  // kosmos#11107: in the markup, not the highlights, so every release's box has it and no file can leave it out.
+  + '<div class="wn-band" id="wn-band"><div class="wn-band-w"><b>Get Kosmos on iPhone</b>'
+  + '<span>Answer your agents and get their notifications, wherever you are.</span></div>'
+  + '<div class="wn-stores">' + wnBadge({ badge: 'app-store' }) + '</div></div>'
   + '</div></div>';
 /* kosmos#10681: an item with a badge is drawn first, whatever its place in the file: the tile layout pairs the rest after
    a wide FIRST tile (engine/whatsnew.js allows one badge a file). Sorts in place, stably, so the others keep their order. */
@@ -54746,9 +54763,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); wnClose(); return; }
   if (e.key !== 'Tab') return;
   e.stopPropagation();
-  // The things to press, in tab order (the X, an App Store badge, kosmos#10681, then the link); Tab stays among them.
+  // The things to press, in tab order: the X, then the rest as they read (an item's App Store badge, kosmos#10681, the
+  // link, then the band's store badges, kosmos#11107); Tab stays among them.
   // Moved here every time, never left to the browser: WebKit (Safari, the iPhone) skips links on Tab by default.
-  const f = [back.querySelector('#wn-x'), ...back.querySelectorAll('.wn-badge'), back.querySelector('#wn-more')].filter(Boolean);
+  const f = [back.querySelector('#wn-x'), ...back.querySelectorAll('.wn-badge, #wn-more')].filter(Boolean);
   if (!f.length) return;
   e.preventDefault();
   const at = f.indexOf(document.activeElement);
