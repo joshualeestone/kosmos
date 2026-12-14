@@ -735,21 +735,17 @@ timedout_report() {
   done
 }
 # kosmos#11064 START
-# A test that started and then has no result line at all (no passed, failed, skipped or time-allowance line) was killed mid-test:
-# xcodebuild records it as "Test crashed with signal term" in the result bundle only, and the summary read "0 failed" with one
-# missing (run 49174149491: the simulator restarted under the test, so every process in it got signal 15). Named here, so a
-# crashed test cannot read as one never scheduled. A test with any result line, on any try, is not one, except in the
-# #10478 relaunch run: a test run again there is judged by its lines in that run alone (review 1), so one killed there is
-# named too, and not called APP DID NOT LAUNCH.
-crashed="$(awk -v mark="${relaunch_mark:-}" '
-  mark != "" && $0 == mark { after = 1; next }
+# A test whose last start has no result line after it (no passed, failed, skipped or time-allowance line) was killed
+# mid-test: xcodebuild records it as "Test crashed with signal term" in the result bundle only, and the summary read
+# "0 failed" with one missing (run 49174149491: the simulator broke and restarted under the test, so every process in it
+# got signal 15). Named here, so a crashed test cannot read as one never scheduled. Judged by its LAST try (review 2): a
+# kill followed by a passing retry is a pass, and a kill after an earlier failed try, in xcodebuild's retry or in the
+# #10478 relaunch run, is a crash, and is not called APP DID NOT LAUNCH. Such a test counts in "failed" too.
+crashed="$(awk '
   match($0, /^Test Case .-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]. /) {
     t = substr($0, 1, RLENGTH); sub(/^Test Case .-\[KosmosUITests\./, "", t); sub(/\]. $/, "", t); sub(/ /, ".", t)
     rest = substr($0, RLENGTH + 1)
-    if (rest ~ /^started/) {
-      if (!(t in seen)) order[++n] = t; seen[t] = 1
-      if (after && !(t in again)) { again[t] = 1; delete done[t] }
-    }
+    if (rest ~ /^started/) { if (!(t in seen)) order[++n] = t; seen[t] = 1; delete done[t] }
     else if (rest ~ /^(passed|failed|skipped|exceeded execution time allowance)/) done[t] = 1
   }
   END { for (i = 1; i <= n; i++) if (!(order[i] in done)) print order[i] }' "$log")"

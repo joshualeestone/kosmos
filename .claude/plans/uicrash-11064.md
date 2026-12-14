@@ -1,6 +1,6 @@
 # uicrash-11064: a UI test killed mid-test is named CRASHED, not left as a missing count (kosmos#11064)
 
-**Finished looks like:** when an iPhone UI test starts and then has no result line, ui-sample.sh's FAIL summary says how many crashed ("75 of 76 ran, 0 failed, 1 crashed (named below)"), names each as `CRASHED <Class.test>: started, then no passed, failed or skipped line (killed mid-test; the result bundle says why, kosmos#11064)`, and puts one error on the CI run naming them. A test with any result line (passed, failed, skipped, or stopped at its time allowance), on any try, is never named.
+**Finished looks like:** when an iPhone UI test starts and then has no result line, ui-sample.sh's FAIL summary says how many crashed ("75 of 76 ran, 0 failed, 1 crashed (named below)"), names each as `CRASHED <Class.test>: started, then no result line (killed mid-test; the result bundle says why, kosmos#11064)`, and puts one error on the CI run naming them. A test is judged by its LAST try: a kill followed by a passing retry is a pass; a kill after an earlier failed try (xcodebuild's retry or the #10478 relaunch run) is a crash, counted in "failed" too, and never called APP DID NOT LAUNCH. A result is passed, failed, skipped, or stopped at its time allowance.
 
 ## Item 2, measured from the result bundle of run 49174149491 (job 2/2)
 - The test was killed about 8 seconds in, not at its 7-minute allowance (420 s).
@@ -21,9 +21,10 @@ ios.ui-sample-crashed-11064.test.js lifts the block and runs it over written log
 - two crashed are each named once, in order, with the CI error;
 - the FAIL line and the report call.
 
-In the #10478 relaunch run a test is judged by its lines there alone, so one killed there is CRASHED, not APP DID NOT LAUNCH (with a control that a second launch failure stays APP DID NOT LAUNCH).
+A test killed on its retry after a failed try is named, in a normal run and in the #10478 relaunch run (where it is CRASHED, not APP DID NOT LAUNCH; control: a second launch failure stays APP DID NOT LAUNCH).
 
-Each of these mutations fails a test: dropping a result kind, naming a test twice, dropping the report call, dropping the relaunch reset, dropping the APP DID NOT LAUNCH exclusion.
+Each of these mutations fails a test: dropping a result kind, naming a test twice, dropping the report call, not resetting a test on each start, dropping the APP DID NOT LAUNCH exclusion.
 
 ## Reviews
 1 (opus): no blocker. Warnings taken: a test killed in the relaunch run was hidden and called APP DID NOT LAUNCH (fixed, two tests); item 2's order of events (the services crashed first, at 01:46:28.98; corrected). Nits taken: an unused awk variable; the CRASHED words now say "no result line". The ten ui-sample test files pass (61), and so do the tree guards.
+2 (sonnet, whole branch): no blocker. Warning taken: a kill on the retry inside the relaunch run was missed and could read as APP DID NOT LAUNCH. Every test is now judged by its last try (simpler than the relaunch-only rule; two tests). Nits taken: the comment and the plan now say "no result line" and that a crashed test counts in "failed" too.

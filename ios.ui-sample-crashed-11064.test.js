@@ -55,6 +55,11 @@ test('#11064: CONTROL, every kind of result line counts as a result, on either t
   assert.deepEqual(r.out, ['N=0']);
 });
 
+test('#11064 review 2: a test killed on its retry, after a failed first try, is named, in a normal run and in the relaunch run', MAC_ONLY, () => {
+  assert.deepEqual(run([tc(A, 'started (Iteration 1 of 2).'), tc(A, 'failed (12.3 seconds).'), tc(A, 'started (Iteration 2 of 2).')]).out.slice(0, 2),
+    ['N=1', 'CRASHED ' + A + ': started, then no result line (killed mid-test; the result bundle says why, kosmos#11064)']);
+});
+
 test('#11064: two crashed are each named once, in the order they first started, and on CI as one error on the run', MAC_ONLY, () => {
   // C is killed on both tries: still named once.
   const r = run([tc(C, 'started (Iteration 1 of 2).'), tc(A, 'started (Iteration 1 of 2).'), tc(C, 'started (Iteration 2 of 2).'), tc(B, 'started (Iteration 1 of 2).'), tc(B, 'failed (2.0 seconds).')],
@@ -104,6 +109,13 @@ test('#11064 review 1: a test killed in the relaunch run is CRASHED, not APP DID
   const r = failSummary([...firstRunNoLaunch, tc(A, 'started')]);
   assert.equal(r.err, '');
   assert.match(r.out[0], /^FAIL {2}ui-sample: 1 of 1 ran, 1 failed, 1 crashed \(named below\) \(xcodebuild exited 65\)$/);
+  assert.ok(r.out.includes('CRASHED ' + A + ': started, then no result line (killed mid-test; the result bundle says why, kosmos#11064)'), r.out.join('\n'));
+  assert.ok(!r.out.some((l) => l.startsWith('APP DID NOT LAUNCH')), r.out.join('\n'));
+});
+
+test('#11064 review 2: in the relaunch run, a launch failure and then a kill on the retry is CRASHED, not APP DID NOT LAUNCH', MAC_ONLY, () => {
+  const r = failSummary([...firstRunNoLaunch, tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed (65.7 seconds).'), tc(A, 'started')]);
+  assert.equal(r.err, '');
   assert.ok(r.out.includes('CRASHED ' + A + ': started, then no result line (killed mid-test; the result bundle says why, kosmos#11064)'), r.out.join('\n'));
   assert.ok(!r.out.some((l) => l.startsWith('APP DID NOT LAUNCH')), r.out.join('\n'));
 });
