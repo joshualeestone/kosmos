@@ -71,6 +71,7 @@ kosmos#10841 (merged in #10882 since) and this branch leaves setup.sh as it is.
 the shipped script, count held at 6/2/2), its control (sam present: reads sam's own), and BOARD (status.js reads, plus
 every tmux `-t` in status.js pinned with exactPane, count held at 10). On today's main SUPERVISOR and BOARD fail; the
 control passes on both. `server.launch-terminal-2129.test.js` updated to the exact spelling.
+All three tests need a real tmux, so all skip on Windows; `tools/windows-tests.js` lists the file in ALL_SKIP_OK with why.
 
 ## Order with the other branches
 
