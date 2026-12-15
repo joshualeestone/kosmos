@@ -125,7 +125,9 @@ class RoomsLogicTest {
     @Test fun thePlaceAfterARefusedOneIsInTheMacsOrder() {
         fun at(vararg places: String?) = places.mapIndexed { i, p -> timed("r$i", minute(1)).copy(place = p) }
         val t = "2026-10-22T15:00:01"
-        assertEquals("the number as a number: 9 before 10", "$t.000Z|10", Rooms.placeAfter(at("$t.000Z|10", "$t.500Z|0", "$t.000Z|9"), "$t.000Z|9"))
+        assertEquals("a later time, and the number as a number: 9 before 10", "$t.500Z|9",
+            Rooms.placeAfter(at("$t.000Z|3", "$t.900Z|0", "$t.500Z|10", "$t.500Z|9"), "$t.000Z|2"))
+        assertNull("never a higher number at the refused time", Rooms.placeAfter(at("$t.000Z|3"), "$t.000Z|2"))
         assertEquals("the time as text: .300Z is before Z", "${t}Z|0", Rooms.placeAfter(at("${t}Z|0"), "$t.300Z|0"))
         assertNull("so the other way round there is none", Rooms.placeAfter(at("$t.300Z|0"), "${t}Z|0"))
         assertNull("the refused place itself is not after it", Rooms.placeAfter(at("$t.000Z|1"), "$t.000Z|1"))

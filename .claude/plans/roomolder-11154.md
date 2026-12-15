@@ -10,14 +10,13 @@ can show. This is the other one: earlier pages are loaded and the oldest post sh
 ## What changes (android/ only)
 
 1. `Rooms.Row.place`: the Mac's `key` for the row, on every kind.
-2. `Rooms.placeAfter`: the oldest shown row after the refused place. After is the Mac's order: stored time as text, then
-   the number, so it is the nearest one. The Mac's own `key` is used, never a place built from a time ("<at>|0"), which
+2. `Rooms.placeAfter`: the oldest shown row with a later stored time, compared as text. A higher number at the same time is
+   never tried: the Mac refuses "<at>|<k>" when it has no more than k rows of that time, so it refuses those too. The Mac's own `key` is used, never a place built from a time ("<at>|0"), which
    could name a row earlier than the one shown and so skip rows between them.
 3. `Rooms.olderAfterRead`: a 400 moves the place and keeps the count. `RoomsPoller.loadOlder` reads again, at most 5 reads
    after the refused one, then Try again. The last refusal moves the place too, so Try again starts at a new one.
 4. `RoomState.placeLost`: no shown row is after the refused place. The next newest page's own count and place are taken.
 5. A refresh that moved the place meanwhile stops the steps (the check `olderAfterRead` already had).
-
 6. `RoomScreen`: the read that starts by itself at the top is also keyed on `loadingOlder`. Without it, a refresh that moved
    the place during a read left the reader at the top with no spinner, no Try again and no further read.
 
@@ -40,4 +39,4 @@ reason, a pull would cost up to 5 extra reads and the place would move to a row 
 
 ## Done when
 
-- The card's seven cases pass in `RoomsPollerTest` and fail with the rule removed; the whole Android suite passes.
+- The card's cases pass in `RoomsPollerTest` and fail with the rule removed; the whole Android suite passes.
