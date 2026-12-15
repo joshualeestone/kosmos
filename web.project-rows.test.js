@@ -65,7 +65,7 @@ const SCRIPT = PAGE.match(/<script>([\s\S]*?)<\/script>/)[1];
 test('the painter emits the head (name with its bubble, status), then the description, then the agents; no folder chip anywhere', () => {
   const at = SCRIPT.indexOf('function projectCard(');
   const fn = SCRIPT.slice(at, SCRIPT.indexOf('\n}\n', at) + 3);
-  const head = fn.indexOf("'<span class=\"pjcard-h\"><span class=\"pjname\"><b>'");
+  const head = fn.indexOf("'<span class=\"pjcard-h\"><span class=\"pjname\">'");
   const pill = fn.indexOf("'<span class=\"pjpill ' + pill.cls + '\">'");
   const desc = fn.indexOf("'<span class=\"pc-t\">'");
   const faces = fn.indexOf('+ facesRow');

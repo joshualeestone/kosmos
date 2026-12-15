@@ -5063,6 +5063,21 @@ test('an agent can be created reporting to somebody, and it is stored not guesse
   assert.equal(store.readProfile(name).reportsTo, 'thelead');
 });
 
+test('kosmos#11188: an agent made with a marketplace team keeps its key; one made alone has none; a bad key is refused', () => {
+  const store = require('./store');
+  recorder();
+  create.setDryRun(false);
+  const made = create.createAgent({ ...BINS, name: 'teamborn', role: 'pm', fromTeam: 'month-end-close' });
+  assert.equal(made.outcome, create.OUTCOME.CREATED, made.because);
+  assert.equal(store.readProfile('teamborn').fromTeam, 'month-end-close');
+  const alone = create.createAgent({ ...BINS, name: 'aloneborn', role: 'pm' });
+  assert.equal(alone.outcome, create.OUTCOME.CREATED, alone.because);
+  assert.equal(store.readProfile('aloneborn').fromTeam, undefined);
+  const bad = create.createAgent({ ...BINS, name: 'badborn', role: 'pm', fromTeam: '../x' });
+  assert.equal(bad.outcome, create.OUTCOME.REFUSED);
+  assert.equal(fs.existsSync(create.workerDir('badborn')), false, 'the refusal left a worker folder behind');
+});
+
 test('an agent with no answer has no reporting line at all', () => {
   const name = 'unreported';
   recorder();

@@ -2334,6 +2334,7 @@ const SCREENS = [
     await openTab(page, 'projects');
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+    if (DATA.teamOf) await page.waitForFunction((t) => { const r = document.querySelector('#pj-room'); return r && r.innerText.includes(t); }, DATA.room[2][2].slice(0, 30), { timeout: 8000 });   // kosmos#11188: never an empty room
     await page.evaluate(() => {
       const r = document.querySelector('#pj-room');
       if (!r) return;
@@ -5179,6 +5180,63 @@ function busyCards(body, busy) {
   };
   walk(body);
 }
+/* kosmos#11188: teams added from the marketplace beside a hand-made project. Pictures: --faces, the catalogue's own
+   portraits of made-up people, named by claim. The board keeps and sends
+   each team's key; `teamOf` adds only its name and look, which the throwaway board has no catalogue to read. */
+const TL_CLOSE = { key: 'month-end-close', label: 'Month-End Close Team', look: { icon: 'coins', colour: 'green' } };
+const TL_INBOX = { key: 'support-inbox', label: 'Support Inbox Team', look: { icon: 'people', colour: 'pink' } };
+DATA_SETS.teamlook = {
+  ...DATA_SETS.store,
+  agents: [
+    { claim: 'alessandra', title: '', name: 'Alessandra', role: 'Close Lead' },
+    { claim: 'xander', title: '\u280b Drafting the November accruals', name: 'Xander', role: 'Journal Entry Preparer' },
+    { claim: 'celeste', title: '\u2819 Reconciling the operating account', name: 'Celeste', role: 'Reconciliation Specialist' },
+    { claim: 'beckett', title: '', name: 'Beckett', role: 'Variance Analyst' },
+    { claim: 'viviana', title: '\u2839 Sorting this morning\'s messages', name: 'Viviana', role: 'Inbox Sorter' },
+    { claim: 'derek', title: '', name: 'Derek', role: 'Reply Drafter' },
+    { claim: 'dana', title: '', name: 'Dana', role: 'Writer' },
+  ],
+  you: { name: 'Sam Rivera', does: 'Runs a small home goods business' },
+  chatAgent: 'xander', askAgent: 'alessandra',
+  projectName: 'Month-End Close',
+  projectAgents: ['alessandra', 'xander', 'celeste', 'beckett'],
+  projectDescription: 'Every month closed on the day you set, with each entry drafted with its support and each reconciliation ready to sign.',
+  room: [['alessandra', [], 'November close is open. Xander has the accruals, Celeste has the bank, Beckett has the variances.'],
+    ['celeste', [], 'The operating account matches the statement to the cent. Two checks are still uncleared, both listed.'],
+    ['xander', ['alessandra'], 'Rent, insurance and payroll accruals are drafted, each with its source file attached. They are ready for approval.']],
+  chat: [['you', 'Morning Xander. Where are we on the accruals?'],
+    ['xander', 'Rent, insurance and payroll are drafted, each with the file its figure comes from.'],
+    ['you', 'Great. What is left?'],
+    ['xander', 'Only depreciation. I will have it to Alessandra this afternoon.']],
+  ask: 'Three entries are ready to post: rent, insurance and payroll. Do you approve them?',
+  tasks: [['Draft the recurring entries', 'xander'], ['Reconcile the operating account', 'celeste'], ['Explain the change in freight costs', 'beckett']],
+  commitments: { xander: 'Task 1: the November accruals', celeste: 'Task 2: the operating account', beckett: 'Task 3: freight costs' },
+  secondProject: { name: 'Support Inbox', fromTeam: 'support-inbox', agents: ['viviana', 'derek'], description: 'Each customer message sorted, and each routine one given a draft reply for you to check and send.' },
+  files: ['close-checklist.md', 'trial-balance-november.xlsx', 'payroll-register.pdf', 'accrual-payroll.xlsx', 'insurance-schedule.xlsx',
+    'accrual-insurance.xlsx', 'lease-agreement.pdf', 'accrual-rent.xlsx', 'fixed-assets.xlsx', 'entries-for-approval.pdf'],
+  thirdProject: { name: 'Launch the spring catalogue', agents: ['dana'], description: 'Written, priced and at the printer by the 3rd.' },
+  projectTeam: 'month-end-close',
+  teamOf: { agents: { alessandra: TL_CLOSE, xander: TL_CLOSE, celeste: TL_CLOSE, beckett: TL_CLOSE, viviana: TL_INBOX, derek: TL_INBOX } },
+  busy: {
+    alessandra: { model: 'claude-opus-5-5', modelName: 'Claude Opus 5.5', tokens: 305000 },
+    xander: { model: 'claude-sonnet-5-5', modelName: 'Claude Sonnet 5.5', tokens: 490000 },
+    celeste: { model: 'claude-sonnet-5-5', modelName: 'Claude Sonnet 5.5', tokens: 210000 },
+    beckett: { model: 'claude-haiku-5-5', modelName: 'Claude Haiku 5.5', tokens: 110000 },
+    viviana: { model: 'claude-haiku-5-5', modelName: 'Claude Haiku 5.5', tokens: 240000 },
+    derek: { model: 'claude-sonnet-5-5', modelName: 'Claude Sonnet 5.5', tokens: 160000 },
+    dana: { model: 'claude-sonnet-5-5', modelName: 'Claude Sonnet 5.5', tokens: 590000 },
+  },
+};
+function layTeams(body) {
+  const walk = (v) => {
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (!v || typeof v !== 'object') return;
+    const known = v.team && typeof v.team === 'object' ? [TL_CLOSE, TL_INBOX].find((x) => x.key === v.team.key) : null;
+    if (known) v.team = known;
+    Object.entries(v).forEach(([k, x]) => { if (k !== 'team') walk(x); });
+  };
+  walk(body);
+}
 let FACES_DIR = null;   // --faces: pictures for the seeded agents and the person
 /* #5782 review: an agent's report is a claim stamped when it is made, and the board calls it stale after 30 minutes
    (engine/commitments.js STALE_AFTER_MS). A long sweep or a --keep board would then show "last reported N minutes ago"
@@ -5215,7 +5273,8 @@ function seedFiles(roots) {
   const store = require(path.join(REPO, 'engine', 'store'));
   for (const a of AGENTS) {
     const role = a.claim === DATA.chatAgent && LEAK_CONTROL === 'page' ? a.role + ', ' + PLANTED_EMAIL : a.role;
-    store.writeProfile(a.claim, { displayName: a.name, role, ...(a.reportsTo ? { reportsTo: a.reportsTo } : {}) });
+    store.writeProfile(a.claim, { displayName: a.name, role, ...(a.reportsTo ? { reportsTo: a.reportsTo } : {}),
+      ...(DATA.teamOf && DATA.teamOf.agents[a.claim] ? { fromTeam: DATA.teamOf.agents[a.claim].key } : {}) });   // kosmos#11188
   }
   /* #5782: --faces, through the engine's own picture writers (the same doors Settings uses). A folder with no
      picture for someone leaves them on their initial, as today. */
@@ -5269,7 +5328,7 @@ function seedFiles(roots) {
   if (DATA.fresh) return;   // a new person: no files, no question (DATA_SETS.fresh)
   const chatFiles = require(path.join(REPO, 'engine', 'dmfiles')).filesDir(DATA.chatAgent);
   fs.mkdirSync(chatFiles, { recursive: true });
-  const fileNames = ['catalogue-copy-pages-1-to-8-final-reviewed-by-cleo.docx', 'prices.xlsx', 'photographer-brief.pdf',
+  const fileNames = DATA.files || ['catalogue-copy-pages-1-to-8-final-reviewed-by-cleo.docx', 'prices.xlsx', 'photographer-brief.pdf',
     'notes.md', 'cover.png', 'linen-range.csv', 'spring-2026-print-schedule.pdf', 'draft-2.docx',
     'invoice-0412.pdf', 'studio-quote.pdf', 'page-9-layout.png', 'captions.md'];
   fileNames.forEach((f, i) => {
@@ -5428,7 +5487,8 @@ async function seed(base, roots) {
   };
   // A new person has no project yet (DATA_SETS.fresh).
   if (DATA.fresh) return { projectId: null, chatAgent: DATA.chatAgent, askAgent: DATA.askAgent, outsider: null };
-  const made = await post('/api/projects', { name: 'Launch the spring catalogue', agents: DATA.projectAgents,
+  const made = await post('/api/projects', { name: DATA.projectName || 'Launch the spring catalogue', agents: DATA.projectAgents,
+    ...(DATA.projectTeam ? { fromTeam: DATA.projectTeam } : {}),   // kosmos#11188
     ...(DATA.projectDescription ? { description: DATA.projectDescription } : {}) });
   const pid = made.project && made.project.id;
   if (!pid) throw new Error('seed: the board made no project');
@@ -5438,6 +5498,7 @@ async function seed(base, roots) {
   }
   freshCommitments();
   await post('/api/projects', DATA.secondProject);
+  if (DATA.thirdProject) await post('/api/projects', DATA.thirdProject);
   const t0 = Date.now() - 1800e3;
   const stamp = (min) => new Date(t0 + min * 60e3).toISOString();
   /* kosmos#7233: since #7185 no reader is given a room row stamped before its project's createdAt (an earlier project of
@@ -5851,9 +5912,17 @@ async function run() {
                     if (!body || typeof body !== 'object') return await r.fulfill({ response: res });
                     body.connection = { ...(body.connection || {}), state: 'connected' };
                     if (DATA.busy) busyCards(body, DATA.busy);   // #6051: page only, like `connected`
+                    if (DATA.teamOf) layTeams(body);   // kosmos#11188
                     return await r.fulfill({ response: res, json: body });
                   } catch { await r.abort().catch(() => {}); }
                 });
+              }
+              if (DATA.teamOf) {   // kosmos#11188
+                await ctx.route((u) => new URL(u).pathname === '/api/projects', async (r) => {
+                  if (r.request().method() !== 'GET') return r.continue();
+                  try { const res = await fetchBoard(r); const body = await res.json(); layTeams(body); return await r.fulfill({ response: res, json: body }); } catch { await r.abort().catch(() => {}); }
+                });
+                await ctx.addInitScript(() => { const add = () => { if (!document.head) return false; const st = document.createElement('style'); st.textContent = '.asb, .asb-close, #sbadge { display: none !important; }'; document.head.appendChild(st); return true; }; if (!add()) document.addEventListener('DOMContentLoaded', add); });
               }
               await ctx.addInitScript((t) => { try { localStorage.setItem('kosmos-theme', t); } catch { /* no storage */ } }, theme);
               // #6403: the switcher's one-time tip is not part of any screen here. This runs on every load, so a screen that

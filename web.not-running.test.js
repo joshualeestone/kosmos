@@ -57,6 +57,9 @@ function board({ mangle = false } = {}) {
   fs.mkdirSync(nodePath.join(sb, 'workers', 'ghosty'), { recursive: true });
   fs.writeFileSync(nodePath.join(profiles, 'ghosty.json'),
     JSON.stringify({ role: 'Copywriter', displayName: 'Ghosty' }));
+  // kosmos#11188: a stopped agent that came with a marketplace team (this board has no catalogue, so only its key is known)
+  fs.mkdirSync(nodePath.join(sb, 'workers', 'teamy'), { recursive: true });
+  fs.writeFileSync(nodePath.join(profiles, 'teamy.json'), JSON.stringify({ role: 'Close Lead', displayName: 'Teamy', fromTeam: 'month-end-close' }));
 
   /* One good line so the read is PARTIAL rather than total, and its session is
      not one of ours, so nothing here is offline merely by being unseen. */
@@ -147,6 +150,13 @@ test('the route puts a known, not-running agent in the roster', () => {
   assert.equal(row.state, 'stopped');
 });
 
+test('kosmos#11188: a stopped agent keeps the team it came with; one made alone says it has none', () => {
+  const teamy = board().agents.find((a) => a.sessionName === 'teamy');
+  assert.ok(teamy && teamy.running === false, 'fixture: the stopped team agent is not on the board');
+  assert.deepEqual(teamy.team, { key: 'month-end-close', label: null, look: null });
+  assert.equal(offlineRow().team, null);
+});
+
 test('the row carries no reading, absent rather than blank or unknown', () => {
   /* ⚠️ The memory and the task do not EXIST for a stopped agent, and the
      transcript holds yesterday's model. "Unknown" would mean we tried and could
@@ -159,7 +169,7 @@ test('the row carries no reading, absent rather than blank or unknown', () => {
 
 test('the tiles count them apart, and the row closes', () => {
   const body = board();
-  assert.equal(body.counts.notRunning, 1);
+  assert.equal(body.counts.notRunning, 2);   // ghosty and teamy
   const running = body.agents.filter((a) => a.running !== false).length;
   assert.equal(body.counts.total, running + body.counts.notRunning,
     'the headline total is not what is running plus what is not');
