@@ -1,6 +1,6 @@
 # kosmos#11125: one maybe set for write failures, on both CLIs
 
-Card: #11125. Stacked on isitrunning-11123 (#11133), which touches the same lines; rebases onto main once #11133 merges.
+Card: #11125. Built on isitrunning-11123 (#11133), which touches the same lines; rebased onto main after #11133 merged (2026-12-15).
 
 ## Decision (also on the card)
 - A write is a maybe (it may have happened, do not send it again) after curl 8, 18, 28, 52, 55, 56 and 92: each can come
@@ -24,6 +24,10 @@ Card: #11125. Stacked on isitrunning-11123 (#11133), which touches the same line
 ## Not done here
 - Rewording "did not answer in time" for 8, 55 and 92, and the many-task close sentence, on both CLIs: left so this change
   stays about exit codes and the set. Weakest premise: that wording is loose for a send failure.
+
+- Curl 16, 23 and 61 on a single write stay exit 1 on the Mac (Windows and the many-task close read every failure
+  but the nothing-sent list as a maybe). Rare, and widening _write_maybe_rc changes every case list the guard holds;
+  a follow-up card takes it. Weakest premise: 23 (a local write error) comes after the board answered.
 
 ## Tests
 - cli.maybecodes-11125.test.js: the set, fail_write's two exits, and the source guard over every case list.

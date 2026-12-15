@@ -3408,7 +3408,7 @@ cmd_msg() {
     _keep_piped maybe   # a piped message keeps its copy, as before (the Windows CLI keeps none)
     exit 3
   elif [ "$rc" -ne 0 ]; then
-    say_unreached "send that" "$rc" write   # #4466: a cut reply (52/56) is busy too, not "is it running?"
+    say_unreached "send that" "$rc" write   # #4466: a cut reply (_write_maybe_rc's set) is busy too, not "is it running?"
     _keep_piped   # kosmos#9243: a cut reply (_write_maybe_rc's set) is always asked once more, so it ends above, as a maybe
     exit 1
   fi
@@ -3858,7 +3858,7 @@ cmd_reply() {
     say "Kosmos was slow to answer and we stopped waiting. Your reply may have been kept: $_reply_check"
     exit 3
   elif [ "$rc" -ne 0 ]; then
-    say_unreached "keep that" "$rc" write "$_reply_check"   # #4466: a cut reply (52/56) is busy too, not "is it running?"
+    say_unreached "keep that" "$rc" write "$_reply_check"   # #4466: a cut reply (_write_maybe_rc's set) is busy too, not "is it running?"
     # kosmos#11119: a cut reply may have been kept, so it is a maybe (exit 3) like the timeout above and like cmd_msg
     # (kosmos#9243), and keeps a piped copy for the did-not case; anything else was not sent (exit 1).
     case "$rc" in 8|18|52|55|56|92) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
@@ -4393,7 +4393,7 @@ cmd_post() {
     say "Kosmos is still delivering that post and we stopped waiting. Do not re-post; the room screen shows who got it."
     exit 3
   elif [ "$rc" -ne 0 ]; then
-    say_unreached "post that" "$rc" write   # #4466: a cut reply (52/56) is busy too, not "is it running?"
+    say_unreached "post that" "$rc" write   # #4466: a cut reply (_write_maybe_rc's set) is busy too, not "is it running?"
     # kosmos#11122: a cut post (asked once more, and cut or refused again) may have landed: a maybe, exit 3, as cmd_reply.
     case "$rc" in 8|18|52|55|56|92) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
   fi
@@ -7046,7 +7046,7 @@ cmd_react() {
     say "Kosmos was slow to answer and we stopped waiting. Your reaction may have landed; check the room before reacting again, because reacting again takes it back off."
     exit 3
   elif [ "$rc" -ne 0 ]; then
-    fail_write "keep that reaction" "$rc"   # #4466: a cut reply (52/56) is busy too, not "is it running?"
+    fail_write "keep that reaction" "$rc"   # #4466: a cut reply (_write_maybe_rc's set) is busy too, not "is it running?"
   fi
   # #1704 PR2: the board is serving another Kosmos. A reaction is not kept: it
   # toggles room state this agent cannot see from here. The sentence equals
@@ -9605,7 +9605,7 @@ KOSMOS_PIECES
             # from the board check, 7), could not read its own header file (26), or kosmos_curl refused
             # before sending (96-99, #1765) or was interrupted (130). Anything else came after the request may have gone
             # (as the Windows command reads a failure), so that one may have closed.
-            case "$_r" in 1|2|3|5|6|7|26|96|97|98|99|130) _left="$_n" ;; esac
+            case "$_r" in 1|2|3|5|6|7|26|35|96|97|98|99|130) _left="$_n" ;; esac
             continue
           fi
           _code="${_b##*$'\n'}"; _b="${_b%$'\n'*}"

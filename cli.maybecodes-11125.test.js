@@ -118,4 +118,8 @@ test('#11125 the many-task close: its nothing-sent list and the maybe set never 
   const notSent = m[1].split('|').map(Number);
   for (const c of MAYBE) assert.ok(!notSent.includes(c), `close-many calls ${c} nothing-sent, the maybe set calls it a maybe`);
   for (const c of [7, 96, 97, 98]) assert.ok(notSent.includes(c), `CONTROL: ${c} sent nothing and must be in the list`);
+  // review 7: the in-loop "not tried" list must be the same list, or a stopped task drops out of "Not tried".
+  const inLoop = /case "\$_r" in ([0-9|]+)\) _left="\$_n" ;; esac/.exec(src);
+  assert.ok(inLoop, 'the close-many in-loop nothing-sent list was not found');
+  assert.deepEqual(inLoop[1].split('|').map(Number), notSent, 'the two close-many nothing-sent lists differ');
 });
