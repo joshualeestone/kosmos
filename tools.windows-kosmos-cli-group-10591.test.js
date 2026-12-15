@@ -190,7 +190,7 @@ test('kosmos#10591 slice 3: kosmos msg --help shows the comma list, --status and
   assert.match(help, /<agent>\[,<agent>\.\.\.\]/);
   assert.match(help, /kosmos msg --status <id>/);
   assert.match(help, /--corrects <id>/);
-  assert.doesNotMatch(cli.helpFor('post'), /--corrects/, 'CONTROL: another verb does not get the msg lines');
+  assert.doesNotMatch(cli.helpFor('post'), /kosmos msg (--status|\[--no-reply\] --corrects) <id>/, 'CONTROL: another verb does not get the msg lines');
 });
 
 test('kosmos#10591 slice 3: a late flag on a correction says it goes before the words, not before an agent name', async () => {

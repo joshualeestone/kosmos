@@ -14,7 +14,7 @@
  *     Undo while the first is on its way sends nothing, even after a repaint gives a fresh button;
  *   - the kind, the pinner and the post text are drawn in colours that pass AA against the strip's background;
  *   - on a touchscreen (hover: none) Unpin is at least 44px tall;
- *   - a pin whose post is not in this room says so;
+ *   - a pin whose post is not in this room says so, and one whose post was corrected says it was replaced (kosmos#11171);
  *   - CONTROL: a read with no pinned list leaves the strip hidden, taking no height;
  *   - Unpin posts room/unpin with the kind and reads the room again; a refused unpin says so, reads the room (another screen may have unpinned it) and Unpin works again;
  *   - "Pin to the top" in a room post's message menu posts room/pin with that post and kind status; a 404 says the
