@@ -87103,7 +87103,9 @@ function teamLiveHtml(p) {
   const open = (p.tasks || []).filter((t) => t && !(t.progress && t.progress.closed));
   const holds = (t, who) => (Array.isArray(t.parts) ? t.parts : []).some((x) => x && x.who === who && !x.closedAt);
   const task = (t, line) => '<button type="button" class="tlv-task" data-live-task="' + Number(t.number) + '"><small>' + esc(line) + '</small><b>' + esc(t.sentence || t.title || t.what || '') + '</b></button>';
-  const forYou = (t) => t.builtAt || (t.onHold === true && t.onHoldForPerson === true);
+  const elsewhere = (t) => (t.builtWaitingOn === 'review' ? 'a review' : t.builtWaitingOn === 'release' ? 'a release' : '');   // a built task that does not wait on the person
+  const forYou = (t) => (t.builtAt ? !elsewhere(t) : t.onHold === true && t.onHoldForPerson === true);
+  const about = (t) => 'Task ' + Number(t.number) + (t.builtAt ? ' · built, waiting on ' + elsewhere(t) : t.onHold === true ? ' · on hold' : '');
   const members = (p.agents || []).map((m) => memberWithOneState(m)).filter(Boolean);
   const lanes = members.map((m) => {
     const card = boardCardOf(m.sessionName) || m;
@@ -87112,8 +87114,12 @@ function teamLiveHtml(p) {
     return '<div class="tlv-lane" data-live-agent="' + esc(m.sessionName) + '"><div class="tlv-who">' + tkFace(p, m.sessionName)
       + '<span class="tlv-n"><b>' + esc(m.name) + '</b>' + (m.role ? '<small>' + esc(roleLine({ role: m.roleHere || m.role }, ROLE_TITLES)) + '</small>' : '')
       + '<span class="tlv-st">' + (GLYPH[st] || '') + esc(stateCopyOf(card).label) + '</span></span></div>'
-      + '<div class="tlv-work">' + (mine.length ? mine.map((t) => task(t, 'Task ' + Number(t.number) + (t.onHold === true ? ' \u00b7 on hold' : ''))).join('') : '<p class="tlv-none">No open task here.</p>') + '</div></div>';
+      + '<div class="tlv-work">' + (mine.length ? mine.map((t) => task(t, about(t))).join('') : '<p class="tlv-none">No open task here.</p>') + '</div></div>';
   });
+  // An open task in no lane above: nobody has it, or whoever has it is not on this project.
+  const loose = open.filter((t) => !forYou(t) && !members.some((m) => holds(t, m.sessionName)));
+  if (loose.length) lanes.push('<div class="tlv-lane tlv-loose"><div class="tlv-who"><span class="tlv-n"><b>With nobody here</b></span></div><div class="tlv-work">'
+    + loose.map((t) => task(t, about(t))).join('') + '</div></div>');
   const asks = members.filter((m) => typeof m.needsYouHere === 'string' && m.needsYouHere);
   const yours = open.filter(forYou);
   const you = asks.map((m) => '<button type="button" class="tlv-task" data-pn-open="' + esc(m.sessionName) + '"><small>' + esc(m.name) + (m.needsYouHere === 'question' ? ' is asking' : ' needs you') + '</small><b>'
@@ -87131,7 +87137,12 @@ function paintTeamLive(p) {
   sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.live === '1') === on)));
   if (!on) return;
   const html = teamLiveHtml(p);
-  if (box.__html !== html) { box.__html = html; box.innerHTML = html; }
+  if (box.__html === html) return;
+  const at = box.contains(document.activeElement) ? document.activeElement.dataset : null;   // a repaint keeps the keyboard's place
+  box.__html = html; box.innerHTML = html;
+  if (!at) return;
+  const back = [...box.querySelectorAll('button')].find((b) => (at.liveTask ? b.dataset.liveTask === at.liveTask : b.dataset.pnOpen === at.pnOpen));
+  if (back) back.focus();
 }
 document.getElementById('pj-live-sw').addEventListener('click', (e) => {
   const b = e.target.closest('[data-live]');
