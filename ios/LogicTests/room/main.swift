@@ -3043,6 +3043,10 @@ do {
           "the strip is capped at 40% of the room's height, as the board's 40vh")
     check(projectsView.contains("pins = [:]; pinNotes = [:]"), "another account or computer starts with no pins (reset)")
     check(roomView.contains("if let arch = archiveShown { archiveHead(arch) }\n            pinStrip   // kosmos#11129"), "the strip shows above the thread, in the archive and a search too")
+    // Outside the strip's own background (after it), so in dark the gap is the room's, not the strip's card.
+    let stripSrc = roomView.components(separatedBy: "@ViewBuilder private var pinStrip: some View {").last?.components(separatedBy: "private func pinLines(").first ?? ""
+    let cardAt = stripSrc.range(of: ".background(Palette.card)"), gapAt = stripSrc.range(of: ".padding(.top, store.needsNotice(project.id) == nil ? 0 : 8)")
+    check(cardAt != nil && gapAt != nil && cardAt!.upperBound <= gapAt!.lowerBound, "8 pt of plain room sits between the need-you banner and the strip, only while the banner shows")
     check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: Board.roomPinPostOk(row.id) ? { pinPost(row) } : nil,")
           && roomView.contains("if let pin { Button(Board.roomPinAction, action: pin) }"), "a room post's sheet and VoiceOver offer Pin to the top")
     check(extras.contains("row(Board.roomPinAction, \"pin\") { after(pin); dismiss() }"), "the sheet's row runs the pin once it has gone")
