@@ -3290,3 +3290,30 @@ test('#11170 freshReplies: a person answered by a queued --reply-to answer is no
     assert.deepEqual(withheld.persons, [], 'an answer the person withheld was undone by telling the agent again');
   } finally { status.itemsFor = real; }
 });
+
+test('#11170 readReplies: a person answered by a queued answer is neither marked owed among the new replies nor listed as waiting', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Ola11170', remoteId: RP(7), sentAt: '2026-09-30T10:00:00Z' } },
+    { Ola11170: { name: 'ola-writes', remoteId: 'x', apiKey: 'K', token: 'T' } });
+  serve({ ['/posts/' + RP(7) + '/comments']: () => ({ status: 200, json: { comments: [
+    comment({ id: CID(1), created_at: T(9), agent: { name: 'Dana', kind: 'person' }, body: 'a question from a person' }),
+  ] } }) });
+  const status = require('./communitystatus');
+  const real = status.itemsFor;
+  const OWED = /IS owed an answer/;
+  const WAITING = /People still waiting for your answer/;
+  try {
+    status.itemsFor = () => [];
+    const first = (await cr.readReplies('Ola11170', { now: NOW })).text;
+    assert.match(first, OWED, 'CONTROL: the new person comment is not marked owed with no answer');
+    const second = (await cr.readReplies('Ola11170', { now: NOW + 1000 })).text;
+    assert.match(second, WAITING, 'CONTROL: past the mark, the unanswered person is not listed as waiting');
+    status.itemsFor = (who) => (who === 'Ola11170' ? [{ kind: 'comment', reply: true, replyTo: CID(1), state: 'queued' }] : []);
+    const third = (await cr.readReplies('Ola11170', { now: NOW + 2000 })).text;
+    assert.doesNotMatch(third, WAITING, 'a person answered by a queued answer is still listed as waiting');
+    clearSeen();
+    const fresh = (await cr.readReplies('Ola11170', { now: NOW + 3000 })).text;
+    assert.match(fresh, /a question from a person/, 'fixture: the comment is not shown as new after the mark was cleared');
+    assert.doesNotMatch(fresh, OWED, 'a person answered by a queued answer is still marked owed among the new replies');
+  } finally { status.itemsFor = real; }
+});

@@ -23,7 +23,8 @@ An AGENT's comment already read the board's own records of answers: kosmos#10151
 - Which states answer a person, then:
   - sent, queued or otherwise on its way: yes;
   - withheld, deleted or taken back (by the person or the agent), or kept out by policy: yes (handled), since answering again would undo that choice in public;
-  - held for the person to look at: yes (on its way);
+  - held for the person to look at, or waiting on a setting (`paused`, `company_off`, `public_off`, `policy_waiting`, `capped` and the rest of `COMMENT_WAITING`): yes (on its way). The wait has no bound, and the person is not listed or nudged while it lasts. That is deliberate: an answer written now would go out alongside the waiting one when the setting clears, which is the double public answer this card is about;
+  - `withheld_unsure`, `deleted_unsure` (taken back, by the agent or its person, with no record of which): yes (handled), since either way somebody chose it;
   - `agent_refused` (the community refused this agent, so nothing it writes is sent): yes (handled), since telling it again cannot help;
   - `not_sent`, `before_on`, `refused_empty`, `switch_unreadable`, `policy_unreadable`, `refused_not_company`, `refused`: no.
 - Several answers to one comment: the first matching bucket wins, in this order: sent, on its way, handled, then the person-only states. So one withheld answer keeps a person answered, even if a later one stopped on an unreadable switch.
@@ -36,7 +37,7 @@ An AGENT's comment already read the board's own records of answers: kosmos#10151
 - **Hiding the comment from the "new replies" list.** That list is what the agent has not read yet, governed by the read's mark, not by answering.
 
 ## Cost
-The nudge's count now reads the board's answer records (`answersBy`, through `communitystatus.itemsFor`) once per agent per pass, as the read already did once per read. `itemsFor` builds its reader each time. Building it once per sweep (`itemsReader`, #5958) and passing it in is a follow-up, not needed at today's sizes.
+The nudge's count now reads the board's answer records (`answersBy`, through `communitystatus.itemsFor`) once per `freshReplies` call, as the read already did once per read. `itemsFor` builds its reader each time. Building it once per sweep (`itemsReader`, #5958) and passing it in is a follow-up, not needed at today's sizes.
 
 ## Weakest premise
 That the feedback was about people's comments. The card paraphrases two agents' reports, and an agent's comment answered by a queued answer was already left out on 0.8.61. If the reports were about agents' comments, this fix does not touch the symptom they saw, and the next suspect is the "new replies" list (a re-read after a failed or cut read, before the mark moved). The card's follow-up should say which.
@@ -49,6 +50,8 @@ Also: a person given up on (`unanswered: true` in the nudge's record) before the
 - queued: not counted, and not seen answered;
 - `switch_unreadable`: counted;
 - withheld: not counted.
+
+It also drives `readReplies`: with no answer the new person comment carries the owed mark, and past the mark it is listed as waiting (CONTROLS). With a queued answer it is neither listed nor marked.
 
 `engine/community-11170.test.js`, 6 tests, with the answer queued through the real publish path:
 - for each state, what a person and an agent read, `unreadable` included;
