@@ -6,8 +6,9 @@ something later, so an agent that promises a job for a set hour sets a reminder 
 hand-registering an operating-system task. A test fails if the sentence goes or if either CLI stops routing the verb.
 
 ## The change
-- engine/defaults.js: the hour rule's Sequencing sentence adds "For anything you mean to do at a set time,
-  `kosmos remind` types a note into your session once it is due and you are idle." Rules version 67 -> 68, with a log entry (68).
+- engine/defaults.js: the hour rule's Sequencing sentence adds "if Kosmos started you, `kosmos remind` types you a
+  note at a set time, once you are idle." (both CLIs refuse a session with no agent token). Rules version 67 -> 68,
+  with a log entry (68).
 - engine/doctrine-past.js: regenerated with tools/doctrine-past.js (new v68 rows).
 - engine/defaults.test.js: the v68 fingerprint pinned; a #11182 test for the sentence on every platform and for both
   CLIs routing `remind`.
@@ -19,8 +20,8 @@ hand-registering an operating-system task. A test fails if the sentence goes or 
   replace a task made only to be held `--until`.
 
 ## Size
-The brief is at #8735's ceiling (pm 42,300 of 42,500 before this). The sentence is about 80 characters;
-engine/create.brief-size-8735.test.js passes with it.
+The brief is at #8735's ceiling (pm 42,300 of 42,500 before this). The sentence adds 90 characters (pm 42,390, measured
+on this Mac), leaving 110 under the ceiling; the size history in engine/create.brief-size-8735.test.js records it.
 
 ## Part 2 (not here)
 The Windows Edge downloads-hub guard (a periodic check that one download leaves one tab) needs a real Edge on

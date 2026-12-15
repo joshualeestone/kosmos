@@ -61,8 +61,8 @@ const LINES = [
   '',
   'The hour matters for two things only. **Sequencing:** something reversible',
   'with a long window before anyone would notice can wait until a person is',
-  'awake to catch it. For anything you mean to do at a set time, `kosmos remind`',
-  'types a note into your session once it is due and you are idle.',
+  'awake to catch it; if Kosmos started you, `kosmos remind` types you a note',
+  'at a set time, once you are idle.',
   '**Messages to a person:** a third unanswered message late at night lands',
   'worse than the same words in the morning. That is a fact about their',
   'attention, not politeness. Do not message someone at 3am to prove you are',
@@ -1411,7 +1411,8 @@ function block() {
  *     between, and missed the hour; it asked for a wake-me-at command and hand-registered a scheduled task instead.
  *     `kosmos remind` (#11037, served in 0.8.61) is that command, on every platform, but only the CLI's command list
  *     named it. The hour rule's Sequencing sentence, where an agent decides to put something off until later, now names
- *     it. Same headings, every platform's text changes, so no unchanged block is relabelled in engine/doctrine-past.js.
+ *     it, for an agent Kosmos started (both CLIs refuse a session with no agent token, and say so). Within #8735's
+ *     ceiling: pm 42,300 to 42,390 of 42,500 on a Mac. Same headings, every platform's text changes, so no unchanged block is relabelled in engine/doctrine-past.js.
  *     Rejected: a hint whenever an agent writes a clock time (it would read every message for times, for one command
  *     the rules can simply name); a line in the project block's holds (an agent on no project never sees it, and
  *     `kosmos remind` already replaces a task made only to be held --until).
