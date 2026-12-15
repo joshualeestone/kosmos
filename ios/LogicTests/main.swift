@@ -8346,8 +8346,13 @@ do {
     check(chatView.contains("dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil")
           && chatView.components(separatedBy: "resetPin()").count - 1 == 3,
           "another agent in place, or another account or computer, starts with no pin (resetPin, defined once and called twice)")
-    check(chatView.components(separatedBy: "asked.session == agent.session").count - 1 == 4,
-          "a pin, Unpin, Undo or whole-message answer for another agent is dropped")
+    // The generation, not the agent: a task's copy of the view keeps the agent it started for, so comparing agents
+    // could never fail. resetPin bumps it, and each of the four answers compares the value it started under.
+    check(chatView.contains("dmPinGen &+= 1\n        dmPin = nil")
+          && chatView.components(separatedBy: "asked = agent, gen = dmPinGen").count - 1 == 4
+          && chatView.components(separatedBy: "gen == dmPinGen").count - 1 == 4
+          && !chatView.contains("asked.session == agent.session"),
+          "a pin, Unpin, Undo or whole-message answer started before another agent or computer is dropped")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

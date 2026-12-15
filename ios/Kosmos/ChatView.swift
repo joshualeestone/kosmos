@@ -229,6 +229,9 @@ struct ChatView: View {
     @State private var dmPinUndoBusy: Int?   // the token of the Undo whose re-pin is on its way
     @State private var dmUnpinBusy = false
     @State private var dmPinBusy = false     // a pin from the sheet is on its way; another waits for its answer
+    // Bumped by resetPin. Each pin, Unpin, Undo and whole-message read keeps the value it started under and acts on its
+    // answer only if it is unchanged: `agent` is a let, so a task's copy of the view still names the agent it started for.
+    @State private var dmPinGen = 0
     enum PinFocus: Hashable { case unpin, undo }
     // VoiceOver's focus moves to the Undo after an Unpin, and back to Unpin after an Undo (the board's DM_PIN.focus),
     // since the button it was on has gone.
@@ -2481,10 +2484,10 @@ struct ChatView: View {
         let key = Board.dmPinKey(p)
         guard Board.dmPinMayBeCut(p), dmPinFull?.key != key else { return }
         dmPinFull = PinWhole(key: key, whole: nil)
-        let startedIn = client.chatEpoch, asked = agent
+        let startedIn = client.chatEpoch, asked = agent, gen = dmPinGen
         Task {
             let got = await client.pinnedWhole(of: asked, key: key)
-            guard startedIn == client.chatEpoch, asked.session == agent.session, dmPinFull?.key == key else { return }   // another pin, agent or computer
+            guard startedIn == client.chatEpoch, gen == dmPinGen, dmPinFull?.key == key else { return }   // another pin, agent or computer
             dmPinFull = PinWhole(key: key, whole: got)
         }
     }
@@ -2501,6 +2504,7 @@ struct ChatView: View {
     // Another agent in the same chat, or another account or computer: this conversation's pin, its Undo, its whole words
     // and its jump go. An answer still on its way is dropped by its own epoch and session check.
     private func resetPin() {
+        dmPinGen &+= 1
         dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil
         dmPinRoutes = false; dmUnpinBusy = false; dmPinBusy = false
         if let was = dmPinNote, composerNote == was { composerNote = nil }
@@ -2524,12 +2528,12 @@ struct ChatView: View {
     private func pinRow(_ row: Board.ChatRow) {
         guard !dmPinBusy, Board.dmPinOk(row), let at = row.atRaw else { return }
         dmPinBusy = true
-        let startedIn = client.chatEpoch, asked = agent
+        let startedIn = client.chatEpoch, asked = agent, gen = dmPinGen
         Task {
             var got = await client.pinDecision(at: at, from: Board.dmPinFrom(row, session: asked.session), to: asked)
             if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: asked) }
             // Another agent or computer since: resetPin cleared the flag, which may now be a newer pin's.
-            guard startedIn == client.chatEpoch, asked.session == agent.session else { return }
+            guard startedIn == client.chatEpoch, gen == dmPinGen else { return }
             dmPinBusy = false
             guard got.ok else { pinSay(Board.dmPinRefusal(got), refused: true); return }
             applyPin(got.pin ?? Board.localDMPin(row, session: asked.session))   // shown now; the read that follows confirms it
@@ -2543,10 +2547,10 @@ struct ChatView: View {
     private func unpinShown(_ p: Board.DMPin) {
         guard !dmUnpinBusy else { return }
         dmUnpinBusy = true
-        let startedIn = client.chatEpoch, asked = agent
+        let startedIn = client.chatEpoch, asked = agent, gen = dmPinGen
         Task {
             let got = await client.unpinDecision(p, of: asked)
-            guard startedIn == client.chatEpoch, asked.session == agent.session else { return }   // as pinRow's
+            guard startedIn == client.chatEpoch, gen == dmPinGen else { return }   // as pinRow's
             dmUnpinBusy = false
             switch got {
             case .failed: pinSay(Board.dmUnpinFailed, refused: true)
@@ -2582,11 +2586,11 @@ struct ChatView: View {
     private func undoUnpin(_ u: PinUndo) {
         guard dmPinUndoBusy != u.token else { return }
         dmPinUndoBusy = u.token
-        let startedIn = client.chatEpoch, asked = agent
+        let startedIn = client.chatEpoch, asked = agent, gen = dmPinGen
         Task {
             let got = await client.pinDecision(at: u.pin.at, from: u.pin.from, ifNone: true, to: asked)
             if dmPinUndoBusy == u.token { dmPinUndoBusy = nil }
-            guard startedIn == client.chatEpoch, asked.session == agent.session else { return }
+            guard startedIn == client.chatEpoch, gen == dmPinGen else { return }
             guard got.ok else { pinSay(Board.dmPinRefusal(got), refused: true); return }
             if dmPinUndo?.token == u.token { dmPinUndo = nil }
             applyPin(got.pin ?? Board.DMPin(at: u.pin.at, from: u.pin.from, by: "the person", setAt: u.pin.setAt, excerpt: u.pin.excerpt, cut: u.pin.cut))
