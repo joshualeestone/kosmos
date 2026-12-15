@@ -60,6 +60,11 @@ two print identical text.
 ## Not done here
 
 - No change to the board's Tasks page. The feedback was about the command line.
+- The writer's name in the quiet reason is printed only when it is a plain name (letters, digits, dot, underscore,
+  hyphen, no space); anything else prints "someone", so a writer named "the person" cannot pose as the person.
+  (Review 2.)
+- `engine/markwords.js` gains the new marks' words ("title names", "last message from"), so a title using them
+  prints quoted, as for every other mark.
 - No mark in `kosmos task show`. That command already prints a due date's words.
 - An open subtask whose parent is finished still prints `(under task N)` on the plain list, though task N is left
   out. That is still true, `kosmos task show N` still works, and the count line names `--all`.

@@ -147,8 +147,12 @@ test('engine: lastSaidWords quotes the start of the last message, folded onto on
   assert.equal(w({ text: '   \n  ', by: 'rex' }), '', 'a blank message says nothing');
   assert.equal(w(undefined), '', 'an older board sends no lastSaid');
   assert.equal(w({ by: 'rex' }), '');
-  /* A name cannot print a mark either. */
-  assert.equal(w({ text: 'ok', by: 'a [done] b' }), ', last message from a (done) b: "ok"');
+  /* Only a plain name is printed: a name with a space, a mark or a quote cannot pose as the person or print a mark. */
+  assert.equal(w({ text: 'ok', by: 'the person' }), ', last message from someone: "ok"');
+  assert.equal(w({ text: 'ok', by: 'a [done] b' }), ', last message from someone: "ok"');
+  assert.equal(w({ text: 'ok', by: 'rex"' }), ', last message from someone: "ok"');
+  /* CONTROL: an ordinary agent name is printed as it is. */
+  assert.equal(w({ text: 'ok', by: 'pigeon-pete_2.b' }), ', last message from pigeon-pete_2.b: "ok"');
 });
 
 test('engine: a title that uses the new marks\' words prints quoted, as every other mark (engine/markwords.js)', () => {
