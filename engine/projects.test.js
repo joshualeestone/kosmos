@@ -3118,6 +3118,28 @@ test('#2808 class 2: describe carries stateReportedBy onto the member, so pjMemb
   assert.equal(members.mara.stateReportedBy, 'auto', 'a class-1 (auto) prompt must carry by:auto onto the member, so pjMember keeps it red');
 });
 
+test('kosmos#11183: a member on Claude Code\'s own question form carries askingQuestion; one on a permission prompt does not', () => {
+  reset();
+  const shot = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'claude-screens', f + '.txt'), 'utf8');
+  const q = projects.create({ name: 'Signs', folder: folder('signs-11183'), agents: ['asker11183', 'perm11183'] });
+  const roster = cards([
+    fleet.agent('asker11183', { state: 'needs_you', screen: shot('question-menu-2.1.345') }),
+    fleet.agent('perm11183', { state: 'needs_you', screen: shot('permission-prompt-bash-2.1.296') }),
+  ]);
+  const byName = {};
+  for (const c of roster) byName[c.sessionName] = c;
+  assert.equal(byName.asker11183.askingQuestion, true, 'premise: the board reads the question form off the screen');
+  assert.equal(byName.perm11183.askingQuestion, false, 'CONTROL: a permission prompt is no question form');
+  const row = projects.list(roster).find((p) => p.id === q.id);
+  const members = {};
+  for (const a of row.agents) members[a.sessionName] = a;
+  assert.equal(members.asker11183.askingQuestion, true, 'the member carries the field, so its row reads Question as its card does');
+  assert.equal(members.perm11183.askingQuestion, false, 'CONTROL: and only that member');
+  // A screen read is tied to no project, so neither reaches this project's needs-you count, and none counts as a question.
+  assert.equal(row.summary.needsYou, 0);
+  assert.equal(row.summary.needsYouQuestions, 0);
+});
+
 test('#3726: the project Issue count is the board\'s "needs the person" rule, not needs_you alone', () => {
   reset();
   /* Names no other test in this file uses: an earlier test leaves a self-report on claudebot, which

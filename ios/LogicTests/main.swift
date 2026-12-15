@@ -6670,6 +6670,11 @@ do {
         check(Board.pill(a("working")) == .working, "working is the green pill with the Sweep")
         check(Board.pill(q(a("needs_you")) { $0.reportedByAgent = true }) == .asks, "an agent's question is blue")
         check(Board.pill(q(a("needs_you")) { $0.awaitingApproval = true }) == .asks, "a permission waiting is blue")
+        // kosmos#11183: on Claude Code's own question form (the Mac's askingQuestion), a Question, blue, as the agent's own question.
+        let onForm = Board.parseAgents(Data(#"{"agents":[{"sessionName":"q","name":"Q","state":"needs_you","askingQuestion":true},{"sessionName":"r","name":"R","state":"needs_you"}]}"#.utf8)) ?? []
+        check(onForm.count == 2 && onForm[0].askingQuestion && !onForm[1].askingQuestion, "kosmos#11183: askingQuestion is read off the row (CONTROL: absent reads false)")
+        check(onForm.count == 2 && Board.statusWord(onForm[0]) == "Question" && Board.pill(onForm[0]) == .asks, "kosmos#11183: Claude Code's question form is a blue Question")
+        check(onForm.count == 2 && Board.statusWord(onForm[1]) == "Issue" && Board.pill(onForm[1]) == .problem, "kosmos#11183: CONTROL: without it the same row is a red Issue")
         check(Board.pill(a("needs_you")) == .problem, "CONTROL: a plain needs_you (the board's Issue) is a real problem, red")
         check(Board.pill(a("idle", running: false, trust: true)) == .asks, "a trust prompt is the person's to answer: blue")
         check(Board.pill(a("rate_limited")) == .held && Board.pill(a("restarting", running: false)) == .held,

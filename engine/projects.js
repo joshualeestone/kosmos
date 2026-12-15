@@ -1250,6 +1250,10 @@ function describe(project, roster, all) {
       stateReportedBy: (card && card.isNamedOurs) ? (card.stateReportedBy || null) : null,
       stateHeld: Boolean(card && card.isNamedOurs && heldOwnQuestion(card)),   // #7916: held and calm (heldOwnQuestion), same tie gate
       awaitingApproval: Boolean(card && card.isNamedOurs && card.awaitingApproval === true),   // #6091, same gate
+      /* kosmos#11183: Claude Code's own question form (status.askingQuestionOf), same gate, so pjMember's shared cardStOf
+         calls the member a Question as its card does. Not counted in needsYouQuestions: a screen read is tied to no
+         project, so it never reaches this project's needs-you count (measured: needsYou 0 for such a member). */
+      askingQuestion: Boolean(card && card.isNamedOurs && card.askingQuestion === true),
       // The face, gated on tied like every other card-read here: a
       // stranger's pane borrowing the name must not lend the row a
       // photograph of somebody it is not (the project cards draw member
