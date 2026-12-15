@@ -455,6 +455,8 @@ struct MessageActionTarget: Identifiable {
     var report: (() -> Void)? = nil
     var block: (() -> Void)? = nil
     var blockName: String = ""
+    // kosmos#11129: "Pin to the top" on a room's post (kosmos#11035); runs once the sheet has gone. nil hides it.
+    var pin: (() -> Void)? = nil
 }
 
 private struct MessageActionsOpenKey: EnvironmentKey { static let defaultValue: ((MessageActionTarget) -> Void)? = nil }
@@ -683,6 +685,9 @@ struct MessageActionsSheet: View {
             }
             if let reply = target.reply {
                 row("Reply", "arrowshape.turn.up.left") { after(reply); dismiss() }
+            }
+            if let pin = target.pin {
+                row(Board.roomPinAction, "pin") { after(pin); dismiss() }
             }
             if !target.text.isEmpty {
                 row("Copy text", "doc.on.doc") {
@@ -988,7 +993,7 @@ struct MessageActions: ViewModifier {
                     // KOSMOS_SAMPLE_MINE=<emoji> (Mona Lisa's #7419 shot): that quick reaction shows as already the person's.
                     if let mine = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MINE"], !mine.isEmpty {
                         t = MessageActionTarget(mine: t.mine.union([mine]), react: t.react, reply: t.reply, text: t.text, delete: t.delete,
-                                                report: t.report, block: t.block, blockName: t.blockName)
+                                                report: t.report, block: t.block, blockName: t.blockName, pin: t.pin)
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { opened = t.id; open?(t) }
                     if want == "more" { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { NotificationCenter.default.post(name: .sampleSheetMore, object: nil) } }
@@ -1017,9 +1022,9 @@ struct MessageActionsAccessibility: ViewModifier {
 extension View {
     func messageActions(mine: Set<String>, react: ((String) -> Void)?, reply: (() -> Void)?, text: String,
                         delete: (() -> Void)? = nil, report: (() -> Void)? = nil, block: (() -> Void)? = nil,
-                        blockName: String = "") -> some View {
+                        blockName: String = "", pin: (() -> Void)? = nil) -> some View {
         modifier(MessageActions(target: { MessageActionTarget(mine: mine, react: react, reply: reply, text: text, delete: delete,
-                                                                report: report, block: block, blockName: blockName) }))
+                                                                report: report, block: block, blockName: blockName, pin: pin) }))
     }
     func messageActionsHost() -> some View { modifier(MessageActionsHost()) }
     func messageLinksHost() -> some View { modifier(MessageLinksHost()) }   // kosmos#10605

@@ -3016,6 +3016,16 @@ do {
           && Board.roomPinAction == "Pin to the top" && Board.roomUnpinFailed == "We could not unpin it. Try again."
           && Board.roomUnpinned("status") == "Unpinned Status." && Board.roomRepinned("next-step") == "Pinned Next step again."
           && Board.roomPinUndoSeconds == 8, "the phone says the same")
+    // The views are not compiled here, so their wiring is pinned by text: the live read keeps the pins, the strip shows
+    // above the thread (not in the archive), and the long-press sheet and VoiceOver offer Pin to the top on a room post.
+    let roomView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    let projectsView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    let extras = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ComposerExtras.swift"), encoding: .utf8)) ?? ""
+    check(projectsView.contains("if newest { archivedCount[project] = page.archivedCount; pins[project] = page.pins }"), "the live read keeps the room's pins")
+    check(roomView.contains("if let arch = archiveShown { archiveHead(arch) } else if !searchMode { pinStrip }"), "the strip shows above the thread, not in the archive or a search")
+    check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: { pinPost(row) },")
+          && roomView.contains("if let pin { Button(Board.roomPinAction, action: pin) }"), "a room post's sheet and VoiceOver offer Pin to the top")
+    check(extras.contains("row(Board.roomPinAction, \"pin\") { after(pin); dismiss() }"), "the sheet's row runs the pin once it has gone")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
