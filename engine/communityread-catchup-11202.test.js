@@ -123,11 +123,12 @@ test('a catch-up read whose profile is still too slow leaves them again and keep
   writeSendState('Still11202', 12);
   serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
   await cr.readReplies('Still11202', { now: NOW, olderStartMs: 50 });
-  const urls = serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  const urls = serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 1200 });
   const r = await cr.readReplies('Still11202', { now: NOW + 1000, olderStartMs: 50, catchUpStartMs: 100 });
   assert.deepEqual(threadReads(urls), range(2, 12));
   assert.equal(olderLeftIn('Still11202'), true, 'a read that left them again dropped the record');
-  assert.match(r.text, /so the next read waits longer for it\)/);
+  assert.match(r.text, /still slow to say which of your older posts have new comments after a longer wait, so the next read waits for it again\)/);
+  assert.doesNotMatch(r.text, /waits longer for it/, 'a read that already waited the longer time promised a longer one');
 });
 
 test('a quick profile on a catch-up read runs round 2 as usual', async () => {
@@ -141,6 +142,19 @@ test('a quick profile on a catch-up read runs round 2 as usual', async () => {
   assert.ok(replyPagesAsked(urls) >= 1, 'a catch-up read with a quick profile skipped round 2');
   assert.doesNotMatch(r.text, /this read waited for it/);
   assert.doesNotMatch(r.text, /did not reach everything/, 'a complete read said it was partial');
+});
+
+test('a slow catch-up profile with no older post to read starts round 2 and does not say it read them', async () => {
+  clearSeen();
+  writeSendState('Quiet11202', 12);
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  await cr.readReplies('Quiet11202', { now: NOW, olderStartMs: 50 });
+  const urls = serve({ listed: range(0, 12), threads: { ...DEEP }, slowProfileMs: 400, replyPages: DEEP_PAGE });   // no latest: nothing new on older posts
+  const r = await cr.readReplies('Quiet11202', { now: NOW + 1000, olderStartMs: 50, catchUpStartMs: 5000 });
+  assert.deepEqual(threadReads(urls), range(2, 12));
+  assert.ok(replyPagesAsked(urls) >= 1, 'round 2 was skipped though no older post was read');
+  assert.doesNotMatch(r.text, /this read waited for it/);
+  assert.equal(olderLeftIn('Quiet11202'), false, 'the record was kept after the profile answered');
 });
 
 test('--again neither waits nor clears the record', async () => {

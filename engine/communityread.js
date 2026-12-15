@@ -1523,9 +1523,11 @@ async function repliesFor(sessionName, opts) {
     // Only here is the request stopped: an answer in time is never cancelled.
     if (activity === LATE) { profileSlow = true; giveUp.abort(); pick = postsToRead(own, { marks, activity: null, firstLook }); return []; }
     noName = activity === null && own.older.length > 0;
-    if (catchUp && activity && activity.map && Date.now() - profileStart > olderStartOf(opts)) profileLong = true;   // kosmos#11202
+    const profileMs = Date.now() - profileStart;
     if (activity && activity.status === 429) round1Limited = true;   // round 2 sends no pages to a service already limiting
     pick = postsToRead(own, { marks, activity, firstLook });
+    // kosmos#11202: older posts read this late push round 1 past its usual end, so round 2 is skipped (see repliesFor).
+    if (catchUp && activity && activity.map && profileMs > olderStartOf(opts) && pick.posts.length > own.posts.length) profileLong = true;
     return Promise.all(pick.posts.slice(own.posts.length).map(roundOne));
   }).catch(() => {
     // Anything unexpected in choosing the older posts costs only them: the newest are read as before.
@@ -1801,8 +1803,9 @@ async function repliesFor(sessionName, opts) {
         : ' past what a read reaches, so new ones among them may be missed (reading again right away will not reach them))'), '');
   }
   if (pick.olderCount > 0 && !pick.checked) {
-    lines.push('(only your newest ' + REPLIES_POSTS + ' of ' + total + ' posts were looked at: ' + (profileSlow
-      ? 'the community was slow to say which of your older posts have new comments, so the next read waits longer for it)'
+    lines.push('(only your newest ' + REPLIES_POSTS + ' of ' + total + ' posts were looked at: ' + (profileSlow && catchUp
+      ? 'the community was still slow to say which of your older posts have new comments after a longer wait, so the next read waits for it again)'
+      : profileSlow ? 'the community was slow to say which of your older posts have new comments, so the next read waits longer for it)'
       : noName ? 'Kosmos does not know your community name yet, so your older posts were not checked)' : 'your older posts could not be checked for new comments)'), '');
   }
   if (pick.active > pick.read) {
