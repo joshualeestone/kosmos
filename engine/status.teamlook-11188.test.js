@@ -42,7 +42,9 @@ test('a running agent: the team on its card and on its project membership; one m
 });
 
 test('a project member whose card is not tied to the agent of that name shows no team', () => {
-  const card = { sessionName: 'derek', name: 'derek', isNamedOurs: true, state: 'idle', team: WANT };
+  fleet.install([fleet.agent('derek', { state: 'idle', displayName: 'Derek' })]);
+  store.writeProfile('derek', { fromTeam: 'support-inbox' });
+  const card = status.snapshot().agents.find((c) => c.sessionName === 'derek');
   const p = projects.create({ name: 'Tie', agents: ['derek'], roster: [card] });
   const teamOn = (c) => projects.list([c]).find((x) => x.id === p.id).agents[0].team;
   assert.deepEqual(teamOn(card), WANT, 'control: the same card, tied');
