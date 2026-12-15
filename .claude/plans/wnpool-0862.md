@@ -50,3 +50,22 @@ and plan by hand), drop this one, put the marketplace back if it stays, and rebu
 replaces the old one (the line stays one sentence a person acts on).
 It displaces "Conversations keep your place" (0.8.61, Mac only, rank 5): a newer rank 2 sorts ahead of 0.8.61's rank 2
 to 5 and the window holds five, so that tile leaves the Mac window and stays pending (Windows never had it).
+
+## The marketplace highlight (THIS COMMIT IS DROPPABLE; it is the last one)
+"Ready-made teams of agents": New Agent, Create a Team of Agents now opens a store of ready-made teams, some with
+their work already planned. Rank 1 (Josh's top priority, set 12-14). Both platforms: the Windows launcher runs the
+same app/server.js (tools/windows/KosmosLauncher.cs), which serves the setting from the shared engine
+(engine/marketplaceswitch.js), so the default of on (#11117) reaches a Windows board too.
+True ONLY once #11117 is merged (no saved setting reads on). If Josh does not say "on for everyone", drop this
+commit and rebuild; the commits before it are a complete window without it.
+"some with their work already planned" (review 1 BLOCKER): the store lists plain teams (a name and a goal, no
+workflow) beside workflow teams; this Mac's catalogue counted 77 plain and 37 workflow teams. The store's own
+subtitle, "Ready-made teams of agents, each with its work already planned" (web/index.html), overclaims the same
+way: PigeonPete's mksub-11102 (#11102) changes it to "some with their work already planned", not this branch. Left out: "pick one to start it", since a pick opens the team's page.
+It displaces "The Assigner says why" (0.8.61, rank 4) on both platforms: a newer rank 1 sorts ahead and the window
+holds five, so that tile leaves the window and stays pending.
+Known gap (#11113, open): New Agent opened cold by ?tab=create, or by showTab('create'), never reads the setting and
+shows the old Team step. The New Agent button does read it, which is the path the line names.
+Two rarer boards also keep the old view (review 3): one where someone already ran kosmos marketplace off (a saved off
+outlasts the new default), and one that cannot download the catalogue ("Ready-made teams are coming soon.").
+Weakest premise: nobody has shot the store on Windows.
