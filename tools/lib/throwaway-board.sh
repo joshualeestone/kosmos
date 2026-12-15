@@ -12,6 +12,7 @@
 # tb_init        makes the work folder (sets WORK, SOCK, TMUX_REAL; BOARD_PID empty). Call it, then set the EXIT trap.
 # tb_fetch       copies or downloads the tarball, checks its sha256 against SHA, unpacks it into $WORK/tree.
 # tb_boot        boots the board (sets D, BOARD_PID, TB_UP = its x-kosmos-board identity) and checks the port is its.
+#                First it links the agents' store to the board's (kosmos#11140), and dies if something else is there.
 # tb_stop        stops the board, anything else still running from $WORK, and its tmux server.
 # tb_remove      removes the work folder (or says it was kept).
 # tb_url         prints the board's address.
