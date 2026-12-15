@@ -816,7 +816,9 @@ struct MessageActionsHost: ViewModifier {
                        // Review 2: the reaction row's 56 and Reply's +12 carry the gap after them; Copy text's row does not.
                        + (t.delete != nil ? rowH + (t.text.isEmpty ? 0 : 12) : 0)
                        // #8625: Report and Block, each a row with the gap before it.
-                       + (t.report != nil ? rowH + 12 : 0) + (t.block != nil ? rowH + 12 : 0) + 24)
+                       + (t.report != nil ? rowH + 12 : 0) + (t.block != nil ? rowH + 12 : 0)
+                       // kosmos#11129: Pin to the top, a row with the gap after it, as Reply.
+                       + (t.pin != nil ? rowH + 12 : 0) + 24)
     }
 
     // kosmos#7419 build 11: our dim stands in for the system's only where the system's is off (16.4+, small height).

@@ -155,4 +155,21 @@ final class DesignShotsUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // kosmos#11129: a room post's long-press sheet with Pin to the top (KOSMOS_SAMPLE_SHEET=1 opens it on the first post
+    // that takes reactions), so its last row can be seen whole.
+    func testARoomPostSheetWithPin() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
+                              "KOSMOS_SAMPLE_SHEET": "1"], dark: dark, room: true)
+            let pin = app.buttons["Pin to the top"]
+            XCTAssertTrue(pin.waitForExistence(timeout: 30), "the sheet did not open with Pin to the top")
+            let copy = app.buttons["Copy text"]
+            XCTAssertTrue(copy.waitForExistence(timeout: 5) && copy.isHittable, "the sheet's last row is not on screen")
+            Thread.sleep(forTimeInterval: 1.0)   // the sheet has finished rising
+            keep(app, "11129-room-sheet", dark: dark)
+            app.terminate()
+        }
+    }
 }
