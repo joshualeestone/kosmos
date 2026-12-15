@@ -10,10 +10,11 @@
  *
  * Every provider fact below is from its own current docs (2026-09-29; sources on #4560's plan and in the PR),
  * not from memory: the endpoint, the model id, the inline file shape, the JSON-schema field, where the answer is,
- * `store` and `max_output_tokens`. The one exception is OpenAI's model id, chosen since kosmos#11130 from a
- * measured read. All three keep a request's saved state by default (xAI: "This behavior is on by default", its
- * generate-text guide), and an org chart names real employees, so every request says `store: false`. Each still
- * keeps what is sent for a while for abuse checks whatever `store` says (KEEPS below, which the consent box shows).
+ * `store` and `max_output_tokens`. The exceptions are OpenAI's model id and that model's acceptance of
+ * MAX_OUTPUT_TOKENS, both from a measured read since kosmos#11130. All three keep a request's saved state by
+ * default (xAI: "This behavior is on by default", its generate-text guide), and an org chart names real employees,
+ * so every request says `store: false`. Each still keeps what is sent for a while for abuse checks whatever `store`
+ * says (KEEPS below, which the consent box shows).
  *
  * The provider URLs can be overridden by AGENT_WORKFORCE_ORGCHART_*_URL, for the tests' stub server, and ONLY to this
  * computer (127.0.0.1 or [::1]): no override can name another host. Whatever listens on that local port does get
@@ -365,7 +366,8 @@ async function read(reader, prompt, name, media, buf, signal) {
   return got;
 }
 
-/* The least time left that is still worth a second request on the fallback model. */
+/* The least time left that is still worth a second request on the fallback model: 15 s, or a quarter of the
+   budget when the budget is shorter (only the tests set one). */
 const FALLBACK_MIN_MS = 15 * 1000;
 
 async function readOnce(reader, prompt, name, media, buf, signal) {
@@ -376,9 +378,8 @@ async function readOnce(reader, prompt, name, media, buf, signal) {
   const deadline = Date.now() + timeoutMs;
   const first = await readAs(reader, p.model, prompt, name, media, buf, signal, timeoutMs);
   const left = deadline - Date.now();
-  if (!first.modelNotFound || !p.fallbackModel || (signal && signal.aborted) || left < FALLBACK_MIN_MS) {
-    return first;
-  }
+  const tooLate = left < Math.min(FALLBACK_MIN_MS, timeoutMs / 4);
+  if (!first.modelNotFound || !p.fallbackModel || (signal && signal.aborted) || tooLate) return first;
   // kosmos#11130: this key cannot use the preferred model. One more read on the fallback; if that model is missing
   // too, the person is told about the preferred one.
   console.warn('[orgchart] ' + p.name + ' key cannot use ' + p.model + '; reading with ' + p.fallbackModel);

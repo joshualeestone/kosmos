@@ -467,9 +467,9 @@ test('kosmos#11130: the OpenAI org-chart read asks for gpt-6.3-astra, the model 
 test('kosmos#11130: a key without gpt-6.3-astra reads on gpt-6-astra, asked once; other refusals are not retried',
   async () => {
   only('openai');
-  const model = (req) => JSON.parse(seen[seen.length - 1].raw).model;
+  const model = () => JSON.parse(seen[seen.length - 1].raw).model;
   const notFound = { status: 404, body: { error: { code: 'model_not_found', type: 'invalid_request_error' } } };
-  reply = (req) => (model(req) === 'gpt-6.3-astra' ? notFound : { status: 200, body: ANSWER.openai() });
+  reply = () => (model() === 'gpt-6.3-astra' ? notFound : { status: 200, body: ANSWER.openai() });
   const r = await o.readWithModel('chart.pdf', PDF);
   assert.deepEqual(seen.map((s) => JSON.parse(s.raw).model), ['gpt-6.3-astra', 'gpt-6-astra'],
     'preferred, then the fallback');
@@ -500,21 +500,36 @@ test('kosmos#11130: the fallback reads the flat error shape, never follows a Sto
   const flat = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
   assert.equal(flat.ok, true, JSON.stringify(flat));
   assert.equal(seen.length, 2);
-  // A Stop during the first request: no second request.
+  // A Stop pressed as the fallback starts (the log line is written just before its request): nothing more is sent.
   seen = [];
   const ac = new AbortController();
-  reply = () => { ac.abort(); return { status: 404, body: { error: { code: 'model_not_found' } } }; };
-  const stopped = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF, ac.signal);
-  assert.equal(stopped.ok, false);
-  assert.equal(seen.length, 1, 'nothing is sent after the person pressed Stop');
-  // A first answer that leaves under 15 s of the budget: no second request.
-  seen = [];
-  keys.setTimeoutMs(16000);
+  const warn = console.warn;
+  console.warn = (...a) => { if (/reading with/.test(a.join(' '))) ac.abort(); };
   try {
-    reply = () => ({ status: 404, body: { error: { code: 'model_not_found' } }, delay: 1500 });
+    reply = () => ({ status: 404, body: { error: { code: 'model_not_found' } } });
+    const stopped = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF, ac.signal);
+    assert.equal(stopped.ok, false);
+    assert.equal(seen.length, 1, 'nothing is sent after the person pressed Stop');
+  } finally { console.warn = warn; }
+  keys.setTimeoutMs(2000);   // the fallback's floor is then a quarter of it, 500 ms
+  try {
+    // A first answer that leaves under the floor: no second request.
+    seen = [];
+    reply = () => ({ status: 404, body: { error: { code: 'model_not_found' } }, delay: 1600 });
     const late = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
     assert.match(late.because, /cannot use gpt-6\.3-astra/, late.because);
     assert.equal(seen.length, 1, 'too little time left for the fallback');
+    // A fallback that runs gets only what the first request left: the read ends at the 2 s budget, not 0.8 s + 2 s.
+    seen = [];
+    reply = () => (model() === 'gpt-6.3-astra'
+      ? { status: 404, body: { error: { code: 'model_not_found' } }, delay: 800 }
+      : { status: 200, body: ANSWER.openai(), delay: 5000 });
+    const t0 = Date.now();
+    const slow = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
+    const took = Date.now() - t0;
+    assert.equal(seen.length, 2);
+    assert.match(slow.because, /took too long/, slow.because);
+    assert.ok(took < 2500, 'one budget for the whole read, took ' + took + ' ms');
   } finally { keys.setTimeoutMs(null); }
 });
 
