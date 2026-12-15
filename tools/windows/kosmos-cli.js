@@ -122,7 +122,7 @@ const USAGE = {
   remind: 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time><zone> "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are idle; at most 30 days ahead, 300 characters, 20 waiting. A time of day says its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input)',   // kosmos#11037
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
-  reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
+  reply: 'Usage: kosmos reply [--stdin] [--pin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written; --pin: pin it as the current decision above your conversation)',
   post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
   claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; several post ids, like m12,m13,m14, claim each in turn; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
@@ -1044,12 +1044,17 @@ async function verbReply(ctx, args) {
   /* kosmos#10699, as install/kosmos: --option <answer> (or --option=<answer>), repeatable: answer buttons under the
      reply. Taken out before `--` like --file; the board checks the list (engine/chat.js replyOptionsProblem). */
   const options = [];
+  /* kosmos#11115 slice 2, as install/kosmos: --pin pins this reply as the conversation's current decision. A conversation
+     has one, so it takes no word. Taken out before `--` like --option. */
+  let pin = false;
   {
     const rest = [];
     let past = false;
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (!past && a === '--') { past = true; rest.push(a); continue; }
+      if (!past && a === '--pin') { if (pin) { ctx.err('Give --pin once, so nothing was sent.'); return 2; } pin = true; continue; }
+      if (!past && a.startsWith('--pin=')) { ctx.err('--pin takes no word in a reply, so nothing was sent: kosmos reply --pin "the decision" (a conversation has one current decision)'); return 2; }
       if (past || !(a === '--option' || a.startsWith('--option='))) { rest.push(a); continue; }
       const o = a === '--option' ? (i + 1 < args.length ? args[++i] : '') : a.slice('--option='.length);
       if (o === '' || o === '--' || /^--[A-Za-z]/.test(o)) { ctx.err(REPLY_OPTION_NEEDS_WORDS); return 2; }
@@ -1085,6 +1090,7 @@ async function verbReply(ctx, args) {
   const body = file ? { text, from_pane: '', file } : { text, from_pane: '' };
   if (files.length > 1) body.files = files;   // kosmos#10699: the whole list; an older board reads only `file`
   if (options.length) body.options = options;   // kosmos#10699
+  if (pin) body.pin = true;   // kosmos#11115 slice 2
   /* The board drops a request body over its read limit, which would read as unreachable. */
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was kept: that reply is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
   const sentAt = new Date().toISOString().replace(/\.\d+Z$/, '.000Z');   // kosmos#11114: before the request, the board's format with the fraction zeroed
@@ -1098,6 +1104,8 @@ async function verbReply(ctx, args) {
   if (ctx.wrongWorld(r)) {
     /* #6726: a reply with a file is not kept for later: the file is read when it is sent, and it may change before then. */
     if (file) { ctx.err('Not sent: your Kosmos is not the one open right now, and a reply with a file is not kept for later. Send it again once your Kosmos is open.'); keepPiped(); return 1; }
+    // kosmos#11115 slice 2, as install/kosmos: a kept reply would be replayed later without its pin.
+    if (pin) { ctx.err('Not sent: your Kosmos is not the one open right now, and a reply with --pin is not kept for later. Send it again once your Kosmos is open.'); keepPiped(); return 1; }
     // kosmos#10699, as install/kosmos: the answers are checked when the kept reply goes.
     if (options.length) ctx.out('Your answers go with it. If Kosmos refuses them when it goes (each up to 80 characters, none twice), the question goes without buttons.');
     let kept = 1;
@@ -1107,27 +1115,36 @@ async function verbReply(ctx, args) {
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); keepPiped(); return 1; }   // #5333
   if (r.json && r.json.kept === true) {
+    /* kosmos#11115 slice 2, as install/kosmos: said after the reply's own line. An older board answers no pinned key. */
+    const sayPin = () => {
+      if (!pin) return 0;
+      const p = r.json.pinned;
+      if (!p || typeof p !== 'object') ctx.out('It was not pinned: this Kosmos is older than --pin. Update Kosmos; the person can pin it from your conversation meanwhile.');
+      else if (p.ok === true) ctx.out(p.replaced === true ? 'Pinned as the current decision, in place of the one pinned before.' : 'Pinned as the current decision, above your conversation with them.');
+      else ctx.out('It was not pinned: ' + (clause(p.because) || 'we could not tell why') + '. The reply itself was sent.');
+      return 0;
+    };
     /* kosmos#10699, as install/kosmos: an older board ignores the answers, and says nothing of them. */
     if (options.length) {
       if (r.json.optionsKept === undefined) ctx.out('This Kosmos is older and shows no answer buttons, so they will see the question only: they can still answer by typing. Update Kosmos to offer buttons.');
-      else if (!file) { ctx.out('Sent, with ' + (options.length === 1 ? 'one answer' : options.length + ' answers') + ' to tap. It is in their conversation with you.'); return 0; }
+      else if (!file) { ctx.out('Sent, with ' + (options.length === 1 ? 'one answer' : options.length + ' answers') + ' to tap. It is in their conversation with you.'); return sayPin(); }
     }
     /* #6726: the name the board saved it under (a link's target's name), else the given one. */
     if (files.length > 1) {   // kosmos#10699
-      if (Array.isArray(r.json.attachedAll)) { ctx.out('Sent, with ' + files.length + ' files attached in one message. It is in their conversation with you.'); return 0; }
+      if (Array.isArray(r.json.attachedAll)) { ctx.out('Sent, with ' + files.length + ' files attached in one message. It is in their conversation with you.'); return sayPin(); }
       const first = typeof r.json.attached === 'string' && r.json.attached && !REPLY_FILE_CONTROL.test(r.json.attached) ? r.json.attached : ctx.pathRules.basename(file);
       ctx.out('Sent, but with only ' + first + ' attached: this Kosmos is older and takes one file per reply, so ' + files.slice(1).map((f) => ctx.pathRules.basename(f)).join(', ') + ' did not go. Send them in another reply, or update Kosmos.');
-      return 0;
+      return sayPin();
     }
     if (file) {
       // The saved name is the link's TARGET's, which the control check on the typed path never saw (review 10).
       const saved = typeof r.json.attached === 'string' && r.json.attached && !REPLY_FILE_CONTROL.test(r.json.attached) ? r.json.attached : '';
       const named = saved || ctx.pathRules.basename(file);
       ctx.out('Sent, with ' + named + ' attached. It is in their conversation with you.');
-      return 0;
+      return sayPin();
     }
     ctx.out('Sent. It is in their conversation with you.');
-    return 0;
+    return sayPin();
   }
   ctx.err('That was not kept: ' + (clause(r.json && r.json.because) || 'we could not tell why') + '.');
   tokenRefusedHint(ctx, r);   // #5333: a refused reply is {kept:false, because}, not an error

@@ -23933,6 +23933,10 @@ const server = http.createServer(async (req, res) => {
         if (!sender.ok) { sendJson(res, 200, { kept: false, because: sender.because }); return; }
 
         const who = sender.card.sessionName;
+        /* kosmos#11115 slice 2: `kosmos reply --pin` sends pin: true, and the reply is pinned as the conversation's current
+           decision once it is kept. Anything but true or false is refused before the reply is kept, so a reply never goes
+           out without the pin its sender asked for because of a malformed request. */
+        if (body.pin !== undefined && typeof body.pin !== 'boolean') { sendJson(res, 200, { kept: false, because: 'pin is not something we can read, so nothing was sent' }); return; }
         /* kosmos#10699: once the sender is known, its answers are masked (#3769: the setup guide's answers are its words)
            and checked again, so what is counted in optionsKept and kept is the same list. */
         if (replyOptions) {
@@ -23984,6 +23988,15 @@ const server = http.createServer(async (req, res) => {
           throw err;
         }
         if (kept.recorded !== true) for (const rec of attachedAll) require('./engine/replyfile').discard(rec);
+        /* kosmos#11115 slice 2: pin the reply just kept, recorded as pinned by its agent. The setup guide's words are masked
+           as its thread is (#3769). A failure never undoes the reply. */
+        let pinOut = null;
+        if (body.pin === true && kept.recorded === true) {
+          try {
+            const out = chatpins.setPin(who, { at: replyAt, from: who, by: who, mask: isSetupGuide(who) ? (t) => guideMasked(who, t) : null });
+            pinOut = out.ok ? { ok: true, ...(out.replaced ? { replaced: true } : {}) } : { ok: false, because: out.because };
+          } catch { pinOut = { ok: false, because: 'we could not read the pins just now' }; }
+        }
         // #718: phone notifications, only when the person turned them on
         // (engine/phonenotify.js). Never the reply's words.
         if (kept.recorded === true) {
@@ -24000,6 +24013,9 @@ const server = http.createServer(async (req, res) => {
           /* kosmos#10699: how many answer buttons the reply carries, so a command that offered some can tell this board
              shows them (an older one ignores `options` and answers without this). */
           ...(replyOptions && kept.recorded === true ? { optionsKept: replyOptions.length } : {}),
+          /* kosmos#11115 slice 2: the reply's pin, LAST (install/kosmos lifts it off the end, as post's). A pin that fails
+             leaves the reply kept and says why; an older board answers no pinned key at all. */
+          ...(pinOut ? { pinned: pinOut } : {}),
         });
       })
       .catch((err) => sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || err) }));

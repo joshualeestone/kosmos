@@ -3651,10 +3651,19 @@ cmd_reply() {
   # sends that answer as the person's own message. Taken out before `--` like --file; the board checks the list
   # (engine/chat.js replyOptionsProblem: up to 6, each up to 80 characters).
   local _ropts=() _ro=""
+  # kosmos#11115 slice 2: --pin pins this reply as the conversation's current decision, shown above your conversation
+  # with them. A conversation has one, so it takes no word (a room's --pin takes a kind). Taken out before `--` too.
+  local _rpin=0
   while [ $# -gt 0 ]; do
     if [ "$_rpast" = 0 ]; then
       case "$1" in
         --) _rpast=1 ;;
+        --pin)
+          if [ "$_rpin" = 1 ]; then say "Give --pin once, so nothing was sent."; exit 2; fi
+          _rpin=1; shift; continue ;;
+        --pin=*)
+          say "--pin takes no word in a reply, so nothing was sent: kosmos reply --pin \"the decision\" (a conversation has one current decision)"
+          exit 2 ;;
         --option|--option=*)
           if [ "$1" = --option ]; then
             _ro=""; if [ $# -ge 2 ]; then _ro="$2"; shift; fi
@@ -3732,7 +3741,7 @@ cmd_reply() {
     text="$*"
   fi
   if [ -z "$text" ] && [ -z "$_rfile" ]; then
-    say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
+    say "Usage: kosmos reply [--stdin] [--pin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written; --pin: pin it as the current decision above your conversation)"
     say "       kosmos reply --file <path> [--file <path> ...] [\"what it is\"]   (attach up to 10 files, in one message, from your Files folder or from inside a project you are on, up to 100 MB each: they download them from your conversation)"   # #6726, kosmos#10699
     say "       kosmos reply --option <answer> [--option <answer> ...] \"the question\"   (up to 6 answers of up to 80 characters, shown as buttons under the question: a tap sends that answer as their message)"   # kosmos#10699
     say "       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)"   # kosmos#9810
@@ -3788,6 +3797,7 @@ cmd_reply() {
     done
     _data="${_data%\}},\"options\":[$_ol]}"
   fi
+  if [ "$_rpin" = 1 ]; then _data="${_data%\}},\"pin\":true}"; fi   # kosmos#11115 slice 2
   # #4582: refuse a body over the board's read limit with the real reason (the board would drop the
   # connection, which reads as unreachable), and send it to curl on stdin, not argv, so a long piped
   # reply meets the board's own 10000-character refusal instead of an argument-length failure.
@@ -3818,9 +3828,38 @@ cmd_reply() {
     case "$rc" in 18|52|56) _keep_piped maybe ;; *) _keep_piped ;; esac   # a cut reply may have been kept (cmd_msg asks once more first)
     exit 1
   fi
+  # kosmos#11115 slice 2: a reply sent with --pin answers `,"pinned":{...}` LAST; lifted off first, so its words never
+  # read as the reply's own (because). They are JSON-escaped, so they cannot hold the key's unescaped quotes.
+  local _rppin=""
+  case "$body" in
+    '{"kept":'*',"pinned":{"ok":'*'}}')
+      _rppin="${body##*,\"pinned\":}"; _rppin="${_rppin%\}}"   # the pin's object, without the answer's closing brace
+      body="${body%,\"pinned\":*}}" ;;
+  esac
+  _say_reply_pin() {
+    [ "$_rpin" = 1 ] || return 0
+    if [ -z "$_rppin" ]; then
+      # A board older than --pin ignores it and keeps the reply unpinned, answering no pinned key.
+      say "It was not pinned: this Kosmos is older than --pin. Update Kosmos; the person can pin it from your conversation meanwhile."
+      return 0
+    fi
+    local _pw
+    _pw=$(printf '%s' "$_rppin" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+    case "$_rppin" in
+      '{"ok":true,"replaced":true}') say "Pinned as the current decision, in place of the one pinned before." ;;
+      '{"ok":true'*) say "Pinned as the current decision, above your conversation with them." ;;
+      *) say "It was not pinned: ${_pw:-we could not tell why}. The reply itself was sent." ;;
+    esac
+  }
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   case "$body" in
     '{"wrongWorld":true'*)
+      # kosmos#11115 slice 2: a kept reply would be replayed later without its pin, so it is not kept.
+      if [ "$_rpin" = 1 ]; then
+        say "Not sent: your Kosmos is not the one open right now, and a reply with --pin is not kept for later. Send it again once your Kosmos is open."
+        _keep_piped
+        exit 1
+      fi
       # #6726: a reply with a file is not kept for later: the file is read when it is sent, and it may change before then.
       if [ -n "$_rfile" ]; then
         say "Not sent: your Kosmos is not the one open right now, and a reply with a file is not kept for later. Send it again once your Kosmos is open."
@@ -3841,7 +3880,7 @@ cmd_reply() {
     *'"kept":true'*)
       if [ "${#_ropts[@]}" -gt 0 ]; then   # kosmos#10699: an older board ignores the answers, and says nothing of them
         case "$body" in
-          *'"optionsKept":'*) [ -n "$_rfile" ] || { if [ "${#_ropts[@]}" -eq 1 ]; then say "Sent, with one answer to tap. It is in their conversation with you."; else say "Sent, with ${#_ropts[@]} answers to tap. It is in their conversation with you."; fi; return 0; } ;;
+          *'"optionsKept":'*) [ -n "$_rfile" ] || { if [ "${#_ropts[@]}" -eq 1 ]; then say "Sent, with one answer to tap. It is in their conversation with you."; else say "Sent, with ${#_ropts[@]} answers to tap. It is in their conversation with you."; fi; _say_reply_pin; return 0; } ;;
           *) say "This Kosmos is older and shows no answer buttons, so they will see the question only: they can still answer by typing. Update Kosmos to offer buttons." ;;
         esac
       fi
@@ -3856,6 +3895,7 @@ cmd_reply() {
             for _i in "${_rfiles[@]:1}"; do _rest="${_rest:+$_rest, }${_i##*/}"; done
             say "Sent, but with only ${_first:-${_rfile##*/}} attached: this Kosmos is older and takes one file per reply, so $_rest did not go. Send them in another reply, or update Kosmos." ;;
         esac
+        _say_reply_pin
         return 0
       fi
       if [ -n "$_rfile" ]; then   # #6726: the name the board saved it under (a link's target's name), else the given one
@@ -3863,6 +3903,7 @@ cmd_reply() {
         _aname=$(printf '%s' "$body" | sed -n 's/.*"attached":"\([^"]*\)".*/\1/p')
         case "$_aname" in *\\*) _aname="" ;; esac   # a JSON-escaped name (a quote, a backslash) is cut by that read: use the given name
         say "Sent, with ${_aname:-${_rfile##*/}} attached. It is in their conversation with you."
+        _say_reply_pin
         return 0
       fi
       # ⚠️ "It is on their screen" is what this can claim and the LIMIT of it:
@@ -3875,6 +3916,7 @@ cmd_reply() {
       # is looking is not ours to say, which the comment above already said
       # while the sentence below asserted it anyway.
       say "Sent. It is in their conversation with you."   # #6572: also a message the agent starts, not only an answer
+      _say_reply_pin
       ;;
     *)
       because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
