@@ -119,3 +119,20 @@ test('#10756: an agent cannot peek or preview a member move', async (t) => {
   }
   assert.equal(calls.length, 0, 'an agent call reached the engine');
 });
+
+test('#11198: the peek answers the invites by id and name only, and an invite joins only with its own ticket', async (t) => {
+  const A = 'invite:' + 'a'.repeat(24), B = 'invite:' + 'b'.repeat(24);
+  const calls = stub(t, {
+    memberPeek: () => ({ member: false, invites: [{ id: 'a'.repeat(24), name: 'Acme', secret: 'x' }] }),
+    preview: () => ({ ok: true, org: ORG, role: 'member', consent: CONSENT, served: 'c'.repeat(64) }),
+    enroll: () => ({ ok: true, org: ORG, role: 'member' }),
+  });
+  const k = await call('/api/org/preview', { member: true, peek: true });
+  assert.deepEqual(k.json, { ok: false, member: false, invites: [{ id: 'a'.repeat(24), name: 'Acme' }] });
+  const p = await call('/api/org/preview', { code: A });
+  const other = await call('/api/org/enroll', { code: B, accepted: true, ticket: p.json.ticket });
+  assert.equal(other.json.code, 'org_ticket', 'a ticket for one invite joined by another');
+  assert.equal(calls.filter((c) => c.fn === 'enroll').length, 0);
+  const e = await call('/api/org/enroll', { code: A, accepted: true, ticket: p.json.ticket });
+  assert.equal(e.json.ok, true, JSON.stringify(e.json));
+});

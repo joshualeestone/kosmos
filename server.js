@@ -17009,7 +17009,9 @@ const server = http.createServer(async (req, res) => {
           if (body.member === true && body.peek === true) {
             const k = await oe.memberPeek();
             const o = k.member === true && k.org ? { name: k.org.name, slug: k.org.slug, kind: k.org.kind } : null;
-            sendJson(res, 200, o ? { ok: true, member: true, org: o } : { ok: false, member: k.member === false ? false : null });
+            // kosmos#11198: not a member, the invites waiting for this account (id and company name), to join by with no code.
+            const invites = k.member === false && Array.isArray(k.invites) && k.invites.length ? { invites: k.invites.map((i) => ({ id: i.id, name: i.name })) } : {};
+            sendJson(res, 200, o ? { ok: true, member: true, org: o } : { ok: false, member: k.member === false ? false : null, ...invites });
             return;
           }
           r = body.review === true ? await oe.reviewHere() : body.member === true ? await oe.memberPreview() : await oe.preview(body.code);

@@ -53,6 +53,11 @@ const WORLD_ID = /^[0-9a-f]{32}$/;
 /* A code is typed or pasted by a person (or comes from the join link's #code=). Kept to a bounded, plain shape so
    nothing else is ever signed and sent in its place. */
 const CODE = /^[A-Za-z0-9_-]{6,128}$/;
+/* kosmos#11198: an invite Kosmos+ said is waiting for this account, sent where a code goes. A code has no colon. */
+const INVITE_ID = /^[0-9a-f]{24}$/;
+const INVITE_BY_ID = /^invite:[0-9a-f]{24}$/;
+const joinsBy = (code) => typeof code === 'string' && (CODE.test(code.trim()) || INVITE_BY_ID.test(code.trim()));
+const INVITES_MAX = 5;
 
 function storeRoot(opts) {
   if (opts && opts.root) return opts.root;
@@ -453,6 +458,7 @@ function cleanRecoveries(list, now = Date.now()) {
 const SAY = Object.freeze({
   /* kosmos#6251: a code refused before anything is joined names no org to this board, so these are said for a company
      and a family alike (a parent joining a child's computer was told "ask your company"). */
+  org_invite_gone: 'That invite is no longer waiting. Ask your company for a new one.',   // kosmos#11198
   org_code_unknown: 'That code is not one Kosmos+ knows. Check it, or ask whoever sent it for a new one.',
   org_code_used: 'That code has already been used. Ask whoever sent it for a new one.',
   org_code_expired: 'That code has expired. Ask whoever sent it for a new one.',
@@ -544,7 +550,7 @@ async function signed(method, route, body, opts) {
 
 /* What a code is for: the company, the role, and the consent words. Binds nothing. */
 async function preview(code, opts) {
-  if (typeof code !== 'string' || !CODE.test(code.trim())) return { ok: false, because: 'That is not a join code. Check it and try again.' };
+  if (!joinsBy(code)) return { ok: false, because: 'That is not a join code. Check it and try again.' };
   const r = await signed('POST', ROUTES.redeem, { code: code.trim() }, opts);
   /* Contract v1.3: already in that company, the preview is refused (409 org_already_member) and status carries the
      consent for a member. Moving the enrollment to this world is still a bind, so it gets the same consent first:
@@ -579,12 +585,23 @@ async function memberPreview(opts) {
   // A member whose answer is missing a part: no code, so the page keeps the offer.
   return { ok: false, org, because: inKind(org && org.kind, 'Your company\'s answer was not complete, so nothing was joined.') };
 }
+/* kosmos#11198: the invites waiting for this account's address, as { id, name }. Anything malformed is left out: an
+   older coordinator sends none, and an invite with no readable name is not offered (the button names the company). */
+function cleanInvites(list) {
+  if (!Array.isArray(list)) return [];
+  const { externalName } = require('./externalname');
+  return list.filter((i) => i && typeof i === 'object' && typeof i.id === 'string' && INVITE_ID.test(i.id))
+    .map((i) => ({ id: i.id, name: externalName(i.name, NAME_MAX) })).filter((i) => i.name).slice(0, INVITES_MAX);
+}
 /* kosmos#10756: whether this account is in a company or family, for Settings to offer a move here (the name and kind
    only, never the words). `member: null` when it could not be asked, so a page never reads a failed read as "not a member". */
 async function memberPeek(opts) {
   const st = await signed('POST', ROUTES.status, {}, opts);
   if (!st.ok || !st.data || typeof st.data !== 'object') return { member: null };
-  if (st.data.member !== true) return { member: false };
+  if (st.data.member !== true) {
+    const invites = cleanInvites(st.data.invites);   // kosmos#11198: no field when there are none
+    return invites.length ? { member: false, invites } : { member: false };
+  }
   const org = cleanOrg(st.data.org);
   return org ? { member: true, org: { name: org.name, slug: org.slug, kind: kindOf(org.kind) } } : { member: null };   // a member with an unusable answer: not known
 }
@@ -721,7 +738,7 @@ async function enrollNow(code, accepted, opts) {
   if (opts && opts.onlyIfFree === true && code == null) body.onlyIfFree = true;
   // The code first (review 10): a malformed one costs no hardware read.
   if (code != null) {
-    if (typeof code !== 'string' || !CODE.test(code.trim())) return { ok: false, because: 'That is not a join code. Check it and try again.' };
+    if (!joinsBy(code)) return { ok: false, because: 'That is not a join code. Check it and try again.' };
     body.code = code.trim();
   }
   // The words go on disk before anything is sent, so whichever path later records this hash finds them (#5532).
