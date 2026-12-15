@@ -100,9 +100,9 @@ test('#11140: a link that points elsewhere is refused', { skip: SKIP }, () => {
   assert.equal(fs.readlinkSync(STORE(work)), path.join(work, 'elsewhere'), 'the foreign link was replaced');
 });
 
-/* The premise under the link: the store an agent's own process opens, with AGENT_WORKFORCE_HOME set and no
-   AGENT_WORKFORCE_DATA, is exactly the path the helper links. If engine/store.js moves that root, this goes red
-   rather than the board quietly proving no agent token again. */
+/* Half of the premise under the link: given the agent HOME and no AGENT_WORKFORCE_DATA, engine/store.js's dataRootFor
+   resolves to exactly the path the helper links, so a move of that root goes red here. The other half, which home the
+   agent is launched with, is not checked by any test (the plan's weakest premise). */
 test('#11140: the agent store the product resolves under the agent HOME is the path the helper links', { skip: SKIP }, () => {
   const { dataRootFor } = require('./engine/store');
   const work = workFolder();
