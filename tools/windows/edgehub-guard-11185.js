@@ -19,7 +19,7 @@ const path = require('node:path');
 const http = require('node:http');
 const cp = require('node:child_process');
 
-const CALL_CAP_MS = 30000;   // per call; two runs at this cap stay inside the job's 20 minutes with a verdict line
+const CALL_CAP_MS = 30000;   // per call
 const CLOSE_PROMPT_MS = 10000;   // the #10970 hang was a close that never returned; slower than this is red too
 const SETTLE_POLL_MS = 1000;   // the tab list is read until it holds still: the same count for SETTLE_STABLE reads
 const SETTLE_STABLE = 4;
