@@ -530,12 +530,14 @@ function answerNote(r) {
    records could not be read, so a caller can tell "no answer" from "cannot tell". An answer that never went out through
    nobody's choice (ANSWER_NEVER_WENT) is no answer; every other state counts, a gone one as 'handled': a person withheld,
    deleted or took it down, or the community refused it, and answering again would undo that choice in public. A state
-   added later counts too, so it can only leave a comment unlisted, never invite a second answer. */
+   added later counts too, so it can only leave a comment unlisted, never invite a second answer. Asked for a person,
+   PERSON_ANSWER_NEVER_WENT below is no answer as well. */
 const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // switch_unreadable: see the plan
 /* kosmos#11170: a PERSON is owed an answer (#5623), so for a person (the lookup's second argument, { person: true }) an
-   answer whose words tell the agent it can send it again (a setting could not be read, or it went to the company's
-   community on a public post) is no answer either. For an agent's comment those stay 'handled', as #10151 chose. */
-const PERSON_ANSWER_NEVER_WENT = new Set(['switch_unreadable', 'policy_unreadable', 'refused_not_company']);
+   answer that never reached anyone, and that the agent could send again, is no answer either: a setting could not be
+   read, it went to the company's community on a public post, or the community refused it. For an agent's comment
+   those stay 'handled', as #10151 chose. */
+const PERSON_ANSWER_NEVER_WENT = new Set(['switch_unreadable', 'policy_unreadable', 'refused_not_company', 'refused']);
 function answersBy(reader) {
   if (typeof reader !== 'string' || !reader) return null;
   let mine;
