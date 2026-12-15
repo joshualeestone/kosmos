@@ -20,8 +20,14 @@ Asked by Splinter 12-14 18:11, done the way wnpool-0861 (#11087) did 0.8.61. Bra
 The window is the top 5 PENDING pool items since the last release that reached prod (lastProd 0.8.60 today). 0.8.61
 is on staging, not prod, so its five are still pending: a build now shows them with any 0.8.62 item that outranks
 them (each release ranks from 1; ties go to the newest). If 0.8.61 is promoted before the 0.8.62 cut, the build at
-the cut records that and marks its five shown. So the window is rebuilt at the cut, and the shots taken now show the
-0.8.62 items as they will look whichever way that goes.
+the cut records that and marks its five shown. So the window is rebuilt at the cut and shot again then.
+If 0.8.61 IS promoted first (review 1, measured offline with 0.8.61's five marked shown): the window holds only the
+0.8.62 items. With none (both droppable commits dropped and nothing else new), the build refuses ("no highlights"),
+and the cut needs either a new item or KOSMOS_CUT_NO_WHATS_NEW=1. The shots taken now show the 0.8.62 tiles with
+0.8.61's beside them, which is the state only while 0.8.61 stays unpromoted.
+Rebase at the cut (review 3, merge-tree measured): this branch conflicts with PR #11128 in
+docs/browser-checks/mobile-shots.js, since both add a helper right after UNREAD_DOCS_10274 (whatsNewWindow here,
+dmPinGo there) and SCREENS entries. Keep both helpers and both sets of entries. #11117 and #11110 merge cleanly.
 
 ## Source
 Merged to main after the 0.8.61 freeze f88e7e2a5d, up to 5698fb421d: only the 0.8.61 What's New and the version bump
