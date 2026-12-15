@@ -144,7 +144,7 @@ test('wiring: the strip sits above the direct thread; every read paints it; the 
   assert.match(talk, /dmPinSet\(sessionName, body\.pinned, name\)/);
   assert.match(talk, /DM_PIN\.session !== sessionName\) dmPinReset\(sessionName\)/, 'another agent opened: its strip goes before any read');
   const open = page.liftAll(SCRIPT, ['msgMenuOpen']);
-  assert.match(open, /const hasDmPin = host === 'd-dmthread' && !!\(row\.querySelector && row\.querySelector\('\.rxns\[data-at\]'\)\);/);
+  assert.match(open, /const hasDmPin = host === 'd-dmthread' && row\.getAttribute\('data-kosmos'\) !== '1' && !!\(row\.querySelector && row\.querySelector\('\.rxns\[data-at\]'\)\);/);
   assert.match(open, /getElementById\('msg-menu-dmpin'\)\.hidden = !hasDmPin;/);
   assert.match(open, /id="msg-menu-dmpin">Pin as the current decision<\/button>/);
   assert.match(open, /if \(item\.id === 'msg-menu-dmpin'\) \{ msgMenuClose\(true\); dmPinMessage\(r\); return; \}/);
@@ -177,4 +177,9 @@ test('#11115: dmPinSend sends from and ifNone only when given, and reads a refus
   assert.equal(got.newer, true);
   assert.match(dmPinRefusal(got), /newer decision was pinned meanwhile/);
   assert.match(dmPinRefusal({ status: 409 }), /share that time/, 'a 409 that is not a newer pin keeps its own words (control)');
+});
+
+test('#11115: Kosmos\'s own notice in the agent\'s name is marked, and the menu offers no pin on it', () => {
+  assert.match(SCRIPT, /return '<div class="msg" data-mid="' \+ midOf\(m\) \+ '"' \+ \(m\.kosmos === true \? ' data-kosmos="1"' : ''\) \+ '>' \+ av/);
+  assert.match(SCRIPT, /const hasDmPin = host === 'd-dmthread' && row\.getAttribute\('data-kosmos'\) !== '1' && /);
 });

@@ -48922,7 +48922,8 @@ function dmRow(m, name, replyAdjacent) {
     const rxns = (m.at && m.kind !== 'question' && typeof rxnsInner === 'function')   // #5943: a dated question is not a stored message, so it takes no reaction
       ? '<div class="rxns" data-at="' + esc(String(m.at)) + '" data-speak>' + rxnsInner(m.reactions,
         typeof CURRENT === 'undefined' || !CURRENT || m.from === CURRENT.sessionName, true, m.id) + '</div>' : '';   // #4409: an agent's row, so it can be read aloud   // #4631: its id for Copy reference   // #4256: Reply on this agent's own messages (the server takes no other sender's)
-    return '<div class="msg" data-mid="' + midOf(m) + '">' + av
+    // kosmos#11115: Kosmos's own notice in the agent's name (kosmos: true) is marked, so its menu offers no pin (the server refuses one).
+    return '<div class="msg" data-mid="' + midOf(m) + '"' + (m.kosmos === true ? ' data-kosmos="1"' : '') + '>' + av
       + '<div class="msg-b"><div class="msg-bd">'
       + '<b class="msg-nm">' + esc(shownFrom) + '</b>'
       + (typeof dmReplyHead === 'function' ? dmReplyHead(m, name, replyAdjacent) : '')   // #4256 (guarded: the lifted dmRow tests run without it)
@@ -90467,7 +90468,7 @@ function msgMenuOpen(row, x, y, dots) {
   const hasText = !!msgCopyText(row), hasRef = !!msgRefText(row);
   const hasDel = row.getAttribute('data-own') === '1';   // kosmos#7614: the person's own message
   const hasPin = host === 'pj-room' && !!pjPinPostId(row);   // kosmos#11035: a room post (one with reactions), never a DM
-  const hasDmPin = host === 'd-dmthread' && !!(row.querySelector && row.querySelector('.rxns[data-at]'));   // kosmos#11115: a stored direct message
+  const hasDmPin = host === 'd-dmthread' && row.getAttribute('data-kosmos') !== '1' && !!(row.querySelector && row.querySelector('.rxns[data-at]'));   // kosmos#11115: a stored direct message
   if (!hasText && !hasRef && !hasDel && !hasPin && !hasDmPin) { msgMenuClose(false); return; }
   m.msgRef = { row, host, mid: row.getAttribute('data-mid') || '' };   // set only for a menu that opens
   document.getElementById('msg-menu-text').hidden = !hasText;
