@@ -241,6 +241,16 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       say(r.present && r.shown, tag + ' a team page left unhidden while New Agent is closed: the badge still shows', JSON.stringify({ present: r.present, shown: r.shown }));
       await ctx.close();
     }
+    // kosmos#11111 CONTROL, the other half: New Agent open on a screen that is not the store shows the badge (the rule is
+    // not just "New Agent is open").
+    {
+      const { ctx, page } = await open(browser, {});
+      await settle(page);
+      await page.evaluate(() => { openCreate(); cstep('role'); });
+      const r = await look(page);
+      say(r.present && r.shown, tag + ' New Agent open on its Role step, not the store: the badge still shows', JSON.stringify({ present: r.present, shown: r.shown }));
+      await ctx.close();
+    }
     // Review 4: a close by the pointer moves no focus. Only Chromium can catch a regression here: it focuses a clicked
     // button, so without the keyboard test the agents board's tab would take the focus; WebKit never focuses it.
     {
