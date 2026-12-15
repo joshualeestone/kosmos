@@ -122,6 +122,26 @@ class RoomsLogicTest {
         Rooms.Page(rows, older, if (older > 0) "c" else null, false, partial = partial)
     private fun reread(shown: List<Row>, page: Rooms.Page) = Rooms.refresh(shown, Rooms.Older(0, null), page).first.map { it.id }
 
+    @Test fun thePlaceAfterARefusedOneIsInTheMacsOrder() {
+        fun at(vararg places: String?) = places.mapIndexed { i, p -> timed("r$i", minute(1)).copy(place = p) }
+        val t = "2026-10-22T15:00:01"
+        assertEquals("the number as a number: 9 before 10", "$t.000Z|10", Rooms.placeAfter(at("$t.000Z|10", "$t.500Z|0", "$t.000Z|9"), "$t.000Z|9"))
+        assertEquals("the time as text: .300Z is before Z", "${t}Z|0", Rooms.placeAfter(at("${t}Z|0"), "$t.300Z|0"))
+        assertNull("so the other way round there is none", Rooms.placeAfter(at("$t.300Z|0"), "${t}Z|0"))
+        assertNull("the refused place itself is not after it", Rooms.placeAfter(at("$t.000Z|1"), "$t.000Z|1"))
+        assertNull("rows with no place, or a malformed one", Rooms.placeAfter(at(null, "x", "$t.900Z|", "$t.900Z|1234567", "yesterday|0"), "$t.000Z|1"))
+        assertNull("a refused place this cannot compare", Rooms.placeAfter(at("$t.000Z|1"), "yesterday|0"))
+    }
+
+    @Test fun aLostPlaceIsTakenFromAReadableNewestPageOnly() {
+        val shown = ms(1, 2, 3, 4)
+        val old = Rooms.Older(7, "old")
+        fun place(lost: Boolean, partial: Boolean) = Rooms.refresh(shown, old, newest(ms(3, 4), 2, partial), lost).second
+        assertEquals(Rooms.Older(2, "c"), place(lost = true, partial = false))
+        assertEquals("not lost: the older place stays", old, place(lost = false, partial = false))
+        assertEquals("a page the Mac could not read whole is not trusted for it", old, place(lost = true, partial = true))
+    }
+
     @Test fun aRowTheNewestPageLacksGoes() {
         val shown = ms(1, 2, 3, 4, 5, 6)
         assertEquals("inside the page's span but absent goes (m4, and m6 the newest); older rows stay",

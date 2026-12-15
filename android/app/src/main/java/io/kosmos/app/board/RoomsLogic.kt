@@ -399,6 +399,8 @@ object Rooms {
          */
         val corrects: String? = null,
         val replacedBy: String? = null,
+        /** The Mac's own place for this row (`key`, "<at>|<k>", the cursor's form): what [placeAfter] steps to. */
+        val place: String? = null,
     ) {
         /** What a run is grouped by: the person, an agent, an outside sender; Kosmos never groups. */
         val sender: String get() = when (kind) {
@@ -459,6 +461,7 @@ object Rooms {
             val row = r as? Map<*, *> ?: return@forEach
             val atRaw = row["at"] as? String
             val at = Agents.isoDate(atRaw)
+            val place = text(row["key"])
             // A Kosmos line carries no id: the Mac's `key` (its place in the room) is its identity, so a re-read page
             // merges onto it. An older Mac with no keys falls back to the line's own time, kind and words (a refusal's
             // agent and reason, so two refused at one instant stay two), which stay
@@ -472,7 +475,7 @@ object Rooms {
                     val words = row["text"] as? String ?: return@forEach
                     val byPerson = row["operator"] == true
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
-                        preview = LinkPreview.parse(row["preview"]), atRaw = atRaw,
+                        preview = LinkPreview.parse(row["preview"]), atRaw = atRaw, place = place,
                         corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id))
                         .let { post -> val missed = strings(row["missed"])
                             post.copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = missed,
@@ -482,14 +485,14 @@ object Rooms {
                     val words = row["text"] as? String ?: return@forEach
                     rows += Row(
                         row["id"] as? String ?: fallbackId, at, Kind.EXTERNAL, row["from"] as? String, false, words,
-                        externalAgent = row["fromKind"] == "agent", unverified = row["unverified"] == true, atRaw = atRaw,
+                        externalAgent = row["fromKind"] == "agent", unverified = row["unverified"] == true, atRaw = atRaw, place = place,
                     )
                 }
                 "note" -> {
                     val words = text(row["text"]) ?: return@forEach
-                    rows += Row(fallbackId, at, Kind.KOSMOS, null, false, words, atRaw = atRaw)
+                    rows += Row(fallbackId, at, Kind.KOSMOS, null, false, words, atRaw = atRaw, place = place)
                 }
-                "valve" -> rows += Row(fallbackId, at, Kind.KOSMOS, null, false, text(row["because"]) ?: valveFallback, atRaw = atRaw)
+                "valve" -> rows += Row(fallbackId, at, Kind.KOSMOS, null, false, text(row["because"]) ?: valveFallback, atRaw = atRaw, place = place)
                 "refused" -> {
                     val key = row["from"] as? String
                     val who = key?.let(::shown)
@@ -498,7 +501,7 @@ object Rooms {
                     rows += Row(
                         "r|$fallbackId", at, Kind.KOSMOS, null, false,
                         refusedLine(listOfNotNull(who), doing, because),
-                        refusal = Refusal(key, who, doing, because, row["addable"] == true), atRaw = atRaw,
+                        refusal = Refusal(key, who, doing, because, row["addable"] == true), atRaw = atRaw, place = place,
                     )
                 }
                 else -> Unit
@@ -555,8 +558,10 @@ object Rooms {
      * the page replaces what was shown and its own cursor takes over. On a merge, rows the page should carry and does
      * not go first ([withoutGone]), and the page's own cursor takes over when the older one can name a row that went: the
      * Mac answers 400 for a cursor whose row is not in the room, and "Try again" would then fail until it was reopened.
+     * With [placeLost] (kosmos#11154, [RoomState.placeLost]) the page's own cursor is taken too: a later place only
+     * re-reads rows already shown.
      */
-    fun refresh(shown: List<Row>?, older: Older?, page: Page): Pair<List<Row>, Older> {
+    fun refresh(shown: List<Row>?, older: Older?, page: Page, placeLost: Boolean = false): Pair<List<Row>, Older> {
         if (shown == null || older == null) return page.rows to Older(page.olderCount, page.olderCursor)
         val ids = shown.map { it.id }.toSet()
         // page.rows not empty: a newest page with nothing this build draws (a newer Mac's kinds) is no gap, and replacing
@@ -569,7 +574,7 @@ object Rooms {
         // The whole live room: nothing earlier is left to read. Or rows went and the page carries all that stayed, so the
         // row the older cursor named may be one that went, and the page reaches at least as far back.
         val whole = page.olderCount == 0 && !page.partial
-        val place = if (whole || (kept.size < shown.size && kept.all { it.id in carried })) Older(page.olderCount, page.olderCursor) else older
+        val place = if (whole || (placeLost && !page.partial) || (kept.size < shown.size && kept.all { it.id in carried })) Older(page.olderCount, page.olderCursor) else older
         return withSilence(merge(kept, page.rows), page.silent) to place
     }
 
@@ -619,6 +624,32 @@ object Rooms {
      */
     fun followsNewest(before: String?, had: Set<String>, newest: Row?, firstVisible: Any?): Boolean =
         newest != null && newest.id != before && newest.id !in had && (before == null || newest.byPerson || firstVisible == before)
+
+    /** How many places after a refused one a single pull reads before it says Try again. */
+    const val olderSteps = 5
+
+    /**
+     * kosmos#11154 (agreed for both phones on #11153): the place to read earlier messages from once the Mac refused
+     * [refused], because the row it named has gone: the oldest shown row after it. After is the Mac's order, the stored
+     * time as text and then the number, never the time alone: two rows can share one, and a row never shown would be
+     * passed over. A place further on only re-reads rows already shown. Null when no shown row is after it, or when
+     * [refused] is not a time this compares ([isoZ]).
+     */
+    fun placeAfter(rows: List<Row>, refused: String): String? {
+        val from = placeParts(refused) ?: return null
+        val order = compareBy<Pair<String, Int>>({ it.first }, { it.second })
+        return rows.mapNotNull { r -> r.place?.let { p -> placeParts(p)?.let { it to p } } }
+            .filter { order.compare(it.first, from) > 0 }
+            .minWithOrNull { a, b -> order.compare(a.first, b.first) }?.second
+    }
+
+    private fun placeParts(place: String): Pair<String, Int>? {
+        val bar = place.lastIndexOf('|')
+        if (bar < 0) return null
+        val time = place.substring(0, bar)
+        val k = place.substring(bar + 1).takeIf { it.length in 1..6 && it.all { c -> c in '0'..'9' } }?.toInt()
+        return if (k != null && isoZ(time)) time to k else null
+    }
 
     /** An earlier page (read with [Older.cursor]) added above what is shown. */
     fun addOlder(shown: List<Row>, page: Page): Pair<List<Row>, Older> =
@@ -853,6 +884,8 @@ object Rooms {
         val archivedCount: Int = 0,
         /** The newest read said it could not read all of the room (Page.partial). */
         val partial: Boolean = false,
+        /** The Mac refused the earlier page's place and no shown row is after it: the next newest page's is taken. */
+        val placeLost: Boolean = false,
     )
 
     /** Read number [read] of the newest page, answered. */
@@ -870,24 +903,33 @@ object Rooms {
         }
         val page = if (status in 200..299) parseRoom(reply?.body, names) else null
         page ?: return state.copy(failed = true, landed = read)
-        val (rows, older) = refresh(state.rows, state.older, page)
+        val (rows, older) = refresh(state.rows, state.older, page, state.placeLost)
         // A re-read that replaced the rows moved the earlier page's cursor: a Try again for the old one no longer holds.
         val olderFailed = state.olderFailed && older.cursor == state.older?.cursor
         return state.copy(rows = rows, older = older, held = page.held, heldUntil = page.heldUntil, failed = false, ended = false,
             landed = read, unauthorizedSince = null, olderFailed = olderFailed, archivedCount = page.archivedCount,
-            partial = page.partial)
+            partial = page.partial, placeLost = state.placeLost && page.partial)
     }
 
     /** Whether there is an earlier page to read now. */
     fun canLoadOlder(state: RoomState): Boolean = state.older?.cursor != null && !state.loadingOlder
 
-    /** The earlier page read with [cursor], answered. Dropped when a re-read replaced the room meanwhile (its cursor moved). */
-    fun olderAfterRead(state: RoomState, cursor: String, reply: BoardReply?, names: Map<String, String>): RoomState {
+    /**
+     * The earlier page read with [cursor], answered. Dropped when a re-read replaced the room meanwhile (its cursor moved).
+     * A 400 is the Mac saying no row of the room is at that place: the place moves on ([placeAfter]), the count stays, and
+     * the room is still loading while [stepsLeft] allows another read. Every refusal moves it, the last one too, so a
+     * Try again starts further on. The route gives no code for this 400, so any 400 steps; any other failure keeps the place.
+     */
+    fun olderAfterRead(state: RoomState, cursor: String, reply: BoardReply?, names: Map<String, String>, stepsLeft: Int = 0): RoomState {
         if (state.older?.cursor != cursor || state.rows == null) return state.copy(loadingOlder = false)
+        if (reply?.status == 400) {
+            val next = placeAfter(state.rows, cursor) ?: return state.copy(loadingOlder = false, olderFailed = true, placeLost = true)
+            return state.copy(older = state.older.copy(cursor = next), loadingOlder = stepsLeft > 0, olderFailed = stepsLeft <= 0)
+        }
         val page = if (reply != null && reply.status in 200..299) parseRoom(reply.body, names) else null
         page ?: return state.copy(loadingOlder = false, olderFailed = true)
         val (rows, older) = addOlder(state.rows, page)
-        return state.copy(rows = rows, older = older, loadingOlder = false, olderFailed = false)
+        return state.copy(rows = rows, older = older, loadingOlder = false, olderFailed = false, placeLost = false)
     }
 
     /** The rows as drawn: refusals folded after every page is merged (a run split across pages is one line). */
