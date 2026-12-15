@@ -413,6 +413,7 @@ enum NewTeam {
         let blurb: String
         let count: Int
         let group: String?
+        var look = Look()         // its heading's, for a team with no icon of its own
         var id: String { key }
     }
     struct Member: Equatable, Identifiable {
@@ -457,6 +458,26 @@ enum NewTeam {
         guard isKey(key) else { return nil }
         return URLRequest(url: URL(string: "/market-art/\(key)-icon.webp", relativeTo: mac)!.absoluteURL)
     }
+    // What the computer draws for a team with no icon: its heading's icon in its heading's colour (the page's MARKET_ICONS
+    // and --mk-* colours), here as the phone's own symbol for the same name. A name this app does not know, or none,
+    // keeps the people symbol or the grey, as the page keeps its plain square and slate.
+    struct Look: Equatable {
+        var symbol = "person.2"
+        var light: UInt32 = 0x4a5563
+        var dark: UInt32 = 0xaab4c0
+        init() {}
+        init(_ l: [String: Any]?) {
+            if let name = l?["icon"] as? String, let s = Look.symbols[name] { symbol = s }
+            if let name = l?["colour"] as? String, let c = Look.colours[name] { light = c.0; dark = c.1 }
+        }
+        static let symbols = ["megaphone": "megaphone", "people": "person.2", "coins": "dollarsign.circle", "compass": "safari", "gear": "gearshape",
+                              "chip": "cpu", "house": "house", "folder": "folder", "heart": "heart", "star": "star", "chart": "chart.bar",
+                              "shield": "shield", "book": "book", "calendar": "calendar", "briefcase": "briefcase", "pen": "pencil"]
+        static let colours: [String: (UInt32, UInt32)] = [
+            "blue": (0x2c5aa0, 0x8fb3ea), "green": (0x2f7d5a, 0x79c59d), "orange": (0xa85600, 0xf0a04b), "purple": (0x6b4fa0, 0xb9a1e6),
+            "teal": (0x1f7373, 0x6cc7c7), "red": (0xb3261e, 0xff8c82), "gold": (0x876812, 0xe3b341), "pink": (0xa3376a, 0xf095c0),
+            "slate": (0x4a5563, 0xaab4c0), "indigo": (0x3b4aa8, 0x9aa6f0)]
+    }
     enum Icon: Equatable { case picture, none, askAgain }
     static func icon(status: Int?, data: Data) -> Icon {
         guard let status else { return .askAgain }   // no answer: asked again when the row next comes on screen
@@ -472,7 +493,8 @@ enum NewTeam {
         return rows.compactMap { t in
             guard let key = t["key"] as? String, isKey(key), let label = t["label"] as? String, !NewProject.trimmed(label).isEmpty else { return nil }
             return Team(key: key, label: label, blurb: t["blurb"] as? String ?? "", count: t["count"] as? Int ?? 0,
-                        group: (t["group"] as? String).flatMap { NewProject.trimmed($0).isEmpty ? nil : $0 })
+                        group: (t["group"] as? String).flatMap { NewProject.trimmed($0).isEmpty ? nil : $0 },
+                        look: Look(t["look"] as? [String: Any]))
         }
     }
 

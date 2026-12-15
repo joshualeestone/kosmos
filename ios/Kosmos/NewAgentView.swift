@@ -184,6 +184,16 @@ struct NewAgentView: View {
             sampleModelTop = at == "teammodel"
             teams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"marketing","label":"Marketing","blurb":"Plans and runs your campaigns","count":3},{"key":"support","label":"Customer Support","blurb":"Answers your customers","count":3}]}"#.utf8))
             detail = NewTeam.parseDetail(Data(#"{"team":{"key":"marketing","label":"Marketing","purpose":"A lead who plans the campaigns, and two who make them.","project":{"name":"Marketing"},"lead":"head"},"members":[{"slot":"head","title":"Head of Marketing","name":"Maya","reportsTo":null},{"slot":"writer","title":"Copywriter","name":"Wes","reportsTo":"lead"},{"slot":"social","title":"Social Media Manager","name":"Sol","reportsTo":"lead"}]}"#.utf8))
+            // kosmos#11194 design shots: a longer list, and the icons a computer would send (there is none here to ask).
+            // {"teams":[as the board lists them],"icons":{"<team>":"<base64 WebP>"}}; both go through the app's own readers.
+            if let words = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_TEAMS"], let list = NewTeam.parseTeams(Data(words.utf8)),
+               let obj = try? JSONSerialization.jsonObject(with: Data(words.utf8)) as? [String: Any] {
+                teams = list
+                for (key, b64) in obj["icons"] as? [String: String] ?? [:] {
+                    guard let data = Data(base64Encoded: b64), NewTeam.icon(status: 200, data: data) == .picture else { continue }
+                    teamIcons[key] = UIImage(data: data)
+                }
+            }
             teamKey = "marketing"
             names = ["head": "Maya", "writer": "Wes", "social": "Sol"]
             newProjectName = "Marketing"
@@ -349,7 +359,7 @@ struct NewAgentView: View {
                 if let teams {
                     if teams.isEmpty { Text(NewTeam.Words.none).foregroundColor(Palette.secondary) }
                     ForEach(teams) { t in
-                        pickRow(title: t.label, line: t.blurb.isEmpty ? nil : t.blurb, picked: teamKey == t.key, icon: teamIcon(t.key)) {
+                        pickRow(title: t.label, line: t.blurb.isEmpty ? nil : t.blurb, picked: teamKey == t.key, icon: teamIcon(t)) {
                             guard !teamLocked, madeProject == nil, teamKey != t.key else { return }
                             teamKey = t.key
                             Task { await loadDetail(t.key) }
@@ -1267,17 +1277,17 @@ struct NewAgentView: View {
         }
     }
 
-    // The team's own icon, or a plain tile of the same size, so a row never moves when its picture arrives. Decoration:
+    // The team's own icon, or its heading's on a tile of the same size, so a row never moves when a picture arrives. Decoration:
     // the row's words already name the team.
-    private func teamIcon(_ key: String) -> AnyView {
-        let size = min(teamIconSize, 56)
+    private func teamIcon(_ t: NewTeam.Team) -> AnyView {
+        let size = min(teamIconSize, 56), tone = Palette.pair(t.look.light, t.look.dark)
         return AnyView(Group {
-            if let picture = teamIcons[key] {
+            if let picture = teamIcons[t.key] {
                 Image(uiImage: picture).resizable().scaledToFill()
             } else {
                 ZStack {
-                    Palette.secondary.opacity(0.14)
-                    Image(systemName: "person.2.fill").font(.system(size: size * 0.4)).foregroundColor(Palette.secondary)
+                    tone.opacity(0.13)
+                    Image(systemName: t.look.symbol).font(.system(size: size * 0.45, weight: .medium)).foregroundColor(tone)
                 }
             }
         }

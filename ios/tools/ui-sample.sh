@@ -299,13 +299,14 @@ if [ "$uikit" = 1 ]; then
   #   archive lands on the boundary row, and a search draws on the same list. kosmos#9964: a drag on the posts takes the
   #   keyboard down and keeps the words in the box; a drag on the @ list of members leaves the keyboard up.
   classes="$classes RoomListUITests:10"
-  # kosmos#7348, kosmos#8058: DesignShotsUITests, screenshots for a person's eye (a sent direct message; a file loading;
+  # kosmos#7348, kosmos#8058: DesignShotsUITests, screenshots for a person's eye (the list of teams with icons, kosmos#11194;
+  #   a sent direct message; a file loading;
   #   kosmos#9863: a project room whose reads fail, KOSMOS_SAMPLE_ROOM_READFAIL; kosmos#11129: a room's pins and its Unpin,
   #   a room post's long-press sheet with Pin to the top, a direct conversation's current decision and its message sheet
   #   with Pin), kept as design shots (UI_SAMPLE_SHOTS above). This arm only: only its jobs set UI_SAMPLE_SHOTS.
   #   kosmos#11129: Pin tapped in both places; kosmos#11028: Leave it on a scrolled row, refused and left, and a pull;
   #   kosmos#10691: the rating ask's whole screen.
-  classes="$classes DesignShotsUITests:13"
+  classes="$classes DesignShotsUITests:14"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`

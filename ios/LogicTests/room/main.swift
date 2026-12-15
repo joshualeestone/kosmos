@@ -1967,6 +1967,14 @@ let iconReq = NewTeam.iconRequest(mac: npMac, key: "month-end-close")
 check(iconReq?.url?.path == "/market-art/month-end-close-icon.webp" && (iconReq?.httpMethod ?? "GET") == "GET" && iconReq?.url?.host == npMac.host
       && boardPage.contains("'<img src=\"/market-art/' + esc(t.key) + '-icon.webp\""), "a team's icon is the picture the computer's page shows")
 check(NewTeam.iconRequest(mac: npMac, key: "../settings") == nil && NewTeam.iconRequest(mac: npMac, key: "") == nil, "an icon only for a key the route's pattern allows")
+// A team with no icon of its own wears its heading's, under the names and colours the computer's page draws.
+let lookTeams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"sales","label":"Sales","look":{"icon":"megaphone","colour":"orange"}},{"key":"a","label":"A"},{"key":"b","label":"B","look":{"icon":"zzz","colour":"nope"}}]}"#.utf8)) ?? []
+check(lookTeams.count == 3 && lookTeams[0].look.symbol == "megaphone" && lookTeams[0].look.light == 0xa85600 && lookTeams[1].look == NewTeam.Look() && lookTeams[2].look == NewTeam.Look(), "a team's heading look is read from the list; none, or an unknown one, is the plain tile")
+let pageIcons = boardPage.components(separatedBy: "const MARKET_ICONS = {").last?.components(separatedBy: "\n};").first ?? ""
+let pageNames = Set(pageIcons.split(separator: "\n").compactMap { $0.contains(": '") ? $0.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } : nil })
+check(pageNames.count == 16 && pageNames == Set(NewTeam.Look.symbols.keys), "every heading icon the computer's page draws has its symbol here")
+let hex: (UInt32) -> String = { "#" + String(repeating: "0", count: 6 - String($0, radix: 16).count) + String($0, radix: 16) }
+check(NewTeam.Look.colours.count == 10 && NewTeam.Look.colours.allSatisfy { boardPage.contains("--mk-\($0.key): \(hex($0.value.0));") && boardPage.contains("--mk-\($0.key): \(hex($0.value.1));") }, "the heading colours are the page's, light and dark")
 let webp = Data("RIFF".utf8) + Data([1, 2, 3, 4]) + Data("WEBPVP8 ".utf8)
 check(NewTeam.icon(status: 200, data: webp) == .picture && NewTeam.icon(status: 404, data: Data("{}".utf8)) == .none
       && NewTeam.icon(status: 200, data: Data("<!doctype html><p>".utf8)) == .none && NewTeam.icon(status: 200, data: Data()) == .none, "a team with no icon, or an older board's page, leaves the plain tile")
