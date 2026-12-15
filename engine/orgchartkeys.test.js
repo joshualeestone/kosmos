@@ -488,6 +488,36 @@ test('kosmos#11130: a key without gpt-6.3-astra reads on gpt-6-astra, asked once
   assert.match(bad.problems[0], /did not accept this key/);
 });
 
+test('kosmos#11130: the fallback reads the flat error shape, never follows a Stop, and fits the time budget',
+  async () => {
+  only('openai');
+  const reader = { provider: 'openai', dir: '/tmp/x', account: 'work' };
+  const PROMPT_ = 'read it';
+  const model = () => JSON.parse(seen[seen.length - 1].raw).model;
+  // The flat shape ({ code, error: "<message>" }) that refusal() reads is retried too.
+  reply = () => (model() === 'gpt-6.3-astra' ? { status: 404, body: { code: 'model_not_found', error: 'no access' } }
+    : { status: 200, body: ANSWER.openai() });
+  const flat = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
+  assert.equal(flat.ok, true, JSON.stringify(flat));
+  assert.equal(seen.length, 2);
+  // A Stop during the first request: no second request.
+  seen = [];
+  const ac = new AbortController();
+  reply = () => { ac.abort(); return { status: 404, body: { error: { code: 'model_not_found' } } }; };
+  const stopped = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF, ac.signal);
+  assert.equal(stopped.ok, false);
+  assert.equal(seen.length, 1, 'nothing is sent after the person pressed Stop');
+  // A first answer that leaves under 15 s of the budget: no second request.
+  seen = [];
+  keys.setTimeoutMs(16000);
+  try {
+    reply = () => ({ status: 404, body: { error: { code: 'model_not_found' } }, delay: 1500 });
+    const late = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
+    assert.match(late.because, /cannot use gpt-6\.3-astra/, late.because);
+    assert.equal(seen.length, 1, 'too little time left for the fallback');
+  } finally { keys.setTimeoutMs(null); }
+});
+
 test('#4560: a bare 403 or 404 (no provider code) is not blamed on the key: it can be a moved endpoint or a blocked region', () => {
   const p = keys.PROVIDERS.openai;
   assert.equal(keys.refusal(p, 404, {}), 'OpenAI could not read the chart (404). Try again, or use a CSV or Excel export.');
