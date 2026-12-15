@@ -970,6 +970,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     return m[0];
   }).join('\n');
   const realEsc = pageFunction('esc');
+  const realSentence = pageFunction('pjSentence');   // #11159: the stuck reason reads as a sentence
   const realRow = pageFunction('frCheckRow', 'const esc = ' + realEsc.toString() + ';\n' + tables);
   const realMB = pageFunction('frMB');
   const realBefore = pageFunction('frConnBefore');
@@ -999,6 +1000,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     ${cloudFns}
     ${platformCopyLayer}
     const frCheckRow = ${realRow.toString()};
+    const pjSentence = ${realSentence.toString()};
     const frMB = ${realMB.toString()};
     const frConnBefore = ${realBefore.toString()};
     let FR_CONN_LAST = null;
@@ -1070,6 +1072,17 @@ test('what the terminal said is shown escaped, never executed', () => {
   assert.ok(!out.includes('<img src=x'), 'the pane tail reached the page unescaped');
   assert.ok(out.includes('&lt;script&gt;'), 'the tail is not shown at all, which hides what happened');
   assert.ok(!out.includes('<b>reason</b>'), 'the because sentence reached the page unescaped');
+});
+
+test('#11159: a stuck sign-in reads as sentences, with no monospace box when there is nothing for the person in it', () => {
+  const closed = connectHarness({ phase: 'stuck', because: 'the sign-in window closed before Claude finished. Try again to open a new one', tail: null });
+  const out = closed.els['fr-sub'].innerHTML;
+  assert.match(out, /The sign-in window closed before Claude finished\. Try again to open a new one\./);
+  assert.doesNotMatch(out, /fr-conn-tail/, 'an empty box is drawn under the reason');
+  assert.deepEqual(closed.actions, { primary: 'Try again', alt: 'Continue anyway' }, 'the button the sentence names');
+  // CONTROL: Claude's own screen is still shown.
+  const screen = connectHarness({ phase: 'stuck', because: 'Claude showed a screen we do not recognise', tail: 'Accept the new terms' });
+  assert.match(screen.els['fr-sub'].innerHTML, /fr-conn-tail">Accept the new terms</);
 });
 
 test('the sign-in URL lands in the href escaped', () => {

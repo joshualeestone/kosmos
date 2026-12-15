@@ -3879,6 +3879,23 @@ const SCREENS = [
     });
     if (!r || !r.inside) throw new Error('the code field and Use code are not inside the visible wizard body (kosmos#8783)');
   } },
+  /* #11159: the same step when the Claude sign-in window closed early. Drawn by the page's own painter, with the words
+     engine/connect.js stores for it: no raw program text, and the sentence names the button. */
+  { name: 'firstrun-claude-stuck-11159', owner: 'Scorpion', go: async (page) => {
+    await at(page, '?first-run=1&fr-step=5');
+    await page.waitForSelector('#fr-pane-5', { state: 'visible', timeout: 5000 });
+    await page.evaluate(() => {
+      FR_CONN_LAST = null;
+      frPaintConnect({ phase: 'stuck', platform: 'darwin', canRunClaude: true, canInstallClaude: true, tail: null,
+        because: 'the sign-in window closed before Claude finished. Try again to open a new one' });
+      document.getElementById('fr-sub').scrollIntoView({ block: 'center' });
+    });
+    await page.waitForTimeout(600);
+  },
+  verify: async (page) => {
+    if (!/closed before Claude finished\. Try again/.test(await page.textContent('#fr-sub'))) throw new Error('the stuck reason is not drawn');
+    if (await page.$('#fr-sub .fr-conn-tail')) throw new Error('a raw text box is drawn (#11159)');
+  } },
   { name: 'agent-files', owner: 'unowned', go: async (page, data) => {
     await at(page, '?tab=detail&agent=' + data.chatAgent);
     /* On a phone the agent page opens on its conversation, which hides this short Files list

@@ -326,8 +326,10 @@ test('a failed install returns the FAILURE shape with a message, and is NOT mark
   // across the whole suite. It is what becomeStuck renders as the stuck
   // screen's `tail`, which is the field that turned out to carry the real
   // cause in kosmos#1551, so a second caller that drops it loses the diagnosis.
-  assert.match(res.detail, /install exploded/,
-    'the failure detail must carry the installer output, not be dropped');
+  // #11159: that output is a program's, so it is `tech` (the board's log) and never `detail` (the person's screen).
+  assert.match(res.tech, /install exploded/,
+    'the failure must carry the installer output for the log, not drop it');
+  assert.equal(res.detail, null, 'the installer output is in the field the person reads');
 });
 
 // ── the hook contract ───────────────────────────────────────────────────────

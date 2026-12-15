@@ -3784,3 +3784,95 @@ driverTest('kosmos#10943 review 6: a removed-default re-auth does not finish on 
     fs.rmSync(file, { force: true }); fs.rmSync(back, { force: true });
   }
 });
+
+/* ── #11159: a program's own error text goes to the board's log, never to the person ─────────────────────────── */
+
+const RAW_TMUX = 'no server running on /private/tmp/tmux-501/kosmos-signin-x';
+/** Every line console.error was given while `fn` ran. */
+async function loggedDuring(fn) {
+  const real = console.error;
+  const lines = [];
+  console.error = (...a) => { lines.push(a.join(' ')); };
+  try { await fn(); } finally { console.error = real; }
+  return lines.filter((l) => l.startsWith('claude sign-in: stuck: '));
+}
+/** The person's side holds neither the raw line nor a path; the log holds the raw line, once. */
+function plainForThePerson(lines, raw) {
+  const st = connect.state();
+  assert.equal(st.phase, connect.PHASE.STUCK);
+  for (const said of [st.because, st.tail]) assert.doesNotMatch(String(said), /\/private|tmux|server running|ENOTFOUND|getaddrinfo/, 'the person reads raw text: ' + said);
+  assert.equal(st.tail, null);
+  assert.match(st.because, /try again/i, 'it does not say what to press next: ' + st.because);
+  assert.equal(lines.length, 1, 'the log: ' + JSON.stringify(lines));
+  assert.ok(lines[0].includes(raw), 'the technical line is not in the log: ' + lines[0]);
+}
+
+driverTest('#11159: the sign-in window closing says so in words, and the tmux line is in the log', async () => {
+  const term = fakeTerminal();
+  let closed = false;
+  connect.setRunner((f, args) => (closed && args[0] === 'capture-pane' ? { ok: false, stdout: '', stderr: RAW_TMUX } : term.runner(f, args)));
+  connect.setDryRun(false);
+  const lines = await loggedDuring(async () => {
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
+    closed = true;
+    await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
+  });
+  plainForThePerson(lines, RAW_TMUX);
+});
+
+driverTest('#11159: a window that cannot be opened, and one that takes no code, the same; a typed code is not logged', async () => {
+  const term = fakeTerminal();
+  connect.setRunner((f, args) => (args[0] === 'new-session' ? { ok: false, stdout: '', stderr: RAW_TMUX } : term.runner(f, args)));
+  connect.setDryRun(false);
+  plainForThePerson(await loggedDuring(async () => {
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
+  }), RAW_TMUX);
+
+  const CODE = 'Zk3vQ9mT2xLp7WcR#stateB81nD04yHq';
+  connect.setRunner((f, args) => (args[0] === 'send-keys' && args.includes('-l')
+    ? { ok: false, stdout: '', stderr: RAW_TMUX + '\ncould not send ' + CODE } : term.runner(f, args)));
+  const lines = await loggedDuring(async () => {
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE);
+    assert.equal(connect.submitCode(CODE).ok, true);
+    await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
+  });
+  plainForThePerson(lines, RAW_TMUX);
+  assert.ok(lines[0].includes('could not send') && !lines[0].includes(CODE) && !lines[0].includes(CODE.split('#')[0]), 'the typed code is in the log: ' + lines[0]);
+});
+
+driverTest('#11159: Claude\'s own screen is still shown, and nothing is logged for it', async () => {
+  connect.setRunner((f, args) => (args[0] === 'capture-pane' ? { ok: true, stdout: 'Accept the new terms to go on' } : { ok: true, stdout: '' }));
+  connect.setDryRun(false);
+  const lines = await loggedDuring(async () => {
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
+  });
+  assert.match(connect.state().tail, /Accept the new terms/);
+  assert.deepEqual(lines, []);
+});
+
+test('#11159: a download\'s system error is said in words, and our own download sentences are still shown', async () => {
+  const hooks = { cancelled: () => false, maySweepDownloads: () => false, wantsProgress: () => false, onPhase: () => {}, onProgress: () => {} };
+  const was = process.env.AGENT_WORKFORCE_CLAUDE_DOWNLOAD_BASE;
+  let drop = false;
+  const server = require('node:http').createServer((q, res) => { if (drop) { q.socket.destroy(); return; } res.statusCode = 503; res.end(); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  try {
+    process.env.AGENT_WORKFORCE_CLAUDE_DOWNLOAD_BASE = base;
+    const ours = await connect.installClaudeCode(hooks);
+    assert.match(ours.detail, /the download service answered 503/, 'CONTROL: our own sentence is for the person');
+    assert.equal(ours.tech, undefined);
+    drop = true;   // the connection is cut: a system error with a code
+    const system = await connect.installClaudeCode(hooks);
+    assert.equal(system.ok, false);
+    assert.equal(system.detail, 'Check that this computer is online, then try again.');
+    assert.match(system.tech, /ECONNRESET|socket hang up/);
+  } finally {
+    server.closeAllConnections(); server.close(() => {});
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_CLAUDE_DOWNLOAD_BASE; else process.env.AGENT_WORKFORCE_CLAUDE_DOWNLOAD_BASE = was;
+  }
+});
