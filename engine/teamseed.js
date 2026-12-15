@@ -297,6 +297,31 @@ function moduleAsTeam(key, c) {
     members: [{ slot: m.agent.slot, role, title: m.agent.title, name: m.agent.name, focus: m.agent.focus, reportsTo: null, avatar: m.agent.avatar }] };
 }
 
+/* kosmos#11188: which marketplace team a project or an agent came from. The record keeps the team's KEY alone (`fromTeam`),
+   so a renamed team or better art reaches the ones already added; its name and look are read here when the board answers. */
+const TEAM_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** The key to store: undefined when none was sent, the key when it is one, else an Error. */
+function cleanFromTeam(v) {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string' || !TEAM_KEY.test(v)) throw new Error('that team is not one Kosmos knows');
+  return v;
+}
+/** { key, label, look } for a stored key (module: true for a single agent), or null for none. label and look are null when this board's catalogue does
+ *  not hold that team now (not downloaded, or the marketplace is off): the page then draws what it has art for, or nothing. */
+function teamOfKey(key, cat) {
+  if (typeof key !== 'string' || !TEAM_KEY.test(key)) return null;
+  const none = { key, label: null, look: null };
+  try {
+    const c = cat === undefined ? catalogue() : cat;
+    if (!c || typeof c.team !== 'function') return none;
+    const t = c.team(key) || moduleAsTeam(key, c);
+    if (!t) return none;
+    const group = typeof t.group === 'string' && t.group.trim() ? t.group.trim() : null;
+    const look = t.module ? lookOf(t.look) : (group && typeof c.groupLooks === 'function' ? lookFor(c.groupLooks(), group) : null);
+    return { key, label: line(t.label) ? t.label : null, look: look || null, ...(t.module ? { module: true } : {}) };
+  } catch { return none; }   // a catalogue that cannot be read never costs the board its projects or agents
+}
+
 /** For the Team dropdown: every seeded team, business then personal, each by rank.
  *  `opts.modules`: add the catalogue's modules after the teams (kosmos#10432). Only the marketplace asks: the Team
  *  step's dropdown, which has no place for a single agent, lists teams alone, as before. */
@@ -546,6 +571,7 @@ function specs(req, cat, deps) {
       // replace them.
       role: m.role,
       label: m.title,
+      fromTeam: team.key,   // kosmos#11188: so the agent keeps its team's badge
       ...(team.module ? { instructions: briefs[m.slot] } : { teamInstructions: briefs[m.slot] }),
       reportsTo: m.slot === lead ? null : create.slugFor(names[lead]),
       ...(project ? { projects: [project] } : {}),
@@ -560,5 +586,5 @@ function specs(req, cat, deps) {
 
 module.exports = {
   list: guarded(list), detail: guarded(detail), specs: guarded(specs),
-  refresh, setCatalogue, catalogue, setupFileFor, workflowOf, MAX_SETUP, REMOVED_WORDS, NOT_INSTALLED, NOT_DOWNLOADED, REFUSED, CHANGED, BROKEN,
+  cleanFromTeam, teamOfKey, refresh, setCatalogue, catalogue, setupFileFor, workflowOf, MAX_SETUP, REMOVED_WORDS, NOT_INSTALLED, NOT_DOWNLOADED, REFUSED, CHANGED, BROKEN,
 };
