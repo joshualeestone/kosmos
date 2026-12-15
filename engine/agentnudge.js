@@ -129,7 +129,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
           /* kosmos#8067: a mark that does not free this agent (a colleague's, or an unnamed caller's) stays open work on purpose, so the line says it is marked. */
           /* kosmos#10696 part 3: on a repeating task the line is the run's, whoever marked it (review 7: a colleague's mark
              too, since "mark it yourself and Kosmos stops nudging you" is not true while runs come due). */
-          ...(t.builtAt && !t.repeat ? { marked: { by: markedBy, checks } } : {}),
+          ...(t.builtAt && !t.repeat ? { marked: { by: markedBy, checks, ...sharedMarkFacts(t, x, prog.parts, now, tasks) } } : {}),
           /* kosmos#8137: the others still to finish, by the rule the screens show. */
           ...(() => {
             const w = tasks.whoIsLeft(t, new Set(Array.isArray(p.agents) ? p.agents : []));
@@ -142,6 +142,25 @@ function openParts(session, projects, now = Date.now(), seen = null) {
   return out;
 }
 
+/* kosmos#11144 (12-14 agent feedback): a task with two or more holders, marked built by one of them, left the other told
+   only "marked built by X". The facts the line now adds, read here so nudgeText stays pure: when it was marked (the
+   board's own time words, as the repeating-task lines say them), this agent's own part when that part has a sentence of
+   its own (partsOf fills a missing one with the task's, so a part whose sentence equals the task's has none of its own),
+   and the done-when checks not yet reported met. Nothing for a task with fewer than two named holders: its line stays as
+   it was (the control in agentnudge.test.js pins it to the byte). */
+function sharedMarkFacts(t, part, parts, now, tasks) {
+  const holders = new Set(parts.map((y) => y.who).filter(Boolean));
+  if (holders.size < 2) return {};
+  const ms = Date.parse(t.builtAt);
+  const atWords = Number.isFinite(ms) ? require('./taskrepeat').whenWords(ms, now) : '';
+  const own = typeof part.sentence === 'string' && part.sentence && part.sentence !== t.sentence ? part.sentence : null;
+  const lines = Array.isArray(t.doneWhen) ? t.doneWhen : [];
+  const results = tasks.checkResultsOf(t) || [];
+  const openChecks = lines.map((c, i) => ({ n: i + 1, text: typeof c === 'string' ? c : (c && typeof c.text === 'string' ? c.text : '') }))
+    .filter((c, i) => !(results[i] && results[i].met === true));
+  return { shared: { atWords, own, task: typeof t.sentence === 'string' ? t.sentence : '', openChecks } };
+}
+
 /* Words people and agents wrote, made safe to type as one line: control characters and double quotes
    out (chat.deliver refuses a control character, which would spend every try), whitespace flattened,
    cut on a character boundary. */
@@ -151,8 +170,30 @@ function plainWords(v, cap) {
   return chars.length > cap ? chars.slice(0, cap - 3).join('') + '...' : s;
 }
 
+/* kosmos#11144: the marked line for a task with two or more holders: who marked it and when, which part is still this
+   agent's (its own sentence, or plainly that the task has no separate part for each holder), the done-when checks not
+   yet reported met, and the one command, which marks it for this agent only (a mark covers whoever made it). Named
+   marks only promise an end; an unnamed one keeps the #8067 words, with the time. */
+function sharedMarkedLine(s, markedBy, command) {
+  const when = s.atWords ? ' (' + plainWords(s.atWords, 40) + ')' : '';
+  /* Every open check is named: a task holds at most tasks.DONE_WHEN_MAX (3) of them, so the line stays short. */
+  const shown = s.openChecks.map((c) => c.n + (c.text ? ' ("' + plainWords(c.text, 60) + '")' : ''));
+  const checks = shown.length ? ' Its done-when checks not yet reported met: ' + shown.join(', ') + '.' : '';
+  if (!markedBy) {
+    return ' It is already marked built' + when + ', but the mark carries no name, so it covers nobody.' + checks
+      + ' If your part is done, mark it again from your own session ' + command + '.';
+  }
+  const part = s.own
+    ? ' It is already marked built by ' + markedBy + when + ', but that mark covers only ' + markedBy + '. Your own part, "' + plainWords(s.own, SENTENCE_CAP) + '", is still open.'
+    : ' It is already marked built by ' + markedBy + when + '. This task has no separate part for each holder, so that mark covers only ' + markedBy + ', and your share is the whole task as written.';
+  return part + checks + ' If your part is done too, mark it yourself and Kosmos stops nudging you about it ' + command + '.';
+}
+
 function nudgeText(part) {
-  const words = plainWords(part.sentence, SENTENCE_CAP);
+  /* kosmos#11144: when the agent's own part has its own sentence, the opening names the TASK and the marked line names the
+     part, so the two are not the same words twice. */
+  const shared = part.marked && part.marked.shared ? part.marked.shared : null;
+  const words = plainWords(shared && shared.own ? shared.task : part.sentence, SENTENCE_CAP);
   /* #4771 (review 2): the agent in Josh's 0.7.15 report was nudged here about a project its person had paused in the
      room. Its instructions teach `kosmos project pause` only after they are next re-written, so the nudge, which
      reaches a running agent at exactly that moment, names the verb too. */
@@ -217,6 +258,7 @@ function nudgeText(part) {
   /* A mark with no name came from a caller Kosmos could not identify, which can be this agent, so nothing here says it was
      someone else's, and nothing promises the command ends this: from a pane Kosmos cannot name, it would not. */
   const marked = !m ? ''
+    : shared ? sharedMarkedLine(shared, markedBy, command)
     : markedBy
       ? ' It is already marked built by ' + markedBy + ', but that mark does not cover your own part. If your part is done too, mark it yourself and Kosmos stops nudging you about it ' + command + '.'
       : ' It is already marked built, but the mark carries no name, so it covers nobody. If your part is done, mark it again from your own session ' + command + '.';

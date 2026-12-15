@@ -938,6 +938,78 @@ test('#8067: a marked parent with built subtasks gives one instruction, with no 
   } finally { w.restore(); }
 });
 
+/* kosmos#11144 (12-14 agent feedback): two holders, one built mark. The other holder's line names the part still open,
+   who marked it and when, and the checks not yet met. */
+const WHEN = /\((today|yesterday) at \d{1,2}(:\d\d)?(am|pm)\)/;
+
+test('#11144: the second holder is told its own part is open, by its sentence, and who marked the task and when', () => {
+  const w = world([{ name: 'shfirst' }, { name: 'shsecond' }]);
+  try {
+    const n = taskOn(w, w.key.shfirst, 'ship the release');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'write the release notes', who: w.key.shsecond }).ok !== false, 'fixture: addPart refused');
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.shfirst, note: 'the build is up' }).ok, 'fixture: the mark refused');
+    const calls = pass(w).calls;
+    assert.ok(!calls.some((c) => c.session === w.key.shfirst), 'CONTROL: the holder who marked it is not nudged');
+    const mine = calls.find((c) => c.session === w.key.shsecond);
+    assert.ok(mine, 'fixture: the second holder was not nudged');
+    assert.match(mine.text, new RegExp('It is already marked built by ' + w.key.shfirst + ' ' + WHEN.source + ', but that mark covers only ' + w.key.shfirst + '\\.'), mine.text);
+    assert.ok(mine.text.includes('Your own part, "write the release notes", is still open.'), mine.text);
+    assert.ok(mine.text.includes('task #' + n + ' "ship the release" in '), 'the opening names the task, not the part twice: ' + mine.text);
+    assert.ok(mine.text.includes("(kosmos task built " + w.pid + ' ' + n + " '<what you finished>')."), mine.text);
+    assert.ok(!mine.text.includes('no separate part'), mine.text);
+  } finally { w.restore(); }
+});
+
+test('#11144: with no separate part for each holder, the line says so plainly and names the one command', () => {
+  const w = world([{ name: 'npfirst' }, { name: 'npsecond' }]);
+  try {
+    const n = taskOn(w, w.key.npfirst, 'tidy the docs');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'tidy the docs', who: w.key.npsecond }).ok !== false, 'fixture: addPart refused');
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.npfirst, note: 'done my share' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.npsecond);
+    assert.ok(mine, 'fixture: the second holder was not nudged');
+    assert.ok(mine.text.includes('This task has no separate part for each holder, so that mark covers only ' + w.key.npfirst + ', and your share is the whole task as written.'), mine.text);
+    assert.match(mine.text, WHEN, mine.text);
+    assert.equal(mine.text.split('kosmos task built').length - 1, 1, 'the command is named once: ' + mine.text);
+    assert.ok(!mine.text.includes('Your own part'), mine.text);
+    /* And the command it names ends it. */
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.npsecond, note: 'mine too' }).ok);
+    assert.ok(!pass(w).calls.some((c) => c.session === w.key.npsecond), 'marking as the line says did not stop the nudge');
+  } finally { w.restore(); }
+});
+
+test('#11144: the done-when checks not yet reported met are named by number, and a met one is not', () => {
+  const w = world([{ name: 'ckfirst' }, { name: 'cksecond' }]);
+  try {
+    const n = taskOn(w, w.key.ckfirst, 'ship the parser');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'test the parser', who: w.key.cksecond }).ok !== false, 'fixture: addPart refused');
+    assert.ok(tasks.setDoneWhen(w.pid, n, ['it parses dates', 'it parses times', 'it parses zones']).ok !== false, 'fixture: setDoneWhen refused');
+    assert.ok(tasks.setCheckResult(w.pid, n, 1, true, 'ran the date suite', { by: w.key.ckfirst }).ok !== false, 'fixture: check 1 refused');
+    assert.ok(tasks.setCheckResult(w.pid, n, 3, false, 'zones not done', { by: w.key.ckfirst }).ok !== false, 'fixture: check 3 refused');
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.ckfirst, note: '1 met, 3 unmet.' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.cksecond);
+    assert.ok(mine, 'fixture: the second holder was not nudged');
+    assert.ok(mine.text.includes('Its done-when checks not yet reported met: 2 ("it parses times"), 3 ("it parses zones").'), mine.text);
+    assert.ok(!mine.text.includes('1 ("it parses dates")'), 'a met check was named as open: ' + mine.text);
+  } finally { w.restore(); }
+});
+
+test('#11144 control: a single holder\'s line is as it was, with no time, part or check words added', () => {
+  const w = world([{ name: 'soleme' }, { name: 'solethem' }]);
+  try {
+    const n = taskOn(w, w.key.soleme, 'ship it alone');
+    tasks.setDoneWhen(w.pid, n, ['one check']);
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.solethem, note: '1 met.' }).ok);
+    const mine = pass(w).calls.find((c) => c.session === w.key.soleme);
+    assert.ok(mine, 'fixture: the holder was not nudged');
+    const expected = ' It is already marked built by ' + w.key.solethem + ', but that mark does not cover your own part. If your part is done too, mark it yourself and Kosmos stops nudging you about it '
+      + `(kosmos task check ${w.pid} ${n} <check-number> met|unmet '<how you checked it>', then kosmos task built ${w.pid} ${n}, with a note saying what is left if a check is not met).`;
+    assert.ok(mine.text.includes('task #' + n + ' "ship it alone" in Nudge Test ') && mine.text.includes(expected), mine.text);
+    assert.doesNotMatch(mine.text, WHEN, mine.text);
+    assert.ok(!/no separate part|Your own part|done-when checks not yet/.test(mine.text), mine.text);
+  } finally { w.restore(); }
+});
+
 test('#8067: a command pasted with its placeholder unfilled marks nothing and keeps the real note', () => {
   const w = world([{ name: 'phme' }, { name: 'phthem' }]);
   try {
