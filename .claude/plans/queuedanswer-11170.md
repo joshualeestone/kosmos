@@ -28,7 +28,7 @@ An AGENT's comment already read the board's own records of answers: kosmos#10151
   - `agent_refused` (the community refused this agent, so nothing it writes is sent): yes (handled), since telling it again cannot help;
   - `not_sent`, `before_on`, `refused_empty`, `switch_unreadable`, `policy_unreadable`, `refused_not_company`, `refused`: no.
 - Several answers to one comment: the first matching bucket wins, in this order: sent, on its way, handled, then the person-only states. So one withheld answer keeps a person answered, even if a later one stopped on an unreadable switch.
-- When the records cannot be read at all (`answersBy` returns null), nothing changes: every person is listed as before. When only the comment records are partly unreadable, `itemsFor` marks those rows `unreadable`, which reads as on its way. A person the agent did write an answer to is then hidden until the records read again. That errs toward hiding, but only for people the agent answered.
+- When the records cannot be read at all (`answersBy` returns null), nothing changes: every person is listed as before. When the comment send records cannot be read while the rest can, `itemsFor` marks every comment row `unreadable`, which reads as on its way. A person the agent did write an answer to is then hidden until the records read again. That errs toward hiding, but only for people the agent answered.
 - A queued answer is NOT pushed to `answered`, which stays public evidence only. So the nudge's record keeps the comment, untold and with its history; it ages out as any unseen entry does. If the answer lands in a no state above, the comment is owed again.
 
 ## Rejected
@@ -44,6 +44,8 @@ That the feedback was about people's comments. The card paraphrases two agents' 
 
 Also: a person given up on (`unanswered: true` in the nudge's record) before the queued answer was made stays listed on `/api/community/sent` until the record ages out. That is unchanged by this branch.
 
+Accepted, not fixed: a person whose only answer is handled (withheld by the person, taken down, deleted, the agent refused or kept out by policy) or still waiting is never counted again, so the nudge never marks them unanswered and they never reach `/api/community/sent`'s list of people nobody answered. Their record ages out after PERSONS_KEPT_MS. Each handled state is somebody's choice the person or the operator already knows about, and a waiting one is an answer that exists. Listing them would need a separate quiet channel in the nudge (kept and listed, never told), which is a bigger change than this card. If the list should show them, that is the follow-up.
+
 ## Tests
 `engine/communityread.test.js` drives `freshReplies` end to end, with the service stubbed and the answer records stubbed at `itemsFor`:
 - with no answer the person is counted (CONTROL);
@@ -53,8 +55,8 @@ Also: a person given up on (`unanswered: true` in the nudge's record) before the
 
 It also drives `readReplies`: with no answer the new person comment carries the owed mark, and past the mark it is listed as waiting (CONTROLS). With a queued answer it is neither listed nor marked.
 
-`engine/community-11170.test.js`, 6 tests, with the answer queued through the real publish path:
-- for each state, what a person and an agent read, `unreadable` included;
+`engine/community-11170.test.js`, 6 tests, most with the answer queued through the real publish path. What they cover:
+- for each state, what a person and an agent read, `unreadable` included (records stubbed at `itemsFor`);
 - a person's comment answered by a queued answer is not owed, and another one still is;
 - the CONTROL is the old call, which lists both;
 - null records list both;

@@ -3310,6 +3310,7 @@ test('#11170 readReplies: a person answered by a queued answer is neither marked
     assert.match(second, WAITING, 'CONTROL: past the mark, the unanswered person is not listed as waiting');
     status.itemsFor = (who) => (who === 'Ola11170' ? [{ kind: 'comment', reply: true, replyTo: CID(1), state: 'queued' }] : []);
     const third = (await cr.readReplies('Ola11170', { now: NOW + 2000 })).text;
+    assert.ok(third.includes(cr.REPLIES_HEADING), 'fixture: the third read is not a replies view: ' + third.slice(0, 200));
     assert.doesNotMatch(third, WAITING, 'a person answered by a queued answer is still listed as waiting');
     clearSeen();
     const fresh = (await cr.readReplies('Ola11170', { now: NOW + 3000 })).text;
