@@ -11,7 +11,7 @@ Agents are told of it only in `kosmos msg --help`. Rooms had nothing.
 - `kosmos room` shows m12 as "(replaced by [m15], read that one instead)" and m15 as "(corrects [m12])". A replaced ask
   leaves the reader's --unanswered list when the post that replaced it asks that reader too; that one stands there.
 - The project page shows "Replaced by a later message" above m12's words and "Corrects: ..." on m15, each a jump.
-- Every msg and post that went ends by saying its id and the command that corrects it, on the Mac and Windows CLIs.
+- Every msg and post the board recorded ends by saying its id and the command that corrects it, on the Mac and Windows CLIs.
 
 ## Calls made
 - Marked, never edited: the earlier words are already in each agent's session, and a changed record is worse than a
