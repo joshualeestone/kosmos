@@ -457,6 +457,7 @@ test('W-20 probe: the shortcut is written into a temp Start Menu, points where i
     assert.notEqual(fs.statSync(lnk).mtimeMs, old.getTime(), 'a changed shortcut was left as it was');
 
     // The control: a new folder is written, and its time moves.
+    fs.utimesSync(lnk, old, old);   // so the time check below can fail: the run above already moved it
     assert.deepEqual(run('shortcut', programs, path.join(second, 'Kosmos.exe'), second), { code: 0, out: 'OK' });
     assert.notEqual(fs.statSync(lnk).mtimeMs, old.getTime(), 'a shortcut for a new folder kept its old time');
     assert.equal(readBack(), [path.join(second, 'Kosmos.exe'), second, path.join(second, 'Kosmos.exe') + ',0', 'Open Kosmos'].join('|'));
