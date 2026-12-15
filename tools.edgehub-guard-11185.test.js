@@ -49,6 +49,8 @@ test('#11185: tab lines and the download ref are read from the pinned server\'s 
   assert.equal(g.tabLines('### Open tabs').length, 0);
   assert.equal(g.downloadRef('- generic [ref=e1]:\n  - link "download" [ref=e2] [cursor=pointer]'), 'e2');
   assert.equal(g.downloadRef('- link "other" [ref=e2]'), null);
+  assert.equal(g.snapshotPath('### Snapshot\n- [Snapshot](C:\\T\\page-1.yml)'), 'C:\\T\\page-1.yml');
+  assert.equal(g.snapshotPath('### Snapshot\n- link "download" [ref=e2]'), null);
 });
 
 test('#11185: the launch is configFor\'s Windows launch, our Edge file on the one run only', () => {

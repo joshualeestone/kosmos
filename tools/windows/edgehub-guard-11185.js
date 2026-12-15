@@ -27,6 +27,12 @@ function tabLines(text) {
   return String(text || '').split('\n').filter((l) => /^\s*-\s*\d+:/.test(l));
 }
 
+/* The snapshot file the pinned server names instead of printing it ("- [Snapshot](C:\\...\\page-1.yml)"), or null. */
+function snapshotPath(text) {
+  const m = String(text || '').match(/\[Snapshot\]\(([^)\n]+)\)/);
+  return m ? m[1] : null;
+}
+
 /* The ref of the page's download link in a snapshot ('- link "download" [ref=e2]'), or null. */
 function downloadRef(text) {
   const m = String(text || '').match(/link "download"[^\n]*\[ref=(e\d+)\]/);
@@ -118,7 +124,8 @@ function drive(launch, base, outputDir, withClose) {
       if (init.timedOut) throw new Error('the browser server did not start (' + stderr.trim().slice(-300) + ')');
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
       const page = await tool('browser_navigate', { url: base + '/' });
-      const ref = downloadRef(page.text);
+      const snap = snapshotPath(page.text);
+      const ref = downloadRef(snap ? fs.readFileSync(snap, 'utf8') : page.text);
       if (!ref) throw new Error('the page snapshot named no download link: ' + JSON.stringify(page.text.slice(0, 300)));
       await tool('browser_click', { element: 'download link', ref });
       await new Promise((r) => setTimeout(r, 4000));
@@ -178,7 +185,7 @@ async function main() {
   return v.ok ? 0 : 1;
 }
 
-module.exports = { judge, tabLines, downloadRef, launchFor, CALL_CAP_MS };
+module.exports = { judge, tabLines, downloadRef, snapshotPath, launchFor, CALL_CAP_MS };
 
 if (require.main === module) {
   main().then((code) => process.exit(code), (e) => { console.log('RED: ' + ((e && e.stack) || e)); process.exit(1); });
