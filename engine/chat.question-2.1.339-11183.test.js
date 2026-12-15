@@ -162,10 +162,19 @@ test('#11183 under a bare "Esc to cancel", a "No, and ..." text field is refused
   const older = narrow339.replace(/No, and tell Claude what to do differently\s*$/m, 'No, and tell Claude what to do differently (esc)');
   assert.notEqual(older, narrow339, 'fixture: the label was not changed');
   assert.ok(status.claudePermissionPrompt(older), 'the older plain option was refused');
-  // CONTROL: any other "No, ..." option under that footer reads, as it did before (only the text field's words are refused).
-  const otherNo = older.replace('No, and tell Claude what to do differently (esc)', 'No, keep going');
-  assert.notEqual(otherNo, older, 'fixture: the label was not changed');
-  assert.ok(status.claudePermissionPrompt(otherNo), 'another "No, ..." option was refused');
+  // Words typed into the highlighted field replace its label ("No, use bye"): still the field, still refused.
+  const typed = narrow339.replace(/No, and tell Claude what to do differently\s*$/m, 'No, use bye');
+  assert.notEqual(typed, narrow339, 'fixture: the label was not changed');
+  assert.equal(status.claudePermissionPrompt(typed), null, 'a digit would be typed into the field holding typed words');
+  // CONTROL: a "No, ..." option that is NOT highlighted is no field, and reads as before.
+  const lines = older.split('\n');
+  const hi = lines.findIndex((l) => /^\s*❯ 3\. No, and/.test(l));
+  assert.ok(hi > 0, 'fixture: option 3 is not the highlighted one');
+  lines[hi] = lines[hi].replace('❯ 3. No, and tell Claude what to do differently (esc)', '  3. No, keep going');
+  const one = lines.findIndex((l) => /^\s+1\. Yes\s*$/.test(l));
+  assert.ok(one > 0, 'fixture: option 1 not found');
+  lines[one] = lines[one].replace('  1. Yes', '❯ 1. Yes');
+  assert.ok(status.claudePermissionPrompt(lines.join('\n')), 'a "No, ..." option that is not highlighted was refused');
 });
 
 test('#11183 a capitalised "↑/↓ to navigate · Esc to cancel" footer is a picker: no buttons', () => {
