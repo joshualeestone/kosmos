@@ -2548,6 +2548,7 @@ struct ChatView: View {
     private func pinShown(_ f: PinFocus) {
         pinDrawn[f, default: 0] += 1
         guard pinFocusWanted == f else { return }
+        pinFocus = nil   // a rebuilt copy: the value may already be f, and setting an equal value moves nothing
         DispatchQueue.main.async { if pinFocusWanted == f { pinFocus = f } }
     }
     private func pinGone(_ f: PinFocus) { pinDrawn[f] = max(0, (pinDrawn[f] ?? 0) - 1) }
