@@ -1491,8 +1491,7 @@ async function tmux(args, opts) {
  *   open({ claudeBin, launchDir, needsLogin, noOpener }) -> { ok, stdout, stderr, because? }
  *     (noOpener, kosmos#8728/#8741: a remote-started sign-in. The tmux host gives claude an opener that does
  *     nothing; the Windows host skips opening the page itself)
- *   capture()                                  -> { ok, stdout, stderr, said? }
- *     (said, #11159: on a failed capture, Claude's own words for the person; stderr is for the board's log)
+ *   capture()                                  -> { ok, stdout, stderr }
  *   sendCode(code)                             -> { ok, stderr }
  *   sendEnter()                                -> { ok, stderr }
  *   kill()                                     -> nothing
@@ -1514,17 +1513,30 @@ let tmuxSentPieces = [];
 function stuckTail(tail) {
   return typeof tail === 'string' && tail ? require('./win32signin').cleanCaptured(tail, tmuxSentPieces) : null;
 }
-/* One line in the board's log for a stuck sign-in, its typed codes and credentials cleaned out (#11159). */
+/* One line in the board's log for a stuck sign-in (#11159): typed codes and credentials cleaned out as the tail is, and
+   a web address's query (a sign-in link carries its state there) and any e-mail address too. */
 function logStuck(because, tech) {
-  try { console.error('claude sign-in: stuck: ' + because + ' | ' + stuckTail(String(tech)).replace(/\s*\n\s*/g, ' / ')); } catch { /* nothing to log to */ }
+  try {
+    const line = stuckTail(String(tech)).replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?[cut]').replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]')
+      .replace(/\s*\n\s*/g, ' / ');
+    console.error('claude sign-in: stuck: ' + because + ' | ' + line);
+  } catch { /* nothing to log to */ }
 }
-/* What a download's system error means for the person, and what to do; null when its code says nothing they can act on. */
+/* What a program that failed said, for the log: its last lines, and how it ended. A missing program or a timeout says
+   nothing itself, so the code, the signal and "timed out" are the only trace. Never error.message: node repeats the
+   whole command line there, a typed code included. */
+function techOf(res) {
+  const e = (res && res.error) || {};
+  const how = [e.code !== undefined && e.code !== null ? 'code ' + e.code : '', e.killed ? 'timed out or stopped' : '', e.signal ? 'signal ' + e.signal : ''].filter(Boolean).join(', ');
+  return [tailOf(`${(res && res.stdout) || ''}\n${(res && res.stderr) || ''}`), how ? '(' + how + ')' : ''].filter(Boolean).join('\n') || 'it said nothing';
+}
+/* What to do about a download's system error, by its code. It goes in the sentence both sign-in screens show. */
 function downloadErrorWords(code) {
   if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'EPIPE'].includes(code)) {
-    return 'Check that this computer is online, then try again.';
+    return 'Check that this computer is online, then try again';
   }
-  if (code === 'ENOSPC') return 'This computer is out of space. Free some up, then try again.';
-  return null;
+  if (code === 'ENOSPC') return 'This computer is out of space. Free some up, then try again';
+  return 'Try again';
 }
 const tmuxSigninHost = {
   async open(launch) {
@@ -1544,7 +1556,7 @@ const tmuxSigninHost = {
     tmuxSentPieces.sort((a, b) => b.length - a.length);
     const typed = await tmux(['send-keys', '-t', PANE_TARGET, '-l', '--', code]);
     const entered = typed.ok ? await tmux(['send-keys', '-t', PANE_TARGET, 'Enter']) : typed;
-    return { ok: Boolean(typed.ok && entered.ok), stderr: `${typed.stderr || ''}\n${entered.stderr || ''}` };
+    return { ok: Boolean(typed.ok && entered.ok), stderr: `${typed.stderr || ''}\n${entered.stderr || ''}`, error: entered.error };
   },
   async sendEnter() {
     return tmux(['send-keys', '-t', PANE_TARGET, 'Enter']);
@@ -2204,7 +2216,7 @@ async function start(opts) {
  * is that it is behaviour-neutral. Documented now, carded separately.
  *
  * ⚠️ A caller that reads only `ok` and writes the obvious
- * `if (!res.ok) becomeStuck(owner, res.message, res.detail)` puts a failure
+ * `if (!res.ok) becomeStuck(owner, res.message, res.detail, res.tech)` puts a failure
  * message on a flow somebody deliberately cancelled. CHECK `cancelled` FIRST.
  *
  * 📌 NOT A LIVE BUG TODAY, SO DO NOT GO HUNTING ONE: the single current caller
@@ -2339,7 +2351,7 @@ async function installClaudeCode(hooks) {
     /* A system error carries a code (ENOTFOUND, ENOSPC) and words nobody should read; our own sentences carry none. */
     const said = String((err && err.message) || err);
     return err && typeof err.code === 'string'
-      ? fail('we could not download Claude', downloadErrorWords(err.code), said)
+      ? fail('we could not download Claude. ' + downloadErrorWords(err.code), null, said)
       : fail('we could not download Claude', said);
   }
   if (hooks.cancelled()) {
@@ -2441,8 +2453,7 @@ async function installClaudeCode(hooks) {
     // fresh download sweeps all OTHER versions from the dir (see download's
     // "every fresh download owns the dir"), so at most this one version sits
     // until the next Connect, exactly as the success-path cleanup guarantees.
-    return fail('Claude downloaded but did not finish setting itself up. Try again', null,
-      tailOf(`${inst.stdout || ''}\n${inst.stderr || ''}`) || 'it stopped without saying why');
+    return fail('Claude downloaded but did not finish setting itself up. Try again', null, techOf(inst));
   }
   /**
    * 🛑 THE SAME RESOLVER AS THE PRESENCE CHECKS, OR THIS GATE UNDOES THEM. This
@@ -2929,8 +2940,7 @@ async function launchSignin(owner) {
   if (!made.ok) {
     /* `because` is the Windows host's sentence for a program that did not start; the
        tmux host never sets it, so the Mac keeps its own. */
-    becomeStuck(owner, made.because || 'we could not open the window Claude signs in through. Try again', null,
-      tailOf(`${made.stdout || ''}\n${made.stderr || ''}`) || 'nothing came back to explain why');
+    becomeStuck(owner, made.because || 'we could not open the window Claude signs in through. Try again', null, techOf(made));
     return;
   }
   if (driver !== owner) { await killSession(owner); return; }
@@ -3044,11 +3054,14 @@ async function tickBody(owner) {
       if (owner.removedDefault && live.state === subscription.STATE.CONNECTED) {
         becomeStuck(owner, 'Claude is signed in on this computer, but we did not see the sign-in finish, so the account '
           + 'you removed stays hidden. If you just signed in to it, press Show it at the bottom of your accounts.',
-          null, tailOf(cap.stderr || '') || 'the sign-in window closed');
+          null, techOf(cap));
         return;
       }
-      becomeStuck(owner, 'the sign-in window closed before Claude finished. Try again to open a new one',
-        cap.said || null, tailOf(cap.stderr || '') || 'it is no longer there');
+      /* The Windows host's program says "Login failed: <a program's reason>" on its way out. That it failed is for the
+         person; the reason is for the log (#11159 review 1). */
+      becomeStuck(owner, /^\s*Login failed\b/m.test(cap.stderr || '')
+        ? 'Claude said the sign-in failed. Try again to start a new one'
+        : 'the sign-in window closed before Claude finished. Try again to open a new one', null, techOf(cap));
     }
     return;
   }
@@ -3370,7 +3383,7 @@ async function tickBody(owner) {
         if (driver !== owner) return;
         if (!sent.ok) {
           becomeStuck(owner, 'we could not type the code into the sign-in. Try again to start a new sign-in',
-            null, tailOf(sent.stderr || '') || 'the sign-in window did not take it');
+            null, techOf(sent));
           return;
         }
         writeState({ phase: PHASE.SIGNIN_COMPLETING, url: mem.url || null, startedOnce: true });

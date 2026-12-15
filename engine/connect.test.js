@@ -538,14 +538,17 @@ test('#875: a stuck install KEEPS the verified download so a retry reuses it', a
     delete process.env.AGENT_WORKFORCE_CLAUDE_BIN;
   });
 
-  await connect.start();
-  await until(() => connect.state().phase === connect.PHASE.STUCK, 10000);
+  const lines = await loggedDuring(async () => {
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.STUCK, 10000);
+  });
+  assert.equal(connect.state().tail, null, '#11159: the installer output is on the screen');
+  assert.ok(lines.length === 1 && lines[0].includes('install exploded'), '#11159: the installer output is not in the log: ' + JSON.stringify(lines));
   /**
    * 🔑 PRINT `tail`, NOT JUST `because`. The generic catch at connect.js
-   * passes the REAL error as becomeStuck's third argument, which lands in state
-   * as `tail` and is surfaced by publicView. So when this assertion fails with
-   * the generic `something went wrong that we did not plan for`, the actual
-   * cause was captured all along and nobody was reading it.
+   * writes the REAL error to the board's log (#11159; it used to be `tail`). So when
+   * this assertion fails with the generic `something went wrong that we did not plan
+   * for`, the actual cause is in `lines` above.
    *
    * ⚠️ THAT IS WHY kosmos#1551 READS AS UNEXPLAINED. Every report of that flake
    * quoted `because`, which is the generic line by construction. This makes the
@@ -553,7 +556,7 @@ test('#875: a stuck install KEEPS the verified download so a retry reuses it', a
    * (Found by Mona Lisa; the edit is here because this file is mine.)
    */
   assert.match(connect.state().because, /did not finish setting itself up/,
-    `because=${JSON.stringify(connect.state().because)} tail=${JSON.stringify(connect.state().tail)}`);
+    `because=${JSON.stringify(connect.state().because)} log=${JSON.stringify(lines)}`);
 
   const dir = nodePath.join(process.env.AGENT_WORKFORCE_DATA, store.APP, 'downloads');
   const kept = (() => { try { return fs.readdirSync(dir); } catch { return []; } })()
@@ -3843,6 +3846,35 @@ driverTest('#11159: a window that cannot be opened, and one that takes no code, 
   assert.ok(lines[0].includes('could not send') && !lines[0].includes(CODE) && !lines[0].includes(CODE.split('#')[0]), 'the typed code is in the log: ' + lines[0]);
 });
 
+driverTest('#11159: a program that said nothing still leaves its ending in the log; a link, an address and a key do not', async () => {
+  const KEY = 'sk-ant-' + 'oat01-' + 'A1b2C3d4E5f6G7h8';
+  const command = 'tmux send-keys SECRETCODE';
+  for (const [res, has] of [
+    [{ ok: false, stdout: '', stderr: '', error: Object.assign(new Error('Command failed: ' + command), { code: 'ENOENT' }) }, '(code ENOENT)'],
+    [{ ok: false, stdout: '', stderr: '', error: Object.assign(new Error('Command failed: ' + command), { killed: true, signal: 'SIGTERM' }) }, '(timed out or stopped, signal SIGTERM)'],
+    [{ ok: false, stdout: '', stderr: '' }, 'it said nothing'],
+    [{ ok: false, stdout: '', stderr: 'see https://claude.com/cai/oauth/authorize?code=true&state=STATE1234 for a@b.example ' + KEY }, 'see https://claude.com/cai/oauth/authorize?[cut] for [email]'],
+  ]) {
+    connect.setRunner((f, args) => (args[0] === 'new-session' ? res : { ok: true, stdout: '' }));
+    connect.setDryRun(false);
+    const lines = await loggedDuring(async () => {
+      await connect.start();
+      await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
+    });
+    plainForThePerson(lines, has);
+    for (const secret of ['SECRETCODE', 'STATE1234', 'a@b.example', KEY]) assert.ok(!lines[0].includes(secret), secret + ' is in the log: ' + lines[0]);
+  }
+});
+
+driverTest('#11159: an error nobody planned for is logged, and the person is told what to do', async () => {
+  connect.setRunner((f, args) => { if (args[0] === 'new-session') throw new Error('kaboom at /private/x'); return { ok: true, stdout: '' }; });
+  connect.setDryRun(false);
+  plainForThePerson(await loggedDuring(async () => {
+    await connect.start();
+    await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
+  }), 'kaboom at /private/x');
+});
+
 driverTest('#11159: Claude\'s own screen is still shown, and nothing is logged for it', async () => {
   connect.setRunner((f, args) => (args[0] === 'capture-pane' ? { ok: true, stdout: 'Accept the new terms to go on' } : { ok: true, stdout: '' }));
   connect.setDryRun(false);
@@ -3869,7 +3901,8 @@ test('#11159: a download\'s system error is said in words, and our own download 
     drop = true;   // the connection is cut: a system error with a code
     const system = await connect.installClaudeCode(hooks);
     assert.equal(system.ok, false);
-    assert.equal(system.detail, 'Check that this computer is online, then try again.');
+    assert.equal(system.message, 'we could not download Claude. Check that this computer is online, then try again', 'both sign-in screens show this sentence');
+    assert.equal(system.detail, null);
     assert.match(system.tech, /ECONNRESET|socket hang up/);
   } finally {
     server.closeAllConnections(); server.close(() => {});

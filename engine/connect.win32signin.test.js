@@ -457,17 +457,25 @@ winTest('Windows host: a VALID code whose exchange takes 9 s is never told it di
   assert.deepEqual(ctx.spawns[0].child.stdinLines, [CODE], 'a second code reached a program still handling the first');
 });
 
-winTest('Windows host: exit 1 with Login failed goes stuck, and the tail shows what Claude said', async (ctx) => {
+winTest('Windows host: exit 1 with Login failed goes stuck: the person is told it failed, and the log what Claude said', async (ctx) => {
   ctx.behaviour = { onSpawn: (c) => c.say(OUT_BROWSER + OUT_LINK_AND_PROMPT) };
   await connect.start();
   await until(() => phase() === connect.PHASE.SIGNIN_AWAITING_CODE, 5000);
   const { child } = ctx.spawns[0];
-  child.complain(ERR_FAILED);
-  child.exit(1);
-  await until(() => phase() === connect.PHASE.STUCK, 15000);
+  const lines = [];
+  const real = console.error;
+  console.error = (...a) => { const l = a.join(' '); if (l.startsWith('claude sign-in: stuck: ')) lines.push(l); };
+  try {
+    child.complain(ERR_FAILED);
+    child.exit(1);
+    await until(() => phase() === connect.PHASE.STUCK, 15000);
+  } finally { console.error = real; }
   const st = connect.state();
-  assert.match(st.tail, /Login failed: Request failed with status code 400/);
-  assert.doesNotMatch(st.tail, /exited with code/, '#11159: the exit line is for the board\'s log');
+  /* #11159: that it failed is for the person; Claude's reason and the exit line are a program's, so they are logged. */
+  assert.match(st.because, /^Claude said the sign-in failed\. Try again/);
+  assert.equal(st.tail, null);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Login failed: Request failed with status code 400 \/ claude auth login exited with code 1/);
 });
 
 winTest('Windows host: an Invalid code takes the rejection arm, and a second code is then accepted', async (ctx) => {
