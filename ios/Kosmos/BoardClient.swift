@@ -1060,7 +1060,7 @@ final class BoardClient: ObservableObject {
             let read = await thread(for: session)   // one read: KOSMOS_SAMPLE_GROW grows the chat once per read
             if firstPage, let tail, case .thread(let t) = read, t.rows.count > tail {
                 return (.thread(Board.Thread(rows: Array(t.rows.suffix(tail)), olderCount: t.olderCount + t.rows.count - tail,
-                                             choices: t.choices)), nil)
+                                             choices: t.choices, pinned: t.pinned, pinKnown: t.pinKnown)), nil)
             }
             return (read, nil)
         }
