@@ -287,8 +287,9 @@ test('runners.codexCanRun: only a listed model on a version below its minimum is
 });
 
 test('kosmos#11130: gpt-6.3-astra needs the same Codex as gpt-6-astra, as measured on 2026-12-14', () => {
-  // 0.149.1 refused gpt-6.3-astra (model_not_found on the ChatGPT sign-in) and the pinned 0.169.0 answered with it, so
-  // a 6.3 agent on an older Codex is restarted onto the pin, as a gpt-6-astra one is. It matches by the `gpt-6.` form.
+  // 0.149.1 refused gpt-6.3-astra on the ChatGPT sign-in (model_not_found, model_not_in_accessible_catalog) and the
+  // pinned 0.169.0 answered with it, so a 6.3 agent on an older Codex is restarted onto the pin, as a gpt-6-astra one
+  // is. It matches by the `gpt-6.` form.
   assert.equal(runners.codexCanRun('0.149.1', 'gpt-6.3-astra'), false);
   assert.equal(runners.codexCanRun('0.169.0', 'gpt-6.3-astra'), true);
   assert.equal(runners.codexCanRun('0.149.1', 'gpt-6.3-astra-healthcare'), false);
