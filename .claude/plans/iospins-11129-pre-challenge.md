@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: iospins-11129
-diff_hash: 594ee3b9360598d3376f825fdcbce0e437f875a7b7f9768b0280b3b4e6493698
+diff_hash: adc0fd9a1a70d00465143dd2746c367ab41a2184e54e04af1ec89043c08945dd
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T01:40:02Z
-iterations: 8
+timestamp: 2026-12-15T02:44:33Z
+iterations: 11
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Ended at iteration 8 by the standing usage rule (Splinter, 2026-10-22 and 10-26: at most 8 rounds unless a BLOCKER is open). Iteration 8 raised one new WARNING (no BLOCKER); it was fixed in 1a435fcb2 and that HEAD passed the final validation (6j), but no further blind pass reviewed the fix.
-**Total findings:** 22 actionable (3 BLOCKERs, 17 WARNINGs, 2 CONVENTIONs) plus NITs
-**Fixed:** 17 | **Deferred:** 5 | **Asked (awaiting user):** 0
+**Iterations:** 11
+**Converged:** No. The loop first ended at iteration 8 by the standing usage rule (Splinter, 2026-10-22 and 10-26: at most 8 rounds unless a BLOCKER is open). After the PR opened, PigeonPete found the CI test count for DesignShotsUITests still at 3 (the class now has 5); that fix came after the proof, so by Splinter's 12-07 rule (a line after the proof needs a round) iterations 9 to 11 reviewed it and their own fixes. Iteration 11's two fixes (a UI-test assertion and a text colour) had no further review round; the final validation (6j) passed on that head.
+**Total findings:** 30 in the ledger (3 BLOCKERs, 26 WARNINGs, 1 CONVENTION) plus NITs; some iterations' convention and nit findings are listed in their sections only
+**Fixed:** 23 | **Deferred:** 7 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -95,6 +95,29 @@ converged: false
 - [CONVENTION] ios/LogicTests/room/main.swift: source-text wiring checks --> DEFERRED: the suite's established style; behaviour is covered by the pure-function checks
 - [NIT] UIScreen fallback, onChange form, pin() declarations --> no change
 
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 6 NITs (plus the post-proof CI count fix, c8f813b1f, found by PigeonPete)
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/RoomView.swift: an Undo made before an account or computer switch could pin a different post after it --> FIXED (7971c5c8a, Undo carries chatEpoch)
+- [NIT] misplaced read-rule comment, smallHeight doc, plan's design-shot list and untested UI tests --> FIXED (7971c5c8a); sheet order, 12 pt over-count --> no change
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 2 of the above (both on iteration 9's epoch fix)
+- [WARNING] ios/Kosmos/RoomView.swift: Undo line still drawn after a switch --> FIXED (af8143d52)
+- [WARNING] ios/Kosmos/RoomView.swift: Undo's epoch read after the answer --> FIXED (af8143d52, read as the request goes)
+- [WARNING] ios/Kosmos/ProjectsView.swift: replaced-status wording read before the request --> DEFERRED: announcement only, the next read corrects the strip
+
+#### Iteration 11
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 1 CONVENTION, 4 NITs
+**Self-generated:** 1 of the above (the sheet shot from iteration 7)
+- [WARNING] ios/KosmosUITests/DesignShotsUITests.swift: the sheet shot checked Copy text, not its last row --> FIXED (c9979f299, Delete or Block must be tappable)
+- [CONVENTION] .claude/plans/iospins-11129.md: the new UI tests have not run --> DEFERRED: stated in the plan; CI runs them
+- [NIT] pinned-by colour and wrap --> FIXED (c9979f299); open line after a switch, UIScreen fallback, deleted post in strip --> no change
+
 ### Final Ledger
 
 Origin and the Self-generated counts were recorded from reading each finding against the earlier fix that wrote the line, not from the 6c-bis blame lookup, so they are a judgement and not a measurement.
@@ -125,6 +148,12 @@ Origin and the Self-generated counts were recorded from reading each finding aga
 | 22 | 7 | WARNING | room/main.swift | BRANCH | no sheet height check | FIXED | 5d5bbe1fd |
 | 23 | 8 | WARNING | RoomView.swift | BRANCH | Pin on unnumbered post | FIXED | 1a435fcb2 |
 | 24 | 8 | WARNING | ProjectsView.swift | BRANCH | unpin window | DEFERRED | no await between |
+| 25 | 9 | WARNING | RoomView.swift | BRANCH | Undo across account switch | FIXED | 7971c5c8a |
+| 26 | 10 | WARNING | RoomView.swift | SELF | Undo line after switch | FIXED | af8143d52 |
+| 27 | 10 | WARNING | RoomView.swift | SELF | epoch read late | FIXED | af8143d52 |
+| 28 | 10 | WARNING | ProjectsView.swift | BRANCH | replaced-status wording | DEFERRED | announcement only |
+| 29 | 11 | WARNING | DesignShotsUITests.swift | SELF | sheet shot checks wrong row | FIXED | c9979f299 |
+| 30 | 11 | CONVENTION | iospins-11129.md | BRANCH | UI tests not yet run | DEFERRED | CI only |
 
 ### Outstanding questions
 None.
