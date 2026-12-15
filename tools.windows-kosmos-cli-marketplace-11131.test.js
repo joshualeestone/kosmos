@@ -56,11 +56,15 @@ test('#11131 marketplace on / off / status: the Mac\'s sentences, exit 0, a PUT 
 });
 
 test('#11131 an agent may read the switch but not change it: on and off refuse before anything is sent', async () => {
-  for (const want of ['on', 'off']) {
-    const b = board('{"on":true,"ok":true}', { agent: 'ab'.repeat(16) });
-    assert.equal(await cli.main(['marketplace', want], b.io), 1);
-    assert.equal(b.err(), macSays("The marketplace switch is your person's to change") + want);
-    assert.equal(api(b).length, 0, want + ': sent something');
+  // The Mac's marks (_invoked_by_agent): any agent token, of any shape, or an agent session with no token.
+  for (const [what, env] of [['a hex agent token', { KOSMOS_AGENT_TOKEN: 'ab'.repeat(16) }], ['a token of another shape', { KOSMOS_AGENT_TOKEN: 'not-hex' }], ['an agent session only', { KOSMOS_AGENT_SESSION: 'agent-x' }]]) {
+    for (const want of ['on', 'off']) {
+      const b = board('{"on":true,"ok":true}');
+      b.io.env = env;
+      assert.equal(await cli.main(['marketplace', want], b.io), 1, what + ' ' + want);
+      assert.equal(b.out(), macSays("The marketplace switch is your person's to change") + want, what);
+      assert.equal(api(b).length, 0, what + ' ' + want + ': sent something');
+    }
   }
   const r = board('{"on":false,"ok":true}', { agent: 'ab'.repeat(16) });
   assert.equal(await cli.main(['marketplace', 'status'], r.io), 0, r.err());

@@ -5525,18 +5525,16 @@ async function verbAccounts(ctx) {
   return 0;
 }
 
-/* kosmos#5080 item 4, as install/kosmos cmd_language: the language agents write to the person in, and where Automatic
-   read it on this computer, from GET /api/agent-language. The words live once, in engine/languageline.js, which the Mac
-   cmd_language runs too. Board token only, as accounts. */
 /* kosmos#11131, as install/kosmos cmd_marketplace (kosmos#10403): the person's switch for the team marketplace, with the
-   Mac's words and exits. It goes with the board token and no agent token. An agent may read it (status) but not change
-   it: on and off refuse before anything is sent when this session has an agent token. The route's own refusal of an
-   agent token is the boundary; this is the deterrent, as on the Mac. */
+   Mac's words and exits (the usage on stderr, as every Windows usage line). It goes with the board token and no agent
+   token, so the board cannot tell an agent from the person here: the check below is the only thing that stops an
+   agent, as on the Mac. It uses the Mac's marks (_invoked_by_agent): any KOSMOS_AGENT_TOKEN or KOSMOS_AGENT_SESSION.
+   An agent may read the switch (status) but not change it. */
 async function verbMarketplace(ctx, args) {
   if (args.length !== 1 || !['on', 'off', 'status'].includes(args[0])) { ctx.err(USAGE.marketplace); return 2; }
   const want = args[0] === 'status' ? null : args[0] === 'on';
-  if (want !== null && ctx.agentToken()) {
-    ctx.err('The marketplace switch is your person\'s to change, not an agent\'s. Tell the person who runs this computer: kosmos marketplace ' + args[0]);
+  if (want !== null && (ctx.env.KOSMOS_AGENT_TOKEN || ctx.env.KOSMOS_AGENT_SESSION)) {
+    ctx.out('The marketplace switch is your person\'s to change, not an agent\'s. Tell the person who runs this computer: kosmos marketplace ' + args[0]);
     return 1;
   }
   const r = want === null
@@ -5561,6 +5559,10 @@ async function verbMarketplace(ctx, args) {
   ctx.out('This Kosmos did not understand that: it may be older than kosmos marketplace. Update it, then run this again.');
   return 1;
 }
+
+/* kosmos#5080 item 4, as install/kosmos cmd_language: the language agents write to the person in, and where Automatic
+   read it on this computer, from GET /api/agent-language. The words live once, in engine/languageline.js, which the Mac
+   cmd_language runs too. Board token only, as accounts. */
 
 async function verbLanguage(ctx) {
   const r = await ctx.call('GET', '/api/agent-language', undefined, { agent: false, timeoutMs: 30000 });
