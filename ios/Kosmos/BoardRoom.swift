@@ -553,6 +553,8 @@ extension Board {
     static let roomPinsMaxShare: CGFloat = 0.4
     // A room read may replace the pins only when it started after the last pin, Unpin or Undo was answered: reads are
     // numbered as they start, and `changedAt` is the number reached when the answer came.
+    // A post the server can pin: its own numbered id (server.js ROOM_POST_ID), as the board offers Pin only on one.
+    static func roomPinPostOk(_ id: String) -> Bool { id.range(of: #"^m[1-9]\d{0,11}$"#, options: .regularExpression) != nil }
     static func roomPinsReadApplies(read: Int, changedAt: Int?) -> Bool { read > (changedAt ?? 0) }
     // When an Unpin takes another kind's Undo away, the announcement says so (the board's pin click handler).
     static func roomUnpinned(_ kind: String, undoGone: String?) -> String {
@@ -598,7 +600,7 @@ extension Board {
 
     // POST /api/project/<id>/room/pin { post, kind } and /room/unpin { kind }. Post ids are the room's m<digits>.
     static func roomPinRequest(mac: URL, project: String, post: String, kind: String = "status") -> URLRequest? {
-        guard isProjectId(project), post.range(of: #"^m[1-9]\d{0,11}$"#, options: .regularExpression) != nil,   // server.js ROOM_POST_ID
+        guard isProjectId(project), roomPinPostOk(post),
               kind.range(of: #"^[a-z0-9][a-z0-9-]{0,31}$"#, options: .regularExpression) != nil else { return nil }
         var r = URLRequest(url: URL(string: "/api/project/\(project)/room/pin", relativeTo: mac)!.absoluteURL)
         r.httpMethod = "POST"

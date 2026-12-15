@@ -2138,7 +2138,7 @@ struct RoomView: View {
                                }
                            },
                            block: { Task { await store.block(row, in: project.id) } },
-                           pin: { pinPost(row) },   // kosmos#11129
+                           pin: Board.roomPinPostOk(row.id) ? { pinPost(row) } : nil,   // kosmos#11129: only a post the server has numbered
                            flashing: flashed == row.id,
                            mentionNames: row.mentioned.compactMap { store.names[$0] },
                            thumbnails: client.thumbnails, fileStates: fileStates, openFile: openFile,
