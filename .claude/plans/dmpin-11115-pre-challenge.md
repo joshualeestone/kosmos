@@ -2,22 +2,26 @@
 pre_challenge: true
 method: challenge-loop
 branch: dmpin-11115
-diff_hash: 636075b7a79136e6ef3db661723b7ad9abf69d2b5dc498f801f3259bea834171
+diff_hash: adab983528dcec53278486c6428dc4964c5737d8f02ff8ea70163509ea77b3a4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T00:16:25Z
-iterations: 8
+timestamp: 2026-12-15T00:40:13Z
+iterations: 10
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No (stopped after iteration 8 by the standing review-loop rule from Splinter, who directs this lane: at most 8 rounds unless a BLOCKER is open; no BLOCKER was raised in any round)
-**Total findings:** 0 BLOCKERs, 22 WARNINGs, 2 CONVENTIONs, many NITs
-**Fixed:** 15 | **Deferred:** 9 | **Asked (awaiting user):** 0
+**Iterations:** 10
+**Converged:** No (stopped after iteration 8 by the standing review-loop rule from Splinter, who directs this lane: at most 8 rounds unless a BLOCKER is open; no BLOCKER was raised in any round). Rounds 9 and 10 were run after the stop, for one change Splinter asked for at 18:22: a pin over 280 characters whose message is not loaded must show the whole message, not its first 280
+**Total findings:** 0 BLOCKERs, 30 WARNINGs, 2 CONVENTIONs, many NITs
+**Fixed:** 23 | **Deferred:** 9 | **Asked (awaiting user):** 0
 
-Validation: one validation-fix commit (82f07d2b55, fixture-discipline: the web test used a hand-built card). Final
+Final validation on 208083d162 (after rounds 9 and 10): pre-pr PASSED (593 test files and the gates), build clean,
+subdir audit clean, EXIT=0/0, validation hash adab983528dc. Pin tests 57 of 57; render-chat-pins-11115 PASS (131
+checks); a mutant with the whole-message read removed fails 12 of the 131.
+
+Earlier validation: one validation-fix commit (82f07d2b55, fixture-discipline: the web test used a hand-built card). Final
 validation on a57898d071: 4,975 tests, 4,969 pass, 0 fail, lint-fix and build clean. Browser checks re-run on that head:
 render-chat-pins-11115 (115 checks), render-dm-tapreact-718, render-msgdelete-7614, render-dm-reactions-3650,
 render-agentdm-3414, all PASS; the 26 surface-mapped DM checks ran green on the branch earlier (17:38 to 17:48).
@@ -91,6 +95,24 @@ render-agentdm-3414, all PASS; the 26 surface-mapped DM checks ran green on the 
 - [WARNING] web/index.html Undo from guard - describes no defect --> DEFERRED
 - [NIT] web/index.html - the you class on direct rows --> checked: present on the person's rows (web/index.html, the row builder)
 
+#### Iteration 9
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 2 NITs (on 4a14768115, the whole-message read)
+**Self-generated:** 0 of the above (4a14768115 was the requested change, not a loop fix)
+- [WARNING] web/index.html dmPinSet - a long pin set while the strip is already open was never read in full --> FIXED (cdb2c1adda: dmPinSet starts the read when the strip is open, the pin may be cut, and the whole words for this pin are not held)
+- [WARNING] web/index.html strip click - a failed read stayed failed for good --> FIXED (cdb2c1adda: reopening clears a failed read; the words say "Close it and open it again to try again")
+- [WARNING] engine/chatpins.js pinWords - two rows at the pin's time were read as one --> FIXED (cdb2c1adda, then 208083d162: answered as ambiguous)
+- [WARNING] server.js GET thread/pin - not said why the route is not agent-token readable --> FIXED (cdb2c1adda: comment states it is deliberately not in AGENT_TOKEN_ROUTE_PATTERNS)
+
+#### Iteration 10
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 2 NITs (on cdb2c1adda)
+**Self-generated:** 2 of the above (the duplicate-row and length-guess logic written in round 9)
+- [WARNING] web/index.html dmPinMayBeCut - a pin of exactly 280 was guessed as cut --> FIXED (208083d162: setPin records cut from the full length; the page reads it, the length guess only for older pins; test at 280 with a 281 CONTROL)
+- [WARNING] engine/chatpins.js pinWords - duplicate rows were resolved by picking one --> FIXED (208083d162: status ambiguous; the route answers words:null, ambiguous:true; the page says why and offers no retry)
+- [WARNING] web/index.html dmPinFetchWhole - a hung read never ended --> FIXED (208083d162: AbortController, 10 s, then the failed words)
+- [WARNING] web/index.html dmPinFetchWhole - a pin replaced while its read was in flight could draw the old pin's words --> FIXED (208083d162: answer kept only for the pin key it was asked for; test)
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -119,11 +141,21 @@ render-agentdm-3414, all PASS; the 26 surface-mapped DM checks ran green on the 
 | 22 | 7 | WARNING | web test | BRANCH | wiring tests read source | DEFERRED | browser check covers behaviour |
 | 23 | 8 | WARNING | server.js unpin | BRANCH | hidden stale pin, cleared false | DEFERRED | unreachable from the page |
 | 24 | 8 | WARNING | web/index.html Undo | BRANCH | from guard fragile | DEFERRED | no defect |
+| 25 | 9 | WARNING | web/index.html dmPinSet | BRANCH | long pin set while open not read | FIXED | cdb2c1adda |
+| 26 | 9 | WARNING | web/index.html strip click | BRANCH | failed read never retried | FIXED | cdb2c1adda |
+| 27 | 9 | WARNING | engine/chatpins.js pinWords | BRANCH | duplicate rows read as one | FIXED | cdb2c1adda |
+| 28 | 9 | WARNING | server.js GET thread/pin | BRANCH | agent-token stance unstated | FIXED | cdb2c1adda |
+| 29 | 10 | WARNING | web/index.html dmPinMayBeCut | SELF | exactly 280 guessed as cut | FIXED | 208083d162 |
+| 30 | 10 | WARNING | engine/chatpins.js pinWords | SELF | duplicate rows resolved by guess | FIXED | 208083d162 |
+| 31 | 10 | WARNING | web/index.html dmPinFetchWhole | BRANCH | read had no timeout | FIXED | 208083d162 |
+| 32 | 10 | WARNING | web/index.html dmPinFetchWhole | BRANCH | stale read for a replaced pin | FIXED | 208083d162 |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - none
 
 ### NITs (non-blocking, across all iterations)
+- [NIT] web/index.html .pj-pin-short - sits after Unpin in order; the comment says it is its own line at the end (iteration 10)
+- [NIT] server.js POST pin - masks with isSetupGuide(name) only, as before this branch (iteration 10)
 - [NIT] server.js dmPinnedBlock - "(the first 280 characters of it)" also shows for a message of exactly 280 characters (iterations 1, 4, 5, 7, 8)
 - [NIT] server.js inbox - the JSON read carries pinned on --unanswered/--since; only the text read drops it (iterations 1, 2, 3)
 - [NIT] server.js pin route - the set-time mask tests isSetupGuide(name) only; the read also tests the card's name (iterations 3, 7)
