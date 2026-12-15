@@ -1,0 +1,64 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#11125, the Mac half: one set of curl codes after which a WRITE may have reached the board (8, 18, 28, 52, 55,
+ * 56, 92), read by _write_maybe_rc, and fail_write exits 3 for those (a maybe: do not send it again) and 1 for a write
+ * that sent nothing. The functions are run from install/kosmos itself (sourced, as cli.busy-health-4466.test.js does).
+ * A source guard holds every write verb's case list to the same set, so a verb cannot drift back to its own list.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const CLI = path.join(__dirname, 'install', 'kosmos');
+const SKIP_POSIX_BASH = require('./test-support/skip-on-win32').skipOnWin32('it sources install/kosmos with /bin/bash, which Windows cannot run');
+const MAYBE = [8, 18, 28, 52, 55, 56, 92];
+const NOT_SENT = [0, 6, 7, 35, 96, 97, 98, 130];
+
+function run(script) {
+  try {
+    const stdout = execFileSync('/bin/bash', ['-c', `source "${CLI}"; _lsof_present() { return 1; }; ${script}`], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME, KOSMOS_PORT: '1' } });
+    return { code: 0, stdout };
+  } catch (e) {
+    if (typeof e.status !== 'number') throw e;
+    return { code: e.status, stdout: String(e.stdout || '') };
+  }
+}
+
+test('#11125 _write_maybe_rc: the maybe set, and the codes that sent nothing', { skip: SKIP_POSIX_BASH }, () => {
+  const r = run(`for c in ${[...MAYBE, ...NOT_SENT].join(' ')}; do _write_maybe_rc "$c" && echo "$c maybe" || echo "$c no"; done`);
+  for (const c of MAYBE) assert.match(r.stdout, new RegExp(`^${c} maybe$`, 'm'), r.stdout);
+  for (const c of NOT_SENT) assert.match(r.stdout, new RegExp(`^${c} no$`, 'm'), r.stdout);
+});
+
+test('#11125 fail_write: a send that failed partway (55) may have happened: exit 3 and never "Is it running?"', { skip: SKIP_POSIX_BASH }, () => {
+  const r = run('fail_write "record that" 55');
+  assert.equal(r.code, 3, r.stdout);
+  assert.match(r.stdout, /It may still have happened: check before doing it again\./);
+  assert.doesNotMatch(r.stdout, /Is it running/);
+});
+
+test('#11125 fail_write CONTROL: a refused connection (7) sent nothing: exit 1, "nothing was sent"', { skip: SKIP_POSIX_BASH }, () => {
+  const r = run('fail_write "record that" 7');
+  assert.equal(r.code, 1, r.stdout);
+  assert.match(r.stdout, /nothing was sent/);
+  assert.doesNotMatch(r.stdout, /may still have happened/);
+});
+
+test('#11125 every write case list in install/kosmos carries the whole maybe set (the health probe excepted)', () => {
+  const src = fs.readFileSync(CLI, 'utf8').split('\n');
+  const lists = [];
+  src.forEach((line, i) => {
+    if (/_health_/.test(line)) return;   // the health probe is a read: 8 there means not our board
+    for (const m of line.matchAll(/(?:^|[\s(:])((?:\*:|1:)?\d+(?:\|(?:\*:|1:)?\d+)+)\)/g)) {
+      const codes = m[1].split('|').map((c) => Number(c.replace(/^(\*:|1:)/, '')));
+      if (codes.includes(52) && codes.includes(56)) lists.push({ line: i + 1, codes });
+    }
+  });
+  assert.ok(lists.length >= 20, 'the guard found only ' + lists.length + ' lists: its pattern no longer reads the file');
+  for (const { line, codes } of lists) {
+    for (const c of [8, 18, 52, 55, 56, 92]) assert.ok(codes.includes(c), `install/kosmos:${line} lists ${codes.join('|')} without ${c}`);
+  }
+});

@@ -1,0 +1,29 @@
+# kosmos#11125: one maybe set for write failures, on both CLIs
+
+Card: #11125. Stacked on isitrunning-11123 (#11133), which touches the same lines; rebases onto main once #11133 merges.
+
+## Decision (also on the card)
+- A write is a maybe (it may have happened, do not send it again) after curl 8, 18, 28, 52, 55, 56 and 92: each can come
+  after the request reached the board. 6, 7, 35 and Kosmos's own refusals before sending (96, 97, 98, 130) sent nothing.
+- install/kosmos reads that set in one place, `_write_maybe_rc`. `fail_write` says why and exits 3 for a maybe and 1 for
+  nothing sent. The write verbs that ended `say_unreached ... write; exit 1` now end in `fail_write`, so a Mac write never
+  exits 1 for a maybe (the Windows rule). The verbs with their own lists (msg and post ask once more, notice, reply, the
+  agent/model/project verbs, task ran's retries) carry the same set; a source-guard test holds them to it.
+- The health probe keeps its own list: it is a read, and curl 8 there means the answer is not our board.
+- Windows: ENETDOWN and EACCES join the codes that never connected (nothing sent, exit 1). ETIMEDOUT stays a maybe. A
+  write that times out through ctx.unreachable exits 3, as a cut write does.
+- The many-task `task close`: a close that may have happened (cut or timed out) exits 3 on both computers.
+
+## Rejected
+- Widening only say_unreached's list (tried on isitrunning-11123 and reverted: the other verbs keep their own lists).
+- 55 as "not sent": a send can fail on its last bytes after the board has read the whole body.
+
+## Not done here
+- Rewording "did not answer in time" for 8, 55 and 92, and the many-task close sentence, on both CLIs: left so this change
+  stays about exit codes and the set. Weakest premise: that wording is loose for a send failure.
+
+## Tests
+- cli.maybecodes-11125.test.js: the set, fail_write's two exits, and the source guard over every case list.
+- tools.windows-kosmos-cli-maybecodes-11125.test.js: timeout write exit 3 (read CONTROL 1), ENETDOWN and EACCES exit 1,
+  ETIMEDOUT still a maybe.
+- tools.windows-kosmos-cli-busy-4466.test.js: the timed-out report now pins exit 3.

@@ -2427,7 +2427,7 @@ async function taskClose(ctx, args) {
         else left = all.slice(stop);
       } else if (wide && left.length) ctx.err('That reason holds for every task on ' + project + ', so the rest were not sent.');
       if (left.length) ctx.err('Not tried: ' + left.join(', ') + '.');   // never read, so not said to be open: one may be closed already
-      return cutClose ? 3 : bad.length || lost ? 1 : 0;   // a close that may have happened is a maybe even beside a refusal
+      return mayHaveClosed ? 3 : bad.length || lost ? 1 : 0;   // a close that may have happened (cut or timed out, kosmos#11125) is a maybe even beside a refusal
     }
   }
   const r = by
@@ -6341,7 +6341,7 @@ async function main(argv, io) {
       /* #4373 part B: a failure to CONNECT at all means nothing reached the board; anything else (a reset or a
          cut-off answer after the request went) may come after the board acted. Only the connect-phase codes. */
       const code = e && e.cause && e.cause.code;
-      const notConnected = !timedOut && ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'UND_ERR_CONNECT_TIMEOUT'].includes(code);
+      const notConnected = !timedOut && ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'UND_ERR_CONNECT_TIMEOUT', 'ENETDOWN', 'EACCES'].includes(code);   // kosmos#11125: ENETDOWN and EACCES (a firewall block) fail before any connection
       lastTimedOut = timedOut;
       // #4580: a refused connection means nothing arrived; a reset or a timeout may come after the board kept it.
       // Every shape a refused connection comes in: fetch's cause.code, an AggregateError of both address families
@@ -6444,7 +6444,11 @@ async function main(argv, io) {
       else if (/^(the check (could not load|failed)|headers unreadable)/.test(lastNotProven)) err('This computer could not check it was reaching your Kosmos (' + lastNotProven + '), so we did not ' + what + ' and sent nothing.');
       else if (lastNotProven === 'timed out') err('Kosmos did not answer in time when we checked it was really your Kosmos, so we did not ' + what + ' and sent nothing. It does not need a restart; try again in a minute.');
       else if (lastNotProven) err('Whatever is answering at ' + url + ' could not show it is your Kosmos, so we did not ' + what + ' and sent it nothing. If Kosmos is restarting, try again in a minute.');
-      else if (lastTimedOut) err('Kosmos is running but too busy to answer, so we could not ' + what + '.' + (lastWasRead ? '' : ' It may still have happened: check before doing it again.') + ' It does not need a restart.');
+      /* kosmos#11125: a write that timed out may have been kept, so it is a maybe (exit 3) like a cut write below, never 1. */
+      else if (lastTimedOut) {
+        err('Kosmos is running but too busy to answer, so we could not ' + what + '.' + (lastWasRead ? '' : ' It may still have happened: check before doing it again.') + ' It does not need a restart.');
+        return lastWasRead ? 1 : 3;
+      }
       /* kosmos#6970, install/kosmos's say_unreached 7 (#6968): refused, so nothing was sent. Not "is it running?": that
          question made agents conclude a busy or restarting board was down. Neither says to start or restart it (#4466).
          The Mac's lines name `kosmos status`, a verb the Windows command does not have (the board runs from Kosmos.exe),
