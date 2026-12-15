@@ -136,12 +136,12 @@ test('#7967: a failure and a real read leave nothing in TMPDIR', { skip: SKIP_PO
   assert.deepEqual(fs.readdirSync(tmp), [], 'nothing left behind in TMPDIR');
 });
 
-test('#7967 review 1: an exit 1 after a post the board may have taken never says nothing happened', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(
+test('#7967 review 1 #11125: a post the board may have taken exits 3 and never says nothing happened', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(
   { '/api/community/post': 'cut' },
   async (port) => {
     const out = await run(CLI, ['community', 'post', 'hello'], envFor(port));
-    assert.equal(out.code, 1, out.stdout + out.stderr);
-    assert.match(out.stderr, /^kosmos community post: .*It may still have happened.*\(exit 1: read the line before running it again\)$/m);
+    assert.equal(out.code, 3, out.stdout + out.stderr);   // kosmos#11125: a cut write is a maybe
+    assert.match(out.stderr, /^kosmos community post: .*It may still have happened.*\(exit 3: it may have happened; read the line before running it again\)$/m);
     assert.doesNotMatch(out.stderr, /nothing was done/i, 'the suffix must not tell an agent a maybe-sent post is safe to resend');
   }));
 

@@ -359,7 +359,7 @@ test('#7412 review 6: a redirect and a timeout read the same on both commands, a
         : null;
       try {
         const r = await runVia(label, proxy.address().port, ['task', 'close', projectId, String(a), String(b), String(c)], token('mara'), winFetch);
-        assert.equal(r.code, 1, label + ' ' + mode + ': ' + r.text);
+        assert.equal(r.code, mode === 'timeout' ? 3 : 1, label + ' ' + mode + ': ' + r.text);   // kosmos#11125: a close that may have happened is a maybe
         assert.match(r.text, new RegExp('^\\s*Closed task ' + a + ' on ', 'm'), label + ' ' + mode + ': ' + r.text);
         if (mode === 'redirect') {
           assert.match(r.text, new RegExp('tried to send the close of task ' + b + ' somewhere else'), label + ': ' + r.text);

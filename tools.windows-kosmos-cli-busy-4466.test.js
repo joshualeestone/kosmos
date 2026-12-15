@@ -246,7 +246,7 @@ for (const [verb, argv] of [['report', ['report', 'working', 'on it']], ['react'
 
 /* kosmos#11123: closing several tasks, one cut after it went: the same words and exit as a single close cut the same
    way (a maybe, exit 3), naming the rest not tried. CONTROL: the same close timed out keeps its exit 1. */
-test('#11123 Windows: task close of several, one cut: a maybe (exit 3), never "Is it running?"; a timeout stays exit 1', async () => {
+test('#11123 #11125 Windows: task close of several, one cut or timed out: a maybe (exit 3), never "Is it running?"', async () => {
   const closed = '{"ok":true,"task":{"number":4,"status":"closed"}}';
   const s = sequence([closed, reset()]);
   const code = await cli.main(['task', 'close', 'proj', '4', '5', '6'], s.io);
@@ -256,7 +256,7 @@ test('#11123 Windows: task close of several, one cut: a maybe (exit 3), never "I
   assert.doesNotMatch(s.err(), /Is it running/);
   const hang = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
   const t = sequence([closed, hang]);
-  assert.equal(await cli.main(['task', 'close', 'proj', '4', '5', '6'], t.io), 1, t.err());
+  assert.equal(await cli.main(['task', 'close', 'proj', '4', '5', '6'], t.io), 3, t.err());   // kosmos#11125: a timed-out close may have happened
   assert.match(t.err(), /did not answer in time, so we could not close task 5/);
 });
 

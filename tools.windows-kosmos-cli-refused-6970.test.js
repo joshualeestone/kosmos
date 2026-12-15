@@ -233,7 +233,7 @@ test('#6970: a timeout is not asked again (a write may have landed): one request
   const board = await startBoard({ answer: () => 'hold' });
   try {
     const r = await run(board.url(), ['report', 'working', 'on it'], { fetchTimeoutMs: 300 });
-    assert.equal(r.code, 1, r.all);
+    assert.equal(r.code, 3, r.all);   // kosmos#11125: a write that timed out is a maybe
     assert.equal(fetchesOf(r, /\/api\/report/), 1, JSON.stringify(r.tries));
     assert.equal(board.seen.filter((s) => s.url === '/api/report').length, 1);
     assert.match(r.err, /^Kosmos is running but too busy to answer, so we could not record that\. It may still have happened/m);
