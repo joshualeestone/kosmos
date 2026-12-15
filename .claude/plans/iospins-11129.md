@@ -11,11 +11,12 @@ main to build it against yet.
 
 1. **Logic (ios/Kosmos/BoardRoom.swift).** `Board.RoomPin`, `RoomPage.pins` read from the room route's `pinned`
    (server.js `pinnedOf`): kind, post id, who pinned it, and the post read through `parseRoom` itself, so it says what
-   the thread says. Five at most, an unreadable kind or a repeated kind left out, as the board's `pjPinsSet`.
+   the thread says. Five at most, as the board's `pjPinsSet`; a repeated kind, or one the server's `roompins.KIND` would
+   refuse, left out (so every pin shown can be unpinned).
    `roomPinRequest` / `roomUnpinRequest` (POST `/room/pin` `{ post, kind }`, `/room/unpin` `{ kind }`), and the board's
    own words (`pjPinRefusal`, `pjPinPost`, `pjPinKindWords`, "pinned by you").
-2. **Store (ProjectsView.swift RoomStore).** `pins[project]` from the newest live read; `pin`, `unpin`, `repin`. Unpin
-   and Undo update the strip at once and then re-read, as the board does. `KOSMOS_SAMPLE_PINS=1` for shots.
+2. **Store (ProjectsView.swift RoomStore).** `pins[project]` from the newest live read; `pin`, `unpin`, `repin`. Each
+   updates the strip at once and then re-reads (the board does so for Unpin and Undo; its Pin waits for the read). `KOSMOS_SAMPLE_PINS=1` for shots.
 3. **View (RoomView.swift).** The Pinned strip above the thread, in the archive and a search too, as the board: per pin its kind and who
    pinned it, then who posted and the post cut to one line, with Unpin beside it; a tap opens it to the whole post. Unpin gives an
    Undo for eight seconds (a token per Unpin, so an older timer never removes a newer Undo; an Undo on its way at the

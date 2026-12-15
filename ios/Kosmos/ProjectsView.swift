@@ -709,7 +709,8 @@ final class RoomStore: ObservableObject {
         ok = (200..<300).contains(answer?.1.statusCode ?? 0)
         say = ok ? Board.roomPinned(replacing: had, post: row.id) : Board.roomPinRefusal(status: answer?.1.statusCode, body: answer?.0)
         pinNote(project, ok ? nil : say)
-        if ok { pinsChanged(project) }
+        // Shown now, as an Undo's re-pin is; the read that follows then shows what the room holds.
+        if ok { pins[project] = (pins[project] ?? []).filter { $0.kind != "status" } + [Board.RoomPin(kind: "status", id: row.id, by: "the person", row: row)]; pinsChanged(project) }
         Task { await self.loadRoom(project) }   // the caller says what happened now; the read follows, as the board's
         return (ok, say)
     }
