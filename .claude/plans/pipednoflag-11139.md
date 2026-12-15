@@ -36,7 +36,7 @@ only the usage, so the agent could believe the message had gone.
 ## Not covered
 
 - `reply --file a.pdf < words.md` (and post) has a file, so it is not "given no message": the file goes and the text on
-  stdin is dropped without a word, as before. Its own card.
+  stdin is dropped without a word, as before: kosmos#11143.
 - The command the last line names is the plain form; a caller's other options (--option, --in-reply-to) are theirs to keep.
 
 ## Order with other open PRs
