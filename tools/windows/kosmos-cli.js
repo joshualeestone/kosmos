@@ -1054,6 +1054,9 @@ async function verbReply(ctx, args) {
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (!past && a === '--') { past = true; rest.push(a); continue; }
+      // --file's path is the next word whatever it looks like, as on the Mac: kept with --file for takeFileArg, which
+      // refuses a flag-shaped one, so `--file --pin x` is refused here too rather than sending x pinned.
+      if (!past && a === '--file' && i + 1 < args.length && args[i + 1] !== '--') { rest.push(a, args[++i]); continue; }
       if (!past && a === '--pin') { if (pin) { ctx.err('Give --pin once, so nothing was sent.'); return 2; } pin = true; continue; }
       if (!past && a.startsWith('--pin=')) { ctx.err('--pin takes no word in a reply, so nothing was sent: kosmos reply --pin "the decision" (a conversation has one current decision)'); return 2; }
       if (past || !(a === '--option' || a.startsWith('--option='))) { rest.push(a); continue; }
@@ -1126,7 +1129,7 @@ async function verbReply(ctx, args) {
     const sayPin = () => {
       if (!pin) return 0;
       const p = r.json.pinned;
-      if (!p || typeof p !== 'object') ctx.out('It was not pinned: this Kosmos is older than --pin. Update Kosmos; the person can pin it from your conversation meanwhile.');
+      if (!p || typeof p !== 'object') ctx.out('It was not pinned: this Kosmos is older than --pin. Update Kosmos to pin replies.');
       else if (p.ok === true) ctx.out(p.replaced === true ? 'Pinned as the current decision, in place of the one pinned before.' : 'Pinned as the current decision, above your conversation with them.');
       else ctx.out('It was not pinned: ' + (clause(p.because) || 'we could not tell why') + '. The reply itself was sent.');
       return 0;

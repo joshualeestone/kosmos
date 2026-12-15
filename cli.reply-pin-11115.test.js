@@ -93,7 +93,8 @@ test('#11115 slice 2: an older board (no pinned key) is said, and the reply stil
   withStubBoard('{"kept":true}', async (port) => {
     const out = await runCli(['reply', '--pin', 'Q.'], envFor(port));
     assert.equal(out.code, 0, out.stdout);
-    assert.match(out.stdout, /It was not pinned: this Kosmos is older than --pin\./);
+    assert.match(out.stdout, /It was not pinned: this Kosmos is older than --pin\. Update Kosmos to pin replies\./);
+    assert.doesNotMatch(out.stdout, /pin it from your conversation/, 'an old board may have no page pin either');
   }));
 
 test('#11115 slice 2: --pin twice or with a word is refused before the network; past -- it is words', { skip: SKIP_POSIX_SHELL }, () =>
@@ -136,4 +137,12 @@ test('#11115 slice 2 CONTROL: a reply without --pin sends no pin and says nothin
     assert.doesNotMatch(out.stdout, /pinned/i);
     const usage = await runCli(['reply'], envFor(port));
     assert.match(usage.stdout, /\[--pin\]/);
+  }));
+
+test('#11115 slice 2 review 5: --file --pin x.txt is refused (the path is the next word), with no request', { skip: SKIP_POSIX_SHELL }, () =>
+  withStubBoard('{"kept":true,"pinned":{"ok":true}}', async (port, seen) => {
+    const out = await runCli(['reply', '--file', '--pin', 'x.txt', 'Words.'], envFor(port));
+    assert.equal(out.code, 2, out.stdout);
+    assert.match(out.stderr + out.stdout, /--file needs/);
+    assert.equal(seen.length, 0);
   }));
