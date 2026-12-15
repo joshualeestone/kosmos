@@ -192,7 +192,7 @@ test('#5643 retry review 2 Mac: a rule (task repeat) that fails says only what i
   const home = makeHome();
   await withStub(['cut'], async (port, seen) => {
     const r = await sh(port, home, ['task', 'repeat', 'proj', '3', 'daily']);
-    assert.equal(r.code, 1, r.out);
+    assert.equal(r.code, 3, r.out);   // kosmos#11125: a write cut mid-answer may have happened, so it exits 3
     assert.equal(posts(seen), 1);
     assert.doesNotMatch(r.out, /that run|recorded/, 'a rule change was told about a run: ' + r.out);
     assert.match(r.out, /change that task/);
