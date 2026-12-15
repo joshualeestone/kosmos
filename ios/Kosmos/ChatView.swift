@@ -2528,14 +2528,17 @@ struct ChatView: View {
         dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil
         dmPinRoutes = false; dmUnpinBusy = false; dmPinBusy = false
         if let was = dmPinNote, composerNote == was { composerNote = nil }
-        dmPinNote = nil; flashedRow = nil; pinGoTo = nil; pinFocusWanted = nil; pinFocusToken &+= 1
+        dmPinNote = nil; flashedRow = nil; pinGoTo = nil; pinFocusWanted = nil; pinFocusToken &+= 1; pinFocus = nil
     }
 
     // VoiceOver's focus to the Undo or Unpin button, set on the next main-queue turn (after this turn's state change) on a
-    // copy drawn now, and on any copy that appears while the request stands. A request not used in its window is dropped,
-    // so it never fires later at an unrelated moment. Whether the announcement posted just before is cut short by the
-    // move is not measured (kosmos#11146 asks for that on CI's Macs).
+    // copy drawn now, and on any copy that appears while the request stands. The request stands for its whole window, used
+    // or not: a copy rebuilt in that time (the strip's re-measure) takes focus again, which also means a person who moves
+    // VoiceOver away within that second is brought back if the button is rebuilt. It is dropped when the window ends, so it
+    // never fires at an unrelated later moment. The focus is cleared first, so a value it already held (an earlier Undo's)
+    // still moves it. Whether the announcement posted just before is cut short is not measured (kosmos#11146).
     private func wantPinFocus(_ f: PinFocus) {
+        pinFocus = nil
         pinFocusWanted = f
         pinFocusToken &+= 1
         let token = pinFocusToken
