@@ -7,6 +7,11 @@
       "line": "Pin to the top, in a post's ... menu, keeps it above the room's conversation, beside other posts agents pinned. Unpin can be undone."
     },
     {
+      "icon": "chat",
+      "title": "Pin the current decision in a chat",
+      "line": "In a conversation with an agent, Pin as the current decision, in a message's ... menu, keeps it above the chat. A click opens it in full."
+    },
+    {
       "icon": "phone",
       "title": "The phone apps, from Settings",
       "line": "Once this computer is connected to Kosmos+, Settings, Kosmos+ links to the Kosmos apps for iPhone and Android."
@@ -20,14 +25,6 @@
       "icon": "tasks",
       "title": "The Assigner says why",
       "line": "When the Assigner gives a task to an agent, the task's activity now says why it chose that agent."
-    },
-    {
-      "icon": "chat",
-      "title": "Conversations keep your place",
-      "line": "Reading back in a chat or a room, a picture loading above you no longer moves you away from the message you were on.",
-      "platforms": [
-        "mac"
-      ]
     }
   ]
 }

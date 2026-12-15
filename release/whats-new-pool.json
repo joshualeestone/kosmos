@@ -5481,6 +5481,14 @@
       "notesOnly": true,
       "since": "0.8.61",
       "status": "pending"
+    },
+    {
+      "title": "Pin the current decision in a chat",
+      "line": "In a conversation with an agent, Pin as the current decision, in a message's ... menu, keeps it above the chat. A click opens it in full.",
+      "icon": "chat",
+      "rank": 2,
+      "since": "0.8.62",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.60",
