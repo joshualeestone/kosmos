@@ -101423,7 +101423,7 @@ function frPaintConnect(st) {
     box.innerHTML = frCheckRow({
       state: 'attention',
       title: 'We could not finish connecting Claude',
-      detail: (st && st.because) || 'It stopped without saying why.',
+      detail: pjSentence(st && st.because) || 'It stopped without saying why.',
     })
     + ((st && st.tail) ? '<pre class="fr-conn-tail">' + esc(st.tail) + '</pre>' : '')
     /**

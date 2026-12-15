@@ -126,6 +126,21 @@ function check(name, pass, detail) {
       !/connect over SSH/.test(noRun.noteText) && /carry on and connect later/i.test(noRun.noteText),
       `note ${JSON.stringify(noRun.noteText.slice(0, 80))}`);
 
+    // 4. #11159: the reason is a sentence that names the button, with no raw-text box; Claude's own screen keeps its box.
+    const closed = await page.evaluate(() => {
+      const paint = (tail, because) => {
+        frPaintConnect({ phase: 'stuck', platform: 'darwin', canRunClaude: true, tail, because });
+        const box = document.querySelector('#fr-sub .fr-conn-tail');
+        return { text: document.getElementById('fr-sub').innerText, box: box ? box.getBoundingClientRect().height : 0 };
+      };
+      return { none: paint(null, 'the sign-in window closed before Claude finished. Try again to open a new one'),
+        screen: paint('Accept the new terms', 'Claude showed a screen we do not recognise') };
+    });
+    check(`${engine}: a closed sign-in window reads as sentences and draws no raw-text box`,
+      /The sign-in window closed before Claude finished\. Try again to open a new one\./.test(closed.none.text) && closed.none.box === 0,
+      JSON.stringify(closed.none.text.slice(0, 140)));
+    check(`${engine}: CONTROL: Claude's own screen is still drawn in its box`, closed.screen.box > 10, `box ${Math.round(closed.screen.box)}`);
+
     await browser.close();
   }
 

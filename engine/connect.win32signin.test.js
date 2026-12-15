@@ -407,7 +407,8 @@ winTest('#1937 on Windows: the same reauth exiting 0 WITHOUT Login successful go
   assert.equal(st.phase, connect.PHASE.STUCK,
     '#1937: a reauth whose program ended with no login evidence was reported connected off the old credential');
   assert.match(st.because, /closed before Claude finished/);
-  assert.match(st.tail, /exited with code 0/);
+  /* #11159: the program's own line goes to the board's log, never to the screen. */
+  assert.equal(st.tail, null);
 });
 
 winTest('#2645/#1922 on Windows: a DEAD credential whose program exits 0 without the success text finishes once the live check says connected', async (ctx) => {
@@ -466,7 +467,7 @@ winTest('Windows host: exit 1 with Login failed goes stuck, and the tail shows w
   await until(() => phase() === connect.PHASE.STUCK, 15000);
   const st = connect.state();
   assert.match(st.tail, /Login failed: Request failed with status code 400/);
-  assert.match(st.tail, /exited with code 1/);
+  assert.doesNotMatch(st.tail, /exited with code/, '#11159: the exit line is for the board\'s log');
 });
 
 winTest('Windows host: an Invalid code takes the rejection arm, and a second code is then accepted', async (ctx) => {
@@ -525,6 +526,6 @@ winTest('Windows host: a Claude Code that is not there is stuck with an honest s
   await until(() => phase() === connect.PHASE.STUCK, 5000);
   const st = connect.state();
   assert.equal(st.because, 'Kosmos could not find Claude Code to run its sign-in');
-  assert.match(st.tail, /ENOENT/);
+  assert.equal(st.tail, null, '#11159: the error code is for the board\'s log');
   assert.deepEqual(tmuxCommands(ctx.calls), [], 'a tmux command went out on Windows');
 });

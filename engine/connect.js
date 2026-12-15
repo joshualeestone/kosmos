@@ -1491,7 +1491,8 @@ async function tmux(args, opts) {
  *   open({ claudeBin, launchDir, needsLogin, noOpener }) -> { ok, stdout, stderr, because? }
  *     (noOpener, kosmos#8728/#8741: a remote-started sign-in. The tmux host gives claude an opener that does
  *     nothing; the Windows host skips opening the page itself)
- *   capture()                                  -> { ok, stdout, stderr }
+ *   capture()                                  -> { ok, stdout, stderr, said? }
+ *     (said, #11159: on a failed capture, Claude's own words for the person; stderr is for the board's log)
  *   sendCode(code)                             -> { ok, stderr }
  *   sendEnter()                                -> { ok, stderr }
  *   kill()                                     -> nothing
@@ -1512,6 +1513,18 @@ let tmuxSentPieces = [];
    where the lines are stored and again where they are answered. */
 function stuckTail(tail) {
   return typeof tail === 'string' && tail ? require('./win32signin').cleanCaptured(tail, tmuxSentPieces) : null;
+}
+/* One line in the board's log for a stuck sign-in, its typed codes and credentials cleaned out (#11159). */
+function logStuck(because, tech) {
+  try { console.error('claude sign-in: stuck: ' + because + ' | ' + stuckTail(String(tech)).replace(/\s*\n\s*/g, ' / ')); } catch { /* nothing to log to */ }
+}
+/* What a download's system error means for the person, and what to do; null when its code says nothing they can act on. */
+function downloadErrorWords(code) {
+  if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'EPIPE'].includes(code)) {
+    return 'Check that this computer is online, then try again.';
+  }
+  if (code === 'ENOSPC') return 'This computer is out of space. Free some up, then try again.';
+  return null;
 }
 const tmuxSigninHost = {
   async open(launch) {
@@ -2127,7 +2140,8 @@ async function start(opts) {
   driver = owner;
 
   runFlow(owner, haveBinary).catch((err) => {
-    becomeStuck(owner, 'something went wrong that we did not plan for', String((err && err.message) || err));
+    becomeStuck(owner, 'something went wrong that we did not plan for. Try again, and if it keeps happening, restart Kosmos',
+      null, String((err && err.message) || err));
   });
   return state();
 }
@@ -2237,7 +2251,8 @@ async function installClaudeCode(hooks) {
       throw new TypeError(`installClaudeCode: hooks.${name} must be a function`);
     }
   }
-  const fail = (message, detail) => ({ ok: false, message, detail });
+  /* `detail` is for the person; `tech` (a program's output, a path, a system error) is for the board's log (#11159). */
+  const fail = (message, detail, tech) => ({ ok: false, message, detail: detail || null, ...(tech ? { tech } : {}) });
   hooks.onPhase(PHASE.DOWNLOADING);
   let downloaded;
   try {
@@ -2321,7 +2336,11 @@ async function installClaudeCode(hooks) {
         }
       } catch { /* nothing partial to clean */ }
     }
-    return fail('we could not download Claude', String((err && err.message) || err));
+    /* A system error carries a code (ENOTFOUND, ENOSPC) and words nobody should read; our own sentences carry none. */
+    const said = String((err && err.message) || err);
+    return err && typeof err.code === 'string'
+      ? fail('we could not download Claude', downloadErrorWords(err.code), said)
+      : fail('we could not download Claude', said);
   }
   if (hooks.cancelled()) {
     // Cancelled (or replaced), but the download had already finished: a
@@ -2422,7 +2441,8 @@ async function installClaudeCode(hooks) {
     // fresh download sweeps all OTHER versions from the dir (see download's
     // "every fresh download owns the dir"), so at most this one version sits
     // until the next Connect, exactly as the success-path cleanup guarantees.
-    return fail('Claude downloaded but did not finish setting itself up', tailOf(`${inst.stdout || ''}\n${inst.stderr || ''}`) || 'it stopped without saying why');
+    return fail('Claude downloaded but did not finish setting itself up. Try again', null,
+      tailOf(`${inst.stdout || ''}\n${inst.stderr || ''}`) || 'it stopped without saying why');
   }
   /**
    * 🛑 THE SAME RESOLVER AS THE PRESENCE CHECKS, OR THIS GATE UNDOES THEM. This
@@ -2516,7 +2536,8 @@ async function installClaudeCode(hooks) {
           + 'account has no passwd entry, which a service or container account can hit.'
       );
     }
-    return fail('Claude said it set itself up, but we cannot find anything runnable where it should be', `expected a program we can run at ${expectedAt}`);
+    return fail('Claude said it set itself up, but we cannot find anything runnable where it should be. Try again', null,
+      `expected a program we can run at ${expectedAt}`);
   }
   // The verified download did its job; the installed launcher is what runs
   // from here. The official install script deletes its download too, and
@@ -2592,7 +2613,7 @@ async function runFlow(owner, haveBinary) {
      * on the strength of a green suite.
      */
     if (res.cancelled) return;
-    if (!res.ok) { becomeStuck(owner, res.message, res.detail); return; }
+    if (!res.ok) { becomeStuck(owner, res.message, res.detail, res.tech); return; }
   }
   if (driver !== owner) return;
   /**
@@ -2908,7 +2929,7 @@ async function launchSignin(owner) {
   if (!made.ok) {
     /* `because` is the Windows host's sentence for a program that did not start; the
        tmux host never sets it, so the Mac keeps its own. */
-    becomeStuck(owner, made.because || 'we could not open the window Claude signs in through',
+    becomeStuck(owner, made.because || 'we could not open the window Claude signs in through. Try again', null,
       tailOf(`${made.stdout || ''}\n${made.stderr || ''}`) || 'nothing came back to explain why');
     return;
   }
@@ -3023,11 +3044,11 @@ async function tickBody(owner) {
       if (owner.removedDefault && live.state === subscription.STATE.CONNECTED) {
         becomeStuck(owner, 'Claude is signed in on this computer, but we did not see the sign-in finish, so the account '
           + 'you removed stays hidden. If you just signed in to it, press Show it at the bottom of your accounts.',
-          tailOf(cap.stderr || '') || 'the sign-in window closed');
+          null, tailOf(cap.stderr || '') || 'the sign-in window closed');
         return;
       }
-      becomeStuck(owner, 'the sign-in window closed before Claude finished',
-        tailOf(cap.stderr || '') || 'it is no longer there');
+      becomeStuck(owner, 'the sign-in window closed before Claude finished. Try again to open a new one',
+        cap.said || null, tailOf(cap.stderr || '') || 'it is no longer there');
     }
     return;
   }
@@ -3348,8 +3369,8 @@ async function tickBody(owner) {
         // that nothing would ever advance.
         if (driver !== owner) return;
         if (!sent.ok) {
-          becomeStuck(owner, 'we could not type the code into the sign-in',
-            tailOf(sent.stderr || '') || 'the sign-in window did not take it');
+          becomeStuck(owner, 'we could not type the code into the sign-in. Try again to start a new sign-in',
+            null, tailOf(sent.stderr || '') || 'the sign-in window did not take it');
           return;
         }
         writeState({ phase: PHASE.SIGNIN_COMPLETING, url: mem.url || null, startedOnce: true });
@@ -3603,7 +3624,12 @@ function windowsClaudeSigninCommand(claudeFile) {
   }
 }
 
-function becomeStuck(owner, because, tail) {
+/**
+ * `because` and `tail` are shown to the person: `tail` only ever holds Claude's own screen or a sentence of ours.
+ * `tech` is what a program said to us (tmux, the installer, the system). It is never stored or served: it goes to the
+ * board's log, cleaned like the tail, so a person stuck at sign-in never reads "no server running on ..." (#11159).
+ */
+function becomeStuck(owner, because, tail, tech) {
   /**
    * ⚠️ ONLY THE OWNING FLOW MAY DECLARE ITSELF STUCK. Every path that lands
    * here crossed an `await`, and during it the flow may have been CANCELLED
@@ -3645,6 +3671,7 @@ function becomeStuck(owner, because, tail) {
    * cannot work. A missing way out is a smaller harm than a way out that fails
    * in front of somebody already stuck.
    */
+  if (tech) logStuck(because, tech);
   const claudeFile = claudeRunnableFile();
   tail = stuckTail(tail);   // cleaned before it is stored; its own statement, the line below is pinned whole by a test
   writeState({ phase: PHASE.STUCK, because, tail: tail || null, startedOnce: true, canRunClaude: claudeHatchAvailable(claudeFile), claudeSigninCommand: windowsClaudeSigninCommand(claudeFile) });
