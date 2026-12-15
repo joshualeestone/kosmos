@@ -11138,14 +11138,14 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .tmk { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 22.5%; overflow: hidden;
        box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 12%, transparent); background: var(--k-surface); }
 .tmk > img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 0; }
+:root { --team-tone: transparent; }   /* set on the project itself, from its team */
 /* A dark icon on a dark page keeps its edge. */
 .tmk::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); pointer-events: none; }
 .tmk:not(.tmk-badge) { position: relative; }
 .tmk > .mk-icon { width: 100%; height: 100%; border-radius: 0; }
-.tmk > .mk-icon svg { width: 62%; height: 62%; }
+.tmk > .mk-icon svg { width: 62% !important; height: 62% !important; }   /* a card's own svg sizes (the tablet tile's 64px) are for its ring */
 .tmk.tmk-badge { position: absolute; left: -5px; bottom: -4px; width: 15px; height: 15px; border-radius: 4px; box-shadow: 0 0 0 2px var(--k-surface); z-index: 2; }
 .agauge > .tmk.tmk-badge { left: 4px; bottom: 4px; width: 24px; height: 24px; border-radius: 7px; }
-.dav-wrap > .tmk.tmk-badge { left: 0; bottom: 0; width: 28px; height: 28px; border-radius: 8px; }
 .lav:has(> .tmk) { position: relative; overflow: visible; }
 .lav:has(> .tmk) > .lavtint { border-radius: 50%; }
 .pjname > .tmk { width: 30px; height: 30px; }
@@ -11153,10 +11153,10 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .pj-list.asgrid .pj-row .pjname:has(> .tmk) .pj-unread { align-self: center; }
 .pj-row.has-team { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--team-tone) var(--team-wash, 15%), transparent), transparent 84px); }
 #pj-one-view .pjcol.pjmid.has-team { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--team-tone) var(--team-wash, 17%), transparent), transparent 60px) !important; }
-:root[data-theme="dark"] { --team-wash: 42%; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --team-wash: 42%; } }
 #pj-one-team { display: grid; flex: none; }
 #pj-one-team[hidden] { display: none; }
+@media (max-width: 560px) { :root[data-look="new"] #pj-one-team { display: none; } }   /* its one-line title has no room for both */
 .dteam { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; color: var(--label-2); }
 .dteam { align-self: center; }
 .dteam[hidden] { display: none; }
@@ -13064,6 +13064,8 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
     --mk-teal: #6cc7c7; --mk-red: #ff8c82; --mk-gold: #e3b341; --mk-pink: #f095c0; --mk-slate: #aab4c0; --mk-indigo: #9aa6f0; }
 
 :root[data-theme="dark"] .mk-lightart img, :root[data-theme="dark"] img.mk-lightart { filter: brightness(.8); }
+
+:root[data-theme="dark"] { --team-wash: 42%; }
 
 :root[data-theme="dark"] #firstrun { --label-2: #4a4f57; --separator: #e3e1dc; }
 
@@ -26624,7 +26626,7 @@ function card(a) {
        attn pill make it read as an agent that wants a person, not one that is off. */
     if (a.needsTrust === true) {
       return `<div class="acard attn notrunning needstrust" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-      <div class="agauge"><svg viewBox="0 0 72 72" role="img" aria-label="${esc(a.name)}. Waiting at a workspace-trust prompt.">${face(a)}</svg><span class="pres unsure" aria-hidden="true"></span>${dmBadge(a)}${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>
+      <div class="agauge"><svg viewBox="0 0 72 72" role="img" aria-label="${esc(a.name)}. Waiting at a workspace-trust prompt.">${face(a)}</svg>${a.team ? teamMark(a.team, 'tmk-badge') : ''}<span class="pres unsure" aria-hidden="true"></span>${dmBadge(a)}</div>
       <div class="aname"><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></div>${typeof starBtn === 'function' ? starBtn(a) : ''}
       <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="astate st-attn"${pillTitle(needsTrustSay(a))}><span class="haz" aria-hidden="true">!</span><b>${esc(STATE_COPY.needs_trust.label)}</b>${pillVh(needsTrustSay(a))}</div>
@@ -26638,12 +26640,12 @@ function card(a) {
        shape: there is still no pane to act on. */
     const split = a.jobRunningUnseen === true;
     return `<div class="acard off notrunning" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-    <div class="agauge"><svg viewBox="0 0 72 72" role="img" aria-label="${esc(a.name)}. ${split ? 'Could not check.' : 'Not running.'}">${face(a)}</svg>
+    <div class="agauge"><svg viewBox="0 0 72 72" role="img" aria-label="${esc(a.name)}. ${split ? 'Could not check.' : 'Not running.'}">${face(a)}</svg>${a.team ? teamMark(a.team, 'tmk-badge') : ''}
       <!-- ⚠️ THE DOT IS DECORATIVE HERE, unlike on a running card. Its hidden
            text is PRESSAY.off, which is the same words as the pill two rows
            down, so a screen reader announced "Not running" twice per card. The
            pill is the one that carries it. -->
-      <span class="pres off" aria-hidden="true"></span>${dmBadge(a)}${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>
+      <span class="pres off" aria-hidden="true"></span>${dmBadge(a)}</div>
     <div class="aname"><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></div>${typeof starBtn === 'function' ? starBtn(a) : ''}
     <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
     <div class="astate ${split ? 'st-unknown' : 'st-stopped'}"${split ? '' : pillTitle(offlineNote(a))}>${split ? GLYPH.unknown : GLYPH.stopped}<b>${split ? STATE_COPY.unknown.label : 'Not running'}</b>${split ? '' : pillVh(offlineNote(a))}</div>
@@ -26680,12 +26682,13 @@ function card(a) {
      state and aria-label, the Memory box, and the list row. The near-full NUMBER
      badge below stays: it is a measured reading, absolutely positioned (so it
      never pushes the name), and guarded by server.test.js. */
-  const badge = (pct >= NEARLY_FULL ? `<span class="membadge">${memPrint(a.context, pct)}</span>` : '');
+  const badge = (pct >= NEARLY_FULL ? `<span class="membadge">${memPrint(a.context, pct)}</span>` : '')
+    + (a.team ? teamMark(a.team, 'tmk-badge') : '');   // kosmos#11188: the team it came with
   const say = pillSay(a);   // #6716: once, so the pill's hover and its hidden text can never disagree
   const pres = `<span class="pres ${m.pres}"><span class="vh">${PRESSAY[m.pres]}</span></span>`;
 
   return `<div class="acard ${boardMods(a, m)}" data-agent="${esc(a.sessionName)}"${answerAttrs(a)}${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-    <div class="agauge">${ring(a)}${pres}${badge}${dmBadge(a)}${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>
+    <div class="agauge">${ring(a)}${pres}${badge}${dmBadge(a)}</div>
     <div class="aname"><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</div>${typeof starBtn === 'function' ? starBtn(a) : ''}
     <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}${twinNote(a)}</div>
     <div class="astate st-${m.st}"${typeof stateReadAttrs === 'function' ? stateReadAttrs(a, say) : pillTitle(say)}>${glyphOf(a)}<b>${esc(copy.label)}</b>${pillVh(say)}</div>
@@ -26831,11 +26834,11 @@ function lrow(a) {
        leaves them. The state word carries the diagnosis; the full because rides
        the card and the detail panel, which have the room the row does not. */
     if (a.needsTrust === true) {
-      const tav = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
+      const tav = ((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
         ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
-        : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
+        : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`) + (a.team ? teamMark(a.team, 'tmk-badge') : '');
       return `<div class="lrow attn notrunning needstrust" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-      <div class="lav">${tav}<span class="pres lpres unsure" aria-hidden="true"></span>${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>${dmBadge(a)}
+      <div class="lav">${tav}<span class="pres lpres unsure" aria-hidden="true"></span></div>${dmBadge(a)}
       <div class="lname"><b><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></b>${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
       <div class="ltitle">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="lstate st-attn"><span class="haz" aria-hidden="true">!</span>${esc(STATE_COPY.needs_trust.label)}</div>
@@ -26844,11 +26847,11 @@ function lrow(a) {
       <div class="lmem"></div>
     </div>`;
     }
-    const off = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
+    const off = ((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
       ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
-      : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
+      : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`) + (a.team ? teamMark(a.team, 'tmk-badge') : '');
     return `<div class="lrow off notrunning" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-      <div class="lav">${off}<span class="pres lpres off" aria-hidden="true"></span>${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>${dmBadge(a)}
+      <div class="lav">${off}<span class="pres lpres off" aria-hidden="true"></span></div>${dmBadge(a)}
       <div class="lname"><b><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></b>${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
       <div class="ltitle">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="lstate ${a.jobRunningUnseen === true ? 'st-unknown' : 'st-stopped'}"${a.jobRunningUnseen === true ? '' : pillTitle(offlineNote(a))}>${a.jobRunningUnseen === true ? GLYPH.unknown + STATE_COPY.unknown.label : GLYPH.stopped + 'Not running'}${a.jobRunningUnseen === true ? '' : pillVh(offlineNote(a))}</div>
@@ -26861,9 +26864,9 @@ function lrow(a) {
   const copy = stateCopyOf(a);
   const pct = pctOf(a.context);
   const band = memBand(pct);
-  const av = (typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
+  const av = ((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? swarmCluster(a, 34, { decorative: true }) : a.hasAvatar
     ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
-    : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
+    : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`) + (a.team ? teamMark(a.team, 'tmk-badge') : '');
   /* ⚠️ NEVER AN EMPTY SLOT. This once rendered a dashed track beside a BLANK percent, which reads as "0% used,
      room to spare", the inverse of the truth. The list is half the board (the layout is user-selectable), so the
      unknown state has to be drawn here, not only on the card.
@@ -26878,7 +26881,7 @@ function lrow(a) {
     ? `<span class="bar unknown"></span><span class="pct"><span aria-hidden="true">–</span><span class="vh">${memu.aria}</span></span>`
     : `<span class="bar"><i class="${band}" style="width:${pct}%"></i></span><span class="pct">${memPrint(a.context, pct)}</span>`;
   return `<div class="lrow ${boardMods(a, m)}" data-agent="${esc(a.sessionName)}"${answerAttrs(a)}${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-    <div class="lav">${av}${lrowRing(a)}${m.st === 'attn' ? LROW_WARN : ''}<span class="pres lpres ${m.pres}" aria-hidden="true"></span>${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>${dmBadge(a)}
+    <div class="lav">${av}${lrowRing(a)}${m.st === 'attn' ? LROW_WARN : ''}<span class="pres lpres ${m.pres}" aria-hidden="true"></span></div>${dmBadge(a)}
     <div class="lname"><b><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</b>${m.st === 'working' ? LROW_WORK : ''}${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
     <div class="ltitle">${twinNote(a) ? twinNote(a) + ' ' : ''}${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
     <!-- #569: the said line stacks INSIDE the state cell -- the seven-slot
@@ -48145,7 +48148,7 @@ let DETAIL_FROM_PROJECT = null;
  */
 /* kosmos#9672: what renderAvatar last drew for the agent page (whose picture, whether there is one, its version), so a
    poll redraws it only when that changed. */
-function avatarKey(a) { return a ? a.sessionName + ':' + (a.hasAvatar ? 1 : 0) + ':' + (a.avatarVer || 0) : ''; }
+function avatarKey(a) { return a ? a.sessionName + ':' + (a.hasAvatar ? 1 : 0) + ':' + (a.avatarVer || 0) + (a.team ? ':' + a.team.key + ':' + (a.team.label || '') : '') : ''; }
 function renderAvatar(a) {
   { const te = document.getElementById('d-team');   // kosmos#11188: which team this agent came with, by name
     const named = Boolean(a && a.team && a.team.label && !a.team.module);   // an agent added alone came with no team
