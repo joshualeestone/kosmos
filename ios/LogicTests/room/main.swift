@@ -2991,7 +2991,9 @@ do {
     check(unpin?.url?.path == "/api/project/springcatalogue/room/unpin" && unpinBody == ["kind": "next-step"], "Unpin posts { kind }")
     check(Board.roomPinRequest(mac: mac, project: "springcatalogue", post: "../x") == nil
           && Board.roomPinRequest(mac: mac, project: "../p", post: "m1") == nil
-          && Board.roomUnpinRequest(mac: mac, project: "springcatalogue", kind: "Bad Kind") == nil,
+          && Board.roomUnpinRequest(mac: mac, project: "springcatalogue", kind: "Bad Kind") == nil
+          && Board.roomPinRequest(mac: mac, project: "springcatalogue", post: "m0") == nil
+          && Board.roomPinRequest(mac: mac, project: "springcatalogue", post: "m1234567890123") == nil,
           "nothing that is not a post id, a project or a kind goes into a request")
 
     check(Board.roomPinRefusal(status: 404, body: nil) == "That message is no longer in this room, so it cannot be pinned.", "a post that went")
@@ -3022,6 +3024,7 @@ do {
     let projectsView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     let extras = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ComposerExtras.swift"), encoding: .utf8)) ?? ""
     check(projectsView.contains("if newest { archivedCount[project] = page.archivedCount; pins[project] = page.pins }"), "the live read keeps the room's pins")
+    check(projectsView.contains("pins = [:]; pinNotes = [:]"), "another account or computer starts with no pins (reset)")
     check(roomView.contains("if let arch = archiveShown { archiveHead(arch) } else if !searchMode { pinStrip }"), "the strip shows above the thread, not in the archive or a search")
     check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: { pinPost(row) },")
           && roomView.contains("if let pin { Button(Board.roomPinAction, action: pin) }"), "a room post's sheet and VoiceOver offer Pin to the top")

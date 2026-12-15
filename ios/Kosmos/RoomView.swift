@@ -279,6 +279,9 @@ struct RoomView: View {
         // kosmos#8045: the tray holds the keyboard's room while it is open (AttachMenu.swift, PhotoTrayFollowsKeyboard).
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
         .background(Palette.chatGround.ignoresSafeArea())
+        // kosmos#11129: a pin that went (another screen unpinned it, or the last one) closes, so it does not come back open
+        // (the board's pjPinsSet). On the room itself, which is always drawn, unlike the strip.
+        .onChange(of: (store.pins[project.id] ?? []).map(\.kind)) { kinds in pinsOpen.formIntersection(kinds) }
         .navigationBarTitleDisplayMode(.inline)
         .kosmosSolidTopBar(fade: false, ground: Palette.chatGround)   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar; its fade is on the conversation
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this room, around its posts
@@ -837,9 +840,10 @@ struct RoomView: View {
                     HStack(spacing: 8) {
                         Text(Board.roomUnpinned(undo.pin.kind)).foregroundColor(Palette.secondary)
                         Spacer(minLength: 4)
-                        Button("Undo") { repin(undo.pin) }
+                        Button { repin(undo.pin) } label: {
+                            Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }
                             .disabled(pinUndoBusy)
-                            .frame(minHeight: 44)
                             .accessibilityLabel("Undo unpin " + Board.roomPinKindWords(undo.pin.kind))
                     }
                     .font(.footnote)
@@ -857,13 +861,13 @@ struct RoomView: View {
         let kind = Board.roomPinKindWords(p.kind)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Text(kind).font(.caption.weight(.semibold)).foregroundColor(Palette.starGold)
+                Text(kind).font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)   // the board's .pj-pin-kind, --label-2
                 Text(Board.roomPinBy(p.by, names: store.names)).font(.caption).foregroundColor(Palette.tertiary)
                 Spacer(minLength: 4)
-                Button("Unpin") { unpinPin(p) }
-                    .font(.footnote)
+                Button { unpinPin(p) } label: {
+                    Text("Unpin").font(.footnote).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
                     .disabled(pinsBusy.contains(p.kind))
-                    .frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel("Unpin " + kind)
             }
             if let r = p.row {
@@ -875,7 +879,7 @@ struct RoomView: View {
                         .font(.footnote).foregroundColor(Palette.primary)
                         .lineLimit(open ? nil : 1)
                         .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -913,6 +917,7 @@ struct RoomView: View {
                 pinUndo = (p, token)
                 expirePinUndo(token, after: Board.roomPinUndoSeconds)
             } else if !pinUndoBusy {
+                // An Undo already on its way is left to finish (it is still answered), where the board would drop it.
                 pinUndo = nil
             }
             Self.say(Board.roomUnpinned(p.kind))
