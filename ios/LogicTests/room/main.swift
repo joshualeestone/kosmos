@@ -2974,6 +2974,8 @@ do {
           "a pin's post is read as the room's own row")
     check(pins[safe: 1]?.row == nil && pins[safe: 1]?.id == "m9", "a pin whose post is gone keeps its id and no post")
     check(Board.parseRoom(fixture, names: names)?.pins == [], "CONTROL: a read with no `pinned` has no pins")
+    check(Board.parseRoom(Data(#"{"rows":[],"pinned":[{"kind":"-x","id":"m1","by":""},{"kind":"x-1","id":"m2","by":""}]}"#.utf8))?.pins.map(\.kind) == ["x-1"],
+          "a kind is read by the server's own pattern (roompins.KIND), so every pin shown can be unpinned")
     // Five at most, as the board's slice(0, 5).
     let six = (1...6).map { #"{"kind":"k\#($0)","id":"m\#($0)","by":""}"# }.joined(separator: ",")
     check(Board.parseRoom(Data(#"{"rows":[],"pinned":[\#(six)]}"#.utf8))?.pins.count == 5, "five pins at most")

@@ -826,9 +826,6 @@ struct RoomView: View {
         }
     }
 
-    // kosmos#7072: a held room (#5800), as the board's notice at the top of its composer (pjHeldNotice): why, how it
-    // ends, when it lifts on its own, and Reopen the room. A quiet band, as the board's msg-valve. While the person
-    // types, the words keep to about four lines and scroll (the board's kosmos-keyboard-up rule), so the box stays.
     // kosmos#11129: the room's pinned posts above the thread, as the board's strip (pjPinsSet): under one "Pinned" label,
     // each line the kind in words, who pinned it and Unpin, then who posted and the post, cut to one line (a tap opens it
     // to the whole post and closes it again). After an Unpin the line says so for eight seconds with an Undo, which pins
@@ -965,6 +962,9 @@ struct RoomView: View {
         }
     }
 
+    // kosmos#7072: a held room (#5800), as the board's notice at the top of its composer (pjHeldNotice): why, how it
+    // ends, when it lifts on its own, and Reopen the room. A quiet band, as the board's msg-valve. While the person
+    // types, the words keep to about four lines and scroll (the board's kosmos-keyboard-up rule), so the box stays.
     @ViewBuilder private var heldNotice: some View {
         if let until = store.held[project.id] {
             VStack(alignment: .leading, spacing: 6) {

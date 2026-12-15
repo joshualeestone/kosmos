@@ -581,7 +581,7 @@ extension Board {
         guard let list = any as? [Any] else { return [] }
         var out: [RoomPin] = []
         for case let p as [String: Any] in list {
-            guard let kind = p["kind"] as? String, kind.range(of: #"^[a-z0-9-]{1,32}$"#, options: .regularExpression) != nil,
+            guard let kind = p["kind"] as? String, kind.range(of: #"^[a-z0-9][a-z0-9-]{0,31}$"#, options: .regularExpression) != nil,   // roompins.KIND
                   let id = p["id"] as? String, !out.contains(where: { $0.kind == kind }) else { continue }
             // The post through the room's own row reading, so a pinned post says what it says in the thread. The wrapper
             // holds only `rows`, so this reading never reaches `pinned` again.
