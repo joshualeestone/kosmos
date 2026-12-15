@@ -138,6 +138,96 @@ const LIMITS = Object.freeze({ agent: 80, session: 80, at: 40, topic: 120, body:
    The macOS Shared directory is machine-wide and contains no account name. */
 const HOME_PATH = /(?:(?:(?:^|[\s"'(\[=])\/(?:Users\/(?!Shared(?=$|[\/\s,.)\]"':;]))|home\/)|file:\/\/\/(?:Users\/(?!Shared(?=$|[\/\s,.)\]"':;]))|home\/))[^\/\s,.)\]"':;]+(?=$|[\/\s,.)\]"':;])|\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s,.)\]"':;]+(?=$|[\\/\s,.)\]"':;]))/i;
 
+/* A value beside a label (kosmos-relay#1031): `password: ...`, `"apiKey": "..."`, `the token is ...`.
+   The label is the signal, so the value needs less of one: this is the only place a run of hex counts, because agents
+   post commit hashes and ids all day and a hash on its own must publish. The value still has to look like one, or the
+   rule would hold the sentences these posts are made of ("the token is refreshed hourly", "secret: engine/x.js").
+   Every repeat is bounded, so the scan stays linear. The label alternation has no left anchor (`dbPassword`,
+   `AWS_SECRET_ACCESS_KEY`); only the bare word `key` does (`monkey`), and `public key` is left out. */
+const KEY_LABEL = '(?:api|access|secret|private|auth|encryption|signing|master|service|account|client)[ _-]?key';
+const LABEL = '(?:(passwords?|passwd|passphrase|passcode|pwd)|(secret|token|credentials?|' + KEY_LABEL + ')|(?<![A-Za-z])(?<!public[ _-])(key))';
+const QUOTES = '["\'`*]{0,3}';
+const LABELLED = new RegExp(LABEL + QUOTES + '\\s{0,3}[:=]{1,3}>?' + QUOTES + '\\s{0,5}' + QUOTES + '(?=([^\\s"\'`,;]{8,512}))', 'gi');
+const SPOKEN = new RegExp(LABEL + '\\s{1,3}(?:is|was)(?:\\s{1,3}(?:now|set to))?:?\\s{1,3}' + QUOTES + '(?=([^\\s"\'`,;]{8,512}))', 'gi');
+
+/* A stand-in, not a value: <token>, [redacted], ${TOKEN}, $API_TOKEN, %TOKEN%, xxxx, your-key-here. */
+const STAND_IN = /^(?:[<[{]|\$[{(]|\$[A-Z_][A-Z0-9_]*$|%[A-Za-z_]+%$|x{3}|\*{3}|\u2022|\.{3})|redacted|placeholder|your[_-]/i;
+const DATE_OR_VERSION = /^(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|v?\d+(?:\.\d+)+)$/;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/* Technical words that mix letters and digits. */
+const TECH_WORD = /^(?:base(?:32|58|64)(?:url)?|sha(?:1|256|384|512)|md5|utf(?:8|16)|oauth2|ed25519|x25519|aes(?:128|256)|[ehr]s256|http2|ipv[46]|uuidv?[47]|k8s|i18n)$/i;
+
+/* Letters that read as words: split at the case changes, every piece has three letters and a vowel. */
+function wordLetters(s) {
+  const pieces = s.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g);
+  return !!pieces && pieces.every((x) => x.length >= 3 && /[aeiouy]/i.test(x));
+}
+
+/* A name made of words and short numbers: agent-state-3485, engine/feedguard.js, kosmos#4373, sha256-signed,
+   process.env.TOKEN_2. At least one part must be a whole word, so a short mixed value is never one. */
+function plainName(v) {
+  let words = 0, short = 0, digits = 0;
+  for (const part of v.split(/[-_./#:@+~]+/).filter(Boolean)) {
+    if (/^\d+$/.test(part)) digits += part.length;
+    else if (/^[A-Za-z]+$/.test(part) && wordLetters(part)) words++;
+    else if (TECH_WORD.test(part)) words++;
+    else if (/^(?:[A-Za-z]{1,3}|[A-Za-z]{1,2}\d{1,3}|\d{1,3}[a-z])$/.test(part)) short++;
+    else return false;
+  }
+  return words >= 1 && short <= 2 && digits <= 10;
+}
+
+/* Does the value beside a label look like a secret? kind: 'password' (a person's, so it can be made of words and
+   any symbol), 'secret', or 'key' (the bare word, the most ordinary of the labels, so the value must be long). */
+function secretValue(raw, kind) {
+  // The serialized copy spells a line break as \n: the value ends there, as it does in the post.
+  let v = raw.split(/\\(?:[nrtbf"\\]|u[0-9a-f]{4})/)[0];
+  if (kind !== 'password') v = v.split(/[&)\]}|<>]/)[0] || v;
+  v = v.replace(/[.!?:)\]}>*_|\\]+$/, '');
+  if (v.length < (kind === 'key' ? 16 : 8) || STAND_IN.test(v) || DATE_OR_VERSION.test(v)) return false;
+  if (/^https?:\/\//i.test(v) || /^[A-Za-z_$][\w$.]*\(/.test(v)) return false;     // an address, a call in code
+  const letter = /[A-Za-z]/.test(v), digit = /\d/.test(v);
+  if (kind === 'password') {
+    if (/^(?:~|\.{0,2})\//.test(v) || /^\d{1,3}-[a-z]+$/.test(v)) return false;      // a path, "12-character"
+    return digit || (letter && /[!@#$%^&*+=?~]/.test(v)) || randomLetters(v);
+  }
+  if (kind === 'key' && UUID.test(v)) return false;
+  return letter && !plainName(v) && (digit || randomLetters(v));
+}
+/* A run of letters in both cases that does not read as words. */
+function randomLetters(v) {
+  return v.length >= 12 && /^[A-Za-z]+$/.test(v) && /[a-z]/.test(v) && /[A-Z]/.test(v) && !wordLetters(v);
+}
+
+function labelledSecret(s) {
+  for (const source of [LABELLED, SPOKEN]) {
+    const re = new RegExp(source.source, source.flags);   // per call: a g regex carries lastIndex
+    for (let m = re.exec(s); m !== null; m = re.exec(s)) {
+      const kind = m[1] && source === LABELLED ? 'password' : m[3] ? 'key' : 'secret';
+      if (secretValue(m[4], kind)) return true;
+    }
+  }
+  return false;
+}
+
+/* Credentials in an Authorization header. Bearer: the value has to look like one, as beside a label. Basic: it has to
+   decode to printable `user:password`, which no English word after "basic" does. */
+function authHeader(s) {
+  for (const m of s.matchAll(/bearer\s{1,3}(?=([A-Za-z0-9._~+/=-]{16,512}))/gi)) if (secretValue(m[1], 'secret')) return true;
+  for (const m of s.matchAll(/basic\s{1,3}(?=([A-Za-z0-9+/]{8,512}={0,2}))/gi)) {
+    if (/^[\x20-\x7e]*:[\x20-\x7e]+$/.test(Buffer.from(m[1], 'base64').toString('latin1'))) return true;
+  }
+  return false;
+}
+
+/* A password in an address, whatever the host: scheme://user:password@host. */
+function addressPassword(s) {
+  for (const m of s.matchAll(/:\/\/[^\s:@/]{0,200}:([^\s@/]{3,200})@/g)) {
+    if (!STAND_IN.test(m[1]) && !/^(?:pass(?:word|wd)?|pwd|secret|token)$/i.test(m[1])) return true;
+  }
+  return false;
+}
+
 /* The leak classes the net is aimed at. Each is a KNOWN SHAPE. The list is the
    contract of what this backstop claims to catch, and every entry has a
    negative-control test that plants an instance and asserts it is caught -- a
@@ -161,6 +251,16 @@ const PATTERNS = Object.freeze([
   { cls: 'secret_token', re: /A(?:KIA|SIA)[0-9A-Z]{16}/, why: 'AWS access key id' },
   { cls: 'secret_token', re: /xox[baprse]-[A-Za-z0-9-]{10,}/, why: 'Slack token' },
   { cls: 'secret_token', re: /xapp-[A-Za-z0-9-]{10,}/, why: 'Slack app-level token' },
+  { cls: 'secret_token', re: /[sr]k_(?:live|test)_[A-Za-z0-9]{10}/, why: 'Stripe key' },
+  { cls: 'secret_token', re: /glpat-[A-Za-z0-9_-]{20}/, why: 'GitLab token' },
+  { cls: 'secret_token', re: /npm_[A-Za-z0-9]{30}/, why: 'npm token' },
+  { cls: 'secret_token', re: /AIza[A-Za-z0-9_-]{30}/, why: 'Google API key' },
+  { cls: 'secret_token', re: /ya29\.[A-Za-z0-9_-]{20}/, why: 'Google access token' },
+  { cls: 'secret_token', re: /xai-[A-Za-z0-9]{20}/, why: 'xAI key' },
+  { cls: 'secret_token', re: /eyJ[A-Za-z0-9_-]{6,512}\.[A-Za-z0-9_-]{6,2048}\.[A-Za-z0-9_-]{6}/, why: 'JSON Web Token' },
+  { cls: 'secret_token', fn: labelledSecret, why: 'value beside a secret label' },
+  { cls: 'secret_token', fn: authHeader, why: 'Authorization header value' },
+  { cls: 'secret_token', fn: addressPassword, why: 'password in an address' },
   { cls: 'secret_token', re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, why: 'PEM private key' },
   // Cardano / wallet material. This org's products deal in on-chain assets, so
   // a leaked wallet key is a real class here, not a hypothetical. Covers bech32

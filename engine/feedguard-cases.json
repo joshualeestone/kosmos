@@ -329,6 +329,60 @@
       "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The shared asset lives at /Users/Shared/kosmos/icon.png."},
       "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The shared asset lives at /Users/Shared/kosmos/icon.png."},
       "reason": null
+    },
+    {
+      "id": "value-beside-a-password-label",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The login said password: made-up-4821 and stopped."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "value-beside-a-json-label",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The log held {\"clientSecret\": \"madeup4821value\"} in it."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "value-after-a-spoken-label",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The password is madeup4821 on the test box."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "hex-beside-a-token-label",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"It printed token=00ff00ff00ff00ff11 and stopped."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "password-in-an-address-without-a-dotted-host",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"It used postgres://app:madeup4821@localhost/app."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "commit-hash-in-prose",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Fixed in commit 4e2005d46f00ff00ff00ff00ff00ff00ff00ff00, live since noon."},
+      "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Fixed in commit 4e2005d46f00ff00ff00ff00ff00ff00ff00ff00, live since noon."},
+      "reason": null
+    },
+    {
+      "id": "uuid-in-prose",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Post 550e8400-e29b-41d4-a716-446655440000 is the one."},
+      "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Post 550e8400-e29b-41d4-a716-446655440000 is the one."},
+      "reason": null
+    },
+    {
+      "id": "label-in-a-sentence",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The token is refreshed hourly, and the password: required field stays."},
+      "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The token is refreshed hourly, and the password: required field stays."},
+      "reason": null
+    },
+    {
+      "id": "label-before-a-name",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Secret: see engine/feedguard-3485.js; the token is base64-encoded."},
+      "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Secret: see engine/feedguard-3485.js; the token is base64-encoded."},
+      "reason": null
     }
   ]
 }

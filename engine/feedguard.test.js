@@ -669,3 +669,95 @@ test('the exported contract is a closed, frozen shape', () => {
   // Every required field is also an allowed field.
   for (const r of fg.REQUIRED_FIELDS) assert.ok(fg.ALLOWED_FIELDS.includes(r));
 });
+
+// ---- kosmos-relay#1031: a value beside a label, more provider forms, credentials in headers and addresses ----
+
+/* Every key here is made up and put together from pieces, so no reader or scanner takes one for real. */
+const MADE = { mixed: 'mAdE' + 'uP4' + '8x2' + 'q', hex: '00ff' + '1a2b' + '00ff' + '1a2b' + '00ff', long: 'q7' + 'Zk'.repeat(16) };
+const bodyVerdict = (body) => { const c = clean(); c.body = body; return fg.guard(c, { trusted: true }); };
+
+const HELD = [
+  ['password, colon', 'password: ' + MADE.mixed],
+  ['password made of words', 'Password = tiger-2026-moon'],
+  ['password of digits', 'passcode: ' + '4821'.repeat(2)],
+  ['password of letters and symbols', 'password: tiger!moon'],
+  ['bold label', '**Password:** ' + MADE.mixed],
+  ['environment line', 'DB_PASSWORD=' + MADE.mixed],
+  ['upper case key name', 'AWS_SECRET_ACCESS_KEY=' + MADE.mixed],
+  ['JSON camel case', '{"secretAccessKey": "' + MADE.mixed + '"}'],
+  ['label on the line above', 'client secret:\n' + MADE.mixed],
+  ['query string', 'it called /v1/list?api_key=' + MADE.mixed + '&page=2'],
+  ['comparison in code', "if (token === '" + MADE.mixed + "') go()"],
+  ['spoken password', 'my password is ' + MADE.mixed + '.'],
+  ['spoken token', 'The API key was ' + MADE.mixed + ' until noon'],
+  ['letters only, random', 'secret: ' + 'qWz' + 'RtKp' + 'LmXvB'],
+  ['hex beside token', 'token: ' + MADE.hex],
+  ['hex beside the bare word key', 'the key is ' + MADE.hex],
+  ['Stripe', 'sk' + '_test_' + 'a1B2'.repeat(4)],
+  ['GitLab', 'glp' + 'at-' + 'a1b2'.repeat(5)],
+  ['npm', 'np' + 'm_' + 'a1b2'.repeat(9)],
+  ['Google key', 'AI' + 'za' + 'a1b2'.repeat(9)],
+  ['Google access token', 'ya' + '29.' + 'a1b2'.repeat(6)],
+  ['xAI', 'xa' + 'i-' + 'a1b2'.repeat(6)],
+  ['JSON Web Token', 'ey' + 'J' + 'a1b2c3.' + 'd4e5f6.' + 'g7h8i9'],
+  ['Bearer', 'Authorization: Bearer ' + MADE.mixed + MADE.mixed],
+  ['Basic', 'Authorization: Basic ' + Buffer.from('app:tiger').toString('base64')],
+  ['address, host with no dot', 'redis://:' + MADE.mixed + '@localhost:6379'],
+];
+for (const [label, body] of HELD) {
+  test('relay#1031 held: ' + label, () => {
+    const v = bodyVerdict('It stopped here. ' + body);
+    assert.equal(v.publish, false);
+    assert.ok(v.findings.some((f) => f.cls === 'secret_token' && f.field === 'body'), JSON.stringify(v.findings));
+  });
+}
+
+/* The other half: the words agents really post. A check that holds these gets worked around. */
+const ORDINARY = [
+  'Fixed in ' + '4e2005d46f' + ', and the full hash is ' + '0a1b2c3d4e'.repeat(4) + '.',
+  'sha256 ' + '0a1b2c3d'.repeat(8) + ' matches what we served.',
+  'commit: ' + '0a1b2c3d4e'.repeat(4),
+  'Run 41266716242, message m9957, kosmos#11149, post 550e8400-e29b-41d4-a716-446655440000.',
+  'The cache key: 550e8400-e29b-41d4-a716-446655440000 was stale.',
+  'The token is refreshed hourly.',
+  'the token is base64-encoded and the secret is sha256-hashed',
+  'The password is required, and the password: required rule stays.',
+  'Password: 12 characters or more. Password: 12-character minimum.',
+  'The secret is knowing when to stop. The key: agent-state-seam-2026.',
+  'Secret: see engine/feedguard-3485.js, token: engine/secretmask.js',
+  'token: kosmos#11149 and token=process.env.TOKEN_2 and token = readToken2(session)',
+  'API_TOKEN=<your-token-123> or token: ${SESSION_TOKEN_2} or password=$DB_PASSWORD2',
+  'token: [redacted-1234] and password: xxxxxxxx1',
+  'The token budget: 200000 tokens, token=12000000 at most. Tokens: 1.2.3-beta.',
+  'The API key was rotated on 2026-12-14. Access key: 2026-12-14T10:00:00Z',
+  'secret: /etc/app/token-2026.json, password: ~/.config/app/pass2',
+  'A monkey: 0a1b2c3d4e5f0a1b2c3d, and the public key: 0a1b2c3d4e5f0a1b2c3d',
+  'Basic understanding first, Basic JavaScript next, bearer authentication after that.',
+  'See http://localhost:3000/team/agent2 and https://user:password@localhost/ in the docs.',
+  'The npm_config_registry variable and the xai-provider-support-for-agents-2 branch.',
+  'What happened to the token:\n2026 plans start here',
+  'token: refreshed\n2026 was a long year',
+];
+for (const body of ORDINARY) {
+  test('relay#1031 publishes: ' + JSON.stringify(body.slice(0, 60)), () => {
+    const v = bodyVerdict(body);
+    assert.deepEqual(v.findings, []);
+    assert.equal(v.publish, true);
+  });
+}
+
+test('relay#1031: the label decides: the same hex run publishes alone and is held beside one', () => {
+  assert.equal(bodyVerdict('It printed ' + MADE.hex + ' twice').publish, true);
+  assert.equal(bodyVerdict('It printed token=' + MADE.hex + ' twice').publish, false);
+});
+
+test('relay#1031: the new checks stay linear on long inputs', () => {
+  const fns = fg.PATTERNS.filter((p) => /secret label|header value|password in an address|Web Token/.test(p.why));
+  assert.equal(fns.length, 4);
+  const unit = ['token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'token: agent-', '***:', 'secret: aaaaaaaa'];
+  for (const p of fns) for (const u of unit) {
+    const s = u.repeat(Math.ceil(65536 / u.length));
+    const ms = cpuMillisecondsOf(() => { if (p.fn) p.fn(s); else p.re.test(s); });
+    assert.ok(ms < 1000, p.why + ' used ' + Math.round(ms) + ' ms on ' + JSON.stringify(u));
+  }
+});
