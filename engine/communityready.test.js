@@ -21,6 +21,8 @@ fs.mkdirSync(process.env.AGENT_WORKFORCE_WORKERS, { recursive: true });
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ready = require('./communityready');
+/* kosmos#11202: a time is now worded on this computer's clock with UTC beside it, by localstamp.stampWords. */
+const W = (iso) => require('./localstamp').stampWords(iso);
 const cb = require('./communityblock');
 const cs = require('./communitysend');
 const ct = require('./communityturn');
@@ -166,11 +168,11 @@ test('review 1: why a line was held is said, and a reason Kosmos has no words fo
 test('review 1: a reminder Kosmos could not confirm is not called delivered', () => {
   agentFile('ann', withBlock());
   ready.noteTurn({ session: 'ann', act: 'prompted', delivery: 'unconfirmed' }, 0);
-  assert.ok(text('ann').includes('1970-01-01 00:00 UTC, ' + ready.UNCONFIRMED_WORDS));
+  assert.ok(text('ann').includes(W('1970-01-01T00:00:00.000Z') + ', ' + ready.UNCONFIRMED_WORDS));
   ready.noteTurn({ session: 'ann', act: 'prompted' }, 0);
   assert.ok(text('ann').includes(ready.UNCONFIRMED_WORDS), 'a reminder with no delivery state was called delivered');
   ready.noteTurn({ session: 'ann', act: 'prompted', delivery: 'placed' }, 0);
-  assert.ok(text('ann').includes('1970-01-01 00:00 UTC, delivered'), 'CONTROL: a placed line is delivered');
+  assert.ok(text('ann').includes(W('1970-01-01T00:00:00.000Z') + ', delivered'), 'CONTROL: a placed line is delivered');
   assert.doesNotMatch(text('ann'), /could not confirm/);
 });
 
@@ -192,7 +194,7 @@ test('noteTurn keeps the newest result per agent, and each result has its own wo
     const extra = act === 'prompted' ? { delivery: 'placed' } : {};
     assert.equal(ready.noteTurn({ session: 'ann', name: 'Ann', act, ...extra }, at), true, act);
     assert.deepEqual(ready.rowFor('ann').reminder, { at, act, reachedAt: at, ...extra });
-    assert.ok(text('ann').includes('The last time Kosmos went to remind you: 2026-10-12 15:04 UTC, ' + words), act + ': ' + text('ann'));
+    assert.ok(text('ann').includes('The last time Kosmos went to remind you: ' + W('2026-10-12T15:04:00.000Z') + ', ' + words), act + ': ' + text('ann'));
   }
   assert.equal(ready.rowFor('bea').reminder, null, 'one agent\'s reminder was shown to another');
   assert.ok(text('ann').includes(ready.REMINDER_NOTE), 'the line that says a reminder only asks is missing');
@@ -366,8 +368,8 @@ test('review 3: "not sent" passes do not erase when a reminder last reached the 
   assert.doesNotMatch(text('ann'), /The last reminder that reached you/, 'said twice when the newest one is the one that reached it');
   for (const [i, act] of ['limit', 'held', 'pane-busy', 'not-reached', 'limit'].entries()) ready.noteTurn({ session: 'ann', act }, T0 + (i + 1) * 3600e3);
   const t = text('ann');
-  assert.match(t, /The last time Kosmos went to remind you: 2026-10-12 15:00 UTC, not sent: this board had reached its hourly limit/);
-  assert.match(t, /The last reminder that reached you: 2026-10-12 10:00 UTC/);
+  assert.ok(t.includes('The last time Kosmos went to remind you: ' + W('2026-10-12T15:00:00.000Z') + ', not sent: this board had reached its hourly limit'), t);
+  assert.ok(t.includes('The last reminder that reached you: ' + W('2026-10-12T10:00:00.000Z')), t);
   agentFile('bea', withBlock());
   ready.noteTurn({ session: 'bea', act: 'limit' }, T0);
   assert.doesNotMatch(text('bea'), /The last reminder that reached you/, 'an agent no reminder ever reached was told one did');
@@ -395,9 +397,9 @@ test('#5958 review 5: "reached you" is said only of a reminder Kosmos saw land',
   assert.doesNotMatch(text('ann'), /The last reminder that reached you/, 'CONTROL: said twice when the newest itself landed');
   ready.noteTurn({ session: 'ann', act: 'prompted', delivery: 'unconfirmed' }, T(4));
   assert.deepEqual(ready.rowFor('ann').reminder, { at: T(4), act: 'prompted', reachedAt: T(3), delivery: 'unconfirmed' });
-  assert.match(text('ann'), /The last reminder that reached you: 2026-10-12 03:00 UTC/);
+  assert.ok(text('ann').includes('The last reminder that reached you: ' + W('2026-10-12T03:00:00.000Z')), text('ann'));
   assert.equal(ready.noteTurn({ session: 'ann', act: 'pane-busy' }, T(5)), true, 'CONTROL: the later pass was not recorded');
-  assert.match(text('ann'), /The last reminder that reached you: 2026-10-12 03:00 UTC/, 'a later pass lost when one last landed');
+  assert.ok(text('ann').includes('The last reminder that reached you: ' + W('2026-10-12T03:00:00.000Z')), 'a later pass lost when one last landed');
 });
 
 test('#5958 review 5: the record keeps only agents the pass still has, so a new agent under an old name starts clean', () => {

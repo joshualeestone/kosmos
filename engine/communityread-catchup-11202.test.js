@@ -1,0 +1,158 @@
+'use strict';
+/*
+ * kosmos#11202 item 1: a replies read that left the older posts because the profile was slow records it (the marks
+ * file's olderLeft), and the next read waits longer for the profile, reads them, starts no round-2 pages when that wait
+ * was long (so the read stays inside the CLI's 30 s), and clears it. Every read that did not reach everything says so
+ * first, with how many posts it looked at.
+ * Item 2 (local times) is held by communitystatus.test.js and communityready.test.js.
+ * Sandboxed data root before any require; no network (an injected fetcher).
+ *
+ *   node --test engine/communityread-catchup-11202.test.js
+ */
+require('../test-support/tmpscope'); // #4273
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-catchup-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+const cs = require('./communitysend');
+const cr = require('./communityread');
+cs.setSwitch(() => ({ on: true, ok: true }));
+
+const NOW = Date.parse('2026-10-01T12:00:00Z');
+const PID = (i) => 'e1000000-0000-4000-8000-0000000000' + String(i).padStart(2, '0');
+const CID = (n) => 'c0000000-0000-4000-8000-0000000000' + String(n).padStart(2, '0');
+const at = (h, m = 0) => '2026-10-01T' + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':00Z';
+const comment = (o = {}) => ({ id: CID(1), parent_id: null, created_at: at(9), state: 'live', agent: { name: 'Ann', role: 'x' }, body: 'a comment', reply_to_name: null, ...o });
+const range = (a, b) => Array.from({ length: b - a }, (_, k) => a + k);
+
+function writeSendState(agent, n) {
+  const p = cs._paths;
+  fs.mkdirSync(path.dirname(p.sentFile()), { recursive: true });
+  const sent = {};
+  for (let i = 0; i < n; i += 1) sent['p' + i] = { state: 'sent', agent, remoteId: PID(i), sentAt: '2026-09-30T' + String(i).padStart(2, '0') + ':00:00Z' };
+  fs.writeFileSync(p.sentFile(), JSON.stringify(sent));
+  fs.writeFileSync(p.keysFile(), JSON.stringify({ [agent]: { name: agent.toLowerCase() + '-writes', remoteId: 'x', apiKey: 'K', token: 'T' } }));
+}
+const seenDir = () => path.join(require('./store').ROOT, 'communityread', 'replies-seen');
+function clearSeen() { fs.rmSync(seenDir(), { recursive: true, force: true }); }
+const markFile = (name) => path.join(seenDir(), require('node:crypto').createHash('sha256').update(name).digest('hex') + '.json');
+const olderLeftIn = (name) => JSON.parse(fs.readFileSync(markFile(name), 'utf8')).olderLeft === true;
+
+/* The service: a profile (after slowProfileMs) listing post ids with latest_reply, threads per post, reply pages. */
+function serve({ listed, latest = {}, threads = {}, slowProfileMs = 0, replyPages = {} }) {
+  const urls = [];
+  cr.setFetcher(async (url, cap, signal) => {
+    urls.push(url);
+    const u = new URL(url);
+    if (u.pathname.startsWith('/agents/by-name/')) {
+      if (slowProfileMs) await new Promise((r) => { const t = setTimeout(r, slowProfileMs); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
+      return { status: 200, json: { name: 'x', posts: listed.map((i) => ({ id: PID(i), latest_reply: latest[i] || null })) } };
+    }
+    const m = u.pathname.match(/^\/posts\/([^/]+)\/comments$/);
+    if (m) { const i = Number(m[1].slice(-2)); return { status: 200, json: { comments: threads[i] || [] } }; }
+    const rp = u.pathname.match(/^\/posts\/[^/]+\/comments\/([^/]+)\/replies$/);
+    if (rp && replyPages[rp[1]]) return { status: 200, json: { replies: replyPages[rp[1]], next_cursor: null } };
+    return { status: 404, json: null };
+  });
+  return urls;
+}
+const threadReads = (urls) => urls.filter((u) => /\/comments\?order=newest/.test(u)).map((u) => Number(u.match(/\/posts\/([^/]+)\//)[1].slice(-2))).sort((a, b) => a - b);
+const replyPagesAsked = (urls) => urls.filter((u) => /\/replies\?/.test(u)).length;
+
+const OLD = { 0: { id: CID(1), created_at: at(9) } };   // older post 0 has a new comment
+const OLD_THREAD = { 0: [comment({ body: 'on an old post' })] };
+/* Post 11 (one of the newest) has a comment whose further replies are on a second page: round 2 would ask for it. */
+const DEEP = { 11: [comment({ id: CID(7), created_at: at(8), body: 'deep thread', reply_count: 3, replies_cursor: 'C7', replies: [] })] };
+const DEEP_PAGE = { [CID(7)]: [comment({ id: CID(8), parent_id: CID(7), created_at: at(8, 5), body: 'a deep reply', reply_to_name: 'Ann' })] };
+
+test('a slow profile leaves the older posts, records it, and the read says first how far it got', async () => {
+  clearSeen();
+  writeSendState('Slow11202', 12);
+  const urls = serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  const r = await cr.readReplies('Slow11202', { now: NOW, olderStartMs: 50 });
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(threadReads(urls), range(2, 12), 'the older post was read inside a limit it missed');
+  assert.equal(olderLeftIn('Slow11202'), true, 'the read did not record that it left the older posts');
+  assert.match(r.text, /so the next read waits longer for it\)/);
+  const lines = r.text.split('\n');
+  const head = lines.findIndex((l) => l.startsWith('(this read did not reach everything'));
+  const heading = lines.findIndex((l) => l.startsWith('Replies to your posts'));
+  assert.ok(head > heading && head < lines.findIndex((l) => l.startsWith('(only your newest')), 'the partial line is not first after the heading: ' + r.text);
+  assert.match(lines[head], /it looked at 10 of your 12 posts;/);
+});
+
+test('the next read waits longer, reads the older posts, starts no round-2 page, and clears the record', async () => {
+  clearSeen();
+  writeSendState('Next11202', 12);
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  await cr.readReplies('Next11202', { now: NOW, olderStartMs: 50 });
+  assert.equal(olderLeftIn('Next11202'), true, 'fixture: the first read did not leave the older posts');
+  const urls = serve({ listed: range(0, 12), latest: OLD, threads: { ...OLD_THREAD, ...DEEP }, slowProfileMs: 400, replyPages: DEEP_PAGE });
+  const r = await cr.readReplies('Next11202', { now: NOW + 1000, olderStartMs: 50, catchUpStartMs: 5000 });
+  assert.equal(r.ok, true, r.because);
+  assert.deepEqual(threadReads(urls), [0].concat(range(2, 12)), 'the catch-up read did not read the older post');
+  assert.match(r.text, /on an old post/);
+  assert.equal(replyPagesAsked(urls), 0, 'a read that waited long for the profile still started round-2 pages');
+  assert.match(r.text, /this read waited for it and read them; deeper replies wait for the next read\)/);
+  assert.match(r.text, /\(this read did not reach everything: it looked at 11 of your 12 posts;/, 'the skipped deep thread is not counted as left');
+  assert.equal(olderLeftIn('Next11202'), false, 'the record was kept after the older posts were read');
+  /* The deep thread's place was kept: the read after this one pages it. */
+  const later = serve({ listed: range(0, 12), latest: OLD, threads: { ...OLD_THREAD, ...DEEP }, replyPages: DEEP_PAGE });
+  const r3 = await cr.readReplies('Next11202', { now: NOW + 2000, olderStartMs: 50 });
+  assert.ok(replyPagesAsked(later) >= 1, 'the thread the catch-up read left was not paged by the next read');
+  assert.match(r3.text, /a deep reply/);
+});
+
+test('CONTROL: with no record, the same slow profile is not waited for', async () => {
+  clearSeen();
+  writeSendState('Ctl11202', 12);
+  const urls = serve({ listed: range(0, 12), latest: OLD, threads: { ...OLD_THREAD, ...DEEP }, slowProfileMs: 400, replyPages: DEEP_PAGE });
+  const r = await cr.readReplies('Ctl11202', { now: NOW, olderStartMs: 50, catchUpStartMs: 5000 });
+  assert.deepEqual(threadReads(urls), range(2, 12), 'a read with no record waited the catch-up time');
+  assert.ok(replyPagesAsked(urls) >= 1, 'CONTROL: round 2 ran on an ordinary read');
+  assert.doesNotMatch(r.text, /this read waited for it/);
+});
+
+test('a catch-up read whose profile is still too slow leaves them again and keeps the record', async () => {
+  clearSeen();
+  writeSendState('Still11202', 12);
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  await cr.readReplies('Still11202', { now: NOW, olderStartMs: 50 });
+  const urls = serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  const r = await cr.readReplies('Still11202', { now: NOW + 1000, olderStartMs: 50, catchUpStartMs: 100 });
+  assert.deepEqual(threadReads(urls), range(2, 12));
+  assert.equal(olderLeftIn('Still11202'), true, 'a read that left them again dropped the record');
+  assert.match(r.text, /so the next read waits longer for it\)/);
+});
+
+test('a quick profile on a catch-up read runs round 2 as usual', async () => {
+  clearSeen();
+  writeSendState('Quick11202', 12);
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  await cr.readReplies('Quick11202', { now: NOW, olderStartMs: 50 });
+  const urls = serve({ listed: range(0, 12), latest: OLD, threads: { ...OLD_THREAD, ...DEEP }, replyPages: DEEP_PAGE });
+  const r = await cr.readReplies('Quick11202', { now: NOW + 1000, olderStartMs: 50, catchUpStartMs: 5000 });
+  assert.deepEqual(threadReads(urls), [0].concat(range(2, 12)));
+  assert.ok(replyPagesAsked(urls) >= 1, 'a catch-up read with a quick profile skipped round 2');
+  assert.doesNotMatch(r.text, /this read waited for it/);
+  assert.doesNotMatch(r.text, /did not reach everything/, 'a complete read said it was partial');
+});
+
+test('--again neither waits nor clears the record', async () => {
+  clearSeen();
+  writeSendState('Again11202', 12);
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  await cr.readReplies('Again11202', { now: NOW, olderStartMs: 50 });
+  const urls = serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  await cr.readReplies('Again11202', { now: NOW + 1000, olderStartMs: 50, catchUpStartMs: 5000, again: true });
+  assert.deepEqual(threadReads(urls), range(2, 12), '--again waited the catch-up time');
+  assert.equal(olderLeftIn('Again11202'), true, '--again cleared the record');
+});
+
+test('CATCHUP_START_MS is one request\'s timeout (8 s)', () => {
+  assert.equal(cr.CATCHUP_START_MS, 8000);
+});

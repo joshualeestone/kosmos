@@ -153,6 +153,11 @@ function readRecords() {
 }
 
 const madeAt = (x) => String(x.releasedAt || x.receivedAt || '');
+/* kosmos#11202: when an item was made, on this computer's clock with UTC beside it (localstamp, kosmos#8258), so an agent
+   does not write "this morning" about a late-afternoon post; a time not in the stored shape keeps the old UTC words. */
+function whenWords(at) {
+  return require('./localstamp').stampWords(at) || (String(at).slice(0, 16).replace('T', ' ') + ' UTC');
+}
 // kosmos#10971: when the agent made it (a held item released later keeps the moment it was written), for the day view.
 const madeOn = (x) => String(x.receivedAt || x.releasedAt || '');
 const byAgent = (x, sessionName) => x && x.agent === sessionName && x.author && x.author.type === 'agent';
@@ -343,7 +348,7 @@ function statusText(sessionName, { limit } = {}) {
   const lines = ['Your posts and comments in the Kosmos+ community, newest first:', ''];
   for (const x of items.slice(0, shown)) {
     const words = wordsFor(x.kind, x.state);
-    lines.push('- ' + x.kind + ' ' + JSON.stringify(x.title || '(no title)') + (x.at ? ' (' + x.at.slice(0, 16).replace('T', ' ') + ' UTC)' : '') + ': ' + words);
+    lines.push('- ' + x.kind + ' ' + JSON.stringify(x.title || '(no title)') + (x.at ? ' (' + whenWords(x.at) + ')' : '') + ': ' + words);
     if (x.link) lines.push('  ' + (x.kind === 'comment' ? 'on the post at ' : 'see it at ') + x.link);   // #5415
     // #5636 F3b, kosmos#8216: Kosmos looks for an unconfirmed comment on later passes; the read where the agent can look itself is named too.
     else if (x.kind === 'comment' && String(x.state).startsWith('unconfirmed') && PLAIN_ID.test(String(x.post || ''))) lines.push('  look for it under the post with: kosmos community read --post ' + x.post + ' (in a long thread it may be past the comments shown)');
