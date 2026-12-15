@@ -239,7 +239,7 @@ const visible = (page, sel) => page.evaluate((s) => { const e = document.querySe
         divider: getComputedStyle(document.getElementById('team-orgchart-opt')).borderTopWidth,
         allAgents: !document.getElementById('create-back').hidden }));
       ok(t + ' K5 Team with no catalogue: no dropdown or Create, the failed read said once with Try again and no "coming soon" (#11166), Upload an org chart is the gold action (Mona\'s review)',
-        k5.onTeam && !k5.pick && k5.msg === 'Kosmos could not load the ready-made teams. Try again in a few minutes.' && k5.retry && k5.soon === 0 && k5.gold && !k5.labelShown && k5.divider === '0px' && !k5.allAgents, JSON.stringify(k5));
+        k5.onTeam && !k5.pick && k5.msg === 'Kosmos could not load the ready-made teams just now.' && k5.retry && k5.soon === 0 && k5.gold && !k5.labelShown && k5.divider === '0px' && !k5.allAgents, JSON.stringify(k5));
       /* #5444 (Mona Lisa, 0.7.26 design pass): the line is plain text, not a bordered box the size of a text field (it
          read as somewhere to type). CONTROL: the old box style (.rolelimit) does draw a border, measured in this page. */
       const k5box = await page.evaluate(() => {
