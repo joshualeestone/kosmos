@@ -13,7 +13,8 @@ slower profile leaves them "for a read where it answers in time". On a slow day 
 - The marks file gains one top-level field, `olderLeft: true`, written when a read left the older posts because the
   profile was slow (profileSlow). Any other read writes it false (or leaves it out).
 - The next read (not `--again`, which writes nothing) is a catch-up read. It waits for the profile up to
-  CATCHUP_START_MS (8 s, one request's timeout) instead of OLDER_START_MS.
+  CATCHUP_START_MS (7 s, under one request's 8 s timeout so a slower profile is LATE and keeps the record, not a
+  timed-out failure that would drop it) instead of OLDER_START_MS. Only a profile that answered sets profileLong.
 - Budget: a catch-up read whose profile took longer than OLDER_START_MS starts no round-2 pages. Round 1 then ends
   within 8 + 8 = 16 s, and with READ_WAIT_MS (10 s) the whole stays under the CLI's 30 s, the same bound as today
   (29 s). Threads it does not page keep their saved place (#6204) and are said as going on next time, as a budget cut
@@ -23,7 +24,8 @@ slower profile leaves them "for a read where it answers in time". On a slow day 
 - `freshReplies` (the reply nudge's count) is unchanged: it shares postsToRead but not the wait.
 
 **Saying it plainly.** Every replies read that did not reach everything starts with one line naming how far it got:
-`(this read looked at N of your T posts; what it did not reach is said below, and reading again goes on from there)`.
+`(this read did not reach everything: it read the comments on N of your T posts; the notes below say what it left)`.
+  It does not promise a re-read goes on: some per-post notes say reading again will not reach what was left.
 The slow-profile note says the next read waits longer, instead of "a read where it answers in time".
 
 ## 2. Local times beside UTC
@@ -48,7 +50,7 @@ Kept as it is. Said on the card.
 
 ## Weakest premise
 
-That an 8 s profile wait is enough. If the profile is slower than 8 s for days, the older posts stay unread, but the
+That a 7 s profile wait is enough. If the profile is slower than 7 s for days, the older posts stay unread, but the
 read now says so every time with the count, which is the card's first need.
 
 ## Tests
