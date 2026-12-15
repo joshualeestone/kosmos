@@ -2382,10 +2382,16 @@ struct ChatView: View {
             }
             .onDisappear { pinLinesHeight = 0 }
             .background(Palette.card)
+            // Plain chat background between a rounded banner above and the strip (design ruling on PR #11160, as #11137's
+            // room strip): after the card, or in dark the card fills in behind the banner's corners.
+            .padding(.top, pinGapAbove ? 8 : 0)
             .overlay(alignment: .bottom) { Divider() }
             .accessibilityElement(children: .contain)
         }
     }
+    // The banner or the diagnostics line is directly above the strip: not when the search bar is between, which has its
+    // own space (the body's order: banner, diagnostics line, search bar, strip).
+    private var pinGapAbove: Bool { !searchMode && ((thread != nil && bannerText != nil) || diagReport != nil) }
 
     private func pinLines(_ undo: PinUndo?) -> some View {
         VStack(alignment: .leading, spacing: 2) {

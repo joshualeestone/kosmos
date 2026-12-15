@@ -8343,6 +8343,14 @@ do {
           "VoiceOver offers it too, by its own words")
     check(chatView.contains("pinStrip   // kosmos#11129") && chatView.contains("expireUndo(token, after: Board.dmPinUndoSeconds)"),
           "the strip is drawn above the conversation, and the Undo expires after eight seconds")
+    // Design ruling on PR #11160 (as #11137's room strip): 8 pt of plain chat background above the strip, after its own card
+    // so in dark the gap is the chat's, only when the banner or the diagnostics line is directly above (not the search bar).
+    let dmStripSrc = chatView.components(separatedBy: "@ViewBuilder private var pinStrip: some View {").last?.components(separatedBy: "private func pinLines(").first ?? ""
+    let dmCardAt = dmStripSrc.range(of: ".background(Palette.card)"), dmGapAt = dmStripSrc.range(of: ".padding(.top, pinGapAbove ? 8 : 0)")
+    check(dmCardAt != nil && dmGapAt != nil && dmCardAt!.upperBound <= dmGapAt!.lowerBound
+          && chatView.contains("private var pinGapAbove: Bool { !searchMode && ((thread != nil && bannerText != nil) || diagReport != nil) }")
+          && chatView.contains("if thread != nil, let note = bannerText { banner(note) }\n            if let diagReport { diagLine(diagReport) }   // kosmos#7420\n            if searchMode { searchBar }\n            pinStrip"),
+          "8 pt of plain chat sits between a banner or the diagnostics line and the strip, never under the search bar")
     check(chatView.contains("dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil")
           && chatView.components(separatedBy: "resetPin()").count - 1 == 3,
           "another agent in place, or another account or computer, starts with no pin (resetPin, defined once and called twice)")
