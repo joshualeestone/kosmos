@@ -53,10 +53,13 @@ const OLDER = '{"kept":true,"attached":"report.pdf"}';   // an older board: seve
 const PLACED = '{"delivery":{"state":"placed","id":"m1","outcomes":{"Ana":"placed"}}}';
 const PLACED_ALL = '{"delivery":{"state":"placed","id":"m1","outcomes":{"Ana":"placed"}},"attachedAll":["report.pdf","notes.txt"]}';
 const PLACED_UNREAD = '{"delivery":{"state":"placed","id":"m1","outcomes":{"Ana":"placed"}},"attachedAll":[]}';   // posted, files not confirmed
+const PIN_REFUSED = '{"kept":true,"attached":"report.pdf","pinned":{"ok":false,"because":"the pin could not be saved"}}';
+const PLACED_PINNED = '{"delivery":{"state":"placed","id":"m1","outcomes":{"Ana":"placed"}},"pinned":{"kind":"decision"}}';   // post --pin (kosmos#11035)
 const UNSURE = '{"delivery":{"state":"unconfirmed","because":"a member did not answer","outcomes":{"Ana":"unconfirmed"}}}';
 
 const REPLY_HOW = 'kosmos reply --stdin';
 const REPLY_PIN_HOW = 'kosmos reply --stdin --pin';   // --pin kept, or the file with no words stays pinned as the decision
+const POST_PIN_HOW = 'kosmos post --stdin --pin decision p1';
 const POST_HOW = 'kosmos post --stdin p1';   // the project the post went to, so the command works as written
 /* `winErr`: on Windows the lines follow the confirmation, which a not-everyone-confirmed post writes to stderr. The Mac
    CLI writes all of it to stdout. `code`: the exit status, 3 when not everyone is confirmed. */
@@ -66,6 +69,10 @@ const CASES = [
   { name: 'reply, two files, an older board', args: ['reply', '--file', ATTACH, '--file', ATTACH2], answer: OLDER, how: null, went: /Sent, but with only report\.pdf attached/ },
   { name: 'reply --pin, one file', args: ['reply', '--pin', '--file', ATTACH], answer: PINNED, how: REPLY_PIN_HOW, went: /Sent, with report\.pdf attached\./, after: 'Pinned as the current decision, above your conversation with them.' },
   { name: 'reply --pin, two files, all taken', args: ['reply', '--pin', '--file', ATTACH, '--file', ATTACH2], answer: PINNED_ALL, how: REPLY_PIN_HOW, went: /Sent, with 2 files attached in one message\./, after: 'Pinned as the current decision, above your conversation with them.' },
+  { name: 'reply --pin, the pin refused', args: ['reply', '--pin', '--file', ATTACH], answer: PIN_REFUSED, how: REPLY_PIN_HOW, went: /Sent, with report\.pdf attached\./, after: 'It was not pinned: the pin could not be saved. The reply itself was sent.' },
+  { name: 'reply --pin, a board older than --pin', args: ['reply', '--pin', '--file', ATTACH], answer: ONE, how: REPLY_PIN_HOW, went: /Sent, with report\.pdf attached\./, after: 'It was not pinned: this Kosmos is older than --pin. Update Kosmos to pin replies.' },
+  { name: 'post --pin, placed', args: ['post', '--pin', 'decision', '--file', ATTACH, 'p1'], answer: PLACED_PINNED, how: POST_PIN_HOW, went: /Posted to p1\./, after: 'Pinned as decision: kosmos room p1 shows it first.' },
+  { name: 'post --pin with a word no board pins by, an older board', args: ['post', '--pin', 'a;b', '--file', ATTACH, 'p1'], answer: PLACED, how: POST_HOW, went: /Posted to p1\./ },
   { name: 'post, placed', args: ['post', '--file', ATTACH, 'p1'], answer: PLACED, how: POST_HOW, went: /Posted to p1\./ },
   { name: 'post, two files, all on it', args: ['post', '--file', ATTACH, '--file', ATTACH2, 'p1'], answer: PLACED_ALL, how: POST_HOW, went: /All 2 files went with it, in one post\./ },
   { name: 'post, two files, an older board', args: ['post', '--file', ATTACH, '--file', ATTACH2, 'p1'], answer: PLACED, how: null, went: /Only report\.pdf went with it/ },
@@ -151,6 +158,7 @@ function checkWords(r, posted, name, words, withFile) {
 const CONTROLS = [
   { verb: 'reply', words: ['reply', '--file', ATTACH, 'here', 'it', 'is'], how: ['reply', '--stdin'], both: ['reply', '--stdin', '--file', ATTACH] },
   { verb: 'reply --pin', words: ['reply', '--pin', '--file', ATTACH, 'here', 'it', 'is'], how: ['reply', '--stdin', '--pin'], both: ['reply', '--stdin', '--pin', '--file', ATTACH], pin: true },
+  { verb: 'post --pin', words: ['post', '--pin', 'decision', '--file', ATTACH, 'p1', 'here', 'it', 'is'], how: ['post', '--stdin', '--pin', 'decision', 'p1'], both: ['post', '--stdin', '--pin', 'decision', '--file', ATTACH, 'p1'], pin: 'decision' },
   { verb: 'post', words: ['post', '--file', ATTACH, 'p1', 'here', 'it', 'is'], how: ['post', '--stdin', 'p1'], both: ['post', '--stdin', '--file', ATTACH, 'p1'] },
 ];
 
@@ -204,7 +212,7 @@ for (const k of CONTROLS) {
         checkWords(await run(exe, [...pre, ...k.words], b.port, 'ignore'), b.posted, cli + ' ' + k.verb + ', words on the command line', 'here it is', true);
         b.posted.length = 0;
         checkWords(await fromFile(k.how), b.posted, cli + ' ' + k.verb + ', the command the line names', WORDS, false);
-        assert.equal(b.posted[0].body.pin === true, k.pin === true, cli + ' ' + k.verb + ': the command the line names did not ask for the pin as given');
+        assert.equal(b.posted[0].body.pin, k.pin, cli + ' ' + k.verb + ': the command the line names did not ask for the pin as given');
         b.posted.length = 0;
         checkWords(await fromFile(k.both), b.posted, cli + ' ' + k.verb + ', --stdin with --file', WORDS, true);
       }
@@ -214,7 +222,7 @@ for (const k of CONTROLS) {
 
 test('#11143 Windows CLI: from PowerShell, where piped text never arrives, the line gives the here-string and not --stdin', async () => {
   const cli = require('./tools/windows/kosmos-cli');
-  for (const c of ['reply, one file', 'reply --pin, one file', 'post, placed', 'post, not everyone confirmed'].map(caseOf)) {
+  for (const c of ['reply, one file', 'reply --pin, one file', 'post, placed', 'post --pin, placed', 'post, not everyone confirmed'].map(caseOf)) {
     const b = await board(c.answer);
     try {
       const file = path.join(ROOT, 'argv.json');
@@ -233,8 +241,8 @@ test('#11143 Windows CLI: from PowerShell, where piped text never arrives, the l
       }
       const at = said.indexOf(SAID);
       assert.ok(at >= 0, c.name + ': it does not say that no words went: ' + said.join('\n'));
-      assert.match(said[at + 1], /in PowerShell does not reach kosmos\. To send the words alone, run kosmos (reply|reply --pin|post p1) with no --file\. Give the text as one single-quoted here-string/, c.name);
-      assert.equal(said[at + 1].includes('kosmos reply --pin '), c.how === REPLY_PIN_HOW, c.name + ': --pin in the command is not as it was given');
+      assert.match(said[at + 1], /in PowerShell does not reach kosmos\. To send the words alone, run kosmos (reply|reply --pin|post p1|post --pin decision p1) with no --file\. Give the text as one single-quoted here-string/, c.name);
+      assert.equal(said[at + 1].includes(' --pin '), c.how.includes(' --pin'), c.name + ': --pin in the command is not as it was given');
       assert.ok(!said.join('\n').includes(LAST), c.name + ': it sends a PowerShell caller to --stdin');
     } finally { await b.close(); }
   }
