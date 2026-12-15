@@ -8315,7 +8315,7 @@ do {
 
     // The sample pin the Debug chats keep, as the Mac keeps one.
     let long = row(.agent, at: "T9", text: String(repeating: "b", count: 300))
-    let sp = Board.sampleDMPin(long, session: "dana")
+    let sp = Board.localDMPin(long, session: "dana")
     check(sp.at == "T9" && sp.from == "dana" && sp.by == "the person" && sp.excerpt.count == 280 && sp.cut == true, "a sample pin: cut to 280, marked cut")
 
     // The view is not compiled here, so its wiring is pinned by text: the pin comes from a read unless a change was answered

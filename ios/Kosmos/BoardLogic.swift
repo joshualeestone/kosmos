@@ -2475,7 +2475,7 @@ enum Board {
 
     // A pin as the Mac keeps one for `row`, pinned by the person now: the Debug sample chats' pins, and what the strip
     // shows after a pin whose answer carried no pin of its own, until the next read.
-    static func sampleDMPin(_ row: ChatRow, session: String, now: Date = Date()) -> DMPin {
+    static func localDMPin(_ row: ChatRow, session: String, now: Date = Date()) -> DMPin {
         let scalars = row.text.unicodeScalars
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return DMPin(at: row.atRaw ?? "", from: dmPinFrom(row, session: session), by: "the person", setAt: f.string(from: now),

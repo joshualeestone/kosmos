@@ -549,7 +549,7 @@ struct ChatView: View {
             // is dropped by its own epoch check.
             dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil; dmPinRoutes = false
             if let was = dmPinNote, composerNote == was { composerNote = nil }
-            dmPinNote = nil; flashedRow = nil
+            dmPinNote = nil; flashedRow = nil; pinGoTo = nil
             replying = nil
             retryNote = nil
             retrySettling = []
@@ -2455,7 +2455,10 @@ struct ChatView: View {
         guard dmPinOpen else { return }
         if let f = dmPinFull, f.key == Board.dmPinKey(p), f.whole == .failed { dmPinFull = nil }
         readWholeIfCut(p)
-        guard let thread, let row = Board.dmPinRow(p, in: Board.shownRows(earlier, thread: thread)) else { return }
+        // The rows drawn now (a search draws only its matches): a row not among them is not jumped to or ringed.
+        guard let thread,
+              let row = Board.dmPinRow(p, in: Board.chatFilter(Board.shownRows(earlier, thread: thread), agentName: shown.name, query: query))
+        else { return }
         pinGoTo = row.id; pinGoToCount &+= 1
         // A repeat jump to the message still ringed starts the ring over (the room's replyJump): only the latest timer clears it.
         flashToken &+= 1
@@ -2507,7 +2510,7 @@ struct ChatView: View {
             if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: agent) }
             guard startedIn == client.chatEpoch else { return }
             guard got.ok else { pinSay(Board.dmPinRefusal(got), refused: true); return }
-            applyPin(got.pin ?? Board.sampleDMPin(row, session: agent.session))   // shown now; the read that follows confirms it
+            applyPin(got.pin ?? Board.localDMPin(row, session: agent.session))   // shown now; the read that follows confirms it
             pinSay(Board.dmPinned(replaced: got.replaced), refused: false)
             pinChanged()
         }
