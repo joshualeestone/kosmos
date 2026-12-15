@@ -17,7 +17,7 @@
  *    bar hides the badge only on the Tasks page; the hide and the My Agents padding rule never overlap or both miss.
  *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, My Agents folded, and (review 6) the one-screen layout and the Tasks Close them bar: no badge on screen;
  *  - kosmos#11111: the store and a team's page in New Agent: no badge on screen (the chart reaches the corner); a team page
- *    left unhidden with New Agent closed: the badge shows;
+ *    left unhidden with New Agent closed, and New Agent open on its Role step: the badge shows;
  *  - no page error.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-storebadge-10934.js

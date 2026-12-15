@@ -290,7 +290,7 @@ const screen = (page) => page.evaluate(() => {
        without the two rules these arms see the browser's own ring (auto), without the underline nothing. After a click:
        no ring. The click arms are regression guards only: neither engine here draws a
        ring after a click, with or without the :focus rule (measured), so they fail only if a later rule adds one. */
-    const ringOf = (id, focus) => page.evaluate(([i, f]) => { const e = document.getElementById(i); if (f) e.focus(); const s = getComputedStyle(e); return { on: document.activeElement === e, style: s.outlineStyle, w: s.outlineWidth, line: s.textDecorationLine, lw: s.textDecorationThickness, text: e.textContent.trim().length, width: e.getBoundingClientRect().width }; }, [id, focus]);
+    const ringOf = (id, focus) => page.evaluate(([i, f]) => { const e = document.getElementById(i); if (f) e.focus(); const s = getComputedStyle(e); return { on: document.activeElement === e, style: s.outlineStyle, line: s.textDecorationLine, lw: s.textDecorationThickness, text: e.textContent.trim().length, width: e.getBoundingClientRect().width }; }, [id, focus]);
     // After a key: nothing focused, a real key pressed, then the page's own focus() call, as Enter on a tile does.
     const afterKey = async (id) => { await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.keyboard.press('Tab'); return ringOf(id, true); };
     // Mona's ruling on PR #11135: an underline under the words, no box round the heading.

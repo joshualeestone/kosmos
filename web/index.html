@@ -1719,7 +1719,9 @@ body:has(#panel-create:not([hidden]) :is(#cstep-market, #cstep-marketteam):not([
    render-marketplace-10403 lists them from the page and fails on a seventh. */
 :is(#cstep-role-title, #cstep-team-title, #cstep-market-title, #mk-team-title, #tc-title, #gs-title):focus { outline: none; }
 :is(#cstep-role-title, #cstep-team-title, #cstep-market-title, #mk-team-title, #tc-title, #gs-title):focus-visible {
-  outline: none; text-decoration: underline 2px var(--label-3); text-underline-offset: 6px; }
+  /* The thickness on its own line, as .tkwho-pick: an older WebKit drops a shorthand carrying one, and this rule also
+     takes the outline away, so it would draw nothing there. */
+  outline: none; text-decoration: underline solid var(--label-3); text-decoration-thickness: 2px; text-underline-offset: 6px; }
 #pjs-save-live:empty { display: none; }
 /* Narrow screens drop the update notice's version line. */
 @media (max-width: 720px) {
