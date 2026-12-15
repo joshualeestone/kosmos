@@ -2384,13 +2384,18 @@ struct ChatView: View {
             let lines = pinLines(undo)
                 .background(GeometryReader { g in Color.clear.onAppear { pinLinesHeight = g.size.height }
                     .onChange(of: g.size.height) { now in pinLinesHeight = now } })
-            // Drawn at their own height up to the cap; a scroll at the cap once the lines have measured taller. Before that
-            // measure (a long decision just opened) the lines are held at their own height and the frame clipped at the cap,
-            // so the strip is never taller than the scroll that replaces it (kosmos#11146). Hidden, the measure is
+            // A scroll at the cap once the lines have measured taller. Under it, the frame is the lines' last measured height
+            // (kosmos#11146): a fixed height, since a maxHeight frame grows to whatever the chat offers (as RoomView's strip
+            // notes), and the last measure, so a long decision just opened is drawn at the height it had, never past the cap,
+            // until its own height is measured. Before the first measure the lines are drawn at their own height. The measure
+            // sits inside fixedSize, so it reads the lines' own height, never the clipped frame's. Hidden, the measure is
             // forgotten: on the VStack, which exists only while the strip is shown, never on a branch the swap removes.
             VStack(spacing: 0) {
                 if pinLinesHeight > cap { ScrollView { lines }.frame(height: cap) }
-                else { lines.fixedSize(horizontal: false, vertical: true).frame(maxHeight: cap, alignment: .top).clipped() }
+                else {
+                    lines.fixedSize(horizontal: false, vertical: true)
+                        .frame(height: pinLinesHeight > 0 ? pinLinesHeight : nil, alignment: .top).clipped()
+                }
             }
             .onDisappear { pinLinesHeight = 0 }
             .background(Palette.card)
