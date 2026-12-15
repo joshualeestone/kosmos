@@ -518,6 +518,28 @@ do {
     // A line WITH the computer's key keeps exactly that key as its identity, as before.
     let keyed = roomPage(#"{"kind":"note","key":"n|42","at":"2026-12-01T10:01:00Z","text":"Dana joined the room."}"#)
     check(keyed.rows.first?.id == "k|n|42", "a keyed line's id is its key: \(keyed.rows.first?.id ?? "none")")
+
+    // kosmos#10664 on these pages: what a re-read takes out of an open room.
+    // A paged page with no row this build draws, timed rows shown: they stay, and the list counts no drop.
+    let drawnNothing = Board.refreshRoom(first.rows, older: (0, nil), page: unknown)
+    check(first.rows.count == 3 && drawnNothing.rows.map { $0.id } == first.rows.map { $0.id }, "kosmos#10664: a paged page with no drawn row takes nothing out: \(drawnNothing.rows.count) of 3 stay")
+    check(!Board.roomRowsDropped(before: first.rows, after: drawnNothing.rows, merged: unknown), "kosmos#10664: and the list counts no drop")
+    // At the live start the page is the whole room, drawn or not: what it lacks is gone, as reopening the room shows.
+    let wholeRoom = roomPage(#"{"kind":"hologram","id":"h1","at":"2026-12-01T10:05:00Z"}"#)
+    check(wholeRoom.olderCount == 0 && Board.refreshRoom(first.rows, older: (0, nil), page: wholeRoom).rows.isEmpty, "kosmos#10664: a page at the live start that carries none of the rows shown takes them all out")
+    // Keyless lines: at another place on a paged page the line is the same row and stays; one the page lacks goes.
+    let p0 = #"{"kind":"post","id":"m0","at":"2026-12-01T09:59:00Z","from":"dana","text":"zero"}"#
+    let keyless = roomPage([p0, p1, note, refused, p2].joined(separator: ",")).rows
+    let reread = Board.refreshRoom(keyless, older: (0, nil), page: roomPage([p1, note, refused, p2].joined(separator: ","), older: 1))
+    check(keyless.count == 5 && reread.rows.map { $0.id } == keyless.map { $0.id }, "kosmos#10664: keyless lines the page carries at other places stay: \(reread.rows.count) of 5")
+    let noteGone = roomPage([p1, refused, p2].joined(separator: ","), older: 1)
+    let lessNote = Board.refreshRoom(keyless, older: (0, nil), page: noteGone).rows
+    check(lessNote.map { $0.id } == keyless.map { $0.id }.filter { $0 != alone }, "kosmos#10664: a keyless line the page lacks goes, and only it: \(lessNote.count) of 5")
+    check(!Board.roomRowsDropped(before: keyless, after: lessNote, merged: noteGone), "kosmos#10664: and it is not a drop for the list")
+    // Two like keyless lines past the edge, one removed: one row is left, under the first one's id.
+    let twins = roomPage([p1, note, note, p2].joined(separator: ",")).rows
+    let oneTwin = Board.refreshRoom(twins, older: (0, nil), page: roomPage([p1, note, p2].joined(separator: ","), older: 1)).rows
+    check(twins.count == 4 && oneTwin.map { $0.id } == ["m1", alone ?? "", "m2"], "kosmos#10664: one of two like keyless lines removed leaves one: \(oneTwin.count) of 4")
 }
 
 section("a room notification opens its room")

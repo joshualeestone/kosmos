@@ -65,6 +65,25 @@ exists only on android-shell-8046; the card says so.
 - The newest row deleted (the common case: deleting your own last post): newer than the page's oldest, so it goes.
 - A row the person deleted here is already kept out by `Board.withoutDeleted`; unchanged.
 
+## After the rebase of 2026-12-14 (Liu Kang m9897)
+
+Main gained kosmos#10063 while this waited.
+
+- Its replace rule also needs a drawn row on the page. `replaced` in `roomRowsDropped` now has the same condition. This
+  changes no result today: a paged page with no drawn row has no edge, so `withoutGone` keeps every row either way. The
+  new check on it therefore passes with the old line too; it pins the outcome, not the line. The one shared helper that
+  would end the copy is kosmos#10673.
+- Its ids for Kosmos lines without a key come from time, kind and words, not the place on the page. `withoutGone` is
+  safer for it: with a place in the id, a line that only moved on the page would have looked gone (and its copy new).
+  Checked: a keyless line carried at another place stays, one the page lacks goes, one of two like lines goes alone.
+  At the edge's exact time a stale twin stays, as kosmos#10063's own plan says.
+- "A newest page with no row this build draws leaves the room as it is shown" holds here for a page with earlier rows
+  (`olderCount` > 0), which is the case kosmos#10063 fixed and tests. At the live start the page is the whole room, so
+  rows it lacks are gone even when nothing on it is drawn: the room then shows what reopening it would show. Chosen
+  over keeping them, which would leave a deleted post up for as long as only such a row remained. What would change
+  this: a computer update that renames the kind of rows already shown; the open room would then lose them at the next
+  refresh, where main kept them until it was reopened.
+
 ## Not changed
 
 - `mergeRoom` itself, used also for earlier pages and the sample room's paged reads: an earlier page carries only its
