@@ -72849,7 +72849,7 @@ function marketSay(text, act) {
 }
 document.getElementById('mk-msg-act').addEventListener('click', () => { if (MARKET_ACT) MARKET_ACT.run(); });
 /* The list could not be read. Asking again downloads again when nothing was downloaded (after a refused download the board
-   keeps its ten-minute gap, which is why that sentence says a few minutes); focus stays on the button if it fails
+   keeps its ten-minute gap); focus stays on the button if it fails
    again, and openMarketplace puts it on the title if it does not. */
 function marketSayFailed() {
   marketSay(SEEDED_FAILED, { text: 'Try again', run: async () => {
@@ -72866,7 +72866,7 @@ function marketSayNoWorkflow(text, label) {
     document.getElementById('cstep-market-title').focus();
   } });
 }
-/* kosmos#11166: within a heading, the teams with their work planned (the ones with their own art) come first, then the
+/* kosmos#11166: within a heading, the teams with their work planned come first, then the
    catalogue's rank. Its ranks put the older teams first, so a heading opened with a run of the same plain icon. */
 function marketOrder(a, b) {
   return (b.workflow ? 1 : 0) - (a.workflow ? 1 : 0) || (a.rank || 0) - (b.rank || 0) || String(a.label).localeCompare(String(b.label));
@@ -73442,17 +73442,18 @@ document.getElementById('mk-add').addEventListener('click', () => {
 
 /* #4556: the Team screen. The ready-made teams come from the seeded catalogue (GET /api/teams/seeded, #4555),
    and creating one is #4557's openTeamCreate(key), which this page now always defines. A catalogue that could not be
-   read says so, with Try again (kosmos#11166); an empty one reads as "coming soon" rather than offering a control that does nothing; the openTeamCreate guard below
-   stays as a belt for a page assembled without it. The org chart (#1280) opens its existing panel, moved here from the Single screen. */
+   read says so, with Try again (kosmos#11166); one with no teams in it reads as "coming soon" rather than offering a
+   control that does nothing; the openTeamCreate guard below stays as a belt for a page assembled without it. The org chart (#1280) opens its existing panel, moved here from the Single screen. */
 let SEEDED_TEAMS = null;
 /* kosmos#11166: the last read of the list failed (no internet on a computer that holds no catalogue, most often), which is
    not the same as a catalogue with no teams in it: only the second is "coming soon". */
 let SEEDED_FAILED = '';   // the sentence that says so, or ''
 let SEEDED_READING = 0;   // the marketplace read in flight (its SEEDED_GEN), or 0
-/* Being online helps only when nothing was downloaded, which the board's own reason says (teamseed NOT_DOWNLOADED). A
-   download it refused, or a board that did not answer, must not send anyone to check their internet. */
+/* Being online helps only when nothing was downloaded, which the board's own reason says (teamseed NOT_DOWNLOADED). Any
+   other failure (a download it refused, a board that did not answer) must not send anyone to check their internet, and
+   says no more than is known. */
 function seededFailedText(reason) {
-  return 'Kosmos could not load the ready-made teams. ' + (/\bonline\b/i.test(String(reason || '')) ? 'Check this computer is online, then try again.' : 'Try again in a few minutes.');
+  return /\bonline\b/i.test(String(reason || '')) ? 'Kosmos could not load the ready-made teams. Check this computer is online, then try again.' : 'Kosmos could not load the ready-made teams just now.';
 }
 /* The teams route's answer, or a throw carrying the board's reason. */
 async function seededAnswer(res) {

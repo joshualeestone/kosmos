@@ -847,7 +847,7 @@ const screen = (page) => page.evaluate(() => {
       const again = await say();
       chk((await p.evaluate(() => window.__failReads)) === before + 1 && again.act === 'Try again' && again.focus === 'mk-msg-act', `${where}: #11166 Try again asks the board again and keeps the focus when it fails`, JSON.stringify(again));
       const refused = await fail('Kosmos downloaded the prebuilt teams but could not use them');
-      chk(refused.msg === 'Kosmos could not load the ready-made teams. Try again in a few minutes.', `${where}: #11166 a refused download does not blame the internet`, JSON.stringify(refused));
+      chk(refused.msg === 'Kosmos could not load the ready-made teams just now.', `${where}: #11166 a refused download does not blame the internet`, JSON.stringify(refused));
       // The sidebar repaints while Try again is still reading: it keeps saying so, not the old failure.
       await p.evaluate(() => { window.__teamsFail = ''; window.__holdTeams = new Promise((r) => { window.__releaseTeams = r; }); });
       await p.click('#mk-msg-act');
