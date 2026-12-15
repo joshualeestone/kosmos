@@ -808,6 +808,20 @@ const screen = (page) => page.evaluate(() => {
       // A workflow team leads its heading though the catalogue ranks it last, in the list and on Discover.
       const order = await p.evaluate(() => [...document.querySelectorAll('#mk-list [data-shelf="g:Marketing and sales"] .mk-tile')].map((t) => t.dataset.key).join());
       chk(order === 'mkt,sales', `${where}: #11166 under a heading, the team with a workflow comes before a better-ranked one without`, order);
+      // The same order in the ranked Money shelf and on a team page's "More in": a plain, better-ranked team is put beside the stub's.
+      const places = await p.evaluate(async () => {
+        const was = SEEDED_TEAMS;
+        SEEDED_TEAMS = [{ key: 'plainmoney', label: 'Plain Team', kind: 'business', group: 'Money', rank: -1, count: 2 }].concat(was);
+        paintMarketplace();
+        const keys = (sel) => [...document.querySelectorAll(sel + ' .mk-tile')].map((t) => t.dataset.key).join();
+        const money = keys('#mk-list [data-shelf="money"]');
+        SEEDED_TEAMS = [{ key: 'plainsales', label: 'Plain Team', kind: 'business', group: 'Marketing and sales', rank: -1, count: 2 }].concat(was);
+        await openMarketTeam('sales');
+        const more = keys('#mkd-more');
+        SEEDED_TEAMS = was; await openMarketplace();
+        return { money, more };
+      });
+      chk(places.money === 'books,plainmoney' && places.more === 'mkt,plainsales', `${where}: #11166 the Money list and More in keep the same order`, JSON.stringify(places));
       // The filter leaves a heading empty: the button turns it off, in place.
       await p.evaluate(() => document.querySelector('#mk-side [data-side="g:Home and family"]').click());
       await p.check('#mk-wf-only');
@@ -834,14 +848,33 @@ const screen = (page) => page.evaluate(() => {
       chk((await p.evaluate(() => window.__failReads)) === before + 1 && again.act === 'Try again' && again.focus === 'mk-msg-act', `${where}: #11166 Try again asks the board again and keeps the focus when it fails`, JSON.stringify(again));
       const refused = await fail('Kosmos downloaded the prebuilt teams but could not use them');
       chk(refused.msg === 'Kosmos could not load the ready-made teams. Try again in a few minutes.', `${where}: #11166 a refused download does not blame the internet`, JSON.stringify(refused));
+      // The sidebar repaints while Try again is still reading: it keeps saying so, not the old failure.
+      await p.evaluate(() => { window.__teamsFail = ''; window.__holdTeams = new Promise((r) => { window.__releaseTeams = r; }); });
+      await p.click('#mk-msg-act');
+      await p.evaluate(() => document.querySelector('#mk-side [data-side="discover"]').click());
+      const mid = await say();
+      chk(mid.msg === 'Loading the teams...' && mid.act === '', `${where}: #11166 repainted mid-read, the store says it is loading`, JSON.stringify(mid));
+      await p.evaluate(() => { window.__releaseTeams(); window.__holdTeams = null; }); await p.waitForTimeout(200);
+      await fail('not online');
       // The plain Team step says the same, and its button brings the list back.
       await p.evaluate(() => chooseCreatePath('team', 'scratch')); await p.waitForTimeout(300);
       const step = () => p.evaluate(() => ({ msg: document.getElementById('team-seeded-msg').hidden ? '' : document.getElementById('team-seeded-msg').textContent,
         retry: !document.getElementById('team-seeded-retry').hidden, pick: !document.getElementById('team-seeded-pick').hidden }));
       const s1 = await step();
       chk(/could not load/.test(s1.msg) && s1.retry && !s1.pick, `${where}: #11166 the Team step says the read failed too`, JSON.stringify(s1));
-      await p.evaluate(() => { window.__teamsFail = ''; });
+      const tall = await p.evaluate(() => document.getElementById('team-seeded-retry').getBoundingClientRect().height);
+      chk(!at || tall >= 44, `${where}: #11166 the Team step's Try again is a full-size target on a phone`, String(tall));
       await p.click('#team-seeded-retry'); await p.waitForTimeout(250);
+      const s1b = await step();
+      chk(s1b.retry && (await p.evaluate(() => document.activeElement.id)) === 'team-seeded-retry', `${where}: #11166 the Team step's Try again keeps the focus when it fails again`, JSON.stringify(s1b));
+      // Held open: the press is answered at once, and an org chart opened meanwhile keeps the focus.
+      await p.evaluate(() => { window.__teamsFail = ''; window.__holdTeams = new Promise((r) => { window.__releaseTeams = r; }); });
+      await p.click('#team-seeded-retry'); await p.waitForTimeout(100);
+      const held = await step();
+      chk(held.msg === 'Loading the teams...' && !held.retry, `${where}: #11166 pressed, the Team step says it is loading`, JSON.stringify(held));
+      await p.click('#team-orgchart-open'); await p.focus('#orgchart-text');
+      await p.evaluate(() => { window.__releaseTeams(); window.__holdTeams = null; }); await p.waitForTimeout(250);
+      chk((await p.evaluate(() => document.activeElement.id)) === 'orgchart-text', `${where}: #11166 the answer does not take the focus from an org chart being typed`);
       const s2 = await step();
       chk(s2.msg === '' && !s2.retry && s2.pick, `${where}: #11166 its Try again brings the list`, JSON.stringify(s2));
       // And the store recovers the same way.

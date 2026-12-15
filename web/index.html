@@ -72848,7 +72848,8 @@ function marketSay(text, act) {
   b.textContent = act ? act.text : ''; b.hidden = !act;
 }
 document.getElementById('mk-msg-act').addEventListener('click', () => { if (MARKET_ACT) MARKET_ACT.run(); });
-/* The list could not be read. Asking again downloads again (the board holds none); focus stays on the button if it fails
+/* The list could not be read. Asking again downloads again when nothing was downloaded (after a refused download the board
+   keeps its ten-minute gap, which is why that sentence says a few minutes); focus stays on the button if it fails
    again, and openMarketplace puts it on the title if it does not. */
 function marketSayFailed() {
   marketSay(SEEDED_FAILED, { text: 'Try again', run: async () => {
@@ -72932,6 +72933,7 @@ function paintMarketplace() {
   const anyModule = Boolean(MARKET_MODULES && MARKET_MODULES.length);   // kosmos#10432 review 1: modules count as something listed
   document.querySelector('#cstep-market .mk-bar').hidden = !all.length && !anyModule;   // no filter when nothing is listed
   const failed = SEEDED_FAILED && !all.length && !anyModule;
+  const reading = SEEDED_READING && !all.length && !anyModule;   // repainted (the sidebar) while the list is still being read
   const groups = seededTeamGroups(teams);
   for (const g of groups) g.teams.sort(marketOrder);
   paintMarketSide(seededTeamGroups(all), anyModule);
@@ -72950,7 +72952,8 @@ function paintMarketplace() {
     sub.textContent = list.length ? (list.length === 1 ? '1 to choose from.' : list.length + ' to choose from.') : '';
     html = '<section class="mk-section mk-catlist"><div class="mk-rows mk-two">' + list.map((t) => marketRow(t, 0, true)).join('') + '</div></section>';
     document.getElementById('mk-list').innerHTML = html;
-    if (failed) marketSayFailed();
+    if (reading) marketSay('Loading the teams...');
+    else if (failed) marketSayFailed();
     else if (!list.length && wfOnly) marketSayNoWorkflow('No team here has a workflow included yet.', MARKET_VIEW.modules ? 'Show all modules' : 'Show all teams here');
     else marketSay(list.length ? '' : 'Nothing here yet.');
     return;
@@ -72993,7 +72996,8 @@ function paintMarketplace() {
       document.querySelectorAll('#mk-list .mk-dots button').forEach((b, n) => { if (n === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
     }, { passive: true });
   }
-  if (failed) marketSayFailed();
+  if (reading) marketSay('Loading the teams...');
+  else if (failed) marketSayFailed();
   else if (!all.length && !anyModule) marketSay('Ready-made teams are coming soon.');
   else if (wfOnly && !teams.length && !modules.length) marketSayNoWorkflow('No team has a workflow included yet.', 'Show all teams');
   else marketSay('');
@@ -73021,6 +73025,7 @@ async function openMarketplace(focusOn) {
   // kosmos#10432: also read again when the Team screen read the teams first, which never asks for the modules.
   if (!SEEDED_TEAMS || SEEDED_STALE || MARKET_MODULES === null) {
     SEEDED_STALE = false;
+    SEEDED_READING = gen;
     marketSay('Loading the teams...');
     document.getElementById('mk-list').innerHTML = '';
     try {
@@ -73031,7 +73036,11 @@ async function openMarketplace(focusOn) {
       SEEDED_TEAMS = teams.length ? teams : null;
       MARKET_MODULES = all.filter((t) => t.kind === 'module');
       SEEDED_FAILED = '';
-    } catch (e) { SEEDED_TEAMS = null; MARKET_MODULES = null; SEEDED_FAILED = seededFailedText(e && e.message); }
+    } catch (e) {
+      if (gen === SEEDED_GEN) { SEEDED_TEAMS = null; MARKET_MODULES = null; SEEDED_FAILED = seededFailedText(e && e.message); }
+      else SEEDED_STALE = true;   // a read nobody waits for must not wipe the list a newer one brought; the next open asks again
+    }
+    if (SEEDED_READING === gen) SEEDED_READING = 0;
     if (gen !== SEEDED_GEN) return;
   }
   paintMarketplace();
@@ -73439,6 +73448,7 @@ let SEEDED_TEAMS = null;
 /* kosmos#11166: the last read of the list failed (no internet on a computer that holds no catalogue, most often), which is
    not the same as a catalogue with no teams in it: only the second is "coming soon". */
 let SEEDED_FAILED = '';   // the sentence that says so, or ''
+let SEEDED_READING = 0;   // the marketplace read in flight (its SEEDED_GEN), or 0
 /* Being online helps only when nothing was downloaded, which the board's own reason says (teamseed NOT_DOWNLOADED). A
    download it refused, or a board that did not answer, must not send anyone to check their internet. */
 function seededFailedText(reason) {
@@ -73480,8 +73490,10 @@ function teamSaySeeded(text, retry) {
 }
 document.getElementById('team-seeded-retry').addEventListener('click', async () => {
   const gen = SEEDED_GEN + 1;   // the read this press starts
-  await loadSeededTeams();
+  await loadSeededTeams(true);
   if (gen !== SEEDED_GEN) return;   // they left, or asked again
+  // Hiding the pressed button dropped the focus. Focus anywhere else is the person's own: an org chart they opened meanwhile.
+  if (document.activeElement && document.activeElement !== document.body) return;
   const b = document.getElementById('team-seeded-retry');
   (b.hidden ? document.getElementById('cstep-team-title') : b).focus();
 });
@@ -73495,12 +73507,12 @@ function paintSeededTeam() {
     t ? blurb + (n ? (blurb ? ' ' : '') + n + (n === 1 ? ' agent.' : ' agents.') : '') : '';
   document.getElementById('team-seeded-go').disabled = !t;
 }
-async function loadSeededTeams() {
+async function loadSeededTeams(again) {
   const gen = ++SEEDED_GEN;
   const sel = document.getElementById('team-seeded');
   sel.disabled = true;
   document.getElementById('team-seeded-go').disabled = true;
-  teamSaySeeded('');
+  teamSaySeeded(again ? 'Loading the teams...' : '');   // Try again was pressed: something answers the press
   /* Round 3: nothing of the dropdown until the answer is in, so a slow first load does not flash a control the
      no-teams layout then removes. */
   if (!SEEDED_TEAMS) {
@@ -73522,7 +73534,10 @@ async function loadSeededTeams() {
         .sort((a, b) => (Number(a.rank) || 0) - (Number(b.rank) || 0));
       SEEDED_TEAMS = teams.length ? teams : null;   // round 3: an empty list is asked again next visit, like a 404
       SEEDED_FAILED = '';
-    } catch (e) { SEEDED_TEAMS = null; SEEDED_FAILED = seededFailedText(e && e.message); }
+    } catch (e) {
+      if (gen === SEEDED_GEN) { SEEDED_TEAMS = null; SEEDED_FAILED = seededFailedText(e && e.message); }
+      else SEEDED_STALE = true;   // as in openMarketplace
+    }
   }
   if (gen !== SEEDED_GEN) return;
   /* Review round 5: a catalogue with no way to create a team yet (#4557's openTeamCreate) is still "coming soon":
@@ -73543,6 +73558,7 @@ async function loadSeededTeams() {
     teamSaySeeded(failed ? SEEDED_FAILED : 'Ready-made teams are coming soon.', failed);
     return;
   }
+  teamSaySeeded('');   // a Try again's loading line
   const chosen = sel.value;   // a revisit keeps the team they had picked, while it is still offered
   sel.innerHTML = '<option value="">Choose a team</option>' + seededTeamGroups(SEEDED_TEAMS).map((g) =>
     '<optgroup label="' + esc(g.name) + '">'
