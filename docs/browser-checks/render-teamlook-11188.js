@@ -88,6 +88,10 @@ function chk(ok, label, extra) {
           return { shown: !el.hidden, marks: el.querySelectorAll('.tmk').length, cls: col.classList.contains('has-team'), wash: getComputedStyle(col).backgroundImage };
         };
         out.one = [one(proj('art', ART)), one(proj('hand', null)), one(proj('heading', HEADING)), one(proj('gone', GONE))];
+        out.strength = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--team-wash')) || 0;
+        document.documentElement.setAttribute('data-theme', 'dark');
+        out.forced = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--team-wash')) || 0;
+        document.documentElement.removeAttribute('data-theme');
         out.noArt = Object.keys(TEAM_TONES).filter((k) => !(MARKET_ART[k] && MARKET_ART[k].icon));
         out.noTone = Object.keys(MARKET_ART).filter((k) => MARKET_ART[k].icon && !TEAM_TONES[k]);
         out.noHeading = [...MARKET_COLOURS].filter((c) => !TEAM_HEADING_TONES[c]);
@@ -109,6 +113,8 @@ function chk(ok, label, extra) {
       chk(o1.shown && o1.marks === 1 && o1.cls && /gradient/.test(o1.wash), `${t} the project's page: the icon and the colour`, JSON.stringify(o1));
       chk(!o2.shown && o2.marks === 0 && !o2.cls && !/gradient/.test(o2.wash), `${t} opening a hand-made project next clears both`, JSON.stringify(o2));
       chk(o3.shown && o3.cls && !o4.shown && !o4.cls, `${t} then a heading's look, then a team that cannot be looked up`, JSON.stringify([o3, o4]));
+      chk(theme === 'dark' ? r.strength >= 30 : r.strength === 0, `${t} the colour is stronger on a dark page (a light page uses the rule's own strength)`, String(r.strength));
+      chk(r.forced >= 30, `${t} and as strong when dark is chosen rather than the computer's`, String(r.forced));
       chk(!r.noArt.length && !r.noTone.length && !r.noHeading.length, `${t} every team with an icon, and every heading, has a colour`, JSON.stringify([r.noArt, r.noTone, r.noHeading]));
       chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
       ran += 1;
