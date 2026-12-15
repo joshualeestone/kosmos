@@ -54,6 +54,8 @@ function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
     pageFnSource('memberInStep'),
     pageFnSource('workingSampleIsStale'),
     pageFnSource('agentStateOf'),
+    'let BOARD_SHAKY_AT = 0;',
+    pageFnSource('boardReadingBehind'),
     pageFnSource('boardReadingStale'),
     pageFnSource('memberPresent'),
     pageFnSource('boardCardOf'),
@@ -250,9 +252,12 @@ test('kosmos#10059: the 15 s rule is applied to the two send times (a board poll
 test('kosmos#10059: each poll stamps the moment it was sent, not the moment its answer landed', () => {
   const tickSrc = pageFnSource('tick');
   assert.match(tickSrc, /const pollStartAt = Date\.now\(\);/, 'tick no longer notes when its poll went out');
-  assert.match(tickSrc, /LAST_ASKED_AT = early && typeof early\.at === 'number' \? early\.at : pollStartAt;/, 'the board reading is not stamped with its poll\'s send time (or the start-up request\'s, for the first poll)');
+  assert.match(tickSrc, /const askedAt = early && typeof early\.at === 'number' \? early\.at : pollStartAt;/, 'the board reading is not stamped with its poll\'s send time (or the start-up request\'s, for the first poll)');
   // Stamped with the reading it describes, before any painter reads boardReadingStale off the new LAST: between the
   // two lines there is only a comment and the typeof guard.
+  assert.match(tickSrc, /LAST_ASKED_AT = askedAt;/, 'the board reading is not stamped with its send time');
+  // Judged against the reading it replaces, so before LAST and its stamp are stored.
+  assert.match(tickSrc, /boardPollLanded\(pollSeq, askedAt, Date\.now\(\)\);\s*LAST = data\.agents;/, 'tick does not judge the answer before storing it');
   const set = tickSrc.indexOf('LAST = data.agents;');
   const stamp = tickSrc.indexOf('LAST_ASKED_AT = ');
   assert.ok(set !== -1 && stamp > set, 'LAST_ASKED_AT is not set after LAST');
