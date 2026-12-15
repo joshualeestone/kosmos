@@ -62,3 +62,14 @@ test('#11125 every write case list in install/kosmos carries the whole maybe set
     for (const c of [8, 18, 52, 55, 56, 92]) assert.ok(codes.includes(c), `install/kosmos:${line} lists ${codes.join('|')} without ${c}`);
   }
 });
+
+// _fb_ask runs only with an agent token (_fb_board=1), so the stub sets one.
+test('#11125 _fb_ask: a feedback WRITE cut off (52) returns 10, which its callers turn into exit 3; refused (7) returns 9 (exit 1)', { skip: SKIP_POSIX_BASH }, () => {
+  const stub = (rc) => `NODE="$(command -v node)"; KOSMOS_HOME=/nonexistent; URL=http://127.0.0.1:1; KOSMOS_AGENT_TOKEN=abc123; kosmos_curl() { return ${rc}; }; KOSMOS_FEEDBACK_BODY=hi _fb_ask write "save that report" || echo "rc=$?"`;   // || as its callers: the script runs under set -e
+  const cut = run(stub(52));
+  assert.match(cut.stdout, /^rc=10$/m, cut.stdout);
+  const refused = run(stub(7));
+  assert.match(refused.stdout, /^rc=9$/m, refused.stdout);
+  const read = run(`NODE="$(command -v node)"; KOSMOS_HOME=/nonexistent; URL=http://127.0.0.1:1; KOSMOS_AGENT_TOKEN=abc123; kosmos_curl() { return 52; }; _fb_ask show "read your report" || echo "rc=$?"`);
+  assert.match(read.stdout, /^rc=9$/m, 'CONTROL: a read that was cut changed nothing: ' + read.stdout);
+});

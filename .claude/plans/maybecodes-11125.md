@@ -13,6 +13,9 @@ Card: #11125. Stacked on isitrunning-11123 (#11133), which touches the same line
 - Windows: ENETDOWN and EACCES join the codes that never connected (nothing sent, exit 1). ETIMEDOUT stays a maybe. A
   write that times out through ctx.unreachable exits 3, as a cut write does.
 - The many-task `task close`: a close that may have happened (cut or timed out) exits 3 on both computers.
+  The Mac keeps its wider reading (every failure except the nothing-sent codes may have closed it), as Windows'
+  mayHaveClosed does; narrowing it to the seven would have sent 16 or 61 back to "is it running?" (review 1).
+- The feedback writes (write, note, daynote) through `_fb_ask`: a maybe returns 10, which each caller turns into exit 3.
 
 ## Rejected
 - Widening only say_unreached's list (tried on isitrunning-11123 and reverted: the other verbs keep their own lists).
