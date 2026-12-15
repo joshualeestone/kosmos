@@ -52,3 +52,10 @@ the strip's look and the jump to the message are judged there, not here. The log
   against web/index.html, and the view wiring by source text.
 - ios/LogicTests/room/main.swift: Renet's check of the sheet's Pin row, updated to the labelled line, asserting the same.
 - DesignShotsUITests: the strip, opened, and the Undo line (KOSMOS_SAMPLE_DMPIN=1), light and dark, on CI.
+
+## Merge order and review decisions
+
+- **Merge order: #11137 (Renet's room half), then #11128 (Baron's server and board), then this branch.** The new logic section reads the board's own words from `web/index.html`, and those words arrive only with #11128. On this branch as stacked today, that check fails. The PR opens after a rebase onto main that has both. Until then the suite is run against #11128's page (copied into a scratch tree), where it passes.
+- **A Mac without the pin routes** (round 1): the phone talks to Macs of other versions, so Pin is offered only once a fresh read from this Mac has carried a `pinned` key, null included (`Thread.pinKnown`). #11128 sends the key on every read. The kept copy does not count, since it may be another Mac's.
+- **Earlier names stay raw** (round 1 NIT, kept): `dmPinWho` and `dmPinBy` print an earlier name exactly as the Mac kept it, where the board looks up the card's name (`tskAgentName`). The phone has no card list for a name that is no longer an agent. A follow-up can map it through the agents list if Josh wants the board's form.
+- **Debug goTo sharing** (round 1 NIT, kept): once the strip has been opened, a later KOSMOS_SAMPLE_GOTO is hidden. This affects Debug sample runs only, and no test combines the two.

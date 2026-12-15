@@ -8326,8 +8326,19 @@ do {
     check(chatView.contains("await client.pinDecision(at: u.pin.at, from: u.pin.from, ifNone: true, to: agent)"), "Undo pins again with ifNone")
     check(chatView.contains("if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: agent) }"),
           "an agent's row that answers 404 is asked again by time among the agent's rows")
-    check(chatView.components(separatedBy: "pin: Board.dmPinOk(row) ? { pinRow(row) } : nil").count - 1 == 4,
-          "the pin is offered on all four kinds of message bubble (two plain, the files bubble's sheet and its long-press)")
+    check(chatView.components(separatedBy: "pin: pinAction(row)").count - 1 == 4
+          && chatView.contains("dmPinRoutes && Board.dmPinOk(row) ? { pinRow(row) } : nil"),
+          "the pin is offered on all four kinds of message bubble (two plain, the files bubble's sheet and its long-press), on the rows that take one")
+    check(chatView.contains("dmPinRoutes = fresh.pinKnown") && chatView.contains("+ (pinAction(row).map { [(name: Board.dmPinAction, run: $0)] } ?? [])"),
+          "only once a fresh read shows the Mac takes a pin; the files bubble's VoiceOver list has it too")
+    // A Mac from before the pin routes sends no `pinned` key: no Pin is offered there (it would answer 404).
+    check(Board.parseThread(Data(#"{"messages":[],"pinned":null}"#.utf8))?.pinKnown == true
+          && Board.parseThread(Data(#"{"messages":[]}"#.utf8))?.pinKnown == false,
+          "a read's `pinned` key, null or not, says the Mac takes a pin; no key, it does not")
+    if let t {
+        check(Board.withReactions(t, at: "x", pills: []).pinKnown && Board.withoutMessage(t, at: "x").pinKnown
+              && Board.withoutDraft(t, id: "x").pinKnown && Board.withoutChoices(t).pinKnown, "a rebuilt thread keeps pinKnown")
+    }
     check(chatView.contains("if let pin { Button(Board.dmPinAction, action: pin) }") && chatView.contains("pin: pin, pinLabel: Board.dmPinAction)   // kosmos#11129: and Pin"),
           "VoiceOver offers it too, by its own words")
     check(chatView.contains("pinStrip   // kosmos#11129") && chatView.contains("expireUndo(token, after: Board.dmPinUndoSeconds)"),

@@ -1039,6 +1039,7 @@ final class BoardClient: ObservableObject {
                 sampleThreads[session] = sample
             }
             sample.pinned = sampleDMPins[session]   // kosmos#11129: the sample's current decision, as a read carries it
+            sample.pinKnown = true
             return .thread(sample)
         }
         #endif
