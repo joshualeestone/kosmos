@@ -40,6 +40,7 @@ final class RoomCorrectsUITests: XCTestCase {
         // Design shots (ios/tools/export-design-shots.sh): the later post at the newest end, then the earlier ones above.
         keep(app, "design-shot-corrects-later")
         for _ in 0..<4 where !(earlier.isHittable && away.isHittable) { app.swipeDown() }
+        XCTAssertTrue(earlier.isHittable && away.isHittable, "the earlier posts did not come into view for the shot")   // review 2
         keep(app, "design-shot-corrects-earlier")
     }
 
@@ -54,6 +55,8 @@ final class RoomCorrectsUITests: XCTestCase {
         let eli = post(app, containing: "Competitor prices are in the shared sheet")
         XCTAssertTrue(eli.waitForExistence(timeout: 10), "Eli's post is not in the room")
         XCTAssertFalse(eli.label.contains("Replaced by a later message"), "a plain post drew the replaced mark: " + eli.label)
-        XCTAssertFalse(post(app, containing: "Corrects").exists, "a plain room drew a Corrects mark")
+        // Review 2: the mark's whole phrase, so a sample post that only uses the word cannot turn this red.
+        XCTAssertFalse(post(app, containing: "Corrects an earlier message").exists || post(app, containing: "the earlier message this corrects").exists,
+                       "a plain room drew a Corrects mark")
     }
 }
