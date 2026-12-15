@@ -1,0 +1,105 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#11183 (Josh, 12-15, iPhone): a new agent on Claude Code 2.1.339 asked two questions in one form, and the phone
+ * showed only "asked you something", with no question and no options. 2.1.339 draws the newer question layout ("Ask
+ * Goal   Format   Submit", kosmos#10763 and #10769) with the older capitals in its footer ("Enter to select · Esc to
+ * cancel", "Space to toggle", "Enter to confirm"), and the readers took only the lower case 2.1.341 and later write.
+ * The screens are real captures of 2.1.339 at 100 columns (test-support/claude-screens/*-2.1.339.txt).
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-question-11183-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const chat = require('./chat');
+const status = require('./status');
+const fleet = require('../test-support/fleet');
+
+const screen = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'claude-screens', f + '.txt'), 'utf8');
+const GOAL = screen('question-menu-multiquestion-2.1.339');
+const FORMAT = screen('question-menu-multiquestion-tab2-2.1.339');
+const SUBMIT = screen('question-menu-multiquestion-submit-2.1.339');
+const BREADS = screen('question-menu-multiselect-2.1.339');
+const IDLE = '⏺ Done\n\n────────\n❯ \n────────\n  bypass permissions on (shift+tab to cycle)';
+const labels = (m) => m && m.options.map((o) => o.n + ' ' + o.label);
+// The same screen in the lower case 2.1.341 and later write: what the readers took before this card.
+const lower = (s) => s.replace(/Enter to/g, 'enter to').replace(/Esc to/g, 'esc to').replace(/Space to/g, 'space to');
+
+function ok(out) { return { ran: true, spawnFailed: false, status: 0, out: out || '', err: '' }; }
+function arm(screens) {
+  const calls = [];
+  chat.setRunner((args) => {
+    calls.push(args);
+    if (args[0] === 'display-message') return ok('2.1.339\t\t0\n');
+    if (args[0] === 'capture-pane') return ok(screens.length > 1 ? screens.shift() : screens[0]);
+    return ok();
+  });
+  chat.setDryRun(false);
+  chat.setPauser(() => {});
+  return { keys: () => calls.filter((a) => a[0] === 'send-keys').map((a) => a[a.length - 1]) };
+}
+test.beforeEach(() => { chat.resetForTests(); });
+test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+test('#11183 fixture: the captures are 2.1.339 with its capitals, as Claude Code drew them', () => {
+  for (const [name, s] of [['GOAL', GOAL], ['FORMAT', FORMAT], ['SUBMIT', SUBMIT]]) {
+    assert.match(s, /^ {2}Ask {2}Goal {3}Format {3}Submit$/m, name);
+    assert.match(s, /Enter to select · Esc to cancel$/m, name);
+  }
+  assert.match(BREADS, /^ {2}Ask · Breads$/m);
+  assert.match(BREADS, /Space to toggle · Esc to cancel$/m);
+});
+
+test('#11183 each tab of a 2.1.339 form of several questions reads as its question with its choices', () => {
+  const goal = status.claudeQuestionMenu(GOAL);
+  assert.ok(goal, 'the first tab read nothing');
+  assert.match(goal.question, /^What is the goal of the report\?/);
+  assert.deepEqual(labels(goal), ['1 Summary', '2 Deep dive', '3 Comparison']);
+  assert.equal(goal.many, true);
+  const format = status.claudeQuestionMenu(FORMAT);
+  assert.match(format.question, /^Which format do you want\?/);
+  assert.deepEqual(labels(format), ['1 PDF', '2 Slides']);
+  // CONTROL: the lower-case screen reads the same, so the capitals are the only difference this card reads.
+  assert.deepEqual(status.claudeQuestionMenu(lower(GOAL)), goal);
+  assert.deepEqual(status.claudeQuestionMenu(lower(FORMAT)), format);
+});
+
+test('#11183 the 2.1.339 tick-several form is known to be up and reads with its ticks', () => {
+  assert.equal(status.claudeQuestionMenuUp(BREADS), true, 'a message could be typed into the form');
+  const m = status.claudeQuestionMenu(BREADS);
+  assert.ok(m, 'the tick-several form read nothing');
+  assert.deepEqual(labels(m), ['1 Tick Rye', '2 Tick Sourdough', '3 Tick Wheat']);
+  assert.deepEqual([m.multi, m.where, m.ticked], [true, 'choice', []]);
+  assert.deepEqual(status.claudeQuestionMenu(lower(BREADS)), m);   // CONTROL, as above
+  // CONTROL: a footer that is neither case is still no form, so the rule did not become "any footer".
+  const other = BREADS.replace('Space to toggle · Esc to cancel', 'Space to toggle · Esc to leave');
+  assert.equal(status.claudeQuestionMenu(other), null);
+});
+
+test('#11183 the 2.1.339 Submit tab with nothing answered is up but offers nothing, as on 2.1.345', () => {
+  assert.equal(status.claudeQuestionMenuUp(SUBMIT), true);
+  assert.equal(status.claudeQuestionMenu(SUBMIT), null);
+  assert.equal(status.claudeQuestionMenu(lower(SUBMIT)), null);
+});
+
+test('#11183 a press on a 2.1.339 tab answers it by its digit', async () => {
+  const board = fleet.install([fleet.agent('casey', { state: 'needs_you', runner: 'claude', command: 'claude', screen: GOAL })]);
+  try {
+    const m = status.claudeQuestionMenu(GOAL);
+    const t = arm([GOAL, FORMAT]);
+    const r = await chat.answerQuestionMenu('casey', 2, board.agents, { question: m.question, label: 'Deep dive' });
+    assert.deepEqual([r.ok, r.answered, t.keys()], [true, true, ['2']], JSON.stringify(r));
+    const idle = arm([IDLE]);   // CONTROL: with no form up, nothing is pressed
+    const r2 = await chat.answerQuestionMenu('casey', 2, board.agents, { question: m.question, label: 'Deep dive' });
+    assert.deepEqual([r2.ok, idle.keys()], [false, []]);
+  } finally { board.restore(); }
+});

@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Goal   Format   Submit
+
+  Which format do you want?
+  ❯ 1. PDF
+       PDF document
+    2. Slides
+       Slide deck
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel

@@ -1,0 +1,14 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Breads
+
+  Which breads?
+  ❯ 1. [ ] Rye
+           Rye bread
+    2. [ ] Sourdough
+           Sourdough bread
+    3. [ ] Wheat
+           Wheat bread
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · Space to toggle · Esc to cancel

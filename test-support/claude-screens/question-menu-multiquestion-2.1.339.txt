@@ -1,0 +1,13 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Goal   Format   Submit
+
+  What is the goal of the report?
+  ❯ 1. Summary
+       A brief summary
+    2. Deep dive
+       An in-depth analysis
+    3. Comparison
+       A side-by-side comparison
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel

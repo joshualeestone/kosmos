@@ -3370,7 +3370,10 @@ const CLAUDE_QMENU_FOOTER = /Enter to select\s*·.*Esc to cancel\s*$/;
    the only free-answer row, and "↑/↓ to navigate · enter to select · esc to cancel", which a narrow window cuts to
    "enter to select · esc to cancel". With the highlight on the free row the footer says "enter to submit" and a digit
    is typed into that answer, so that screen is never read as answerable. */
-const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?enter to select · esc to cancel\s*$/;
+/* kosmos#11183: Claude Code 2.1.339 draws this layout with the older capitals ("Enter to select · Esc to cancel", and "Space
+   to toggle" / "Enter to confirm" in the tick-several form; captured in test-support/claude-screens/*-2.1.339.txt), so the
+   first letter of each key word is read either way. Nothing else in these footers changed between the two. */
+const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?[Ee]nter to select · [Ee]sc to cancel\s*$/;
 /* kosmos#10769: the same layout's tick-several form (multiSelect), measured on 2.1.345: "Ask · <header>", the question,
    numbered rows "1. [ ] Rye" (a tick is "[✔]"), the free row "N. [ ] Type something else" last, then an unnumbered
    "Submit" row. Its footer says what Enter does where the highlight is: "space to toggle" on a choice, "enter to confirm"
@@ -3383,8 +3386,8 @@ const CLAUDE_ASK_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switc
    its choice rows' footer also says "←/→ to switch" (measured on 2.1.345 by Ice Cream Kitty 12-11, after Mona Lisa found
    no buttons there): Enter on Next opens the next tab (the Submit tab, when it is the last question), a digit on Next does
    nothing, and the free row's and Next's footers are the one-question form's. */
-const CLAUDE_ASK_MULTI_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?(space to toggle|enter to confirm) · esc to cancel\s*$/;
-const CLAUDE_ASK_MULTI_FREE_FOOTER = /^\s*(?:↑\/↓ to navigate · )?enter to confirm · ctrl\+g to edit in \S.*? · esc to cancel\s*$/;   // any editor name, one word or more (review 3)
+const CLAUDE_ASK_MULTI_FOOTER = /^\s*(?:↑\/↓ to navigate · )?(?:←\/→ to switch · )?([Ss]pace to toggle|[Ee]nter to confirm) · [Ee]sc to cancel\s*$/;
+const CLAUDE_ASK_MULTI_FREE_FOOTER = /^\s*(?:↑\/↓ to navigate · )?[Ee]nter to confirm · ctrl\+g to edit in \S.*? · [Ee]sc to cancel\s*$/;   // any editor name, one word or more (review 3)
 const CLAUDE_ASK_MULTI_SUBMIT = /^ {2}(❯| ) {4}(Submit|Next)\s*$/;
 const CLAUDE_ASK_TICK = /^\[([ ✔])\] (\S.*)$/;
 /* kosmos#10769: the same layout's form with several questions, one tab per question and a last "Submit" tab: "Ask  Sign
@@ -3408,7 +3411,7 @@ const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
    it anywhere ("... · esc to" / "cancel"), measured from 90 to 26 columns: its rows are joined into the first one and the
    others left blank, so every row keeps its number. Only the last rows of the screen, only from a row that starts as one
    of these footers does, and only when the joined row ends as they all do. */
-const CLAUDE_FOOTER_START = /^\s*(?:Enter to select\b|↑\/↓ to navigate|←\/→ to switch|(?:enter|space) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
+const CLAUDE_FOOTER_START = /^\s*(?:Enter to select\b|↑\/↓ to navigate|←\/→ to switch|(?:[Ee]nter|[Ss]pace) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
 function claudeRows(text) {
   const lines = String(text == null ? '' : text).split('\n');
   let end = lines.length - 1;
@@ -3672,7 +3675,7 @@ function claudeAskMultiWhere(text) {
     if (!lines[i].trim()) continue;
     seen += 1;
     const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]);
-    if (mf) return claudeAskMulti(lines, i, mf[1] === 'enter to confirm' ? ['submit', 'free'] : ['choice'], true);
+    if (mf) return claudeAskMulti(lines, i, mf[1].toLowerCase() === 'enter to confirm' ? ['submit', 'free'] : ['choice'], true);
     if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, ['free'], true);
   }
   return null;
@@ -3717,7 +3720,7 @@ function claudeQuestionMenu(text, given) {
     if (!lines[i].trim()) continue;
     seen += 1;
     if (CLAUDE_ASK_FOOTER.test(lines[i])) return claudeAskMenu(lines, i, given);   // kosmos#10763
-    { const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]); if (mf) return claudeAskMulti(lines, i, mf[1] === 'enter to confirm' ? ['submit', 'free'] : ['choice']); }   // kosmos#10769
+    { const mf = CLAUDE_ASK_MULTI_FOOTER.exec(lines[i]); if (mf) return claudeAskMulti(lines, i, mf[1].toLowerCase() === 'enter to confirm' ? ['submit', 'free'] : ['choice']); }   // kosmos#10769
     if (CLAUDE_ASK_MULTI_FREE_FOOTER.test(lines[i])) return claudeAskMulti(lines, i, ['free']);   // kosmos#10769 review 2
     if (CLAUDE_QMENU_FOOTER.test(lines[i])) { foot = i; break; }
   }
@@ -3797,7 +3800,7 @@ function claudeQuestionMenu(text, given) {
    among the rows above it, which is what tells it from a permission prompt drawn with the same footer. */
 const CLAUDE_QMENU_FREE_ROW = /^\s*(?:[❯›]\s*)?\d{1,2}\.\s+(?:\[[ x✓✔]\]\s+)?(?:Type something(?:\.| else)?|Chat about this)\s*$/;
 /* kosmos#10763: any footer of the newer layout (its key hints are lower case and end in this), and its review step's row. */
-const CLAUDE_LOWER_FOOTER = /(?:^|·)\s*esc to cancel\s*$/;
+const CLAUDE_LOWER_FOOTER = /(?:^|·)\s*[Ee]sc to cancel\s*$/;   // kosmos#11183: 2.1.339 writes "Esc"
 const CLAUDE_ASK_SUBMIT_ROW = /^\s*(?:❯\s*)?\d{1,2}\.\s+Submit answers\s*$/;
 function claudeQuestionMenuUp(text) {
   const t = String(text == null ? '' : text);
@@ -3813,7 +3816,7 @@ function claudeQuestionMenuUp(text) {
        only that close, so an old menu in scrollback above a live permission prompt is not taken for this one. */
     for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j]) || (lower && CLAUDE_ASK_SUBMIT_ROW.test(lines[j]))) return true;
     // kosmos#10763: "enter to submit" is drawn while words are typed into the free row, however tall they are.
-    if (lower && /\benter to submit\b/.test(lines[i])) return true;
+    if (lower && /\b[Ee]nter to submit\b/.test(lines[i])) return true;
     /* kosmos#10763: the free row shows the person's own words once they type in it, so the form's header says it too. */
     if (lower && claudeAskHeaderAt(lines, i, CLAUDE_ASK_HEADER) >= 0) return true;
     break;   // #5749 review 3: a footer with no free-answer row is not this menu; the review check still gets its look
