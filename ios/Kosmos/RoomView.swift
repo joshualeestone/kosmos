@@ -850,6 +850,9 @@ struct RoomView: View {
             .frame(height: min(pinLinesHeight, cap))
             .background(Palette.card)
             .overlay(alignment: .bottom) { Divider() }   // the board's border-bottom on .pj-pins
+            // Plain room between the "need you" banner and the strip (design ruling on PR #11137): after the background, or
+            // in dark the strip's card fills in behind the banner's rounded corners.
+            .padding(.top, store.needsNotice(project.id) == nil ? 0 : 8)
             .accessibilityElement(children: .contain)
         }
     }

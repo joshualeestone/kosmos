@@ -37,6 +37,9 @@ main to build it against yet.
 - **A read in flight cannot undo a pin change.** Only a room read started after the latest pin, Unpin or Undo answer
   replaces the pins (the board accepts that race; the phone polls every five seconds, so it would show).
 
+- **A gap under the "need you" banner** (Mona Lisa's design ruling on the first CI shots). While the banner shows, 8 pt of plain room
+  sits above the strip, outside its background: in dark the strip's card filled in behind the banner's rounded corners.
+
 ## Weakest premise
 
 That 40% of the room's height is the right cap for the strip on a phone. It is the board's 40vh, measured from the
