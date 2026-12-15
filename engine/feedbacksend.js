@@ -50,6 +50,7 @@ const store = require('./store');
 const feedback = require('./feedback');
 const projects = require('./projects');
 const create = require('./create'); // for WORKERS_DIR, the one definition of the workers root
+const secretmask = require('./secretmask');
 
 // #1856: route through the one data-root derivation (store.ROOT = dataRootFor),
 // like ping/notify -- prod-inert when AGENT_WORKFORCE_DATA is unset.
@@ -386,12 +387,18 @@ function scrub(text) {
   //     regex to a stack overflow -- scrub() runs synchronously on the board event
   //     loop, so the same "no unbounded run" rule the URL arm follows applies here.
   //     512 is far above any real credential length.
-  //   * Known residual, stated like the name arm states its own: a value with NO
-  //     separator ("the token is abcd1234efgh") is not caught by this arm, and a
-  //     generic all-letters credential (no digit/symbol) is not caught either.
-  //     Both fall to the provider-shape arms above or to the author prompt, the
-  //     primary defence -- this arm is the backstop, not the whole wall.
+  //   * This arm needs a separator, and a digit or a base64 symbol in the value. What has
+  //     neither falls to the provider arms above, to the general rule below when it is
+  //     long, and to the author prompt, the primary defence.
   out = out.replace(/(?<![A-Za-z0-9])(api[_-]?key|secret|token|password|passwd|key)(["']?\s*[:=]\s*["']?)(?=[^\s'"&,;]{8})(?=[^\s'"&,;]{0,512}[0-9~=+\/])([^\s'"&,;]{0,512}[^\s'"&,;.:!?()\[\]{}<>])/gi, '$1$2[redacted-secret]');
+  // The same arm for a label written in camelCase (`"secretAccessKey": "..."`, `sessionToken=`): the capital marks
+  // where the label starts, so this one is case-sensitive. `Key` counts only after a word that makes it a secret,
+  // because `cacheKey: list-2026` is the finding itself. Same value rules and bounds (kosmos-relay#1032).
+  out = out.replace(/(?<=[a-z0-9])((?:Access|Api|Secret|Private|Auth|Encryption|Signing|Service|Account|Client|Master)Key|Secret|Token|Password|Passwd)(["']?\s*[:=]\s*["']?)(?=[^\s'"&,;]{8})(?=[^\s'"&,;]{0,512}[0-9~=+\/])([^\s'"&,;]{0,512}[^\s'"&,;.:!?()\[\]{}<>])/g, '$1$2[redacted-secret]');
+  // The shared general rule, after every arm above so those keep their labels: a long run of mixed letters and digits
+  // that reads as neither words, a path nor hex. `plain` keeps what a bug report is made of: commit hashes, ids,
+  // paths, file and test names. One rule, kept in engine/secretmask.js, so a change there reaches the report too.
+  out = secretmask.replaceLongTokens(out, { plain: true }, () => '[redacted-secret]');
   // #2037 (revision): redact this install's identifying names as a backstop to the
   // author prompt -- AFTER the secret arms above (see the ordering note). Unicode-
   // aware lookarounds, not `\b`: `\b` fires only at ASCII, so an accented/CJK name

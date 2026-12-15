@@ -1368,6 +1368,13 @@ function looksRandom(run, plain) {
   return !(parts.length >= 4 && parts.every((p) => p.length <= 12));
 }
 
+/* The general rule on its own, for a caller with rules and a mark of its own (engine/feedbacksend.js scrub,
+   kosmos-relay#1032): each run the rule takes is replaced by what `put` returns. mask() uses it too, so there is one rule. */
+function replaceLongTokens(text, opts, put) {
+  const plain = !!(opts && opts.plain);
+  return text.replace(LONG_TOKEN, (run) => (looksRandom(run, plain) ? put() : run));
+}
+
 /**
  * { text, fired } where `fired` is [{ kind, count }] in the order the kinds first fired; empty
  * when nothing was masked. A non-string comes back unchanged with nothing fired.
@@ -1576,11 +1583,7 @@ function maskFresh(text, plain) {
     hit('assigned_secret');
     return name + MASK + tail;
   });
-  out = out.replace(LONG_TOKEN, (run) => {
-    if (!looksRandom(run, plain)) return run;
-    hit('long_token');
-    return MASK;
-  });
+  out = replaceLongTokens(out, { plain }, () => { hit('long_token'); return MASK; });
   return { text: out, fired: report() };
 }
 
@@ -1591,4 +1594,4 @@ function describeFired(fired) {
 
 /* For tests: the fragment index's size and stride, and how many times the held set was rebuilt. */
 function fragmentIndexStats() { return { size: knownGrams.size, stride: fragmentStride, keyStride, builds: indexBuilds }; }
-module.exports = { MASK, WITHHELD, UNCHECKED, mask, describeFired, setKnownSecrets, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath };
+module.exports = { MASK, WITHHELD, UNCHECKED, mask, describeFired, setKnownSecrets, knownSecretCount, fragmentIndexStats, madeOfWords, MIN_VALUE_LEN, isPlainPath, replaceLongTokens };

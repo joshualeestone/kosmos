@@ -1220,3 +1220,42 @@ test('kosmos#9652: the Windows temp root is the temp folder, never a drive root,
   assert.deepEqual(feedbacksend.leftoverRoots('win32', 'D:\\Temp', home), ['D:\\Temp'], 'a temp folder on another drive');
   assert.deepEqual(feedbacksend.leftoverRoots('darwin', '/Users/ann/work', '/Users/ann'), ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'], 'POSIX ignores TMPDIR');
 });
+
+// kosmos-relay#1032: camelCase labels, and the shared general rule after this file's own arms.
+// Every key is made up and put together from pieces, so no reader or scanner takes one for real.
+const MADE_LONG = 'q7Zk' + 'R2mX' + '9pLw' + 'T4vB' + 'n8Hs' + 'D1cJ' + 'y6Gf' + 'K3tQ' + 'e5Va' + 'U0rN';
+const MADE_SHORT = 'q7Zk' + 'R2mX' + '9p';
+
+test('relay#1032 scrub takes a long random run with no label, and leaves the sentence', () => {
+  assert.equal(feedbacksend.scrub('It stopped with ' + MADE_LONG + ' in the output.'), 'It stopped with [redacted-secret] in the output.');
+  assert.equal(feedbacksend.scrub('my login is ' + MADE_LONG), 'my login is [redacted-secret]');
+});
+
+test('relay#1032 scrub reads a camelCase label, and keeps it', () => {
+  for (const label of ['secretAccessKey', 'sessionToken', 'clientSecret', 'dbPassword', 'awsSecretKey']) {
+    assert.equal(feedbacksend.scrub('{"' + label + '": "' + MADE_SHORT + '"}'), '{"' + label + '": "[redacted-secret]"}');
+  }
+  for (const kept of ['cacheKey: list-2026-12', 'sessionToken: undefined', 'monkey: list-2026-12', 'maxTokens: 12000000']) {
+    assert.equal(feedbacksend.scrub(kept), kept);
+  }
+});
+
+test('relay#1032 scrub keeps what a bug report is made of', () => {
+  for (const kept of [
+    'Broken since 4e2005d46f, in full ' + '0a1b2c3d4e'.repeat(4) + '.',
+    'sha256 ' + '0a1b2c3d'.repeat(8) + ' did not match',
+    'post 550e8400-e29b-41d4-a716-446655440000 never arrived',
+    'engine/feedguard-cases.test.js and .claude/plans/avatar-4038-20260926T1625.md fail',
+    'AddNewSetupGuide2SecretMasking2026 is the failing test',
+    'the branch fix-login-page-on-small-screens-2026-12-14 is stuck',
+    'Run 41266716242 stopped at 12:00, see https://installkosmos.com/changelog',
+  ]) assert.equal(feedbacksend.scrub(kept), kept);
+});
+
+test('relay#1032 the general rule is the shared one: scrub and mask take the same runs', () => {
+  const { mask, MASK } = require('./secretmask');
+  for (const run of [MADE_LONG, '0a1b2c3d4e'.repeat(4), MADE_LONG.slice(0, 31), 'a-long-name-made-of-words-for-2026-12', MADE_LONG + '==']) {
+    const body = 'before ' + run + ' after';
+    assert.equal(feedbacksend.scrub(body).replace('[redacted-secret]', MASK), mask(body, { plain: true }).text);
+  }
+});
