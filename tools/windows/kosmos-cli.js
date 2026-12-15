@@ -48,8 +48,9 @@
  *
  * Exit codes follow install/kosmos: 0 done, 1 failed or refused, 2 usage,
  * 3 "maybe" -- never 1 for a maybe, which would invite the duplicate a retry
- * sends. Deliberate difference: `--help` exits 0 having sent nothing, for every
- * verb including whoami.
+ * sends. Deliberate differences: a TIMEOUT on a task message with no send id is
+ * also 3 here (the board may already have recorded it), where install/kosmos says
+ * 1; and `--help` exits 0 having sent nothing, for every verb including whoami.
  */
 
 const fs = require('node:fs');
@@ -1090,7 +1091,8 @@ async function verbReply(ctx, args) {
   const r = await ctx.call('POST', '/api/reply', body);
   if (!r.reached) {
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your reply may have been kept: ' + replyCheck(sentAt));
-    // kosmos#11119: any failure call() does not count as not connected (#4373 part B) is a maybe, as in msg (#4580).
+    // kosmos#11119: any failure call() does not count as not connected (#4373 part B) is a maybe. msg (#4580) decides by
+    // refused instead; this is stricter on purpose: a not-proven refusal or a connect-phase code was not sent.
     if (!r.notConnected) {
       if (fromStdin) keepPipedCopy(ctx, text, true);
       return maybe(ctx.err, 'Kosmos did not answer, so we cannot tell whether it kept that reply. It may still have happened: ' + replyCheck(sentAt));
