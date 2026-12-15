@@ -251,9 +251,9 @@ test('#11123 Windows: task close of several, one cut: a maybe (exit 3), never "I
   const s = sequence([closed, reset()]);
   const code = await cli.main(['task', 'close', 'proj', '4', '5', '6'], s.io);
   assert.equal(code, 3, s.out() + '\n' + s.err());
-  assert.match(s.err(), /Kosmos did not finish answering, so we could not close task 5\. It may still have happened/);
+  assert.match(s.err(), /could not close task 5\. It may still have happened: check before doing it again\./);   // the Mac's words (#7412)
   assert.match(s.err(), /Not tried: 6\./);
-  assert.doesNotMatch(s.err(), /Is it running|did not answer in time/);
+  assert.doesNotMatch(s.err(), /Is it running/);
   const hang = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
   const t = sequence([closed, hang]);
   assert.equal(await cli.main(['task', 'close', 'proj', '4', '5', '6'], t.io), 1, t.err());
@@ -281,5 +281,5 @@ test('#11123 Windows: a cut close beside a refused one is still a maybe (exit 3)
   const s = sequence([refused, reset()]);
   assert.equal(await cli.main(['task', 'close', 'proj', '4', '5'], s.io), 3, s.err());
   assert.match(s.err(), /Could not close task 4: no such task\./);
-  assert.match(s.err(), /could not close task 5\. It may still have happened/);
+  assert.match(s.err(), /could not close task 5\. It may still have happened/);   // a maybe even beside a refusal
 });
