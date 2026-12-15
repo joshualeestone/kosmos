@@ -213,4 +213,19 @@ function clearPinAt(agentKey, at, from) {
   return { ok: true, cleared: had };
 }
 
-module.exports = { EXCERPT_MAX, fileFor, readAll, pinOf, pinRowGone, setPin, clearPin, clearPinAt };
+/* The whole of the pinned message's words, for the strip opened on a decision longer than its excerpt (Splinter, 12-14:
+   a message not loaded on the page must still open to all of it). { status: 'none' } with no pin, 'gone' when its row is
+   no longer in the conversation, 'unreadable' when the conversation or the pins cannot be read, else
+   { status: 'ok', pin, words }. Reads only. */
+function pinWords(agentKey) {
+  const key = String(agentKey);
+  let pin;
+  try { pin = pinOf(key); } catch { return { status: 'unreadable' }; }
+  if (!pin) return { status: 'none' };
+  const got = rowsAt(key, pin.at, typeof pin.from === 'string' ? pin.from : null);
+  if (got.status === 'unreadable') return { status: 'unreadable' };
+  if (got.status === 'no-thread' || !got.hits.length) return { status: 'gone' };
+  return { status: 'ok', pin, words: rowWords(got.hits[0]) };
+}
+
+module.exports = { EXCERPT_MAX, fileFor, readAll, pinOf, pinRowGone, pinWords, setPin, clearPin, clearPinAt };

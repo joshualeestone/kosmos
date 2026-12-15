@@ -223,3 +223,16 @@ test('#11115: a pin survives a restart: it is read back from the file by a fresh
   assert.equal(fresh.pinOf('leo').at, AT2);
   assert.equal(fresh.pinOf('leo').by, 'the person');
 });
+
+test('#11115: pinWords gives the whole of a 281-character pinned message; the pin keeps 280', () => {
+  const LONG = 'y'.repeat(280) + 'Z';
+  writeThread('leo', [{ at: AT1, from: 'leo', text: LONG }]);
+  assert.equal(pins.setPin('leo', { at: AT1, from: 'leo', by: 'the person' }).ok, true);
+  assert.equal(pins.pinOf('leo').excerpt.length, 280);
+  const got = pins.pinWords('leo');
+  assert.equal(got.status, 'ok');
+  assert.equal(got.words, LONG);
+  assert.deepEqual(pins.pinWords('nobody-here'), { status: 'none' });
+  writeThread('leo', [{ at: AT2, from: 'leo', text: 'another' }]);
+  assert.equal(pins.pinWords('leo').status, 'gone');
+});

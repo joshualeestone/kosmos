@@ -260,3 +260,35 @@ test('#11115: asked again by time among the agent\'s rows (agentRow), the person
   assert.equal((await pinCall('leo', 'pin', { at: AT1 })).code, 200, 'by time alone the person\'s row is found (control)');
   await pinCall('leo', 'unpin', {});
 });
+
+test('#11115: GET thread/pin reads the whole pinned message; the thread read carries 280 of 281 (Splinter 12-14)', async () => {
+  const LONG = 'x'.repeat(280) + 'Z';   // 281 characters: the excerpt drops the Z, the whole read keeps it
+  writeThread('leo', [{ at: AT1, text: 'Which day?' }, { at: AT2, from: 'leo', text: LONG }]);
+  assert.equal((await pinCall('leo', 'pin', { at: AT2, from: 'leo' })).code, 200);
+  assert.equal((await threadPinned('leo')).excerpt.length, 280, 'the thread read carries the excerpt');
+  const res = await fetch(`${base}/api/agent/leo/thread/pin`);
+  const json = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(json));
+  assert.equal(json.words, LONG, 'the whole message, not the first 280');
+  assert.equal(json.pinned.at, AT2);
+  // CONTROL: with no pin it answers pinned null and no words.
+  await pinCall('leo', 'unpin', {});
+  const none = await (await fetch(`${base}/api/agent/leo/thread/pin`)).json();
+  assert.deepEqual(none, { pinned: null });
+});
+
+test('#11115: GET thread/pin masks the setup guide\'s words as its thread read does (ordinary conversation as control)', async () => {
+  const KEY = 'sk-ant-api03-FakeKeyFor11115Tests' + 'a'.repeat(40);
+  const real = setupAssistant.isGuideFolder;
+  setupAssistant.isGuideFolder = (n) => n === 'mara' || real(n);
+  try {
+    for (const who of ['mara', 'leo']) {
+      writeThread(who, [{ at: AT2, from: who, text: 'x'.repeat(300) + ' key ' + KEY }]);
+      fs.rmSync(chatpins.fileFor(), { force: true });
+      assert.equal((await pinCall(who, 'pin', { at: AT2, from: who })).code, 200);
+      const json = await (await fetch(`${base}/api/agent/${who}/thread/pin`)).json();
+      if (who === 'mara') assert.equal(json.words.includes(KEY), false, 'the guide\'s whole words were not masked');
+      else assert.equal(json.words.includes(KEY), true, 'CONTROL: an ordinary conversation is not masked');
+    }
+  } finally { setupAssistant.isGuideFolder = real; }
+});

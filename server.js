@@ -24944,6 +24944,25 @@ const server = http.createServer(async (req, res) => {
      names itself neither by token nor by pane is that unnamed terminal, so it can pin in any conversation: the
      "own conversation" rule binds callers that say who they are, as the room pin's rules do. */
   const dmPin = pathname.match(/^\/api\/agent\/([^/]+)\/thread\/(pin|unpin)$/);
+  /* kosmos#11115: the whole of the pinned message, read when the strip is opened on a decision longer than the excerpt the
+     thread read carries (its message may not be loaded on the page). Gated as the thread read is; masked as it is for the
+     setup guide (#3769). 200 { pinned, words } or { pinned: null }; 503 when it cannot be read. */
+  if (dmPin && dmPin[2] === 'pin' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const name = decodeSegment(dmPin[1]);
+    if (name === null) { sendJson(res, 404, { error: 'that is not a name we can read' }); return; }
+    const refusal = nameRefusal(name);
+    if (refusal) { sendJson(res, 404, nameRefusalBody(refusal, name)); return; }
+    const roster = safeRoster();
+    const card = roster ? ourCardByName(roster, name) : null;
+    const guideThread = isSetupGuide(name) || Boolean(card && isSetupGuide(card.sessionName));
+    const guideName = guideThread ? ((card && card.sessionName) || name) : null;
+    const got = chatpins.pinWords(name);
+    if (got.status === 'unreadable') { sendJson(res, 503, { error: 'we could not read this conversation just now' }); return; }
+    if (got.status !== 'ok') { sendJson(res, 200, { pinned: null }); return; }
+    const mask = (t) => (guideName ? guideMasked(guideName, t) : t);
+    sendJson(res, 200, { pinned: { ...got.pin, excerpt: mask(got.pin.excerpt) }, words: mask(got.words) });
+    return;
+  }
   if (dmPin && req.method === 'POST') {
     const name = decodeSegment(dmPin[1]);
     if (name === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
