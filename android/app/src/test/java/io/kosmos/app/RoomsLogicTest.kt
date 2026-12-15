@@ -209,6 +209,15 @@ class RoomsLogicTest {
         assertTrue("and each goes once the whole room lacks it", reread(page.rows, newest(emptyList(), 0)).isEmpty())
     }
 
+    @Test fun everyKindOfRowKeepsItsPlace() {
+        val at = minute(1)
+        val bodies = listOf("\"kind\":\"post\",\"id\":\"m1\",\"text\":\"a\"", "\"kind\":\"external\",\"id\":\"e1\",\"text\":\"a\"",
+            "\"kind\":\"note\",\"text\":\"a\"", "\"kind\":\"valve\"", "\"kind\":\"refused\",\"from\":\"dana\"")
+            .mapIndexed { i, b -> """{$b,"at":"$at","key":"$at|$i"}""" }
+        val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[${bodies.joinToString(",")}],"olderCount":0}"""))!!
+        assertEquals((0..4).map { "$at|$it" }, page.rows.map { it.place })
+    }
+
     @Test fun theListFollowsAnArrivalNeverADeletion() {
         val mine = post("m3", minute(3), byPerson = true)
         val theirs = post("m4", minute(4))

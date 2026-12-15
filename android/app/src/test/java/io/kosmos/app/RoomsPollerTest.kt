@@ -352,8 +352,8 @@ class RoomsPollerTest {
         assertEquals(listOf("m3", "m4", "m5", "m6", "m7", "m8"), ids(p))
     }
 
-    @Test fun aRowSharingTheRefusedRowsTimeIsNotPassedOver() = runBlocking {
-        // a and b share a time with two rows never shown; b, the oldest shown, goes.
+    @Test fun aRowSharingTheRefusedRowsTimeIsTheNextPlace() = runBlocking {
+        // a (the oldest shown) and b share a time with x and y, not shown yet; a and b go.
         val t = minute(3)
         val m = FakeMac(listOf("x" to t, "y" to t, "a" to t, "b" to t, "n" to minute(5), "o" to minute(6)))
         val p = opened(m)
