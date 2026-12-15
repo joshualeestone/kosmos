@@ -174,9 +174,11 @@ function labelSuffix(s) {
   return '_' + s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/-/g, '_');
 }
 
-/* A stand-in, not a value: ${TOKEN}, %TOKEN%, xxxx, redacted, your-key-here, and <token> or [redacted-2] when the
-   brackets close on a name (standsIn). $API_TOKEN is upper case only, or any case when it names what it holds. */
-const STAND_IN = /^(?:\$[{(]|%[A-Za-z_]+%$|x{3}|\*{3}|•|\.{3}|redacted|placeholder|your[_-](?:[a-z]+[_-]){0,3}(?:pass|pwd|secret|token|key|credential|value))/i;
+/* A stand-in, not a value: ${TOKEN}, %TOKEN%, your-key-here; xxxx, ***4821 or redacted-2 when that is the whole of it;
+   and <token> or [optional2] when the brackets close on a name that says it stands for something (standsIn). $API_TOKEN is upper case only, or any case when it names what it holds. */
+const STAND_IN = /^(?:\$[{(]|%[A-Za-z_]+%$|your[_-](?:[a-z]+[_-]){0,3}(?:pass|pwd|secret|token|key|credential|value))/i;
+const MASKED = /^(?:(?:x{3,}|\*{3,}|\u2022{2,}|\.{3,})[\w-]{0,4}|(?:redacted|placeholder)(?:[_-]\w{1,12}){0,2})[.,;:!?)\]]*$/i;
+const STANDS_FOR = /pass|pwd|secret|token|key|credential|value|name|your|example|optional|redacted|placeholder/i;
 const BRACKETED = /^[<[{]{1,2}([^<>[\]{}]{1,80})[>\]}]{1,2}/;
 const VARIABLE = /^\$\w*(?:pass|pwd|secret|token|key)\w*$/i;
 const SHELL_NAME = /^\$[A-Z_][A-Z0-9_]*$/;
@@ -236,7 +238,7 @@ const trimEnd = (v) => v.replace(/[.!?:,;)\]}>*_|\\]+$/, '');
 
 function standsIn(v) {
   const inside = BRACKETED.exec(v);
-  return STAND_IN.test(v) || SHELL_NAME.test(v) || VARIABLE.test(trimEnd(v)) || (!!inside && plainName(inside[1]));
+  return STAND_IN.test(v) || MASKED.test(v) || SHELL_NAME.test(v) || VARIABLE.test(trimEnd(v)) || (!!inside && STANDS_FOR.test(inside[1]) && plainName(inside[1]));
 }
 
 /* A call in code, readToken2(session): a name that reads as one, and brackets that end the value or run past it. */
@@ -277,7 +279,8 @@ function secretValue(raw, kind) {
   const first = v.split(/[&,;]/)[0];                        // the next parameter or list item starts here
   if (kind === 'password') return passwordValue(first) || (!/[&,;][^&,;]*[=:]/.test(v) && passwordValue(v));
   const min = kind === 'key' ? MIN_KEY : MIN_SECRET;
-  return first.split(/[)\]}|<>]/).some((part) => issuedValue(part, min));
+  return v.split(/[&,;]/).filter((item, i) => i === 0 || !/[=:]/.test(item))
+    .some((item) => item.split(/[)\]}|<>]/).some((part) => issuedValue(part, min)));
 }
 
 function isTally(v, passLabel, outright) {
@@ -291,7 +294,7 @@ function labelledSecret(s) {
     for (let m = re.exec(s); m !== null; m = re.exec(s)) {
       const suffix = labelSuffix(m[4]);
       if (suffix === null) {                             // secrettoken: the next label may start inside this match
-        const word = m[1] || m[2] || m[3];
+        const word = m[1] || m[2] || m[3];              // found at or before its place, and always past m.index: it moves on
         re.lastIndex = m.index + m[0].indexOf(word) + word.length;
         continue;
       }
