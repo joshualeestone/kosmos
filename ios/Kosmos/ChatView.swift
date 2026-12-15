@@ -2372,8 +2372,9 @@ struct ChatView: View {
                 .background(GeometryReader { g in Color.clear.onAppear { pinLinesHeight = g.size.height }
                     .onChange(of: g.size.height) { now in pinLinesHeight = now } })
             // Drawn at their own height, so the strip never shows a frame at a height not yet measured; a scroll capped at
-            // the cap only once the lines have measured taller. Hidden, the measure is forgotten.
-            Group {
+            // the cap only once the lines have measured taller. Hidden, the measure is forgotten: on the VStack, which
+            // exists only while the strip is shown, never on a branch the swap between them would remove.
+            VStack(spacing: 0) {
                 if pinLinesHeight > cap { ScrollView { lines }.frame(height: cap) } else { lines }
             }
             .onDisappear { pinLinesHeight = 0 }
@@ -2644,7 +2645,7 @@ struct ChatView: View {
             return false
         case .thread(let fresh):
             // kosmos#11129: the current decision, unless this read started before a pin, Unpin or Undo was answered.
-            dmPinRoutes = fresh.pinKnown   // only a fresh read says which Mac answers now; the kept copy may be another's
+            dmPinRoutes = fresh.pinKnown   // only a fresh read says what the Mac at this address runs now
             if Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt) { applyPin(fresh.pinned) }
             let wasFull = fullRead
             if !small { fullRead = true; threadTag = tag; windowReadShown = mine }   // windowReadShown: kosmos#8221 slice 17
