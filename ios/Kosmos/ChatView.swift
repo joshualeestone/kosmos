@@ -2368,13 +2368,15 @@ struct ChatView: View {
         let undo = dmPin == nil ? dmPinUndo : nil
         if dmPin != nil || undo != nil {
             let cap = (chatHeight > 0 ? chatHeight : UIScreen.main.bounds.height) * Board.roomPinsMaxShare
-            ScrollView {
-                pinLines(undo)
-                    .background(GeometryReader { g in Color.clear.onAppear { pinLinesHeight = g.size.height }
-                        .onChange(of: g.size.height) { now in pinLinesHeight = now } })
+            let lines = pinLines(undo)
+                .background(GeometryReader { g in Color.clear.onAppear { pinLinesHeight = g.size.height }
+                    .onChange(of: g.size.height) { now in pinLinesHeight = now } })
+            // Drawn at their own height, so the strip never shows a frame at a height not yet measured; a scroll capped at
+            // the cap only once the lines have measured taller. Hidden, the measure is forgotten.
+            Group {
+                if pinLinesHeight > cap { ScrollView { lines }.frame(height: cap) } else { lines }
             }
-            .scrollDisabled(pinLinesHeight <= cap)
-            .frame(height: min(pinLinesHeight, cap))
+            .onDisappear { pinLinesHeight = 0 }
             .background(Palette.card)
             .overlay(alignment: .bottom) { Divider() }
             .accessibilityElement(children: .contain)
