@@ -22369,6 +22369,8 @@ window.kosmosMeasureScrollbarWidth();
             <p class="fhint" id="plus-org-member-other"></p>
             <div class="frow"><button class="btn uprime" type="button" id="plus-org-member-connect">Connect this computer</button></div>
           </div>
+          <!-- kosmos#11198: the invites sent to this account's email address, joined with a press and no code (plusOrgInvitesPaint). -->
+          <div id="plus-org-invited" style="margin-bottom:16px;" hidden></div>
           <p class="fhint" id="plus-org-code-hint">Enter the code your company or family gave you to connect this Kosmos.</p>
           <div class="frow">
             <input type="text" class="tk-inp" id="plus-org-code" autocomplete="off" spellcheck="false" maxlength="128" aria-label="Your company's or family's join code" placeholder="Join code">
@@ -64261,7 +64263,7 @@ async function paintPlus() {
     // kosmos#6239 reviews 14-15: so does a family's words on screen, and words held back (both belong to that sign-in).
     if (r && typeof plusOrgFamilyHide === 'function') { plusOrgFamilyHide(); Object.assign(PLUS_ORG, { wordsRefused: false, carried: null, reviewAccepted: 0, at: 0 }); }
     // kosmos#10756: and the account's membership, what it set aside, and any peek still in flight for it (memberGen).
-    if (r && typeof PLUS_ORG !== 'undefined') Object.assign(PLUS_ORG, { member: null, memberAt: 0, memberDismissed: null, memberGen: (PLUS_ORG.memberGen || 0) + 1 });
+    if (r && typeof PLUS_ORG !== 'undefined') Object.assign(PLUS_ORG, { member: null, memberAt: 0, memberDismissed: null, memberGen: (PLUS_ORG.memberGen || 0) + 1, invites: [], invitesDismissed: '' });
     state1.hidden = false;
     state2.hidden = true;
     flow.hidden = true;
@@ -64423,7 +64425,8 @@ async function paintPlus() {
    and never while a call is out. */
 // open: the person opened the company block (10-08). dismissed: the company note they closed with Cancel (#5791).
 var PLUS_ORG = { at: 0, busy: false, state: null, open: false, dismissed: null, reviewAccepted: 0, wroteAt: 0, wordsRefused: false, carried: null,
-  member: null, memberAt: 0, memberDismissed: null, memberGen: 0 };   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
+  member: null, memberAt: 0, memberDismissed: null, memberGen: 0,
+  invites: [], invitesDismissed: '' };   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
 /* kosmos#6251: a sentence written for a company, said for a family when the org this board knows is one ("your
    company" becomes "your family", "its company's" becomes "its family's"), as engine/orgenroll.js inKind does for the
    engine's own sentences. kosmos#6565: and the joined line's "your work Kosmos for" becomes "in", so a family's
@@ -64957,8 +64960,10 @@ function plusOrgPaint() {
   // Cancel or a Leave set aside that company or family (memberDismissed: its slug, or '*' when the slug was not known).
   const member = !here && PLUS_ORG.member ? PLUS_ORG.member : null;
   const full = !!here || PLUS_ORG.open === true || msgOn || joining || (!!st.stoppedFor && st.stoppedFor !== PLUS_ORG.dismissed) || !!st.leaveRefused
-    || (!!member && PLUS_ORG.memberDismissed !== member.slug && PLUS_ORG.memberDismissed !== '*');
+    || (!!member && PLUS_ORG.memberDismissed !== member.slug && PLUS_ORG.memberDismissed !== '*')
+    || (!here && PLUS_ORG.invites.length > 0 && PLUS_ORG.invitesDismissed !== plusOrgInvitesKey());
   plusOrgMemberPaint(member);
+  plusOrgInvitesPaint(here || member ? [] : PLUS_ORG.invites);   // kosmos#11198: an account already in one cannot join another
   document.getElementById('plus-org-open').hidden = full;
   // #5791: the "Your company" title only over the joined view; the code entry has its X Cancel instead.
   document.getElementById('plus-org-title').hidden = !here;
@@ -65318,8 +65323,8 @@ function plusOrgMemberMaybe() {
     if (PLUS_ORG.busy || PLUS_ORG_FAMILY) { PLUS_ORG.memberAt = 0; return; }   // something is being joined, or words read: asked again at the next read
     if (PLUS_ORG.state && PLUS_ORG.state.enrolled === true) return;
     if (PLUS_ENROLLED !== true) return;   // signed out now
-    if (k && k.ok === true && k.member === true && k.org) PLUS_ORG.member = k.org;
-    else if (k && k.member === false) PLUS_ORG.member = null;
+    if (k && k.ok === true && k.member === true && k.org) { PLUS_ORG.member = k.org; PLUS_ORG.invites = []; }
+    else if (k && k.member === false) { PLUS_ORG.member = null; PLUS_ORG.invites = Array.isArray(k.invites) ? k.invites : []; }
     else PLUS_ORG.memberAt = Date.now() - PLUS_ORG_MEMBER_EVERY_MS + 60 * 1000;   // could not ask: again in a minute
     plusOrgPaint();
   });
@@ -65338,6 +65343,34 @@ function plusOrgMemberPaint(org) {
     : fam ? 'Your Kosmos+ account is in ' + org.name + ', a family account.' : 'Your Kosmos+ account is in ' + org.name + '.';
   document.getElementById('plus-org-member-other').textContent = plusOrgIn(org, 'Connect this computer to make this Kosmos your work Kosmos. If another computer is your work Kosmos now, it stops being one.')
     + (fam ? ' A parent or guardian reads the family\'s words first.' : '');
+}
+/* kosmos#11198: the invites waiting for this account's own email address, above the code entry: who invited them, and Join.
+   The names are the company's own, shown as text. Cancel sets these aside until another one comes (invitesDismissed). */
+function plusOrgInvitesKey() { return PLUS_ORG.invites.map((i) => i.id).join(' '); }
+function plusOrgInvitesPaint(list) {
+  const box = document.getElementById('plus-org-invited');
+  if (!box) return;
+  const key = list.map((i) => i.id + ' ' + i.kind + ' ' + i.name).join('\n');
+  box.hidden = !list.length;
+  const hint = document.getElementById('plus-org-code-hint');
+  if (hint && list.length) hint.textContent = 'Or enter a code from another company or family.';
+  if (box.dataset.key === key) return;   // a redraw never takes the focus off a button that is still right
+  box.dataset.key = key;
+  box.textContent = '';
+  for (const inv of list) {
+    const fam = inv.kind === 'family';
+    const say = document.createElement('p'); say.className = 'fhint plus-org-invited-say';
+    const who = document.createElement('strong'); who.textContent = inv.name;
+    say.append(who, fam ? ' invited you to its family account. A parent or guardian reads the family\u2019s words first.' : ' invited you.');
+    // Anyone can make a company and invite an address, so what joining gives it is said before the press, not after.
+    const what = document.createElement('p'); what.className = 'fhint plus-org-invited-what';
+    what.textContent = fam ? 'Join only a family you know.'
+      : 'Joining makes this your work Kosmos: the company sees its agents, projects and token use, and can back up its files. Join only a company you know.';
+    const row = document.createElement('div'); row.className = 'frow';
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn uprime plus-org-invited-join';
+    btn.textContent = 'Join ' + inv.name; btn.dataset.invite = inv.id;
+    row.append(btn); box.append(say, what, row);
+  }
 }
 /* The engine's and the route's sentences name the code flow's button and its code; on this path the person pressed
    Connect this computer and has no code. */
