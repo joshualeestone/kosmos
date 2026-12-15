@@ -1070,14 +1070,19 @@ const byPos = (a, b) => (a.ts - b.ts) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0
  * an answer it cannot see would read as none and the agent would be told again and might answer twice in public. So a
  * comment is owed ONLY when its whole thread is visible (every reply the service counts is in hand); otherwise it is
  * unknown this pass and is not told. Missing a tell is the side to fail on: a duplicate public reply cannot be taken back.
+ * kosmos#11170: answerOf (answersBy's lookup, optional) leaves out a comment this board has a --reply-to answer to, sent,
+ * still on its way (queued) or handled, as agentOwed does: a queued answer is not public yet, so the thread alone read it
+ * as owed and the read and the nudge kept bringing it back. It is not counted as seen answered (`answered` stays public
+ * evidence only), so the nudge keeps its record untold; an answer that never goes brings the comment back.
  *   [{ x (the comment), parent (its top comment's id, '' for a top comment) }]
  */
-function personOwed(comments, self, answered) {
+function personOwed(comments, self, answered, answerOf) {
   const out = [];
   if (!communityself.known(self) || !Array.isArray(comments)) return out;
   const me = meKey(self);   // kosmos#6705: the current name, for whom a reply names (reply_to carries a name only)
   const done = Array.isArray(answered) ? answered : null;   // review 2: the person comments SEEN answered (positive evidence)
   const mine = (r) => isMine(self, r);   // review 3: a person who took the agent's name is not its answer
+  const answeredHere = (x) => typeof answerOf === 'function' && Boolean(answerOf(x.id));   // kosmos#11170
   for (const c of comments) {
     if (!c) continue;
     const replies = Array.isArray(c.replies) ? c.replies : [];
@@ -1089,7 +1094,7 @@ function personOwed(comments, self, answered) {
     // A person's top comment is answered by a reply of the agent's under it that answers the top comment itself (no
     // reply-to, the service's form for a direct reply) or names the person.
     const answersTop = (o) => mine(o) && (!o.replyToKey || (Boolean(c.nameKey) && o.replyToKey === c.nameKey));   // review 8: an unnamed person matches no reply-to
-    if (c.person) { if (!replies.some(answersTop)) out.push({ x: c, parent: '' }); else if (done) done.push(c.id); }
+    if (c.person) { if (replies.some(answersTop)) { if (done) done.push(c.id); } else if (!answeredHere(c)) out.push({ x: c, parent: '' }); }
     for (const r of replies) {
       if (!r || !r.person) continue;
       // Review 2: addressed to the agent (reply_to names it) in ANY thread, or a reply under the agent's own comment.
@@ -1105,7 +1110,7 @@ function personOwed(comments, self, answered) {
       if (!toMe && !ownThread) continue;
       // Review 17: under the agent's own comment a later direct reply of its own answers too (it replies to its comment).
       const laterDirect = (ownThread || (ownC && !r.replyToKey)) && replies.some((o, i) => i > at && mine(o) && !o.replyToKey);
-      if (!laterMine(r) && !laterDirect) out.push({ x: r, parent: c.id }); else if (done) done.push(r.id);
+      if (laterMine(r) || laterDirect) { if (done) done.push(r.id); } else if (!answeredHere(r)) out.push({ x: r, parent: c.id });
     }
   }
   return out;
@@ -1277,6 +1282,7 @@ async function freshReplies(sessionName, opts) {
     const out = [];
     const persons = [];   // #5623
     const answered = [];   // #5623 review 2: person comments seen answered (the only evidence that clears a record)
+    const answerOf = answersBy(sessionName);   // kosmos#11170: this board's --reply-to answers, queued ones too
     /* #6201 review 1: the agent's own read pages every thread to its end; this count reads less. Where it could not see
        all of a thread (older comments, replies past its pages), the read can hold items this count never saw, so where
        the read's cap falls is unknown and no comment is NAMED: all go to `more` (the line says more are waiting). */
@@ -1334,7 +1340,7 @@ async function freshReplies(sessionName, opts) {
       }
       // #5623: the person comments it owes on this post, from the whole thread as read (not the read's mark: reading is
       // not answering), within the read's own first-look window.
-      for (const o of personOwed(comments, me, answered)) {
+      for (const o of personOwed(comments, me, answered, answerOf)) {
         if (!o.x.ts || o.x.ts >= firstLook) persons.push(   // review 6: an unreadable time is kept, not dropped
           { remoteId: p.remoteId, title: titles.get(p.remoteId) || '', id: o.x.id, author: o.x.author, parent: o.parent, ts: o.x.ts });
       }
@@ -1660,11 +1666,14 @@ async function repliesFor(sessionName, opts) {
      count's own 7 days. */
   const owedShown = [];
   const inFresh = new Set(shownItems.map((f) => f.x.id));   // review 4: only the ones actually shown above
+  /* kosmos#10151 slice 2: this board's records of the agent's --reply-to answers (null when unreadable). kosmos#11170:
+     the people's section and mark read them too, so a person answered by a queued answer is not listed as waiting. */
+  const answerOf = answersBy(sessionName);
   for (const th of threads) {
     if (th.failed || th.gone) continue;
     // Review 5: within the read's own first-look window, NEWEST first, so a person declined long ago cannot hold the
     // section for ever ahead of a newer one.
-    for (const o of personOwed(th.comments, me)) if (!inFresh.has(o.x.id) && (!o.x.ts || o.x.ts >= firstLook)) owedShown.push({ x: o.x, post: th.post.remoteId, parent: o.parent });
+    for (const o of personOwed(th.comments, me, null, answerOf)) if (!inFresh.has(o.x.id) && (!o.x.ts || o.x.ts >= firstLook)) owedShown.push({ x: o.x, post: th.post.remoteId, parent: o.parent });
   }
   /* #7056: a person the text budget held back from the replies is shown there next read; one already past the mark is
      shown only here. So those come first, and the held-back ones cannot crowd them out of OWED_TEXT_BUDGET. */
@@ -1674,7 +1683,6 @@ async function repliesFor(sessionName, opts) {
      people's, at most OWED_SHOWN_MAX, within the first-look window. Not one shown above, nor one the cap held back
      (the next read shows it as new). With the send records unreadable nothing is listed: a second public answer cannot
      be taken back. */
-  const answerOf = answersBy(sessionName);
   const owedAgents = [];
   if (answerOf) {
     const here = require('./communityself').hereIds(sessionName);
@@ -1710,7 +1718,7 @@ async function repliesFor(sessionName, opts) {
   }
   // #5623: the person comments it owes, so a line can say so (a person's reply under its own comment is owed too).
   const owedIds = new Set(owedShown.map((f) => f.x.id));
-  for (const th of threads) if (!th.failed && !th.gone) for (const o of personOwed(th.comments, me)) owedIds.add(o.x.id);
+  for (const th of threads) if (!th.failed && !th.gone) for (const o of personOwed(th.comments, me, null, answerOf)) owedIds.add(o.x.id);
   shownItems.forEach(({ x, post, parent }, i) => {
     lines.push('[r' + (i + 1) + '] by ' + x.author + (x.here ? ' (' + HERE_MARK + ')' : '') + (x.replyTo ? ' replying to ' + x.replyTo : '') + (x.at ? ', ' + x.at : '') + editedNote(x)
       + ' on your post ' + post + ' (comment ' + x.id + ')' + (parent ? ' ' + UNDER_COMMENT + ' ' + parent : '')
