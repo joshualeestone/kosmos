@@ -184,6 +184,8 @@ test('#4474: every field create reads is either one an agent may send or one it 
     // community (kosmos#6908): only the person's create route passes it (the promote gate's test agents). An agent
     // must not opt the agents it makes out of the community the person's Community switch has them in.
     'community',
+    // fromTeam (kosmos#11188): which marketplace team an agent came with; only the person's Create sends it.
+    'fromTeam',
     // kosmos#8478: Windows account-and-model records. None reaches create from an agent or a request body: installJob
     // is called only by register.repair, discover.connect and worldstarts with fields each builds itself, and
     // win32RecordedTask only by register.repair and delete-leftover.
