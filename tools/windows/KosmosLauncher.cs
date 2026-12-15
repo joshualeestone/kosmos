@@ -3030,8 +3030,9 @@ class KosmosLauncher
     }
 
     // kosmos#11106: true only when the shortcut at `at` loads and says exactly what Refresh would write: this exe, this
-    // working folder, this exe's first icon, our description, no arguments, no hotkey and a normal window (the last two
-    // are what a fresh shortcut has, so a shortcut someone changed is still put back, as every launch did before).
+    // working folder, this exe's first icon, our description, no arguments, no hotkey and a normal window: every field
+    // Refresh sets, so a change to any of them is still put back. A change to something Refresh does not set (such as
+    // Run as administrator, kept in the shortcut's extra data) now survives, where a launch used to reset it.
     // Paths compare without case, as Windows reads them. Anything it cannot read, or any difference, is false, so the
     // shortcut is written as before.
     internal static bool StartMenuShortcutAlreadySays(string at, string exe, string workingDirectory)

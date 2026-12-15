@@ -446,6 +446,16 @@ test('W-20 probe: the shortcut is written into a temp Start Menu, points where i
     assert.ok(fs.readFileSync(lnk).equals(bytes), 'an unchanged shortcut was rewritten with other bytes');
     assert.equal(fs.statSync(lnk).mtimeMs, old.getTime(), 'an unchanged shortcut was rewritten (its time moved)');
 
+    // A shortcut someone changed in a field Refresh sets (here: run minimised) is still put back, so the compare's
+    // window clause can fail: its time moves and the window is normal again.
+    powershell("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('" + lnk.replace(/'/g, "''") + "'); $s.WindowStyle = 7; $s.Save()");
+    const style = () => powershell("Write-Output (New-Object -ComObject WScript.Shell).CreateShortcut('" + lnk.replace(/'/g, "''") + "').WindowStyle");
+    assert.equal(style(), '7', 'sanity: the shortcut was not changed to run minimised');
+    fs.utimesSync(lnk, old, old);
+    assert.deepEqual(run('shortcut', programs, path.join(first, 'Kosmos.exe'), first), { code: 0, out: 'OK' });
+    assert.equal(style(), '1', 'a shortcut changed to run minimised was not put back');
+    assert.notEqual(fs.statSync(lnk).mtimeMs, old.getTime(), 'a changed shortcut was left as it was');
+
     // The control: a new folder is written, and its time moves.
     assert.deepEqual(run('shortcut', programs, path.join(second, 'Kosmos.exe'), second), { code: 0, out: 'OK' });
     assert.notEqual(fs.statSync(lnk).mtimeMs, old.getTime(), 'a shortcut for a new folder kept its old time');

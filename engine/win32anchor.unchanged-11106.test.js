@@ -76,6 +76,7 @@ test('#11106 control: an engine that moved rewrites the pointer, and only the po
   assert.equal(fs.readFileSync(files[0], 'utf8'), 'C:\\Kosmos2\\engine');
   assert.notEqual(fs.statSync(files[0]).mtimeMs, before[0].mtime, 'the moved pointer kept its old time');
   assert.equal(fs.statSync(files[1]).mtimeMs, before[1].mtime, 'the unchanged shim was rewritten');
+  assert.equal(fs.statSync(files[2]).mtimeMs, before[2].mtime, 'the unchanged roots file was rewritten');
 });
 
 test('#11106: a pointer whose bytes differ only by a trailing newline is rewritten (any difference is written)', () => {
