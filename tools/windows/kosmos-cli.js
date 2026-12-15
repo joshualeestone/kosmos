@@ -683,7 +683,7 @@ async function verbMsgStatus(ctx, args) {
   const id = args.length === 1 ? String(args[0]) : '';
   // kosmos#9637 slice 2: or the send id printed when a send could not tell whether it arrived.
   if (!/^m[1-9][0-9]{0,15}$/.test(id) && !/^[0-9a-f]{32}$/.test(id)) { ctx.err('Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12 (a message to several agents answers for each)'); return 2; }
-  const r = await ctx.call('POST', '/api/msg/status', { id, from_pane: '' });
+  const r = await ctx.call('POST', '/api/msg/status', { id, from_pane: '' }, { read: true });   // kosmos#11123: a read
   if (!r.reached) return ctx.unreachable('check that message');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
   const j = r.json || {};
@@ -2392,7 +2392,7 @@ async function taskClose(ctx, args) {
         else left = all.slice(stop);
       } else if (wide && left.length) ctx.err('That reason holds for every task on ' + project + ', so the rest were not sent.');
       if (left.length) ctx.err('Not tried: ' + left.join(', ') + '.');   // never read, so not said to be open: one may be closed already
-      return bad.length ? 1 : cutClose ? 3 : lost ? 1 : 0;
+      return cutClose ? 3 : bad.length || lost ? 1 : 0;   // a close that may have happened is a maybe even beside a refusal
     }
   }
   const r = by
@@ -2735,7 +2735,7 @@ function taskHoldAs(want) {
     const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/hold', { onHold: want, ...(until ? { until } : {}), ...(because ? { because } : {}), ...(forPerson ? { forPerson: true } : notForPerson ? { forPerson: false } : {}), ...(suggest ? { suggest } : {}) }, { agent: false });
     if (!r.reached) {
       return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-        : ctx.unreachable('change that task');
+        : ctx.unreachable('change that task', { safeAgain: true });
     }
     if (r.json && r.json.task) {
       // kosmos#7797 review 1, as install/kosmos: --not-for-you only takes the mark off, so it never says it put the task on hold.
@@ -2938,7 +2938,7 @@ async function taskBuilt(ctx, args) {
     ...(commit ? { commit } : {}), ...(waiting ? { waiting_on: waiting } : {}) });
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-      : ctx.unreachable('mark that task');
+      : ctx.unreachable('mark that task', { safeAgain: true });
   }
   if (r.json && r.json.task) {
     // #6330: the board's own sentence about who was told of the mark (none from an older board).
@@ -3038,7 +3038,7 @@ async function taskEdit(ctx, args) {
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/text', body);
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-      : ctx.unreachable('change that task');
+      : ctx.unreachable('change that task', { safeAgain: true });
   }
   if (r.json && r.json.task) {
     ctx.out(r.json.changed === false ? 'Task ' + num + ' on ' + project + ' already reads that way, so nothing changed.'
@@ -3067,7 +3067,7 @@ async function taskDoneWhen(ctx, args) {
     const r1 = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/done-when', { check: Number(args[3]), text: one, from_pane: '' });
     if (!r1.reached) {
       return r1.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-        : ctx.unreachable('change that task');
+        : ctx.unreachable('change that task', { safeAgain: true });
     }
     if (r1.json && r1.json.task) { ctx.out('Done-when check ' + args[3] + ' on task ' + num + ' on ' + project + ' now reads as you wrote it. See them with: kosmos task list ' + project); return 0; }
     if (ctx.refusedBy(r1)) { ctx.err('Kosmos could not change that task: ' + ctx.refusedBy(r1) + '.'); return 1; }
@@ -3090,7 +3090,7 @@ async function taskDoneWhen(ctx, args) {
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/done-when', { doneWhen: clear ? null : checks, from_pane: '' });
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-      : ctx.unreachable('change that task');
+      : ctx.unreachable('change that task', { safeAgain: true });
   }
   if (r.json && r.json.task) {
     ctx.out(clear ? 'Took the done-when checks off task ' + num + ' on ' + project + '.'
@@ -3211,7 +3211,7 @@ async function taskCheck(ctx, args) {
       const rc = r.timedOut ? maybe(ctx.err, file !== null
         ? 'Kosmos was slow to answer and we stopped waiting. It may have been done: check with kosmos task show ' + project + ' ' + num + ' before sending it again, since each file sent is kept as a new copy.'
         : 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-        : ctx.unreachable(groups.length > 1 ? 'report check ' + which : 'report that check');
+        : ctx.unreachable(groups.length > 1 ? 'report check ' + which : 'report that check', { safeAgain: true });
       if (stop) ctx.err(stop.trim());
       return rc;
     }
@@ -3586,7 +3586,7 @@ async function projectPause(ctx, args) {
   const r = await ctx.call('PUT', '/api/project/' + slug, { paused: true }, { person: true });
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-      : ctx.unreachable('pause that project');
+      : ctx.unreachable('pause that project', { safeAgain: true });
   }
   // A 200 whose re-read came back empty ({project: null}) still paused it (review 1), as the Mac's prefix match reads.
   if (r.status === 200 && r.json && Object.prototype.hasOwnProperty.call(r.json, 'project')) {
@@ -3611,7 +3611,7 @@ async function projectTest(ctx, args) {
   const r = await ctx.call('PUT', '/api/project/' + slug, { testOnly: on }, { person: true });
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-      : ctx.unreachable('mark that project');
+      : ctx.unreachable('mark that project', { safeAgain: true });
   }
   if (r.status === 200 && r.json && Object.prototype.hasOwnProperty.call(r.json, 'project')) {
     // Review 1: a 200 whose re-read came back empty still wrote it, as pause reads it.
@@ -3637,7 +3637,7 @@ async function verbReplyChannel(ctx, args) {
   const r = await ctx.call('POST', '/api/agent/reply-channel', { channel });
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-      : ctx.unreachable('set your reply channel');
+      : ctx.unreachable('set your reply channel', { safeAgain: true });
   }
   if (r.status === 200 && r.json && r.json.ok === true) {
     ctx.out(r.json.channel === null
@@ -3695,7 +3695,7 @@ function heavySend(sub) {
     const r = await ctx.call('POST', '/api/heavy', { action: sub, label: sub === 'start' || sub === 'take' ? got.label : undefined, pid: got.pid ? Number(got.pid) : undefined });
     if (!r.reached) {
       return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-        : ctx.unreachable('record that');
+        : ctx.unreachable('record that', { safeAgain: true });
     }
     const j = r.json;
     const ok = r.status === 200 && j && j.ok === true;
@@ -3814,7 +3814,7 @@ async function projectRole(ctx, args) {
   const r = await ctx.call('POST', '/api/project/' + slug + '/role', { role: args[1] });
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
-      : ctx.unreachable('set your role there');
+      : ctx.unreachable('set your role there', { safeAgain: true });
   }
   if (r.status === 200 && r.json && r.json.ok === true) {
     ctx.out(r.json.role === null
@@ -5873,6 +5873,8 @@ async function verbClaim(ctx, args) {
   const r = await ctx.call('POST', '/api/react', { project, of, claim: status ? 'status' : release ? 'release' : 'claim', from_pane: '' }, status ? { read: true } : undefined);
   if (!r.reached && status) { if (r.timedOut) { ctx.err('Kosmos was slow to answer and we stopped waiting, so we could not tell who holds that post. Nothing was claimed; run the same command again.'); return 1; } return ctx.unreachable('tell who holds that post'); }
   if (!r.reached && r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting.' + nothingPosted + ' Run the same command again: it is safe, and it says whether the claim is yours.');
+  // kosmos#11123: a cut answer, as a timeout: the claim may have landed, and asking again is safe (it says whose it is).
+  if (!r.reached && !r.notConnected) return maybe(ctx.err, 'Kosmos did not finish answering.' + nothingPosted + ' Run the same command again: it is safe, and it says whether the claim is yours.');
   if (!r.reached) { const code = ctx.unreachable('claim'); if (saying) ctx.err('Nothing was posted.'); return code; }
   if (ctx.wrongWorld(r)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen + nothingPosted); return 1; }
   if (ctx.refusedBy(r)) { ctx.err((status ? 'Could not check: ' : 'Kosmos could not read that claim: ') + ctx.refusedBy(r) + '.' + nothingPosted); return 1; }
@@ -6190,7 +6192,7 @@ async function main(argv, io) {
   /* #4466: whether the LAST request ran out of time rather than being refused. A board busy with many
      agents answers slowly; telling an agent "we could not reach Kosmos, is it running?" then reads as
      "it is down", and on the Mac the same reading sent agents to restart a healthy board. */
-  // Read only by ctx.unreachable, which every verb calls straight after the failing call, before any
+  // These six are read only by ctx.unreachable, which every verb calls straight after the failing call, before any
   // other request: the invariant this relies on.
   let lastTimedOut = false;
   let lastWasRead = false;   // a GET changes nothing, so its timeout needs no "it may have happened"
@@ -6394,7 +6396,7 @@ async function main(argv, io) {
     engine: (name) => (o.engine && o.engine[name]) || require(path.join(engineDir(), name + '.js')),
     /* kosmos#10651: a method, writing through this.err, so a context that marks its lines (a claim of several posts,
        each line marked with its post) marks these too; called detached it falls back to the one err. */
-    unreachable(what) {
+    unreachable(what, { safeAgain = false } = {}) {   // safeAgain: the verb says a rerun is safe after a timeout
       const err = (this && typeof this.err === 'function') ? (t) => this.err(t) : mainErr;
       /* #4466: busy is not down. A timeout means Kosmos took the connection and did not answer in
          time: say busy, and never suggest it is off (the advice an agent turns into a restart). */
@@ -6417,7 +6419,8 @@ async function main(argv, io) {
       /* kosmos#11123: the request may have gone and the answer was cut (a reset, a body cut off, or a failure call() cannot
          place before connecting). Not "is it running?". A write is a maybe (exit 3); a read changed nothing. */
       else if (!lastNotConnected && !lastConnRefused) {
-        err('Kosmos did not finish answering, so we could not ' + what + '.' + (lastWasRead ? ' Try again in a minute.' : ' It may still have happened: check before doing it again.'));
+        err('Kosmos did not finish answering, so we could not ' + what + '.' + (lastWasRead ? ' Try again in a minute.'
+          : safeAgain ? ' It may have been done; running it again is safe.' : ' It may still have happened: check before doing it again.'));
         return lastWasRead ? 1 : 3;
       }
       else if (lastConnRefused) err('Kosmos did not take the connection, so we did not ' + what + ' and nothing was sent. This is usually a passing connection problem (Kosmos busy for a moment, or restarting): try again in a moment. It does not need a restart.');
