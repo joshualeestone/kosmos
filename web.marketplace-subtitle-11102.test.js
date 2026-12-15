@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11102 (Mona Lisa's review, via Splinter 2026-12-14): the store's subtitle said "each" team has its work
    already planned, but only the workflow teams do. marketSubline picks the line from the teams Discover shows, so it
    stays true with the "Only teams with a workflow included" filter on and with a catalogue that has no workflow team.
