@@ -46,6 +46,10 @@ extension Board {
         var replyTo: String? = nil
         // kosmos#9424: the OTHER posts a combined reply answers (kosmos#9422's alsoAnswers), message ids, never replyTo.
         var alsoAnswers: [String] = []
+        // kosmos#11180 (the board's #11171): the earlier post of the sender's own that this one corrects, and, on a
+        // replaced post, the newest post that replaced it. Message ids only (correctionId); nil on an ordinary post.
+        var corrects: String? = nil
+        var replacedBy: String? = nil
         var mentioned: [String] = []
         var reactions: [Reaction] = []
         var attachments: [Attachment] = []
@@ -329,6 +333,8 @@ extension Board {
                                   byPerson: byPerson, text: text)
                 row.replyTo = r["replyTo"] as? String
                 row.alsoAnswers = alsoAnswers(r["alsoAnswers"], replyTo: row.replyTo)
+                row.corrects = correctionId(r["corrects"], own: id)
+                row.replacedBy = correctionId(r["replacedBy"], own: id)
                 row.mentioned = r["mentioned"] as? [String] ?? []
                 row.reactions = (r["reactions"] as? [[String: Any]] ?? []).compactMap { x in
                     guard let e = x["emoji"] as? String, let c = integer(x["count"]), c > 0 else { return nil }
@@ -1395,6 +1401,24 @@ extension Board {
         let and: String = loaded > 0 ? "and " : ""
         return (label, "\(and)\(away) more not shown here")
     }
+
+    /* kosmos#11180: the room JSON's corrects / replacedBy, as the page reads them: a message id (m + digits), never the
+       post's own id; anything else is no mark at all. */
+    static func correctionId(_ v: Any?, own: String) -> String? {
+        guard let s = v as? String, s.range(of: "^m[0-9]+\\z", options: .regularExpression) != nil, s != own else { return nil }
+        return s
+    }
+
+    /* kosmos#11180: the page's words for a corrected post (web/index.html, kosmos#11171). The earlier post reads
+       "Replaced by a later message" above its own words, which stay; the later one reads "Corrects:" with the earlier
+       post's gist when that post is loaded here, "Corrects an earlier message" when it is not. VoiceOver hears the
+       page's aria-labels; each jump is also an action on the post. */
+    static let replacedWords = "Replaced by a later message"
+    static let replacedJumpLabel = "Replaced by a later message. Go to it"
+    static let replacedJumpAction = "Go to the later message"
+    static func correctsWords(loaded: Bool) -> String { loaded ? "Corrects:" : "Corrects an earlier message" }
+    static func correctsJumpLabel(gist: String) -> String { "\(gist), the earlier message this corrects. Go to it" }
+    static let correctsJumpAction = "Go to the message this corrects"
 
     /* kosmos#9424: the room JSON's alsoAnswers, as the page reads it: message ids (m + digits) only, each once, never the
        post the reply quotes (replyTo), in the board's order. Anything else in the list is dropped. */

@@ -629,4 +629,50 @@ class RoomsLogicTest {
             Rooms.workingParts(status, mapOf("spring" to mapOf("eli" to 40L)), project)!!.joinToString("") { it.first })
         assertNull("not current: no line", Rooms.workingParts(status.copy(readThisRun = false), emptyMap(), project))
     }
+
+    // kosmos#11180: a corrected post's marks, read as the page and the iPhone read them (ios/LogicTests/room/main.swift
+    // "a corrected post is marked on the phone").
+    @Test fun correctedPostsCarryBothMarks() {
+        val rows = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m3","from":"eli","text":"Eli: About 8%.","replacedBy":"m6","at":"2026-10-23T15:05:00.000Z"},{"kind":"post","id":"m6","from":"eli","text":"About 12%, not 8%.","corrects":"m3","at":"2026-10-23T15:14:00.000Z"},{"kind":"post","id":"m7","from":"eli","text":"Plain.","corrects":"m7","replacedBy":"x-1","at":"2026-10-23T15:15:00.000Z"},{"kind":"post","id":"m8","from":"eli","text":"Odd.","corrects":"m9\\n","replacedBy":12,"at":"2026-10-23T15:16:00.000Z"}]}"""))!!.rows
+        val by = rows.associateBy { it.id }
+        assertEquals(4, rows.size)
+        assertEquals("the earlier post carries the later one's id", "m6", by["m3"]!!.replacedBy)
+        assertNull(by["m3"]!!.corrects)
+        assertEquals("the later post carries the earlier one's id", "m3", by["m6"]!!.corrects)
+        assertNull(by["m6"]!!.replacedBy)
+        assertNull("its own id is no mark", by["m7"]!!.corrects)
+        assertNull("an outside row's id is no mark", by["m7"]!!.replacedBy)
+        assertNull("an id with a line end is no mark", by["m8"]!!.corrects)
+        assertNull("a number is no mark", by["m8"]!!.replacedBy)
+        assertEquals(by["m3"], Rooms.correctedTarget(by["m6"]!!, rows))
+        assertEquals(by["m6"], Rooms.replacedTarget(by["m3"]!!, rows))
+        assertNull("not loaded: no jump", Rooms.correctedTarget(by["m6"]!!, rows.filter { it.id != "m3" }))
+        assertEquals("the sender's own leading name is dropped from the gist", "About 8%.", Rooms.gist(by["m3"]!!, "Eli"))
+        // Review 1: the reversed list's index, the posts on their way first: m8 is the newest row, m3 the oldest.
+        assertEquals(0, Rooms.jumpIndex(rows, 0, "m8"))
+        assertEquals(3, Rooms.jumpIndex(rows, 0, "m3"))
+        assertEquals("two posts on their way come before every row", 5, Rooms.jumpIndex(rows, 2, "m3"))
+        assertNull("not loaded: no place", Rooms.jumpIndex(rows, 2, "m90"))
+    }
+
+    @Test fun correctedPostWordsAreThePagesAndTheSpokenPostIsItsOwn() {
+        assertEquals("Corrects:", Rooms.correctsWords(true))
+        assertEquals("Corrects an earlier message", Rooms.correctsWords(false))
+        assertEquals("Replaced by a later message", Rooms.replacedWords)
+        assertEquals("Replaced by a later message. Go to it", Rooms.replacedJumpLabel)
+        assertEquals("About 8%., the earlier message this corrects. Go to it", Rooms.correctsJumpLabel("About 8%."))
+        val later = Row("m6", null, Kind.POST, "eli", false, "About 12%.", corrects = "m3")
+        assertEquals("the post's spoken words carry no mark", "Eli. About 12%.", Rooms.spoken(later, "Eli", null))
+        assertEquals("About 12%.", Rooms.shownText(later))
+        // The page's own words, so a change there fails here too.
+        val page = java.io.File(System.getProperty("user.dir")!!).let { d -> listOf(d, d.parentFile, d.parentFile?.parentFile) }
+            .mapNotNull { it?.resolve("web/index.html") }.firstOrNull { it.exists() }
+        // Review 1: a page not found fails, never skips.
+        assertNotNull("web/index.html is not found from " + System.getProperty("user.dir"), page)
+        val html = page!!.readText()
+        assertTrue(html.contains("<b>Replaced by a later message</b>"))
+        assertTrue(html.contains("aria-label=\"Replaced by a later message. Go to it\""))
+        assertTrue(html.contains("', the earlier message this corrects. Go to it'"))
+        assertTrue(html.contains("'<span class=\"msg-alsoans\">Corrects' + (was ? ':' : ' an earlier message') + '</span>'"))
+    }
 }

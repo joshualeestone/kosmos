@@ -387,6 +387,12 @@ object Rooms {
         val preview: LinkPreview.Preview? = null,
         /** The Mac's stored time as it sent it: the order its pages are cut in is this text's, not [at]'s ([withoutGone]). */
         val atRaw: String? = null,
+        /**
+         * kosmos#11180 (the board's #11171): the earlier post of the sender's own that this one corrects, and, on a
+         * replaced post, the newest post that replaced it. Message ids only ([correctionId]); null on an ordinary post.
+         */
+        val corrects: String? = null,
+        val replacedBy: String? = null,
     ) {
         /** What a run is grouped by: the person, an agent, an outside sender; Kosmos never groups. */
         val sender: String get() = when (kind) {
@@ -460,7 +466,8 @@ object Rooms {
                     val words = row["text"] as? String ?: return@forEach
                     val byPerson = row["operator"] == true
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
-                        preview = LinkPreview.parse(row["preview"]), atRaw = atRaw)
+                        preview = LinkPreview.parse(row["preview"]), atRaw = atRaw,
+                        corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id))
                 }
                 "external" -> {
                     val words = row["text"] as? String ?: return@forEach
@@ -665,6 +672,40 @@ object Rooms {
 
     /** The words a row shows: its own, or [moreOnBoard] for a post that has none. */
     fun shownText(r: Row): String = r.text.ifBlank { moreOnBoard }
+
+    /** kosmos#11180: the room JSON's corrects / replacedBy, as the page reads them: a message id (m + digits), never the post's own. */
+    fun correctionId(v: Any?, own: String): String? =
+        (v as? String)?.takeIf { CORRECTION_ID.matches(it) && it != own }
+    private val CORRECTION_ID = Regex("m[0-9]+")
+
+    /*
+     * kosmos#11180: the page's words for a corrected post (web/index.html, kosmos#11171), as the iPhone's (BoardRoom.swift).
+     * The earlier post reads "Replaced by a later message" above its own words, which stay; the later one reads
+     * "Corrects:" with the earlier post's gist when that post is loaded here, "Corrects an earlier message" when not.
+     */
+    const val replacedWords = "Replaced by a later message"
+    const val replacedJumpLabel = "Replaced by a later message. Go to it"
+    fun correctsWords(loaded: Boolean): String = if (loaded) "Corrects:" else "Corrects an earlier message"
+    fun correctsJumpLabel(gist: String): String = "$gist, the earlier message this corrects. Go to it"
+
+    /** pjReplyGist for a room post (the iPhone's Board.replyGist): its first line, an agent's own leading name dropped. */
+    fun gist(r: Row, shownName: String): String {
+        val raw = if (r.kind == Kind.POST && !r.byPerson) Chat.dropSelfName(r.text, listOf(shownName, r.from ?: "")) else r.text
+        return Chat.replyWords(raw).ifEmpty { "a message" }
+    }
+
+    /** The posts a row's marks jump to, when they are loaded here (posts only, never a Kosmos line or an outside row). */
+    fun correctedTarget(r: Row, rows: List<Row>): Row? = r.corrects?.let { id -> rows.firstOrNull { it.id == id && it.kind == Kind.POST } }
+    fun replacedTarget(r: Row, rows: List<Row>): Row? = r.replacedBy?.let { id -> rows.firstOrNull { it.id == id && it.kind == Kind.POST } }
+
+    /**
+     * kosmos#11180: where a mark's jump goes in the room's list, which is reversed: the posts on their way come first
+     * (newest first), then the rows newest first. Null when the post is not loaded here.
+     */
+    fun jumpIndex(rows: List<Row>, pendingCount: Int, id: String): Int? {
+        val at = rows.indexOfFirst { it.id == id }
+        return if (at < 0) null else pendingCount + (rows.size - 1 - at)
+    }
 
     /** What a post says read aloud: who, the words, and the lines under it, as one sentence for the whole row. */
     fun spoken(r: Row, name: String, time: String?): String = listOfNotNull(
