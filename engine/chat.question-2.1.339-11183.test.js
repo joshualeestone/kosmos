@@ -162,6 +162,16 @@ test('#11183 under a bare "Esc to cancel", a "No, and ..." text field is refused
   const older = narrow339.replace(/No, and tell Claude what to do differently\s*$/m, 'No, and tell Claude what to do differently (esc)');
   assert.notEqual(older, narrow339, 'fixture: the label was not changed');
   assert.ok(status.claudePermissionPrompt(older), 'the older plain option was refused');
+  // CONTROL: any other "No, ..." option under that footer reads, as it did before (only the text field's words are refused).
+  const otherNo = older.replace('No, and tell Claude what to do differently (esc)', 'No, keep going');
+  assert.notEqual(otherNo, older, 'fixture: the label was not changed');
+  assert.ok(status.claudePermissionPrompt(otherNo), 'another "No, ..." option was refused');
+});
+
+test('#11183 a capitalised "↑/↓ to navigate · Esc to cancel" footer is a picker: no buttons', () => {
+  const s = '   Select model\n   ❯ 1. Default\n     2. Opus\n   ↑/↓ to navigate · Esc to cancel\n';
+  assert.equal(status.claudePermissionPromptKind(s), 'shape');
+  assert.equal(status.claudePermissionPrompt(s), null);
 });
 
 /* "Enter to confirm · Esc to cancel" is 2.1.287's footer under its usage-limit menu (status.test's BLOCKER 2 screen) and
