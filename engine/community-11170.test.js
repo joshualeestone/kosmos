@@ -94,7 +94,8 @@ test('#11170: per state, for a person and for an agent: sent, queued and handled
     for (const [state, owedPerson, agentWord] of [['sent', false, 'there'], ['queued', false, 'waiting'], ['withheld', false, 'handled'],
       ['deleted', false, 'handled'], ['not_sent', true, null], ['before_on', true, null], ['refused_empty', true, null],
       ['switch_unreadable', true, 'handled'], ['policy_unreadable', true, 'handled'], ['refused_not_company', true, 'handled'],
-      ['refused', false, 'handled'], ['agent_refused', false, 'handled'], ['unreadable', false, 'waiting']]) {
+      ['refused', true, 'handled'], ['agent_refused', false, 'handled'], ['unreadable', false, 'waiting'], ['policy', false, 'handled'],
+      ['held', false, 'waiting'], ['withheld_by_you', false, 'handled']]) {
       status.itemsFor = () => [{ kind: 'comment', reply: true, replyTo: PC, state }];
       const answerOf = cr.answersBy('rae');
       assert.equal(answerOf(PC), agentWord, state + ': an agent\'s comment reads differently than #10151 chose');
