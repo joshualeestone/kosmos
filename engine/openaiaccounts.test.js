@@ -987,6 +987,23 @@ test('kosmos#8593: gpt-6 is recognised: gpt-6-astra sorts first, is verified (no
   assert.equal(old.find((r) => r.default).arg, 'gpt-5.6-terra');
 });
 
+test('kosmos#11130: gpt-6.3-astra sorts first and is the default, above 6.2 and 6, each above its -healthcare twin', () => {
+  // The astra ids a real account's /v1/models returned on 2026-12-14, in the order OpenAI listed them, plus two older
+  // rows. A -healthcare id ties its base on rank (no tier word), so the id order decides, and the base must win.
+  const ids = ['gpt-6-astra', 'gpt-6-astra-healthcare', 'gpt-6.2-astra', 'gpt-6.2-astra-healthcare', 'gpt-6.3-astra',
+    'gpt-6.3-astra-healthcare', 'gpt-5.6-terra', 'gpt-5.5'];
+  const rows = openai.chatModelsFromList(ids.map((id) => ({ id })));
+  assert.deepEqual(rows.map((r) => r.arg), ['gpt-6.3-astra', 'gpt-6.3-astra-healthcare', 'gpt-6.2-astra',
+    'gpt-6.2-astra-healthcare', 'gpt-6-astra', 'gpt-6-astra-healthcare', 'gpt-5.6-terra', 'gpt-5.5'], 'newest astra first');
+  assert.deepEqual(rows.filter((r) => r.default).map((r) => r.arg), ['gpt-6.3-astra'], 'exactly one default, gpt-6.3-astra');
+  const top = rows[0];
+  assert.ok(!top.unverified, 'recognised (the gpt-6 family), so no compatibility marker');
+  assert.match(top.why, /newest and most capable/);
+  // CONTROL: the same account before 6.3 was released keeps gpt-6.2-astra first and as the default.
+  const before = openai.chatModelsFromList(ids.filter((id) => !id.startsWith('gpt-6.3')).map((id) => ({ id })));
+  assert.equal(before.find((r) => r.default).arg, 'gpt-6.2-astra');
+});
+
 test('#2140 item 9 CONTROL: a non-chat variant of a newer tier is still dropped, and a non-gpt unknown is still unverified-last', () => {
   // gpt-5.6-audio: newer version BUT denylisted -> dropped (nonchat wins, #1026 preserved).
   const rows = openai.chatModelsFromList([{ id: 'gpt-5.6-audio' }, { id: 'gpt-5.6-terra' }, { id: 'mystery-model-9' }]);
