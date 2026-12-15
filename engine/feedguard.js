@@ -282,7 +282,7 @@ function secretValue(raw, kind) {
   if (notAValue(v)) return false;
   const first = v.split(/[&,;]/)[0];                        // the next parameter or list item starts here
   if (kind === 'password') return passwordValue(first) || (!/[&,;][^&,;]*[=:]/.test(v) && passwordValue(v));
-  // credentials: admin/tiger22 is a name and its password. A last part that is itself a name (gh/agent-2) is not.
+  // credentials: admin/falcon22 is a name and its password. A last part that is itself a name (gh/agent-2) is not.
   const pair = /^[^\s/:]{1,64}[/:]([^\s/:]+)$/.exec(trimEnd(first));
   if (kind === 'credentials' && pair && pair[1].length >= MIN_SECRET && passwordValue(pair[1])
     && !(NAME_PARTS.test(pair[1]) && plainName(pair[1]))) return true;
