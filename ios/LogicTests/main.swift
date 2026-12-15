@@ -8431,6 +8431,11 @@ do {
           && chatView.contains("wantPinFocus(.undo)") && chatView.contains("wantPinFocus(.unpin)")
           && !chatView.contains("DispatchQueue.main.async { pinFocus = .undo }") && !chatView.contains("DispatchQueue.main.async { pinFocus = .unpin }"),
           "focus goes to Undo after an Unpin, and to Unpin after an Undo, on each drawn copy while the request stands; an unused request is dropped")
+    // Mona Lisa's ruling on PR #11160: open, the words get 4 pt above and below, inside the line's 44 pt minimum (before the
+    // frame), so a single line is unchanged and only wrapped words get the room.
+    check(chatView.contains(".multilineTextAlignment(.leading)\n                        // Open, 4 pt above and below the words")
+          && chatView.contains("                        .padding(.vertical, dmPinOpen ? 4 : 0)\n                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)"),
+          "the open strip gives wrapped words 4 pt above and below, and leaves one line where it was")
     check(Board.dmPinFocusSet > 0 && Board.dmPinFocusSet * 10 <= Board.dmPinFocusWindow, "focus is set after its clear, well inside the request's window (a tenth of it at most)")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
