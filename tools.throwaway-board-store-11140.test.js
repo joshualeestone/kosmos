@@ -66,6 +66,18 @@ test('#11140: a second tb_boot (a board restart) keeps the link and is not refus
   assert.equal(fs.readlinkSync(STORE(work)), path.join(work, 'data', 'Kosmos'));
 });
 
+test('#11140: a link to the board\'s store spelled another way is accepted, not refused', { skip: SKIP }, () => {
+  const work = workFolder();
+  fs.mkdirSync(path.join(work, 'data', 'Kosmos'), { recursive: true });
+  fs.mkdirSync(path.dirname(STORE(work)), { recursive: true });
+  const spelled = work + '/data/../data/Kosmos';   // not path.join, which would tidy the spelling away
+  fs.symlinkSync(spelled, STORE(work));
+  const r = boot(work);
+  assert.doesNotMatch(r.stdout, /refused/, r.stdout);
+  assert.match(r.stdout, /did not come up/, 'tb_boot did not reach the boot itself: ' + r.stdout + r.stderr);
+  assert.equal(fs.readlinkSync(STORE(work)), spelled, 'the link was replaced');
+});
+
 test('#11140: a real folder already where the link goes is refused, not replaced', { skip: SKIP }, () => {
   const work = workFolder();
   fs.mkdirSync(STORE(work), { recursive: true });

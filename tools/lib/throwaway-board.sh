@@ -79,7 +79,9 @@ tb_boot() {
   # else already at that path (put there by a caller before the first boot) is refused rather than replaced.
   local aw_store="$WORK/awhome/Library/Application Support/Kosmos"
   if [ -L "$aw_store" ]; then
-    [ "$(readlink "$aw_store")" = "$D/Kosmos" ] || die "$aw_store links somewhere other than the board's store $D/Kosmos: refused"
+    # The folders are compared, not the link's text: a link to the same folder spelled another way is ours.
+    [ "$(cd "$aw_store" 2>/dev/null && pwd -P)" = "$(cd "$D/Kosmos" && pwd -P)" ] \
+      || die "$aw_store links somewhere other than the board's store $D/Kosmos: refused"
   elif [ -e "$aw_store" ]; then
     die "$aw_store already exists and is not a link to the board's store $D/Kosmos: refused"
   else
