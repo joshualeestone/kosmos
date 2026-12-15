@@ -33,9 +33,30 @@ function firstLine(text) {
 function hhmm(d) {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
+/* kosmos#11172: `date` is a local day (YYYY-MM-DD), or a span of time `{ from, to, hours }` (epoch ms, both ends in)
+   from `feedback day --hours N`, so a session that ran past midnight reads as one stretch. Every reader below takes
+   either, through onDay, listTaskFilesIn and notesBy. */
+function isSpan(date) {
+  return date != null && typeof date === 'object' && Number.isFinite(date.from) && Number.isFinite(date.to);
+}
 function onDay(at, date, dateKey) {
   const d = typeof at === 'string' ? new Date(at) : null;
-  return d && Number.isFinite(d.getTime()) && dateKey(d) === date ? d : null;
+  if (!d || !Number.isFinite(d.getTime())) return null;
+  if (isSpan(date)) return d.getTime() >= date.from && d.getTime() <= date.to ? d : null;
+  return dateKey(d) === date ? d : null;
+}
+/* The local days a span touches, oldest first (each day's notes live in that day's file). Noon steps, so a
+   daylight-saving change cannot skip a day. */
+function spanDays(span, dateKey) {
+  const last = dateKey(new Date(span.to));
+  const d = new Date(span.from);
+  d.setHours(12, 0, 0, 0);
+  const out = [];
+  for (let key = dateKey(d); out.length < 10; d.setDate(d.getDate() + 1), key = dateKey(d)) {
+    out.push(key);
+    if (key >= last) break;
+  }
+  return out;
 }
 
 /* The direct thread's messages from `date`, oldest first, as { d, mine, text }. A message from the agent carries its
@@ -285,6 +306,7 @@ function listTaskFilesIn(dir, date, dateKey) {
       if (err && err.code === 'ENOENT') return false;   // removed since the listing
       throw err;   // cannot be inspected: the digest says so rather than "no change"
     }
+    if (isSpan(date)) return st.mtime.getTime() >= date.from;   // kosmos#11172
     return dateKey(st.mtime) >= date;   // YYYY-MM-DD keys compare in date order
   }).map((n) => {
     // taskchat.read answers [] for a file it cannot open, which would read as "no change": check it can be read here.
@@ -301,7 +323,9 @@ function dayBefore(date, dateKey) {
   return dateKey(d);
 }
 
-const DAY_USAGE = 'Usage: kosmos feedback day [--date YYYY-MM-DD], or kosmos feedback day note "<what you did>"';
+const DAY_USAGE = 'Usage: kosmos feedback day [--date YYYY-MM-DD | --hours N], or kosmos feedback day note "<what you did>"';
+/* kosmos#11172: the longest span `--hours` reads (three days: a long session, and still a page). */
+const HOURS_MAX = 72;
 
 /*
  * kosmos#9552: an agent's own line for work done outside Kosmos (code, builds, reviews), so a build day does not read as
@@ -332,10 +356,11 @@ function readNotes(date, o) {
   }
   return out;
 }
-/* This agent's notes of `date`, as { d, text }. */
+/* This agent's notes of `date` (a day, or a span: every day's file it touches, kosmos#11172), as { d, text }, oldest first. */
 function notesBy(names, date, dateKey, o) {
-  return readNotes(date, o).filter((r) => names.includes(r.by) && onDay(r.at, date, dateKey))
-    .map((r) => ({ d: new Date(r.at), text: r.text }));
+  const days = isSpan(date) ? spanDays(date, dateKey) : [date];
+  return days.flatMap((day) => readNotes(day, o)).filter((r) => names.includes(r.by) && onDay(r.at, date, dateKey))
+    .map((r) => ({ d: new Date(r.at), text: r.text })).sort((a, b) => a.d - b.d);
 }
 /* `feedback day note <text...>`: the words after `note`, joined by one space (the shell may split an unquoted line).
    Returns { ok, count } or { error }. `who` is recordWho's. */
@@ -362,13 +387,20 @@ function addNote(who, args, o) {
 }
 /* kosmos#8948 part 3: `feedback day`'s arguments, for both CLIs: none is today, `--date YYYY-MM-DD` is that day.
    Returns { date } (null for today) or { error, usage }. A day that is not real, or is after today, is refused, as
-   `feedback note --date` refuses it. */
+   `feedback note --date` refuses it.
+   kosmos#11172: `--hours N` (a whole number, 1 to HOURS_MAX) is the last N hours, returned as a span in the same
+   `date` field, so every caller passes it on as it passes a day ({ date, asked: true }) and needs no change. */
 function dayArg(args, now) {
   const a = Array.isArray(args) ? args : [];
   if (a.length === 0) return { date: null };
+  const t = Number.isFinite(now) ? now : Date.now();
+  if (a.length === 2 && a[0] === '--hours') {
+    const n = /^[0-9]{1,3}$/.test(a[1]) ? Number(a[1]) : NaN;
+    if (!(n >= 1 && n <= HOURS_MAX)) return { error: '--hours must be a whole number of hours, from 1 to ' + HOURS_MAX + ' (24 is the last day and night).' };
+    return { date: { from: t - n * 3600000, to: t, hours: n } };
+  }
   if (a.length !== 2 || a[0] !== '--date') return { error: DAY_USAGE, usage: true };
   const fb = require('./feedback');
-  const t = Number.isFinite(now) ? now : Date.now();
   if (!fb.isDateKey(a[1]) || a[1] > fb.dateKey(new Date(t))) return { error: '--date must be a real day, as YYYY-MM-DD, and not after today.' };
   return { date: a[1] };
 }
@@ -424,7 +456,12 @@ function digest(o) {
   // kosmos#8948 part 3: a day the agent asked for (--date; the CLIs pass asked: true) says that day where today says
   // "today". Without it the day is today, as before (o.date is then the caller's own today, as the tests fix it).
   const isToday = o.asked !== true;
-  const when = isToday ? 'today' : 'on ' + date;
+  // kosmos#11172: a span (--hours N) says so where a day says "today", and each timed line carries its day (MM-DD),
+  // since the lines can cross midnight.
+  const span = isSpan(date) ? date : null;
+  const hours = span ? (Number.isInteger(span.hours) ? span.hours : Math.round((span.to - span.from) / 3600000)) : 0;
+  const when = span ? 'in the last ' + hours + (hours === 1 ? ' hour' : ' hours') : isToday ? 'today' : 'on ' + date;
+  const stamp = (d) => (span ? dateKey(d).slice(5) + ' ' : '') + hhmm(d);
   const name = o.name;
   const names = [name, ...(Array.isArray(o.also) ? o.also : [])];
   const readThread = o.readThread || ((n) => { const chat = require('./chat'); return chat.readThread(chat.DIRECT, n).messages; });
@@ -438,7 +475,11 @@ function digest(o) {
   let guideUnsure = false;
   try { guide = isGuide(name) === true; } catch { guide = true; guideUnsure = true; }
 
-  const lines = ['Your day on this computer, ' + date + ' (for your feedback report; nothing here is sent anywhere).',
+  const head = span
+    ? 'Your last ' + hours + (hours === 1 ? ' hour' : ' hours') + ' on this computer, ' + dateKey(new Date(span.from)) + ' ' + hhmm(new Date(span.from))
+      + ' to ' + dateKey(new Date(span.to)) + ' ' + hhmm(new Date(span.to))
+    : 'Your day on this computer, ' + date;
+  const lines = [head + ' (for your feedback report; nothing here is sent anywhere).',
     'Do not copy names, project names, task numbers or your person\'s words into the report: describe what happened.', ''];
   let talk = null;
   let unfilable = false;
@@ -486,7 +527,7 @@ function digest(o) {
     }
     const shown = talk.slice(-MAX_MESSAGES);
     if (shown.length < talk.length) lines.push('  (the last ' + shown.length + ')');
-    for (const t of shown) lines.push('  ' + hhmm(t.d) + ' ' + (t.mine ? 'you' : 'them') + ': ' + t.text);
+    for (const t of shown) lines.push('  ' + stamp(t.d) + ' ' + (t.mine ? 'you' : 'them') + ': ' + t.text);
   }
   lines.push('');
   let changes;
@@ -547,7 +588,7 @@ function digest(o) {
     lines.push('  Code, builds and reviews done outside Kosmos show here only if you note them, one line each: kosmos feedback day note "<what you did>"');
   } else {
     lines.push('Work you noted ' + when + ' outside Kosmos:');
-    for (const n of noted) lines.push('  ' + hhmm(n.d) + ' ' + n.text);
+    for (const n of noted) lines.push('  ' + stamp(n.d) + ' ' + n.text);
   }
   /* kosmos#8948 part 3: a session resumed across days (an account switch) has its work on an earlier day, so an empty
      today points there instead of standing as the whole answer. Only when every section was read and is empty
@@ -556,7 +597,10 @@ function digest(o) {
     && rooms != null && rooms.posts.length === 0 && rooms.sent === 0 && rooms.received === 0 && roomAsks === 0   // kosmos#11059
     && community != null && community.posts.length === 0 && community.comments.length === 0) {   // kosmos#10971
     const before = dayBefore(date, dateKey);
-    if (before) lines.push('', 'Nothing here today. If this session began on an earlier day, read that day too: kosmos feedback day --date ' + before);
+    if (before) {
+      lines.push('', 'Nothing here today. If this session began on an earlier day, read that day too: kosmos feedback day --date ' + before);
+      lines.push('Or read the last 24 hours, across midnight: kosmos feedback day --hours 24');   // kosmos#11172
+    }
   }
   return lines;
 }
@@ -606,4 +650,4 @@ function hadDay(o) {
   return community.posts.length > 0 || community.comments.length > 0;
 }
 
-module.exports = { roomTalk, communityActivity, communityShort, addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, recordWho, listTaskFilesIn, conversation, taskChanges, taskNotes, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };
+module.exports = { roomTalk, communityActivity, communityShort, addNote, readNotes, notesBy, NOTE_MAX, NOTES_PER_DAY, NOTE_USAGE, OUTSIDE_CHANNELS, digest, dayArg, dayBefore, DAY_USAGE, HOURS_MAX, spanDays, recordWho, listTaskFilesIn, conversation, taskChanges, taskNotes, firstLine, hadDay, roomActivity, MAX_MESSAGES, LINE_MAX };

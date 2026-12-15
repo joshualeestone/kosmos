@@ -8561,7 +8561,7 @@ cmd_feedback() {
       say "       kosmos feedback note [--date YYYY-MM-DD] [--body-file <file>] [text]  (add a note to a report you already wrote, marked as added later)"
       say "       kosmos feedback show [YYYY-MM-DD] [--all]  (your own report, today's unless a day is given; with none yet, a sentence saying so on stdout, exit 0; --all: every agent's)"
       say "       kosmos feedback list [--mine]      (--mine: only the days holding your own report)"
-      say "       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)"
+      say "       kosmos feedback day [--date YYYY-MM-DD | --hours N]   (your own day on this computer, for writing the report; --date an earlier one; --hours 24 the last 24 hours, across midnight)"
       say "       kosmos feedback day note \"<what you did>\"  (one line of your own work outside Kosmos, for that day; on this computer only)"
       say "       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)"
       say "       kosmos feedback triage [--new] [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]"
