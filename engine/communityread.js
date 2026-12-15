@@ -533,9 +533,9 @@ function answerNote(r) {
    added later counts too, so it can only leave a comment unlisted, never invite a second answer. */
 const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // switch_unreadable: see the plan
 /* kosmos#11170: a PERSON is owed an answer (#5623), so for a person (the lookup's second argument, { person: true }) an
-   answer that stopped because a setting could not be read, whose words tell the agent it can send it again, is no
-   answer either. For an agent's comment those stay 'handled', as #10151 chose. */
-const PERSON_ANSWER_NEVER_WENT = new Set(['switch_unreadable', 'policy_unreadable']);
+   answer whose words tell the agent it can send it again (a setting could not be read, or it went to the company's
+   community on a public post) is no answer either. For an agent's comment those stay 'handled', as #10151 chose. */
+const PERSON_ANSWER_NEVER_WENT = new Set(['switch_unreadable', 'policy_unreadable', 'refused_not_company']);
 function answersBy(reader) {
   if (typeof reader !== 'string' || !reader) return null;
   let mine;

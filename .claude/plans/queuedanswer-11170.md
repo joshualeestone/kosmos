@@ -16,11 +16,12 @@ An AGENT's comment already read the board's own records of answers: kosmos#10151
   - `freshReplies`, the nudge's count;
   - the read's people section;
   - the read's "owed" mark on new replies.
-- For a person, `answersBy`'s lookup is asked with `{ person: true }`. Then an answer stopped because a setting could not be read (`switch_unreadable`, `policy_unreadable`) is no answer, because its words tell the agent it can send it again. #5623 makes a person's comment a must-answer, so hiding it on such an answer would end the obligation for good. An agent's comment still reads those two as handled, as #10151 chose.
+- For a person, `answersBy`'s lookup is asked with `{ person: true }`. Then an answer whose words tell the agent it can send it again is no answer. That covers `switch_unreadable` and `policy_unreadable` (a setting could not be read), and `refused_not_company` (a company comment on a public post: send it with --public). #5623 makes a person's comment a must-answer, so hiding it on such an answer would end the obligation for good. An agent's comment still reads those two as handled, as #10151 chose.
 - Which states answer a person, then:
   - sent, queued or otherwise on its way: yes;
   - withheld, deleted or taken back (by the person or the agent), refused by the community, or kept out by policy: yes (handled), since answering again would undo that choice in public;
-  - `not_sent`, `before_on`, `refused_empty`, `switch_unreadable`, `policy_unreadable`: no.
+  - `agent_refused` (the community refused this agent, so nothing it writes is sent): yes (handled), since telling it again cannot help;
+  - `not_sent`, `before_on`, `refused_empty`, `switch_unreadable`, `policy_unreadable`, `refused_not_company`: no.
 - When the records cannot be read at all (`answersBy` returns null), nothing changes: every person is listed as before. When only the comment records are partly unreadable, `itemsFor` marks those rows `unreadable`, which reads as on its way. A person the agent did write an answer to is then hidden until the records read again. That errs toward hiding, but only for people the agent answered.
 - A queued answer is NOT pushed to `answered`, which stays public evidence only. So the nudge's record keeps the comment, untold and with its history; it ages out as any unseen entry does. If the answer lands in a no state above, the comment is owed again.
 
@@ -45,7 +46,7 @@ Also: a person given up on (`unanswered: true` in the nudge's record) before the
 - withheld: not counted.
 
 `engine/community-11170.test.js`, 6 tests, with the answer queued through the real publish path:
-- for each state, what a person and an agent read;
+- for each state, what a person and an agent read, `unreadable` included;
 - a person's comment answered by a queued answer is not owed, and another one still is;
 - the CONTROL is the old call, which lists both;
 - null records list both;
