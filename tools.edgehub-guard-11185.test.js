@@ -8,9 +8,9 @@ const assert = require('node:assert/strict');
 const g = require('./tools/windows/edgehub-guard-11185.js');
 const ab = require('./engine/agentbrowser');
 
-const ONE = '### Open tabs\n- 0: (current) [Page] (http://127.0.0.1:5000/)';
-const TWO_HUB = '### Open tabs\n- 0: [Page] (http://127.0.0.1:5000/)\n- 1: (current) [Downloads] (edge://downloads-hub/)';
-const TWO = '### Open tabs\n- 0: [Page] (http://127.0.0.1:5000/)\n- 1: (current) [Other] (about:blank)';
+const ONE = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)';   // as the pinned server printed it on a hosted runner, 12-15
+const TWO_HUB = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)\n- 1: [Downloads](edge://downloads-hub/)';
+const TWO = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)\n- 1: [](about:blank)';
 const good = { tabsText: ONE, files: ['file.csv'], closeMs: 20 };
 const armed = { tabsText: TWO_HUB, files: ['file.csv'] };
 
