@@ -24959,8 +24959,11 @@ const server = http.createServer(async (req, res) => {
     const guideName = guideThread ? ((card && card.sessionName) || name) : null;
     const got = chatpins.pinWords(name);
     if (got.status === 'unreadable') { sendJson(res, 503, { error: 'we could not read this conversation just now' }); return; }
-    if (got.status !== 'ok') { sendJson(res, 200, { pinned: null }); return; }
+    // The excerpt is masked as the thread read masks it (a pin set through another spelling of the guide's name was kept
+    // unmasked); masking already-masked words leaves them as they are.
     const mask = (t) => (guideName ? guideMasked(guideName, t) : t);
+    if (got.status === 'ambiguous') { sendJson(res, 200, { pinned: { ...got.pin, excerpt: mask(got.pin.excerpt) }, words: null, ambiguous: true }); return; }
+    if (got.status !== 'ok') { sendJson(res, 200, { pinned: null }); return; }
     sendJson(res, 200, { pinned: { ...got.pin, excerpt: mask(got.pin.excerpt) }, words: mask(got.words) });
     return;
   }

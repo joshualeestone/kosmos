@@ -37,9 +37,9 @@ function cleanPin(p) {
     by: typeof p.by === 'string' ? p.by.slice(0, BY_MAX) : '',
     setAt: typeof p.setAt === 'string' ? p.setAt : null,
     excerpt: typeof p.excerpt === 'string' ? excerptOf(p.excerpt) : '',
-    // True when the words were longer than the excerpt when pinned: readers say so, and the page reads the whole of
-    // them, without guessing from the excerpt's length (a masked excerpt can be shorter). Absent on a pin kept before.
-    ...(p.cut === true ? { cut: true } : {}),
+    // Whether the words were longer than the excerpt when pinned: readers say so, and the page reads the whole of them,
+    // without guessing from the excerpt's length (a masked excerpt can be shorter). Absent only on a pin kept before.
+    ...(typeof p.cut === 'boolean' ? { cut: p.cut } : {}),
   };
 }
 
@@ -177,7 +177,7 @@ function setPin(agentKey, { at, from, by, mask, onlyIfNone = false, agentRow = f
     by: typeof by === 'string' ? by.slice(0, BY_MAX) : '',
     setAt: new Date(now).toISOString(),
     excerpt: excerptOf(words),
-    ...(Array.from(String(words).toWellFormed()).length > EXCERPT_MAX ? { cut: true } : {}),
+    cut: Array.from(String(words).toWellFormed()).length > EXCERPT_MAX,
   };
   // Read, change and write in one synchronous turn: only the board process writes this file.
   let all;
@@ -219,7 +219,8 @@ function clearPinAt(agentKey, at, from) {
 
 /* The whole of the pinned message's words, for the strip opened on a decision longer than its excerpt (Splinter, 12-14:
    a message not loaded on the page must still open to all of it). { status: 'none' } with no pin, 'gone' when its row is
-   no longer in the conversation, 'unreadable' when the conversation or the pins cannot be read, else
+   no longer in the conversation, 'unreadable' when the conversation or the pins cannot be read, 'ambiguous' (with pin)
+   when two rows now share its time, else
    { status: 'ok', pin, words }. Reads only. */
 function pinWords(agentKey) {
   const key = String(agentKey);
@@ -230,8 +231,8 @@ function pinWords(agentKey) {
   if (got.status === 'unreadable') return { status: 'unreadable' };
   if (got.status === 'no-thread' || !got.hits.length) return { status: 'gone' };
   // Two rows at the pin's time (and sender) since it was set: which one was pinned cannot be told, so no words are given
-  // rather than another message's under the pin.
-  if (got.hits.length > 1) return { status: 'unreadable' };
+  // rather than another message's under the pin. Lasting, so it is not 'unreadable' (which a retry may cure).
+  if (got.hits.length > 1) return { status: 'ambiguous', pin };
   return { status: 'ok', pin, words: rowWords(got.hits[0]) };
 }
 

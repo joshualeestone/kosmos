@@ -292,3 +292,26 @@ test('#11115: GET thread/pin masks the setup guide\'s words as its thread read d
     }
   } finally { setupAssistant.isGuideFolder = real; }
 });
+
+test('#11115: an exactly-280 pin is not called cut in the agent\'s read; 281 is (CONTROL)', async () => {
+  for (const [n, cut] of [[280, false], [281, true]]) {
+    writeThread('leo', [{ at: AT1, text: 'Which day?' }, { at: AT2, from: 'leo', text: 'q'.repeat(n) }]);
+    fs.rmSync(chatpins.fileFor(), { force: true });
+    assert.equal((await pinCall('leo', 'pin', { at: AT2, from: 'leo' })).code, 200);
+    const read = await inbox(leoTok);
+    assert.equal(read.code, 200, read.text);
+    assert.equal(/\(the first 280 characters of it\)/.test(read.text), cut, n + ' characters: ' + read.text.slice(0, 300));
+  }
+});
+
+test('#11115: GET thread/pin answers ambiguous, with no words, when two messages now share the pin\'s time', async () => {
+  writeThread('leo', [{ at: AT2, from: 'leo', text: 'x'.repeat(300) }]);
+  assert.equal((await pinCall('leo', 'pin', { at: AT2, from: 'leo' })).code, 200);
+  writeThread('leo', [{ at: AT2, from: 'leo', text: 'x'.repeat(300) }, { at: AT2, from: 'leo', text: 'another' }]);
+  const res = await fetch(`${base}/api/agent/leo/thread/pin`);
+  const json = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(json));
+  assert.equal(json.ambiguous, true);
+  assert.equal(json.words, null);
+  assert.equal(json.pinned.at, AT2);
+});

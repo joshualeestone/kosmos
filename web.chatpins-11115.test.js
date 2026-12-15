@@ -231,3 +231,36 @@ test('#11115: a long decision pinned while the strip is open is read too; the se
   f.dmPinSet('leo', masked, 'Leo');
   assert.equal(reads.length, 2);
 });
+
+test('#11115: a read answered after the pin changed draws nothing of it; ambiguous and failed each say why', async () => {
+  let answer;
+  const WHOLE = 'u'.repeat(300) + 'OLD';
+  const A = { ...PIN, at: '2026-12-14T14:00:00.000Z', setAt: 's1', excerpt: WHOLE.slice(0, 280), cut: true };
+  const B = { ...PIN, at: '2026-12-14T14:05:00.000Z', setAt: 's2', excerpt: 'a short new decision', cut: false };
+  const { el, f } = withStrip(undefined, () => new Promise((r) => { answer = r; }));
+  f.dmPinSet('leo', A, 'Leo');
+  f.DM_PIN.open = true;
+  f.dmPinSet('leo', A, 'Leo');
+  assert.ok(answer, 'the long decision was not read');
+  f.dmPinSet('leo', B, 'Leo');   // replaced while the read is in flight
+  answer({ ok: true, json: async () => ({ pinned: A, words: WHOLE }) });
+  await new Promise((r) => setImmediate(r));
+  assert.doesNotMatch(el.innerHTML, /OLD/, 'the earlier pin\'s words were drawn under the new one');
+  assert.match(el.innerHTML, /a short new decision/);
+
+  const { el: el2, f: g } = withStrip(undefined, async () => ({ ok: true, json: async () => ({ pinned: A, words: null, ambiguous: true }) }));
+  g.dmPinSet('leo', A, 'Leo'); g.DM_PIN.open = true; g.dmPinSet('leo', A, 'Leo');
+  await new Promise((r) => setImmediate(r));
+  assert.match(el2.innerHTML, /two messages now share its time/);
+  assert.doesNotMatch(el2.innerHTML, /try again/, 'a lasting ambiguity offers a retry');
+
+  const { el: el3, f: h } = withStrip(undefined, async () => { throw new Error('aborted'); });
+  h.dmPinSet('leo', A, 'Leo'); h.DM_PIN.open = true; h.dmPinSet('leo', A, 'Leo');
+  await new Promise((r) => setImmediate(r));
+  assert.match(el3.innerHTML, /could not be read just now\. Close it and open it again to try again\./);
+});
+
+test('#11115: the whole read gives up after 10 seconds (an AbortController signal and a 10000 ms timer)', () => {
+  assert.match(SCRIPT, /const timer = setTimeout\(\(\) => \{ if \(stop\) stop\.abort\(\); \}, 10000\);/);
+  assert.match(SCRIPT, /\/thread\/pin', stop \? \{ signal: stop\.signal \} : undefined\)/);
+});

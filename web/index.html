@@ -7824,9 +7824,9 @@ button.pj-pin-tx { display: block; font: inherit; color: inherit; text-align: le
 /* A phone: the post's words get a full-width line under the kind, who pinned it and Unpin (one line squeezed them to a word). */
 @media (max-width: 560px) { .pjmid:not(:has(#pj-arch-head:not([hidden]), #pj-fed-own-phone:not([hidden]))) .pj-pins { margin-top: -16px; } .pj-pin { flex-wrap: wrap; row-gap: 0; } .pj-pin-by { margin-left: auto; } .pj-pin:not(.pj-pin-undone) .pj-pin-tx { order: 3; flex-basis: 100%; } }   /* margin: the head above leaves 22px; even with the space under the last pin */
 /* kosmos#11115: a direct conversation's current decision, in the room strip's look (.pj-pins), above the thread. */
-.dm-pin { flex: none; margin: 0 0 8px; border-top: 1px solid var(--k-rule); }
+.dm-pin { flex: none; margin: 0 0 8px; border-top: 1px solid var(--k-rule); }   /* flex: none, or #d-talk-box's column shrinks it to its label and its own scroll hides the pin (design shots, 12-14) */
 .dm-pin .pj-pin.open { flex-wrap: wrap; }
-.dm-pin .pj-pin-short { flex: 1 1 100%; order: 5; font-size: 12px; color: var(--label-2); }   /* kosmos#11115: under the opened words, saying they are not the whole message yet */   /* flex: none, or #d-talk-box's column shrinks it to its label and its own scroll hides the pin (design shots, 12-14) */
+.dm-pin .pj-pin-short { flex: 1 1 100%; order: 5; font-size: 12px; color: var(--label-2); }   /* kosmos#11115: its own line at the end of the opened strip, saying the words above are not the whole message */
 @media (max-width: 560px) { .dm-pin .pj-pin:not(.pj-pin-undone) .pj-pin-tx { order: -1; } }   /* a phone: the decision first, who pinned it and Unpin under it (a room puts its kind first) */
 .pj-arch-edge { display: flex; flex-wrap: wrap; gap: .5em; justify-content: center; align-items: baseline; margin: 8px 0 12px; font-size: .8rem; color: var(--k-ink-2); }
 #pj-room.pj-arch-on .msg-bd { opacity: .82; }
@@ -90989,15 +90989,17 @@ const DM_PIN = { session: null, last: null, name: '', open: false, undo: null, b
    cannot, the opened strip says the words are shortened rather than passing them off as the whole. */
 const DM_PIN_EXCERPT = 280;
 const dmPinKey = (pin) => [pin.at, pin.from || '', pin.setAt || ''].join('|');
-// The server says `cut` (from the words as pinned); a pin kept before it said so is judged by its length.
-const dmPinMayBeCut = (pin) => pin.cut === true || (pin.cut === undefined && Array.from(String(pin.excerpt || '')).length >= DM_PIN_EXCERPT);
+// The server says `cut` (from the words as pinned); only a pin kept before it said so is judged by its length.
+const dmPinMayBeCut = (pin) => (typeof pin.cut === 'boolean' ? pin.cut : Array.from(String(pin.excerpt || '')).length >= DM_PIN_EXCERPT);
 function dmPinLine(pin, name) {
   const who = !pin.from ? 'You' : (typeof dmWho === 'function' ? dmWho(pin.from, name) : String(pin.from));
   const full = DM_PIN.open && DM_PIN.full && DM_PIN.full.key === dmPinKey(pin) ? DM_PIN.full : null;
   const whole = full && typeof full.words === 'string' ? full.words : null;
   const words = (whole !== null ? whole : String(pin.excerpt || '')).replace(/\s+$/, '');
   const short = DM_PIN.open && whole === null && dmPinMayBeCut(pin)
-    ? '<span class="pj-pin-short">' + (full && full.failed ? 'Shortened to its first ' + DM_PIN_EXCERPT + ' characters: the whole message could not be read just now. Close it and open it again to try again.' : 'Shortened: reading the whole message.') + '</span>' : '';
+    ? '<span class="pj-pin-short">' + (full && full.ambiguous ? 'Shortened to its first ' + DM_PIN_EXCERPT + ' characters: two messages now share its time, so the whole one cannot be told apart.'
+      : full && full.failed ? 'Shortened to its first ' + DM_PIN_EXCERPT + ' characters: the whole message could not be read just now. Close it and open it again to try again.'
+      : 'Shortened: reading the whole message.') + '</span>' : '';
   const pinner = pin.by === 'the person' ? 'pinned by you'
     : pin.by ? 'pinned by ' + esc(typeof dmWho === 'function' ? dmWho(pin.by, name) : String(pin.by)) : 'pinned';   // a process nobody could name: no name
   const open = DM_PIN.open;
@@ -91061,14 +91063,21 @@ async function dmPinFetchWhole(session, pin) {
   if (DM_PIN.full && DM_PIN.full.key === key && (typeof DM_PIN.full.words === 'string' || DM_PIN.full.busy)) return;
   const mine = { key, busy: true };
   DM_PIN.full = mine;
-  let words = null;
+  let words = null, ambiguous = false;
+  // A read that never answers ends as a failed one after 10 seconds, so the strip never says "reading" for good.
+  const stop = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => { if (stop) stop.abort(); }, 10000);
   try {
-    const r = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/pin');
+    const r = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/pin', stop ? { signal: stop.signal } : undefined);
     const j = r.ok ? await r.json() : null;
-    if (j && j.pinned && dmPinKey(j.pinned) === key && typeof j.words === 'string') words = j.words;
+    if (j && j.pinned && dmPinKey(j.pinned) === key) {
+      if (typeof j.words === 'string') words = j.words;
+      else if (j.ambiguous === true) ambiguous = true;
+    }
   } catch { words = null; }
+  clearTimeout(timer);
   if (DM_PIN.full !== mine || DM_PIN.session !== session) return;   // another conversation, or another pin, meanwhile
-  DM_PIN.full = words === null ? { key, failed: true } : { key, words };
+  DM_PIN.full = words !== null ? { key, words } : ambiguous ? { key, ambiguous: true } : { key, failed: true };
   if (DM_PIN.last && dmPinKey(DM_PIN.last) === key) dmPinSet(session, DM_PIN.last, DM_PIN.name);
 }
 /* kosmos#11115: another conversation was opened. Nothing of the last one's strip carries over: its line, whether it is
