@@ -7324,6 +7324,17 @@ test('kosmos#11093: the page\'s art table and the pictures in web/market-art agr
   assert.ok(rows.length > 30, 'the table is shorter than expected: ' + rows.length);
   const want = new Set();
   for (const [, key, icon] of rows) for (const piece of icon === 'true' ? ['hero', 'tile', 'icon'] : ['hero', 'tile']) want.add(key + '-' + piece + '.webp');
+  // kosmos#11192: the drawn icons, one picture each, in the table tools/team-icons/build.js writes.
+  const drawn = require('./tools/team-icons/build.js');
+  assert.ok(page.includes(drawn.table()), 'the page\'s TEAM_ICONS is not what tools/team-icons/build.js writes');
+  assert.ok(drawn.keys.length >= 77, 'drawn icons: ' + drawn.keys.length);
+  for (const k of drawn.keys) { assert.ok(!want.has(k + '-hero.webp'), k + ' has covers and a drawn icon'); want.add(k + '-icon.webp'); }
+  for (const k of drawn.keys) {
+    const b = fs.readFileSync(nodePath.join(__dirname, 'web', 'market-art', k + '-icon.webp'));
+    const at = b.indexOf('VP8 ');   // a lossy WebP with transparent corners: an ALPH chunk, then the picture's own header
+    assert.ok(b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' && at > 0, k + ' is not a WebP');
+    assert.deepEqual([b.readUInt16LE(at + 14) & 0x3fff, b.readUInt16LE(at + 16) & 0x3fff], [256, 256], k + ' is not 256 square');
+  }
   const have = new Set(fs.readdirSync(nodePath.join(__dirname, 'web', 'market-art')));
   assert.deepEqual([...want].filter((f) => !have.has(f)), [], 'the table names pictures that are not there');
   assert.deepEqual([...have].filter((f) => !want.has(f)), [], 'pictures the table does not name (or an icon its row says it lacks)');

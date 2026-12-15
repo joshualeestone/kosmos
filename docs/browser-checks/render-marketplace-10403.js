@@ -248,8 +248,17 @@ const screen = (page) => page.evaluate(() => {
     chk(xss.ran === 0 && xss.tags === 0, `${name}: markup in catalogue text shows as text, never as elements`, JSON.stringify(xss));
     const odd = await page.evaluate(() => { const i = document.querySelector('#mk-list .mk-tile[data-key="odd"] .mk-icon'); return { cls: i.className, d: i.querySelector('path').getAttribute('d') }; });
     chk(odd.cls === 'mk-icon' && odd.d === 'M5 5h14v14H5z', `${name}: unknown icon and colour names draw the plain square`, JSON.stringify(odd));
-    const sales = await page.evaluate(() => document.querySelector('#mk-list .mk-tile[data-key="sales"] .mk-icon').className);
-    chk(sales === 'mk-icon mk-c-orange', `${name}: a known colour name gets its colour`, sales);
+    const books = await page.evaluate(() => document.querySelector('#mk-list .mk-tile[data-key="books"] .mk-icon').className);
+    chk(books === 'mk-icon mk-c-green', `${name}: a known colour name gets its colour`, books);
+    // kosmos#11192: a team with a drawn icon shows it wherever its heading's icon stood. No board
+    // runs here to serve the picture; server.test.js checks the files.
+    const drawn = await page.evaluate(() => {
+      const t = document.querySelector('#mk-list .mk-tile[data-key="sales"]');
+      const i = t.querySelector('.mk-app img');
+      return i && { src: i.getAttribute('src'), alt: i.getAttribute('alt'), heading: t.querySelectorAll('.mk-icon').length };
+    });
+    chk(drawn && drawn.src === '/market-art/sales-icon.webp' && drawn.alt === '' && drawn.heading === 0,
+      `${name}: a team with a drawn icon shows its own, not its heading's`, JSON.stringify(drawn));
 
     // kosmos#11102: the line under Discover is true of what it shows: some teams planned, then (filter on) every one.
     const subAll = await page.evaluate(() => document.getElementById('mk-sub').textContent);

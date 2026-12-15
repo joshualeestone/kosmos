@@ -11081,6 +11081,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mk-app .mk-icon { width: 100%; height: 100%; border-radius: 0; }
 .mk-app .mk-icon svg { width: 55%; height: 55%; }
 .mk-under .mk-app { width: 40px; height: 40px; }
+.mk-noart .mk-app { width: 52px; height: 52px; box-shadow: 0 0 0 1px rgba(255,255,255,.22), 0 4px 12px rgba(0,0,0,.22); }
 /* kosmos#11188: a team's mark on its project and on its agents' pictures, and a touch of its colour on the project. */
 .tmk { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 22.5%; overflow: hidden;
        box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 12%, transparent); background: var(--k-surface); }
@@ -72846,14 +72847,48 @@ const TEAM_TONES = {
 /* The headings' colours as the light page has them: the dark page's are text colours, too bright for a wash. */
 const TEAM_HEADING_TONES = { blue: '#2c5aa0', green: '#2f7d5a', orange: '#a85600', purple: '#6b4fa0', teal: '#1f7373',
   red: '#b3261e', gold: '#876812', pink: '#a3376a', slate: '#4a5563', indigo: '#3b4aa8' };
+/* kosmos#11192: teams with a drawn icon and no covers, and the colour each one's project wears. Written by
+   tools/team-icons/build.js from the drawings; not edited by hand. */
+const TEAM_ICONS = {
+  'accounting': '#3b6e9b', 'board-and-investor-reporting': '#3a5d9d', 'branding-and-design': '#853d9a',
+  'business-automation': '#3749a0', 'business-development': '#29aeaa', 'business-planning-and-startup': '#3f9757',
+  'business-strategy': '#696077', 'campaign-and-product-launch': '#ae3c29', 'career': '#3a589c',
+  'college-and-scholarship-applications': '#9d394b', 'community-and-volunteer-coordination': '#35a179', 'competitive-intelligence': '#a54031',
+  'compliance-and-audit-preparation': '#44928f', 'content': '#4b728c', 'contract-review-and-management': '#8e487c',
+  'creative-projects': '#a23564', 'customer-insights': '#444892', 'customer-success-and-onboarding': '#299aae',
+  'cybersecurity': '#397a9e', 'data-analysis': '#2987ae', 'demand-and-inventory-planning': '#ae8629',
+  'due-diligence': '#6d8353', 'ecommerce': '#29aea3', 'email-marketing': '#293eae',
+  'estate-and-legacy-organization': '#7c745b', 'event-planning': '#5b389f', 'exec': '#48638e',
+  'family': '#ae5029', 'family-care-coordination': '#438c93', 'finance': '#575f7f',
+  'frontdesk': '#a46a33', 'fundraising': '#9d3a52', 'health': '#30a680',
+  'healthcare-administration': '#2c76ab', 'home': '#a64d30', 'home-buying': '#3764a0',
+  'home-renovation': '#ab562c', 'home-selling': '#9b3b5e', 'hr': '#634492',
+  'insurance-comparison-and-claims': '#37559f', 'learning-and-tutoring': '#2965ae', 'life': '#2998ae',
+  'logistics': '#298aae', 'market-research': '#5f4295', 'marketing': '#9c3b77',
+  'meal-planning': '#5f9b3c', 'money': '#35a279', 'moving-and-relocation': '#62488e',
+  'new-parent-planning': '#407096', 'operations': '#59667d', 'paid-advertising': '#2b55ab',
+  'personal-research': '#8b704b', 'pet-care-coordination': '#ae7729', 'pricing-and-packaging': '#4f8764',
+  'process-improvement-and-documentation': '#29ae88', 'procurement-and-vendor-management': '#ae5829', 'product-strategy-and-management': '#ae6129',
+  'project-management': '#3150a5', 'property-management': '#4d8956', 'proposal-and-rfp': '#9d3951',
+  'public-relations': '#3372a3', 'quality-assurance-and-testing': '#653f97', 'real-estate-investment-research': '#39759d',
+  'retirement-planning': '#ae6329', 'sales': '#36a083', 'seo-and-website-optimization': '#29ae84',
+  'shopping-and-product-research': '#a72f50', 'side-business': '#ae6d29', 'social': '#a6305c',
+  'software': '#47548f', 'support': '#294fae', 'tax-preparation-organization': '#70478f',
+  'tech-support': '#4c618a', 'translation-and-localization': '#2e51a8', 'travel-and-vacation-planning': '#2977ae',
+  'website': '#3a3e9d', 'wedding-planning': '#944258',
+};
+function teamHasIcon(t) {
+  return (marketHasArt(t) && MARKET_ART[t.key].icon) || Boolean(t && Object.prototype.hasOwnProperty.call(TEAM_ICONS, t.key));
+}
 function teamTone(team) {
   if (!team) return '';
+  if (Object.prototype.hasOwnProperty.call(TEAM_ICONS, team.key)) return TEAM_ICONS[team.key];
   if (Object.prototype.hasOwnProperty.call(TEAM_TONES, team.key)) return TEAM_TONES[team.key];
   return team.look && Object.prototype.hasOwnProperty.call(TEAM_HEADING_TONES, team.look.colour) ? TEAM_HEADING_TONES[team.look.colour] : '';
 }
 function teamMark(team, cls) {
   if (!team || !team.key) return '';
-  const own = marketHasArt(team) && MARKET_ART[team.key].icon;
+  const own = teamHasIcon(team);
   if (!own && !team.look) return '';   // this board cannot say how the team looks: nothing, not an empty square
   return '<span class="tmk' + (cls ? ' ' + cls : '') + '"' + (team.label ? ' title="' + esc(marketName(team)) + (team.module ? '' : ' team') + '"' : '') + ' aria-hidden="true">'
     + (own ? '<img src="/market-art/' + esc(team.key) + '-icon.webp" alt="">' : marketIcon(team.look)) + '</span>';
@@ -72878,14 +72913,14 @@ const MARKET_SHELVES = [
 /* The catalogue names every team "<name> Team"; the store shows the name, as its art does. */
 function marketName(t) { return String(t.label || '').replace(/\s+Team$/, ''); }
 function marketApp(t) {
-  const own = marketHasArt(t) && MARKET_ART[t.key].icon;
+  const own = teamHasIcon(t);
   return '<span class="mk-app" aria-hidden="true">' + (own ? '<img src="/market-art/' + esc(t.key) + '-icon.webp" alt="" loading="lazy">' : marketIcon(t.look)) + '</span>';
 }
 function marketArt(t, piece) {
   if (marketHasArt(t)) return '<span class="mk-art' + (MARKET_ART[t.key].dark ? '' : ' mk-lightart') + '"><img src="/market-art/' + esc(t.key) + '-' + piece + '.webp" alt="" loading="lazy"></span>';
   const tone = t.look && MARKET_COLOURS.has(t.look.colour) ? ' mk-t-' + t.look.colour : '';
   const blurb = t.blurb ? String(t.blurb).trim() : '';
-  return '<span class="mk-art mk-noart' + tone + '">' + marketIcon(t.look) + '<b>' + esc(marketName(t)) + '</b>' + (blurb ? '<i>' + esc(blurb) + '</i>' : '') + '</span>';
+  return '<span class="mk-art mk-noart' + tone + '">' + (teamHasIcon(t) ? marketApp(t) : marketIcon(t.look)) + '<b>' + esc(marketName(t)) + '</b>' + (blurb ? '<i>' + esc(blurb) + '</i>' : '') + '</span>';
 }
 function marketLine(t) {
   return t.kind === 'module' ? 'Module' : [typeof t.group === 'string' ? t.group : '', marketCount(t)].filter(Boolean).join(' · ');
