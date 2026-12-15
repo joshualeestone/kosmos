@@ -361,9 +361,10 @@ fun RoomScreen(
         info.visibleItemsInfo.isNotEmpty() && info.visibleItemsInfo.last().index == info.totalItemsCount - 1
     } }
     // At the top, the earlier page reads by itself; so does a read room with nothing drawable but earlier pages (no item
-    // to scroll to). After a failure only Try again reads it.
+    // to scroll to). After a failure only Try again reads it. loadingOlder is a key because a refresh can move the cursor
+    // while a read is out: that read's answer is then dropped, and its end is the only thing left to start the next one.
     val nothingDrawn = state.rows != null && rows.isEmpty()
-    LaunchedEffect(atTop, nothingDrawn, state.older?.cursor) {
+    LaunchedEffect(atTop, nothingDrawn, state.older?.cursor, state.loadingOlder) {
         if (!(atTop || nothingDrawn) || state.olderFailed || !Rooms.canLoadOlder(state)) return@LaunchedEffect
         // A page that just landed moved the cursor before the list laid it out, so atTop may still describe the list
         // without it: wait one frame and look again, so no page is read past what the screen needs.
