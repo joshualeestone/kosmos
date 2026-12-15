@@ -901,7 +901,8 @@ function shownWithin(items, max = REPLIES_SHOWN_MAX, budget = REPLIES_TEXT_BUDGE
 /* The marks file, keyed LOSSLESSLY on the session name (sha256), so two agents whose names share a safeKey never move
    each other's marks. Holds { posts: { <service post id>: { at, id, seen: [ids shown above the mark], held, threads } } }
    (held, #6201: reads in a row a failed page has held the mark, see MARK_HOLD_MAX; threads, #6204: where each thread
-   a read did not finish goes on, see THREADS_MAX). */
+   a read did not finish goes on, see THREADS_MAX), and olderLeft: true when the last read left the older posts because the
+   profile was slow (kosmos#11202, CATCHUP_START_MS). */
 function seenFile(sessionName) {
   const h = require('node:crypto').createHash('sha256').update(String(sessionName)).digest('hex');
   return path.join(store.ROOT, 'communityread', 'replies-seen', h + '.json');
@@ -1010,11 +1011,11 @@ const OLDER_START_MS = 1000;
 /* A test may set a shorter limit (opts.olderStartMs), never a longer one. */
 const olderStartOf = (opts) => (opts && Number.isFinite(opts.olderStartMs) ? Math.min(Math.max(0, opts.olderStartMs), OLDER_START_MS) : OLDER_START_MS);
 /* kosmos#11202: a read after one that left the older posts because the profile was slower than OLDER_START_MS (the marks
-   file's olderLeft) waits up to this long for it instead, one request's timeout, so a slow day does not leave them read
-   after read. Such a read starts no round-2 pages when the profile took longer than OLDER_START_MS (see readRepliesLocked),
-   so round 1 ends within 8 + 8 s and a read that waited READ_WAIT_MS for another still fits the CLI's 30 s. A test may set
-   a shorter limit (opts.catchUpStartMs), never a longer one. */
-const CATCHUP_START_MS = 8000;
+   file's olderLeft) waits up to this long for it instead, so a slow day does not leave them read after read. It is under
+   one request's timeout (timeoutMs, 8 s), so a profile slower than it is left as LATE (olderLeft kept), not as a timed-out
+   failure. Such a read starts no round-2 pages when the profile answered after OLDER_START_MS (profileLong, repliesFor). A
+   test may set a shorter limit (opts.catchUpStartMs), never a longer one. */
+const CATCHUP_START_MS = 7000;
 const catchUpStartOf = (opts) => (opts && Number.isFinite(opts.catchUpStartMs) ? Math.min(Math.max(0, opts.catchUpStartMs), CATCHUP_START_MS) : CATCHUP_START_MS);
 /* { map: remoteId -> { at, id } of each listed post's newest reply, or null for none }; { failed, status } when the
    profile could not be read; null when this agent has no name to look up (then only the newest are read, by both the
@@ -1178,7 +1179,8 @@ let replyReadRunning = false;   // false, or who holds it: 'read' (an agent's re
    waits for ANOTHER agent's own read too (READ_WAIT_MS, shorter), rather than the #4833 review-5 refusal; one after
    another costs the service no more than refuse-and-retry. Review 2 (Opus): both bounds keep a wait plus the read's own
    rounds (#6201: round 1, round 2's ROUND2_START_MS start window and its last batch, 8 s each at most; kosmos#7811:
-   round 1 can run OLDER_START_MS longer, 29 s in all; a refresh of the agent's own name before round 1, at most every 10
+   round 1 can run OLDER_START_MS longer, 29 s in all; kosmos#11202: a catch-up read's round 1 can run CATCHUP_START_MS
+   longer instead, and then starts no round 2, 25 s in all; a refresh of the agent's own name before round 1, at most every 10
    minutes, can add one more request's time and pass 30 s, as it could before) under the CLI's 30 s
    when the wait is for another agent's read (READ_WAIT_MS); a wait on the nudge's count (FRESH_WAIT_MS) can pass it, as
    it could before #6201 (a read that outwaited its caller still ran and moved the marks, so the agent saw
@@ -1521,7 +1523,7 @@ async function repliesFor(sessionName, opts) {
     // Only here is the request stopped: an answer in time is never cancelled.
     if (activity === LATE) { profileSlow = true; giveUp.abort(); pick = postsToRead(own, { marks, activity: null, firstLook }); return []; }
     noName = activity === null && own.older.length > 0;
-    if (catchUp && Date.now() - profileStart > olderStartOf(opts)) profileLong = true;   // kosmos#11202
+    if (catchUp && activity && activity.map && Date.now() - profileStart > olderStartOf(opts)) profileLong = true;   // kosmos#11202
     if (activity && activity.status === 429) round1Limited = true;   // round 2 sends no pages to a service already limiting
     pick = postsToRead(own, { marks, activity, firstLook });
     return Promise.all(pick.posts.slice(own.posts.length).map(roundOne));
@@ -1896,10 +1898,10 @@ async function repliesFor(sessionName, opts) {
      never read as "none anywhere". */
   const looked = threads.filter((th) => !th.failed && !th.gone).length;
   const threadLeft = threads.some((th) => !th.failed && !th.gone && (th.unreadReplies || th.someUnreached || th.olderUnread));
-  if (profileLong) lines.push('(the community was slow to list your older posts, so this read waited for it and read them; deeper replies wait for the next read)', '');
-  if ((pick.olderCount > 0 && !pick.checked) || pick.active > pick.read || failed || threadLeft) {
-    lines.splice(2, 0, '(this read did not reach everything: it looked at ' + looked + ' of your ' + total + (total === 1 ? ' post' : ' posts')
-      + '; the notes below say what it left, and reading again goes on from there)', '');
+  if (profileLong) lines.push('(the community was slow to list your older posts, so this read waited for it and read them)', '');
+  if ((pick.olderCount > 0 && !pick.checked) || pick.active > pick.read || pick.unlisted || failed || threadLeft) {
+    lines.splice(2, 0, '(this read did not reach everything: it read the comments on ' + looked + ' of your ' + total + (total === 1 ? ' post' : ' posts')
+      + '; the notes below say what it left)', '');
   }
   if (again) lines.unshift(AGAIN_LINE, '');
   else if (!writeMarks(sessionName, next, profileSlow)) lines.push('(where you got to could not be saved, so the next read may show these again)', '');
