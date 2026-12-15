@@ -12,7 +12,7 @@ Card: kosmos#11119 (follow-up to #11114). Stacked on `replystatus-11114` (PR #11
 
 The copy line comes first on Windows and after the sentence on the Mac, as each CLI's msg already does; the tests match each line on its own.
 
-The Windows header comment listed a timeout on msg, reply or task message as a Mac/Windows difference. msg and reply now exit 3 on both; a task message with no send id still exits 1 on the Mac (install/kosmos's cmd_task message, `say_unreached ... ; exit 1` when `_sid` is empty) and 3 on Windows, so the header names only that one.
+The Windows header comment listed a timeout on msg, reply or task message as a Mac/Windows difference. msg and reply now exit 3 on both; a task message with no send id still exits 1 on the Mac (install/kosmos's cmd_task message, `say_unreached ... ; exit 1` when `_sid` is empty) and 3 on Windows, so the header names it. It also names a wider one: on reply (this change) and on a task message with a send id (already so), Windows treats any failure not shown to be before the request as a maybe, where the Mac does that only for curl 18, 28, 52 and 56. fetch does not name every post-connect failure the way curl's exit codes do, so narrowing Windows to a list would send an unlisted one back to "Is it running?", the defect this card fixes.
 
 ## Decision: exit 3 on the Mac too
 The card asked to decide. Every other "may have landed" in both CLIs is exit 3 (msg, post, the reply timeout), and the line itself says "do not send it again". Exit 1 contradicted the words for any script that reads the code. Nothing in the repo checks for the old 1 on this path except the #11114 test, which now expects 3.

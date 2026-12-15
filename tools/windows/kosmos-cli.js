@@ -50,7 +50,10 @@
  * 3 "maybe" -- never 1 for a maybe, which would invite the duplicate a retry
  * sends. Deliberate differences: a TIMEOUT on a task message with no send id is
  * also 3 here (the board may already have recorded it), where install/kosmos says
- * 1; and `--help` exits 0 having sent nothing, for every verb including whoami.
+ * 1; on reply, and on a task message with a send id, any failure not shown to be
+ * before the request went is 3 here, where install/kosmos says 3 only for curl's
+ * timeout and cut answers (28, 18, 52, 56) and 1 for the rest; and `--help` exits 0
+ * having sent nothing, for every verb including whoami.
  */
 
 const fs = require('node:fs');
