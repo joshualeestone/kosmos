@@ -4020,11 +4020,12 @@ function claudePermissionPrompt(text) {
   if (CLAUDE_PERMISSION_FOOTER_NEW.test(lines[foot]) && !CLAUDE_CONFIRM_FOOTER.test(lines[foot])
     && opts.some((o) => /^No\b/.test(o.label) && o.label !== 'No')) return null;
   /* kosmos#11183: 2.1.339 writes "Esc to cancel" with a capital, and in a narrow window the footer can be only that, which
-     is also the older layout's footer. The newer layout's "No, and tell Claude what to do differently" is a text field
-     while it is highlighted, and the words typed into it replace that label ("No, use bye"), so a HIGHLIGHTED "No, ..."
-     is refused there unless it ends "(esc)", as the older layout's plain option does. A "No, ..." that is not
-     highlighted is no field, and reads as before. */
-  if (/^\s*Esc to cancel\s*$/.test(lines[foot]) && /^No,/.test(chosen) && !/\(esc\)\s*$/.test(chosen)) return null;
+     is also the older layout's footer. The newer layout's "No, and tell Claude what to do differently" is a text field,
+     and words typed into it replace that label ("No, use bye"), highlighted or not, so the label alone cannot say it is
+     the field. Under that footer any "No, ..." option is refused unless it ends "(esc)", as the older layout's plain
+     option does. Refusing offers no buttons (the prompt is still read as one), the safe side: a button on the field
+     would type its digit into it. */
+  if (/^\s*Esc to cancel\s*$/.test(lines[foot]) && opts.some((o) => /^No,/.test(o.label) && !/\(esc\)\s*$/.test(o.label))) return null;
   /* Measured on 2.1.345 too: "Yes, and don't ask again for: curl *" is a text field while it is highlighted, so a digit
      there is added to the rule ("curl *4") and answers nothing. Someone moved to it at the terminal; they can finish there.
      Refused in the older layouts as well, where it was not measured: no button is the safe answer. */
