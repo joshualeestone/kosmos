@@ -9,12 +9,11 @@
  * orgchartfile.fromModel exactly as Claude's is.
  *
  * Every provider fact below is from its own current docs (2026-09-29; sources on #4560's plan and in the PR),
- * not from memory, except OpenAI's model id, which since kosmos#11130 comes from a measured read: the endpoint,
- * the model id, the inline file shape, the JSON-schema field, where the answer is, `store` and `max_output_tokens`.
- * All three keep a request's saved state by default (xAI: "This behavior is on by default", its generate-text
- * guide), and an org chart
- * names real employees, so every request says `store: false`. Each still keeps what is sent for a while for abuse
- * checks whatever `store` says (KEEPS below, which the consent box shows).
+ * not from memory: the endpoint, the model id, the inline file shape, the JSON-schema field, where the answer is,
+ * `store` and `max_output_tokens`. The one exception is OpenAI's model id, chosen since kosmos#11130 from a
+ * measured read. All three keep a request's saved state by default (xAI: "This behavior is on by default", its
+ * generate-text guide), and an org chart names real employees, so every request says `store: false`. Each still
+ * keeps what is sent for a while for abuse checks whatever `store` says (KEEPS below, which the consent box shows).
  *
  * The provider URLs can be overridden by AGENT_WORKFORCE_ORGCHART_*_URL, for the tests' stub server, and ONLY to this
  * computer (127.0.0.1 or [::1]): no override can name another host. Whatever listens on that local port does get
@@ -49,7 +48,8 @@ function urlFrom(envName, fallback) {
    starts sending, while this one starts once the whole file has arrived. So a phone read stays inside the relay's
    wait only when the upload takes under about 10 s; a slow upload of a large file can still see the relay give up
    first, and a key read cut off that way may still be billed (round 3). Was 300 s, which outlived the relay for
-   every phone read (round 1). */
+   every phone read (round 1). It is the budget for the whole read: a fallback request (kosmos#11130) gets only
+   what the first one left. */
 const TIMEOUT_MS = 110 * 1000;
 let timeoutMs = TIMEOUT_MS;
 /** Tests only: a shorter timeout; null restores the real one. */
@@ -302,8 +302,8 @@ const KNOWN_CODES = new Set([
   'invalid_base64_image', 'image_too_large', 'unsupported_image_media_type', 'image_parse_error', 'server_error',
   'bad_gateway', 'unavailable', 'internal', 'deadline_exceeded', 'invalid_argument', 'invalid_request_error',
 ]);
-/* A refusal as a sentence the person can act on. Built from the status and a KNOWN provider error code only. */
-function refusal(p, status, body, model) {
+/* The provider's error code word in an answer, if it is a KNOWN one, else ''. */
+function errorCode(body) {
   // Nested ({ error: { code } }) or flat ({ code, error: "<message>" }, a shape xAI can send, as grokaccounts reads):
   // `error` is the error only when it is an object, else the code sits at the top level.
   const err = body && typeof body === 'object' ? (body.error && typeof body.error === 'object' ? body.error : body) : {};
@@ -311,7 +311,11 @@ function refusal(p, status, body, model) {
   // `status` ({ code: 403, status: "PERMISSION_DENIED" }), so a numeric code falls through to `status`.
   const word = err && typeof err.code === 'string' && err.code ? err.code : (err && typeof err.status === 'string' ? err.status : '');
   const raw = String(word).toLowerCase().slice(0, 60);
-  const code = KNOWN_CODES.has(raw) ? raw : '';
+  return KNOWN_CODES.has(raw) ? raw : '';
+}
+/* A refusal as a sentence the person can act on. Built from the status and a KNOWN provider error code only. */
+function refusal(p, status, body, model) {
+  const code = errorCode(body);
   if (status === 401 || /invalid_api_key|unauthenticated|api_key_invalid/.test(code)) {
     return p.name + ' did not accept this key. Check it in Settings, AI Models, or use a CSV or Excel export.';
   }
@@ -361,18 +365,28 @@ async function read(reader, prompt, name, media, buf, signal) {
   return got;
 }
 
+/* The least time left that is still worth a second request on the fallback model. */
+const FALLBACK_MIN_MS = 15 * 1000;
+
 async function readOnce(reader, prompt, name, media, buf, signal) {
   const p = reader && PROVIDERS[reader.provider];
-  const first = await readAs(reader, p && p.model, prompt, name, media, buf, signal);
-  if (!first.modelNotFound || !p.fallbackModel || (signal && signal.aborted)) return first;
+  // Nothing was sent: no log line.
+  if (!p) return { ok: false, local: true, because: 'no provider can read this file' };
+  // One time budget for the whole read, both requests included, so a fallback cannot outlast the relay's wait.
+  const deadline = Date.now() + timeoutMs;
+  const first = await readAs(reader, p.model, prompt, name, media, buf, signal, timeoutMs);
+  const left = deadline - Date.now();
+  if (!first.modelNotFound || !p.fallbackModel || (signal && signal.aborted) || left < FALLBACK_MIN_MS) {
+    return first;
+  }
   // kosmos#11130: this key cannot use the preferred model. One more read on the fallback; if that model is missing
   // too, the person is told about the preferred one.
   console.warn('[orgchart] ' + p.name + ' key cannot use ' + p.model + '; reading with ' + p.fallbackModel);
-  const second = await readAs(reader, p.fallbackModel, prompt, name, media, buf, signal);
+  const second = await readAs(reader, p.fallbackModel, prompt, name, media, buf, signal, left);
   return second.modelNotFound ? first : second;
 }
 
-async function readAs(reader, model, prompt, name, media, buf, signal) {
+async function readAs(reader, model, prompt, name, media, buf, signal, budgetMs) {
   const p = reader && PROVIDERS[reader.provider];
   if (!p) return { ok: false, local: true, because: 'no provider can read this file' };   // nothing was sent: no log line
   if (!enabled[reader.provider]) return { ok: false, local: true, because: OFF_WHY[reader.provider] || p.name + ' does not read org charts in Kosmos.' };
@@ -386,7 +400,7 @@ async function readAs(reader, model, prompt, name, media, buf, signal) {
   const ctl = new AbortController();
   const stop = () => ctl.abort();
   if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', stop, { once: true }); }
-  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const timer = setTimeout(() => ctl.abort(), budgetMs);
   const gone = () => (signal && signal.aborted ? 'the read was stopped' : 'reading the file took too long');
   let res;
   let raw;
@@ -431,9 +445,9 @@ async function readAs(reader, model, prompt, name, media, buf, signal) {
   let body = null;
   try { body = JSON.parse(raw); } catch { body = null; }
   if (!res.ok) {
-    const err = body && typeof body === 'object' && body.error && typeof body.error === 'object' ? body.error : {};
+    // Only model_not_found is retried: a permission refusal can be about the key, not the model.
     return { ok: false, because: refusal(p, res.status, body, model), diag: diagnosis(body),
-      modelNotFound: err.code === 'model_not_found' };
+      modelNotFound: errorCode(body) === 'model_not_found' };
   }
   if (!body || (body.status && body.status !== 'completed')) {
     const st = body && ['incomplete', 'failed', 'cancelled', 'in_progress', 'queued', 'requires_action'].includes(body.status) ? ' (' + body.status + ')' : '';
