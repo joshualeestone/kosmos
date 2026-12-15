@@ -279,13 +279,6 @@ function ownBoardPort(env) {
 }
 
 /**
- * kosmos#9764: name an anchor's folders beside its shim (ROOTS_NAME) when the board has its own data folder (a sandbox,
- * or a person's chosen AGENT_WORKFORCE_DATA), and take a stale file away when it has not, so an anchor without one
- * never sends an agent to another folder. Throws when a
- * sandbox's file cannot be written. On the product's path a failed removal is only a failure when the file is still
- * there afterwards (review 6: a shim reading it at logon must not fail a real install's create).
- */
-/**
  * kosmos#11106: write a small anchor file only when its bytes would change. A launch that hands off to the installed
  * copy runs ensureAnchored again with the same engine, and rewriting the same bytes still gave the file a new time,
  * so "did anything change?" could not be read off the files, and each rewrite was one more write a crash could tear.
@@ -300,6 +293,13 @@ function writeAtomicIfChanged(at, body) {
   return true;
 }
 
+/**
+ * kosmos#9764: name an anchor's folders beside its shim (ROOTS_NAME) when the board has its own data folder (a sandbox,
+ * or a person's chosen AGENT_WORKFORCE_DATA), and take a stale file away when it has not, so an anchor without one
+ * never sends an agent to another folder. Throws when a
+ * sandbox's file cannot be written. On the product's path a failed removal is only a failure when the file is still
+ * there afterwards (review 6: a shim reading it at logon must not fail a real install's create).
+ */
 function writeRootsAt(dir, env) {
   const pre = worlds.preWorldEnv(env || {});
   const rootsAt = path.join(dir, ROOTS_NAME);

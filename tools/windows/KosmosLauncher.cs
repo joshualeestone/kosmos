@@ -3026,8 +3026,10 @@ class KosmosLauncher
     }
 
     // kosmos#11106: true only when the shortcut at `at` loads and says exactly what Refresh would write: this exe, this
-    // working folder, this exe's first icon, our description and no arguments. Paths compare without case, as Windows
-    // reads them. Anything it cannot read, or any difference, is false, so the shortcut is written as before.
+    // working folder, this exe's first icon, our description, no arguments, no hotkey and a normal window (the last two
+    // are what a fresh shortcut has, so a shortcut someone changed is still put back, as every launch did before).
+    // Paths compare without case, as Windows reads them. Anything it cannot read, or any difference, is false, so the
+    // shortcut is written as before.
     internal static bool StartMenuShortcutAlreadySays(string at, string exe, string workingDirectory)
     {
         if (!File.Exists(at)) return false;
@@ -3048,11 +3050,15 @@ class KosmosLauncher
             shellLink.GetDescription(description, description.Capacity);
             var arguments = new StringBuilder(1024);
             shellLink.GetArguments(arguments, arguments.Capacity);
+            short hotkey;
+            shellLink.GetHotkey(out hotkey);
+            int showCommand;
+            shellLink.GetShowCmd(out showCommand);
             return string.Equals(target.ToString(), exe, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(folder.ToString(), workingDirectory, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(icon.ToString(), exe, StringComparison.OrdinalIgnoreCase) && iconIndex == 0
                 && string.Equals(description.ToString(), ShortcutDescription, StringComparison.Ordinal)
-                && arguments.Length == 0;
+                && arguments.Length == 0 && hotkey == 0 && showCommand == 1;   // SW_SHOWNORMAL
         }
         catch { return false; }
         finally
