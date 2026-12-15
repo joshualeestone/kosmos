@@ -47,17 +47,21 @@ test('#11125 fail_write CONTROL: a refused connection (7) sent nothing: exit 1, 
   assert.doesNotMatch(r.stdout, /may still have happened/);
 });
 
-test('#11125 every write case list in install/kosmos carries the whole maybe set (the health probe excepted)', () => {
+test('#11125 every write case list in install/kosmos carries the whole maybe set (reads marked as such are excepted)', () => {
   const src = fs.readFileSync(CLI, 'utf8').split('\n');
   const lists = [];
+  const exempt = [];
   src.forEach((line, i) => {
-    if (/_health_/.test(line)) return;   // the health probe is a read: 8 there means not our board
+    // The health probe (8 there means not our board) and a read marked on its own line keep their old lists. Counted
+    // below, so a marker copied onto a write line is seen.
+    if (/_health_|# a read: not the write set/.test(line)) { if (/52\|56/.test(line)) exempt.push(i + 1); return; }
     for (const m of line.matchAll(/(?:^|[\s(:])((?:\*:|1:)?\d+(?:\|(?:\*:|1:)?\d+)+)\)/g)) {
       const codes = m[1].split('|').map((c) => Number(c.replace(/^(\*:|1:)/, '')));
       if (codes.includes(52) && codes.includes(56)) lists.push({ line: i + 1, codes });
     }
   });
   assert.ok(lists.length >= 20, 'the guard found only ' + lists.length + ' lists: its pattern no longer reads the file');
+  assert.equal(exempt.length, 3, 'exempt read lists (the two health probes, cmd_room): ' + exempt.join(', '));
   for (const { line, codes } of lists) {
     for (const c of [8, 18, 52, 55, 56, 92]) assert.ok(codes.includes(c), `install/kosmos:${line} lists ${codes.join('|')} without ${c}`);
   }
@@ -72,4 +76,19 @@ test('#11125 _fb_ask: a feedback WRITE cut off (52) returns 10, which its caller
   assert.match(refused.stdout, /^rc=9$/m, refused.stdout);
   const read = run(`NODE="$(command -v node)"; KOSMOS_HOME=/nonexistent; URL=http://127.0.0.1:1; KOSMOS_AGENT_TOKEN=abc123; kosmos_curl() { return 52; }; _fb_ask show "read your report" || echo "rc=$?"`);
   assert.match(read.stdout, /^rc=9$/m, 'CONTROL: a read that was cut changed nothing: ' + read.stdout);
+});
+
+test('#11125 CONTROL: a READ cut with 8, 55 or 92 keeps its old words (8 is not HTTP, so "running" is not claimed)', { skip: SKIP_POSIX_BASH }, () => {
+  for (const c of [8, 55, 92]) {
+    const r = run(`say_unreached "read that" ${c}`);
+    assert.match(r.stdout, /We could not reach Kosmos to read that\. Is it running/, c + ': ' + r.stdout);
+  }
+  const busy = run('say_unreached "read that" 52');
+  assert.match(busy.stdout, /Kosmos is running but did not answer in time, so we could not read that\. Wait a minute/, busy.stdout);
+});
+
+test('#11125 each _fb_ask write caller turns its 10 (a maybe) into exit 3', () => {
+  const src = fs.readFileSync(CLI, 'utf8');
+  assert.equal((src.match(/\[ "\$fb_rc" -eq 10 \]; then exit 3; fi/g) || []).length, 2, 'feedback write and note');
+  assert.equal((src.match(/_fb_ask daynote [^\n]*\[ "\$_fb_rc" -ne 10 \] \|\| _fb_rc=3;/g) || []).length, 1, 'feedback day note');
 });
