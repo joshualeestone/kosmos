@@ -94,6 +94,10 @@ test('#11131 the other answers, as the Mac: unreadable setting, a refusal, an ol
     const u = board('{}');
     assert.equal(await cli.main(['marketplace', ...args], u.io), 2, JSON.stringify(args));
     assert.match(u.err(), /^Usage: kosmos marketplace on\|off\|status /);
+    // kosmos#11111: the usage line is the Mac's own, word for word (it says which is the default).
+    const macUsage = MAC.match(/KOSMOS_MKT_USAGE="([^"]*)"/);
+    assert.ok(macUsage, 'install/kosmos no longer names KOSMOS_MKT_USAGE');
+    assert.equal(u.err().split('\n')[0], macUsage[1]);
     assert.equal(api(u).length, 0);
   }
 });

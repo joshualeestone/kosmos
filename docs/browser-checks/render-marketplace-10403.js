@@ -1,7 +1,8 @@
 // Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
- * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
+ * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace, on unless `kosmos marketplace off`
+ * (on by default since kosmos#11111).
  *
  * HERMETIC (file://, fetch stubbed, as render-teamsort-5021). The real page, opened the person's way (openCreate, then
  * the Team card). On chromium and webkit:
@@ -930,11 +931,14 @@ const screen = (page) => page.evaluate(() => {
     }
     /* kosmos#11111: on is the board's default, so a first answer of on that lands after the team list was read must not
        mark that list stale (the board read it switched on). The first answer is slowed past the first list read. */
-    const fresh = await run(engine, 'on', null, { settingDelay: 600 });
-    await fresh.page.waitForTimeout(800);
-    const first = await fresh.page.evaluate(() => ({ stale: SEEDED_STALE, seen: MARKET_SEEN, reads: window.__listReads || 0 }));
-    chk(first.reads === 1 && first.seen === true && first.stale === false, `${name}: a first answer of on keeps the team list read before it`, JSON.stringify(first));
-    await fresh.browser.close();
+    {
+      const fresh = await run(engine, 'on', null, { settingDelay: 600 });
+      await fresh.page.waitForTimeout(800);
+      const first = await fresh.page.evaluate(() => ({ stale: SEEDED_STALE, seen: MARKET_SEEN, reads: window.__listReads || 0 }));
+      chk(first.reads === 1 && first.seen === true && first.stale === false, `${name}: a first answer of on keeps the team list read before it`, JSON.stringify(first));
+      chk(fresh.errs.length === 0, `${name}: #11111 no page errors (a first answer of on)`, fresh.errs.join(' | '));
+      await fresh.browser.close();
+    }
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     /* kosmos#11093: a carousel's later cards sit past the edge inside their own scroller, which is the point of it; what
        must fit is the scroller and everything outside one. */

@@ -54,7 +54,8 @@ test('#10403 #11111: GET reads ON with no file, keeps a saved off, and follows t
 });
 
 test('#10403: PUT sets it, refuses anything but true or false, and refuses an agent', async () => {
-  fs.rmSync(sw.FILE, { force: true });
+  sw.setOn(false);   // kosmos#11111: no file reads on, so PUT on starts from off or it proves no write
+  assert.deepEqual(sw.read(), { on: false, ok: true });
   assert.deepEqual((await put({ on: true })).body, { on: true, ok: true });
   assert.deepEqual(sw.read(), { on: true, ok: true });
   assert.equal((await put({ on: 'yes' })).status, 400);

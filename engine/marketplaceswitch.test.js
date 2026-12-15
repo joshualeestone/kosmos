@@ -33,6 +33,8 @@ test('#11111: no file reads ON, and ok', () => {
 });
 
 test('#10403: ON and OFF are kept, and survive a restart', () => {
+  assert.equal(sw.setOn(false).ok, true);   // kosmos#11111: no file reads on, so ON starts from a kept off
+  assert.deepEqual(restarted().read(), { on: false, ok: true });
   assert.equal(sw.setOn(true).ok, true);
   assert.deepEqual(restarted().read(), { on: true, ok: true });
   assert.equal(sw.setOn(false).ok, true);
