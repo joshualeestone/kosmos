@@ -19,8 +19,6 @@ on:
   schedule:
     - cron: '0 11 * * 1'   # Mondays 11:00 UTC, 05:00 CST / 06:00 CDT
   workflow_dispatch:
-  push:   # MEASURE-ONLY, removed before review
-    branches: [edgeguard-11185]
   pull_request:
     paths:
       - engine/agentbrowser.js

@@ -22,7 +22,7 @@ const cp = require('node:child_process');
 const CALL_CAP_MS = 60000;
 const HUB = /downloads-hub/;
 
-/* The tab lines of a browser_tabs list answer ("- 0: (current) [title] (url)" in the pinned server). */
+/* The tab lines of a browser_tabs list answer ("- 1: [Downloads](edge://downloads-hub/)" from the pinned server). */
 function tabLines(text) {
   return String(text || '').split('\n').filter((l) => /^\s*-\s*\d+:/.test(l));
 }

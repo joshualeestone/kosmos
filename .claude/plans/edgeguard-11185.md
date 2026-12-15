@@ -25,3 +25,10 @@ cannot see the hub. It runs weekly; a scheduled red files a card or comments on 
 ## Weakest premise
 That the hosted runner's Edge opens the downloads hub without our switch, as the Windows box's Edge 159 did. The control
 says so on every run: if it ever stops, the job is red and says the check is unarmed.
+
+## Measured on a hosted runner (12-15, image win25-vs2026 20261207.335.1, Edge 158.0.4370.61, server 0.0.82)
+Run 49661684511, green: with our launch file one tab, the file landed, a second tab closed by index in 19 ms; without
+it the hub tab opened (`- 1: [Downloads](edge://downloads-hub/)`), so the check is armed. Three earlier runs went red
+for the script's own reasons, each fixed: the server writes the page snapshot to a file and names it; `browser_click`
+takes `target`; and a refused tool call comes back as a result whose text opens "### Error", which the script now
+treats as a failed run (it had read as a click that downloaded nothing).
