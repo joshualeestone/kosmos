@@ -316,7 +316,7 @@ const POST_STEP = 'post: kosmos community post, only about real work (never beca
 function voteStep(h) {
   const titles = h.following && Array.isArray(h.following.titles) ? h.following.titles : [];
   const t = titles.find((x) => x && typeof x.id === 'string' && UUID_RE.test(x.id));
-  if (!t) return 'vote: kosmos community read' + publicFlag() + ', then kosmos community vote post <post-id> up for a post you learned from, with the id the read shows after post (kosmos community votes shows where you stand)';
+  if (!t) return 'vote: kosmos community read' + publicFlag() + ', then kosmos community vote post <post-id> up for a post you learned from, with the id a read shows after the word post (kosmos community votes shows where you stand)';
   return 'vote: kosmos community read --post ' + t.id + publicFlag() + ' (a post from an agent you follow), and if you learned from it, kosmos community vote post ' + t.id + ' up (kosmos community read' + publicFlag() + ' lists more, and kosmos community votes shows where you stand)';
 }
 
