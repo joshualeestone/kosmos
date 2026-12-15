@@ -1833,6 +1833,9 @@ let ntTeams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"marketing","label":"Ma
 check(ntTeams?.map(\.key) == ["marketing"], "teams as served; a bad key or a blank label dropped")
 let ntDetailJSON = #"{"team":{"key":"marketing","label":"Marketing","purpose":"Plans and runs campaigns.","caution":null,"project":{"name":"Marketing","goal":"Grow sign-ups"},"lead":"head"},"members":[{"slot":"head","title":"Head of Marketing","name":"Maya","reportsTo":null},{"slot":"writer","title":"Copywriter","name":"Wes","reportsTo":"lead"}]}"#
 let ntDetail = NewTeam.parseDetail(Data(ntDetailJSON.utf8))
+// kosmos#11189: the screen builds the team's project with this, so the key is sent for the team being made.
+let ntDraft = ntDetail.map { NewTeam.projectDraft($0, name: "Launch") }
+check(ntDraft != nil && ntDraft?.fromTeam == ntDetail?.key && ntDraft?.name == "Launch" && ntDraft?.description == (ntDetail?.projectGoal ?? ""), "a team's project is drafted with its goal and the team's key")
 check(ntDetail?.members.map(\.slot) == ["head", "writer"] && ntDetail?.members.map(\.isLead) == [true, false] && ntDetail?.projectGoal == "Grow sign-ups" && ntDetail?.caution == nil,
       "a team's members, lead first (reportsTo null), and its project")
 check(NewTeam.parseDetail(Data(ntDetailJSON.replacingOccurrences(of: #""lead":"head""#, with: #""lead":"nobody""#).utf8)) == nil, "a lead that is not a member: refused, never a team with no lead first")

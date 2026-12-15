@@ -545,7 +545,7 @@ struct NewAgentView: View {
         if projectChoice == .new, madeProject == nil {
             let candidates = NewTeam.projectNames(d, taken: projects.map(\.name), count: NewTeam.projectNameTries + 1)
             for (i, want) in candidates.enumerated() {
-                let draftProject = NewProject.Draft(name: want, description: d.projectGoal ?? "", fromTeam: d.key)
+                let draftProject = NewTeam.projectDraft(d, name: want)
                 var built = false
                 let got = await client.throughMac { mac -> URLRequest? in let r = NewProject.request(mac: mac, draft: draftProject); built = r != nil; return r }
                 guard epoch == client.chatEpoch else { return }
