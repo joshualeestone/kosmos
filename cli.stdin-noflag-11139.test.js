@@ -36,6 +36,7 @@ const VERBS = [
   { name: 'msg --corrects', args: ['msg', '--corrects', 'm12'], said: /^\s*Nothing was sent: kosmos msg --corrects <id> needs the new words\.$/m, usage: /Usage: kosmos msg \[/, how: 'kosmos msg --corrects <id> --stdin', send: ['msg', '--corrects', 'm12', '--stdin'] },
   { name: 'post', args: ['post', 'p1'], said: /^\s*Nothing was posted: kosmos post needs a project id, then the message\.$/m, usage: /Usage: kosmos post \[/, how: 'kosmos post --stdin <project-id>', send: ['post', '--stdin', 'p1'] },
   { name: 'reply', args: ['reply'], said: /^\s*Nothing was sent: kosmos reply needs the words to send\.$/m, usage: /Usage: kosmos reply \[/, how: 'kosmos reply --stdin', send: ['reply', '--stdin'] },
+  { name: 'reply --pin', args: ['reply', '--pin'], said: /^\s*Nothing was sent: kosmos reply needs the words to send\.$/m, usage: /Usage: kosmos reply \[/, how: 'kosmos reply --stdin', send: ['reply', '--pin', '--stdin'] },
 ];
 const LAST = 'Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: ';
 

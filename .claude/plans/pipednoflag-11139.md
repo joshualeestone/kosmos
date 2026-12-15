@@ -37,9 +37,10 @@ only the usage, so the agent could believe the message had gone.
 
 - `reply --file a.pdf < words.md` (and post) has a file, so it is not "given no message": the file goes and the text on
   stdin is dropped without a word, as before: kosmos#11143.
-- The command the last line names is the plain form; a caller's other options (--option, --in-reply-to) are theirs to keep.
+- The command the last line names is the plain form; a caller's other options (--option, --pin, --in-reply-to) are theirs to keep.
 
 ## Order with other open PRs
 
-Rebased on main at 875f431c03, which has #11120 and #11136. #11127, #11133 and #11132 are open and change the same two
-files; only #11132 (reply --pin) changes lines next to these (reply's usage text).
+Rebased on main at b1510062c0, which has #11132 (reply --pin). The one conflict was the block for a reply with no words in
+install/kosmos: both sides are kept, its usage text and this branch's first and last lines. #11133 is open and changes
+the same two files, not these lines.
