@@ -16,9 +16,11 @@ Builder: Baron Draxum.
    - A row from an older board that sends no `lastSaid` prints as before.
 2. **An open task whose title names a date that has passed gets a gentle mark** (not on a held, built or
    repeating task: closing those is not the reader's call; review 3):
-   `[its title names 2026-12-10, which has passed: close it, or restate it with kosmos task edit]`
+   `[its title names 2026-12-10, which has passed: if that was its deadline, close it or restate it with kosmos task edit]`
    - It appears on the plain list, the compact lists and the across-project lists.
    - It does nothing else: no close, no message to anyone, no hold.
+   - It says "if that was its deadline": a title can name a past date as history ("the 2026-12-10 incident"),
+     and an unconditional "close it" would push an agent toward closing live work. (Reviews 2 and 6.)
    - Only `YYYY-MM-DD` dates that are real calendar dates count. "Passed" is the computer's local day, as
      `engine/localstamp.js` `dayPassed` reads a due date.
    - If several dates are in the title, the mark shows only when every one of them has passed, and names the
