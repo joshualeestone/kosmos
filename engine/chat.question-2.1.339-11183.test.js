@@ -118,7 +118,9 @@ test('#11183 the 2.1.339 permission prompt, with its capitals, is read as one', 
 
 /* Every capture in test-support/claude-screens, with "enter/esc/space/tab to" capitalised as 2.1.339 writes them, reads
    exactly as the capture does: the capitals change nothing else, on any form or prompt (and on a highlighted Submit or
-   free row of the tick-several form, whose hint is compared in lower case by claudeQuestionMenu and by the walk to Submit). */
+   free row of the tick-several form, whose hint is compared in lower case by claudeQuestionMenu and by the walk to Submit).
+   It compares the branch with itself, so it cannot see an older screen that reads differently from main: the older-layout
+   tests below are for that. */
 test('#11183 every capture reads the same with its key words capitalised', () => {
   const dir = path.join(__dirname, '..', 'test-support', 'claude-screens');
   const cap = (s) => s.replace(/\b(enter|esc|space|tab) to /g, (m, w) => w[0].toUpperCase() + w.slice(1) + ' to ');
@@ -166,15 +168,14 @@ test('#11183 under a bare "Esc to cancel", a "No, and ..." text field is refused
   const typed = narrow339.replace(/No, and tell Claude what to do differently\s*$/m, 'No, use bye');
   assert.notEqual(typed, narrow339, 'fixture: the label was not changed');
   assert.equal(status.claudePermissionPrompt(typed), null, 'a digit would be typed into the field holding typed words');
-  // CONTROL: a "No, ..." option that is NOT highlighted is no field, and reads as before.
-  const lines = older.split('\n');
-  const hi = lines.findIndex((l) => /^\s*❯ 3\. No, and/.test(l));
-  assert.ok(hi > 0, 'fixture: option 3 is not the highlighted one');
-  lines[hi] = lines[hi].replace('❯ 3. No, and tell Claude what to do differently (esc)', '  3. No, keep going');
+  // ... and so is the field holding typed words when another option is highlighted: the label cannot say it is no field.
+  const lines = typed.split('\n');
+  const hi = lines.findIndex((l) => /^\s*❯ 3\. No, use bye/.test(l));
   const one = lines.findIndex((l) => /^\s+1\. Yes\s*$/.test(l));
-  assert.ok(one > 0, 'fixture: option 1 not found');
+  assert.ok(hi > 0 && one > 0, 'fixture: the options were not found');
+  lines[hi] = lines[hi].replace('❯ 3.', '  3.');
   lines[one] = lines[one].replace('  1. Yes', '❯ 1. Yes');
-  assert.ok(status.claudePermissionPrompt(lines.join('\n')), 'a "No, ..." option that is not highlighted was refused');
+  assert.equal(status.claudePermissionPrompt(lines.join('\n')), null, 'a button was offered for the field holding typed words');
 });
 
 test('#11183 a capitalised "↑/↓ to navigate · Esc to cancel" footer is a picker: no buttons', () => {
