@@ -551,6 +551,9 @@ extension Board {
     // The strip's most, as a share of the screen's height, scrolling past it, so opened pins never squeeze the thread away
     // (the board's .pj-pins max-height: 40vh).
     static let roomPinsMaxShare: CGFloat = 0.4
+    // A room read may replace the pins only when it started after the last pin, Unpin or Undo was answered: reads are
+    // numbered as they start, and `changedAt` is the number reached when the answer came.
+    static func roomPinsReadApplies(read: Int, changedAt: Int?) -> Bool { read > (changedAt ?? 0) }
     // When an Unpin takes another kind's Undo away, the announcement says so (the board's pin click handler).
     static func roomUnpinned(_ kind: String, undoGone: String?) -> String {
         roomUnpinned(kind) + (undoGone.map { " The Undo for \(roomPinKindWords($0)) has gone." } ?? "")
@@ -580,7 +583,8 @@ extension Board {
         for case let p as [String: Any] in list {
             guard let kind = p["kind"] as? String, kind.range(of: #"^[a-z0-9-]{1,32}$"#, options: .regularExpression) != nil,
                   let id = p["id"] as? String, !out.contains(where: { $0.kind == kind }) else { continue }
-            // The post through the room's own row reading, so a pinned post says what it says in the thread.
+            // The post through the room's own row reading, so a pinned post says what it says in the thread. The wrapper
+            // holds only `rows`, so this reading never reaches `pinned` again.
             var row: RoomRow? = nil
             if let r = p["row"] as? [String: Any], r["kind"] as? String == "post",
                let data = try? JSONSerialization.data(withJSONObject: ["rows": [r]]) {
