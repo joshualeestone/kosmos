@@ -1077,6 +1077,22 @@ test('#11144: a holder whose part is closed is not listed, and does not count to
   } finally { w.restore(); }
 });
 
+test('#11144: past three other holders with parts of their own, the line names three and counts the rest', () => {
+  const names = ['cpa', 'cpb', 'cpc', 'cpd', 'cpe'];
+  const w = world(names.map((name) => ({ name })));
+  try {
+    const n = taskOn(w, w.key.cpa, 'ship the festival');
+    for (const [i, who] of ['cpb', 'cpc', 'cpd', 'cpe'].entries()) {
+      assert.ok(tasks.addPart(w.pid, n, { sentence: 'stage ' + (i + 1), who: w.key[who] }).ok !== false, 'fixture: addPart ' + who + ' refused');
+    }
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.cpb, note: 'stage up' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.cpa);
+    assert.ok(mine, 'fixture: the first holder was not nudged');
+    assert.ok(mine.text.includes('their own: ' + w.key.cpb + ' ("stage 1"), ' + w.key.cpc + ' ("stage 2"), ' + w.key.cpd + ' ("stage 3") and 1 more.'), mine.text);
+    assert.ok(!mine.text.includes('stage 4'), 'named a fourth part past the cap: ' + mine.text);
+  } finally { w.restore(); }
+});
+
 test('#11144: an unnamed mark on a shared task keeps the #8067 words, adds the time and checks, and promises no end', () => {
   const w = world([{ name: 'unfirst' }, { name: 'unsecond' }]);
   try {
@@ -1086,7 +1102,7 @@ test('#11144: an unnamed mark on a shared task keeps the #8067 words, adds the t
     assert.ok(tasks.setBuilt(w.pid, n, { note: 'an unnamed caller' }).ok, 'fixture: the mark refused');
     const mine = pass(w).calls.find((c) => c.session === w.key.unsecond);
     assert.ok(mine, 'fixture: the holder was not nudged');
-    assert.match(mine.text, new RegExp('It is already marked built ' + WHEN.source + ', but the mark carries no name, so it covers nobody\\. Its done-when checks not yet reported met: 1 \\("it opens"\\)\\.'), mine.text);
+    assert.match(mine.text, new RegExp('It is already marked built ' + WHEN.source + ', but the mark carries no name, so it covers nobody\\. Your own part, "test the app", is still open\\. Its done-when checks not yet reported met: 1 \\("it opens"\\)\\.'), mine.text);
     assert.ok(!mine.text.includes('Kosmos stops nudging you about it'), 'promised an end the command may not deliver: ' + mine.text);
   } finally { w.restore(); }
 });
