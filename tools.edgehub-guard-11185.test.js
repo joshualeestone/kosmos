@@ -51,6 +51,9 @@ test('#11185: tab lines and the download ref are read from the pinned server\'s 
   assert.equal(g.downloadRef('- link "other" [ref=e2]'), null);
   assert.equal(g.snapshotPath('### Snapshot\n- [Snapshot](C:\\T\\page-1.yml)'), 'C:\\T\\page-1.yml');
   assert.equal(g.snapshotPath('### Snapshot\n- link "download" [ref=e2]'), null);
+  assert.equal(g.toolRefused({}, '### Error\nInvalid arguments for tool "browser_click"'), true);
+  assert.equal(g.toolRefused({ isError: true }, ''), true);
+  assert.equal(g.toolRefused({}, '### Result\n- 0: (current) [](http://127.0.0.1:1/)'), false);
 });
 
 test('#11185: the launch is configFor\'s Windows launch, our Edge file on the one run only', () => {
