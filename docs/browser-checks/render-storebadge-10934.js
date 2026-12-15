@@ -177,13 +177,13 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       await page.focus('#sbadge-x');
       const before = await page.evaluate(() => document.activeElement ? document.activeElement.id : '');
       await page.keyboard.press('Enter');
-      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '', label: a ? a.getAttribute('aria-label') : null, inCreate: !!(a && a.closest('#panel-create')) }; });
+      const k = await page.evaluate(() => { const a = document.activeElement; return { gone: !document.getElementById('sbadge'), tag: a ? a.tagName : '', id: a ? a.id : '', tab: a ? a.getAttribute('data-tab') : null, tabindex: a ? a.getAttribute('tabindex') : null, outline: a ? getComputedStyle(a).outlineStyle : '', underline: a ? getComputedStyle(a).textDecorationLine : '', label: a ? a.getAttribute('aria-label') : null, inCreate: !!(a && a.closest('#panel-create')) }; });
       // A keyboard landing shows where it landed and has a name: an open section with the kbd-landed ring (#4961), or
       // the screen's own lit tab (focusBoardHome), which draws its own ring. Nothing on the page is changed to get there.
       const landed = where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'solid' && !!k.label
         : where === 'conversation' ? k.id === 'd-sec-talk' && k.outline === 'solid' && !!k.label
         : where === 'create' ? k.id === 'create-back' && k.inCreate
-        : where === 'create-step' ? k.id === 'cstep-role-title' && k.inCreate && k.outline !== 'none'   // its ring (the designed one since kosmos#11111)
+        : where === 'create-step' ? k.id === 'cstep-role-title' && k.inCreate && k.underline === 'underline'   // its mark: an underline since kosmos#11111
         : k.tab === where && k.outline !== 'none';
       say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'settings' || where === 'conversation' ? 'its open section, with the landing ring' : where === 'create' ? 'its first control (Back)' : where === 'create-step' ? 'its step heading' : 'its own tab, with its ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();

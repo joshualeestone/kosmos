@@ -1713,12 +1713,13 @@ body:has(#panel-create:not([hidden]) :is(#cstep-market, #cstep-marketteam):not([
 #pjs-rename-folder-text:focus { outline: none; }
 /* kosmos#11111: New Agent's step titles are focused by the page (tabindex -1, never a Tab stop) to move a screen reader
    to the new screen, and Chromium drew its notched ring round them on Windows. No ring after a click; after a key
-   (Enter on a card, a tile, a heading or Add) a designed ring, so a keyboard user still sees where they landed
-   (Splinter, 12-14: keyboard focus keeps it). These six are every heading in New Agent the page focuses; a check in
+   (Enter on a card, a tile, a heading or Add) an underline under the words, so a keyboard user still sees where they
+   landed (Splinter, 12-14: keyboard focus keeps it). Not a box: a ring round the whole heading read as a text field
+   (Mona's ruling on PR #11135), and an underline follows the words on every line without moving the layout. These six are every heading in New Agent the page focuses; a check in
    render-marketplace-10403 lists them from the page and fails on a seventh. */
 :is(#cstep-role-title, #cstep-team-title, #cstep-market-title, #mk-team-title, #tc-title, #gs-title):focus { outline: none; }
 :is(#cstep-role-title, #cstep-team-title, #cstep-market-title, #mk-team-title, #tc-title, #gs-title):focus-visible {
-  outline: 2px solid var(--label-3); outline-offset: 4px; border-radius: 4px; }
+  outline: none; text-decoration: underline 2px var(--label-3); text-underline-offset: 6px; }
 #pjs-save-live:empty { display: none; }
 /* Narrow screens drop the update notice's version line. */
 @media (max-width: 720px) {
@@ -10078,7 +10079,7 @@ html:not([data-layout="consolidated"]) #pj-one-agents .pj-member .pj-face.pjd.pj
 #cstep-guided input[type="text"] { flex: 1 1 auto; width: 100%; min-width: 0; }
 @media (max-width: 560px) { #cstep-guided select { flex-basis: 100%; width: 100%; } }
 #cstep-guided .sfoot { margin-top: var(--space-7); }
-/* The title takes focus on arrival for a screen reader; its ring is New Agent's titles' rule (kosmos#11111). The
+/* The title takes focus on arrival for a screen reader; its focus mark is New Agent's titles' rule (kosmos#11111). The
    line about later questions is the step's, not the last field's help, so it stands apart from that box. */
 #gs-later { margin-top: var(--space-7); }
 #cstep-teammake .mstep:has(> #tc-account-row[hidden]) { padding-left: 0; }
