@@ -74,13 +74,13 @@ tb_boot() {
   # kosmos#11140: one store for the board and its agents. The board's store is $D/Kosmos (AGENT_WORKFORCE_DATA), but
   # an agent made on it writes its sender token under its own HOME ($WORK/awhome/Library/Application Support/Kosmos),
   # where the board never reads, so the board could prove no agent token and refused every agent-token verb. On a
-  # real install the two are one folder; a link makes them one here. Kept on a second boot (a board restart); a real
-  # folder already there means an agent wrote outside the board's store, so it is refused rather than replaced.
+  # real install the two are one folder; a link makes them one here. Kept on a second boot (a board restart). Anything
+  # else already at that path (put there by a caller before the first boot) is refused rather than replaced.
   local aw_store="$WORK/awhome/Library/Application Support/Kosmos"
   if [ -L "$aw_store" ]; then
     [ "$(readlink "$aw_store")" = "$D/Kosmos" ] || die "$aw_store links somewhere other than the board's store $D/Kosmos: refused"
   elif [ -e "$aw_store" ]; then
-    die "$aw_store already exists as a folder, so an agent wrote outside the board's store $D/Kosmos: refused"
+    die "$aw_store already exists and is not a link to the board's store $D/Kosmos: refused"
   else
     mkdir -p "$WORK/awhome/Library/Application Support" && ln -s "$D/Kosmos" "$aw_store" \
       || die "could not link $aw_store to the board's store"
