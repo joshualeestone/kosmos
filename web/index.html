@@ -11134,6 +11134,28 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mk-app .mk-icon svg { width: 55%; height: 55%; }
 .mk-under .mk-app { width: 40px; height: 40px; }
 .mk-under .mk-app img { transform: scale(1.09); }
+/* kosmos#11188: a team's mark on its project and on its agents' pictures, and a touch of its colour on the project. */
+.tmk { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 22.5%; overflow: hidden;
+       box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 12%, transparent); background: var(--k-surface); }
+.tmk > img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 0; }
+.tmk > .mk-icon { width: 100%; height: 100%; border-radius: 0; }
+.tmk > .mk-icon svg { width: 62%; height: 62%; }
+.tmk.tmk-badge { position: absolute; left: -5px; bottom: -4px; width: 15px; height: 15px; border-radius: 4px; box-shadow: 0 0 0 2px var(--k-surface); z-index: 2; }
+.agauge > .tmk.tmk-badge { left: 4px; bottom: 4px; width: 24px; height: 24px; border-radius: 7px; }
+.dav-wrap > .tmk.tmk-badge { left: 0; bottom: 0; width: 28px; height: 28px; border-radius: 8px; }
+.lav:has(> .tmk) { position: relative; overflow: visible; }
+.lav:has(> .tmk) > .lavtint { border-radius: 50%; }
+.pjname > .tmk { width: 30px; height: 30px; }
+.pj-list.asgrid .pj-row .pjname:has(> .tmk) { align-items: center; }
+.pj-list.asgrid .pj-row .pjname:has(> .tmk) .pj-unread { align-self: center; }
+.pj-row.has-team { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--team-tone) 15%, transparent), transparent 84px); }
+.pjmid.has-team { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--team-tone) 17%, transparent), transparent 60px); }
+#pj-one-team { display: grid; flex: none; }
+#pj-one-team[hidden] { display: none; }
+.dteam { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; color: var(--label-2); }
+.dteam { align-self: center; }
+.dteam[hidden] { display: none; }
+.dteam .tmk { width: 18px; height: 18px; border-radius: 5px; }
 .mk-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 22px; }
 .mk-rows.mk-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mk-tile.mk-row { flex-direction: row; align-items: center; gap: 12px; padding: 10px 2px; min-height: 0; border: 0; border-radius: 0;
@@ -14598,6 +14620,7 @@ window.kosmosMeasureScrollbarWidth();
         <span class="dname" id="d-name"></span>
         <!-- #3385: the title sits directly under the name (name -> title -> status). -->
         <div class="detail-meta" id="d-meta"></div>
+        <span class="dteam" id="d-team" hidden></span>
         <!-- ⚠️ THE SAME BADGE THE CARD DRAWS, off the same three derivations
              (`cardStOf` for the class, `stateCopyOf` for the word -- the shared
              wrapper over STATE_COPY that also names a restarting cause, #2019 --
@@ -18928,6 +18951,7 @@ window.kosmosMeasureScrollbarWidth();
                There was nothing to reuse. Same 24-box, 1.8 stroke, currentColor
                idiom as every other inline icon here. -->
           <button class="linkish pj-settings-cog" id="pj-settings-link" type="button" aria-label="Project settings" title="Project settings"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <span id="pj-one-team" hidden></span>
           <h2 class="dname" id="pj-one-name"></h2>
           <!-- kosmos#5391 (Josh, 2026-10-06 08:11: "a pause project button on the actual project"): one click beside the
                title, the same pause as Settings' #pj-one-pause (#4771, PUT /api/project/<id> {paused}). -->
@@ -26656,7 +26680,7 @@ function card(a) {
   const pres = `<span class="pres ${m.pres}"><span class="vh">${PRESSAY[m.pres]}</span></span>`;
 
   return `<div class="acard ${boardMods(a, m)}" data-agent="${esc(a.sessionName)}"${answerAttrs(a)}${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-    <div class="agauge">${ring(a)}${pres}${badge}${dmBadge(a)}</div>
+    <div class="agauge">${ring(a)}${pres}${badge}${dmBadge(a)}${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>
     <div class="aname"><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</div>${typeof starBtn === 'function' ? starBtn(a) : ''}
     <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}${twinNote(a)}</div>
     <div class="astate st-${m.st}"${typeof stateReadAttrs === 'function' ? stateReadAttrs(a, say) : pillTitle(say)}>${glyphOf(a)}<b>${esc(copy.label)}</b>${pillVh(say)}</div>
@@ -26849,7 +26873,7 @@ function lrow(a) {
     ? `<span class="bar unknown"></span><span class="pct"><span aria-hidden="true">–</span><span class="vh">${memu.aria}</span></span>`
     : `<span class="bar"><i class="${band}" style="width:${pct}%"></i></span><span class="pct">${memPrint(a.context, pct)}</span>`;
   return `<div class="lrow ${boardMods(a, m)}" data-agent="${esc(a.sessionName)}"${answerAttrs(a)}${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-    <div class="lav">${av}${lrowRing(a)}${m.st === 'attn' ? LROW_WARN : ''}<span class="pres lpres ${m.pres}" aria-hidden="true"></span></div>${dmBadge(a)}
+    <div class="lav">${av}${lrowRing(a)}${m.st === 'attn' ? LROW_WARN : ''}<span class="pres lpres ${m.pres}" aria-hidden="true"></span>${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>${dmBadge(a)}
     <div class="lname"><b><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</b>${m.st === 'working' ? LROW_WORK : ''}${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
     <div class="ltitle">${twinNote(a) ? twinNote(a) + ' ' : ''}${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
     <!-- #569: the said line stacks INSIDE the state cell -- the seven-slot
@@ -48118,6 +48142,8 @@ let DETAIL_FROM_PROJECT = null;
    poll redraws it only when that changed. */
 function avatarKey(a) { return a ? a.sessionName + ':' + (a.hasAvatar ? 1 : 0) + ':' + (a.avatarVer || 0) : ''; }
 function renderAvatar(a) {
+  { const te = document.getElementById('d-team');   // kosmos#11188: which team this agent came with, by name
+    if (te) { te.innerHTML = a && a.team ? teamMark(a.team) + '<span>' + esc(marketName(a.team)) + ' team</span>' : ''; te.hidden = !(a && a.team); } }
   const img = document.getElementById('d-img');
   img.__avKey = avatarKey(a);
   const ini = document.getElementById('d-initials');
@@ -73895,6 +73921,20 @@ const MARKET_ART = {
   'year-end-close': { dark: true, icon: true },
 };
 let MARKET_FROM = '';   // the shelf the open team's tile was clicked on, for Back
+/* kosmos#11188: a team's look outside the store: its mark on the project it made and on its agents. `team` is
+   { key, label, look } from the board; no team (a hand-made project, an agent made alone) draws nothing. */
+const TEAM_TONES = { 'month-end-close': '#4a5bb5', 'support-inbox': '#12806f' };
+function teamTone(team) {
+  if (!team) return '';
+  if (Object.prototype.hasOwnProperty.call(TEAM_TONES, team.key)) return TEAM_TONES[team.key];
+  return team.look && MARKET_COLOURS.has(team.look.colour) ? 'var(--mk-' + team.look.colour + ')' : '';
+}
+function teamMark(team, cls) {
+  if (!team || !team.key) return '';
+  const own = marketHasArt(team) && MARKET_ART[team.key].icon;
+  return '<span class="tmk' + (cls ? ' ' + cls : '') + '" title="' + esc(marketName(team)) + ' team" aria-hidden="true">'
+    + (own ? '<img src="/market-art/' + esc(team.key) + '-icon.webp" alt="">' : marketIcon(team.look)) + '</span>';
+}
 function marketHasArt(t) { return Boolean(t && Object.prototype.hasOwnProperty.call(MARKET_ART, t.key)); }
 /* The shelves of Discover, in order. Editorial picks by key: a key the catalogue does not list is skipped, and a shelf
    left with nothing is not drawn. "top" ranks one heading in marketOrder. Every team is also reachable
@@ -80053,9 +80093,9 @@ function pjMember(m, suppressTold, withMinus, hideState) {
        and by the same mechanism. `m` is the member row from projects.describe,
        which carries avatarVer. */
     ? '<span class="lav pj-face' + dotCls + '" aria-hidden="true"><img src="'
-      + avatarSrc(m.sessionName, m.avatarVer) + '" alt="">' + memRing + warn + reachMark + '</span>'
+      + avatarSrc(m.sessionName, m.avatarVer) + '" alt="">' + memRing + warn + reachMark + (m.team ? teamMark(m.team, 'tmk-badge') : '') + '</span>'
     : '<span class="lav pj-face' + dotCls + '" aria-hidden="true" style="background:' + discTint(m.name)
-      + ';color:' + discInk(m.name) + '">' + esc(initials(m.name)) + memRing + warn + reachMark + '</span>';
+      + ';color:' + discInk(m.name) + '">' + esc(initials(m.name)) + memRing + warn + reachMark + (m.team ? teamMark(m.team, 'tmk-badge') : '') + '</span>';
   /* #2019: a restarting member is NOT "unseen" -- .unseen draws the dashed
      "slot waiting / cannot see this" border the restarting state refuses on every
      other surface (the card pill is deliberately SOLID). Suppress it for
@@ -81145,13 +81185,15 @@ function projectCard(p, unreadable, depth, childCount, lastKid) {
   const treeCaret = subs
     ? '<span class="pjtreefold" data-pjtreefold="' + esc(p.id) + '" aria-hidden="true">▾</span>'
     : '';
-  return '<button class="pj-row' + (pill.cls === 'attn' ? ' attn' : '') + (p.id === PJ_CURRENT ? ' open' : '')
-    + (dep ? ' child' : '') + (dep && lastKid ? ' pj-lastkid' : '') + '"' + (dep ? ' style="--pj-depth:' + dep + '"' : '')
+  const tone = p.team ? teamTone(p.team) : '';   // kosmos#11188
+  const rowStyle = (dep ? '--pj-depth:' + dep + ';' : '') + (tone ? '--team-tone:' + tone + ';' : '');
+  return '<button class="pj-row' + (pill.cls === 'attn' ? ' attn' : '') + (p.id === PJ_CURRENT ? ' open' : '') + (tone ? ' has-team' : '')
+    + (dep ? ' child' : '') + (dep && lastKid ? ' pj-lastkid' : '') + '"' + (rowStyle ? ' style="' + rowStyle.replace(/;$/, '') + '"' : '')
     + (p.id === PJ_CURRENT ? ' aria-current="true"' : '') + ' type="button" data-project="' + esc(p.id) + '"'
     /* kosmos#8592: the Issue tile's filter marker, the tile's own test (pjNeedsPerson), so the two cannot disagree. */
     + (pjNeedsPerson(p, unreadable) ? ' data-attn="1"' : '') + '>'
     + treeCaret
-    + '<span class="pjcard-h"><span class="pjname"><b>' + esc(p.name) + '</b>'
+    + '<span class="pjcard-h"><span class="pjname">' + (p.team ? teamMark(p.team) : '') + '<b>' + esc(p.name) + '</b>'
     /* The room the person is looking at has no unread: the engine's cursor
        moves when the room paints, and the poll between could otherwise flash
        a bubble on the very project that is open. */
@@ -87007,6 +87049,14 @@ function paintOneProject() {
   if (!p) { pjView('list'); PJ_CURRENT = null; pjMarkOpen(null); return; }
   document.getElementById('pj-one-name').textContent = p.name;
   pjHeadNotifyPaint(p);   // kosmos#7210
+  { const tmEl = document.getElementById('pj-one-team');   // kosmos#11188: the team's mark and a touch of its colour
+    if (tmEl) {
+      const html = p.team ? teamMark(p.team) : '';
+      if (tmEl.__html !== html) { tmEl.__html = html; tmEl.innerHTML = html; }
+      tmEl.hidden = !html;
+      const col = tmEl.closest('.pjmid'), tone = html ? teamTone(p.team) : '';
+      if (col) { col.classList.toggle('has-team', Boolean(tone)); col.style.setProperty('--team-tone', tone || 'transparent'); }
+    } }
   /* #2928 breadcrumb: the location trail (where this project sits) above the name,
      derived from pjAncestry -- the same tree the list cards use -- so the detail
      page and the list can never disagree. (#3103 removed the sub-projects section
