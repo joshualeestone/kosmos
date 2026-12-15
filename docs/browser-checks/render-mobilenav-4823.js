@@ -56,8 +56,9 @@ const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', '
    on as a page error, though no page code raised it. LO1's Log out reloads the page, and four nightly runs (12-06 to
    12-10) failed "no page errors" on exactly that: /api/status, /api/tips and /api/setup-guide on remote.test, WebKit
    only, right after LO1. Ignored only for THIS board's own address, and only while LEAVING holds the page: from LO1's
-   click until the new document is up, plus 250ms, the same around open()'s own reload, and from the start of the page's
-   teardown (kosmos#10870, below). A cross-origin failure, or one at any other moment, still counts. */
+   click until the new document is up, plus 250ms; around open()'s own reload, until its new document commits, plus
+   250ms; and from the start of the page's teardown (kosmos#10870, below). A cross-origin failure, or one at any other
+   moment, still counts. */
 const cutOffByReload = (msg, base) => /due to access control checks\.?$/.test(msg)
   && new RegExp('^(?:Fetch API cannot load )?(?:https?:)?/{0,2}' + base.replace(/^https?:\/\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/').test(msg);
 const LEAVING = new WeakSet();
@@ -236,7 +237,8 @@ const teardownFails = [];
           when = '[' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
             + (ready ? 'arm +' + (now - ready) + 'ms, '
               : RELOADED_AT.has(page) ? 'in open(), ' + (now - RELOADED_AT.get(page)) + 'ms after its reload committed, '
-                : RELOAD_STARTED_AT.has(page) ? 'in open(), ' + (now - RELOAD_STARTED_AT.get(page)) + 'ms after a reload that never committed, '
+                : RELOAD_STARTED_AT.has(page)
+                  ? 'in open(), ' + (now - RELOAD_STARTED_AT.get(page)) + 'ms after a reload that never committed, '
                   : 'in open(), before its reload, ')
             + (!t ? 'no Log out click on this page'
               : (now - t.click) + 'ms after the LO1 click, '
@@ -265,8 +267,10 @@ const teardownFails = [];
          open()", 2.2 to 3.2s after the page opened. This reload cancels whatever the old document has in flight, as LO1's
          does, so that is allowed, as for LO1: from just before it until the new document commits, plus 250ms, counted
          apart and held to a handful per page below. The new document's startup is covered for its first 250ms only:
-         the network-idle wait comes after the window. A throw here goes to the arm, after the window closes. Measured on this Mac, the reload comes about 1.1s after open on WebKit with no
-         request in flight, so this reload may not be the cause; the failure text says which side of it a cut-off fell. */
+         the network-idle wait comes after the window. A reload that never commits holds the window open until it times
+         out, and its throw then fails the arm. Measured on this Mac, the reload comes about 1.1s after open on WebKit
+         with no request in flight, so this reload may not be the cause. The failure text says when Playwright
+         delivered a cut-off relative to the reload, which is not always when it was raised. */
       LEAVING.add(page); RELOADING.add(page); RELOAD_STARTED_AT.set(page, Date.now());
       try {
         await page.reload({ waitUntil: 'commit' });
