@@ -480,7 +480,10 @@ function digest(o) {
       + ' to ' + dateKey(new Date(span.to)) + ' ' + hhmm(new Date(span.to))
     : 'Your day on this computer, ' + date;
   const lines = [head + ' (for your feedback report; nothing here is sent anywhere).',
-    'Do not copy names, project names, task numbers or your person\'s words into the report: describe what happened.', ''];
+    'Do not copy names, project names, task numbers or your person\'s words into the report: describe what happened.',
+    /* kosmos#11199: community home counts the last 24 hours, so a community count there and here can differ. */
+    ...(isToday ? ['It counts today since midnight. kosmos community home counts the last 24 hours instead; for those, run: kosmos feedback day --hours 24'] : []),
+    ''];
   let talk = null;
   let unfilable = false;
   // kosmos#11059: the message log, read once for the room talk below and the room counts further down.

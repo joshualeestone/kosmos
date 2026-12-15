@@ -70,6 +70,30 @@ test('#9105 Windows: CONTROL: one --file says exactly what it said before, and a
   assert.equal(r.calls[0].body.files.length, 1);
 });
 
+test('#11199 Windows: --no-file is sent, and refused with --file, --check or --clear', async () => {
+  const r = await run(['task', 'built', 'proj/1', '4', '--no-file'], newer);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.calls[0].body.no_file, true);
+  assert.equal('files' in r.calls[0].body, false);
+  assert.equal(r.calls[0].body.note, '');
+  for (const extra of [['--file', REPORT], ['--check', 'data.csv'], ['--clear']]) {
+    const bad = await run(['task', 'built', 'proj/1', '4', '--no-file', ...extra], newer);
+    assert.equal(bad.code, 2, extra[0]);
+    assert.match(bad.err, /--no-file/);
+    assert.equal(bad.calls.length, 0, extra[0] + ' reached the board');
+  }
+  const plain = await run(['task', 'built', 'proj/1', '4', 'done'], newer);
+  assert.equal('no_file' in plain.calls[0].body, false, 'CONTROL: a plain mark asked to take files off');
+});
+
+test('#11199 Windows: a drive written the Git Bash way is that drive; anything else is left as typed', () => {
+  const none = { pathRules: path.win32, fs: { existsSync: () => false } };
+  for (const [typed, read] of [['/c/Users/a/x y.md', 'C:/Users/a/x y.md'], ['/D/x.md', 'D:/x.md'], ['/cc/x.md', '/cc/x.md'], ['/c', '/c'], ['//c/x', '//c/x'],
+    ['/c//host/x', '/c//host/x'], ['C:\\x.md', 'C:\\x.md'], ['c/x.md', 'c/x.md'], ['', '']]) assert.equal(cli.gitBashPath(none, typed), read, typed);
+  assert.equal(cli.gitBashPath({ pathRules: path.win32, fs: { existsSync: () => true } }, '/c/x.md'), '/c/x.md', 'a file really at that place was renamed');
+  assert.equal(cli.gitBashPath({ pathRules: path.posix, fs: none.fs }, '/c/x.md'), '/c/x.md', 'changed off Windows');
+});
+
 test('#9105 Windows: --check sends the names; refusals never reach the board', async () => {
   const r = await run(['task', 'built', 'proj/1', '4', 'read it', '--check', 'data.csv', '--check', 'report.md'], newer);
   assert.equal(r.code, 0, r.err);

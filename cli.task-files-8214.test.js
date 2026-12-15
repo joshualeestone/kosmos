@@ -91,10 +91,12 @@ test('#8214 engine: the path is kept with its fingerprint, kept by a checker, dr
   assert.equal(tasks.setBuilt(projectId, n, { by: 'zed', fingerprint: sha('b') }).ok, true);
   assert.equal(stored(projectId, n).builtFingerprint, sha('b'));
   assert.equal('builtFilePath' in stored(projectId, n), false, 'a new fingerprint kept an old path');
-  // The sender's own mark without a file drops both.
+  // The sender's own mark without a file keeps both (kosmos#11199); --no-file drops both.
   assert.equal(tasks.setBuilt(projectId, n, { by: 'mona', fingerprint: A, filePath: P }).ok, true);
   assert.equal(tasks.setBuilt(projectId, n, { by: 'mona', note: 'again' }).ok, true);
-  assert.equal('builtFilePath' in stored(projectId, n), false, 'the sender\'s own mark without a file kept the path');
+  assert.equal(stored(projectId, n).builtFilePath, P, 'the sender\'s own mark dropped the path');
+  assert.equal(tasks.setBuilt(projectId, n, { by: 'mona', note: 'again', noFile: true }).ok, true);
+  assert.equal('builtFilePath' in stored(projectId, n), false, 'taking the file off kept its path');
   // Refused: a path without a fingerprint, a relative path, control characters, too long. Nothing is written.
   const before = JSON.stringify(stored(projectId, n));
   for (const bad of [{ filePath: P }, { fingerprint: A, filePath: 'out/x.txt' }, { fingerprint: A, filePath: P + '\n' },

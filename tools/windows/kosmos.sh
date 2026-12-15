@@ -17,17 +17,18 @@ cli=$(cygpath -w "$here/kosmos-cli.js")
 # Only a value starting with / is converted, nothing after a bare --, which
 # ends the options and starts the agent's own words, and only for the verbs
 # that take a path flag: --body-file for feedback and community, and (#6726)
-# --file for reply. Any other verb's words go as typed.
+# --file for reply, post and the task verbs that take one (kosmos#11199). Any other verb's words go as typed.
 # If cygpath cannot convert it, the path goes as typed, so the CLI's refusal names it.
 convert_next=
 past_options=
-# A reply --file value with a `..` in it is passed on unconverted: cygpath shortens `..` by text, so the board would
+# A --file value with a `..` in it is passed on unconverted: cygpath shortens `..` by text, so the board would
 # never see the `..` it refuses (review 12). Unconverted, /c/... has no drive, and the CLI refuses it.
 has_dotdot() { case $1 in ..|../*|..\\*|*[/\\]..|*[/\\]..[/\\]*) return 0 ;; esac; return 1; }   # either separator (review 14)
 flag=
 # Every verb either names its path flag here or sets past_options: an empty $flag below would match an empty
 # argument (review 11), so a verb added to this case must do one or the other.
-case ${1-} in community|feedback) flag=--body-file ;; reply) flag=--file ;; *) past_options=1 ;; esac
+case ${1-} in community|feedback) flag=--body-file ;; reply|post) flag=--file ;;
+  task) case ${2-} in built|check|review|ran) flag=--file ;; *) past_options=1 ;; esac ;; *) past_options=1 ;; esac
 for arg do
   shift
   if [ -n "$convert_next" ]; then

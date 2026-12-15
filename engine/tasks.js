@@ -1304,10 +1304,10 @@ function deliveredRows(rows, { limit = CLOSED_DELIVERED_MAX } = {}) {
  *                          (review round 11: that gave a caller that would not name itself more power than one that
  *                          did); an unnamed mark frees nobody, and the person can free them from the screen
  *   builtFingerprint       (#6330) the deliverable's "sha256:<hex>" or (#7213, a PDF) "pdf-normalized:<hex>", from an agent's `fingerprint`
- *   builtFingerprintBy     who sent it. Another named agent's mark without one (the checker's) and the person's mark
- *                          keep it; the sender's own mark without one drops it, as that is a new version sent without
- *                          its fingerprint (review 5: keeping it presented the old one as current), and so does an
- *                          unnamed agent's (review 6). A clear drops both
+ *   builtFingerprintBy     who sent it. Every later mark without one keeps it, its sender's own too (kosmos#11199: that
+ *                          mark used to drop it, and an agent adding a note lost its file; the answer now says the file is
+ *                          still named, and `kosmos task files` says when it has changed since). Its sender takes it off
+ *                          with `noFile` (--no-file). A clear drops both
  *   builtFilePath          (kosmos#8214) the file's absolute path on the marking computer, sent with the fingerprint as
  *                          `filePath`; kept and dropped with it. A fingerprint sent without one (an older CLI) has none
  *   builtFingerprintAt     (kosmos#8307) when this file was sent (a checker's mark later does not move it); absent on a
@@ -1335,7 +1335,7 @@ function deliveredRows(rows, { limit = CLOSED_DELIVERED_MAX } = {}) {
  * task is refused (closing already cleared the mark), except an agent's file mark sent with `closedFiles`
  * (kosmos#10880), which is recorded on deliveredFiles and leaves the task closed.
  */
-function setBuilt(projectId, n, { by = null, person = false, note = '', refusePersonMark = false, fingerprint = null, commit = null, filePath = null, waitingOn = null, files = null, check = null, closedFiles = false } = {}) {
+function setBuilt(projectId, n, { by = null, person = false, note = '', refusePersonMark = false, fingerprint = null, commit = null, filePath = null, waitingOn = null, files = null, check = null, closedFiles = false, noFile = false } = {}) {
   // kosmos#8934: checked before anything is read, so an unknown value writes nothing.
   if (waitingOn != null && waitingOn !== '' && waitingOn !== WAITING_NONE && !WAITING_ON.includes(waitingOn)) return { ok: false, because: 'what a built task waits on is person, review, release or none' };
   const dropWaits = waitingOn === WAITING_NONE;
@@ -1358,6 +1358,9 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
     && check.every((x) => typeof x === 'string' && builtFileName(x)) ? Array.from(new Set(check)) : '');
   if (check != null && !checkNames) return { ok: false, because: 'a check names a file the task was marked built with, by its name' };
   if (checkNames && (print || sentFiles || person === true)) return { ok: false, because: 'only another agent\'s mark without files checks named files' };
+  /* kosmos#11199: the one way an agent takes its own files off (a mark that merely names none keeps them). */
+  const dropOwn = noFile === true;
+  if (dropOwn && (print || sentFiles || checkNames || person === true)) return { ok: false, because: 'taking your files off a task is its own mark: send no file and no check with it' };
   /* #5705 review 3: format characters (zero-width and the like) are not a note, so a note of only those is none. Checked
      on a copy (review 4): the stored note keeps them, as an emoji or a right-to-left name needs them. */
   let saidSomething = said.replace(/\p{Cf}/gu, '').trim() !== '';
@@ -1384,6 +1387,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let heldFile = false;   // kosmos#9803 review 7: the task already holds a file, so a mark that sends one may replace it
   let replacedNow = null;
   let sentNow = null;   // kosmos#9105: the names of the files this mark sent (null: it sent none)
+  let keptOwn = [];   // kosmos#11199: the marker's own files this mark kept without sending them again, for the reply
   let replacedAll = [];   // kosmos#9105: every file this mark replaced or withdrew, each with its name
   let waits = '';   // kosmos#8934: what the mark leaves it waiting on, worked out inside the write
   let waitsOnly = false;   // review 4: only what it waits on changed
@@ -1435,7 +1439,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
          under the checker's name or passes the checks' note rule on an account the checker never gave. Before that rule,
          so a kept note that said how the checks went still says it. */
       // Review 7: and no --commit (a mark that records a commit is new work, so it says its own note).
-      correction = !said && !print && !sentFiles && !checkNames && !landed && !isPerson && Boolean(sent || dropWaits) && Boolean(t.builtAt) && who !== null && (t.builtBy || null) === who;
+      // kosmos#11199: --no-file alone is a correction too: it takes the files off and keeps the note.
+      correction = !said && !print && !sentFiles && !checkNames && !landed && !isPerson && Boolean(sent || dropWaits || dropOwn) && Boolean(t.builtAt) && who !== null && (t.builtBy || null) === who;
       if (correction && typeof t.builtNote === 'string' && t.builtNote) {
         said = t.builtNote;
         saidSomething = said.replace(/\p{Cf}/gu, '').trim() !== '';
@@ -1464,25 +1469,22 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
          agent re-marking wrote a history line each time), and writes nothing (review round 15). One exception, decided
          where the same mark is found below (kosmos#9945): with new input on the task since the mark it is recorded once,
          and the next same mark, with no input since that one, is a no-op again. */
-      /* #6330 slice 2: the fingerprint describes the deliverable, so another agent's mark without one (the checker's,
-         review 3) keeps it; its sender's own mark without one drops it (review 5), as above. */
-      /* The person's mark keeps it (they did not change the file); an unnamed agent's drops it, as it cannot be told
-         from an unnamed sender and a dropped fingerprint is safer than a false match (review 6: null matched null). */
-      // kosmos#8934 review 6: a correction of the wait keeps its sender's own file too (its own mark without one would withdraw it).
+      /* #6330 slice 2: the fingerprint describes the deliverable, so a mark without one keeps it: another agent's (the
+         checker's), the person's, and since kosmos#11199 its sender's own. Only `noFile` takes it off. */
       /* kosmos#9105: a mark carries every delivered file. builtFiles is the record, one entry per file NAME; the single-file
          fields above (builtFingerprint ...) describe its first current file (else its first withdrawn one), written in the
          same write, so every reader that knows only them keeps working. stepFile is the one-file lifecycle of #8307, run
          on each file this mark touches (v is one file in the single-file fields' shape, fprint/fpath what this mark sends
          for it); a file this mark does not touch is kept as it is. */
-      const stepFile = (v, fprint, fpath) => {
-        const keep = !fprint && v.builtAt && v.builtFingerprint && (isPerson || correction || (who !== null && (v.builtFingerprintBy || null) !== who));
+      const stepFile = (v, fprint, fpath, drop = false) => {
+        const keep = !fprint && !drop && v.builtAt && v.builtFingerprint;
         const kept = fprint || (keep ? v.builtFingerprint : '');
         const keptBy = fprint ? who : (keep ? v.builtFingerprintBy || null : null);
         const keptPath = fprint ? fpath : (keep ? v.builtFilePath || '' : '');   // kosmos#8214: the path goes with its fingerprint
         /* kosmos#8307: a different fingerprint replaces the kept one; the old file and who checked it go to builtReplaces,
            and its checkers are told. The same fingerprint again (sent again, or by a checker) keeps both. A mark that keeps
            the fingerprint without sending one, from anyone but its sender, is a check of this file. A mark that DROPS the
-           file (the sender's own mark without one, an unnamed agent's) withdraws it: kept in builtReplaces and said to the
+           file (its sender's, with noFile) withdraws it: kept in builtReplaces and said to the
            marker alone (review 7), so a file sent after that replaces the withdrawn one and tells its checkers then; the
            same file sent back is no replacement, and keeps its checks. The table below has every case. */
         const hadPrint = v.builtAt && FINGERPRINT_RE.test(v.builtFingerprint || '') ? v.builtFingerprint : '';
@@ -1502,7 +1504,9 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         const dropping = Boolean(!kept && hadPrint);
         const sameFile = Boolean(kept && hadPrint && kept === hadPrint);
         const priorChecked = sameFile ? names(v.builtCheckedBy) : sentBack ? names(withdrawn.checkedBy) : [];
-        const checking = sameFile && !fprint && keep && !correction;   // kosmos#8934 review 6: a correction of the wait is not a check of the file
+        /* kosmos#8934 review 6: a correction of the wait is not a check of the file. kosmos#11199: nor is its sender's own
+           mark, nor one from a caller with no name (it could be the sender). */
+        const checking = sameFile && !fprint && keep && !correction && (isPerson || (who !== null && (v.builtFingerprintBy || null) !== who));
         // Past CHECKED_BY_MAX the oldest checker is dropped, and is then not told of a replacement (bounded; in the plan).
         const added = checking && who && !isPerson && !priorChecked.includes(who) ? priorChecked.concat([who]).slice(-CHECKED_BY_MAX) : priorChecked;
         // Review 1: the sender is never its own checker, so a checker who sends the file itself leaves the list.
@@ -1521,9 +1525,10 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         /*   before                  this mark                     builtReplaces      checks of the current file   kind
              no file                 a file                        none               none                         (none)
              file F                  F again (anyone)              kept               kept (+ checker, - sender)   (none)
-             file F                  no file, F kept (a check)     kept               + the checker                (none)
+             file F                  no file, not its sender       kept               + the checker                (none)
+             file F                  no file, its sender           kept               kept                         (none)
              file F                  a different file G            F + its checks     none                         replaced
-             file F                  no file, F dropped            F + its checks     (no current file)            withdrawn
+             file F                  noFile, its sender            F + its checks     (no current file)            withdrawn
              F withdrawn             no file                       F kept             (no current file)            (none)
              F withdrawn             F sent back                   none               F's checks again             (none)
              F withdrawn             a different file G            F + its checks     none                         replaced
@@ -1531,8 +1536,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
            builtFingerprintAt (when the current file was sent): now for a file new to the task; kept when its own sender
            sends it again; now when another agent sends the same file (review 8); the withdrawn file's time when its own
            sender sends it back, now when another agent does; absent for a fingerprint from before #8307 resent by its sender. */
-        /* Review 7: only a replacement reaches the old file's checkers. A withdrawal is said to the marker alone (most are a
-           re-mark that forgot --file), so the same file sent back needs no word to anyone either. */
+        /* Review 7: only a replacement reaches the old file's checkers. A withdrawal is said to the marker alone, so the
+           same file sent back needs no word to anyone either. */
         const now = replacing ? { ...replaces, kind: 'replaced' } : dropping ? { ...replaces, kind: 'withdrawn' } : null;
         return { kept, keptBy, keptPath, printAt, checkedBy, checkedByPerson, replaces, now };
       };
@@ -1565,8 +1570,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         : r.replaces ? { name, replaces: r.replaces } : null);
       const after = before.slice();
       const events = [];
-      const apply = (i, name, fprint, fpath) => {
-        const r = stepFile(viewOf(i >= 0 ? before[i] : null), fprint, fpath);
+      const apply = (i, name, fprint, fpath, drop = false) => {
+        const r = stepFile(viewOf(i >= 0 ? before[i] : null), fprint, fpath, drop);
         const e = entryOf(name, r);
         if (i >= 0) after[i] = e; else if (e) after.push(e);
         if (r.now) events.push({ name, ...r.now });
@@ -1593,9 +1598,16 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         const i = named >= 0 ? named : before.length <= 1 ? mirrorIndex(before) : own;
         apply(i, sentName || (i >= 0 ? before[i].name : ''), print, sentPath);
         sentNow = [{ name: sentName || (i >= 0 ? before[i].name : ''), fingerprint: print }];
+      } else if (dropOwn) {
+        /* kosmos#11199: the marker's own current files go, and no other file is touched (this is not a check of them). A
+           caller with no name has none it can be shown to have sent. */
+        const own = before.map((e, i) => (e.fingerprint && who !== null && e.by === who ? i : -1)).filter((i) => i >= 0);
+        if (!own.length) throw new Error('you have no delivered file on this task to take off');
+        for (const i of own) apply(i, before[i].name, '', '', true);
       } else {
-        /* No file sent: each file takes the mark as #8307 did (a check by another agent, the person's check, its own
-           sender's withdrawal). With --check, only the files named. */
+        /* No file sent: every file is kept, and the mark checks it unless it is its sender's own (#8307, kosmos#11199).
+           With --check, only the files named. */
+        if (!isPerson && who !== null && !checkNames) keptOwn = before.filter((e) => e.fingerprint && e.by === who).map((e) => e.name);
         for (let i = 0; i < before.length; i += 1) {
           if (checkNames && !checkedNow.includes(before[i].name)) continue;
           apply(i, before[i].name, '', '');
@@ -1606,7 +1618,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
          entries past the cap go, first in the list first (a withdrawal frees its place), so withdrawing is a way back
          under it. A pruned file sent back is a new file: its earlier checks went with it. */
       const currentCount = files.filter((e) => e.fingerprint).length;
-      if (currentCount > BUILT_FILES_MAX && currentCount > before.filter((e) => e.fingerprint).length) throw new Error(`a task keeps at most ${BUILT_FILES_MAX} delivered files, so this mark was not recorded: send fewer, or withdraw yours first with a mark without --file`);
+      if (currentCount > BUILT_FILES_MAX && currentCount > before.filter((e) => e.fingerprint).length) throw new Error(`a task keeps at most ${BUILT_FILES_MAX} delivered files, so this mark was not recorded: send fewer, or take yours off first with --no-file`);
       while (files.length > BUILT_FILES_MAX) {
         const old = files.findIndex((e) => !e.fingerprint);
         if (old < 0) break;
@@ -1708,8 +1720,8 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       /* kosmos#10975: "in main" belongs to the commit it was found for; a mark naming another commit (or repository) drops it. */
       if (landed && changed.landedInMain === true && !(t.landedCommit === landed.sha && t.landedRepo === landed.repo)) delete changed.landedInMain;
       /* kosmos#9803: a replaced file marks every check report made before it (the first replacement each report saw is
-         kept), so a check does not read as met against a file nobody checked. A withdrawal does not: most are a re-mark
-         that forgot --file, and the same file sent back keeps its checks (#8307). */
+         kept), so a check does not read as met against a file nobody checked. A withdrawal does not: the same file sent
+         back keeps its checks (#8307). */
       const firstReplaced = events.find((x) => x.kind === 'replaced');
       /* Review 4: every report not already stamped is stamped. Nothing stored says which file a report was made against:
          when it was made the stored file was the old one, whether the agent was looking at it or at the new one, so a
@@ -1767,7 +1779,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       + '), or mark it built with a note saying how ' + (unsaid === 1 ? 'it' : 'each') + ' went' };
   }
   /* kosmos#9803 review 7: the two refusals below give a command with no --file, which, copied by a mark that sends files,
-     would withdraw the file instead of sending it; and a report made first is set aside if the mark replaces the file
+     would not send the file; and a report made first is set aside if the mark replaces the file
      the task holds. For a mark that sends files they say "the same command, with a note" instead. */
   const sendsFile = !!(sentFiles || print);
   if (unsaid && unmetSaid && sendsFile) {
@@ -1797,7 +1809,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   // kosmos#8934 review 5: a correction of only the wait writes no second "marked it built" line; the row shows the wait.
   if (!waitsOnly) taskchat.record(projectId, changed.number, { kind: 'built', by: who, ...(isPerson ? { person: true } : {}), ...(said ? { note: said } : {}) });
   /* kosmos#8307: `replaced` only when this mark replaced a file, so the notice can say so and reach its checkers. */
-  return { ok: true, task: changed, changed: true, ...(stampedNow && stampedNow.count ? { stampedReports: stampedNow } : {}), ...(replacedNow ? { replaced: replacedNow } : {}), ...(replacedAll.length ? { replacedFiles: replacedAll } : {}), ...(sentNow ? { sentFiles: sentNow.map((x) => x.name), sentPrints: sentNow } : {}), ...(waitsOnly ? { waitsOnly: true } : {}), ...(sameAgain ? { sameAgain: true } : {}) };
+  return { ok: true, task: changed, changed: true, ...(stampedNow && stampedNow.count ? { stampedReports: stampedNow } : {}), ...(replacedNow ? { replaced: replacedNow } : {}), ...(replacedAll.length ? { replacedFiles: replacedAll } : {}), ...(keptOwn.length ? { keptOwn } : {}), ...(sentNow ? { sentFiles: sentNow.map((x) => x.name), sentPrints: sentNow } : {}), ...(waitsOnly ? { waitsOnly: true } : {}), ...(sameAgain ? { sameAgain: true } : {}) };
 }
 
 /** Take the built mark off (the work turned out not to be done). A task with no mark records nothing. */

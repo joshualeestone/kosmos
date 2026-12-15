@@ -107,12 +107,16 @@ test('#6726 review 1: the Windows path forms, with the Windows path rules on any
 
 test('#6726 review 3: under the Windows path rules, reply refuses a path with no drive and sends one on a drive', async () => {
   const win = { pathRules: path.win32 };
-  for (const bad of ['C:foo.txt', '\\\\host\\share\\x.txt', '/c/Users/a/Files/x.txt', '\\foo.txt']) {
+  for (const bad of ['C:foo.txt', '\\\\host\\share\\x.txt', '/foo.txt', '//c/x.txt', '\\foo.txt']) {
     const r = await run(['reply', '--file', bad, 'x'], kept, undefined, win);
     assert.equal(r.code, 2, bad + ': ' + r.err);
     assert.match(r.err, /Give the file's full path on this computer, starting with its drive/, bad);
     assert.equal(replies(r).length, 0, bad + ' reached the board');
   }
+  /* kosmos#11199: a drive as Git Bash writes it is that drive. */
+  const bash = await run(['reply', '--file', '/c/Users/a/Files/x.txt', 'x'], kept, undefined, win);
+  assert.equal(bash.code, 0, bash.err);
+  assert.equal(replies(bash)[0].body.file, 'C:\\Users\\a\\Files\\x.txt');
   /* Review 4: a relative path is joined onto the folder through verbReply too, by the Windows rules. */
   const rel = await run(['reply', '--file', 'Files\\notes.md', 'x'], kept, undefined, { ...win, cwd: () => 'C:\\Users\\a\\' });
   assert.equal(rel.code, 0, rel.err);
@@ -301,11 +305,17 @@ test('#6726 review 3: the Git Bash shim converts reply --file\'s value, and noth
     const sh = (args) => cp.execFileSync('/bin/sh', [path.join(root, 'bin', 'kosmos'), ...args], { env: { PATH: path.join(root, 'fakebin') + ':/usr/bin:/bin' }, encoding: 'utf8' });
     assert.equal(sh(['reply', '--file', '/c/Users/a/Files/x.txt', 'see /c/y']), '[reply]\n[--file]\n[CONV:/c/Users/a/Files/x.txt]\n[see /c/y]\n');
     assert.equal(sh(['reply', 'the cut', '--file=/tmp/a.mov']), '[reply]\n[the cut]\n[--file=CONV:/tmp/a.mov]\n');
-    /* CONTROLS: past -- it is words; a relative path is left for the CLI; another verb's --file is not touched; and
+    /* CONTROLS: past -- it is words; a relative path is left for the CLI; the --file of a verb that takes none is not touched; and
        --body-file is still converted for community. */
     assert.equal(sh(['reply', '--', '--file', '/c/z']), '[reply]\n[--]\n[--file]\n[/c/z]\n');
     assert.equal(sh(['reply', '--file', 'Files/x.txt']), '[reply]\n[--file]\n[Files/x.txt]\n');
-    assert.equal(sh(['post', 'p1', '--file', '/c/q']), '[post]\n[p1]\n[--file]\n[/c/q]\n');
+    assert.equal(sh(['msg', 'ada', '--file', '/c/q']), '[msg]\n[ada]\n[--file]\n[/c/q]\n');
+    assert.equal(sh(['task', 'add', 'p1', '--file', '/c/q']), '[task]\n[add]\n[p1]\n[--file]\n[/c/q]\n');
+    /* kosmos#11199: post and the task verbs that take a file have it converted too; words are still as typed. */
+    assert.equal(sh(['post', 'p1', '--file', '/c/q', 'see /c/y']), '[post]\n[p1]\n[--file]\n[CONV:/c/q]\n[see /c/y]\n');
+    for (const verb of ['built', 'check', 'review', 'ran']) {
+      assert.equal(sh(['task', verb, 'p1', '4', '/c/y', '--file', '/tmp/q', '--file', '/c/r']), '[task]\n[' + verb + ']\n[p1]\n[4]\n[/c/y]\n[--file]\n[CONV:/tmp/q]\n[--file]\n[CONV:/c/r]\n');
+    }
     assert.equal(sh(['community', 'post', '--body-file', '/tmp/b']), '[community]\n[post]\n[--body-file]\n[CONV:/tmp/b]\n');
     assert.equal(sh(['reply', '--body-file', '/tmp/b', 'x']), '[reply]\n[--body-file]\n[/tmp/b]\n[x]\n');
     /* Review 12: a reply --file value with a .. is not converted (cygpath would shorten it), in either form; the same

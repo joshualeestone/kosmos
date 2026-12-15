@@ -42,7 +42,7 @@ test('#8307: the first file is not a replacement (control), and a check of it is
   assert.equal(first.replaced, undefined, 'the first file was called a replacement');
   assert.equal('builtReplaces' in get(n), false);
   assert.deepEqual(get(n).builtCheckedBy, []);
-  mark(n, { by: 'mona', note: 'again' });   // the sender's own mark without a file drops it, as before #8307
+  mark(n, { by: 'mona', note: 'again', noFile: true });
   assert.equal(get(n).builtFingerprint, undefined, 'CONTROL: the sender dropping the file still drops it');
   mark(n, { by: 'mona', fingerprint: A, filePath: FILE_A });
   mark(n, { by: 'zed', note: 'checked it' });
@@ -86,7 +86,7 @@ test('#8307: a mark that drops the file withdraws it, a later file replaces the 
   const n = freshTask();
   mark(n, { by: 'mona', fingerprint: A, filePath: FILE_A });
   mark(n, { by: 'zed' });
-  const dropped = mark(n, { by: 'mona', note: 'no file now' });
+  const dropped = mark(n, { by: 'mona', note: 'no file now', noFile: true });
   assert.equal(dropped.replaced.kind, 'withdrawn', 'dropping the file was not said as a withdrawal (to the marker)');
   assert.deepEqual(dropped.replaced.checkedBy, ['zed']);
   assert.equal(get(n).builtFingerprint, undefined, 'CONTROL: the file is dropped, as before #8307');
@@ -108,7 +108,7 @@ test('#8307: the same file sent back after a withdrawal is no replacement, and k
   mark(n, { by: 'mona', fingerprint: A, filePath: FILE_A });
   const at = get(n).builtFingerprintAt;
   mark(n, { by: 'zed' });
-  mark(n, { by: 'mona', note: 'oops, no file' });
+  mark(n, { by: 'mona', note: 'oops, no file', noFile: true });
   const back = mark(n, { by: 'mona', fingerprint: A, filePath: FILE_A });
   assert.equal(back.replaced, undefined, 'the same file sent back was said as a change (review 7: its checkers were never told it went)');
   assert.deepEqual(get(n).builtCheckedBy, ['zed'], 'the file sent back lost its checks');
@@ -196,10 +196,10 @@ test('#8307: task show says a withdrawn file, and that its checks are out of dat
   const n = freshTask();
   mark(n, { by: 'mona', fingerprint: A, filePath: FILE_A });
   mark(n, { by: 'zed' });
-  mark(n, { by: 'mona', note: 'pulled the file' });
+  mark(n, { by: 'mona', note: 'pulled the file', noFile: true });
   const out = tasklist.showLines({ tasks: [get(n)] }, n, pid).lines.join('\n');
   assert.doesNotMatch(out, /^Delivered file:/m, 'CONTROL: no current file');
-  assert.match(out, new RegExp('^Withdrawn file: ' + A + ', sent by mona, .*\\(the last mark sent no file\\)$', 'm'), out);
+  assert.match(out, new RegExp('^Withdrawn file: ' + A + ', sent by mona, .*\\(its sender took it off\\)$', 'm'), out);
   assert.match(out, /^Out of date: the checks of that file, by zed$/m, out);
   assert.doesNotMatch(out, /^Checked:/m, out);
 });

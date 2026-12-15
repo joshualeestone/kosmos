@@ -177,12 +177,24 @@ test('#9105: a bad check or bad files is a 400 with the reason, and nothing is s
   assert.equal(JSON.stringify(stored(n)), before, 'a refused mark changed the task');
 });
 
-test('#9105: the sender\'s mark with no file withdraws both, and the answer names them', async () => {
+test('#9105: the sender taking its files off withdraws both, and the answer names them', async () => {
   const n = tasks.create(projectId, { sentence: 'Withdraw two', who: 'mona' }).number;
   await mark(n, asAgent('mona'), { files: two() });
-  const r = await mark(n, asAgent('mona'), { note: 'not ready' });
+  // kosmos#11199: naming no file keeps them, and the answer says so once.
+  const kept = await mark(n, asAgent('mona'), { note: 'a word more' });
+  assert.equal(kept.status, 200, JSON.stringify(kept.json));
+  assert.match(kept.json.summary, /The task keeps the 2 files you sent before \('report\.md', 'data\.csv'\)\. If one has changed since, send it again with --file; to take them off, mark it with --no-file\./);
+  assert.doesNotMatch(kept.json.summary, /["\\]/, 'the CLI sed cannot read a quote or backslash');
+  const same = await mark(n, asAgent('mona'), { note: 'a word more' });
+  assert.equal(same.json.changed, false);
+  assert.doesNotMatch(String(same.json.summary || ''), /The task keeps/, 'the same mark again was told of its files');
+  const wait = await mark(n, asAgent('mona'), { waiting_on: 'person' });
+  assert.doesNotMatch(String(wait.json.summary || ''), /The task keeps/, 'a change of only the wait was told of its files');
+  const checker = await mark(n, asAgent('ivy'), { note: 'read them' });
+  assert.doesNotMatch(String(checker.json.summary || ''), /The task keeps/, 'a checker was told it sent the files');
+  const r = await mark(n, asAgent('mona'), { note: 'not ready', no_file: true });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  assert.match(r.json.summary, /the 2 files you sent are withdrawn \('report\.md', 'data\.csv'\)\. To keep them, mark it again with --file and each path\./);
+  assert.match(r.json.summary, /The 2 files you sent are taken off the task \('report\.md', 'data\.csv'\)\. To put them back, mark it again with --file and each path\./);
   assert.doesNotMatch(r.json.summary, /["\\]/, 'the CLI sed cannot read a quote or backslash');
 });
 
@@ -389,11 +401,11 @@ test('#9105 review 5: one withdrawal of several files is named; show says none c
   const n = tasks.create(projectId, { sentence: 'Withdraw one of several', who: 'mona' }).number;
   await mark(n, asAgent('mona'), { files: [{ name: 'a.md', fingerprint: A }] });
   await mark(n, asAgent('ivy'), { files: [{ name: 'b.md', fingerprint: B }] });
-  const r = await mark(n, asAgent('mona'), { note: 'mine is not ready' });
+  const r = await mark(n, asAgent('mona'), { note: 'mine is not ready', no_file: true });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  assert.match(r.json.summary, /This mark sent no file, so 'a\.md', which you sent, is withdrawn; the other files stay\./);
+  assert.match(r.json.summary, /'a\.md', which you sent, is taken off the task; the other files stay\./);
   const tok = sendertoken.mint('mona').token;
-  await mark(n, asAgent('ivy'), { note: 'mine too' });
+  await mark(n, asAgent('ivy'), { note: 'mine too', no_file: true });
   if (process.platform !== 'win32') {   // kosmos#8378: the Mac CLI (install/kosmos, bash) reads it back; the route checks above run everywhere
     const show = await mac(['task', 'show', projectId, String(n)], { KOSMOS_AGENT_TOKEN: tok });
     assert.match(show.out, /Delivered files: +none current: every file sent was withdrawn/, show.out);
@@ -432,6 +444,25 @@ test('#9105 review 6: the line names only the unnamed file this mark sent, not a
   }
 });
 
+test('#11199 Mac: --no-file takes the files off; it is refused with --file, --check or --clear', macOnly, async () => {
+  const tok = sendertoken.mint('mona').token;
+  const n = tasks.create(projectId, { sentence: 'Take it off', who: 'mona' }).number;
+  tasks.setBuilt(projectId, n, { by: 'mona', note: 'v1', files: [{ name: 'a.md', fingerprint: A }] });
+  const stored = () => tasks.byNumber(projects.readAll().find((x) => x.id === projectId), n);
+  const keep = await mac(['task', 'built', projectId, String(n), 'a word more'], { KOSMOS_AGENT_TOKEN: tok });
+  assert.match(keep.out, /The task keeps the file you sent before \('a\.md'\)\. If it has changed since, send it again with --file; to take it off, mark it with --no-file\./, keep.out);
+  assert.equal(stored().builtFingerprint, A);
+  for (const extra of [['--file', __filename], ['--check', 'a.md'], ['--clear']]) {
+    const bad = await mac(['task', 'built', projectId, String(n), '--no-file', ...extra], { KOSMOS_AGENT_TOKEN: tok });
+    assert.match(bad.out, /--no-file/, extra[0] + ': ' + bad.out);
+    assert.equal(stored().builtFingerprint, A, extra[0] + ' with --no-file changed the task');
+  }
+  const off = await mac(['task', 'built', projectId, String(n), '--no-file'], { KOSMOS_AGENT_TOKEN: tok });
+  assert.match(off.out, /The file you sent is taken off the task\. To put it back, mark it again with --file and its path\./, off.out);
+  assert.equal(stored().builtFingerprint, undefined);
+  assert.equal(stored().builtNote, 'a word more');
+});
+
 test('#9105 review 6 Mac: task files counts a stale list as built without --file, and a withdrawn file as withdrawn', macOnly, async () => {
   const tok = sendertoken.mint('mona').token;
   const p = projects.create({ name: 'Counts' });
@@ -443,7 +474,7 @@ test('#9105 review 6 Mac: task files counts a stale list as built without --file
   projects.mutate(p.id, (q) => ({ ...q, tasks: q.tasks.map((t) => { if (t.number !== a) return t; const y = { ...t, builtAt: new Date(Date.now() + 5).toISOString() }; delete y.builtFingerprint; delete y.builtFingerprintBy; delete y.builtCheckedBy; delete y.builtFingerprintAt; return y; }) }));
   const b = tasks.create(p.id, { sentence: 'Withdrawn', who: 'mona' }).number;
   tasks.setBuilt(p.id, b, { by: 'mona', files: [{ name: 'y.md', fingerprint: B }] });
-  tasks.setBuilt(p.id, b, { by: 'mona', note: 'not ready' });
+  tasks.setBuilt(p.id, b, { by: 'mona', note: 'not ready', noFile: true });
   const files = await mac(['task', 'files', p.id], { KOSMOS_AGENT_TOKEN: tok });
   assert.match(files.out, /\(1 built without --file\)\. 1 built with files since withdrawn\./, files.out);
 });
