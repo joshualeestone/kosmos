@@ -595,10 +595,11 @@ object Rooms {
     }
 
     /**
-     * Whether the list goes to its newest row now. [before] is the newest row's id at the last look and [had] every id
-     * drawn since the room was opened; [firstVisible] is the row at the foot of the list. Only for a row that has arrived: when the newest one
-     * goes (kosmos#10664), the row left at the end is one the person already had, and following it would pull somebody
-     * reading further up to the foot whenever that row is their own. The same for a row that goes and comes back.
+     * Whether the list goes to its newest row now. [before] is the newest row's id at the last look, [had] every id drawn
+     * since the room was opened, and [firstVisible] the row at the foot of the list. Only for a row that has arrived:
+     * when the newest one goes (kosmos#10664), the row left at the end is one the person already had, and following it
+     * would pull somebody reading further up to the foot whenever that row is their own. The same for a row that goes
+     * and comes back.
      */
     fun followsNewest(before: String?, had: Set<String>, newest: Row?, firstVisible: Any?): Boolean =
         newest != null && newest.id != before && newest.id !in had && (before == null || newest.byPerson || firstVisible == before)
