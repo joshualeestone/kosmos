@@ -146,3 +146,36 @@ test('#11183 an older-layout permission prompt still reads with all its options'
   // The same with "Esc to cancel" alone as its footer.
   assert.ok(status.claudePermissionPrompt(OLD.replace('Enter to select · ↑/↓ to navigate · Esc to cancel', 'Esc to cancel')));
 });
+
+/* Under a footer of "Esc to cancel" alone (a narrow 2.1.339 window, or the older layout), the label tells the layouts
+   apart: the newer layout's "No, and tell Claude what to do differently" is a text field a digit is typed into, and the
+   older layout's ends "(esc)" and is a plain option. */
+test('#11183 under a bare "Esc to cancel", a "No, and ..." text field is refused and the older plain option is not', () => {
+  const amend = screen('permission-prompt-create-amend-no-2.1.345');
+  const foot = amend.replace(/\s+$/, '').split('\n').pop();
+  assert.match(foot, /esc to cancel$/, 'fixture: the capture does not end in its footer');
+  assert.equal(status.claudePermissionPrompt(amend), null, 'premise: the 2.1.345 text field is refused');
+  const narrow339 = amend.replace(foot, ' Esc to cancel');
+  assert.equal(status.claudePermissionPromptKind(narrow339), 'wording');
+  assert.equal(status.claudePermissionPrompt(narrow339), null, 'a digit would be typed into the text field');
+  // CONTROL: the same screen with the older layout's "(esc)" label is read, so the refusal is the label's.
+  const older = narrow339.replace(/No, and tell Claude what to do differently\s*$/m, 'No, and tell Claude what to do differently (esc)');
+  assert.notEqual(older, narrow339, 'fixture: the label was not changed');
+  assert.ok(status.claudePermissionPrompt(older), 'the older plain option was refused');
+});
+
+/* "Enter to confirm · Esc to cancel" is 2.1.287's footer under its usage-limit menu (status.test's BLOCKER 2 screen) and
+   its startup dialogs: none is a permission prompt, and it reads as it did before this card. */
+test('#11183 the older "Enter to confirm · Esc to cancel" menu is still no permission prompt', () => {
+  const menu = '   What do you want to do?\n   ❯ 1. Stop and wait for limit to reset\n     2. Wait here, then continue automatically at Oct 5 at 12am\n'
+    + '     3. Switch to usage credits\n   Enter to confirm · Esc to cancel\n';
+  assert.equal(status.claudePermissionPromptKind(menu), null);
+  assert.equal(status.claudePermissionPrompt(menu), null);
+  // CONTROL: the newer layout's lower-case footer over the same rows is read (as a menu shape), so the rule is the case.
+  assert.equal(status.claudePermissionPromptKind(menu.replace('Enter to confirm · Esc to cancel', 'enter to confirm · esc to cancel')), 'shape');
+  // And under the capitals a web fetch's question IS read (2.1.345's capture, capitalised as 2.1.339 writes it).
+  const fetch = screen('permission-prompt-fetch-2.1.345').replace('enter to confirm · esc to cancel', 'Enter to confirm · Esc to cancel');
+  assert.match(fetch, /Enter to confirm · Esc to cancel/, 'fixture: the footer was not capitalised');
+  assert.equal(status.claudePermissionPromptKind(fetch), 'wording');
+  assert.ok(status.claudePermissionPrompt(fetch));
+});

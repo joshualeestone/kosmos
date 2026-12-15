@@ -3881,8 +3881,9 @@ const CLAUDE_PERMISSION_FOOTER = { test: (l) => CLAUDE_PERMISSION_FOOTER_OLD.tes
 /* kosmos#10763: the footer of the newer layout's other menus (the model picker: "↑/↓ to navigate · s to use this session
    only · enter to save · esc to cancel"). Over a highlighted row it is the 'shape' kind only, never a permission prompt. */
 /* kosmos#11183: "Esc" may be a capital (2.1.339), but a footer that STARTS "Enter to select" is the older layout's own
-   ("Enter to select · ↑/↓ to navigate · Esc to cancel", on its permission prompts too), so only a lower-case "enter" starts one. */
-const CLAUDE_PICKER_FOOTER = /^\s*(?:↑\/↓ to navigate|enter to (?:select|save|submit))\s*·(?:.*·)?\s*[Ee]sc to cancel\s*$/;
+   ("Enter to select · ↑/↓ to navigate · Esc to cancel", on its permission prompts too), so only a lower-case "enter to
+   select" starts one; the older layout never starts a footer "Enter to save" or "Enter to submit". */
+const CLAUDE_PICKER_FOOTER = /^\s*(?:↑\/↓ to navigate|enter to select|[Ee]nter to (?:save|submit))\s*·(?:.*·)?\s*[Ee]sc to cancel\s*$/;
 const CLAUDE_PERMISSION_QUESTION = /^\s*(?:Do you want to|Would you like to)\b/;
 /* kosmos#8952: Claude Code draws "↑ 37 more lines" when a prompt is taller than the window (a long command), and it can
    sit between the options and the footer. It is not part of any option: skipped when the options are read. */
@@ -3906,7 +3907,11 @@ function claudePermissionPromptKind(text) {
     if (CLAUDE_CONFIRM_FOOTER.test(lines[i])) {
       const above = lines.slice(claudeBoxReach(lines, i), i);
       if (!above.some((l) => /^\s*❯\s*\d{1,2}\.\s+\S/.test(l))) return null;
-      return above.some((l) => CLAUDE_ALLOW_QUESTION.test(l)) ? 'wording' : 'shape';
+      if (above.some((l) => CLAUDE_ALLOW_QUESTION.test(l))) return 'wording';
+      /* kosmos#11183: "Enter to confirm · Esc to cancel" with capitals is also 2.1.287's footer under its usage-limit menu
+         ("Switch to usage credits") and its startup dialogs, which were never read as a menu to answer; under it only the
+         web fetch question is read (2.1.339 writes the capitals), and any other menu stays unread as before. */
+      return /^\s*enter/.test(lines[i]) ? 'shape' : null;
     }
     for (let j = i - 1; j >= Math.max(0, i - 6); j -= 1) if (CLAUDE_QMENU_FREE_ROW.test(lines[j])) return null;   // the question menu
     const reach = CLAUDE_PERMISSION_FOOTER_NEW.test(lines[i]) ? claudeBoxReach(lines, i) : null;   // kosmos#10763
@@ -4009,6 +4014,11 @@ function claudePermissionPrompt(text) {
      prompt has that No as a plain option. A "Yes, ..." first option is refused below in any layout. */
   if (CLAUDE_PERMISSION_FOOTER_NEW.test(lines[foot]) && !CLAUDE_CONFIRM_FOOTER.test(lines[foot])
     && opts.some((o) => /^No\b/.test(o.label) && o.label !== 'No')) return null;
+  /* kosmos#11183: 2.1.339 writes "Esc to cancel" with a capital, and in a narrow window the footer can be only that, which
+     is also the older layout's footer. The older layout's "No, and tell Claude what to do differently" is a plain option
+     and always ends "(esc)"; the newer layout's text field never does, so under that footer it is refused by the label. */
+  if (/^\s*Esc to cancel\s*$/.test(lines[foot])
+    && opts.some((o) => /^No\b/.test(o.label) && o.label !== 'No' && !/\(esc\)\s*$/.test(o.label))) return null;
   /* Measured on 2.1.345 too: "Yes, and don't ask again for: curl *" is a text field while it is highlighted, so a digit
      there is added to the rule ("curl *4") and answers nothing. Someone moved to it at the terminal; they can finish there.
      Refused in the older layouts as well, where it was not measured: no button is the safe answer. */
