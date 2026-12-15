@@ -42,9 +42,11 @@ const put = async (body, headers = {}) => {
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 
-test('#10403: GET reads OFF with no file, and follows the file with no restart', async () => {
+test('#10403 #11111: GET reads ON with no file, keeps a saved off, and follows the file with no restart', async () => {
   fs.rmSync(sw.FILE, { force: true });
-  assert.deepEqual(await get(), { on: false, ok: true });
+  assert.deepEqual(await get(), { on: true, ok: true });
+  sw.setOn(false);
+  assert.deepEqual(await get(), { on: false, ok: true }, 'a saved off did not stay off');
   sw.setOn(true);
   assert.deepEqual(await get(), { on: true, ok: true });
   fs.writeFileSync(sw.FILE, '{bad');

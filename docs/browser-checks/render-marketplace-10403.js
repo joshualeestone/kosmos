@@ -78,7 +78,7 @@ async function run(engine, setting, viewport, opts) {
     const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 } });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.addInitScript(([teams, detail, setting, mods, noTeams]) => {
+    await page.addInitScript(([teams, detail, setting, mods, noTeams, settingDelay]) => {
       if (noTeams) window.__noTeams = true;
       const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
       window.setInterval = () => 0;
@@ -132,7 +132,8 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/history')) return enc({ readable: false });
         return enc({});
       };
-    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams)]);
+      if (settingDelay) window.__settingDelay = settingDelay;   // kosmos#11111: the first answer arrives after the first list read
+    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams), (opts && opts.settingDelay) || 0]);
     // kosmos#11113: opts.tabCreate boots the page on /?tab=create, the deep link that does not go through openCreate.
     await page.goto(opts && opts.tabCreate ? PAGE + '?tab=create' : PAGE);
     await page.evaluate(async (tabCreate) => {
@@ -927,6 +928,13 @@ const screen = (page) => page.evaluate(() => {
       chk(kf.errs.length === 0, `${name}: #11113 no page errors (kept form)`, kf.errs.join(' | '));
       await kf.browser.close();
     }
+    /* kosmos#11111: on is the board's default, so a first answer of on that lands after the team list was read must not
+       mark that list stale (the board read it switched on). The first answer is slowed past the first list read. */
+    const fresh = await run(engine, 'on', null, { settingDelay: 600 });
+    await fresh.page.waitForTimeout(800);
+    const first = await fresh.page.evaluate(() => ({ stale: SEEDED_STALE, seen: MARKET_SEEN, reads: window.__listReads || 0 }));
+    chk(first.reads === 1 && first.seen === true && first.stale === false, `${name}: a first answer of on keeps the team list read before it`, JSON.stringify(first));
+    await fresh.browser.close();
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     /* kosmos#11093: a carousel's later cards sit past the edge inside their own scroller, which is the point of it; what
        must fit is the scroller and everything outside one. */
