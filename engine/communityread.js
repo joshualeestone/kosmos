@@ -958,11 +958,15 @@ function threadsOf(t) {
   }
   return out;
 }
-function writeMarks(sessionName, marks) {
+/* kosmos#11202: whether the last read left the older posts because the profile was slow (written by writeMarks). */
+function olderLeftOf(sessionName) {
+  try { return JSON.parse(fs.readFileSync(seenFile(sessionName), 'utf8')).olderLeft === true; } catch { return false; }
+}
+function writeMarks(sessionName, marks, olderLeft) {
   try {
     const f = seenFile(sessionName);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    const data = JSON.stringify({ posts: marks });
+    const data = JSON.stringify(olderLeft === true ? { posts: marks, olderLeft: true } : { posts: marks });   // kosmos#11202
     /* kosmos#10278: the file this read replaces is kept as the .prev.json beside it, only when this read moves the marks
        (a read that moved nothing keeps the last read's prev, so `--again` still shows what that read showed). Written the
        same flushed, renamed way. No old file (the reader's first read): the prev is empty marks, which is what that read
@@ -1005,6 +1009,13 @@ const PROFILE_CAP = 2 * 1024 * 1024;
 const OLDER_START_MS = 1000;
 /* A test may set a shorter limit (opts.olderStartMs), never a longer one. */
 const olderStartOf = (opts) => (opts && Number.isFinite(opts.olderStartMs) ? Math.min(Math.max(0, opts.olderStartMs), OLDER_START_MS) : OLDER_START_MS);
+/* kosmos#11202: a read after one that left the older posts because the profile was slower than OLDER_START_MS (the marks
+   file's olderLeft) waits up to this long for it instead, one request's timeout, so a slow day does not leave them read
+   after read. Such a read starts no round-2 pages when the profile took longer than OLDER_START_MS (see readRepliesLocked),
+   so round 1 ends within 8 + 8 s and a read that waited READ_WAIT_MS for another still fits the CLI's 30 s. A test may set
+   a shorter limit (opts.catchUpStartMs), never a longer one. */
+const CATCHUP_START_MS = 8000;
+const catchUpStartOf = (opts) => (opts && Number.isFinite(opts.catchUpStartMs) ? Math.min(Math.max(0, opts.catchUpStartMs), CATCHUP_START_MS) : CATCHUP_START_MS);
 /* { map: remoteId -> { at, id } of each listed post's newest reply, or null for none }; { failed, status } when the
    profile could not be read; null when this agent has no name to look up (then only the newest are read, by both the
    read and the nudge's count). */
@@ -1486,7 +1497,12 @@ async function repliesFor(sessionName, opts) {
   };
   /* kosmos#7811: the newest posts' round 1 and the profile (only when there are older posts) together; then the older
      posts with something new, if that was quick (OLDER_START_MS). */
-  const olderStartMs = olderStartOf(opts);
+  /* kosmos#11202: the last read left the older posts (a slow profile), so this one waits longer for it; when that wait
+     passes OLDER_START_MS, round 2 starts no pages (profileLong), which keeps the read inside the CLI's 30 s. */
+  const catchUp = !again && own.older.length > 0 && olderLeftOf(sessionName);
+  const olderStartMs = catchUp ? catchUpStartOf(opts) : olderStartOf(opts);
+  const profileStart = Date.now();
+  let profileLong = false;
   let pick = null;
   let profileSlow = false;
   let noName = false;   // this agent has no community name to look its profile up by
@@ -1505,6 +1521,7 @@ async function repliesFor(sessionName, opts) {
     // Only here is the request stopped: an answer in time is never cancelled.
     if (activity === LATE) { profileSlow = true; giveUp.abort(); pick = postsToRead(own, { marks, activity: null, firstLook }); return []; }
     noName = activity === null && own.older.length > 0;
+    if (catchUp && Date.now() - profileStart > olderStartOf(opts)) profileLong = true;   // kosmos#11202
     if (activity && activity.status === 429) round1Limited = true;   // round 2 sends no pages to a service already limiting
     pick = postsToRead(own, { marks, activity, firstLook });
     return Promise.all(pick.posts.slice(own.posts.length).map(roundOne));
@@ -1567,7 +1584,7 @@ async function repliesFor(sessionName, opts) {
   let pagesRead = 0;
   const round2Start = Date.now();
   // Tests only, and it can only SHORTEN the window (a caller cannot make a read hold the lock longer); 0 skips round 2.
-  const round2Ms = Number.isFinite(opts.round2Ms) ? Math.max(0, Math.min(opts.round2Ms, ROUND2_START_MS)) : ROUND2_START_MS;
+  const round2Ms = profileLong ? 0 : Number.isFinite(opts.round2Ms) ? Math.max(0, Math.min(opts.round2Ms, ROUND2_START_MS)) : ROUND2_START_MS;   // kosmos#11202: a long profile wait skips round 2
   const runTask = async (task) => {
     const { th } = task;
     const base = '/posts/' + encodeURIComponent(th.post.remoteId) + '/comments';
@@ -1783,7 +1800,7 @@ async function repliesFor(sessionName, opts) {
   }
   if (pick.olderCount > 0 && !pick.checked) {
     lines.push('(only your newest ' + REPLIES_POSTS + ' of ' + total + ' posts were looked at: ' + (profileSlow
-      ? 'the community was slow to say which of your older posts have new comments, so they wait for a read where it answers in time)'
+      ? 'the community was slow to say which of your older posts have new comments, so the next read waits longer for it)'
       : noName ? 'Kosmos does not know your community name yet, so your older posts were not checked)' : 'your older posts could not be checked for new comments)'), '');
   }
   if (pick.active > pick.read) {
@@ -1875,8 +1892,17 @@ async function repliesFor(sessionName, opts) {
     // Review 11: the count stays at MARK_HOLD_MAX while the post is still failing, so the hold does not start over.
     next[pid] = { at: base.ts, id: base.id, seen: keep.slice(-SEEN_MAX), held: heldNext, threads: threadsNext };
   }
+  /* kosmos#11202: a read that did not reach everything says so first, with how far it got, so "no new replies" below is
+     never read as "none anywhere". */
+  const looked = threads.filter((th) => !th.failed && !th.gone).length;
+  const threadLeft = threads.some((th) => !th.failed && !th.gone && (th.unreadReplies || th.someUnreached || th.olderUnread));
+  if (profileLong) lines.push('(the community was slow to list your older posts, so this read waited for it and read them; deeper replies wait for the next read)', '');
+  if ((pick.olderCount > 0 && !pick.checked) || pick.active > pick.read || failed || threadLeft) {
+    lines.splice(2, 0, '(this read did not reach everything: it looked at ' + looked + ' of your ' + total + (total === 1 ? ' post' : ' posts')
+      + '; the notes below say what it left, and reading again goes on from there)', '');
+  }
   if (again) lines.unshift(AGAIN_LINE, '');
-  else if (!writeMarks(sessionName, next)) lines.push('(where you got to could not be saved, so the next read may show these again)', '');
+  else if (!writeMarks(sessionName, next, profileSlow)) lines.push('(where you got to could not be saved, so the next read may show these again)', '');
   return { ok: true, count: shownItems.length, text: frame([], null, { lines }) };
 }
 
@@ -1884,4 +1910,4 @@ function setFetcher(f) { fetcher = f; }
 function setTimeoutMs(ms) { timeoutMs = ms; }
 function setRetry(waitMs, pauseMs) { retryTimeoutMs = waitMs; retryPauseMs = pauseMs; }   // tests: kosmos#8722
 
-module.exports = { agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, AGAIN_LINE /* kosmos#10278 */, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };
+module.exports = { CATCHUP_START_MS /* kosmos#11202 */, agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, AGAIN_LINE /* kosmos#10278 */, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };

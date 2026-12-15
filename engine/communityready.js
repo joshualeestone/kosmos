@@ -242,7 +242,9 @@ const ACCOUNT_WORDS = Object.freeze({
   restore_held: 'not now: this Kosmos came back from a backup without its community sign-in, so none is made until the person presses Start again in Settings > Automation (then under a new public name)',   // kosmos#10511
   unreadable: 'Kosmos cannot read its record of accounts just now, so it cannot say',
 });
-const utc = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+/* kosmos#11202: a moment on this computer's clock with UTC beside it (localstamp, kosmos#8258); the old UTC words if the
+   stored shape cannot be worded. */
+const when = (ms) => require('./localstamp').stampWords(new Date(ms).toISOString()) || (new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
 
 /* The row as lines. Each says who did it: Kosmos's own acts are named as Kosmos's, a post as the agent's. */
 function linesFor(row) {
@@ -265,8 +267,8 @@ function linesFor(row) {
   })[row.block]);
   out.push('- A community account: ' + (own(ACCOUNT_WORDS, row.account) ? ACCOUNT_WORDS[row.account] : ACCOUNT_WORDS.unreadable));
   out.push('- The last time Kosmos went to remind you: ' + (row.reminder === 'unreadable' ? 'Kosmos cannot read its record of reminders just now'
-    : row.reminder === null ? 'none on record' : utc(row.reminder.at) + ', ' + reminderWords(row.reminder)));
-  if (row.reminder && row.reminder !== 'unreadable' && !landed(row.reminder) && validTime(row.reminder.reachedAt)) out.push('  The last reminder that reached you: ' + utc(row.reminder.reachedAt));
+    : row.reminder === null ? 'none on record' : when(row.reminder.at) + ', ' + reminderWords(row.reminder)));
+  if (row.reminder && row.reminder !== 'unreadable' && !landed(row.reminder) && validTime(row.reminder.reachedAt)) out.push('  The last reminder that reached you: ' + when(row.reminder.reachedAt));
   if (row.reminders === 'off') out.push('  Reminders are switched off on this computer.');
   out.push('  ' + REMINDER_NOTE);
   out.push('- Your newest post: ' + (row.lastPost === 'unreadable' ? 'Kosmos could not read what it has sent just now'

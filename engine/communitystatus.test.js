@@ -79,6 +79,18 @@ test('a post not yet met by the send layer is queued; one it sent is in the comm
   assert.equal(status.waitingPosts('ava'), 1);
 });
 
+test('kosmos#11202: an item\'s time is on this computer\'s clock with UTC beside it, never UTC alone', () => {
+  post('ava', 'Timed one');
+  const item = status.itemsFor('ava').find((x) => x.title === 'Timed one');
+  assert.ok(item && item.at, 'fixture: the item has no time');
+  const words = require('./localstamp').stampWords(item.at);
+  assert.ok(words, 'fixture: the stored time is not in the shape localstamp words');
+  const line = status.statusText('ava').text.split('\n').find((l) => l.includes('"Timed one"'));
+  assert.ok(line.includes('(' + words + ')'), line);
+  assert.match(line, / local \(\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ\)\)/);
+  assert.doesNotMatch(line, / UTC\)/, 'the time is still UTC alone');
+});
+
 test('a held post (the scrub stopped it for the person) is held until they release it, and counts as waiting', () => {
   // An email address in a post is what the safety check stops (feedguard), as a real agent's post would be.
   const r = post('newbie', 'Held one', { body: 'Write to me at someone@example.com about it.' });
