@@ -133,3 +133,16 @@ test('#11183 every capture reads the same with its key words capitalised', () =>
   }
   assert.ok(changed > 40, 'fixture: few captures had a lower-case key word to capitalise (' + changed + ')');
 });
+
+/* The older layout writes the same capitals in its own footer ("Enter to select · ↑/↓ to navigate · Esc to cancel"), and
+   that footer must not read as the newer layout's: there "No, and tell Claude what to do differently" is a plain option,
+   not a text field, and the footer is no model picker. (server.question-menu-5406's screen, which caught this in CI.) */
+test('#11183 an older-layout permission prompt still reads with all its options', () => {
+  const OLD = '⏺ Update(a.js)\n\n────────────────────────────────\n Edit file\n a.js\n\n Do you want to make this edit to a.js?\n ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n   3. No, and tell Claude what to do differently (esc)\n\n Enter to select · ↑/↓ to navigate · Esc to cancel';
+  assert.equal(status.claudePermissionPromptKind(OLD), 'wording');
+  const r = status.claudePermissionPrompt(OLD);
+  assert.ok(r, 'the older permission prompt read nothing');
+  assert.deepEqual(r.options.map((o) => [o.n, o.lasting === true]), [[1, false], [2, true], [3, false]]);
+  // The same with "Esc to cancel" alone as its footer.
+  assert.ok(status.claudePermissionPrompt(OLD.replace('Enter to select · ↑/↓ to navigate · Esc to cancel', 'Esc to cancel')));
+});

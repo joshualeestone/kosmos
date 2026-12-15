@@ -3868,8 +3868,10 @@ const CLAUDE_PERMISSION_FOOTER_OLD = /^\s*(?:Enter to select\s*·.*·\s*)?Esc to
    option is highlighted or its words are being amended, "ctrl+g to edit in <editor> · <plan file> ·" on a plan approval.
    Any such row counts, except a transcript row (a reply, the limit line) and the two footers below. */
 /* kosmos#11183: 2.1.339 draws this layout with capitals ("Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel",
-   test-support/claude-screens/permission-prompt-create-2.1.339.txt), so the first letter is read either way here and below. */
-const CLAUDE_PERMISSION_FOOTER_NEW = /^\s*(?![⏺●∷✻⎿❯\s])(?:.*·\s*)?[Ee]sc to cancel\s*$/;
+   test-support/claude-screens/permission-prompt-create-2.1.339.txt), so the first letter is read either way here and below.
+   The older layout's own footers ("Esc to cancel" alone, or "Enter to select · ↑/↓ to navigate · Esc to cancel") are
+   still not this one: the rules this one gates (the "No, and ..." text field, the box's reach) are the newer layout's. */
+const CLAUDE_PERMISSION_FOOTER_NEW = /^\s*(?![⏺●∷✻⎿❯\s])(?!Esc to cancel\s*$)(?!Enter to select\s*·)(?:.*·\s*)?[Ee]sc to cancel\s*$/;
 /* A web fetch's permission prompt ends "enter to confirm · esc to cancel", as Claude Code's startup dialogs do, so under
    that footer only its own question ("Do you want to allow Claude to fetch this content?") is a permission prompt. Any
    other numbered choice there (a startup dialog may ask "Do you want to use ...?") is held, with no buttons. */
@@ -3878,7 +3880,9 @@ const CLAUDE_ALLOW_QUESTION = /^\s*Do you want to allow Claude to\b/;
 const CLAUDE_PERMISSION_FOOTER = { test: (l) => CLAUDE_PERMISSION_FOOTER_OLD.test(l) || (CLAUDE_PERMISSION_FOOTER_NEW.test(l) && !CLAUDE_PICKER_FOOTER.test(l)) };
 /* kosmos#10763: the footer of the newer layout's other menus (the model picker: "↑/↓ to navigate · s to use this session
    only · enter to save · esc to cancel"). Over a highlighted row it is the 'shape' kind only, never a permission prompt. */
-const CLAUDE_PICKER_FOOTER = /^\s*(?:↑\/↓ to navigate|[Ee]nter to (?:select|save|submit))\s*·(?:.*·)?\s*[Ee]sc to cancel\s*$/;
+/* kosmos#11183: "Esc" may be a capital (2.1.339), but a footer that STARTS "Enter to select" is the older layout's own
+   ("Enter to select · ↑/↓ to navigate · Esc to cancel", on its permission prompts too), so only a lower-case "enter" starts one. */
+const CLAUDE_PICKER_FOOTER = /^\s*(?:↑\/↓ to navigate|enter to (?:select|save|submit))\s*·(?:.*·)?\s*[Ee]sc to cancel\s*$/;
 const CLAUDE_PERMISSION_QUESTION = /^\s*(?:Do you want to|Would you like to)\b/;
 /* kosmos#8952: Claude Code draws "↑ 37 more lines" when a prompt is taller than the window (a long command), and it can
    sit between the options and the footer. It is not part of any option: skipped when the options are read. */
