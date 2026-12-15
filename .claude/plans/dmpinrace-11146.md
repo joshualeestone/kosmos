@@ -18,9 +18,10 @@ The last review round of #11129 left two warnings:
 
 ## Measured
 - Typecheck: all 97 app sources, 0 errors.
-- Logic suite against main's page: 3,357/3,357. Room suite: 1,445/1,445.
+- Logic suite against main's page: 3,358/3,358 at the last review round's head. Room suite: 1,445/1,445.
 - Four mutants on a scratch copy each fail exactly their own check: the Undo-busy exception removed; the Undo offered on a same-message pin; the deadline never waiting; the generation not compared.
 - Two more mutants fail exactly their own check: an unchanged pin no longer ending a waiting Undo, and ChatView testing `changed` before ending the Undo.
+- Five more fail the wiring checks: a focus binding deleted, `expireUndo`'s arms swapped, pinShown's guard dropped, its clear moved below the set, and its appear hook moved to another view . Every mutant ran in a scratch copy, which was restored afterwards.
 
 ## Not done, and why
 - A copy rebuilt while a request stands clears focus and sets it again, so VoiceOver may announce the button twice. Not measured.
