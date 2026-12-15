@@ -49,8 +49,9 @@ function downloadRef(text) {
 }
 
 /*
- * PURE verdict over what the two runs saw. Each run: { tabsText, finalTabsText, files, closeMs, closeError, error }.
- * OURS only: preCloseTabsText is the list read again before a second tab opens, finalTabsText after it came and went
+ * PURE verdict over what the two runs saw. Each run: { clickText, tabsText, files, error }; OURS also carries closeMs and
+ * closeError.
+ * Also OURS only: preCloseTabsText is the list read again before a second tab opens, finalTabsText after it came and went
  * (null with finalError when that read failed).
  * Returns { ok, lines }: every line says one thing a person reads in the job log or on the card.
  */
@@ -60,6 +61,7 @@ function judge(ours, control) {
   const bad = (s) => { ok = false; lines.push('RED: ' + s); };
   if (ours.error) bad('with our launch file the run did not finish: ' + ours.error);
   else {
+    if (HUB.test(ours.clickText || '')) bad('with our launch file the downloads hub opened as the download started (the click\'s own answer listed it)');
     const tabs = tabLines(ours.tabsText);
     if (!tabs.length) bad('with our launch file the tab list could not be read: ' + JSON.stringify(String(ours.tabsText || '').slice(0, 300)));
     else if (HUB.test(ours.tabsText)) bad('with our launch file Edge opened its downloads hub again (the #10970 switch no longer stops it)');
@@ -182,6 +184,7 @@ function drive(launch, base, outputDir, withClose) {
       const init = await call('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'edgehub-guard-11185', version: '1' } });
       if (init.died) throw new Error(init.died);
       if (init.timedOut) throw new Error('the browser server did not start (' + stderr.trim().slice(-300) + ')');
+      if (init.m.error) throw new Error('the browser server refused to start: ' + JSON.stringify(init.m.error).slice(0, 300));
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
       const page = await tool('browser_navigate', { url: base + '/' });
       const snap = snapshotPath(page.text);
@@ -202,7 +205,7 @@ function drive(launch, base, outputDir, withClose) {
         try { finalTabsText = (await tool('browser_tabs', { action: 'list' })).text; } catch (e) { finalError = String((e && e.message) || e); }
       }
       try { await tool('browser_close', {}); } catch { /* the verdict does not depend on it */ }
-      finish({ tabsText: tabs.text, preCloseTabsText, finalTabsText, finalError, closeMs, closeError });
+      finish({ clickText: clicked.text, tabsText: tabs.text, preCloseTabsText, finalTabsText, finalError, closeMs, closeError });
     })().catch((e) => finish({ error: String((e && e.message) || e) }));
   });
 }

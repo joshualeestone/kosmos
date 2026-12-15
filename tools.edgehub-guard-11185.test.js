@@ -32,6 +32,7 @@ test('#11185: each way the fix can fail is red, and says which', () => {
     [{ ...good, finalTabsText: TWO_HUB }, /downloads hub opened late, by the tab list after it closed/],
     [{ ...good, preCloseTabsText: TWO_HUB }, /downloads hub opened late, by the tab list before the second tab opened/],
     [{ ...good, finalTabsText: TWO }, /2 tabs were open after it closed, not 1/],
+    [{ ...good, clickText: TWO_HUB }, /opened as the download started/],
     [{ ...good, finalTabsText: null, finalError: 'browser_tabs did not answer within 30 s' }, /the last tab list failed: browser_tabs/],
     [{ ...good, closeMs: null, closeError: 'browser_tabs was refused: ### Error' }, /closing a second tab by index failed: browser_tabs was refused/],
     [{ error: 'browser_click did not answer within 30 s' }, /run did not finish: browser_click/],
@@ -87,5 +88,5 @@ test('#11185: the tab list is read until four reads agree, so a hub that opens w
   assert.equal(still.text, ONE);
   assert.equal(still.reads, 4, 'one tab is trusted only after four reads agree');
   const shifting = await run([ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE]);
-  assert.ok(shifting.reads <= 20, 'a list that never holds still ends at the time limit, read ' + shifting.reads);
+  assert.equal(shifting.reads, 20, 'a list that never holds still is read once a second until the 20 s limit');
 });

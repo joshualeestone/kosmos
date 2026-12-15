@@ -19,7 +19,8 @@
 # A scheduled red files a card, or comments on the open one (label edge-downloads-hub-red); a scheduled green closes it.
 # Cancelled counts as red, as in windows-rest.yml: a job that hits its time limit also ends cancelled, and that must
 # not be silent.
-# GitHub disables a schedule after 60 days without repository activity, so silence is not green: read the run list.
+# GitHub disables a schedule after 60 days without repository activity, and a card job that fails leaves the card as it
+# was, so silence is not green: read the run list.
 
 name: windows-edgehub-11185
 
@@ -83,25 +84,27 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -eu
+          # Reads and closes are safe to repeat, so a passing API error does not cost the card; filing and commenting are
+          # not repeated (a retry could post twice).
+          again() { for t in 1 2 3; do "$@" && return 0; sleep 15; done; return 1; }
           label=edge-downloads-hub-red
           gh label create "$label" --repo "$REPO" --color B60205 \
             --description "The weekly Windows check that Edge's downloads hub stays shut is not green (#11185)" 2>/dev/null || true
-          gh label create windows --repo "$REPO" --color 0E8A16 --description "Windows" 2>/dev/null || true   # exists today; a card must not depend on it
           body="The weekly check that Edge's downloads hub stays shut after an agent's download ended \"$RESULT\": $RUN_URL
           Its log names the Edge version and which check went red. Background: #10970 (the switch), #11185 (this check)."
           title="Windows: the weekly Edge downloads-hub check is not green"
           # Only the cards this job filed: a person's own issue that carries the label is never commented on or closed.
-          open=$(gh issue list --repo "$REPO" --label "$label" --author app/github-actions --state open --limit 100 \
+          open=$(again gh issue list --repo "$REPO" --label "$label" --author app/github-actions --state open --limit 100 \
             --json number,title --jq ".[] | select(.title == \"$title\") | .number")
           if [ "$RESULT" = success ]; then
             for n in $open; do
-              gh issue close "$n" --repo "$REPO" --comment "The weekly check is green again: $RUN_URL"
+              again gh issue close "$n" --repo "$REPO" --comment "The weekly check is green again: $RUN_URL"
             done
             exit 0
           fi
           if [ -n "$open" ]; then
             for n in $open; do gh issue comment "$n" --repo "$REPO" --body "$body"; done
           else
-            gh issue create --repo "$REPO" --label "$label" --label windows \
+            gh issue create --repo "$REPO" --label "$label" \
               --title "$title" --body "$body"
           fi
