@@ -17981,7 +17981,7 @@ window.kosmosMeasureScrollbarWidth();
       <nav class="mk-side" id="mk-side" aria-label="Marketplace"></nav>
       <div class="mk-main">
         <h2 id="cstep-market-title" tabindex="-1">Discover</h2>
-        <p class="dhint mk-sub" id="mk-sub">Ready-made teams of agents, each with its work already planned.</p>
+        <p class="dhint mk-sub" id="mk-sub">Ready-made teams of agents, some with their work already planned.</p>
         <div class="mk-bar"><label class="mk-filter"><input type="checkbox" id="mk-wf-only"> Only teams with a workflow included</label></div>
         <p class="dhint" id="mk-msg" role="status" aria-live="polite" hidden></p>
         <div id="mk-list"></div>
@@ -72854,7 +72854,7 @@ function paintMarketplace() {
     return;
   }
   title.textContent = 'Discover';
-  sub.textContent = all.length || anyModule ? 'Ready-made teams of agents, each with its work already planned.' : '';
+  sub.textContent = all.length || anyModule ? 'Ready-made teams of agents, some with their work already planned.' : '';
   for (const sh of MARKET_SHELVES) {
     const list = marketShelfTeams(sh, teams, modules);
     if (!list.length) continue;
