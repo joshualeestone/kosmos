@@ -8,6 +8,7 @@
 #   PORT     the port to boot on           V        the pointer's version (only for the "up" line)
 #   KEEP     1 leaves the work folder      TB_LABEL the work folder's and tmux socket's prefix (e.g. kplusgate)
 #   TB_UP_S  seconds to wait for the board
+#   TB_UNLOAD_S  seconds to wait for launchd to let go of one job after its bootout (default 25, see tb_unload)
 #
 # tb_init        makes the work folder (sets WORK, SOCK, TMUX_REAL; BOARD_PID empty). Call it, then set the EXIT trap.
 # tb_fetch       copies or downloads the tarball, checks its sha256 against SHA, unpacks it into $WORK/tree.
@@ -68,6 +69,21 @@ tb_gui_labels() {
   awk -F'\t' '/^\tservices = \{/ { f = 1; next } f && /^\t\}/ { exit } f { print $NF }' <<<"$out"
 }
 tb_loaded() { "$TB_LAUNCHCTL" print "gui/$(id -u)/$1" >/dev/null 2>&1; }
+# kosmos#11155: boot one exact label out, then wait for launchd to let go of it. bootout can return while the job is
+# still listed and its supervisor is shutting down (engine/remove.js #4964 measured 4.5 s and waits up to 25 s), so a
+# single look straight after it calls a job stuck that is only finishing. Looks every half second, TB_UNLOAD_S seconds
+# at most; fails only when the job is still loaded at the end. bootout's own answer is not used: 3 or 113 means it was
+# not loaded, and what counts is whether it is loaded now.
+TB_UNLOAD_S="${TB_UNLOAD_S:-25}"
+tb_unload() {
+  local i=0
+  "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$1" >/dev/null 2>&1
+  while tb_loaded "$1"; do
+    [ "$i" -lt $((TB_UNLOAD_S * 2)) ] || return 1
+    i=$((i + 1)); sleep 0.5
+  done
+  return 0
+}
 # A process's start time, spelled the same whatever TZ or locale the asking run has (ps prints local time), so a live
 # run is never read as dead by a run with another TZ.
 tb_started() { TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; }
@@ -113,9 +129,8 @@ tb_bootout_hash() {
   while read -r label; do
     tb_is_scoped_label "$label" && [ "${label##*+launch-}" = "$1" ] || continue
     [ -z "${TB_SWEEP_MATCH:-}" ] || [ "$label" = "$TB_SWEEP_MATCH" ] || continue
-    "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
-    if tb_loaded "$label"; then say "WARNING: launchd job $label is still loaded after bootout"; bad=1
-    else say "unloaded leftover launchd job $label (its run folder's own hash)"; fi
+    if tb_unload "$label"; then say "unloaded leftover launchd job $label (its run folder's own hash)"
+    else say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout"; bad=1; fi
   done <<<"$loaded"
   return "$bad"
 }
@@ -149,9 +164,8 @@ tb_bootout_own() {
     # The engine's hash for this folder (create.js launchScopeFor: sha256 of the canonical job folder, 8 hex). A job
     # file seeded here from another folder's scope names another board's label, so it is left.
     if [ "${label##*+launch-}" != "$own" ]; then say "WARNING: left $f alone: its label is not this folder's (launch-$own)"; continue; fi
-    "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1   # 0 unloaded; 3 or 113 it was not loaded
-    if tb_loaded "$label"; then
-      say "WARNING: launchd job $label is still loaded after bootout; the next throwaway run's sweep tries it again"
+    if ! tb_unload "$label"; then
+      say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout; the next throwaway run's sweep tries it again"
       stuck=1
     fi
   done
@@ -161,8 +175,7 @@ tb_bootout_own() {
     while read -r label; do
       tb_is_scoped_label "$label" && [ "${label##*+launch-}" = "$own" ] || continue
       [ -e "$WORK/launch/$label.plist" ] && continue
-      "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
-      if tb_loaded "$label"; then say "WARNING: launchd job $label is still loaded after bootout"; stuck=1; fi
+      tb_unload "$label" || { say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout"; stuck=1; }
     done <<<"$loaded"
   else
     # Unread, a job whose file is gone could still be loaded: not marked swept, so the next run's sweep looks again.
@@ -233,8 +246,7 @@ tb_sweep_orphans() {
   tb_kill_under_each "$dead"
   while IFS='	' read -r label why w; do
     [ -n "$label" ] || continue
-    "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$label" >/dev/null 2>&1
-    if tb_loaded "$label"; then
+    if ! tb_unload "$label"; then
       say "WARNING: could not unload leftover launchd job $label ($why); the next sweep tries it again"
       [ -z "$w" ] || stuck="$(tb_add_line "$stuck" "$w")"
     else say "unloaded leftover launchd job $label ($why)"; fi
