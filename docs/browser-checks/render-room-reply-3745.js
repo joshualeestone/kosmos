@@ -416,7 +416,7 @@ function chk(ok, label, extra) {
     chk(fix.corrects.label === 'Corrects:' && fix.corrects.jumps.length === 1 && fix.corrects.jumps[0][0] === fix.want && /, the earlier message this corrects\. Go to it$/.test(fix.corrects.jumps[0][2])
       && fix.away.label === 'Corrects an earlier message' && fix.away.jumps.length === 0,
       'a correction names the post it corrects and jumps to it; one not loaded here is said without a dead link', JSON.stringify(fix));
-    chk(fix.replaced.jumps.length === 1 && fix.replaced.jumps[0][0] === fix.want && JSON.stringify(fix.lost) === JSON.stringify(['SPAN', 'Replaced by a later message', false]) && fix.replaced.jumps[0][1] === 'Replaced by a later message'
+    chk(fix.replaced.jumps.length === 1 && fix.replaced.jumps[0][0] === fix.want && JSON.stringify(fix.lost) === JSON.stringify(['SPAN', 'Replaced by a later message', false]) && fix.replaced.jumps[0][1] === 'Replaced by a later message' && fix.replaced.jumps[0][2] === 'Replaced by a later message. Go to it'
       && fix.plain.jumps.length === 0 && fix.plain.label === null, 'the corrected post says a later one replaced it and jumps there, or only says so when that one is not drawn here (and a plain post says neither)', JSON.stringify(fix));
     chk([fix.corrects, fix.away, fix.replaced, fix.plain].every((x) => x.copied === 'the cut is at 4pm' && x.spoken === fix.plain.spoken),
       'copying or reading aloud either post takes its own words only', JSON.stringify(fix));

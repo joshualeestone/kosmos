@@ -3795,7 +3795,9 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const namedHere = operator === true ? atNamed.mentioned : addressedMembers(cleaned, recipients, roster, atNamed.mentioned, from, { all: false, raw: text });
   // kosmos#11171: both are sets of their own here (addressedMembers copies), so the row's `mentioned` keeps to the @-names.
   const askedByWords = new Set(mentioned);
-  for (const n of correctsFor) if (recipients.includes(n)) { mentioned.add(n); if (correctsAsked.has(n)) namedHere.add(n); }
+  // Review 2: not a swarm switched off in this project since: only these words naming it wake it (#3564), as any post.
+  const offSince = correctsFor.size ? require('./projects').swarmOffSet(projectId) : null;
+  for (const n of correctsFor) if (recipients.includes(n) && !offSince.has(String(n))) { mentioned.add(n); if (correctsAsked.has(n)) namedHere.add(n); }
   /* kosmos#7886 item 2: whether the person's post is open to any member's claim, read by the claim guard's own rule
      (claimAskedMembers) on the row this post becomes. Only then does the whole-room envelope say to claim it first. Not
      in a room shared with another computer (a claim there is this computer's alone), and not when no reply is wanted. */
