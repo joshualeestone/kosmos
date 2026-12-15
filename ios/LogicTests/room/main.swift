@@ -581,6 +581,9 @@ let npBody = npReq?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $
 check(npReq?.httpMethod == "POST" && npReq?.url?.path == "/api/projects" && npBody?["name"] as? String == "Henderson lease" && npBody?["description"] == nil,
       "Create sends the trimmed name to the board's own route, and no empty description")
 check(NewProject.request(mac: npMac, draft: NewProject.Draft(name: "")) == nil, "nothing is sent without a name")
+// kosmos#11189: a team's project says which team it came from; an ordinary one sends nothing new.
+check(NewProject.body(NewProject.Draft(name: "Month-End Close", description: "", fromTeam: "month-end-close"))["fromTeam"] as? String == "month-end-close", "a team's project carries the team's key")
+check(Set(NewProject.body(NewProject.Draft(name: "Lease", description: "Sign it")).keys) == ["name", "description"], "an ordinary project sends only its name and description")
 check(NewProject.result(sent: true, status: 200, body: Data(#"{"id":"henderson-lease","project":{}}"#.utf8)) == .made(id: "henderson-lease"), "made: the new project's id")
 check(NewProject.result(sent: true, status: 400, body: Data(#"{"error":"A project with that name already exists."}"#.utf8)) == .refused("A project with that name already exists."), "a refusal is the board's own sentence")
 check(NewProject.result(sent: true, status: 0, body: nil) == .unknown && NewProject.result(sent: true, status: 502, body: nil) == .unknown, "no answer, or a server error with no sentence, may have made it: unknown")
