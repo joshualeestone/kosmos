@@ -715,20 +715,30 @@ final class RoomStore: ObservableObject {
         return (ok, say)
     }
 
-    // kosmos#11129: Unpin a kind. On success the pin leaves the strip at once, without waiting for the read (the board's
-    // pjPinsSet after an Unpin); the read then shows what the room holds. nil: the answer is another account's.
+    // kosmos#11129: Unpin a kind. The pin stays until the caller calls unpinned, so the view can put its Undo up in the same
+    // step and the strip never empties in between. nil: the answer is another account's.
     func unpin(_ kind: String, in project: String) async -> Bool? {
         #if DEBUG
-        if Self.sample { pins[project]?.removeAll { $0.kind == kind }; return true }
+        if Self.sample { return true }
         #endif
         let epoch = client.chatEpoch
         let answer = await client.throughMac { Board.roomUnpinRequest(mac: $0, project: project, kind: kind) }
         guard same(epoch) else { return nil }
         let ok = (200..<300).contains(answer?.1.statusCode ?? 0)
-        if ok { pins[project]?.removeAll { $0.kind == kind }; pinsChanged(project) }
+        if ok { pinsChanged(project) }
         pinNote(project, ok ? nil : Board.roomUnpinFailed)
-        Task { await self.loadRoom(project) }
+        if !ok { Task { await self.loadRoom(project) } }   // on success, unpinned starts the read
         return ok
+    }
+
+    // The pin an Unpin took off leaves the strip at once, without waiting for the read (the board's pjPinsSet after an
+    // Unpin); the read then shows what the room holds.
+    func unpinned(_ kind: String, in project: String) {
+        pins[project]?.removeAll { $0.kind == kind }
+        #if DEBUG
+        if Self.sample { return }
+        #endif
+        Task { await self.loadRoom(project) }
     }
 
     // kosmos#11129: Undo after an Unpin pins the same post as the same kind again, and shows it back at once as pinned

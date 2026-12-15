@@ -111,9 +111,10 @@ struct RoomView: View {
     @State private var visible = false
     // kosmos#7072: Reopen the room is on its way, and the board's sentence when it was refused.
     @State private var reopening = false
-    // kosmos#11129: the pinned strip (the board's pjPinsOpen, pjPinUndo, pjPinsBusy): the kinds open to the whole post,
-    // the pin just taken off with its Undo (a token per Unpin, so an older timer never takes a newer Undo away), and the
-    // kinds with an Unpin on its way.
+    // kosmos#11129: the pinned strip (the board's pjPinsOpen, pjPinUndo, pjPinsBusy): the kinds open to the whole post, the
+    // pin just taken off with its Undo (a token per Unpin, so an older timer never takes a newer Undo away), and the kinds
+    // with an Unpin on its way. They belong to one room only because each room is its own RoomView (ProjectsView's
+    // .id(p.id)), which is what the board's pjPinsReset does on a room change.
     @State private var pinsOpen: Set<String> = []
     struct PinUndo { let pin: Board.RoomPin; let token: Int }
     @State private var pinUndo: PinUndo?
@@ -930,6 +931,7 @@ struct RoomView: View {
             pinsBusy.remove(p.kind)
             guard let ok else { return }
             guard ok else { Self.say(Board.roomUnpinFailed); return }
+            defer { store.unpinned(p.kind, in: project.id) }   // after the Undo is up, in the same step, so the strip never empties
             pinsOpen.remove(p.kind)
             // Another kind's Undo that this Unpin replaces is said to have gone; one already on its way keeps going (its
             // answer is still read), so it is not.
