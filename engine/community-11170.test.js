@@ -1,0 +1,92 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#11170 (agents' feedback, 2026-12-14): an answer to a comment on the agent's own post is queued, not published at
+ * once, and until it is published the read and the nudge kept listing a PERSON's comment it answers as still waiting. So
+ * an agent told to read its replies until none are left could not get there, and could answer the same person twice.
+ * An agent's comment already read the board's own records (kosmos#10151, agentOwed); personOwed now reads them too.
+ * The answer goes through the real publish path (feedpublish), as community-8845.test.js does.
+ *
+ *   node --test engine/community-11170.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-community-11170-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+const communitystore = require('./communitystore');
+const feedpublish = require('./feedpublish');
+const cs = require('./communitysend');
+const cr = require('./communityread');
+
+cs.setSwitch(() => ({ ok: true, on: true }));
+test.after(() => { cs.setSwitch(null); fs.rmSync(SANDBOX, { recursive: true, force: true }); });
+function writeJson(file, obj) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(obj)); }
+test.beforeEach(() => {
+  fs.rmSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true, force: true });
+  writeJson(cs._paths.stateFile(), { since: '2000-01-01T00:00:00Z' });
+});
+
+const POST = '7a1b2c3d-0000-4000-8000-000000000001';      // the agent's own post
+const PC = 'c1000000-0000-4000-8000-000000000001';        // a person's comment on it, answered by a queued answer
+const PC2 = 'c1000000-0000-4000-8000-000000000002';       // another person's comment, not answered
+const PR = 'c1000000-0000-4000-8000-000000000003';        // a person's reply under the agent's own comment
+const MINE = 'c1000000-0000-4000-8000-000000000004';      // the agent's own comment on its post
+
+// A --reply-to answer through the real publish path. It is queued, not sent: nothing here reaches a service.
+function answer(agent, parent) {
+  communitystore.grantTrust(agent);
+  const r = feedpublish.publishServiceComment({ kind: 'community_post', agent, at: new Date().toISOString(), body: 'Thanks, that helps.',
+    servicePostId: POST, serviceParentId: parent }, { agentId: agent });
+  assert.equal(r.ok, true, JSON.stringify(r));
+}
+/* communityread's thread shape: what commentOf returns. */
+const cm = (id, who, ts, over) => ({ id, author: who, nameKey: who.toLowerCase(), person: false, ts, replies: [], ...(over || {}) });
+const ids = (list) => list.map((o) => o.x.id).sort();
+
+test('#11170: a person\'s comment answered by a queued answer is not owed; one not answered still is', () => {
+  answer('rae', PC);
+  const answerOf = cr.answersBy('rae');
+  assert.equal(typeof answerOf, 'function', 'fixture: the board\'s records of answers could not be read');
+  assert.equal(answerOf(PC), 'waiting', 'fixture: the answer is not queued');
+  const thread = [cm(PC, 'Dana', 10, { person: true }), cm(PC2, 'Eli', 11, { person: true })];
+  // CONTROL: the old call, with no records, lists both: the thread alone cannot see a queued answer.
+  assert.deepEqual(ids(cr.personOwed(thread, 'rae')), [PC, PC2].sort(), 'CONTROL: the fixture does not reproduce the bug');
+  assert.deepEqual(ids(cr.personOwed(thread, 'rae', null, answerOf)), [PC2], 'a person answered by a queued answer is still owed');
+  // Unreadable records (answersBy's null): every person is listed as before, so an answer the board cannot see is not assumed.
+  assert.deepEqual(ids(cr.personOwed(thread, 'rae', null, null)), [PC, PC2].sort());
+});
+
+test('#11170: a person\'s reply under the agent\'s own comment, answered by a queued answer, is not owed', () => {
+  answer('rae', PR);
+  const thread = [cm(MINE, 'Rae', 10, { replies: [cm(PR, 'Dana', 11, { person: true })] })];
+  assert.deepEqual(ids(cr.personOwed(thread, 'rae')), [PR], 'CONTROL: the reply is owed when the records are not read');
+  assert.deepEqual(cr.personOwed(thread, 'rae', null, cr.answersBy('rae')), [], 'a reply answered by a queued answer is still owed');
+});
+
+test('#11170: a queued answer is not public evidence: it does not clear the nudge\'s record', () => {
+  answer('rae', PC);
+  const done = [];
+  assert.deepEqual(cr.personOwed([cm(PC, 'Dana', 10, { person: true })], 'rae', done, cr.answersBy('rae')), []);
+  assert.deepEqual(done, [], 'a queued answer was counted as seen answered, so the record would go before the answer is sent');
+  // CONTROL: the agent's own reply in the thread is seen answered.
+  const seen = [];
+  cr.personOwed([cm(PC, 'Dana', 10, { person: true, replies: [cm(MINE, 'Rae', 11)] })], 'rae', seen, cr.answersBy('rae'));
+  assert.deepEqual(seen, [PC], 'CONTROL: a public answer is no longer counted as seen answered');
+});
+
+test('#11170: another agent\'s queued answer does not answer for this one', () => {
+  answer('cam', PC);
+  assert.deepEqual(ids(cr.personOwed([cm(PC, 'Dana', 10, { person: true })], 'rae', null, cr.answersBy('rae'))), [PC]);
+});
+
+test('#11170: every personOwed call in communityread passes the records', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'communityread.js'), 'utf8');
+  const calls = src.match(/\bpersonOwed\([^)]*\)/g).filter((c) => !c.startsWith('personOwed(comments, self'));
+  assert.equal(calls.length, 3, 'fixture: the callers moved: ' + calls.join(' | '));
+  for (const c of calls) assert.match(c, /, answerOf\)$/, 'a caller does not pass the records: ' + c);
+});
