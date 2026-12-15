@@ -12,7 +12,7 @@ const ab = require('./engine/agentbrowser');
 const ONE = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)';   // as the pinned server printed it on a hosted runner, 12-15
 const TWO_HUB = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)\n- 1: [Downloads](edge://downloads-hub/)';
 const TWO = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)\n- 1: [](about:blank)';
-const good = { tabsText: ONE, finalTabsText: ONE, files: ['file.csv'], closeMs: 20 };
+const good = { tabsText: ONE, preCloseTabsText: ONE, finalTabsText: ONE, files: ['file.csv'], closeMs: 20 };
 const armed = { tabsText: TWO_HUB, files: ['file.csv'] };
 
 test('#11185: one tab, no hub, the file landed, a close returned, and the control saw the hub: green', () => {
@@ -29,7 +29,10 @@ test('#11185: each way the fix can fail is red, and says which', () => {
     [{ ...good, files: [] }, /did not land/],
     [{ ...good, closeMs: null }, /closing a second tab by index gave no answer/],
     [{ ...good, closeMs: g.CLOSE_PROMPT_MS + 1 }, /took 10001 ms, over 10000 ms/],
-    [{ ...good, finalTabsText: TWO_HUB }, /downloads hub opened late, by the last tab list/],
+    [{ ...good, finalTabsText: TWO_HUB }, /downloads hub opened late, by the tab list after it closed/],
+    [{ ...good, preCloseTabsText: TWO_HUB }, /downloads hub opened late, by the tab list before the second tab opened/],
+    [{ ...good, finalTabsText: TWO }, /2 tabs were open after it closed, not 1/],
+    [{ ...good, finalTabsText: null, finalError: 'browser_tabs did not answer within 30 s' }, /the last tab list failed: browser_tabs/],
     [{ ...good, closeMs: null, closeError: 'browser_tabs was refused: ### Error' }, /closing a second tab by index failed: browser_tabs was refused/],
     [{ error: 'browser_click did not answer within 30 s' }, /run did not finish: browser_click/],
   ];

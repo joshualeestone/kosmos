@@ -50,7 +50,8 @@ function downloadRef(text) {
 
 /*
  * PURE verdict over what the two runs saw. Each run: { tabsText, finalTabsText, files, closeMs, closeError, error }.
- * finalTabsText is OURS only: the list read again just before the browser closes, after the second tab came and went.
+ * OURS only: preCloseTabsText is the list read again before a second tab opens, finalTabsText after it came and went
+ * (null with finalError when that read failed).
  * Returns { ok, lines }: every line says one thing a person reads in the job log or on the card.
  */
 function judge(ours, control) {
@@ -64,7 +65,12 @@ function judge(ours, control) {
     else if (HUB.test(ours.tabsText)) bad('with our launch file Edge opened its downloads hub again (the #10970 switch no longer stops it)');
     else if (tabs.length !== 1) bad('with our launch file one download left ' + tabs.length + ' tabs open, not 1');
     else lines.push('ok: with our launch file one download left exactly one tab, and no hub');
-    if (HUB.test(ours.finalTabsText || '')) bad('with our launch file the downloads hub opened late, by the last tab list before the browser closed');
+    for (const [when, text] of [['before the second tab opened', ours.preCloseTabsText], ['after it closed', ours.finalTabsText]]) {
+      if (text == null) continue;
+      if (HUB.test(text)) bad('with our launch file the downloads hub opened late, by the tab list ' + when);
+      else if (tabLines(text).length !== 1) bad('with our launch file ' + tabLines(text).length + ' tabs were open ' + when + ', not 1');
+    }
+    if (ours.finalError) bad('with our launch file the last tab list failed: ' + ours.finalError);
     if (!(ours.files || []).length) bad('with our launch file the download did not land in the output folder');
     else lines.push('ok: the download landed (' + ours.files.join(', ') + ')');
     if (ours.closeError) bad('with our launch file closing a second tab by index failed: ' + ours.closeError);
@@ -162,9 +168,10 @@ function drive(launch, base, outputDir, withClose) {
         try { cp.execFileSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore', windowsHide: true }); } catch { /* already gone */ }
       }
       try { child.kill(); } catch { /* already gone */ }
-      let files = [];
-      try { files = fs.readdirSync(outputDir, { recursive: true }).map(String).filter((f) => f.endsWith('.csv')); } catch { /* none */ }
-      try { console.log('  output folder: ' + JSON.stringify(fs.readdirSync(outputDir, { recursive: true }).map(String))); } catch { /* none */ }
+      let all = [];
+      try { all = fs.readdirSync(outputDir, { recursive: true }).map(String); } catch { /* none */ }
+      console.log('  output folder: ' + JSON.stringify(all));
+      const files = all.filter((f) => f.endsWith('.csv'));
       resolve(Object.assign({ files }, res));
     };
     (async () => {
@@ -181,14 +188,17 @@ function drive(launch, base, outputDir, withClose) {
       const tabs = await settledTabs(() => tool('browser_tabs', { action: 'list' }));
       let closeMs = null;
       let closeError = null;
+      let preCloseTabsText = null;
       let finalTabsText = null;
+      let finalError = null;
       if (withClose) {
+        preCloseTabsText = (await tool('browser_tabs', { action: 'list' })).text;
         await tool('browser_tabs', { action: 'new' });
         try { closeMs = (await tool('browser_tabs', { action: 'close', index: 1 })).ms; } catch (e) { closeError = String((e && e.message) || e); }
-        finalTabsText = (await tool('browser_tabs', { action: 'list' })).text;
+        try { finalTabsText = (await tool('browser_tabs', { action: 'list' })).text; } catch (e) { finalError = String((e && e.message) || e); }
       }
       try { await tool('browser_close', {}); } catch { /* the verdict does not depend on it */ }
-      finish({ tabsText: tabs.text, finalTabsText, closeMs, closeError });
+      finish({ tabsText: tabs.text, preCloseTabsText, finalTabsText, finalError, closeMs, closeError });
     })().catch((e) => finish({ error: String((e && e.message) || e) }));
   });
 }
