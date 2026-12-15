@@ -2963,5 +2963,59 @@ do {
     let extras = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ComposerExtras.swift"), encoding: .utf8)) ?? ""
     check(extras.contains("row(\"Block \" + target.blockName, \"hand.raised\""), "kosmos#10515: the long-press sheet's Block row names the dialog's name")
 }
+section("kosmos#11129: a room's pins, as the board's strip")
+do {
+    // The read's `pinned`, in the shape server.js pinnedOf sends: a pin with its post, one whose post is gone, a kind the
+    // phone cannot read (left out), and a second pin of a kind already read (left out).
+    let read = #"{"rows":[],"pinned":[{"kind":"status","id":"m2","by":"the person","setAt":"2026-12-14T10:00:00.000Z","row":{"kind":"post","id":"m2","from":"cleo","text":"Print on the 3rd.","at":"2026-12-14T09:00:00.000Z","mentioned":[]}},{"kind":"next-step","id":"m9","by":"eli","setAt":"2026-12-14T11:00:00.000Z","row":null},{"kind":"Bad Kind","id":"m3","by":""},{"kind":"status","id":"m4","by":""}]}"#
+    let pins = Board.parseRoom(Data(read.utf8), names: names)?.pins ?? []
+    check(pins.map(\.kind) == ["status", "next-step"], "the pins in the read's order, an unreadable kind and a repeated kind left out: \(pins.map(\.kind))")
+    check(pins.first?.row?.text == "Print on the 3rd." && pins.first?.row?.from == "cleo" && pins.first?.row?.kind == .post,
+          "a pin's post is read as the room's own row")
+    check(pins[safe: 1]?.row == nil && pins[safe: 1]?.id == "m9", "a pin whose post is gone keeps its id and no post")
+    check(Board.parseRoom(fixture, names: names)?.pins == [], "CONTROL: a read with no `pinned` has no pins")
+    // Five at most, as the board's slice(0, 5).
+    let six = (1...6).map { #"{"kind":"k\#($0)","id":"m\#($0)","by":""}"# }.joined(separator: ",")
+    check(Board.parseRoom(Data(#"{"rows":[],"pinned":[\#(six)]}"#.utf8))?.pins.count == 5, "five pins at most")
+
+    check(Board.roomPinKindWords("next-step") == "Next step" && Board.roomPinKindWords("status") == "Status", "a kind as a label, the board's pjPinKindWords")
+    check(Board.roomPinBy("the person") == "pinned by you" && Board.roomPinBy("eli", names: names) == "pinned by Eli" && Board.roomPinBy("") == "pinned",
+          "who pinned it: you, the agent's shown name, or no name")
+    let mac = URL(string: "https://studio.kosmosplus.com")!
+    let pin = Board.roomPinRequest(mac: mac, project: "springcatalogue", post: "m12")
+    let pinBody = pin?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+    check(pin?.url?.path == "/api/project/springcatalogue/room/pin" && pin?.httpMethod == "POST" && pinBody == ["post": "m12", "kind": "status"],
+          "Pin to the top posts { post, kind: status } to the room's pin route")
+    let unpin = Board.roomUnpinRequest(mac: mac, project: "springcatalogue", kind: "next-step")
+    let unpinBody = unpin?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+    check(unpin?.url?.path == "/api/project/springcatalogue/room/unpin" && unpinBody == ["kind": "next-step"], "Unpin posts { kind }")
+    check(Board.roomPinRequest(mac: mac, project: "springcatalogue", post: "../x") == nil
+          && Board.roomPinRequest(mac: mac, project: "../p", post: "m1") == nil
+          && Board.roomUnpinRequest(mac: mac, project: "springcatalogue", kind: "Bad Kind") == nil,
+          "nothing that is not a post id, a project or a kind goes into a request")
+
+    check(Board.roomPinRefusal(status: 404, body: nil) == "That message is no longer in this room, so it cannot be pinned.", "a post that went")
+    check(Board.roomPinRefusal(status: 400, body: Data(#"{"error":"this room already has 5 pins; unpin one first"}"#.utf8)) == "This room already has five pins. Unpin one first.",
+          "a full room")
+    check(Board.roomPinRefusal(status: 400, body: Data(#"{"error":"something else"}"#.utf8)) == "We could not pin it. Try again."
+          && Board.roomPinRefusal(status: nil, body: nil) == "We could not pin it. Try again.", "CONTROL: any other refusal, and no answer")
+    let had = Board.RoomPin(kind: "status", id: "m2", by: "", row: nil)
+    check(Board.roomPinned(replacing: had, post: "m5") == "Pinned to the top of the room, in place of the status pinned before."
+          && Board.roomPinned(replacing: had, post: "m2") == "Pinned to the top of the room."
+          && Board.roomPinned(replacing: nil, post: "m5") == "Pinned to the top of the room.", "a status replaced is said; the same post or none is not")
+
+    // The words are the board's own (web/index.html), so the phone and the board say one thing.
+    for words in ["tabindex=\"-1\">Pinned</div>", "The pinned message is no longer in this room.", ">Pin to the top<", "'We could not unpin it. Try again.'",
+                  "'That message is no longer in this room, so it cannot be pinned.'", "'This room already has five pins. Unpin one first.'",
+                  "'We could not pin it. Try again.'", "'Pinned to the top of the room, in place of the status pinned before.'",
+                  "'Pinned to the top of the room.'", "'pinned by you'", "'Unpinned ' + pjPinKindWords(kind) + '.'",
+                  "'Pinned ' + pjPinKindWords(u.kind) + ' again.'", "setTimeout(expire, 8000)"] {
+        check(boardPage.contains(words), "the board still says \(words)")
+    }
+    check(Board.roomPinsHeading == "Pinned" && Board.roomPinGone == "The pinned message is no longer in this room."
+          && Board.roomPinAction == "Pin to the top" && Board.roomUnpinFailed == "We could not unpin it. Try again."
+          && Board.roomUnpinned("status") == "Unpinned Status." && Board.roomRepinned("next-step") == "Pinned Next step again."
+          && Board.roomPinUndoSeconds == 8, "the phone says the same")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

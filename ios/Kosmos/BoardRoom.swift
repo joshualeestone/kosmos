@@ -105,6 +105,8 @@ extension Board {
         // this: a current one answers the phone's ?n= read with a 503, which lands in roomFailed and never reaches here
         // (review 6).
         var unread = false
+        // kosmos#11129: the room's pins (Board.parseRoomPins), empty when the read carried none.
+        var pins: [RoomPin] = []
     }
 
     // kosmos#7365 slice 3c: which part of the room a page is drawn from. The phone reads the live part, as agents do
@@ -374,6 +376,7 @@ extension Board {
         page.archivedCount = max(0, integer(obj["archivedCount"]) ?? 0)
         if obj["unanswered"] is [String: Any] { page.silent = silent.mapValues { $0.map(shown) } }
         page.unread = (obj["ok"] as? Bool) == false
+        page.pins = parseRoomPins(obj["pinned"], names: names)
         return page
     }
 
@@ -533,6 +536,90 @@ extension Board {
         r.httpBody = Data("{}".utf8)
         return r
     }
+
+    // kosmos#11129: a room's pinned posts (kosmos#11035), as the board's strip above the thread (web/index.html pjPinsSet).
+    // The read carries `pinned: [{ kind, id, by, setAt, row }]` only when the room has pins, oldest set first; `row` is
+    // the post as `rows` carries it, or null when that post is no longer in the room.
+    struct RoomPin: Equatable {
+        let kind: String
+        let id: String
+        let by: String
+        let row: RoomRow?
+    }
+    static let roomPinsMax = 5
+    static let roomPinUndoSeconds: TimeInterval = 8   // the board's eight seconds
+    static let roomPinsHeading = "Pinned"
+    static let roomPinGone = "The pinned message is no longer in this room."
+    static let roomPinAction = "Pin to the top"
+    static let roomUnpinFailed = "We could not unpin it. Try again."
+
+    // A kind word as a label: hyphens as spaces, capitalised, no full stop (the board's pjPinKindWords).
+    static func roomPinKindWords(_ kind: String) -> String {
+        let s = kind.replacingOccurrences(of: "-", with: " ")
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
+    // Who pinned it: "pinned by you" for the person (the screen and this phone record "the person"), the agent by the
+    // name the room shows it under, and no name for a process nobody could name.
+    static func roomPinBy(_ by: String, names: [String: String] = [:]) -> String {
+        if by == "the person" { return "pinned by you" }
+        if by.isEmpty { return "pinned" }
+        return "pinned by " + (names[by] ?? by)
+    }
+
+    static func parseRoomPins(_ any: Any?, names: [String: String] = [:]) -> [RoomPin] {
+        guard let list = any as? [Any] else { return [] }
+        var out: [RoomPin] = []
+        for case let p as [String: Any] in list {
+            guard let kind = p["kind"] as? String, kind.range(of: #"^[a-z0-9-]{1,32}$"#, options: .regularExpression) != nil,
+                  let id = p["id"] as? String, !out.contains(where: { $0.kind == kind }) else { continue }
+            // The post through the room's own row reading, so a pinned post says what it says in the thread.
+            var row: RoomRow? = nil
+            if let r = p["row"] as? [String: Any], r["kind"] as? String == "post",
+               let data = try? JSONSerialization.data(withJSONObject: ["rows": [r]]) {
+                row = parseRoom(data, names: names)?.rows.first
+            }
+            out.append(RoomPin(kind: kind, id: id, by: p["by"] as? String ?? "", row: row))
+            if out.count == roomPinsMax { break }
+        }
+        return out
+    }
+
+    // POST /api/project/<id>/room/pin { post, kind } and /room/unpin { kind }. Post ids are the room's m<digits>.
+    static func roomPinRequest(mac: URL, project: String, post: String, kind: String = "status") -> URLRequest? {
+        guard isProjectId(project), post.range(of: #"^m\d{1,15}$"#, options: .regularExpression) != nil,
+              kind.range(of: #"^[a-z0-9][a-z0-9-]{0,31}$"#, options: .regularExpression) != nil else { return nil }
+        return roomPinPost(mac: mac, path: "/api/project/\(project)/room/pin", body: ["post": post, "kind": kind])
+    }
+    static func roomUnpinRequest(mac: URL, project: String, kind: String) -> URLRequest? {
+        guard isProjectId(project), kind.range(of: #"^[a-z0-9][a-z0-9-]{0,31}$"#, options: .regularExpression) != nil else { return nil }
+        return roomPinPost(mac: mac, path: "/api/project/\(project)/room/unpin", body: ["kind": kind])
+    }
+    private static func roomPinPost(mac: URL, path: String, body: [String: String]) -> URLRequest? {
+        var r = URLRequest(url: URL(string: path, relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return r
+    }
+
+    // A pin that did not go, in the board's words (pjPinRefusal): a post no longer in the room (404), a room already
+    // holding five other kinds (400, "already has 5 pins"), anything else.
+    static func roomPinRefusal(status: Int?, body: Data?) -> String {
+        if status == 404 { return "That message is no longer in this room, so it cannot be pinned." }
+        let error = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String ?? ""
+        if status == 400, error.range(of: #"already has \d+ pins"#, options: .regularExpression) != nil {
+            return "This room already has five pins. Unpin one first."
+        }
+        return "We could not pin it. Try again."
+    }
+    // "Pin to the top" pins as the room's status; a status already pinned to another post is replaced, and said.
+    static func roomPinned(replacing had: RoomPin?, post: String) -> String {
+        had != nil && had?.id != post ? "Pinned to the top of the room, in place of the status pinned before." : "Pinned to the top of the room."
+    }
+    static func roomUnpinned(_ kind: String) -> String { "Unpinned \(roomPinKindWords(kind))." }
+    static func roomRepinned(_ kind: String) -> String { "Pinned \(roomPinKindWords(kind)) again." }
 
     // #8625 (App Store guideline 1.2): POST /api/project/<id>/room/<message id>/block, an empty body: the person behind one
     // message from outside this Kosmos is blocked, on every computer and in every room (the board resolves who sent it).
