@@ -13,7 +13,8 @@ cannot see the hub. It runs weekly; a scheduled red files a card or comments on 
   The verdict is a pure function (judge).
 - tools.edgehub-guard-11185.test.js: the verdict for every red, the control, the parsing, and that the launch is
   configFor's with our file on one run only. Runs on every platform.
-- .github/workflows/windows-edgehub-11185.yml: weekly, by hand, and on a PR that changes agentbrowser.js or the check.
+- .github/workflows/windows-edgehub-11185.yml: weekly, by hand, and on a PR that changes engine/agentbrowser.js,
+  engine/runners.js, the check or the workflow.
 
 ## The card
 Only a scheduled run touches a card. Red (cancelled too, since a job that hits its time limit ends cancelled) files one
