@@ -92,3 +92,21 @@ test('#11125 each _fb_ask write caller turns its 10 (a maybe) into exit 3', () =
   assert.equal((src.match(/\[ "\$fb_rc" -eq 10 \]; then exit 3; fi/g) || []).length, 2, 'feedback write and note');
   assert.equal((src.match(/_fb_ask daynote [^\n]*\[ "\$_fb_rc" -ne 10 \] \|\| _fb_rc=3;/g) || []).length, 1, 'feedback day note');
 });
+
+test('#11125 a WRITE cut with 8, 55 or 92 is a maybe whose words claim neither "running" nor "in time"', { skip: SKIP_POSIX_BASH }, () => {
+  for (const c of [8, 55, 92]) {
+    const r = run(`fail_write "record that" ${c}`);
+    assert.equal(r.code, 3, c + ': ' + r.stdout);
+    assert.match(r.stdout, /Kosmos did not finish answering, so we could not record that\. It may still have happened/, c + ': ' + r.stdout);
+  }
+  const slow = run('fail_write "record that" 28');
+  assert.match(slow.stdout, /Kosmos is running but did not answer in time, so we could not record that\./, 'CONTROL 28: ' + slow.stdout);
+});
+
+test('#11125 the three writes that had no write argument now go through the maybe set (found, connect, agent check)', () => {
+  const src = fs.readFileSync(CLI, 'utf8');
+  assert.match(src, /then fail_write "record that" "\$_frc"; fi/, 'connections found');
+  assert.match(src, /if _write_maybe_rc "\$rc"; then say "Kosmos did not finish answering\. It may have connected; check with: kosmos connections"; exit 3; fi/, 'connect');
+  assert.match(src, /then fail_write "start the check" "\$rc"; fi/, 'agent check');
+  assert.doesNotMatch(src, /say_unreached "(record that|start the check)" "\$_?f?rc"; exit 1/, 'no old form left at those sites');
+});

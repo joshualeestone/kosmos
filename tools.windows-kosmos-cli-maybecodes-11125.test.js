@@ -50,3 +50,20 @@ test('#11125 Windows CONTROL: ETIMEDOUT can follow a request that went, so a wri
   assert.equal(await cli.main(['report', 'working', 'on it'], h.io), 3, h.err());
   assert.match(h.err(), /may still have happened/);
 });
+
+test('#11125 Windows: file-notices (not the hook) is a read: a timeout is exit 1, as on the Mac', async () => {
+  const h = harness(Object.assign(new Error('aborted'), { name: 'TimeoutError' }));
+  assert.equal(await cli.main(['file-notices'], h.io), 1, h.err());
+  assert.doesNotMatch(h.err(), /may still have happened/);
+});
+
+test('#11125 Windows connect: a cut after connecting is a maybe (exit 3); a connection never opened sent nothing (exit 1)', async () => {
+  const cut = harness(failedWith('ECONNRESET'));
+  cut.io.readStdin = async () => ({ text: 'tok123', ended: true });
+  assert.equal(await cli.main(['connect', 'cloudflare'], cut.io), 3, cut.err());
+  assert.match(cut.err(), /It may have connected; check with: kosmos connections/);
+  const down = harness(failedWith('ENETDOWN'));
+  down.io.readStdin = async () => ({ text: 'tok123', ended: true });
+  assert.equal(await cli.main(['connect', 'cloudflare'], down.io), 1, down.err());
+  assert.match(down.err(), /nothing was connected/);
+});

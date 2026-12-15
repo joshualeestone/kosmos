@@ -1649,7 +1649,8 @@ async function verbFileNotices(ctx, args) {
     if (/[^0-9a-f,]/.test(ack)) ack = '';
   }
   const route = '/api/file-notices/take?as=' + (hook ? 'hook' : 'text') + '&from_pane=' + (hook ? '&ack=' + ack : '');
-  const r = await ctx.call('POST', route, undefined, hook ? { timeoutMs: 1000, once: true } : undefined);   // kosmos#6970: a hook promises a short wait (the Mac's _KOSMOS_CURL_ONCE)
+  const r = await ctx.call('POST', route, undefined, hook ? { timeoutMs: 1000, once: true } : { read: true });   // kosmos#6970: a hook promises a short wait (the Mac's _KOSMOS_CURL_ONCE).
+  // kosmos#11125: a read for its exit, as the Mac's file-notices (exit 1, no "check before doing it again": a rerun is safe).
   if (hook) {
     if (!r.reached || r.status !== 200) return 0;
     const t = String(r.text || '');
@@ -5718,6 +5719,8 @@ async function verbConnect(ctx, args) {
     // connect says the same for a refusal (kosmos#9606).
     if (r.notProven || r.connRefused) return ctx.unreachable('connect ' + shown);
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have connected; check with: kosmos connections');
+    // kosmos#11125: a cut after connecting may have stored the key, a maybe as on the Mac; only a failure to connect sent nothing.
+    if (!r.notConnected) return maybe(ctx.err, 'Kosmos did not finish answering. It may have connected; check with: kosmos connections');
     ctx.err('We could not reach Kosmos, so nothing was connected.');   // as install/kosmos's connect: no "is it running?"
     return 1;
   }

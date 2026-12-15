@@ -245,7 +245,7 @@ for (const [verb, argv] of [['report', ['report', 'working', 'on it']], ['react'
 }
 
 /* kosmos#11123: closing several tasks, one cut after it went: the same words and exit as a single close cut the same
-   way (a maybe, exit 3), naming the rest not tried. CONTROL: the same close timed out keeps its exit 1. */
+   way (a maybe, exit 3), naming the rest not tried. A timed-out close is a maybe too (kosmos#11125). */
 test('#11123 #11125 Windows: task close of several, one cut or timed out: a maybe (exit 3), never "Is it running?"', async () => {
   const closed = '{"ok":true,"task":{"number":4,"status":"closed"}}';
   const s = sequence([closed, reset()]);
