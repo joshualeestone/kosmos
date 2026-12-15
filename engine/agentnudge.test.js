@@ -1026,6 +1026,40 @@ test('#11144: with three holders, the others\' parts are listed as theirs, after
   } finally { w.restore(); }
 });
 
+test('#11144: after the task is renamed, the first holder\'s part is still the task itself, not a separate part with the old title', () => {
+  const w = world([{ name: 'rnfirst' }, { name: 'rnsecond' }]);
+  try {
+    const n = taskOn(w, w.key.rnfirst, 'ship version one');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'write the notes', who: w.key.rnsecond }).ok !== false, 'fixture: addPart refused');
+    tasks.setText(w.pid, n, { sentence: 'ship version two' }, { person: true });
+    const row = projects.readAll().find((p) => p.id === w.pid).tasks.find((x) => x.number === n);
+    assert.equal(row.sentence, 'ship version two', 'fixture: the rename did not land');
+    assert.equal(row.parts[0].sentence, 'ship version one', 'fixture: the first part no longer keeps the old title, so this test proves nothing');
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.rnsecond, note: 'notes written' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.rnfirst);
+    assert.ok(mine, 'fixture: the first holder was not nudged');
+    assert.ok(mine.text.includes('task #' + n + ' "ship version two" in '), mine.text);
+    assert.ok(mine.text.includes('Your part is the task as written; the other holders have separate parts of their own: ' + w.key.rnsecond + ' ("write the notes").'), mine.text);
+    assert.ok(!mine.text.includes('ship version one'), 'the old title was read as a separate part: ' + mine.text);
+  } finally { w.restore(); }
+});
+
+test('#11144: a holder whose part is closed is not listed, and does not count toward two holders', () => {
+  const w = world([{ name: 'clfirst' }, { name: 'clsecond' }, { name: 'clthird' }]);
+  try {
+    const n = taskOn(w, w.key.clfirst, 'ship the kit');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'pack the box', who: w.key.clsecond }).ok !== false, 'fixture: addPart 2 refused');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'print the label', who: w.key.clthird }).ok !== false, 'fixture: addPart 3 refused');
+    const third = projects.readAll().find((p) => p.id === w.pid).tasks.find((x) => x.number === n).parts.find((y) => y.who === w.key.clthird);
+    tasks.setPartClosed(w.pid, n, third.id, new Date().toISOString());
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.clsecond, note: 'packed' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.clfirst);
+    assert.ok(mine, 'fixture: the first holder was not nudged');
+    assert.ok(mine.text.includes('the other holders have separate parts of their own: ' + w.key.clsecond + ' ("pack the box").'), mine.text);
+    assert.ok(!mine.text.includes('print the label'), 'a closed part was listed: ' + mine.text);
+  } finally { w.restore(); }
+});
+
 test('#11144: an unnamed mark on a shared task keeps the #8067 words, adds the time and checks, and promises no end', () => {
   const w = world([{ name: 'unfirst' }, { name: 'unsecond' }]);
   try {
