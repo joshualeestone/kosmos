@@ -1,0 +1,48 @@
+# iospins-11129: the iPhone shows and sets a room's pins (kosmos#11129, slice 1)
+
+## The card
+
+kosmos#11129: the iPhone shows neither a room's pins (kosmos#11035) nor a direct conversation's current decision
+(kosmos#11115), and cannot set either. This slice is the ROOM half (the card's item 3). The direct conversation's half
+(items 1 and 2) is a second slice: its server is PR #11128, not merged at the time of writing, so there is nothing on
+main to build it against yet.
+
+## What this slice does
+
+1. **Logic (ios/Kosmos/BoardRoom.swift).** `Board.RoomPin`, `RoomPage.pins` read from the room route's `pinned`
+   (server.js `pinnedOf`): kind, post id, who pinned it, and the post read through `parseRoom` itself, so it says what
+   the thread says. Five at most, an unreadable kind or a repeated kind left out, as the board's `pjPinsSet`.
+   `roomPinRequest` / `roomUnpinRequest` (POST `/room/pin` `{ post, kind }`, `/room/unpin` `{ kind }`), and the board's
+   own words (`pjPinRefusal`, `pjPinPost`, `pjPinKindWords`, "pinned by you").
+2. **Store (ProjectsView.swift RoomStore).** `pins[project]` from the newest live read; `pin`, `unpin`, `repin`. Unpin
+   and Undo update the strip at once and then re-read, as the board does. `KOSMOS_SAMPLE_PINS=1` for shots.
+3. **View (RoomView.swift).** The Pinned strip above the thread, not in the archive or a search: per pin its kind, who
+   pinned it and Unpin, then who posted and the post cut to one line; a tap opens it to the whole post. Unpin gives an
+   Undo for eight seconds (a token per Unpin, so an older timer never removes a newer Undo; an Undo on its way at the
+   deadline is waited for). A pin whose post is gone says so and gets no Undo.
+4. **Sheet (ComposerExtras.swift).** `MessageActionTarget.pin`, a "Pin to the top" row (run once the sheet has gone,
+   as Reply), and the same as a VoiceOver action on the post. Only on a post of this room that is not archived.
+5. **Design shots (DesignShotsUITests.swift).** The strip, and the Undo line after an Unpin, light and dark.
+
+## Decisions
+
+- **Room first.** Rejected: building the direct-conversation half against #11128's branch. It would stack on an
+  unmerged server and conflict with whatever review changes it. Changes my mind: #11128 merging before this one does.
+- **The phone's pins are "the person"'s.** The app's requests carry `Sec-Fetch-Site`, so the server's `isViaScreen`
+  records `by: "the person"`, the same as the board, and the strip says "pinned by you".
+- **Left out on purpose:** the board's "The Undo for X has gone." when a second Unpin replaces an Undo, and moving
+  VoiceOver focus to Undo. Both are said aloud by the board; here the Unpin itself is announced
+  ("Unpinned Status."), and Undo is the next element in the strip.
+
+## Weakest premise
+
+That the strip's height is acceptable on a small phone: two pins with a 44 pt Unpin each take roughly 130 pt above the
+thread. The design shots are where that is judged; the board has no such constraint.
+
+## Tests
+
+- `ios/LogicTests/run-room.sh` (the pins section: parsing, requests, refusals, words pinned to `web/index.html`, and the
+  views' wiring by text). Mutation: with `page.pins = parseRoomPins` deleted, 4 checks go red.
+- Every `ios/LogicTests/run*.sh` (31 runners) green; the node tests that read the iOS sources (22 files, including
+  `server.ios-routes-6838.test.js`, which checks each request names a real route) green.
+- `xcodebuild -target Kosmos` and `-target KosmosUITests` for the simulator SDK: build succeeded.
