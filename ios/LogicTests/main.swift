@@ -8323,8 +8323,8 @@ do {
     // take one, and the agent's row is asked again among the agent's rows on a 404.
     check(chatView.contains("if Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt) { applyPin(fresh.pinned) }")
           && chatView.contains("dmPinChangedAt = readsStarted"), "a read in flight when a pin change was answered does not replace the strip")
-    check(chatView.contains("await client.pinDecision(at: u.pin.at, from: u.pin.from, ifNone: true, to: agent)"), "Undo pins again with ifNone")
-    check(chatView.contains("if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: agent) }"),
+    check(chatView.contains("await client.pinDecision(at: u.pin.at, from: u.pin.from, ifNone: true, to: asked)"), "Undo pins again with ifNone")
+    check(chatView.contains("if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: asked) }"),
           "an agent's row that answers 404 is asked again by time among the agent's rows")
     check(chatView.components(separatedBy: "pin: pinAction(row)").count - 1 == 4
           && chatView.contains("dmPinRoutes && Board.dmPinOk(row) ? { pinRow(row) } : nil"),
