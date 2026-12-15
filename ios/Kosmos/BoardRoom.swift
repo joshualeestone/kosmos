@@ -589,18 +589,20 @@ extension Board {
     static func roomPinRequest(mac: URL, project: String, post: String, kind: String = "status") -> URLRequest? {
         guard isProjectId(project), post.range(of: #"^m\d{1,15}$"#, options: .regularExpression) != nil,
               kind.range(of: #"^[a-z0-9][a-z0-9-]{0,31}$"#, options: .regularExpression) != nil else { return nil }
-        return roomPinPost(mac: mac, path: "/api/project/\(project)/room/pin", body: ["post": post, "kind": kind])
-    }
-    static func roomUnpinRequest(mac: URL, project: String, kind: String) -> URLRequest? {
-        guard isProjectId(project), kind.range(of: #"^[a-z0-9][a-z0-9-]{0,31}$"#, options: .regularExpression) != nil else { return nil }
-        return roomPinPost(mac: mac, path: "/api/project/\(project)/room/unpin", body: ["kind": kind])
-    }
-    private static func roomPinPost(mac: URL, path: String, body: [String: String]) -> URLRequest? {
-        var r = URLRequest(url: URL(string: path, relativeTo: mac)!.absoluteURL)
+        var r = URLRequest(url: URL(string: "/api/project/\(project)/room/pin", relativeTo: mac)!.absoluteURL)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["post": post, "kind": kind])
+        return r
+    }
+    static func roomUnpinRequest(mac: URL, project: String, kind: String) -> URLRequest? {
+        guard isProjectId(project), kind.range(of: #"^[a-z0-9][a-z0-9-]{0,31}$"#, options: .regularExpression) != nil else { return nil }
+        var r = URLRequest(url: URL(string: "/api/project/\(project)/room/unpin", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["kind": kind])
         return r
     }
 

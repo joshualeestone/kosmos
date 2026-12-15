@@ -111,6 +111,14 @@ struct RoomView: View {
     @State private var visible = false
     // kosmos#7072: Reopen the room is on its way, and the board's sentence when it was refused.
     @State private var reopening = false
+    // kosmos#11129: the pinned strip (the board's pjPinsOpen, pjPinUndo, pjPinsBusy): the kinds open to the whole post,
+    // the pin just taken off with its Undo (a token per Unpin, so an older timer never takes a newer Undo away), and the
+    // kinds with an Unpin on its way.
+    @State private var pinsOpen: Set<String> = []
+    @State private var pinUndo: (pin: Board.RoomPin, token: Int)?
+    @State private var pinUndoToken = 0
+    @State private var pinUndoBusy = false
+    @State private var pinsBusy: Set<String> = []
     @State private var reopenNote: String?
     // About four footnote lines at the person's own text size (the board's 4.4em while typing; review 2).
     @ScaledMetric(relativeTo: .footnote) private var heldTypingMax: CGFloat = 72
@@ -204,7 +212,7 @@ struct RoomView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            if let arch = archiveShown { archiveHead(arch) }
+            if let arch = archiveShown { archiveHead(arch) } else if !searchMode { pinStrip }   // kosmos#11129
             if let report = roomDiagReport { roomDiagLine(report) }   // kosmos#9644
             roomList   // kosmos#9644
                 .messagesVisibleArea()   // kosmos#7419 review 4: the lit message's hole stays in the posts' own area
@@ -813,6 +821,125 @@ struct RoomView: View {
     // kosmos#7072: a held room (#5800), as the board's notice at the top of its composer (pjHeldNotice): why, how it
     // ends, when it lifts on its own, and Reopen the room. A quiet band, as the board's msg-valve. While the person
     // types, the words keep to about four lines and scroll (the board's kosmos-keyboard-up rule), so the box stays.
+    // kosmos#11129: the room's pinned posts above the thread, as the board's strip (pjPinsSet): under one "Pinned" label,
+    // each line the kind in words, who pinned it and Unpin, then who posted and the post, cut to one line (a tap opens it
+    // to the whole post and closes it again). After an Unpin the line says so for eight seconds with an Undo, which pins
+    // the same post as the same kind again. Outside the thread, so paging never moves it.
+    @ViewBuilder private var pinStrip: some View {
+        let pins = store.pins[project.id] ?? []
+        let undo = pinUndo.flatMap { u in pins.contains { $0.kind == u.pin.kind } ? nil : u }
+        if !pins.isEmpty || undo != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Board.roomPinsHeading).font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(pins, id: \.kind) { pinLine($0) }
+                if let undo {
+                    HStack(spacing: 8) {
+                        Text(Board.roomUnpinned(undo.pin.kind)).foregroundColor(Palette.secondary)
+                        Spacer(minLength: 4)
+                        Button("Undo") { repin(undo.pin) }
+                            .disabled(pinUndoBusy)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Undo unpin " + Board.roomPinKindWords(undo.pin.kind))
+                    }
+                    .font(.footnote)
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.card)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private func pinLine(_ p: Board.RoomPin) -> some View {
+        let open = pinsOpen.contains(p.kind)
+        let kind = Board.roomPinKindWords(p.kind)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(kind).font(.caption.weight(.semibold)).foregroundColor(Palette.starGold)
+                Text(Board.roomPinBy(p.by, names: store.names)).font(.caption).foregroundColor(Palette.tertiary)
+                Spacer(minLength: 4)
+                Button("Unpin") { unpinPin(p) }
+                    .font(.footnote)
+                    .disabled(pinsBusy.contains(p.kind))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("Unpin " + kind)
+            }
+            if let r = p.row {
+                // Its name is its own words (who, then the post), so VoiceOver reads the post; open or not is its value.
+                Button {
+                    if open { pinsOpen.remove(p.kind) } else { pinsOpen.insert(p.kind) }
+                } label: {
+                    (Text(r.byPerson ? "You" : displayName(r)).bold() + Text(" " + Board.roomWords(r)))
+                        .font(.footnote).foregroundColor(Palette.primary)
+                        .lineLimit(open ? nil : 1)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? "Open" : "Closed")
+                .accessibilityHint(open ? "Shows one line" : "Shows the whole message")
+            } else {
+                Text(Board.roomPinGone).font(.footnote).italic().foregroundColor(Palette.secondary)
+            }
+        }
+    }
+
+    // kosmos#11129: "Pin to the top" from a post's long-press sheet. A new status takes away the Undo that would bring the
+    // old one back (that Undo would now overwrite it), as the board's pjPinPost.
+    private func pinPost(_ row: Board.RoomRow) {
+        Task {
+            guard let got = await store.pin(row, in: project.id) else { return }
+            Self.say(got.say)
+            if got.ok, pinUndo?.pin.kind == "status", !pinUndoBusy { pinUndo = nil }
+        }
+    }
+
+    private func unpinPin(_ p: Board.RoomPin) {
+        guard !pinsBusy.contains(p.kind) else { return }
+        pinsBusy.insert(p.kind)
+        Task {
+            let ok = await store.unpin(p.kind, in: project.id)
+            pinsBusy.remove(p.kind)
+            guard let ok else { return }
+            guard ok else { Self.say(Board.roomUnpinFailed); return }
+            pinsOpen.remove(p.kind)
+            // A pin whose post is gone gets no Undo: it could only fail.
+            if p.row != nil {
+                pinUndoToken &+= 1
+                let token = pinUndoToken
+                pinUndo = (p, token)
+                expirePinUndo(token, after: Board.roomPinUndoSeconds)
+            } else if !pinUndoBusy {
+                pinUndo = nil
+            }
+            Self.say(Board.roomUnpinned(p.kind))
+        }
+    }
+
+    // The Undo goes after its eight seconds; one on its way at the deadline waits for its answer.
+    private func expirePinUndo(_ token: Int, after seconds: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            guard pinUndo?.token == token else { return }
+            if pinUndoBusy { expirePinUndo(token, after: 0.25); return }
+            pinUndo = nil
+        }
+    }
+
+    private func repin(_ pin: Board.RoomPin) {
+        guard !pinUndoBusy else { return }
+        pinUndoBusy = true
+        Task {
+            let got = await store.repin(pin, in: project.id)
+            pinUndoBusy = false
+            guard let got else { return }
+            Self.say(got.say)
+            if got.ok, pinUndo?.pin.kind == pin.kind { pinUndo = nil }
+        }
+    }
+
     @ViewBuilder private var heldNotice: some View {
         if let until = store.held[project.id] {
             VStack(alignment: .leading, spacing: 6) {
@@ -1978,6 +2105,7 @@ struct RoomView: View {
                                }
                            },
                            block: { Task { await store.block(row, in: project.id) } },
+                           pin: { pinPost(row) },   // kosmos#11129
                            flashing: flashed == row.id,
                            mentionNames: row.mentioned.compactMap { store.names[$0] },
                            thumbnails: client.thumbnails, fileStates: fileStates, openFile: openFile,
@@ -2532,6 +2660,7 @@ struct RoomBubble: View {
     var delete: (() -> Void)? = nil   // kosmos#7614: the person's own post only (its sheet asks first)
     var report: (() -> Void)? = nil   // #8625: a message from outside this Kosmos only
     var block: (() -> Void)? = nil    // #8625: likewise; its sheet asks first
+    var pin: (() -> Void)? = nil      // kosmos#11129: "Pin to the top", on a post of this room (not an archived one)
     var flashing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotionHere
 
@@ -2593,6 +2722,7 @@ struct RoomBubble: View {
                     Button("React with \(r.emoji)") { react(r.emoji) }
                 }
                 Button("Reply", action: reply)
+                if let pin { Button(Board.roomPinAction, action: pin) }   // kosmos#11129
             }
             Button("Copy") { UIPasteboard.general.string = Board.roomWords(row) }   // kosmos#7419 review 3: the words shown, as the sheet
             if replied != nil {
@@ -2754,7 +2884,8 @@ struct RoomBubble: View {
                         report: row.kind == .external && !row.ownAccount ? report : nil,
                         // kosmos#10515: the dialog names what the toast will (ProjectsView.block), as the board's xWho(row, 'this person').
                         block: row.kind == .external && !row.ownAccount ? block : nil,
-                        blockName: row.kind == .external ? Board.externalWho(row, fallback: "this person").who : name)
+                        blockName: row.kind == .external ? Board.externalWho(row, fallback: "this person").who : name,
+                        pin: answerable ? pin : nil)   // kosmos#11129
         .frame(maxWidth: paneWidth * CGFloat(Board.bubbleShare), alignment: mine ? .trailing : .leading)
     }
 

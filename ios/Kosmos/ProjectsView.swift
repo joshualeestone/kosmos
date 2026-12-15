@@ -46,6 +46,8 @@ final class RoomStore: ObservableObject {
     @Published private(set) var olderFailed: Set<String> = []
     // kosmos#7365 slice 3c: how many of each room's messages are archived, from its latest live read.
     @Published private(set) var archivedCount: [String: Int] = [:]
+    // kosmos#11129: each room's pins (kosmos#11035), from its latest live read, oldest set first.
+    @Published private(set) var pins: [String: [Board.RoomPin]] = [:]
     // The archive view, by project, its own state as the board's PJ_ARCH: its rows (newest at the bottom), its earlier
     // pages' cursor and count, whether its first page is on its way, and whether an earlier page failed. While a room
     // shows its archive, the live reads go on (the working line, the unread counts) and the live rows stay as they were.
@@ -277,6 +279,12 @@ final class RoomStore: ObservableObject {
             }
             // kosmos#7365 slice 3c: KOSMOS_SAMPLE_ARCHIVE=1 gives the sample room an archive, for its screenshots.
             archivedCount[project] = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ARCHIVE"] == "1" ? 1240 : 0
+            // kosmos#11129: KOSMOS_SAMPLE_PINS=1 pins Cleo's kick-off as the status and a post that has gone as the next step,
+            // for the strip's screenshots. Read once, so a pin or unpin made in the sample stays.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_PINS"] == "1", pins[project] == nil {
+                pins[project] = [Board.RoomPin(kind: "status", id: "m2", by: "the person", row: full.first { $0.id == "m2" }),
+                                 Board.RoomPin(kind: "next-step", id: "m90", by: "eli", row: nil)]
+            }
             return true
         }
         #endif
@@ -317,7 +325,7 @@ final class RoomStore: ObservableObject {
         rows[project] = Board.withoutDeleted(fresh.rows, hiddenIn(project))
         heldSayCheck(project, rows: page.rows)
         older[project] = fresh.older
-        if newest { archivedCount[project] = page.archivedCount }
+        if newest { archivedCount[project] = page.archivedCount; pins[project] = page.pins }
         // Review 1: an archive set or undone elsewhere while this one shows: read it again, as the board's poll does
         // when the count it sees changes.
         let failed = archiveRefreshFailed[project]
@@ -664,6 +672,61 @@ final class RoomStore: ObservableObject {
             rows[project]?[k].reactions = got.reactions
         }
         await loadRoom(project)
+    }
+
+    // kosmos#11129: "Pin to the top" pins a post as the room's status, as the board's pjPinPost. The line it says (a
+    // refusal is also put under the composer); nil when the answer belongs to another account or computer.
+    func pin(_ row: Board.RoomRow, in project: String) async -> (ok: Bool, say: String)? {
+        guard row.kind == .post else { return nil }
+        let had = pins[project]?.first { $0.kind == "status" }
+        let ok: Bool
+        let say: String
+        #if DEBUG
+        if Self.sample {
+            pins[project] = (pins[project] ?? []).filter { $0.kind != "status" } + [Board.RoomPin(kind: "status", id: row.id, by: "the person", row: row)]
+            return (true, Board.roomPinned(replacing: had, post: row.id))
+        }
+        #endif
+        let epoch = client.chatEpoch
+        let answer = await client.throughMac { Board.roomPinRequest(mac: $0, project: project, post: row.id) }
+        guard same(epoch) else { return nil }
+        ok = (200..<300).contains(answer?.1.statusCode ?? 0)
+        say = ok ? Board.roomPinned(replacing: had, post: row.id) : Board.roomPinRefusal(status: answer?.1.statusCode, body: answer?.0)
+        if !ok { notes[project] = say }
+        await loadRoom(project)
+        return (ok, say)
+    }
+
+    // kosmos#11129: Unpin a kind. On success the pin leaves the strip at once, without waiting for the read (the board's
+    // pjPinsSet after an Unpin); the read then shows what the room holds. nil: the answer is another account's.
+    func unpin(_ kind: String, in project: String) async -> Bool? {
+        #if DEBUG
+        if Self.sample { pins[project]?.removeAll { $0.kind == kind }; return true }
+        #endif
+        let epoch = client.chatEpoch
+        let answer = await client.throughMac { Board.roomUnpinRequest(mac: $0, project: project, kind: kind) }
+        guard same(epoch) else { return nil }
+        let ok = (200..<300).contains(answer?.1.statusCode ?? 0)
+        if ok { pins[project]?.removeAll { $0.kind == kind } } else { notes[project] = Board.roomUnpinFailed }
+        await loadRoom(project)
+        return ok
+    }
+
+    // kosmos#11129: Undo after an Unpin pins the same post as the same kind again, and shows it back at once as pinned
+    // by the person (the board's Undo).
+    func repin(_ pin: Board.RoomPin, in project: String) async -> (ok: Bool, say: String)? {
+        let back = Board.RoomPin(kind: pin.kind, id: pin.id, by: "the person", row: pin.row)
+        #if DEBUG
+        if Self.sample { pins[project] = (pins[project] ?? []).filter { $0.kind != pin.kind } + [back]; return (true, Board.roomRepinned(pin.kind)) }
+        #endif
+        let epoch = client.chatEpoch
+        let answer = await client.throughMac { Board.roomPinRequest(mac: $0, project: project, post: pin.id, kind: pin.kind) }
+        guard same(epoch) else { return nil }
+        let ok = (200..<300).contains(answer?.1.statusCode ?? 0)
+        let say = ok ? Board.roomRepinned(pin.kind) : Board.roomPinRefusal(status: answer?.1.statusCode, body: answer?.0)
+        if ok { pins[project] = (pins[project] ?? []).filter { $0.kind != pin.kind } + [back] } else { notes[project] = say }
+        await loadRoom(project)
+        return (ok, say)
     }
 
     // kosmos#7614: the person's own post deleted for everyone; the row goes at once and the room is re-read. Nil when the
