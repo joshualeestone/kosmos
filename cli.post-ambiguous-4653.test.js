@@ -14,6 +14,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { execFile } = require('node:child_process');
+const { withoutPostId } = require('./test-support/post-id-line');   // kosmos#11171
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
@@ -26,7 +27,7 @@ function runCli(args, env) {
   return new Promise((resolve, reject) => {
     execFile(CLI, args, { env, timeout: 20000 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + ')')); return; }
-      resolve({ code: err ? err.code : 0, stdout: stdout || '', stderr: stderr || '' });
+      resolve({ code: err ? err.code : 0, stdout: withoutPostId(stdout || ''), stderr: stderr || '' });
     });
   });
 }

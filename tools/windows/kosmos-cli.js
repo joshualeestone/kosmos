@@ -123,7 +123,7 @@ const USAGE = {
   heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] [--pin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written; --pin: pin it as the current decision above your conversation)',
-  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
+  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--corrects <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
   claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status | --say]   (plain claim TAKES the post; --status only says who holds it; --say <what you will say> (or on stdin) posts it to the room only if the claim is yours; several post ids, like m12,m13,m14, claim each in turn; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
@@ -671,7 +671,7 @@ function sayHeldInput(ctx, d, out) {
 /* kosmos#8961, as install/kosmos _say_msg_id: after a send, its id and the command that says later what happened to it. */
 function sayMsgId(ctx, d) {
   // kosmos#9243, as install/kosmos: a duplicate prints its id too (the usual one is this CLI's own retry after a timeout).
-  if (d && typeof d.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(d.id)) ctx.out('Its id is ' + d.id + ': kosmos msg --status ' + d.id + ' says later whether they answered or read it.');
+  if (d && typeof d.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(d.id)) ctx.out('Its id is ' + d.id + ': kosmos msg --status ' + d.id + ' says later whether they answered or read it; kosmos msg --corrects ' + d.id + ' <new words> replaces it.');
 }
 const MSG_STATUS_USAGE = '   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet; for a message to several agents, each one)';
 const MSG_CORRECTS_USAGE = '   or: kosmos msg [--no-reply] --corrects <id> [--stdin] <the new words>  (new words for a message you sent, to everyone it went to)';   // kosmos#10591
@@ -1246,6 +1246,7 @@ async function verbPost(ctx, args) {
   // hold it back to ask about a question the agent owes the person in another room.
   let checkOnly = false; let sendAnyway = false;   // kosmos#10149
   let newPost = false;
+  let corrects = null;   // kosmos#11171, as install/kosmos: --corrects <id> replaces an earlier post of yours in this room
   let pin = null;   // kosmos#11035, as install/kosmos: --pin <word>, only before the project id
   for (;;) {
     if (args[0] === '--no-reply') { noReply = true; args.shift(); continue; }
@@ -1258,6 +1259,8 @@ async function verbPost(ctx, args) {
     }
     if (args[0] === '--stdin') { fromStdin = true; args.shift(); continue; }
     if (args[0] === '--new') { newPost = true; args.shift(); continue; }
+    if (args[0] === '--corrects') { args.shift(); corrects = args.shift() || ''; if (!corrects) { ctx.err('Usage: --corrects needs the id of a post of yours, like m12'); return 2; } continue; }
+    if (typeof args[0] === 'string' && args[0].startsWith('--corrects=')) { corrects = args.shift().slice('--corrects='.length); if (!corrects) { ctx.err('Usage: --corrects needs the id of a post of yours, like m12'); return 2; } continue; }
     if (args[0] === '--check') { checkOnly = true; args.shift(); continue; }   // kosmos#10149, as install/kosmos
     if (args[0] === '--send-anyway') { sendAnyway = true; args.shift(); continue; }
     if (args[0] === '--in-reply-to') {
@@ -1280,6 +1283,13 @@ async function verbPost(ctx, args) {
   }
   // #3224: a reply is already bound to its room, so --new has nothing to say about it (parity with install/kosmos).
   if (newPost && inReplyTo) { ctx.err('Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from.'); return 2; }
+  const correctsBad = () => {   // asked again below, after flags given behind the project id
+    if (corrects === null) return false;
+    if (!/^m[1-9][0-9]*$/.test(corrects)) { ctx.err('Usage: --corrects needs the id of a post of yours, like m12'); return true; }
+    if (inReplyTo) { ctx.err('A correction names the post it corrects, so it cannot also answer one: drop --in-reply-to.'); return true; }
+    return false;
+  };
+  if (correctsBad()) return 2;
   if (checkOnly && sendAnyway) { ctx.err('Use --check or --send-anyway, not both: --check sends nothing, --send-anyway sends without asking first.'); return 2; }
   const project = args.shift();
   /* kosmos#8769, as install/kosmos: a lone --stdin after the project has one reading only, so it is the flag. */
@@ -1287,18 +1297,21 @@ async function verbPost(ctx, args) {
   /* kosmos#9803 item 2, as install/kosmos: with the message on stdin, leading flags given after the project are flags,
      when every word left is one of them. */
   if (args.length) {
-    let ok = true; let s = fromStdin; let nr = noReply; let irt = inReplyTo; let nw = newPost;
+    let ok = true; let s = fromStdin; let nr = noReply; let irt = inReplyTo; let nw = newPost; let cor = corrects;
     for (let i = 0; i < args.length && ok; i += 1) {
       const a = args[i];
       if (a === '--stdin') s = true;
       else if (a === '--no-reply') nr = true;
       else if (a === '--new') nw = true;
+      else if (a === '--corrects') { i += 1; cor = args[i] || ''; if (!cor || cor.startsWith('--')) ok = false; }
+      else if (typeof a === 'string' && a.startsWith('--corrects=')) { cor = a.slice('--corrects='.length); if (!cor) ok = false; }
       else if (a === '--in-reply-to') { i += 1; irt = args[i] || ''; if (!irt || irt.startsWith('--')) ok = false; }
       else if (typeof a === 'string' && a.startsWith('--in-reply-to=')) { irt = a.slice('--in-reply-to='.length); if (!irt) ok = false; }
       else ok = false;
     }
     if (ok && s) {
-      fromStdin = true; noReply = nr; inReplyTo = irt; newPost = nw; args = [];
+      fromStdin = true; noReply = nr; inReplyTo = irt; newPost = nw; corrects = cor; args = [];
+      if (correctsBad()) return 2;
       if (newPost && inReplyTo) { ctx.err('Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from.'); return 2; }
     }
   }
@@ -1335,6 +1348,18 @@ async function verbPost(ctx, args) {
     if (typeof p.because === 'string') { say('It was not pinned: ' + p.because + '. kosmos room pin ' + project + ' <post-id> --kind ' + p.kind + ' pins it.'); return; }
     say('Pinned as ' + p.kind + ': kosmos room ' + project + ' shows it first.' + (typeof p.replaced === 'string' ? ' It replaces ' + p.replaced + '.' : ''));
   };
+  /* kosmos#11171, as install/kosmos: whether the room took it as the correction it was sent as. */
+  const sayPostCorrects = (d, say) => {
+    if (corrects !== null) {
+      say(d.corrects === corrects ? 'It corrects ' + corrects + ': the room now shows ' + corrects + ' as replaced.'
+        : 'It went as an ordinary post: this Kosmos is older than --corrects, so ' + corrects + ' is not marked. Update Kosmos, or say in the room which post it replaces.');
+    }
+  };
+  // Its own id and how to correct it, said last, as install/kosmos.
+  const sayPostId = (d, say) => {
+    // Not for a post the room could not record: it is in no room view, so there is nothing there to mark.
+    if (d.unrecorded !== true && typeof d.id === 'string' && /^m[1-9][0-9]*$/.test(d.id)) say('Its id is ' + d.id + ': kosmos post --corrects ' + d.id + ' ' + project + ' <new words> replaces it.');
+  };
   /* kosmos#11143, as install/kosmos: a post that went with a file and no words (--stdin always brings words). The cause
      only for a post not everyone confirmed, and for several files not all confirmed on it (sayPostFiles says to post
      those again). */
@@ -1354,6 +1379,7 @@ async function verbPost(ctx, args) {
   if (noReply) body.reply_expected = false;
   if (inReplyTo) body.in_reply_to = inReplyTo;
   if (newPost) body.new_post = true;
+  if (corrects !== null) body.corrects = corrects;   // kosmos#11171
   if (pin !== null) body.pin = pin;   // kosmos#11035: the board checks the word and refuses the post before sending it
   /* #2909: a piped message may have no other copy, so a failure after the read keeps it in a
      private file and names the path. A no-op without --stdin. */
@@ -1394,6 +1420,8 @@ async function verbPost(ctx, args) {
     // kosmos#9242, as install/kosmos: a kept post would be replayed without its file, so one with a file is not kept.
     // kosmos#11035, as install/kosmos: nor a post with --pin: a kept post would be replayed later without its pin.
     if (pin !== null) { ctx.err('Nothing was posted: this board is serving another Kosmos, and a post with --pin is not kept to send later. Post it again once your own Kosmos is open.'); keepPiped(); return 1; }
+    // kosmos#11171, as install/kosmos: nor a correction.
+    if (corrects !== null) { ctx.err('Nothing was posted: this board is serving another Kosmos, and a correction is not kept to send later. Post it again once your own Kosmos is open.'); keepPiped(); return 1; }
     if (file) { ctx.err('Nothing was posted: this board is serving another Kosmos, and a post with a file is not kept to send later. Post it again once your own Kosmos is open.'); keepPiped(); return 1; }
     let kept = 1;
     try { kept = ctx.keepForLater('post', body); } catch (e) { ctx.err('This Kosmos could not keep that for later (' + String((e && e.message) || e) + ').'); }
@@ -1442,11 +1470,13 @@ async function verbPost(ctx, args) {
     sayPostFiles(r, d, ctx.out);   // kosmos#10699
     sayPostNoWords(r, ctx.out);   // kosmos#11143
     sayPostPin(r, ctx.out);   // kosmos#11035
+    sayPostCorrects(d, ctx.out);   // kosmos#11171
     sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
     if (d.closing === true) ctx.out('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
     if (wakeNote) ctx.out(wakeNote + '.');
     if (ambig) ctx.out(ambig);
+    sayPostId(d, ctx.out);   // kosmos#11171
     return 0;
   }
   if (d.state === 'unconfirmed') {
@@ -1472,6 +1502,7 @@ async function verbPost(ctx, args) {
       sayPostFiles(r, d, ctx.err);   // kosmos#10699
       sayPostNoWords(r, ctx.err, true);   // kosmos#11143
       sayPostPin(r, ctx.err);   // kosmos#11035
+      sayPostCorrects(d, ctx.err);   // kosmos#11171
       sayHeldInput(ctx, d, ctx.err);   // kosmos#9656
       if (whose('unconfirmed').length) ctx.err('Kosmos may have typed it in, but could not confirm it, for: ' + whose('unconfirmed').join(', ') + '. It may well have arrived.');
       if (whose('could_not').length) {
@@ -1485,6 +1516,7 @@ async function verbPost(ctx, args) {
     if (d.closing === true) ctx.err('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
     if (wakeNote) ctx.err(wakeNote + '.');
     if (ambig) ctx.err(ambig);
+    sayPostId(d, ctx.err);   // kosmos#11171
     return code;
   }
   if (d.code === 'room_held') {

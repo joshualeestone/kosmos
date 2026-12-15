@@ -6391,7 +6391,7 @@ const ALSO_ANSWERS_MAX = 19;
  * order the route has always answered in), or null for the pane path. Returns the
  * delivery verdict.
  */
-function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files, check, holdUnreached }, roster, asynchronousDelivery) {
+function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, corrects, askWhichRoom, newPost, citationMustResolve, files, check, holdUnreached }, roster, asynchronousDelivery) {
   let found = null;
   try { found = projects.get(String(project == null ? '' : project).trim(), roster); } catch { found = null; }
   if (!found) return { state: 'could_not', because: 'there is no project by that name, so there is no room to post into' };
@@ -6546,6 +6546,7 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
     // #3745: kept on the post, so the room shows what it answers. The engine re-checks it is a post in this room.
     replyTo: citedId && /^m\d+$/.test(citedId) ? citedId : null,
     ...(alsoIds.length ? { alsoAnswers: alsoIds } : {}),   // kosmos#9422
+    ...(corrects !== undefined && corrects !== null ? { corrects } : {}),   // kosmos#11171
     ...(check === true ? { check: true } : {}),   // kosmos#10149: say what the post would do, send nothing
     ...(holdUnreached === true ? { holdUnreached: true } : {}),   // kosmos#10149: do not send a post that names someone it will not reach
   }, roster, members);
@@ -24653,6 +24654,13 @@ const server = http.createServer(async (req, res) => {
           bad.status = 400;
           throw bad;
         }
+        /* kosmos#11171: `corrects` names a post of the sender's own in this room that these words replace (the engine checks
+           it is). It answers nothing, so an in_reply_to beside it is refused. Answered as a delivery, which both CLIs read. */
+        if ('corrects' in body && body.corrects !== null) {
+          const because = typeof body.corrects !== 'string' ? '--corrects takes a post id like m12, so nothing was posted'
+            : body.in_reply_to ? 'a correction names the post it corrects, so it cannot also answer one, and nothing was posted' : null;
+          if (because) { sendJson(res, 200, { delivery: { state: 'could_not', because, id: null, at: new Date().toISOString() } }); return; }
+        }
         const checkOnly = body.check === true;
         const roster = safeRoster();
         if (roster === null) {
@@ -24728,6 +24736,7 @@ const server = http.createServer(async (req, res) => {
             text: body.text,
             replyExpected: body.reply_expected,
             inReplyTo: body.in_reply_to,   // #3224: bind an answer to the room the message came from
+            corrects: body.corrects,       // kosmos#11171
             askWhichRoom: body.new_post !== true,   // #3224: ask which room a non-reply meant, unless --new
             newPost: body.new_post === true,        // #3224: recorded on the row (acknowledges; not a suspected misroute)
             citationMustResolve: true,              // kosmos#8165: a citation naming no room post is refused here (not on drain)
@@ -29265,6 +29274,7 @@ const server = http.createServer(async (req, res) => {
         list.push(x);
       }
       const NO_REACTIONS = [];
+      const replacedBy = messages.replacedPosts(rec.rows.filter((x) => x && x.project === id));   // kosmos#11171
       let claimMembers;   // #6946: the room's members for claims, read once per request and only if a post has a 🙋
       let youClaimAt;     // #6974: post id -> when the person's live 🙋 on it was given (null once taken off), one pass per request
       const noteNames = new Map();   // #4423: one read's names for recommender notes (noteTextNow)
@@ -29371,6 +29381,9 @@ const server = http.createServer(async (req, res) => {
                 // #3745: the post this one answers (the page finds it in these rows, or says it is gone).
                 ...(typeof m.replyTo === 'string' ? { replyTo: m.replyTo } : {}),
                 ...(Array.isArray(m.alsoAnswers) && m.alsoAnswers.length ? { alsoAnswers: m.alsoAnswers } : {}),   // kosmos#9422
+                // kosmos#11171: the post this one corrects, and the later one that replaced this one.
+                ...(typeof m.corrects === 'string' ? { corrects: m.corrects } : {}),
+                ...(replacedBy.has(m.id) ? { replacedBy: replacedBy.get(m.id) } : {}),
                 // #6925: this post went through a held room as its agent's one summary (#6920); the page labels it.
                 ...(m.closing === true ? { closing: true } : {}),
                 /* #4642: who this post really addressed, as recorded when it was sent (#185), so the page
@@ -29547,7 +29560,7 @@ const server = http.createServer(async (req, res) => {
         };
         const claimedAsks = [];
         const coveredAsks = [];   // kosmos#4926: an agent's ask the reader posted after without citing, named on its own line
-        const askedOfReader = (m) => !!readerName && m && m.kind === 'post'
+        const askedOfReader = (m) => !!readerName && m && m.kind === 'post' && !m.replacedBy   // kosmos#11171: the post that replaced it asks instead
           && (m.operator === true || m.from !== readerName)
           && (namedReader.has(String(m.id))
             || (m.operator === true && Array.isArray(m.to) && m.to.includes(readerName) && !namedOthersOnly.has(String(m.id))
@@ -29731,7 +29744,11 @@ const server = http.createServer(async (req, res) => {
              it was in the room for: a quiet member was never typed to, and listing it made an FYI read as if it had asked
              everyone. Round 7: nor one it could not reach. Reached no one: the room. */
           const woke = Array.isArray(m.to) ? m.to.filter((n) => !(m.outcomes && (m.outcomes[n] === 'quiet' || m.outcomes[n] === 'could_not'))) : [];
-          const line = when + '  [' + m.id + '] ' + who + closingNote + answering + ' -> ' + (woke.length ? woke.join(', ') : 'the room') + ': ' + flatText;
+          /* kosmos#11171: which earlier post this corrects, and on the earlier one that it no longer stands, before its
+             words, so an agent reading a backlog learns it before it acts on them. */
+          const correcting = typeof m.corrects === 'string' && /^m\d+$/.test(m.corrects) ? ' (corrects [' + m.corrects + '])' : '';
+          const replaced = m.replacedBy ? ' (replaced by [' + m.replacedBy + '], read that one instead)' : '';
+          const line = when + '  [' + m.id + '] ' + who + closingNote + answering + correcting + replaced + ' -> ' + (woke.length ? woke.join(', ') : 'the room') + ': ' + flatText;
           /* The same sentence the page shows, one per silent name, right
              under the post it is about (#563). */
           const owed = Array.isArray(silent[m.id]) ? silent[m.id] : [];

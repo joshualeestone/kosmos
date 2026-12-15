@@ -92686,6 +92686,18 @@ function pjRoomRow(m, p, hideHeader) {
         + '<b>' + esc(pjReplyWho(p, o)) + ':</b> ' + esc(pjReplyGist(o, pjReplyWho(p, o))) + '</button>').join('')
       + (away ? '<span class="msg-replyto gone">' + (here.length ? 'and ' : '') + away + ' more not shown here</span>' : '');
   }
+  /* kosmos#11171: an agent's post that corrects an earlier one of its own names it, and the earlier one says, above its
+     words, that a later one replaced it. Both jump, as a reply's header does; the earlier words stay readable. */
+  if (typeof m.corrects === 'string' && m.corrects) {
+    const was = origOf(m.corrects);
+    replyEl += '<span class="msg-alsoans">Corrects' + (was ? ':' : ' an earlier message') + '</span>'
+      + (was ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.corrects) + '" aria-label="'
+        + esc(pjReplyGist(was, pjReplyWho(p, was)) + ', the earlier message this corrects. Go to it') + '">' + esc(pjReplyGist(was, pjReplyWho(p, was))) + '</button>' : '');
+  }
+  if (typeof m.replacedBy === 'string' && m.replacedBy) {
+    replyEl += '<button type="button" class="msg-replyto msg-replaced" data-jump="' + esc(m.replacedBy) + '" aria-label="This message was replaced by a later one. Go to it">'
+      + '<b>Replaced by a later message</b></button>';
+  }
   // kosmos#7365 slice 3: a row from the archive (a search's whole-room read marks them) says so beside its time.
   // Not inside the archive view, where every row is archived and the header already says so (review 2).
   const tag = m.archived === true && !(typeof PJ_ARCH !== 'undefined' && pjArchShowing()) ? '<span class="msg-archived">Archived</span>' : '';

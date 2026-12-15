@@ -9,6 +9,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const cli = require('./tools/windows/kosmos-cli');
+const { withoutPostId } = require('./test-support/post-id-line');   // kosmos#11171
 
 const AGENT = 'ab'.repeat(32);
 const hookStub = { resolveUrl: () => 'http://127.0.0.1:1', readBoardToken: () => 'cd'.repeat(32), agentToken: () => AGENT };
@@ -21,7 +22,7 @@ async function post(delivery) {
     out: (s) => out.push(s), err: (s) => err.push(s),
     fetch: async () => ({ status: 200, text: async () => JSON.stringify({ delivery }) }),
   });
-  return { code, out, err };
+  return { code, out: withoutPostId(out), err: withoutPostId(err) };
 }
 
 test('#4653: a placed post prints the verdict, then the note, and exits 0', async () => {
