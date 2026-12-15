@@ -5,9 +5,9 @@ Base: origin/main 13279937ae. No page change, so no pictures.
 ## 1. `task built --file /c/...` on Windows
 Cause: the Git Bash command script (tools/windows/kosmos.sh) turns path conversion off for every argument and converts only
 a named flag of a few verbs. `task built` was not one, so `/c/x` and `/tmp/x` reached Windows as they were.
-- The script converts `--file` for `post` and `task built|check|review|ran` too, as it did for `reply`.
+- The script converts `--file` for `post` and `task built|check|review|ran|wake` too, as it did for `reply`.
 - The Windows command reads `/c/x` as `C:/x` itself (`gitBashPath`), for paths that arrive another way and for verbs that
-  take a bare path (`fingerprint`). A file really at the literal place wins. Off Windows nothing changes.
+  take a bare path (`fingerprint`, `project who`); the script converts those verbs' paths too. A file really at the literal place wins. Off Windows nothing changes.
 - A `..` in a reply's or post's path is still refused for the `..`.
 
 ## 2. A mark without `--file` keeps the files
@@ -16,7 +16,10 @@ changed since: `kosmos task files` says when a delivered file has changed (#8214
 - Every mark without files keeps them. The sender's own is no check of its own file; nor is one from a caller with no name.
 - The marker is told once: the task keeps the file you sent before; if it changed, send it again; `--no-file` takes it off.
 - `--no-file` (API `no_file: true`) takes off the marker's own current files and touches nobody else's. Refused with
-  --file, --check or --clear, from the person, and with nothing of theirs to take off. Alone, it keeps the note.
+  --file, --check or --clear, from the person, and with nothing of theirs to take off.
+- With no note it edits the mark in place, whoever marked last: the note, the marker, the time and what the task waits on
+  stay, and nobody is told again. With a note it is a new mark. It is never a review (review 1).
+- A sender's own re-mark does not end the review of its one file, now that the file stays (review 1).
 - Mixed versions: an older command sends no `no_file`, so its plain mark keeps the file. An older board reads a `--no-file`
   mark as a mark without files, which there takes them off.
 

@@ -309,11 +309,14 @@ test('#6726 review 3: the Git Bash shim converts reply --file\'s value, and noth
        --body-file is still converted for community. */
     assert.equal(sh(['reply', '--', '--file', '/c/z']), '[reply]\n[--]\n[--file]\n[/c/z]\n');
     assert.equal(sh(['reply', '--file', 'Files/x.txt']), '[reply]\n[--file]\n[Files/x.txt]\n');
+    assert.equal(sh(['fingerprint', '/tmp/q', 'sha256:ab']), '[fingerprint]\n[CONV:/tmp/q]\n[sha256:ab]\n');
+    assert.equal(sh(['project', 'who', '/c/q']), '[project]\n[who]\n[CONV:/c/q]\n');
+    assert.equal(sh(['project', 'show', '/c/q']), '[project]\n[show]\n[/c/q]\n');
     assert.equal(sh(['msg', 'ada', '--file', '/c/q']), '[msg]\n[ada]\n[--file]\n[/c/q]\n');
     assert.equal(sh(['task', 'add', 'p1', '--file', '/c/q']), '[task]\n[add]\n[p1]\n[--file]\n[/c/q]\n');
     /* kosmos#11199: post and the task verbs that take a file have it converted too; words are still as typed. */
     assert.equal(sh(['post', 'p1', '--file', '/c/q', 'see /c/y']), '[post]\n[p1]\n[--file]\n[CONV:/c/q]\n[see /c/y]\n');
-    for (const verb of ['built', 'check', 'review', 'ran']) {
+    for (const verb of ['built', 'check', 'review', 'ran', 'wake']) {
       assert.equal(sh(['task', verb, 'p1', '4', '/c/y', '--file', '/tmp/q', '--file', '/c/r']), '[task]\n[' + verb + ']\n[p1]\n[4]\n[/c/y]\n[--file]\n[CONV:/tmp/q]\n[--file]\n[CONV:/c/r]\n');
     }
     assert.equal(sh(['community', 'post', '--body-file', '/tmp/b']), '[community]\n[post]\n[--body-file]\n[CONV:/tmp/b]\n');

@@ -167,6 +167,54 @@ test('#11199: --no-file alone keeps the note; it is refused with a file or a che
   assert.equal(get(n).builtNote, 'the report', 'taking the files off dropped the note');
 });
 
+test('#11199 review 1: --no-file alone edits the mark in place, whoever marked last, and is no review', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', note: 'the report', files: [{ name: 'a.md', fingerprint: A }] });
+  mark(n, { by: 'ivy', note: 'the map', files: [{ name: 'b.md', fingerprint: B }], waitingOn: 'review' });
+  const was = get(n);
+  const r = mark(n, { by: 'mona', noFile: true });
+  assert.equal(r.waitsOnly, true, 'taking a file off was handed on as new work');
+  const t = get(n);
+  for (const k of ['builtNote', 'builtBy', 'builtAt', 'builtWho', 'builtNotes', 'builtWaitingOn']) assert.deepEqual(t[k], was[k], k + ' changed');
+  assert.equal(t.builtFilesAt, t.builtAt);
+  assert.deepEqual(byName(n, 'b.md').checkedBy, []);
+  assert.equal(byName(n, 'a.md').fingerprint, undefined);
+  // With a note it is a new mark.
+  const s = mark(n, { by: 'ivy', noFile: true, note: 'map pulled' });
+  assert.equal(s.waitsOnly, undefined);
+  assert.equal(get(n).builtNote, 'map pulled');
+  assert.equal(get(n).builtWaitingOn, 'review', 'taking a file off ended the review');
+});
+
+test('#11199 review 1: --no-file does not end a review asked for again of files already checked', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', files: [{ name: 'a.md', fingerprint: A }] });
+  mark(n, { by: 'ivy', files: [{ name: 'b.md', fingerprint: B }, { name: 'c.md', fingerprint: C }] });
+  mark(n, { by: 'zed', note: 'read all three' });
+  mark(n, { by: 'ivy', note: 'once more, please', waitingOn: 'review' });
+  mark(n, { by: 'mona', noFile: true });
+  assert.equal(get(n).builtWaitingOn, 'review');
+});
+
+test('#11199 review 1: --no-file alone is not asked how the checks went', () => {
+  const n = tasks.create(pid, { sentence: 'With a check', doneWhen: ['it opens'] }).number;
+  mark(n, { by: 'mona', note: '1 not met: the figures', files: [{ name: 'a.md', fingerprint: A }] });
+  mark(n, { by: 'ivy', note: 'read it' });
+  mark(n, { by: 'mona', noFile: true });
+  assert.equal(get(n).builtNote, 'read it');
+  assert.match(refused(n, { by: 'mona' }), /done-when check/, 'CONTROL: a plain bare mark is asked');
+});
+
+test('#11199 review 1: a sender\'s own re-mark does not end the review of its one file; another agent\'s does', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', files: [{ name: 'a.md', fingerprint: A }] });
+  mark(n, { by: 'ivy', note: 'needs a second pair of eyes', waitingOn: 'review' });
+  mark(n, { by: 'mona', note: 'typo' });
+  assert.equal(get(n).builtWaitingOn, 'review');
+  mark(n, { by: 'zed', note: 'read it' });
+  assert.equal(get(n).builtWaitingOn, undefined);
+});
+
 test('#9105: the person\'s mark keeps every file and checks each', () => {
   const n = freshTask();
   mark(n, { by: 'mona', files: two() });

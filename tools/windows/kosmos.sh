@@ -25,13 +25,19 @@ past_options=
 # never see the `..` it refuses (review 12). Unconverted, /c/... has no drive, and the CLI refuses it.
 has_dotdot() { case $1 in ..|../*|..\\*|*[/\\]..|*[/\\]..[/\\]*) return 0 ;; esac; return 1; }   # either separator (review 14)
 flag=
+bare=   # kosmos#11199: a verb whose own words are paths, so each starting with / is converted
 # Every verb either names its path flag here or sets past_options: an empty $flag below would match an empty
 # argument (review 11), so a verb added to this case must do one or the other.
 case ${1-} in community|feedback) flag=--body-file ;; reply|post) flag=--file ;;
-  task) case ${2-} in built|check|review|ran) flag=--file ;; *) past_options=1 ;; esac ;; *) past_options=1 ;; esac
+  task) case ${2-} in built|check|review|ran|wake) flag=--file ;; *) past_options=1 ;; esac ;;
+  fingerprint) past_options=1; bare=1 ;;
+  project) past_options=1; case ${2-} in who) bare=1 ;; esac ;;
+  *) past_options=1 ;; esac
 for arg do
   shift
-  if [ -n "$convert_next" ]; then
+  if [ -n "$bare" ]; then
+    case $arg in /*) conv=$(cygpath -w -- "$arg" 2>/dev/null) && [ -n "$conv" ] && arg=$conv ;; esac
+  elif [ -n "$convert_next" ]; then
     convert_next=
     case $arg in
       /*) if [ "$flag" = --file ] && has_dotdot "$arg"; then :; else conv=$(cygpath -w -- "$arg" 2>/dev/null) && [ -n "$conv" ] && arg=$conv; fi ;;
