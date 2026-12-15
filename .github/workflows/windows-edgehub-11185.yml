@@ -10,11 +10,12 @@
 # an Edge update or a registry hiccup there would stop every merge for something outside the PR. Here it runs weekly,
 # by hand, and on a pull request that changes what it checks. windows-latest goes only to GitHub-hosted machines here
 # (the repo's own runners are self-hosted macOS), and the script refuses unless RUNNER_ENVIRONMENT is github-hosted.
-# Never make it a required check: it is path-filtered, so a PR that changes none of those paths would wait for it
-# forever, and it depends on the runner image's Edge and on the npm registry, which no PR controls.
-# On a PR that changes engine/agentbrowser.js it runs anyway, by choice: a pin bump that brings the hub back should be
-# red on that PR. The cost: a red here is kept on that commit and holds its merge, so if Edge ever drops the hub for
-# good (the control goes red), those PRs stay red until the check is changed, as its red line says.
+# Never make it a required check in branch protection: it is path-filtered, so a PR that changes none of those paths
+# would wait for it forever. It still runs on a PR that changes the agent browser's install or launch, by choice: a pin
+# bump that brings the hub back should be red on that PR. The merge pool takes only PRs whose checks are all green, so
+# a red here holds that PR. If Edge drops the hub for good (the control goes red), the fix goes in the same PR: change
+# this check, as its red line says. The path list is the files whose change reaches the browser's launch; a change
+# elsewhere is caught on the next Monday.
 # A scheduled red files a card, or comments on the open one (label edge-downloads-hub-red); a scheduled green closes it.
 # Cancelled counts as red, as in windows-rest.yml: a job that hits its time limit also ends cancelled, and that must
 # not be silent.
@@ -29,6 +30,7 @@ on:
   pull_request:
     paths:
       - engine/agentbrowser.js
+      - engine/runners.js
       - tools/windows/edgehub-guard-11185.js
       - .github/workflows/windows-edgehub-11185.yml
 
