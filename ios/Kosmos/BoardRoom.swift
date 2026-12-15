@@ -548,8 +548,8 @@ extension Board {
     }
     static let roomPinsMax = 5
     static let roomPinUndoSeconds: TimeInterval = 8   // the board's eight seconds
-    // The strip's most, as a share of the screen's height, scrolling past it, so opened pins never squeeze the thread away
-    // (the board's .pj-pins max-height: 40vh).
+    // The strip's most, as a share of the room's own height, scrolling past it, so opened pins never squeeze the thread
+    // away (the board's .pj-pins max-height: 40vh).
     static let roomPinsMaxShare: CGFloat = 0.4
     // A room read may replace the pins only when it started after the last pin, Unpin or Undo was answered: reads are
     // numbered as they start, and `changedAt` is the number reached when the answer came.

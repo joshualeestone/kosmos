@@ -120,6 +120,7 @@ struct RoomView: View {
     @State private var pinUndoToken = 0
     @State private var pinUndoBusy: Int?   // the token of the Undo whose re-pin is on its way, so a newer Undo stays usable
     @State private var roomHeight: CGFloat = 0   // the room's own height, for the strip's cap
+    @State private var pinLinesHeight: CGFloat = 0   // the strip's lines, measured, so it is as tall as they are
     @State private var pinsBusy: Set<String> = []
     @State private var reopenNote: String?
     // About four footnote lines at the person's own text size (the board's 4.4em while typing; review 2).
@@ -834,13 +835,17 @@ struct RoomView: View {
         let pins = store.pins[project.id] ?? []
         let undo = pinUndo.flatMap { u in pins.contains { $0.kind == u.pin.kind } ? nil : u }
         if !pins.isEmpty || undo != nil {
-            // Its whole height when that fits under the cap, and scrolling inside the cap when it does not. The cap is a share
-            // of the room's own height (roomHeight, which shrinks with the keyboard), the screen's until the room is measured.
-            ViewThatFits(in: .vertical) {
+            // Exactly its lines' measured height while that is under the cap, and the cap with the lines scrolling inside it
+            // past that. A maxHeight frame alone would grow to the cap whenever the room offers more. The cap is a share of
+            // the room's own height (roomHeight, which shrinks with the keyboard), the screen's until the room is measured.
+            let cap = (roomHeight > 0 ? roomHeight : UIScreen.main.bounds.height) * Board.roomPinsMaxShare
+            ScrollView {
                 pinLines(pins, undo: undo)
-                ScrollView { pinLines(pins, undo: undo) }
+                    .background(GeometryReader { g in Color.clear.onAppear { pinLinesHeight = g.size.height }
+                        .onChange(of: g.size.height) { now in pinLinesHeight = now } })
             }
-            .frame(maxHeight: (roomHeight > 0 ? roomHeight : UIScreen.main.bounds.height) * Board.roomPinsMaxShare)
+            .scrollDisabled(pinLinesHeight <= cap)
+            .frame(height: min(pinLinesHeight, cap))
             .background(Palette.card)
             .accessibilityElement(children: .contain)
         }
