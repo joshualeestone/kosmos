@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: tbjobs-10839
-diff_hash: ecaf2d787521f4fd51bd7657805e177f527bc3bf48d90e799b0ba319df6ff7aa
+diff_hash: a0566ba5322d6b004107738a9618a2ce6fc25ad0c7ea0e3c1119e48da476fe23
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-12T03:17:30Z
-iterations: 19
+timestamp: 2026-12-15T03:55:00Z
+iterations: 20
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 16 review rounds, then 3 fresh blind readers (19 passes): one before the rebase, and one on the rebased diff, which Liu Kang asked for (m9777).
+**Iterations:** 16 review rounds, then 4 fresh blind readers (20 passes): one before the rebase, and one on the rebased diff, which Liu Kang asked for (m9777).
 **Converged:** No. The 8-round cap was reached (Splinter's rule, relayed by Liu Kang m9716/m9734); this loop ran to 16, past it. Round 16 was the first with no new finding. Per the cap rule, a fresh blind reader (opus) then read the final diff, and its WARNING was fixed (96030c83e4, now 641f8c187e). The branch was then held for the Mac and Windows rule with Angel, agreed on #10839 (comments 7639241115 and 7639255147), and rebased onto current main. A second fresh blind reader (sonnet) read the rebased diff, and its WARNING was fixed (dc815e23c5).
 **Reviewer models:** alternating opus (odd rounds) and sonnet (even rounds). The final readers were opus (before the rebase) and sonnet (after it).
 **Finding counts:** rounds 1-10 are recorded below by the fixes made (their commits); exact per-round counts were not kept through a context handoff, so none are claimed. Rounds 11-16 and the final reader are itemised.
@@ -146,3 +146,17 @@ Re-checked after the fix:
 - Validation: clean again on this diff (567 pass, 0 fail, 1 skipped).
 - Reader: none, per m9811, since this is a package.json line merge.
 - Commit ids above this section are from before the rebase.
+
+#### Third rebase (Liu Kang m9922)
+- Why: the PR conflicted with main again, in package.json's test:shell line only.
+- Base: rebased onto 0092b1bb1e. Head before it: 798a6a01fe (tag tbjobs-10839-pre-rebase3).
+- package.json: keeps all of main's commands in order and adds this branch's three once each.
+- range-diff: 21 of 23 commits `=`. The other 2 (iterations 3 and 8) touch that line.
+- Other files: byte-identical to before the rebase.
+- Validation: clean through queued-heavy (pre-pr: 578 tests, 577 pass, 0 fail, 1 skipped). The #10839 test: 51 of 51, live arm skipped.
+- The live launchd arm was not run again: the lib is byte-identical to the one in the recorded 54 of 54 run.
+
+#### Fourth fresh reader (the resolution and the total diff, Liu Kang m9922)
+**Reviewer model:** opus
+- The resolution: no findings.
+- [WARNING] tools/lib/throwaway-board.sh: loaded state is read straight after each bootout, but launchd can keep a job listed for seconds while its supervisor shuts down (engine/remove.js #4964 measured 4.5 s). A clean stop can then warn "still loaded" falsely and not mark a kept (KEEP=1) folder swept, so a board restarted there by hand would be stopped by the next run. --> DEFERRED to #10839 under the review cap: it is not from the rebase and not a blocker (the bootout is still sent). Reasoned from the engine's measurement, not reproduced.
