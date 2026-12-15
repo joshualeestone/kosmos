@@ -31,6 +31,7 @@ function board(answer, { agent = null } = {}) {
     hook: { agentToken: () => agent, readBoardToken: () => 'board-tok', resolveUrl: () => 'http://127.0.0.1:16180' },
     fetch: async (url, init) => {
       sent.push({ url: String(url), method: (init && init.method) || 'GET', headers: Object.assign({}, init && init.headers), body: init && init.body });
+      if (answer === null) throw Object.assign(new Error('fetch failed'), { name: 'TypeError', cause: { code: 'ENOTFOUND' } });   // never reached
       return { status: 200, text: async () => answer };
     },
   };
@@ -51,7 +52,7 @@ test('#11131 marketplace on / off / status: the Mac\'s sentences, exit 0, a PUT 
     assert.equal(calls.length, 1, args[0] + ': one request');
     assert.equal(calls[0].method, method, args[0]);
     if (body) assert.deepEqual(JSON.parse(calls[0].body), body, args[0]);
-    for (const s of b.sent) assert.ok(!Object.keys(s.headers).some((h) => h.toLowerCase() === 'x-kosmos-agent-token'), args[0] + ': sent an agent token');
+    assert.equal(calls[0].headers['x-kosmos-board-token'], 'board-tok', args[0] + ': the board token');
   }
 });
 
@@ -66,9 +67,14 @@ test('#11131 an agent may read the switch but not change it: on and off refuse b
       assert.equal(api(b).length, 0, what + ' ' + want + ': sent something');
     }
   }
+  // An agent's status read goes with the board token and never its own (the hook would hand that token out).
   const r = board('{"on":false,"ok":true}', { agent: 'ab'.repeat(16) });
   assert.equal(await cli.main(['marketplace', 'status'], r.io), 0, r.err());
   assert.equal(r.out(), macSays('The marketplace is off:'));
+  const read = api(r);
+  assert.equal(read.length, 1);
+  assert.equal(read[0].headers['x-kosmos-board-token'], 'board-tok');
+  assert.ok(!Object.keys(read[0].headers).some((h) => h.toLowerCase() === 'x-kosmos-agent-token'), 'an agent status read sent the agent token');
 });
 
 test('#11131 the other answers, as the Mac: unreadable setting, a refusal, an older board; and the usage (exit 2)', async () => {
@@ -89,5 +95,13 @@ test('#11131 the other answers, as the Mac: unreadable setting, a refusal, an ol
     assert.equal(await cli.main(['marketplace', ...args], u.io), 2, JSON.stringify(args));
     assert.match(u.err(), /^Usage: kosmos marketplace on\|off\|status /);
     assert.equal(api(u).length, 0);
+  }
+});
+
+test('#11131 a board that is not running: the CLI\'s usual not-reached answer naming the setting, exit 1', async () => {
+  for (const [args, what] of [[['status'], 'read that setting'], [['on'], 'change that setting']]) {
+    const b = board(null);
+    assert.equal(await cli.main(['marketplace', ...args], b.io), 1, args[0]);
+    assert.match(b.err() + b.out(), new RegExp('could not reach Kosmos to ' + what), args[0]);
   }
 });
