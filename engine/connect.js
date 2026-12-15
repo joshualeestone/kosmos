@@ -975,7 +975,7 @@ function fetchSegment(url, segPath, start, end, onChunk, track, redirects) {
       }
       if (res.statusCode !== 206) {
         res.resume();
-        // `noRanges` is what makes downloadClaude fetch the file in one piece instead.
+        // `noRanges` is what makes download() fetch the file in one piece instead.
         reject(Object.assign(new Error(`the download service would not send the file in parts (it answered ${res.statusCode})`), { noRanges: true }));
         return;
       }
