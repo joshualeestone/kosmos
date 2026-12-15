@@ -62,7 +62,7 @@ const LINES = [
   'The hour matters for two things only. **Sequencing:** something reversible',
   'with a long window before anyone would notice can wait until a person is',
   'awake to catch it. For anything you mean to do at a set time, `kosmos remind`',
-  'types a note into your session then.',
+  'types a note into your session once it is due and you are idle.',
   '**Messages to a person:** a third unanswered message late at night lands',
   'worse than the same words in the morning. That is a fact about their',
   'attention, not politeness. Do not message someone at 3am to prove you are',
