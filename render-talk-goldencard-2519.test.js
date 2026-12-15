@@ -1010,6 +1010,8 @@ test('#2519: the non-string INVENTORY outside profile is fixed, so a new produce
       'linkLost',
       /* #6091: whether the agent's screen shows its permission prompt. One boolean, nothing identifying. */
       'awaitingApproval',
+      /* kosmos#11183: whether the agent's screen shows Claude Code's own question form. One boolean, nothing identifying. */
+      'askingQuestion',
       /* #7786: whether an idle agent has launched and never taken a turn. One boolean, nothing identifying. */
       'neverTurned',
       /* kosmos#9422: whether an idle agent the board saw working has no turn on record (its reports are not arriving).

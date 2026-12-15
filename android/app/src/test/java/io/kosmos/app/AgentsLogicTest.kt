@@ -174,6 +174,12 @@ class AgentsLogicTest {
         assertEquals(Pill.WORKING, Agents.pill(a("working")))
         assertEquals(Pill.ASKS, Agents.pill(a("needs_you").copy(reportedByAgent = true)))
         assertEquals(Pill.ASKS, Agents.pill(a("needs_you").copy(awaitingApproval = true)))
+        // kosmos#11183: on Claude Code's own question form (the Mac's askingQuestion), a Question, blue, as the agent's own question.
+        val onForm = agents("""{"agents":[{"sessionName":"q","name":"Q","state":"needs_you","askingQuestion":true},{"sessionName":"r","name":"R","state":"needs_you"}]}""")
+        assertTrue("kosmos#11183: askingQuestion is read off the row", onForm[0].askingQuestion)
+        assertFalse("kosmos#11183: CONTROL: absent reads false", onForm[1].askingQuestion)
+        assertEquals("Question", Agents.statusWord(onForm[0])); assertEquals(Pill.ASKS, Agents.pill(onForm[0]))
+        assertEquals("CONTROL: without it the same row is a red Issue", Pill.PROBLEM, Agents.pill(onForm[1]))
         assertEquals("CONTROL: a plain needs_you is red", Pill.PROBLEM, Agents.pill(a("needs_you")))
         assertEquals(Pill.ASKS, Agents.pill(a("idle", running = false, trust = true)))
         assertEquals(Pill.HELD, Agents.pill(a("rate_limited"))); assertEquals(Pill.HELD, Agents.pill(a("restarting", running = false)))

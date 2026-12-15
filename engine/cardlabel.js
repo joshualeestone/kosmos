@@ -59,6 +59,8 @@ function labelOf(a) {
   if (a && a.state === 'restarting') return restartingLabel(a);
   if (a && a.state === 'needs_you' && a.stateReportedBy === 'agent' && a.stateHeld === true) return QUESTION_HELD;   // #7915
   if (a && a.state === 'needs_you' && a.stateReportedBy === 'agent') return STATE_COPY.question;
+  // kosmos#11183: on Claude Code's own question form (status.askingQuestionOf), as the page's stateCopyOf.
+  if (a && a.state === 'needs_you' && a.askingQuestion === true) return STATE_COPY.question;
   // #6091: the card is on its permission prompt (status.awaitingApprovalOf), as the page's stateCopyOf.
   if (a && a.state === 'needs_you' && a.awaitingApproval === true) return STATE_COPY.approval;
   if (a && a.state === 'connection_lost' && a.reconnect
@@ -119,6 +121,7 @@ function reasonOf(a, needsPerson) {
     try { held = require('./projects').heldOwnQuestion(a); } catch { held = false; }   // as needsYouReasonPastUsage below
     if (held) return 'held';
     if (a.stateReportedBy === 'agent') return 'question';   // labelOf's order: the card's word is Question
+    if (a.askingQuestion === true) return 'question';   // kosmos#11183: Claude Code's own question form, the same word
     // Mona Lisa, 10-24: a wait read off the screen that is neither the agent's question nor a permission prompt (a Codex
     // hooks screen, the safeguards menu) is 'waiting' ("Waiting for you. Open it to see what it shows."), never
     // "Waiting for your answer.", which would be false there.

@@ -3321,6 +3321,17 @@ function selfExpiringCutTail(text) {
    PermissionRequest hook (kosmos-report-hook.js) reports the same moment as needs_you by 'auto' with its own words
    ("asking permission to use Bash: ..."), and reconcileReport then carries the report's words as `because`, so the
    screen's APPROVAL_WAITING does not survive to the card. Only while the reconciled state is still needs_you. */
+/* kosmos#11183: is this card on Claude Code's own question form (AskUserQuestion: the agent asked the person something,
+   on purpose)? Read from the SCREEN, as awaitingApprovalOf: the screen reads it as needs_you "it is asking you something"
+   (never a permission prompt, which says APPROVAL_WAITING, nor the safeguards menu, which has its own sentence), and the
+   form is up by claudeQuestionMenuUp. The page then calls it a Question, as it does a question the agent reported with
+   `kosmos report`; before this, an agent that asked through Claude Code's form read as an Issue, because only a
+   self-report carries stateReportedBy 'agent' (#2808 keeps every other scrape red). A separate field, not that one:
+   stateReportedBy 'agent' also tells the Recommender the agent reported a decision, which a screen read is not. */
+function askingQuestionOf(scraped, status, text) {
+  return Boolean(scraped && status) && scraped.state === STATE.NEEDS_YOU && scraped.because === ASKING_GENERIC
+    && status.state === STATE.NEEDS_YOU && claudeQuestionMenuUp(text);
+}
 function awaitingApprovalOf(scraped, status) {
   return Boolean(scraped && status) && scraped.state === STATE.NEEDS_YOU && scraped.because === APPROVAL_WAITING
     && status.state === STATE.NEEDS_YOU;
@@ -10809,6 +10820,7 @@ function panelessCard(key, nowMs, defaultStatus, disruptionRec) {
     stateReportedBy: status.by || null,
     stateHeld: status.held === true,   // #7915: a question held until the person is back
     awaitingApproval: false,   // #6091: no screen, so no permission prompt to read; carried for one card shape
+    askingQuestion: false,   // kosmos#11183: no screen, so no question form to read
     /* 📌 ALWAYS `false` HERE, AND SAYING SO IS THE POINT. `panelessCard` reconciles
        against `PANELESS_DEFAULT` / `NEVER_RUN_DEFAULT`, neither of which carries
        `backgroundWait`, and there is no pane to scrape, so nothing can ever set it.
@@ -12031,6 +12043,7 @@ function snapshot() {
       stateReportedBy: status.by || null,
       stateHeld: status.held === true,   // #7915: a question held until the person is back (engine/cardlabel.js)
       awaitingApproval: awaitingApprovalOf(scrapedStatus, status),   // #6091: the page's "Needs permission" (#6727)
+      askingQuestion: askingQuestionOf(scrapedStatus, status, text),   // kosmos#11183: Claude Code's own question form
       /* #1889. `working` because the screen says the agent is waiting on a
          BACKGROUND agent, which is a different fact from `working` mid-turn: the
          parent's own turn has ENDED and its REPL is at its prompt. Published
@@ -12566,7 +12579,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   /* #2456: the placeholder `because` string, so the routes can tell a real
      reported question from the board's generic "asking" and never render the
      placeholder as if the agent had said it. */
-  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, safeguardsMenuAt, claudeWindowCols, claudeQuestionMenu, claudeAskMultiWhere /* kosmos#10769: chat.answerQuestionMenu */, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
+  claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, askingQuestionOf /* kosmos#11183 */, safeguardsMenuAt, claudeWindowCols, claudeQuestionMenu, claudeAskMultiWhere /* kosmos#10769: chat.answerQuestionMenu */, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
   startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948

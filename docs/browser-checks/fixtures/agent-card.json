@@ -54,6 +54,7 @@
   "stateReportedBy": null,
   "stateHeld": false,
   "awaitingApproval": false,
+  "askingQuestion": false,
   "stateBackgroundWait": false,
   "stateConflict": null,
   "context": {

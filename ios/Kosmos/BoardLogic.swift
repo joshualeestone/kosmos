@@ -731,6 +731,7 @@ enum Board {
         let needsYou: Bool
         var awaitingApproval = false
         var reportedByAgent = false
+        var askingQuestion = false   // kosmos#11183: on Claude Code's own question form, a Question as reportedByAgent
         var running = true
         var crashLooping = false
         var reconnecting = false
@@ -1317,6 +1318,7 @@ enum Board {
                          needsYou: Board.needsPerson(row),
                          awaitingApproval: approval,
                          reportedByAgent: (row["stateReportedBy"] as? String) == "agent",
+                         askingQuestion: (row["askingQuestion"] as? Bool) == true,
                          running: (row["running"] as? Bool) != false,
                          crashLooping: ((row["crashLoop"] as? [String: Any])?["looping"] as? Bool) == true,
                          reconnecting: state == "connection_lost" && (phase == "waiting" || phase == "retried"),
@@ -1432,7 +1434,7 @@ enum Board {
         // idle one does. One that needs him still shows the red pill (pill(_:) checks needsYou first).
         case "idle", "blocked": return nil
         case "working": return .working
-        case "needs_you": return a.reportedByAgent || a.awaitingApproval ? .asks : .problem
+        case "needs_you": return a.reportedByAgent || a.askingQuestion || a.awaitingApproval ? .asks : .problem
         case "question", "approval", "needs_trust": return .asks
         case "rate_limited", "connection_lost", "restarting": return .held
         case "auth_failed", "stopped": return .problem
@@ -1574,7 +1576,7 @@ enum Board {
             return agent.jobRunningUnseen ? "Can't tell" : "Not running"
         }
         if agent.crashLooping { return "Keeps stopping" }
-        if agent.state == "needs_you" && agent.reportedByAgent { return "Question" }
+        if agent.state == "needs_you" && (agent.reportedByAgent || agent.askingQuestion) { return "Question" }   // kosmos#11183
         if agent.state == "needs_you" && agent.awaitingApproval { return "Needs permission" }
         if agent.reconnecting { return "Reconnecting\u{2026}" }
         if agent.state == "restarting" { return agent.restartTimedOut ? "Restarting agent, not back yet" : "Restarting agent" }

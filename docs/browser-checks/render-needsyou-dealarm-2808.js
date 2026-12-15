@@ -64,9 +64,12 @@ const BASE = require('./fixtures/agent-card.json');
     document.body.appendChild(host);
     // #6091: a card stopped on its permission prompt (status.awaitingApprovalOf) reads "Needs permission" (#6727) and stays red.
     const approval = Object.assign(mk('auto'), { sessionName: 's-approval', awaitingApproval: true });
-    host.innerHTML = card(mk('agent')) + card(mk('auto')) + card(mk(null)) + card(approval);
+    // kosmos#11183: a SCRAPED needs_you on Claude Code's own question form (status.askingQuestionOf) is the agent's
+    // deliberate question too, and reads as the calm Question; the plain scraped card above is its control.
+    const asking = Object.assign(mk(null), { sessionName: 's-asking', askingQuestion: true });
+    host.innerHTML = card(mk('agent')) + card(mk('auto')) + card(mk(null)) + card(approval) + card(asking);
     const cards = host.querySelectorAll('.acard');
-    if (cards.length !== 4) return { error: 'expected 4 cards, got ' + cards.length };
+    if (cards.length !== 5) return { error: 'expected 5 cards, got ' + cards.length };
     const read = (c) => {
       const p = c.querySelector('.astate');
       const b = p ? p.querySelector('b') : null;
@@ -91,7 +94,8 @@ const BASE = require('./fixtures/agent-card.json');
       const mkM = (by) => ({ sessionName: 'm-' + (by || 'scr'), name: 'M ' + by, present: true, tied: true, state: 'needs_you', stateReportedBy: by, hasAvatar: false, told: {}, role: null, because: 'q', needsYouHere: 'question' });
       const h2 = document.createElement('div');
       document.body.appendChild(h2);
-      h2.innerHTML = '<div class="pj-members">' + pjMember(mkM('agent'), true, false) + pjMember(mkM('auto'), true, false) + '</div>';
+      const askingM = Object.assign(mkM(null), { sessionName: 'm-asking', askingQuestion: true });   // kosmos#11183
+      h2.innerHTML = '<div class="pj-members">' + pjMember(mkM('agent'), true, false) + pjMember(mkM('auto'), true, false) + pjMember(askingM, true, false) + '</div>';
       const rows = h2.querySelectorAll('.pj-member');
       const small = (row) => row ? row.querySelector('small') : null;
       pj = {
@@ -100,9 +104,11 @@ const BASE = require('./fixtures/agent-card.json');
         qSmallClass: small(rows[0]) ? small(rows[0]).className : '(none)',
         autoWarn: !!(rows[1] && rows[1].querySelector('.pj-face .lwarn')),
         autoSmallClass: small(rows[1]) ? small(rows[1]).className : '(none)',
+        askWarn: !!(rows[2] && rows[2].querySelector('.pj-face .lwarn')),
+        askSmallClass: small(rows[2]) ? small(rows[2]).className : '(none)',
       };
     }
-    return { q: read(cards[0]), auto: read(cards[1]), scr: read(cards[2]), appr: read(cards[3]), pj };
+    return { q: read(cards[0]), auto: read(cards[1]), scr: read(cards[2]), appr: read(cards[3]), ask: read(cards[4]), pj };
   }, BASE);
 
   await browser.close();
@@ -125,6 +131,11 @@ const BASE = require('./fixtures/agent-card.json');
   if (!/\battn\b/.test(r.appr.acardClass)) fail.push('a card on its permission prompt lost its red attn (' + r.appr.acardClass + ')');
   // Negative arm 2: a scraped needs_you (null provenance) stays red.
   if (!/\battn\b/.test(r.scr.acardClass)) fail.push('a SCRAPED needs_you (null provenance) was wrongly calmed - only KNOWN by:agent is de-alarmed (' + r.scr.acardClass + ')');
+  // kosmos#11183: Claude Code's own question form, read off the screen, wears the same calm Question as class 2.
+  if (/\battn\b/.test(r.ask.acardClass)) fail.push('a card on Claude Code\'s question form got the red attn wash (' + r.ask.acardClass + ')');
+  if (!/^question$/i.test(r.ask.label)) fail.push('a card on Claude Code\'s question form does not read "Question" (' + JSON.stringify(r.ask.label) + ')');
+  if (!r.ask.glyphAsk || r.ask.glyphHaz) fail.push('a card on Claude Code\'s question form shows the hazard glyph (' + JSON.stringify(r.ask) + ')');
+  if (r.ask.border !== r.q.border) fail.push('a card on Claude Code\'s question form is not painted as a reported question (' + r.ask.border + ' vs ' + r.q.border + ')');
   // Computed-color proof: the calm border must actually differ from the red one, or .acard.question
   // is not overriding and the "calm" card still paints like the alarm.
   if (r.q.border === r.auto.border) fail.push('the calm class-2 border is the SAME computed color as the red class-1 border (' + r.q.border + ') - .acard.question is not overriding');
@@ -132,7 +143,8 @@ const BASE = require('./fixtures/agent-card.json');
   if (r.pj && r.pj.skipped) {
     fail.push('could not exercise the project-member surface: ' + r.pj.skipped);
   } else if (r.pj) {
-    if (r.pj.rows !== 2) fail.push('expected 2 project-member rows, got ' + r.pj.rows);
+    if (r.pj.rows !== 3) fail.push('expected 3 project-member rows, got ' + r.pj.rows);
+    if (r.pj.askWarn || /\bpj-attn\b/.test(r.pj.askSmallClass)) fail.push('a project member on Claude Code\'s question form is still red (' + JSON.stringify(r.pj) + ')');
     if (r.pj.qWarn) fail.push('a class-2 project MEMBER still shows the red #2699 triangle - the de-alarm did not reach pjMember (' + JSON.stringify(r.pj) + ')');
     if (/\bpj-attn\b/.test(r.pj.qSmallClass)) fail.push('a class-2 project member still has the red pj-attn status text (' + r.pj.qSmallClass + ')');
     // Control: a class-1 (auto) member MUST still show the triangle + red, or the class-2 absence proves nothing.
@@ -145,5 +157,5 @@ const BASE = require('./fixtures/agent-card.json');
     console.error('  measured=' + JSON.stringify(r));
     process.exit(1);
   }
-  console.log('render-needsyou-dealarm-2808: a deliberate agent question renders as a calm "Question" card (no red attn, calm ? glyph, a border color distinct from the alarm); a class-1 (auto) and a scraped needs_you both stay red "Issue"; a permission prompt reads "Needs permission", still red (#6091, #6727). PASS');
+  console.log('render-needsyou-dealarm-2808: a deliberate agent question renders as a calm "Question" card (no red attn, calm ? glyph, a border color distinct from the alarm); a class-1 (auto) and a scraped needs_you both stay red "Issue"; a card on Claude Code\'s own question form (kosmos#11183) reads the same calm Question; a permission prompt reads "Needs permission", still red (#6091, #6727). PASS');
 })().catch((e) => { console.error('FAIL  render-needsyou-dealarm-2808', e && e.message); process.exit(1); });

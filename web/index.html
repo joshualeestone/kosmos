@@ -24901,7 +24901,7 @@ const PRESSAY = {
 /* #4006: a restart that did not come back is red (st attn) but NOT online: nothing is running, so the presence is
    off, which also keeps "Start this agent" offered (refreshStartAffordance shows it for presence off). */
 const CARD_ST_FAILED_RESTART = Object.freeze({ st: 'attn', pres: 'off' });
-function cardStOf(a) { if (a && a.state === 'needs_you' && a.disruption && a.disruption.failed === true) return CARD_ST_FAILED_RESTART; if (a && a.crashLoop && a.crashLoop.looping === true) return { st: 'attn', pres: (CARD_ST[a.state] || CARD_ST.unknown).pres }; /* #5154 slice A: a crash loop wears the needs-you look; review 1: its PRESENCE stays its state's (an offline agent between crashes keeps its offline dot, tense and Start), like #4006's failed restart */ if (a && a.deliveryStall) return { st: 'attn', pres: (CARD_ST[a.state] || CARD_ST.unknown).pres }; /* #7212 slice 2: a delivery stall wears the needs-you look too, with its state's presence (Mona Lisa: the issue edge, so the Issue count and the card agree) */ if (a && a.state === 'connection_lost' && a.reconnect && a.reconnect.phase === 'gave_up') return CARD_ST.needs_you; return (a && a.state === 'needs_you' && a.stateReportedBy === 'agent') ? CARD_ST.question : (CARD_ST[a.state] || CARD_ST.unknown); }
+function cardStOf(a) { if (a && a.state === 'needs_you' && a.disruption && a.disruption.failed === true) return CARD_ST_FAILED_RESTART; if (a && a.crashLoop && a.crashLoop.looping === true) return { st: 'attn', pres: (CARD_ST[a.state] || CARD_ST.unknown).pres }; /* #5154 slice A: a crash loop wears the needs-you look; review 1: its PRESENCE stays its state's (an offline agent between crashes keeps its offline dot, tense and Start), like #4006's failed restart */ if (a && a.deliveryStall) return { st: 'attn', pres: (CARD_ST[a.state] || CARD_ST.unknown).pres }; /* #7212 slice 2: a delivery stall wears the needs-you look too, with its state's presence (Mona Lisa: the issue edge, so the Issue count and the card agree) */ if (a && a.state === 'connection_lost' && a.reconnect && a.reconnect.phase === 'gave_up') return CARD_ST.needs_you; return (a && a.state === 'needs_you' && (a.stateReportedBy === 'agent' || a.askingQuestion === true)) ? CARD_ST.question : (CARD_ST[a.state] || CARD_ST.unknown); }   /* kosmos#11183: Claude Code's own question form (askingQuestion) wears the question look too */
 /* #2019: the state's word. For every state but 'restarting' it is the static
    STATE_COPY entry. For 'restarting' the word names the CAUSE (present-continuous,
    no blame), so the person knows WHY their agent went quiet, and it is computed
@@ -24960,6 +24960,8 @@ function stateCopyOf(a) {
   // the red "Issue". The predicate is byte-identical to cardStOf's above (inlined, not
   // shared, so this painter stays self-contained for eval-extraction), so label and card agree.
   if (a && a.state === 'needs_you' && a.stateReportedBy === 'agent') return STATE_COPY.question;
+  // kosmos#11183: on Claude Code's own question form (status.askingQuestionOf, read from the screen), a Question too.
+  if (a && a.state === 'needs_you' && a.askingQuestion === true) return STATE_COPY.question;
   // #6091: the card is on its permission prompt (status.awaitingApprovalOf, read from the screen before the report).
   if (a && a.state === 'needs_you' && a.awaitingApproval === true) return STATE_COPY.approval;
   /* #3410: while the self-heal still has retries to give (a.reconnect, from /api/status), the
@@ -25258,6 +25260,8 @@ function stateReason(a, opts) {
         ? 'It has a question for you and is holding it until you are back. Open it to answer.'
         : 'It has asked you a question and is waiting for your answer. Open it to answer.';
     }
+    /* kosmos#11183: Claude Code's own question form, read off the screen (status.js askingQuestionOf), hedged as below. */
+    if (a.askingQuestion === true) return 'Looks like it has asked you a question. Open it to answer.';
     /* awaitingApproval is itself read off the screen (status.js awaitingApprovalOf), whatever the state's confidence. */
     if (a.awaitingApproval === true) return 'Looks like it is waiting for your permission to go on. Open it to answer.';
     return (a.stateConfidence === 'scraped' ? 'Looks like it is' : 'It is') + ' waiting for you. Open it to see what it needs.';
@@ -78647,7 +78651,7 @@ function pjNotice(roster, projectId) {
    for it. Null when the poll has no card for this agent: the member row then keeps the projects poll's own reading. */
 const ONE_STATE_STALE_MS = 15000;   // three board polls
 const ONE_STATE_FIELDS = ['state', 'stateEvidence', 'stateRead', 'stateHeld', 'stateReportedBy', 'stateProject', 'because',
-  'disruption', 'timedOut', 'deliveryStall', 'neverTurned', 'reportsMissing', 'awaitingApproval', 'running', 'needsTrust',
+  'disruption', 'timedOut', 'deliveryStall', 'neverTurned', 'reportsMissing', 'awaitingApproval', 'askingQuestion', 'running', 'needsTrust',
   'isNamedOurs', 'crashLoop', 'stuckError', 'ownBound', 'reconnect', 'modelName' /* review 3: a model switch is worded from it */,
   'reportsOff' /* kosmos#10422 (main): "Not reporting" on a Windows agent, read by stateCopyOf */];
 /* Review 2: whether the projects poll read the same thing the board poll did, for every field that decides a red. Only

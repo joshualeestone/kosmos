@@ -39,6 +39,8 @@ object Agents {
         val needsYou: Boolean = false,
         val awaitingApproval: Boolean = false,
         val reportedByAgent: Boolean = false,
+        /** kosmos#11183: on Claude Code's own question form, a Question as [reportedByAgent], as the iPhone reads it. */
+        val askingQuestion: Boolean = false,
         val running: Boolean = true,
         val crashLooping: Boolean = false,
         val reconnecting: Boolean = false,
@@ -104,6 +106,7 @@ object Agents {
                 needsYou = needsPerson(row),
                 awaitingApproval = row["awaitingApproval"] == true,
                 reportedByAgent = row["stateReportedBy"] == "agent",
+                askingQuestion = row["askingQuestion"] == true,
                 running = row["running"] != false,
                 crashLooping = flag(row, "crashLoop", "looping"),
                 reconnecting = state == "connection_lost" && (phase == "waiting" || phase == "retried"),
@@ -208,7 +211,7 @@ object Agents {
             return if (agent.jobRunningUnseen) "Can't tell" else "Not running"
         }
         if (agent.crashLooping) return "Keeps stopping"
-        if (agent.state == "needs_you" && agent.reportedByAgent) return "Question"
+        if (agent.state == "needs_you" && (agent.reportedByAgent || agent.askingQuestion)) return "Question"   // kosmos#11183
         if (agent.state == "needs_you" && agent.awaitingApproval) return "Needs permission"
         if (agent.reconnecting) return "Reconnecting…"
         if (agent.state == "restarting") return if (agent.restartTimedOut) "Restarting agent, not back yet" else "Restarting agent"
@@ -307,7 +310,7 @@ object Agents {
             // kosmos#7342 (Josh 10-28 09:34): "Waiting" tells him nothing, so a blocked agent shows no pill, as idle does.
             "idle", "blocked" -> null
             "working" -> Pill.WORKING
-            "needs_you" -> if (a.reportedByAgent || a.awaitingApproval) Pill.ASKS else Pill.PROBLEM
+            "needs_you" -> if (a.reportedByAgent || a.askingQuestion || a.awaitingApproval) Pill.ASKS else Pill.PROBLEM
             "question", "approval", "needs_trust" -> Pill.ASKS
             "rate_limited", "connection_lost", "restarting" -> Pill.HELD
             "auth_failed", "stopped" -> Pill.PROBLEM
