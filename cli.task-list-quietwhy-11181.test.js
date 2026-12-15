@@ -133,6 +133,10 @@ test('engine: titleDateWords marks an open task when every real date in its titl
   assert.equal(w('the 2026-12-10 call', { onHold: true }), '', 'a held task is not marked');
   assert.equal(w('the 2026-12-10 call', { builtAt: '2026-12-11T00:00:00Z' }), '', 'a built task is not marked');
   assert.equal(w('the 2026-12-10 call', { repeat: { every: 'week' } }), '', 'a repeating task is not marked');
+  assert.equal(w('the 2026-12-10 call', { notMember: true }), '', 'a task of a project the reader is not on is not marked');
+  assert.equal(w('the 2026-12-10 call', { addedVia: 'webhook' }), '', 'a task a webhook added is not marked');
+  /* CONTROL: added by an agent's process, it is marked. */
+  assert.equal(w('the 2026-12-10 call', { addedVia: 'process' }), ' ' + MARK('2026-12-10'));
   /* CONTROL: built by another holder, the reader's part is still open, so it is marked. */
   assert.equal(w('the 2026-12-10 call', { builtAt: '2026-12-11T00:00:00Z', builtForCaller: false }), ' ' + MARK('2026-12-10'));
   assert.equal(tasklist.titleDateWords({}, NOW), '');

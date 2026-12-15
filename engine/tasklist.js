@@ -92,6 +92,9 @@ function titleDateWords(x, now = Date.now()) {
   /* "close it" is not this reader's call on a held task (waiting on purpose), a built one (waiting on its review) or a
      repeating one (never closed). */
   if (x.onHold === true || x.repeat || (typeof x.builtAt === 'string' && x.builtAt && x.builtForCaller !== false)) return '';
+  /* Nor on a project the reader is not on, nor on a task a webhook added (its title is outside text, and the task
+     waits for the person to give it out): Kosmos's own words must not stand beside a title an outsider chose. */
+  if (x.notMember === true || x.addedVia === 'webhook') return '';
   const dates = titleDatesOf(x.sentence);
   if (!dates.length || !dates.every((day) => dayPassed(day, now))) return '';
   const latest = dates.slice().sort().pop();

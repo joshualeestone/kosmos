@@ -15,7 +15,8 @@ Builder: Baron Draxum.
      the quotation or print a row mark of its own.
    - A row from an older board that sends no `lastSaid` prints as before.
 2. **An open task whose title names a date that has passed gets a gentle mark** (not on a held, built or
-   repeating task: closing those is not the reader's call; review 3):
+   repeating task: closing those is not the reader's call; review 3. Nor on a project the reader is not on, nor on
+   a task a webhook added, whose title an outsider chose; review 7):
    `[its title names 2026-12-10, which has passed: if that was its deadline, close it or restate it with kosmos task edit]`
    - It appears on the plain list, the compact lists and the across-project lists.
    - It does nothing else: no close, no message to anyone, no hold.
@@ -77,6 +78,9 @@ two print identical text.
 ## Not done here
 
 - No change to the board's Tasks page. The feedback was about the command line.
+- Transcript rows older than kosmos#9945 name their writer as `who`, not `by`. The quiet reason reads only `by`
+  and `person`, so on those rows it says "someone" where `kosmos task activity` names the writer. "someone" is the
+  safe answer, and such rows are months old. (Review 7.)
 - No mark in `kosmos task show`. That command already prints a due date's words.
 - An open subtask whose parent is finished still prints `(under task N)` on the plain list, though task N is left
   out. That is still true, `kosmos task show N` still works, and the count line names `--all`.
