@@ -72827,6 +72827,13 @@ function paintMarketSide(groups, anyModule) {
     + (anyModule ? '<h4>Single agents</h4>' + item('modules', marketIcon({ icon: 'chip', colour: 'slate' }), 'Modules') : '')
     + '<button type="button" class="mk-tile mk-scratch" data-scratch="1">' + marketIcon({ icon: 'people' }) + '<span class="mk-name">Build my own</span></button>';
 }
+/* kosmos#11102 (Mona Lisa's review): Discover's line under the title, true of the teams it shows. Only a workflow team
+   comes with its work planned, and the filter can show only those. */
+function marketSubline(teams) {
+  const planned = teams.filter((t) => t.workflow).length;
+  if (teams.length && planned === teams.length) return 'Ready-made teams of agents, with their work already planned.';
+  return planned ? 'Ready-made teams of agents, some with their work already planned.' : 'Ready-made teams of agents.';
+}
 function paintMarketplace() {
   const { teams, modules, wfOnly } = marketShown();
   const all = SEEDED_TEAMS || [];
@@ -72854,7 +72861,7 @@ function paintMarketplace() {
     return;
   }
   title.textContent = 'Discover';
-  sub.textContent = all.length || anyModule ? 'Ready-made teams of agents, some with their work already planned.' : '';
+  sub.textContent = all.length || anyModule ? marketSubline(teams) : '';
   for (const sh of MARKET_SHELVES) {
     const list = marketShelfTeams(sh, teams, modules);
     if (!list.length) continue;

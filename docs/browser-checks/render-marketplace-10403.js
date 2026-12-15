@@ -1,4 +1,4 @@
-// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam mk-list mk-wf-only mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam mk-list mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -243,7 +243,12 @@ const screen = (page) => page.evaluate(() => {
     const sales = await page.evaluate(() => document.querySelector('#mk-list .mk-tile[data-key="sales"] .mk-icon').className);
     chk(sales === 'mk-icon mk-c-orange', `${name}: a known colour name gets its colour`, sales);
 
+    // kosmos#11102: the line under Discover is true of what it shows: some teams planned, then (filter on) every one.
+    const subAll = await page.evaluate(() => document.getElementById('mk-sub').textContent);
+    chk(subAll === 'Ready-made teams of agents, some with their work already planned.', `${name}: Discover says some teams come with their work planned`, subAll);
     await page.check('#mk-wf-only');
+    const subWf = await page.evaluate(() => document.getElementById('mk-sub').textContent);
+    chk(subWf === 'Ready-made teams of agents, with their work already planned.', `${name}: with the workflow filter on, it says they all do`, subWf);
     const f = await screen(page);
     const fNames = f.sections.filter((x) => x.shelf.startsWith('g:')).flatMap((x) => x.tiles.map((t) => t.name)).sort().join();
     chk(fNames === '<img src=x onerror="window.__xss=1">Tag,Bookkeeping,Marketing', `${name}: the filter shows only workflow teams`, fNames);
