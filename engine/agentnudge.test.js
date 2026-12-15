@@ -1002,9 +1002,27 @@ test('#11144: when the colleague who marked it has a separate part and this agen
     assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.swsecond, note: 'notes written' }).ok, 'fixture: the mark refused');
     const mine = pass(w).calls.find((c) => c.session === w.key.swfirst);
     assert.ok(mine, 'fixture: the first holder was not nudged');
-    assert.ok(mine.text.includes(', but that mark covers only ' + w.key.swsecond + '. Your part is the task as written, apart from the separate parts of ' + w.key.swsecond + ' ("write the notes").'), mine.text);
+    assert.ok(mine.text.includes(', but that mark covers only ' + w.key.swsecond + '. Your part is the task as written; the other holders have separate parts of their own: ' + w.key.swsecond + ' ("write the notes").'), mine.text);
     assert.ok(!mine.text.includes('no separate part'), 'said there are no separate parts beside a separate part: ' + mine.text);
     assert.ok(mine.text.includes('task #' + n + ' "ship the website" in '), mine.text);
+  } finally { w.restore(); }
+});
+
+test('#11144: with three holders, the others\' parts are listed as theirs, after a mark that names only who made it', () => {
+  const w = world([{ name: 'thfirst' }, { name: 'thsecond' }, { name: 'ththird' }]);
+  try {
+    const n = taskOn(w, w.key.thfirst, 'ship the guide');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'draw the pictures', who: w.key.thsecond }).ok !== false, 'fixture: addPart 2 refused');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'check the links', who: w.key.ththird }).ok !== false, 'fixture: addPart 3 refused');
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.thsecond, note: 'pictures drawn' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.thfirst);
+    assert.ok(mine, 'fixture: the first holder was not nudged');
+    assert.ok(mine.text.includes('It is already marked built by ' + w.key.thsecond + ' '), mine.text);
+    assert.ok(mine.text.includes(', but that mark covers only ' + w.key.thsecond + '. Your part is the task as written; the other holders have separate parts of their own: '
+      + w.key.thsecond + ' ("draw the pictures"), ' + w.key.ththird + ' ("check the links").'), mine.text);
+    assert.ok(!mine.text.includes('marked built by ' + w.key.ththird), 'named a holder who did not mark it as the marker: ' + mine.text);
+    const third = pass(w).calls.find((c) => c.session === w.key.ththird);
+    assert.ok(third && third.text.includes('Your own part, "check the links", is still open.'), 'CONTROL: the third holder is told its own part: ' + (third && third.text));
   } finally { w.restore(); }
 });
 
