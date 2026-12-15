@@ -8,10 +8,17 @@ again before the next answer.
 
 ## Decided
 - **A board poll that let its reading go stale is not used again until it has kept up for 60 s**
-  (`ONE_STATE_STEADY_MS`). Meanwhile the row shows the projects reading, which is at most about five seconds old.
+  (`ONE_STATE_STEADY_MS`). Meanwhile the row shows the projects reading, normally at most about five seconds old.
 - **Only while polling.** Going stale counts only when a poll sent in between got no answer (`tick.seq`). A computer
-  waking from sleep, or the page's first answer, does not count.
-- **The projects reading must not be the older one.** When it is more than 15 s behind the board's, the board's is used.
+  waking from sleep, or the page's first answer, does not count; nor does a poll that was out when it slept, because the
+  polls were not going out every few seconds (`ONE_STATE_POLL_GAP_MS`, 10 s a poll).
+- **An answer older than the one on screen is dropped** (review 1). Polls overlap, and storing it moved the reading back
+  in time, so the row alternated with no poll lost.
+- **The projects reading gives way only when it is over 60 s behind the board's** (review 1). At 15 s the row alternated
+  when both polls were poor.
+- **A member the projects roster does not carry keeps the 15 s rule alone** (review 1). It is stopped, or waiting on a
+  trust prompt, and only the board knows it; the wait would hide its red. Its row can still alternate while the board
+  poll is poor, as it does today.
 - **The breadcrumb is written only when it changed** (`setIfChanged`), so a keyboard user's focus on a parent project's
   link survives the repaint that every board poll makes.
 
@@ -23,8 +30,8 @@ again before the next answer.
 
 ## What a person gives up
 While the board poll is unsteady, and for a minute after, a project's row and the agent's own page can differ: the page
-always shows the board reading. Other readers of `boardReadingStale` follow the same rule: `memberPresent` (a member
-only the board knows reads as not reachable) and the restart line's `rlineDoing` (it says nothing about such an agent).
+always shows the board reading. The restart line's `rlineDoing` says nothing about what an agent is doing meanwhile, so
+its main button is Not now; Restart stays there.
 
 ## Tests
 - `web.boardsteady-10059.test.js`: ten-minute runs of polls through the page's own functions: at most one change in each
@@ -34,4 +41,6 @@ only the board knows reads as not reachable) and the restart line's `rlineDoing`
 
 ## Weakest premise
 60 s is chosen, not measured. A board that fails in bursts further apart than that still changes the row twice per
-burst. Nobody has measured how often the two readings really differ for long.
+burst. Simulated over ten minutes, 200 runs each: with half the board polls lost at random the row still changes about 5
+times (15 without the rule); with both polls losing half, about 5 (9 without). Nobody has measured how often the two
+readings really differ for long.
