@@ -87,16 +87,19 @@ jobs:
           gh label create windows --repo "$REPO" --color 0E8A16 --description "Windows" 2>/dev/null || true   # exists today; a card must not depend on it
           body="The weekly check that Edge's downloads hub stays shut after an agent's download ended \"$RESULT\": $RUN_URL
           Its log names the Edge version and which check went red. Background: #10970 (the switch), #11185 (this check)."
-          open=$(gh issue list --repo "$REPO" --label "$label" --state open --json number --jq '.[0].number // empty')
+          title="Windows: the weekly Edge downloads-hub check is not green"
+          # Only the cards this job filed: a person's own issue that carries the label is never commented on or closed.
+          open=$(gh issue list --repo "$REPO" --label "$label" --author app/github-actions --state open --limit 100 \
+            --json number,title --jq ".[] | select(.title == \"$title\") | .number")
           if [ "$RESULT" = success ]; then
-            if [ -n "$open" ]; then
-              gh issue close "$open" --repo "$REPO" --comment "The weekly check is green again: $RUN_URL"
-            fi
+            for n in $open; do
+              gh issue close "$n" --repo "$REPO" --comment "The weekly check is green again: $RUN_URL"
+            done
             exit 0
           fi
           if [ -n "$open" ]; then
-            gh issue comment "$open" --repo "$REPO" --body "$body"
+            for n in $open; do gh issue comment "$n" --repo "$REPO" --body "$body"; done
           else
             gh issue create --repo "$REPO" --label "$label" --label windows \
-              --title "Windows: the weekly Edge downloads-hub check is not green" --body "$body"
+              --title "$title" --body "$body"
           fi

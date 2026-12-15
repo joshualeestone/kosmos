@@ -15,6 +15,13 @@ cannot see the hub. It runs weekly; a scheduled red files a card or comments on 
   configFor's with our file on one run only. Runs on every platform.
 - .github/workflows/windows-edgehub-11185.yml: weekly, by hand, and on a PR that changes agentbrowser.js or the check.
 
+## The card
+Only a scheduled run touches a card. Red (cancelled too, since a job that hits its time limit ends cancelled) files one
+or comments on the open one; green closes it. Only cards the Actions bot filed under that title are touched. A run by
+hand never touches the card, so after a fix the card closes at the next Monday's green.
+A PR that changes engine/agentbrowser.js runs the check by choice: a pin bump that brings the hub back should be red
+there. If Edge ever drops the hub for good, those PRs stay red until the check changes.
+
 ## Rejected
 - A test file in the Windows test selection: it would run in every PR's Windows job, where an Edge update or an npm
   registry hiccup would stop every merge for something outside the PR.
