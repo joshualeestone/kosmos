@@ -278,6 +278,26 @@ test('#11171 review 4: a correction that could not be typed leaves the held firs
   assert.deepEqual(roomhold.heldIn('mara', ROOM), []);
 }));
 
+test('#11171 review 5: a one-word correction is not refused as mere agreement', () => withRoom(async () => {
+  const no = await post({ text: 'No, hold off on the cover.' }, 'mara');
+  await post({ text: '@raph order the paper for the flyers, 90 gsm.' });
+  const refused = await post({ text: 'Yes' }, 'mara');
+  assert.equal(refused.code, 'ack_only', 'the precondition: the same word alone is refused here: ' + JSON.stringify(refused));
+  const fix = await post({ text: 'Yes', corrects: no.id }, 'mara');
+  assert.equal(fix.state, 'placed', JSON.stringify(fix));
+  assert.equal(rowOf(fix.id).corrects, no.id);
+}));
+
+test('#11171 review 5: a correction still being typed already counts in its family', () => withRoom(async () => {
+  const one = await post({ text: 'Leo -> Mara: take the back page' });
+  chat.setPauser(() => new Promise((done) => setTimeout(done, 150)));
+  const two = post({ text: 'Leo -> Raph: take the back page', corrects: one.id });
+  await new Promise((done) => setTimeout(done, 60));
+  const three = await post({ text: 'the back page is done', corrects: one.id });
+  await two;
+  assert.equal(three.outcomes.raph, 'placed', JSON.stringify(three.outcomes));
+}));
+
 test('#11171 review 2: two corrections of different posts sent at once in the same words are two posts', () => withRoom(async () => {
   const a = await post({ text: 'Leo -> Mara: page one is late' });
   const b = await post({ text: 'Leo -> Mara: page two is late' });
