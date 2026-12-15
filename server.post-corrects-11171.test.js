@@ -29,6 +29,7 @@ const fleet = require('./test-support/fleet');
 const chat = require('./engine/chat');
 const messages = require('./engine/messages');
 const projects = require('./engine/projects');
+const roomhold = require('./engine/roomhold');
 const sendertoken = require('./engine/sendertoken');
 
 const TOK = 'BOARDTOKEN_11171_0123456789abcdef';
@@ -229,9 +230,36 @@ test('#11171 review 2: a swarm switched off since is not woken by a correction, 
     assert.equal('addressed' in rowOf(two.id), false);
     const three = await post({ text: 'Leo -> Mara: count the spines instead', corrects: one.id });
     assert.equal(three.outcomes.mara, 'placed', 'control: named in the new words');
+    // Review 3: switched on again, an ask whose replacement never asked her is still on her list.
+    const ask = await post({ text: 'Leo -> Mara: and weigh one box' });
+    await post({ text: 'weigh two boxes', corrects: ask.id });
+    projects.writeAll(list.map((p) => { const { swarmOff, ...rest } = p; return rest; }));
+    assert.match(await roomText('&unanswered=1', 'mara'), new RegExp('\\[' + ask.id + '\\] leo'));
   } finally {
     projects.writeAll(list.map((p) => { const { swarmOff, ...rest } = p; return rest; }));
   }
+}));
+
+test('#11171 review 3: a held post that was corrected is not announced as waiting beside the one that replaced it', () => withRoom(async () => {
+  const typed = [];
+  chat.setRunner((args, input) => {
+    typed.push(JSON.stringify(args) + ' ' + (typeof input === 'string' ? input : JSON.stringify(input || '')));
+    return { ran: true, spawnFailed: false, status: 0, out: args[0] === 'display-message' ? '2.1.212\t\t0\n' : '', err: '' };
+  });
+  const old = await post({ text: 'Leo -> Mara: print 500 of the old cover' });
+  const other = await post({ text: 'Leo -> Mara: and call the printer' });
+  for (const id of [old.id, other.id]) assert.equal(roomhold.hold('mara', ROOM, roomhold.addressedId(id)), true);
+  typed.length = 0;
+  const fix = await post({ text: 'print 600 of the new cover', corrects: old.id });
+  const line = typed.join('\n');
+  assert.match(line, /While you were away/, 'control: the other held post is still told');
+  assert.match(line, new RegExp('\\(' + other.id + '\\)'));
+  assert.doesNotMatch(line, new RegExp('in project Room \\([^)]*' + old.id));
+  // And later, from the record alone: both held, only the one that stands is told.
+  const judged = messages.staleHeld(ROOM, [old.id, fix.id], undefined, undefined, 'mara');
+  assert.deepEqual([judged.evenIfAsked.has(old.id), judged.has(fix.id)], [true, false]);
+  // Control: for a member the correction never reached, the first post is as it was.
+  assert.equal(messages.staleHeld(ROOM, [old.id], undefined, undefined, 'raph').has(old.id), false);
 }));
 
 test('#11171 review 2: two corrections of different posts sent at once in the same words are two posts', () => withRoom(async () => {
