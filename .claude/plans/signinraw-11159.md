@@ -53,6 +53,11 @@ No blockers. Fixed: more secret shapes cut from the log (Basic, `state=`/`code=`
 label and its token; a setup step that could not start for a full disk; three cryptic download sentences; a test line
 that could never fail.
 
+## Review round 5 (opus): converged
+No blockers, warnings or conventions. Fixed: a comment's function name. Left: rarer secret shapes in the log (Claude's own
+keys start sk-ant- and are always cut, and typed codes are cut by what was typed); `code=1` printed by a program is cut
+(Kosmos's own endings are not written that way); two test stubs keep an older sentence nothing checks.
+
 ## Checks
 engine/connect.test.js (#11159 arms), connect.install-997, connect.win32signin, server.connect, and
 docs/browser-checks/render-connect-linux-stuck-5449.js arm 4. Shots: `firstrun-claude-stuck-11159`.
