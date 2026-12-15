@@ -410,13 +410,14 @@ function chk(ok, label, extra) {
         jumps: [...d.querySelectorAll('.msg-replyto[data-jump]')].map((b) => [b.getAttribute('data-jump'), b.textContent.trim(), b.getAttribute('aria-label')]),
         copied: msgCopyText(d.querySelector('.msg') || d).trim(), spoken: speechTextOfRow(d).trim() });
       return { want: ids[0], gist: pjReplyGist(PJ_ROOM_POSTS.get(ids[0]), ''), corrects: read(row({ corrects: ids[0] })), away: read(row({ corrects: 'm999984' })),
-        replaced: read(row({ replacedBy: 'm999988' })), plain: read(row({})) };
+        replaced: read(row({ replacedBy: ids[0] })),
+        lost: (() => { const d = row({ replacedBy: 'm999988' }); const h = d.querySelector('.msg-replaced'); return h ? [h.tagName, h.textContent.trim(), h.hasAttribute('data-jump')] : null; })(), plain: read(row({})) };
     });
     chk(fix.corrects.label === 'Corrects:' && fix.corrects.jumps.length === 1 && fix.corrects.jumps[0][0] === fix.want && /, the earlier message this corrects\. Go to it$/.test(fix.corrects.jumps[0][2])
       && fix.away.label === 'Corrects an earlier message' && fix.away.jumps.length === 0,
       'a correction names the post it corrects and jumps to it; one not loaded here is said without a dead link', JSON.stringify(fix));
-    chk(fix.replaced.jumps.length === 1 && fix.replaced.jumps[0][0] === 'm999988' && fix.replaced.jumps[0][1] === 'Replaced by a later message'
-      && fix.plain.jumps.length === 0 && fix.plain.label === null, 'the corrected post says a later one replaced it and jumps there (and a plain post says neither)', JSON.stringify(fix));
+    chk(fix.replaced.jumps.length === 1 && fix.replaced.jumps[0][0] === fix.want && JSON.stringify(fix.lost) === JSON.stringify(['SPAN', 'Replaced by a later message', false]) && fix.replaced.jumps[0][1] === 'Replaced by a later message'
+      && fix.plain.jumps.length === 0 && fix.plain.label === null, 'the corrected post says a later one replaced it and jumps there, or only says so when that one is not drawn here (and a plain post says neither)', JSON.stringify(fix));
     chk([fix.corrects, fix.away, fix.replaced, fix.plain].every((x) => x.copied === 'the cut is at 4pm' && x.spoken === fix.plain.spoken),
       'copying or reading aloud either post takes its own words only', JSON.stringify(fix));
     // The quoted words and name are the post's own text, drawn into the page: they must stay text.

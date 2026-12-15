@@ -3618,12 +3618,19 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     }
   }
   const correctsId = corrected ? corrected.id : null;
-  /* Who the correction is for: the members the earlier post reached or asked, so nobody who acted on the first words
-     misses the new ones because the new words do not name them again. */
-  const correctsFor = corrected ? [...new Set([...namedIn(corrected),
-    ...(Array.isArray(corrected.to) ? corrected.to : []).filter((n) => corrected.outcomes && corrected.outcomes[n]
-      && corrected.outcomes[n] !== roomhold.QUIET && corrected.outcomes[n] !== chat.DELIVERY.COULD_NOT)])]
-    .filter((n) => n !== from) : [];
+  /* Who the correction is for: everyone any post of its family reached or asked (review 1: a second correction that names
+     the first post must still reach whoever the one between them asked), so nobody who acted on replaced words misses
+     the new ones. Only those a post of the family ASKED are asked again (correctsAsked): a colleague reached because the
+     post answered them is told, with no answer wanted (correctsFyi), and an @all stays a broadcast, as the first was. */
+  const family = corrected ? correctionFamily(withPending(log, projectId), corrected) : [];
+  const correctsAsked = new Set(family.flatMap((r) => namedIn(r)).filter((n) => n !== from));
+  const correctsFor = new Set([...correctsAsked, ...family.flatMap((r) => (Array.isArray(r.to) ? r.to : []).filter((n) => r.outcomes && r.outcomes[n]
+    && r.outcomes[n] !== roomhold.QUIET && r.outcomes[n] !== chat.DELIVERY.COULD_NOT))].filter((n) => n !== from));
+  const familyAnswers = new Set(family.flatMap((r) => answeredIds(r)));
+  const answeredRows = familyAnswers.size ? log.filter((r) => r && r.kind === 'post' && r.project === projectId && familyAnswers.has(r.id)) : [];
+  const correctsFyi = new Set(answeredRows.filter((r) => r.operator !== true && !correctsAsked.has(r.from)).map((r) => r.from));
+  // New words for an answer to the person are that answer: they reach the person the same way (the names-you notice).
+  const correctsPersonAnswer = answeredRows.some((r) => r.operator === true);
   /* kosmos#9242: and the attached file, by its name and size (a copy has a new id every time, and no content hash is
      kept): the same file again is the same post, a corrected file is a new one. Residual, stated: a different file
      with the same name and exactly the same size, within the fold's window, still folds. */
@@ -3787,7 +3794,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   /* Round 1: @all is a broadcast, not a request to each member, so a swarm switched off here still needs its own name. */
   const namedHere = operator === true ? atNamed.mentioned : addressedMembers(cleaned, recipients, roster, atNamed.mentioned, from, { all: false, raw: text });
   // kosmos#11171: both are sets of their own here (addressedMembers copies), so the row's `mentioned` keeps to the @-names.
-  for (const n of correctsFor) if (recipients.includes(n)) { mentioned.add(n); namedHere.add(n); }
+  const askedByWords = new Set(mentioned);
+  for (const n of correctsFor) if (recipients.includes(n)) { mentioned.add(n); if (correctsAsked.has(n)) namedHere.add(n); }
   /* kosmos#7886 item 2: whether the person's post is open to any member's claim, read by the claim guard's own rule
      (claimAskedMembers) on the row this post becomes. Only then does the whole-room envelope say to claim it first. Not
      in a room shared with another computer (a claim there is this computer's alone), and not when no reply is wanted. */
@@ -3810,7 +3818,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const personMayBeNamed = !personOff && (/@/.test(String(cleaned || '')) || postHeader(typeof text === 'string' ? text : String(cleaned || '')).length > 0);
   const personKeys = personMayBeNamed ? personKeysNow(roster) : null;
   const personWord = personKeys ? personNamed(cleaned, roster, from, text, personKeys) : null;
-  const quietRoom = personOff || mentioned.size > 0 || answered || !recipients.some((m) => m !== from);
+  const quietRoom = personOff || mentioned.size > 0 || answered || correctsPersonAnswer || !recipients.some((m) => m !== from);
   /* kosmos#8270: an agent's post that addressed someone off the project is told so, in the same sentence slot. */
   const wokeNone = mentioned.size === 0 && !answeredAsked;
   const unreachedNotes = [ambiguous.size ? ambiguousNote(ambiguous, atNamed.mentioned, shown) : '',
@@ -3824,7 +3832,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
        the room does not reach them, and how to). Not a reply to the person's own post: that one reaches them as the
        names-you notice a reply gets (repliesToPerson). personWord is null when personOff. */
   ];
-  const personSaid = !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, wokeNone);
+  const personSaid = !personWord || correctsPersonAnswer || (answered && answered.operator === true) ? '' : personNote(personWord, wokeNone);
   const note4653 = [...unreachedNotes, personSaid].filter(Boolean).join(' ');
   /* kosmos#10149: SAID BEFORE SENDING. `holdUnreached` (both CLIs send it unless told --send-anyway) asks that a post
      naming someone it will not reach is NOT sent: the sentence comes back instead, in one request, decided here where
@@ -3839,7 +3847,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      anything is typed, recorded or charged. Same shape as a check's answer. */
   /* Review 3: never an answer to a post that asked this sender (the person's post, or a colleague's question to it):
      that answer reaches the one who asked, whatever else it names. */
-  if (holdUnreached === true && check !== true && operator !== true && federated !== true && !answeredAsked
+  if (holdUnreached === true && check !== true && operator !== true && federated !== true && !answeredAsked && !correctsPersonAnswer
     && (ambiguous.size > 0 || (mentioned.size === 0 && note4653))) {
     return { state: CHECKED, because: null, id: null, at, outcomes: null, held: true, ambiguousNote: note4653 };
   }
@@ -4319,7 +4327,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     const askedHere = operator !== true && asksMember(name);
     const answer = operator === true
       ? answerClause
-      : (mentioned.has(name) ? answerClause : askedHere ? ' \u00b7 FYI, no reply requested' : '');
+      : (mentioned.has(name) && !(correctsFyi.has(name) && !askedByWords.has(name)) ? answerClause : askedHere ? ' \u00b7 FYI, no reply requested' : '');
     /* #3311: in a shared project the agent is told, on the post it would answer,
        that its answer leaves this computer. */
     const shownProjectAs = shownProject + (federated ? ' \u00b7 shared outside this computer, what you post here leaves it' : '');
@@ -4655,7 +4663,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
          `posted` seam needs from here (the route has no other way
          to know; kosmos#8699: a post that names them is namesPerson, below).
          A boolean, never the posts' words. Only present on a reply, so an ordinary post's answer is unchanged. */
-      ...(answered ? { repliesToPerson: answered.operator === true } : {}),
+      ...(answered ? { repliesToPerson: answered.operator === true } : correctsPersonAnswer ? { repliesToPerson: true } : {}),
       // kosmos#11171: what it was recorded as correcting; both CLIs read its absence as a board older than --corrects.
       ...(correctsId ? { corrects: correctsId } : {}),
       /* kosmos#8699: whether this post names the person (an @-name or its own header), which the route turns into the
@@ -5322,39 +5330,45 @@ function answeredIds(row) {
   return out;
 }
 
+/* kosmos#11171: the first post of each post's family of corrections (m1, for m2 that corrects m1 and m3 that corrects m2
+   or m1), by id; only posts in a family are in it. Lowest id first, so each post reads its parent's answer once. */
+const postNumber = (id) => Number(String(id).slice(1)) || 0;
+function correctionRoots(rows) {
+  const posts = new Map();
+  const later = [];
+  for (const r of rows || []) {
+    if (!r || r.kind !== 'post' || typeof r.id !== 'string') continue;
+    posts.set(r.id, r);
+    if (typeof r.corrects === 'string') later.push(r);
+  }
+  const roots = new Map();
+  for (const r of later.sort((a, b) => postNumber(a.id) - postNumber(b.id))) {
+    const t = posts.get(r.corrects);
+    if (!t || t.operator === true || r.operator === true || t.from !== r.from || t.project !== r.project || postNumber(t.id) >= postNumber(r.id)) continue;
+    const root = roots.get(t.id) || t.id;
+    roots.set(root, root);
+    roots.set(r.id, root);
+  }
+  return roots;
+}
+/** kosmos#11171: every post of `row`'s family, itself included. */
+function correctionFamily(rows, row) {
+  const all = rows.some((r) => r && r.id === row.id) ? rows : rows.concat([row]);
+  const roots = correctionRoots(all);
+  const root = roots.get(row.id);
+  return root ? all.filter((r) => r && r.kind === 'post' && roots.get(r.id) === root) : [row];
+}
+
 /* kosmos#11171: which of a room's posts were replaced by a later one of the same agent's (`kosmos post --corrects`), as
    earlier id -> the id that stands now. All corrections of one post are one family, however they were chained (m2
    corrects m1, then m3 corrects m1 or m2): the newest stands and every other one points at it. Only a link between two
    posts of one agent in one room counts, so an edited record cannot mark another's post. */
 function replacedPosts(rows) {
-  const posts = new Map();
-  let any = false;
-  for (const r of rows || []) {
-    if (!r || r.kind !== 'post' || typeof r.id !== 'string') continue;
-    posts.set(r.id, r);
-    if (typeof r.corrects === 'string') any = true;
-  }
+  const roots = correctionRoots(rows);
+  const newest = new Map();
+  for (const [id, root] of roots) if (!newest.has(root) || postNumber(id) > postNumber(newest.get(root))) newest.set(root, id);
   const out = new Map();
-  if (!any) return out;
-  const num = (id) => Number(String(id).slice(1)) || 0;
-  // An id is only ever corrected by a later one, so the walk always goes down and ends.
-  const up = (r) => {
-    const t = typeof r.corrects === 'string' ? posts.get(r.corrects) : null;
-    return t && t.operator !== true && r.operator !== true && t.from === r.from && t.project === r.project && num(t.id) < num(r.id) ? t : null;
-  };
-  const families = new Map();   // the first post's id -> every post of its family
-  for (const r of posts.values()) {
-    if (!up(r)) continue;
-    const members = [];
-    let root = r;
-    for (let t = r; t; t = up(t)) { members.push(t.id); root = t; }
-    if (!families.has(root.id)) families.set(root.id, new Set());
-    for (const id of members) families.get(root.id).add(id);
-  }
-  for (const f of families.values()) {
-    const newest = [...f].reduce((a, b) => (num(b) > num(a) ? b : a));
-    for (const id of f) if (id !== newest) out.set(id, newest);
-  }
+  for (const [id, root] of roots) if (id !== newest.get(root)) out.set(id, newest.get(root));
   return out;
 }
 

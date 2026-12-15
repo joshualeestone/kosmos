@@ -132,6 +132,13 @@ function contrastFn() {
         ok(t + ' who posted, then the post', /^barondraxum MERGE HOLD LIFTED/.test(drawn.texts[0] || ''), drawn.texts[0]);
         ok(t + ' the kind reads as words in the page\'s own case', drawn.kindText === 'Merge hold' && drawn.kindCase === 'none', drawn.kindText + ' ' + drawn.kindCase);
         ok(t + ' the strip is named Pinned', drawn.label === 'Pinned', drawn.label);
+        // kosmos#11171: a pinned post its agent has since corrected does not read as current.
+        const replaced = await page.evaluate((pins) => pins.map((pin) => {
+          const d = document.createElement('div'); d.innerHTML = pjPinLine(pin);
+          return d.querySelector('.pj-pin-tx').textContent;
+        }), [{ ...PINS[0], row: { ...PINS[0].row, replacedBy: 'm101' } }, PINS[0]]);
+        ok(t + ' a pinned post that was replaced says so before its words', /^barondraxum Replaced by a later message: MERGE HOLD LIFTED/.test(replaced[0] || '')
+          && !/Replaced/.test(replaced[1] || 'Replaced'), JSON.stringify(replaced));
         ok(t + ' a pin whose post is gone says so', /no longer in this room/.test(drawn.texts[1] || ''), drawn.texts[1]);
         ok(t + ' who pinned it', drawn.bys[0] === 'pinned by barondraxum' && drawn.bys[1] === 'pinned by you', JSON.stringify(drawn.bys));
         ok(t + ' who pinned it stays on one line', drawn.byOneLine);

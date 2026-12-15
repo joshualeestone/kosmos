@@ -159,6 +159,63 @@ test('#11171: the same correction sent again is one post, and the same words wit
   assert.notEqual(c.id, a.id);
 }));
 
+test('#11171 review 1: correcting an answer tells the one it answered, and asks them nothing', () => withRoom(async () => {
+  const typed = [];
+  chat.setRunner((args, input) => {
+    typed.push(JSON.stringify(args) + ' ' + (typeof input === 'string' ? input : JSON.stringify(input || '')));
+    return { ran: true, spawnFailed: false, status: 0, out: args[0] === 'display-message' ? '2.1.212\t\t0\n' : '', err: '' };
+  });
+  const ask = await post({ text: 'Mara -> Leo: when is the cut?' }, 'mara');
+  const answer = await post({ text: 'the cut is at 3pm', in_reply_to: ask.id });
+  assert.equal(answer.outcomes.mara, 'placed', 'the precondition: an answer wakes its asker');
+  typed.length = 0;
+  const fix = await post({ text: 'the cut is at four', corrects: answer.id });
+  assert.equal(fix.outcomes.mara, 'placed');
+  assert.equal(fix.outcomes.raph, 'quiet');
+  assert.equal('addressed' in rowOf(fix.id), false, 'telling is not asking');
+  assert.doesNotMatch(await roomText('&unanswered=1', 'mara'), new RegExp('\\[' + fix.id + '\\] leo'));
+  const envelope = typed.join('\n');
+  assert.match(envelope, new RegExp(fix.id + '[^\\]]*corrects ' + answer.id + '[^\\]]*FYI, no reply requested'), envelope.slice(0, 1500));
+  // Control: new words that name her do ask her.
+  typed.length = 0;
+  const asks = await post({ text: 'Leo -> Mara: four, does that work?', corrects: answer.id });
+  assert.deepEqual(rowOf(asks.id).addressed, ['mara']);
+  assert.match(typed.join('\n'), new RegExp('to answer, run: kosmos post --in-reply-to ' + asks.id));
+}));
+
+test('#11171 review 1: correcting an @all wakes the same members and stays a broadcast', () => withRoom(async () => {
+  const all = await post({ text: '@all the board restarts at 5' });
+  assert.equal('addressed' in rowOf(all.id), false, 'the precondition: an @all asks no one by name');
+  const fix = await post({ text: 'the board restarts at 6', corrects: all.id });
+  assert.deepEqual([fix.outcomes.mara, fix.outcomes.raph], ['placed', 'placed']);
+  assert.equal('addressed' in rowOf(fix.id), false);
+}));
+
+test('#11171 review 1: a second correction of the first post still reaches and asks whoever the one between them asked', () => withRoom(async () => {
+  const one = await post({ text: 'Leo -> Mara: please take the cover page' });
+  const two = await post({ text: 'Leo -> Raph: please take the cover page, not her', corrects: one.id });
+  assert.equal(two.outcomes.raph, 'placed');
+  const three = await post({ text: 'nobody needs to take the cover page, it is done', corrects: one.id });
+  assert.deepEqual([three.outcomes.mara, three.outcomes.raph], ['placed', 'placed']);
+  assert.deepEqual([...rowOf(three.id).addressed].sort(), ['mara', 'raph']);
+}));
+
+test('#11171 review 1: new words for an answer to the person are still that answer', () => withRoom(async () => {
+  const said = await fetch(base + '/api/project/' + ROOM + '/room', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-kosmos-board-token': TOK }, body: JSON.stringify({ text: 'when is the cut today?' }) });
+  assert.equal(said.status, 200, await said.clone().text());
+  const asked = (messages.record().rows || []).find((r) => r && r.kind === 'post' && r.operator === true && r.text === 'when is the cut today?');
+  const answer = await post({ text: 'at 3pm', in_reply_to: asked.id });
+  assert.equal(answer.repliesToPerson, true, JSON.stringify(answer));
+  const fix = await post({ text: 'Leo -> Zed: at four', corrects: answer.id, hold_unreached: true });
+  assert.equal(fix.state, 'placed', 'an answer to the person is never held: ' + JSON.stringify(fix));
+  assert.equal(fix.repliesToPerson, true);
+  // Control: a correction of a post that answered nobody is not the person's, and the same words are held.
+  const plain = await post({ text: 'the notes are in' });
+  assert.equal('repliesToPerson' in await post({ text: 'the notes are out', corrects: plain.id }), false);
+  assert.equal((await post({ text: 'Leo -> Zed: at four', corrects: plain.id, hold_unreached: true })).held, true);
+}));
+
 test('#11171: replacedPosts points every earlier post of a family at the newest, however they were chained', () => {
   const p = (id, corrects, more) => ({ kind: 'post', id, from: 'leo', project: 'p', text: 'x', ...(corrects ? { corrects } : {}), ...more });
   const map = (rows) => Object.fromEntries(messages.replacedPosts(rows));

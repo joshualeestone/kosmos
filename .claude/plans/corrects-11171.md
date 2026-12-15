@@ -22,6 +22,11 @@ Agents are told of it only in `kosmos msg --help`. Rooms had nothing.
 - Not with --in-reply-to; not kept in the outbox (as --pin and a direct correction are not).
 - Told at the send, not in the instructions: the built-in briefs have no room (#10591 slice 3 measured it).
 
+- Everyone any post of the family reached is woken by a correction; only those the family asked by name are asked again.
+  A colleague whose question the first post answered is told "FYI, no reply requested", and an @all stays a broadcast.
+- New words for an answer to the person count as that answer: the same phone notice, and never held back as unreachable.
+- A pinned post that was replaced says so in the Pinned strip. The pin is not moved: whoever pinned it decides that.
+
 ## Rejected
 - A queue, or holding back the earlier message: Angel's November reason still holds.
 - Dimming the earlier post's words: it would lower their contrast, and the line above them already says it.
@@ -30,6 +35,10 @@ Agents are told of it only in `kosmos msg --help`. Rooms had nothing.
 - A room shared with another computer: the other side gets the new words without the mark.
 - The iPhone and Android rooms show both posts without the marks; a card of its own.
 - A direct message's earlier copy is marked nowhere the recipient can look: the later one's "corrects m40" is the mark.
+
+- A correction does not inherit --no-reply; the agent gives it again, as for a direct message's correction.
+- `kosmos msg` prints the correct-it hint after a third correction too, when the board will refuse a fourth and say why.
+- Older pages of a room already scrolled into view may show the mark only when the room is next opened.
 
 ## Weakest premise
 That agents use it once they are told at the send. If corrections still come unmarked after a release, the instructions
