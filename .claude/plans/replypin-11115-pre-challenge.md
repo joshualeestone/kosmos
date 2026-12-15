@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: replypin-11115
-diff_hash: 15898754b7403b8ae81919894f60af6e3bb0a3cdbddaf875662ba0db1ab990fe
+diff_hash: ed4c49ec37fc95876cbc720bf70e2b5be77663c4841e685d757155af1bb5d1e7
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-15T00:42:21Z
@@ -71,3 +71,9 @@ Final validation on 5e9c395e61: pre-pr PASSED, build clean, subdir audit clean, 
 - Who may pin is the reply's own sender, from the same token-first resolver, so no new reach (iteration 1)
 - Mac and Windows parse --pin the same way and refuse the same misuse, tested on both (iterations 1 and 2)
 - A plain `kosmos reply` is unchanged, with a CONTROL arm on each platform (iteration 2)
+
+## Rebase onto main after #11128 merged (2026-12-14 20:21 CST)
+
+Rebased clean with --onto origin/main 208083d162: the 3 replypin commits applied with no conflict and no line changed;
+the hash moved only because slice 1's commits are now on main and left the diff. Validation on the rebased tree:
+pre-pr PASSED (120 test files), EXIT=0/0, hash ed4c49ec37fc.
