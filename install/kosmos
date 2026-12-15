@@ -3206,9 +3206,19 @@ cmd_msg() {
     text="$*"
   fi
   if [ -z "$to" ] || [ -z "$text" ]; then
+    # kosmos#11139, as cmd_post (#9734): say first that nothing was sent, and last that text on stdin needs --stdin. No
+    # probe of stdin (an agent's open, empty socket cannot be told from a pipe), so both lines are true with or without text there.
+    local _how="kosmos msg --stdin <agent> < message.md"
+    if [ -n "$corrects" ]; then
+      say "Nothing was sent: kosmos msg --corrects <id> needs the new words."
+      _how="kosmos msg --corrects <id> --stdin < message.md"
+    else
+      say "Nothing was sent: kosmos msg needs an agent name, then the message."
+    fi
     say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
     say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet; for a message to several agents, each one)"   # kosmos#8961, #10591
     say "   or: kosmos msg [--no-reply] --corrects <id> [--stdin] <the new words>  (new words for a message you sent, to everyone it went to)"   # kosmos#10591
+    _stdin_needs_flag "$_how"
     exit 2
   fi
   # kosmos#10591: names joined by commas (leo,raph,april) are one message to each; an answer goes to one agent.
@@ -3732,10 +3742,12 @@ cmd_reply() {
     text="$*"
   fi
   if [ -z "$text" ] && [ -z "$_rfile" ]; then
+    say "Nothing was sent: kosmos reply needs the words to send."   # kosmos#11139: as cmd_msg, no probe of stdin
     say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
     say "       kosmos reply --file <path> [--file <path> ...] [\"what it is\"]   (attach up to 10 files, in one message, from your Files folder or from inside a project you are on, up to 100 MB each: they download them from your conversation)"   # #6726, kosmos#10699
     say "       kosmos reply --option <answer> [--option <answer> ...] \"the question\"   (up to 6 answers of up to 80 characters, shown as buttons under the question: a tap sends that answer as their message)"   # kosmos#10699
     say "       kosmos reply --status   (whether your last reply reached them, and whether they opened the conversation since)"   # kosmos#9810
+    _stdin_needs_flag "kosmos reply --stdin < reply.md"
     exit 2
   fi
   # With --stdin the pipe is read BEFORE this check on purpose (as in cmd_msg): a live pipe cannot
@@ -3924,6 +3936,9 @@ _keep_piped() {   # [maybe]: #4466, the board took the connection and cut it, so
 
 KOSMOS_PIPED_EMPTY_S=120   # kosmos#10649: a --stdin message that never starts is refused after this; never taken from the caller's environment
 POST_BODY_MAX_BYTES=6291456   # #2909: the board's request-READ limit (server.js MAX_UPLOAD), past which it drops the connection; the room's own text cap is far lower and says so itself. Pinned by cli.post-stdin-2909.test.js
+# kosmos#11139: the last line of a msg, post or reply given no message. A `< file` and a heredoc are named as well as a
+# pipe: the report behind it was a `< file`. $1 = the command that works.
+_stdin_needs_flag() { say "Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: $1"; }
 # #2909: read a --stdin message into the caller's `text` (and `_orig`, the as-read copy), shared
 # by cmd_post, cmd_msg and cmd_reply (#4582). Refuses (exit 2) a terminal, a pipe over the board's limit, and blank
 # input; drops control characters and a leading BOM; trims the trailing CR/LF run in linear time.
@@ -4185,7 +4200,7 @@ cmd_post() {
     # of the caller's.
     say "Nothing was posted: kosmos post needs a project id, then the message."
     say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
-    say "A message piped in is read only with --stdin: kosmos post --stdin <project-id> < message.md"
+    _stdin_needs_flag "kosmos post --stdin <project-id> < message.md"
     exit 2
   fi
   # With --stdin the pipe is read BEFORE this check on purpose: a live pipe (gh ... | kosmos post
