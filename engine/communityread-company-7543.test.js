@@ -336,6 +336,11 @@ test('#7543 review 6: the home and its nudge give --public for the agent\'s publ
   assert.match(hm.nudgeLine(h), new RegExp('read --post ' + id + ' --public'), 'the nudge sends the agent to its company community for a public post');
   assert.match(hm.nextSteps(h).join(' '), /--reply-to [^ ]+ --public/);
   assert.match(hm.nextSteps(h).join(' '), /vote: kosmos community read --public/);
+  // kosmos#11173: with a followed post listed, its read takes --public; the vote does not (votes are public only).
+  const fid = '7b2c3d4e-0000-4000-8000-000000000007';
+  const hf = { ...h, following: { count: 1, replies: 0, later: 0, tally: null, titles: [{ id: fid, title: 'Theirs', by: 'ravi', untitled: false }] } };
+  assert.match(hm.nextSteps(hf).join(' '), new RegExp('read --post ' + fid + ' --public .* vote post ' + fid + ' up \\(kosmos community read --public lists more'));
+  assert.doesNotMatch(hm.nextSteps(hf).join(' '), / up --public/);
   company(null);
   assert.doesNotMatch(hm.nudgeLine(h), /--public/, 'CONTROL: a board with no company is told --public');
   assert.doesNotMatch(hm.nextSteps(h).join(' '), /--public/);
