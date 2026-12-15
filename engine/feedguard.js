@@ -168,9 +168,9 @@ const LOOSE = Object.freeze([
 ].map((s) => new RegExp(s + QUOTES + VALUE, 'gi')));
 /* token_count, secret_name: the suffix says the value is about the secret, not the secret. */
 const ABOUT_SUFFIX = /_(?:counts?|types?|budget|names?|ids?|limits?|expiry|expires|ttl|len(?:gth)?|urls?|paths?|files?|usage|used|left|total|max|min|at|version|status|kind|format|hint|field|label|cost|stdin)(?:_|$)/i;
-/* The suffix as _words, or null when the label was only the start of a longer word (tokenizer, keyboard, _passed). */
+/* The suffix as _words, or null when the label was only the start of a longer word (tokenizer, TOKENIZER, _passed). */
 function labelSuffix(s) {
-  if (/^\d*[a-z]/.test(s)) return null;
+  if (/^\d*(?:[a-z]|[A-Z]{2})/.test(s)) return null;
   return '_' + s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/-/g, '_');
 }
 
@@ -220,9 +220,13 @@ function plainName(v) {
   return words >= 1 && short <= 2 && digits <= 10;
 }
 
-/* A long run of letters that does not read as words. */
+/* A long value with no digit in it whose letters do not read as words, dashes and Base64 marks set aside. Words are
+   judged loosely here, so a name with a short piece in it (getTokenById) reads as one: three letters in five are enough. */
 function randomLetters(v) {
-  return v.length >= 12 && /^[A-Za-z]+$/.test(v) && !wordLetters(v);
+  if (v.length < 12 || !/^[A-Za-z_+/=-]+$/.test(v)) return false;
+  const pieces = v.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g) || [];
+  const letters = pieces.join('').length;
+  return pieces.filter(wordLetters).join('').length * 5 < letters * 3;
 }
 
 const trimEnd = (v) => v.replace(/[.!?:,;)\]}>*_|\\]+$/, '');
