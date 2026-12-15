@@ -75,18 +75,18 @@ test('#11185: the launch is configFor\'s Windows launch, our Edge file on the on
   assert.match(JSON.stringify(ab.edgeLaunchFor()), /msDownloadsHub/);
 });
 
-test('#11185: the tab list is read until four reads agree, so a hub that opens within those reads is still seen', async () => {
+test('#11185: the tab list is read for at least 8 s and until four reads agree, so a hub that opens in that time is still seen', async () => {
   const run = async (texts) => {
     let i = 0; let t = 0; let reads = 0;
     const last = await g.settledTabs(async () => { reads += 1; return { text: texts[Math.min(i++, texts.length - 1)] }; },
       async (ms) => { t += ms; }, () => t);
     return { text: last.text, reads };
   };
-  const late = await run([ONE, ONE, ONE, TWO_HUB]);
-  assert.equal(late.text, TWO_HUB, 'a hub that opened on the fourth read was missed');
+  const late = await run([ONE, ONE, ONE, ONE, ONE, ONE, ONE, TWO_HUB]);
+  assert.equal(late.text, TWO_HUB, 'a hub that opened on the eighth read, after four reads agreed, was missed');
   const still = await run([ONE]);
   assert.equal(still.text, ONE);
-  assert.equal(still.reads, 4, 'one tab is trusted only after four reads agree');
+  assert.equal(still.reads, 8, 'one tab is trusted only after four reads agree and 8 s have passed');
   const shifting = await run([ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE]);
   assert.equal(shifting.reads, 20, 'a list that never holds still is read once a second until the 20 s limit');
 });
