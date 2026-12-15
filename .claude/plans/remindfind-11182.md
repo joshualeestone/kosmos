@@ -7,7 +7,7 @@ hand-registering an operating-system task. A test fails if the sentence goes or 
 
 ## The change
 - engine/defaults.js: the hour rule's Sequencing sentence adds "For anything you mean to do at a set time,
-  `kosmos remind` types a note into your session then." Rules version 67 -> 68, with a log entry (68).
+  `kosmos remind` types a note into your session once it is due and you are idle." Rules version 67 -> 68, with a log entry (68).
 - engine/doctrine-past.js: regenerated with tools/doctrine-past.js (new v68 rows).
 - engine/defaults.test.js: the v68 fingerprint pinned; a #11182 test for the sentence on every platform and for both
   CLIs routing `remind`.
