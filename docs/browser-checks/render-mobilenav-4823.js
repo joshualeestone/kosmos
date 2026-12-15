@@ -76,6 +76,7 @@ const PAGE_TAG = new WeakMap();   // page -> its host and open() options, for th
 // kosmos#10870: page -> ms open() handed it to its arm; before that, open() is still loading and reloading it.
 const READY_AT = new WeakMap();
 const RELOADED_AT = new WeakMap();   // kosmos#10870: page -> ms open()'s own reload committed (its new document began)
+const RELOAD_STARTED_AT = new WeakMap();   // kosmos#10870: page -> ms open()'s own reload was started
 const RELOADING = new WeakSet();   // kosmos#10870: pages inside open()'s own reload window, counted apart
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
@@ -235,7 +236,8 @@ const teardownFails = [];
           when = '[' + (now - OPENED_AT.get(page)) + 'ms after this page opened, '
             + (ready ? 'arm +' + (now - ready) + 'ms, '
               : RELOADED_AT.has(page) ? 'in open(), ' + (now - RELOADED_AT.get(page)) + 'ms after its reload committed, '
-                : 'in open(), before its reload, ')
+                : RELOAD_STARTED_AT.has(page) ? 'in open(), ' + (now - RELOAD_STARTED_AT.get(page)) + 'ms after a reload that never committed, '
+                  : 'in open(), before its reload, ')
             + (!t ? 'no Log out click on this page'
               : (now - t.click) + 'ms after the LO1 click, '
                 + (t.newDoc ? (now - t.newDoc) + 'ms after the new document' : t.noDoc ? 'the wait for the new document ended without one' : 'before the new document'))
@@ -262,10 +264,10 @@ const teardownFails = [];
       /* kosmos#10870: three nights (12-12 to 12-14) failed on /api/status, /api/tips and /api/setup-guide cut off "in
          open()", 2.2 to 3.2s after the page opened. This reload cancels whatever the old document has in flight, as LO1's
          does, so that is allowed, as for LO1: from just before it until the new document commits, plus 250ms, counted
-         apart and held to a handful per page below. The new document's own startup is NOT covered: the network-idle
-         wait comes after the window. Measured on this Mac, the reload comes about 1.1s after open on WebKit with no
+         apart and held to a handful per page below. The new document's startup is covered for its first 250ms only:
+         the network-idle wait comes after the window. A throw here goes to the arm, after the window closes. Measured on this Mac, the reload comes about 1.1s after open on WebKit with no
          request in flight, so this reload may not be the cause; the failure text says which side of it a cut-off fell. */
-      LEAVING.add(page); RELOADING.add(page);
+      LEAVING.add(page); RELOADING.add(page); RELOAD_STARTED_AT.set(page, Date.now());
       try {
         await page.reload({ waitUntil: 'commit' });
         RELOADED_AT.set(page, Date.now());
