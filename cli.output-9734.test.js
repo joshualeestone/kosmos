@@ -187,7 +187,7 @@ function macPiped(args, input) {
 }
 
 const SAID = /Nothing was posted: kosmos post needs a project id, then the message\./;
-const HINT = /A message piped in is read only with --stdin: kosmos post --stdin <project-id>/;
+const HINT = /Text on stdin \(a pipe, a < file or a heredoc\) is read only with --stdin: kosmos post --stdin <project-id>/;   // kosmos#11139's words
 
 function macShell(line) {
   const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: '' };
