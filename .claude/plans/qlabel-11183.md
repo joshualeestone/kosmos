@@ -20,8 +20,8 @@ A new card field, `askingQuestion`, read from the screen exactly as #6091's `awa
   or any other menu) AND the reconciled card is still needs_you. The pane card sets it; the paneless card carries false.
 - `engine/cardlabel.js`: labelOf and reasonOf (the agent's own `kosmos report show`, Today) say Question.
 - `engine/projects.js`: the member carries it (same `isNamedOurs` gate as awaitingApproval), so pjMember's shared
-  cardStOf de-alarms the row. isOwnQuestion is NOT widened: measured, a screen read is tied to no project, so it never
-  reaches a project's needs-you count; widening it would change nothing and claim more than it does.
+  cardStOf de-alarms the row, and isOwnQuestion counts it as a question. Review 1: a screen read IS tied to a project
+  when a fresh report names one (status.js rule 3, #763), and then a red project pill sat over a calm row (#5688).
 - `web/index.html`: cardStOf, stateCopyOf, the reason sentence ("Looks like it has asked you a question", hedged
   because it is a screen read), and ONE_STATE_FIELDS.
 - iPhone `BoardLogic.swift` and Android `AgentsLogic.kt`: parse it; the word is Question and the pill is the blue asks.

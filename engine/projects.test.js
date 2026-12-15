@@ -3135,9 +3135,26 @@ test('kosmos#11183: a member on Claude Code\'s own question form carries askingQ
   for (const a of row.agents) members[a.sessionName] = a;
   assert.equal(members.asker11183.askingQuestion, true, 'the member carries the field, so its row reads Question as its card does');
   assert.equal(members.perm11183.askingQuestion, false, 'CONTROL: and only that member');
-  // A screen read is tied to no project, so neither reaches this project's needs-you count, and none counts as a question.
+  // With no report, a screen read is tied to no project, so neither reaches this project's needs-you count.
   assert.equal(row.summary.needsYou, 0);
   assert.equal(row.summary.needsYouQuestions, 0);
+});
+
+test('kosmos#11183: after a fresh `working --project` report, a member on the question form counts as this project\'s question (no red pill over a calm row, #5688)', () => {
+  reset();
+  const selfreport = require('./selfreport');
+  const shot = (f) => fs.readFileSync(path.join(__dirname, '..', 'test-support', 'claude-screens', f + '.txt'), 'utf8');
+  const q = projects.create({ name: 'Posters', folder: folder('posters-11183'), agents: ['askp11183', 'permp11183'] });
+  for (const who of ['askp11183', 'permp11183']) {
+    assert.equal(selfreport.record(who, { state: 'working', because: 'drafting the poster', project: q.id }).recorded, true);
+  }
+  const roster = cards([
+    fleet.agent('askp11183', { state: 'needs_you', screen: shot('question-menu-2.1.345') }),
+    fleet.agent('permp11183', { state: 'needs_you', screen: shot('permission-prompt-bash-2.1.296') }),
+  ]);
+  const row = projects.list(roster).find((p) => p.id === q.id);
+  assert.equal(row.summary.needsYou, 2, 'premise: the fresh report ties both screen reads to this project');
+  assert.equal(row.summary.needsYouQuestions, 1, 'the question form counts as a question; CONTROL: the permission prompt does not');
 });
 
 test('#3726: the project Issue count is the board\'s "needs the person" rule, not needs_you alone', () => {
