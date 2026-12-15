@@ -138,24 +138,34 @@ const LIMITS = Object.freeze({ agent: 80, session: 80, at: 40, topic: 120, body:
    The macOS Shared directory is machine-wide and contains no account name. */
 const HOME_PATH = /(?:(?:(?:^|[\s"'(\[=])\/(?:Users\/(?!Shared(?=$|[\/\s,.)\]"':;]))|home\/)|file:\/\/\/(?:Users\/(?!Shared(?=$|[\/\s,.)\]"':;]))|home\/))[^\/\s,.)\]"':;]+(?=$|[\/\s,.)\]"':;])|\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s,.)\]"':;]+(?=$|[\\/\s,.)\]"':;]))/i;
 
-/* A value beside a label (kosmos-relay#1031): `password: ...`, `"apiKey": "..."`, `the token is ...`.
+/* A value beside a label (kosmos-relay#1031): `password: ...`, `"apiKey": "..."`, `DB_PASS=...`, `the token is ...`.
    The label is the signal, so the value needs less of one: this is the only place a run of hex counts, because agents
    post commit hashes and ids all day and a hash on its own must publish. The value still has to look like one, or the
    rule would hold the sentences these posts are made of ("the token is refreshed hourly", "secret: engine/x.js").
-   Every repeat is bounded, so the scan stays linear. The label alternation has no left anchor (`dbPassword`,
+   Every repeat is bounded, so the scan stays linear. The labels have no left anchor (`dbPassword`,
    `AWS_SECRET_ACCESS_KEY`); only the bare word `key` does (`monkey`), and `public key` is left out. */
-const KEY_LABEL = '(?:api|access|secret|private|auth|encryption|signing|master|service|account|client)[ _-]?key';
-const LABEL = '(?:(passwords?|passwd|passphrase|passcode|pwd)|(secret|token|credentials?|' + KEY_LABEL + ')|(?<![A-Za-z])(?<!public[ _-])(key))';
-const QUOTES = '["\'`*]{0,3}';
-const LABELLED = new RegExp(LABEL + QUOTES + '\\s{0,3}[:=]{1,3}>?' + QUOTES + '\\s{0,5}' + QUOTES + '(?=([^\\s"\'`,;]{8,512}))', 'gi');
-const SPOKEN = new RegExp(LABEL + '\\s{1,3}(?:is|was)(?:\\s{1,3}(?:now|set to))?:?\\s{1,3}' + QUOTES + '(?=([^\\s"\'`,;]{8,512}))', 'gi');
+const MIN_PASSWORD = 6;    // people choose short ones, and the label says what it is
+const MIN_SECRET = 8;      // issued by a machine: shorter is a word, a count or an id
+const MIN_KEY = 16;        // the bare word `key` is the most ordinary label (cache key, key: value)
+const MIN_DIGITS = 12;     // digits alone beside `token` are a count until they are longer than any count
+const MAX_VALUE = 512;     // far above any real credential; bounds the scan
+const KEY_LABEL = '(?:api|access|secret|private|auth|encryption|signing|master|service|account|client|shared|deploy|licen[cs]e|ssh)[ _-]?keys?';
+const LABEL = '(?:(passwords?|passwd|passphrases?|passcodes?|pwd|(?<=_)pass)|(secrets?|tokens?|credentials?|' + KEY_LABEL + ')|(?<![A-Za-z])(?<!public[ _-])(key))'
+  + '((?:_[A-Za-z0-9]{1,16}){0,2})';                        // GITHUB_TOKEN_PROD, SECRET_KEY_BASE: upper case only, checked below
+const QUOTES = '(?:\\\\{0,3}["\'`*]){0,3}';                  // a backslash before it: JSON quoted inside a command or a log line
+const VALUE = '(?=([^\\s"\'`]{' + MIN_PASSWORD + ',' + MAX_VALUE + '}))';
+const LABELLED = new RegExp(LABEL + QUOTES + '\\s{0,3}[:=]{1,3}>?' + QUOTES + '\\s{0,5}' + QUOTES + VALUE, 'gi');
+const SPOKEN = new RegExp(LABEL + '\\s{1,3}(?:is|was)(?:\\s{1,3}(?:now|set to))?:?\\s{1,3}' + QUOTES + VALUE, 'gi');
 
-/* A stand-in, not a value: <token>, [redacted], ${TOKEN}, $API_TOKEN, %TOKEN%, xxxx, your-key-here. */
-const STAND_IN = /^(?:[<[{]|\$[{(]|\$[A-Z_][A-Z0-9_]*$|%[A-Za-z_]+%$|x{3}|\*{3}|\u2022|\.{3})|redacted|placeholder|your[_-]/i;
-const DATE_OR_VERSION = /^(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|v?\d+(?:\.\d+)+)$/;
+/* A stand-in, not a value: <token>, [redacted], ${TOKEN}, %TOKEN%, xxxx, your-key-here. $API_TOKEN is upper case only. */
+const STAND_IN = /^(?:[<[{]|\$[{(]|%[A-Za-z_]+%$|x{3}|\*{3}|\u2022|\.{3}|redacted|placeholder|your[_-])/i;
+const SHELL_NAME = /^\$[A-Z_][A-Z0-9_]*$/;
+const DATE_OR_VERSION = /^(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|20\d{12}|v?\d+(?:\.\d+)+)$/;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /* Technical words that mix letters and digits. */
-const TECH_WORD = /^(?:base(?:32|58|64)(?:url)?|sha(?:1|256|384|512)|md5|utf(?:8|16)|oauth2|ed25519|x25519|aes(?:128|256)|[ehr]s256|http2|ipv[46]|uuidv?[47]|k8s|i18n)$/i;
+const TECH_WORD = /^(?:base(?:32|58|64)(?:url)?|sha(?:1|256|384|512)|md5|utf(?:8|16)(?:mb4)?|oauth2|ed25519|x25519|aes(?:128|256)|[ehr]s256|argon2(?:id?|d)?|pbkdf2|http2|ipv[46]|uuidv?[47]|k8s|i18n|2fa)$/i;
+const FILE_NAME = /^[\w./~-]+\.(?:js|ts|json|md|py|rs|swift|html|css|sh|ya?ml|toml|env|log|txt)(?::\d+)*$/i;
+const NAME_PARTS = /[-_./#:@+~]+/;
 
 /* Letters that read as words: split at the case changes, every piece has three letters and a vowel. */
 function wordLetters(s) {
@@ -164,47 +174,69 @@ function wordLetters(s) {
 }
 
 /* A name made of words and short numbers: agent-state-3485, engine/feedguard.js, kosmos#4373, sha256-signed,
-   process.env.TOKEN_2. At least one part must be a whole word, so a short mixed value is never one. */
+   process.env.TOKEN_2. At least one part must be a whole word, so a short mixed value is never one. Groups of one
+   length with numbers among them are a code someone was given (abcd-1234-efgh-5678), not a name. */
 function plainName(v) {
-  let words = 0, short = 0, digits = 0;
-  for (const part of v.split(/[-_./#:@+~]+/).filter(Boolean)) {
-    if (/^\d+$/.test(part)) digits += part.length;
+  const parts = v.split(NAME_PARTS).filter(Boolean);
+  let words = 0, short = 0, digits = 0, numbers = 0;
+  for (const part of parts) {
+    if (/^\d+$/.test(part)) { digits += part.length; numbers++; }
     else if (/^[A-Za-z]+$/.test(part) && wordLetters(part)) words++;
     else if (TECH_WORD.test(part)) words++;
     else if (/^(?:[A-Za-z]{1,3}|[A-Za-z]{1,2}\d{1,3}|\d{1,3}[a-z])$/.test(part)) short++;
     else return false;
   }
+  if (numbers >= 2 && parts.length >= 3 && parts.every((x) => x.length === parts[0].length)) return false;
   return words >= 1 && short <= 2 && digits <= 10;
 }
 
-/* Does the value beside a label look like a secret? kind: 'password' (a person's, so it can be made of words and
-   any symbol), 'secret', or 'key' (the bare word, the most ordinary of the labels, so the value must be long). */
-function secretValue(raw, kind) {
-  // The serialized copy spells a line break as \n: the value ends there, as it does in the post.
-  let v = raw.split(/\\(?:[nrtbf"\\]|u[0-9a-f]{4})/)[0];
-  if (kind !== 'password') v = v.split(/[&)\]}|<>]/)[0] || v;
-  v = v.replace(/[.!?:)\]}>*_|\\]+$/, '');
-  if (v.length < (kind === 'key' ? 16 : 8) || STAND_IN.test(v) || DATE_OR_VERSION.test(v)) return false;
-  if (/^https?:\/\//i.test(v) || /^[A-Za-z_$][\w$.]*\(/.test(v)) return false;     // an address, a call in code
-  const letter = /[A-Za-z]/.test(v), digit = /\d/.test(v);
-  if (kind === 'password') {
-    if (/^(?:~|\.{0,2})\//.test(v) || /^\d{1,3}-[a-z]+$/.test(v)) return false;      // a path, "12-character"
-    return digit || (letter && /[!@#$%^&*+=?~]/.test(v)) || randomLetters(v);
-  }
-  if (kind === 'key' && UUID.test(v)) return false;
-  return letter && !plainName(v) && (digit || randomLetters(v));
-}
 /* A run of letters in both cases that does not read as words. */
 function randomLetters(v) {
   return v.length >= 12 && /^[A-Za-z]+$/.test(v) && /[a-z]/.test(v) && /[A-Z]/.test(v) && !wordLetters(v);
+}
+
+const trimEnd = (v) => v.replace(/[.!?:,;)\]}>*_|\\]+$/, '');
+
+/* Something that stands where a value would and is not one: a stand-in, a date, an address, a call in code. */
+function notAValue(v) {
+  return STAND_IN.test(v) || SHELL_NAME.test(v) || DATE_OR_VERSION.test(trimEnd(v)) || /^https?:\/\//i.test(v) || /^[A-Za-z_$][\w$.]*\(/.test(v);
+}
+
+/* A person's password: words count, and so does any symbol inside it. */
+function passwordValue(v) {
+  if (notAValue(v)) return false;
+  const bare = trimEnd(v);
+  if (v.length < MIN_PASSWORD || bare.length < MIN_PASSWORD - 1) return false;
+  if (/^(?:~|\.{0,2})\//.test(bare) || FILE_NAME.test(bare) || /^\d{1,4}(?:-[a-z]+)+$/.test(bare)) return false;   // a path, "12-character"
+  if (bare.split(NAME_PARTS).some((x) => TECH_WORD.test(x)) && plainName(bare)) return false;                       // "sha256-hashed"
+  return /\d/.test(bare) || (/[A-Za-z]/.test(bare) && /[!@#$%^&*+=?~]/.test(bare)) || randomLetters(bare);
+}
+
+/* A secret a machine issued. */
+function issuedValue(v, min) {
+  const bare = trimEnd(v);
+  if (bare.length < min || notAValue(bare) || (min === MIN_KEY && UUID.test(bare))) return false;
+  if (/^\d+$/.test(bare)) return min === MIN_SECRET && bare.length >= MIN_DIGITS;
+  return /[A-Za-z]/.test(bare) && !plainName(bare) && (/\d/.test(bare) || randomLetters(bare));
+}
+
+/* Does the value beside a label look like a secret? kind: 'password', 'secret', or 'key' (the bare word). */
+function secretValue(raw, kind) {
+  // The serialized copy spells a line break as \n: the value ends there, as it does in the post.
+  const v = raw.split(/\\(?:[nrtbf"\\]|u[0-9a-f]{4})/)[0];
+  if (notAValue(v)) return false;
+  const first = v.split(/[&,;]/)[0];                        // the next parameter or list item starts here
+  if (kind === 'password') return passwordValue(first) || (!/[&,;][^&,;]*[=:]/.test(v) && passwordValue(v));
+  const min = kind === 'key' ? MIN_KEY : MIN_SECRET;
+  return first.split(/[)\]}|<>]/).some((part) => issuedValue(part, min));
 }
 
 function labelledSecret(s) {
   for (const source of [LABELLED, SPOKEN]) {
     const re = new RegExp(source.source, source.flags);   // per call: a g regex carries lastIndex
     for (let m = re.exec(s); m !== null; m = re.exec(s)) {
-      const kind = m[1] && source === LABELLED ? 'password' : m[3] ? 'key' : 'secret';
-      if (secretValue(m[4], kind)) return true;
+      if (m[4] !== m[4].toUpperCase()) continue;          // token_count is a name of its own
+      if (secretValue(m[5], m[1] ? 'password' : m[3] ? 'key' : 'secret')) return true;
     }
   }
   return false;
@@ -222,8 +254,8 @@ function authHeader(s) {
 
 /* A password in an address, whatever the host: scheme://user:password@host. */
 function addressPassword(s) {
-  for (const m of s.matchAll(/:\/\/[^\s:@/]{0,200}:([^\s@/]{3,200})@/g)) {
-    if (!STAND_IN.test(m[1]) && !/^(?:pass(?:word|wd)?|pwd|secret|token)$/i.test(m[1])) return true;
+  for (const m of s.matchAll(/:\/\/[^\s:@/]{0,200}:([^\s@/?#]{3,200})@/g)) {
+    if (!STAND_IN.test(m[1]) && !SHELL_NAME.test(m[1]) && !/^(?:pass(?:word|wd)?|pwd|secret|token)$/i.test(m[1])) return true;
   }
   return false;
 }
@@ -251,7 +283,8 @@ const PATTERNS = Object.freeze([
   { cls: 'secret_token', re: /A(?:KIA|SIA)[0-9A-Z]{16}/, why: 'AWS access key id' },
   { cls: 'secret_token', re: /xox[baprse]-[A-Za-z0-9-]{10,}/, why: 'Slack token' },
   { cls: 'secret_token', re: /xapp-[A-Za-z0-9-]{10,}/, why: 'Slack app-level token' },
-  { cls: 'secret_token', re: /[sr]k_(?:live|test)_[A-Za-z0-9]{10}/, why: 'Stripe key' },
+  // The digit keeps names such as task_test_environment out.
+  { cls: 'secret_token', re: /[sr]k_(?:live|test)_(?=[A-Za-z]{0,64}\d)[A-Za-z0-9]{10}/, why: 'Stripe key' },
   { cls: 'secret_token', re: /glpat-[A-Za-z0-9_-]{20}/, why: 'GitLab token' },
   { cls: 'secret_token', re: /npm_[A-Za-z0-9]{30}/, why: 'npm token' },
   { cls: 'secret_token', re: /AIza[A-Za-z0-9_-]{30}/, why: 'Google API key' },

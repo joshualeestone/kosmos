@@ -693,6 +693,21 @@ const HELD = [
   ['letters only, random', 'secret: ' + 'qWz' + 'RtKp' + 'LmXvB'],
   ['hex beside token', 'token: ' + MADE.hex],
   ['hex beside the bare word key', 'the key is ' + MADE.hex],
+  ['password of 7', 'password: hun' + 'ter2'],
+  ['password with a comma', 'password: mAdE' + ',uP48x2q'],
+  ['password ending in a mark', 'password: Summ' + 'er1!'],
+  ['password starting with a dollar', 'password: $ecr' + 'et2026'],
+  ['password holding a stand-in word', 'password: Xk29' + '-redacted-x'],
+  ['spoken password of words', 'My password is tiger-2026-moon'],
+  ['spoken passcode of digits', 'the passcode is ' + '4821'.repeat(2)],
+  ['_PASS', 'SMTP_PASS=' + MADE.mixed],
+  ['plural', 'API keys: ' + MADE.mixed],
+  ['upper case ending', 'SECRET_KEY_BASE=' + MADE.mixed + ' GITHUB_TOKEN_PROD=x'],
+  ['escaped JSON', 'curl -d "{' + '\\"password\\":\\"' + MADE.mixed + '\\"}"'],
+  ['grouped code', 'recovery secret: abcd-12' + '34-efgh-5678'],
+  ['token of digits', 'token: ' + '12345678'.repeat(2)],
+  ['value with a bracket in it', 'token: abcd)' + MADE.hex],
+  ['more key names', 'sshKey: ' + MADE.mixed + ' and more'],
   ['Stripe', 'sk' + '_test_' + 'a1B2'.repeat(4)],
   ['GitLab', 'glp' + 'at-' + 'a1b2'.repeat(5)],
   ['npm', 'np' + 'm_' + 'a1b2'.repeat(9)],
@@ -731,6 +746,13 @@ const ORDINARY = [
   'The token budget: 200000 tokens, token=12000000 at most. Tokens: 1.2.3-beta.',
   'The API key was rotated on 2026-12-14. Access key: 2026-12-14T10:00:00Z',
   'secret: /etc/app/token-2026.json, password: ~/.config/app/pass2',
+  'Tokens: 200000 in, 12000000 out, token_count: 4821ab, tokens: kosmos-2026',
+  'Pass: 179/179, first-pass: 12-of-12, stamp token: 20261214100000',
+  'Passwords: sha256-hashed, never stored. password: argon2id, password: engine/secretmask.js:120',
+  'The password is sha256-hashed and the password is 12-character at least.',
+  'password: required, password: undefined, password=false&page=2026, is the password wrong?!',
+  'The task_test_environment and network_test_connection names are ours.',
+  'It failed on http://host:8080?x=a and redis://$USER:$REDIS_PASSWORD@localhost',
   'A monkey: 0a1b2c3d4e5f0a1b2c3d, and the public key: 0a1b2c3d4e5f0a1b2c3d',
   'Basic understanding first, Basic JavaScript next, bearer authentication after that.',
   'See http://localhost:3000/team/agent2 and https://user:password@localhost/ in the docs.',
@@ -754,7 +776,7 @@ test('relay#1031: the label decides: the same hex run publishes alone and is hel
 test('relay#1031: the new checks stay linear on long inputs', () => {
   const fns = fg.PATTERNS.filter((p) => /secret label|header value|password in an address|Web Token/.test(p.why));
   assert.equal(fns.length, 4);
-  const unit = ['token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'token: agent-', '***:', 'secret: aaaaaaaa'];
+  const unit = ['token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'eyJaaaaaa.' + 'a'.repeat(3000), 'token_A', 'password:\\"', 'secret: a)', 'token: agent-', '***:', 'secret: aaaaaaaa'];
   for (const p of fns) for (const u of unit) {
     const s = u.repeat(Math.ceil(65536 / u.length));
     const ms = cpuMillisecondsOf(() => { if (p.fn) p.fn(s); else p.re.test(s); });
