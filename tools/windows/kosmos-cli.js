@@ -746,13 +746,13 @@ async function verbMsg(ctx, args) {
   if (!fromStdin && args.includes('--stdin')) { ctx.err('--stdin must come before the agent name: kosmos msg --stdin <agent>, with the message piped in.'); return 2; }
   if (!fromStdin) { const t = textArgs(ctx, 'msg', USAGE.msg, args); if (!t) return 2; args = t; text = t.join(' '); }
   if (fromStdin) {
-    if (!to) { ctx.err(USAGE.msg); return 2; }
+    if (!to) return msgNothing(ctx, corrects);
     if (args.length) { ctx.err('Give the message on stdin OR as arguments, not both: kosmos msg --stdin <agent>, with the message piped in.'); return 2; }
     const got = await readPipedMessage(ctx, 'sent', 'kosmos msg --stdin <agent>, with the message piped in.');
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
-  if (!to || !text) { ctx.err(USAGE.msg); ctx.err(MSG_STATUS_USAGE); ctx.err(MSG_CORRECTS_USAGE); return 2; }   // kosmos#8961, #10591: as install/kosmos
+  if (!to || !text) return msgNothing(ctx, corrects);
   const keepPiped = (maybeSent) => { if (fromStdin) keepPipedCopy(ctx, text, maybeSent); };
   /* kosmos#10591 slice 3, as install/kosmos: names joined by commas are one message to each. A list is two or more names;
      a stray comma around one name (leo,) is that one agent. */
@@ -1089,7 +1089,7 @@ async function verbReply(ctx, args) {
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
-  if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_OPTION); ctx.err(USAGE_REPLY_STATUS); return 2; }   // kosmos#9810: as install/kosmos
+  if (!text && !file) { ctx.err('Nothing was sent: kosmos reply needs the words to send.'); ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_OPTION); ctx.err(USAGE_REPLY_STATUS); stdinNeedsFlag(ctx, 'kosmos reply --stdin'); return 2; }   // kosmos#9810, #11139: as install/kosmos
   const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
   const body = file ? { text, from_pane: '', file } : { text, from_pane: '' };
   if (files.length > 1) body.files = files;   // kosmos#10699: the whole list; an older board reads only `file`
@@ -1167,7 +1167,22 @@ async function verbReply(ctx, args) {
 function postNothing(ctx) {
   ctx.err('Nothing was posted: kosmos post needs a project id, then the message.');
   ctx.err(USAGE.post);
-  ctx.err(ctx.psPipeline ? 'A message piped in PowerShell does not reach kosmos. ' + PS_HERE_STRING : 'A message piped in is read only with --stdin: kosmos post --stdin <project-id>, with the message piped in.');
+  stdinNeedsFlag(ctx, 'kosmos post --stdin <project-id>');
+  return 2;
+}
+
+/* kosmos#11139, as install/kosmos: the last line of a msg, post or reply given no message. No probe of stdin, so it is
+   worded to be true with or without text there. `how` is the command that works. */
+function stdinNeedsFlag(ctx, how) {
+  ctx.err(ctx.psPipeline ? 'A message piped in PowerShell does not reach kosmos. ' + PS_HERE_STRING
+    : 'Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: ' + how + ', with the message on stdin.');
+}
+
+/* kosmos#11139: msg with no agent or no message, as postNothing. `corrects`: the id of a correction, which names no agent. */
+function msgNothing(ctx, corrects) {
+  ctx.err(corrects ? 'Nothing was sent: kosmos msg --corrects <id> needs the new words.' : 'Nothing was sent: kosmos msg needs an agent name, then the message.');
+  ctx.err(USAGE.msg); ctx.err(MSG_STATUS_USAGE); ctx.err(MSG_CORRECTS_USAGE);   // kosmos#8961, #10591: as install/kosmos
+  stdinNeedsFlag(ctx, corrects ? 'kosmos msg --corrects <id> --stdin' : 'kosmos msg --stdin <agent>');
   return 2;
 }
 

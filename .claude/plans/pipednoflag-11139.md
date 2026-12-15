@@ -1,0 +1,38 @@
+# pipednoflag-11139: msg and reply given text on stdin without --stdin say that nothing went
+
+Card: kosmos#11139 (claimed: raiden). From an agent's report: `kosmos msg ... <agent> < file` sent nothing and printed
+only the usage, so the agent could believe the message had gone.
+
+## Finished means
+
+- `kosmos msg`, `post` and `reply` given no message say first that nothing was sent (or posted), then the usage, then
+  that text on stdin needs `--stdin`, with the command that works. They send nothing and exit 2.
+- The same on Windows, where a PowerShell caller is given the here-string instead (piped text never arrives there).
+- A test covers each verb with a pipe, a `< file` and a heredoc.
+
+## Decided
+
+- **Refuse, do not read.** An agent's shell can hand over a pipe nobody writes to or closes, so reading without a flag
+  could hang a command that returns at once today, and would send text the caller never asked to send.
+- **No look at what stdin is** (Liu Kang agreed, 2026-12-14). `post` has worked this way since kosmos#9734, whose review
+  found that an agent's open, empty socket cannot be told from a pipe without reading it. So the two new lines always
+  show, also for a terminal and /dev/null, and are worded to be true there: they never say that text was found.
+  Rejected: showing the last line only for a pipe or a regular file. It misses the socket and makes msg differ from post.
+- **`post`'s last line gets the wider wording** (a pipe, a < file or a heredoc), through one helper per command, so the
+  three cannot drift. `cli.output-9734.test.js` follows the new words.
+- `msg --corrects <id>` names no agent, so it has its own first line and command.
+- Weakest part: somebody who only forgot the message sees one line more than they need.
+
+## Changes
+
+1. `install/kosmos`: `_stdin_needs_flag`, used by `cmd_msg`, `cmd_post`, `cmd_reply`; the first line in msg and reply.
+2. `tools/windows/kosmos-cli.js`: `stdinNeedsFlag` and `msgNothing`; `msg --stdin` with no agent now gives the same
+   lines as the Mac (it printed one usage line).
+3. `cli.stdin-noflag-11139.test.js`: both commands as processes against a board that counts what is posted to it, under
+   sh and zsh (zsh writes a heredoc to a temporary file), with an open empty pipe and /dev/null as well. CONTROL on the
+   Mac command: the command each last line names does send the file.
+
+## Order with other open PRs
+
+Built on main at 216b6e9c3b. #11127, #11133, #11132 and #11136 change the same two files; only #11132 (reply --pin)
+changes lines next to these. Rebased before the last review round.
