@@ -3158,6 +3158,21 @@ const SCREENS = [
     await page.fill('#pb-restore-code', 'k7qd-3mxa-9vpe-h2nw-4tbr-6yc8-jg'); await page.click('#pb-restore-go');
     await page.waitForFunction(() => /not the recovery code/.test(document.getElementById('pb-restore-msg').textContent), null, { timeout: 10000 });
     await pbTop(page); } },
+  /* kosmos#11198: an invite sent to this account's address, joined with a press and no code: offered, and joined. */
+  { name: 'plus-org-invited', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => {
+    await orgConnected(page, false);
+    await page.route('**/api/org/preview', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ ok: false, member: false, invites: [{ id: 'inv_sample', name: 'Northwind Design', kind: 'company' }] }) }));
+    await at(page, '?tab=settings&sec=plus');
+    await page.waitForSelector('.plus-org-invited-join', { state: 'visible', timeout: 10000 });
+    await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'center' }));
+  } },
+  { name: 'plus-org-invited-joined', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => {
+    await orgConnected(page, true);
+    await at(page, '?tab=settings&sec=plus');
+    await page.waitForSelector('#plus-org-in', { state: 'visible', timeout: 10000 });
+    await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'center' }));
+  } },
   /* kosmos#6752: the joined view listing reviewer grants of the last 30 days, one of each kind: pending (made an hour
      ago), in effect (made three days ago) and removed. Times are made from now; the names are samples. */
   { name: 'plus-org-reviewers', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => {
