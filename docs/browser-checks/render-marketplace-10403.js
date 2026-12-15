@@ -285,24 +285,26 @@ const screen = (page) => page.evaluate(() => {
     chk((await reads()) === r1 + 1 && (await shown(page, 'cstep-market')), `${name}: switched on again, the marketplace reads the list again`, `${r1} -> ${await reads()}`);
 
     /* kosmos#11111 (Homer's Windows shots): the store's titles are focused by the page, and Chromium drew its notched
-       ring round them. After a click: no ring. After a key (the state in which a browser draws a ring on a focus from
-       code): the designed 2px ring in Chromium, never the browser's own (auto) one. WebKit may draw nothing either way. */
-    const ringOf = (id) => page.evaluate((i) => { const e = document.getElementById(i); e.focus(); const s = getComputedStyle(e); return { on: document.activeElement === e, style: s.outlineStyle, w: s.outlineWidth }; }, id);
-    const keyed = (r) => r.on && r.style !== 'auto' && (name !== 'chromium' || (r.style === 'solid' && r.w === '2px'));
+       ring round them. After a key (the state in which a browser draws a ring on a focus from code), both engines draw
+       the designed 2px ring, never the browser's own (auto) one: without the two rules these arms see auto, without the
+       designed ring none. After a click: no ring. The click arms are regression guards only: neither engine here draws a
+       ring after a click, with or without the :focus rule (measured), so they fail only if a later rule adds one. */
+    const ringOf = (id, focus) => page.evaluate(([i, f]) => { const e = document.getElementById(i); if (f) e.focus(); const s = getComputedStyle(e); return { on: document.activeElement === e, style: s.outlineStyle, w: s.outlineWidth }; }, [id, focus]);
+    // After a key: nothing focused, a real key pressed, then the page's own focus() call, as Enter on a tile does.
+    const afterKey = async (id) => { await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.keyboard.press('Tab'); return ringOf(id, true); };
+    const keyed = (r) => r.on && r.style === 'solid' && r.w === '2px';
     await page.click('#cstep-market-title');
-    const dclick = await ringOf('cstep-market-title');
+    const dclick = await ringOf('cstep-market-title', false);
     chk(dclick.on && dclick.style === 'none', `${name}: the store's Discover title, focused after a click, draws no ring`, JSON.stringify(dclick));
-    await page.keyboard.press('Shift');
-    const dkey = await ringOf('cstep-market-title');
+    const dkey = await afterKey('cstep-market-title');
     chk(keyed(dkey), `${name}: the Discover title, focused after a key, draws the designed ring and not the notched one`, JSON.stringify(dkey));
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="books"]');
     await page.waitForTimeout(250);
     chk(await shown(page, 'cstep-marketteam'), `${name}: a tile opens its detail`);
     // The tile was clicked, and the page moved the focus to the team's title: no ring.
-    const tclick = await page.evaluate(() => { const e = document.getElementById('mk-team-title'); const s = getComputedStyle(e); return { on: document.activeElement === e, style: s.outlineStyle }; });
+    const tclick = await ringOf('mk-team-title', false);
     chk(tclick.on && tclick.style === 'none', `${name}: a team page's title, focused after a click on its tile, draws no ring`, JSON.stringify(tclick));
-    await page.keyboard.press('Shift');
-    const tkey = await ringOf('mk-team-title');
+    const tkey = await afterKey('mk-team-title');
     chk(keyed(tkey), `${name}: a team page's title, focused after a key, draws the designed ring and not the notched one`, JSON.stringify(tkey));
     const det = await page.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, members: document.querySelectorAll('#mk-team-members li').length, wf: document.getElementById('mk-team-wf').hidden ? '' : document.getElementById('mk-team-wf').textContent }));
     chk(det.title === 'Bookkeeping' && det.members === 3 && /Keeps your books/.test(det.wf) && /You answer 2 questions when you add it\. The team's lead asks one more once the team is working\./.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));

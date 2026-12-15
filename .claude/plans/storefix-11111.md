@@ -12,7 +12,7 @@ The badge is fixed at the bottom left at 1160 wide and over (with a pointer that
 
 ## Checks
 - `render-storebadge-10934.js`: the store and a team's page in New Agent show no badge (both engines). Two CONTROLs: a team page left unhidden while New Agent is closed still shows it, and New Agent open on its Role step still shows it. Without the rule the two arms fail in both engines.
-- `render-marketplace-10403.js`: each title focused after a click draws no ring; focused after a key, Chromium draws the designed 2px ring and neither engine draws the browser's own (auto) one. Without both rules the key arms fail in Chromium (auto); without the designed ring they fail too (none). WebKit draws no ring on a focus from code, so there the key arms only rule out auto.
+- `render-marketplace-10403.js`: each title focused after a key (nothing focused, Tab pressed, then the page's focus() call) draws the designed 2px ring in both engines, never the browser's own (auto) one; without both rules the key arms see auto in Chromium, and without the designed ring they see none in both. Focused after a click, no ring: those arms are regression guards only, since neither engine draws a ring after a click with or without the `:focus` rule (measured). The `:focus` rule stays, as in `.fr-body h2`, for an engine that draws one on any focus.
 
 ## Weakest premise
 That `:focus-visible` after a focus from code follows the last input in the Windows app as it does in Chromium here. The checks run Playwright's Chromium, not the app's own WebView2 build.
