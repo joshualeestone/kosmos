@@ -3018,12 +3018,20 @@ do {
           && Board.roomPinAction == "Pin to the top" && Board.roomUnpinFailed == "We could not unpin it. Try again."
           && Board.roomUnpinned("status") == "Unpinned Status." && Board.roomRepinned("next-step") == "Pinned Next step again."
           && Board.roomPinUndoSeconds == 8, "the phone says the same")
+    check(Board.roomUnpinned("status", undoGone: "next-step") == "Unpinned Status. The Undo for Next step has gone."
+          && Board.roomUnpinned("status", undoGone: nil) == "Unpinned Status."
+          && boardPage.contains("(dropped ? ' The Undo for ' + pjPinKindWords(dropped) + ' has gone.' : '')"),
+          "an Unpin that takes another kind's Undo away says so, in the board's words")
     // The views are not compiled here, so their wiring is pinned by text: the live read keeps the pins, the strip shows
     // above the thread (not in the archive), and the long-press sheet and VoiceOver offer Pin to the top on a room post.
     let roomView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
     let projectsView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     let extras = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ComposerExtras.swift"), encoding: .utf8)) ?? ""
-    check(projectsView.contains("if newest { archivedCount[project] = page.archivedCount; pins[project] = page.pins }"), "the live read keeps the room's pins")
+    check(projectsView.contains("if newest, read > (pinsChangedAt[project] ?? 0) { pins[project] = page.pins }"),
+          "the live read keeps the room's pins, unless it started before a pin change was answered")
+    check(roomView.contains(".frame(maxHeight: UIScreen.main.bounds.height * Board.roomPinsMaxShare)") && Board.roomPinsMaxShare == 0.4
+          && boardPage.contains("max-height: 40vh; overflow-y: auto; }   /* opened pins never squeeze the thread away */"),
+          "the strip is capped at 40% of the screen, as the board's 40vh")
     check(projectsView.contains("pins = [:]; pinNotes = [:]"), "another account or computer starts with no pins (reset)")
     check(roomView.contains("if let arch = archiveShown { archiveHead(arch) } else if !searchMode { pinStrip }"), "the strip shows above the thread, not in the archive or a search")
     check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: { pinPost(row) },")

@@ -30,14 +30,16 @@ main to build it against yet.
   unmerged server and conflict with whatever review changes it. Changes my mind: #11128 merging before this one does.
 - **The phone's pins are "the person"'s.** The app's requests carry `Sec-Fetch-Site`, so the server's `isViaScreen`
   records `by: "the person"`, the same as the board, and the strip says "pinned by you".
-- **Left out on purpose:** the board's "The Undo for X has gone." when a second Unpin replaces an Undo, and moving
-  VoiceOver focus to Undo. Both are said aloud by the board; here the Unpin itself is announced
-  ("Unpinned Status."), and Undo is the next element in the strip.
+- **Left out on purpose:** moving VoiceOver focus to Undo after an Unpin, as the board moves keyboard focus. The Unpin
+  is announced instead ("Unpinned Status.", plus "The Undo for X has gone." when it replaced another Undo), and Undo
+  is the next element in the strip.
+- **A read in flight cannot undo a pin change.** Only a room read started after the latest pin, Unpin or Undo answer
+  replaces the pins (the board accepts that race; the phone polls every five seconds, so it would show).
 
 ## Weakest premise
 
-That the strip's height is acceptable on a small phone: two pins with a 44 pt Unpin each take roughly 130 pt above the
-thread. The design shots are where that is judged; the board has no such constraint.
+That 40% of the screen is the right cap for the strip on a phone. It is the board's 40vh, and past it the strip
+scrolls, so the thread always keeps at least 60%. The design shots are where that is judged.
 
 ## Tests
 
