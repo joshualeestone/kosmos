@@ -135,4 +135,24 @@ final class DesignShotsUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // kosmos#11129: a room's pinned strip (KOSMOS_SAMPLE_PINS=1: Cleo's kick-off as the status, and a next step whose post
+    // has gone), then the Undo line after Unpin.
+    func testARoomWithPins() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
+                              "KOSMOS_SAMPLE_PINS": "1"], dark: dark, room: true)
+            let unpin = app.buttons["Unpin Status"]
+            XCTAssertTrue(unpin.waitForExistence(timeout: 30), "the pinned strip is not showing")
+            XCTAssertTrue(app.staticTexts["The pinned message is no longer in this room."].exists, "the pin whose post has gone is not showing")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "11129-room-pins", dark: dark)
+            unpin.tap()
+            let undo = app.buttons["Undo unpin Status"]
+            XCTAssertTrue(undo.waitForExistence(timeout: 10), "Unpin offered no Undo")
+            keep(app, "11129-room-unpinned", dark: dark)
+            app.terminate()
+        }
+    }
 }
