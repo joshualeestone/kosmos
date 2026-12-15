@@ -142,9 +142,11 @@ async function win(argv, url = base) {
 }
 
 test('Windows: task list prints open first, then built, on hold, done; --state keeps one; a bad state is refused', async () => {
-  const all = await win(['task', 'list', projectId]);
+  const all = await win(['task', 'list', projectId, '--all']);   // kosmos#11181: --all lists the finished group too
   assert.equal(all.code, 0, all.err);
   assert.deepEqual(lineOrder(all.out), WANT, all.out);
+  const plain = await win(['task', 'list', projectId]);   // kosmos#11181: without it, the same order with done left out
+  assert.deepEqual(lineOrder(plain.out), WANT.filter((k) => k !== 'done'), plain.out);
   const one = await win(['task', 'list', projectId, '--state', 'built']);
   assert.equal(one.code, 0, one.err);
   assert.deepEqual(lineOrder(one.out), ['ready'], one.out);
@@ -219,9 +221,11 @@ function mac(args, port = server.address().port) {
 }
 
 test('Mac: task list prints open first, then built, on hold, done; --state keeps one; a bad state is refused', { skip: SKIP_POSIX_SHELL }, async () => {
-  const all = await mac(['task', 'list', projectId]);
+  const all = await mac(['task', 'list', projectId, '--all']);   // kosmos#11181: --all lists the finished group too
   assert.equal(all.code, 0, all.out);
   assert.deepEqual(lineOrder(all.out), WANT, all.out);
+  const plain = await mac(['task', 'list', projectId]);   // kosmos#11181: without it, the same order with done left out
+  assert.deepEqual(lineOrder(plain.out), WANT.filter((k) => k !== 'done'), plain.out);
   const one = await mac(['task', 'list', projectId, '--state', 'held']);
   assert.equal(one.code, 0, one.out);
   assert.deepEqual(lineOrder(one.out), ['heldbuilt', 'held'], one.out);

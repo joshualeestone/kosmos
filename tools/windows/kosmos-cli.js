@@ -2098,7 +2098,7 @@ async function taskListAcross(ctx, args) {
 
 async function taskList(ctx, args) {
   const project = args[0];
-  if (!project) { ctx.err('Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, --every-project or --mine)'); return 2; }
+  if (!project) { ctx.err('Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, --every-project or --mine)'); return 2; }
   if (project === '--all' || project === '--every-project' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args);   // kosmos#8867: <project-id> --mine
   if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }   // kosmos#9477
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }   // kosmos#8867: anywhere else, refused, never ignored
@@ -2106,7 +2106,7 @@ async function taskList(ctx, args) {
   if (args.length >= 2 && !/^-/.test(project) && !['--state', '--stale', '--open', '--blocked', '--built', '--all'].includes(args[1])) {
     if (/^(--)?(held|on-hold|hold)$/.test(args[1])) ctx.err('There is no ' + args[1] + ' filter; nothing was listed. On-hold tasks: kosmos task list ' + project + ' --state held');
     else if (/^(open|built|done)$/.test(args[1])) ctx.err('"' + args[1] + '" goes after --state; nothing was listed: kosmos task list ' + project + ' --state ' + args[1]);
-    else ctx.err('kosmos task list takes no "' + args[1] + '" after the project; nothing was listed. After the project: nothing (every task), --state open|built|held|done, --open, --blocked, --built, or --stale [<days>].');
+    else ctx.err('kosmos task list takes no "' + args[1] + '" after the project; nothing was listed. After the project: nothing (every unfinished task), --all (every task), --state open|built|held|done, --open, --blocked, --built, or --stale [<days>].');
     return 2;
   }
   /* #5705, as install/kosmos: grouped (open, built, on hold, done); --state keeps one group, checked here. */
@@ -2134,10 +2134,20 @@ async function taskList(ctx, args) {
   const r = await ctx.call('GET', '/api/tasks?project=' + projectSlug(project) + '&order=state' + only);   // #4491 slice 4: with the agent's own token
   if (!r.reached) return ctx.unreachable('list tasks');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); return 1; }
-  const tasks = (r.json && Array.isArray(r.json.tasks)) ? r.json.tasks : null;
-  if (!tasks) { ctx.out(String(r.text || '')); return 0; }
+  const every = (r.json && Array.isArray(r.json.tasks)) ? r.json.tasks : null;
+  if (!every) { ctx.out(String(r.text || '')); return 0; }
   /* #5705 review 1: an older board ignores --state and lists every task; never pass that off as the group asked for. */
   if (only && r.json.listState !== args[2]) { ctx.err('This board is older than --state, so it listed every task. Update Kosmos, or list without --state.'); return 1; }
+  /* kosmos#11181, as install/kosmos: with nothing after the project, finished tasks (done, not run, replaced) are left out
+     and a last line says how many (engine/tasklist.js finishedNote); --all and --state done list them. Item 2: an open
+     task whose title names a date that has passed is marked (tasklist.js titleDateWords). */
+  let tl = null;
+  try { tl = require(path.join(engineDir(), 'tasklist.js')); } catch { tl = null; }
+  const hide = args.length === 1;
+  const tasks = hide ? every.filter((x) => x.isClosed !== true) : every;
+  const hidden = every.length - tasks.length;
+  const note = hidden ? (tl && typeof tl.finishedNote === 'function' ? tl.finishedNote(hidden, tasks.length, project) : hidden + ' finished task' + (hidden === 1 ? '' : 's') + ' not shown. Every task: kosmos task list <project-id> --all') : '';
+  if (!tasks.length && hidden) { ctx.out(note); return 0; }
   const GROUP_WORDS = { open: 'open tasks', built: 'built tasks', held: 'tasks on hold', done: 'done tasks' };
   if (!tasks.length) { ctx.out(only ? 'No ' + GROUP_WORDS[args[2]] + ' in this project.' : 'No tasks for this project yet. Add one: kosmos task add <project-id> <what the task is>'); return 0; }
   /* kosmos#9188: engine/markwords.js, the fold the instructions block, install/kosmos and engine/tasklist.js use, so a
@@ -2199,7 +2209,7 @@ async function taskList(ctx, args) {
     const dw = Array.isArray(x.doneWhen) && x.doneWhen.length ? '    done when' + setBy + ': ' + x.doneWhen.map((c, i) => (i + 1) + ') ' + fold(c)).join(' ') + rw : '';
     ctx.out('[' + (x.number != null ? x.number : '?') + '] ' + (x.isClosed ? (Number.isInteger(x.replacedBy) ? '[replaced by ' + x.replacedBy + '] ' : x.closedUnrun === true ? '[not run] ' : '[done] ') :   /* #6923 */ (x.onHold === true ? '[on hold' + holdUntilWords(x) + '] ' + (x.builtAt ? builtTag(x) + builtInputTag(x) : '')   // #5864: the marks name the group first; kosmos#8934: and what built waits on
       : x.builtAt ? ((bt) => bt + builtInputTag(x) + (x.projectPaused === true && !bt.includes('[project paused]') ? '[project paused] ' : ''))(builtTag(x))   // #10640: the tag may lead with it
-        : x.projectPaused === true ? '[project paused] ' : '')) + words + who + by + up + kids + rep + wk);
+        : x.projectPaused === true ? '[project paused] ' : '')) + words + who + by + up + kids + rep + wk + (tl && typeof tl.titleDateWords === 'function' ? tl.titleDateWords(x) : ''));
     if (dw) ctx.out(dw);
     // kosmos#8137, as install/kosmos: on its own indented line, as done-when, so a task's words cannot print it.
     const wl = x.whoIsLeft;
@@ -2214,6 +2224,7 @@ async function taskList(ctx, args) {
       // kosmos#9105, as install/kosmos: a mark with several files says there are more.
       + (Array.isArray(x.builtFiles) && x.builtFilesAt === x.builtAt && x.builtFiles.filter((e) => e && e.fingerprint).length > 1 ? ' (1 of ' + x.builtFiles.filter((e) => e && e.fingerprint).length + ' files: kosmos task show lists them)' : ''));
   }
+  if (note) ctx.out(note);
   return 0;
 }
 
