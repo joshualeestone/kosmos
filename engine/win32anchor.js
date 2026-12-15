@@ -285,13 +285,28 @@ function ownBoardPort(env) {
  * sandbox's file cannot be written. On the product's path a failed removal is only a failure when the file is still
  * there afterwards (review 6: a shim reading it at logon must not fail a real install's create).
  */
+/**
+ * kosmos#11106: write a small anchor file only when its bytes would change. A launch that hands off to the installed
+ * copy runs ensureAnchored again with the same engine, and rewriting the same bytes still gave the file a new time,
+ * so "did anything change?" could not be read off the files, and each rewrite was one more write a crash could tear.
+ * The read is the whole file (these are a path, a small JSON and the shim). Anything unreadable, or any difference
+ * at all, is written as before. True when it wrote.
+ */
+function writeAtomicIfChanged(at, body) {
+  let current = null;
+  try { current = fs.readFileSync(at); } catch { current = null; }
+  if (current && current.equals(Buffer.from(String(body), 'utf8'))) return false;
+  win32swap.writeFileAtomic(at, body);
+  return true;
+}
+
 function writeRootsAt(dir, env) {
   const pre = worlds.preWorldEnv(env || {});
   const rootsAt = path.join(dir, ROOTS_NAME);
   if (pre.AGENT_WORKFORCE_DATA) {
     const own = {};
     for (const k of ROOTS_KEYS) if (typeof pre[k] === 'string' && pre[k]) own[k] = pre[k];
-    win32swap.writeFileAtomic(rootsAt, JSON.stringify(own));
+    writeAtomicIfChanged(rootsAt, JSON.stringify(own));   // kosmos#11106
     return;
   }
   try { fs.rmSync(rootsAt, { force: true, recursive: true }); }   // review 1: a folder of that name too
@@ -493,8 +508,9 @@ function ensureAnchored(opts) {
     }
     win32swap.retireLeftoverInterpreters(nodeAt, clock);
 
-    /* The pointer and the shim are small and rewritten unconditionally: this is
-       how an app that moved takes effect, and it is the cheap half.
+    /* The pointer and the shim are small and are rewritten whenever they would differ: this is how an app that
+       moved takes effect, and it is the cheap half. kosmos#11106: when they would not differ (a hand-off to the
+       installed copy, or a second create), they are left as they are, with their old times.
        🛑 THE POINTER IS REPLACED ATOMICALLY. Every boot shim reads it at logon,
        and a plain write truncates it first: a crash in between left it empty,
        and the board and every agent then exited 3 at the next logon. A reader
@@ -502,10 +518,10 @@ function ensureAnchored(opts) {
     /* kosmos#9764: BEFORE the shim (review 5): a new shim that ran in between with no file would take the anchor for
        the product's. */
     writeRootsAt(dir, env);
-    win32swap.writeFileAtomic(pointerAt, String(engineDir));
+    writeAtomicIfChanged(pointerAt, String(engineDir));
     /* The shim too: every agent's task runs it at logon, and a torn one is a
        syntax error there, which stops every agent exactly as a torn pointer does. */
-    win32swap.writeFileAtomic(bootAt, BOOT_JS);
+    writeAtomicIfChanged(bootAt, BOOT_JS);
   } catch (e) {
     return { ok: false, because: 'we could not set up the files an agent needs to start at login (' + (e && e.message) + ')' };
   }
