@@ -1284,7 +1284,8 @@ struct NewAgentView: View {
         let size = min(teamIconSize, 56), tone = Palette.pair(t.look.light, t.look.dark)
         return AnyView(Group {
             if let picture = teamIcons[t.key] {
-                Image(uiImage: picture).resizable().scaledToFill()
+                // Most of the pictures have pale corners outside their own rounding; a touch larger keeps them past the clip.
+                Image(uiImage: picture).resizable().scaledToFill().scaleEffect(1.05)
             } else {
                 ZStack {
                     tone.opacity(0.13)
