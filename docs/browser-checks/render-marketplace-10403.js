@@ -882,6 +882,23 @@ const screen = (page) => page.evaluate(() => {
       await p.click('#mk-msg-act'); await p.waitForTimeout(250);
       const back = await say();
       chk(back.msg === '' && back.act === '' && back.teams > 0 && back.bar && back.focus === 'cstep-market-title', `${where}: #11166 the store's Try again brings the teams`, JSON.stringify(back));
+      // A read nobody waits for any more fails after a newer one brought the list: the list stays, and no failure shows.
+      for (const [read, label] of [['openMarketplace', 'store'], ['loadSeededTeams', 'Team step']]) {
+        const late = await p.evaluate(async (fn) => {
+          const real = window.fetch; let fail;
+          SEEDED_TEAMS = null; MARKET_MODULES = null; SEEDED_FAILED = '';
+          window.fetch = (u) => (String(u).includes('/api/teams/seeded') ? new Promise((r, x) => { fail = x; }) : real(u));
+          const old = window[fn]();
+          await new Promise((r) => setTimeout(r, 30));
+          window.fetch = real;
+          await openMarketplace();
+          const held = Boolean(fail), before = (SEEDED_TEAMS || []).length;
+          fail(new Error('late')); await old;
+          paintMarketplace();
+          return { held, before, after: (SEEDED_TEAMS || []).length, failed: SEEDED_FAILED, msg: document.getElementById('mk-msg').hidden };
+        }, read);
+        chk(late.held && late.before > 0 && late.after === late.before && late.failed === '' && late.msg, `${where}: #11166 a late failure of an older ${label} read leaves the newer list alone`, JSON.stringify(late));
+      }
       chk(st.errs.length === 0, `${where}: #11166 no page errors`, st.errs.join(' | '));
       await st.browser.close();
     }
