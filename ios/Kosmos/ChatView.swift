@@ -2528,8 +2528,9 @@ struct ChatView: View {
         Task {
             var got = await client.pinDecision(at: at, from: Board.dmPinFrom(row, session: asked.session), to: asked)
             if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: asked) }
-            dmPinBusy = false
+            // Another agent or computer since: resetPin cleared the flag, which may now be a newer pin's.
             guard startedIn == client.chatEpoch, asked.session == agent.session else { return }
+            dmPinBusy = false
             guard got.ok else { pinSay(Board.dmPinRefusal(got), refused: true); return }
             applyPin(got.pin ?? Board.localDMPin(row, session: asked.session))   // shown now; the read that follows confirms it
             pinSay(Board.dmPinned(replaced: got.replaced), refused: false)
@@ -2545,14 +2546,15 @@ struct ChatView: View {
         let startedIn = client.chatEpoch, asked = agent
         Task {
             let got = await client.unpinDecision(p, of: asked)
+            guard startedIn == client.chatEpoch, asked.session == agent.session else { return }   // as pinRow's
             dmUnpinBusy = false
-            guard startedIn == client.chatEpoch, asked.session == agent.session else { return }
             switch got {
             case .failed: pinSay(Board.dmUnpinFailed, refused: true)
             case .newer: pinSay(Board.dmUnpinNewer, refused: true); pinChanged()
             case .done:
-                // A newer pin shown meanwhile stays; the follow-up read settles it, and there is nothing to undo.
-                guard dmPin.map(Board.dmPinKey) == Board.dmPinKey(p) else { pinChanged(); return }
+                // A newer pin shown meanwhile stays, with nothing to undo; the follow-up read settles it. The strip
+                // already empty (a read landed first) still offers the Undo.
+                guard dmPin == nil || dmPin.map(Board.dmPinKey) == Board.dmPinKey(p) else { pinChanged(); return }
                 dmPinUndoToken &+= 1
                 let token = dmPinUndoToken
                 dmPinUndo = PinUndo(pin: p, token: token)
