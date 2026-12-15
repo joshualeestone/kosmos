@@ -832,28 +832,37 @@ struct RoomView: View {
         let pins = store.pins[project.id] ?? []
         let undo = pinUndo.flatMap { u in pins.contains { $0.kind == u.pin.kind } ? nil : u }
         if !pins.isEmpty || undo != nil {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Board.roomPinsHeading).font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(pins, id: \.kind) { pinLine($0) }
-                if let undo {
-                    HStack(spacing: 8) {
-                        Text(Board.roomUnpinned(undo.pin.kind)).foregroundColor(Palette.secondary)
-                        Spacer(minLength: 4)
-                        Button { repin(undo.pin) } label: {
-                            Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                        }
-                            .disabled(pinUndoBusy)
-                            .accessibilityLabel("Undo unpin " + Board.roomPinKindWords(undo.pin.kind))
-                    }
-                    .font(.footnote)
-                }
+            // Its whole height when that fits under the cap, and scrolling inside the cap when it does not.
+            ViewThatFits(in: .vertical) {
+                pinLines(pins, undo: undo?.pin)
+                ScrollView { pinLines(pins, undo: undo?.pin) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxHeight: UIScreen.main.bounds.height * Board.roomPinsMaxShare)
             .background(Palette.card)
             .accessibilityElement(children: .contain)
         }
+    }
+
+    private func pinLines(_ pins: [Board.RoomPin], undo: Board.RoomPin?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(Board.roomPinsHeading).font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(pins, id: \.kind) { pinLine($0) }
+            if let undo {
+                HStack(spacing: 8) {
+                    Text(Board.roomUnpinned(undo.kind)).foregroundColor(Palette.secondary)
+                    Spacer(minLength: 4)
+                    Button { repin(undo) } label: {
+                        Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                        .disabled(pinUndoBusy)
+                        .accessibilityLabel("Undo unpin " + Board.roomPinKindWords(undo.kind))
+                }
+                .font(.footnote)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func pinLine(_ p: Board.RoomPin) -> some View {
@@ -879,7 +888,7 @@ struct RoomView: View {
                         .font(.footnote).foregroundColor(Palette.primary)
                         .lineLimit(open ? nil : 1)
                         .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -910,6 +919,8 @@ struct RoomView: View {
             guard let ok else { return }
             guard ok else { Self.say(Board.roomUnpinFailed); return }
             pinsOpen.remove(p.kind)
+            // Another kind's Undo that this Unpin replaces (one not already on its way) is said to have gone.
+            let undoGone = pinUndo.flatMap { u in u.pin.kind != p.kind && !pinUndoBusy ? u.pin.kind : nil }
             // A pin whose post is gone gets no Undo: it could only fail.
             if p.row != nil {
                 pinUndoToken &+= 1
@@ -920,7 +931,7 @@ struct RoomView: View {
                 // An Undo already on its way is left to finish (it is still answered), where the board would drop it.
                 pinUndo = nil
             }
-            Self.say(Board.roomUnpinned(p.kind))
+            Self.say(Board.roomUnpinned(p.kind, undoGone: undoGone))
         }
     }
 

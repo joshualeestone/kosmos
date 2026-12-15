@@ -141,7 +141,7 @@ final class RoomStore: ObservableObject {
         held = [:]; roomReads = [:]; roomLanded = [:]; reopenedAt = [:]; spokeAt = [:]; spokeBaseline = []; cameBack = [:]   // kosmos#7072 review 1: another account or computer's holds go too
         deletedPosts = [:]; deleteNotes = [:]   // kosmos#7614 review 4: post ids repeat across computers
         blockHidden = [:]   // #8625: likewise a block's hidden ids
-        pins = [:]; pinNotes = [:]   // kosmos#11129: a room id repeats across computers, and its pins are that computer's
+        pins = [:]; pinNotes = [:]; pinsChangedAt = [:]   // kosmos#11129: a room id repeats across computers, and its pins are that computer's
     }
     private func same(_ epoch: Int) -> Bool { epoch == client.chatEpoch }
     private var listReads = 0
@@ -326,7 +326,9 @@ final class RoomStore: ObservableObject {
         rows[project] = Board.withoutDeleted(fresh.rows, hiddenIn(project))
         heldSayCheck(project, rows: page.rows)
         older[project] = fresh.older
-        if newest { archivedCount[project] = page.archivedCount; pins[project] = page.pins }
+        if newest { archivedCount[project] = page.archivedCount }
+        // A read that started before a pin, Unpin or Undo was answered does not put back what that answer changed.
+        if newest, read > (pinsChangedAt[project] ?? 0) { pins[project] = page.pins }
         // Review 1: an archive set or undone elsewhere while this one shows: read it again, as the board's poll does
         // when the count it sees changes.
         let failed = archiveRefreshFailed[project]
@@ -678,6 +680,10 @@ final class RoomStore: ObservableObject {
     // kosmos#11129: the line a pin, Unpin or Undo refusal put under the composer, so a later one that works takes it away
     // (the board's pj-room-msg is emptied on success), and never a line something else put there since.
     private var pinNotes: [String: String] = [:]
+    // kosmos#11129: the room's read count when a pin, Unpin or Undo was last answered; only a read started after it may
+    // replace the pins (roomReads counts reads as they start).
+    private var pinsChangedAt: [String: Int] = [:]
+    private func pinsChanged(_ project: String) { pinsChangedAt[project] = roomReads[project] ?? 0 }
     private func pinNote(_ project: String, _ say: String?) {
         if let say { notes[project] = say; pinNotes[project] = say; return }
         if let was = pinNotes[project], notes[project] == was { notes[project] = nil }
@@ -703,6 +709,7 @@ final class RoomStore: ObservableObject {
         ok = (200..<300).contains(answer?.1.statusCode ?? 0)
         say = ok ? Board.roomPinned(replacing: had, post: row.id) : Board.roomPinRefusal(status: answer?.1.statusCode, body: answer?.0)
         pinNote(project, ok ? nil : say)
+        if ok { pinsChanged(project) }
         Task { await self.loadRoom(project) }   // the caller says what happened now; the read follows, as the board's
         return (ok, say)
     }
@@ -717,7 +724,7 @@ final class RoomStore: ObservableObject {
         let answer = await client.throughMac { Board.roomUnpinRequest(mac: $0, project: project, kind: kind) }
         guard same(epoch) else { return nil }
         let ok = (200..<300).contains(answer?.1.statusCode ?? 0)
-        if ok { pins[project]?.removeAll { $0.kind == kind } }
+        if ok { pins[project]?.removeAll { $0.kind == kind }; pinsChanged(project) }
         pinNote(project, ok ? nil : Board.roomUnpinFailed)
         Task { await self.loadRoom(project) }
         return ok
@@ -735,7 +742,7 @@ final class RoomStore: ObservableObject {
         guard same(epoch) else { return nil }
         let ok = (200..<300).contains(answer?.1.statusCode ?? 0)
         let say = ok ? Board.roomRepinned(pin.kind) : Board.roomPinRefusal(status: answer?.1.statusCode, body: answer?.0)
-        if ok { pins[project] = (pins[project] ?? []).filter { $0.kind != pin.kind } + [back] }
+        if ok { pins[project] = (pins[project] ?? []).filter { $0.kind != pin.kind } + [back]; pinsChanged(project) }
         pinNote(project, ok ? nil : say)
         Task { await self.loadRoom(project) }
         return (ok, say)

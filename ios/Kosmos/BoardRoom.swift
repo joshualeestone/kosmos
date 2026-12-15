@@ -548,6 +548,13 @@ extension Board {
     }
     static let roomPinsMax = 5
     static let roomPinUndoSeconds: TimeInterval = 8   // the board's eight seconds
+    // The strip's most, as a share of the screen's height, scrolling past it, so opened pins never squeeze the thread away
+    // (the board's .pj-pins max-height: 40vh).
+    static let roomPinsMaxShare: CGFloat = 0.4
+    // When an Unpin takes another kind's Undo away, the announcement says so (the board's pin click handler).
+    static func roomUnpinned(_ kind: String, undoGone: String?) -> String {
+        roomUnpinned(kind) + (undoGone.map { " The Undo for \(roomPinKindWords($0)) has gone." } ?? "")
+    }
     static let roomPinsHeading = "Pinned"
     static let roomPinGone = "The pinned message is no longer in this room."
     static let roomPinAction = "Pin to the top"
