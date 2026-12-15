@@ -24,6 +24,7 @@ const SCRIPT = page.scriptOf(HTML);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function lift(doc, current) {
   return new Function('document', 'esc', 'CURRENT', page.liftConst(SCRIPT, 'DM_PIN') + '\n'
+    + ['DM_PIN_EXCERPT', 'dmPinKey', 'dmPinMayBeCut'].map((n) => page.liftConst(SCRIPT, n)).join('\n') + '\n'
     + page.liftAll(SCRIPT, ['dmWho', 'dmPinLine', 'dmPinSet', 'dmPinReset', 'dmPinRefusal'])
     + '\nreturn { dmPinLine, dmPinSet, dmPinReset, dmPinRefusal, DM_PIN };')(doc, esc, current);
 }
@@ -182,4 +183,28 @@ test('#11115: dmPinSend sends from and ifNone only when given, and reads a refus
 test('#11115: Kosmos\'s own notice in the agent\'s name is marked, and the menu offers no pin on it', () => {
   assert.match(SCRIPT, /return '<div class="msg" data-mid="' \+ midOf\(m\) \+ '"' \+ \(m\.kosmos === true \? ' data-kosmos="1"' : ''\) \+ '>' \+ av/);
   assert.match(SCRIPT, /const hasDmPin = host === 'd-dmthread' && row\.getAttribute\('data-kosmos'\) !== '1' && /);
+});
+
+test('#11115: opened, a 281-character decision shows the whole read words; until then it says shortened (Splinter 12-14)', () => {
+  const { el, f } = withStrip();
+  const WHOLE = 'w'.repeat(280) + 'Z';
+  const pin = { ...PIN, excerpt: WHOLE.slice(0, 280) };
+  f.dmPinSet('leo', pin, 'Leo');
+  f.DM_PIN.open = true;
+  f.dmPinSet('leo', pin, 'Leo');
+  assert.match(el.innerHTML, /Shortened: reading the whole message\./);
+  assert.doesNotMatch(el.innerHTML, /wZ/);
+  f.DM_PIN.full = { key: [pin.at, pin.from, pin.setAt].join('|'), words: WHOLE };
+  f.dmPinSet('leo', { ...pin }, 'Leo');
+  assert.match(el.innerHTML, /wZ<\/button>/, 'the whole words are not drawn');
+  assert.doesNotMatch(el.innerHTML, /Shortened/);
+  f.DM_PIN.full = { key: [pin.at, pin.from, pin.setAt].join('|'), failed: true };
+  f.dmPinSet('leo', { ...pin, excerpt: pin.excerpt }, 'Leo');
+  assert.match(el.innerHTML, /Shortened to its first 280 characters: the whole message could not be read just now\./);
+  // CONTROL: 279 characters opens with no shortened line.
+  const { el: el2, f: g } = withStrip();
+  g.dmPinSet('leo', { ...PIN, excerpt: 'c'.repeat(279) }, 'Leo');
+  g.DM_PIN.open = true;
+  g.dmPinSet('leo', { ...PIN, excerpt: 'c'.repeat(279) }, 'Leo');
+  assert.doesNotMatch(el2.innerHTML, /Shortened/);
 });

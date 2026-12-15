@@ -16,6 +16,8 @@
  *     for the person's own message (none for the agent's); a 404 says the message is no longer there.
  *     CONTROL: a room post's menu does not offer it.
  *   - opening another agent clears the strip, and a strip painted for another conversation acts on nothing.
+ *   - a decision over 280 characters whose message is not loaded opens to the whole of it, read from thread/pin; a failed
+ *     read says the words are shortened. CONTROL: a 279-character decision opens with no read.
  *
  * HERMETIC: loads web/index.html over file:// and answers the board's routes with a stubbed fetch; boots no server.
  * The routes themselves are tested in server.chat-pins-11115.test.js.
@@ -273,6 +275,50 @@ function contrastFn() {
         ok(t + ' CONTROL: a room post\'s menu does not offer it', menu.roomHidden);
         ok(t + ' a strip painted for another conversation acts on nothing', menu.otherIgnored);
         ok(t + ' opening another agent with no pin clears the strip', menu.cleared);
+
+        /* Splinter, 12-14: a decision longer than the 280 characters the thread read carries, whose message is not loaded
+           on the page, opens to the whole of it (read from thread/pin), never to the first 280 passed off as all. When that
+           read fails the strip says the words are shortened. CONTROL: a 279-character decision opens with no read. */
+        const whole = await page.evaluate(async () => {
+          CURRENT = { sessionName: 'leo', name: 'Leo' };
+          document.getElementById('d-dmthread').innerHTML = '';   // the message is not loaded
+          const WHOLE = 'D'.repeat(270) + ' and then the end of it, past 280 characters: FINAL-WORDS';
+          const reads = [];
+          let mode = 'ok';
+          const pinOf = (excerpt) => ({ at: '2026-12-14T08:00:00.000Z', from: 'leo', by: 'leo', setAt: '2026-12-14T08:00:01.000Z', excerpt });
+          const pin = pinOf(Array.from(WHOLE).slice(0, 280).join(''));
+          window.fetch = async (url) => {
+            reads.push(String(url));
+            if (mode === 'fail') throw new Error('offline');
+            return { ok: true, status: 200, json: async () => ({ pinned: pin, words: WHOLE }) };
+          };
+          const settle = () => new Promise((r) => setTimeout(r, 80));
+          const strip = document.getElementById('d-dmpin');
+          const open = async (p) => {
+            dmPinReset('leo'); dmPinSet('leo', p, 'Leo');
+            strip.querySelector('button[data-dmpin-open]').click();
+            await settle();
+            const tx = strip.querySelector('.pj-pin-tx');
+            const short = strip.querySelector('.pj-pin-short');
+            return { text: tx ? tx.textContent : '', short: short ? short.textContent : null };
+          };
+          const got = await open(pin);
+          const readsOk = reads.slice();
+          mode = 'fail'; reads.length = 0;
+          const failed = await open(pin);
+          mode = 'ok'; reads.length = 0;
+          const shortPin = pinOf('C'.repeat(279));
+          const control = await open(shortPin);
+          const controlReads = reads.length;
+          dmPinReset('leo');
+          return { WHOLE, got, readsOk, failed, control, controlReads };
+        });
+        ok(t + ' a decision over 280 characters, not loaded, opens to the whole message', whole.got.text.endsWith('FINAL-WORDS')
+          && whole.got.text.includes(whole.WHOLE) && whole.got.short === null, JSON.stringify(whole.got).slice(0, 200));
+        ok(t + ' it reads the whole message from thread/pin', whole.readsOk.length === 1 && /\/api\/agent\/leo\/thread\/pin$/.test(whole.readsOk[0]), JSON.stringify(whole.readsOk));
+        ok(t + ' when that read fails, the strip says the words are shortened', !whole.failed.text.includes('FINAL-WORDS')
+          && /^Shortened to its first 280 characters/.test(whole.failed.short || ''), JSON.stringify(whole.failed).slice(0, 200));
+        ok(t + ' CONTROL: a 279-character decision opens with no read and no shortened line', whole.controlReads === 0 && whole.control.short === null, JSON.stringify(whole.control).slice(0, 120));
         await ctx.close();
       }
     }
