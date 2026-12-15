@@ -102,13 +102,16 @@ function titleDateWords(x, now = Date.now()) {
    turns every double quote into a single one) nor print a [mark] (q() turns brackets into parentheses). Nothing from an
    older board that sends no lastSaid. */
 const SAID_CHARS = 120;
+const SAID_BY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 function lastSaidWords(x) {
   const s = x && x.lastSaid;
   if (!s || typeof s !== 'object' || typeof s.text !== 'string') return '';
   const text = q(s.text);
   if (!text) return '';
   const cut = [...text].length > SAID_CHARS ? [...text].slice(0, SAID_CHARS).join('').trimEnd() + '...' : text;
-  const who = s.person === true ? 'the person' : (typeof s.by === 'string' && one(s.by) ? q(s.by) : 'someone');
+  /* `by` is whatever name the writer's request carried (engine/tasks.js say keeps any string), so only a plain name
+     (letters, digits, dot, underscore, hyphen; no space) is printed: "the person" or a sentence cannot pose as one. */
+  const who = s.person === true ? 'the person' : (typeof s.by === 'string' && SAID_BY_RE.test(s.by) ? s.by : 'someone');
   return ', last message from ' + who + ': "' + cut + '"';
 }
 
