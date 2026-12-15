@@ -498,9 +498,10 @@ do {
     let refused = #"{"kind":"refused","at":"2026-12-01T10:02:00Z","from":"kai","doing":"post","because":"it is not on this project"}"#
     let p1 = #"{"kind":"post","id":"m1","at":"2026-12-01T10:00:00Z","from":"dana","text":"one"}"#
     let p2 = #"{"kind":"post","id":"m2","at":"2026-12-01T10:03:00Z","from":"dana","text":"two"}"#
-    // The newest page slides by one: the same two keyless lines are at other places on it.
+    // The newest page slides by one: the same two keyless lines are at other places on it, and m1 is now the one earlier
+    // row (olderCount 1; at 0 the page would be the whole room, and m1 deleted: kosmos#10664).
     let first = roomPage([p1, note, refused].joined(separator: ","))
-    let slid = roomPage([note, refused, p2].joined(separator: ","))
+    let slid = roomPage([note, refused, p2].joined(separator: ","), older: 1)
     let merged = Board.refreshRoom(first.rows, older: (0, nil), page: slid).rows
     check(merged.count == 4 && merged.filter { $0.kind == .kosmos }.count == 2, "keyless Kosmos lines keep their identity when the page slides: \(merged.count) rows, \(merged.filter { $0.kind == .kosmos }.count) Kosmos lines")
     // Two lines alike in time, kind and words on one page stay two rows with two ids; another line's words make another id.

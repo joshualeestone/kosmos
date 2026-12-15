@@ -12,7 +12,7 @@ exists only on android-shell-8046; the card says so.
 ## What changes (ios/ only)
 
 1. `Board.withoutGone(shown, page:)` (BoardRoom.swift): the rows shown, less those the newest page should carry and
-   does not. The newest page carries every row from its oldest row's time on, and every live row when it reaches the
+   does not. The newest page carries every row sorting after its oldest row's time, and every live row when it reaches the
    start of the live part (`olderCount` 0). A shown row is taken out when all of these hold:
    - the page does not carry its id;
    - it has a stored time (`atRaw`, non-empty);
@@ -77,6 +77,9 @@ Main gained kosmos#10063 while this waited.
   safer for it: with a place in the id, a line that only moved on the page would have looked gone (and its copy new).
   Checked: a keyless line carried at another place stays, one the page lacks goes, one of two like lines goes alone.
   At the edge's exact time a stale twin stays, as kosmos#10063's own plan says.
+- kosmos#10063's "page slides" check passed `olderCount` 0 for a page that had slid past m1. Here that says the page is
+  the whole room and m1 was deleted, so the check failed. Its page now says 1 earlier row, as a slid page does. With
+  the place put back into the id, the check still fails, so it still guards what kosmos#10063 fixed.
 - "A newest page with no row this build draws leaves the room as it is shown" holds here for a page with earlier rows
   (`olderCount` > 0), which is the case kosmos#10063 fixed and tests. At the live start the page is the whole room, so
   rows it lacks are gone even when nothing on it is drawn: the room then shows what reopening it would show. Chosen
