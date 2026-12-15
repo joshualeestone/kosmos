@@ -13,12 +13,14 @@ The last review round of #11129 left two warnings:
    - `dmUnpinOffersUndo`: the Undo is offered only on an empty strip or on the pin taken off;
    - `dmUndoDeadline`: when an Undo's timer fires, it is gone, waits or expires;
    - `dmPinAnswerApplies`: an answer counts only under the epoch and generation it was asked under.
-2. Focus: each button records when it is drawn (`pinDrawn`, kept by onAppear and onDisappear). `wantPinFocus` moves focus on the next turn if the button is drawn; otherwise it leaves the request for that button's onAppear. resetPin clears a waiting request.
+2. Focus: each button's drawn copies are counted (`pinDrawn`, kept by onAppear and onDisappear), so the order of an old copy's disappear and a new copy's appear does not matter. A request (`wantPinFocus`) stands for `Board.dmPinFocusWindow` (1 s). A copy already drawn takes focus on the next turn, and every copy that appears while the request stands takes it again. That matters because the strip's re-measure after an Unpin or Undo can swap its plain lines for a scroll view, or back, and rebuild the button. An unused request is dropped when its window ends, and resetPin drops it at once. The 1 s window is judged, not measured.
+   Rejected: always drawing the strip in a scroll view, so the button is never rebuilt. It would change #11129's layout (the first-frame height fix chose plain lines until measured), and that cannot be looked at here without a simulator.
 
 ## Measured
 - Typecheck: all 97 app sources, 0 errors.
 - Logic suite against main's page: 3,357/3,357. Room suite: 1,445/1,445.
 - Four mutants on a scratch copy each fail exactly their own check: the Undo-busy exception removed; the Undo offered on a same-message pin; the deadline never waiting; the generation not compared.
+- Two more mutants fail exactly their own check: an unchanged pin no longer ending a waiting Undo, and ChatView testing `changed` before ending the Undo.
 
 ## Not done, and why
 - Whether the VoiceOver announcement posted just before the focus move is cut short is not measured here. It needs VoiceOver on a device or on CI's hosted Macs, so the card keeps that part.

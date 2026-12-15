@@ -236,10 +236,13 @@ struct ChatView: View {
     // VoiceOver's focus moves to the Undo after an Unpin, and back to Unpin after an Undo (the board's DM_PIN.focus),
     // since the button it was on has gone.
     @AccessibilityFocusState private var pinFocus: PinFocus?
-    // kosmos#11146: focus goes to a button only once it is drawn. One on screen takes it now; one not drawn yet takes it
-    // when it appears (the board focuses the element it has just made), so focus is never set on a button not there.
-    @State private var pinDrawn: Set<PinFocus> = []
+    // kosmos#11146: focus is set on a drawn copy of its button. A request stands for Board.dmPinFocusWindow: a copy drawn
+    // now takes it on the next turn, and every copy that appears in that time takes it again, since the strip's
+    // re-measure after an Unpin or Undo can swap its plain lines for a scroll view (or back) and rebuild the button. Copies
+    // are counted, not flagged, so the order of an old copy's onDisappear and a new one's onAppear does not matter.
+    @State private var pinDrawn: [PinFocus: Int] = [:]
     @State private var pinFocusWanted: PinFocus?
+    @State private var pinFocusToken = 0
     @State private var dmPinChangedAt: Int?
     @State private var dmPinNote: String?    // the line a pin refusal put under the composer, cleared by one that works
     @State private var dmPinRoutes = false   // a read from this Mac carried `pinned` (Thread.pinKnown): it can take a pin
@@ -2416,7 +2419,7 @@ struct ChatView: View {
                         .accessibilityLabel("Undo unpin the current decision")   // the board's aria-label
                         .accessibilityFocused($pinFocus, equals: .undo)
                         .onAppear { pinShown(.undo) }
-                        .onDisappear { pinDrawn.remove(.undo) }
+                        .onDisappear { pinGone(.undo) }
                 }
                 .font(.footnote)
             }
@@ -2458,7 +2461,7 @@ struct ChatView: View {
                         .accessibilityLabel("Unpin the current decision")   // the board's aria-label
                         .accessibilityFocused($pinFocus, equals: .unpin)
                         .onAppear { pinShown(.unpin) }
-                        .onDisappear { pinDrawn.remove(.unpin) }
+                        .onDisappear { pinGone(.unpin) }
                 }
             }
             if short {
@@ -2475,7 +2478,7 @@ struct ChatView: View {
         guard a.changed else { return }
         if a.closes { dmPinOpen = false }
         dmPin = a.pin
-        if dmPinOpen, let shown = a.pin { readWholeIfCut(shown) }
+        if dmPinOpen, let now = a.pin { readWholeIfCut(now) }
     }
 
     // Opening reads the whole of a decision that may be cut, once per pin (a failed read is kept, so the strip says why; a
@@ -2525,21 +2528,26 @@ struct ChatView: View {
         dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil
         dmPinRoutes = false; dmUnpinBusy = false; dmPinBusy = false
         if let was = dmPinNote, composerNote == was { composerNote = nil }
-        dmPinNote = nil; flashedRow = nil; pinGoTo = nil; pinFocusWanted = nil
+        dmPinNote = nil; flashedRow = nil; pinGoTo = nil; pinFocusWanted = nil; pinFocusToken &+= 1
     }
 
-    // VoiceOver's focus to the Undo or Unpin button: now if it is drawn, else when it appears (pinShown). Either way it is
-    // set on the next main-queue turn, after this turn's state change. Whether the announcement posted just before is
-    // cut short by the move is not measured (kosmos#11146 asks for that on CI's Macs).
+    // VoiceOver's focus to the Undo or Unpin button, set on the next main-queue turn (after this turn's state change) on a
+    // copy drawn now, and on any copy that appears while the request stands. A request not used in its window is dropped,
+    // so it never fires later at an unrelated moment. Whether the announcement posted just before is cut short by the
+    // move is not measured (kosmos#11146 asks for that on CI's Macs).
     private func wantPinFocus(_ f: PinFocus) {
-        if pinDrawn.contains(f) { pinFocusWanted = nil; DispatchQueue.main.async { pinFocus = f } } else { pinFocusWanted = f }
+        pinFocusWanted = f
+        pinFocusToken &+= 1
+        let token = pinFocusToken
+        if (pinDrawn[f] ?? 0) > 0 { DispatchQueue.main.async { if pinFocusWanted == f { pinFocus = f } } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusWindow) { if pinFocusToken == token { pinFocusWanted = nil } }
     }
     private func pinShown(_ f: PinFocus) {
-        pinDrawn.insert(f)
+        pinDrawn[f, default: 0] += 1
         guard pinFocusWanted == f else { return }
-        pinFocusWanted = nil
-        DispatchQueue.main.async { pinFocus = f }
+        DispatchQueue.main.async { if pinFocusWanted == f { pinFocus = f } }
     }
+    private func pinGone(_ f: PinFocus) { pinDrawn[f] = max(0, (pinDrawn[f] ?? 0) - 1) }
 
     // A pin, Unpin or Undo was answered: reads already started do not replace the pin; the one asked now does.
     private func pinChanged() {
