@@ -110,3 +110,12 @@ test('#11125 the three writes that had no write argument now go through the mayb
   assert.match(src, /then fail_write "start the check" "\$rc"; fi/, 'agent check');
   assert.doesNotMatch(src, /say_unreached "(record that|start the check)" "\$_?f?rc"; exit 1/, 'no old form left at those sites');
 });
+
+test('#11125 the many-task close: its nothing-sent list and the maybe set never share a code', () => {
+  const src = fs.readFileSync(CLI, 'utf8');
+  const m = /\n\s*([0-9|]+)\) say_unreached "close task \$_stop" "\$_stoprc" write ;;/.exec(src);
+  assert.ok(m, 'the close-many nothing-sent list was not found');
+  const notSent = m[1].split('|').map(Number);
+  for (const c of MAYBE) assert.ok(!notSent.includes(c), `close-many calls ${c} nothing-sent, the maybe set calls it a maybe`);
+  for (const c of [7, 96, 97, 98]) assert.ok(notSent.includes(c), `CONTROL: ${c} sent nothing and must be in the list`);
+});
