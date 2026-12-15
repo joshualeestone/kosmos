@@ -28080,7 +28080,9 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#11181 item 1: each open task's transcript is read once, for its last activity and for the first line of
            its last message (lastSaid: { text, by } or { text, person: true }), so a quiet row says why it is quiet. The
            text is cut here at 400 characters; the CLIs print its first 120 (engine/tasklist.js lastSaidWords). A
-           transcript that cannot be read gives none, and its row is read for activity as before. */
+           transcript that cannot be read gives none, and its row is read for activity as before. Only on a row of a
+           project the caller may read: an agent's --every-project list also carries other projects' rows (marked
+           notMember), and the task activity route refuses an agent a project it is not on, so those rows get none. */
         const taskchatRead = require('./engine/taskchat');
         const saidOf = (events) => {
           for (let i = events.length - 1; i >= 0; i--) {
@@ -28094,7 +28096,8 @@ const server = http.createServer(async (req, res) => {
           .map((t) => {
             let events = null;
             try { events = taskchatRead.read(t.projectId, t.number) || []; } catch { events = null; }
-            return { t, at: tasks.lastActivityOf(t.projectId, t, events || undefined), said: events ? saidOf(events) : null };
+            const mayRead = !listOn || listOn.has(t.projectId);
+            return { t, at: tasks.lastActivityOf(t.projectId, t, events || undefined), said: events && mayRead ? saidOf(events) : null };
           })
           .map((x) => ({ ...x, ms: x.at ? Date.parse(x.at) : NaN }))
           .filter((x) => !Number.isFinite(x.ms) || x.ms <= cutoff)

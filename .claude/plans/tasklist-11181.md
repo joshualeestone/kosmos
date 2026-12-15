@@ -51,22 +51,27 @@ two print identical text.
 
 ## Weakest premises
 
-- Whoever can see a task in the quiet list can also read its last message. The list is already scoped to the
-  caller's projects (an agent token) or to every project (the person), and `task activity` reads the same
-  transcript.
+- The last message goes only on rows the caller may read: every row for the person, and on an agent's token only
+  the rows of projects that agent is on. `--every-project` also lists other projects' rows for an agent (marked
+  not a member); those get no `lastSaid`, because the task activity route refuses an agent a project it is not on.
+  (Review 1 found the first version sent it on those rows too.)
 - Agents put dates in titles as `YYYY-MM-DD`. If they write words instead, item 2 marks nothing, which is safe.
 
 ## Not done here
 
 - No change to the board's Tasks page. The feedback was about the command line.
 - No mark in `kosmos task show`. That command already prints a due date's words.
+- An open subtask whose parent is finished still prints `(under task N)` on the plain list, though task N is left
+  out. That is still true, `kosmos task show N` still works, and the count line names `--all`.
 
 ## Tests
 
-- New file `engine/tasklist.quietwhy-11181.test.js`: unit tests for the title-date and last-message words, and
-  for the count line.
 - New file `cli.task-list-quietwhy-11181.test.js`:
+  - unit tests for the title-date and last-message words, the count line, and the new marks' words in
+    engine/markwords.js;
   - the route adds `lastSaid`, and an empty transcript sends none;
+  - an agent's `--every-project` quiet list carries `lastSaid` on its own project's rows and none on a project it
+    is not on;
   - both CLIs print the quiet reason;
   - both CLIs hide finished tasks with the count line, and `--all` brings them back;
   - controls: `--state done`, an older board without `lastSaid`, and a project where every task is finished.

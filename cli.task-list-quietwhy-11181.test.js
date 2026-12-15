@@ -34,7 +34,8 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start, server } = require('./server');
+const { start, server, boardAuthState } = require('./server');
+const sendertoken = require('./engine/sendertoken');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 const taskchat = require('./engine/taskchat');
@@ -52,6 +53,7 @@ let base;
 let quietId;   // open tasks made long ago: talked about, never talked about, and one with only a non-message note
 let mixId;     // open, built, held and finished tasks, for the plain list
 let doneId;    // every task finished
+let otherId;   // a project mara is not on
 const Q = {};
 const M = {};
 /* Moves a task's createdAt back, so the board reads it as quiet (lastActivityOf reads createdAt and the transcript). */
@@ -74,13 +76,24 @@ test.before(async () => {
     fs.appendFileSync(file, JSON.stringify({ at, ...extra }) + '\n');
   };
   /* tasks.create wrote its own row stamped now; these tasks' transcripts start over with only old rows. */
-  for (const k of Object.keys(Q)) fs.rmSync(taskchat.taskChatFile(quietId, Q[k]), { force: true });
+  for (const k of ['talked', 'silent', 'person']) fs.rmSync(taskchat.taskChatFile(quietId, Q[k]), { force: true });
   said(Q.talked, ago(12), { kind: 'said', text: 'first word', by: 'otto' });
   said(Q.talked, ago(10), { kind: 'said', text: '   waiting on "the" [export] from finance', by: 'mara' });
   /* A later note that is not a message must not replace the message as the reason (nor count as activity). */
   said(Q.talked, ago(9), { kind: 'missed', text: 'a run was missed' });
   said(Q.person, ago(11), { kind: 'said', text: 'please hold until the contract is signed', person: true });
   assert.equal(taskchat.read(quietId, Q.talked).length, 3, 'the transcript written by hand was not read back');
+
+  /* A project mara is NOT on, with a quiet task and a message on it: an agent's --every-project list shows the row
+     (marked not a member) but must not carry its message. */
+  otherId = projects.create({ name: 'Not hers' }).id;
+  projects.mutate(otherId, (p) => ({ ...p, agents: ['otto'], createdAt: ago(60) }));
+  Q.other = tasks.create(otherId, { sentence: 'Task other', who: 'otto' }).number;
+  backdate(otherId, Q.other, 30);
+  const otherFile = taskchat.taskChatFile(otherId, Q.other);
+  fs.rmSync(otherFile, { force: true });
+  fs.mkdirSync(path.dirname(otherFile), { recursive: true });
+  fs.appendFileSync(otherFile, JSON.stringify({ at: ago(12), kind: 'said', text: 'the private word on it', by: 'otto' }) + '\n');
 
   mixId = projects.create({ name: 'Mixed' }).id;
   projects.mutate(mixId, (p) => ({ ...p, agents: ['mara'] }));
@@ -184,6 +197,32 @@ test('route: a quiet row carries its last message as lastSaid, after any later n
   /* CONTROL: the plain list sends no lastSaid; it is the quiet list's alone. */
   const plain = await read(quietId, '&order=state');
   assert.ok(plain.tasks.every((x) => x.lastSaid === undefined), 'the plain list carried lastSaid');
+});
+
+test('route: an agent\'s --every-project quiet list carries the message only on rows of its own projects', async (t) => {
+  const BOARD = 'BOARDTOKEN_test_11181_quietwhy_0123456789abcdef';
+  const was = { on: boardAuthState.on, token: boardAuthState.token };
+  boardAuthState.on = true;
+  boardAuthState.token = BOARD;
+  const minted = sendertoken.mint('mara');
+  t.after(() => { boardAuthState.on = was.on; boardAuthState.token = was.token; });
+  assert.ok(minted.ok, 'could not mint mara\'s token');
+  const get = async (q, headers) => { const r = await fetch(`${base}/api/tasks?${q}`, { headers }); return { code: r.status, json: await r.json() }; };
+  const both = { 'x-kosmos-board-token': BOARD, 'x-kosmos-agent-token': minted.token };
+  const res = await get('all=1&order=state&state=open&quietDays=7&every=1', both);
+  assert.equal(res.code, 200, JSON.stringify(res.json));
+  const row = (body, pid, n) => body.tasks.find((x) => x.projectId === pid && x.number === n);
+  const other = row(res.json, otherId, Q.other);
+  assert.ok(other, 'the other project\'s quiet task was not listed, so nothing below is tested: ' + JSON.stringify(res.json.tasks.map((x) => x.sentence)));
+  assert.equal(other.notMember, true);
+  assert.equal(other.lastSaid, undefined, 'a project the agent is not on gave away its last message');
+  assert.ok(!JSON.stringify(res.json).includes('the private word'), 'the message text reached the answer');
+  /* CONTROL: its own project's row, in the same answer, carries its message. */
+  assert.deepEqual(row(res.json, quietId, Q.talked).lastSaid, { text: '   waiting on "the" [export] from finance', by: 'mara' });
+  /* CONTROL: the person (the board token alone) reads every project, so the same row carries its message there. */
+  const person = await get('all=1&order=state&state=open&quietDays=7', { 'x-kosmos-board-token': BOARD });
+  assert.equal(person.code, 200, JSON.stringify(person.json));
+  assert.deepEqual(row(person.json, otherId, Q.other).lastSaid, { text: 'the private word on it', by: 'otto' });
 });
 
 // ── Windows: tools/windows/kosmos-cli.js ────────────────────────────────────
