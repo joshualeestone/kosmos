@@ -3046,6 +3046,8 @@ do {
     check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: { pinPost(row) },")
           && roomView.contains("if let pin { Button(Board.roomPinAction, action: pin) }"), "a room post's sheet and VoiceOver offer Pin to the top")
     check(extras.contains("row(Board.roomPinAction, \"pin\") { after(pin); dismiss() }"), "the sheet's row runs the pin once it has gone")
+    // The sheet, the keyboard-up panel and panelFits all size themselves from smallHeight, which counts every row it holds.
+    check(extras.contains("+ (t.pin != nil ? rowH + 12 : 0) + 24)"), "the sheet's height counts the Pin row, so its last row is not cut off")
     check(roomView.contains("defer { store.unpinned(p.kind, in: project.id) }") && projectsView.contains("func unpinned(_ kind: String, in project: String) {"),
           "an Unpin's pin leaves the strip in the same step its Undo goes up")
 }

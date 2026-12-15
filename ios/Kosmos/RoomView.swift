@@ -848,6 +848,7 @@ struct RoomView: View {
             .scrollDisabled(pinLinesHeight <= cap)
             .frame(height: min(pinLinesHeight, cap))
             .background(Palette.card)
+            .overlay(alignment: .bottom) { Divider() }   // the board's border-bottom on .pj-pins
             .accessibilityElement(children: .contain)
         }
     }
