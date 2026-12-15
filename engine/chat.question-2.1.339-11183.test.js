@@ -103,3 +103,33 @@ test('#11183 a press on a 2.1.339 tab answers it by its digit', async () => {
     assert.deepEqual([r2.ok, idle.keys()], [false, []]);
   } finally { board.restore(); }
 });
+
+test('#11183 the 2.1.339 permission prompt, with its capitals, is read as one', () => {
+  const p = screen('permission-prompt-create-2.1.339');
+  assert.match(p, /^ Tab to amend · ctrl\+x r to report unwanted prompt · Esc to cancel$/m, 'fixture: not the capitalised footer');
+  assert.equal(status.claudePermissionPromptKind(p), 'wording');
+  const r = status.claudePermissionPrompt(p);
+  assert.ok(r, 'the 2.1.339 permission prompt read nothing');
+  assert.match(r.question, /^Do you want to create outside-11183\.txt\?/);
+  assert.deepEqual(r.options.map((o) => o.n), [1, 2, 3]);
+  assert.equal(status.claudeQuestionMenuUp(p), false, 'a permission prompt read as a question form');
+  assert.equal(status.classify({ command: '2.1.339', dead: false, width: 100, height: 40 }, p).because, 'it is waiting for your approval');
+});
+
+/* Every capture in test-support/claude-screens, with "enter/esc/space/tab to" capitalised as 2.1.339 writes them, reads
+   exactly as the capture does: the capitals change nothing else, on any form or prompt (and on a highlighted Submit or
+   free row of the tick-several form, whose hint is compared in lower case by claudeQuestionMenu and by the walk to Submit). */
+test('#11183 every capture reads the same with its key words capitalised', () => {
+  const dir = path.join(__dirname, '..', 'test-support', 'claude-screens');
+  const cap = (s) => s.replace(/\b(enter|esc|space|tab) to /g, (m, w) => w[0].toUpperCase() + w.slice(1) + ' to ');
+  const read = (t) => JSON.stringify([status.claudeQuestionMenu(t), status.claudeQuestionMenuUp(t), status.claudePermissionPromptKind(t),
+    status.claudePermissionPrompt(t), status.claudeAskMultiWhere(t), status.classify({ command: '2.1.345', dead: false, width: 100, height: 40 }, t).because]);
+  let changed = 0;
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.txt'))) {
+    const t = fs.readFileSync(path.join(dir, f), 'utf8');
+    if (cap(t) === t) continue;
+    changed += 1;
+    assert.equal(read(cap(t)), read(t), f);
+  }
+  assert.ok(changed > 40, 'fixture: few captures had a lower-case key word to capitalise (' + changed + ')');
+});
