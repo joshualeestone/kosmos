@@ -2531,7 +2531,7 @@ struct ChatView: View {
         dmPinNote = nil; flashedRow = nil; pinGoTo = nil; pinFocusWanted = nil; pinFocusToken &+= 1; pinFocus = nil
     }
 
-    // VoiceOver's focus to the Undo or Unpin button, set on the next main-queue turn (after this turn's state change) on a
+    // VoiceOver's focus to the Undo or Unpin button, set shortly after this turn's state change (setPinFocusSoon) on a
     // copy drawn now, and on any copy that appears while the request stands. The request stands for its whole window, used
     // or not: a copy rebuilt in that time (the strip's re-measure) takes focus again, which also means a person who moves
     // VoiceOver away within that second is brought back if the button is rebuilt. It is dropped when the window ends, so it
@@ -2542,14 +2542,19 @@ struct ChatView: View {
         pinFocusWanted = f
         pinFocusToken &+= 1
         let token = pinFocusToken
-        if (pinDrawn[f] ?? 0) > 0 { DispatchQueue.main.async { if pinFocusWanted == f { pinFocus = f } } }
+        if (pinDrawn[f] ?? 0) > 0 { setPinFocusSoon(f) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusWindow) { if pinFocusToken == token { pinFocusWanted = nil } }
     }
     private func pinShown(_ f: PinFocus) {
         pinDrawn[f, default: 0] += 1
         guard pinFocusWanted == f else { return }
         pinFocus = nil   // a rebuilt copy: the value may already be f, and setting an equal value moves nothing
-        DispatchQueue.main.async { if pinFocusWanted == f { pinFocus = f } }
+        setPinFocusSoon(f)
+    }
+    // After a clear, the value is set a moment later rather than on the next main-queue turn, so the clear is drawn first
+    // and the two do not reach SwiftUI as one unchanged value. The delay is judged, not measured (Board.dmPinFocusSet).
+    private func setPinFocusSoon(_ f: PinFocus) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusSet) { if pinFocusWanted == f { pinFocus = f } }
     }
     private func pinGone(_ f: PinFocus) { pinDrawn[f] = max(0, (pinDrawn[f] ?? 0) - 1) }
 
