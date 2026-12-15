@@ -41,5 +41,5 @@ only the usage, so the agent could believe the message had gone.
 
 ## Order with other open PRs
 
-Built on main at 216b6e9c3b. #11127, #11133, #11132 and #11136 change the same two files; only #11132 (reply --pin)
-changes lines next to these. Rebased before the last review round.
+Rebased on main at 875f431c03, which has #11120 and #11136. #11127, #11133 and #11132 are open and change the same two
+files; only #11132 (reply --pin) changes lines next to these (reply's usage text).
