@@ -3043,9 +3043,12 @@ do {
           "the strip is capped at 40% of the room's height, as the board's 40vh")
     check(projectsView.contains("pins = [:]; pinNotes = [:]"), "another account or computer starts with no pins (reset)")
     check(roomView.contains("if let arch = archiveShown { archiveHead(arch) }\n            pinStrip   // kosmos#11129"), "the strip shows above the thread, in the archive and a search too")
-    check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: { pinPost(row) },")
+    check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: Board.roomPinPostOk(row.id) ? { pinPost(row) } : nil,")
           && roomView.contains("if let pin { Button(Board.roomPinAction, action: pin) }"), "a room post's sheet and VoiceOver offer Pin to the top")
     check(extras.contains("row(Board.roomPinAction, \"pin\") { after(pin); dismiss() }"), "the sheet's row runs the pin once it has gone")
+    check(Board.roomPinPostOk("m12") && !Board.roomPinPostOk("x-1") && !Board.roomPinPostOk("m0") && !Board.roomPinPostOk("pending-3")
+          && roomView.contains("pin: Board.roomPinPostOk(row.id) ? { pinPost(row) } : nil"),
+          "Pin to the top is offered only on a post the server has numbered, as the board's")
     // The sheet, the keyboard-up panel and panelFits all size themselves from smallHeight, which counts every row it holds.
     check(extras.contains("+ (t.pin != nil ? rowH + 12 : 0) + 24)"), "the sheet's height counts the Pin row, so its last row is not cut off")
     check(roomView.contains("defer { store.unpinned(p.kind, in: project.id) }") && projectsView.contains("func unpinned(_ kind: String, in project: String) {"),
