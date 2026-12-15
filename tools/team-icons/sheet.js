@@ -4,7 +4,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const pw = require('playwright');
-const icons = require('./icons.js');
+const { draw } = require('./draw.js');
+const first = require('./icons.js');
+const icons = { svg: (k) => draw(k, first[k]) };
 const [art, out] = process.argv.slice(2);
 const NAMES = { marketing: 'Marketing', sales: 'Sales', support: 'Support', accounting: 'Accounting', website: 'Website', home: 'Home', hr: 'People and HR', ecommerce: 'Online store',
   'wedding-planning': 'Wedding planning', 'meal-planning': 'Meal planning', 'learning-and-tutoring': 'Learning', finance: 'Finance' };

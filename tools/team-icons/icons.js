@@ -63,7 +63,3 @@ module.exports = {
     <g fill="${D}"><rect x="146" y="172" width="64" height="26" rx="13"/></g>
     <circle cx="164" cy="104" r="42" fill="#F3B63F"/><path d="M179 92c-3-6-8-8-15-8-9 0-15 4-15 10 0 14 30 6 30 20 0 6-6 10-15 10-8 0-13-3-16-9M164 76v8M164 124v8" fill="none" stroke="#2D3142" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>`],
 };
-module.exports.svg = (key, size = 256) => {
-  const [a, b, art] = module.exports[key];
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="${size}" height="${size}"><defs><linearGradient id="g-${key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="256" height="256" rx="58" fill="url(#g-${key})"/>${art}</svg>`;
-};
