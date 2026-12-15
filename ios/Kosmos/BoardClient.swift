@@ -1506,7 +1506,7 @@ final class BoardClient: ObservableObject {
             guard let row = sample.rows.last(where: { r in
                 r.atRaw == at && Board.dmPinOk(r) && (agentRow ? r.who == .agent : from.map { $0.isEmpty ? r.who == .person : r.who == .agent } ?? true)
             }) else { return Board.DMPinAnswer(status: 404, pin: nil, replaced: false, newer: false) }
-            let pin = Board.sampleDMPin(row, session: agent.session)
+            let pin = Board.localDMPin(row, session: agent.session)
             sampleDMPins[agent.session] = pin
             return Board.DMPinAnswer(status: 200, pin: pin, replaced: had != nil && (had?.at != pin.at || had?.from != pin.from), newer: false)
         }
@@ -2229,7 +2229,7 @@ final class BoardClient: ObservableObject {
         // kosmos#11129: KOSMOS_SAMPLE_DMPIN=1 pins Dana's newest reply as the current decision, pinned by the person, for the
         // strip's design shots.
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN"] == "1", let row = sampleThreads["dana"]?.rows.last(where: { $0.who == .agent }) {
-            sampleDMPins["dana"] = Board.sampleDMPin(row, session: "dana")
+            sampleDMPins["dana"] = Board.localDMPin(row, session: "dana")
         }
         // Eli's shows a permission prompt (#7016): a command that deletes files, with a lasting choice under Show details.
         let eli = #"{"messages":[{"at":"2026-10-23T14:20:00Z","text":"The export folder still holds last week's files.","from":"eli"},{"at":null,"text":"Do you want to proceed?","from":"eli","kind":"question","permission":{"kind":"delete","title":"Bash command","says":"Clear last week's export before the new one","target":"rm -rf exports/2026-10-16","detail":"Bash command\n\n  rm -rf exports/2026-10-16\n  Clear last week's export before the new one","reason":"Commands that delete files always ask first.","allow":1,"deny":3}}],"olderCount":0,"question":{"text":"Do you want to proceed?"},"asking":true,"asked":"Do you want to proceed?","presence":"on","options":[{"n":1,"label":"Yes"},{"n":2,"label":"Yes, and don't ask again for rm commands in this folder","lasting":true},{"n":3,"label":"No, and tell Claude what to do differently"}]}"#
