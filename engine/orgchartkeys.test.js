@@ -519,17 +519,17 @@ test('kosmos#11130: the fallback reads the flat error shape, never follows a Sto
     const late = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
     assert.match(late.because, /cannot use gpt-6\.3-astra/, late.because);
     assert.equal(seen.length, 1, 'too little time left for the fallback');
-    // A fallback that runs gets only what the first request left: the read ends at the 8 s budget, not 3.2 s + 8 s.
+    // A fallback that runs gets only what the first request left: the read ends at the 8 s budget, not 4 s + 8 s.
     seen = [];
     reply = () => (model() === 'gpt-6.3-astra'
-      ? { status: 404, body: { error: { code: 'model_not_found' } }, delay: 3200 }
+      ? { status: 404, body: { error: { code: 'model_not_found' } }, delay: 4000 }
       : { status: 200, body: ANSWER.openai(), delay: 20000 });
     const t0 = Date.now();
     const slow = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
     const took = Date.now() - t0;
     assert.equal(seen.length, 2);
     assert.match(slow.because, /took too long/, slow.because);
-    assert.ok(took < 9600, 'one budget for the whole read, took ' + took + ' ms');
+    assert.ok(took < 10000, 'one budget for the whole read, took ' + took + ' ms');
   } finally { keys.setTimeoutMs(null); }
 });
 
