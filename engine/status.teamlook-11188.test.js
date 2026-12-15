@@ -41,6 +41,14 @@ test('a running agent: the team on its card and on its project membership; one m
   assert.deepEqual(members.map((m) => [m.sessionName, m.team]), [['derek', WANT], ['dana', null]]);
 });
 
+test('a project member whose card is not tied to the agent of that name shows no team', () => {
+  const card = { sessionName: 'derek', name: 'derek', isNamedOurs: true, state: 'idle', team: WANT };
+  const p = projects.create({ name: 'Tie', agents: ['derek'], roster: [card] });
+  const teamOn = (c) => projects.list([c]).find((x) => x.id === p.id).agents[0].team;
+  assert.deepEqual(teamOn(card), WANT, 'control: the same card, tied');
+  assert.equal(teamOn({ ...card, isNamedOurs: false }), null);
+});
+
 test('a stopped agent keeps its team', (t) => {
   store.writeProfile('ghost', { fromTeam: 'support-inbox', displayName: 'Ghost' });
   status.setCreatedSource(() => ['ghost']);
