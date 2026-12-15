@@ -630,15 +630,16 @@ object Rooms {
 
     /**
      * kosmos#11154 (agreed for both phones on #11153): the place to read earlier messages from once the Mac refused
-     * [refused], because the row it named has gone: the oldest shown row after it. After is the Mac's order, the stored
-     * time as text and then the number. Null when no shown row is after it, or when [refused] is not a time this
-     * compares ([isoZ]).
+     * [refused], because the row it named has gone: the oldest shown row with a later stored time, compared as
+     * text. Never a higher number at the same time: the Mac refuses "<at>|<k>" when it has no more than k rows of that
+     * time, so it refuses those too. Null when no shown row is later, or when [refused] is not a time this compares
+     * ([isoZ]).
      */
     fun placeAfter(rows: List<Row>, refused: String): String? {
         val from = placeParts(refused) ?: return null
         val order = compareBy<Pair<String, Int>>({ it.first }, { it.second })
         return rows.mapNotNull { r -> r.place?.let { p -> placeParts(p)?.let { it to p } } }
-            .filter { order.compare(it.first, from) > 0 }
+            .filter { it.first.first > from.first }
             .minWithOrNull { a, b -> order.compare(a.first, b.first) }?.second
     }
 

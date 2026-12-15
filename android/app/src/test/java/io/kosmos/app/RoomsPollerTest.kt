@@ -352,7 +352,7 @@ class RoomsPollerTest {
         assertEquals(listOf("m3", "m4", "m5", "m6", "m7", "m8"), ids(p))
     }
 
-    @Test fun aRowSharingTheRefusedRowsTimeIsTheNextPlace() = runBlocking {
+    @Test fun aRefusedTimeIsLeftForTheNextLaterOneAndNothingIsSkipped() = runBlocking {
         // a (the oldest shown) and b share a time with x and y, not shown yet; a and b go.
         val t = minute(3)
         val m = FakeMac(listOf("x" to t, "y" to t, "a" to t, "b" to t, "n" to minute(5), "o" to minute(6)))
@@ -361,7 +361,7 @@ class RoomsPollerTest {
         assertEquals("premise: the place is inside the shared time", t + "|2", p.room.value!!.older!!.cursor)
         m.drop("a", "b"); m.cursors.clear()
         p.loadOlder(mac)
-        assertEquals("the next number of the same time first, then the next time", listOf<String?>("$t|2", "$t|3", minute(5) + "|0"), m.cursors)
+        assertEquals("the next later time, not the same time again", listOf<String?>("$t|2", minute(5) + "|0"), m.cursors)
         assertTrue("x and y, never shown before, are read", ids(p).containsAll(listOf("x", "y")))
     }
 
