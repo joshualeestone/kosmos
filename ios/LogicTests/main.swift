@@ -8343,8 +8343,11 @@ do {
           "VoiceOver offers it too, by its own words")
     check(chatView.contains("pinStrip   // kosmos#11129") && chatView.contains("expireUndo(token, after: Board.dmPinUndoSeconds)"),
           "the strip is drawn above the conversation, and the Undo expires after eight seconds")
-    check(chatView.contains("dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil"),
-          "another account or computer starts with no pin")
+    check(chatView.contains("dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil")
+          && chatView.components(separatedBy: "resetPin()").count - 1 == 3,
+          "another agent in place, or another account or computer, starts with no pin (resetPin, defined once and called twice)")
+    check(chatView.components(separatedBy: "asked.session == agent.session").count - 1 == 4,
+          "a pin, Unpin, Undo or whole-message answer for another agent is dropped")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

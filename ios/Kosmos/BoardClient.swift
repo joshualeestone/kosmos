@@ -1524,7 +1524,7 @@ final class BoardClient: ObservableObject {
         #if DEBUG
         if sampleThreads[agent.session] != nil {
             guard let now = sampleDMPins[agent.session] else { return .done }
-            if now.at != pin.at { return .newer }
+            if now.at != pin.at || now.from != pin.from { return .newer }
             sampleDMPins[agent.session] = nil
             return .done
         }
