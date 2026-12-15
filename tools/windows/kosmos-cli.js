@@ -140,7 +140,7 @@ const USAGE = {
   notice: 'Usage: kosmos notice --from "<source>" --stdin <project-id>   (a job on this computer writes a line into a room in Kosmos\'s own voice, the text on stdin, its line breaks kept (agents reading the room see it on one line), at most 4000 characters; <source> names the job, such as "builder alarm")',
   task: [
     'Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|review|done-when|check|hold|unhold|repeat|ran|told|wake|edit>',
-    '  kosmos task list <project-id> [--state open|built|held|done]  list this project\'s unfinished tasks, open first',
+    '  kosmos task list <project-id> [--state open|built|held|done]  this project\'s tasks: with nothing after it, its unfinished ones, open first',
     '  kosmos task list <project-id> --all                          the same with its finished tasks too',
     '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each',
     '  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)',
@@ -2131,7 +2131,7 @@ async function taskListAcross(ctx, args) {
 
 async function taskList(ctx, args) {
   const project = args[0];
-  if (!project) { ctx.err('Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, --every-project or --mine)'); return 2; }
+  if (!project) { ctx.err('Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or, with no project: --all, --every-project or --mine)'); return 2; }
   if (project === '--all' || project === '--every-project' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args);   // kosmos#8867: <project-id> --mine
   if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }   // kosmos#9477
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }   // kosmos#8867: anywhere else, refused, never ignored
