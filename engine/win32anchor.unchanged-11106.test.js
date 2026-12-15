@@ -14,6 +14,16 @@ const path = require('node:path');
 const anchor = require('./win32anchor');
 const swap = require('./win32swap');
 
+/* As engine/win32anchor.test.js does (#2603): ensureAnchored with platform win32 makes a backslash path, which on a
+   Mac is one folder name relative to the cwd. Run from a temp cwd so it never lands in the worktree. */
+const ORIG_CWD = process.cwd();
+const LEAK_CWD = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-win32-cwd-11106-'));
+process.chdir(LEAK_CWD);
+test.after(() => {
+  try { process.chdir(ORIG_CWD); } catch { /* the process is ending anyway */ }
+  try { fs.rmSync(LEAK_CWD, { recursive: true, force: true }); } catch { /* best effort */ }
+});
+
 const HOME = 'C:\\Users\\jo';
 const OLD = new Date('2020-01-02T03:04:05Z');
 
