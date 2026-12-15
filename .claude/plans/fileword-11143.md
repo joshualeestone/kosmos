@@ -43,7 +43,8 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, first at dd2b57262, now 5fff
   run kosmos reply with no --file."), then #11139's here-string text: that text says "after the command" and names none,
   which reads as the one just run, with --file (review round 5).
 - **From PowerShell** the second line is #11139's here-string line, not `--stdin`, because a pipe there never arrives.
-- **A reply sent with --pin keeps --pin in the command it names** (`kosmos reply --stdin --pin < reply.md`). The board pins a
+- **A reply or post sent with --pin keeps --pin in the command it names** (`kosmos reply --stdin --pin < reply.md`, and `kosmos post
+  --stdin --pin decision <its id> < message.md`, the post's found in review round 7; its word is named only when it is one a board can pin by). The board pins a
   file-only reply as the current decision (kosmos#11115, on main since this branch was first built), so without it, following the
   hint would leave the file with no words pinned, and the words not. The lines come before what the pin did, as for a post.
   Weakest premise: somebody who meant to pin the file itself loses that pin if they then follow the hint; it is for words that
@@ -61,4 +62,5 @@ to. CONTROLS: words on the command line get no such line, the command the line n
 `--stdin --file` sends both. Every case checks the exit status (3 when not everyone is confirmed). Proved able to fail: deleting each of the 10 call sites alone, and sending the Windows
 not-everyone-confirmed lines to the wrong stream, each turn it red (11 of 11); so does dropping the not-confirmed flag on either CLI (2 of 2), and giving the full hint where some files did not
 go, on either CLI, or dropping the PowerShell cause-only wording (7 of 7). With --pin: dropping it from the command
-on either CLI, and saying the lines after the pin's (3 of 3). These 3 were run on the rebased code; the others before it.
+on either CLI, dropping it from the post's command on either CLI,
+naming a word no board can pin by on either, and saying the lines after the pin's (7 of 7). These 7 were run on the rebased code; the others before it.
