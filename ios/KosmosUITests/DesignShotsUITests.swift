@@ -207,7 +207,9 @@ final class DesignShotsUITests: XCTestCase {
     func testADirectMessageSheetWithPin() throws {
         try gate()
         for dark in [false, true] {
-            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_SHEET": "1"], dark: dark)
+            // KOSMOS_SAMPLE_DMPIN: only the pin shots' sample takes pins, so the sheet offers Pin.
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_SHEET": "1",
+                              "KOSMOS_SAMPLE_DMPIN": "1"], dark: dark)
             let pin = app.buttons["Pin as the current decision"]
             XCTAssertTrue(pin.waitForExistence(timeout: 30), "the sheet did not open with Pin as the current decision")
             XCTAssertFalse(app.buttons["Pin to the top"].exists, "the direct chat's sheet says the room's words")

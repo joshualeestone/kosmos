@@ -8344,7 +8344,12 @@ do {
     check(chatView.contains("pinStrip   // kosmos#11129") && chatView.contains("expireUndo(token, after: Board.dmPinUndoSeconds)"),
           "the strip is drawn above the conversation, and the Undo expires after eight seconds")
     let boardClientSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/BoardClient.swift"), encoding: .utf8)) ?? ""
-    check(boardClientSrc.contains("func thread(") || boardClientSrc.count > 1000, "BoardClient.swift was read")
+    check(boardClientSrc.contains("sampleDMPins[\"dana\"] = Board.localDMPin(row, session: \"dana\")"), "BoardClient.swift was read")
+    // Every design shot that looks for Pin launches the sample that takes pins.
+    let shotsSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/KosmosUITests/DesignShotsUITests.swift"), encoding: .utf8)) ?? ""
+    let pinShots = shotsSrc.components(separatedBy: "func test").filter { $0.contains("\"Pin as the current decision\"") || $0.contains("dm-pin-") }
+    check(!pinShots.isEmpty && pinShots.allSatisfy { $0.contains("\"KOSMOS_SAMPLE_DMPIN\": \"1\"") },
+          "every design shot that looks for Pin or the strip launches with KOSMOS_SAMPLE_DMPIN=1")
     // PR #11160's CI: a bubble the strip did not go to draws no ring, and only the pin shots' sample takes pins.
     check(chatView.contains("ZStack {\n            if on {\n                RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RoomBubble.flashGold, lineWidth: 2).padding(-4)")
           && !chatView.contains(".opacity(on ? 1 : 0)")
