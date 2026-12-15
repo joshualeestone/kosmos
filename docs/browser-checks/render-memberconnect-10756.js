@@ -20,6 +20,11 @@
  *   M10 Kosmos+ names another company at Connect than the offer did: nothing is enrolled, the offer names the new one,
  *      and the line asks for the press again.
  *   M11 a sign-out forgets the account's membership: signed in again as somebody in no company, no offer shows.
+ *   M12 kosmos#11198, invited and not yet a member: the offer opens the block above the code entry, naming the company as
+ *      text (a name with markup in it stays text) and what joining gives it; Join sends the invite's id where a code goes,
+ *      through the same preview, ticket and enroll; joined.
+ *   M13 the invite went since it was offered: the line says so, its offer goes, another company's stays, nothing joined.
+ *   M14 Cancel sets the invites aside; opening again shows them. M15 at phone width they stay inside the window.
  *   M8 no page errors.
  */
 const path = require('node:path');
@@ -49,11 +54,15 @@ function harness() {
       const org = { name: kind === 'family' ? 'The Rivera family' : 'Acme', slug: 'acme', kind: kind === 'family' ? 'family' : 'company' };
       if (u.endsWith('/api/org/preview') && body && body.member === true && body.peek === true) {
         if (kind === 'fail') return enc({ ok: false, member: null });
-        return enc(kind === 'none' ? { ok: false, member: false } : { ok: true, member: true, org });
+        return enc(kind === 'none' ? { ok: false, member: false, ...(window.__invites ? { invites: window.__invites } : {}) } : { ok: true, member: true, org });
       }
       if (u.endsWith('/api/org/preview') && body && body.member === true) {
         if (window.__connectRefused) return enc({ ok: false, code: 'org_not_member', because: 'You are not in a company.' });
         return enc({ ok: true, move: true, org: window.__previewOrg || org, role: 'member', consent, ticket: 'tk-member' });
+      }
+      if (u.endsWith('/api/org/preview') && body && /^invite:/.test(String(body.code))) {
+        if (window.__inviteGone) return enc({ ok: false, code: 'org_invite_gone', because: 'gone' });
+        return enc({ ok: true, org, role: 'member', consent, ticket: 'tk-invite' });
       }
       if (u.endsWith('/api/org/preview')) return enc({ ok: false, because: 'unexpected preview' });
       if (u.endsWith('/api/org/leave')) { window.__joined = false; return enc({ ok: true, localOnly: true }); }
@@ -214,6 +223,64 @@ const posts = (pg) => pg.evaluate(() => window.__org.filter((x) => x.method === 
       member: await ps.evaluate(() => PLUS_ORG.member) };
     chk(m11.before && !m11.after && m11.peeks >= 2 && m11.member === null, 'M11 a sign-out forgets the membership; the next account is asked afresh', JSON.stringify(m11));
     await ps.close();
+
+    // M12 (kosmos#11198)
+    const A = 'a'.repeat(24), B = 'b'.repeat(24);
+    const offer = () => ([a, b, n]) => { window.__invites = [{ id: a, name: n }, { id: b, name: 'Birch' }]; };
+    const openInvited = async (name, width, gone) => {
+      const p = await browser.newPage({ viewport: { width, height: 900 } });
+      await p.addInitScript(offer(), [A, B, name]);
+      if (gone) await p.addInitScript(() => { window.__inviteGone = true; });
+      p.on('pageerror', (e) => errs.push('invited: ' + e.message));
+      await p.addInitScript(harness(), [CONSENT]);
+      await p.addInitScript(() => { window.__kind = 'none'; });
+      await p.goto(PAGE);
+      await pastFirstRun(p);
+      await p.evaluate(() => { showTab('settings'); settingsGo('plus'); });
+      await p.waitForSelector('.plus-org-invited-join', { state: 'visible', timeout: 10000 }).catch(() => {});
+      return p;
+    };
+    const joins = (p) => p.evaluate(() => [...document.querySelectorAll('.plus-org-invited-join')].filter((b) => b.getClientRects().length).map((b) => b.textContent));
+    const odd = 'Acme <img src=x onerror=alert(1)>';
+    const pi = await openInvited(odd, 1200);
+    const m12 = { joins: await joins(pi), box: await text(pi, 'plus-org-invited'), img: await pi.evaluate(() => document.querySelectorAll('#plus-org-invited img').length),
+      above: await pi.evaluate(() => document.getElementById('plus-org-invited').getBoundingClientRect().bottom <= document.getElementById('plus-org-code').getBoundingClientRect().top),
+      member: await shown(pi, 'plus-org-member'), hint: await text(pi, 'plus-org-code-hint') };
+    const b12 = (await posts(pi)).length;
+    await pi.click('.plus-org-invited-join').catch(() => {});
+    await pi.waitForFunction(() => !document.getElementById('plus-org-in').hidden || document.getElementById('plus-org-msg').textContent !== '', null, { timeout: 5000 }).catch(() => {});
+    const s12 = (await posts(pi)).slice(b12);
+    const after12 = { in: await shown(pi, 'plus-org-in'), box: await shown(pi, 'plus-org-invited'), msg: await text(pi, 'plus-org-msg') };
+    chk(m12.joins.length === 2 && m12.joins[0] === 'Join ' + odd && m12.img === 0 && m12.above && !m12.member && m12.hint === 'Or enter a code from another company or family.'
+        && m12.box.includes('the company sees its agents, projects and token use, and can back up its files. Join only a company you know.')
+        && s12.length === 2 && JSON.stringify(s12[0]) === JSON.stringify({ path: '/api/org/preview', body: { code: 'invite:' + A } })
+        && JSON.stringify(s12[1]) === JSON.stringify({ path: '/api/org/enroll', body: { code: 'invite:' + A, accepted: true, ticket: 'tk-invite' } })
+        && after12.in && !after12.box && after12.msg === '',
+      'M12 invited: the offer names the company as text and what joining gives it; Join goes the way a code goes, with the invite', JSON.stringify({ m12, s12, after12 }));
+    await pi.close();
+
+    // M13
+    const pg13 = await openInvited('Acme', 1200, true);
+    await pg13.click('.plus-org-invited-join').catch(() => {});
+    await pg13.waitForFunction(() => document.getElementById('plus-org-msg').textContent !== '', null, { timeout: 5000 }).catch(() => {});
+    const m13 = { msg: await text(pg13, 'plus-org-msg'), joins: await joins(pg13), in: await shown(pg13, 'plus-org-in'), enrolls: (await posts(pg13)).filter((x) => x.path === '/api/org/enroll').length,
+      off: await pg13.evaluate(() => document.querySelector('.plus-org-invited-join') && document.querySelector('.plus-org-invited-join').disabled) };
+    chk(m13.msg === 'That invite is no longer waiting. Ask your company for a new one.' && JSON.stringify(m13.joins) === '["Join Birch"]' && !m13.in && m13.enrolls === 0 && m13.off === false,
+      'M13 an invite that went: said, its offer gone, the other still there to press, nothing joined', JSON.stringify(m13));
+
+    // M14
+    await pg13.evaluate(() => plusOrgCancel());
+    const closed14 = { out: await shown(pg13, 'plus-org-out'), opener: await shown(pg13, 'plus-org-open') };
+    await pg13.click('#plus-org-open').catch(() => {});
+    const m14 = await joins(pg13);
+    chk(!closed14.out && closed14.opener && JSON.stringify(m14) === '["Join Birch"]', 'M14 Cancel sets the invites aside; opening again shows them', JSON.stringify({ closed14, m14 }));
+    await pg13.close();
+
+    // M15: a company name at its longest (the server's 80), with nowhere to break.
+    const p15 = await openInvited('W'.repeat(80), 390);
+    const m15 = await p15.evaluate(() => [...document.querySelectorAll('#plus-org-invited p, #plus-org-invited button')].map((e) => Math.round(e.getBoundingClientRect().right)));
+    chk(m15.length === 6 && m15.every((r) => r <= 390), 'M15 at 390 px a long company name stays inside the window', JSON.stringify(m15));
+    await p15.close();
 
     chk(errs.length === 0, 'M8 no page errors', errs.join(' | '));
   } finally {

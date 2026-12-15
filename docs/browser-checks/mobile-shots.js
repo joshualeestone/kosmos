@@ -3162,7 +3162,7 @@ const SCREENS = [
   { name: 'plus-org-invited', owner: 'Renet Tilley', noServiceWorker: true, go: async (page) => {
     await orgConnected(page, false);
     await page.route('**/api/org/preview', (r) => r.fulfill({ status: 200, contentType: 'application/json',
-      body: JSON.stringify({ ok: false, member: false, invites: [{ id: 'inv_sample', name: 'Northwind Design', kind: 'company' }] }) }));
+      body: JSON.stringify({ ok: false, member: false, invites: [{ id: 'inv_sample', name: 'Northwind Design' }] }) }));
     await at(page, '?tab=settings&sec=plus');
     await page.waitForSelector('.plus-org-invited-join', { state: 'visible', timeout: 10000 });
     await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'center' }));

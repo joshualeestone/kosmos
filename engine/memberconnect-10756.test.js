@@ -94,3 +94,31 @@ test('#10756: memberPeek says the name and kind only; not a member is false; a f
   assert.deepEqual(await org.memberPeek({ root: a, remote: remote({ member: true, org: { name: 'no id' } }) }), { member: null }, 'a member with an unusable org was said to be no member');
   assert.equal(org.readEnrollment({ root: a }), null, 'a peek bound something');
 });
+
+test('#11198: a peek for somebody in no company carries the invites waiting for them, cleaned; none is no field', async (t) => {
+  const a = root(t);
+  const id = 'a1'.repeat(12);
+  const peek = (invites) => org.memberPeek({ root: a, remote: remote({ member: false, invites }) });
+  assert.deepEqual(await peek([{ id, name: 'Acme', role: 'admin', email: 'x' }, { id: 'A1'.repeat(12), name: 'Upper' }, { id: 'short', name: 'Short' },
+    { id: 'b2'.repeat(12), name: '' }, { id: 'c3'.repeat(12) }, null, 'x']), { member: false, invites: [{ id, name: 'Acme' }] });
+  for (const none of [[], undefined, null, 'x', {}]) assert.deepEqual(await peek(none), { member: false }, JSON.stringify(none));
+  assert.equal((await peek(Array.from({ length: 9 }, (_, i) => ({ id: String(i).repeat(24), name: 'C' + i })))).invites.length, 5);
+});
+
+test('#11198: an invite is previewed and joined where a code goes, and nothing shaped otherwise is sent', async (t) => {
+  const a = root(t);
+  const sent = [];
+  const rm = { macRequest: async (method, route, body) => { sent.push({ route, body }); return { ok: false, because: 'org_invite_gone' }; } };
+  const code = 'invite:' + 'a1'.repeat(12);
+  const p = await org.preview(code, { root: a, remote: rm });
+  assert.equal(p.code, 'org_invite_gone');
+  assert.equal(p.because, 'That invite is no longer waiting. Ask your company for a new one.');
+  const e = await org.enroll(code, true, { root: a, remote: rm });
+  assert.equal(e.code, 'org_invite_gone');
+  assert.deepEqual(sent.map((s) => [s.route, s.body.code]), [['/v1/mac/org/redeem', code], ['/v1/mac/org/enroll', code]]);
+  for (const bad of ['invite:', 'invite:xyz', code + '0', 'other:' + 'a1'.repeat(12)]) {
+    assert.equal((await org.preview(bad, { root: a, remote: rm })).ok, false, bad);
+    assert.equal((await org.enroll(bad, true, { root: a, remote: rm })).ok, false, bad);
+  }
+  assert.equal(sent.length, 2, 'a malformed invite was sent');
+});
