@@ -3049,7 +3049,9 @@ do {
     check(cardAt != nil && gapAt != nil && cardAt!.upperBound <= gapAt!.lowerBound, "8 pt of plain room sits between the need-you banner and the strip, only while the banner shows")
     check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: Board.roomPinPostOk(row.id) ? { pinPost(row) } : nil,")
           && roomView.contains("if let pin { Button(Board.roomPinAction, action: pin) }"), "a room post's sheet and VoiceOver offer Pin to the top")
-    check(extras.contains("row(Board.roomPinAction, \"pin\") { after(pin); dismiss() }"), "the sheet's row runs the pin once it has gone")
+    // The row's words are the target's pinLabel (a direct chat's are its own, kosmos#11129), the room's unless set.
+    check(extras.contains("row(target.pinLabel, \"pin\") { after(pin); dismiss() }") && extras.contains("var pinLabel: String = Board.roomPinAction"),
+          "the sheet's row runs the pin once it has gone, in the room's words unless the target gives its own")
     check(Board.roomPinPostOk("m12") && !Board.roomPinPostOk("x-1") && !Board.roomPinPostOk("m0") && !Board.roomPinPostOk("pending-3")
           && roomView.contains("pin: Board.roomPinPostOk(row.id) ? { pinPost(row) } : nil"),
           "Pin to the top is offered only on a post the server has numbered, as the board's")

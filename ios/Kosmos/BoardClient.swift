@@ -1038,6 +1038,7 @@ final class BoardClient: ObservableObject {
                 sample = Board.Thread(rows: Array(sample.rows.dropFirst()) + [row], olderCount: sample.olderCount + 1, choices: sample.choices)
                 sampleThreads[session] = sample
             }
+            sample.pinned = sampleDMPins[session]   // kosmos#11129: the sample's current decision, as a read carries it
             return .thread(sample)
         }
         #endif
@@ -1490,6 +1491,61 @@ final class BoardClient: ObservableObject {
         return Board.deleteResult(status: answer?.1.statusCode ?? 0, body: answer?.0)
     }
 
+    // MARK: A direct conversation's current decision (kosmos#11129; the board's kosmos#11115)
+
+    // Pins the message at `at` (from '' the person's, the agent's name its own, nil any one message at that time). ifNone is
+    // an Undo's: it puts a decision back only while nothing has been pinned since. agentRow asks again by time among the
+    // agent's rows only (one kept under an earlier name). Status 0 when no answer came.
+    func pinDecision(at: String, from: String?, ifNone: Bool = false, agentRow: Bool = false, to agent: Board.Agent) async -> Board.DMPinAnswer {
+        #if DEBUG
+        if let sample = sampleThreads[agent.session] {
+            // The sample chats (a Debug build only): pinned in memory, as the Mac would.
+            let had = sampleDMPins[agent.session]
+            if ifNone, had != nil { return Board.DMPinAnswer(status: 409, pin: nil, replaced: false, newer: true) }
+            guard let row = sample.rows.last(where: { r in
+                r.atRaw == at && Board.dmPinOk(r) && (agentRow ? r.who == .agent : from.map { $0.isEmpty ? r.who == .person : r.who == .agent } ?? true)
+            }) else { return Board.DMPinAnswer(status: 404, pin: nil, replaced: false, newer: false) }
+            let pin = Board.sampleDMPin(row, session: agent.session)
+            sampleDMPins[agent.session] = pin
+            return Board.DMPinAnswer(status: 200, pin: pin, replaced: had != nil && (had?.at != pin.at || had?.from != pin.from), newer: false)
+        }
+        #endif
+        guard let held = admitted,
+              let request = Board.dmPinRequest(mac: held.url, session: agent.session, at: at, from: from, ifNone: ifNone, agentRow: agentRow) else {
+            return Board.DMPinAnswer(status: 0, pin: nil, replaced: false, newer: false)
+        }
+        let answer = await env.send(request)
+        return Board.dmPinAnswer(status: answer?.1.statusCode ?? 0, body: answer?.0)
+    }
+
+    // Takes off the pin shown (named by its `at` and `from`); a newer one pinned meanwhile stays (.newer).
+    func unpinDecision(_ pin: Board.DMPin, of agent: Board.Agent) async -> Board.DMUnpinAnswer {
+        #if DEBUG
+        if sampleThreads[agent.session] != nil {
+            guard let now = sampleDMPins[agent.session] else { return .done }
+            if now.at != pin.at { return .newer }
+            sampleDMPins[agent.session] = nil
+            return .done
+        }
+        #endif
+        guard let held = admitted, let request = Board.dmUnpinRequest(mac: held.url, session: agent.session, at: pin.at, from: pin.from) else { return .failed }
+        let answer = await env.send(request)
+        return Board.dmUnpinAnswer(status: answer?.1.statusCode ?? 0, body: answer?.0)
+    }
+
+    // The whole of a pinned message that may have been cut (GET .../thread/pin), for the pin with `key`.
+    func pinnedWhole(of agent: Board.Agent, key: String) async -> Board.DMPinWhole {
+        #if DEBUG
+        if let sample = sampleThreads[agent.session] {
+            guard let p = sampleDMPins[agent.session], Board.dmPinKey(p) == key, let row = Board.dmPinRow(p, in: sample.rows) else { return .failed }
+            return .words(row.text)
+        }
+        #endif
+        guard let held = admitted, let request = Board.dmPinWholeRequest(mac: held.url, session: agent.session) else { return .failed }
+        let answer = await env.send(request)
+        return Board.dmPinWhole(status: answer?.1.statusCode ?? 0, body: answer?.0, key: key)
+    }
+
     // MARK: Dismissing an unsent draft (kosmos#8958, the board's dmDraftDismiss)
 
     // true when the draft is gone (dismissed now, or already); false when it stays, and the chat says so.
@@ -1916,6 +1972,9 @@ final class BoardClient: ObservableObject {
     #if DEBUG
     // The sample chats (KOSMOS_SAMPLE_AGENTS=1, a Debug build only): Mona Lisa's 19 October design conversation.
     private var sampleThreads: [String: Board.Thread] = [:]
+    // kosmos#11129: each sample chat's current decision, kept apart from its rows so every sample path that rebuilds a
+    // thread keeps it (thread(for:) adds it to each read).
+    private var sampleDMPins: [String: Board.DMPin] = [:]
     /// kosmos#7348: KOSMOS_SAMPLE_SEND_WORKS=1: Dana is idle until a paced send's post answers, then working, as an agent
     /// picking up a message is. Only with KOSMOS_SAMPLE_SEND_SLOW, which is what paces that send.
     static let sampleSendWorks = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SEND_WORKS"] == "1" && sampleSendSlow != nil
@@ -2166,6 +2225,11 @@ final class BoardClient: ObservableObject {
             ? cleo.replacingOccurrences(of: #""preview":null}]}"#, with: #""preview":null},{"id":"5a6d0c1e2f3a4b5c6d7e8f92","name":"Launch page.html","type":"text/html","size":2048,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f92","preview":null},{"id":"5a6d0c1e2f3a4b5c6d7e8f93","name":"Chart.svg","type":"image/svg+xml","size":512,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f93","preview":null}]}"#)
             : cleo
         if let t = Board.parseThread(Data(cleoFiles.utf8)) { sampleThreads["cleo"] = t }
+        // kosmos#11129: KOSMOS_SAMPLE_DMPIN=1 pins Dana's newest reply as the current decision, pinned by the person, for the
+        // strip's design shots.
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN"] == "1", let row = sampleThreads["dana"]?.rows.last(where: { $0.who == .agent }) {
+            sampleDMPins["dana"] = Board.sampleDMPin(row, session: "dana")
+        }
         // Eli's shows a permission prompt (#7016): a command that deletes files, with a lasting choice under Show details.
         let eli = #"{"messages":[{"at":"2026-10-23T14:20:00Z","text":"The export folder still holds last week's files.","from":"eli"},{"at":null,"text":"Do you want to proceed?","from":"eli","kind":"question","permission":{"kind":"delete","title":"Bash command","says":"Clear last week's export before the new one","target":"rm -rf exports/2026-10-16","detail":"Bash command\n\n  rm -rf exports/2026-10-16\n  Clear last week's export before the new one","reason":"Commands that delete files always ask first.","allow":1,"deny":3}}],"olderCount":0,"question":{"text":"Do you want to proceed?"},"asking":true,"asked":"Do you want to proceed?","presence":"on","options":[{"n":1,"label":"Yes"},{"n":2,"label":"Yes, and don't ask again for rm commands in this folder","lasting":true},{"n":3,"label":"No, and tell Claude what to do differently"}]}"#
         if let t = Board.parseThread(Data(eli.utf8)) { sampleThreads["eli"] = t }

@@ -214,6 +214,30 @@ struct ChatView: View {
     @StateObject private var dictation = Dictation()
     @State private var reactNote: String?
     @State private var deleteNote: String?   // kosmos#7614 review 2: the delete's own line, cleared by a delete that works
+    // kosmos#11129: the conversation's current decision (the board's DM_PIN, kosmos#11115), from the newest read that may
+    // set it: the pin, whether its strip is opened to the whole message, the whole-message read for it, the Unpin's Undo
+    // (a token per Unpin, so an older timer never takes a newer Undo away), and the read count when a pin, Unpin or Undo
+    // was last answered (only a read started after it may replace the pin). One conversation's: ChatView is made per agent,
+    // and another account or computer clears them (onChange of chatEpoch).
+    @State private var dmPin: Board.DMPin?
+    @State private var dmPinOpen = false
+    struct PinWhole: Equatable { let key: String; var whole: Board.DMPinWhole? }   // whole nil while its read is on its way
+    @State private var dmPinFull: PinWhole?
+    struct PinUndo { let pin: Board.DMPin; let token: Int }
+    @State private var dmPinUndo: PinUndo?
+    @State private var dmPinUndoToken = 0
+    @State private var dmPinUndoBusy: Int?   // the token of the Undo whose re-pin is on its way
+    @State private var dmUnpinBusy = false
+    @State private var dmPinChangedAt: Int?
+    @State private var dmPinNote: String?    // the line a pin refusal put under the composer, cleared by one that works
+    @State private var chatHeight: CGFloat = 0       // the chat's own height, for the strip's cap
+    @State private var pinLinesHeight: CGFloat = 0   // the strip's lines, measured, so it is as tall as they are
+    // kosmos#11129: opening the strip goes to the pinned message when it is loaded (ChatList's goTo) and rings it for the
+    // board's 1.8 s, as a room's reply jump does.
+    @State private var pinGoTo: String?
+    @State private var pinGoToCount = 0
+    @State private var flashedRow: String?
+    @State private var flashToken = 0
     @State private var reacting: Set<String> = []
     // kosmos#7089: the search field's words. The thread shows only the loaded rows they match (Board.chatFilter).
     @State private var query = ""
@@ -274,6 +298,7 @@ struct ChatView: View {
             if thread != nil, let note = bannerText { banner(note) }
             if let diagReport { diagLine(diagReport) }   // kosmos#7420
             if searchMode { searchBar }
+            pinStrip   // kosmos#11129: the current decision, above the conversation (outside the list, so paging never moves it)
             ZStack(alignment: .bottom) {
                 conversation
                 // Not over a search: new messages are not followed then (follow), so it would offer a jump in a filtered list.
@@ -320,7 +345,8 @@ struct ChatView: View {
         .messageLinksHost()   // kosmos#10605: the one Links sheet of this chat
         .environment(\.paneWidth, bubbleWidth)   // kosmos#9002: in two panes, the pane this chat is in; on a phone the screen, as always
         .background(GeometryReader { g in
-            Color.clear.onAppear { contentWidth = g.size.width }.onChange(of: g.size.width) { contentWidth = $0 }
+            Color.clear.onAppear { contentWidth = g.size.width; chatHeight = g.size.height }.onChange(of: g.size.width) { contentWidth = $0 }
+                .onChange(of: g.size.height) { chatHeight = $0 }   // kosmos#11129: the pinned strip's cap
         })
         // kosmos#7034 build 11 reviews 2 and 4: the header star's stars, asked again on a switch to another computer.
         .task(id: client.chatEpoch) { await client.readStarsIfUnknown() }
@@ -518,6 +544,11 @@ struct ChatView: View {
             rowTops.reset(); endVisible = true   // kosmos#7265 review: a fresh chat's anchor
             thread = nil
             fullRead = false; threadTag = nil   // kosmos#7810
+            // kosmos#11129: another account or computer's pin, its Undo and its whole words go; an answer still on its way
+            // is dropped by its own epoch check.
+            dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil
+            if let was = dmPinNote, composerNote == was { composerNote = nil }
+            dmPinNote = nil; flashedRow = nil
             replying = nil
             retryNote = nil
             retrySettling = []
@@ -693,7 +724,7 @@ struct ChatView: View {
             case "end": return AnyView(Color.clear.frame(height: endRoom).accessibilityHidden(true))
             default: return AnyView(EmptyView())   // an id with no cell draws nothing, never a gap
             }
-        }, newest: uikitNewest, dropped: earlierDropped, goTo: sampleGo, landing: earlierLandings, atEnd: { now in
+        }, newest: uikitNewest, dropped: earlierDropped, goTo: pinGoTo.map { (id: $0, n: pinGoToCount) } ?? sampleGo, landing: earlierLandings, atEnd: { now in
             atBottom = now; endVisible = now
             Self.trace("uikit list: atBottom \(atBottom)")
             if now { unseenNew = false; endSeen = true; settledAtEnd = true }
@@ -1283,13 +1314,16 @@ struct ChatView: View {
                                                            react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                                                            reply: row.answerable(by: agent.session) ? { startReply(row) } : nil,
                                                            text: Board.wordsShown(row.text, files: row.attachments),
-                                                           delete: Board.canDelete(row) ? { deleteMine(row) } : nil))
+                                                           delete: Board.canDelete(row) ? { deleteMine(row) } : nil,
+                                                           pin: Board.dmPinOk(row) ? { pinRow(row) } : nil, pinLabel: Board.dmPinAction))   // kosmos#11129
                         // kosmos#7083: Reply and the reactions on an agent's message with files too, from its bubble; kosmos#7419:
                         // through the long-press sheet, with Copy text for any message.
                         .messageActions(mine: Set(row.reactions.filter(\.mine).map(\.emoji)),
                                         react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                                         reply: row.answerable(by: agent.session) ? { startReply(row) } : nil, text: Board.wordsShown(row.text, files: row.attachments),   // review 1: the words shown, none for files alone
-                                        delete: Board.canDelete(row) ? { deleteMine(row) } : nil)
+                                        delete: Board.canDelete(row) ? { deleteMine(row) } : nil,
+                                        pin: Board.dmPinOk(row) ? { pinRow(row) } : nil, pinLabel: Board.dmPinAction)   // kosmos#11129
+                        .overlay(FlashRing(on: flashedRow == row.id))   // kosmos#11129: the strip went to this message
                     if !row.reactions.isEmpty {
                         ReactionPills(pills: row.reactions, toggle: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil, trailing: mine)
                     }
@@ -1331,6 +1365,7 @@ struct ChatView: View {
                                    react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                                    reply: row.answerable(by: agent.session) ? { startReply(row) } : nil,
                                    delete: Board.canDelete(row) ? { deleteMine(row) } : nil,
+                                   pin: Board.dmPinOk(row) ? { pinRow(row) } : nil, flashing: flashedRow == row.id,   // kosmos#11129
                                    previewImage: row.preview?.image.flatMap { client.previewImages[$0] })
                             .task(id: previewTaskKey(row)) { if let p = row.preview { await client.loadPreviewImage(p) } }
                     }
@@ -1357,6 +1392,7 @@ struct ChatView: View {
                            react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                            reply: row.answerable(by: agent.session) ? { startReply(row) } : nil,
                            delete: Board.canDelete(row) ? { deleteMine(row) } : nil,
+                           pin: Board.dmPinOk(row) ? { pinRow(row) } : nil, flashing: flashedRow == row.id,   // kosmos#11129
                            previewImage: row.preview?.image.flatMap { client.previewImages[$0] })
                     .padding(.top, first ? 10 : 2)
                     .task(id: previewTaskKey(row)) { if let p = row.preview { await client.loadPreviewImage(p) } }
@@ -2317,6 +2353,211 @@ struct ChatView: View {
         }
     }
 
+    // MARK: - The current decision (kosmos#11129; the board's kosmos#11115)
+
+    // The strip above the conversation, as the board's #d-dmpin: "Current decision", who wrote it and its words on one line
+    // (a tap opens it to the whole message, and goes to the message when it is loaded), who pinned it, and Unpin. After an
+    // Unpin it says so for eight seconds with an Undo. Exactly its lines' height under the cap, 40% of the chat's own height
+    // (Renet's room strip's rule, the board's 40vh), scrolling past it.
+    @ViewBuilder private var pinStrip: some View {
+        let undo = dmPin == nil ? dmPinUndo : nil
+        if dmPin != nil || undo != nil {
+            let cap = (chatHeight > 0 ? chatHeight : UIScreen.main.bounds.height) * Board.roomPinsMaxShare
+            ScrollView {
+                pinLines(undo)
+                    .background(GeometryReader { g in Color.clear.onAppear { pinLinesHeight = g.size.height }
+                        .onChange(of: g.size.height) { now in pinLinesHeight = now } })
+            }
+            .scrollDisabled(pinLinesHeight <= cap)
+            .frame(height: min(pinLinesHeight, cap))
+            .background(Palette.card)
+            .overlay(alignment: .bottom) { Divider() }
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private func pinLines(_ undo: PinUndo?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(Board.dmPinHeading).font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
+                .accessibilityAddTraits(.isHeader)
+            if let p = dmPin { pinLine(p) }
+            if let undo {
+                HStack(spacing: 8) {
+                    Text(Board.dmUnpinned).foregroundColor(Palette.secondary)
+                    Spacer(minLength: 4)
+                    Button { undoUnpin(undo) } label: {
+                        Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                        .disabled(dmPinUndoBusy == undo.token)
+                        .accessibilityLabel("Undo unpin the current decision")   // the board's aria-label
+                }
+                .font(.footnote)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // Who pinned it as a small line, then who wrote it and its words (a 44 pt target) with Unpin beside it, and, opened on
+    // words that may be shortened, the board's line saying so.
+    private func pinLine(_ p: Board.DMPin) -> some View {
+        let full = dmPinFull?.key == Board.dmPinKey(p) ? dmPinFull : nil
+        var whole: String? = nil
+        if dmPinOpen, case .words(let w)? = full?.whole { whole = w }
+        let words = (whole ?? p.excerpt).replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+        let short = dmPinOpen && whole == nil && Board.dmPinMayBeCut(p)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(Board.dmPinBy(p, session: agent.session, name: shown.name)).font(.caption).foregroundColor(Palette.tertiary)
+                .padding(.top, 4)
+            HStack(alignment: .top, spacing: 8) {
+                // Its name is its own words (who, then the decision), so VoiceOver reads the decision; open or not is its value.
+                Button { togglePin(p) } label: {
+                    (Text(Board.dmPinWho(p, session: agent.session, name: shown.name)).bold() + Text(" " + words))
+                        .font(.footnote).foregroundColor(Palette.primary)
+                        .lineLimit(dmPinOpen ? nil : 1)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(dmPinOpen ? "Expanded" : "Collapsed")
+                .accessibilityHint(dmPinOpen ? "Shows one line" : "Shows the whole message")
+                Button { unpinShown(p) } label: {
+                    Text("Unpin").font(.footnote).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                    .disabled(dmUnpinBusy)
+                    .accessibilityLabel("Unpin the current decision")   // the board's aria-label
+            }
+            if short {
+                Text(Board.dmPinShortened(full?.whole)).font(.caption).foregroundColor(Palette.secondary)
+                    .padding(.bottom, 4)
+            }
+        }
+    }
+
+    // A read's pin, or the kept copy's. A decision pinned since ends a waiting Undo for the one before (the board's dmPinSet:
+    // that Undo would bring back a decision already replaced), unless its re-pin is on its way. No pin closes the strip.
+    private func applyPin(_ p: Board.DMPin?) {
+        if p != nil, let u = dmPinUndo, dmPinUndoBusy != u.token { dmPinUndo = nil }
+        guard p != dmPin else { return }
+        if p == nil { dmPinOpen = false }
+        dmPin = p
+        if dmPinOpen, let p { readWholeIfCut(p) }
+    }
+
+    // Opening reads the whole of a decision that may be cut, once per pin (a failed read is kept, so the strip says why; a
+    // tap that opens it again tries again), and goes to the message when it is loaded, ringed for the board's 1.8 s.
+    private func togglePin(_ p: Board.DMPin) {
+        dmPinOpen.toggle()
+        guard dmPinOpen else { return }
+        if let f = dmPinFull, f.key == Board.dmPinKey(p), f.whole == .failed { dmPinFull = nil }
+        readWholeIfCut(p)
+        guard let thread, let row = Board.dmPinRow(p, in: Board.shownRows(earlier, thread: thread)) else { return }
+        pinGoTo = row.id; pinGoToCount &+= 1
+        // A repeat jump to the message still ringed starts the ring over (the room's replyJump): only the latest timer clears it.
+        flashToken &+= 1
+        let token = flashToken
+        if flashedRow == row.id { flashedRow = nil; DispatchQueue.main.async { if flashToken == token { flashedRow = row.id } } } else { flashedRow = row.id }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.replyJumpFlash) { if flashToken == token { flashedRow = nil } }
+    }
+
+    private func readWholeIfCut(_ p: Board.DMPin) {
+        let key = Board.dmPinKey(p)
+        guard Board.dmPinMayBeCut(p), dmPinFull?.key != key else { return }
+        dmPinFull = PinWhole(key: key, whole: nil)
+        let startedIn = client.chatEpoch
+        Task {
+            let got = await client.pinnedWhole(of: agent, key: key)
+            guard startedIn == client.chatEpoch, dmPinFull?.key == key else { return }   // another pin, or another computer
+            dmPinFull = PinWhole(key: key, whole: got)
+        }
+    }
+
+    // What a pin, Unpin or Undo says: a refusal on the composer line, as a delete's is (a later one that works takes it
+    // away, and never a line something else put there since); anything else to VoiceOver, as a reaction's is.
+    private func pinSay(_ words: String, refused: Bool) {
+        if refused { composerNote = words; dmPinNote = words; return }
+        if let was = dmPinNote, composerNote == was { composerNote = nil }
+        dmPinNote = nil
+        UIAccessibility.post(notification: .announcement, argument: words)
+    }
+
+    // A pin, Unpin or Undo was answered: reads already started do not replace the pin; the one asked now does.
+    private func pinChanged() {
+        dmPinChangedAt = readsStarted
+        Task { await read() }
+    }
+
+    // "Pin as the current decision", from a message's long-press sheet or VoiceOver (the board's dmPinMessage). An agent's
+    // row kept under an earlier name answers 404 to the conversation's name, so it is asked again by time among the agent's
+    // rows only, never the person's.
+    private func pinRow(_ row: Board.ChatRow) {
+        guard Board.dmPinOk(row), let at = row.atRaw else { return }
+        let startedIn = client.chatEpoch
+        Task {
+            var got = await client.pinDecision(at: at, from: Board.dmPinFrom(row, session: agent.session), to: agent)
+            if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: agent) }
+            guard startedIn == client.chatEpoch else { return }
+            guard got.ok else { pinSay(Board.dmPinRefusal(got), refused: true); return }
+            applyPin(got.pin ?? Board.sampleDMPin(row, session: agent.session))   // shown now; the read that follows confirms it
+            pinSay(Board.dmPinned(replaced: got.replaced), refused: false)
+            pinChanged()
+        }
+    }
+
+    // Unpin names the pin shown; a newer one pinned meanwhile stays, and the composer line says so. Done, the strip says so
+    // with an Undo for eight seconds, in the same step the pin leaves it.
+    private func unpinShown(_ p: Board.DMPin) {
+        guard !dmUnpinBusy else { return }
+        dmUnpinBusy = true
+        let startedIn = client.chatEpoch
+        Task {
+            let got = await client.unpinDecision(p, of: agent)
+            dmUnpinBusy = false
+            guard startedIn == client.chatEpoch else { return }
+            switch got {
+            case .failed: pinSay(Board.dmUnpinFailed, refused: true)
+            case .newer: pinSay(Board.dmUnpinNewer, refused: true); pinChanged()
+            case .done:
+                dmPinUndoToken &+= 1
+                let token = dmPinUndoToken
+                dmPinUndo = PinUndo(pin: p, token: token)
+                expireUndo(token, after: Board.dmPinUndoSeconds)
+                dmPinOpen = false
+                dmPin = nil
+                pinSay(Board.dmUnpinned, refused: false)
+                pinChanged()
+            }
+        }
+    }
+
+    // The Undo goes after its eight seconds; one whose re-pin is on its way at the deadline waits for its answer.
+    private func expireUndo(_ token: Int, after seconds: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            guard dmPinUndo?.token == token else { return }
+            if dmPinUndoBusy == token { expireUndo(token, after: 0.25); return }
+            dmPinUndo = nil
+        }
+    }
+
+    // Undo pins the same message again, only while nothing has been pinned since (ifNone), and shows it back at once as
+    // pinned by the person (the board's Undo).
+    private func undoUnpin(_ u: PinUndo) {
+        guard dmPinUndoBusy != u.token else { return }
+        dmPinUndoBusy = u.token
+        let startedIn = client.chatEpoch
+        Task {
+            let got = await client.pinDecision(at: u.pin.at, from: u.pin.from, ifNone: true, to: agent)
+            if dmPinUndoBusy == u.token { dmPinUndoBusy = nil }
+            guard startedIn == client.chatEpoch else { return }
+            guard got.ok else { pinSay(Board.dmPinRefusal(got), refused: true); return }
+            if dmPinUndo?.token == u.token { dmPinUndo = nil }
+            applyPin(got.pin ?? Board.DMPin(at: u.pin.at, from: u.pin.from, by: "the person", setAt: u.pin.setAt, excerpt: u.pin.excerpt, cut: u.pin.cut))
+            pinSay(Board.dmRepinned, refused: false)
+            pinChanged()
+        }
+    }
+
     // MARK: - Reading
 
     private func startReading() {
@@ -2324,6 +2565,7 @@ struct ChatView: View {
         // kosmos#7810: the conversation this phone last read is drawn at once, offline too; the first read replaces it.
         if thread == nil, let kept = client.keptThread(for: agent.session) {
             thread = kept; recomputeHiddenHeads()
+            if dmPin == nil { applyPin(kept.pinned) }   // kosmos#11129: the kept copy's decision, until the first read
             Self.trace("kept copy drawn")
         }
         loop = Task {
@@ -2366,6 +2608,8 @@ struct ChatView: View {
             refusal = nil
             return false
         case .thread(let fresh):
+            // kosmos#11129: the current decision, unless this read started before a pin, Unpin or Undo was answered.
+            if Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt) { applyPin(fresh.pinned) }
             let wasFull = fullRead
             if !small { fullRead = true; threadTag = tag; windowReadShown = mine }   // windowReadShown: kosmos#8221 slice 17
             // The hidden headers in the same pass as the rows, so a pending reply's swap to its kept row never draws one
@@ -2586,6 +2830,8 @@ struct ChatBubble: View {
     var react: ((String) -> Void)? = nil
     var reply: (() -> Void)? = nil
     var delete: (() -> Void)? = nil   // kosmos#7614: the person's own sent message only
+    var pin: (() -> Void)? = nil      // kosmos#11129: "Pin as the current decision", on the rows the board offers it on
+    var flashing = false              // kosmos#11129: the pinned strip went to this message
     // kosmos#7864: the picture of the row's link preview, once the client has it through the Mac.
     var previewImage: CGImage? = nil
     @Environment(\.openURL) private var openURL
@@ -2599,7 +2845,9 @@ struct ChatBubble: View {
             BubbleText(text: row.text, mine: mine, tail: lastOfRun, widthShare: widthShare)
                 // One long-press per bubble, set here (on the shared bubble it would hide the pending one's Delete).
                 // kosmos#7419: the sheet (quick reactions, More, Reply, Copy text) in place of the menu.
-                .messageActions(mine: Set(row.reactions.filter(\.mine).map(\.emoji)), react: react, reply: reply, text: row.text, delete: delete)
+                .messageActions(mine: Set(row.reactions.filter(\.mine).map(\.emoji)), react: react, reply: reply, text: row.text, delete: delete,
+                                pin: pin, pinLabel: Board.dmPinAction)   // kosmos#11129
+                .overlay(FlashRing(on: flashing))   // kosmos#11129: on the bubble, as the room's reply jump rings the post
             if let preview = row.preview {
                 LinkPreviewCard(preview: preview, image: previewImage, width: paneWidth * widthShare)
                     .padding(.top, 2)   // clear of the bubble's tail
@@ -2623,7 +2871,8 @@ struct ChatBubble: View {
         .accessibilityElement(children: .ignore)
         // kosmos#7419 review 3: Message actions on the one element VoiceOver reads (the inner one is dropped by .ignore).
         .messageActionsAccessibility(mine: Set(row.reactions.filter(\.mine).map(\.emoji)), react: react, reply: reply, text: row.text,
-                                     delete: delete)   // kosmos#7614 review 1: VoiceOver's sheet has Delete too
+                                     delete: delete,   // kosmos#7614 review 1: VoiceOver's sheet has Delete too
+                                     pin: pin, pinLabel: Board.dmPinAction)   // kosmos#11129: and Pin
         .accessibilityLabel(spokenLabel)
         // Always present, doing nothing where there is no retry: without a default action VoiceOver's double-tap would
         // fall through as a tap at the bubble's centre, which can land on a link (#7014).
@@ -2639,6 +2888,7 @@ struct ChatBubble: View {
     // Reply and each reaction, as VoiceOver actions on the one element the bubble is.
     @ViewBuilder private var replyActions: some View {
         if let reply { Button("Reply", action: reply) }
+        if let pin { Button(Board.dmPinAction, action: pin) }   // kosmos#11129
         if let react {
             ForEach(Board.quickReactions.filter { e in !row.reactions.contains { $0.emoji == e && $0.mine } }, id: \.self) { e in
                 Button("React with \(e)") { react(e) }
@@ -3999,3 +4249,15 @@ struct PositionById: ViewModifier {
     }
 }
 
+
+// kosmos#11129: the board's .msg-flash on a chat message the pinned strip went to: RoomBubble's reply-jump ring (a 2 pt
+// gold ring 4 pt out), fading in and out.
+struct FlashRing: View {
+    let on: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RoomBubble.flashGold, lineWidth: 2).padding(-4)
+            .opacity(on ? 1 : 0).animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: on)
+            .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}

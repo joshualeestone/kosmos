@@ -8176,5 +8176,164 @@ do {
     check(Board.replyHead(to: "2026-12-11T10:01:00.000Z", in: quoted, agentName: "Casey", olderLeft: 0) == .answers(who: "You", gist: "hello"), "kosmos#10857: a reply to the person's hello still says You")
     check(![Board.wakeLine(.placed, name: "x"), Board.wakeLine(.unconfirmed, name: "x"), Board.wakeLine(.notReached("y"), name: "x")].contains { $0.contains("\u{2014}") }, "kosmos#10857: no em dash")
 }
+section("kosmos#11129: a direct conversation's current decision, as the board's strip (kosmos#11115)")
+do {
+    let mac = URL(string: "https://studio.kosmosplus.com")!
+    let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let page = (try? String(contentsOf: repo.appendingPathComponent("web/index.html"), encoding: .utf8)) ?? ""
+    let chatView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
+    check(page.count > 100_000 && chatView.count > 10_000, "the board's page and ChatView.swift were read (the checks below read them)")
+
+    // The thread read's `pinned`, as server.js sends it (dmPinnedOf), on the agent's message.
+    let read = #"{"messages":[{"at":"2026-12-14T10:00:00.000Z","text":"Ship on Friday.","from":"dana"},{"at":"2026-12-14T10:01:00.000Z","text":"Agreed.","from":null}],"pinned":{"at":"2026-12-14T10:00:00.000Z","from":"dana","by":"the person","setAt":"2026-12-14T10:05:00.000Z","excerpt":"Ship on Friday.","cut":false}}"#
+    let t = Board.parseThread(Data(read.utf8))
+    check(t?.pinned == Board.DMPin(at: "2026-12-14T10:00:00.000Z", from: "dana", by: "the person", setAt: "2026-12-14T10:05:00.000Z", excerpt: "Ship on Friday.", cut: false),
+          "a read's pin is read whole")
+    check(Board.parseThread(Data(#"{"messages":[],"pinned":null}"#.utf8))?.pinned == nil
+          && Board.parseThread(Data(#"{"messages":[]}"#.utf8))?.pinned == nil
+          && Board.parseThread(Data(#"{"messages":[],"pinned":{"at":"","excerpt":"x"}}"#.utf8))?.pinned == nil
+          && Board.parseThread(Data(#"{"messages":[],"pinned":{"excerpt":"x"}}"#.utf8))?.pinned == nil,
+          "no pin, a null one, or one with no time to name it by, is none (the board's dmPinSet)")
+    check(Board.parseThread(Data(#"{"messages":[],"pinned":{"at":"T","excerpt":"x"}}"#.utf8))?.pinned
+          == Board.DMPin(at: "T", from: "", by: "", setAt: "", excerpt: "x", cut: nil), "missing fields read as empty, and `cut` as unsaid")
+    // The helpers that rebuild a thread keep its pin, so a reaction, a delete or a dismissed draft never blinks the strip away.
+    if let t {
+        check(Board.withReactions(t, at: "2026-12-14T10:00:00.000Z", pills: []).pinned == t.pinned
+              && Board.withoutMessage(t, at: "2026-12-14T10:01:00.000Z").pinned == t.pinned
+              && Board.withoutDraft(t, id: "d1").pinned == t.pinned && Board.withoutChoices(t).pinned == t.pinned,
+              "a thread rebuilt after a reaction, a delete, a dismissed draft or for a kept copy keeps its pin")
+    }
+
+    // Cut: the server's word, else the board's length rule (code points, as Array.from).
+    let p = Board.DMPin(at: "T", from: "", by: "", setAt: "", excerpt: String(repeating: "\u{1F600}", count: 280), cut: nil)
+    check(Board.dmPinMayBeCut(p) && !Board.dmPinMayBeCut(Board.DMPin(at: "T", from: "", by: "", setAt: "", excerpt: String(repeating: "a", count: 279), cut: nil))
+          && !Board.dmPinMayBeCut(Board.DMPin(at: "T", from: "", by: "", setAt: "", excerpt: String(repeating: "a", count: 300), cut: false))
+          && Board.dmPinMayBeCut(Board.DMPin(at: "T", from: "", by: "", setAt: "", excerpt: "short", cut: true)),
+          "may be cut: `cut` when said; else 280 code points or more (280 emoji count 280, not 560)")
+    check(Board.dmPinExcerptMax == 280 && page.contains("const DM_PIN_EXCERPT = 280;"), "the excerpt's length is the board's")
+
+    // Which rows offer the pin: the board's hasDmPin (and the server's chatpins.hitsIn skipping kosmos: true).
+    func row(_ who: Board.ChatRow.Who, at: String? = "T1", text: String = "x") -> Board.ChatRow { Board.ChatRow(id: "r", atRaw: at, at: nil, text: text, who: who) }
+    var notice = row(.agent); notice.kosmosNotice = true
+    var earlierMine = row(.person); earlierMine.earlierPart = true
+    var question = row(.agent); question.wayThrough = .question
+    var permission = row(.agent); permission.wayThrough = .permission
+    var earlierAgent = row(.agent); earlierAgent.earlierPart = true
+    check(Board.dmPinOk(row(.person)) && Board.dmPinOk(row(.agent)) && Board.dmPinOk(earlierAgent),
+          "the person's message and the agent's (an earlier part's agent row too, which the server finds) can be pinned")
+    check(!Board.dmPinOk(row(.kosmos)) && !Board.dmPinOk(notice) && !Board.dmPinOk(earlierMine) && !Board.dmPinOk(question)
+          && !Board.dmPinOk(permission) && !Board.dmPinOk(row(.agent, at: nil)) && !Board.dmPinOk(row(.person, at: "")),
+          "never Kosmos's line, its notice in the agent's name, the person's earlier-part row, a question, or a row with no time")
+    let parsedNotice = Board.parseThread(Data(#"{"messages":[{"at":"T","text":"x","from":"dana","kosmos":true},{"at":"T2","text":"y","from":"dana"}]}"#.utf8))
+    check(parsedNotice?.rows.map(\.kosmosNotice) == [true, false], "an agent row's `kosmos: true` is read")
+    check(page.contains("const hasDmPin = host === 'd-dmthread' && row.getAttribute('data-kosmos') !== '1' && !!(row.querySelector && row.querySelector('.rxns[data-at]'));"),
+          "the board's own rule still reads that way")
+    check(Board.dmPinFrom(row(.person), session: "dana") == "" && Board.dmPinFrom(row(.agent), session: "dana") == "dana",
+          "the person's row is sent as from '', the agent's as the conversation's name")
+    let mine = row(.person, at: "T", text: "mine")
+    let theirs = row(.agent, at: "T", text: "theirs")
+    let pinAgent = Board.DMPin(at: "T", from: "dana", by: "", setAt: "", excerpt: "", cut: nil)
+    let pinMine = Board.DMPin(at: "T", from: "", by: "", setAt: "", excerpt: "", cut: nil)
+    check(Board.dmPinRow(pinAgent, in: [mine, theirs])?.text == "theirs" && Board.dmPinRow(pinMine, in: [theirs, mine])?.text == "mine"
+          && Board.dmPinRow(pinAgent, in: [mine]) == nil, "the strip goes to the row its pin names, never one of the other side's at the same time")
+
+    // The requests.
+    func body(_ r: URLRequest?) -> [String: Any]? { r?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } }
+    let pin = Board.dmPinRequest(mac: mac, session: "dana", at: "T1", from: "")
+    check(pin?.httpMethod == "POST" && pin?.url?.absoluteString == "https://studio.kosmosplus.com/api/agent/dana/thread/pin"
+          && body(pin)?["at"] as? String == "T1" && body(pin)?["from"] as? String == "" && body(pin)?.count == 2,
+          "Pin: POST thread/pin { at, from }")
+    let again = body(Board.dmPinRequest(mac: mac, session: "dana", at: "T1", from: nil, agentRow: true))
+    check(again?["from"] == nil && again?["agentRow"] as? Bool == true && again?["ifNone"] == nil, "asked again among the agent's rows: no from, agentRow")
+    let undo = body(Board.dmPinRequest(mac: mac, session: "dana", at: "T1", from: "dana", ifNone: true))
+    check(undo?["ifNone"] as? Bool == true && undo?["from"] as? String == "dana", "Undo: ifNone")
+    let unpin = Board.dmUnpinRequest(mac: mac, session: "dana", at: "T1", from: "")
+    check(unpin?.url?.path == "/api/agent/dana/thread/unpin" && body(unpin)?["at"] as? String == "T1" && body(unpin)?["from"] as? String == "",
+          "Unpin: POST thread/unpin naming the pin shown")
+    let whole = Board.dmPinWholeRequest(mac: mac, session: "dana")
+    check(whole?.httpMethod == "GET" && whole?.url?.path == "/api/agent/dana/thread/pin" && whole?.timeoutInterval == 10, "the whole message: GET thread/pin, 10 s at most")
+    check(Board.dmPinRequest(mac: mac, session: "../x", at: "T", from: "") == nil && Board.dmPinRequest(mac: mac, session: "dana", at: "", from: "") == nil
+          && Board.dmPinRequest(mac: mac, session: "dana", at: String(repeating: "1", count: 65), from: "") == nil
+          && Board.dmUnpinRequest(mac: mac, session: "../x", at: "T", from: "") == nil && Board.dmPinWholeRequest(mac: mac, session: "a/b") == nil,
+          "no agent name the app accepts, no time, or a time past the server's 64: no request")
+
+    // The answers.
+    let ok = Board.dmPinAnswer(status: 200, body: Data(#"{"ok":true,"pin":{"at":"T1","from":"","by":"the person","setAt":"S","excerpt":"hi","cut":false},"replaced":{"at":"T0"}}"#.utf8))
+    check(ok.ok && ok.pin?.at == "T1" && ok.replaced && !ok.newer, "a pin: the pin kept, and that it replaced one")
+    check(!Board.dmPinAnswer(status: 200, body: Data(#"{"ok":true,"pin":{"at":"T1"}}"#.utf8)).replaced, "CONTROL: no `replaced`, nothing replaced")
+    let newer = Board.dmPinAnswer(status: 409, body: Data(#"{"error":"a newer decision was pinned meanwhile","newer":true}"#.utf8))
+    check(!newer.ok && newer.newer && Board.dmPinRefusal(newer) == "A newer decision was pinned meanwhile, so the earlier one was not put back.", "an Undo after a newer pin")
+    check(Board.dmPinRefusal(Board.dmPinAnswer(status: 404, body: nil)) == "That message is no longer in this conversation, so it cannot be pinned."
+          && Board.dmPinRefusal(Board.dmPinAnswer(status: 409, body: Data(#"{"error":"two"}"#.utf8))) == "Two messages here share that time, so we could not tell which one to pin."
+          && Board.dmPinRefusal(Board.dmPinAnswer(status: 0, body: nil)) == "We could not pin it. Try again."
+          && Board.dmPinRefusal(Board.dmPinAnswer(status: 503, body: nil)) == "We could not pin it. Try again.",
+          "refusals in the board's words (dmPinRefusal)")
+    check(Board.dmUnpinAnswer(status: 200, body: nil) == .done && Board.dmUnpinAnswer(status: 409, body: Data(#"{"newer":true}"#.utf8)) == .newer
+          && Board.dmUnpinAnswer(status: 409, body: Data("{}".utf8)) == .failed && Board.dmUnpinAnswer(status: 0, body: nil) == .failed,
+          "an Unpin: done, a newer one left pinned, or failed")
+    let key = Board.dmPinKey(Board.DMPin(at: "T1", from: "", by: "x", setAt: "S", excerpt: "", cut: nil))
+    check(key == "T1||S", "a pin's key is its message and when it was set (the board's dmPinKey)")
+    check(Board.dmPinWhole(status: 200, body: Data(#"{"pinned":{"at":"T1","from":"","setAt":"S"},"words":"all of it"}"#.utf8), key: key) == .words("all of it")
+          && Board.dmPinWhole(status: 200, body: Data(#"{"pinned":{"at":"T1","from":"","setAt":"S"},"words":null,"ambiguous":true}"#.utf8), key: key) == .ambiguous
+          && Board.dmPinWhole(status: 200, body: Data(#"{"pinned":{"at":"T2","from":"","setAt":"S"},"words":"another"}"#.utf8), key: key) == .failed
+          && Board.dmPinWhole(status: 200, body: Data(#"{"pinned":null}"#.utf8), key: key) == .failed
+          && Board.dmPinWhole(status: 503, body: nil, key: key) == .failed,
+          "the whole message: its words, two at its time, or failed (another pin answered, none, or no answer)")
+
+    // Who, and who pinned it, by the chat's names.
+    let byYou = Board.DMPin(at: "T", from: "", by: "the person", setAt: "", excerpt: "", cut: nil)
+    let byAgent = Board.DMPin(at: "T", from: "dana", by: "dana", setAt: "", excerpt: "", cut: nil)
+    let byNobody = Board.DMPin(at: "T", from: "dana-old", by: "", setAt: "", excerpt: "", cut: nil)
+    check(Board.dmPinWho(byYou, session: "dana", name: "Dana") == "You" && Board.dmPinWho(byAgent, session: "dana", name: "Dana") == "Dana"
+          && Board.dmPinWho(byNobody, session: "dana", name: "Dana") == "dana-old", "who wrote it: You, the agent's shown name, or an earlier name as kept")
+    check(Board.dmPinBy(byYou, session: "dana", name: "Dana") == "pinned by you" && Board.dmPinBy(byAgent, session: "dana", name: "Dana") == "pinned by Dana"
+          && Board.dmPinBy(byNobody, session: "dana", name: "Dana") == "pinned", "who pinned it: you, the agent, or no name")
+
+    // The words are the board's own, so the phone and the board say one thing.
+    for words in ["tabindex=\"-1\">Current decision</div>", "id=\"msg-menu-dmpin\">Pin as the current decision</button>",
+                  "'Pinned as the current decision, in place of the one before.'", "'Pinned as the current decision.'",
+                  "'A newer decision was pinned meanwhile, so the earlier one was not put back.'",
+                  "'That message is no longer in this conversation, so it cannot be pinned.'",
+                  "'Two messages here share that time, so we could not tell which one to pin.'", "'We could not pin it. Try again.'",
+                  "Unpinned the current decision.</span>", "'Pinned the current decision again.'",
+                  "'A newer decision was pinned meanwhile, so it was left pinned.'", "'We could not unpin it. Try again.'",
+                  "'Shortened: reading the whole message.'",
+                  "'Shortened to its first ' + DM_PIN_EXCERPT + ' characters: two messages now share its time, so the whole one cannot be told apart.'",
+                  "'Shortened to its first ' + DM_PIN_EXCERPT + ' characters: the whole message could not be read just now. Close it and open it again to try again.'",
+                  "pin.by === 'the person' ? 'pinned by you'", "aria-label=\"Unpin the current decision\"", "aria-label=\"Undo unpin the current decision\"",
+                  "u.timer = setTimeout(expire, 8000)", "setTimeout(() => { if (stop) stop.abort(); }, 10000)"] {
+        check(page.contains(words), "the board still says \(words)")
+    }
+    check(Board.dmPinHeading == "Current decision" && Board.dmPinAction == "Pin as the current decision"
+          && Board.dmPinned(replaced: true) == "Pinned as the current decision, in place of the one before." && Board.dmPinned(replaced: false) == "Pinned as the current decision."
+          && Board.dmUnpinned == "Unpinned the current decision." && Board.dmRepinned == "Pinned the current decision again."
+          && Board.dmUnpinNewer == "A newer decision was pinned meanwhile, so it was left pinned." && Board.dmUnpinFailed == "We could not unpin it. Try again."
+          && Board.dmPinShortened(nil) == "Shortened: reading the whole message."
+          && Board.dmPinShortened(.ambiguous) == "Shortened to its first 280 characters: two messages now share its time, so the whole one cannot be told apart."
+          && Board.dmPinShortened(.failed) == "Shortened to its first 280 characters: the whole message could not be read just now. Close it and open it again to try again."
+          && Board.dmPinUndoSeconds == 8, "the phone says the same")
+
+    // The sample pin the Debug chats keep, as the Mac keeps one.
+    let long = row(.agent, at: "T9", text: String(repeating: "b", count: 300))
+    let sp = Board.sampleDMPin(long, session: "dana")
+    check(sp.at == "T9" && sp.from == "dana" && sp.by == "the person" && sp.excerpt.count == 280 && sp.cut == true, "a sample pin: cut to 280, marked cut")
+
+    // The view is not compiled here, so its wiring is pinned by text: the pin comes from a read unless a change was answered
+    // after it started, Undo puts back only while nothing is pinned, the sheet and VoiceOver offer the pin on the rows that
+    // take one, and the agent's row is asked again among the agent's rows on a 404.
+    check(chatView.contains("if Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt) { applyPin(fresh.pinned) }")
+          && chatView.contains("dmPinChangedAt = readsStarted"), "a read in flight when a pin change was answered does not replace the strip")
+    check(chatView.contains("await client.pinDecision(at: u.pin.at, from: u.pin.from, ifNone: true, to: agent)"), "Undo pins again with ifNone")
+    check(chatView.contains("if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: agent) }"),
+          "an agent's row that answers 404 is asked again by time among the agent's rows")
+    check(chatView.components(separatedBy: "pin: Board.dmPinOk(row) ? { pinRow(row) } : nil").count - 1 == 4,
+          "the pin is offered on all four kinds of message bubble (two plain, the files bubble's sheet and its long-press)")
+    check(chatView.contains("if let pin { Button(Board.dmPinAction, action: pin) }") && chatView.contains("pin: pin, pinLabel: Board.dmPinAction)   // kosmos#11129: and Pin"),
+          "VoiceOver offers it too, by its own words")
+    check(chatView.contains("pinStrip   // kosmos#11129") && chatView.contains("expireUndo(token, after: Board.dmPinUndoSeconds)"),
+          "the strip is drawn above the conversation, and the Undo expires after eight seconds")
+    check(chatView.contains("dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil"),
+          "another account or computer starts with no pin")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
