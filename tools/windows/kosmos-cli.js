@@ -2397,9 +2397,8 @@ async function taskClose(ctx, args) {
       for (const line of bad) ctx.err(line);
       /* Only a timeout or a failure after connecting may have closed it; a refused connection or a board not proven ours
          sent nothing, so that task is named as not tried. The words are install/kosmos's for both (cli.task-close-many-7412
-         holds the two to the same sentence). kosmos#11123: a cut (not a timeout) is a maybe, exit 3. */
+         holds the two to the same sentence). kosmos#11123, kosmos#11125: either is a maybe, exit 3. */
       const mayHaveClosed = lost && !lost.refused && !lost.notConnected && !lost.notProven;
-      const cutClose = mayHaveClosed && !lost.timedOut;
       let left = stop >= 0 ? all.slice(stop + 1) : [];
       if (lost) {
         /* A timeout, reset or cut-off answer after the request went: install/kosmos's words for the same (say_unreached
@@ -6326,7 +6325,7 @@ async function main(argv, io) {
       /* #4373 part B: a failure to CONNECT at all means nothing reached the board; anything else (a reset or a
          cut-off answer after the request went) may come after the board acted. Only the connect-phase codes. */
       const code = e && e.cause && e.cause.code;
-      const notConnected = !timedOut && ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'UND_ERR_CONNECT_TIMEOUT', 'ENETDOWN', 'EACCES'].includes(code);   // kosmos#11125: ENETDOWN and EACCES (a firewall block) fail before any connection
+      const notConnected = !timedOut && ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'UND_ERR_CONNECT_TIMEOUT', 'ENETDOWN', 'EACCES'].includes(code);   // kosmos#11125: at connect, where a firewall block (EACCES) lands
       lastTimedOut = timedOut;
       // #4580: a refused connection means nothing arrived; a reset or a timeout may come after the board kept it.
       // Every shape a refused connection comes in: fetch's cause.code, an AggregateError of both address families

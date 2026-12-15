@@ -1016,7 +1016,8 @@ healthy() {
 # kosmos#11114: a write may say how to check whether it happened (4th argument, a sentence), in place of a bare "check".
 # kosmos#11125: the curl codes after which a WRITE may have reached the board and been kept, read in one place by every
 # write verb: a timeout (28), a cut or empty answer (18, 52, 56), a send that failed partway (55), an answer that was
-# not HTTP (8) and a broken HTTP/2 stream (92). A refused or unresolved connection (7, 6, 35) and Kosmos's own
+# not HTTP (8) and a broken HTTP/2 stream (92). A refused connection (7), an unresolved name (6), a failed TLS
+# handshake (35) and Kosmos's own
 # refusals before sending (96, 97, 98, 130) sent nothing. tools/windows/kosmos-cli.js reads the same way (never 1 for a maybe).
 _write_maybe_rc() { case "${1:-}" in 8|18|28|52|55|56|92) return 0 ;; esac; return 1; }
 # kosmos#11125: say why a write did not finish, then exit 3 when it may have happened (do not send it again), else 1.
@@ -3569,7 +3570,7 @@ cmd_notice() {
   _bt="$(board_token || true)"
   _body=$(printf '%s' "{\"text\":\"$esc_text\",\"source\":\"$esc_source\"}" | kosmos_curl "$_bt" "" -sS -m 15 -w $'\n%{http_code}' -X POST "$URL/api/project/$project/notice" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || _rc=$?
   # A cut or slow answer may have been written: exit 3, never 1, so a job that retries on 1 does not write it twice.
-  # 55 (a send that failed) and every other curl failure stay exit 1: the request did not reach the board whole.
+  # The set is _write_maybe_rc's (kosmos#11125); every other curl failure sent nothing and stays exit 1.
   if [ "$_rc" -ne 0 ]; then say_unreached "write that notice" "$_rc" write; case "$_rc" in 8|18|28|52|55|56|92) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac; fi
   _code="${_body##*$'\n'}"
   _body="${_body%$'\n'*}"
@@ -6567,7 +6568,7 @@ cmd_community_follow() {
   if [ "$_rc" -ne 0 ]; then
     case "$_rc" in
       8|18|28|52|55|56|92)   # kosmos#8722: a timeout or a cut answer may have followed; a repeat is the check. Windows counts any
-                     # answer lost after connecting; these four are the cases curl names here (as the vote's list)
+                     # answer lost after connecting; these are the cases curl names here (_write_maybe_rc's set, kosmos#11125)
         say "Kosmos did not finish answering. It may have happened; running it again is safe, and if it goes through, its answer says where things stand now."
         exit 3 ;;
     esac
@@ -8090,7 +8091,9 @@ _fb_ask() {
     -H 'content-type: application/json' --data-binary @- -w '\n%{http_code}' 2>/dev/null)" || _rc=$?
   if [ "$_rc" -ne 0 ]; then
     case "$_v" in
-      write|note|daynote) say_unreached "$_what" "$_rc" write >&2 ;;
+      write|note|daynote) say_unreached "$_what" "$_rc" write >&2
+                          # kosmos#11125: a write that may have been kept returns 10, which its caller turns into exit 3 (a maybe).
+                          _write_maybe_rc "$_rc" && return 10 ;;
       *) say_unreached "$_what" "$_rc" >&2 ;;
     esac
     return "$_fail"
@@ -8246,6 +8249,7 @@ cmd_feedback() {
         }
       ' "$KOSMOS_HOME/app"; fi)" && fb_rc=0 || fb_rc=$?   # under set -e, a plain `; fb_rc=$?` would never run (see :392)
       if [ "$_fb_board" = 1 ] && [ "$fb_rc" -eq 9 ]; then exit 1; fi   # kosmos#10272: _fb_ask has said why
+      if [ "$_fb_board" = 1 ] && [ "$fb_rc" -eq 10 ]; then exit 3; fi   # kosmos#11125: it may have been kept
       # review 3: SAVED on the first line is the only proof of the save (a node that cannot run, or a throw before the
       # write, prints nothing). Without it: not saved, the safe direction. With it, a later failure is said as such.
       case "$fb_msg" in
@@ -8303,6 +8307,7 @@ cmd_feedback() {
         }
       ' "$KOSMOS_HOME/app"; fi)" && fb_rc=0 || fb_rc=$?
       if [ "$_fb_board" = 1 ] && [ "$fb_rc" -eq 9 ]; then exit 1; fi   # kosmos#10272: _fb_ask has said why
+      if [ "$_fb_board" = 1 ] && [ "$fb_rc" -eq 10 ]; then exit 3; fi   # kosmos#11125: it may have been kept
       # Review 5: node's own fatal exits can reuse 4 to 6 (5 is out of memory), so they mean "refused" only when the save
       # line never printed. With SAVED, the note is on disk whatever the exit code.
       case "$fb_msg" in "SAVED "*) fb_rc=0 ;; esac
@@ -8342,7 +8347,7 @@ cmd_feedback() {
       # reviews) for its day; on this computer only. The checks and the limits are in feedbackday.addNote.
       if [ "${1:-}" = note ]; then
         shift
-        if [ "$_fb_board" = 1 ]; then _fb_ask daynote "keep that note" "$@" && exit 0 || { _fb_rc=$?; [ "$_fb_rc" -ne 9 ] || _fb_rc=1; exit "$_fb_rc"; }; fi
+        if [ "$_fb_board" = 1 ]; then _fb_ask daynote "keep that note" "$@" && exit 0 || { _fb_rc=$?; [ "$_fb_rc" -ne 9 ] || _fb_rc=1; [ "$_fb_rc" -ne 10 ] || _fb_rc=3; exit "$_fb_rc"; }; fi
         "$NODE" -e '
           let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }   /* kosmos#10272; an older engine has none: as before, below */
           if (v) { v.main("daynote", { argv: process.argv.slice(2) }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 1; }); } else {
@@ -9547,7 +9552,7 @@ KOSMOS_PIECES
       # happened to each. A refusal of one task does not stop the others. A refusal for the whole project (who is asking,
       # or which project) stops there, as does a close Kosmos did not answer: the rest are named as not tried.
       if [ -z "$_by" ] && [ "$_more" = 1 ]; then
-        local _n _ok="" _bad="" _b _r _code _why _seen=" " _stop="" _stoprc=0 _left="" _wide=0 _l _redir="" _w="" _withs=""
+        local _n _ok="" _bad="" _b _r _code _why _seen=" " _stop="" _stoprc=0 _stopmaybe=0 _left="" _wide=0 _l _redir="" _w="" _withs=""
         # kosmos#7514: every number this command closes, so a hint never names a subtask the same command closes later.
         local _alln=" " _an _x _w2
         for _an in "$num" "${@:3}"; do case "$_an" in --with-built|--not-run) ;; *) _alln="$_alln$(printf '%s' "$_an" | sed 's/^0*\([0-9]\)/\1/') " ;; esac; done
@@ -9602,20 +9607,21 @@ KOSMOS_PIECES
         while IFS= read -r _l; do [ -z "$_l" ] || say "$_l"; done <<< "$_withs"
         while IFS= read -r _l; do [ -z "$_l" ] || say "$_l"; done <<< "$_bad"
         if [ "$_stoprc" -ne 0 ]; then
-          # kosmos#11125: the one maybe set (_write_maybe_rc); a close that may have happened exits 3 below, as on Windows.
-          if _write_maybe_rc "$_stoprc"; then
-            say "Kosmos is running but did not answer in time, so we could not close task $_stop. It may still have happened: check before doing it again. It does not need a restart."
-            say "Task $_stop may have closed anyway: check kosmos task list ${project:-<project-id>} before closing it again."
-          else
-            say_unreached "close task $_stop" "$_stoprc" write
-          fi
+          # As Windows' mayHaveClosed: every failure but these (nothing sent) may have closed it, so it is a maybe (exit 3
+          # below, kosmos#11125), never "is it running?".
+          case "$_stoprc" in
+            1|2|3|5|6|7|26|96|97|98|99|130) say_unreached "close task $_stop" "$_stoprc" write ;;
+            *) _stopmaybe=1
+               say "Kosmos is running but did not answer in time, so we could not close task $_stop. It may still have happened: check before doing it again. It does not need a restart."
+               say "Task $_stop may have closed anyway: check kosmos task list ${project:-<project-id>} before closing it again." ;;
+          esac
         elif [ -n "$_redir" ]; then
           say "Whatever answered tried to send the close of task $_redir somewhere else, which Kosmos never does, so it did not reach Kosmos."
         elif [ "$_wide" = 1 ] && [ -n "$_left" ]; then
           say "That reason holds for every task on ${project:-the project}, so the rest were not sent."
         fi
         [ -z "$_left" ] || say "Not tried: $_left."   # never read, so not said to be open: one may be closed already
-        _write_maybe_rc "$_stoprc" && exit 3   # a close that may have happened is a maybe even beside a refusal
+        [ "$_stopmaybe" = 0 ] || exit 3   # a close that may have happened is a maybe even beside a refusal
         { [ -z "$_bad" ] && [ "$_stoprc" -eq 0 ] && [ -z "$_redir" ]; } || exit 1
         exit 0
       fi
@@ -10701,7 +10707,7 @@ cmd_project() {
       _mbt="$(board_token || true)"
       rc=0
       body=$(kosmos_curl "$_mbt" "$_mtok" -sS -m 120 -X DELETE "$URL/api/project/$1/agent/$mm_path" 2>/dev/null) || rc=$?
-      # 28 is curl's timeout; 18, 52 and 56 also mean the request left before the connection broke.
+      # 28 is curl's timeout; the rest of _write_maybe_rc's set (kosmos#11125) also mean the request may have reached it.
       case "$rc" in
         0) ;;
         8|18|28|52|55|56|92) say "Kosmos stopped answering after it was asked. $mm_who may be off $mm_pj; look at the project on the board before trying again: $URL/"; exit 3 ;;
@@ -11598,7 +11604,7 @@ cmd_agent() {
         say "Kosmos was slow to answer and we stopped waiting. $rm_label may have been removed; look at the board before trying again: $URL/"
         exit 3
       fi
-      # 18, 52 and 56 also mean the request left before the connection broke: it may have happened, as for 28.
+      # The rest of _write_maybe_rc's set (kosmos#11125) also mean the request may have reached it, as for 28.
       case "$rc" in
         0) ;;
         8|18|52|55|56|92) say "Kosmos stopped answering after it was asked. $rm_label may have been removed; look at the board before trying again: $URL/"; exit 3 ;;
