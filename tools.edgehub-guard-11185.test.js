@@ -26,7 +26,8 @@ test('#11185: each way the fix can fail is red, and says which', () => {
     [{ ...good, tabsText: TWO }, /left 2 tabs open, not 1/],
     [{ ...good, tabsText: 'no list here' }, /tab list could not be read/],
     [{ ...good, files: [] }, /did not land/],
-    [{ ...good, closeMs: null }, /did not return within 60 s/],
+    [{ ...good, closeMs: null }, /closing a second tab by index gave no answer/],
+    [{ ...good, closeMs: null, closeError: 'browser_tabs was refused: ### Error' }, /closing a second tab by index failed: browser_tabs was refused/],
     [{ error: 'browser_click did not answer within 60 s' }, /run did not finish: browser_click/],
   ];
   for (const [ours, why] of cases) {
@@ -65,4 +66,20 @@ test('#11185: the launch is configFor\'s Windows launch, our Edge file on the on
   assert.ok(!control.args.includes('--config'), 'the control run must not carry the launch file');
   for (const a of ['--headless', '--isolated', '--output-dir']) assert.ok(ours.args.includes(a) && control.args.includes(a), a);
   assert.match(JSON.stringify(ab.edgeLaunchFor()), /msDownloadsHub/);
+});
+
+test('#11185: the tab list is read until it holds still, so a hub that opens late is still seen', async () => {
+  const run = async (texts) => {
+    let i = 0; let t = 0; let reads = 0;
+    const last = await g.settledTabs(async () => { reads += 1; return { text: texts[Math.min(i++, texts.length - 1)] }; },
+      async (ms) => { t += ms; }, () => t);
+    return { text: last.text, reads };
+  };
+  const late = await run([ONE, ONE, ONE, TWO_HUB]);
+  assert.equal(late.text, TWO_HUB, 'a hub that opened on the fourth read was missed');
+  const still = await run([ONE]);
+  assert.equal(still.text, ONE);
+  assert.equal(still.reads, 4, 'one tab is trusted only after four reads agree');
+  const shifting = await run([ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE, TWO, ONE]);
+  assert.ok(shifting.reads <= 20, 'a list that never holds still ends at the time limit, read ' + shifting.reads);
 });
