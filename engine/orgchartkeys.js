@@ -9,9 +9,10 @@
  * orgchartfile.fromModel exactly as Claude's is.
  *
  * Every provider fact below is from its own current docs (2026-09-29; sources on #4560's plan and in the PR),
- * not from memory: the endpoint, the model id, the inline file shape, the JSON-schema field, where the answer is,
- * `store` and `max_output_tokens`. All three keep a request's saved state by default (xAI: "This behavior is on by
- * default", its generate-text guide), and an org chart
+ * not from memory, except OpenAI's model id, which since kosmos#11130 comes from a measured read: the endpoint,
+ * the model id, the inline file shape, the JSON-schema field, where the answer is, `store` and `max_output_tokens`.
+ * All three keep a request's saved state by default (xAI: "This behavior is on by default", its generate-text
+ * guide), and an org chart
  * names real employees, so every request says `store: false`. Each still keeps what is sent for a while for abuse
  * checks whatever `store` says (KEEPS below, which the consent box shows).
  *
@@ -101,16 +102,19 @@ const PROVIDERS = {
        person, title and manager as the chart shows them, and marked the same rows unsure; 6.3 took about half the
        time. */
     model: 'gpt-6.3-astra',
+    /* Asked once more when the key answers model_not_found for `model` (a key not yet given 6.3), so a key that read
+       charts on gpt-6-astra before kosmos#11130 still does. */
+    fallbackModel: 'gpt-6-astra',
     url: () => urlFrom('AGENT_WORKFORCE_ORGCHART_OPENAI_URL', 'https://api.openai.com/v1/responses'),
     headers: (key) => ({ authorization: 'Bearer ' + key }),
     // OpenAI's vision guide: PNG, JPEG, WEBP and non-animated GIF; PDFs through input_file.
     reads: { 'image/png': 1, 'image/jpeg': 1, 'image/webp': 1, 'image/gif': 1, 'application/pdf': 1 },
-    body(prompt, media, buf) {
+    body(prompt, media, buf, model) {
       const file = media === 'application/pdf'
         ? { type: 'input_file', filename: 'chart.pdf', file_data: dataUrl(media, buf) }
         : { type: 'input_image', image_url: dataUrl(media, buf), detail: 'high' };
       return {
-        model: this.model,
+        model: model || this.model,
         store: false,
         max_output_tokens: MAX_OUTPUT_TOKENS,
         input: [{ role: 'user', content: [file, { type: 'input_text', text: prompt }] }],
@@ -299,7 +303,7 @@ const KNOWN_CODES = new Set([
   'bad_gateway', 'unavailable', 'internal', 'deadline_exceeded', 'invalid_argument', 'invalid_request_error',
 ]);
 /* A refusal as a sentence the person can act on. Built from the status and a KNOWN provider error code only. */
-function refusal(p, status, body) {
+function refusal(p, status, body, model) {
   // Nested ({ error: { code } }) or flat ({ code, error: "<message>" }, a shape xAI can send, as grokaccounts reads):
   // `error` is the error only when it is an object, else the code sits at the top level.
   const err = body && typeof body === 'object' ? (body.error && typeof body.error === 'object' ? body.error : body) : {};
@@ -314,7 +318,7 @@ function refusal(p, status, body) {
   // Only a provider CODE says the model or permission is the problem: a bare 403 or 404 can also be a moved endpoint or
   // a blocked region, which is not the key's fault, so it gets the plain sentence (and the log line's diagnosis).
   if (/model_not_found|permission|not_found/.test(code)) {
-    return 'This ' + p.name + ' key cannot use ' + p.model + ', the model that reads pictures and PDFs. '
+    return 'This ' + p.name + ' key cannot use ' + (model || p.model) + ', the model that reads pictures and PDFs. '
       + 'Check the key\'s access with ' + p.name + ', or use a CSV or Excel export.';
   }
   if (/image|unsupported|invalid_base64/.test(code)) return p.name + ' could not read this file. Try a PNG or JPG picture, or a CSV or Excel export.';
@@ -359,6 +363,17 @@ async function read(reader, prompt, name, media, buf, signal) {
 
 async function readOnce(reader, prompt, name, media, buf, signal) {
   const p = reader && PROVIDERS[reader.provider];
+  const first = await readAs(reader, p && p.model, prompt, name, media, buf, signal);
+  if (!first.modelNotFound || !p.fallbackModel || (signal && signal.aborted)) return first;
+  // kosmos#11130: this key cannot use the preferred model. One more read on the fallback; if that model is missing
+  // too, the person is told about the preferred one.
+  console.warn('[orgchart] ' + p.name + ' key cannot use ' + p.model + '; reading with ' + p.fallbackModel);
+  const second = await readAs(reader, p.fallbackModel, prompt, name, media, buf, signal);
+  return second.modelNotFound ? first : second;
+}
+
+async function readAs(reader, model, prompt, name, media, buf, signal) {
+  const p = reader && PROVIDERS[reader.provider];
   if (!p) return { ok: false, local: true, because: 'no provider can read this file' };   // nothing was sent: no log line
   if (!enabled[reader.provider]) return { ok: false, local: true, because: OFF_WHY[reader.provider] || p.name + ' does not read org charts in Kosmos.' };
   const cannot = cannotRead(reader.provider, media);
@@ -380,7 +395,7 @@ async function readOnce(reader, prompt, name, media, buf, signal) {
       res = await fetch(p.url(), {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...p.headers(key) },
-        body: JSON.stringify(p.body(prompt, media, buf)),
+        body: JSON.stringify(p.body(prompt, media, buf, model)),
         signal: ctl.signal,
         redirect: 'error',   // never follow: the key and the file go only to the host they were sent to
       });
@@ -415,7 +430,11 @@ async function readOnce(reader, prompt, name, media, buf, signal) {
   }
   let body = null;
   try { body = JSON.parse(raw); } catch { body = null; }
-  if (!res.ok) return { ok: false, because: refusal(p, res.status, body), diag: diagnosis(body) };
+  if (!res.ok) {
+    const err = body && typeof body === 'object' && body.error && typeof body.error === 'object' ? body.error : {};
+    return { ok: false, because: refusal(p, res.status, body, model), diag: diagnosis(body),
+      modelNotFound: err.code === 'model_not_found' };
+  }
   if (!body || (body.status && body.status !== 'completed')) {
     const st = body && ['incomplete', 'failed', 'cancelled', 'in_progress', 'queued', 'requires_action'].includes(body.status) ? ' (' + body.status + ')' : '';
     return { ok: false, because: p.name + ' did not finish reading the chart' + st + '. Try a clearer picture, or a CSV or Excel export.' };
