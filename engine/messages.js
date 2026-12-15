@@ -1612,7 +1612,8 @@ function staleHeld(projectId, ids, log, now, member) {
     }
     /* kosmos#11171 review 3: a held post a later one replaced is not announced as waiting for the member, once the
        later one reached it or is kept for it. One that never reached this member (it was switched off, or the typing
-       failed) leaves the first post as it was. Counted as answered, so a usage limit does not keep it either. */
+       failed) leaves the first post as it was; one recorded as unconfirmed counts as reaching it, as it does for the
+       sender. Counted as answered, so a usage limit does not keep it either. */
     const replacedHere = new Set();
     if (member) {
       const mine = rows.filter((r) => r && r.project === projectId);
@@ -4009,7 +4010,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     }
     // This incoming post, not yet in the log: it extends the run only if it, too, is
     // acknowledgement-only; otherwise it is content and the run is broken (0).
-    const incomingIsAck = chat.acknowledgementOnly(stored);
+    // kosmos#11171 review 5: new words for an earlier post are never mere agreement ("Yes" replacing "No, hold off").
+    const incomingIsAck = !corrected && chat.acknowledgementOnly(stored);
     ackRun = incomingIsAck ? ackRun + 1 : 0;
     /* #6608 (agent feedback, 2026-10-19): when the room's latest post that SAYS something @-names exactly one member and
        asks nothing, that member owns the next step, and an agreement-only reply from anyone else (not the owner, not
@@ -4185,6 +4187,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
     ...(atNamed.mentioned.size ? { mentioned: [...atNamed.mentioned] } : {}),
     ...(operator !== true && namedHere.size ? { addressed: [...namedHere] } : {}),
+    ...(correctsId ? { corrects: correctsId } : {}),   // kosmos#11171: in its family while it is still being typed
     ...(operator === true ? { operator: true } : {}) } });
   /* Review 6: and its own quote tags, judged as its row will be (a copy with none read as an untagged second author, or,
      excused, let a third post be tagged where a late one is not). Recomputed when it is recorded, against the room then. */
