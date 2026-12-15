@@ -40,6 +40,8 @@ const ATTACH2 = path.join(ROOT, 'notes.txt');
 fs.writeFileSync(ATTACH2, 'notes\n');
 
 const SAID = 'No words went with it. The file has gone, so do not attach it again.';
+/* A post not everyone confirmed says, in its own lines, not to re-post; so it gets the cause only, and no command. */
+const SAID_UNSURE = 'No words went with it: text on stdin (a pipe, a < file or a heredoc) is read only with --stdin.';
 const LAST = 'Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: ';
 /* What the board answers. Each case reaches a different place a file can go out from, in both CLIs. */
 const ONE = '{"kept":true,"attached":"report.pdf"}';
@@ -51,13 +53,13 @@ const UNSURE = '{"delivery":{"state":"unconfirmed","because":"a member did not a
 const REPLY_HOW = 'kosmos reply --stdin';
 const POST_HOW = 'kosmos post --stdin <project-id>';
 /* `winErr`: on Windows the lines follow the confirmation, which a not-everyone-confirmed post writes to stderr. The Mac
-   CLI writes all of it to stdout. */
+   CLI writes all of it to stdout. `code`: the exit status, 3 when not everyone is confirmed. */
 const CASES = [
   { name: 'reply, one file', args: ['reply', '--file', ATTACH], answer: ONE, how: REPLY_HOW, went: /Sent, with report\.pdf attached\./ },
   { name: 'reply, two files, all taken', args: ['reply', '--file', ATTACH, '--file', ATTACH2], answer: ALL, how: REPLY_HOW, went: /Sent, with 2 files attached in one message\./ },
   { name: 'reply, two files, an older board', args: ['reply', '--file', ATTACH, '--file', ATTACH2], answer: OLDER, how: REPLY_HOW, went: /Sent, but with only report\.pdf attached/ },
   { name: 'post, placed', args: ['post', '--file', ATTACH, 'p1'], answer: PLACED, how: POST_HOW, went: /Posted to p1\./ },
-  { name: 'post, not everyone confirmed', args: ['post', '--file', ATTACH, 'p1'], answer: UNSURE, how: POST_HOW, went: /Posted, but not everyone is confirmed/, winErr: true },
+  { name: 'post, not everyone confirmed', args: ['post', '--file', ATTACH, 'p1'], answer: UNSURE, how: null, went: /Posted, but not everyone is confirmed/, winErr: true, code: 3 },
 ];
 
 async function board(answer) {
@@ -105,12 +107,18 @@ function run(cmd, args, port, stdin, input) {
 
 /* It went, with the file and no words, and the stream the confirmation went to says so and names the words-only command. */
 function checkNoWords(c, r, posted, name, stream) {
+  assert.equal(r.code, c.code || 0, name + ': ' + r.all);
   assert.match(r.all, c.went, name + ': it does not say the file went: ' + r.all);
   const lines = r[stream].trim().split('\n').map((l) => l.trim());
-  const at = lines.indexOf(SAID);
-  assert.ok(at >= 0, name + ': ' + stream + ' does not say that no words went: [' + r.out + '] [' + r.err + ']');
-  assert.ok(String(lines[at + 1]).startsWith(LAST + c.how), name + ': the next line does not name ' + c.how + ': ' + lines[at + 1]);
-  assert.ok(!lines[at + 1].includes('--file'), name + ': the line would send the file again: ' + lines[at + 1]);
+  if (!c.how) {
+    assert.ok(lines.includes(SAID_UNSURE), name + ': ' + stream + ' does not give the cause: [' + r.out + '] [' + r.err + ']');
+    assert.ok(!r.all.includes(SAID) && !r.all.includes(LAST), name + ': it names a command to post again: ' + r.all);
+  } else {
+    const at = lines.indexOf(SAID);
+    assert.ok(at >= 0, name + ': ' + stream + ' does not say that no words went: [' + r.out + '] [' + r.err + ']');
+    assert.ok(String(lines[at + 1]).startsWith(LAST + c.how), name + ': the next line does not name ' + c.how + ': ' + lines[at + 1]);
+    assert.ok(!lines[at + 1].includes('--file'), name + ': the line would send the file again: ' + lines[at + 1]);
+  }
   assert.ok(!r.all.includes(WORDS), name + ': the text on stdin was printed');
   assert.equal(posted.length, 1, name + ': not one send');
   assert.ok(String(posted[0].body.file || '').endsWith('report.pdf'), name + ': the file did not go: ' + JSON.stringify(posted[0].body));

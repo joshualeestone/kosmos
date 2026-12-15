@@ -30,6 +30,9 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
 - **Same stream as the confirmation.** Mac `say` is stdout for both. On Windows `stdinNeedsFlag` gains an optional
   `say` (default `ctx.err`, so #11139's refusals are unchanged), and the post lines follow `sayPostFiles`' stream
   (stdout when placed, stderr when not everyone is confirmed).
+- **A post not everyone confirmed gets the cause only, and no command.** Its own lines say not to re-post (a repeat
+  could reach members twice), so naming `kosmos post --stdin` there would contradict them on one screen (review round
+  2). It says: "No words went with it: text on stdin (a pipe, a < file or a heredoc) is read only with --stdin."
 - **From PowerShell** the second line is #11139's here-string line, not `--stdin`, because a pipe there never arrives.
 - Not after a post the room could not record (it is not in the room; that block says what to do instead). A folded
   duplicate post does get them: the earlier identical post also went with no words.
@@ -40,5 +43,5 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
 several on an older board; post placed, post not everyone confirmed), Mac (sh and zsh: `< file`, heredoc, open empty
 pipe, /dev/null) and Windows (pipe, `< file`, null device, PowerShell), each checking the stream the confirmation went
 to. CONTROLS: words on the command line get no such line, the command the line names sends the words alone, and
-`--stdin --file` sends both. Proved able to fail: deleting each of the 10 call sites alone, and sending the Windows
-not-everyone-confirmed lines to the wrong stream, each turn it red (11 of 11).
+`--stdin --file` sends both. Every case checks the exit status (3 when not everyone is confirmed). Proved able to fail: deleting each of the 10 call sites alone, and sending the Windows
+not-everyone-confirmed lines to the wrong stream, each turn it red (11 of 11); so does dropping the not-confirmed flag on either CLI (2 of 2).

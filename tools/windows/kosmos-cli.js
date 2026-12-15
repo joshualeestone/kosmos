@@ -1158,8 +1158,13 @@ function stdinNeedsFlag(ctx, how, say = ctx.err) {
 /* kosmos#11143, as install/kosmos _file_no_words: after a reply or post that went with a file and no words. Without
    --stdin, text on stdin is never read, so `--file a.pdf < words.md` sends the file alone. Nothing looks at stdin (as
    #11139), so both lines are true whatever it held. `how`: the command that sends the words alone (the file has gone,
-   and naming --file would send it twice). `say`: the stream the confirmation went to. */
+   and naming --file would send it twice; none for a post not everyone confirmed, whose own lines say not to re-post).
+   `say`: the stream the confirmation went to. */
 function fileNoWords(ctx, how, say) {
+  if (!how) {   // a post not everyone confirmed, whose own lines say not to re-post: the cause only, and no command
+    say(ctx.psPipeline ? 'No words went with it: a message piped in PowerShell does not reach kosmos.' : 'No words went with it: text on stdin (a pipe, a < file or a heredoc) is read only with --stdin.');
+    return;
+  }
   say('No words went with it. The file has gone, so do not attach it again.');
   stdinNeedsFlag(ctx, how, say);
 }
@@ -1300,7 +1305,7 @@ async function verbPost(ctx, args) {
     say('Pinned as ' + p.kind + ': kosmos room ' + project + ' shows it first.' + (typeof p.replaced === 'string' ? ' It replaces ' + p.replaced + '.' : ''));
   };
   /* kosmos#11143, as install/kosmos: a post that went with a file and no words (--stdin always brings words). */
-  const sayPostNoWords = (say) => { if (file && !text) fileNoWords(ctx, 'kosmos post --stdin <project-id>', say); };
+  const sayPostNoWords = (say, unsure) => { if (file && !text) fileNoWords(ctx, unsure ? '' : 'kosmos post --stdin <project-id>', say); };
   const sayPostFiles = (r, d, say) => {
     if (files.length <= 1 || d.duplicate === true) return;
     if (r.json && Array.isArray(r.json.attachedAll) && !r.json.attachedAll.length) { say('Kosmos posted it but could not confirm which files are on it. Check the room (kosmos room ' + project + ') before posting them again.'); return; }
@@ -1426,7 +1431,7 @@ async function verbPost(ctx, args) {
     } else {
       code = maybe(ctx.err, 'Posted, but not everyone is confirmed' + (d.because ? ': ' + clause(d.because) : '') + '.');
       sayPostFiles(r, d, ctx.err);   // kosmos#10699
-      sayPostNoWords(ctx.err);   // kosmos#11143
+      sayPostNoWords(ctx.err, true);   // kosmos#11143
       sayPostPin(r, ctx.err);   // kosmos#11035
       sayHeldInput(ctx, d, ctx.err);   // kosmos#9656
       if (whose('unconfirmed').length) ctx.err('Kosmos may have typed it in, but could not confirm it, for: ' + whose('unconfirmed').join(', ') + '. It may well have arrived.');
