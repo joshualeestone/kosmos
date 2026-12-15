@@ -2,15 +2,45 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketon-11111
-diff_hash: f8d6201f62b00464747229b75f6d9a9a15fefeab977acc85fecf1b1fe269bd2e
+diff_hash: afad6d6d1d92ab2fbfb8c71a60bd8f0a59a384676717195ce541f4d357ecf3da
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-14T23:21:51Z
-iterations: 9
+timestamp: 2026-12-15T17:40:04Z
+iterations: 11
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+### After the rebase on main (2026-12-15): iterations 10 and 11
+
+The branch was squashed onto its merge-base and rebased on main, which had meanwhile taken #11166, #11113 and #11131 in the same files. Four files conflicted and were resolved:
+- web/index.html: one comment, which now keeps main's #11113 reads and this branch's default;
+- render-marketplace-10403.js: main's checks and this branch's slow-first-answer arm, both kept;
+- the README row for that check: both sides' additions;
+- the Windows parity test: main's side, since #11131 gave Windows the verb.
+
+Those lines were reviewed whole-branch, twice.
+
+#### Iteration 10
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 6 NITs
+- [WARNING] tools/windows/kosmos-cli.js:293 (measured) - the Windows usage and help did not say "the default" as the Mac's now do, and nothing compared them --> FIXED (0345987913): both strings, and the 11131 test compares the usage line with the Mac's KOSMOS_MKT_USAGE word for word (a mutant reverting the Windows line fails 1)
+- [WARNING] .claude/plans/marketon-11111.md (measured) - three claims made untrue by main's #11113 and #11131 --> FIXED (0345987913)
+- [NIT] fixed: the check's header; the fresh-page arm's page errors and block; two arms that passed with no write now start from off; the backup comment's reason. Noted: the page-only orgchart stubs leave the sandbox board listing workflow teams, which neither check reads (in the plan).
+
+#### Iteration 11 (whole branch)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 2 CONVENTIONs (no change needed: the plan's merge gate, Josh's yes, stands; the What's New line goes in 0.8.62's notes, as the plan says), 4 NITs
+**Converged.**
+
+### Measured after the rebase
+- render-marketplace-10403: 399 checks, 0 failures, Chromium and WebKit, both sides' arms present.
+- The affected unit files pass: 11131, verbs parity, marketplace-setting, marketplaceswitch, backupboard, the catalogue files, teamseed.
+- Not run here: orgchart-file-4559 and orgchart-import-1280, which need the shared board browser-checks.sh starts. CI's browser-checks job selects them.
+- Validation passed at diff hash afad6d6d1d92.
+
+### Before the rebase
 
 **Iterations:** 9
 **Converged:** Yes, at iteration 9 (no new BLOCKER, WARNING or CONVENTION; two NITs)
