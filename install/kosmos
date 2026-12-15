@@ -3128,6 +3128,7 @@ _msg_send_id() {   # <to> <text> <in-reply-to> <no-reply> <token or board marker
 }
 
 cmd_msg() {
+  local _argc=$#   # kosmos#11139: for _nothing_went
   local to text body verdict state because _a
   # kosmos#8961: --status <id> is its own verb (a read), never mixed with sending.
   if [ "${1:-}" = "--status" ]; then shift; _msg_status "$@"; return; fi
@@ -3210,10 +3211,10 @@ cmd_msg() {
     # probe of stdin (an agent's open, empty socket cannot be told from a pipe), so both lines are true with or without text there.
     local _how="kosmos msg --stdin <agent> < message.md"
     if [ -n "$corrects" ]; then
-      say "Nothing was sent: kosmos msg --corrects <id> needs the new words."
+      _nothing_went "Nothing was sent: kosmos msg --corrects <id> needs the new words."
       _how="kosmos msg --corrects <id> --stdin < message.md"
     else
-      say "Nothing was sent: kosmos msg needs an agent name, then the message."
+      _nothing_went "Nothing was sent: kosmos msg needs an agent name, then the message."
     fi
     say "Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent>[,<agent>...] <what you want to tell them>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --no-reply: they are told no answer is wanted)"
     say "   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet; for a message to several agents, each one)"   # kosmos#8961, #10591
@@ -3642,6 +3643,7 @@ _reply_status() {
 }
 
 cmd_reply() {
+  local _argc=$#   # kosmos#11139: for _nothing_went
   local text body because _a
   if [ "${1:-}" = "--status" ]; then
     if [ $# -ne 1 ]; then say "kosmos reply --status takes nothing else, so nothing was sent."; exit 2; fi
@@ -3742,7 +3744,7 @@ cmd_reply() {
     text="$*"
   fi
   if [ -z "$text" ] && [ -z "$_rfile" ]; then
-    say "Nothing was sent: kosmos reply needs the words to send."   # kosmos#11139: as cmd_msg, no probe of stdin
+    _nothing_went "Nothing was sent: kosmos reply needs the words to send."   # kosmos#11139: as cmd_msg, no probe of stdin
     say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
     say "       kosmos reply --file <path> [--file <path> ...] [\"what it is\"]   (attach up to 10 files, in one message, from your Files folder or from inside a project you are on, up to 100 MB each: they download them from your conversation)"   # #6726, kosmos#10699
     say "       kosmos reply --option <answer> [--option <answer> ...] \"the question\"   (up to 6 answers of up to 80 characters, shown as buttons under the question: a tap sends that answer as their message)"   # kosmos#10699
@@ -3936,6 +3938,8 @@ _keep_piped() {   # [maybe]: #4466, the board took the connection and cut it, so
 
 KOSMOS_PIPED_EMPTY_S=120   # kosmos#10649: a --stdin message that never starts is refused after this; never taken from the caller's environment
 POST_BODY_MAX_BYTES=6291456   # #2909: the board's request-READ limit (server.js MAX_UPLOAD), past which it drops the connection; the room's own text cap is far lower and says so itself. Pinned by cli.post-stdin-2909.test.js
+# kosmos#11139: the first line of a msg, post or reply given no message, $1. Not for --help, which runs the bare verb to print its usage: help is not a send that failed. With any argument it is said whatever the environment holds (kosmos#7980). $_argc: the caller's.
+_nothing_went() { [ -n "${KOSMOS_HELP_REDISPATCH:-}" ] && [ "$_argc" -eq 0 ] || say "$1"; }
 # kosmos#11139: the last line of a msg, post or reply given no message. A `< file` and a heredoc are named as well as a
 # pipe: the report behind it was a `< file`. $1 = the command that works.
 _stdin_needs_flag() { say "Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: $1"; }
@@ -4042,6 +4046,7 @@ _read_piped_message() {
 }
 
 cmd_post() {
+  local _argc=$#   # kosmos#11139: for _nothing_went
   local project text body because _a
   # kosmos#8735 slice 4: --how prints engine/postguide.js guideText, what a room and a dialogue render. A local
   # read, like `kosmos claim --how`: no board needed.
@@ -4198,7 +4203,7 @@ cmd_post() {
     # No probe of stdin: an agent's shell hands over an open, empty socket that cannot be told from a pipe without
     # reading it (review 2), so both lines are written to be true whether anything was piped or not, and name no word
     # of the caller's.
-    say "Nothing was posted: kosmos post needs a project id, then the message."
+    _nothing_went "Nothing was posted: kosmos post needs a project id, then the message."
     say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
     _stdin_needs_flag "kosmos post --stdin <project-id> < message.md"
     exit 2
