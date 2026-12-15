@@ -1528,7 +1528,7 @@ async function repliesFor(sessionName, opts) {
     const profileMs = Date.now() - profileStart;
     if (activity && activity.status === 429) round1Limited = true;   // round 2 sends no pages to a service already limiting
     pick = postsToRead(own, { marks, activity, firstLook });
-    // kosmos#11202: older posts read this late push round 1 past its usual end, so round 2 is skipped (see repliesFor).
+    // kosmos#11202: a catch-up read whose profile answered after OLDER_START_MS and picked older posts skips round 2 (repliesFor).
     if (catchUp && activity && activity.map && profileMs > olderStartOf(opts) && pick.posts.length > own.posts.length) profileLong = true;
     return Promise.all(pick.posts.slice(own.posts.length).map(roundOne));
   }).catch(() => {

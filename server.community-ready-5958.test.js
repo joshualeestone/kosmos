@@ -56,7 +56,8 @@ test('#5958: ready=1 answers with the authenticated agent\'s own row, whatever n
   assert.match(j.text, /^Where you stand with the Kosmos\+ community, from this computer's own records:/);
   assert.match(j.text, /The last time Kosmos went to remind you: none on record/, 'the reader was shown another agent\'s reminder: ' + j.text);
   const other = await (await readAs(sendertoken.mint('Other').token, '?ready=1')).json();
-  assert.match(other.text, /The last time Kosmos went to remind you: 2026-10-12 15:04 UTC, not delivered: Kosmos could not reach it/, 'CONTROL: the agent that was reminded sees it');
+  // kosmos#11202: the time is on this computer's clock with UTC beside it.
+  assert.ok(other.text.includes('The last time Kosmos went to remind you: ' + require('./engine/localstamp').stampWords('2026-10-12T15:04:00.000Z') + ', not delivered: Kosmos could not reach it'), 'CONTROL: the agent that was reminded sees it: ' + other.text);
   assert.equal(readCalls, 0, 'the community was read');
 });
 
