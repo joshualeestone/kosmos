@@ -74,7 +74,7 @@ function addedByOf(x) {
 }
 
 /* kosmos#11181 item 2 (feedback: a task whose title names a date that has gone by stays open and looks like any other):
-   on an open task with no due date of its own, a mark when every YYYY-MM-DD date its title names has passed on this
+   on a task that is open and not held, built (for its reader) or repeating, with no due date of its own, a mark when every YYYY-MM-DD date its title names has passed on this
    computer's calendar (dayPassed, as a due date), naming the latest. A suggestion only: nothing is closed or sent.
    Only real calendar dates count (2026-02-30 is not one), and a title that still names a day to come gets no mark. */
 const TITLE_DATE_RE = /(?<![0-9])(\d{4})-(\d{2})-(\d{2})(?![0-9])/g;
@@ -89,6 +89,9 @@ function titleDatesOf(text) {
 }
 function titleDateWords(x, now = Date.now()) {
   if (!x || x.isClosed === true || (typeof x.dueDate === 'string' && x.dueDate)) return '';
+  /* "close it" is not this reader's call on a held task (waiting on purpose), a built one (waiting on its review) or a
+     repeating one (never closed). */
+  if (x.onHold === true || x.repeat || (typeof x.builtAt === 'string' && x.builtAt && x.builtForCaller !== false)) return '';
   const dates = titleDatesOf(x.sentence);
   if (!dates.length || !dates.every((day) => dayPassed(day, now))) return '';
   const latest = dates.slice().sort().pop();
@@ -98,7 +101,7 @@ function titleDateWords(x, now = Date.now()) {
 /* kosmos#11181 item 1 (feedback: the quiet list counts quiet days but cannot tell a forgotten task from one waiting on
    purpose): the start of the task's last message, cut at SAID_CHARS, and who wrote it, from the board's lastSaid (sent
    on the quiet list only). A transcript keeps a message on one line (engine/taskchat.js clean() turns line breaks into
-   spaces), so its first line is its start. Folded with q() and printed inside double quotes, so its words can neither close the quotation (q()
+   spaces), so this is the start of the message. Folded with q() and printed inside double quotes, so its words can neither close the quotation (q()
    turns every double quote into a single one) nor print a [mark] (q() turns brackets into parentheses). Nothing from an
    older board that sends no lastSaid. */
 const SAID_CHARS = 120;

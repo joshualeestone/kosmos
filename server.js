@@ -28077,7 +28077,7 @@ const server = http.createServer(async (req, res) => {
         if (!(days >= 1 && days <= 3650)) { sendJson(res, 400, { error: 'quietDays must be a whole number of days, 1 to 3650' }); return; }
         if (listOnly !== null && listOnly !== 'open') { sendJson(res, 400, { error: 'only open tasks are listed by how quiet they are' }); return; }
         const cutoff = Date.now() - days * 86400000;
-        /* kosmos#11181 item 1: each open task's transcript is read once, for its last activity and for the first line of
+        /* kosmos#11181 item 1: each open task's transcript is read once, for its last activity and for the start of
            its last message (lastSaid: { text, by } or { text, person: true }), so a quiet row says why it is quiet. The
            text is cut here at 400 characters; the CLIs print its first 120 (engine/tasklist.js lastSaidWords). A
            transcript that cannot be read gives none, and its row is read for activity as before. Only on a row of a
