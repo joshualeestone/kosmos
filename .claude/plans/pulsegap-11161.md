@@ -10,7 +10,7 @@ Addresses #11161.
 ## Design
 - The watch reads the working card beside a copy of it that is never rebuilt. The page runs every pulse on one clock, so over any gap the two stay together, and being apart is the snap. The limit stays 2.5.
 - The copy is read just before and just after the card, and only a colour outside that range counts. Measured: in WebKit a pulse's opacity moves on between two reads in one step (a 200 ms wait moved it), in Chromium it does not, so a stall between two single reads could part them.
-- A permanent control makes a snap after a gap of 400 ms or more, while the copy is near its greenest, and requires it to be caught. The jump and its reading are in one step, so a stall cannot shrink it.
+- A permanent control makes a snap after a gap of 400 ms or more, while the copy is at 0.8 or more of the swing just measured, and requires it to be caught. The jump and its reading are in one step, so a stall cannot shrink it.
 - `PULSE_DELAYS` slows the watch and the control, for proving the check by hand. CI never sets it.
 
 ## Rejected
@@ -35,4 +35,6 @@ Addresses #11161.
 | the pin off, evenly slow | 5.00 | 6.00 | fail |
 | the pin off, with the 400 ms stalls | 6.00 | 6.00 | fail |
 
-The made-up snap read 5.00 in both browsers in every run, all on the final code.
+The made-up snap read 5.00 in both browsers in every run. After these runs only the control's wait changed (from a fixed 5 to 0.8 of the measured swing); the normal, 400 ms stall and pin-off rows were run again after it, with the same verdicts and nothing over 0.50 on an unbroken page.
+
+Not covered here: a fault that moves the card and its copy alike. The check's own full-cycle swing test, before the watch, covers a pulse that does not move.
