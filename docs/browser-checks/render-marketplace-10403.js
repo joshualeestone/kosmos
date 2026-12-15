@@ -20,14 +20,17 @@
  *     guided setup, or, on a page without plusLead, shows the detail's reason and starts nothing; with it (CONTROL),
  *     Add is guided setup; the page's own plusLead opens Settings at Kosmos+; a team whose workflow this board cannot
  *     read still says why without Kosmos+, and with it adds through the team step;
- *   - at phone width nothing is wider than the screen.
+ *   - at phone width nothing is wider than the screen;
+ *   - no picture shows the pale corners its file was cut with, at any size the store draws it (kosmos#11201).
  * Controls: the stub's teams all reach the screen (count), and the OFF arm proves the card still reaches the Team step.
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-marketplace-10403.js
  */
+const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, webkit } = require('playwright');
 
+const ART = path.join(path.resolve(__dirname, '..', '..'), 'web', 'market-art');
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
 const fail = [];
 function chk(ok, label, extra) {
@@ -75,7 +78,7 @@ members: [{ slot: 'module', title: 'Data Tidier', name: 'Matilda', role: 'ops', 
 async function run(engine, setting, viewport, opts) {
   const browser = await engine.launch({ headless: process.env.HEADED === '0' });
   try {
-    const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 } });
+    const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 }, ...(opts && opts.dark ? { colorScheme: 'dark' } : {}) });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     await page.addInitScript(([teams, detail, setting, mods, noTeams]) => {
@@ -939,6 +942,75 @@ const screen = (page) => page.evaluate(() => {
     const scrollers = await ph.page.evaluate(() => [...document.querySelectorAll('#cstep-market *')].filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowX)).length);
     chk(scrollers > 0, `${name}: control: the phone layout has a scroller (so the exclusion above is not vacuous)`, String(scrollers));
     await ph.browser.close();
+    /* kosmos#11201: every picture the store has, through the page's own markup and styles, on the dark page. A corner
+       fails when, along most of its curve, the pixel just inside the frame is the pale colour at the file's own corner
+       and the picture a little further in is not. */
+    const ac = await run(engine, 'on', { width: 1280, height: 900 }, { dark: true });
+    const art = {};
+    for (const f of fs.readdirSync(ART)) if (f.endsWith('.webp')) art[f] = 'data:image/webp;base64,' + fs.readFileSync(path.join(ART, f)).toString('base64');
+    // Looked at enlarged: the art itself is pale at this corner and changes colour just inside it. Not a cut corner.
+    const ITSELF = ['refund-desk-icon.webp@1', 'billing-reconciliation-hero.webp@1'];
+    for (const size of ['row', 'under', 'page', 'threes', 'threes-phone', 'hero', 'pair', 'shots', 'shots-phone']) {
+      const boxes = await ac.page.evaluate(async ({ art, size }) => {
+        const old = document.querySelector('[data-corners]'); if (old) old.remove();
+        const host = document.createElement('div');
+        host.dataset.corners = '1';
+        host.style.cssText = 'position:absolute;left:0;top:0;z-index:99999;width:1240px;display:flex;flex-wrap:wrap;gap:12px;padding:12px;background:#0c0d0f';
+        const own = (k) => ({ key: k, label: 'Team', look: null });
+        const wrap = { row: ['', 56], under: ['mk-under', 40], page: ['mkd-icon', 128] };
+        const wide = { threes: [322, 'mk-threes', 'tile'], 'threes-phone': [358, 'mk-threes', 'tile'], hero: [996, 'mk-heroes', 'hero'], pair: [489, 'mk-pairs', 'hero'] };
+        let html = '';
+        for (const k of Object.keys(MARKET_ART)) {
+          if (wrap[size]) { if (MARKET_ART[k].icon) html += '<div class="' + wrap[size][0] + '">' + marketApp(own(k)) + '</div>'; }
+          else if (wide[size]) html += '<div class="' + wide[size][1] + '" style="display:block;width:' + wide[size][0] + 'px"><div class="mk-pic">' + marketArt(own(k), wide[size][2]) + '</div></div>';
+          else {
+            paintMarketShots(own(k));
+            html += document.getElementById('mkd-shots').innerHTML;
+          }
+        }
+        host.innerHTML = html;
+        if (size === 'shots-phone') host.querySelectorAll('.mkd-shot').forEach((e) => { e.style.height = '9.5rem'; });
+        document.body.appendChild(host);
+        const imgs = [...host.querySelectorAll('img')];
+        await Promise.all(imgs.map((i) => { const f = i.getAttribute('src').split('/').pop(); i.loading = 'eager'; i.src = art[f]; i.dataset.f = f; return i.decode(); }));
+        return imgs.map((i) => {
+          const frame = i.parentElement, r = frame.getBoundingClientRect(), b = host.getBoundingClientRect();
+          const rad = getComputedStyle(frame).borderTopLeftRadius;
+          const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+          const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+          const at = (x, y) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3);
+          const dim = getComputedStyle(i).filter === 'none' ? 1 : 0.8;   // a pale cover is dimmed on a dark page
+          return { f: i.dataset.f, x: r.x - b.x, y: r.y - b.y, w: r.width, h: r.height, r: rad.endsWith('%') ? r.width * parseFloat(rad) / 100 : parseFloat(rad),
+            corners: [at(0, 0), at(c.width - 1, 0), at(0, c.height - 1), at(c.width - 1, c.height - 1)].map((p) => p.map((v) => v * dim)) };
+        });
+      }, { art, size });
+      const shot = (await ac.page.locator('[data-corners]').screenshot()).toString('base64');
+      const bad = (await ac.page.evaluate(async ({ shot, boxes }) => {
+        const im = new Image(); im.src = 'data:image/png;base64,' + shot; await im.decode();
+        const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+        const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        const k = im.naturalWidth / document.querySelector('[data-corners]').getBoundingClientRect().width;
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        const px = (x, y) => { const i = (Math.round(y * k) * c.width + Math.round(x * k)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+        const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+        const out = [];
+        for (const b of boxes) {
+          const R = b.r;
+          [[b.x + R, b.y + R, -1, -1], [b.x + b.w - R, b.y + R, 1, -1], [b.x + R, b.y + b.h - R, -1, 1], [b.x + b.w - R, b.y + b.h - R, 1, 1]].forEach(([cx, cy, sx, sy], n) => {
+            if (Math.min(...b.corners[n]) < 140) return;   // this corner of the file is not pale
+            let hit = 0;
+            for (let a = 15; a <= 75; a += 5) {
+              const t = a * Math.PI / 180, q = (m) => px(cx + sx * m * Math.cos(t), cy + sy * m * Math.sin(t));
+              if (far(q(R - 1.5), b.corners[n]) < 60 && far(q(R - Math.max(5, R * 0.3)), b.corners[n]) > 80) hit += 1;
+            }
+            if (hit >= 4) out.push(b.f + '@' + n);
+          });
+        }
+        return out;
+      }, { shot, boxes })).filter((b) => !ITSELF.includes(b));
+      chk(boxes.length >= 40 && bad.length === 0, `${name}: #11201 ${size}: no picture shows its file's pale corners (${boxes.length} pictures)`, bad.length + ' ' + bad.slice(0, 8).join(' '));
+    }
+    await ac.browser.close();
     ran += 1;
   }
   chk(ran === 2, 'precondition: both engines ran', String(ran));
