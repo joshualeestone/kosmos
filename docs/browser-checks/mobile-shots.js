@@ -1641,14 +1641,14 @@ const UNREAD_DOCS_10274 = {
   files: [{ name: 'brief.md', size: 1240, modified: '2026-12-08T15:02:00.000Z' }, { name: 'notes/plan.txt', size: 320, modified: '2026-12-07T10:00:00.000Z' }],
   names: ['brief.md', 'notes/plan.txt'], unreadFolders: ['private-drafts'], unreadFolderCount: 1,
 };
-/* kosmos#11126: opens What's New with this checkout's built web/whats-new.json as the board would serve it on
-   nodePlatform ('darwin' or 'win32'): engine/whatsnew.js readFull filters by platform, so the Windows view drops
-   Mac-only items. Opened through wnOpen, the window's own renderer. */
+/* kosmos#11126: opens What's New with the items this checkout's built web/whats-new.json gives nodePlatform
+   ('darwin' or 'win32'): engine/whatsnew.js readFull filters by platform, so the Windows view drops Mac-only items.
+   Only the item list differs by platform; the window itself is the same page, opened through wnOpen. */
 async function whatsNewWindow(page, nodePlatform) {
   await at(page, '');
   await page.waitForFunction(() => typeof wnOpen === 'function', null, { timeout: 15000 });
   const file = path.join(REPO, 'web', 'whats-new.json');
-  const version = JSON.parse(require('node:fs').readFileSync(file, 'utf8')).version;
+  const version = JSON.parse(fs.readFileSync(file, 'utf8')).version;
   const got = require(path.join(REPO, 'engine', 'whatsnew.js')).readFull(version, file, nodePlatform);
   if (!got || !got.highlights.length) throw new Error('web/whats-new.json gives the ' + nodePlatform + ' window nothing to show');
   await page.evaluate(([v, h]) => wnOpen(v, h), [version, got.highlights]);
@@ -1693,9 +1693,10 @@ const SCREENS = [
     await page.waitForFunction(() => [...document.querySelectorAll('#whatsnew .wn-badge img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   } },
   // kosmos#11126: the release's own What's New, from this checkout's built web/whats-new.json, as the board serves it
-  // on each platform (whatsNewWindow below). Shoot it on the release branch to see the window a release ships.
-  { name: 'whatsnew-window-mac', owner: 'Mona Lisa', go: async (page) => whatsNewWindow(page, 'darwin') },
-  { name: 'whatsnew-window-windows', owner: 'Mona Lisa', go: async (page) => whatsNewWindow(page, 'win32') },
+  // on each platform (whatsNewWindow below). Shoot it on the release branch to see the window a release ships;
+  // desktop only, since What's New never opens on a phone (kosmos#7839).
+  { name: 'whatsnew-window-mac', owner: 'Mona Lisa', desktopOnly: true, go: async (page) => whatsNewWindow(page, 'darwin') },
+  { name: 'whatsnew-window-windows', owner: 'Mona Lisa', desktopOnly: true, go: async (page) => whatsNewWindow(page, 'win32') },
   /* #5018: the login-expiry notice floating over the page under the header, with its account line, the agents'
      given names and its X. The advisory is stubbed onto this screen's own /api/status reads (gone with it). */
   /* #6320: the restart notice naming agents whose login job could not be checked, alone and beside one that can be
