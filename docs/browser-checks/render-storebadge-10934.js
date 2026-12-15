@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-surface: sbadge
+// Browser-check-surface: sbadge cstep-market cstep-marketteam
 
 /**
  * kosmos#10934 (Josh 12-12 16:56): Apple's App Store badge kept up at the bottom left of the desktop app, with an X on
@@ -16,6 +16,8 @@
  *  - task 62: closed by the keyboard, the focus goes to the screen's open section or its tab (by the pointer, nowhere); the Close them
  *    bar hides the badge only on the Tasks page; the hide and the My Agents padding rule never overlap or both miss.
  *  - review 1: a window 1100 wide, a 1280 touch screen with no hover, My Agents folded, and (review 6) the one-screen layout and the Tasks Close them bar: no badge on screen;
+ *  - kosmos#11111: the store and a team's page in New Agent: no badge on screen (the chart reaches the corner); a team page
+ *    left unhidden with New Agent closed: the badge shows;
  *  - no page error.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-storebadge-10934.js
@@ -218,12 +220,25 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       ['My Agents folded (body.myagents-folded)', {}, () => document.body.classList.add('myagents-folded')],
       // Review 6: the one-screen layout, and the Tasks page's sticky Close them bar while tasks are selected.
       ['the one-screen layout (body.consolidated)', {}, () => document.body.classList.add('consolidated')],
-      ['the Tasks Close them bar up (#tsk-bulk shown, on the Tasks page)', {}, () => { document.getElementById('panel-tasks').hidden = false; document.getElementById('tsk-bulk').hidden = false; }]]) {
+      ['the Tasks Close them bar up (#tsk-bulk shown, on the Tasks page)', {}, () => { document.getElementById('panel-tasks').hidden = false; document.getElementById('tsk-bulk').hidden = false; }],
+      // kosmos#11111: the store (Discover) and a team's page, whose workflow chart reaches the bottom left corner.
+      ['the store (Discover, in New Agent)', {}, () => { document.getElementById('panel-create').hidden = false; document.getElementById('cstep-market').hidden = false; }],
+      ['a team\'s page in the store', {}, () => { document.getElementById('panel-create').hidden = false; document.getElementById('cstep-marketteam').hidden = false; }]]) {
       const { ctx, page } = await open(browser, opts);
       await settle(page);
       if (after) await page.evaluate(after);
       const r = await look(page);
       say(!r.present || !r.shown, tag + ' ' + what + ': no badge on screen', JSON.stringify({ present: r.present, shown: r.shown }));
+      await ctx.close();
+    }
+    // kosmos#11111 CONTROL: a team's page left unhidden while New Agent is closed hides nothing (the rule is not just
+    // "the team page element is unhidden").
+    {
+      const { ctx, page } = await open(browser, {});
+      await settle(page);
+      await page.evaluate(() => { document.getElementById('panel-create').hidden = true; document.getElementById('cstep-marketteam').hidden = false; });
+      const r = await look(page);
+      say(r.present && r.shown, tag + ' a team page left unhidden while New Agent is closed: the badge still shows', JSON.stringify({ present: r.present, shown: r.shown }));
       await ctx.close();
     }
     // Review 4: a close by the pointer moves no focus. Only Chromium can catch a regression here: it focuses a clicked

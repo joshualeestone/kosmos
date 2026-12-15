@@ -1,4 +1,4 @@
-// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam mk-list mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title mk-list mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -284,9 +284,23 @@ const screen = (page) => page.evaluate(() => {
     await reopen();
     chk((await reads()) === r1 + 1 && (await shown(page, 'cstep-market')), `${name}: switched on again, the marketplace reads the list again`, `${r1} -> ${await reads()}`);
 
+    await page.keyboard.press('Shift');   // kosmos#11111: the Discover title, focused from code after a key, draws no ring
+    const dring = await page.evaluate(() => { const e = document.getElementById('cstep-market-title'); e.focus(); return { on: document.activeElement === e, style: getComputedStyle(e).outlineStyle }; });
+    chk(dring.on && dring.style === 'none', `${name}: the store's Discover title focused from code draws no ring`, JSON.stringify(dring));
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="books"]');
     await page.waitForTimeout(250);
     chk(await shown(page, 'cstep-marketteam'), `${name}: a tile opens its detail`);
+    /* kosmos#11111 (Homer's Windows shots): the page title takes focus from code, and drew a notched ring. With the last
+       input a key, the state in which the browser draws a ring on a focus from code, both titles show none.
+       CONTROL (Chromium): the Add button, focused the same way, keeps its ring, so rings are not off everywhere. */
+    await page.keyboard.press('Shift');
+    const ring = await page.evaluate(() => {
+      const o = (id) => { const e = document.getElementById(id); e.focus(); const s = getComputedStyle(e); return { on: document.activeElement === e, style: s.outlineStyle, w: s.outlineWidth }; };
+      return { team: o('mk-team-title'), add: o('mk-add') };
+    });
+    chk(ring.team.on && ring.team.style === 'none', `${name}: a team page's title focused from code draws no ring`, JSON.stringify(ring.team));
+    // WebKit draws no ring on a button focused from code at all, so only Chromium can show the control.
+    if (engine === 'chromium') chk(ring.add.on && ring.add.style !== 'none' && ring.add.w !== '0px', `${name}: CONTROL: the Add button focused after a key keeps its ring`, JSON.stringify(ring.add));
     const det = await page.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, members: document.querySelectorAll('#mk-team-members li').length, wf: document.getElementById('mk-team-wf').hidden ? '' : document.getElementById('mk-team-wf').textContent }));
     chk(det.title === 'Bookkeeping' && det.members === 3 && /Keeps your books/.test(det.wf) && /You answer 2 questions when you add it\. The team's lead asks one more once the team is working\./.test(det.wf), `${name}: detail shows members and the workflow`, JSON.stringify(det));
     const look = await page.evaluate(() => {
