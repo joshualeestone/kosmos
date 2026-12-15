@@ -11,7 +11,8 @@ can show. This is the other one: earlier pages are loaded and the oldest post sh
 
 1. `Rooms.Row.place`: the Mac's `key` for the row, on every kind.
 2. `Rooms.placeAfter`: the oldest shown row after the refused place. After is the Mac's order: stored time as text, then
-   the number. Time alone is not enough: rows can share one, and a row never shown would be passed over.
+   the number, so it is the nearest one. The Mac's own `key` is used, never a place built from a time ("<at>|0"), which
+   could name a row earlier than the one shown and so skip rows between them.
 3. `Rooms.olderAfterRead`: a 400 moves the place and keeps the count. `RoomsPoller.loadOlder` reads again, at most 5 reads
    after the refused one, then Try again. The last refusal moves the place too, so Try again starts at a new one.
 4. `RoomState.placeLost`: no shown row is after the refused place. The next newest page's own count and place are taken.
@@ -28,9 +29,8 @@ A place further on only re-reads rows already shown, and merging by id removes t
 
 ## Weakest part
 
-It trusts the shown rows to be one unbroken run from the oldest one on. If a live row between two shown ones had never
-been shown, stepping past it would hide it until the room is reopened. Pages and the replace rule in `refresh` keep the
-run unbroken today.
+It steps on any 400, as the route gives no code to tell this one apart (above). If the route ever answered 400 for another
+reason, a pull would cost up to 5 extra reads and the place would move to a row further on, re-reading rows already shown.
 
 ## Done when
 
