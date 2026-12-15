@@ -113,6 +113,74 @@ class RoomsLogicTest {
         assertEquals("a first read takes the page's cursor", "2026-10-22T16:00:00.000Z|0", Rooms.refresh(null, null, away).second.cursor)
     }
 
+    // MARK: kosmos#10664, a row the newest page no longer carries goes from an open room
+
+    private fun minute(m: Int) = "2026-10-22T15:%02d:00.000Z".format(m)
+    private fun timed(id: String, at: String?) = post(id, at).copy(atRaw = at)
+    private fun ms(vararg n: Int) = n.map { timed("m$it", minute(it)) }
+    private fun newest(rows: List<Row>, older: Int, partial: Boolean = false) =
+        Rooms.Page(rows, older, if (older > 0) "c" else null, false, partial = partial)
+    private fun reread(shown: List<Row>, page: Rooms.Page) = Rooms.refresh(shown, Rooms.Older(0, null), page).first.map { it.id }
+
+    @Test fun aRowTheNewestPageLacksGoes() {
+        val shown = ms(1, 2, 3, 4, 5, 6)
+        assertEquals("inside the page's span but absent goes (m4, and m6 the newest); older rows stay",
+            listOf("m1", "m2", "m3", "m5"), reread(shown, newest(ms(3, 5), 2)))
+        assertEquals("CONTROL: a page carrying every row from its start drops nothing", shown.map { it.id }, reread(shown, newest(ms(3, 4, 5, 6), 2)))
+        assertEquals("at the live start the page is the whole room: an absent first row goes", listOf("m2", "m3"), reread(ms(1, 2, 3), newest(ms(2, 3), 0)))
+        assertEquals("the last post deleted empties the room; a row with no time stays", listOf("mz"),
+            reread(ms(1, 2) + timed("mz", null), newest(emptyList(), 0)))
+        val note = Row("k|${minute(4)}|0", Agents.isoDate(minute(4)), Kind.KOSMOS, null, false, "Dana joined", atRaw = minute(4))
+        assertEquals("a Kosmos line goes like a post", listOf("m3"), reread(ms(3) + note, newest(ms(3), 2)))
+    }
+
+    @Test fun whatTheNewestPageCannotSpeakForStays() {
+        assertEquals("a row at the edge's own time", listOf("m3", "t3"), reread(ms(3, 4) + timed("t3", minute(3)), newest(ms(3), 2)))
+        assertEquals("a row with no time", listOf("m3", "mz"), reread(ms(3, 4) + timed("mz", null), newest(ms(3), 2)))
+        val offset = timed("o1", "2026-10-22T16:30:00+01:00")
+        assertEquals("a time not in Z; the Z row past the edge goes", listOf("m3", "o1"), reread(ms(3, 4) + offset, newest(ms(3), 2)))
+        assertEquals("an edge not in Z places nothing", listOf("m4"), Rooms.withoutGone(ms(4), newest(listOf(offset), 2)).map { it.id })
+        assertEquals("a paged page with no timed row", 2, Rooms.withoutGone(ms(1, 2), newest(listOf(timed("mz", null)), 4)).size)
+        assertEquals("a paged page with nothing this build draws", 2, Rooms.withoutGone(ms(1, 2), newest(emptyList(), 4)).size)
+        assertEquals("a read that could not read all of the room", 3, Rooms.withoutGone(ms(1, 2, 3), newest(ms(3), 0, partial = true)).size)
+        assertEquals("CONTROL: the same page read whole takes two", 1, Rooms.withoutGone(ms(1, 2, 3), newest(ms(3), 0)).size)
+    }
+
+    @Test fun theEdgeIsTheMacsTextOrderNotTheParsedTime() {
+        // As text "...:03:00Z" sorts after "...:03:00.300Z", though it is the earlier time.
+        val s1 = timed("s1", "2026-10-22T15:03:00.300Z")
+        val s2 = timed("s2", "2026-10-22T15:03:00Z")
+        val s3 = timed("s3", "2026-10-22T15:03:01.000Z")
+        assertTrue("premise: s1 is dated after the edge", s1.at!! > s2.at!!)
+        assertEquals("s1 sorts before the edge and stays; s3 goes", listOf("s1", "s2"), Rooms.withoutGone(listOf(s1, s2, s3), newest(listOf(s2), 3)).map { it.id })
+        assertTrue(Rooms.isoZ("2026-10-22T15:03:00Z") && Rooms.isoZ("2026-10-22T15:03:00.300Z"))
+        for (odd in listOf("2026-10-22t15:03:00Z", "+12026-10-22T15:03:00Z", "2026-10-22T15:03:00+01:00", "2026-10-22T15:03:00.3Z", "2026-10-22T15:03:0\u0663Z", ""))
+            assertFalse("not compared: $odd", Rooms.isoZ(odd))
+    }
+
+    @Test fun everyKindOfRowKeepsTheMacsTime() {
+        val at = minute(1)
+        val bodies = listOf("""{"kind":"post","id":"m1","text":"a","at":"$at"}""", """{"kind":"external","id":"e1","text":"a","at":"$at"}""",
+            """{"kind":"note","text":"a","at":"$at"}""", """{"kind":"valve","at":"$at"}""", """{"kind":"refused","from":"dana","at":"$at"}""")
+        val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[${bodies.joinToString(",")}],"olderCount":0}"""))!!
+        assertEquals(5, page.rows.size)
+        assertTrue(page.rows.all { it.atRaw == at })
+        assertTrue("and each goes once the whole room lacks it", reread(page.rows, newest(emptyList(), 0)).isEmpty())
+    }
+
+    @Test fun theListFollowsAnArrivalNeverADeletion() {
+        val mine = post("m3", minute(3), byPerson = true)
+        val theirs = post("m4", minute(4))
+        val had = setOf("m1", "m2", "m3", "m4")
+        assertFalse("m4 deleted, the person's own m3 is newest again: a reader further up stays put", Rooms.followsNewest("m4", had, mine, "m1"))
+        assertTrue("CONTROL: their own post arriving is followed from anywhere", Rooms.followsNewest("m2", setOf("m1", "m2"), mine, "m1"))
+        assertTrue("another's post is followed from the foot", Rooms.followsNewest("m3", setOf("m3"), theirs, "m3"))
+        assertFalse("and not from further up", Rooms.followsNewest("m3", setOf("m1", "m3"), theirs, "m1"))
+        assertTrue("the first rows of a room", Rooms.followsNewest(null, emptySet(), theirs, null))
+        assertFalse("nothing changed at the end", Rooms.followsNewest("m4", had, theirs, "m4"))
+        assertFalse("an emptied room", Rooms.followsNewest("m4", had, null, null))
+    }
+
     @Test fun rowsAboveTheNewestPageStayCurrent() {
         val silentPage = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m3","text":"x","at":"2026-10-22T15:03:00.000Z"},{"kind":"post","id":"m4","text":"y","at":"2026-10-22T15:04:00.000Z"}],"unanswered":{},"olderCount":2,"olderCursor":"c"}"""), names)!!
         val waiting = post("m1", "2026-10-22T15:01:00.000Z", byPerson = true).copy(unanswered = listOf("Dana"))

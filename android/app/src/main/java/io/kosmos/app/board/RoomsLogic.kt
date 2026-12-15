@@ -385,6 +385,8 @@ object Rooms {
         val refusal: Refusal? = null,
         /** kosmos#8046 (audit item 1): a post's link preview (server.js withPreviews; never on an outside row, #3311). */
         val preview: LinkPreview.Preview? = null,
+        /** The Mac's stored time as it sent it: the order its pages are cut in is this text's, not [at]'s ([withoutGone]). */
+        val atRaw: String? = null,
     ) {
         /** What a run is grouped by: the person, an agent, an outside sender; Kosmos never groups. */
         val sender: String get() = when (kind) {
@@ -458,20 +460,20 @@ object Rooms {
                     val words = row["text"] as? String ?: return@forEach
                     val byPerson = row["operator"] == true
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
-                        preview = LinkPreview.parse(row["preview"]))
+                        preview = LinkPreview.parse(row["preview"]), atRaw = atRaw)
                 }
                 "external" -> {
                     val words = row["text"] as? String ?: return@forEach
                     rows += Row(
                         row["id"] as? String ?: fallbackId, at, Kind.EXTERNAL, row["from"] as? String, false, words,
-                        externalAgent = row["fromKind"] == "agent", unverified = row["unverified"] == true,
+                        externalAgent = row["fromKind"] == "agent", unverified = row["unverified"] == true, atRaw = atRaw,
                     )
                 }
                 "note" -> {
                     val words = text(row["text"]) ?: return@forEach
-                    rows += Row(fallbackId, at, Kind.KOSMOS, null, false, words)
+                    rows += Row(fallbackId, at, Kind.KOSMOS, null, false, words, atRaw = atRaw)
                 }
-                "valve" -> rows += Row(fallbackId, at, Kind.KOSMOS, null, false, text(row["because"]) ?: valveFallback)
+                "valve" -> rows += Row(fallbackId, at, Kind.KOSMOS, null, false, text(row["because"]) ?: valveFallback, atRaw = atRaw)
                 "refused" -> {
                     val key = row["from"] as? String
                     val who = key?.let(::shown)
@@ -480,7 +482,7 @@ object Rooms {
                     rows += Row(
                         "r|$fallbackId", at, Kind.KOSMOS, null, false,
                         refusedLine(listOfNotNull(who), doing, because),
-                        refusal = Refusal(key, who, doing, because, row["addable"] == true),
+                        refusal = Refusal(key, who, doing, because, row["addable"] == true), atRaw = atRaw,
                     )
                 }
                 else -> Unit
@@ -534,7 +536,8 @@ object Rooms {
     /**
      * The newest page re-read onto rows already shown. Overlapping: merged, the older cursor kept. Sharing no row while
      * the Mac says older rows exist: more than a page arrived meanwhile, so merging would hide a gap no cursor reaches;
-     * the page replaces what was shown and its own cursor takes over.
+     * the page replaces what was shown and its own cursor takes over. On a merge, rows the page should carry and does
+     * not go first ([withoutGone]).
      */
     fun refresh(shown: List<Row>?, older: Older?, page: Page): Pair<List<Row>, Older> {
         if (shown == null || older == null) return page.rows to Older(page.olderCount, page.olderCursor)
@@ -544,8 +547,54 @@ object Rooms {
         if (page.olderCount > 0 && shown.isNotEmpty() && page.rows.isNotEmpty() && page.rows.none { it.id in ids }) {
             return page.rows to Older(page.olderCount, page.olderCursor)
         }
-        return withSilence(merge(shown, page.rows), page.silent) to older
+        return withSilence(merge(withoutGone(shown, page), page.rows), page.silent) to older
     }
+
+    /**
+     * kosmos#10664 (the iPhone's Board.withoutGone): a merge only adds or replaces, so a post deleted on the board, or a
+     * row it now hides from this person (#8625), stayed until the room was opened again. The Mac sorts the room by each
+     * row's stored time AS TEXT (server.js room route, localeCompare on `at`) and serves the last rows as the newest
+     * page, so that page carries every row whose stored time sorts after its own oldest, and every live row once it
+     * reaches the start of the live part (olderCount 0). A row shown there which the page lacks has gone.
+     *
+     * The text is compared, never the parsed time: the two orders disagree ("...:00Z" sorts after "...:00.300Z"), and
+     * only the Mac's says which side of the edge a row is on. The edge is the page's first timed row, as the page comes
+     * in the Mac's order; rows this build cannot draw are skipped, so the edge can only be later than the Mac's, which
+     * keeps more rows and never drops a live one.
+     *
+     * Kept: a row at or before the edge (an earlier page, or one sharing the edge's time), a row with no stored time, a
+     * time that is not plain ISO in Z ([isoZ]), every row when a paged page has no timed row, and every row when the Mac
+     * could not read all of the room ([Page.partial]).
+     */
+    fun withoutGone(shown: List<Row>, page: Page): List<Row> {
+        if (page.partial) return shown
+        val carried = page.rows.mapTo(HashSet()) { it.id }
+        val edge = if (page.olderCount > 0) page.rows.firstOrNull { !it.atRaw.isNullOrEmpty() }?.atRaw ?: return shown else null
+        return shown.filter { r ->
+            val t = r.atRaw
+            when {
+                r.id in carried || t.isNullOrEmpty() -> true
+                edge == null -> false
+                !isoZ(t) || !isoZ(edge) -> true
+                else -> t <= edge
+            }
+        }
+    }
+
+    /** A stored time whose text order is the Mac's order: ISO in Z, with three digits of milliseconds or none, ASCII only. */
+    fun isoZ(s: String): Boolean {
+        val shape = when (s.length) { 20 -> "0000-00-00T00:00:00Z"; 24 -> "0000-00-00T00:00:00.000Z"; else -> return false }
+        return s.indices.all { if (shape[it] == '0') s[it] in '0'..'9' else s[it] == shape[it] }
+    }
+
+    /**
+     * Whether the list goes to its newest row now. [before] is the newest row's id at the last look and [had] every id
+     * drawn then; [firstVisible] is the row at the foot of the list. Only for a row that has arrived: when the newest one
+     * goes (kosmos#10664), the row left at the end is one the person already had, and following it would pull somebody
+     * reading further up to the foot whenever that row is their own.
+     */
+    fun followsNewest(before: String?, had: Set<String>, newest: Row?, firstVisible: Any?): Boolean =
+        newest != null && newest.id != before && newest.id !in had && (before == null || newest.byPerson || firstVisible == before)
 
     /** An earlier page (read with [Older.cursor]) added above what is shown. */
     fun addOlder(shown: List<Row>, page: Page): Pair<List<Row>, Older> =
