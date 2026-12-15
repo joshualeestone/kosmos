@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: storefix-11111
-diff_hash: 0bdaaba1ba780d6d2958ccd119c78bf39a11caf73344bb69e39f29969fe0e0ba
+diff_hash: d39c1c89a85b60962682bff9f0d5ce23c59d69d70b632971f47000f25bf7ea58
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T01:45:01Z
+timestamp: 2026-12-15T03:05:17Z
 iterations: 8
 converged: true
 ---
@@ -121,3 +121,14 @@ converged: true
 
 ### Validation
 validation-log PASSED, hash 0bdaaba1ba78: 4,767 pass, 0 fail; subdir audit rc 0. Browser checks render-marketplace-10403, render-storebadge-10934, render-guidedsetup-10405 and render-teamcreate-4557 all passed in chromium and webkit.
+
+## Post-rebase re-review (2026-12-15T03:05:17Z)
+
+Rebased onto main because the PR had gone CONFLICTING. One conflict, resolved by hand: the `// Browser-check-surface:` header of docs/browser-checks/render-marketplace-10403.js, where main had added `mk-sub marketSubline`. The resolution keeps both lists. Every other change is unchanged (range-diff: only the two commits that touch that header differ).
+
+One blind whole-branch round on Sonnet after the resolution:
+[STRENGTH] - the merged header is main's plus the branch's six names; all 34 names exist in web/index.html (measured), and the consumer (tools/lib/browser-check-surface-lib.sh) matches per whole token, so order and repeats do not matter.
+[STRENGTH] - the web/index.html change fits main's current marketplace subline code.
+[NIT] - `cstep-team-title` appears twice in the header (harmless); the title rules split the `#pjs-*` group; the comment could say "inside #panel-create"; the click arms are labelled regression guards. Left as they are: no BLOCKER or WARNING.
+
+Both browser checks (render-marketplace-10403, render-storebadge-10934) pass on the merged tree. Validation re-run and passed (4,800 tests, 0 failed).
