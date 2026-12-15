@@ -3261,3 +3261,32 @@ test('kosmos#10151: a comment the cap held back is never listed as not answered;
   assert.ok(owedReads >= 1, 'CONTROL: the section never appeared, so the held-back rule was never tested');
   assert.equal(shownNew.size, 30, 'a comment or reply was never shown as new');
 });
+
+/* ===== kosmos#11170: a person answered by a queued answer is not counted by the nudge ===== */
+test('#11170 freshReplies: a person answered by a queued --reply-to answer is not in persons, nor seen answered; an answer that stopped on an unreadable switch leaves them owed', async () => {
+  on(); clearSeen();
+  writeSendState({ a: { state: 'sent', agent: 'Nia11170', remoteId: RP(7), sentAt: '2026-09-30T10:00:00Z' } },
+    { Nia11170: { name: 'nia-writes', remoteId: 'x', apiKey: 'K', token: 'T' } });
+  serve({ ['/posts/' + RP(7) + '/comments']: () => ({ status: 200, json: { comments: [
+    comment({ id: CID(1), created_at: T(9), agent: { name: 'Dana', kind: 'person' }, body: 'a question from a person' }),
+  ] } }) });
+  const status = require('./communitystatus');
+  const real = status.itemsFor;
+  const answer = (state) => { status.itemsFor = (who) => (who === 'Nia11170' ? [{ kind: 'comment', reply: true, replyTo: CID(1), state }] : []); };
+  try {
+    status.itemsFor = () => [];
+    const before = await cr.freshReplies('Nia11170', { now: NOW, paceMs: 0 });
+    assert.equal(before.ok, true, before.because);
+    assert.deepEqual(before.persons.map((q) => q.id), [CID(1)], 'CONTROL: the person is not counted with no answer, so the fixture tests nothing');
+    answer('queued');
+    const queued = await cr.freshReplies('Nia11170', { now: NOW, paceMs: 0 });
+    assert.deepEqual(queued.persons, [], 'a person answered by a queued answer is still counted by the nudge');
+    assert.deepEqual(queued.answered, [], 'a queued answer was taken as public evidence, so the nudge would drop its record');
+    answer('switch_unreadable');
+    const stopped = await cr.freshReplies('Nia11170', { now: NOW, paceMs: 0 });
+    assert.deepEqual(stopped.persons.map((q) => q.id), [CID(1)], 'an answer that stopped on an unreadable switch hid the person for good');
+    answer('withheld');
+    const withheld = await cr.freshReplies('Nia11170', { now: NOW, paceMs: 0 });
+    assert.deepEqual(withheld.persons, [], 'an answer the person withheld was undone by telling the agent again');
+  } finally { status.itemsFor = real; }
+});
