@@ -26624,7 +26624,7 @@ function card(a) {
        attn pill make it read as an agent that wants a person, not one that is off. */
     if (a.needsTrust === true) {
       return `<div class="acard attn notrunning needstrust" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-      <div class="agauge"><svg viewBox="0 0 72 72" role="img" aria-label="${esc(a.name)}. Waiting at a workspace-trust prompt.">${face(a)}</svg><span class="pres unsure" aria-hidden="true"></span>${dmBadge(a)}</div>
+      <div class="agauge"><svg viewBox="0 0 72 72" role="img" aria-label="${esc(a.name)}. Waiting at a workspace-trust prompt.">${face(a)}</svg><span class="pres unsure" aria-hidden="true"></span>${dmBadge(a)}${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>
       <div class="aname"><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></div>${typeof starBtn === 'function' ? starBtn(a) : ''}
       <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="astate st-attn"${pillTitle(needsTrustSay(a))}><span class="haz" aria-hidden="true">!</span><b>${esc(STATE_COPY.needs_trust.label)}</b>${pillVh(needsTrustSay(a))}</div>
@@ -26643,7 +26643,7 @@ function card(a) {
            text is PRESSAY.off, which is the same words as the pill two rows
            down, so a screen reader announced "Not running" twice per card. The
            pill is the one that carries it. -->
-      <span class="pres off" aria-hidden="true"></span>${dmBadge(a)}</div>
+      <span class="pres off" aria-hidden="true"></span>${dmBadge(a)}${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>
     <div class="aname"><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></div>${typeof starBtn === 'function' ? starBtn(a) : ''}
     <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
     <div class="astate ${split ? 'st-unknown' : 'st-stopped'}"${split ? '' : pillTitle(offlineNote(a))}>${split ? GLYPH.unknown : GLYPH.stopped}<b>${split ? STATE_COPY.unknown.label : 'Not running'}</b>${split ? '' : pillVh(offlineNote(a))}</div>
@@ -26835,7 +26835,7 @@ function lrow(a) {
         ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
         : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
       return `<div class="lrow attn notrunning needstrust" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-      <div class="lav">${tav}<span class="pres lpres unsure" aria-hidden="true"></span></div>${dmBadge(a)}
+      <div class="lav">${tav}<span class="pres lpres unsure" aria-hidden="true"></span>${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>${dmBadge(a)}
       <div class="lname"><b><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></b>${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
       <div class="ltitle">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="lstate st-attn"><span class="haz" aria-hidden="true">!</span>${esc(STATE_COPY.needs_trust.label)}</div>
@@ -26848,7 +26848,7 @@ function lrow(a) {
       ? `<img src="${avatarSrc(a.sessionName, a.avatarVer)}" alt="">`
       : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`;
     return `<div class="lrow off notrunning" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
-      <div class="lav">${off}<span class="pres lpres off" aria-hidden="true"></span></div>${dmBadge(a)}
+      <div class="lav">${off}<span class="pres lpres off" aria-hidden="true"></span>${a.team ? teamMark(a.team, 'tmk-badge') : ''}</div>${dmBadge(a)}
       <div class="lname"><b><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></b>${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
       <div class="ltitle">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="lstate ${a.jobRunningUnseen === true ? 'st-unknown' : 'st-stopped'}"${a.jobRunningUnseen === true ? '' : pillTitle(offlineNote(a))}>${a.jobRunningUnseen === true ? GLYPH.unknown + STATE_COPY.unknown.label : GLYPH.stopped + 'Not running'}${a.jobRunningUnseen === true ? '' : pillVh(offlineNote(a))}</div>
@@ -48148,7 +48148,8 @@ let DETAIL_FROM_PROJECT = null;
 function avatarKey(a) { return a ? a.sessionName + ':' + (a.hasAvatar ? 1 : 0) + ':' + (a.avatarVer || 0) : ''; }
 function renderAvatar(a) {
   { const te = document.getElementById('d-team');   // kosmos#11188: which team this agent came with, by name
-    if (te) { te.innerHTML = a && a.team ? teamMark(a.team) + '<span>' + esc(marketName(a.team)) + ' team</span>' : ''; te.hidden = !(a && a.team); } }
+    const named = Boolean(a && a.team && a.team.label && !a.team.module);   // an agent added alone came with no team
+    if (te) { te.innerHTML = named ? teamMark(a.team) + '<span>' + esc(marketName(a.team)) + ' team</span>' : ''; te.hidden = !named; } }
   const img = document.getElementById('d-img');
   img.__avKey = avatarKey(a);
   const ini = document.getElementById('d-initials');
@@ -73502,7 +73503,7 @@ document.getElementById('tc-go').addEventListener('click', async () => {
       for (let tries = 0; ; tries++) {
         res = await fetch('/api/projects', {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ name: want, ...(TC.team.project && TC.team.project.goal ? { description: TC.team.project.goal } : {}) }),
+          body: JSON.stringify({ name: want, fromTeam: TC.key, ...(TC.team.project && TC.team.project.goal ? { description: TC.team.project.goal } : {}) }),
         });
         body = await res.json().catch(() => null);
         if (gen !== TC_GEN) return;
@@ -73928,16 +73929,33 @@ const MARKET_ART = {
 let MARKET_FROM = '';   // the shelf the open team's tile was clicked on, for Back
 /* kosmos#11188: a team's look outside the store: its mark on the project it made and on its agents. `team` is
    { key, label, look } from the board; no team (a hand-made project, an agent made alone) draws nothing. */
-const TEAM_TONES = { 'month-end-close': '#4a5bb5', 'support-inbox': '#12806f' };
+/* Each team's colour, taken from its own icon. A team with no icon of its own takes its heading's colour below. */
+const TEAM_TONES = {
+  'accounts-payable': '#46916d', 'ad-campaign-ops': '#ae5b29', 'billing-reconciliation': '#3a5c9c', 'budget-vs-actual': '#ae8829',
+  'bug-triage': '#494196', 'cash-and-collections': '#a15136', 'content-calendar': '#435b94', 'contract-redlines': '#a44432',
+  'csv-cleaner': '#ae4c29', 'deal-desk': '#ac4e2b', 'document-translator': '#3d6299', 'expense-review': '#704691',
+  'family-budget': '#a34d33', 'help-desk': '#ab382b', 'hiring-pipeline': '#ae3529', 'home-paperwork': '#385b9e',
+  'inbox-zero': '#96ae29', 'invoice-chaser': '#ae3e29', 'invoice-reader': '#294eae', 'job-search': '#384c9f',
+  'meeting-notes': '#428894', 'month-end-close': '#4a5bb5', 'nda-desk': '#a23448', 'new-hire-onboarding': '#29ae99',
+  'on-call-summary': '#9c7e3a', 'payroll-prep': '#426594', 'pipeline-report': '#a55a32', 'policy-answers': '#3f978b',
+  'pricing-and-catalog': '#3f9776', 'receipt-matcher': '#466391', 'refund-desk': '#ae6329', 'release-notes': '#ae4229',
+  'rfp-and-pitch': '#a1354a', 'risk-and-compliance-review': '#99543d', 'sales-lead-generation': '#385c9e', 'sales-tax-prep': '#406497',
+  'social-replies': '#375ba0', 'support-inbox': '#12806f', 'trip-planner': '#385b9e', 'vendor-onboarding': '#3f977f',
+  'weekly-ops-report': '#3a799c', 'year-end-close': '#3a669c',
+};
+/* The headings' colours as the light page has them: the dark page's are text colours, too bright for a wash. */
+const TEAM_HEADING_TONES = { blue: '#2c5aa0', green: '#2f7d5a', orange: '#a85600', purple: '#6b4fa0', teal: '#1f7373',
+  red: '#b3261e', gold: '#876812', pink: '#a3376a', slate: '#4a5563', indigo: '#3b4aa8' };
 function teamTone(team) {
   if (!team) return '';
   if (Object.prototype.hasOwnProperty.call(TEAM_TONES, team.key)) return TEAM_TONES[team.key];
-  return team.look && MARKET_COLOURS.has(team.look.colour) ? 'var(--mk-' + team.look.colour + ')' : '';
+  return team.look && Object.prototype.hasOwnProperty.call(TEAM_HEADING_TONES, team.look.colour) ? TEAM_HEADING_TONES[team.look.colour] : '';
 }
 function teamMark(team, cls) {
   if (!team || !team.key) return '';
   const own = marketHasArt(team) && MARKET_ART[team.key].icon;
-  return '<span class="tmk' + (cls ? ' ' + cls : '') + '" title="' + esc(marketName(team)) + ' team" aria-hidden="true">'
+  if (!own && !team.look) return '';   // this board cannot say how the team looks: nothing, not an empty square
+  return '<span class="tmk' + (cls ? ' ' + cls : '') + '"' + (team.label ? ' title="' + esc(marketName(team)) + (team.module ? '' : ' team') + '"' : '') + ' aria-hidden="true">'
     + (own ? '<img src="/market-art/' + esc(team.key) + '-icon.webp" alt="">' : marketIcon(team.look)) + '</span>';
 }
 function marketHasArt(t) { return Boolean(t && Object.prototype.hasOwnProperty.call(MARKET_ART, t.key)); }
@@ -87059,7 +87077,7 @@ function paintOneProject() {
       const html = p.team ? teamMark(p.team) : '';
       if (tmEl.__html !== html) { tmEl.__html = html; tmEl.innerHTML = html; }
       tmEl.hidden = !html;
-      const col = tmEl.closest('.pjmid'), tone = html ? teamTone(p.team) : '';
+      const col = document.querySelector('#pj-one-view .pjmid'), tone = html ? teamTone(p.team) : '';
       if (col) { col.classList.toggle('has-team', Boolean(tone)); col.style.setProperty('--team-tone', tone || 'transparent'); }
     } }
   /* #2928 breadcrumb: the location trail (where this project sits) above the name,

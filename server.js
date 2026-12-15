@@ -13050,6 +13050,7 @@ const server = http.createServer(async (req, res) => {
           label: body.label, instructions: body.instructions, model: body.model,
           // #4557: a seeded team member's brief, layered into its role's instructions (never replacing them).
           teamInstructions: body.teamInstructions,
+          fromTeam: body.fromTeam,   // kosmos#11188
           // kosmos#10833: the job in the person's own words, layered into the own template (never replacing it).
           job: body.job,
           // Which provider it runs on (#245). Absent means Anthropic, which
@@ -29068,6 +29069,7 @@ const server = http.createServer(async (req, res) => {
         const made = projects.create({ name: body.name, folder: body.folder, agents: members, roster, description: body.description, done: body.done,
           // kosmos#8236 review 5: a test project from the start (the engine refuses anything but a boolean).
           ...(body.testOnly !== undefined ? { testOnly: body.testOnly } : {}),
+          ...(body.fromTeam !== undefined ? { fromTeam: body.fromTeam } : {}),   // kosmos#11188: the team it is made from
           // #2458: the parent chosen on the create page (blank/absent = top-level).
           // The engine validates it through the same cleanParent the edit route
           // uses (a missing parent or a non-string is refused), so a bad parent is

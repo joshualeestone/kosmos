@@ -5373,7 +5373,8 @@ function busyCards(body, busy) {
   walk(body);
 }
 /* kosmos#11188: teams added from the marketplace beside a hand-made project. Pictures: --faces, the catalogue's own
-   portraits of made-up people, named by claim. `teamOf` is laid over the page's reads until the board sends it. */
+   portraits of made-up people, named by claim. The board keeps and sends
+   each team's key; `teamOf` adds only its name and look, which the throwaway board has no catalogue to read. */
 const TL_CLOSE = { key: 'month-end-close', label: 'Month-End Close Team', look: { icon: 'coins', colour: 'green' } };
 const TL_INBOX = { key: 'support-inbox', label: 'Support Inbox Team', look: { icon: 'people', colour: 'pink' } };
 DATA_SETS.teamlook = {
@@ -5402,12 +5403,12 @@ DATA_SETS.teamlook = {
   ask: 'Three entries are ready to post: rent, insurance and payroll. Do you approve them?',
   tasks: [['Draft the recurring entries', 'xander'], ['Reconcile the operating account', 'celeste'], ['Explain the change in freight costs', 'beckett']],
   commitments: { xander: 'Task 1: the November accruals', celeste: 'Task 2: the operating account', beckett: 'Task 3: freight costs' },
-  secondProject: { name: 'Support Inbox', agents: ['viviana', 'derek'], description: 'Each customer message sorted, and each routine one given a draft reply for you to check and send.' },
+  secondProject: { name: 'Support Inbox', fromTeam: 'support-inbox', agents: ['viviana', 'derek'], description: 'Each customer message sorted, and each routine one given a draft reply for you to check and send.' },
   files: ['close-checklist.md', 'trial-balance-november.xlsx', 'payroll-register.pdf', 'accrual-payroll.xlsx', 'insurance-schedule.xlsx',
     'accrual-insurance.xlsx', 'lease-agreement.pdf', 'accrual-rent.xlsx', 'fixed-assets.xlsx', 'entries-for-approval.pdf'],
   thirdProject: { name: 'Launch the spring catalogue', agents: ['dana'], description: 'Written, priced and at the printer by the 3rd.' },
-  teamOf: { projects: { 'Month-End Close': TL_CLOSE, 'Support Inbox': TL_INBOX },
-    agents: { alessandra: TL_CLOSE, xander: TL_CLOSE, celeste: TL_CLOSE, beckett: TL_CLOSE, viviana: TL_INBOX, derek: TL_INBOX } },
+  projectTeam: 'month-end-close',
+  teamOf: { agents: { alessandra: TL_CLOSE, xander: TL_CLOSE, celeste: TL_CLOSE, beckett: TL_CLOSE, viviana: TL_INBOX, derek: TL_INBOX } },
   busy: {
     alessandra: { model: 'claude-opus-5-5', modelName: 'Claude Opus 5.5', tokens: 305000 },
     xander: { model: 'claude-sonnet-5-5', modelName: 'Claude Sonnet 5.5', tokens: 490000 },
@@ -5419,12 +5420,11 @@ DATA_SETS.teamlook = {
   },
 };
 function layTeams(body) {
-  const t = DATA.teamOf;
   const walk = (v) => {
     if (Array.isArray(v)) { v.forEach(walk); return; }
     if (!v || typeof v !== 'object') return;
-    if ('sessionName' in v) { const k = String(v.claim || String(v.sessionName).replace(/-discord$/, '')).toLowerCase(); if (t.agents[k]) v.team = t.agents[k]; }
-    else if (v.id && v.name && Array.isArray(v.agents) && t.projects[v.name]) v.team = t.projects[v.name];
+    const known = v.team && typeof v.team === 'object' ? [TL_CLOSE, TL_INBOX].find((x) => x.key === v.team.key) : null;
+    if (known) v.team = known;
     Object.entries(v).forEach(([k, x]) => { if (k !== 'team') walk(x); });
   };
   walk(body);
@@ -5465,7 +5465,8 @@ function seedFiles(roots) {
   const store = require(path.join(REPO, 'engine', 'store'));
   for (const a of AGENTS) {
     const role = a.claim === DATA.chatAgent && LEAK_CONTROL === 'page' ? a.role + ', ' + PLANTED_EMAIL : a.role;
-    store.writeProfile(a.claim, { displayName: a.name, role, ...(a.reportsTo ? { reportsTo: a.reportsTo } : {}) });
+    store.writeProfile(a.claim, { displayName: a.name, role, ...(a.reportsTo ? { reportsTo: a.reportsTo } : {}),
+      ...(DATA.teamOf && DATA.teamOf.agents[a.claim] ? { fromTeam: DATA.teamOf.agents[a.claim].key } : {}) });   // kosmos#11188
   }
   /* #5782: --faces, through the engine's own picture writers (the same doors Settings uses). A folder with no
      picture for someone leaves them on their initial, as today. */
@@ -5679,6 +5680,7 @@ async function seed(base, roots) {
   // A new person has no project yet (DATA_SETS.fresh).
   if (DATA.fresh) return { projectId: null, chatAgent: DATA.chatAgent, askAgent: DATA.askAgent, outsider: null };
   const made = await post('/api/projects', { name: DATA.projectName || 'Launch the spring catalogue', agents: DATA.projectAgents,
+    ...(DATA.projectTeam ? { fromTeam: DATA.projectTeam } : {}),   // kosmos#11188
     ...(DATA.projectDescription ? { description: DATA.projectDescription } : {}) });
   const pid = made.project && made.project.id;
   if (!pid) throw new Error('seed: the board made no project');

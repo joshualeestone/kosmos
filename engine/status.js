@@ -10984,7 +10984,8 @@ function panelessCard(key, nowMs, defaultStatus, disruptionRec) {
     ...(() => {
       const profile = store.readProfile(key);
       /* kosmos#5957 slice 2: as the pane row (one profile read), so a paneless card can say its rules are far behind. */
-      return { profile, rulesBehind: require('./doctrine').rulesBehind(key, profile) };
+      return { profile, rulesBehind: require('./doctrine').rulesBehind(key, profile),
+        team: profile ? require('./teamseed').teamOfKey(profile.fromTeam) : null };   // kosmos#11188
     })(),
   };
 }
@@ -12371,6 +12372,7 @@ function snapshot() {
       // above -- the same "every read keyed on the name needs the same gate"
       // rule this block already states. Untied -> 0, the no-picture value.
       avatarVer: tied ? store.avatarVersion(pane.name) : 0,
+      team: tied && rowProfile ? require('./teamseed').teamOfKey(rowProfile.fromTeam) : null,   // kosmos#11188: the team it came with
       profile: rowProfile,
       /* kosmos#5957 slice 2: how far behind its working rules are, for the card; null unless far behind and its own page
          would offer the update. Required here, not at the top: doctrine's requires reach back to this module. */

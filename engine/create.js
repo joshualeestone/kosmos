@@ -6620,6 +6620,8 @@ function createAgentInner(opts) {
    *   runs with forever, so an unknown key is refused rather than guessed.
    */
   const wantLabel = opts && opts.label !== undefined ? opts.label : undefined;
+  let fromTeam;   // kosmos#11188: the marketplace team this agent came with, its key alone
+  try { fromTeam = require('./teamseed').cleanFromTeam(opts && opts.fromTeam); } catch (err) { return { outcome: OUTCOME.REFUSED, because: err.message, steps }; }
   const wantInstructions = opts && opts.instructions !== undefined ? opts.instructions : undefined;
   // #4557 (Josh, via Splinter on the card): a seeded team member is made by THIS path like any agent, and
   // its team brief is LAYERED INTO the role's standard instructions as its own block. It never replaces
@@ -8420,6 +8422,7 @@ function createAgentInner(opts) {
        diagram does not look like a guess: an unanswered reporting line stays
        empty. Kosmos asks; it does not work it out from a role name. */
     if (wantReportsTo) profile.reportsTo = wantReportsTo;
+    if (fromTeam) profile.fromTeam = fromTeam;
     /* The provider, recorded at birth beside the id (#245, per the OpenAI
        outline): never inferred from what happens to be running in a pane. */
     profile.provider = provider;
