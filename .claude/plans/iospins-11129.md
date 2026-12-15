@@ -23,7 +23,8 @@ main to build it against yet.
    deadline is waited for). A pin whose post is gone says so and gets no Undo.
 4. **Sheet (ComposerExtras.swift).** `MessageActionTarget.pin`, a "Pin to the top" row (run once the sheet has gone,
    as Reply), and the same as a VoiceOver action on the post. Only on a post of this room that is not archived.
-5. **Design shots (DesignShotsUITests.swift).** The strip, and the Undo line after an Unpin, light and dark.
+5. **Design shots (DesignShotsUITests.swift).** The strip, the Undo line after an Unpin, and a room post's long-press
+   sheet with Pin to the top, light and dark. CI only (no simulator on the fleet Mac), so neither new test has run yet.
 
 ## Decisions
 

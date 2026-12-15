@@ -116,7 +116,7 @@ struct RoomView: View {
     // with an Unpin on its way. They belong to one room only because each room is its own RoomView (ProjectsView's
     // .id(p.id)), which is what the board's pjPinsReset does on a room change.
     @State private var pinsOpen: Set<String> = []
-    struct PinUndo { let pin: Board.RoomPin; let token: Int }
+    struct PinUndo { let pin: Board.RoomPin; let token: Int; let epoch: Int }   // epoch: the account and computer it was made on
     @State private var pinUndo: PinUndo?
     @State private var pinUndoToken = 0
     @State private var pinUndoBusy: Int?   // the token of the Undo whose re-pin is on its way, so a newer Undo stays usable
@@ -940,7 +940,7 @@ struct RoomView: View {
             // A pin whose post is gone gets no Undo: it could only fail.
             if p.row != nil {
                 pinUndoToken &+= 1
-                pinUndo = PinUndo(pin: p, token: pinUndoToken)
+                pinUndo = PinUndo(pin: p, token: pinUndoToken, epoch: store.clientForChat.chatEpoch)
                 expirePinUndo(pinUndoToken, after: Board.roomPinUndoSeconds)
             } else {
                 pinUndo = nil
@@ -960,6 +960,8 @@ struct RoomView: View {
 
     private func repin(_ u: PinUndo) {
         guard pinUndoBusy != u.token else { return }
+        // Made on another account or computer: its post id names a different post here, so it is dropped, not sent.
+        guard u.epoch == store.clientForChat.chatEpoch else { pinUndo = nil; return }
         pinUndoBusy = u.token
         Task {
             let got = await store.repin(u.pin, in: project.id)

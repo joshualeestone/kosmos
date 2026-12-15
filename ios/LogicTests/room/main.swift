@@ -3053,6 +3053,9 @@ do {
     check(extras.contains("+ (t.pin != nil ? rowH + 12 : 0) + 24)"), "the sheet's height counts the Pin row, so its last row is not cut off")
     check(roomView.contains("defer { store.unpinned(p.kind, in: project.id) }") && projectsView.contains("func unpinned(_ kind: String, in project: String) {"),
           "an Unpin's pin leaves the strip in the same step its Undo goes up")
+    check(roomView.contains("guard u.epoch == store.clientForChat.chatEpoch else { pinUndo = nil; return }")
+          && roomView.contains("epoch: store.clientForChat.chatEpoch)"),
+          "an Undo made on another account or computer is dropped, not sent (its post id names another post there)")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
