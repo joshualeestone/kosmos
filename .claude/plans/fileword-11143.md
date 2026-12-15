@@ -19,7 +19,8 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
 - **Say it after the send, in the confirmation, and never look at stdin.** An agent's shell hands over an open, empty
   socket that cannot be told from a pipe without reading it (#9734), so the two lines are written to be true whatever
   stdin held: "No words went with it. What you attached has gone, so do not attach it again." then #11139's line naming
-  `--stdin` and the command that sends the words ALONE (`kosmos reply --stdin < reply.md`). Naming `--file` there
+  `--stdin` and the command that sends the words ALONE (`kosmos reply --stdin < reply.md`; for a post, with the
+  project it went to, `kosmos post --stdin <its id> < message.md`, so the command works as written). Naming `--file` there
   would send the file a second time, and for a post type it again to every member (review round 1).
   Rejected: refusing a file with no words (a file alone is a real use, #6726 "no words needed"), and a bounded read of
   stdin as the community commands do (#9238): it would delay every file send and still cannot be certain.
@@ -36,6 +37,8 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
 - **The cause only, too, wherever not every file is known to have gone**: a reply or post with several files on an
   older board, and a post whose file list Kosmos could not read back. The lines before it say to send those files
   again, so "do not attach it again" would contradict them (review round 3).
+  Rejected (round 4): adding "send the words with the files that did not go" there. The line before already says how
+  to send those, and whether to combine them is the sender's call.
 - **From PowerShell** the second line is #11139's here-string line, not `--stdin`, because a pipe there never arrives.
 - Not after a post the room could not record (it is not in the room; that block says what to do instead). A folded
   duplicate post does get them: the earlier identical post also went with no words.

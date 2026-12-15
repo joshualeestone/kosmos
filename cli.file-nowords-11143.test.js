@@ -54,7 +54,7 @@ const PLACED_UNREAD = '{"delivery":{"state":"placed","id":"m1","outcomes":{"Ana"
 const UNSURE = '{"delivery":{"state":"unconfirmed","because":"a member did not answer","outcomes":{"Ana":"unconfirmed"}}}';
 
 const REPLY_HOW = 'kosmos reply --stdin';
-const POST_HOW = 'kosmos post --stdin <project-id>';
+const POST_HOW = 'kosmos post --stdin p1';   // the project the post went to, so the command works as written
 /* `winErr`: on Windows the lines follow the confirmation, which a not-everyone-confirmed post writes to stderr. The Mac
    CLI writes all of it to stdout. `code`: the exit status, 3 when not everyone is confirmed. */
 const CASES = [

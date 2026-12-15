@@ -4417,7 +4417,7 @@ cmd_post() {
   _say_post_no_words() {
     if [ -n "$_pfile" ] && [ -z "$text" ]; then
       if [ "${1:-}" = unsure ] || { [ "${#_pfiles[@]}" -gt 1 ] && { [ -z "$_pall" ] || [ "$_pall" = "]}" ]; }; }; then _file_no_words ""
-      else _file_no_words "kosmos post --stdin <project-id> < message.md"; fi
+      else _file_no_words "kosmos post --stdin $project < message.md"; fi
     fi
   }
   # kosmos#10149: nothing was sent. Anchored on the answer's own opening; a check's answer holds none of the post's

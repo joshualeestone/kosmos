@@ -1312,7 +1312,7 @@ async function verbPost(ctx, args) {
   const sayPostNoWords = (r, say, unsure) => {
     if (!file || text) return;
     const all = files.length <= 1 || (r.json && Array.isArray(r.json.attachedAll) && r.json.attachedAll.length > 0);
-    fileNoWords(ctx, unsure || !all ? '' : 'kosmos post --stdin <project-id>', say);
+    fileNoWords(ctx, unsure || !all ? '' : 'kosmos post --stdin ' + project, say);
   };
   const sayPostFiles = (r, d, say) => {
     if (files.length <= 1 || d.duplicate === true) return;
