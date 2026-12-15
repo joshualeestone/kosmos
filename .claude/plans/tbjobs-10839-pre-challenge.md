@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: tbjobs-10839
-diff_hash: a0566ba5322d6b004107738a9618a2ce6fc25ad0c7ea0e3c1119e48da476fe23
+diff_hash: 85653bb6f15104b7d8600a90fc2233a9ea0d0298a71650140f2fb53662e2db38
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T03:55:00Z
-iterations: 20
+timestamp: 2026-12-15T05:29:54Z
+iterations: 21
 converged: false
 ---
 
@@ -160,3 +160,20 @@ Re-checked after the fix:
 **Reviewer model:** opus
 - The resolution: no findings.
 - [WARNING] tools/lib/throwaway-board.sh: loaded state is read straight after each bootout, but launchd can keep a job listed for seconds while its supervisor shuts down (engine/remove.js #4964 measured 4.5 s). A clean stop can then warn "still loaded" falsely and not mark a kept (KEEP=1) folder swept, so a board restarted there by hand would be stopped by the next run. --> DEFERRED to #10839 under the review cap: it is not from the rebase and not a blocker (the bootout is still sent). Reasoned from the engine's measurement, not reproduced.
+
+#### Fourth rebase (Liu Kang m9962)
+- Why: kosmos#11140 merged and changed `tools/lib/throwaway-board.sh` (tb_boot links the agents' store to the board's).
+- Base: rebased onto 27c63da4ab. Head before it: ed0c3a6a86.
+- The only text conflict was the header comment; both sides' lines are kept. range-diff: 22 of 24 commits `=`; the other 2 differ only in that comment's context.
+- The #10839 test with the live launchd arm: 54 of 54. The #11140 test: 6 of 6. The account's com.kosmos jobs are the same before and after.
+- Run by hand on a throwaway board (0.8.61 tarball, this helper, a stand-in `claude`) with one real agent made on it, so a linked store:
+  - tb_stop unloaded the agent's launchd job and left no process of the folder running; tb_remove removed the folder.
+  - After kill -9 of the run, the next tb_init stopped its board, unloaded its job and marked the folder swept, with its store files still there.
+  - Removing a tree that holds the link, while the board ran, left the board's store as it was and the board answering.
+- The same runs reproduced the deferred warning below on a real agent: tb_stop said "still loaded after bootout" in 3 of 3 stops, about a job that was gone 3 s later. It is kosmos#11155, built and stacked on this branch.
+- Validation: clean on this diff through queued-heavy.
+
+#### Fifth fresh reader (the fourth rebase and how the two changes meet, Liu Kang m9962)
+**Reviewer model:** sonnet
+- The resolution, the link and the unload, sweep and removal paths, and the total diff: no findings.
+- [NIT] the proof was stamped for the third rebase --> FIXED: this stamp.
