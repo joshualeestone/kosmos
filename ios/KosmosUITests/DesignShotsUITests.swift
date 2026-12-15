@@ -157,7 +157,7 @@ final class DesignShotsUITests: XCTestCase {
     }
 
     // kosmos#11129: a room post's long-press sheet with Pin to the top (KOSMOS_SAMPLE_SHEET=1 opens it on the first post
-    // that takes reactions), so its last row can be seen whole.
+    // that takes reactions), and its last row can be tapped.
     func testARoomPostSheetWithPin() throws {
         try gate()
         for dark in [false, true] {
@@ -165,8 +165,12 @@ final class DesignShotsUITests: XCTestCase {
                               "KOSMOS_SAMPLE_SHEET": "1"], dark: dark, room: true)
             let pin = app.buttons["Pin to the top"]
             XCTAssertTrue(pin.waitForExistence(timeout: 30), "the sheet did not open with Pin to the top")
-            let copy = app.buttons["Copy text"]
-            XCTAssertTrue(copy.waitForExistence(timeout: 5) && copy.isHittable, "the sheet's last row is not on screen")
+            // The sheet's last row: Delete on the person's own post, Block on another's. Whichever this post has must be
+            // tappable, which it is not when the sheet's height leaves out a row (smallHeight).
+            let delete = app.buttons["Delete message"]
+            let block = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Block ")).firstMatch
+            XCTAssertTrue(delete.waitForExistence(timeout: 5) || block.exists, "the sheet has neither Delete nor Block")
+            XCTAssertTrue(delete.exists ? delete.isHittable : block.isHittable, "the sheet's last row cannot be tapped")
             Thread.sleep(forTimeInterval: 1.0)   // the sheet has finished rising
             keep(app, "11129-room-sheet", dark: dark)
             app.terminate()

@@ -883,7 +883,7 @@ struct RoomView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(kind).font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)   // the board's .pj-pin-kind, --label-2
-                Text(Board.roomPinBy(p.by, names: store.names)).font(.caption).foregroundColor(Palette.tertiary)
+                Text(Board.roomPinBy(p.by, names: store.names)).font(.caption).foregroundColor(Palette.secondary).lineLimit(1)   // the board's .pj-pin-by, --label-2
             }
             .padding(.top, 4)
             HStack(alignment: .top, spacing: 8) {
