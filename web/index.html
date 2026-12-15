@@ -11176,7 +11176,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .tlv-sw button { font: inherit; font-size: .8125rem; font-weight: 600; color: var(--k-ink-2); background: none; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
 .tlv-sw button[aria-pressed="true"] { background: var(--k-surface); color: var(--k-ink); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
 .pjmid.show-live > *:not(.pjmidhead):not(.tlv-sw):not(.tlv) { display: none !important; }
-.pjmid.show-live .pjconvsearch { display: none; }   /* it searches and archives the messages */
+.pjmid.show-live .pjconvsearch, .pjmid.show-live .pjmidhead > .dlab { display: none; }   /* it searches and archives the messages */
 .tlv { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .tlv-lane { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--k-rule); background: var(--k-surface); }
 .tlv-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -87170,35 +87170,48 @@ function pjPaintShared(p) {
 
 /* kosmos#11191: the team's work, live. Everything here is read from what the board already knows: each agent's state and
    the open tasks it holds on this project. A team carries no record of which step its work has reached, so nothing here
-   says one. `TLV_OPEN` is which project's work is showing; another project opens on its messages. */
+   says one. `TLV_OPEN` is which project's work is showing; a different project opens on its messages. `TLV_ROOM` is
+   where the reader was in that project's messages, kept because a hidden room cannot be measured. */
 let TLV_OPEN = null;
+let TLV_ROOM = null;
 function teamLiveHtml(p) {
   const open = (p.tasks || []).filter((t) => t && !(t.progress && t.progress.closed));
   const holds = (t, who) => (Array.isArray(t.parts) ? t.parts : []).some((x) => x && x.who === who && !x.closedAt);
   const task = (t, line) => '<button type="button" class="tlv-task" data-live-task="' + Number(t.number) + '"><small>' + esc(line) + '</small><b>' + esc(t.sentence || t.title || t.what || '') + '</b></button>';
   const elsewhere = (t) => (t.builtWaitingOn === 'review' ? 'a review' : t.builtWaitingOn === 'release' ? 'a release' : '');   // a built task that does not wait on the person
-  const forYou = (t) => (t.builtAt ? !elsewhere(t) : t.onHold === true && t.onHoldForPerson === true);
-  const about = (t) => 'Task ' + Number(t.number) + (t.builtAt ? ' · built, waiting on ' + elsewhere(t) : t.onHold === true ? ' · on hold' : '');
+  // The engine's order (engine/tasks.js taskState): a hold says more than "built", and a paused project asks for no answers.
+  const forYou = (t) => (t.onHold === true ? t.onHoldForPerson === true && p.paused !== true : Boolean(t.builtAt) && !elsewhere(t));
   const members = (p.agents || []).map((m) => memberWithOneState(m)).filter(Boolean);
+  const about = (t, who) => {
+    const others = who ? members.filter((m) => m.sessionName !== who && holds(t, m.sessionName)).map((m) => m.name) : [];
+    return 'Task ' + Number(t.number) + (t.onHold === true ? ' · on hold' : t.builtAt ? ' · built, waiting on ' + elsewhere(t) : '')
+      + (others.length ? ' · with ' + others.join(', ') : '');
+  };
   const lanes = members.map((m) => {
-    const card = boardCardOf(m.sessionName) || m;
     const mine = open.filter((t) => holds(t, m.sessionName) && !forYou(t));
-    const st = cardStOf(card).st;
+    // The Members row's own reading (pjMember), never the raw card: that one can be old, or another window's.
+    const st = cardStOf(m).st, seen = memberPresent(m) || m.state === 'restarting';
+    const state = !seen ? GLYPH.unknown + esc(m.because || 'We cannot see this agent on this computer right now.')
+      : m.isNamedOurs === false ? untiedFlagHtml(m)
+      : (st === 'attn' && m.needsYouQuiet ? '' : GLYPH[st] || '') + esc(stateCopyOf(m).label + (m.state === 'unknown' && m.because ? ': ' + m.because : ''));
     return '<div class="tlv-lane" data-live-agent="' + esc(m.sessionName) + '"><div class="tlv-who">' + tkFace(p, m.sessionName)
-      + '<span class="tlv-n"><b>' + esc(m.name) + '</b>' + (m.role ? '<small>' + esc(roleLine({ role: m.roleHere || m.role }, ROLE_TITLES)) + '</small>' : '')
-      + '<span class="tlv-st">' + (GLYPH[st] || '') + esc(stateCopyOf(card).label) + '</span></span></div>'
-      + '<div class="tlv-work">' + (mine.length ? mine.map((t) => task(t, about(t))).join('') : '<p class="tlv-none">No open task here.</p>') + '</div></div>';
+      + '<span class="tlv-n"><b role="heading" aria-level="3">' + esc(m.name) + '</b>' + (m.roleHere || m.role ? '<small>' + esc(roleLine({ role: m.roleHere || m.role }, ROLE_TITLES)) + '</small>' : '')
+      + '<span class="tlv-st">' + state + '</span></span></div>'
+      + '<div class="tlv-work">' + (mine.length ? mine.map((t) => task(t, about(t, m.sessionName))).join('') : '<p class="tlv-none">No open task here.</p>') + '</div></div>';
   });
   // An open task in no lane above: nobody has it, or whoever has it is not on this project.
   const loose = open.filter((t) => !forYou(t) && !members.some((m) => holds(t, m.sessionName)));
-  if (loose.length) lanes.push('<div class="tlv-lane tlv-loose"><div class="tlv-who"><span class="tlv-n"><b>With nobody here</b></span></div><div class="tlv-work">'
-    + loose.map((t) => task(t, about(t))).join('') + '</div></div>');
+  const timed = (t) => Boolean(t.repeat) && t.onHold !== true && p.paused !== true && !(t.parts || []).some((x) => x && x.who && !x.closedAt);   // the task card's rule
+  const group = (name, ts) => { if (ts.length) lanes.push('<div class="tlv-lane tlv-loose"><div class="tlv-who"><span class="tlv-n"><b role="heading" aria-level="3">' + name + '</b></span></div><div class="tlv-work">'
+    + ts.map((t) => task(t, about(t))).join('') + '</div></div>'); };
+  group('On a schedule', loose.filter(timed));
+  group('With nobody here', loose.filter((t) => !timed(t)));
   const asks = members.filter((m) => typeof m.needsYouHere === 'string' && m.needsYouHere);
   const yours = open.filter(forYou);
   const you = asks.map((m) => '<button type="button" class="tlv-task" data-pn-open="' + esc(m.sessionName) + '"><small>' + esc(m.name) + (m.needsYouHere === 'question' ? ' is asking' : ' needs you') + '</small><b>'
       + esc(m.stateReportedBy === 'agent' && m.because ? pjSaidWords(String(m.because)) : 'Open to see what it needs') + '</b></button>').join('')
     + yours.map((t) => task(t, 'Task ' + Number(t.number) + (t.builtAt ? ' \u00b7 built, ready for you to check' : ' \u00b7 on hold until you answer'))).join('');
-  return '<div class="tlv-lane tlv-you"><div class="tlv-who"><span class="tlv-n"><b>Waiting on you</b></span></div><div class="tlv-work">'
+  return '<div class="tlv-lane tlv-you"><div class="tlv-who"><span class="tlv-n"><b role="heading" aria-level="3">Waiting on you</b></span></div><div class="tlv-work">'
     + (you || '<p class="tlv-none">Nothing is waiting on you here.</p>') + '</div></div>' + lanes.join('');
 }
 function paintTeamLive(p) {
@@ -87208,6 +87221,8 @@ function paintTeamLive(p) {
   sw.hidden = !team; box.hidden = !on;
   box.parentElement.classList.toggle('show-live', on);
   sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.live === '1') === on)));
+  const fresh = on && Number(p.unread) > 0 ? Number(p.unread) : 0;   // what came in while the messages are out of sight
+  sw.querySelector('[data-live="0"]').textContent = 'Messages' + (fresh ? ' (' + fresh + ' new)' : '');
   if (!on) return;
   const html = teamLiveHtml(p);
   if (box.__html === html) return;
@@ -87220,8 +87235,16 @@ function paintTeamLive(p) {
 document.getElementById('pj-live-sw').addEventListener('click', (e) => {
   const b = e.target.closest('[data-live]');
   if (!b) return;
-  TLV_OPEN = b.dataset.live === '1' ? PJ_CURRENT : null;
+  const room = document.getElementById('pj-room'), work = b.dataset.live === '1', was = TLV_OPEN === PJ_CURRENT;
+  if (work === was) return;
+  if (work) TLV_ROOM = { id: PJ_CURRENT, top: room.scrollTop, floor: room.scrollHeight - room.scrollTop - room.clientHeight <= THREAD_BOTTOM_SLACK };
+  TLV_OPEN = work ? PJ_CURRENT : null;
+  if (!work) pjMarkSeen(PJ_CURRENT);
   paintTeamLive(pjById(PJ_CURRENT));
+  if (work) return;
+  const at = TLV_ROOM && TLV_ROOM.id === PJ_CURRENT && !TLV_ROOM.floor ? TLV_ROOM.top : room.scrollHeight;
+  TLV_ROOM = null;
+  room.scrollTop = at;
 });
 document.getElementById('pj-live').addEventListener('click', (e) => {
   const t = e.target.closest('[data-live-task]'), a = e.target.closest('[data-pn-open]');
@@ -94200,6 +94223,7 @@ function pjUnansweredLine(m, p, silent) {
    the person looks, not five seconds later. */
 function pjMarkSeen(id) {
   if (!id) return;
+  if (typeof TLV_OPEN !== 'undefined' && TLV_OPEN === id) return;   // kosmos#11191: its work is showing, so nobody is reading its messages
   const p = pjById(id);
   if (p && p.unread) { unreadEdgeBacklog('pj:' + id, p.unread); p.unread = 0; try { paintProjects(); } catch { /* the poll repaints */ } }   // #3743: the backlog arrives with the edge
   /* The body is read and dropped (#39's rule, the whats-new fetch has the
