@@ -330,6 +330,19 @@ test('a failed install returns the FAILURE shape with a message, and is NOT mark
   assert.match(res.tech, /install exploded/,
     'the failure must carry the installer output for the log, not drop it');
   assert.equal(res.detail, null, 'the installer output is in the field the person reads');
+  assert.match(res.message, /\. Try again$/);
+});
+
+test('#11159: a full disk during the setup step is said, since trying again alone fails the same way', async (t) => {
+  const res = await withRelease(t, {}, {
+    runner: (file, args) => (args && args[0] === 'install')
+      ? { ok: false, stdout: '', stderr: 'write /Users/x/.local/share: no space left on device' }
+      : { ok: true, stdout: '' },
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.message, /This computer is out of space\. Free some up, then try again$/);
+  assert.equal(res.detail, null);
+  assert.match(res.tech, /no space left on device/);
 });
 
 // ── the hook contract ───────────────────────────────────────────────────────

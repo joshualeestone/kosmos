@@ -1514,14 +1514,17 @@ function stuckTail(tail) {
   return typeof tail === 'string' && tail ? require('./win32signin').cleanCaptured(tail, tmuxSentPieces) : null;
 }
 /* One line in the board's log for a stuck sign-in (#11159): typed codes and credentials cleaned out as the tail is, and
-   a web address's query (a sign-in link carries its state there) and any e-mail address too. */
+   a web address's query (a sign-in link carries its state there) and its user and password (a proxy's), a bearer token
+   and any e-mail address too. Control characters go, so a progress bar cannot rewrite the line. */
 function logStuck(because, tech) {
   try {
     /* Bounded first: the address pattern is slow on one very long unbroken run (6 s at 100,000 characters). The piece the
        cut went through is dropped whole, so half a key cannot slip past the cleaning. */
     let raw = String(tech);
     if (raw.length > 4000) raw = raw.slice(-4000).replace(/^\S*/, '').trim() || 'one very long line, left out';
-    const line = stuckTail(raw).replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?[cut]').replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]')
+    // eslint-disable-next-line no-control-regex
+    raw = raw.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '\n').replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ' ');
+    const line = stuckTail(raw).replace(/:\/\/[^/\s@]+@/g, '://[cut]@').replace(/\bBearer\s+\S+/gi, 'Bearer [cut]').replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?[cut]').replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]')
       .replace(/\s*\n\s*/g, ' / ');
     console.error('claude sign-in: stuck: ' + because + ' | ' + line);
   } catch { /* nothing to log to */ }
@@ -1534,14 +1537,26 @@ function techOf(res) {
   const how = [e.code !== undefined && e.code !== null ? 'code ' + e.code : '', e.killed ? 'timed out or stopped' : '', e.signal ? 'signal ' + e.signal : ''].filter(Boolean).join(', ');
   return [tailOf(`${(res && res.stdout) || ''}\n${(res && res.stderr) || ''}`), how ? '(' + how + ')' : ''].filter(Boolean).join('\n') || 'it said nothing';
 }
-/* What to do about a download's system error, by its code. It goes in the sentence both sign-in screens show. */
-function downloadErrorWords(code) {
+/* What went wrong with a download and what to do, for the person. It goes in the sentence both sign-in screens show:
+   Settings draws nothing else. A system error is told apart by its code. Our own errors carry no code and are already
+   sentences, so they are shown, with "Try again" unless the sentence says what to do or trying again cannot help. */
+function downloadErrorWords(err) {
+  const code = err && typeof err.code === 'string' ? err.code : null;
+  if (code === null) {
+    if (!err || err.name !== 'Error') return 'Try again';   // a fault in our own code (a TypeError), not a sentence
+    const own = String((err && err.message) || err).replace(/\.$/, '');
+    const settled = /has no (?:published )?(?:Claude Code )?build|so Claude was not downloaded/.test(own);
+    return own.charAt(0).toUpperCase() + own.slice(1) + (settled ? '' : '. Try again in a few minutes');
+  }
   if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'EPIPE'].includes(code)) {
     return 'Check that this computer is online, then try again';
   }
-  if (code === 'ENOSPC') return 'This computer is out of space. Free some up, then try again';
+  if (code === 'ENOSPC' || code === 'EDQUOT') return NO_SPACE_WORDS;
+  if (['EACCES', 'EPERM', 'EROFS'].includes(code)) return 'This computer did not let Kosmos save the file. Try again, and if it keeps happening, check that you can save files in your home folder';
+  if (/CERT|SIGNATURE|^ERR_TLS/.test(code)) return 'This network did not let Kosmos check the download was safe. Try again on another network';
   return 'Try again';
 }
+const NO_SPACE_WORDS = 'This computer is out of space. Free some up, then try again';
 const tmuxSigninHost = {
   async open(launch) {
     tmuxSentPieces = [];
@@ -2352,11 +2367,7 @@ async function installClaudeCode(hooks) {
         }
       } catch { /* nothing partial to clean */ }
     }
-    /* A system error carries a code (ENOTFOUND, ENOSPC) and words nobody should read; our own sentences carry none. */
-    const said = String((err && err.message) || err);
-    return err && typeof err.code === 'string'
-      ? fail('we could not download Claude. ' + downloadErrorWords(err.code), null, said)
-      : fail('we could not download Claude', said);
+    return fail('we could not download Claude. ' + downloadErrorWords(err), null, String((err && err.message) || err));
   }
   if (hooks.cancelled()) {
     // Cancelled (or replaced), but the download had already finished: a
@@ -2457,7 +2468,8 @@ async function installClaudeCode(hooks) {
     // fresh download sweeps all OTHER versions from the dir (see download's
     // "every fresh download owns the dir"), so at most this one version sits
     // until the next Connect, exactly as the success-path cleanup guarantees.
-    return fail('Claude downloaded but did not finish setting itself up. Try again', null, techOf(inst));
+    const full = /ENOSPC|EDQUOT|no space left|quota exceeded/i.test(`${inst.stdout || ''}\n${inst.stderr || ''}`);
+    return fail('Claude downloaded but did not finish setting itself up. ' + (full ? NO_SPACE_WORDS : 'Try again'), null, techOf(inst));
   }
   /**
    * 🛑 THE SAME RESOLVER AS THE PRESENCE CHECKS, OR THIS GATE UNDOES THEM. This
@@ -2960,7 +2972,7 @@ async function launchSignin(owner) {
        */
       owner.tickErrors = (owner.tickErrors || 0) + 1;
       if (owner.tickErrors > 20) {
-        becomeStuck(owner, 'something kept going wrong while watching the sign-in. Try again, or use Terminal',
+        becomeStuck(owner, 'something kept going wrong while watching the sign-in. Try again',
           null, String((err && err.message) || err));
       }
     });

@@ -3853,7 +3853,7 @@ driverTest('#11159: a program that said nothing still leaves its ending in the l
     [{ ok: false, stdout: '', stderr: '', error: Object.assign(new Error('Command failed: ' + command), { code: 'ENOENT' }) }, '(code ENOENT)'],
     [{ ok: false, stdout: '', stderr: '', error: Object.assign(new Error('Command failed: ' + command), { killed: true, signal: 'SIGTERM' }) }, '(timed out or stopped, signal SIGTERM)'],
     [{ ok: false, stdout: '', stderr: '' }, 'it said nothing'],
-    [{ ok: false, stdout: '', stderr: 'see https://claude.com/cai/oauth/authorize?code=true&state=STATE1234 for a@b.example ' + KEY }, 'see https://claude.com/cai/oauth/authorize?[cut] for [email]'],
+    [{ ok: false, stdout: '', stderr: 'proxy http://me:PROXYPW@corp:8080/ Authorization: Bearer BEARER99 \x1b[31m10%\r90%\x1b[0m see https://claude.com/cai/oauth/authorize?code=true&state=STATE1234 for a@b.example ' + KEY }, '10% / 90% see https://claude.com/cai/oauth/authorize?[cut] for [email]'],
   ]) {
     connect.setRunner((f, args) => (args[0] === 'new-session' ? res : { ok: true, stdout: '' }));
     connect.setDryRun(false);
@@ -3862,7 +3862,8 @@ driverTest('#11159: a program that said nothing still leaves its ending in the l
       await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
     });
     plainForThePerson(lines, has);
-    for (const secret of ['SECRETCODE', 'STATE1234', 'a@b.example', KEY]) assert.ok(!lines[0].includes(secret), secret + ' is in the log: ' + lines[0]);
+    assert.doesNotMatch(lines[0], /[\x00-\x1f]/, 'a control character is in the log');
+    for (const secret of ['PROXYPW', 'BEARER99', 'SECRETCODE', 'STATE1234', 'a@b.example', KEY]) assert.ok(!lines[0].includes(secret), secret + ' is in the log: ' + lines[0]);
   }
 });
 
@@ -3906,6 +3907,29 @@ driverTest('#11159: Claude\'s own screen is still shown, and nothing is logged f
   assert.deepEqual(lines, []);
 });
 
+test('#11159: every kind of download failure says what to do, and never the raw error', () => {
+  // Lifted: these faults (a full disk, a network's own certificate) cannot be made on a test machine.
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'connect.js'), 'utf8');
+  const from = src.indexOf('function downloadErrorWords(');
+  const to = src.indexOf('const tmuxSigninHost = {');
+  assert.ok(from > 0 && to > from, 'downloadErrorWords was not found to lift');
+  const words = new Function(src.slice(from, to) + '; return downloadErrorWords;')();
+  const coded = (code) => words(Object.assign(new Error('RAW ' + code), { code }));
+  assert.match(coded('ENOTFOUND'), /^Check that this computer is online/);
+  assert.match(coded('ENOSPC'), /^This computer is out of space/);
+  assert.match(coded('EACCES'), /did not let Kosmos save the file/);
+  assert.match(coded('DEPTH_ZERO_SELF_SIGNED_CERT'), /Try again on another network$/);
+  assert.equal(coded('SOMETHING_NEW'), 'Try again');
+  for (const c of ['ENOTFOUND', 'ENOSPC', 'EACCES', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SOMETHING_NEW']) assert.doesNotMatch(coded(c), /RAW/);
+  assert.equal(words(new TypeError('Cannot read properties of undefined')), 'Try again');
+  assert.equal(words(new Error('the download stalled')), 'The download stalled. Try again in a few minutes');
+  for (const settled of ['this platform (x) has no published Claude Code build, so it was not downloaded',
+    'the download service has no build for this kind of computer (x)', 'It needs tmux, so Claude was not downloaded. Install it and try again']) {
+    assert.doesNotMatch(words(new Error(settled)), /in a few minutes/, settled);
+    assert.ok(src.includes(settled.slice(-22).replace(/ \(x\)$/, '')) || /Install it/.test(settled), 'connect.js no longer says this: ' + settled);
+  }
+});
+
 test('#11159: a download\'s system error is said in words, and our own download sentences are still shown', async () => {
   const hooks = { cancelled: () => false, maySweepDownloads: () => false, wantsProgress: () => false, onPhase: () => {}, onProgress: () => {} };
   const was = process.env.AGENT_WORKFORCE_CLAUDE_DOWNLOAD_BASE;
@@ -3916,8 +3940,9 @@ test('#11159: a download\'s system error is said in words, and our own download 
   try {
     process.env.AGENT_WORKFORCE_CLAUDE_DOWNLOAD_BASE = base;
     const ours = await connect.installClaudeCode(hooks);
-    assert.match(ours.detail, /the download service answered 503/, 'CONTROL: our own sentence is for the person');
-    assert.equal(ours.tech, undefined);
+    assert.equal(ours.message, 'we could not download Claude. The download service answered 503. Try again in a few minutes', 'our own sentence is for the person, in the line Settings shows too');
+    assert.equal(ours.detail, null);
+    assert.match(ours.tech, /answered 503/);
     drop = true;   // the connection is cut: a system error with a code
     const system = await connect.installClaudeCode(hooks);
     assert.equal(system.ok, false);

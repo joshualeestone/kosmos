@@ -13,7 +13,8 @@ in the board's log, with typed codes and credentials cleaned out.
   `tech`: the window closing (both arms), the window not opening, the code not typed, Claude's setup step, the missing
   program's path, an unplanned error. Those reasons now name the next step ("Try again ...").
 - `installClaudeCode` answers `{ message, detail, tech }`. A download error with a system code is logged, and what to do
-  (`downloadErrorWords`) goes in `message`, which both sign-in screens show. Our own sentences carry no code and still show.
+  (`downloadErrorWords`) goes in `message`, which both sign-in screens show. Our own sentences go there too, with "Try
+  again in a few minutes", except the ones trying again cannot fix (no build) or that say what to install.
 - `techOf(res)`: a failed program's last lines plus its code, signal or timeout (never error.message, which repeats the
   command line). `logStuck` also cuts a web address's query and e-mail addresses.
 - Windows: "Login failed: <reason>" on stderr becomes "Claude said the sign-in failed. Try again ..."; the reason is logged.
@@ -41,6 +42,11 @@ key); the watcher's own error was dropped (now logged); "Login failed" is matche
 from the closed sentence, because neither Windows nor the Mac shows one. Kept: "Try again" in Settings, whose button is "Start
 the sign-in": it is an instruction, not a button's name there, and that panel's own fallback already says "you can try
 again". Kept: "Check that this computer is online" for a refused or cut connection, the first thing to check either way.
+
+## Review round 3 (opus)
+No blockers. Fixed: our own download sentences never reached Settings (now in `message`); a full disk during Claude's
+setup says so; a proxy's password, a bearer token and control characters in the log; write-refused and certificate
+errors have their own advice; "or use Terminal" is gone from the watcher's sentence (#996).
 
 ## Checks
 engine/connect.test.js (#11159 arms), connect.install-997, connect.win32signin, server.connect, and
