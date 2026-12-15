@@ -241,7 +241,8 @@ struct ChatView: View {
     @State private var dmPinRoutes = false   // a read from this Mac carried `pinned` (Thread.pinKnown): it can take a pin
     // The chat's own height, for the strip's cap. A reference, as Settings' (kosmos#9832), so a size change never redraws the
     // chat: as @State it redrew the whole conversation on every change of the chat's height, and with it CI's iPhone UI tests
-    // saw a settling send move 4 pt (PR #11160's first run). The strip reads it whenever it is drawn.
+    // saw a settling send move 4 pt (PR #11160's first run). The strip reads it when it is drawn, so its cap can lag a
+    // height change (the keyboard rising) until the next redraw.
     final class HeightBox { var value: CGFloat = 0 }
     @State private var chatHeight = HeightBox()
     @State private var pinLinesHeight: CGFloat = 0   // the strip's lines, measured, so it is as tall as they are
@@ -4304,13 +4305,19 @@ struct PositionById: ViewModifier {
 
 
 // kosmos#11129: the board's .msg-flash on a chat message the pinned strip went to: RoomBubble's reply-jump ring (a 2 pt
-// gold ring 4 pt out), fading in and out.
+// gold ring 4 pt out), fading in and out. The ring exists only while it is on, so a bubble the strip did not go to
+// carries nothing beyond its own edge (PR #11160's first CI run saw a settling send move 4 pt with it always there).
 struct FlashRing: View {
     let on: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RoomBubble.flashGold, lineWidth: 2).padding(-4)
-            .opacity(on ? 1 : 0).animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: on)
-            .allowsHitTesting(false).accessibilityHidden(true)
+        ZStack {
+            if on {
+                RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RoomBubble.flashGold, lineWidth: 2).padding(-4)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: on)
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }

@@ -8343,6 +8343,14 @@ do {
           "VoiceOver offers it too, by its own words")
     check(chatView.contains("pinStrip   // kosmos#11129") && chatView.contains("expireUndo(token, after: Board.dmPinUndoSeconds)"),
           "the strip is drawn above the conversation, and the Undo expires after eight seconds")
+    let boardClientSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/BoardClient.swift"), encoding: .utf8)) ?? ""
+    check(boardClientSrc.contains("func thread(") || boardClientSrc.count > 1000, "BoardClient.swift was read")
+    // PR #11160's CI: a bubble the strip did not go to draws no ring, and only the pin shots' sample takes pins.
+    check(chatView.contains("ZStack {\n            if on {\n                RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RoomBubble.flashGold, lineWidth: 2).padding(-4)")
+          && !chatView.contains(".opacity(on ? 1 : 0)")
+          && boardClientSrc.contains("sample.pinKnown = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_DMPIN\"] == \"1\"")
+          && !boardClientSrc.contains("sample.pinKnown = true"),
+          "a chat with no pin shown draws no ring around any bubble, and a sample run without the pin shots offers no Pin")
     // PR #11160's CI: the chat's height is kept in a reference, never in @State, so a size change never redraws the chat.
     check(chatView.contains("@State private var chatHeight = HeightBox()") && chatView.contains(".onChange(of: g.size.height) { chatHeight.value = $0 }")
           && !chatView.contains("@State private var chatHeight: CGFloat"),
