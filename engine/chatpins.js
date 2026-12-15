@@ -151,7 +151,7 @@ function rowWords(m) {
    Returns { ok, pin, replaced } with replaced the pin it took the place of (or null), or { ok: false, status, because }
    with status 400 (a bad shape), 404 (no such message), 409 (two messages share that time) or 503 (the conversation or
    the pins could not be read; nothing changed). */
-function setPin(agentKey, { at, from, by, mask, onlyIfNone = false } = {}, now = Date.now()) {
+function setPin(agentKey, { at, from, by, mask, onlyIfNone = false, agentRow = false } = {}, now = Date.now()) {
   const key = typeof agentKey === 'string' ? agentKey : '';
   if (!key) return { ok: false, status: 400, because: 'we could not tell which conversation this is' };
   if (typeof at !== 'string' || !at.trim() || at.length > AT_MAX) return { ok: false, status: 400, because: 'say which message to pin (its time)' };
@@ -160,7 +160,8 @@ function setPin(agentKey, { at, from, by, mask, onlyIfNone = false } = {}, now =
   const found = rowsAt(key, when, from);
   if (found.status === 'no-thread') return { ok: false, status: 404, because: 'there is no conversation kept under that name' };
   if (found.status === 'unreadable') return { ok: false, status: 503, because: 'we cannot read this conversation right now, so nothing was pinned' };
-  const hits = found.hits;
+  // agentRow: the page asking again by time for an agent's row kept under an earlier name; never the person's row.
+  const hits = agentRow ? found.hits.filter((m) => typeof m.from === 'string' && m.from !== '') : found.hits;
   if (!hits.length) return { ok: false, status: 404, because: 'there is no message at that time in this conversation' };
   if (hits.length > 1) return { ok: false, status: 409, because: 'two messages in this conversation share that time, so we could not tell which one you meant' };
   const row = hits[0];

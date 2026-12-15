@@ -155,7 +155,7 @@ test('wiring: Pin, Unpin and Undo post the right bodies; Unpin and Undo guard ag
   assert.match(send, /'\/thread\/pin', \{ method: 'POST'/);
   assert.match(SCRIPT, /const got = await dmPinSend\(session, u\.pin\.at, typeof u\.pin\.from === 'string' \? u\.pin\.from : undefined, true\);/, 'Undo asks to put it back only if nothing is pinned now');
   const pin = page.liftAll(SCRIPT, ['dmPinMessage']);
-  assert.match(pin, /let got = await dmPinSend\(session, at, own \? '' : session\);\n  if \(!own && got\.status === 404\) got = await dmPinSend\(session, at, undefined\);/, 'the person\'s own says \'\', an agent\'s row names the agent, and a 404 is asked again by time');
+  assert.match(pin, /let got = await dmPinSend\(session, at, own \? '' : session\);\n  if \(!own && got\.status === 404\) got = await dmPinSend\(session, at, undefined, false, true\);/, 'the person\'s own says \'\', an agent\'s row names the agent, and a 404 is asked again among the agent\'s rows');
   assert.match(SCRIPT, /'\/thread\/unpin', \{ method: 'POST', headers: \{ 'content-type': 'application\/json' \}, body: JSON\.stringify\(pin \? \{ at: pin\.at, from: typeof pin\.from === 'string' \? pin\.from : null \} : \{\}\) \}/, 'Unpin names the pin it shows');
   assert.match(SCRIPT, /if \(!ok && newer\) \{\n    msgToast\('A newer decision was pinned meanwhile, so it was left pinned\.'\);/);
   assert.match(SCRIPT, /if \(!t \|\| !session \|\| strip\.dataset\.session !== session\) return;/, 'a strip painted for another conversation answers nothing');

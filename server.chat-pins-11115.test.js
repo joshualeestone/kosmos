@@ -38,6 +38,7 @@ const fleet = require('./test-support/fleet');
 const sendertoken = require('./engine/sendertoken');
 const chat = require('./engine/chat');
 const chatpins = require('./engine/chatpins');
+const setupAssistant = require('./engine/setup-assistant');
 
 const AT1 = '2026-12-14T10:00:00.000Z';
 const AT2 = '2026-12-14T10:05:00.000Z';
@@ -219,4 +220,35 @@ test('#11115: deleting the pinned message takes the pin with it; deleting anothe
   const txt = await del.text();
   assert.equal(del.status, 200, txt);
   assert.equal(await threadPinned('leo'), null);
+});
+
+test('#11115: in the setup guide\'s conversation the pinned words are masked as kept and as served (#3769)', async () => {
+  const KEY = ['sk-ant-', 'api03-', 'FakeKeyFor11115Tests_abcdefGHIJ012345'].join('');
+  writeThread('mara', [{ at: AT1, from: 'mara', text: 'Paste this: ' + KEY }]);
+  const was = setupAssistant.isGuideFolder;
+  setupAssistant.isGuideFolder = (n) => n === 'mara';
+  try {
+    const r = await pinCall('mara', 'pin', { at: AT1, from: 'mara' });
+    assert.equal(r.code, 200, r.text);
+    assert.ok(!chatpins.pinOf('mara').excerpt.includes(KEY), 'the key was written into chat-pins.json');
+    assert.ok(!(await threadPinned('mara')).excerpt.includes(KEY), 'the key was served');
+  } finally { setupAssistant.isGuideFolder = was; }
+  // CONTROL: the same row in an ordinary conversation keeps its words, so the check above can fail.
+  assert.ok((await threadPinned('mara')).excerpt.includes('Paste this:'));
+  writeThread('leo', [{ at: AT1, from: 'leo', text: 'Paste this: ' + KEY }]);
+  await pinCall('leo', 'pin', { at: AT1, from: 'leo' });
+  assert.ok(chatpins.pinOf('leo').excerpt.includes(KEY), 'an ordinary conversation is not masked');
+  await pinCall('mara', 'unpin', {}); await pinCall('leo', 'unpin', {});
+});
+
+test('#11115: asked again by time among the agent\'s rows (agentRow), the person\'s row at that time is never pinned', async () => {
+  writeThread('leo', [{ at: AT1, text: 'the person at this time' }, { at: AT2, from: 'leo-old', text: 'kept under an earlier name' }]);
+  const none = await pinCall('leo', 'pin', { at: AT1, agentRow: true });
+  assert.equal(none.code, 404, 'only the person\'s row is at that time: nothing is pinned');
+  assert.equal(chatpins.pinOf('leo'), null);
+  const old = await pinCall('leo', 'pin', { at: AT2, agentRow: true });
+  assert.equal(old.code, 200, old.text);
+  assert.equal(old.json.pin.from, 'leo-old');
+  assert.equal((await pinCall('leo', 'pin', { at: AT1 })).code, 200, 'by time alone the person\'s row is found (control)');
+  await pinCall('leo', 'unpin', {});
 });

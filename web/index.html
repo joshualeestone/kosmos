@@ -91047,9 +91047,9 @@ function dmPinReset(session) {
 }
 /* kosmos#11115: pin the message at `at` (from '' the person's own; undefined any one message at that time):
    { status, error, pin, replaced }. The board refuses a time no message has (404) and two messages sharing it (409). */
-async function dmPinSend(session, at, from, ifNone) {
+async function dmPinSend(session, at, from, ifNone, agentRow) {
   try {
-    const res = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ at }, from === undefined ? {} : { from }, ifNone ? { ifNone: true } : {})) });
+    const res = await fetch('/api/agent/' + encodeURIComponent(session) + '/thread/pin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ at }, from === undefined ? {} : { from }, ifNone ? { ifNone: true } : {}, agentRow ? { agentRow: true } : {})) });
     const body = await res.json().catch(() => null);
     return { status: res.status, error: body && typeof body.error === 'string' ? body.error : '', pin: (res.ok && body && body.pin) || null, replaced: !!(res.ok && body && body.replaced), newer: !!(!res.ok && body && body.newer === true) };
   } catch { return { status: 0, error: '', pin: null, replaced: false }; }
@@ -91070,10 +91070,10 @@ async function dmPinMessage(row) {
   if (!session || !at) return;
   // The person's own row is '' ; an agent's row carries the conversation's name, which makes the match exact when the
   // person's row shares its time. A row kept under an earlier name (a renamed agent) answers 404, so it is asked again
-  // by time alone.
+  // by time among the agent's rows only (agentRow), never the person's.
   const own = !!(row.classList && row.classList.contains('you'));
   let got = await dmPinSend(session, at, own ? '' : session);
-  if (!own && got.status === 404) got = await dmPinSend(session, at, undefined);
+  if (!own && got.status === 404) got = await dmPinSend(session, at, undefined, false, true);
   if (!CURRENT || CURRENT.sessionName !== session) return;
   const ok = got.status >= 200 && got.status < 300;
   msgToast(!ok ? dmPinRefusal(got) : got.replaced ? 'Pinned as the current decision, in place of the one before.' : 'Pinned as the current decision.');

@@ -24940,7 +24940,9 @@ const server = http.createServer(async (req, res) => {
      row has no id), with `from` ('' the person's rows, the agent's name its rows) when the page knows it. Behind the
      react route's own gate (nameRefusal). Who may: the person (the screen, recorded as "the person"), a terminal nobody
      can name (recorded with no name, as a room pin is), and the agent itself, named by its own token (or its pane), in
-     its OWN direct conversation only: an agent naming another agent's conversation is refused. */
+     its OWN direct conversation only: an agent naming another agent's conversation is refused. A local process that
+     names itself neither by token nor by pane is that unnamed terminal, so it can pin in any conversation: the
+     "own conversation" rule binds callers that say who they are, as the room pin's rules do. */
   const dmPin = pathname.match(/^\/api\/agent\/([^/]+)\/thread\/(pin|unpin)$/);
   if (dmPin && req.method === 'POST') {
     const name = decodeSegment(dmPin[1]);
@@ -24979,7 +24981,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (body.from !== undefined && body.from !== null && typeof body.from !== 'string') { sendJson(res, 400, { error: 'that is not a sender we can read' }); return; }
       const guide = isSetupGuide(name);   // #3769: the setup guide's thread is masked as read, and its pin too
-      const out = chatpins.setPin(name, { at: body.at, from: body.from, by, mask: guide ? (t) => guideMasked(name, t) : null, onlyIfNone: body.ifNone === true });
+      const out = chatpins.setPin(name, { at: body.at, from: body.from, by, mask: guide ? (t) => guideMasked(name, t) : null, onlyIfNone: body.ifNone === true, agentRow: body.agentRow === true });
       if (!out.ok) { sendJson(res, out.status || 400, { error: out.because, ...(out.newer ? { newer: true } : {}) }); return; }
       sendJson(res, 200, { ok: true, pin: out.pin, ...(out.replaced ? { replaced: out.replaced } : {}) });
     }).catch((err) => {

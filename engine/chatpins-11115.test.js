@@ -173,6 +173,23 @@ test('#11115: a pin whose message is gone counts as no pin: nothing is replaced 
   assert.equal(r.replaced, null);
 });
 
+test('#11115: a row only in an earlier part of a long conversation can be pinned, and is not read as gone', () => {
+  const file = chat.threadFile(chat.DIRECT, 'kip');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const old = '2026-01-01T00:00:00.000Z';
+  const many = [{ at: old, from: 'kip', text: 'the oldest decision' }]
+    .concat(Array.from({ length: chat.MAX_MESSAGES - 1 }, (_, i) => ({ at: new Date(Date.parse('2026-02-01T00:00:00Z') + i * 1000).toISOString(), from: 'kip', text: 'm' + i })));
+  fs.writeFileSync(file, JSON.stringify({ project: chat.DIRECT, agent: 'kip', messages: many }));
+  assert.equal(chat.appendMessage(chat.DIRECT, 'kip', { text: 'one more', delivery: { state: chat.DELIVERY.PLACED } }).recorded, true);
+  const now = chat.readThread(chat.DIRECT, 'kip');
+  assert.ok(now.continues, 'the conversation rolled over (control)');
+  assert.ok(!now.messages.some((m) => m.at === old), 'the row is no longer in the latest file (control)');
+  const r = pins.setPin('kip', { at: old, from: 'kip' });
+  assert.equal(r.ok, true, r.because);
+  assert.equal(pins.pinRowGone('kip', pins.pinOf('kip')), false, 'a pin in an earlier part is still shown');
+  assert.equal(pins.setPin('kip', { at: '2025-01-01T00:00:00.000Z', from: 'kip' }).status, 404, 'a time in no part is refused');
+});
+
 test('#11115: an agent key such as __proto__ is an ordinary key', () => {
   const all = pins.readAll();
   assert.equal(Object.getPrototypeOf(all), null);
