@@ -2998,11 +2998,13 @@ class KosmosLauncher
 
     // The Start menu shortcut, through IShellLink: in-process COM, so no PowerShell and no
     // WScript.Shell process. It points at this exe, starts in the Kosmos folder, and shows the
-    // icon compiled into the exe. Null when it was written, or what went wrong.
+    // icon compiled into the exe. Null when it was written, or already said all that, or what went wrong.
+    // kosmos#11106: a shortcut that already says the same thing is left as it is (same bytes, old time).
     internal static string RefreshStartMenuShortcut(string exe, string workingDirectory)
     {
         string at = StartMenuShortcutPath();
         if (at == null) return "Windows did not say where the Start menu is";
+        if (StartMenuShortcutAlreadySays(at, exe, workingDirectory)) return null;
         object link = null;
         try
         {
@@ -3017,6 +3019,42 @@ class KosmosLauncher
             return null;
         }
         catch (Exception e) { return e.Message; }
+        finally
+        {
+            if (link != null) Marshal.FinalReleaseComObject(link);
+        }
+    }
+
+    // kosmos#11106: true only when the shortcut at `at` loads and says exactly what Refresh would write: this exe, this
+    // working folder, this exe's first icon, our description and no arguments. Paths compare without case, as Windows
+    // reads them. Anything it cannot read, or any difference, is false, so the shortcut is written as before.
+    internal static bool StartMenuShortcutAlreadySays(string at, string exe, string workingDirectory)
+    {
+        if (!File.Exists(at)) return false;
+        object link = null;
+        try
+        {
+            link = new ShellLinkObject();
+            ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Load(at, 0);   // STGM_READ
+            IShellLinkW shellLink = (IShellLinkW)link;
+            var target = new StringBuilder(1024);
+            shellLink.GetPath(target, target.Capacity, IntPtr.Zero, 4);   // SLGP_RAWPATH: as stored, not resolved
+            var folder = new StringBuilder(1024);
+            shellLink.GetWorkingDirectory(folder, folder.Capacity);
+            var icon = new StringBuilder(1024);
+            int iconIndex;
+            shellLink.GetIconLocation(icon, icon.Capacity, out iconIndex);
+            var description = new StringBuilder(1024);
+            shellLink.GetDescription(description, description.Capacity);
+            var arguments = new StringBuilder(1024);
+            shellLink.GetArguments(arguments, arguments.Capacity);
+            return string.Equals(target.ToString(), exe, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(folder.ToString(), workingDirectory, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(icon.ToString(), exe, StringComparison.OrdinalIgnoreCase) && iconIndex == 0
+                && string.Equals(description.ToString(), ShortcutDescription, StringComparison.Ordinal)
+                && arguments.Length == 0;
+        }
+        catch { return false; }
         finally
         {
             if (link != null) Marshal.FinalReleaseComObject(link);

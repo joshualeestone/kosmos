@@ -438,7 +438,17 @@ test('W-20 probe: the shortcut is written into a temp Start Menu, points where i
     assert.ok(fs.existsSync(lnk), 'no shortcut was written');
     assert.equal(readBack(), [path.join(first, 'Kosmos.exe'), first, path.join(first, 'Kosmos.exe') + ',0', 'Open Kosmos'].join('|'));
 
+    // kosmos#11106: the same shortcut again is not rewritten: same bytes, and the old time it was set back to.
+    const old = new Date('2020-01-02T03:04:05Z');
+    fs.utimesSync(lnk, old, old);
+    const bytes = fs.readFileSync(lnk);
+    assert.deepEqual(run('shortcut', programs, path.join(first, 'Kosmos.exe'), first), { code: 0, out: 'OK' });
+    assert.ok(fs.readFileSync(lnk).equals(bytes), 'an unchanged shortcut was rewritten with other bytes');
+    assert.equal(fs.statSync(lnk).mtimeMs, old.getTime(), 'an unchanged shortcut was rewritten (its time moved)');
+
+    // The control: a new folder is written, and its time moves.
     assert.deepEqual(run('shortcut', programs, path.join(second, 'Kosmos.exe'), second), { code: 0, out: 'OK' });
+    assert.notEqual(fs.statSync(lnk).mtimeMs, old.getTime(), 'a shortcut for a new folder kept its old time');
     assert.equal(readBack(), [path.join(second, 'Kosmos.exe'), second, path.join(second, 'Kosmos.exe') + ',0', 'Open Kosmos'].join('|'));
 
     assert.deepEqual(run('unshortcut', programs), { code: 0, out: 'OK' });
