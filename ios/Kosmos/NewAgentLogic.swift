@@ -451,6 +451,21 @@ enum NewTeam {
         return r
     }
 
+    // kosmos#11194: a team's icon, the one the computer's marketplace shows. The board answers JSON 404 for a team with
+    // none, and an older one its page, so only a WebP is taken as a picture.
+    static func iconRequest(mac: URL, key: String) -> URLRequest? {
+        guard isKey(key) else { return nil }
+        return URLRequest(url: URL(string: "/market-art/\(key)-icon.webp", relativeTo: mac)!.absoluteURL)
+    }
+    enum Icon: Equatable { case picture, none, askAgain }
+    static func icon(status: Int?, data: Data) -> Icon {
+        guard let status else { return .askAgain }   // no answer: asked again when the row next comes on screen
+        if status == 404 { return .none }
+        guard (200...299).contains(status) else { return .askAgain }
+        let d = Data(data.prefix(12))
+        return d.count == 12 && d.prefix(4) == Data("RIFF".utf8) && d.suffix(4) == Data("WEBP".utf8) ? .picture : .none
+    }
+
     static func parseTeams(_ data: Data) -> [Team]? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rows = obj["teams"] as? [[String: Any]] else { return nil }

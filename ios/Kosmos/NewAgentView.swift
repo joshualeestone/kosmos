@@ -51,6 +51,9 @@ struct NewAgentView: View {
     // The Team path (NewTeam).
     @State private var teams: [NewTeam.Team]?
     @State private var teamsFailed = false
+    @State private var teamIcons: [String: UIImage] = [:]   // kosmos#11194, by team
+    @State private var teamIconsAsked: Set<String> = []     // asked now, or answered
+    @ScaledMetric(relativeTo: .body) private var teamIconSize: CGFloat = 40
     @State private var teamKey: String?
     @State private var detail: NewTeam.Detail?
     @State private var detailFailed = false
@@ -346,11 +349,12 @@ struct NewAgentView: View {
                 if let teams {
                     if teams.isEmpty { Text(NewTeam.Words.none).foregroundColor(Palette.secondary) }
                     ForEach(teams) { t in
-                        pickRow(title: t.label, line: t.blurb.isEmpty ? nil : t.blurb, picked: teamKey == t.key) {
+                        pickRow(title: t.label, line: t.blurb.isEmpty ? nil : t.blurb, picked: teamKey == t.key, icon: teamIcon(t.key)) {
                             guard !teamLocked, madeProject == nil, teamKey != t.key else { return }
                             teamKey = t.key
                             Task { await loadDetail(t.key) }
                         }
+                        .task { await loadTeamIcon(t.key) }
                     }
                 } else if teamsFailed {
                     HStack { Text(NewTeam.Words.teamsUnread).foregroundColor(Palette.secondary); Spacer()
@@ -1263,14 +1267,45 @@ struct NewAgentView: View {
         }
     }
 
-    private func pickRow(title: String, line: String?, picked: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { pickLabel(title: title, line: line, picked: picked) }
+    // The team's own icon, or a plain tile of the same size, so a row never moves when its picture arrives. Decoration:
+    // the row's words already name the team.
+    private func teamIcon(_ key: String) -> AnyView {
+        let size = min(teamIconSize, 56)
+        return AnyView(Group {
+            if let picture = teamIcons[key] {
+                Image(uiImage: picture).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Palette.secondary.opacity(0.14)
+                    Image(systemName: "person.2.fill").font(.system(size: size * 0.4)).foregroundColor(Palette.secondary)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+        .accessibilityHidden(true))
+    }
+
+    // Asked as its row comes on screen, so a long list is not fetched at once.
+    private func loadTeamIcon(_ key: String) async {
+        guard teamIconsAsked.insert(key).inserted else { return }
+        let got = await client.throughMac { NewTeam.iconRequest(mac: $0, key: key) }
+        switch NewTeam.icon(status: got?.1.statusCode, data: got?.0 ?? Data()) {
+        case .picture: teamIcons[key] = got.flatMap { UIImage(data: $0.0) }
+        case .none: break
+        case .askAgain: teamIconsAsked.remove(key)
+        }
+    }
+
+    private func pickRow(title: String, line: String?, picked: Bool, icon: AnyView? = nil, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { pickLabel(title: title, line: line, picked: picked, icon: icon) }
             .buttonStyle(.plain)
             .accessibilityAddTraits(picked ? [.isSelected] : [])
     }
 
-    private func pickLabel(title: String, line: String?, picked: Bool) -> some View {
+    private func pickLabel(title: String, line: String?, picked: Bool, icon: AnyView? = nil) -> some View {
         HStack(spacing: 12) {
+            if let icon { icon }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundColor(Palette.primary)
                 if let line { Text(line).font(.footnote).foregroundColor(Palette.secondary) }

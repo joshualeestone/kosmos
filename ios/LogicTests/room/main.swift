@@ -1962,6 +1962,15 @@ check(NewTeam.parseDetail(Data(ntDetailJSON.replacingOccurrences(of: #""name":"M
       "a seat's portrait flag is read from the team's detail")
 check(portReq?.url?.path == "/api/catalogue/portrait" && portReq?.url?.query == "team=marketing&slot=head"
       && NewAgent.portraitRequest(mac: npMac, team: "marketing", slot: "Head of x") == nil, "a portrait only for a team and seat the route's pattern allows")
+// kosmos#11194: a team's icon is the one the computer's page asks for.
+let iconReq = NewTeam.iconRequest(mac: npMac, key: "month-end-close")
+check(iconReq?.url?.path == "/market-art/month-end-close-icon.webp" && (iconReq?.httpMethod ?? "GET") == "GET" && iconReq?.url?.host == npMac.host
+      && boardPage.contains("'<img src=\"/market-art/' + esc(t.key) + '-icon.webp\""), "a team's icon is the picture the computer's page shows")
+check(NewTeam.iconRequest(mac: npMac, key: "../settings") == nil && NewTeam.iconRequest(mac: npMac, key: "") == nil, "an icon only for a key the route's pattern allows")
+let webp = Data("RIFF".utf8) + Data([1, 2, 3, 4]) + Data("WEBPVP8 ".utf8)
+check(NewTeam.icon(status: 200, data: webp) == .picture && NewTeam.icon(status: 404, data: Data("{}".utf8)) == .none
+      && NewTeam.icon(status: 200, data: Data("<!doctype html><p>".utf8)) == .none && NewTeam.icon(status: 200, data: Data()) == .none, "a team with no icon, or an older board's page, leaves the plain tile")
+check(NewTeam.icon(status: nil, data: Data()) == .askAgain && NewTeam.icon(status: 503, data: webp) == .askAgain, "no answer, or a computer that is busy, is asked again")
 check(boardPage.contains("PICTURE_MAX_BYTES = 60000") && NewAgent.pictureMaxBytes == 60000, "the picture limit is the desktop's")
 let pngHead = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
 check(NewAgent.keepsPortrait(type: "image/png", bytes: pngHead, width: 256, height: 256, frames: 1), "a still PNG within the limits is kept as it came")
