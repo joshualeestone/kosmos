@@ -29560,11 +29560,14 @@ const server = http.createServer(async (req, res) => {
         };
         const claimedAsks = [];
         const coveredAsks = [];   // kosmos#4926: an agent's ask the reader posted after without citing, named on its own line
-        const askedOfReader = (m) => !!readerName && m && m.kind === 'post' && !m.replacedBy   // kosmos#11171: the post that replaced it asks instead
+        const asksReader = (m) => !!readerName && m && m.kind === 'post'
           && (m.operator === true || m.from !== readerName)
           && (namedReader.has(String(m.id))
             || (m.operator === true && Array.isArray(m.to) && m.to.includes(readerName) && !namedOthersOnly.has(String(m.id))
               && !(m.outcomes && (m.outcomes[readerName] === 'quiet' || m.outcomes[readerName] === 'could_not'))));
+        // kosmos#11171: a replaced ask gives way to the post that replaced it, when that one asks this reader too (review 3:
+        // one sent while the reader was switched off here does not, and the first ask then stays listed).
+        const askedOfReader = (m) => asksReader(m) && !(m.replacedBy && asksReader(roomRows.find((x) => x && x.id === m.replacedBy)));
         // kosmos#4926: the asks a later post of the reader's does not move: its own claim is no answer (#7848), and a person's ask stays listed (kosmos#8300 has the one way it leaves, below).
         const listKeepsAsk = (m) => m.operator === true || !!(m.claim && m.claim.by === readerName);
         if (onlyUnanswered && !readerName) {

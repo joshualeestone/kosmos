@@ -1554,7 +1554,7 @@ function memberAfter(projectId, ids, member, log) {
   } catch { return {}; }   // a diagnostic: nothing is said rather than something false
   return out;
 }
-function staleHeld(projectId, ids, log, now, member) {
+function staleHeld(projectId, ids, log, now, member, replacing) {
   const out = new Set();
   out.evenIfAsked = new Set();
   out.answered = new Set();
@@ -1610,8 +1610,23 @@ function staleHeld(projectId, ids, log, now, member) {
         }
       });
     }
+    /* kosmos#11171 review 3: a held post a later one replaced is not announced as waiting for the member, once the
+       later one reached it or is kept for it: `replacing` (the post being typed now, not in the log yet) or a recorded
+       one. One that never reached this member (it was switched off) leaves the first post as it was. */
+    const replacedHere = new Set(replacing || []);
+    if (member) {
+      const mine = rows.filter((r) => r && r.project === projectId);
+      const roots = correctionRoots(mine);
+      const reachedLast = new Map();
+      if (roots.size) for (const r of mine) {
+        const oc = r.kind === 'post' && roots.has(r.id) && r.outcomes ? r.outcomes[member] : null;
+        if (oc && oc !== roomhold.QUIET && oc !== chat.DELIVERY.COULD_NOT) reachedLast.set(roots.get(r.id), Math.max(reachedLast.get(roots.get(r.id)) || 0, postNumber(r.id)));
+      }
+      for (const [id, root] of roots) if (postNumber(id) < (reachedLast.get(root) || 0)) replacedHere.add(id);
+    }
     for (const r of rows) {
       if (!r || r.kind !== 'post' || r.project !== projectId || !want.has(r.id)) continue;
+      if (replacedHere.has(r.id)) { out.add(r.id); out.evenIfAsked.add(r.id); continue; }
       const at = Date.parse(r.at);
       if (!Number.isFinite(at)) continue;
       /* Review 5 (Opus): a post held for THIS member on the shared Google quota was kept for it while it was paused
@@ -4386,7 +4401,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       : '';
     /* #4624: posts held for this member in this room while it was working ride on this arrival, as one
        line: taken now (so an idle flush cannot tell them too) and put back if this arrival is not typed. */
-    const heldIds = roomhold.withoutStale(projectId, roomhold.take(name, projectId), (p, ids) => staleHeld(p, ids, log, undefined, name), name);   // #4926
+    const heldIds = roomhold.withoutStale(projectId, roomhold.take(name, projectId), (p, ids) => staleHeld(p, ids, log, undefined, name, mentioned.has(name) ? family.map((r) => r.id) : null), name);   // #4926, kosmos#11171
     takenHeld[name] = heldIds;   // review 6: put back by typingBroke if this member throws before its typing path
     /* #4926 N7 diagnostic: the member's own posts since each held post, read now (before typing); the line is written
        with the outcome in finish (round 2: never as told before it is). */
