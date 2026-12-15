@@ -46,3 +46,10 @@ Both phones show both marks, light and dark, seen in screenshots (iPhone sample 
 - Not changed: Android's jump scrolls without a flash or a TalkBack announcement. Android's room has no reply jump or
   flash to reuse yet; a flash there is its own piece of work, not this card's. Rejected moving RoomCorrectsUITests to
   the other CI half: ui-sample.sh's newest note (kosmos#10582) has 1/2 as the lighter half.
+
+## Review 2 (Sonnet): no BLOCKER, no MAJOR
+
+- Fixed: the UI test's plain-room control matches the marks' whole phrases, not the bare word "Corrects"; the scroll
+  for the second design shot asserts the earlier posts are in view before keeping it.
+- Kept: Android's jump without a flash (as recorded under review 1); the iPhone's correction action names carry no
+  gist, which the post's combined label already reads (cosmetic).
