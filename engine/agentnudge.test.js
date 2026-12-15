@@ -994,6 +994,34 @@ test('#11144: the done-when checks not yet reported met are named by number, and
   } finally { w.restore(); }
 });
 
+test('#11144: when the colleague who marked it has a separate part and this agent\'s part is the task itself, the line says so and names theirs', () => {
+  const w = world([{ name: 'swfirst' }, { name: 'swsecond' }]);
+  try {
+    const n = taskOn(w, w.key.swfirst, 'ship the website');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'write the notes', who: w.key.swsecond }).ok !== false, 'fixture: addPart refused');
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.swsecond, note: 'notes written' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.swfirst);
+    assert.ok(mine, 'fixture: the first holder was not nudged');
+    assert.ok(mine.text.includes(', but that mark covers only ' + w.key.swsecond + '. Your part is the task as written, apart from the separate parts of ' + w.key.swsecond + ' ("write the notes").'), mine.text);
+    assert.ok(!mine.text.includes('no separate part'), 'said there are no separate parts beside a separate part: ' + mine.text);
+    assert.ok(mine.text.includes('task #' + n + ' "ship the website" in '), mine.text);
+  } finally { w.restore(); }
+});
+
+test('#11144: an unnamed mark on a shared task keeps the #8067 words, adds the time and checks, and promises no end', () => {
+  const w = world([{ name: 'unfirst' }, { name: 'unsecond' }]);
+  try {
+    const n = taskOn(w, w.key.unfirst, 'ship the app');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'test the app', who: w.key.unsecond }).ok !== false, 'fixture: addPart refused');
+    assert.ok(tasks.setDoneWhen(w.pid, n, ['it opens']).ok !== false, 'fixture: setDoneWhen refused');
+    assert.ok(tasks.setBuilt(w.pid, n, { note: 'an unnamed caller' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.unsecond);
+    assert.ok(mine, 'fixture: the holder was not nudged');
+    assert.match(mine.text, new RegExp('It is already marked built ' + WHEN.source + ', but the mark carries no name, so it covers nobody\\. Its done-when checks not yet reported met: 1 \\("it opens"\\)\\.'), mine.text);
+    assert.ok(!mine.text.includes('Kosmos stops nudging you about it'), 'promised an end the command may not deliver: ' + mine.text);
+  } finally { w.restore(); }
+});
+
 test('#11144 control: a single holder\'s line is as it was, with no time, part or check words added', () => {
   const w = world([{ name: 'soleme' }, { name: 'solethem' }]);
   try {
