@@ -1,0 +1,44 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: roomcorrects-11180
+diff_hash: 28f15fb8fbc2fe09d1ff7e7efe8bd5c4d13090d5fc29eef1f3b1f94105e03d8e
+validation: focused (iPhone room logic suite 1465 of 1465 after review 1; Android RoomsLogicTest 43 of 43 and RegexFlagGuardTest 2 of 2; RoomCorrectsUITests 2 of 2 on a simulator, its marked test again in light and dark; tools/pre-pr.sh passed what it runs, 82 test files and the gates, at 75e29cf196); the whole suite runs in CI
+subdir_audit: not run (no CLAUDE.md in the diff)
+timestamp: 2026-12-15T23:32:57Z
+iterations: 2
+converged: true
+---
+
+## [CHALLENGE-LOOP] Summary
+
+Branch roomcorrects-11180 at 75e29cf196, kosmos#11180: the iPhone and Android rooms draw the room page's two marks for a corrected
+post (kosmos#11171): "Replaced by a later message" above the earlier post's own words, and "Corrects:" with the
+earlier post's first words on the later one ("Corrects an earlier message" when it is not loaded), each a jump to a
+loaded post, reachable by VoiceOver and TalkBack in the page's words. Two blind rounds (Opus, Sonnet), each given the
+diff, the card context and the plan. Seen on both phones in light and dark (6 screenshots).
+
+#### Iteration 1 (Opus)
+No BLOCKER. One MAJOR (VoiceOver lost "Open <name>'s chat" on a post whose only jump is a mark), fixed and checked by
+the suite. MINORs and NITs fixed: the pin strip marks a replaced post; Corrects before Replaced as on the page; a tested
+Android jump index; the Android page check fails rather than skips; an ellipsis on a long gist; one colour for the
+Replaced line; a Copy check that could not fail dropped. Kept, with reasons in the plan: no flash on Android's jump;
+the UI test's CI half.
+#### Iteration 2 (Sonnet)
+No BLOCKER, no MAJOR. Two MINORs in the UI test fixed (the control matches whole phrases; the scroll asserts the posts
+came into view). Two kept as cosmetic or already recorded. [BLOCKER] count over all rounds: 0.
+
+### Final Ledger
+
+| Round | Severity | Finding | Fixed by |
+|---|---|---|---|
+| 1 Opus | MAJOR | VoiceOver lost Open chat on a mark-only post | the action condition counts the marks; the suite checks it |
+| 1 | MINOR | the iPhone pin strip did not mark a replaced post | pinText adds the board's italic words |
+| 1 | MINOR | Android jump gave no flash | kept: Android's room has no jump flash to reuse (plan) |
+| 1 | MINOR | Android page check could skip | assertNotNull on the page, plus the Corrects string |
+| 1 | MINOR | no test of the jump place | Rooms.jumpIndex, tested with posts on their way |
+| 1 | MINOR | the Copy check could not fail | dropped; the source check stays |
+| 1 | NIT | mark order, ellipsis, colour, CI half | fixed, fixed, fixed, kept (newest note) |
+| 2 Sonnet | MINOR | the UI control matched the bare word | whole phrases |
+| 2 | MINOR | the scroll could end out of view | assert in view before the shot |
+| 2 | MINOR | correction action names carry no gist | kept: the combined label reads it |
