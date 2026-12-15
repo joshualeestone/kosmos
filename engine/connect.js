@@ -1517,7 +1517,11 @@ function stuckTail(tail) {
    a web address's query (a sign-in link carries its state there) and any e-mail address too. */
 function logStuck(because, tech) {
   try {
-    const line = stuckTail(String(tech)).replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?[cut]').replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]')
+    /* Bounded first: the address pattern is slow on one very long unbroken run (6 s at 100,000 characters). The piece the
+       cut went through is dropped whole, so half a key cannot slip past the cleaning. */
+    let raw = String(tech);
+    if (raw.length > 4000) raw = raw.slice(-4000).replace(/^\S*/, '').trim() || 'one very long line, left out';
+    const line = stuckTail(raw).replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?[cut]').replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]')
       .replace(/\s*\n\s*/g, ' / ');
     console.error('claude sign-in: stuck: ' + because + ' | ' + line);
   } catch { /* nothing to log to */ }
@@ -2945,7 +2949,7 @@ async function launchSignin(owner) {
   }
   if (driver !== owner) { await killSession(owner); return; }
   owner.timer = setInterval(() => {
-    tick(owner).catch(() => {
+    tick(owner).catch((err) => {
       /**
        * ⚠️ BOUNDED, like every other silent-failure path. Nothing in
        * tickBody throws today (the seams resolve, writeState catches), so
@@ -2956,8 +2960,8 @@ async function launchSignin(owner) {
        */
       owner.tickErrors = (owner.tickErrors || 0) + 1;
       if (owner.tickErrors > 20) {
-        becomeStuck(owner, 'something kept going wrong while watching the sign-in',
-          'the watcher errored repeatedly; Try again, or use Terminal');
+        becomeStuck(owner, 'something kept going wrong while watching the sign-in. Try again, or use Terminal',
+          null, String((err && err.message) || err));
       }
     });
   }, TICK_MS);
@@ -3059,9 +3063,9 @@ async function tickBody(owner) {
       }
       /* The Windows host's program says "Login failed: <a program's reason>" on its way out. That it failed is for the
          person; the reason is for the log (#11159 review 1). */
-      becomeStuck(owner, /^\s*Login failed\b/m.test(cap.stderr || '')
+      becomeStuck(owner, /\bLogin failed\b/.test(cap.stderr || '')
         ? 'Claude said the sign-in failed. Try again to start a new one'
-        : 'the sign-in window closed before Claude finished. Try again to open a new one', null, techOf(cap));
+        : 'the sign-in closed before Claude finished. Try again to start a new one', null, techOf(cap));
     }
     return;
   }

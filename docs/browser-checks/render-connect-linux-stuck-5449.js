@@ -133,11 +133,11 @@ function check(name, pass, detail) {
         const box = document.querySelector('#fr-sub .fr-conn-tail');
         return { text: document.getElementById('fr-sub').innerText, box: box ? box.getBoundingClientRect().height : 0 };
       };
-      return { none: paint(null, 'the sign-in window closed before Claude finished. Try again to open a new one'),
+      return { none: paint(null, 'the sign-in closed before Claude finished. Try again to start a new one'),
         screen: paint('Accept the new terms', 'Claude showed a screen we do not recognise') };
     });
     check(`${engine}: a closed sign-in window reads as sentences and draws no raw-text box`,
-      /The sign-in window closed before Claude finished\. Try again to open a new one\./.test(closed.none.text) && closed.none.box === 0,
+      /The sign-in closed before Claude finished\. Try again to start a new one\./.test(closed.none.text) && closed.none.box === 0,
       JSON.stringify(closed.none.text.slice(0, 140)));
     check(`${engine}: CONTROL: Claude's own screen is still drawn in its box`, closed.screen.box > 10, `box ${Math.round(closed.screen.box)}`);
 

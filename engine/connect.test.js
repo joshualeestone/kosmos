@@ -2245,7 +2245,7 @@ driverTest('a persistently failing capture earns "window closed"; a blip does no
 
   // Persistent failure earns the sentence (threshold ~3s wall-clock).
   await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
-  assert.match(connect.state().because, /window closed/,
+  assert.match(connect.state().because, /sign-in closed before/,
     'persistent capture failure went stuck for the wrong reason: ' + connect.state().because);
 });
 
@@ -2313,7 +2313,7 @@ driverTest('#1922: a re-auth on a still-live credential does NOT finish on a cap
     assert.equal(connect.state().phase, connect.PHASE.STUCK,
       'a reauth-on-live whose pane died pre-login-done must NOT report connected off the old '
       + 'credential: ' + connect.state().because);
-    assert.match(connect.state().because, /window closed/);
+    assert.match(connect.state().because, /sign-in closed before/);
   } finally { subscription.setRunner(null); }
 });
 
@@ -3864,6 +3864,26 @@ driverTest('#11159: a program that said nothing still leaves its ending in the l
     plainForThePerson(lines, has);
     for (const secret of ['SECRETCODE', 'STATE1234', 'a@b.example', KEY]) assert.ok(!lines[0].includes(secret), secret + ' is in the log: ' + lines[0]);
   }
+});
+
+driverTest('#11159: a very long line is cut before it is cleaned, without leaving half a key; a short one is whole', async () => {
+  const KEY = 'sk-ant-' + 'oat01-' + 'A1b2C3d4E5f6G7h8'.repeat(20);
+  const say = async (stderr) => {
+    connect.setRunner((f, args) => (args[0] === 'new-session' ? { ok: false, stdout: '', stderr } : { ok: true, stdout: '' }));
+    connect.setDryRun(false);
+    return (await loggedDuring(async () => {
+      await connect.start();
+      await until(() => connect.state().phase === connect.PHASE.STUCK, 15000);
+    }))[0];
+  };
+  const began = Date.now();
+  assert.match(await say('x'.repeat(400000)), /one very long line, left out$/);
+  assert.ok(Date.now() - began < 10000, 'the clean-up held the board for ' + (Date.now() - began) + ' ms');
+  // The cut falls inside the key: 4000 characters from the end is past its "sk-ant-".
+  const line = await say('START ' + KEY + ' ' + 'word '.repeat(760) + 'THE END');
+  assert.ok(line.endsWith('THE END') && !line.includes('START'), line.slice(0, 200));
+  assert.ok(!line.includes('A1b2C3d4'), 'part of a key is in the log');
+  assert.match(await say('short START THE END'), /\| short START THE END$/, 'control: a short line is whole');
 });
 
 driverTest('#11159: an error nobody planned for is logged, and the person is told what to do', async () => {

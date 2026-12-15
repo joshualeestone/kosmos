@@ -1,7 +1,7 @@
 # signinraw-11159: a failed Claude sign-in says what happened and what to press, not a program's error (kosmos#11159)
 
 Seen on a throwaway board while testing #3326: the sign-up screen showed `no server running on /private/tmp/tmux-501/...`
-under "the sign-in window closed before Claude finished".
+under "the sign-in closed before Claude finished".
 
 ## Finished looks like
 A person whose Claude sign-in fails reads only Kosmos's or Claude's own words, and what to do next. The program's line is
@@ -34,6 +34,13 @@ in the board's log, with typed codes and credentials cleaned out.
 No blockers. Fixed: raw text after "Login failed" on Windows; download advice missing in Settings and for other error
 codes; the log losing a missing program's or a timeout's cause; the install and unplanned arms' log untested; a link's
 query and an e-mail address in the log. Kept, with reasons above: the Windows start sentences, the two home sentences.
+
+## Review round 2 (sonnet)
+No blockers. Fixed: the log's clean-up was slow on one very long line (now cut to 4000 characters first, never through a
+key); the watcher's own error was dropped (now logged); "Login failed" is matched anywhere on the line; "window" is gone
+from the closed sentence, because neither Windows nor the Mac shows one. Kept: "Try again" in Settings, whose button is "Start
+the sign-in": it is an instruction, not a button's name there, and that panel's own fallback already says "you can try
+again". Kept: "Check that this computer is online" for a refused or cut connection, the first thing to check either way.
 
 ## Checks
 engine/connect.test.js (#11159 arms), connect.install-997, connect.win32signin, server.connect, and
