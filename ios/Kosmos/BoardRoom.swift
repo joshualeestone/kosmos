@@ -1699,7 +1699,9 @@ extension Board {
 // POST /api/projects, the route the board's own Create project button uses. Name is enough (the board's own rule:
 // "a name is enough to start"); the description is optional. The words are the board's (web/index.html, #pj-add-).
 enum NewProject {
-    struct Draft: Equatable { var name = ""; var description = "" }
+    // fromTeam (kosmos#11189): the marketplace team the project is made for, by its key, so the board gives the project
+    // that team's icon and colour (#11188). Only the team step sets it; a board before #11188 does not read it.
+    struct Draft: Equatable { var name = ""; var description = ""; var fromTeam: String? = nil }
 
     static func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
     static func canCreate(_ d: Draft) -> Bool { !trimmed(d.name).isEmpty }
@@ -1708,6 +1710,7 @@ enum NewProject {
         var b: [String: Any] = ["name": trimmed(d.name)]
         let desc = trimmed(d.description)
         if !desc.isEmpty { b["description"] = desc }
+        if let team = d.fromTeam, !team.isEmpty { b["fromTeam"] = team }
         return b
     }
 
