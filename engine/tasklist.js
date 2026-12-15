@@ -73,6 +73,54 @@ function addedByOf(x) {
   return x.addedVia === 'process' && x.addedBy && !owners.some((n) => key(n) !== '' && key(n) === key(x.addedBy)) ? ' [added by ' + q(x.addedBy) + ']' : '';
 }
 
+/* kosmos#11181 item 2 (feedback: a task whose title names a date that has gone by stays open and looks like any other):
+   on an open task with no due date of its own, a mark when every YYYY-MM-DD date its title names has passed on this
+   computer's calendar (dayPassed, as a due date), naming the latest. A suggestion only: nothing is closed or sent.
+   Only real calendar dates count (2026-02-30 is not one), and a title that still names a day to come gets no mark. */
+const TITLE_DATE_RE = /(?<![0-9])(\d{4})-(\d{2})-(\d{2})(?![0-9])/g;
+function titleDatesOf(text) {
+  const out = [];
+  for (const m of String(text == null ? '' : text).matchAll(TITLE_DATE_RE)) {
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const at = new Date(Date.UTC(y, mo - 1, d));
+    if (at.getUTCFullYear() === y && at.getUTCMonth() === mo - 1 && at.getUTCDate() === d) out.push(m[0]);
+  }
+  return out;
+}
+function titleDateWords(x, now = Date.now()) {
+  if (!x || x.isClosed === true || (typeof x.dueDate === 'string' && x.dueDate)) return '';
+  const dates = titleDatesOf(x.sentence);
+  if (!dates.length || !dates.every((day) => dayPassed(day, now))) return '';
+  const latest = dates.slice().sort().pop();
+  return ' [its title names ' + latest + ', which has passed: close it, or restate it with kosmos task edit]';
+}
+
+/* kosmos#11181 item 1 (feedback: the quiet list counts quiet days but cannot tell a forgotten task from one waiting on
+   purpose): the start of the task's last message, cut at SAID_CHARS, and who wrote it, from the board's lastSaid (sent
+   on the quiet list only). A transcript keeps a message on one line (engine/taskchat.js clean() turns line breaks into
+   spaces), so its first line is its start. Folded with q() and printed inside double quotes, so its words can neither close the quotation (q()
+   turns every double quote into a single one) nor print a [mark] (q() turns brackets into parentheses). Nothing from an
+   older board that sends no lastSaid. */
+const SAID_CHARS = 120;
+function lastSaidWords(x) {
+  const s = x && x.lastSaid;
+  if (!s || typeof s !== 'object' || typeof s.text !== 'string') return '';
+  const text = q(s.text);
+  if (!text) return '';
+  const cut = [...text].length > SAID_CHARS ? [...text].slice(0, SAID_CHARS).join('').trimEnd() + '...' : text;
+  const who = s.person === true ? 'the person' : (typeof s.by === 'string' && one(s.by) ? q(s.by) : 'someone');
+  return ', last message from ' + who + ': "' + cut + '"';
+}
+
+/* kosmos#11181 item 3: the plain one-project list leaves finished tasks out (done, not run, replaced) and ends with this
+   line, so nothing is left out without a word. `shown` is how many rows it printed; `hidden` how many it left out. */
+function finishedNote(hidden, shown, project) {
+  if (!(hidden > 0)) return '';
+  const p = one(project || '<project-id>');
+  const what = hidden + ' finished task' + (hidden === 1 ? '' : 's');
+  return (shown > 0 ? what + ' not shown.' : 'Every task in this project is finished (' + what + ').') + ' Every task: kosmos task list ' + p + ' --all';
+}
+
 /**
  * The lines to print for a board answer `body` ({ tasks, count, listState }) under the flag `state` (open, blocked,
  * built) for `project`. Returns { lines, rc }: rc 1 when the answer is not this group's (an older board that ignored
@@ -87,7 +135,7 @@ function compactLines(body, state, project) {
   if (body.listState !== group) {
     return { lines: ['This board is older than --' + state + ', so it listed every task. Update Kosmos, or list without --' + state + '.'], rc: 1 };
   }
-  const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x)
+  const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x)
     + (group === 'built' ? builtWaitWords(x) + seenWords(x) : '')
     + ((group === 'open' || group === 'held') && x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt ? '  (marked built, but not for you: your part is still open)' : '')   // kosmos#10640
     + (group === 'built' || group === 'held' ? inputWords(x, group) : ''));   // kosmos#9945: a held row that carries a mark says it too
@@ -279,7 +327,7 @@ function acrossLines(body, flag, opts = {}) {
   if (body.listState !== group) return older('--' + flag);
   const label = stale ? 'open' : flag;
   const lines = tasks.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + label
-    + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + ')' : '')
+    + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x, now) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + lastSaidWords(x) + ')' : '')
     + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (group === 'built' ? seenWords(x) : '') + (group === 'built' || group === 'held' ? inputWords(x, group) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length;
   const what = n + ' ' + label + ' task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
@@ -1027,4 +1075,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };

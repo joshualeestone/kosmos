@@ -74,6 +74,8 @@ const LIST_PHRASES = [phrase('not', 'run'), phrase('replaced', 'by'), phrase('pr
   phrase('last', 'activity'), 'quiet\\s*\\d+', phrase('left', 'under', 'closed'),
   // Review 2: the compact and across lists' other words in parentheses.
   phrase('no', 'activity', 'on', 'record'), phrase('next', 'run'), phrase('held', 'by', 'the', 'person'),
+  // kosmos#11181: an open task's "[its title names <date>, which has passed: ...]", and a quiet row's "last message from".
+  phrase('title', 'names'), phrase('last', 'message', 'from'),
   phrase('only', 'the', 'person', 'can', 'lift'), phrase('condition', 'is', 'met'),
   // Review 3: the built mark's words ("[built, waiting on a review, since <time>]", "the person", "a release"), "(seen by the person",
   // and a hold's "until task N is closed".

@@ -92,7 +92,7 @@ test('#4771 Mac CLI: a refused unhold says the board\'s reason and exits non-zer
 
 test('#4771 Mac CLI: task list marks held work "[on hold]"; a plain task is the control', { skip: SKIP_POSIX_SHELL }, async () => {
   await withBoard(() => [500, {}], async (env) => {
-    const r = await runCli(['task', 'list', 'p1'], env);
+    const r = await runCli(['task', 'list', 'p1', '--all'], env);   // kosmos#11181: --all, so the finished row [4] is listed
     assert.equal(r.code, 0, r.stdout + r.stderr);
     const lines = r.stdout.split('\n');
     assert.ok(lines.includes('[1] [on hold] held itself'), r.stdout);

@@ -119,6 +119,9 @@ const FIXTURES = [
   { lastActivityAt: '2026-11-20T10:00:00.000Z', leftUnder: 5 },
   { lastActivityAt: null },
   { dueDate: '2020-01-01', whoNames: ['otto'] },   // kosmos#9436: an open task past its due date (--all and --mine say so)
+  // kosmos#11181: a quiet row's last message (the --stale rows print it), from an agent and from the person.
+  { lastSaid: { text: 'waiting on review', by: 'otto' } },
+  { lastSaid: { text: 'hold it', person: true } },
   // Every row has a last activity (unless it says otherwise), so the --all and --mine rows print what each waits on.
 ].map((f, i) => ({ number: i + 1, sentence: T, projectId: 'p', lastActivityAt: '2026-11-26T10:00:00.000Z', ...f }));
 
@@ -138,7 +141,7 @@ async function windowsRows() {
     call: async () => ({ reached: true, json: { tasks: FIXTURES, count: FIXTURES.length } }),
     refusedBy: () => null, unreachable: () => 1, out: (s) => out.push(s), err: (s) => out.push(s),
   };
-  assert.equal(await cli.taskList(ctx, ['p']), 0, out.join('\n'));
+  assert.equal(await cli.taskList(ctx, ['p', '--all']), 0, out.join('\n'));   // kosmos#11181: --all, or the finished fixtures are left out
   return out;
 }
 /* install/kosmos's long list is one inline node program (its only `KOSMOS_MARKWORDS=` line); it uses no single quote
@@ -360,7 +363,8 @@ function helpersOutside(src) {
     // Built-ins that only test or convert the task (the two string-keyed field reads are counted by fieldsRead).
     // kosmos#10425: both CLIs print the [built] tag through engine/tasklist.js builtTag (tl.builtTag), whose source the
     // test adds to theirs, so it counts as defined there.
-    .filter((n) => !defined.has(n) && !(n === 'tl.builtTag' && defined.has('builtTag')) && !['String', 'Number', 'Boolean', 'Array', 'Object', 'Array.isArray',
+    // kosmos#11181: and tl.titleDateWords, whose source is added the same way.
+    .filter((n) => !defined.has(n) && !(n === 'tl.builtTag' && defined.has('builtTag')) && !(n === 'tl.titleDateWords' && defined.has('titleDateWords')) && !['String', 'Number', 'Boolean', 'Array', 'Object', 'Array.isArray',
       'Object.prototype.hasOwnProperty.call', 'Object.hasOwn'].includes(n));
 }
 function between(src, from, to) {
@@ -376,8 +380,9 @@ test('#9203 the fixtures set every field the list printers read', () => {
     'engine/tasklist.js (compact and across)': between(tl, 'function whoLeftWords', 'function whenWords'),
     'tools/windows/kosmos-cli.js taskList': between(win, 'async function taskList(', 'async function taskAdd(')
       + between(win, 'function builtTag(', 'function holdUntilWords(') + between(win, 'function holdUntilWords(', '\n}\n')
-      + between(tl, 'function builtSinceWords(', '// What a built mark waits on'),   // kosmos#10425: what both CLIs call for the tag
-    'install/kosmos long list': macProgram() + '\n' + between(tl, 'function builtSinceWords(', '// What a built mark waits on'),
+      + between(tl, 'function builtSinceWords(', '// What a built mark waits on')   // kosmos#10425: what both CLIs call for the tag
+      + between(tl, 'const TITLE_DATE_RE', 'const SAID_CHARS'),   // kosmos#11181: both CLIs call titleDateWords
+    'install/kosmos long list': macProgram() + '\n' + between(tl, 'function builtSinceWords(', '// What a built mark waits on') + between(tl, 'const TITLE_DATE_RE', 'const SAID_CHARS'),
   };
   // Review 3: the scan follows the name x, so each printer's row loop must still call its task x (a rename goes red
   // here instead of blinding the scan).

@@ -28086,12 +28086,29 @@ const server = http.createServer(async (req, res) => {
         if (!(days >= 1 && days <= 3650)) { sendJson(res, 400, { error: 'quietDays must be a whole number of days, 1 to 3650' }); return; }
         if (listOnly !== null && listOnly !== 'open') { sendJson(res, 400, { error: 'only open tasks are listed by how quiet they are' }); return; }
         const cutoff = Date.now() - days * 86400000;
+        /* kosmos#11181 item 1: each open task's transcript is read once, for its last activity and for the first line of
+           its last message (lastSaid: { text, by } or { text, person: true }), so a quiet row says why it is quiet. The
+           text is cut here at 400 characters; the CLIs print its first 120 (engine/tasklist.js lastSaidWords). A
+           transcript that cannot be read gives none, and its row is read for activity as before. */
+        const taskchatRead = require('./engine/taskchat');
+        const saidOf = (events) => {
+          for (let i = events.length - 1; i >= 0; i--) {
+            const e = events[i];
+            if (!e || e.kind !== 'said' || typeof e.text !== 'string' || !e.text.trim()) continue;
+            return { text: e.text.slice(0, 400), ...(e.person === true ? { person: true } : (typeof e.by === 'string' && e.by ? { by: e.by } : {})) };
+          }
+          return null;
+        };
         const quiet = tasks.inListOrder(scoped, 'open', readerWho)
-          .map((t) => ({ t, at: tasks.lastActivityOf(t.projectId, t) }))
+          .map((t) => {
+            let events = null;
+            try { events = taskchatRead.read(t.projectId, t.number) || []; } catch { events = null; }
+            return { t, at: tasks.lastActivityOf(t.projectId, t, events || undefined), said: events ? saidOf(events) : null };
+          })
           .map((x) => ({ ...x, ms: x.at ? Date.parse(x.at) : NaN }))
           .filter((x) => !Number.isFinite(x.ms) || x.ms <= cutoff)
           .sort((a, b) => (Number.isFinite(a.ms) ? a.ms : -Infinity) - (Number.isFinite(b.ms) ? b.ms : -Infinity))
-          .map((x) => Object.assign({}, memberMark(readerMark(withWakeWords(withRepeatWords(x.t)))), { lastActivityAt: x.at || null }));
+          .map((x) => Object.assign({}, memberMark(readerMark(withWakeWords(withRepeatWords(x.t)))), { lastActivityAt: x.at || null }, x.said ? { lastSaid: x.said } : {}));
         /* kosmos#7151 (feedback): a quiet task an agent left under work that has since finished is OFFERED for retiring
            (`leftUnder`, the closed parent's number); nothing is retired here. The rule is tasks.retireOffers'. The
            roster (a board snapshot) and each candidate's transcript are read only when some row would be offered. */

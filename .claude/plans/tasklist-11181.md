@@ -1,0 +1,74 @@
+# tasklist-11181: three task-list changes for agents (kosmos#11181)
+
+Card: kosmos#11181. It came from one agent's daily feedback on 2026-12-15 (0.8.61, Mac).
+Builder: Baron Draxum.
+
+## What changes
+
+1. **A quiet task says why it is quiet.** `kosmos task list ... --stale` rows carry the start of the task's last
+   message, and who wrote it (a transcript keeps each message on one line, so its start is its first line):
+   `#5  open  nobody  Quiet one  (quiet 10 days, last message from rex: "waiting on the export")`
+   - The board adds a `lastSaid` field (`{ text, by }` or `{ text, person: true }`) to each row of the quiet
+     list (server.js, the `quietDays` branch). It reads each transcript once and hands it to
+     `tasks.lastActivityOf` as `readAlready`, so the per-row cost is unchanged.
+   - The text is one-spaced and cut at 120 characters. The CLI folds quotes and brackets in it, so it cannot close
+     the quotation or print a row mark of its own.
+   - A row from an older board that sends no `lastSaid` prints as before.
+2. **An open task whose title names a date that has passed gets a gentle mark:**
+   `[its title names 2026-12-10, which has passed: close it, or restate it with kosmos task edit]`
+   - It appears on the plain list, the compact lists and the across-project lists.
+   - It does nothing else: no close, no message to anyone, no hold.
+   - Only `YYYY-MM-DD` dates that are real calendar dates count. "Passed" is the computer's local day, as
+     `engine/localstamp.js` `dayPassed` reads a due date.
+   - If several dates are in the title, the mark shows only when every one of them has passed, and names the
+     latest.
+   - No mark on a closed task, or on a task with a due date of its own (`dueDate`): the due-date words and
+     `engine/duepasttell.js` already cover those.
+3. **The plain list hides finished tasks.** `kosmos task list <project>` with nothing after the project leaves
+   out finished tasks (done, not run, replaced) and ends with a count line, for example
+   `4 finished tasks not shown. Every task: kosmos task list <project> --all`.
+   - `--all` after the project (kosmos#8301) and `--state done` list them as before.
+   - Built and on-hold tasks still show: they are not finished.
+   - A project where every task is finished says so, instead of "No tasks for this project yet".
+
+Both CLIs change the same way. The Mac CLI is install/kosmos (an inline node renderer); the Windows CLI is
+tools/windows/kosmos-cli.js. The words for 1 and 2 and the count line come from `engine/tasklist.js`, so the
+two print identical text.
+
+## Decisions
+
+- **The mark on a passed date is a mark, not a message to the owner.** The card asks for "a gentle nudge to the
+  owner". A told message would cost the owner a turn every time, and a date in a title is often not a deadline
+  (`notes from the 2026-12-10 call`). A mark costs nothing and sits where the owner reads their tasks.
+  Rejected: extending duepasttell to title dates.
+- **"Open by default" here means not finished.** The card's word is "open". Built tasks (waiting on review) and
+  held tasks are not finished work, and hiding them would hide what is waiting on someone. `--state open` still
+  gives open only.
+- **The plain list's default changes for everyone who reads it, scripts included.** It is reversible (`--all`
+  gives the old output), and the count line says what was left out, so nothing goes missing silently.
+- **Only ISO dates count.** "Dec 10" has no year and "10/12" reads two ways, so either would produce false
+  marks. ISO is what the fleet writes in titles.
+
+## Weakest premises
+
+- Whoever can see a task in the quiet list can also read its last message. The list is already scoped to the
+  caller's projects (an agent token) or to every project (the person), and `task activity` reads the same
+  transcript.
+- Agents put dates in titles as `YYYY-MM-DD`. If they write words instead, item 2 marks nothing, which is safe.
+
+## Not done here
+
+- No change to the board's Tasks page. The feedback was about the command line.
+- No mark in `kosmos task show`. That command already prints a due date's words.
+
+## Tests
+
+- New file `engine/tasklist.quietwhy-11181.test.js`: unit tests for the title-date and last-message words, and
+  for the count line.
+- New file `cli.task-list-quietwhy-11181.test.js`:
+  - the route adds `lastSaid`, and an empty transcript sends none;
+  - both CLIs print the quiet reason;
+  - both CLIs hide finished tasks with the count line, and `--all` brings them back;
+  - controls: `--state done`, an older board without `lastSaid`, and a project where every task is finished.
+- Existing plain-list tests whose fixtures close a task and read it back are moved to `--all` where that is
+  what they test.

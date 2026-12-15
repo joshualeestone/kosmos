@@ -74,7 +74,7 @@ async function windowsLines(rows) {
     call: async () => ({ reached: true, json: { tasks: rows, count: rows.length } }),
     refusedBy: () => null, unreachable: () => 1, out: (s) => out.push(s), err: (s) => out.push(s),
   };
-  assert.equal(await cli.taskList(ctx, ['p']), 0, out.join('\n'));
+  assert.equal(await cli.taskList(ctx, ['p', '--all']), 0, out.join('\n'));   // kosmos#11181: --all, so the closed row is listed as the Mac program lists it
   return out;
 }
 /* install/kosmos's long list is one inline node program (its only `KOSMOS_MARKWORDS=` line), lifted out and fed the

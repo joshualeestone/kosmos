@@ -735,7 +735,7 @@ test('#4771 task hold / unhold: POST .../task/<n>/hold with {onHold} and the boa
   assert.equal(refused.code, 1);
   assert.match(refused.err, /no task by that number/);
   // The list marks held work, from the task's own hold or its paused project; a plain task is the control.
-  const list = await run(['task', 'list', 'p1'], () => ({ body: { tasks: [
+  const list = await run(['task', 'list', 'p1', '--all'], () => ({ body: { tasks: [   // kosmos#11181: --all, so the finished row [4] is listed
     { number: 1, sentence: 'held itself', onHold: true },
     { number: 2, sentence: 'in a paused project', projectPaused: true },
     { number: 3, sentence: 'real work' },
