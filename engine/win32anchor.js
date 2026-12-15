@@ -321,6 +321,7 @@ function writeRootsAt(dir, env) {
  *   that already knows the file is left alone, so an older build never rewrites a newer build's shim.
  * - A board without one removes a file left beside its shim (review 7: a person who stopped setting the folder).
  * Nothing is done for an anchor with no shim. Never throws: { done: 'wrote'|'removed'|'nothing' } or { done: 'failed', because }.
+ * ('wrote' since kosmos#11106 also covers a roots file that was already current and so was left as it is.)
  */
 function refreshSandboxRoots(opts) {
   const o = opts || {};

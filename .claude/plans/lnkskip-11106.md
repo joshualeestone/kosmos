@@ -11,7 +11,8 @@ target, folder, icon; same pointer text). Measured live on 0.8.60 on the Windows
   file. The interpreter copy already skipped when the size matched; nothing else changes.
 - tools/windows/KosmosLauncher.cs: RefreshStartMenuShortcut first loads an existing shortcut
   (StartMenuShortcutAlreadySays) and returns without saving when it already names this exe, this working folder,
-  this exe's icon 0, our description and no arguments.
+  this exe's icon 0, our description, no arguments, no hotkey and a normal window. Paths are
+  compared after expanding environment variables (the shell may store %LOCALAPPDATA%-style paths) and without case.
 
 ## Decisions
 - Compare the whole bytes for the anchor files (they are small), so any difference at all, a trailing newline

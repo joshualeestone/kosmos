@@ -3054,9 +3054,9 @@ class KosmosLauncher
             shellLink.GetHotkey(out hotkey);
             int showCommand;
             shellLink.GetShowCmd(out showCommand);
-            return string.Equals(target.ToString(), exe, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(folder.ToString(), workingDirectory, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(icon.ToString(), exe, StringComparison.OrdinalIgnoreCase) && iconIndex == 0
+            return SameShortcutPath(target.ToString(), exe)
+                && SameShortcutPath(folder.ToString(), workingDirectory)
+                && SameShortcutPath(icon.ToString(), exe) && iconIndex == 0
                 && string.Equals(description.ToString(), ShortcutDescription, StringComparison.Ordinal)
                 && arguments.Length == 0 && hotkey == 0 && showCommand == 1;   // SW_SHOWNORMAL
         }
@@ -3065,6 +3065,14 @@ class KosmosLauncher
         {
             if (link != null) Marshal.FinalReleaseComObject(link);
         }
+    }
+
+    // kosmos#11106: two paths a shortcut holds are the same one. The shell may store a path under the profile in its
+    // unexpanded form (%LOCALAPPDATA%\...), so both sides are expanded first; then compared without case, as Windows does.
+    static bool SameShortcutPath(string stored, string wanted)
+    {
+        return string.Equals(Environment.ExpandEnvironmentVariables(stored ?? ""), Environment.ExpandEnvironmentVariables(wanted ?? ""),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     internal static string RemoveStartMenuShortcut()
