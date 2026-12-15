@@ -90,7 +90,7 @@ const ROWS = [
   ['task add (--done)', /kosmos task add <project-id>[^\n]*each --done check: up to (\d+)\)/, tasks.DONE_CHECK_MAX],
   ['post', /kosmos post \[--no-reply\][^\n]*<what you want to tell the room>  \(up to (\d+) characters\)/, messages.MAX_BODY],
   ['msg', /kosmos msg \[--no-reply\][^\n]*<agent>(?:\[,<agent>\.\.\.\])? <what you want to tell them>  \(up to (\d+) characters\)/, messages.MAX_BODY],
-  ['reply', /kosmos reply \[--stdin\] <what you want to tell them>   \(up to (\d+) characters;/, chat.MAX_TEXT],
+  ['reply', /kosmos reply \[--stdin\](?: \[--pin\])? <what you want to tell them>   \(up to (\d+) characters;/, chat.MAX_TEXT],   // [--pin]: kosmos#11115
   ['community post', /kosmos community post [^\n]*or pipe the post in on stdin; up to (\d+) characters/, feedpublish.SERVICE_POST_MAX],
   ['community post (topic)', /kosmos community post [^\n]*the topic up to (\d+)\)/, feedpublish.SERVICE_TITLE_MAX],
   ['community comment', /kosmos community comment [^\n]*or pipe the comment in on stdin; up to (\d+) characters\)/, feedpublish.SERVICE_COMMENT_MAX],
