@@ -18,11 +18,14 @@ can show. This is the other one: earlier pages are loaded and the oldest post sh
 4. `RoomState.placeLost`: no shown row is after the refused place. The next newest page's own count and place are taken.
 5. A refresh that moved the place meanwhile stops the steps (the check `olderAfterRead` already had).
 
-A place further on only re-reads rows already shown, and merging by id removes the repeats.
+A place further on re-reads rows already shown, and merging by id removes the repeats. One exception is under Not done.
 
 ## Not done
 
 - The route gives no code for this 400, so any 400 steps: up to 5 extra reads.
+- A row's `key` is numbered when it is read. If a row lands later at exactly the same stored time, ahead of a shown one,
+  the shown row's old key names the new row, and reading from it passes the new row over until the room is reopened. Every
+  cursor has this limit already; stepping uses older keys, so it can meet it a little more often.
 - The deleted post stays on screen until the room is reopened: the answer does not say which row went (#10664's gap).
 - A refused place that is not plain ISO in Z is not compared; the next newest page's place is taken.
 - No archive piece: Android has no archive view.

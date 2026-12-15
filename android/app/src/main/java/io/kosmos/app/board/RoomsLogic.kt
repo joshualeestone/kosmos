@@ -631,8 +631,8 @@ object Rooms {
     /**
      * kosmos#11154 (agreed for both phones on #11153): the place to read earlier messages from once the Mac refused
      * [refused], because the row it named has gone: the oldest shown row after it. After is the Mac's order, the stored
-     * time as text and then the number. A place further on only re-reads rows already shown. Null when no shown row is
-     * after it, or when [refused] is not a time this compares ([isoZ]).
+     * time as text and then the number. Null when no shown row is after it, or when [refused] is not a time this
+     * compares ([isoZ]).
      */
     fun placeAfter(rows: List<Row>, refused: String): String? {
         val from = placeParts(refused) ?: return null

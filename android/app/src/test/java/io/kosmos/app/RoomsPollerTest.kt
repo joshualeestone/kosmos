@@ -431,6 +431,23 @@ class RoomsPollerTest {
         }
     }
 
+    @Test fun anotherRoomOrComputerDuringTheStepsStopsThem() = runBlocking {
+        val changes = mapOf<String, (RoomsPoller) -> Unit>(
+            "another room" to { p -> p.open("autumn", emptyMap()) },
+            "another computer" to { p -> p.macIs("https://other.kosmosplus.com/"); p.open("spring", emptyMap()) })
+        for ((what, change) in changes) {
+            val m = macOf(8)
+            val p = RoomsPoller(m.send, { "tok" }, sleep = { yield() })
+            p.macIs(mac); p.open("spring", emptyMap()); readNewest(p, m)
+            m.drop("m7")
+            m.before = { if (m.cursors.size == 2) change(p); null }
+            p.loadOlder(mac)
+            assertEquals("$what: no read after the one it changed during", 2, m.cursors.size)
+            assertNull("$what: nothing of the old room is put in it", p.room.value!!.rows)
+            assertFalse("$what: not left loading", p.room.value!!.loadingOlder)
+        }
+    }
+
     @Test fun cancelledBetweenStepsItCanBeReadAgain() = runBlocking {
         val m = macOf(8)
         val second = CompletableDeferred<Unit>()
