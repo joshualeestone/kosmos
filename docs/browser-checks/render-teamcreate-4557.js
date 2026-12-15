@@ -190,11 +190,12 @@ function chk(ok, label, extra) {
             } catch { await r.abort().catch(() => {}); }
           });
           const projectTaken = { n: 0 };   // how many project creates are refused as "that folder is already a project"
-          const projectPosts = [];
+          const projectPosts = [], projectTeams = [];
           await page.route('**/api/projects', async (r) => {
             if (r.request().method() !== 'POST') return r.continue();
             const b = JSON.parse(r.request().postData() || '{}');
             projectPosts.push(b.name);
+            projectTeams.push(b.fromTeam);
             if (projectTaken.n > 0) { projectTaken.n -= 1; return r.fulfill({ status: 400, json: { error: 'that folder is already the project "Growth"', code: 'folder_taken' } }); }
             return r.continue();
           });
@@ -259,7 +260,7 @@ function chk(ok, label, extra) {
           await clearFirstRun(page);
           // #4936: off unless an arm is about it (the others settle on rows reading Running); fast retries, a long mark.
           await page.evaluate(() => { TC_AUTO_HELLO = false; TC_HELLO_GAP_MS = 50; TC_JUST_MADE_MS = 60000; });
-          return { talkedAt, page, errs, posted, script, slow, hidden, warnSteps, drop, specsFail, specsMangle, projectTaken, projectPosts, holdCreate, checkHold, pictures, portraitAsks, staticAsks, hellos, helloHeld, helloFail, helloHold, helloUnsure, helloStatus, helloHang, pictureFail, stateOf, pictureHold };
+          return { talkedAt, page, errs, posted, script, slow, hidden, warnSteps, drop, specsFail, specsMangle, projectTaken, projectPosts, projectTeams, holdCreate, checkHold, pictures, portraitAsks, staticAsks, hellos, helloHeld, helloFail, helloHold, helloUnsure, helloStatus, helloHang, pictureFail, stateOf, pictureHold };
         };
         const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#tc-list li')].map((li) => ({
           slot: li.dataset.slot,
@@ -1372,7 +1373,7 @@ function chk(ok, label, extra) {
         /* --- review 23: the new project's folder is already a project (a renamed one keeps its folder, so
            the menu's name check cannot see it). The step takes the next name and says which one it made. --- */
         {
-          const { page, errs, posted, projectTaken, projectPosts } = await newPage(1280);
+          const { page, errs, posted, projectTaken, projectPosts, projectTeams } = await newPage(1280);
           await page.evaluate(() => openTeamCreate('marketing'));
           await settle(page, () => document.querySelectorAll('#tc-list li').length === 3);
           const offered = await page.evaluate(() => document.querySelector('#tc-project option[value="new"]').textContent);
@@ -1384,6 +1385,8 @@ function chk(ok, label, extra) {
           const done = await rows(page);
           chk(projectPosts.length >= 2 && offered === 'A new project called ' + projectPosts[0] && last !== projectPosts[0] && shown === 'A new project called ' + last,
             `${E} a project whose folder is taken takes the next name, and the menu says the name that was made`, JSON.stringify({ offered, projectPosts, shown }));
+          chk(projectTeams.length >= 2 && projectTeams.every((k) => k === 'marketing') && posted.length === 3 && posted.every((b) => b.fromTeam === 'marketing'),
+            `${E} #11188 the project and every member are sent with the team they came from`, JSON.stringify({ projectTeams, members: posted.map((b) => b.fromTeam) }));
           chk(done.every((r) => r.state === 'Running') && posted.length === 3 && posted.every((b) => Array.isArray(b.projects) && b.projects.length === 1 && b.projects[0] === posted[0].projects[0]),
             `${E} and the whole team is made on that one project`, JSON.stringify({ rows: done.map((r) => r.state), projects: posted.map((b) => b.projects) }));
           chk(errs.length === 0, `${E} no page errors (folder-taken arm)`, errs.join(' | '));

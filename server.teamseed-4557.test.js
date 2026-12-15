@@ -154,6 +154,20 @@ test('review 23: a project whose folder is already a project is refused with a c
   assert.equal(other.json.code, undefined, 'control: another refusal carries no code');
 });
 
+test('#11188: a project made from a team answers with the team; one made without has none; a bad key is refused', async () => {
+  teamseed.setCatalogue(CATALOGUE);
+  const a = await call('POST', '/api/projects', { name: 'Look 11188', fromTeam: 'marketing' });
+  assert.ok(a.status === 200 || a.status === 201, JSON.stringify(a.json));
+  await call('POST', '/api/projects', { name: 'Plain 11188' });
+  const bad = await call('POST', '/api/projects', { name: 'Bad 11188', fromTeam: '../x' });
+  assert.equal(bad.status, 400, JSON.stringify(bad.json));
+  const rows = (await call('GET', '/api/projects')).json.projects;
+  const of = (n) => rows.find((p) => p.name === n);
+  assert.deepEqual(of('Look 11188').team, { key: 'marketing', label: 'Marketing Team', look: null });
+  assert.equal(of('Plain 11188').team, null);
+  assert.equal(of('Bad 11188'), undefined);
+});
+
 test('list and detail read the catalogue; an unknown team is a 404', async () => {
   teamseed.setCatalogue(CATALOGUE);
   const l = await call('GET', '/api/teams/seeded');
@@ -223,7 +237,7 @@ test('the specs, made in order through the real POST /api/agents, give a team: r
      machine name the lead ACTUALLY got. So createAgent is watched, not replaced. */
   const handed = [];
   const real = create.createAgent;
-  create.createAgent = (opts) => { handed.push({ name: opts.name, reportsTo: opts.reportsTo }); return real(opts); };
+  create.createAgent = (opts) => { handed.push({ name: opts.name, reportsTo: opts.reportsTo, fromTeam: opts.fromTeam }); return real(opts); };
   const made = [];
   try {
     for (const { spec } of s.json.specs) {
@@ -235,6 +249,7 @@ test('the specs, made in order through the real POST /api/agents, give a team: r
   assert.deepEqual(made, ['maya-okafor', 'leo-brand', 'ana-reyes']);
   assert.equal(handed.length, 3, 'the route reached createAgent once per member: ' + JSON.stringify(handed));
   assert.ok(!handed[0].reportsTo, 'the lead reports to no one');
+  assert.deepEqual(handed.map((h) => h.fromTeam), ['marketing', 'marketing', 'marketing'], 'kosmos#11188: every member is handed the team it came with');
   for (const h of handed.slice(1)) assert.equal(h.reportsTo, made[0], h.name + ' is handed the lead\'s actual machine name');
   const proj = projects.readAll().find((x) => x.id === projectId);
   assert.deepEqual([...proj.agents].sort(), ['ana-reyes', 'leo-brand', 'maya-okafor']);

@@ -1312,6 +1312,7 @@ function describe(project, roster, all) {
       // photograph of somebody it is not (the project cards draw member
       // faces, and a face is the strongest identity claim on the screen).
       hasAvatar: Boolean(card && card.isNamedOurs && card.hasAvatar),
+      team: (card && card.isNamedOurs && card.team) || null,   // kosmos#11188: the team it came with, same tie gate
       /* #2762: the avatar VERSION travels with `hasAvatar`, for the same reason
          #2698 added it to the org chart. The member-faces list (`tkFace`) sits
          behind its own identical-HTML repaint skip (`TK_LIST_HTML`), and a bare
@@ -1561,6 +1562,8 @@ function describe(project, roster, all) {
     pausedByPerson: project.paused === true && project.pausedByPerson === true,
     // kosmos#8236: a test project; a record written before the field reads as not one.
     testOnly: project.testOnly === true,
+    // kosmos#11188: the marketplace team it was made from, { key, label, look }, or null. Never guessed from its name.
+    team: require('./teamseed').teamOfKey(project.fromTeam),
     // #7210: what reaches the person from this project; a record written before the field reads as 'all'.
     notify: notifyOfRecord(project),
     // Gated on the healed flag AND the value: a hand-edited record carrying
@@ -2931,10 +2934,11 @@ function windowsProjectFolderOk(folder, platform = process.platform) {
   return winpath.driveOf(folder) !== null || winpath.shareOf(folder) !== null;
 }
 
-function create({ name, folder, agents, roster, description, made, parent, done, seedDoneOnly, testOnly } = {}) {
+function create({ name, folder, agents, roster, description, made, parent, done, seedDoneOnly, testOnly, fromTeam } = {}) {
   // kosmos#8236 review 5: a test project can be one from the start, so the notes that ask its agents about the goal are
   // never posted. Refused before any folder is made, as every body refusal is.
   if (testOnly !== undefined && typeof testOnly !== 'boolean') throw new Error('testOnly must be true or false');
+  const teamKey = require('./teamseed').cleanFromTeam(fromTeam);   // kosmos#11188: refused before any folder is made, as above
   const asked = String(folder == null ? '' : folder).trim();
   // ⚠️ On the default path the FOLDER-NAME refusal comes first, because it
   // is the sentence the person has been reading: the preview line under the
@@ -3029,6 +3033,7 @@ function create({ name, folder, agents, roster, description, made, parent, done,
     ])),
     told: {},
     ...(testOnly === true ? { testOnly: true } : {}),   // kosmos#8236: absent = not a test project
+    ...(teamKey ? { fromTeam: teamKey } : {}),   // kosmos#11188: absent = not made from a marketplace team
     /* #1994: the project this one is grouped under, or null. DISPLAY ONLY --
        the board groups by it; nothing inherits settings, agents, or access
        through it. #2458: settable AT CREATION via create({ parent }) as well as
