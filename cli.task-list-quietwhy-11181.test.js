@@ -47,7 +47,7 @@ const DAY = 86400000;
 const ago = (d) => new Date(Date.now() - d * DAY).toISOString();
 const PAST = '2020-01-02';
 const FUTURE = '2999-01-01';
-const MARK = (day) => '[its title names ' + day + ', which has passed: close it, or restate it with kosmos task edit]';
+const MARK = (day) => '[its title names ' + day + ', which has passed: if that was its deadline, close it or restate it with kosmos task edit]';
 
 let base;
 let quietId;   // open tasks made long ago: talked about, never talked about, and one with only a non-message note

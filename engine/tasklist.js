@@ -95,7 +95,7 @@ function titleDateWords(x, now = Date.now()) {
   const dates = titleDatesOf(x.sentence);
   if (!dates.length || !dates.every((day) => dayPassed(day, now))) return '';
   const latest = dates.slice().sort().pop();
-  return ' [its title names ' + latest + ', which has passed: close it, or restate it with kosmos task edit]';
+  return ' [its title names ' + latest + ', which has passed: if that was its deadline, close it or restate it with kosmos task edit]';
 }
 
 /* kosmos#11181 item 1 (feedback: the quiet list counts quiet days but cannot tell a forgotten task from one waiting on
