@@ -464,6 +464,30 @@ test('kosmos#11130: the OpenAI org-chart read asks for gpt-6.3-astra, the model 
   assert.equal(body.model, 'gpt-6.3-astra', 'the request body carries it');
 });
 
+test('kosmos#11130: a key without gpt-6.3-astra reads on gpt-6-astra, asked once; other refusals are not retried',
+  async () => {
+  only('openai');
+  const model = (req) => JSON.parse(seen[seen.length - 1].raw).model;
+  const notFound = { status: 404, body: { error: { code: 'model_not_found', type: 'invalid_request_error' } } };
+  reply = (req) => (model(req) === 'gpt-6.3-astra' ? notFound : { status: 200, body: ANSWER.openai() });
+  const r = await o.readWithModel('chart.pdf', PDF);
+  assert.deepEqual(seen.map((s) => JSON.parse(s.raw).model), ['gpt-6.3-astra', 'gpt-6-astra'],
+    'preferred, then the fallback');
+  assert.deepEqual(r.rows.map((x) => x.person), ['Avery Quill', 'Bo Linden', 'Eli Tamsin'], JSON.stringify(r));
+  // Neither model: one retry, and the sentence names the preferred model.
+  seen = [];
+  reply = () => notFound;
+  const both = await o.readWithModel('chart.pdf', PDF);
+  assert.equal(seen.length, 2);
+  assert.match(both.problems[0], /cannot use gpt-6\.3-astra/, both.problems[0]);
+  // CONTROL: a refusal that is not model_not_found is not retried.
+  seen = [];
+  reply = () => ({ status: 401, body: { error: { code: 'invalid_api_key' } } });
+  const bad = await o.readWithModel('chart.pdf', PDF);
+  assert.equal(seen.length, 1, 'one request only');
+  assert.match(bad.problems[0], /did not accept this key/);
+});
+
 test('#4560: a bare 403 or 404 (no provider code) is not blamed on the key: it can be a moved endpoint or a blocked region', () => {
   const p = keys.PROVIDERS.openai;
   assert.equal(keys.refusal(p, 404, {}), 'OpenAI could not read the chart (404). Try again, or use a CSV or Excel export.');
