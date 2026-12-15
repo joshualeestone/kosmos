@@ -26,11 +26,18 @@ only the usage, so the agent could believe the message had gone.
 ## Changes
 
 1. `install/kosmos`: `_stdin_needs_flag`, used by `cmd_msg`, `cmd_post`, `cmd_reply`; the first line in msg and reply.
+   `--help` runs the bare verb, so `_nothing_went` leaves the first line out there (also for post, which said it since #9734).
 2. `tools/windows/kosmos-cli.js`: `stdinNeedsFlag` and `msgNothing`; `msg --stdin` with no agent now gives the same
    lines as the Mac (it printed one usage line).
 3. `cli.stdin-noflag-11139.test.js`: both commands as processes against a board that counts what is posted to it, under
-   sh and zsh (zsh writes a heredoc to a temporary file), with an open empty pipe and /dev/null as well. CONTROL on the
-   Mac command: the command each last line names does send the file.
+   sh and zsh (zsh writes a heredoc to a temporary file), with an open empty pipe and /dev/null as well. CONTROL: the
+   command each last line names does send the file.
+
+## Not covered
+
+- `reply --file a.pdf < words.md` (and post) has a file, so it is not "given no message": the file goes and the text on
+  stdin is dropped without a word, as before. Its own card.
+- The command the last line names is the plain form; a caller's other options (--option, --in-reply-to) are theirs to keep.
 
 ## Order with other open PRs
 
