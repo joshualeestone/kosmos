@@ -16,14 +16,16 @@ target, folder, icon; same pointer text). Measured live on 0.8.60 on the Windows
 
 ## Decisions
 - Compare the whole bytes for the anchor files (they are small), so any difference at all, a trailing newline
-  included, is written as before. Rejected: comparing trimmed text, which would keep a file whose readers might differ.
-- The shortcut compares what Refresh sets, through IShellLink, not the .lnk bytes: Windows writes other fields
-  (times, ids) into the file, so bytes from a fresh Save would never match. Paths compare without case, as Windows
-  reads them. Anything unreadable falls through to the write. It also requires no hotkey and a normal window (what
-  a fresh shortcut has), so a shortcut someone changed (a hotkey, run minimised) is still put back, as every launch
-  did before; only an unchanged one is skipped. What Refresh does not set (Run as administrator, compatibility data
-  in the shortcut's extra blocks) now survives a launch, where every launch used to reset it: accepted, since those
-  are a person's own settings, and the W-20 probe shows a changed window being put back.
+  included, is written as before. Rejected: comparing trimmed text, which would keep a file whose readers might
+  differ.
+- The shortcut compares what Refresh sets, through IShellLink, not the .lnk bytes: Windows writes other fields (times,
+  ids) into the file, so bytes from a fresh Save would never match. Paths compare without case, as Windows reads them.
+  Anything unreadable falls through to the write. It also requires no hotkey and a normal window (what a fresh
+  shortcut has), so a shortcut someone changed (a hotkey, run minimised) is still put back, as every launch did
+  before; only an unchanged one is skipped. What Refresh does not set (Run as administrator, compatibility data in the
+  shortcut's extra blocks, and damaged or stale extra data whose fields still read back right) now survives a launch,
+  where every launch used to reset it: accepted, since those are a person's own settings, and the W-20 probe shows a
+  changed window being put back.
 - Kept as a known limit, proved only on Windows CI: whether GetPath (SLGP_RAWPATH) and GetIconLocation give back
   exactly what was set. If not, the compare is false and the shortcut is written as today (safe, but no fix).
 - The boot shim and roots file were included: same rule, same reason, same function. The refreshSandboxRoots shim
