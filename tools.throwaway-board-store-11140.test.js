@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const SKIP = require('./test-support/skip-on-win32').skipOnWin32('the helper is a bash library for the Mac release gates, sourced by tools/plus-signin-auto.sh and tools/board-render-auto.sh, which run on macOS only');
+const SKIP = require('./test-support/skip-on-win32').skipOnWin32('the helper is a bash library for the Mac release gates, sourced by tools/plus-signin-auto.sh and tools/board-render-auto.sh, which are run on a Mac');
 
 const HELPER = path.join(__dirname, 'tools', 'lib', 'throwaway-board.sh');
 
@@ -58,7 +58,7 @@ test('#11140: tb_boot links the agents\' store to the board\'s store', { skip: S
   assert.equal(fs.readFileSync(path.join(STORE(work), 'probe-11140'), 'utf8'), 'x');
 });
 
-test('#11140: a second tb_boot (a board restart) keeps the link and is not refused', { skip: SKIP }, () => {
+test('#11140: tb_boot run again on the same WORK keeps the link and is not refused', { skip: SKIP }, () => {
   const work = workFolder();
   const r = boot(work, 2);
   assert.doesNotMatch(r.stdout, /refused/, r.stdout);
@@ -92,9 +92,22 @@ test('#11140: a real folder already where the link goes is refused, not replaced
 test('#11140: a link that points elsewhere is refused', { skip: SKIP }, () => {
   const work = workFolder();
   fs.mkdirSync(path.dirname(STORE(work)), { recursive: true });
+  fs.mkdirSync(path.join(work, 'elsewhere'));   // a real folder, so the refusal is the comparison, not a broken link
   fs.symlinkSync(path.join(work, 'elsewhere'), STORE(work));
   const r = boot(work);
   assert.match(r.stdout, /links somewhere other than the board's store.*refused/, r.stdout);
   assert.doesNotMatch(r.stdout, /did not come up/);
   assert.equal(fs.readlinkSync(STORE(work)), path.join(work, 'elsewhere'), 'the foreign link was replaced');
+});
+
+/* The premise under the link: the store an agent's own process opens, with AGENT_WORKFORCE_HOME set and no
+   AGENT_WORKFORCE_DATA, is exactly the path the helper links. If engine/store.js moves that root, this goes red
+   rather than the board quietly proving no agent token again. */
+test('#11140: the agent store the product resolves under the agent HOME is the path the helper links', { skip: SKIP }, () => {
+  const { dataRootFor } = require('./engine/store');
+  const work = workFolder();
+  const awhome = path.join(work, 'awhome');
+  for (const platform of ['darwin', 'linux']) {
+    assert.equal(dataRootFor(platform, awhome, { AGENT_WORKFORCE_HOME: awhome }), STORE(work), platform);
+  }
 });
