@@ -37,6 +37,9 @@ function cleanPin(p) {
     by: typeof p.by === 'string' ? p.by.slice(0, BY_MAX) : '',
     setAt: typeof p.setAt === 'string' ? p.setAt : null,
     excerpt: typeof p.excerpt === 'string' ? excerptOf(p.excerpt) : '',
+    // True when the words were longer than the excerpt when pinned: readers say so, and the page reads the whole of
+    // them, without guessing from the excerpt's length (a masked excerpt can be shorter). Absent on a pin kept before.
+    ...(p.cut === true ? { cut: true } : {}),
   };
 }
 
@@ -174,6 +177,7 @@ function setPin(agentKey, { at, from, by, mask, onlyIfNone = false, agentRow = f
     by: typeof by === 'string' ? by.slice(0, BY_MAX) : '',
     setAt: new Date(now).toISOString(),
     excerpt: excerptOf(words),
+    ...(Array.from(String(words).toWellFormed()).length > EXCERPT_MAX ? { cut: true } : {}),
   };
   // Read, change and write in one synchronous turn: only the board process writes this file.
   let all;
@@ -225,6 +229,9 @@ function pinWords(agentKey) {
   const got = rowsAt(key, pin.at, typeof pin.from === 'string' ? pin.from : null);
   if (got.status === 'unreadable') return { status: 'unreadable' };
   if (got.status === 'no-thread' || !got.hits.length) return { status: 'gone' };
+  // Two rows at the pin's time (and sender) since it was set: which one was pinned cannot be told, so no words are given
+  // rather than another message's under the pin.
+  if (got.hits.length > 1) return { status: 'unreadable' };
   return { status: 'ok', pin, words: rowWords(got.hits[0]) };
 }
 

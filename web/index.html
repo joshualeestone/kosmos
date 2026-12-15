@@ -88438,8 +88438,8 @@ document.getElementById('d-dmpin').addEventListener('click', async (e) => {
     const pin = DM_PIN.last;
     DM_PIN.open = !DM_PIN.open;
     DM_PIN.focus = 'button[data-dmpin-open]';
-    dmPinSet(session, pin, DM_PIN.name);
-    if (DM_PIN.open && pin && dmPinMayBeCut(pin)) dmPinFetchWhole(session, pin);
+    if (DM_PIN.open && DM_PIN.full && DM_PIN.full.failed) DM_PIN.full = null;   // opening again tries the whole read again
+    dmPinSet(session, pin, DM_PIN.name);   // reads the whole of a decision that may be cut (dmPinSet)
     /* Splinter, 12-14 (design review): opening the strip also jumps to the pinned message and briefly highlights it, as
        a reply's header does (#4256), when it is loaded. When it is not (an older part of a long conversation), the
        opened strip shows the whole of it. Focus stays on the strip's button, which closes it again. */
@@ -90989,14 +90989,15 @@ const DM_PIN = { session: null, last: null, name: '', open: false, undo: null, b
    cannot, the opened strip says the words are shortened rather than passing them off as the whole. */
 const DM_PIN_EXCERPT = 280;
 const dmPinKey = (pin) => [pin.at, pin.from || '', pin.setAt || ''].join('|');
-const dmPinMayBeCut = (pin) => Array.from(String(pin.excerpt || '')).length >= DM_PIN_EXCERPT;
+// The server says `cut` (from the words as pinned); a pin kept before it said so is judged by its length.
+const dmPinMayBeCut = (pin) => pin.cut === true || (pin.cut === undefined && Array.from(String(pin.excerpt || '')).length >= DM_PIN_EXCERPT);
 function dmPinLine(pin, name) {
   const who = !pin.from ? 'You' : (typeof dmWho === 'function' ? dmWho(pin.from, name) : String(pin.from));
   const full = DM_PIN.open && DM_PIN.full && DM_PIN.full.key === dmPinKey(pin) ? DM_PIN.full : null;
   const whole = full && typeof full.words === 'string' ? full.words : null;
   const words = (whole !== null ? whole : String(pin.excerpt || '')).replace(/\s+$/, '');
   const short = DM_PIN.open && whole === null && dmPinMayBeCut(pin)
-    ? '<span class="pj-pin-short">' + (full && full.failed ? 'Shortened to its first ' + DM_PIN_EXCERPT + ' characters: the whole message could not be read just now.' : 'Shortened: reading the whole message.') + '</span>' : '';
+    ? '<span class="pj-pin-short">' + (full && full.failed ? 'Shortened to its first ' + DM_PIN_EXCERPT + ' characters: the whole message could not be read just now. Close it and open it again to try again.' : 'Shortened: reading the whole message.') + '</span>' : '';
   const pinner = pin.by === 'the person' ? 'pinned by you'
     : pin.by ? 'pinned by ' + esc(typeof dmWho === 'function' ? dmWho(pin.by, name) : String(pin.by)) : 'pinned';   // a process nobody could name: no name
   const open = DM_PIN.open;
@@ -91013,6 +91014,9 @@ function dmPinSet(session, pinned, name) {
   DM_PIN.last = pin;
   if (name) DM_PIN.name = name;
   if (!pin) DM_PIN.open = false;
+  // Open on a decision that may be cut, whose whole words are not held: read them. This covers the click that opens it and
+  // a longer decision pinned while it is open (a poll); dmPinFetchWhole reads once per pin.
+  if (DM_PIN.open && pin && dmPinMayBeCut(pin) && !(DM_PIN.full && DM_PIN.full.key === dmPinKey(pin))) dmPinFetchWhole(session, pin);
   const el = typeof document !== 'undefined' ? document.getElementById('d-dmpin') : null;
   if (!el) return;
   // A decision pinned since (the agent's, say) ends the Undo for the one before: offering it again later would bring
@@ -91050,8 +91054,6 @@ function dmPinSet(session, pinned, name) {
     if (target && nowhere) target.focus();
   }
 }
-/* kosmos#11115: another conversation was opened. Nothing of the last one's strip carries over: its line, whether it is
-   open, its Undo and its timer, and any focus waiting for a paint. */
 /* kosmos#11115: read the whole of a pinned message that may have been cut, once per pin, and repaint the strip with it
    while the same pin is shown in the same conversation. A failed read is kept too, so the strip says why it is short. */
 async function dmPinFetchWhole(session, pin) {
@@ -91069,6 +91071,8 @@ async function dmPinFetchWhole(session, pin) {
   DM_PIN.full = words === null ? { key, failed: true } : { key, words };
   if (DM_PIN.last && dmPinKey(DM_PIN.last) === key) dmPinSet(session, DM_PIN.last, DM_PIN.name);
 }
+/* kosmos#11115: another conversation was opened. Nothing of the last one's strip carries over: its line, whether it is
+   open, its Undo and its timer, and any focus waiting for a paint. */
 function dmPinReset(session) {
   if (DM_PIN.undo) clearTimeout(DM_PIN.undo.timer);
   Object.assign(DM_PIN, { session: session == null ? null : session, last: null, open: false, undo: null, busy: false, focus: null, full: null });

@@ -8739,7 +8739,7 @@ function dmPinnedBlock(pin, me) {
   const who = !pin.from ? 'the person' : pin.from === me ? 'you' : oneLinePlain(pin.from);
   const body = String(pin.excerpt || '').split(INBOX_BREAK).map((l) => l.replace(INBOX_DROP, ''));
   const lines = ['  ' + (stamp ? stamp + ' ' : '') + who + ': ' + body[0], ...body.slice(1).map((l) => '      ' + l)];
-  if (Array.from(String(pin.excerpt || '')).length >= chatpins.EXCERPT_MAX) lines.push('      (the first ' + chatpins.EXCERPT_MAX + ' characters of it)');
+  if (pin.cut === true || (pin.cut === undefined && Array.from(String(pin.excerpt || '')).length >= chatpins.EXCERPT_MAX)) lines.push('      (the first ' + chatpins.EXCERPT_MAX + ' characters of it)');
   return head + '\n' + lines.join('\n') + '\n\n';
 }
 const ROOM_POST_ID = /^m[1-9]\d{0,11}$/;
@@ -24946,7 +24946,8 @@ const server = http.createServer(async (req, res) => {
   const dmPin = pathname.match(/^\/api\/agent\/([^/]+)\/thread\/(pin|unpin)$/);
   /* kosmos#11115: the whole of the pinned message, read when the strip is opened on a decision longer than the excerpt the
      thread read carries (its message may not be loaded on the page). Gated as the thread read is; masked as it is for the
-     setup guide (#3769). 200 { pinned, words } or { pinned: null }; 503 when it cannot be read. */
+     setup guide (#3769). 200 { pinned, words } or { pinned: null }; 503 when it cannot be read. Deliberately not in
+     AGENT_TOKEN_ROUTE_PATTERNS (only POST pin and unpin are): an agent reads its own pin in its plain read. */
   if (dmPin && dmPin[2] === 'pin' && (req.method === 'GET' || req.method === 'HEAD')) {
     const name = decodeSegment(dmPin[1]);
     if (name === null) { sendJson(res, 404, { error: 'that is not a name we can read' }); return; }
