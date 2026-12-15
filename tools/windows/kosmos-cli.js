@@ -2396,7 +2396,8 @@ async function taskClose(ctx, args) {
       for (const line of withs) ctx.out(line);
       for (const line of bad) ctx.err(line);
       /* Only a timeout or a failure after connecting may have closed it; a refused connection or a board not proven ours
-         sent nothing, so that task is named as not tried. kosmos#11123: a cut (not a timeout) is a maybe, exit 3. */
+         sent nothing, so that task is named as not tried. The words are install/kosmos's for both (cli.task-close-many-7412
+         holds the two to the same sentence). kosmos#11123: a cut (not a timeout) is a maybe, exit 3. */
       const mayHaveClosed = lost && !lost.refused && !lost.notConnected && !lost.notProven;
       const cutClose = mayHaveClosed && !lost.timedOut;
       let left = stop >= 0 ? all.slice(stop + 1) : [];
@@ -2405,7 +2406,6 @@ async function taskClose(ctx, args) {
            write), not ctx.unreachable's "is it running?" or "too busy". A redirect is not the board (kosmos#6464): it did
            not reach Kosmos, so it is named not tried, as install/kosmos names it. */
         if (lost.redirected) ctx.err('Whatever answered tried to send the close of task ' + all[stop] + ' somewhere else, which Kosmos never does, so it did not reach Kosmos.');
-        else if (cutClose) ctx.err('Kosmos did not finish answering, so we could not close task ' + all[stop] + '. It may still have happened: check before doing it again.');
         else if (mayHaveClosed) ctx.err('Kosmos is running but did not answer in time, so we could not close task ' + all[stop] + '. It may still have happened: check before doing it again. It does not need a restart.');
         else ctx.unreachable('close task ' + all[stop]);
         if (mayHaveClosed) ctx.err('Task ' + all[stop] + ' may have closed anyway: check kosmos task list ' + project + ' before closing it again.');
@@ -5957,7 +5957,7 @@ function recordsWrite(sub) {
     if (!RECORDS_PROJECT_RE.test(project)) { ctx.err('There is no project called ' + project + '. kosmos project list shows them.'); return 1; }
     const r = await ctx.call('POST', '/api/project/' + encodeURIComponent(project) + '/' + (sub === 'set' ? 'records' : 'records/' + sub), body);
     // Setting a record says what it is, not what changed, so running it again after a timeout is safe.
-    if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Run the same command again: it is safe.') : ctx.unreachable('change that record');
+    if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Run the same command again: it is safe.') : ctx.unreachable('change that record', { safeAgain: true });
     const because = ctx.refusedBy(r);
     if (r.status === 201) { ctx.out('Added ' + name + ' to the records of ' + project + '.'); return 0; }
     if (r.status === 200) {
@@ -6212,7 +6212,7 @@ async function main(argv, io) {
   /* #4466: whether the LAST request ran out of time rather than being refused. A board busy with many
      agents answers slowly; telling an agent "we could not reach Kosmos, is it running?" then reads as
      "it is down", and on the Mac the same reading sent agents to restart a healthy board. */
-  // These six are read only by ctx.unreachable, which every verb calls straight after the failing call, before any
+  // These five are read only by ctx.unreachable, which every verb calls straight after the failing call, before any
   // other request: the invariant this relies on.
   let lastTimedOut = false;
   let lastWasRead = false;   // a GET changes nothing, so its timeout needs no "it may have happened"
