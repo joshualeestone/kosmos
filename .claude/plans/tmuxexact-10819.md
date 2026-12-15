@@ -50,7 +50,7 @@ holding a window named like the asked-for session:
 always empty and neither the plist loop nor the sweep has ever stopped a session. The read is one character to fix, but
 it turns on a kill path that has never run: an uninstall run from an agent's own window would kill its own session
 part-way through, and a sandboxed uninstall could reach real agents. That needs its own guard and review, so it is
-kosmos#10841 and this branch leaves setup.sh as it is.
+kosmos#10841 (merged in #10882 since) and this branch leaves setup.sh as it is.
 
 ## Checked and left as they are (already exact, or no other session can be there)
 
@@ -72,7 +72,11 @@ the shipped script, count held at 6/2/2), its control (sam present: reads sam's 
 every tmux `-t` in status.js pinned with exactPane, count held at 10). On today's main SUPERVISOR and BOARD fail; the
 control passes on both. `server.launch-terminal-2129.test.js` updated to the exact spelling.
 
-## Before the PR
+## Order with the other branches
 
-Rebase on #10811 (heldclaude-10781, touches the supervisor) and #10820 (stopleft-10812, touches tmuxsignin.js) once they
-merge; then the challenge loop's proof is re-checked against the rebased diff.
+Rebased on main at a771750c91, which has #10820 (stopleft-10812) and #10882 (uninstallstop-10841). The first plan was to
+wait for #10811 (heldclaude-10781, also touches the supervisor) too. It has not moved since 2026-12-11, so this goes
+first (Liu Kang, 2026-12-14). #10811 merges cleanly with this. If it adds a tmux call of a counted kind that names the
+session, the count test goes red: the call needs `"$TARGET:"` (`=name:`) and the count raised.
+
+After the rebase every tmux `-t` in the non-test code was searched again: no loose target added on main since.
