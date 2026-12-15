@@ -2446,6 +2446,9 @@ struct ChatView: View {
                         .font(.footnote).foregroundColor(Palette.primary)
                         .lineLimit(dmPinOpen ? nil : 1)
                         .multilineTextAlignment(.leading)
+                        // Open, 4 pt above and below the words (Mona Lisa's ruling on PR #11160): inside the 44 pt minimum, so
+                        // one line does not move and only words that run past it get the room.
+                        .padding(.vertical, dmPinOpen ? 4 : 0)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
