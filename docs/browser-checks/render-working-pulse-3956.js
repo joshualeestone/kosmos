@@ -94,9 +94,9 @@ if (DELAYS.some((n) => !(n >= 0))) throw new Error('PULSE_DELAYS must be numbers
 const told = (w) => `at most ${w.worst.apart.toFixed(2)} apart (card ${w.worst.card.toFixed(2)}, its copy ${w.worst.lo.toFixed(2)} to ${w.worst.hi.toFixed(2)}), ${w.worst.gap} ms after the reading before${w.worst.rebuilt ? ', card just rebuilt' : ''}; ${w.frames} frames, longest gap ${w.longest} ms`;
 
 /* Reads the working card and a never-rebuilt copy of it together for `ms`, rebuilding the card every 5 s. With
-   `jump`, it makes one rebuild instead, restarts that card's pulse at 0% while its copy is green, and stops. */
+   `jump`, it makes one rebuild instead, restarts that card's pulse at 0% once its copy leans at least `green`, and stops. */
 function watchPulse(page, opts) {
-  return page.evaluate(async ({ src, ms, delays, jump }) => {
+  return page.evaluate(async ({ src, ms, delays, jump, green }) => {
     /* eslint-disable no-undef */
     const composite = new Function('return ' + src)();
     const px = (el) => { const d = composite(el); return d[1] - (d[0] + d[2]) / 2; };
@@ -121,7 +121,7 @@ function watchPulse(page, opts) {
       if (jump && out.frames >= 3) {
         rebuild();
         await wait(400);   // past the page's own pins, the MutationObserver's and animationstart's, which would undo the jump
-        while (px(ref) < 5 && performance.now() < start + ms) await frame();
+        while (px(ref) < green && performance.now() < start + ms) await frame();
         for (const a of find().getAnimations({ subtree: true })) {
           if (a.animationName === 'working-pulse') { a.startTime = document.timeline.currentTime; out.jumped = true; }
         }
@@ -241,7 +241,7 @@ async function placeSiblings(page) {
 
         /* Control (kosmos#11161): a made-up snap across a gap of 400 ms or more must be seen. The card is rebuilt and its
            pulse restarted at 0% while the copy is green, which is what a rebuild did before #3956. */
-        const jump = await watchPulse(page, { ms: 20000, delays: DELAYS, jump: true });
+        const jump = await watchPulse(page, { ms: 20000, delays: DELAYS, jump: true, green: 0.8 * watch.refSwing });
         chk(jump.jumped, `${engineName}: precondition: the made-up snap was made`);
         chk(jump.worst.apart >= SNAP && jump.worst.rebuilt && jump.worst.gap >= 390, `${engineName}: control: a made-up snap across a long gap is caught`, told(jump));
 
