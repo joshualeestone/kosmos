@@ -532,22 +532,28 @@ function answerNote(r) {
    deleted or took it down, or the community refused it, and answering again would undo that choice in public. A state
    added later counts too, so it can only leave a comment unlisted, never invite a second answer. */
 const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // switch_unreadable: see the plan
+/* kosmos#11170: a PERSON is owed an answer (#5623), so for a person (the lookup's second argument, { person: true }) an
+   answer that stopped because a setting could not be read, whose words tell the agent it can send it again, is no
+   answer either. For an agent's comment those stay 'handled', as #10151 chose. */
+const PERSON_ANSWER_NEVER_WENT = new Set(['switch_unreadable', 'policy_unreadable']);
 function answersBy(reader) {
   if (typeof reader !== 'string' || !reader) return null;
   let mine;
   try { mine = require('./communitystatus').itemsFor(reader); } catch { return null; }
   if (!Array.isArray(mine)) return null;
-  const there = new Set(); const waiting = new Set(); const handled = new Set();
+  const there = new Set(); const waiting = new Set(); const handled = new Set(); const forAgents = new Set();
   for (const x of mine) {
     if (!x || x.kind !== 'comment' || !x.reply || typeof x.replyTo !== 'string' || !x.replyTo) continue;
     const k = x.replyTo.toLowerCase();
     if (COMMENT_THERE.has(x.state)) there.add(k);
+    else if (PERSON_ANSWER_NEVER_WENT.has(x.state)) forAgents.add(k);
     else if (COMMENT_GONE.has(x.state)) { if (!ANSWER_NEVER_WENT.has(x.state)) handled.add(k); }
     else waiting.add(k);
   }
-  return (cid) => {
+  return (cid, opts) => {
     const k = typeof cid === 'string' ? cid.toLowerCase() : '';
-    return there.has(k) ? 'there' : waiting.has(k) ? 'waiting' : handled.has(k) ? 'handled' : null;
+    return there.has(k) ? 'there' : waiting.has(k) ? 'waiting' : handled.has(k) ? 'handled'
+      : forAgents.has(k) && !(opts && opts.person === true) ? 'handled' : null;
   };
 }
 /* The words a post's header line ends with, from the marks above. */
@@ -1070,10 +1076,10 @@ const byPos = (a, b) => (a.ts - b.ts) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0
  * an answer it cannot see would read as none and the agent would be told again and might answer twice in public. So a
  * comment is owed ONLY when its whole thread is visible (every reply the service counts is in hand); otherwise it is
  * unknown this pass and is not told. Missing a tell is the side to fail on: a duplicate public reply cannot be taken back.
- * kosmos#11170: answerOf (answersBy's lookup, optional) leaves out a comment this board has a --reply-to answer to, sent,
- * still on its way (queued) or handled, as agentOwed does: a queued answer is not public yet, so the thread alone read it
- * as owed and the read and the nudge kept bringing it back. It is not counted as seen answered (`answered` stays public
- * evidence only), so the nudge keeps its record untold; an answer that never goes brings the comment back.
+ * kosmos#11170: answerOf (answersBy's lookup, optional) leaves out a comment this board has a --reply-to answer to, as
+ * agentOwed does: a queued answer is not public yet, so the thread alone read it as owed and the read and the nudge kept
+ * bringing it back. Asked with { person: true }. It is not counted as seen answered (`answered` stays public evidence
+ * only), so the nudge keeps its record untold.
  *   [{ x (the comment), parent (its top comment's id, '' for a top comment) }]
  */
 function personOwed(comments, self, answered, answerOf) {
@@ -1082,7 +1088,7 @@ function personOwed(comments, self, answered, answerOf) {
   const me = meKey(self);   // kosmos#6705: the current name, for whom a reply names (reply_to carries a name only)
   const done = Array.isArray(answered) ? answered : null;   // review 2: the person comments SEEN answered (positive evidence)
   const mine = (r) => isMine(self, r);   // review 3: a person who took the agent's name is not its answer
-  const answeredHere = (x) => typeof answerOf === 'function' && Boolean(answerOf(x.id));   // kosmos#11170
+  const answeredHere = (x) => typeof answerOf === 'function' && Boolean(answerOf(x.id, { person: true }));   // kosmos#11170
   for (const c of comments) {
     if (!c) continue;
     const replies = Array.isArray(c.replies) ? c.replies : [];

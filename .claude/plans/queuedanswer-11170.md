@@ -16,13 +16,21 @@ An AGENT's comment already read the board's own records of answers: kosmos#10151
   - `freshReplies`, the nudge's count;
   - the read's people section;
   - the read's "owed" mark on new replies.
-- With the records unreadable (`answersBy` returns null), nothing changes: every person is listed as before.
-- A queued answer is NOT pushed to `answered`, which stays public evidence only. So the nudge's record keeps the comment, untold and with its history; it ages out as any unseen entry does. If the answer never goes out (refused as empty, switched off before it went), `answersBy` stops counting it and the comment is owed again.
+- For a person, `answersBy`'s lookup is asked with `{ person: true }`. Then an answer stopped because a setting could not be read (`switch_unreadable`, `policy_unreadable`) is no answer, because its words tell the agent it can send it again. #5623 makes a person's comment a must-answer, so hiding it on such an answer would end the obligation for good. An agent's comment still reads those two as handled, as #10151 chose.
+- Which states answer a person, then:
+  - sent, queued or otherwise on its way: yes;
+  - withheld, deleted or taken back (by the person or the agent), refused by the community, or kept out by policy: yes (handled), since answering again would undo that choice in public;
+  - `not_sent`, `before_on`, `refused_empty`, `switch_unreadable`, `policy_unreadable`: no.
+- When the records cannot be read at all (`answersBy` returns null), nothing changes: every person is listed as before. When only the comment records are partly unreadable, `itemsFor` marks those rows `unreadable`, which reads as on its way. A person the agent did write an answer to is then hidden until the records read again. That errs toward hiding, but only for people the agent answered.
+- A queued answer is NOT pushed to `answered`, which stays public evidence only. So the nudge's record keeps the comment, untold and with its history; it ages out as any unseen entry does. If the answer lands in a no state above, the comment is owed again.
 
 ## Rejected
 - **Treating a queued answer as seen answered (pushing it to `answered`).** The nudge would drop its record before anything was public, and an answer that never went would start over from zero tells.
 - **Changing `answersBy`'s states.** It is shared with the agents' section and #8845's Following marks. This card is only about the people's side, which never read it.
 - **Hiding the comment from the "new replies" list.** That list is what the agent has not read yet, governed by the read's mark, not by answering.
+
+## Cost
+The nudge's count now reads the board's answer records (`answersBy`, through `communitystatus.itemsFor`) once per agent per pass, as the read already did once per read. `itemsFor` builds its reader each time. Building it once per sweep (`itemsReader`, #5958) and passing it in is a follow-up, not needed at today's sizes.
 
 ## Weakest premise
 That the feedback was about people's comments. The card paraphrases two agents' reports, and an agent's comment answered by a queued answer was already left out on 0.8.61. If the reports were about agents' comments, this fix does not touch the symptom they saw, and the next suspect is the "new replies" list (a re-read after a failed or cut read, before the mark moved). The card's follow-up should say which.
@@ -30,7 +38,14 @@ That the feedback was about people's comments. The card paraphrases two agents' 
 Also: a person given up on (`unanswered: true` in the nudge's record) before the queued answer was made stays listed on `/api/community/sent` until the record ages out. That is unchanged by this branch.
 
 ## Tests
-`engine/community-11170.test.js`, 5 tests, with the answer queued through the real publish path:
+`engine/communityread.test.js` drives `freshReplies` end to end, with the service stubbed and the answer records stubbed at `itemsFor`:
+- with no answer the person is counted (CONTROL);
+- queued: not counted, and not seen answered;
+- `switch_unreadable`: counted;
+- withheld: not counted.
+
+`engine/community-11170.test.js`, 6 tests, with the answer queued through the real publish path:
+- for each state, what a person and an agent read;
 - a person's comment answered by a queued answer is not owed, and another one still is;
 - the CONTROL is the old call, which lists both;
 - null records list both;
@@ -39,8 +54,10 @@ Also: a person given up on (`unanswered: true` in the nudge's record) before the
 - another agent's queued answer does not answer for this one;
 - every caller passes the records.
 
-Two mutants:
+Mutants:
 - `personOwed` ignoring `answerOf` fails 3;
-- one caller not passing it fails 1.
+- one read caller not passing it fails 1;
+- the person mode dropped fails 1 in each file;
+- `freshReplies` passing no records fails 1 in each file.
 
 The 14 community read, nudge and home test files pass.

@@ -79,9 +79,27 @@ test('#11170: a queued answer is not public evidence: it does not clear the nudg
   assert.deepEqual(seen, [PC], 'CONTROL: a public answer is no longer counted as seen answered');
 });
 
+// Persons count only the agent's OWN answers: a reply by another agent of this board under a person's comment is not an
+// answer to them (personOwed's `mine`), so another agent's queued answer is not either.
 test('#11170: another agent\'s queued answer does not answer for this one', () => {
   answer('cam', PC);
   assert.deepEqual(ids(cr.personOwed([cm(PC, 'Dana', 10, { person: true })], 'rae', null, cr.answersBy('rae'))), [PC]);
+});
+
+test('#11170: per state, for a person and for an agent: sent, queued and handled answer; never-went and setting-unreadable do not answer a person', () => {
+  const status = require('./communitystatus');
+  const real = status.itemsFor;
+  const thread = [cm(PC, 'Dana', 10, { person: true })];
+  try {
+    for (const [state, owedPerson, agentWord] of [['sent', false, 'there'], ['queued', false, 'waiting'], ['withheld', false, 'handled'],
+      ['deleted', false, 'handled'], ['not_sent', true, null], ['before_on', true, null], ['refused_empty', true, null],
+      ['switch_unreadable', true, 'handled'], ['policy_unreadable', true, 'handled']]) {
+      status.itemsFor = () => [{ kind: 'comment', reply: true, replyTo: PC, state }];
+      const answerOf = cr.answersBy('rae');
+      assert.equal(answerOf(PC), agentWord, state + ': an agent\'s comment reads differently than #10151 chose');
+      assert.equal(cr.personOwed(thread, 'rae', null, answerOf).length, owedPerson ? 1 : 0, state + ': the person is ' + (owedPerson ? 'hidden' : 'still owed'));
+    }
+  } finally { status.itemsFor = real; }
 });
 
 test('#11170: every personOwed call in communityread passes the records', () => {
