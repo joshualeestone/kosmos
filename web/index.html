@@ -64264,7 +64264,7 @@ async function paintPlus() {
     if (r && typeof plusOrgFamilyHide === 'function') { plusOrgFamilyHide(); Object.assign(PLUS_ORG, { wordsRefused: false, carried: null, reviewAccepted: 0, at: 0 }); }
     // kosmos#10756: and the account's membership, what it set aside, and any peek still in flight for it (memberGen).
     if (r && typeof PLUS_ORG !== 'undefined') Object.assign(PLUS_ORG, { member: null, memberAt: 0, memberDismissed: null, memberGen: (PLUS_ORG.memberGen || 0) + 1 });
-    if (r && typeof PLUS_ORG !== 'undefined') Object.assign(PLUS_ORG, { invites: [], invitesDismissed: '' });   // kosmos#11198
+    if (r && typeof PLUS_ORG !== 'undefined') Object.assign(PLUS_ORG, { invites: [], invitesDismissed: [] });   // kosmos#11198
     state1.hidden = false;
     state2.hidden = true;
     flow.hidden = true;
@@ -64426,8 +64426,8 @@ async function paintPlus() {
    and never while a call is out. */
 // open: the person opened the company block (10-08). dismissed: the company note they closed with Cancel (#5791).
 var PLUS_ORG = { at: 0, busy: false, state: null, open: false, dismissed: null, reviewAccepted: 0, wroteAt: 0, wordsRefused: false, carried: null,
-  member: null, memberAt: 0, memberDismissed: null, memberGen: 0,
-  invites: [], invitesDismissed: '' };   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
+  member: null, memberAt: 0, memberDismissed: null, memberGen: 0,   // kosmos#10756: the company or family this account is in, while this Kosmos is not its connected one
+  invites: [], invitesDismissed: [] };   // kosmos#11198: { id, name } of each invite waiting for this account; the ids Cancel set aside
 /* kosmos#6251: a sentence written for a company, said for a family when the org this board knows is one ("your
    company" becomes "your family", "its company's" becomes "its family's"), as engine/orgenroll.js inKind does for the
    engine's own sentences. kosmos#6565: and the joined line's "your work Kosmos for" becomes "in", so a family's
@@ -64945,6 +64945,7 @@ function plusOrgPaint() {
   const st = PLUS_ORG.state || {};
   const here = st.enrolled === true && st.org;
   if (PLUS_ORG.state) workOrgFrom(st);   // kosmos#8938
+  if (here) PLUS_ORG.invites = [];   // kosmos#11198: joined, however it was done: none is offered, now or after a Leave
   // The whole block only for someone it concerns (Splinter/Josh 10-08); everyone else gets the one button.
   /* A line on screen opens the block, so the person sees what it is about (a company note, "You left").
      🛑 Every writer of #plus-org-msg relies on this: a NEW message for a computer with no company would reveal the
@@ -64962,9 +64963,9 @@ function plusOrgPaint() {
   const member = !here && PLUS_ORG.member ? PLUS_ORG.member : null;
   const full = !!here || PLUS_ORG.open === true || msgOn || joining || (!!st.stoppedFor && st.stoppedFor !== PLUS_ORG.dismissed) || !!st.leaveRefused
     || (!!member && PLUS_ORG.memberDismissed !== member.slug && PLUS_ORG.memberDismissed !== '*')
-    || (!here && PLUS_ORG.invites.length > 0 && PLUS_ORG.invitesDismissed !== plusOrgInvitesKey());
+    || PLUS_ORG.invites.some((i) => !PLUS_ORG.invitesDismissed.includes(i.id));
   plusOrgMemberPaint(member);
-  plusOrgInvitesPaint(here || member ? [] : PLUS_ORG.invites);   // kosmos#11198: an account already in one cannot join another
+  plusOrgInvitesPaint(member ? [] : PLUS_ORG.invites);   // kosmos#11198: an account already in one cannot join another
   document.getElementById('plus-org-open').hidden = full;
   // #5791: the "Your company" title only over the joined view; the code entry has its X Cancel instead.
   document.getElementById('plus-org-title').hidden = !here;
@@ -65348,7 +65349,6 @@ function plusOrgMemberPaint(org) {
 }
 /* kosmos#11198: the invites waiting for this account's own email address, above the code entry: who invited them, and Join.
    The names are the company's own, shown as text. Cancel sets these aside until another one comes (invitesDismissed). */
-function plusOrgInvitesKey() { return PLUS_ORG.invites.map((i) => i.id).join(' '); }
 function plusOrgInvitesPaint(list) {
   const box = document.getElementById('plus-org-invited');
   if (!box) return;
@@ -65361,7 +65361,9 @@ function plusOrgInvitesPaint(list) {
   box.textContent = '';
   for (const inv of list) {
     const say = document.createElement('p'); say.className = 'fhint plus-org-invited-say';
-    const who = document.createElement('strong'); who.textContent = inv.name;
+    const who = document.createElement('strong');
+    const named = () => { const b = document.createElement('bdi'); b.textContent = inv.name; return b; };   // a right-to-left name cannot reorder the sentence
+    who.append(named());
     say.append(who, ' invited you.');
     // Anyone can make a company and invite an address, so what joining gives it is said before the press, not after.
     const what = document.createElement('p'); what.className = 'fhint plus-org-invited-what';
@@ -65369,7 +65371,7 @@ function plusOrgInvitesPaint(list) {
     const row = document.createElement('div'); row.className = 'frow';
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn uprime plus-org-invited-join';
     btn.style.cssText = 'max-width:100%;white-space:normal;overflow-wrap:anywhere;';   // a long name wraps on a phone
-    btn.textContent = 'Join ' + inv.name; btn.addEventListener('click', () => plusOrgInviteJoin(inv.id));
+    btn.append('Join ', named()); btn.addEventListener('click', () => plusOrgInviteJoin(inv.id));
     row.append(btn); box.append(say, what, row);
   }
 }
@@ -65383,28 +65385,37 @@ async function plusOrgInviteJoin(id) {
   msg.textContent = '';
   const code = 'invite:' + id;
   const btns = [...document.querySelectorAll('.plus-org-invited-join')];
-  const refused = (r, fallback) => {
-    // Spent, cancelled or run out since it was offered: the offer goes, and what is left is the code entry.
-    if (['org_invite_gone', 'org_code_unknown', 'org_code_used', 'org_code_expired'].includes(r.code)) {
-      PLUS_ORG.invites = PLUS_ORG.invites.filter((i) => i.id !== id);
-      msg.textContent = 'That invite is no longer waiting. Ask your company for a new one.';
-      plusOrgPaint(); plusOrgFocus('plus-org-code');
-      return;
+  const gen = PLUS_ORG.memberGen;
+  const refused = async (r, fallback) => {
+    msg.textContent = String(r.because || fallback).replace(/Connect Account/g, 'Join');   // the route's own sentences name that button
+    const over = ['org_invite_gone', 'org_code_unknown', 'org_code_used', 'org_code_expired', 'org_already_member', 'org_other_org'].includes(r.code);
+    const unsure = r.code === 'org_join_unknown' || r.code === 'org_undo_pending';   // the engine asks again itself and says
+    if (!over && !unsure) return;
+    PLUS_ORG.invites = PLUS_ORG.invites.filter((i) => i.id !== id);
+    PLUS_ORG.memberAt = Date.now();
+    if (over) {
+      /* The invite is spent: by this person on another computer, perhaps. Asked now, so a member is offered the move
+         (#10756) rather than told to ask for an invite they do not need. */
+      const k = await plusOrgPost('preview', { member: true, peek: true });
+      if (PLUS_ORG.memberGen !== gen) { msg.textContent = ''; return; }   // signed out while it asked
+      if (k && k.member === true && k.org) {
+        PLUS_ORG.member = k.org; PLUS_ORG.memberDismissed = null;
+        msg.textContent = 'You are already in ' + (k.org.name || 'a company') + '. Press Connect this computer to use it here.';
+      } else if (k && k.member === false) PLUS_ORG.invites = Array.isArray(k.invites) ? k.invites : [];
     }
-    msg.textContent = String(r.because || fallback).replace(/Connect Account/g, 'Join').replace(/\b(That|The) code\b/g, '$1 invite');
-    if (r.code === 'org_already_member' || r.code === 'org_other_org') PLUS_ORG.memberAt = 0;   // in one since: the next read offers the move instead
+    plusOrgPaint();
+    plusOrgFocus(PLUS_ORG.member ? 'plus-org-member-connect' : 'plus-org-code');
   };
   PLUS_ORG.busy = true; for (const b of btns) b.disabled = true;
   try {
     const p = await plusOrgPost('preview', { code });
-    if (!p.ok) { refused(p, 'That invite could not be checked.'); return; }
+    if (!p.ok) { await refused(p, 'That invite could not be checked.'); return; }
     // Already a member since the offer: a move is never made on an invite's press (plusOrgMemberPaint says what it does).
-    if (p.move) { refused({ code: 'org_already_member', because: 'You are already in this company. Nothing changed on this computer.' }); return; }
+    if (p.move) { await refused({ code: 'org_already_member', because: 'You are already in this company. Nothing changed on this computer.' }); return; }
     if (p.org && p.org.kind === 'family') { plusOrgFamilyShow(code, p); return; }
     const r = await plusOrgPost('enroll', { code, accepted: true, ticket: p.ticket });
-    if (!r.ok) { refused(r, 'Joining did not go through.'); return; }
+    if (!r.ok) { await refused(r, 'Joining did not go through.'); return; }
     PLUS_ORG.open = false;
-    PLUS_ORG.invites = [];
     PLUS_ORG.wroteAt = Date.now();
     PLUS_ORG.state = { enrolled: true, org: r.org || p.org, role: r.role || p.role };
     PLUS_ORG.at = 0;
@@ -65640,7 +65651,7 @@ document.getElementById('plus-org-family').addEventListener('keydown', (e) => { 
 function plusOrgCancel() {
   PLUS_ORG.open = false;
   PLUS_ORG.memberDismissed = PLUS_ORG.member ? (PLUS_ORG.member.slug || '*') : '*';   // kosmos#10756: this offer no longer opens the block; the button still shows it
-  PLUS_ORG.invitesDismissed = plusOrgInvitesKey();   // kosmos#11198: likewise these invites, until another comes
+  PLUS_ORG.invitesDismissed = PLUS_ORG.invites.map((i) => i.id);   // kosmos#11198: likewise these invites, until another comes
   plusOrgFamilyHide();   // kosmos#6239
   // The company note it closes stays closed (#5791 review 1): Cancel must close the pane, whatever opened it.
   PLUS_ORG.dismissed = (PLUS_ORG.state && PLUS_ORG.state.stoppedFor) || PLUS_ORG.dismissed || null;

@@ -25,6 +25,8 @@
  *      through the same preview, ticket and enroll; joined.
  *   M13 the invite went since it was offered: the line says so, its offer goes, another company's stays, nothing joined.
  *   M14 Cancel sets the invites aside; opening again shows them. M15 at phone width they stay inside the window.
+ *   M16 the invite was already used on another computer: the move (#10756) is offered and focused. M17 no free seat keeps
+ *      the offer; after a join and a leave no spent invite is offered.
  *   M8 no page errors.
  */
 const path = require('node:path');
@@ -61,7 +63,11 @@ function harness() {
         return enc({ ok: true, move: true, org: window.__previewOrg || org, role: 'member', consent, ticket: 'tk-member' });
       }
       if (u.endsWith('/api/org/preview') && body && /^invite:/.test(String(body.code))) {
-        if (window.__inviteGone) return enc({ ok: false, code: 'org_invite_gone', because: 'gone' });
+        if (window.__inviteGone) {   // what is left after it: another company's, or (joined on another computer) the membership
+          if (window.__inviteGone === 'member') window.__kind = 'company'; else window.__invites = window.__invites.slice(1);
+          return enc({ ok: false, code: 'org_invite_gone', because: 'That invite is no longer waiting. Ask your company for a new one.' });
+        }
+        if (window.__inviteRefused) return enc({ ok: false, code: 'org_pilot_full', because: 'This company has no free seat right now.' });
         return enc({ ok: true, org, role: 'member', consent, ticket: 'tk-invite' });
       }
       if (u.endsWith('/api/org/preview')) return enc({ ok: false, because: 'unexpected preview' });
@@ -230,7 +236,7 @@ const posts = (pg) => pg.evaluate(() => window.__org.filter((x) => x.method === 
     const openInvited = async (name, width, gone) => {
       const p = await browser.newPage({ viewport: { width, height: 900 } });
       await p.addInitScript(offer(), [A, B, name]);
-      if (gone) await p.addInitScript(() => { window.__inviteGone = true; });
+      if (gone) await p.addInitScript((g) => { window.__inviteGone = g; }, gone);
       p.on('pageerror', (e) => errs.push('invited: ' + e.message));
       await p.addInitScript(harness(), [CONSENT]);
       await p.addInitScript(() => { window.__kind = 'none'; });
@@ -275,6 +281,29 @@ const posts = (pg) => pg.evaluate(() => window.__org.filter((x) => x.method === 
     const m14 = await joins(pg13);
     chk(!closed14.out && closed14.opener && JSON.stringify(m14) === '["Join Birch"]', 'M14 Cancel sets the invites aside; opening again shows them', JSON.stringify({ closed14, m14 }));
     await pg13.close();
+
+    // M16: joined already on another computer: the move is offered, not "ask for a new one".
+    const p16 = await openInvited('Acme', 1200, 'member');
+    await p16.click('.plus-org-invited-join').catch(() => {});
+    await p16.waitForSelector('#plus-org-member-connect', { state: 'visible', timeout: 5000 }).catch(() => {});
+    const m16 = { msg: await text(p16, 'plus-org-msg'), joins: await joins(p16), move: await shown(p16, 'plus-org-member-connect'), focus: await p16.evaluate(() => document.activeElement.id) };
+    chk(m16.msg === 'You are already in Acme. Press Connect this computer to use it here.' && m16.joins.length === 0 && m16.move && m16.focus === 'plus-org-member-connect',
+      'M16 an invite already used on another computer: the move is offered instead', JSON.stringify(m16));
+    await p16.close();
+
+    // M17: no free seat keeps the offer to press again; joined another way, then left: the spent invite is not offered.
+    const p17 = await openInvited('Acme', 1200);
+    await p17.evaluate(() => { window.__inviteRefused = true; });
+    await p17.click('.plus-org-invited-join').catch(() => {});
+    await p17.waitForFunction(() => document.getElementById('plus-org-msg').textContent !== '', null, { timeout: 5000 }).catch(() => {});
+    const full17 = { msg: await text(p17, 'plus-org-msg'), joins: await joins(p17) };
+    const left17 = await p17.evaluate(() => {
+      PLUS_ORG.state = { enrolled: true, org: { name: 'Acme', slug: 'acme', kind: 'company' } }; plusOrgPaint();
+      PLUS_ORG.state = { enrolled: false }; PLUS_ORG.open = true; plusOrgPaint();
+      return [...document.querySelectorAll('.plus-org-invited-join')].filter((b) => b.getClientRects().length).length;
+    });
+    chk(full17.msg === 'This company has no free seat right now.' && full17.joins.length === 2 && left17 === 0, 'M17 no free seat keeps the offer; after a join and a leave no spent invite is offered', JSON.stringify({ full17, left17 }));
+    await p17.close();
 
     // M15: a company name at its longest (the server's 80), with nowhere to break.
     const p15 = await openInvited('W'.repeat(80), 390);

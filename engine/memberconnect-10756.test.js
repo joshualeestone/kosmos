@@ -122,3 +122,25 @@ test('#11198: an invite is previewed and joined where a code goes, and nothing s
   }
   assert.equal(sent.length, 2, 'a malformed invite was sent');
 });
+
+test('#11198: an invite is refused in words for somebody with no code; a typed code keeps its own', async (t) => {
+  const a = root(t);
+  const says = (because) => ({ macRequest: async () => ({ ok: false, because }) });
+  const inv = 'invite:' + 'a1'.repeat(12);
+  for (const c of ['org_invite_gone', 'org_code_unknown', 'org_code_used', 'org_code_expired', 'org_wrong_domain', 'org_wrong_email', 'org_pilot_full', 'org_consent_changed']) {
+    for (const r of [await org.preview(inv, { root: a, remote: says(c) }), await org.enroll(inv, true, { root: a, remote: says(c) })]) {
+      assert.equal(r.code, c);
+      assert.doesNotMatch(r.because, /\bcode\b|Connect Account/i, c + ': ' + r.because);
+    }
+  }
+  assert.match((await org.preview('ACME-JOIN-1234', { root: a, remote: says('org_pilot_full') })).because, /whoever sent the code/, 'control');
+});
+
+test('#11198: an invite whose join was undone says why, not only that the invite is gone', async (t) => {
+  const a = root(t);
+  const rm = { macRequest: async (m, route) => (route.endsWith('/enroll') ? { ok: true, data: { org: ORG, role: 'member', enrolled: { world: 'another', thisComputer: true } } } : { ok: true, data: {} }) };
+  const r = await org.enroll('invite:' + 'a1'.repeat(12), true, { root: a, remote: rm });
+  assert.equal(r.code, 'org_code_used');
+  assert.match(r.because, /did not confirm this Kosmos.*Joining was undone.*That invite is used up: ask your company for a new one\./);
+  assert.doesNotMatch(r.because, /\bcode\b/);
+});
