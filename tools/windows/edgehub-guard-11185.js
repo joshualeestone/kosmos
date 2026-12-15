@@ -27,6 +27,11 @@ function tabLines(text) {
   return String(text || '').split('\n').filter((l) => /^\s*-\s*\d+:/.test(l));
 }
 
+/* The pinned server answers a refused call as a result, not a JSON-RPC error: isError, or text that opens "### Error". */
+function toolRefused(result, text) {
+  return !!(result && result.isError) || /^### Error\b/.test(String(text || ''));
+}
+
 /* The snapshot file the pinned server names instead of printing it ("- [Snapshot](C:\\...\\page-1.yml)"), or null. */
 function snapshotPath(text) {
   const m = String(text || '').match(/\[Snapshot\]\(([^)\n]+)\)/);
@@ -111,6 +116,7 @@ function drive(launch, base, outputDir, withClose) {
       const r = await call('tools/call', { name, arguments: args || {} });
       if (r.timedOut) throw new Error(name + ' did not answer within ' + CALL_CAP_MS / 1000 + ' s');
       if (r.m.error) throw new Error(name + ': ' + JSON.stringify(r.m.error).slice(0, 300));
+      if (toolRefused(r.m.result, textOf(r))) throw new Error(name + ' was refused: ' + textOf(r).slice(0, 300));
       return { text: textOf(r), ms: r.ms };
     };
     const finish = (res) => {
@@ -128,7 +134,7 @@ function drive(launch, base, outputDir, withClose) {
       const snap = snapshotPath(page.text);
       const ref = downloadRef(snap ? fs.readFileSync(snap, 'utf8') : page.text);
       if (!ref) throw new Error('the page snapshot named no download link: ' + JSON.stringify(page.text.slice(0, 300)));
-      const clicked = await tool('browser_click', { element: 'download link', ref });
+      const clicked = await tool('browser_click', { element: 'download link', target: ref });
       console.log('  click: ' + JSON.stringify(clicked.text.slice(0, 600)));
       await new Promise((r) => setTimeout(r, 4000));
       const tabs = await tool('browser_tabs', { action: 'list' });
@@ -187,7 +193,7 @@ async function main() {
   return v.ok ? 0 : 1;
 }
 
-module.exports = { judge, tabLines, downloadRef, snapshotPath, launchFor, CALL_CAP_MS };
+module.exports = { judge, tabLines, downloadRef, snapshotPath, toolRefused, launchFor, CALL_CAP_MS };
 
 if (require.main === module) {
   main().then((code) => process.exit(code), (e) => { console.log('RED: ' + ((e && e.stack) || e)); process.exit(1); });
