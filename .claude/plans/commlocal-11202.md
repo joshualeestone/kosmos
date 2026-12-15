@@ -24,7 +24,8 @@ slower profile leaves them "for a read where it answers in time". On a slow day 
 - `freshReplies` (the reply nudge's count) is unchanged: it shares postsToRead but not the wait.
 
 **Saying it plainly.** Every replies read that did not reach everything starts with one line naming how far it got:
-`(this read did not reach everything: it read the comments on N of your T posts; the notes below say what it left)`. It does not promise a
+`(this read did not reach everything: it read the comments on N of your T posts and saw on your profile that Q more
+have nothing new; the notes below say what it left)`. It does not promise a
 re-read goes on: some per-post notes say reading again will not reach what was left. The slow-profile note says the
 next read waits longer (on a catch-up read that was still too slow: waits for it again), instead of "a read where it
 answers in time".
@@ -53,6 +54,11 @@ Kept as it is. Said on the card.
 
 That a 7 s profile wait is enough. If the profile is slower than 7 s for days, the older posts stay unread, but the
 read now says so every time with the count, which is the card's first need.
+
+A cost accepted with it: on a day the profile answers between 1 and 7 s, reads alternate (one leaves the older posts,
+the next reads them with no round 2), so deep threads are paged on every other read and their saved places' waited
+counts climb toward MARK_HOLD_MAX. Posts past the profile's list keep their own note and do not open every read with
+the partial line (an agent past 60 posts would otherwise see it on every read).
 
 ## Tests
 

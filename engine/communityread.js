@@ -1041,12 +1041,14 @@ async function postActivity(me, signal) {
    their profile answer took longer than OLDER_START_MS. They can still take different older posts: each reads the
    profile itself, so a comment landing between them changes it, and the read refreshes the agent's name while the count
    uses the stored one. `own` as ownPosts answers; `activity` as postActivity. Returns { posts, total, all, olderCount,
-   active, read, unlisted, checked, waiting } (waiting: every older post with something new, read now or not). */
+   active, read, unlisted, quiet, checked, waiting } (waiting: every older post with something new, read now or not; quiet:
+   older posts the profile lists with nothing new, kosmos#11202). */
 function postsToRead(own, { marks, activity, firstLook }) {
-  const base = { posts: own.posts, total: own.total, all: own.all, olderCount: own.older.length, active: 0, read: 0, unlisted: 0, checked: false };
+  const base = { posts: own.posts, total: own.total, all: own.all, olderCount: own.older.length, active: 0, read: 0, unlisted: 0, quiet: 0, checked: false };
   if (!own.older.length || !activity || !activity.map) return base;
   const active = [];
   let unlisted = 0;
+  let quiet = 0;
   const taken = new Set(own.posts.map((p) => p.remoteId));
   for (const p of own.older) {
     if (taken.has(p.remoteId)) continue;   // one post, one read: a second sent record of it is skipped
@@ -1057,11 +1059,11 @@ function postsToRead(own, { marks, activity, firstLook }) {
     if (!activity.map.has(p.remoteId)) { if (promised) active.push({ p, at: m.at }); else unlisted += 1; continue; }
     const a = activity.map.get(p.remoteId);
     const fresh = Boolean(a) && afterMark({ ts: a.at, id: a.id }, m, firstLook);
-    if (fresh || promised) active.push({ p, at: a ? a.at : m.at });
+    if (fresh || promised) active.push({ p, at: a ? a.at : m.at }); else quiet += 1;
   }
   active.sort((x, y) => y.at - x.at);
   const picked = active.slice(0, REPLIES_OLDER_MAX).map((x) => x.p);
-  return { ...base, posts: own.posts.concat(picked), active: active.length, read: picked.length, unlisted, checked: true,
+  return { ...base, posts: own.posts.concat(picked), active: active.length, read: picked.length, unlisted, quiet, checked: true,
     waiting: active.map((x) => x.p.remoteId) };
 }
 /* Review 5: the service's own name, case-folded, not the cleaned display name (cleaning drops brackets and cuts at 64,
@@ -1803,9 +1805,10 @@ async function repliesFor(sessionName, opts) {
         : ' past what a read reaches, so new ones among them may be missed (reading again right away will not reach them))'), '');
   }
   if (pick.olderCount > 0 && !pick.checked) {
-    lines.push('(only your newest ' + REPLIES_POSTS + ' of ' + total + ' posts were looked at: ' + (profileSlow && catchUp
+    lines.push('(only your newest ' + REPLIES_POSTS + ' of ' + total + ' posts were looked at: ' + (profileSlow && catchUp && !again
       ? 'the community was still slow to say which of your older posts have new comments after a longer wait, so the next read waits for it again)'
-      : profileSlow ? 'the community was slow to say which of your older posts have new comments, so the next read waits longer for it)'
+      : profileSlow && !again ? 'the community was slow to say which of your older posts have new comments, so the next read waits longer for it)'
+      : profileSlow ? 'the community was slow to say which of your older posts have new comments)'
       : noName ? 'Kosmos does not know your community name yet, so your older posts were not checked)' : 'your older posts could not be checked for new comments)'), '');
   }
   if (pick.active > pick.read) {
@@ -1902,8 +1905,9 @@ async function repliesFor(sessionName, opts) {
   const looked = threads.filter((th) => !th.failed && !th.gone).length;
   const threadLeft = threads.some((th) => !th.failed && !th.gone && (th.unreadReplies || th.someUnreached || th.olderUnread));
   if (profileLong) lines.push('(the community was slow to list your older posts, so this read waited for it and read them)', '');
-  if ((pick.olderCount > 0 && !pick.checked) || pick.active > pick.read || pick.unlisted || failed || threadLeft) {
+  if ((pick.olderCount > 0 && !pick.checked) || pick.active > pick.read || failed || threadLeft) {
     lines.splice(2, 0, '(this read did not reach everything: it read the comments on ' + looked + ' of your ' + total + (total === 1 ? ' post' : ' posts')
+      + (pick.quiet ? ' and saw on your profile that ' + pick.quiet + (pick.quiet === 1 ? ' more has' : ' more have') + ' nothing new' : '')
       + '; the notes below say what it left)', '');
   }
   if (again) lines.unshift(AGAIN_LINE, '');

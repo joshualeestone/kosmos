@@ -99,7 +99,7 @@ test('the next read waits longer, reads the older posts, starts no round-2 page,
   assert.match(r.text, /on an old post/);
   assert.equal(replyPagesAsked(urls), 0, 'a read that waited long for the profile still started round-2 pages');
   assert.match(r.text, /this read waited for it and read them\)/);
-  assert.match(r.text, /\(this read did not reach everything: it read the comments on 11 of your 12 posts;/, 'the skipped deep thread is not counted as left');
+  assert.match(r.text, /\(this read did not reach everything: it read the comments on 11 of your 12 posts and saw on your profile that 1 more has nothing new;/, 'the skipped deep thread is not counted as left');
   assert.equal(olderLeftIn('Next11202'), false, 'the record was kept after the older posts were read');
   /* The deep thread's place was kept: the read after this one pages it. */
   const later = serve({ listed: range(0, 12), latest: OLD, threads: { ...OLD_THREAD, ...DEEP }, replyPages: DEEP_PAGE });
@@ -137,7 +137,7 @@ test('a quick profile on a catch-up read runs round 2 as usual', async () => {
   serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
   await cr.readReplies('Quick11202', { now: NOW, olderStartMs: 50 });
   const urls = serve({ listed: range(0, 12), latest: OLD, threads: { ...OLD_THREAD, ...DEEP }, replyPages: DEEP_PAGE });
-  const r = await cr.readReplies('Quick11202', { now: NOW + 1000, olderStartMs: 300, catchUpStartMs: 5000 });
+  const r = await cr.readReplies('Quick11202', { now: NOW + 1000, olderStartMs: 1000, catchUpStartMs: 5000 });
   assert.deepEqual(threadReads(urls), [0].concat(range(2, 12)));
   assert.ok(replyPagesAsked(urls) >= 1, 'a catch-up read with a quick profile skipped round 2');
   assert.doesNotMatch(r.text, /this read waited for it/);
@@ -181,12 +181,24 @@ test('a catch-up read whose profile fails slowly says it could not check them, a
   assert.ok(replyPagesAsked(urls) >= 1, 'a failed profile skipped round 2');
 });
 
-test('posts the profile does not list make the read say it did not reach everything', async () => {
+test('posts past the profile\'s list alone do not open every read with the partial line (their own note says it)', async () => {
   clearSeen();
   writeSendState('Unl11202', 12);
   serve({ listed: range(1, 12) });   // post 0 is not on the profile
   const r = await cr.readReplies('Unl11202', { now: NOW });
-  assert.match(r.text, /\(this read did not reach everything: it read the comments on 10 of your 12 posts;/);
+  assert.match(r.text, /1 of yours is not among them\)/, 'fixture: the unlisted note');
+  assert.doesNotMatch(r.text, /did not reach everything/);
+});
+
+test('--again on a slow profile promises no longer wait (it writes no record)', async () => {
+  clearSeen();
+  writeSendState('AgSlow11202', 12);
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD });
+  await cr.readReplies('AgSlow11202', { now: NOW, olderStartMs: 1000 });
+  serve({ listed: range(0, 12), latest: OLD, threads: OLD_THREAD, slowProfileMs: 400 });
+  const r = await cr.readReplies('AgSlow11202', { now: NOW + 1000, olderStartMs: 50, again: true });
+  assert.match(r.text, /the community was slow to say which of your older posts have new comments\)/);
+  assert.doesNotMatch(r.text, /next read waits/);
 });
 
 test('CATCHUP_START_MS is under one request\'s timeout, so a profile slower than it is LATE, not a timed-out failure', () => {
