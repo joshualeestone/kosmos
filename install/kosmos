@@ -3871,6 +3871,10 @@ cmd_reply() {
       _rppin="${body##*,\"pinned\":}"; _rppin="${_rppin%\}}"   # the pin's object, without the answer's closing brace
       body="${body%,\"pinned\":*}}" ;;
   esac
+  # kosmos#11143: the command that sends the words alone. With --pin it keeps --pin, or the file with no words would stay
+  # pinned as the decision and the words would not be.
+  local _rwords="kosmos reply --stdin < reply.md"
+  if [ "$_rpin" = 1 ]; then _rwords="kosmos reply --stdin --pin < reply.md"; fi
   _say_reply_pin() {
     [ "$_rpin" = 1 ] || return 0
     if [ -z "$_rppin" ]; then
@@ -3922,13 +3926,15 @@ cmd_reply() {
       if [ "${#_rfiles[@]}" -gt 1 ]; then   # kosmos#10699
         case "$body" in
           *'"attachedAll":['*)
-            say "Sent, with ${#_rfiles[@]} files attached in one message. It is in their conversation with you." ;;
+            say "Sent, with ${#_rfiles[@]} files attached in one message. It is in their conversation with you."
+            [ -n "$text" ] || _file_no_words "$_rwords" ;;   # kosmos#11143
           *)
             local _first _rest="" _i
             _first=$(printf '%s' "$body" | sed -n 's/.*"attached":"\([^"]*\)".*/\1/p')
             case "$_first" in *\\*) _first="" ;; esac
             for _i in "${_rfiles[@]:1}"; do _rest="${_rest:+$_rest, }${_i##*/}"; done
-            say "Sent, but with only ${_first:-${_rfile##*/}} attached: this Kosmos is older and takes one file per reply, so $_rest did not go. Send them in another reply, or update Kosmos." ;;
+            say "Sent, but with only ${_first:-${_rfile##*/}} attached: this Kosmos is older and takes one file per reply, so $_rest did not go. Send them in another reply, or update Kosmos."
+            [ -n "$text" ] || _file_no_words "" ;;   # kosmos#11143: some did not go, so the cause only
         esac
         _say_reply_pin
         return 0
@@ -3938,6 +3944,7 @@ cmd_reply() {
         _aname=$(printf '%s' "$body" | sed -n 's/.*"attached":"\([^"]*\)".*/\1/p')
         case "$_aname" in *\\*) _aname="" ;; esac   # a JSON-escaped name (a quote, a backslash) is cut by that read: use the given name
         say "Sent, with ${_aname:-${_rfile##*/}} attached. It is in their conversation with you."
+        [ -n "$text" ] || _file_no_words "$_rwords"   # kosmos#11143
         _say_reply_pin
         return 0
       fi
@@ -4006,6 +4013,15 @@ _nothing_went() { [ -n "${KOSMOS_HELP_REDISPATCH:-}" ] && [ "$_argc" -eq 0 ] || 
 # kosmos#11139: the last line of a msg, post or reply given no message. A `< file` and a heredoc are named as well as a
 # pipe: the report behind it was a `< file`. $1 = the command that works.
 _stdin_needs_flag() { say "Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: $1"; }
+# kosmos#11143: after a reply or post that went with a file and no words. Without --stdin, text on stdin is never read, so
+# `--file a.pdf < words.md` sends the file alone. Nothing looks at stdin (as #11139), so both lines are true whatever it
+# held. $1 = the command that sends the words alone: what was attached has gone, and naming --file would send it twice.
+# With no $1 only the cause is said, and no command: after a post not everyone confirmed (its own lines say not to
+# re-post), and wherever not every file is known to have gone (the lines before say to send those again).
+_file_no_words() {
+  if [ -z "${1:-}" ]; then say "No words went with it: text on stdin (a pipe, a < file or a heredoc) is read only with --stdin."; return 0; fi
+  say "No words went with it. What you attached has gone, so do not attach it again."; _stdin_needs_flag "$1"
+}
 # #2909: read a --stdin message into the caller's `text` (and `_orig`, the as-read copy), shared
 # by cmd_post, cmd_msg and cmd_reply (#4582). Refuses (exit 2) a terminal, a pipe over the board's limit, and blank
 # input; drops control characters and a leading BOM; trims the trailing CR/LF run in linear time.
@@ -4461,6 +4477,16 @@ cmd_post() {
     for _pi in "${_pfiles[@]:1}"; do _prest="${_prest:+$_prest, }${_pi##*/}"; done
     say "Only ${_pfile##*/} went with it: this Kosmos is older and takes one file per post, so $_prest did not go. Post them again, or update Kosmos."
   }
+  # kosmos#11143: a post that went with a file and no words (--stdin always brings words: a blank one is refused). The
+  # cause only, and no command, for a post not everyone confirmed ($1 "unsure": its own lines say not to re-post) and
+  # for several files not all confirmed on it (an older board, or a list it could not read back: _say_post_files says
+  # to post those again).
+  _say_post_no_words() {
+    if [ -n "$_pfile" ] && [ -z "$text" ]; then
+      if [ "${1:-}" = unsure ] || { [ "${#_pfiles[@]}" -gt 1 ] && { [ -z "$_pall" ] || [ "$_pall" = "]}" ]; }; }; then _file_no_words ""
+      else _file_no_words "kosmos post --stdin $project < message.md"; fi
+    fi
+  }
   # kosmos#10149: nothing was sent. Anchored on the answer's own opening; a check's answer holds none of the post's
   # words, and the note is read anchored on the end, as a sent post's is (the engine puts it last).
   local _cnote="" _cwake=""
@@ -4555,6 +4581,7 @@ cmd_post() {
       fi
       if [ -n "$_placedWhy" ]; then say "Note: $_placedWhy."; fi
       _say_post_files   # kosmos#10699
+      _say_post_no_words   # kosmos#11143
       _say_post_pin   # kosmos#11035
       _say_held_input   # kosmos#9656
       # #6925: it went through a held room as this member's one summary; say so, so the agent does not try another.
@@ -4596,6 +4623,7 @@ cmd_post() {
       else
         say "Posted, but not everyone is confirmed${because:+: $because}."
         _say_post_files   # kosmos#10699
+        _say_post_no_words unsure   # kosmos#11143
         _say_post_pin   # kosmos#11035
         _say_held_input   # kosmos#9656
         if [ -n "$_unsure" ]; then say "Kosmos may have typed it in, but could not confirm it, for: $_unsure. It may well have arrived."; fi
