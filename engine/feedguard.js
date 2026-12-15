@@ -150,7 +150,7 @@ const MIN_KEY = 16;        // the bare word `key` is the most ordinary label (ca
 const MIN_DIGITS = 12;     // digits alone beside `token` are a count until they are longer than any count
 const MAX_VALUE = 512;     // far above any real credential; bounds the scan
 const KEY_LABEL = '(?<!public[ _-])(?:api|access|secret|private|auth|encryption|signing|master|service|account|client|shared|deploy|licen[cs]e|ssh)[ _-]?keys?';
-const LABEL = '(?:(passwords?|passwd|passphrases?|passcodes?|pwd|credentials?|(?<=_)pass)|(' + KEY_LABEL + '|secrets?|tokens?)|(?<![A-Za-z])(?<!(?:public(?:[ _-][a-z]{1,12})?|cache|primary|foreign|idempotency)[ _-])(key))'
+const LABEL = '(?:(passwords?|passwd|passphrases?|passcodes?|pwd|(?<=_)pass)|(' + KEY_LABEL + '|secrets?|tokens?|credentials?)|(?<![A-Za-z])(?<!(?:public(?:[ _-][a-z]{1,12})?|cache|primary|foreign|idempotency)[ _-])(key))'
   + '(\\d{0,3}(?:[A-Za-z]{1,16})?(?:[_-][A-Za-z0-9]{1,16}){0,2})';   // DB_PASSWORD2, GITHUB_TOKEN_PROD, accessTokenValue; see labelSuffix
 const QUOTES = '(?:\\\\{0,3}["\'`*]){0,3}';                  // a backslash before it: JSON quoted inside a command or a log line
 const VALUE = '(?=([^\\s"\'`]{' + MIN_PASSWORD + ',' + MAX_VALUE + '}))';
@@ -189,7 +189,7 @@ const PER = '[-/](?:second|minute|hour|day|week|month|year|session|turn|run|requ
 const QUANTITY = new RegExp('^~?' + AMOUNT + '(?:[-/:+~>\\u2013\\u2014\\u2192]' + AMOUNT + '){0,6}(?:' + PER + ')?$|^\\d{1,3}[hm]\\d{1,2}[ms]?(?:\\d{1,2}s)?$', 'i');
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /* Technical words that mix letters and digits. */
-const TECH_WORD = /^(?:base(?:32|58|64)(?:url)?|sha(?:1|256|384|512)|md5|utf(?:8|16)(?:mb4)?|oauth2|ed25519|x25519|aes(?:128|256)|[ehr]s256|argon2(?:id?|d)?|pbkdf2|http2|arm64|amd64|x(?:64|86)|win(?:32|64)|ipv[46]|uuidv?[47]|k8s|i18n|2fa)$/i;
+const TECH_WORD = /^(?:base(?:32|58|64)(?:url)?|sha(?:1|256|384|512)|md5|utf(?:8|16)(?:mb4)?|oauth2|ed25519|x25519|aes(?:128|256)|[ehr]s256|argon2(?:id?|d)?|pbkdf2|http2|arm64|amd64|win(?:32|64)|ipv[46]|uuidv?[47]|k8s|i18n|2fa)$/i;
 const FILE_NAME = /^[\w./~-]+\.(?:js|ts|json|md|py|rs|swift|html|css|sh|ya?ml|toml|env|log|txt)(?::\d+)*$/i;
 const NAME_PARTS = /[-_./#:@+~=]+/;
 
@@ -200,13 +200,11 @@ function wordLetters(s) {
   return !!pieces && pieces.every((x) => x.length >= 3 && /[aeiouy]/i.test(x) && !/[^aeiouy]{6}/i.test(x));
 }
 
-/* One name in code with a number in it: Uint8Array, oauth2Token, refreshToken2. Two words at least: one word and a
-   number (tiger22) is as likely a password. */
+/* One name in code with a number in it: Uint8Array, oauth2Token, refreshToken2. */
 function wordsAndDigits(s) {
   const numbers = s.match(/\d+/g) || [];
   return /^[A-Za-z]/.test(s) && numbers.length <= 2 && numbers.every((n) => n.length <= 2)
-    && s.split(/\d+/).filter(Boolean).every(wordLetters) && /[A-Za-z]{4}/.test(s)
-    && (s.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g) || []).length >= 2;
+    && s.split(/\d+/).filter(Boolean).every(wordLetters) && /[A-Za-z]{4}/.test(s);
 }
 
 /* A name made of words and short numbers: agent-state-3485, engine/feedguard.js, kosmos#4373, sha256-signed,
@@ -220,7 +218,6 @@ function plainName(v) {
     else if (/^[A-Za-z]+$/.test(part) && wordLetters(part)) words++;
     else if (TECH_WORD.test(part)) words++;
     else if (wordsAndDigits(part)) words++;
-    else if (/^[A-Za-z]{4,}\d{1,2}$/.test(part) && wordLetters(part.replace(/\d+$/, ''))) short++;
     else if (/^(?:[A-Za-z]{1,3}|[A-Za-z]{1,2}\d{1,3}|\d{1,3}[A-Za-z])$/.test(part)) short++;
     else return false;
   }
@@ -241,7 +238,7 @@ const trimEnd = (v) => v.replace(/[.!?:,;)\]}>*_|\\]+$/, '');
 
 function standsIn(v) {
   const inside = BRACKETED.exec(v);
-  return STAND_IN.test(v) || MASKED.test(v) || SHELL_NAME.test(v) || VARIABLE.test(trimEnd(v)) || (!!inside && STANDS_FOR.test(inside[1]) && (plainName(inside[1]) || /^[a-z]+\d{0,3}$/i.test(inside[1])));
+  return STAND_IN.test(v) || MASKED.test(v) || SHELL_NAME.test(v) || VARIABLE.test(trimEnd(v)) || (!!inside && STANDS_FOR.test(inside[1]) && plainName(inside[1]));
 }
 
 /* A call in code, readToken2(session) or a chain of them, z.string().min(8): every name reads as one, and the brackets
@@ -249,7 +246,7 @@ function standsIn(v) {
 function isCall(v) {
   if (!/^[A-Za-z_$][\w$.]*\([^()]*(?:\)(?:\.[A-Za-z_$][\w$]*\([^()]*\)){0,5}(?:\.[A-Za-z_$][\w$]*\([^()]*)?[;,.)}\]]*)?$/.test(v)) return false;
   return v.match(/[A-Za-z_$][\w$.]*(?=\()/g).every((name) => name.split(/[_$.]+/).filter(Boolean)
-    .every((x) => /^[a-z]{1,2}$/.test(x) || wordLetters(x.replace(/^[a-z]{2}(?=[A-Z])/, '')) || wordsAndDigits(x) || TECH_WORD.test(x)));
+    .every((x, i, parts) => (parts.length > 1 && /^[a-z]{1,2}$/.test(x)) || wordLetters(x.replace(/^[a-z]{2}(?=[A-Z])/, '')) || wordsAndDigits(x) || TECH_WORD.test(x)));
 }
 
 /* Something that stands where a value would and is not one: a stand-in, a date, an address, a call in code. */
@@ -272,18 +269,23 @@ function passwordValue(v) {
 /* A secret a machine issued. */
 function issuedValue(v, min) {
   const bare = trimEnd(v);
-  if (bare.length < min || notAValue(bare) || FILE_NAME.test(bare) || (min === MIN_KEY && UUID.test(bare))) return false;
+  if (bare.length < min || notAValue(bare) || (min === MIN_KEY && UUID.test(bare))) return false;
   if (/^\d+$/.test(bare)) return min === MIN_SECRET && bare.length >= MIN_DIGITS;
   return /[A-Za-z]/.test(bare) && !QUANTITY.test(bare) && !plainName(bare) && (/\d/.test(bare) || randomLetters(bare));
 }
 
-/* Does the value beside a label look like a secret? kind: 'password', 'secret', or 'key' (the bare word). */
+/* Does the value beside a label look like a secret? kind: 'password', 'secret', 'credentials', or 'key'
+   (the bare word). */
 function secretValue(raw, kind) {
   // The serialized copy spells a line break as \n: the value ends there, as it does in the post.
   const v = raw.split(/\\(?:[nrtbf"\\]|u[0-9a-f]{4})/)[0];
   if (notAValue(v)) return false;
   const first = v.split(/[&,;]/)[0];                        // the next parameter or list item starts here
   if (kind === 'password') return passwordValue(first) || (!/[&,;][^&,;]*[=:]/.test(v) && passwordValue(v));
+  // credentials: admin/tiger22 is a name and its password. A last part that is itself a name (gh/agent-2) is not.
+  const pair = /^[^\s/:]{1,64}[/:]([^\s/:]+)$/.exec(trimEnd(first));
+  if (kind === 'credentials' && pair && pair[1].length >= MIN_SECRET && passwordValue(pair[1])
+    && !(NAME_PARTS.test(pair[1]) && plainName(pair[1]))) return true;
   const min = kind === 'key' ? MIN_KEY : MIN_SECRET;
   return v.split(/[&,;]/).filter((item, i) => i === 0 || !/[=:]/.test(item))
     .some((item) => item.split(/[)\]}|<>]/).some((part) => issuedValue(part, min)));
@@ -308,7 +310,7 @@ function labelledSecret(s) {
       // A tally (tests_pass: 179/179) is not a password, and beside the other labels a count with a unit or a slash is not
       // one unless the label and its separator say so outright.
       if (m[1] && isTally(trimEnd(m[5]), /^pass$/i.test(m[1]), source === LABELLED)) continue;
-      if (secretValue(m[5], m[1] ? 'password' : m[3] ? 'key' : 'secret')) return true;
+      if (secretValue(m[5], m[1] ? 'password' : m[3] ? 'key' : /^credential/i.test(m[2]) ? 'credentials' : 'secret')) return true;
     }
   }
   return false;
