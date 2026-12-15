@@ -10,8 +10,8 @@
  * serves a page with one download, clicks it, and lists the tabs, twice:
  *   OURS     with Kosmos's launch file: exactly one tab, no hub, the file landed, and a second tab closes by index.
  *   CONTROL  without it: the hub tab must appear, or this check could not see the hub come back (it is then red too).
- * Run by .github/workflows/windows-edgehub-11185.yml on a GitHub-hosted Windows runner. Elsewhere it refuses, unless
- * EDGEHUB_GUARD_FORCE=1 (a Windows computer someone chose to run it on). Exit 0 green, 1 red, 2 refused.
+ * Run by .github/workflows/windows-edgehub-11185.yml on a GitHub-hosted Windows runner. On a Windows computer that is not
+ * a hosted runner it refuses unless EDGEHUB_GUARD_FORCE=1; off Windows it always refuses. Exit 0 green, 1 red, 2 refused.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -23,6 +23,7 @@ const CALL_CAP_MS = 30000;   // per call
 const CLOSE_PROMPT_MS = 10000;   // the #10970 hang was a close that never returned; slower than this is red too
 const SETTLE_POLL_MS = 1000;   // the tab list is read until it holds still: the same count for SETTLE_STABLE reads
 const SETTLE_STABLE = 4;
+const SETTLE_MIN_MS = 8000;   // and never before this, so one tab is trusted only after 8 s
 const SETTLE_MAX_MS = 20000;   // or the hub shows, or this passes; the same wait for both runs
 const HUB = /downloads-hub/;
 
@@ -101,7 +102,7 @@ function edgeVersion() {
   } catch { return 'unknown'; }
 }
 
-/* Reads the tab list until it holds still (SETTLE_STABLE reads with one count), the hub shows, or SETTLE_MAX_MS passes,
+/* Reads the tab list until it holds still (SETTLE_STABLE reads with one count, after SETTLE_MIN_MS), the hub shows, or SETTLE_MAX_MS passes,
    and returns the last read. `list` gives { text }; `sleep` and `now` are injectable for the tests. */
 async function settledTabs(list, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now) {
   const t0 = now();
@@ -113,7 +114,7 @@ async function settledTabs(list, sleep = (ms) => new Promise((r) => setTimeout(r
     if (HUB.test(last.text)) return last;
     counts.push(tabLines(last.text).length);
     const tail = counts.slice(-SETTLE_STABLE);
-    if (tail.length === SETTLE_STABLE && tail.every((n) => n === tail[0])) return last;
+    if (now() - t0 >= SETTLE_MIN_MS && tail.length === SETTLE_STABLE && tail.every((n) => n === tail[0])) return last;
     if (now() - t0 >= SETTLE_MAX_MS) return last;
   }
 }
@@ -170,7 +171,7 @@ function drive(launch, base, outputDir, withClose) {
     };
     const finish = (res) => {
       // Edge runs under the server, and killing the server alone can leave it running (a run where browser_close failed).
-      if (os.platform() === 'win32' && child.pid && child.exitCode === null) {
+      if (os.platform() === 'win32' && child.pid) {   // also after the server died: its Edge can outlive it
         try { cp.execFileSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore', windowsHide: true }); } catch { /* already gone */ }
       }
       try { child.kill(); } catch { /* already gone */ }
