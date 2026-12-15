@@ -28088,7 +28088,7 @@ const server = http.createServer(async (req, res) => {
           for (let i = events.length - 1; i >= 0; i--) {
             const e = events[i];
             if (!e || e.kind !== 'said' || typeof e.text !== 'string' || !e.text.trim()) continue;
-            return { text: e.text.slice(0, 400), ...(e.person === true ? { person: true } : (typeof e.by === 'string' && e.by ? { by: e.by } : {})) };
+            return { text: Array.from(e.text).slice(0, 400).join(''), ...(e.person === true ? { person: true } : (typeof e.by === 'string' && e.by ? { by: e.by } : {})) };
           }
           return null;
         };

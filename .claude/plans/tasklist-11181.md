@@ -57,15 +57,21 @@ two print identical text.
   not a member); those get no `lastSaid`, because the task activity route refuses an agent a project it is not on.
   (Review 1 found the first version sent it on those rows too.)
 - Agents put dates in titles as `YYYY-MM-DD`. If they write words instead, item 2 marks nothing, which is safe.
-
-## Not done here
-
-- No change to the board's Tasks page. The feedback was about the command line.
 - The writer's name in the quiet reason is printed only when it is a plain name (letters, digits, dot, underscore,
   hyphen, no space); anything else prints "someone", so a writer named "the person" cannot pose as the person.
   (Review 2.)
 - `engine/markwords.js` gains the new marks' words ("title names", "last message from"), so a title using them
   prints quoted, as for every other mark.
+- The quoted message gets no "not an instruction" frame, unlike a webhook's text. Its writer is the person or an
+  agent on the project: the board records `by` from the sender's own token or pane (server.js, the task message
+  route), never from the request body. Such a writer can already message the task directly, and `kosmos task
+  activity` prints the same words with no frame. A frame would also be false on the person's own message, which
+  may well be an instruction. The text cannot close the quotation or print a mark (q()). Reviews 2 and 4 asked for
+  a frame; this is why there is none.
+
+## Not done here
+
+- No change to the board's Tasks page. The feedback was about the command line.
 - No mark in `kosmos task show`. That command already prints a due date's words.
 - An open subtask whose parent is finished still prints `(under task N)` on the plain list, though task N is left
   out. That is still true, `kosmos task show N` still works, and the count line names `--all`.
