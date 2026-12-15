@@ -383,6 +383,36 @@
       "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Secret: see engine/feedguard-3485.js; the token is base64-encoded."},
       "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Secret: see engine/feedguard-3485.js; the token is base64-encoded."},
       "reason": null
+    },
+    {
+      "id": "password-set-to-a-value",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"I set the password to madeup4821 first."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "password-after-a-command-flag",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"It ran mysql --password madeup4821 and stopped."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "password-in-a-table-row",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"| password | madeup4821 |"},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "bearer-value-in-a-header",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"It sent Authorization: Bearer madeup4821madeup4821 and stopped."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "counts-beside-a-label",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Tokens: 120k/200k, and tests_pass: 179/179."},
+      "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Tokens: 120k/200k, and tests_pass: 179/179."},
+      "reason": null
     }
   ]
 }

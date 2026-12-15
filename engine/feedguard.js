@@ -179,10 +179,11 @@ const TECH_WORD = /^(?:base(?:32|58|64)(?:url)?|sha(?:1|256|384|512)|md5|utf(?:8
 const FILE_NAME = /^[\w./~-]+\.(?:js|ts|json|md|py|rs|swift|html|css|sh|ya?ml|toml|env|log|txt)(?::\d+)*$/i;
 const NAME_PARTS = /[-_./#:@+~=]+/;
 
-/* Letters that read as words: split at the case changes, every piece has three letters and a vowel. */
+/* Letters that read as words: split at the case changes, every piece has three letters and a vowel, and no piece runs
+   six consonants together. */
 function wordLetters(s) {
   const pieces = s.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g);
-  return !!pieces && pieces.every((x) => x.length >= 3 && /[aeiouy]/i.test(x));
+  return !!pieces && pieces.every((x) => x.length >= 3 && /[aeiouy]/i.test(x) && !/[^aeiouy]{6}/i.test(x));
 }
 
 /* A name made of words and short numbers: agent-state-3485, engine/feedguard.js, kosmos#4373, sha256-signed,
@@ -202,9 +203,9 @@ function plainName(v) {
   return words >= 1 && short <= 2 && digits <= 10;
 }
 
-/* A run of letters in both cases that does not read as words. */
+/* A long run of letters that does not read as words. */
 function randomLetters(v) {
-  return v.length >= 12 && /^[A-Za-z]+$/.test(v) && /[a-z]/.test(v) && /[A-Z]/.test(v) && !wordLetters(v);
+  return v.length >= 12 && /^[A-Za-z]+$/.test(v) && !wordLetters(v);
 }
 
 const trimEnd = (v) => v.replace(/[.!?:,;)\]}>*_|\\]+$/, '');
