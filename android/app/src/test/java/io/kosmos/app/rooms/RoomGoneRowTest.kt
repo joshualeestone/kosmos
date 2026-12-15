@@ -2,11 +2,9 @@ package io.kosmos.app.rooms
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import io.kosmos.app.board.BoardReply
 import io.kosmos.app.board.Rooms
@@ -27,6 +25,9 @@ class RoomGoneRowTest {
 
     @get:Rule val rule = createComposeRule()
 
+    /** A post is one TalkBack stop: its words are in its description (Rooms.spoken), not a text node. */
+    private fun said(n: Int) = hasContentDescription("Post number $n", substring = true)
+
     private fun post(n: Int, mine: Boolean) = mapOf("kind" to "post", "id" to "m$n", "from" to "eli", "operator" to mine,
         "text" to "Post number $n", "at" to "2026-10-22T15:%02d:00.000Z".format(n))
 
@@ -46,9 +47,9 @@ class RoomGoneRowTest {
         val rows = (1..40).map { post(it, mine = it == 39) }
         state.value = read(state.value, 1, rows)
         show()
-        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Post number 5"))
-        rule.onNodeWithText("Post number 5").assertIsDisplayed()
-        assertEquals("premise: the foot is out of sight", 0, rule.onAllNodesWithText("Post number 39").fetchSemanticsNodes().size)
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(said(5))
+        rule.onNode(said(5)).assertIsDisplayed()
+        assertEquals("premise: the foot is out of sight", 0, rule.onAllNodes(said(39)).fetchSemanticsNodes().size)
         return rows
     }
 
@@ -57,13 +58,13 @@ class RoomGoneRowTest {
         state.value = read(state.value, 2, rows.dropLast(1))
         rule.waitForIdle()
         assertEquals("premise: post 40 is gone", "m39", state.value.rows!!.last().id)
-        rule.onNodeWithText("Post number 5").assertIsDisplayed()
+        rule.onNode(said(5)).assertIsDisplayed()
     }
 
     @Test fun controlTheirOwnNewPostIsStillFollowed() {
         val rows = readingFurtherUp()
         state.value = read(state.value, 2, rows + post(41, mine = true))
         rule.waitForIdle()
-        rule.onNodeWithText("Post number 41").assertIsDisplayed()
+        rule.onNode(said(41)).assertIsDisplayed()
     }
 }
