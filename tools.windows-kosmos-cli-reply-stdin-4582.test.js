@@ -111,6 +111,13 @@ test('#11119: a reply whose answer is CUT after it went is a "maybe" (exit 3) th
   assert.equal(takeSaved(cut), 'CUT');
 });
 
+test('#11119 CONTROL: a connect-phase failure that is not a refusal (ENOTFOUND) was not sent: exit 1, not a maybe', async () => {
+  const nf = await run(['reply', '--stdin'], () => { const e = new TypeError('fetch failed'); e.cause = Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }); throw e; }, piped('NF'));
+  assert.equal(nf.code, 1, nf.err);
+  assert.doesNotMatch(nf.err, /may still have happened|may not have been sent/);
+  assert.equal(takeSaved(nf), 'NF');
+});
+
 test('#4582: a reply too large for the board is refused before sending, and kept', async () => {
   const huge = await run(['reply', '--stdin'], kept, piped('"'.repeat(3.5 * 1024 * 1024)));
   assert.equal(huge.code, 2);

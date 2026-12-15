@@ -50,10 +50,10 @@
  * 3 "maybe" -- never 1 for a maybe, which would invite the duplicate a retry
  * sends. Deliberate differences: a TIMEOUT on a task message with no send id is
  * also 3 here (the board may already have recorded it), where install/kosmos says
- * 1; on reply, and on a task message with a send id, any failure not shown to be
- * before the request went is 3 here, where install/kosmos says 3 only for curl's
- * timeout and cut answers (28, 18, 52, 56) and 1 for the rest; and `--help` exits 0
- * having sent nothing, for every verb including whoami.
+ * 1; on the write verbs, which failures count as a maybe: here any failure not
+ * shown to be before the request went, in install/kosmos only curl's timeout and
+ * cut answers (28, 18, 52, 56), and not on every verb; and `--help` exits 0 having
+ * sent nothing, for every verb including whoami.
  */
 
 const fs = require('node:fs');
@@ -1095,7 +1095,7 @@ async function verbReply(ctx, args) {
   if (!r.reached) {
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your reply may have been kept: ' + replyCheck(sentAt));
     // kosmos#11119: any failure call() does not count as not connected (#4373 part B) is a maybe. msg (#4580) decides by
-    // refused instead; this is stricter on purpose: a not-proven refusal or a connect-phase code was not sent.
+    // refused instead, which also asks again after a connect-phase code (ENOTFOUND and the like); here that was not sent.
     if (!r.notConnected) {
       if (fromStdin) keepPipedCopy(ctx, text, true);
       return maybe(ctx.err, 'Kosmos did not answer, so we cannot tell whether it kept that reply. It may still have happened: ' + replyCheck(sentAt));
