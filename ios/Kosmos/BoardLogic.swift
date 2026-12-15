@@ -2320,7 +2320,7 @@ enum Board {
         }
     }
     static func withReactions(_ thread: Thread, at: String, pills: [ChatReaction]) -> Thread {
-        Thread(rows: withReactions(thread.rows, at: at, pills: pills), olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned)
+        Thread(rows: withReactions(thread.rows, at: at, pills: pills), olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned, pinKnown: thread.pinKnown)
     }
 
     // MARK: An unsent draft (kosmos#8958; the board's dm-draft, kosmos#6717)
@@ -2365,7 +2365,7 @@ enum Board {
 
     // The dismissed draft taken out at once (the next read confirms).
     static func withoutDraft(_ thread: Thread, id: String) -> Thread {
-        Thread(rows: thread.rows.filter { $0.draftId != id }, olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned)
+        Thread(rows: thread.rows.filter { $0.draftId != id }, olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned, pinKnown: thread.pinKnown)
     }
 
     // MARK: Deleting the person's own message (kosmos#7614, Josh 10-30; the routes are Mona Lisa's, contract on the card)
@@ -2422,7 +2422,7 @@ enum Board {
     // with that `at`, never an agent's that happens to share the time.
     static func withoutMessage(_ rows: [ChatRow], at: String) -> [ChatRow] { rows.filter { !($0.atRaw == at && $0.who == .person) } }
     static func withoutMessage(_ thread: Thread, at: String) -> Thread {
-        Thread(rows: withoutMessage(thread.rows, at: at), olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned)
+        Thread(rows: withoutMessage(thread.rows, at: at), olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned, pinKnown: thread.pinKnown)
     }
 
     // MARK: A direct conversation's current decision (kosmos#11129; the board's kosmos#11115, PR #11128)
@@ -2473,7 +2473,8 @@ enum Board {
         rows.last { $0.atRaw == p.at && (p.from.isEmpty ? $0.who == .person : $0.who == .agent) }
     }
 
-    // A pin as the Mac keeps one for `row`, pinned by the person now: for the Debug sample chats, which have no Mac.
+    // A pin as the Mac keeps one for `row`, pinned by the person now: the Debug sample chats' pins, and what the strip
+    // shows after a pin whose answer carried no pin of its own, until the next read.
     static func sampleDMPin(_ row: ChatRow, session: String, now: Date = Date()) -> DMPin {
         let scalars = row.text.unicodeScalars
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -3441,6 +3442,9 @@ enum Board {
         var choices: Choices? = nil
         // kosmos#11129: the conversation's current decision (kosmos#11115), nil when none is pinned.
         var pinned: DMPin? = nil
+        // kosmos#11129: the read carried a `pinned` key, null or not: the Mac has the pin routes (kosmos#11128 sends the
+        // key on every read). A Mac from before them answers a pin with 404.
+        var pinKnown = false
     }
 
     // MARK: Answering a question (kosmos#7016; the board's dmChoicesFrom, dmChoicesHtml and dmChoicePress)
@@ -3578,7 +3582,7 @@ enum Board {
     }
     // No thread read, no buttons (dropChoices): the thread without its buttons and without any row's Deny.
     static func withoutChoices(_ t: Thread) -> Thread {
-        Thread(rows: t.rows.map { var r = $0; r.denyOnly = nil; return r }, olderCount: t.olderCount, pinned: t.pinned)
+        Thread(rows: t.rows.map { var r = $0; r.denyOnly = nil; return r }, olderCount: t.olderCount, pinned: t.pinned, pinKnown: t.pinKnown)
     }
 
     // kosmos#8952: a question or permission row with no buttons opens nothing: the board draws none for it either (the same
@@ -3791,7 +3795,8 @@ enum Board {
         else { return nil }
         let parsed = parseRows(rows, idPrefix: "")
         let older = (obj["olderCount"] as? NSNumber)?.intValue ?? 0
-        return Thread(rows: parsed, olderCount: max(0, older), choices: parseChoices(obj), pinned: parseDMPin(obj["pinned"]))
+        return Thread(rows: parsed, olderCount: max(0, older), choices: parseChoices(obj), pinned: parseDMPin(obj["pinned"]),
+                      pinKnown: obj.keys.contains("pinned"))
     }
 
     // The rows of a read. `idPrefix` keeps an earlier page's ids apart from the latest read's and from each other.

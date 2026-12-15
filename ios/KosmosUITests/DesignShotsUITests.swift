@@ -189,7 +189,7 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["pinned by you"].exists, "the strip does not say who pinned it")
             Thread.sleep(forTimeInterval: 1.0)
             keep(app, "11129-dm-pin", dark: dark)
-            let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dana '")).firstMatch
+            let line = app.buttons["dm-pin-line"]
             XCTAssertTrue(line.waitForExistence(timeout: 5), "the decision's line is not a button")
             line.tap()
             Thread.sleep(forTimeInterval: 0.6)   // opened, and the ring is on (it lasts 1.8 s)

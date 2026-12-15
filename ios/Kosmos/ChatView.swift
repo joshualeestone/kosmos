@@ -230,6 +230,7 @@ struct ChatView: View {
     @State private var dmUnpinBusy = false
     @State private var dmPinChangedAt: Int?
     @State private var dmPinNote: String?    // the line a pin refusal put under the composer, cleared by one that works
+    @State private var dmPinRoutes = false   // a read from this Mac carried `pinned` (Thread.pinKnown): it can take a pin
     @State private var chatHeight: CGFloat = 0       // the chat's own height, for the strip's cap
     @State private var pinLinesHeight: CGFloat = 0   // the strip's lines, measured, so it is as tall as they are
     // kosmos#11129: opening the strip goes to the pinned message when it is loaded (ChatList's goTo) and rings it for the
@@ -546,7 +547,7 @@ struct ChatView: View {
             fullRead = false; threadTag = nil   // kosmos#7810
             // kosmos#11129: another account or computer's pin, its Undo and its whole words go; an answer still on its way
             // is dropped by its own epoch check.
-            dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil
+            dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil; dmPinRoutes = false
             if let was = dmPinNote, composerNote == was { composerNote = nil }
             dmPinNote = nil; flashedRow = nil
             replying = nil
@@ -1309,20 +1310,21 @@ struct ChatView: View {
                                 thumbnails: client.thumbnails, states: fileStates, widthShare: widthShare, open: openFile, mine: mine,
                                 faded: false,
                                 spoken: filesSpoken(row, head: head, mine: mine),
-                                actions: row.answerable(by: agent.session) ? replyActionList(row) : [],
+                                actions: (row.answerable(by: agent.session) ? replyActionList(row) : [])
+                                    + (pinAction(row).map { [(name: Board.dmPinAction, run: $0)] } ?? []),   // kosmos#11129
                                 sheet: MessageActionTarget(mine: Set(row.reactions.filter(\.mine).map(\.emoji)),
                                                            react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                                                            reply: row.answerable(by: agent.session) ? { startReply(row) } : nil,
                                                            text: Board.wordsShown(row.text, files: row.attachments),
                                                            delete: Board.canDelete(row) ? { deleteMine(row) } : nil,
-                                                           pin: Board.dmPinOk(row) ? { pinRow(row) } : nil, pinLabel: Board.dmPinAction))   // kosmos#11129
+                                                           pin: pinAction(row), pinLabel: Board.dmPinAction))   // kosmos#11129
                         // kosmos#7083: Reply and the reactions on an agent's message with files too, from its bubble; kosmos#7419:
                         // through the long-press sheet, with Copy text for any message.
                         .messageActions(mine: Set(row.reactions.filter(\.mine).map(\.emoji)),
                                         react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                                         reply: row.answerable(by: agent.session) ? { startReply(row) } : nil, text: Board.wordsShown(row.text, files: row.attachments),   // review 1: the words shown, none for files alone
                                         delete: Board.canDelete(row) ? { deleteMine(row) } : nil,
-                                        pin: Board.dmPinOk(row) ? { pinRow(row) } : nil, pinLabel: Board.dmPinAction)   // kosmos#11129
+                                        pin: pinAction(row), pinLabel: Board.dmPinAction)   // kosmos#11129
                         .overlay(FlashRing(on: flashedRow == row.id))   // kosmos#11129: the strip went to this message
                     if !row.reactions.isEmpty {
                         ReactionPills(pills: row.reactions, toggle: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil, trailing: mine)
@@ -1365,7 +1367,7 @@ struct ChatView: View {
                                    react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                                    reply: row.answerable(by: agent.session) ? { startReply(row) } : nil,
                                    delete: Board.canDelete(row) ? { deleteMine(row) } : nil,
-                                   pin: Board.dmPinOk(row) ? { pinRow(row) } : nil, flashing: flashedRow == row.id,   // kosmos#11129
+                                   pin: pinAction(row), flashing: flashedRow == row.id,   // kosmos#11129
                                    previewImage: row.preview?.image.flatMap { client.previewImages[$0] })
                             .task(id: previewTaskKey(row)) { if let p = row.preview { await client.loadPreviewImage(p) } }
                     }
@@ -1392,7 +1394,7 @@ struct ChatView: View {
                            react: row.answerable(by: agent.session) ? { e in reactTo(e, row) } : nil,
                            reply: row.answerable(by: agent.session) ? { startReply(row) } : nil,
                            delete: Board.canDelete(row) ? { deleteMine(row) } : nil,
-                           pin: Board.dmPinOk(row) ? { pinRow(row) } : nil, flashing: flashedRow == row.id,   // kosmos#11129
+                           pin: pinAction(row), flashing: flashedRow == row.id,   // kosmos#11129
                            previewImage: row.preview?.image.flatMap { client.previewImages[$0] })
                     .padding(.top, first ? 10 : 2)
                     .task(id: previewTaskKey(row)) { if let p = row.preview { await client.loadPreviewImage(p) } }
@@ -2420,6 +2422,7 @@ struct ChatView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("dm-pin-line")
                 .accessibilityValue(dmPinOpen ? "Expanded" : "Collapsed")
                 .accessibilityHint(dmPinOpen ? "Shows one line" : "Shows the whole message")
                 Button { unpinShown(p) } label: {
@@ -2486,6 +2489,11 @@ struct ChatView: View {
     private func pinChanged() {
         dmPinChangedAt = readsStarted
         Task { await read() }
+    }
+
+    // The Pin action for a row: on the rows the board offers it on, once a read has shown this Mac takes a pin.
+    private func pinAction(_ row: Board.ChatRow) -> (() -> Void)? {
+        dmPinRoutes && Board.dmPinOk(row) ? { pinRow(row) } : nil
     }
 
     // "Pin as the current decision", from a message's long-press sheet or VoiceOver (the board's dmPinMessage). An agent's
@@ -2609,6 +2617,7 @@ struct ChatView: View {
             return false
         case .thread(let fresh):
             // kosmos#11129: the current decision, unless this read started before a pin, Unpin or Undo was answered.
+            dmPinRoutes = fresh.pinKnown   // only a fresh read says which Mac answers now; the kept copy may be another's
             if Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt) { applyPin(fresh.pinned) }
             let wasFull = fullRead
             if !small { fullRead = true; threadTag = tag; windowReadShown = mine }   // windowReadShown: kosmos#8221 slice 17
