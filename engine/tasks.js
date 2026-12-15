@@ -1387,6 +1387,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
   let heldFile = false;   // kosmos#9803 review 7: the task already holds a file, so a mark that sends one may replace it
   let replacedNow = null;
   let sentNow = null;   // kosmos#9105: the names of the files this mark sent (null: it sent none)
+  let filesOffOnly = false;   // kosmos#11199: the mark only takes its sender's files off
   let keptOwn = [];   // kosmos#11199: the marker's own files this mark kept without sending them again, for the reply
   let replacedAll = [];   // kosmos#9105: every file this mark replaced or withdrew, each with its name
   let waits = '';   // kosmos#8934: what the mark leaves it waiting on, worked out inside the write
@@ -1439,12 +1440,16 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
          under the checker's name or passes the checks' note rule on an account the checker never gave. Before that rule,
          so a kept note that said how the checks went still says it. */
       // Review 7: and no --commit (a mark that records a commit is new work, so it says its own note).
-      // kosmos#11199: --no-file alone is a correction too: it takes the files off and keeps the note.
-      correction = !said && !print && !sentFiles && !checkNames && !landed && !isPerson && Boolean(sent || dropWaits || dropOwn) && Boolean(t.builtAt) && who !== null && (t.builtBy || null) === who;
+      correction = !said && !print && !sentFiles && !checkNames && !landed && !isPerson && !dropOwn && Boolean(sent || dropWaits) && Boolean(t.builtAt) && who !== null && (t.builtBy || null) === who;
       if (correction && typeof t.builtNote === 'string' && t.builtNote) {
         said = t.builtNote;
         saidSomething = said.replace(/\p{Cf}/gu, '').trim() !== '';
       }
+      /* kosmos#11199 review 1: --no-file with no note is an edit of the mark, not a new one, whoever marked the task last:
+         the note, the marker and the mark's time stay, nobody is told again, and the checks' note rule is not asked (taking
+         a file off says nothing about a check). */
+      filesOffOnly = dropOwn && !said && !landed && Boolean(t.builtAt);
+      if (filesOffOnly && typeof t.builtNote === 'string') said = t.builtNote;
       /* #5705 (user feedback): a task stayed "built" though the work was never done. A task with done-when checks
          (#5152) says what finished means, so an agent's mark on it must say how the checks went; the rules already ask
          for that note, and now a bare mark is refused. The person's mark from the screen never is. After the
@@ -1452,7 +1457,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       /* #8464 item 2: unless every check has been reported MET with kosmos task check. A check reported not met still
          needs the note, to say what is left (review 1: an all-unmet task went built with nothing said). */
       const counts = checkCounts(t);
-      if (!isPerson && !saidSomething && counts && counts.met < counts.total) {
+      if (!isPerson && !saidSomething && !filesOffOnly && counts && counts.met < counts.total) {
         unsaid = counts.total;
         acceptedSaid = (checkResultsOf(t) || []).some((r) => beforeAcceptOf(t, r));
         // Review 8: a withdrawn file counts too; a different file sent after it is a replacement (setBuilt's `withdrawn`).
@@ -1526,7 +1531,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
              no file                 a file                        none               none                         (none)
              file F                  F again (anyone)              kept               kept (+ checker, - sender)   (none)
              file F                  no file, not its sender       kept               + the checker                (none)
-             file F                  no file, its sender           kept               kept                         (none)
+             file F                  no file, its sender, no name  kept               kept                         (none)
              file F                  a different file G            F + its checks     none                         replaced
              file F                  noFile, its sender            F + its checks     (no current file)            withdrawn
              F withdrawn             no file                       F kept             (no current file)            (none)
@@ -1647,8 +1652,11 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
          marker after the first, and must still be able to end the review with the second. A marker who sent any of the
          current files ends it only with a check of another sender's file made in this mark (else checks from before a
          review was asked for again would let a sender's own re-mark end the review it asked for). */
-      const reviewDone = t.builtWaitingOn === 'review' && who !== null
-        && (current.length <= 1 ? (t.builtBy || null) !== who : everyChecked && (!current.some((e) => e.by === who) || checkedOthersNow));
+      /* kosmos#11199 review 1: taking files off is no review, and with one file (or none) neither is a mark by the agent
+         whose file it was: its file now stays through its own mark. */
+      const ownFile = before.some((b) => b.fingerprint && b.by === who);
+      const reviewDone = t.builtWaitingOn === 'review' && who !== null && !dropOwn
+        && (current.length <= 1 ? (t.builtBy || null) !== who && !ownFile : everyChecked && (!current.some((e) => e.by === who) || checkedOthersNow));
       waits = sent || (!isPerson && !dropWaits && !reviewDone && t.builtAt && WAITING_ON.includes(t.builtWaitingOn) ? t.builtWaitingOn : '');
       const landedOnRemoteNow = landed && (landed.onRemote || (t.landedOnRemote === true && t.landedCommit === landed.sha && t.landedRepo === landed.repo));
       /* Review 4: a mark that changes nothing but what it waits on (the hint's advice, followed) is a change, but not new
@@ -1658,7 +1666,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
         && JSON.stringify(files) === JSON.stringify(before)
         && (!landed || (t.landedCommit === landed.sha && t.landedRepo === landed.repo && t.landedOnRemote === landedOnRemoteNow));
       const restSame = Boolean(sameButWaits());
-      waitsOnly = restSame && (t.builtWaitingOn || '') !== waits;
+      waitsOnly = filesOffOnly || (restSame && (t.builtWaitingOn || '') !== waits);   // kosmos#11199: both edit the mark in place
       // kosmos#8934: a change of only what it waits on is a change (sameButWaits holds every other field, the replaced file
       // included: #8307 review 4, so a change to it alone is never skipped as the same mark).
       if (restSame && (t.builtWaitingOn || '') === waits) {
@@ -1685,7 +1693,7 @@ function setBuilt(projectId, n, { by = null, person = false, note = '', refusePe
       const earlier = t.builtAt ? (Array.isArray(t.builtWho) ? t.builtWho : []) : [];
       const builtWho = who && !earlier.includes(who) ? earlier.concat([who]) : earlier;
       changed = {
-        ...withoutBuilt(t), builtAt: waitsOnly && t.builtAt ? t.builtAt : stamp, builtBy: who,   // kosmos#8934 review 5: a correction of the wait is not a new delivery
+        ...withoutBuilt(t), builtAt: waitsOnly && t.builtAt ? t.builtAt : stamp, builtBy: filesOffOnly ? t.builtBy || null : who,   // kosmos#8934 review 5: a correction of the wait is not a new delivery
         ...(isPerson ? { builtByPerson: true } : {}), builtWho,
         ...((t.builtAt && t.builtFreesAll === true) || isPerson ? { builtFreesAll: true } : {}),
         ...(said ? { builtNote: said } : {}),

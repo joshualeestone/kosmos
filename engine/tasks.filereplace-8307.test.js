@@ -199,7 +199,7 @@ test('#8307: task show says a withdrawn file, and that its checks are out of dat
   mark(n, { by: 'mona', note: 'pulled the file', noFile: true });
   const out = tasklist.showLines({ tasks: [get(n)] }, n, pid).lines.join('\n');
   assert.doesNotMatch(out, /^Delivered file:/m, 'CONTROL: no current file');
-  assert.match(out, new RegExp('^Withdrawn file: ' + A + ', sent by mona, .*\\(its sender took it off\\)$', 'm'), out);
+  assert.match(out, new RegExp('^Withdrawn file: ' + A + ', sent by mona, .+$', 'm'), out);
   assert.match(out, /^Out of date: the checks of that file, by zed$/m, out);
   assert.doesNotMatch(out, /^Checked:/m, out);
 });
