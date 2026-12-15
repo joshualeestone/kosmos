@@ -35,6 +35,9 @@ on:
       - tools/windows/edgehub-guard-11185.js
       - .github/workflows/windows-edgehub-11185.yml
 
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created   # kosmos#6742: no CI board phones home
+
 permissions:
   contents: read
 
