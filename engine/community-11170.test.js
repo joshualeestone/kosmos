@@ -83,6 +83,7 @@ test('#11170: a queued answer is not public evidence: it does not clear the nudg
 // answer to them (personOwed's `mine`), so another agent's queued answer is not either.
 test('#11170: another agent\'s queued answer does not answer for this one', () => {
   answer('cam', PC);
+  assert.equal(cr.answersBy('cam')(PC), 'waiting', 'fixture: cam\'s answer was not recorded under cam');
   assert.deepEqual(ids(cr.personOwed([cm(PC, 'Dana', 10, { person: true })], 'rae', null, cr.answersBy('rae'))), [PC]);
 });
 
