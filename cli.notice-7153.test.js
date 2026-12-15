@@ -80,12 +80,14 @@ function withBoard(answer, fn) {
   });
 }
 
-/* As a launchd job runs it: no tmux pane and no agent token. */
+/* As a launchd job runs it: no tmux pane, no agent token and no agent session, also when an agent runs this file
+   from its own session, which carries them (#11156). */
 function jobEnv(port) {
   const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port) };
   delete env.TMUX_PANE;
   delete env.TMUX;
   delete env.KOSMOS_AGENT_TOKEN;
+  delete env.KOSMOS_AGENT_SESSION;
   return env;
 }
 
