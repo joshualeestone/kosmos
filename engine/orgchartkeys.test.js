@@ -468,7 +468,8 @@ test('#4560: a bare 403 or 404 (no provider code) is not blamed on the key: it c
   const p = keys.PROVIDERS.openai;
   assert.equal(keys.refusal(p, 404, {}), 'OpenAI could not read the chart (404). Try again, or use a CSV or Excel export.');
   assert.equal(keys.refusal(p, 403, null), 'OpenAI could not read the chart (403). Try again, or use a CSV or Excel export.');
-  assert.match(keys.refusal(p, 404, { error: { code: 'model_not_found' } }), /cannot use gpt-6\.3-astra/, 'CONTROL: the provider saying so still names the model');
+  assert.match(keys.refusal(p, 404, { error: { code: 'model_not_found' } }), /cannot use gpt-6\.3-astra/,
+    'CONTROL: the provider saying so still names the model');
   // The flat shape ({ code, error: "<message>" }): the code is still read, and the message (here echoing the key) is not.
   const x = keys.PROVIDERS.xai;
   const flat = keys.refusal(x, 400, { code: 'invalid_api_key', error: 'Incorrect API key provided: ' + KEY });
