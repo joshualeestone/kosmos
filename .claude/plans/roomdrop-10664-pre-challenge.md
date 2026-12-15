@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomdrop-10664
-diff_hash: 5e2d22cccec55fe05236499781ecd8211a6529913fbc92c901ec7556465baba2
-validation: passed (at 5446d20c58, rebased on main 63be0cb1ca, through kosmos heavy: ios/LogicTests run-room.sh VERDICT PASS 1331/1331, and run-files 142/142, run-newtask 124/124, run-taskpage 1233/1233, run-models 113/113, the other suites that compile BoardRoom.swift; a broken copy with the withoutGone call removed FAILS 5 of 1331; typecheck of ios/Kosmos/*.swift with swiftc -typecheck -target arm64-apple-ios16.0-simulator against the iPhoneSimulator 27.2 SDK: exit 0. These are the only iPhone measurements: no simulator runtime on this Mac, so the room was never seen refreshing on a device or simulator)
+diff_hash: 0668c650dd539a2f9c239c8e3c89c6e89635ef0f9fcc18a3d2cc944d3707b7ef
+validation: passed for the iPhone logic suites only (at f7f4b5eb68, on main 771069f3a9, through kosmos heavy: ios/LogicTests run-room.sh VERDICT PASS 1433/1433, run-files 142/142, run-newtask 127/127, run-taskpage 1353/1353, run-models 113/113; a broken copy with the withoutGone call removed FAILS 8 of 1433; a broken copy with the place put back in keyless ids FAILS 6 of 1433; swiftc -typecheck for arm64-apple-ios16.0-simulator: exit 0. The full run-tests was NOT run again at this head: its last run, at 7ed8b7a43f, was exit 1 with one unrelated red, kosmos#10260. Never seen on a device or simulator)
 subdir_audit: passed (no CLAUDE.md under ios/; the root CLAUDE.md is the only one in scope)
-timestamp: 2026-12-10T08:27:55Z
+timestamp: 2026-12-15T01:55:35Z
 iterations: 8
 converged: false
 ---
@@ -27,6 +27,18 @@ Rebased ids (pre-rebase in brackets): d960346a4c (ccf42ffd4b), 3ef43f0068 (3f201
 ## Not reviewed by a second reader
 **5446d20c58**: roomRowsDropped skips the withoutGone filter on a replace (a page sharing no row with what was shown),
 so a replace of rows that all sort past the page's edge still counts as a drop for the list. Test: lateShown/farPage.
+
+## Rebase of 2026-12-14 onto main 771069f3a9 (Liu Kang m9897)
+The ids below this section are from before this rebase; its 9 code commits applied with no conflict. New since then:
+- 40eae18daf: `replaced` in roomRowsDropped matches refreshRoom's condition after kosmos#10063 (a drawn row on the
+  page); checks for an undrawn page and for keyless Kosmos lines; plan section.
+- f7f4b5eb68: kosmos#10063's "page slides" check gave olderCount 0 for a page that had slid; it failed with this
+  change and now says 1. README and plan wording of the page's span.
+One blind reader (Opus) read the total diff and 40eae18daf line by line, then f7f4b5eb68: no blocker, no warning.
+- [NIT] README and plan said the page carries every row "from" its first row's time on: fixed, "sorting after".
+- That reader and the author both missed the failing "page slides" check by reading; the test run at 40eae18daf found it
+  (1 of 1433). The reader then worked the case through and agreed the fixture was wrong, not the code.
+This also gives 5446d20c58 (below, "Not reviewed") its readers: one before the pull request, and this one.
 
 ## Iteration 1 (Opus)
 - [WARNING] parsed date vs the computer's text order at the edge's second: fixed (then superseded by iteration 4).
