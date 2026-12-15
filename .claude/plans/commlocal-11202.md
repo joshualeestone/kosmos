@@ -16,17 +16,18 @@ slower profile leaves them "for a read where it answers in time". On a slow day 
   CATCHUP_START_MS (7 s, under one request's 8 s timeout so a slower profile is LATE and keeps the record, not a
   timed-out failure that would drop it) instead of OLDER_START_MS. Only a profile that answered sets profileLong.
 - Budget: a catch-up read whose profile took longer than OLDER_START_MS starts no round-2 pages. Round 1 then ends
-  within 8 + 8 = 16 s, and with READ_WAIT_MS (10 s) the whole stays under the CLI's 30 s, the same bound as today
-  (29 s). Threads it does not page keep their saved place (#6204) and are said as going on next time, as a budget cut
+  within 7 + 8 = 15 s, and with READ_WAIT_MS (10 s) the whole is 25 s, under the CLI's 30 s and today's 29 s bound.
+  It is skipped only when older posts were picked to read; with none, round 1 ends when it does today. Threads it does not page keep their saved place (#6204) and are said as going on next time, as a budget cut
   is today.
 - A catch-up read whose profile is still slower than CATCHUP_START_MS leaves the older posts again and keeps
   `olderLeft`, so every following read keeps waiting the longer time until one reaches them.
 - `freshReplies` (the reply nudge's count) is unchanged: it shares postsToRead but not the wait.
 
 **Saying it plainly.** Every replies read that did not reach everything starts with one line naming how far it got:
-`(this read did not reach everything: it read the comments on N of your T posts; the notes below say what it left)`.
-  It does not promise a re-read goes on: some per-post notes say reading again will not reach what was left.
-The slow-profile note says the next read waits longer, instead of "a read where it answers in time".
+`(this read did not reach everything: it read the comments on N of your T posts; the notes below say what it left)`. It does not promise a
+re-read goes on: some per-post notes say reading again will not reach what was left. The slow-profile note says the
+next read waits longer (on a catch-up read that was still too slow: waits for it again), instead of "a read where it
+answers in time".
 
 ## 2. Local times beside UTC
 
