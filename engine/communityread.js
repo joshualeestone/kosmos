@@ -532,7 +532,7 @@ function answerNote(r) {
    deleted or took it down, or the community refused it, and answering again would undo that choice in public. A state
    added later counts too, so it can only leave a comment unlisted, never invite a second answer. Asked for a person,
    PERSON_ANSWER_NEVER_WENT below is no answer as well. */
-const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // switch_unreadable: see the plan
+const ANSWER_NEVER_WENT = new Set(['not_sent', 'before_on', 'refused_empty']);   // switch_unreadable: PERSON_ANSWER_NEVER_WENT
 /* kosmos#11170: a PERSON is owed an answer (#5623), so for a person (the lookup's second argument, { person: true }) an
    answer that never reached anyone, and that the agent could send again, is no answer either: a setting could not be
    read, it went to the company's community on a public post, or the community refused it. For an agent's comment
