@@ -543,19 +543,19 @@ function answersBy(reader) {
   let mine;
   try { mine = require('./communitystatus').itemsFor(reader); } catch { return null; }
   if (!Array.isArray(mine)) return null;
-  const there = new Set(); const waiting = new Set(); const handled = new Set(); const forAgents = new Set();
+  const there = new Set(); const waiting = new Set(); const handled = new Set(); const agentOnlyHandled = new Set();
   for (const x of mine) {
     if (!x || x.kind !== 'comment' || !x.reply || typeof x.replyTo !== 'string' || !x.replyTo) continue;
     const k = x.replyTo.toLowerCase();
     if (COMMENT_THERE.has(x.state)) there.add(k);
-    else if (PERSON_ANSWER_NEVER_WENT.has(x.state)) forAgents.add(k);
+    else if (PERSON_ANSWER_NEVER_WENT.has(x.state)) agentOnlyHandled.add(k);
     else if (COMMENT_GONE.has(x.state)) { if (!ANSWER_NEVER_WENT.has(x.state)) handled.add(k); }
     else waiting.add(k);
   }
   return (cid, opts) => {
     const k = typeof cid === 'string' ? cid.toLowerCase() : '';
     return there.has(k) ? 'there' : waiting.has(k) ? 'waiting' : handled.has(k) ? 'handled'
-      : forAgents.has(k) && !(opts && opts.person === true) ? 'handled' : null;
+      : agentOnlyHandled.has(k) && !(opts && opts.person === true) ? 'handled' : null;
   };
 }
 /* The words a post's header line ends with, from the marks above. */
@@ -1079,7 +1079,7 @@ const byPos = (a, b) => (a.ts - b.ts) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0
  * comment is owed ONLY when its whole thread is visible (every reply the service counts is in hand); otherwise it is
  * unknown this pass and is not told. Missing a tell is the side to fail on: a duplicate public reply cannot be taken back.
  * kosmos#11170: answerOf (answersBy's lookup, optional) leaves out a comment this board has a --reply-to answer to, as
- * agentOwed does: a queued answer is not public yet, so the thread alone read it as owed and the read and the nudge kept
+ * agentOwed does, except the answers PERSON_ANSWER_NEVER_WENT names: a queued answer is not public yet, so the thread alone read it as owed and the read and the nudge kept
  * bringing it back. Asked with { person: true }. It is not counted as seen answered (`answered` stays public evidence
  * only), so the nudge keeps its record untold.
  *   [{ x (the comment), parent (its top comment's id, '' for a top comment) }]
