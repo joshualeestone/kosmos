@@ -290,6 +290,7 @@ const USAGE = {
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
   version: 'Usage: kosmos version   (also --version or -v: the version of this Kosmos and the build it was made from; sends nothing)',
+  marketplace: 'Usage: kosmos marketplace on|off|status   (on: Create a Team of Agents opens the marketplace; off: it opens the Team step)',   // kosmos#11131
   language: 'Usage: kosmos language   (the language your agents write to you in, and where Settings > Automatic read it on this computer)',
   images: 'Usage: kosmos images --how   (how to make or change a picture with what is connected here)\n'
     + '       kosmos images make --request-file <file> --to <new file>.png [--picture <file>] [--agreed]   (make or change one with the OpenAI account connected here; without --agreed it only checks and sends nothing. Exit 0 saved, 4 ask the person first, 2 a mistake in the command, 1 anything else)',   // kosmos#10695
@@ -5527,6 +5528,40 @@ async function verbAccounts(ctx) {
 /* kosmos#5080 item 4, as install/kosmos cmd_language: the language agents write to the person in, and where Automatic
    read it on this computer, from GET /api/agent-language. The words live once, in engine/languageline.js, which the Mac
    cmd_language runs too. Board token only, as accounts. */
+/* kosmos#11131, as install/kosmos cmd_marketplace (kosmos#10403): the person's switch for the team marketplace, with the
+   Mac's words and exits. It goes with the board token and no agent token. An agent may read it (status) but not change
+   it: on and off refuse before anything is sent when this session has an agent token. The route's own refusal of an
+   agent token is the boundary; this is the deterrent, as on the Mac. */
+async function verbMarketplace(ctx, args) {
+  if (args.length !== 1 || !['on', 'off', 'status'].includes(args[0])) { ctx.err(USAGE.marketplace); return 2; }
+  const want = args[0] === 'status' ? null : args[0] === 'on';
+  if (want !== null && ctx.agentToken()) {
+    ctx.err('The marketplace switch is your person\'s to change, not an agent\'s. Tell the person who runs this computer: kosmos marketplace ' + args[0]);
+    return 1;
+  }
+  const r = want === null
+    ? await ctx.call('GET', '/api/marketplace-setting', undefined, { agent: false })
+    : await ctx.call('PUT', '/api/marketplace-setting', { on: want }, { agent: false });
+  if (!r.reached) return ctx.unreachable(want === null ? 'read that setting' : 'change that setting');
+  const j = r.json && typeof r.json === 'object' ? r.json : null;
+  if (j && j.ok === true && typeof j.on === 'boolean') {
+    ctx.out(j.on ? 'The marketplace is on: Create a Team of Agents opens it the next time New Agent opens.'
+      : 'The marketplace is off: Create a Team of Agents opens the Team step.');
+    return 0;
+  }
+  if (j && j.ok === false && j.on === false) {
+    ctx.out('Kosmos cannot read the marketplace setting, so it is off. Run kosmos marketplace on or off to set it again.');
+    return 1;
+  }
+  if (j && typeof j.error === 'string') {
+    const because = ctx.refusedBy(r) || 'it did not say why';
+    ctx.out((want === null ? 'Kosmos could not say: ' : 'Kosmos did not change it: ') + because + '.');
+    return 1;
+  }
+  ctx.out('This Kosmos did not understand that: it may be older than kosmos marketplace. Update it, then run this again.');
+  return 1;
+}
+
 async function verbLanguage(ctx) {
   const r = await ctx.call('GET', '/api/agent-language', undefined, { agent: false, timeoutMs: 30000 });
   if (!r.reached) return ctx.unreachable('read which language agents write in');
@@ -5972,6 +6007,7 @@ const VERB_HANDLERS = {
   images: verbImages,   // kosmos#10695
   accounts: verbAccounts,
   language: verbLanguage,
+  marketplace: verbMarketplace,   // kosmos#11131
   connect: verbConnect,
   'whats-new': verbWhatsNew,   // kosmos#7411
   version: verbVersion,   // kosmos#8309
@@ -6045,6 +6081,7 @@ const DESCRIBE = {
   images: 'how to make or change a picture with what is connected here (--how)',
   accounts: 'list the provider accounts and whether each is signed in',
   language: 'the language agents write to you in, and where Automatic read it',
+  marketplace: 'turn the team marketplace on or off, or see which (on: Create a Team of Agents opens it)',
   connect: 'connect an outside service with its token',
   'whats-new': 'what changed in each version, and which fixes need your agents restarted',
   version: 'say which version and build of Kosmos this is (also --version or -v)',
