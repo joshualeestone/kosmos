@@ -1044,6 +1044,23 @@ test('#11144: after the task is renamed, the first holder\'s part is still the t
   } finally { w.restore(); }
 });
 
+test('#11144: a part stored before addedVia existed is still read as a separate part when it is not part 1', () => {
+  const w = world([{ name: 'odfirst' }, { name: 'odsecond' }]);
+  try {
+    const n = taskOn(w, w.key.odfirst, 'ship the album');
+    assert.ok(tasks.addPart(w.pid, n, { sentence: 'mix the tracks', who: w.key.odsecond }).ok !== false, 'fixture: addPart refused');
+    const all = projects.readAll();
+    const row = all.find((p) => p.id === w.pid).tasks.find((x) => x.number === n);
+    for (const y of row.parts) delete y.addedVia;
+    projects.writeAll(all);
+    const back = projects.readAll().find((p) => p.id === w.pid).tasks.find((x) => x.number === n);
+    assert.ok(back.parts.every((y) => !('addedVia' in y)), 'fixture: addedVia still stored, so this test proves nothing');
+    assert.ok(tasks.setBuilt(w.pid, n, { by: w.key.odfirst, note: 'done my share' }).ok, 'fixture: the mark refused');
+    const mine = pass(w).calls.find((c) => c.session === w.key.odsecond);
+    assert.ok(mine && mine.text.includes('Your own part, "mix the tracks", is still open.'), mine && mine.text);
+  } finally { w.restore(); }
+});
+
 test('#11144: a holder whose part is closed is not listed, and does not count toward two holders', () => {
   const w = world([{ name: 'clfirst' }, { name: 'clsecond' }, { name: 'clthird' }]);
   try {
