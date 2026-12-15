@@ -834,7 +834,8 @@ struct RoomView: View {
     // the same post as the same kind again. Outside the thread, so paging never moves it.
     @ViewBuilder private var pinStrip: some View {
         let pins = store.pins[project.id] ?? []
-        let undo = pinUndo.flatMap { u in pins.contains { $0.kind == u.pin.kind } ? nil : u }
+        // Not after a switch to another account or computer: there its post id names a different post.
+        let undo = pinUndo.flatMap { u in pins.contains { $0.kind == u.pin.kind } || u.epoch != store.clientForChat.chatEpoch ? nil : u }
         if !pins.isEmpty || undo != nil {
             // Exactly its lines' measured height while that is under the cap, and the cap with the lines scrolling inside it
             // past that. A maxHeight frame alone would grow to the cap whenever the room offers more. The cap is a share of
@@ -928,6 +929,7 @@ struct RoomView: View {
         guard !pinsBusy.contains(p.kind) else { return }
         pinsBusy.insert(p.kind)
         Task {
+            let epoch = store.clientForChat.chatEpoch   // read as the request goes, the account the answer is for
             let ok = await store.unpin(p.kind, in: project.id)
             pinsBusy.remove(p.kind)
             guard let ok else { return }
@@ -940,7 +942,7 @@ struct RoomView: View {
             // A pin whose post is gone gets no Undo: it could only fail.
             if p.row != nil {
                 pinUndoToken &+= 1
-                pinUndo = PinUndo(pin: p, token: pinUndoToken, epoch: store.clientForChat.chatEpoch)
+                pinUndo = PinUndo(pin: p, token: pinUndoToken, epoch: epoch)
                 expirePinUndo(pinUndoToken, after: Board.roomPinUndoSeconds)
             } else {
                 pinUndo = nil
