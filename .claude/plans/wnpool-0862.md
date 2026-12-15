@@ -13,7 +13,9 @@ Asked by Splinter 12-14 18:11, done the way wnpool-0861 (#11087) did 0.8.61. Bra
   --onto its parent, then rebuild) if Josh does not say "on for everyone".
 - A What's New screen in docs/browser-checks/mobile-shots.js that opens the window from the branch's own built file,
   in the Mac view and the Windows view, so every release's window can be shot the same way.
-- Shots of the window, light and dark, Mac and Windows, with the band, in ~/work/design-shots/kosmos-11126.
+- Shots of the window, light and dark, Mac and Windows, in ~/work/design-shots/kosmos-11126. The band is #11110's code,
+  so the shots come from a LOCAL merge of #11110's head (99cfd4a54f) into this branch, never pushed; the shot commit
+  is named on the card.
 - A DRAFT PR, rebased on main and re-read until the cut; it merges last. No merge under a hold.
 
 ## Cumulative window (how the build picks)
@@ -25,10 +27,31 @@ If 0.8.61 IS promoted first (review 1, measured offline with 0.8.61's five marke
 0.8.62 items. With none (both droppable commits dropped and nothing else new), the build refuses ("no highlights"),
 and the cut needs either a new item or KOSMOS_CUT_NO_WHATS_NEW=1. The shots taken now show the 0.8.62 tiles with
 0.8.61's beside them, which is the state only while 0.8.61 stays unpromoted.
-Rebase at the cut (review 3, merge-tree measured): this branch conflicts with PR #11128 in
+Rebased onto main after #11128 merged (done 12-14 evening; both helpers kept). Review 3 had measured that this branch
+conflicts with PR #11128 in
 docs/browser-checks/mobile-shots.js, since both add a helper right after UNREAD_DOCS_10274 (whatsNewWindow here,
 dmPinGo there) and SCREENS entries. Keep both helpers and both sets of entries. #11117 and #11110 merge cleanly.
 
 ## Source
 Merged to main after the 0.8.61 freeze f88e7e2a5d, up to 5698fb421d: only the 0.8.61 What's New and the version bump
 (both release work). Nothing user-facing yet; main is under the 0.8.61 merge hold. Re-read at each rebase.
+
+## The pin highlight, and the 0.8.61 promote recorded
+"Pin the current decision in a chat": In a conversation with an agent, Pin as the current decision, in a message's
+... menu, keeps it above the chat. A click opens it in full. From PR #11128 (Baron, head b3be15d8eb, #11115), per
+Splinter 18:18: the menu item is "Pin as the current decision" in the message menu that "..." ("More actions for this
+message") opens on a stored direct message, the person's or the agent's; the strip (#d-dmpin) sits above the thread. Review 2 found the
+pin kept only the first 280 characters (engine/chatpins.js EXCERPT_MAX), so "a click opens it in full" came out;
+Baron's 4a14768115 to b3be15d8eb (Splinter 18:40) reads the whole message when the strip opens on a cut pin (GET
+.../thread/pin, chatpins.pinWords), and while it reads, or when it cannot, the strip says the words are shortened. So
+the clause is back. "keeps it above the chat" rather than "keeps that message": the clause needs the room (137 of 140). Mac and Windows (one page); the iPhone comes later (#11129), and the iPhone never shows What's New anyway.
+Rank 2: second in the window, behind 0.8.61's rank 1 (the room pin); third with the marketplace in. True ONLY once #11128 merges: if it misses the
+0.8.62 freeze, drop it: it is not the last commit, so drop the marketplace commit first (or resolve the pool, window
+and plan by hand), drop this one, put the marketplace back if it stays, and rebuild. Left out of the line: that the agent can pin too, and that a newer pin
+replaces the old one (the line stays one sentence a person acts on).
+It displaces "Conversations keep your place" (0.8.61, Mac only, rank 5): a newer rank 2 sorts ahead of 0.8.61's rank 2
+to 5 and the window holds five, so that tile leaves the Mac window and stays pending (Windows never had it).
+Merged to main as 216b6e9c3b (Baron, merged 20:09 CST, from GitHub), so this is no longer droppable. 0.8.61 was promoted to prod at 20:12
+(verified served, Mac and Windows, on #11086): the pool records prod 0.8.61 and marks 0.8.61's five shown, so the
+window now holds only items new since 0.8.61. Without a new item the build refuses ("no highlights"); this one is it.
+More merges before the 0.8.62 freeze add theirs at the cut.

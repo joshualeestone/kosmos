@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.60",
+  "lastProd": "0.8.61",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5334,7 +5334,12 @@
       "icon": "chat",
       "rank": 1,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.61",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "The phone apps, from Settings",
@@ -5342,7 +5347,12 @@
       "icon": "phone",
       "rank": 2,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.61",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "A removed Claude account stays removed",
@@ -5350,7 +5360,12 @@
       "icon": "shield",
       "rank": 3,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.61",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "The Assigner says why",
@@ -5358,7 +5373,12 @@
       "icon": "tasks",
       "rank": 4,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.61",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "Pin a post from the command line",
@@ -5367,7 +5387,11 @@
       "rank": 206,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "kosmos remind",
@@ -5376,7 +5400,11 @@
       "rank": 207,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "kosmos asks",
@@ -5385,7 +5413,11 @@
       "rank": 208,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "kosmos project list --mine",
@@ -5394,7 +5426,11 @@
       "rank": 209,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "kosmos agent teams",
@@ -5403,7 +5439,11 @@
       "rank": 210,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "Did they answer your buttons",
@@ -5412,7 +5452,11 @@
       "rank": 211,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "kosmos task review",
@@ -5421,7 +5465,11 @@
       "rank": 212,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "A hold can wait for an outside event",
@@ -5430,7 +5478,11 @@
       "rank": 213,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "A repeating run can name its file",
@@ -5439,7 +5491,11 @@
       "rank": 214,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "Conversations keep your place",
@@ -5450,7 +5506,11 @@
       ],
       "rank": 5,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.61",
+      "shipped": {
+        "mac": "0.8.61"
+      }
     },
     {
       "title": "Rooms warn before the automatic pause",
@@ -5459,7 +5519,11 @@
       "rank": 215,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "kosmos update --status",
@@ -5468,7 +5532,11 @@
       "rank": 216,
       "notesOnly": true,
       "since": "0.8.61",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61",
+        "windows": "0.8.61"
+      }
     },
     {
       "title": "The team marketplace, redesigned",
@@ -5480,10 +5548,21 @@
       "rank": 217,
       "notesOnly": true,
       "since": "0.8.61",
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.61"
+      }
+    },
+    {
+      "title": "Pin the current decision in a chat",
+      "line": "In a conversation with an agent, Pin as the current decision, in a message's ... menu, keeps it above the chat. A click opens it in full.",
+      "icon": "chat",
+      "rank": 2,
+      "since": "0.8.62",
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.60",
+  "lastProdWin": "0.8.61",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
