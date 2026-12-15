@@ -29,6 +29,8 @@ The last review round of #11129 left two warnings:
 - Five more fail the wiring checks: a focus binding deleted, `expireUndo`'s arms swapped, pinShown's guard dropped, its clear moved below the set, and its appear hook moved to another view. Every mutant ran in a scratch copy, which was restored afterwards.
 
 ## Not done, and why
+- Round 8 (the last, whole branch): no BLOCKER. Its two WARNINGs stay on this card, which stays open for the VoiceOver check after merge: (1) the focus half runs no test; whole-body source text cannot fail on focus that never lands, for example a 0.05 s delay too short on a device. (2) The weakest premise: `wantPinFocus` trusts `pinDrawn` as "a copy is drawn now", but a copy removed in the same state change whose onDisappear has not fired yet still counts, so the set can land on a button that is going; the request then waits for the next copy's `pinShown`, which retries, so the harm is bounded to a missed move when no new copy comes.
+- The 4 pt keeps one line in place only at default text sizes: at the largest accessibility sizes one footnote line plus 8 pt passes 44 pt, so it moves there too.
 - A copy rebuilt while a request stands clears focus and sets it again, so VoiceOver may announce the button twice. Not measured.
 - A request is for a kind of button, not a pin: if a read swaps in a different pin with its own Unpin inside the 1 s window, focus lands on that Unpin. Rare, and the same cost as bringing back a person who moved away.
 - `wantPinFocus` clears focus before setting it. That releases nothing today, because the button that held focus has always just gone (Unpin after an Unpin, Undo after an Undo); a future caller from a button that stays would lose focus for 0.05 s.
