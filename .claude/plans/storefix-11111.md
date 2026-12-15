@@ -1,16 +1,18 @@
-# storefix-11111: no focus ring on the store's titles, no App Store badge over the store
+# storefix-11111: no notched ring on the store's titles, no App Store badge over the store
 
-Card: kosmos#11111 (marketplace on by default). Splinter, 2026-12-14 18:27, from Homer's Windows shots of the store (shot 3, a team's page): two defects to fix before Josh's yes.
+Card: kosmos#11111 (marketplace on by default). Splinter, 2026-12-14 18:27, from Homer's Windows shots of the store (shot 3, a team's page): two defects to fix before Josh's yes. His words: hide the ring on a focus from code; a keyboard focus keeps it.
 
 ## 1. A notched ring round the page title
-`#cstep-market-title` (Discover) and `#mk-team-title` (a team's page) carry tabindex -1 and get focus from code when their screen opens, so a screen reader moves to it. Chromium (the Windows app's engine) draws its focus ring on that focus when the last input was a key. Neither is ever a Tab stop, so all of their focus comes from code: `#cstep-market-title:focus, #mk-team-title:focus { outline: none; }` takes away only that ring. Other controls keep theirs.
+`#cstep-market-title` (Discover) and `#mk-team-title` (a team's page) carry tabindex -1, and the page focuses them when their screen opens so a screen reader moves there. Chromium (the Windows app's engine) draws its own notched ring on that focus when the last input was a key, for instance Enter on a tile or on a heading in the side list. That landing is a keyboard user's only mark of where they are, so it is kept, restyled; only the browser's own ring goes:
+- `:focus { outline: none; }`: after a click, no ring;
+- `:focus-visible { outline: 2px solid var(--label-3); outline-offset: 4px; border-radius: 4px; }`: after a key, the designed ring, as the first-run headings have (`.fr-body h2`).
 
 ## 2. The App Store badge over a team's workflow chart
-The badge is fixed at the bottom left at 1160 wide and over (with a pointer that hovers); a team's page draws its workflow chart into that corner. The badge already hides wherever something stays in that corner (the one-screen layout, the Tasks Close them bar). It now also hides while New Agent shows the store or a team's page: `body:has(#panel-create:not([hidden]) :is(#cstep-market, #cstep-marketteam):not([hidden])) .sbadge`. The CSS is shared, so the Mac app gets it too; the badge showed there on the same pages.
+The badge is fixed at the bottom left at 1160 wide and over (with a pointer that hovers); a team's page draws its workflow chart into that corner. The badge already hides wherever something stays in that corner (the one-screen layout, the Tasks Close them bar). It now also hides while New Agent shows the store or a team's page: `body:has(#panel-create:not([hidden]) :is(#cstep-market, #cstep-marketteam):not([hidden])) .sbadge`. The CSS is shared, so the Mac app gets it too; the badge showed there on the same pages. Other New Agent screens keep the badge: none draws into that corner as the chart does, and the Role step is checked to keep it.
 
 ## Checks
-- `render-storebadge-10934.js`: the store and a team's page in New Agent show no badge (both engines); CONTROL: a team page left unhidden while New Agent is closed still shows it. Without the rule the two arms fail in both engines.
-- `render-marketplace-10403.js`: with the last input a key, both titles focused from code draw no ring; CONTROL (Chromium): the Add button focused the same way keeps its ring. Without the rule the two title arms fail in Chromium. WebKit draws no ring on a focus from code at all, so there they pass either way.
+- `render-storebadge-10934.js`: the store and a team's page in New Agent show no badge (both engines). Two CONTROLs: a team page left unhidden while New Agent is closed still shows it, and New Agent open on its Role step still shows it. Without the rule the two arms fail in both engines.
+- `render-marketplace-10403.js`: each title focused after a click draws no ring; focused after a key, Chromium draws the designed 2px ring and neither engine draws the browser's own (auto) one. Without both rules the key arms fail in Chromium (auto); without the designed ring they fail too (none). WebKit draws no ring on a focus from code, so there the key arms only rule out auto.
 
 ## Weakest premise
-That the two titles are never reached by the keyboard. If one ever becomes a Tab stop, this rule would hide its ring; the checks would not see it, since they focus from code.
+That `:focus-visible` after a focus from code follows the last input in the Windows app as it does in Chromium here. The checks run Playwright's Chromium, not the app's own WebView2 build.
