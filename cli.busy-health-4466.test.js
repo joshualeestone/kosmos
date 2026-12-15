@@ -1164,4 +1164,3 @@ test('#4466 the installer starts the board with KOSMOS_RECLAIM_BUSY=1 (right aft
   assert.ok(others.length >= 1);
   for (const l of others) assert.match(l, /kosmos" (stop|restart) --force/, 'every installer stop/restart: ' + l);
 });
-

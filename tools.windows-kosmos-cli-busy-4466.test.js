@@ -259,3 +259,27 @@ test('#11123 Windows: task close of several, one cut: a maybe (exit 3), never "I
   assert.equal(await cli.main(['task', 'close', 'proj', '4', '5', '6'], t.io), 1, t.err());
   assert.match(t.err(), /did not answer in time, so we could not close task 5/);
 });
+
+/* kosmos#11123 (review round 2): a verb whose timeout says a rerun is safe says so after a cut too; a claim cut is a
+   maybe that says to ask again (it says whose the post is); msg --status is a read; a cut close beside a refused one is
+   still a maybe. */
+test('#11123 Windows: a cut keeps each verb\'s own rerun advice (reply-channel, claim), a read stays a read (msg --status)', async () => {
+  const rc = sequence([reset()]);
+  assert.equal(await cli.main(['reply-channel', 'Discord'], rc.io), 3, rc.err());
+  assert.match(rc.err(), /did not finish answering, so we could not set your reply channel\. It may have been done; running it again is safe\./);
+  const cl = sequence([reset()]);
+  assert.equal(await cli.main(['claim', 'proj', 'm3'], cl.io), 3, cl.err());
+  assert.match(cl.err(), /did not finish answering\. Run the same command again: it is safe/);
+  assert.doesNotMatch(cl.err(), /check before doing it again|Is it running/);
+  const st = sequence([reset()]);
+  assert.equal(await cli.main(['msg', '--status', 'm12'], st.io), 1, st.err());
+  assert.match(st.err(), /could not check that message\. Try again in a minute\./);
+});
+
+test('#11123 Windows: a cut close beside a refused one is still a maybe (exit 3)', async () => {
+  const refused = '{"ok":false,"error":"no such task"}';
+  const s = sequence([refused, reset()]);
+  assert.equal(await cli.main(['task', 'close', 'proj', '4', '5'], s.io), 3, s.err());
+  assert.match(s.err(), /Could not close task 4: no such task\./);
+  assert.match(s.err(), /could not close task 5\. It may still have happened/);
+});

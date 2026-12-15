@@ -7,6 +7,9 @@ Cards: kosmos#11123 (Windows verbs) and kosmos#11122 (Mac post's exit code), one
 - call() records `lastNotConnected`.
 - unreachable() has a case for it, after the not-proven and timeout cases: "Kosmos did not finish answering, so we could not <what>." A read adds "Try again in a minute." and exits 1 (it changed nothing). A write adds "It may still have happened: check before doing it again." and exits 3, the Windows CLI's code for a maybe.
 - `task close` of several tasks has its own words for a lost close; a cut there now says the same as a single close and exits 3. A timeout there keeps its words and exit 1, as a single close's timeout does.
+- A verb whose timeout says "running it again is safe" passes `{ safeAgain: true }`, so a cut says the same (eleven call sites: task changes, mark, project pause and mark, reply-channel, role, record, report check).
+- `claim`: a cut is a maybe that says to run the same command again (it says whose the post is), as its timeout does. `msg --status` is a read, so its cut says try again and exits 1.
+- In a many-task close, a close that may have happened is exit 3 even beside a refused one.
 - The final "Is it running?" is left for a failure that never connected and was not refused (ENOTFOUND and the other connect-phase codes).
 
 ## Mac
@@ -16,7 +19,8 @@ Cards: kosmos#11123 (Windows verbs) and kosmos#11122 (Mac post's exit code), one
 - `tools.windows-kosmos-cli-busy-4466.test.js`: a reset on a read (room: exit 1, try again), on two writes (report, react: exit 3, check first), and on the second of three task closes (exit 3, the rest not tried; the same close timed out stays exit 1). None says "Is it running".
 - Its CONTROL and `tools.windows-kosmos-cli-community-4330.test.js`'s "unreachable" arm used a bare fetch failure with no cause as the stand-in for a board that is off. #11119 made that shape a maybe (it cannot be told from a cut), so both stand-ins carry ENOTFOUND, a board never reached, and still assert "Is it running". The CONTROL's name says so.
 - `cli.busy-health-4466.test.js`: post cut twice, and cut then refused, now assert exit 3 (they asserted only "not 0").
-- Mutants: the unreachable() case removed fails three Windows arms; the close loop's cut case removed fails its arm; Mac post back at exit 1 fails two tests.
+- Round 2's arms: reply-channel cut (exit 3, rerun is safe), claim cut (exit 3, run it again), msg --status cut (exit 1, try again), a cut close beside a refused one (exit 3).
+- Mutants: the unreachable() case removed fails three Windows arms; the close loop's cut case removed fails its arm; Mac post back at exit 1 fails two tests; each round-2 fix removed fails its arm.
 
 ## Not in this PR (kosmos#11125)
 - The Mac's other write verbs (report, react, a task message with no send id, and more) exit 1 after a cut with the busy "may still have happened" words; their Windows twins now exit 3. A deliberate split until the Mac side is done.
