@@ -149,23 +149,35 @@ const MIN_SECRET = 8;      // issued by a machine: shorter is a word, a count or
 const MIN_KEY = 16;        // the bare word `key` is the most ordinary label (cache key, key: value)
 const MIN_DIGITS = 12;     // digits alone beside `token` are a count until they are longer than any count
 const MAX_VALUE = 512;     // far above any real credential; bounds the scan
-const KEY_LABEL = '(?:api|access|secret|private|auth|encryption|signing|master|service|account|client|shared|deploy|licen[cs]e|ssh)[ _-]?keys?';
-const LABEL = '(?:(passwords?|passwd|passphrases?|passcodes?|pwd|(?<=_)pass)|(secrets?|tokens?|credentials?|' + KEY_LABEL + ')|(?<![A-Za-z])(?<!public[ _-])(key))'
-  + '((?:_[A-Za-z0-9]{1,16}){0,2})';                        // GITHUB_TOKEN_PROD, SECRET_KEY_BASE: upper case only, checked below
+const KEY_LABEL = '(?<!public[ _-])(?:api|access|secret|private|auth|encryption|signing|master|service|account|client|shared|deploy|licen[cs]e|ssh)[ _-]?keys?';
+const LABEL = '(?:(passwords?|passwd|passphrases?|passcodes?|pwd|(?<=_)pass)|(secrets?|tokens?|credentials?|' + KEY_LABEL + ')|(?<![A-Za-z])(?<!(?:public(?:[ _-][a-z]{1,12})?|cache|primary|foreign|idempotency)[ _-])(key))'
+  + '((?:_[A-Za-z0-9]{1,16}){0,2})';                        // GITHUB_TOKEN_PROD, SECRET_KEY_BASE; a name such as token_count is let by below
 const QUOTES = '(?:\\\\{0,3}["\'`*]){0,3}';                  // a backslash before it: JSON quoted inside a command or a log line
 const VALUE = '(?=([^\\s"\'`]{' + MIN_PASSWORD + ',' + MAX_VALUE + '}))';
-const LABELLED = new RegExp(LABEL + QUOTES + '\\s{0,3}[:=]{1,3}>?' + QUOTES + '\\s{0,5}' + QUOTES + VALUE, 'gi');
-const SPOKEN = new RegExp(LABEL + '\\s{1,3}(?:is|was)(?:\\s{1,3}(?:now|set to))?:?\\s{1,3}' + QUOTES + VALUE, 'gi');
+const LIST_START = '(?:\\[\\s{0,3}(?=\\\\{0,3}["\']))?';       // "tokens": ["..."]
+const LABELLED = new RegExp(LABEL + QUOTES + '\\s{0,3}[:=]{1,3}>?' + QUOTES + '\\s{0,5}' + LIST_START + QUOTES + VALUE, 'gi');
+/* The ways a label reaches its value without a separator, each bounded: "the password for the test box is ...",
+   "set the password to ...", `--password ...`, and a table row. */
+const LOOSE = Object.freeze([
+  LABEL + '(?:\\s{1,3}(?:for|of|on|in|to)(?:\\s{1,3}[\\w.-]{1,24}){1,5}?)?\\s{1,3}(?:is|was)(?:\\s{1,3}(?:now|set to))?:?\\s{1,3}',
+  '(?:set|reset|chang(?:ed?|ing)|updat(?:ed?|ing))\\s{1,3}(?:[\\w\'-]{1,16}\\s{1,3}){0,3}' + LABEL + '\\s{1,3}to:?\\s{1,3}',
+  '--[\\w-]{0,20}' + LABEL + '\\s{1,3}',
+  LABEL + QUOTES + '\\s{0,3}\\|\\s{0,3}',
+].map((s) => new RegExp(s + QUOTES + VALUE, 'gi')));
+/* token_count, secret_name: the suffix says the value is about the secret, not the secret. */
+const ABOUT_SUFFIX = /_(?:counts?|types?|budget|names?|ids?|limits?|expiry|expires|ttl|len(?:gth)?|urls?|paths?|files?|usage|used|left|total|max|min|at|version|status|kind|format|hint|field|label|cost)(?:_|$)/i;
 
 /* A stand-in, not a value: <token>, [redacted], ${TOKEN}, %TOKEN%, xxxx, your-key-here. $API_TOKEN is upper case only. */
 const STAND_IN = /^(?:[<[{]|\$[{(]|%[A-Za-z_]+%$|x{3}|\*{3}|\u2022|\.{3}|redacted|placeholder|your[_-])/i;
 const SHELL_NAME = /^\$[A-Z_][A-Z0-9_]*$/;
-const DATE_OR_VERSION = /^(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|20\d{12}|v?\d+(?:\.\d+)+)$/;
+const DATE_OR_VERSION = /^(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|20\d{12}|v?\d+(?:\.\d+)+(?:-[a-z]{1,8}\.?\d{0,3})?)$/;
+/* Counts and sizes: 120k/200k, 16px/24px, 179/179, 45%. One unit to a number, so it never reads a mixed run. */
+const QUANTITY = /^~?\d[\d.]*(?:[kmb]|[kmg]i?b|px|r?em|pt|ms|s|min|h|x|%)?(?:[-/:+~]\d[\d.]*(?:[kmb]|[kmg]i?b|px|r?em|pt|ms|s|min|h|x|%)?){0,6}$/i;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /* Technical words that mix letters and digits. */
 const TECH_WORD = /^(?:base(?:32|58|64)(?:url)?|sha(?:1|256|384|512)|md5|utf(?:8|16)(?:mb4)?|oauth2|ed25519|x25519|aes(?:128|256)|[ehr]s256|argon2(?:id?|d)?|pbkdf2|http2|ipv[46]|uuidv?[47]|k8s|i18n|2fa)$/i;
 const FILE_NAME = /^[\w./~-]+\.(?:js|ts|json|md|py|rs|swift|html|css|sh|ya?ml|toml|env|log|txt)(?::\d+)*$/i;
-const NAME_PARTS = /[-_./#:@+~]+/;
+const NAME_PARTS = /[-_./#:@+~=]+/;
 
 /* Letters that read as words: split at the case changes, every piece has three letters and a vowel. */
 function wordLetters(s) {
@@ -207,6 +219,7 @@ function passwordValue(v) {
   if (notAValue(v)) return false;
   const bare = trimEnd(v);
   if (v.length < MIN_PASSWORD || bare.length < MIN_PASSWORD - 1) return false;
+  if (/^process\.env\./.test(bare) || /^[a-z-]+#\d+$/i.test(bare) || /^(?:min|max)[a-z]*=\d+$/i.test(bare)) return false;   // code, kosmos#4373, a rule
   if (/^(?:~|\.{0,2})\//.test(bare) || FILE_NAME.test(bare) || /^\d{1,4}(?:-[a-z]+)+$/.test(bare)) return false;   // a path, "12-character"
   if (bare.split(NAME_PARTS).some((x) => TECH_WORD.test(x)) && plainName(bare)) return false;                       // "sha256-hashed"
   return /\d/.test(bare) || (/[A-Za-z]/.test(bare) && /[!@#$%^&*+=?~]/.test(bare)) || randomLetters(bare);
@@ -217,7 +230,7 @@ function issuedValue(v, min) {
   const bare = trimEnd(v);
   if (bare.length < min || notAValue(bare) || (min === MIN_KEY && UUID.test(bare))) return false;
   if (/^\d+$/.test(bare)) return min === MIN_SECRET && bare.length >= MIN_DIGITS;
-  return /[A-Za-z]/.test(bare) && !plainName(bare) && (/\d/.test(bare) || randomLetters(bare));
+  return /[A-Za-z]/.test(bare) && !QUANTITY.test(bare) && !plainName(bare) && (/\d/.test(bare) || randomLetters(bare));
 }
 
 /* Does the value beside a label look like a secret? kind: 'password', 'secret', or 'key' (the bare word). */
@@ -232,10 +245,12 @@ function secretValue(raw, kind) {
 }
 
 function labelledSecret(s) {
-  for (const source of [LABELLED, SPOKEN]) {
+  for (const source of [LABELLED, ...LOOSE]) {
     const re = new RegExp(source.source, source.flags);   // per call: a g regex carries lastIndex
     for (let m = re.exec(s); m !== null; m = re.exec(s)) {
-      if (m[4] !== m[4].toUpperCase()) continue;          // token_count is a name of its own
+      if (ABOUT_SUFFIX.test(m[4])) continue;
+      // A tally (tests_pass: 179/179) is a password only where the word is written out with a separator.
+      if (m[1] && (source !== LABELLED || /^pass$/i.test(m[1])) && /\D/.test(trimEnd(m[5])) && QUANTITY.test(trimEnd(m[5]))) continue;
       if (secretValue(m[5], m[1] ? 'password' : m[3] ? 'key' : 'secret')) return true;
     }
   }
@@ -243,11 +258,11 @@ function labelledSecret(s) {
 }
 
 /* Credentials in an Authorization header. Bearer: the value has to look like one, as beside a label. Basic: it has to
-   decode to printable `user:password`, which no English word after "basic" does. */
+   decode to readable `user:password`, which no English word after "basic" does. */
 function authHeader(s) {
   for (const m of s.matchAll(/bearer\s{1,3}(?=([A-Za-z0-9._~+/=-]{16,512}))/gi)) if (secretValue(m[1], 'secret')) return true;
   for (const m of s.matchAll(/basic\s{1,3}(?=([A-Za-z0-9+/]{8,512}={0,2}))/gi)) {
-    if (/^[\x20-\x7e]*:[\x20-\x7e]+$/.test(Buffer.from(m[1], 'base64').toString('latin1'))) return true;
+    if (/^[^\p{Cc}\ufffd]*:[^\p{Cc}\ufffd]+$/u.test(Buffer.from(m[1], 'base64').toString('utf8'))) return true;
   }
   return false;
 }
@@ -283,8 +298,8 @@ const PATTERNS = Object.freeze([
   { cls: 'secret_token', re: /A(?:KIA|SIA)[0-9A-Z]{16}/, why: 'AWS access key id' },
   { cls: 'secret_token', re: /xox[baprse]-[A-Za-z0-9-]{10,}/, why: 'Slack token' },
   { cls: 'secret_token', re: /xapp-[A-Za-z0-9-]{10,}/, why: 'Slack app-level token' },
-  // The digit keeps names such as task_test_environment out.
-  { cls: 'secret_token', re: /[sr]k_(?:live|test)_(?=[A-Za-z]{0,64}\d)[A-Za-z0-9]{10}/, why: 'Stripe key' },
+  // The digit and the length keep names such as task_test_environment out.
+  { cls: 'secret_token', re: /[sr]k_(?:live|test)_(?=[A-Za-z]{0,64}\d)[A-Za-z0-9]{20}/, why: 'Stripe key' },
   { cls: 'secret_token', re: /glpat-[A-Za-z0-9_-]{20}/, why: 'GitLab token' },
   { cls: 'secret_token', re: /npm_[A-Za-z0-9]{30}/, why: 'npm token' },
   { cls: 'secret_token', re: /AIza[A-Za-z0-9_-]{30}/, why: 'Google API key' },

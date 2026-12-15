@@ -707,8 +707,17 @@ const HELD = [
   ['grouped code', 'recovery secret: abcd-12' + '34-efgh-5678'],
   ['token of digits', 'token: ' + '12345678'.repeat(2)],
   ['value with a bracket in it', 'token: abcd)' + MADE.hex],
+  ['spoken, with words between', 'The password for the test box is ' + MADE.mixed],
+  ['set to', 'I set the password to ' + MADE.mixed + ' first'],
+  ['command flag', 'mysql --password ' + MADE.mixed + ' -e x'],
+  ['command flag with hex', 'run --api-token ' + MADE.hex],
+  ['table row', '| password | ' + MADE.mixed + ' |'],
+  ['JSON list', '{"tokens": ["' + MADE.hex + '"]}'],
+  ['lower case ending', 'db_password_prod=' + MADE.mixed],
+  ['lower case _pass', 'db_pass=' + MADE.mixed],
+  ['Basic with an accent', 'Authorization: Basic ' + Buffer.from('app:t\u00efger').toString('base64')],
   ['more key names', 'sshKey: ' + MADE.mixed + ' and more'],
-  ['Stripe', 'sk' + '_test_' + 'a1B2'.repeat(4)],
+  ['Stripe', 'sk' + '_test_' + 'a1B2'.repeat(6)],
   ['GitLab', 'glp' + 'at-' + 'a1b2'.repeat(5)],
   ['npm', 'np' + 'm_' + 'a1b2'.repeat(9)],
   ['Google key', 'AI' + 'za' + 'a1b2'.repeat(9)],
@@ -747,6 +756,16 @@ const ORDINARY = [
   'The API key was rotated on 2026-12-14. Access key: 2026-12-14T10:00:00Z',
   'secret: /etc/app/token-2026.json, password: ~/.config/app/pass2',
   'Tokens: 200000 in, 12000000 out, token_count: 4821ab, tokens: kosmos-2026',
+  'Tokens: 120k/200k, tokens: 100k-200k, tokens: 45.2k/200k, tokens: input=45k',
+  'Design tokens: 16px/24px, design tokens: v2.1.0-rc1',
+  'first_pass: 179/179, suite_pass=3602/3602, tests_pass: 2138/2138',
+  'token_type: bearer2x4y, secret_name: prod1a2b, client_secret_id: 4821ab99',
+  'The cache key: ' + '0a1b2c3d4e'.repeat(4) + ' missed, and the public signing key: ' + '0a1b2c3d4e'.repeat(4),
+  'password: minLength=12, password: process.env.DB_PASS2, password: kosmos#11149',
+  'We set the token to expire hourly, and the password for the box is required.',
+  'It ran with --token-file creds2.json and --password prompt; the token for agent2 was 45k/200k.',
+  '| token | 45k/200k |',
+  'The disk_test_20261214100000 and task_test_run20261214 folders.',
   'Pass: 179/179, first-pass: 12-of-12, stamp token: 20261214100000',
   'Passwords: sha256-hashed, never stored. password: argon2id, password: engine/secretmask.js:120',
   'The password is sha256-hashed and the password is 12-character at least.',
@@ -776,7 +795,7 @@ test('relay#1031: the label decides: the same hex run publishes alone and is hel
 test('relay#1031: the new checks stay linear on long inputs', () => {
   const fns = fg.PATTERNS.filter((p) => /secret label|header value|password in an address|Web Token/.test(p.why));
   assert.equal(fns.length, 4);
-  const unit = ['token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'eyJaaaaaa.' + 'a'.repeat(3000), 'token_A', 'password:\\"', 'secret: a)', 'token: agent-', '***:', 'secret: aaaaaaaa'];
+  const unit = ['token for a ', 'set a ', 'set the token to ', '--token ', '--', 'password |', 'token:["', 'token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'eyJaaaaaa.' + 'a'.repeat(3000), 'token_A', 'password:\\"', 'secret: a)', 'token: agent-', '***:', 'secret: aaaaaaaa'];
   for (const p of fns) for (const u of unit) {
     const s = u.repeat(Math.ceil(65536 / u.length));
     const ms = cpuMillisecondsOf(() => { if (p.fn) p.fn(s); else p.re.test(s); });
