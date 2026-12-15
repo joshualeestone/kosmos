@@ -11041,7 +11041,11 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
                   box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 18px rgba(0,0,0,.08); transition: transform .15s ease; }
 .mk-pic:hover .mk-art { transform: translateY(-2px); }
 .mk-pic:hover { border: 0; }
-.mk-pic .mk-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* kosmos#11201: the pictures were cut with their own rounded corners on a pale page. Each is drawn a little larger than
+   its frame, which clips it, so those pale corners never show. Each figure is the least that clears that piece: the
+   covers have words near their edges. */
+.mk-pic .mk-art img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.02); }
+.mk-heroes .mk-art img, .mk-pairs .mk-art img { transform: scale(1.01); }
 .mk-pic .mk-under { display: flex; align-items: center; gap: 10px; padding: 0 2px; min-width: 0; width: 100%; }
 .mk-under .mk-name { font-size: .9375rem; }
 .mk-under .mk-desc { display: block; font-size: .8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -11077,7 +11081,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 /* App icons: the team's own squircle, or its heading's icon on its heading's colour. */
 .mk-app { flex: none; width: 56px; height: 56px; border-radius: 22.5%; overflow: hidden; display: grid; place-items: center;
           box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 10%, transparent); }
-.mk-app img { width: 100%; height: 100%; display: block; }
+.mk-app img { width: 100%; height: 100%; display: block; transform: scale(1.06); }
 .mk-app .mk-icon { width: 100%; height: 100%; border-radius: 0; }
 .mk-app .mk-icon svg { width: 55%; height: 55%; }
 .mk-under .mk-app { width: 40px; height: 40px; }
@@ -11110,7 +11114,9 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mkd-stats dd { margin: 6px 0 0; font: 700 1.25rem/1.2 var(--font-ui); }
 .mkd-stats dd small { display: block; font: 400 .75rem/1.3 var(--font-ui); color: var(--label-2); margin-top: 2px; }
 .mkd-shots { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
-.mkd-shots img { height: 15rem; width: auto; flex: none; border-radius: 14px; display: block; box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 8%, transparent); }
+.mkd-shot { height: 15rem; flex: none; border-radius: 14px; overflow: hidden; display: block; box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 8%, transparent); }
+.mkd-shot img { height: 100%; width: auto; display: block; transform: scale(1.01); }
+.mkd-shot .mkd-tileshot { transform: scale(1.03); }
 .mkd-sec { margin-top: 26px; }
 .mkd-sec p { line-height: 1.5; max-width: 46rem; }
 #cstep-marketteam .mk-wf { margin-top: 26px; padding: 18px 20px; border-radius: 16px; }
@@ -11155,7 +11161,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
   .mkd-stats { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
   .mkd-stats > div:nth-child(3) { border-left: 0; }
   .mkd-stats > div:nth-child(3):last-child { grid-column: 1 / -1; }   /* three figures: the last sits centered under the two */
-  .mkd-shots img { height: 9.5rem; }
+  .mkd-shot { height: 9.5rem; }
   .mkd-steps { grid-template-columns: minmax(0, 1fr); }
 }
 /* kosmos#11093: the swim lane on a team's page. Lanes are rows; the dark column names each lane; steps sit in their
@@ -73098,6 +73104,12 @@ async function openMarketplace(focusOn) {
   const el = from || (sel && document.querySelector(sel));
   (el || document.getElementById('cstep-market-title')).focus();
 }
+function paintMarketShots(t) {
+  document.getElementById('mkd-shots').innerHTML = marketHasArt(t)
+    ? '<span class="mkd-shot"><img' + (MARKET_ART[t.key].dark ? '' : ' class="mk-lightart"') + ' src="/market-art/' + esc(t.key) + '-hero.webp" alt="' + esc(marketName(t)) + ', its cover"></span>'
+      + '<span class="mkd-shot"><img class="mkd-tileshot' + (MARKET_ART[t.key].dark ? '' : ' mk-lightart') + '" src="/market-art/' + esc(t.key) + '-tile.webp" alt="' + esc(marketName(t)) + ', its tile"></span>' : '';
+  document.getElementById('mkd-shots').hidden = !marketHasArt(t);
+}
 /* kosmos#11093: the strip under a team's name: its agents, its setup, its heading, and its workflow. Only what the catalogue
    says; no rating or hours figure, because Kosmos has none to show. */
 function marketDetailStats(t, d, waits) {
@@ -73391,10 +73403,7 @@ async function openMarketTeam(key) {
   document.getElementById('mk-team-purpose').textContent = '';
   document.getElementById('mk-team-members').innerHTML = '';
   marketDetailStats(t, null);
-  document.getElementById('mkd-shots').innerHTML = marketHasArt(t)
-    ? '<img' + (MARKET_ART[t.key].dark ? '' : ' class="mk-lightart"') + ' src="/market-art/' + esc(t.key) + '-hero.webp" alt="' + esc(marketName(t)) + ', its cover">'
-      + '<img class="mkd-tileshot' + (MARKET_ART[t.key].dark ? '' : ' mk-lightart') + '" src="/market-art/' + esc(t.key) + '-tile.webp" alt="' + esc(marketName(t)) + ', its tile">' : '';
-  document.getElementById('mkd-shots').hidden = !marketHasArt(t);
+  paintMarketShots(t);
   const works = document.getElementById('mkd-works'); works.hidden = true; works.innerHTML = '';
   marketFlowShow(document.getElementById('mkd-flow'), '');
   marketDetailMore(t);
