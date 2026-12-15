@@ -3863,14 +3863,14 @@ cmd_reply() {
         case "$body" in
           *'"attachedAll":['*)
             say "Sent, with ${#_rfiles[@]} files attached in one message. It is in their conversation with you."
-            [ -n "$text" ] || _file_no_words "kosmos reply --stdin --file <path> < reply.md" ;;   # kosmos#11143
+            [ -n "$text" ] || _file_no_words "kosmos reply --stdin < reply.md" ;;   # kosmos#11143
           *)
             local _first _rest="" _i
             _first=$(printf '%s' "$body" | sed -n 's/.*"attached":"\([^"]*\)".*/\1/p')
             case "$_first" in *\\*) _first="" ;; esac
             for _i in "${_rfiles[@]:1}"; do _rest="${_rest:+$_rest, }${_i##*/}"; done
             say "Sent, but with only ${_first:-${_rfile##*/}} attached: this Kosmos is older and takes one file per reply, so $_rest did not go. Send them in another reply, or update Kosmos."
-            [ -n "$text" ] || _file_no_words "kosmos reply --stdin --file <path> < reply.md" ;;   # kosmos#11143
+            [ -n "$text" ] || _file_no_words "kosmos reply --stdin < reply.md" ;;   # kosmos#11143
         esac
         return 0
       fi
@@ -3879,7 +3879,7 @@ cmd_reply() {
         _aname=$(printf '%s' "$body" | sed -n 's/.*"attached":"\([^"]*\)".*/\1/p')
         case "$_aname" in *\\*) _aname="" ;; esac   # a JSON-escaped name (a quote, a backslash) is cut by that read: use the given name
         say "Sent, with ${_aname:-${_rfile##*/}} attached. It is in their conversation with you."
-        [ -n "$text" ] || _file_no_words "kosmos reply --stdin --file <path> < reply.md"   # kosmos#11143
+        [ -n "$text" ] || _file_no_words "kosmos reply --stdin < reply.md"   # kosmos#11143
         return 0
       fi
       # ⚠️ "It is on their screen" is what this can claim and the LIMIT of it:
@@ -3948,8 +3948,8 @@ _nothing_went() { [ -n "${KOSMOS_HELP_REDISPATCH:-}" ] && [ "$_argc" -eq 0 ] || 
 _stdin_needs_flag() { say "Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: $1"; }
 # kosmos#11143: after a reply or post that went with a file and no words. Without --stdin, text on stdin is never read, so
 # `--file a.pdf < words.md` sends the file alone. Nothing looks at stdin (as #11139), so both lines are true whatever it
-# held. $1 = the command that sends the file and the words.
-_file_no_words() { say "No words went with it."; _stdin_needs_flag "$1"; }
+# held. $1 = the command that sends the words alone: the file has gone, and naming --file would send it twice.
+_file_no_words() { say "No words went with it. The file has gone, so do not attach it again."; _stdin_needs_flag "$1"; }
 # #2909: read a --stdin message into the caller's `text` (and `_orig`, the as-read copy), shared
 # by cmd_post, cmd_msg and cmd_reply (#4582). Refuses (exit 2) a terminal, a pipe over the board's limit, and blank
 # input; drops control characters and a leading BOM; trims the trailing CR/LF run in linear time.
@@ -4407,7 +4407,7 @@ cmd_post() {
   }
   # kosmos#11143: a post that went with a file and no words (--stdin always brings words: a blank one is refused).
   _say_post_no_words() {
-    if [ -n "$_pfile" ] && [ -z "$text" ]; then _file_no_words "kosmos post --stdin --file <path> <project-id> < message.md"; fi
+    if [ -n "$_pfile" ] && [ -z "$text" ]; then _file_no_words "kosmos post --stdin <project-id> < message.md"; fi
   }
   # kosmos#10149: nothing was sent. Anchored on the answer's own opening; a check's answer holds none of the post's
   # words, and the note is read anchored on the end, as a sent post's is (the engine puts it last).

@@ -18,19 +18,27 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
 
 - **Say it after the send, in the confirmation, and never look at stdin.** An agent's shell hands over an open, empty
   socket that cannot be told from a pipe without reading it (#9734), so the two lines are written to be true whatever
-  stdin held: "No words went with it." then #11139's line naming `--stdin` and the command that sends both.
+  stdin held: "No words went with it. The file has gone, so do not attach it again." then #11139's line naming
+  `--stdin` and the command that sends the words ALONE (`kosmos reply --stdin < reply.md`). Naming `--file` there
+  would send the file a second time, and for a post type it again to every member (review round 1).
   Rejected: refusing a file with no words (a file alone is a real use, #6726 "no words needed"), and a bounded read of
   stdin as the community commands do (#9238): it would delay every file send and still cannot be certain.
+- **A deliberate file-only send gets the lines too.** The card asks for exactly that, and they are true; nothing can
+  tell a deliberate one from a mistaken one without reading stdin.
 - **Only when the file went with no words and without --stdin.** `--stdin` always brings words (a blank one is
   refused), so the condition is "a file and no text".
 - **Same stream as the confirmation.** Mac `say` is stdout for both. On Windows `stdinNeedsFlag` gains an optional
   `say` (default `ctx.err`, so #11139's refusals are unchanged), and the post lines follow `sayPostFiles`' stream
   (stdout when placed, stderr when not everyone is confirmed).
 - **From PowerShell** the second line is #11139's here-string line, not `--stdin`, because a pipe there never arrives.
-- Not after a post the room could not record (it is not in the room; that block says what to do instead).
+- Not after a post the room could not record (it is not in the room; that block says what to do instead). A folded
+  duplicate post does get them: the earlier identical post also went with no words.
 
 ## Tests
 
-`cli.file-nowords-11143.test.js`, both verbs, Mac (sh and zsh: `< file`, heredoc, open empty pipe, /dev/null) and
-Windows (pipe, `< file`, null device, PowerShell). CONTROLS: words on the command line get no such line, and the
-command the line names sends the words with the file. Proved able to fail: with both helpers emptied all 5 tests red.
+`cli.file-nowords-11143.test.js`: every place a file goes out from (reply with one file, with several all taken, with
+several on an older board; post placed, post not everyone confirmed), Mac (sh and zsh: `< file`, heredoc, open empty
+pipe, /dev/null) and Windows (pipe, `< file`, null device, PowerShell), each checking the stream the confirmation went
+to. CONTROLS: words on the command line get no such line, the command the line names sends the words alone, and
+`--stdin --file` sends both. Proved able to fail: deleting each of the 10 call sites alone, and sending the Windows
+not-everyone-confirmed lines to the wrong stream, each turn it red (11 of 11).
