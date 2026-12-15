@@ -3411,7 +3411,7 @@ const CLAUDE_FULL_RULE = /^\s*─{8,}\s*$/;
    it anywhere ("... · esc to" / "cancel"), measured from 90 to 26 columns: its rows are joined into the first one and the
    others left blank, so every row keeps its number. Only the last rows of the screen, only from a row that starts as one
    of these footers does, and only when the joined row ends as they all do. */
-const CLAUDE_FOOTER_START = /^\s*(?:Enter to select\b|↑\/↓ to navigate|←\/→ to switch|(?:[Ee]nter|[Ss]pace) to [a-z]+|tab to amend|reported, thanks|(?:ctrl|shift)\+)/;
+const CLAUDE_FOOTER_START = /^\s*(?:Enter to select\b|↑\/↓ to navigate|←\/→ to switch|(?:[Ee]nter|[Ss]pace) to [a-z]+|[Tt]ab to amend|reported, thanks|(?:ctrl|shift)\+)/;
 function claudeRows(text) {
   const lines = String(text == null ? '' : text).split('\n');
   let end = lines.length - 1;
@@ -3799,7 +3799,9 @@ function claudeQuestionMenu(text, given) {
    footer within the last three non-blank lines, and its own free-answer entry ("Type something" / "Chat about this")
    among the rows above it, which is what tells it from a permission prompt drawn with the same footer. */
 const CLAUDE_QMENU_FREE_ROW = /^\s*(?:[❯›]\s*)?\d{1,2}\.\s+(?:\[[ x✓✔]\]\s+)?(?:Type something(?:\.| else)?|Chat about this)\s*$/;
-/* kosmos#10763: any footer of the newer layout (its key hints are lower case and end in this), and its review step's row. */
+/* kosmos#10763: any footer of the newer layout (its key hints end in this: lower case from 2.1.341, capitals on 2.1.339,
+   kosmos#11183), and its review step's row. The older layout's footer ends in it too, so `lower` below is also true on an
+   older menu; every check it gates needs a row only the newer layout draws (Submit answers, enter to submit, Ask). */
 const CLAUDE_LOWER_FOOTER = /(?:^|·)\s*[Ee]sc to cancel\s*$/;   // kosmos#11183: 2.1.339 writes "Esc"
 const CLAUDE_ASK_SUBMIT_ROW = /^\s*(?:❯\s*)?\d{1,2}\.\s+Submit answers\s*$/;
 function claudeQuestionMenuUp(text) {
@@ -3865,16 +3867,18 @@ const CLAUDE_PERMISSION_FOOTER_OLD = /^\s*(?:Enter to select\s*·.*·\s*)?Esc to
    it: "tab to amend · ctrl+x r to report unwanted prompt ·" on a command or a file, without "tab to amend" while another
    option is highlighted or its words are being amended, "ctrl+g to edit in <editor> · <plan file> ·" on a plan approval.
    Any such row counts, except a transcript row (a reply, the limit line) and the two footers below. */
-const CLAUDE_PERMISSION_FOOTER_NEW = /^\s*(?![⏺●∷✻⎿❯\s])(?:.*·\s*)?esc to cancel\s*$/;
+/* kosmos#11183: 2.1.339 draws this layout with capitals ("Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel",
+   test-support/claude-screens/permission-prompt-create-2.1.339.txt), so the first letter is read either way here and below. */
+const CLAUDE_PERMISSION_FOOTER_NEW = /^\s*(?![⏺●∷✻⎿❯\s])(?:.*·\s*)?[Ee]sc to cancel\s*$/;
 /* A web fetch's permission prompt ends "enter to confirm · esc to cancel", as Claude Code's startup dialogs do, so under
    that footer only its own question ("Do you want to allow Claude to fetch this content?") is a permission prompt. Any
    other numbered choice there (a startup dialog may ask "Do you want to use ...?") is held, with no buttons. */
-const CLAUDE_CONFIRM_FOOTER = /^\s*enter to confirm · esc to cancel\s*$/;
+const CLAUDE_CONFIRM_FOOTER = /^\s*[Ee]nter to confirm · [Ee]sc to cancel\s*$/;
 const CLAUDE_ALLOW_QUESTION = /^\s*Do you want to allow Claude to\b/;
 const CLAUDE_PERMISSION_FOOTER = { test: (l) => CLAUDE_PERMISSION_FOOTER_OLD.test(l) || (CLAUDE_PERMISSION_FOOTER_NEW.test(l) && !CLAUDE_PICKER_FOOTER.test(l)) };
 /* kosmos#10763: the footer of the newer layout's other menus (the model picker: "↑/↓ to navigate · s to use this session
    only · enter to save · esc to cancel"). Over a highlighted row it is the 'shape' kind only, never a permission prompt. */
-const CLAUDE_PICKER_FOOTER = /^\s*(?:↑\/↓ to navigate|enter to (?:select|save|submit))\s*·(?:.*·)?\s*esc to cancel\s*$/;
+const CLAUDE_PICKER_FOOTER = /^\s*(?:↑\/↓ to navigate|[Ee]nter to (?:select|save|submit))\s*·(?:.*·)?\s*[Ee]sc to cancel\s*$/;
 const CLAUDE_PERMISSION_QUESTION = /^\s*(?:Do you want to|Would you like to)\b/;
 /* kosmos#8952: Claude Code draws "↑ 37 more lines" when a prompt is taller than the window (a long command), and it can
    sit between the options and the footer. It is not part of any option: skipped when the options are read. */
