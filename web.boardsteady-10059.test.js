@@ -59,13 +59,15 @@ function runPolls({ ms, board, projectsFrom = 0, quietFrom = null, quietTo = nul
   }
   events.sort((a, b) => a.at - b.at);
   const says = [];
+  let everShaky = false;
   for (const e of events) {
     e.go();
+    everShaky = everShaky || page.shaky();
     if (!page.seen()) continue;
     const word = page.stale() ? 'idle' : 'working';
     if (!says.length || says[says.length - 1].word !== word) says.push({ at: e.at, word });
   }
-  return { changes: says.length - 1, says, shaky: page.shaky() };
+  return { changes: says.length - 1, says, shaky: page.shaky(), everShaky };
 }
 const everyNth = (n, took) => (i) => (n === 1 || i % n === 1 ? took : null);
 const TEN_MINUTES = 600000;
@@ -109,20 +111,21 @@ test('kosmos#10059: after an outage the board reading comes back once it has kep
   const got = runPolls({ ms: 400000, board: (i, t) => (t >= 60000 && t < 120000 ? null : 300) });
   assert.deepEqual(got.says.map((x) => x.word), ['working', 'idle', 'working']);
   assert.ok(got.says[2].at >= 180000 && got.says[2].at <= 190000, 'it came back at ' + got.says[2].at + ' ms; the board answered again at 120300');
+  assert.equal(got.everShaky, true, 'CONTROL: a real outage is seen as one');
   assert.equal(got.shaky, false);
 });
 
 test('kosmos#10059: waking from sleep, or opening a project late, is not the board failing', () => {
   const woke = runPolls({ ms: 4000000, board: everyNth(1, 2000), quietFrom: 60000, quietTo: 3660000 });
-  assert.equal(woke.shaky, false, 'an hour asleep was counted as an hour of failed polls');
+  assert.equal(woke.everShaky, false, 'an hour asleep was counted as an hour of failed polls');
   assert.equal(woke.says[woke.says.length - 1].word, 'working');
   const lost = runPolls({ ms: 4000000, board: everyNth(1, 2000), quietFrom: 60000, quietTo: 3660000, inFlightLost: true });
-  assert.equal(lost.shaky, false, 'the poll that was out when the computer slept was counted as the board failing');
+  assert.equal(lost.everShaky, false, 'the poll that was out when the computer slept was counted as the board failing');
   assert.equal(lost.says[lost.says.length - 1].word, 'working');
   const late = runPolls({ ms: 300000, board: everyNth(1, 300), projectsFrom: 200000 });
   assert.equal(late.changes, 0);
   const first = runPolls({ ms: 100000, board: (i) => (i < 5 ? null : 300) });
-  assert.equal(first.shaky, false, 'the first answer, however late, has no reading before it to have gone stale');
+  assert.equal(first.everShaky, false, 'the first answer, however late, has no reading before it to have gone stale');
 });
 
 test('kosmos#10059: a clock set back does not stretch the wait', () => {
