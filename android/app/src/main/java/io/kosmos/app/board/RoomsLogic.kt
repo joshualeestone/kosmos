@@ -537,7 +537,8 @@ object Rooms {
      * The newest page re-read onto rows already shown. Overlapping: merged, the older cursor kept. Sharing no row while
      * the Mac says older rows exist: more than a page arrived meanwhile, so merging would hide a gap no cursor reaches;
      * the page replaces what was shown and its own cursor takes over. On a merge, rows the page should carry and does
-     * not go first ([withoutGone]).
+     * not go first ([withoutGone]), and the page's own cursor takes over when the older one can name a row that went: the
+     * Mac answers 400 for a cursor whose row is not in the room, and "Try again" would then fail until it was reopened.
      */
     fun refresh(shown: List<Row>?, older: Older?, page: Page): Pair<List<Row>, Older> {
         if (shown == null || older == null) return page.rows to Older(page.olderCount, page.olderCursor)
@@ -547,7 +548,13 @@ object Rooms {
         if (page.olderCount > 0 && shown.isNotEmpty() && page.rows.isNotEmpty() && page.rows.none { it.id in ids }) {
             return page.rows to Older(page.olderCount, page.olderCursor)
         }
-        return withSilence(merge(withoutGone(shown, page), page.rows), page.silent) to older
+        val kept = withoutGone(shown, page)
+        val carried = page.rows.mapTo(HashSet()) { it.id }
+        // The whole live room: nothing earlier is left to read. Or rows went and the page carries all that stayed, so the
+        // row the older cursor named may be one that went, and the page reaches at least as far back.
+        val whole = page.olderCount == 0 && !page.partial
+        val place = if (whole || (kept.size < shown.size && kept.all { it.id in carried })) Older(page.olderCount, page.olderCursor) else older
+        return withSilence(merge(kept, page.rows), page.silent) to place
     }
 
     /**
@@ -562,9 +569,9 @@ object Rooms {
      * in the Mac's order; rows this build cannot draw are skipped, so the edge can only be later than the Mac's, which
      * keeps more rows and never drops a live one.
      *
-     * Kept: a row at or before the edge (an earlier page, or one sharing the edge's time), a row with no stored time, a
-     * time that is not plain ISO in Z ([isoZ]), every row when a paged page has no timed row, and every row when the Mac
-     * could not read all of the room ([Page.partial]).
+     * Kept: a row with no stored time, and every row when the Mac could not read all of the room ([Page.partial]). On a
+     * page with earlier rows before it, also a row at or before the edge (an earlier page, or one sharing the edge's
+     * time), a time that is not plain ISO in Z ([isoZ]), and every row when the page has no timed row.
      */
     fun withoutGone(shown: List<Row>, page: Page): List<Row> {
         if (page.partial) return shown
@@ -589,9 +596,9 @@ object Rooms {
 
     /**
      * Whether the list goes to its newest row now. [before] is the newest row's id at the last look and [had] every id
-     * drawn then; [firstVisible] is the row at the foot of the list. Only for a row that has arrived: when the newest one
+     * drawn since the room was opened; [firstVisible] is the row at the foot of the list. Only for a row that has arrived: when the newest one
      * goes (kosmos#10664), the row left at the end is one the person already had, and following it would pull somebody
-     * reading further up to the foot whenever that row is their own.
+     * reading further up to the foot whenever that row is their own. The same for a row that goes and comes back.
      */
     fun followsNewest(before: String?, had: Set<String>, newest: Row?, firstVisible: Any?): Boolean =
         newest != null && newest.id != before && newest.id !in had && (before == null || newest.byPerson || firstVisible == before)

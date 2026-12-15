@@ -139,11 +139,32 @@ class RoomsLogicTest {
         assertEquals("a row with no time", listOf("m3", "mz"), reread(ms(3, 4) + timed("mz", null), newest(ms(3), 2)))
         val offset = timed("o1", "2026-10-22T16:30:00+01:00")
         assertEquals("a time not in Z; the Z row past the edge goes", listOf("m3", "o1"), reread(ms(3, 4) + offset, newest(ms(3), 2)))
+        assertEquals("at the live start the page is the whole room, so a time in any form goes", listOf("m3"),
+            reread(ms(3) + offset, newest(ms(3), 0)))
         assertEquals("an edge not in Z places nothing", listOf("m4"), Rooms.withoutGone(ms(4), newest(listOf(offset), 2)).map { it.id })
         assertEquals("a paged page with no timed row", 2, Rooms.withoutGone(ms(1, 2), newest(listOf(timed("mz", null)), 4)).size)
         assertEquals("a paged page with nothing this build draws", 2, Rooms.withoutGone(ms(1, 2), newest(emptyList(), 4)).size)
         assertEquals("a read that could not read all of the room", 3, Rooms.withoutGone(ms(1, 2, 3), newest(ms(3), 0, partial = true)).size)
         assertEquals("CONTROL: the same page read whole takes two", 1, Rooms.withoutGone(ms(1, 2, 3), newest(ms(3), 0)).size)
+    }
+
+    @Test fun theEarlierPagesPlaceNeverNamesARowThatWent() {
+        fun place(shown: List<Row>, page: Rooms.Page) = Rooms.refresh(shown, Rooms.Older(1, "${minute(2)}|0"), page).second
+        val none = Rooms.Older(0, null)
+        assertEquals("the oldest loaded row (the one the cursor names) deleted, the page now the whole room", none,
+            place(ms(2, 3, 4), newest(ms(1, 3, 4), 0)))
+        assertEquals("every post deleted: an empty room has no earlier page", none, place(ms(2, 3), newest(emptyList(), 0)))
+        assertEquals("deleted with more before it: the page's own place", Rooms.Older(7, "c"), place(ms(2, 3, 4), newest(ms(1, 3, 4), 7)))
+        val kept = Rooms.Older(1, "${minute(2)}|0")
+        assertEquals("CONTROL: an earlier page's row is still shown, so its place stays", kept, place(ms(2, 3, 4, 5), newest(ms(4), 2)))
+        assertEquals("CONTROL: nothing went", kept, place(ms(2, 3), newest(ms(2, 3, 4), 1)))
+        assertEquals("a read that could not read all of the room says nothing of it", kept, place(ms(2, 3), newest(ms(3), 0, partial = true)))
+        assertEquals("nor does a paged page with nothing this build draws", kept, place(ms(2, 3), newest(emptyList(), 4)))
+        val state = Rooms.RoomState("spring", rows = ms(2), older = kept, olderFailed = true)
+        val emptied = Rooms.roomAfterRead(state, 1, io.kosmos.app.board.BoardReply(200,
+            mapOf("ok" to true, "rows" to emptyList<Any>(), "olderCount" to 0, "olderCursor" to null), contentType = "application/json"), emptyMap(), 0L)
+        assertTrue("the emptied room says it is empty", Rooms.roomEmpty(emptied, Rooms.drawn(emptied)))
+        assertFalse("and drops the Try again for a place that is gone", emptied.olderFailed)
     }
 
     @Test fun theEdgeIsTheMacsTextOrderNotTheParsedTime() {
