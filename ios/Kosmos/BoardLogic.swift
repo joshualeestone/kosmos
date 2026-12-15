@@ -2488,6 +2488,10 @@ enum Board {
     static func dmPinAnswerApplies(startedIn: Int, epoch: Int, startedGen: Int, gen: Int) -> Bool {
         startedIn == epoch && startedGen == gen
     }
+    // A whole read keeps its ETag for the next read to name only when its pin was used. One whose pin was turned away
+    // (it started before a pin, Unpin or Undo was answered) keeps none: named, its tag would answer 304 and the strip
+    // would never take the pin that read carried (kosmos#11146, from #11129's round 9).
+    static func dmPinReadTag(_ tag: String?, pinApplied: Bool) -> String? { pinApplied ? tag : nil }
 
     // The rows the board offers "Pin as the current decision" on (its hasDmPin): the person's own message with a time, not
     // from an earlier part (it has no ".rxns" there); or the agent's with a time that is not a question and not Kosmos's own

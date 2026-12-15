@@ -8321,7 +8321,7 @@ do {
     // The view is not compiled here, so its wiring is pinned by text: the pin comes from a read unless a change was answered
     // after it started, Undo puts back only while nothing is pinned, the sheet and VoiceOver offer the pin on the rows that
     // take one, and the agent's row is asked again among the agent's rows on a 404.
-    check(chatView.contains("if Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt) { applyPin(fresh.pinned) }")
+    check(chatView.contains("let pinApplied = Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt)\n            if pinApplied { applyPin(fresh.pinned) }")
           && chatView.contains("dmPinChangedAt = readsStarted"), "a read in flight when a pin change was answered does not replace the strip")
     check(chatView.contains("await client.pinDecision(at: u.pin.at, from: u.pin.from, ifNone: true, to: asked)"), "Undo pins again with ifNone")
     check(chatView.contains("if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: asked) }"),
@@ -8406,6 +8406,13 @@ do {
     check(Board.dmPinAnswerApplies(startedIn: 1, epoch: 1, startedGen: 5, gen: 5) && !Board.dmPinAnswerApplies(startedIn: 1, epoch: 2, startedGen: 5, gen: 5)
           && !Board.dmPinAnswerApplies(startedIn: 1, epoch: 1, startedGen: 5, gen: 6),
           "an answer is used only under the computer and the agent it was asked under")
+    check(Board.dmPinReadTag("\"t1\"", pinApplied: true) == "\"t1\"" && Board.dmPinReadTag("\"t1\"", pinApplied: false) == nil
+          && Board.dmPinReadTag(nil, pinApplied: true) == nil,
+          "a read whose pin was turned away keeps no ETag, so the next read takes the whole body and its pin")
+    check(chatView.contains("            let pinApplied = Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt)\n            if pinApplied { applyPin(fresh.pinned) }\n")
+          && chatView.contains("if !small { fullRead = true; threadTag = Board.dmPinReadTag(tag, pinApplied: pinApplied); windowReadShown = mine }")
+          && !chatView.contains("fullRead = true; threadTag = tag;"),
+          "the conversation's read keeps the tag only of a read whose pin it used")
     check(chatView.contains("    private func applyPin(_ p: Board.DMPin?) {\n        let a = Board.dmPinApply(shown: dmPin, incoming: p, undoToken: dmPinUndo?.token, undoBusy: dmPinUndoBusy)\n        if a.endsUndo { dmPinUndo = nil }\n        guard a.changed else { return }\n        if a.closes { dmPinOpen = false }\n        dmPin = a.pin\n        if dmPinOpen, let now = a.pin { readWholeIfCut(now) }\n    }\n")
           && chatView.contains("    private func expireUndo(_ token: Int, after seconds: TimeInterval) {\n        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {\n            switch Board.dmUndoDeadline(token: token, current: dmPinUndo?.token, busy: dmPinUndoBusy) {\n            case .gone: return\n            case .wait: expireUndo(token, after: 0.25)\n            case .expire: dmPinUndo = nil\n            }\n        }\n    }\n")
           && chatView.contains("guard Board.dmUnpinOffersUndo(shown: dmPin, unpinned: p) else { pinChanged(); return }")

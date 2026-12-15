@@ -2703,9 +2703,10 @@ struct ChatView: View {
         case .thread(let fresh):
             // kosmos#11129: the current decision, unless this read started before a pin, Unpin or Undo was answered.
             dmPinRoutes = fresh.pinKnown   // only a fresh read says what the Mac at this address runs now
-            if Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt) { applyPin(fresh.pinned) }
+            let pinApplied = Board.roomPinsReadApplies(read: mine, changedAt: dmPinChangedAt)
+            if pinApplied { applyPin(fresh.pinned) }
             let wasFull = fullRead
-            if !small { fullRead = true; threadTag = tag; windowReadShown = mine }   // windowReadShown: kosmos#8221 slice 17
+            if !small { fullRead = true; threadTag = Board.dmPinReadTag(tag, pinApplied: pinApplied); windowReadShown = mine }   // windowReadShown: kosmos#8221 slice 17
             // The hidden headers in the same pass as the rows, so a pending reply's swap to its kept row never draws one
             // frame with the old set (onChange alone runs after that body).
             // kosmos#7265 (Josh 10-27): rows this read slid out of the latest window stay, so nothing above the reader
