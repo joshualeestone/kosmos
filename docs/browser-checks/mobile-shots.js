@@ -267,11 +267,21 @@ async function marketScroll11093(page, sel) {
   await page.waitForTimeout(400);
 }
 
+/* Four of the catalogue's teams without a workflow: the fixture holds only those with one. */
+const PLAIN_TEAMS_11166 = [
+  {"key": "website", "label": "Website Team", "blurb": "A Website Lead with design, writing, building, search and testing", "kind": "business", "rank": 5, "count": 6, "group": "Technology", "look": {"icon": "chip", "colour": "blue"}, "workflow": null},
+  {"key": "software", "label": "Software Development Team", "blurb": "A Product Director with product, engineering, testing, security and design", "kind": "business", "rank": 14, "count": 6, "group": "Technology", "look": {"icon": "chip", "colour": "blue"}, "workflow": null},
+  {"key": "home", "label": "Household Management Team", "blurb": "A Household Manager with maintenance, meals, money and errands", "kind": "personal", "rank": 1, "count": 5, "group": "Home and family", "look": {"icon": "house", "colour": "gold"}, "workflow": null},
+  {"key": "family", "label": "Family Team", "blurb": "A Family Coordinator with school, meals, tutoring and occasions", "kind": "personal", "rank": 3, "count": 5, "group": "Home and family", "look": {"icon": "house", "colour": "gold"}, "workflow": null},
+];
 /* kosmos#11166: the store's states with nothing, or little, to show: which is 'fail' (the board could not download the
    catalogue), 'empty' (the workflow filter on a heading with no such team) or 'plain' (a team without a workflow). */
 async function storeState11166(page, which) {
   await marketStub11093(page);
   const down = 'Kosmos has not downloaded the prebuilt teams to this computer yet. Check it is online and try again';
+  const list = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'market-11093', 'teams.json'), 'utf8'));
+  list.teams = list.teams.concat(PLAIN_TEAMS_11166);
+  await page.route((u) => new URL(u).pathname === '/api/teams/seeded', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(list) }).catch(() => {}));
   if (which === 'fail') await page.route((u) => new URL(u).pathname === '/api/teams/seeded', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: down }) }).catch(() => {}));
   await page.route((u) => new URL(u).pathname === '/api/teams/seeded/website', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
     team: { key: 'website', label: 'Website Team', purpose: 'Plans, writes and builds your website, then keeps it working.', lead: 'lead', workflow: null },
