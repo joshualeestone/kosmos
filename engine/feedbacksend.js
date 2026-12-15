@@ -31,8 +31,8 @@
  * names on disk on purpose (useful to the user's own agent). The SEND path is
  * where that gets redacted: scrub() rewrites home paths to `~`, redacts this
  * install's agent/project/account names, AND (kosmos#1760) redacts credential
- * shapes -- provider keys, Bearer tokens, and labelled secret assignments -- so a
- * key quoted in a "what broke" report does not leave the box. It is NOT called
+ * shapes -- provider keys, Bearer tokens, labelled secret assignments, and the long
+ * mixed runs engine/secretmask.js's general rule takes -- so a key quoted in a "what broke" report does not leave the box. It is NOT called
  * "anonymous" anywhere -- a body can still name a project, and #2037 forbids that
  * word on this data.
  *
@@ -387,14 +387,16 @@ function scrub(text) {
   //     regex to a stack overflow -- scrub() runs synchronously on the board event
   //     loop, so the same "no unbounded run" rule the URL arm follows applies here.
   //     512 is far above any real credential length.
-  //   * This arm needs a separator, and a digit or a base64 symbol in the value. What has
-  //     neither falls to the provider arms above, to the general rule below when it is
-  //     long, and to the author prompt, the primary defence.
+  //   * This arm needs a separator, and a digit or a base64 symbol in the value. The general
+  //     rule below needs neither, but reads only long runs of mixed letters and digits, and
+  //     leaves hex and all-letter runs alone. So this stays the backstop, and the author
+  //     prompt the primary defence.
   out = out.replace(/(?<![A-Za-z0-9])(api[_-]?key|secret|token|password|passwd|key)(["']?\s*[:=]\s*["']?)(?=[^\s'"&,;]{8})(?=[^\s'"&,;]{0,512}[0-9~=+\/])([^\s'"&,;]{0,512}[^\s'"&,;.:!?()\[\]{}<>])/gi, '$1$2[redacted-secret]');
-  // The same arm for a label written in camelCase (`"secretAccessKey": "..."`, `sessionToken=`): the capital marks
-  // where the label starts, so this one is case-sensitive. `Key` counts only after a word that makes it a secret,
-  // because `cacheKey: list-2026` is the finding itself. Same value rules and bounds (kosmos-relay#1032).
-  out = out.replace(/(?<=[a-z0-9])((?:Access|Api|Secret|Private|Auth|Encryption|Signing|Service|Account|Client|Master)Key|Secret|Token|Password|Passwd)(["']?\s*[:=]\s*["']?)(?=[^\s'"&,;]{8})(?=[^\s'"&,;]{0,512}[0-9~=+\/])([^\s'"&,;]{0,512}[^\s'"&,;.:!?()\[\]{}<>])/g, '$1$2[redacted-secret]');
+  // The same arm for a label written in camelCase (`"secretAccessKey": "..."`, `privateKey:`, `AccountKey=`,
+  // `sessionToken=`): the capital marks where the last word starts, so this one is case-sensitive. `Key` counts only
+  // after a word that makes it a secret, because `cacheKey: list-2026` is the finding itself; `Token`, `Secret` and
+  // `Password` count after any word, as they do in the arm above. Same value rules and bounds (kosmos-relay#1032).
+  out = out.replace(/((?:[Aa]ccess|[Aa]pi|[Ss]ecret|[Pp]rivate|[Aa]uth|[Ee]ncryption|[Ss]igning|[Ss]ervice|[Aa]ccount|[Cc]lient|[Mm]aster|[Ss]hared|[Dd]eploy|[Ll]icense|[Ss]sh)Key|(?<=[a-z0-9])(?:Secret|Token|Password|Passwd))(["']?\s*[:=]\s*["']?)(?=[^\s'"&,;]{8})(?=[^\s'"&,;]{0,512}[0-9~=+\/])([^\s'"&,;]{0,512}[^\s'"&,;.:!?()\[\]{}<>])/g, '$1$2[redacted-secret]');
   // The shared general rule, after every arm above so those keep their labels: a long run of mixed letters and digits
   // that reads as neither words, a path nor hex. `plain` keeps what a bug report is made of: commit hashes, ids,
   // paths, file and test names. One rule, kept in engine/secretmask.js, so a change there reaches the report too.

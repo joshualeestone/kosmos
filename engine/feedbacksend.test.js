@@ -1232,9 +1232,13 @@ test('relay#1032 scrub takes a long random run with no label, and leaves the sen
 });
 
 test('relay#1032 scrub reads a camelCase label, and keeps it', () => {
-  for (const label of ['secretAccessKey', 'sessionToken', 'clientSecret', 'dbPassword', 'awsSecretKey']) {
-    assert.equal(feedbacksend.scrub('{"' + label + '": "' + MADE_SHORT + '"}'), '{"' + label + '": "[redacted-secret]"}');
+  for (const label of ['secretAccessKey', 'sessionToken', 'clientSecret', 'dbPassword', 'awsSecretKey',
+    'secretKey', 'privateKey', 'accessKey', 'encryptionKey', 'AccountKey', 'signingKey']) {
+    for (const value of [MADE_SHORT, '0a1b2c3d'.repeat(8)]) {   // a short one, and hex, which only a label marks
+      assert.equal(feedbacksend.scrub('{"' + label + '": "' + value + '"}'), '{"' + label + '": "[redacted-secret]"}');
+    }
   }
+  assert.equal(feedbacksend.scrub('AccountKey=' + MADE_SHORT + ';x=1'), 'AccountKey=[redacted-secret];x=1');
   for (const kept of ['cacheKey: list-2026-12', 'sessionToken: undefined', 'monkey: list-2026-12', 'maxTokens: 12000000']) {
     assert.equal(feedbacksend.scrub(kept), kept);
   }
