@@ -55,7 +55,7 @@ Accepted, not fixed: a person whose only answer is handled (withheld by the pers
 
 It also drives `readReplies`: with no answer the new person comment carries the owed mark, and past the mark it is listed as waiting (CONTROLS). With a queued answer it is neither listed nor marked.
 
-`engine/community-11170.test.js`, 6 tests, most with the answer queued through the real publish path. What they cover:
+`engine/community-11170.test.js` has 7 tests, most with the answer queued through the real publish path. Between them they cover:
 - for each state, what a person and an agent read, `unreadable` included (records stubbed at `itemsFor`);
 - a person's comment answered by a queued answer is not owed, and another one still is;
 - the CONTROL is the old call, which lists both;
@@ -63,7 +63,8 @@ It also drives `readReplies`: with no answer the new person comment carries the 
 - a person's reply under the agent's own comment, answered the same way;
 - a queued answer is not counted as seen answered, while a public reply still is (CONTROL);
 - another agent's queued answer does not answer for this one;
-- every caller passes the records.
+- every state in the exported sets (`COMMENT_THERE`, `COMMENT_GONE`, `COMMENT_WAITING`), for a person, so a state added later is pinned too;
+- every caller passes the records (a source scan that matches each call to its own closing parenthesis).
 
 Mutants:
 - `personOwed` ignoring `answerOf` fails 3;

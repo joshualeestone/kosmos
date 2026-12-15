@@ -106,9 +106,37 @@ test('#11170: per state, for a person and for an agent: sent, queued and handled
   } finally { status.itemsFor = real; }
 });
 
+test('#11170: every state communityread knows reads, for a person, as the person set says (a state added later is answered)', () => {
+  const status = require('./communitystatus');
+  const real = status.itemsFor;
+  const NO_ANSWER = new Set(['not_sent', 'before_on', 'refused_empty', 'switch_unreadable', 'policy_unreadable', 'refused_not_company', 'refused']);
+  const states = [...cr.COMMENT_THERE, ...cr.COMMENT_GONE, ...cr.COMMENT_WAITING];
+  assert.ok(states.length > 30, 'fixture: the state sets were not read');
+  for (const s of NO_ANSWER) assert.ok(states.includes(s), 'fixture: ' + s + ' is no longer a state');
+  const thread = [cm(PC, 'Dana', 10, { person: true })];
+  try {
+    for (const state of states) {
+      status.itemsFor = () => [{ kind: 'comment', reply: true, replyTo: PC, state }];
+      assert.equal(cr.personOwed(thread, 'rae', null, cr.answersBy('rae')).length, NO_ANSWER.has(state) ? 1 : 0, state);
+    }
+  } finally { status.itemsFor = real; }
+});
+
+// Each call's arguments, to its own closing parenthesis (a nested call inside them is kept whole).
+function callsOf(src, name) {
+  const out = [];
+  for (let i = src.indexOf(name + '('); i !== -1; i = src.indexOf(name + '(', i + 1)) {
+    if (/[\w.]/.test(src[i - 1] || '')) continue;
+    let depth = 0; let j = i + name.length;
+    for (; j < src.length; j++) { if (src[j] === '(') depth++; else if (src[j] === ')' && --depth === 0) break; }
+    out.push(src.slice(i, j + 1));
+  }
+  return out;
+}
 test('#11170: every personOwed call in communityread passes the records', () => {
   const src = fs.readFileSync(path.join(__dirname, 'communityread.js'), 'utf8');
-  const calls = src.match(/\bpersonOwed\([^)]*\)/g).filter((c) => !c.startsWith('personOwed(comments, self'));
+  const calls = callsOf(src, 'personOwed').filter((c) => !c.startsWith('personOwed(comments, self'));
+  assert.equal(callsOf('a(personOwed(x, f(y), null, answerOf)) personOwed(z)', 'personOwed').join('|'), 'personOwed(x, f(y), null, answerOf)|personOwed(z)', 'fixture: callsOf does not match parentheses');
   assert.equal(calls.length, 3, 'fixture: the callers moved: ' + calls.join(' | '));
   for (const c of calls) assert.match(c, /, answerOf\)$/, 'a caller does not pass the records: ' + c);
 });
