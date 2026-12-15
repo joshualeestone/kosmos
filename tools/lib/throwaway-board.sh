@@ -71,6 +71,20 @@ tb_fetch() {
 tb_boot() {
   D="$WORK/data"; mkdir -p "$D/Kosmos" "$WORK/tmp" "$WORK/runners" "$WORK/home" "$WORK/awhome" "$WORK/launch" "$WORK/workers" "$WORK/projects"
   printf '{"on":false}\n' > "$D/Kosmos/autoupdate.json"
+  # kosmos#11140: one store for the board and its agents. The board's store is $D/Kosmos (AGENT_WORKFORCE_DATA), but
+  # an agent made on it writes its sender token under its own HOME ($WORK/awhome/Library/Application Support/Kosmos),
+  # where the board never reads, so the board could prove no agent token and refused every agent-token verb. On a
+  # real install the two are one folder; a link makes them one here. Kept on a second boot (a board restart); a real
+  # folder already there means an agent wrote outside the board's store, so it is refused rather than replaced.
+  local aw_store="$WORK/awhome/Library/Application Support/Kosmos"
+  if [ -L "$aw_store" ]; then
+    [ "$(readlink "$aw_store")" = "$D/Kosmos" ] || die "$aw_store links somewhere other than the board's store $D/Kosmos: refused"
+  elif [ -e "$aw_store" ]; then
+    die "$aw_store already exists as a folder, so an agent wrote outside the board's store $D/Kosmos: refused"
+  else
+    mkdir -p "$WORK/awhome/Library/Application Support" && ln -s "$D/Kosmos" "$aw_store" \
+      || die "could not link $aw_store to the board's store"
+  fi
   printf '#!/bin/sh\nexec "%s" -L "%s" "$@"\n' "$TMUX_REAL" "$SOCK" > "$WORK/tmux"; chmod +x "$WORK/tmux"
   ( cd "$WORK/tree/app" && exec env -i HOME="$WORK/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 \
       AGENT_WORKFORCE_DATA="$D" AGENT_WORKFORCE_HOME="$WORK/awhome" AGENT_WORKFORCE_LAUNCH="$WORK/launch" \
