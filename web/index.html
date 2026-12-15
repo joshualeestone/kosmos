@@ -24963,9 +24963,8 @@ function stateCopyOf(a) {
   // #2808 class 2: a deliberate agent question reads "Question", attn:false (calm), not
   // the red "Issue". The predicate is byte-identical to cardStOf's above (inlined, not
   // shared, so this painter stays self-contained for eval-extraction), so label and card agree.
-  if (a && a.state === 'needs_you' && a.stateReportedBy === 'agent') return STATE_COPY.question;
-  // kosmos#11183: on Claude Code's own question form (status.askingQuestionOf, read from the screen), a Question too.
-  if (a && a.state === 'needs_you' && a.askingQuestion === true) return STATE_COPY.question;
+  // kosmos#11183: Claude Code's own question form (status.askingQuestionOf, read from the screen) is one too.
+  if (a && a.state === 'needs_you' && (a.stateReportedBy === 'agent' || a.askingQuestion === true)) return STATE_COPY.question;
   // #6091: the card is on its permission prompt (status.awaitingApprovalOf, read from the screen before the report).
   if (a && a.state === 'needs_you' && a.awaitingApproval === true) return STATE_COPY.approval;
   /* #3410: while the self-heal still has retries to give (a.reconnect, from /api/status), the

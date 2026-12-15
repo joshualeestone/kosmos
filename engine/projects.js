@@ -1120,10 +1120,11 @@ function heldOwnQuestion(card) {
     && !(card.disruption && card.disruption.failed === true) && !(card.crashLoop && card.crashLoop.looping === true);
 }
 /* #6483 (and #7916, which counts the held ones among them): a member that needs the person here for its own question
-   (reported by the agent, #2808 class 2), in the agent card's order: a failed restart or a crash loop is red first. One
-   predicate for needsYouQuestions and needsYouHeld, so the two counts cannot drift apart. */
+   (reported by the agent, #2808 class 2, or asked on Claude Code's own question form, kosmos#11183), in the agent card's
+   order: a failed restart or a crash loop is red first. One predicate for needsYouQuestions and needsYouHeld, so the two
+   counts cannot drift apart. */
 function isOwnQuestion(m) {
-  return m.needsYouHere === 'question' && m.stateReportedBy === 'agent'
+  return m.needsYouHere === 'question' && (m.stateReportedBy === 'agent' || m.askingQuestion === true)
     && m.restartFailed !== true && !(m.crashLoop && m.crashLoop.looping === true);
 }
 
@@ -1251,8 +1252,7 @@ function describe(project, roster, all) {
       stateHeld: Boolean(card && card.isNamedOurs && heldOwnQuestion(card)),   // #7916: held and calm (heldOwnQuestion), same tie gate
       awaitingApproval: Boolean(card && card.isNamedOurs && card.awaitingApproval === true),   // #6091, same gate
       /* kosmos#11183: Claude Code's own question form (status.askingQuestionOf), same gate, so pjMember's shared cardStOf
-         calls the member a Question as its card does. Not counted in needsYouQuestions: a screen read is tied to no
-         project, so it never reaches this project's needs-you count (measured: needsYou 0 for such a member). */
+         and isOwnQuestion call the member a Question as its card does. */
       askingQuestion: Boolean(card && card.isNamedOurs && card.askingQuestion === true),
       // The face, gated on tied like every other card-read here: a
       // stranger's pane borrowing the name must not lend the row a
