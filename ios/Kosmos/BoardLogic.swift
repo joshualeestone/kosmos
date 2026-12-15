@@ -2473,6 +2473,9 @@ enum Board {
     // drawn and re-measured after the change, short enough that an unused request never lands on a later, unrelated pin.
     // A used request stands for the whole window too (ChatView's wantPinFocus says why). The length is judged, not measured.
     static let dmPinFocusWindow: TimeInterval = 1
+    // How long after clearing VoiceOver's focus it is set (ChatView's setPinFocusSoon): enough for the clear to be drawn
+    // first. Judged, not measured; well inside dmPinFocusWindow.
+    static let dmPinFocusSet: TimeInterval = 0.05
     // An Undo's deadline: gone when another Undo (or none) has replaced it; wait while its re-pin is on its way; else it
     // expires.
     enum DMUndoDeadline: Equatable { case gone, wait, expire }

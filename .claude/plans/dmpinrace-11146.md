@@ -23,6 +23,6 @@ The last review round of #11129 left two warnings:
 - Two more mutants fail exactly their own check: an unchanged pin no longer ending a waiting Undo, and ChatView testing `changed` before ending the Undo.
 
 ## Not done, and why
-- The focus half rests on source-text checks: the bindings, the clear-before-set in both wantPinFocus and pinShown, the counting and the window. No test runs it, and none of the mutants above touch it. Whether focus lands is the VoiceOver check this card keeps for CI's Macs.
+- The focus half rests on source-text checks of whole function bodies and both buttons' modifiers. Focus is set `Board.dmPinFocusSet` (0.05 s, judged) after its clear, so the two do not reach SwiftUI as one unchanged value. Mutants that drop pinShown's guard, move its clear below the set, delete a binding, or move the appear hook to another view each fail that check, but nothing runs the focus itself. Whether focus lands is the VoiceOver check this card keeps for CI's Macs.
 - Whether the VoiceOver announcement posted just before the focus move is cut short is not measured here. It needs VoiceOver on a device or on CI's hosted Macs, so the card keeps that part.
 - The round's NITs stay as #11129 left them: a second Pin while one is on its way gives no feedback; a pin refusal replaces any line under the composer, as a delete refusal does; a kept copy's pin stays above a refused first read; and the "pinned by" contrast is for the design review.
