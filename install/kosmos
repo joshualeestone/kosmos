@@ -3840,7 +3840,7 @@ cmd_reply() {
     [ "$_rpin" = 1 ] || return 0
     if [ -z "$_rppin" ]; then
       # A board older than --pin ignores it and keeps the reply unpinned, answering no pinned key.
-      say "It was not pinned: this Kosmos is older than --pin. Update Kosmos; the person can pin it from your conversation meanwhile."
+      say "It was not pinned: this Kosmos is older than --pin. Update Kosmos to pin replies."
       return 0
     fi
     local _pw

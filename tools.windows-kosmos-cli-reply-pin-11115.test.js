@@ -9,8 +9,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 
 const cli = require('./tools/windows/kosmos-cli');
 
@@ -55,7 +53,8 @@ test('#11115 slice 2: replaced, refused, and an older board are each said; the r
   assert.match(no.out, /It was not pinned: we could not write the pin down on this computer\. The reply itself was sent\./);
   const old = await run(['reply', '--pin', 'Q.'], answer({ kept: true }));
   assert.equal(old.code, 0);
-  assert.match(old.out, /this Kosmos is older than --pin/);
+  assert.match(old.out, /It was not pinned: this Kosmos is older than --pin\. Update Kosmos to pin replies\./);
+  assert.doesNotMatch(old.out, /pin it from your conversation/, 'an old board may have no page pin either');
 });
 
 test('#11115 slice 2: --pin twice or with a word is refused before the network; past -- it is words', async () => {
@@ -90,4 +89,15 @@ test('#11115 slice 2 CONTROL: a reply without --pin sends no pin and says nothin
   assert.equal(r.code, 0, r.err);
   assert.deepEqual(r.calls[0].body, { text: 'plain', from_pane: '' });
   assert.doesNotMatch(r.out, /pinned/i);
+});
+
+test('#11115 slice 2 review 5: --file takes the next word as its path, so --file --pin x.txt is refused as on the Mac', async () => {
+  const r = await run(['reply', '--file', '--pin', 'x.txt', 'Words.'], answer({ kept: true, pinned: { ok: true } }));
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.err, /--file needs/);
+  assert.equal(r.calls.length, 0);
+  // control: --pin after a real path is still the flag
+  const ok = await run(['reply', '--pin', 'Words.'], answer({ kept: true, pinned: { ok: true } }));
+  assert.equal(ok.code, 0, ok.err);
+  assert.equal(ok.calls[0].body.pin, true);
 });

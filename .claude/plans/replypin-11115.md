@@ -2,7 +2,7 @@
 
 Slice 1 (PR #11128, branch dmpin-11115) lets the person or the agent pin a direct message as the conversation's
 current decision from the page and the server routes. This slice lets an agent pin its reply as it sends it, from the
-command line, on the Mac and on Windows. Stacked on dmpin-11115; rebased onto main once #11128 merges.
+command line, on the Mac and on Windows. Slice 1 (#11128) merged on 2026-12-14; this branch is rebased onto main.
 
 ## What
 - `kosmos reply --pin "the decision"` (install/kosmos) and the same on Windows (tools/windows/kosmos-cli.js).
