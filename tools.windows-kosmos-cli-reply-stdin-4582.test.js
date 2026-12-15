@@ -118,6 +118,14 @@ test('#11119 CONTROL: a connect-phase failure that is not a refusal (ENOTFOUND) 
   assert.equal(takeSaved(nf), 'NF');
 });
 
+test('#11119: a failure with no cause code (cannot be told from a cut) is a maybe too: exit 3, the check, the maybe copy', async () => {
+  const odd = await run(['reply', '--stdin'], () => { throw new TypeError('fetch failed'); }, piped('ODD'));
+  assert.equal(odd.code, 3, odd.err);
+  assert.match(odd.err, /It may still have happened: this reply was sent at /);
+  assert.match(odd.err, /may not have been sent; a copy is saved at/);
+  assert.equal(takeSaved(odd), 'ODD');
+});
+
 test('#4582: a reply too large for the board is refused before sending, and kept', async () => {
   const huge = await run(['reply', '--stdin'], kept, piped('"'.repeat(3.5 * 1024 * 1024)));
   assert.equal(huge.code, 2);

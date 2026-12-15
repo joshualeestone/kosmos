@@ -20,6 +20,7 @@ The card asked to decide. The line itself says "do not send it again", and msg a
 ## Tests
 - `tools.windows-kosmos-cli-reply-stdin-4582.test.js`: a reset after the request (ECONNRESET as fetch's cause) gives exit 3, the check sentence with matching times, no "Is it running", and the piped copy saved. The existing refused arm stays exit 1 (the control). Its `takeSaved` helper now drops the comma the maybe wording puts after the path.
 - A CONTROL arm: ENOTFOUND (connect-phase, not a refusal) stays exit 1 with a not-sent copy, so `!r.notConnected` turned into msg's `!r.refused` fails it.
+- An arm for a failure with no cause code at all: exit 3 with the maybe copy, the weakest premise below, pinned.
 - `cli.busy-health-4466.test.js`, the `replycut` board: exit 3.
 - Mutants: the Windows branch disabled fails the new test; the Mac back at exit 1 fails the replycut test.
 - Neighbouring Windows CLI tests (busy-4466, refused-6970, reply-file-6726, 570, verbs, verbs-parity): 163 pass, 0 fail.
