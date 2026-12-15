@@ -1119,7 +1119,7 @@ async function verbReply(ctx, args) {
       if (Array.isArray(r.json.attachedAll)) { ctx.out('Sent, with ' + files.length + ' files attached in one message. It is in their conversation with you.'); noWords(); return 0; }
       const first = typeof r.json.attached === 'string' && r.json.attached && !REPLY_FILE_CONTROL.test(r.json.attached) ? r.json.attached : ctx.pathRules.basename(file);
       ctx.out('Sent, but with only ' + first + ' attached: this Kosmos is older and takes one file per reply, so ' + files.slice(1).map((f) => ctx.pathRules.basename(f)).join(', ') + ' did not go. Send them in another reply, or update Kosmos.');
-      noWords();
+      if (!text) fileNoWords(ctx, '', ctx.out);   // kosmos#11143: some did not go, so the cause only
       return 0;
     }
     if (file) {
@@ -1150,6 +1150,7 @@ function postNothing(ctx) {
 
 /* kosmos#11139, as install/kosmos: the last line of a msg, post or reply given no message. No probe of stdin, so it is
    worded to be true with or without text there. `how` is the command that works. */
+/* kosmos#11143: `say` is the stream: stderr for #11139's refusals, the confirmation's stream after a send (fileNoWords). */
 function stdinNeedsFlag(ctx, how, say = ctx.err) {
   say(ctx.psPipeline ? 'A message piped in PowerShell does not reach kosmos. ' + PS_HERE_STRING
     : 'Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: ' + how + ', with the message on stdin.');
@@ -1157,15 +1158,16 @@ function stdinNeedsFlag(ctx, how, say = ctx.err) {
 
 /* kosmos#11143, as install/kosmos _file_no_words: after a reply or post that went with a file and no words. Without
    --stdin, text on stdin is never read, so `--file a.pdf < words.md` sends the file alone. Nothing looks at stdin (as
-   #11139), so both lines are true whatever it held. `how`: the command that sends the words alone (the file has gone,
-   and naming --file would send it twice; none for a post not everyone confirmed, whose own lines say not to re-post).
+   #11139), so both lines are true whatever it held. `how`: the command that sends the words alone (what was attached
+   has gone, and naming --file would send it twice). None, for the cause only: after a post not everyone confirmed (its
+   own lines say not to re-post), and wherever not every file is known to have gone (the lines before say to send those).
    `say`: the stream the confirmation went to. */
 function fileNoWords(ctx, how, say) {
-  if (!how) {   // a post not everyone confirmed, whose own lines say not to re-post: the cause only, and no command
+  if (!how) {
     say(ctx.psPipeline ? 'No words went with it: a message piped in PowerShell does not reach kosmos.' : 'No words went with it: text on stdin (a pipe, a < file or a heredoc) is read only with --stdin.');
     return;
   }
-  say('No words went with it. The file has gone, so do not attach it again.');
+  say('No words went with it. What you attached has gone, so do not attach it again.');
   stdinNeedsFlag(ctx, how, say);
 }
 
@@ -1304,8 +1306,14 @@ async function verbPost(ctx, args) {
     if (typeof p.because === 'string') { say('It was not pinned: ' + p.because + '. kosmos room pin ' + project + ' <post-id> --kind ' + p.kind + ' pins it.'); return; }
     say('Pinned as ' + p.kind + ': kosmos room ' + project + ' shows it first.' + (typeof p.replaced === 'string' ? ' It replaces ' + p.replaced + '.' : ''));
   };
-  /* kosmos#11143, as install/kosmos: a post that went with a file and no words (--stdin always brings words). */
-  const sayPostNoWords = (say, unsure) => { if (file && !text) fileNoWords(ctx, unsure ? '' : 'kosmos post --stdin <project-id>', say); };
+  /* kosmos#11143, as install/kosmos: a post that went with a file and no words (--stdin always brings words). The cause
+     only for a post not everyone confirmed, and for several files not all confirmed on it (sayPostFiles says to post
+     those again). */
+  const sayPostNoWords = (r, say, unsure) => {
+    if (!file || text) return;
+    const all = files.length <= 1 || (r.json && Array.isArray(r.json.attachedAll) && r.json.attachedAll.length > 0);
+    fileNoWords(ctx, unsure || !all ? '' : 'kosmos post --stdin <project-id>', say);
+  };
   const sayPostFiles = (r, d, say) => {
     if (files.length <= 1 || d.duplicate === true) return;
     if (r.json && Array.isArray(r.json.attachedAll) && !r.json.attachedAll.length) { say('Kosmos posted it but could not confirm which files are on it. Check the room (kosmos room ' + project + ') before posting them again.'); return; }
@@ -1401,7 +1409,7 @@ async function verbPost(ctx, args) {
           : 'Posted to ' + project + '. Everyone' + (d.duplicate !== true && Array.isArray(d.heldInput) && d.heldInput.length ? ' else' : '') + ' on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));   // kosmos#9656: the held ones are named below
     if (why) ctx.out('Note: ' + why + '.');
     sayPostFiles(r, d, ctx.out);   // kosmos#10699
-    sayPostNoWords(ctx.out);   // kosmos#11143
+    sayPostNoWords(r, ctx.out);   // kosmos#11143
     sayPostPin(r, ctx.out);   // kosmos#11035
     sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
@@ -1431,7 +1439,7 @@ async function verbPost(ctx, args) {
     } else {
       code = maybe(ctx.err, 'Posted, but not everyone is confirmed' + (d.because ? ': ' + clause(d.because) : '') + '.');
       sayPostFiles(r, d, ctx.err);   // kosmos#10699
-      sayPostNoWords(ctx.err, true);   // kosmos#11143
+      sayPostNoWords(r, ctx.err, true);   // kosmos#11143
       sayPostPin(r, ctx.err);   // kosmos#11035
       sayHeldInput(ctx, d, ctx.err);   // kosmos#9656
       if (whose('unconfirmed').length) ctx.err('Kosmos may have typed it in, but could not confirm it, for: ' + whose('unconfirmed').join(', ') + '. It may well have arrived.');

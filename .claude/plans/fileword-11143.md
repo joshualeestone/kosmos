@@ -18,7 +18,7 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
 
 - **Say it after the send, in the confirmation, and never look at stdin.** An agent's shell hands over an open, empty
   socket that cannot be told from a pipe without reading it (#9734), so the two lines are written to be true whatever
-  stdin held: "No words went with it. The file has gone, so do not attach it again." then #11139's line naming
+  stdin held: "No words went with it. What you attached has gone, so do not attach it again." then #11139's line naming
   `--stdin` and the command that sends the words ALONE (`kosmos reply --stdin < reply.md`). Naming `--file` there
   would send the file a second time, and for a post type it again to every member (review round 1).
   Rejected: refusing a file with no words (a file alone is a real use, #6726 "no words needed"), and a bounded read of
@@ -33,6 +33,9 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
 - **A post not everyone confirmed gets the cause only, and no command.** Its own lines say not to re-post (a repeat
   could reach members twice), so naming `kosmos post --stdin` there would contradict them on one screen (review round
   2). It says: "No words went with it: text on stdin (a pipe, a < file or a heredoc) is read only with --stdin."
+- **The cause only, too, wherever not every file is known to have gone**: a reply or post with several files on an
+  older board, and a post whose file list Kosmos could not read back. The lines before it say to send those files
+  again, so "do not attach it again" would contradict them (review round 3).
 - **From PowerShell** the second line is #11139's here-string line, not `--stdin`, because a pipe there never arrives.
 - Not after a post the room could not record (it is not in the room; that block says what to do instead). A folded
   duplicate post does get them: the earlier identical post also went with no words.
@@ -40,8 +43,10 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
 ## Tests
 
 `cli.file-nowords-11143.test.js`: every place a file goes out from (reply with one file, with several all taken, with
-several on an older board; post placed, post not everyone confirmed), Mac (sh and zsh: `< file`, heredoc, open empty
+several on an older board; post placed, with several all on it, several on an older board, several not confirmed on
+it, and a post not everyone confirmed), with the PowerShell wording for both forms, Mac (sh and zsh: `< file`, heredoc, open empty
 pipe, /dev/null) and Windows (pipe, `< file`, null device, PowerShell), each checking the stream the confirmation went
 to. CONTROLS: words on the command line get no such line, the command the line names sends the words alone, and
 `--stdin --file` sends both. Every case checks the exit status (3 when not everyone is confirmed). Proved able to fail: deleting each of the 10 call sites alone, and sending the Windows
-not-everyone-confirmed lines to the wrong stream, each turn it red (11 of 11); so does dropping the not-confirmed flag on either CLI (2 of 2).
+not-everyone-confirmed lines to the wrong stream, each turn it red (11 of 11); so does dropping the not-confirmed flag on either CLI (2 of 2), and giving the full hint where some files did not
+go, on either CLI, or dropping the PowerShell cause-only wording (7 of 7).

@@ -39,8 +39,9 @@ fs.writeFileSync(ATTACH, '%PDF-1.4 not really\n');
 const ATTACH2 = path.join(ROOT, 'notes.txt');
 fs.writeFileSync(ATTACH2, 'notes\n');
 
-const SAID = 'No words went with it. The file has gone, so do not attach it again.';
-/* A post not everyone confirmed says, in its own lines, not to re-post; so it gets the cause only, and no command. */
+const SAID = 'No words went with it. What you attached has gone, so do not attach it again.';
+/* The cause only, and no command: a post not everyone confirmed says, in its own lines, not to re-post, and where not
+   every file is known to have gone the lines before say to send those again. */
 const SAID_UNSURE = 'No words went with it: text on stdin (a pipe, a < file or a heredoc) is read only with --stdin.';
 const LAST = 'Text on stdin (a pipe, a < file or a heredoc) is read only with --stdin: ';
 /* What the board answers. Each case reaches a different place a file can go out from, in both CLIs. */
@@ -48,6 +49,8 @@ const ONE = '{"kept":true,"attached":"report.pdf"}';
 const ALL = '{"kept":true,"attached":"report.pdf","attachedAll":["report.pdf","notes.txt"]}';
 const OLDER = '{"kept":true,"attached":"report.pdf"}';   // an older board: several files sent, one taken
 const PLACED = '{"delivery":{"state":"placed","id":"m1","outcomes":{"Ana":"placed"}}}';
+const PLACED_ALL = '{"delivery":{"state":"placed","id":"m1","outcomes":{"Ana":"placed"}},"attachedAll":["report.pdf","notes.txt"]}';
+const PLACED_UNREAD = '{"delivery":{"state":"placed","id":"m1","outcomes":{"Ana":"placed"}},"attachedAll":[]}';   // posted, files not confirmed
 const UNSURE = '{"delivery":{"state":"unconfirmed","because":"a member did not answer","outcomes":{"Ana":"unconfirmed"}}}';
 
 const REPLY_HOW = 'kosmos reply --stdin';
@@ -57,8 +60,11 @@ const POST_HOW = 'kosmos post --stdin <project-id>';
 const CASES = [
   { name: 'reply, one file', args: ['reply', '--file', ATTACH], answer: ONE, how: REPLY_HOW, went: /Sent, with report\.pdf attached\./ },
   { name: 'reply, two files, all taken', args: ['reply', '--file', ATTACH, '--file', ATTACH2], answer: ALL, how: REPLY_HOW, went: /Sent, with 2 files attached in one message\./ },
-  { name: 'reply, two files, an older board', args: ['reply', '--file', ATTACH, '--file', ATTACH2], answer: OLDER, how: REPLY_HOW, went: /Sent, but with only report\.pdf attached/ },
+  { name: 'reply, two files, an older board', args: ['reply', '--file', ATTACH, '--file', ATTACH2], answer: OLDER, how: null, went: /Sent, but with only report\.pdf attached/ },
   { name: 'post, placed', args: ['post', '--file', ATTACH, 'p1'], answer: PLACED, how: POST_HOW, went: /Posted to p1\./ },
+  { name: 'post, two files, all on it', args: ['post', '--file', ATTACH, '--file', ATTACH2, 'p1'], answer: PLACED_ALL, how: POST_HOW, went: /All 2 files went with it, in one post\./ },
+  { name: 'post, two files, an older board', args: ['post', '--file', ATTACH, '--file', ATTACH2, 'p1'], answer: PLACED, how: null, went: /Only report\.pdf went with it/ },
+  { name: 'post, two files, not confirmed on it', args: ['post', '--file', ATTACH, '--file', ATTACH2, 'p1'], answer: PLACED_UNREAD, how: null, went: /could not confirm which files are on it/ },
   { name: 'post, not everyone confirmed', args: ['post', '--file', ATTACH, 'p1'], answer: UNSURE, how: null, went: /Posted, but not everyone is confirmed/, winErr: true, code: 3 },
 ];
 
@@ -197,7 +203,7 @@ for (const k of CONTROLS) {
 
 test('#11143 Windows CLI: from PowerShell, where piped text never arrives, the line gives the here-string and not --stdin', async () => {
   const cli = require('./tools/windows/kosmos-cli');
-  for (const c of [CASES[0], CASES[3]]) {
+  for (const c of [CASES[0], CASES[3], CASES[CASES.length - 1]]) {
     const b = await board(c.answer);
     try {
       const file = path.join(ROOT, 'argv.json');
@@ -208,7 +214,12 @@ test('#11143 Windows CLI: from PowerShell, where piped text never arrives, the l
         env: {}, url, hook: { resolveUrl: () => url, readBoardToken: () => null, agentToken: () => null },
         out: (s) => said.push(s), err: (s) => said.push(s),
       });
-      assert.equal(code, 0, c.name + ': ' + said.join('\n'));
+      assert.equal(code, c.code || 0, c.name + ': ' + said.join('\n'));
+      if (!c.how) {
+        assert.ok(said.includes('No words went with it: a message piped in PowerShell does not reach kosmos.'), c.name + ': ' + said.join('\n'));
+        assert.ok(!said.includes(SAID), c.name + ': it names a command to send again');
+        continue;
+      }
       const at = said.indexOf(SAID);
       assert.ok(at >= 0, c.name + ': it does not say that no words went: ' + said.join('\n'));
       assert.match(said[at + 1], /in PowerShell does not reach kosmos\. Give the text as one single-quoted here-string/, c.name);
