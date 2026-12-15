@@ -1711,12 +1711,13 @@ body:has(#panel-create:not([hidden]) :is(#cstep-market, #cstep-marketteam):not([
 #pjs-save-live { margin: 0; min-height: 0; }
 /* #7968: focus lands here from code, on a sentence and not a control; Safari would draw its ring after a mouse click (#4961). */
 #pjs-rename-folder-text:focus { outline: none; }
-/* kosmos#11111: the store's two titles are focused by the page (tabindex -1, never a Tab stop) to move a screen reader
+/* kosmos#11111: New Agent's step titles are focused by the page (tabindex -1, never a Tab stop) to move a screen reader
    to the new screen, and Chromium drew its notched ring round them on Windows. As .fr-body h2: no ring after a click,
-   and after a key (Enter on a tile or a heading) the designed ring, so a keyboard user still sees where they landed. */
-#cstep-market-title:focus, #mk-team-title:focus { outline: none; }
-#cstep-market-title:focus-visible, #mk-team-title:focus-visible { outline: 2px solid var(--label-3); outline-offset: 4px;
-                                                                  border-radius: 4px; }
+   and after a key (Enter on a card, a tile or a heading) the designed ring, so a keyboard user still sees where they
+   landed. These four are every title in New Agent the page focuses. */
+:is(#cstep-role-title, #cstep-team-title, #cstep-market-title, #mk-team-title):focus { outline: none; }
+:is(#cstep-role-title, #cstep-team-title, #cstep-market-title, #mk-team-title):focus-visible {
+  outline: 2px solid var(--label-3); outline-offset: 4px; border-radius: 4px; }
 #pjs-save-live:empty { display: none; }
 /* Narrow screens drop the update notice's version line. */
 @media (max-width: 720px) {

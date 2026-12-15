@@ -183,7 +183,7 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       const landed = where === 'settings' ? /^s-sec-/.test(k.id) && k.outline === 'solid' && !!k.label
         : where === 'conversation' ? k.id === 'd-sec-talk' && k.outline === 'solid' && !!k.label
         : where === 'create' ? k.id === 'create-back' && k.inCreate
-        : where === 'create-step' ? k.id === 'cstep-role-title' && k.inCreate && k.outline !== 'none'   // the browser's own ring
+        : where === 'create-step' ? k.id === 'cstep-role-title' && k.inCreate && k.outline !== 'none'   // its ring (the designed one since kosmos#11111)
         : k.tab === where && k.outline !== 'none';
       say(before === 'sbadge-x' && k.gone && landed, tag + ' closed by the keyboard on ' + where + ', the focus goes to ' + (where === 'settings' || where === 'conversation' ? 'its open section, with the landing ring' : where === 'create' ? 'its first control (Back)' : where === 'create-step' ? 'its step heading' : 'its own tab, with its ring') + ' (not the body)', JSON.stringify({ before, ...k }));
       await ctx.close();
@@ -246,9 +246,9 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
     {
       const { ctx, page } = await open(browser, {});
       await settle(page);
-      await page.evaluate(() => { openCreate(); cstep('role'); });
+      const open2 = await page.evaluate(() => { openCreate(); cstep('role'); return !document.getElementById('panel-create').hidden && !document.getElementById('cstep-role').hidden && document.getElementById('cstep-market').hidden; });
       const r = await look(page);
-      say(r.present && r.shown, tag + ' New Agent open on its Role step, not the store: the badge still shows', JSON.stringify({ present: r.present, shown: r.shown }));
+      say(open2 && r.present && r.shown, tag + ' New Agent open on its Role step, not the store: the badge still shows', JSON.stringify({ open: open2, present: r.present, shown: r.shown }));
       await ctx.close();
     }
     // Review 4: a close by the pointer moves no focus. Only Chromium can catch a regression here: it focuses a clicked
