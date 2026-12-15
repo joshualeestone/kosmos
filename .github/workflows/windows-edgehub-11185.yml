@@ -10,6 +10,8 @@
 # an Edge update or a registry hiccup there would stop every merge for something outside the PR. Here it runs weekly,
 # by hand, and on a pull request that changes what it checks. windows-latest goes only to GitHub-hosted machines here
 # (the repo's own runners are self-hosted macOS), and the script refuses unless RUNNER_ENVIRONMENT is github-hosted.
+# Never make it a required check: it is path-filtered, so a PR that changes none of those paths would wait for it
+# forever, and it depends on the runner image's Edge and on the npm registry, which no PR controls.
 # A scheduled red files a card, or comments on the open one (label edge-downloads-hub-red).
 # GitHub disables a schedule after 60 days without repository activity, so silence is not green: read the run list.
 

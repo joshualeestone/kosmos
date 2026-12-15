@@ -20,6 +20,9 @@ const http = require('node:http');
 const cp = require('node:child_process');
 
 const CALL_CAP_MS = 60000;
+const SETTLE_POLL_MS = 1000;   // the tab list is read until it holds still: the same count for SETTLE_STABLE reads
+const SETTLE_STABLE = 4;
+const SETTLE_MAX_MS = 20000;   // or the hub shows, or this passes; the same wait for both runs
 const HUB = /downloads-hub/;
 
 /* The tab lines of a browser_tabs list answer ("- 1: [Downloads](edge://downloads-hub/)" from the pinned server). */
@@ -45,7 +48,7 @@ function downloadRef(text) {
 }
 
 /*
- * PURE verdict over what the two runs saw. Each run: { tabsText, files, closeMs, error }.
+ * PURE verdict over what the two runs saw. Each run: { tabsText, files, closeMs, closeError, error }.
  * Returns { ok, lines }: every line says one thing a person reads in the job log or on the card.
  */
 function judge(ours, control) {
@@ -61,7 +64,8 @@ function judge(ours, control) {
     else lines.push('ok: with our launch file one download left exactly one tab, and no hub');
     if (!(ours.files || []).length) bad('with our launch file the download did not land in the output folder');
     else lines.push('ok: the download landed (' + ours.files.join(', ') + ')');
-    if (ours.closeMs == null) bad('with our launch file closing a second tab by index did not return within ' + CALL_CAP_MS / 1000 + ' s');
+    if (ours.closeError) bad('with our launch file closing a second tab by index failed: ' + ours.closeError);
+    else if (ours.closeMs == null) bad('with our launch file closing a second tab by index gave no answer');
     else lines.push('ok: closing a second tab by index returned in ' + ours.closeMs + ' ms');
   }
   if (control.error) bad('the control run (no launch file) did not finish: ' + control.error);
@@ -85,6 +89,23 @@ function edgeVersion() {
   } catch { return 'unknown'; }
 }
 
+/* Reads the tab list until it holds still (SETTLE_STABLE reads with one count), the hub shows, or SETTLE_MAX_MS passes,
+   and returns the last read. `list` gives { text }; `sleep` and `now` are injectable for the tests. */
+async function settledTabs(list, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now) {
+  const t0 = now();
+  const counts = [];
+  let last;
+  for (;;) {
+    await sleep(SETTLE_POLL_MS);
+    last = await list();
+    if (HUB.test(last.text)) return last;
+    counts.push(tabLines(last.text).length);
+    const tail = counts.slice(-SETTLE_STABLE);
+    if (tail.length === SETTLE_STABLE && tail.every((n) => n === tail[0])) return last;
+    if (now() - t0 >= SETTLE_MAX_MS) return last;
+  }
+}
+
 /* One run: start the server, download once, list the tabs, then (OURS only) open and close a second tab by index. */
 function drive(launch, base, outputDir, withClose) {
   return new Promise((resolve) => {
@@ -93,6 +114,15 @@ function drive(launch, base, outputDir, withClose) {
     let id = 0;
     const waiting = new Map();
     let stderr = '';
+    let died = null;
+    const dieAll = (why) => {
+      if (died) return;
+      died = why;
+      for (const [k, cb] of waiting) { waiting.delete(k); cb(null); }
+    };
+    child.on('error', (e) => dieAll('the browser server could not run: ' + e.message));
+    child.on('exit', (code, sig) => dieAll('the browser server exited (' + (sig || code) + '): ' + stderr.trim().slice(-300)));
+    child.stdin.on('error', () => { /* the exit or error handler above says why */ });
     child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
     child.stdout.on('data', (d) => {
       buf += d;
@@ -108,18 +138,24 @@ function drive(launch, base, outputDir, withClose) {
       const my = ++id;
       const t0 = Date.now();
       const timer = setTimeout(() => { waiting.delete(my); done({ timedOut: true, ms: Date.now() - t0 }); }, CALL_CAP_MS);
-      waiting.set(my, (m) => { clearTimeout(timer); done({ m, ms: Date.now() - t0 }); });
+      waiting.set(my, (m) => { clearTimeout(timer); done(m ? { m, ms: Date.now() - t0 } : { died: died || 'the browser server stopped' }); });
+      if (died) { waiting.get(my)(null); return; }
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: my, method, params }) + '\n');
     });
     const textOf = (r) => (r.m && r.m.result && r.m.result.content || []).map((c) => c.text || '').join('\n');
     const tool = async (name, args) => {
       const r = await call('tools/call', { name, arguments: args || {} });
+      if (r.died) throw new Error(name + ': ' + r.died);
       if (r.timedOut) throw new Error(name + ' did not answer within ' + CALL_CAP_MS / 1000 + ' s');
       if (r.m.error) throw new Error(name + ': ' + JSON.stringify(r.m.error).slice(0, 300));
       if (toolRefused(r.m.result, textOf(r))) throw new Error(name + ' was refused: ' + textOf(r).slice(0, 300));
       return { text: textOf(r), ms: r.ms };
     };
     const finish = (res) => {
+      // Edge runs under the server, and killing the server alone can leave it running (a run where browser_close failed).
+      if (os.platform() === 'win32' && child.pid && child.exitCode === null) {
+        try { cp.execFileSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore', windowsHide: true }); } catch { /* already gone */ }
+      }
       try { child.kill(); } catch { /* already gone */ }
       let files = [];
       try { files = fs.readdirSync(outputDir, { recursive: true }).map(String).filter((f) => f.endsWith('.csv')); } catch { /* none */ }
@@ -128,6 +164,7 @@ function drive(launch, base, outputDir, withClose) {
     };
     (async () => {
       const init = await call('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'edgehub-guard-11185', version: '1' } });
+      if (init.died) throw new Error(init.died);
       if (init.timedOut) throw new Error('the browser server did not start (' + stderr.trim().slice(-300) + ')');
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
       const page = await tool('browser_navigate', { url: base + '/' });
@@ -136,15 +173,15 @@ function drive(launch, base, outputDir, withClose) {
       if (!ref) throw new Error('the page snapshot named no download link: ' + JSON.stringify(page.text.slice(0, 300)));
       const clicked = await tool('browser_click', { element: 'download link', target: ref });
       console.log('  click: ' + JSON.stringify(clicked.text.slice(0, 600)));
-      await new Promise((r) => setTimeout(r, 4000));
-      const tabs = await tool('browser_tabs', { action: 'list' });
+      const tabs = await settledTabs(() => tool('browser_tabs', { action: 'list' }));
       let closeMs = null;
+      let closeError = null;
       if (withClose) {
         await tool('browser_tabs', { action: 'new' });
-        try { closeMs = (await tool('browser_tabs', { action: 'close', index: 1 })).ms; } catch { closeMs = null; }
+        try { closeMs = (await tool('browser_tabs', { action: 'close', index: 1 })).ms; } catch (e) { closeError = String((e && e.message) || e); }
       }
       try { await tool('browser_close', {}); } catch { /* the verdict does not depend on it */ }
-      finish({ tabsText: tabs.text, closeMs });
+      finish({ tabsText: tabs.text, closeMs, closeError });
     })().catch((e) => finish({ error: String((e && e.message) || e) }));
   });
 }
@@ -193,7 +230,7 @@ async function main() {
   return v.ok ? 0 : 1;
 }
 
-module.exports = { judge, tabLines, downloadRef, snapshotPath, toolRefused, launchFor, CALL_CAP_MS };
+module.exports = { judge, settledTabs, tabLines, downloadRef, snapshotPath, toolRefused, launchFor, CALL_CAP_MS };
 
 if (require.main === module) {
   main().then((code) => process.exit(code), (e) => { console.log('RED: ' + ((e && e.stack) || e)); process.exit(1); });
