@@ -5528,7 +5528,8 @@ async function verbAccounts(ctx) {
 /* kosmos#11131, as install/kosmos cmd_marketplace (kosmos#10403): the person's switch for the team marketplace, with the
    Mac's words and exits (the usage on stderr, as every Windows usage line). It goes with the board token and no agent
    token, so the board cannot tell an agent from the person here: the check below is the only thing that stops an
-   agent, as on the Mac. It uses the Mac's marks (_invoked_by_agent): any KOSMOS_AGENT_TOKEN or KOSMOS_AGENT_SESSION.
+   agent, as on the Mac. It uses the Mac's marks (_invoked_by_agent): any KOSMOS_AGENT_TOKEN or KOSMOS_AGENT_SESSION
+   (the Mac's third, a tmux pane's @kosmos_agent claim, has no Windows counterpart).
    An agent may read the switch (status) but not change it. */
 async function verbMarketplace(ctx, args) {
   if (args.length !== 1 || !['on', 'off', 'status'].includes(args[0])) { ctx.err(USAGE.marketplace); return 2; }
