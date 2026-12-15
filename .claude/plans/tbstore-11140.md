@@ -20,9 +20,11 @@ tb_boot, as after a board restart, keeps the link). This matches a real install,
 
 ## Test
 tools.throwaway-board-store-11140.test.js sources the helper with a stub node (the board never comes up; each tb_boot
-runs in a subshell, so its die exits only that) and asserts: the link exists and resolves to $D/Kosmos; a second
-tb_boot keeps it; a real folder, or a link elsewhere, already there is refused and left as it was. Control, run by
-hand once (not committed): the same four tests against the helper at origin/main fail 4 of 4.
+runs in a subshell, so its die exits only that). Five tests: the link exists and resolves to $D/Kosmos; a second
+tb_boot keeps it; a link to the same folder spelled another way is accepted; a real folder, or a link elsewhere,
+already there is refused and left as it was. Controls, run by hand (not committed): four of the five fail against the
+helper at origin/main; the spelled-another-way test passes there (main has no link check) and fails only against a
+text comparison of the link (readlink = $D/Kosmos), which is what it guards.
 
 ## Weakest premise
 The writer is assumed to resolve its store from the agent HOME (AGENT_WORKFORCE_HOME = $WORK/awhome). Measured once
