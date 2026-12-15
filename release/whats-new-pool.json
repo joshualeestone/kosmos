@@ -5481,6 +5481,14 @@
       "notesOnly": true,
       "since": "0.8.61",
       "status": "pending"
+    },
+    {
+      "title": "Ready-made teams of agents",
+      "line": "New Agent, Create a Team of Agents now opens a store of ready-made teams, each with its work already planned.",
+      "icon": "swarm",
+      "rank": 1,
+      "since": "0.8.62",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.60",

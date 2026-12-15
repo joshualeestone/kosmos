@@ -2,6 +2,11 @@
   "version": "0.8.62",
   "highlights": [
     {
+      "icon": "swarm",
+      "title": "Ready-made teams of agents",
+      "line": "New Agent, Create a Team of Agents now opens a store of ready-made teams, each with its work already planned."
+    },
+    {
       "icon": "chat",
       "title": "Pin a post to the top of a room",
       "line": "Pin to the top, in a post's ... menu, keeps it above the room's conversation, beside other posts agents pinned. Unpin can be undone."
@@ -20,14 +25,6 @@
       "icon": "tasks",
       "title": "The Assigner says why",
       "line": "When the Assigner gives a task to an agent, the task's activity now says why it chose that agent."
-    },
-    {
-      "icon": "chat",
-      "title": "Conversations keep your place",
-      "line": "Reading back in a chat or a room, a picture loading above you no longer moves you away from the message you were on.",
-      "platforms": [
-        "mac"
-      ]
     }
   ]
 }

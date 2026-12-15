@@ -26,3 +26,14 @@ the cut records that and marks its five shown. So the window is rebuilt at the c
 ## Source
 Merged to main after the 0.8.61 freeze f88e7e2a5d, up to 5698fb421d: only the 0.8.61 What's New and the version bump
 (both release work). Nothing user-facing yet; main is under the 0.8.61 merge hold. Re-read at each rebase.
+
+## The marketplace highlight (THIS COMMIT IS DROPPABLE)
+"Ready-made teams of agents": New Agent, Create a Team of Agents now opens a store of ready-made teams, each with its
+work already planned. Rank 1 (Josh's top priority, set 12-14). Both platforms: the switch is in the shared engine
+(engine/marketplaceswitch.js, read by server.js), so the default of on (#11117) reaches a Windows board too.
+It is true ONLY once #11117 is merged (no saved setting reads on). If Josh does not say "on for everyone", drop this
+commit and rebuild; the commit before it is a complete 0.8.62 window without it.
+Wording from the screen: "Create a Team of Agents" and "Ready-made teams of agents, each with its work already
+planned" (web/index.html). Left out: "pick one to start it", because a pick opens the team's page first.
+Weakest premise: that the Windows board shows the same store. Its engine and page are the same files, but nobody has
+shot the store on Windows; check it before the cut.
