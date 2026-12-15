@@ -150,7 +150,7 @@ const MIN_KEY = 16;        // the bare word `key` is the most ordinary label (ca
 const MIN_DIGITS = 12;     // digits alone beside `token` are a count until they are longer than any count
 const MAX_VALUE = 512;     // far above any real credential; bounds the scan
 const KEY_LABEL = '(?<!public[ _-])(?:api|access|secret|private|auth|encryption|signing|master|service|account|client|shared|deploy|licen[cs]e|ssh)[ _-]?keys?';
-const LABEL = '(?:(passwords?|passwd|passphrases?|passcodes?|pwd|(?<=_)pass)|(secrets?|tokens?|credentials?|' + KEY_LABEL + ')|(?<![A-Za-z])(?<!(?:public(?:[ _-][a-z]{1,12})?|cache|primary|foreign|idempotency)[ _-])(key))'
+const LABEL = '(?:(passwords?|passwd|passphrases?|passcodes?|pwd|(?<=_)pass)|(' + KEY_LABEL + '|secrets?|tokens?|credentials?)|(?<![A-Za-z])(?<!(?:public(?:[ _-][a-z]{1,12})?|cache|primary|foreign|idempotency)[ _-])(key))'
   + '(\\d{0,3}(?:[A-Za-z]{1,16})?(?:[_-][A-Za-z0-9]{1,16}){0,2})';   // DB_PASSWORD2, GITHUB_TOKEN_PROD, accessTokenValue; see labelSuffix
 const QUOTES = '(?:\\\\{0,3}["\'`*]){0,3}';                  // a backslash before it: JSON quoted inside a command or a log line
 const VALUE = '(?=([^\\s"\'`]{' + MIN_PASSWORD + ',' + MAX_VALUE + '}))';
@@ -164,24 +164,27 @@ const LOOSE = Object.freeze([
   LABEL + '(?:' + ABOUT_WHAT + ')?\\s{1,3}(?:is|was)(?:\\s{1,3}(?:now|set to))?:?\\s{1,3}',
   '(?:set|reset|chang(?:ed?|ing)|updat(?:ed?|ing))\\s{1,3}(?:[\\w\'-]{1,16}\\s{1,3}){0,3}' + LABEL + '\\s{1,3}to:?\\s{1,3}',
   '--[\\w-]{0,20}' + LABEL + '\\s{1,3}',
-  LABEL + QUOTES + '\\s{0,3}\\|\\s{0,3}',
+  '(?:^|[|\\n])\\s{0,3}' + QUOTES + '(?:[\\w-]{1,16} )?[\\w-]{0,16}?' + LABEL + QUOTES + '\\s{0,3}\\|\\s{0,3}',   // the label is the cell
 ].map((s) => new RegExp(s + QUOTES + VALUE, 'gi')));
 /* token_count, secret_name: the suffix says the value is about the secret, not the secret. */
-const ABOUT_SUFFIX = /_(?:counts?|types?|budget|names?|ids?|limits?|expiry|expires|ttl|len(?:gth)?|urls?|paths?|files?|usage|used|left|total|max|min|at|version|status|kind|format|hint|field|label|cost|stdin)(?:_|$)/i;
+const ABOUT_SUFFIX = /_(?:counts?|types?|budget|names?|ids?|limits?|expiry|expires|ttl|len(?:gth)?|urls?|paths?|files?|usage|used|left|total|max|min|at|version|status|kind|format|hint|field|label|cost|stdin|tests?|checks?|scans?|resets?|refresh|rotation|policy|rules?)(?:_|$)/i;
 /* The suffix as _words, or null when the label was only the start of a longer word (tokenizer, TOKENIZER, _passed). */
 function labelSuffix(s) {
   if (/^\d*(?:[a-z]|[A-Z]{2})/.test(s)) return null;
   return '_' + s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/-/g, '_');
 }
 
-/* A stand-in, not a value: <token>, [redacted], ${TOKEN}, %TOKEN%, xxxx, your-key-here. $API_TOKEN is upper case only. */
-const STAND_IN = /^(?:[<[{]|\$[{(]|%[A-Za-z_]+%$|x{3}|\*{3}|\u2022|\.{3}|redacted|placeholder|your[_-])/i;
+/* A stand-in, not a value: ${TOKEN}, %TOKEN%, xxxx, redacted, your-key-here, and <token> or [redacted-2] when the
+   brackets close on a name (standsIn). $API_TOKEN is upper case only, or any case when it names what it holds. */
+const STAND_IN = /^(?:\$[{(]|%[A-Za-z_]+%$|x{3}|\*{3}|•|\.{3}|redacted|placeholder|your[_-](?:[a-z]+[_-]){0,3}(?:pass|pwd|secret|token|key|credential|value))/i;
+const BRACKETED = /^[<[{]{1,2}([^<>[\]{}]{1,80})[>\]}]{1,2}/;
+const VARIABLE = /^\$\w*(?:pass|pwd|secret|token|key)\w*$/i;
 const SHELL_NAME = /^\$[A-Z_][A-Z0-9_]*$/;
 const DATE_OR_VERSION = /^(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|20\d{12}|v?\d+(?:\.\d+)+(?:-[a-z]{1,8}\.?\d{0,3})?)$/;
 /* Counts and sizes: 120k/200k, 16px/24px, 179/179, 45%. One unit to a number, so it never reads a mixed run. */
 const AMOUNT = '[$\u20ac\u00a3]?\\d[\\d.,]*(?:[kmb]|[kmg]i?b|px|r?em|pt|ms|s|min|h|x|%)?';
 const PER = '[-/](?:second|minute|hour|day|week|month|year|session|turn|run|request|message|post|agent|million|thousand)s?';
-const QUANTITY = new RegExp('^~?' + AMOUNT + '(?:[-/:+~>\\u2013\\u2014\\u2192]' + AMOUNT + '){0,6}(?:' + PER + ')?$', 'i');
+const QUANTITY = new RegExp('^~?' + AMOUNT + '(?:[-/:+~>\\u2013\\u2014\\u2192]' + AMOUNT + '){0,6}(?:' + PER + ')?$|^\\d{1,3}[hm]\\d{1,2}[ms]?(?:\\d{1,2}s)?$', 'i');
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /* Technical words that mix letters and digits. */
 const TECH_WORD = /^(?:base(?:32|58|64)(?:url)?|sha(?:1|256|384|512)|md5|utf(?:8|16)(?:mb4)?|oauth2|ed25519|x25519|aes(?:128|256)|[ehr]s256|argon2(?:id?|d)?|pbkdf2|http2|ipv[46]|uuidv?[47]|k8s|i18n|2fa)$/i;
@@ -231,9 +234,20 @@ function randomLetters(v) {
 
 const trimEnd = (v) => v.replace(/[.!?:,;)\]}>*_|\\]+$/, '');
 
+function standsIn(v) {
+  const inside = BRACKETED.exec(v);
+  return STAND_IN.test(v) || SHELL_NAME.test(v) || VARIABLE.test(trimEnd(v)) || (!!inside && plainName(inside[1]));
+}
+
+/* A call in code, readToken2(session): a name that reads as one, and brackets that end the value or run past it. */
+function isCall(v) {
+  const m = /^([A-Za-z_$][\w$.]*)\([^)]*(?:\)[\s;,.)}\]]*)?$/.exec(v);
+  return !!m && m[1].split(/[_$.]+/).filter(Boolean).every((x) => wordLetters(x) || wordsAndDigits(x) || TECH_WORD.test(x));
+}
+
 /* Something that stands where a value would and is not one: a stand-in, a date, an address, a call in code. */
 function notAValue(v) {
-  return STAND_IN.test(v) || SHELL_NAME.test(v) || DATE_OR_VERSION.test(trimEnd(v)) || /^https?:\/\//i.test(v) || /^[A-Za-z_$][\w$.]*\(/.test(v);
+  return standsIn(v) || DATE_OR_VERSION.test(trimEnd(v)) || /^https?:\/\//i.test(v) || isCall(v);
 }
 
 /* A person's password: words count, and so does any symbol inside it. */
@@ -241,7 +255,7 @@ function passwordValue(v) {
   if (notAValue(v)) return false;
   const bare = trimEnd(v);
   if (v.length < MIN_PASSWORD || bare.length < MIN_PASSWORD - 1) return false;
-  if (/^process\.env\.|\?\./.test(bare) || /^\$\w*(?:pass|pwd|secret|token|key)\w*$/i.test(bare) || /^(?:kosmos[a-z-]*|pr|issue)#\d+$/i.test(bare) || /^(?:min|max)[a-z]*=\d+$/i.test(bare)) return false;   // code, kosmos#4373, a rule
+  if (/^process\.env\.|\?\./.test(bare) || /^(?:kosmos[a-z-]*|pr|issue)#\d+$/i.test(bare) || /^(?:min|max)[a-z]*=\d+$/i.test(bare)) return false;   // code, kosmos#4373, a rule
   if (/^(?:~|\.{0,2})\//.test(bare) || FILE_NAME.test(bare) || /^\d{1,4}(?:-[a-z]+)+$/.test(bare)) return false;   // a path, "12-character"
   if (bare.split(NAME_PARTS).some((x) => TECH_WORD.test(x)) && plainName(bare)) return false;                       // "sha256-hashed"
   return /\d/.test(bare) || (/[A-Za-z]/.test(bare) && /[!@#$%^&*+=?~]/.test(bare)) || randomLetters(bare);
@@ -276,7 +290,12 @@ function labelledSecret(s) {
     const re = new RegExp(source.source, source.flags);   // per call: a g regex carries lastIndex
     for (let m = re.exec(s); m !== null; m = re.exec(s)) {
       const suffix = labelSuffix(m[4]);
-      if (suffix === null || ABOUT_SUFFIX.test(suffix)) continue;
+      if (suffix === null) {                             // secrettoken: the next label may start inside this match
+        const word = m[1] || m[2] || m[3];
+        re.lastIndex = m.index + m[0].indexOf(word) + word.length;
+        continue;
+      }
+      if (ABOUT_SUFFIX.test(suffix)) continue;
       // A tally (tests_pass: 179/179) is not a password, and beside the other labels a count with a unit or a slash is not
       // one unless the label and its separator say so outright.
       if (m[1] && isTally(trimEnd(m[5]), /^pass$/i.test(m[1]), source === LABELLED)) continue;
@@ -298,8 +317,8 @@ function authHeader(s) {
 
 /* A password in an address, whatever the host: scheme://user:password@host. */
 function addressPassword(s) {
-  for (const m of s.matchAll(/:\/\/[^\s:@/]{0,200}:([^\s/?#]{3,200})@/g)) {
-    if (!STAND_IN.test(m[1]) && !SHELL_NAME.test(m[1]) && !/^(?:pass(?:word|wd)?|pwd|secret|token)$/i.test(m[1])) return true;
+  for (const m of s.matchAll(/:\/\/[^\s:@/]{0,200}:([^\s/?#"'`]{3,200})@/g)) {
+    if (!standsIn(m[1]) && !/^(?:pass(?:word|wd)?|pwd|secret|token)$/i.test(m[1])) return true;
   }
   return false;
 }

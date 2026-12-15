@@ -726,6 +726,15 @@ const HELD = [
   ['camelCase ending', '{"accessTokenValue": "' + MADE.mixed + '"}'],
   ['word and year', 'password: Summer' + '#2024'],
   ['spoken passcode in two groups', 'the passcode is 482-193'],
+  ['secretkey in one word', 'secretkey: ' + MADE.mixed],
+  ['SECRETKEY in one word', 'MINIO_SECRETKEY=' + MADE.mixed],
+  ['two labels in one word', 'secrettoken=' + MADE.mixed],
+  ['password with brackets', 'password: Passw' + '0rd(2026)!'],
+  ['password with an open bracket', 'DB_PASSWORD=Tr0ub' + '4(dor3'],
+  ['password starting with a brace', 'password: {K9' + 'xq72Lm'],
+  ['password in angle brackets', 'password: <' + MADE.mixed + '>'],
+  ['hex in square brackets', 'token: [' + MADE.hex + ']'],
+  ['password starting with your', 'password: your-dog' + '-2026'],
   ['more key names', 'sshKey: ' + MADE.mixed + ' and more'],
   ['Stripe', 'sk' + '_test_' + 'a1B2'.repeat(6), 'Stripe key'],
   ['GitLab', 'glp' + 'at-' + 'a1b2'.repeat(5), 'GitLab token'],
@@ -776,6 +785,10 @@ const ORDINARY = [
   'password: user?.password2, password=$db_password2, tokenCount: 4821abcd, token-count: 4821abcd',
   'The tokenizer: gpt2x-fast9, keyboard: 0a1b2c3d4e0a1b2c3d4e, tests_passed: 179/179',
   'token = getTokenById, secret: readItFromMyKeychain, TOKENIZER=gpt2x-fast9, token: in-the-order-of-a-list',
+  'password: <your-password-1>, token: {{session.token2}}, token: [optional2], password: getPassword(user2)',
+  'password-tests: 179/179, token-refresh: 4e2005d46f, secret-scan: run-41266716242, first_pass: 12m30s',
+  '| what | commit |\n| rotate the token | 4e2005d46f |',
+  'It sent {"url":"http://localhost:3000","owner":"@raiden"} and used postgres://$user:$password@localhost/app.',
   'Design tokens: 16px/24px, design tokens: v2.1.0-rc1',
   'first_pass: 179/179, suite_pass=3602/3602, tests_pass: 2138/2138',
   'token_type: bearer2x4y, secret_name: prod1a2b, client_secret_id: 4821ab99',
@@ -814,7 +827,7 @@ test('relay#1031: the label decides: the same hex run publishes alone and is hel
 test('relay#1031: the new checks stay linear on long inputs', () => {
   const fns = fg.PATTERNS.filter((p) => /secret label|header value|password in an address|Web Token/.test(p.why));
   assert.equal(fns.length, 4);
-  const unit = ['token for a ', 'token for ', 'password (', 'tokenA_', 'set a ', 'set the token to ', '--token ', '--', 'password |', 'token:["', 'token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'eyJaaaaaa.' + 'a'.repeat(3000), 'token_A', 'password:\\"', 'secret: a)', 'token: agent-', '***:', 'secret: aaaaaaaa'];
+  const unit = ['token for a ', '|a token', '| ', 'secrettoken', 'token: a(', 'password: [a', 'token for ', 'password (', 'tokenA_', 'set a ', 'set the token to ', '--token ', '--', 'password |', 'token:["', 'token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'eyJaaaaaa.' + 'a'.repeat(3000), 'token_A', 'password:\\"', 'secret: a)', 'token: agent-', '***:', 'secret: aaaaaaaa'];
   for (const p of fns) for (const u of unit) {
     const s = u.repeat(Math.ceil(65536 / u.length));
     const ms = cpuMillisecondsOf(() => { if (p.fn) p.fn(s); else p.re.test(s); });
