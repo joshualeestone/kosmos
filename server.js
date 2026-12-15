@@ -24973,7 +24973,10 @@ const server = http.createServer(async (req, res) => {
         try {
           if (typeof body.at === 'string') {
             out = chatpins.clearPinAt(name, body.at, typeof body.from === 'string' ? body.from : undefined);
-            if (!out.cleared && dmPinnedOf(name, null)) { sendJson(res, 409, { error: 'a newer decision was pinned meanwhile, so it was left pinned', newer: true }); return; }
+            const now = out.cleared ? null : dmPinnedOf(name, null);
+            // Newer only when the pin now names another time; the same time with a sender the page had wrong is that pin.
+            if (now && now.at === body.at) out = chatpins.clearPinAt(name, body.at);
+            else if (now) { sendJson(res, 409, { error: 'a newer decision was pinned meanwhile, so it was left pinned', newer: true }); return; }
           } else out = chatpins.clearPin(name);
         } catch { sendJson(res, 503, { error: 'we could not read the pins just now, so ' + notDone }); return; }
         sendJson(res, 200, { ok: true, cleared: out.cleared });

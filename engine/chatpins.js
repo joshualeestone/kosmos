@@ -126,7 +126,8 @@ function pinRowGone(agentKey, pin) {
   // Every thread poll and inbox read asks this, so the answer is kept while the pin and the conversation's file (its size
   // and time) are unchanged: a stat, not a read of the conversation and its earlier files, on each poll.
   let stamp = null;
-  try { const st = fs.statSync(require('./chat').threadFile(require('./chat').DIRECT, key)); stamp = st.size + ':' + st.mtimeMs; } catch { stamp = null; }
+  const chat = require('./chat');   // lazy, as in rowsAt
+  try { const st = fs.statSync(chat.threadFile(chat.DIRECT, key)); stamp = st.size + ':' + st.mtimeMs; } catch { stamp = null; }
   const sig = [pin.at, pin.from, pin.setAt, stamp].join('|');
   const seen = GONE_SEEN.get(key);
   if (stamp !== null && seen && seen.sig === sig) return seen.gone;

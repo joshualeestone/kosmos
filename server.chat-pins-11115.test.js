@@ -131,6 +131,14 @@ test('#11115: an Unpin that names the pin it saw leaves a newer one (409, newer)
   await pinCall('leo', 'unpin', {});
 });
 
+test('#11115: an Unpin naming the pinned time with the wrong sender still takes that pin off (not "newer")', async () => {
+  await pinCall('leo', 'pin', { at: AT2, from: 'leo' });
+  const r = await pinCall('leo', 'unpin', { at: AT2, from: '' });
+  assert.equal(r.code, 200, r.text);
+  assert.equal(r.json.cleared, true);
+  assert.equal(await threadPinned('leo'), null);
+});
+
 test('#11115: one pin per conversation: a newer pin replaces the old one and says which', async () => {
   await pinCall('leo', 'pin', { at: AT2, from: 'leo' });
   const r = await pinCall('leo', 'pin', { at: AT1, from: '' });
