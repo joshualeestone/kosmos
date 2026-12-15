@@ -62,6 +62,12 @@ async function reply(body) {
   try { json = JSON.parse(text); } catch { /* left {} */ }
   return { code: res.status, json, text };
 }
+/* install/kosmos reads the pin only from an answer shaped '{"kept":'*',"pinned":{"ok":'*'}}' (its case pattern), so every
+   answer carrying a pin is checked against that shape here, the real board's bytes rather than a hand-written stub. */
+function assertCliShape(text) {
+  assert.ok(text.startsWith('{"kept":'), 'kept is not FIRST, which install/kosmos needs: ' + text);
+  assert.match(text, /,"pinned":\{"ok":[^]*\}\}$/, 'pinned is not LAST with ok first, which install/kosmos needs: ' + text);
+}
 const pageThread = async () => (await fetch(base + '/api/agent/' + encodeURIComponent(WHO) + '/thread', { headers: PAGE })).json();
 const rows = () => chat.readThread(chat.DIRECT, WHO).messages.filter((m) => m && m.from === WHO);
 
@@ -71,6 +77,7 @@ test('#11115 slice 2: reply --pin keeps the reply and pins it, by the agent, as 
   assert.equal(r.json.kept, true, r.text);
   assert.deepEqual(r.json.pinned, { ok: true });
   assert.ok(r.text.endsWith(',"pinned":{"ok":true}}'), 'pinned is not LAST, which install/kosmos needs: ' + r.text);
+  assertCliShape(r.text);
   const row = rows().at(-1);
   const page = await pageThread();
   assert.ok(page.pinned, 'the page reads no pin');
@@ -84,6 +91,7 @@ test('#11115 slice 2: a second reply --pin replaces the first, and says so', () 
   await reply({ text: 'First call.', pin: true });
   const r = await reply({ text: 'Second call.', pin: true });
   assert.deepEqual(r.json.pinned, { ok: true, replaced: true }, r.text);
+  assertCliShape(r.text);
   assert.match((await pageThread()).pinned.excerpt, /Second call/);
 }));
 
@@ -115,6 +123,28 @@ test('#11115 slice 2: a pin that cannot be written leaves the reply kept and say
     const r = await reply({ text: 'Kept anyway.', pin: true });
     assert.equal(r.json.kept, true, r.text);
     assert.deepEqual(r.json.pinned, { ok: false, because: 'we could not write the pin down on this computer' });
+    assertCliShape(r.text);
     assert.equal(rows().length, before + 1);
   } finally { chatpins.setPin = real; }
+}));
+
+test('#11115 slice 2: a pin write that throws leaves the reply kept and says why, in the shape install/kosmos reads', () => withLeo(async () => {
+  const real = chatpins.setPin;
+  chatpins.setPin = () => { throw new Error('disk gone'); };
+  try {
+    const before = rows().length;
+    const r = await reply({ text: 'Kept despite a throw.', pin: true });
+    assert.equal(r.json.kept, true, r.text);
+    assert.deepEqual(r.json.pinned, { ok: false, because: 'we could not read the pins just now' });
+    assertCliShape(r.text);
+    assert.equal(rows().length, before + 1);
+  } finally { chatpins.setPin = real; }
+}));
+
+test('#11115 slice 2: a pinned reply with answer buttons still answers pinned LAST, after optionsKept', () => withLeo(async () => {
+  const r = await reply({ text: 'Ship it tonight?', options: ['Yes', 'No'], pin: true });
+  assert.equal(r.json.kept, true, r.text);
+  assert.equal(r.json.optionsKept, 2, r.text);
+  assert.ok(r.json.pinned && r.json.pinned.ok === true, r.text);
+  assertCliShape(r.text);
 }));

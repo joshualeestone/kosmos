@@ -23936,7 +23936,7 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#11115 slice 2: `kosmos reply --pin` sends pin: true, and the reply is pinned as the conversation's current
            decision once it is kept. Anything but true or false is refused before the reply is kept, so a reply never goes
            out without the pin its sender asked for because of a malformed request. */
-        if (body.pin !== undefined && typeof body.pin !== 'boolean') { sendJson(res, 200, { kept: false, because: 'pin is not something we can read, so nothing was sent' }); return; }
+        if (body.pin !== undefined && typeof body.pin !== 'boolean') { sendJson(res, 200, { kept: false, because: 'pin is not something we can read' }); return; }
         /* kosmos#10699: once the sender is known, its answers are masked (#3769: the setup guide's answers are its words)
            and checked again, so what is counted in optionsKept and kept is the same list. */
         if (replyOptions) {

@@ -3737,7 +3737,7 @@ cmd_reply() {
         exit 2
       fi
     done
-    _text_args reply "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 10000 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args reply "Usage: kosmos reply [--stdin] [--pin] <what you want to tell them>   (up to 10000 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$text" ] && [ -z "$_rfile" ]; then
