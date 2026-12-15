@@ -8,7 +8,7 @@
 #   PORT     the port to boot on           V        the pointer's version (only for the "up" line)
 #   KEEP     1 leaves the work folder      TB_LABEL the work folder's and tmux socket's prefix (e.g. kplusgate)
 #   TB_UP_S  seconds to wait for the board
-#   TB_UNLOAD_S  seconds to wait for launchd to let go of one job after its bootout (default 25, see tb_unload)
+#   TB_UNLOAD_S  whole seconds to wait for launchd to let go of the jobs booted out together (default 25, see tb_unload)
 #
 # tb_init        makes the work folder (sets WORK, SOCK, TMUX_REAL; BOARD_PID empty). Call it, then set the EXIT trap.
 # tb_fetch       copies or downloads the tarball, checks its sha256 against SHA, unpacks it into $WORK/tree.
@@ -68,22 +68,38 @@ tb_gui_labels() {
   out="$("$TB_LAUNCHCTL" print "gui/$(id -u)" 2>/dev/null)" || return 1
   awk -F'\t' '/^\tservices = \{/ { f = 1; next } f && /^\t\}/ { exit } f { print $NF }' <<<"$out"
 }
-tb_loaded() { "$TB_LAUNCHCTL" print "gui/$(id -u)/$1" >/dev/null 2>&1; }
-# kosmos#11155: boot one exact label out, then wait for launchd to let go of it. bootout can return while the job is
-# still listed and its supervisor is shutting down (engine/remove.js #4964 measured 4.5 s and waits up to 25 s), so a
-# single look straight after it calls a job stuck that is only finishing. Looks every half second, TB_UNLOAD_S seconds
-# at most; fails only when the job is still loaded at the end. bootout's own answer is not used: 3 or 113 means it was
-# not loaded, and what counts is whether it is loaded now.
-TB_UNLOAD_S="${TB_UNLOAD_S:-25}"
+# Whether launchd no longer holds an exact label: print answers 113 for that, and nothing else counts. Any other
+# failure of print cannot tell, so it reads as still there, the safe direction (as engine/remove.js printSaysGone).
+tb_gone() { "$TB_LAUNCHCTL" print "gui/$(id -u)/$1" >/dev/null 2>&1; [ $? = 113 ]; }
+# kosmos#11155: boot the given exact labels out, then wait for launchd to let go of them. bootout can return while the
+# job is still listed and its supervisor is shutting down (engine/remove.js #4964 measured 4.5 s and waits up to 25 s),
+# so one look straight after it calls a job stuck that is only finishing. Every bootout is sent first, then all of them
+# share ONE wait: a look at each job still there every half second, about TB_UNLOAD_S seconds in all, however many jobs.
+# Fails when any is still there at the end, with those in TB_STUCK (one per line). bootout's own answer is not used: 3
+# or 113 means it was not loaded, and what counts is whether launchd holds it now.
+case "${TB_UNLOAD_S:-}" in ""|*[!0-9]*) TB_UNLOAD_S=25 ;; esac
 tb_unload() {
-  local i=0
-  "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$1" >/dev/null 2>&1
-  while tb_loaded "$1"; do
-    [ "$i" -lt $((TB_UNLOAD_S * 2)) ] || return 1
+  local l i=0 left
+  TB_STUCK=""
+  for l in "$@"; do "$TB_LAUNCHCTL" bootout "gui/$(id -u)/$l" >/dev/null 2>&1; done
+  while :; do
+    left=""
+    for l in "$@"; do tb_gone "$l" || left="$(tb_add_line "$left" "$l")"; done
+    [ -n "$left" ] || return 0
+    if [ "$i" -ge $((10#$TB_UNLOAD_S * 2)) ]; then TB_STUCK="$left"; return 1; fi
+    [ "$i" != 4 ] || say "waiting up to ${TB_UNLOAD_S}s for launchd to let go of:$(printf '%s' "$left" | tr '\n' ' ')"
     i=$((i + 1)); sleep 0.5
+    # The labels hold no blank and no glob character (tb_is_scoped_label), so splitting on lines is exact.
+    # shellcheck disable=SC2086
+    set -- $left
   done
-  return 0
 }
+# Whether a line is in a newline-separated list.
+tb_has_line() { case "
+$1
+" in *"
+$2
+"*) return 0 ;; esac; return 1; }
 # A process's start time, spelled the same whatever TZ or locale the asking run has (ps prints local time), so a live
 # run is never read as dead by a run with another TZ.
 tb_started() { TZ=UTC0 LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; }
@@ -122,16 +138,23 @@ tb_folder_ours() {
   return 0
 }
 
-# Unload every loaded job of one folder's hash (com.kosmos.agent.<name>+launch-<hash>). Fails if one stays loaded.
+# Unload every loaded job of one folder's hash (com.kosmos.agent.<name>+launch-<hash>). Fails if one stays loaded. A
+# label in <gave up> (one per line) was already waited for in this sweep: it is not waited for again, and it fails.
 tb_bootout_hash() {
-  local loaded label bad=0
+  local loaded label bad=0 labels=""
   loaded="$(tb_gui_labels)" || return 1
   while read -r label; do
     tb_is_scoped_label "$label" && [ "${label##*+launch-}" = "$1" ] || continue
     [ -z "${TB_SWEEP_MATCH:-}" ] || [ "$label" = "$TB_SWEEP_MATCH" ] || continue
-    if tb_unload "$label"; then say "unloaded leftover launchd job $label (its run folder's own hash)"
-    else say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout"; bad=1; fi
+    if tb_has_line "${2:-}" "$label"; then bad=1; continue; fi
+    labels="$labels $label"
   done <<<"$loaded"
+  # shellcheck disable=SC2086
+  tb_unload $labels || bad=1
+  for label in $labels; do
+    if tb_has_line "$TB_STUCK" "$label"; then say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout"
+    else say "unloaded leftover launchd job $label (its run folder's own hash)"; fi
+  done
   return "$bad"
 }
 
@@ -152,7 +175,7 @@ tb_kill_under_each() {
 # This run's own jobs: every <label>.plist in $WORK/launch, unloaded by that exact label.
 tb_bootout_own() {
   tb_darwin && [ -d "${WORK:-}/launch" ] || return 0
-  local f label own stuck=0
+  local f label own stuck=0 labels=""
   own="$(printf '%s' "$(cd "$WORK/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"
   for f in "$WORK/launch"/*.plist; do
     [ -e "$f" ] || continue
@@ -164,10 +187,7 @@ tb_bootout_own() {
     # The engine's hash for this folder (create.js launchScopeFor: sha256 of the canonical job folder, 8 hex). A job
     # file seeded here from another folder's scope names another board's label, so it is left.
     if [ "${label##*+launch-}" != "$own" ]; then say "WARNING: left $f alone: its label is not this folder's (launch-$own)"; continue; fi
-    if ! tb_unload "$label"; then
-      say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout; the next throwaway run's sweep tries it again"
-      stuck=1
-    fi
+    labels="$labels $label"
   done
   # A job of this folder's hash still loaded whose file is no longer in $WORK/launch: unloaded by its label too.
   local loaded
@@ -175,13 +195,18 @@ tb_bootout_own() {
     while read -r label; do
       tb_is_scoped_label "$label" && [ "${label##*+launch-}" = "$own" ] || continue
       [ -e "$WORK/launch/$label.plist" ] && continue
-      tb_unload "$label" || { say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout"; stuck=1; }
+      labels="$labels $label"
     done <<<"$loaded"
   else
     # Unread, a job whose file is gone could still be loaded: not marked swept, so the next run's sweep looks again.
     say "WARNING: could not list this account's launchd jobs, so one of this folder's with no file here may still be loaded; the next throwaway run's sweep looks again"
     stuck=1
   fi
+  # shellcheck disable=SC2086
+  tb_unload $labels || stuck=1
+  while read -r label; do
+    [ -z "$label" ] || say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout; the next throwaway run's sweep tries it again"
+  done <<<"$TB_STUCK"
   return "$stuck"
 }
 
@@ -244,9 +269,14 @@ tb_sweep_orphans() {
   fi
   [ -z "$dead" ] || say "stopping what killed throwaway runs left running: $(printf '%s' "$dead" | grep -c .) folder(s)"
   tb_kill_under_each "$dead"
+  local labels="" gave_up
+  while IFS='	' read -r label why w; do labels="$labels $label"; done <<<"$todo"
+  # shellcheck disable=SC2086
+  tb_unload $labels
+  gave_up="$TB_STUCK"
   while IFS='	' read -r label why w; do
     [ -n "$label" ] || continue
-    if ! tb_unload "$label"; then
+    if tb_has_line "$gave_up" "$label"; then
       say "WARNING: could not unload leftover launchd job $label ($why); the next sweep tries it again"
       [ -z "$w" ] || stuck="$(tb_add_line "$stuck" "$w")"
     else say "unloaded leftover launchd job $label ($why)"; fi
@@ -265,7 +295,7 @@ tb_sweep_orphans() {
     [ -n "$s" ] && "$tmux_bin" -L "$s" kill-server >/dev/null 2>&1
     # Any job of this folder's own hash still loaded (one missed above, or one its board loaded meanwhile) is unloaded
     # now; while one stays loaded the folder is not marked, so the next sweep finds it again.
-    if [ -d "$d/launch" ] && tb_bootout_hash "$(printf '%s' "$(cd "$d/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"; then :; else
+    if [ -d "$d/launch" ] && tb_bootout_hash "$(printf '%s' "$(cd "$d/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)" "$gave_up"; then :; else
       [ -d "$d/launch" ] && stuck="$(tb_add_line "$stuck" "$d")"
     fi
     # Not while one of its jobs is still loaded: the next sweep must find it again to retry the bootout.

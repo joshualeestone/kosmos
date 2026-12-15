@@ -41,6 +41,8 @@ case "$1" in
         exit 0 ;;
     esac
     l="${2##*/}"; [ -f "$FAKE_DIR/loaded/$l" ] || exit 113
+    # One look that fails for a reason of launchctl's own (not 113), and is no answer about the job.
+    [ -f "$FAKE_DIR/glitch-$l" ] && { rm -f "$FAKE_DIR/glitch-$l"; exit 1; }
     # kosmos#11155: a booted-out job that is still finishing stays listed for this many more looks, then is gone.
     if [ -f "$FAKE_DIR/finishing-$l" ]; then
       n="$(cat "$FAKE_DIR/finishing-$l")"
@@ -77,7 +79,7 @@ export FAKE_DIR="$FAKE"
 load() { printf '%s' "$2" > "$FAKE/loaded/$1"; }          # load <label> <job file path>
 loaded() { [ -f "$FAKE/loaded/$1" ]; }
 booted() { grep -Fqx "bootout gui/$(id -u)/$1" "$FAKE/calls" 2>/dev/null; }
-reset_fake() { rm -rf "${FAKE:?}/loaded" "$FAKE/calls" "$FAKE"/stuck-* "$FAKE"/wait-kill-* "$FAKE"/nopath-* "$FAKE"/late-* "$FAKE"/finishing-* "$FAKE/list-fails"; mkdir -p "$FAKE/loaded"; }
+reset_fake() { rm -rf "${FAKE:?}/loaded" "$FAKE/calls" "$FAKE"/stuck-* "$FAKE"/wait-kill-* "$FAKE"/nopath-* "$FAKE"/late-* "$FAKE"/finishing-* "$FAKE"/glitch-* "$FAKE/list-fails"; mkdir -p "$FAKE/loaded"; }
 
 # The lib, sourced in a subshell per arm so each starts clean. say() goes to a log the arms read.
 run_lib() {  # run_lib <log> <commands...>
@@ -131,16 +133,17 @@ reset_fake
 run_lib "$SANDBOX/a2.log" '
   tb_init; mkdir -p "$WORK/launch"
   l=com.kosmos.agent.stuck+launch-$(printf %s "$(cd "$WORK/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)
-  : > "$WORK/launch/$l.plist"; printf %s "$WORK/launch/$l.plist" > "$FAKE_DIR/loaded/$l"; : > "$FAKE_DIR/stuck-$l"
+  : > "$WORK/launch/$l.plist"; printf %s "$WORK/launch/$l.plist" > "$FAKE_DIR/loaded/$l"; : > "$FAKE_DIR/stuck-$l"; : > "$FAKE_DIR/glitch-$l"
   tb_stop; echo "WORK=$WORK"'
-check "a job still loaded after bootout is named in a WARNING" 'grep -q "WARNING: launchd job com.kosmos.agent.stuck+launch-[0-9a-f]* is still loaded" "$SANDBOX/a2.log"'
+# Its first look fails without saying the job is gone: one failed look must not read as unloaded.
+check "a job still loaded after bootout is named in a WARNING, though one look at it failed" 'grep -q "WARNING: launchd job com.kosmos.agent.stuck+launch-[0-9a-f]* is still loaded" "$SANDBOX/a2.log"'
 check "with a job still loaded, tb_stop does not mark its folder swept (the next sweep retries it)" 'W=$(sed -n "s/^WORK=//p" "$SANDBOX/a2.log"); [ -n "$W" ] && [ ! -e "$W/tb.swept" ]'
 
 check "the job was looked at for the whole wait before it was called stuck (7 looks in 3 s)" '[ "$(grep -c "^print gui/[0-9]*/com.kosmos.agent.stuck+launch-" "$FAKE/calls")" = 7 ]'
 
 # --- 2b. kosmos#11155: a job that is only slow to finish is not called stuck ----------------------------------------
 # Counted in looks, not seconds, so a busy machine cannot change the answer: each job stays listed for three looks
-# after its bootout. A lib that looks once fails every check of this part but the last.
+# after its bootout. A lib that looks once fails every check of this part.
 reset_fake
 run_lib "$SANDBOX/a2b.log" '
   tb_init; mkdir -p "$WORK/launch"
@@ -166,6 +169,20 @@ run_lib "$SANDBOX/a2c.log" 'tb_init'
 check "the sweep waits for a dead run's late job, and says it unloaded it" 'grep -q "^unloaded leftover launchd job com.kosmos.agent.lateswept+launch-$LATEH" "$SANDBOX/a2c.log" && ! grep -q "could not unload" "$SANDBOX/a2c.log"'
 check "the sweep waits for a late job it reaches through the folder's hash" 'grep -q "^unloaded leftover launchd job com.kosmos.agent.latehash+launch-$LATEH (its run folder.s own hash)" "$SANDBOX/a2c.log" && ! grep -q "still loaded" "$SANDBOX/a2c.log"'
 check "a dead run with only late jobs is marked swept, so it is visited once" '[ -e "$LATEROOT/tb.swept" ]'
+# Two jobs that never unload, in one dead run's folder: both bootouts go out before either is looked at again, they share
+# one wait, and the folder's own-hash pass does not boot them out or wait for them a second time.
+reset_fake
+NEVERROOT="$SANDBOX/tmp/tbnever.Ab12Cp"; mkdir -p "$NEVERROOT/launch"
+printf 'pid=%s\nstart=x\nsock=tbnever-%s\n' "$LATEPID" "$LATEPID" > "$NEVERROOT/tb.owner"
+NEVERH="$(printf %s "$(cd "$NEVERROOT/launch" && pwd -P)" | shasum -a 256 | cut -c1-8)"
+for n in never1 never2; do l="com.kosmos.agent.$n+launch-$NEVERH"; load "$l" "$NEVERROOT/launch/$l.plist"; : > "$NEVERROOT/launch/$l.plist"; : > "$FAKE/stuck-$l"; done
+run_lib "$SANDBOX/a2e.log" 'tb_init'
+check "jobs that never unload share one wait, each booted out and waited for once in a sweep" '[ "$(grep -c "^bootout " "$FAKE/calls")" = 2 ] && [ "$(grep -A1 "^bootout .*never1" "$FAKE/calls" | grep -c "^bootout ")" = 2 ] && [ "$(sed -n "/^bootout/,\$p" "$FAKE/calls" | grep -c "^print gui/[0-9]*/com.kosmos.agent.never1+")" = 7 ]'
+check "both are named, and their folder is left unmarked for the next sweep" '[ "$(grep -c "could not unload leftover launchd job com.kosmos.agent.never[12]+launch-$NEVERH" "$SANDBOX/a2e.log")" = 2 ] && [ ! -e "$NEVERROOT/tb.swept" ]'
+check "a wait of more than a moment is said while it runs" 'grep -q "^waiting up to 3s for launchd to let go of: com.kosmos.agent.never1" "$SANDBOX/a2e.log"'
+rm -rf "${NEVERROOT:?}"
+UNLOAD_S="1.5x" run_lib "$SANDBOX/a2f.log" 'echo "S=$TB_UNLOAD_S"'
+check "a wait that is not a whole number falls back to the default" 'grep -qx "S=25" "$SANDBOX/a2f.log"'
 UNLOAD_S="" run_lib "$SANDBOX/a2d.log" 'echo "S=$TB_UNLOAD_S"'
 check "the wait a gate gets by default is longer than the 4.5 s the engine measured" '[ "$(sed -n "s/^S=//p" "$SANDBOX/a2d.log")" -ge 10 ]'
 
@@ -307,6 +324,6 @@ else
 fi
 
 # Every arm must have run: an arm skipped by a refactor or an early exit would otherwise read green.
-EXPECTED=59; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=62
+EXPECTED=63; [ "${KOSMOS_TB_LIVE_10839:-}" = 1 ] && [ "$(uname -s)" = Darwin ] && EXPECTED=66
 echo "arms=$arms fails=$fails expected=$EXPECTED"
 [ "$fails" = 0 ] && [ "$arms" = "$EXPECTED" ]
