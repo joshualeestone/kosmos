@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: storefix-11111
-diff_hash: 302e249eaaa4d1193054acadbf8cc623fd58331e97c165c9ff14ca4b196433cb
+diff_hash: 0bdaaba1ba780d6d2958ccd119c78bf39a11caf73344bb69e39f29969fe0e0ba
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T01:23:54Z
-iterations: 5
+timestamp: 2026-12-15T01:45:01Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
+**Iterations:** 8
 **Converged:** Yes
-**Total findings:** 30 (0 BLOCKERs, 9 WARNINGs, 0 CONVENTIONs, 21 NITs)
-**Fixed:** 9 WARNINGs and 6 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Total findings:** 44 (0 BLOCKERs, 12 WARNINGs, 0 CONVENTIONs, 32 NITs), plus a design ruling
+**Fixed:** 12 WARNINGs and 10 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -63,6 +63,31 @@ converged: true
 - [NIT] render-storebadge-10934.js:19: header omits the second control
 - [NIT] render-marketplace-10403.js:652: the guard lists h2 headings only (all six are h2)
 - [NIT] plan:9: New Agent and first run now differ for a keyboard user (the reviewer found the reasoning holds)
+**Converged** on findings. Then Mona's design ruling on the PR (via Splinter, 12-14 19:26): the 2px ring round the whole heading read as a text field; a yes as fit-content or an underline. Changed to an underline under the words after a key (4ac13d71a2); every changed line took further rounds.
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 2 of the above (both in the check arms written for the underline)
+- [WARNING] render-marketplace-10403.js:288: the click arms never asserted no underline --> FIXED (clicked() needs no ring and no underline; an underline on a click fails them in both engines, measured; 5adf02bdf2)
+- [WARNING] render-marketplace-10403.js:655: team setup and getting started are empty until a team loads, so a computed underline could pass with nothing drawn --> FIXED (keyed() needs words and a width; the two get a team's name first)
+- [NIT] stale "ring rule" wording --> FIXED
+- [NIT] dark-mode contrast and offset on a wrapped title --> no change (reviewer: about 4:1, adequate)
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above (the shorthand written for the underline)
+- [WARNING] web/index.html:1709: an older WebKit drops a text-decoration shorthand carrying a thickness, and with the outline gone a keyboard landing would draw nothing (reasoned from compatibility data, not measured) --> FIXED (thickness as its own declaration, as .tkwho-pick; 2e117f9a90)
+- [NIT] plan said "ring" for #gs-title; badge header missed the Role control; unused outlineWidth --> FIXED
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs (whole branch)
+**Self-generated:** 0 of the above
+- [NIT] web/index.html:1699: the block splits the #pjs-save-live pair; a long comment line
+- [NIT] web/index.html:1709: the older-WebKit claim is reasoned; every fallback still draws a mark
+- [NIT] plan: claims match the code
 **Converged** - no new actionable findings.
 
 ### Final Ledger
@@ -78,6 +103,9 @@ converged: true
 | 7 | 3 | WARNING | render-marketplace-10403.js:286 | SELF | click-arm labels | FIXED | 668649b3cd |
 | 8 | 4 | WARNING | web/index.html:1705 | BRANCH | #tc-title | FIXED | 68c7b9922f |
 | 9 | 4 | WARNING | web/index.html:10064 | BRANCH | #gs-title no ring after a key | FIXED | 68c7b9922f |
+| 10 | 6 | WARNING | render-marketplace-10403.js:288 | SELF | click arms did not check the underline | FIXED | 5adf02bdf2 |
+| 11 | 6 | WARNING | render-marketplace-10403.js:655 | SELF | empty headings could pass | FIXED | 5adf02bdf2 |
+| 12 | 7 | WARNING | web/index.html:1709 | SELF | shorthand with thickness dropped by older WebKit | FIXED | 2e117f9a90 |
 
 ### NITs (non-blocking, across all iterations)
 - [NIT] ring colour and offset not asserted (iterations 2, 3)
@@ -92,4 +120,4 @@ converged: true
 - Measured, not assumed: an engine variable bug (the Chromium-only clause read the browser object) was found by a mutant that passed, and fixed
 
 ### Validation
-validation-log PASSED, hash 302e249eaaa4: 4,767 pass, 0 fail; subdir audit rc 0. Browser checks render-marketplace-10403, render-storebadge-10934, render-guidedsetup-10405 and render-teamcreate-4557 all passed in chromium and webkit.
+validation-log PASSED, hash 0bdaaba1ba78: 4,767 pass, 0 fail; subdir audit rc 0. Browser checks render-marketplace-10403, render-storebadge-10934, render-guidedsetup-10405 and render-teamcreate-4557 all passed in chromium and webkit.
