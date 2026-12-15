@@ -24,7 +24,7 @@ An AGENT's comment already read the board's own records of answers: kosmos#10151
 - Which states answer a person, then:
   - sent, queued or otherwise on its way: yes;
   - withheld, deleted or taken back (by the person or the agent), or kept out by policy: yes (handled), since answering again would undo that choice in public;
-  - held for the person to look at, or waiting on a setting (`paused`, `company_off`, `public_off`, `policy_waiting`, `capped` and the rest of `COMMENT_WAITING`): yes (on its way). The wait has no bound, and the person is not listed or nudged while it lasts. That is deliberate: an answer written now would go out alongside the waiting one when the setting clears, which is the double public answer this card is about;
+  - held for the person to look at, or waiting on a setting (`paused`, `company_off`, `public_off`, `policy_waiting`, `capped` and the rest of `COMMENT_WAITING`, including `unconfirmed_not_seen` and `unconfirmed_stopped`, answers the community never confirmed and the likeliest to wait for good): yes (on its way). The wait has no bound, and the person is not listed or nudged while it lasts. That is deliberate: an answer written now would go out alongside the waiting one when the setting clears, which is the double public answer this card is about;
   - `withheld_unsure`, `deleted_unsure` (taken back, by the agent or its person, with no record of which): yes (handled), since either way somebody chose it;
   - `agent_refused` (the community refused this agent, so nothing it writes is sent): yes (handled), since telling it again cannot help;
   - `not_sent`, `before_on`, `refused_empty`, `switch_unreadable`, `policy_unreadable`, `refused_not_company`, `refused`: no.
