@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: maybecodes-11125
-diff_hash: deb50a347d6e2bdcd7cec76a7a10352e37492b7090528f7a92fb38f8ec7859bc
+diff_hash: 46c52edbf50806540fa8beb41d9e15117cd158bdd5294f40239197ef546a9f55
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T07:56:10Z
-iterations: 5
+timestamp: 2026-12-15T08:39:15Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5 (models: opus, sonnet, opus, sonnet, opus)
+**Iterations:** 8 (models: opus, sonnet, opus, sonnet, opus, sonnet, opus, sonnet). Iterations 6 to 8 ran after CI's node linux shard 3 went red on the rebased head: cli.task-ran-retry-5643 pinned exit 1 for a cut task repeat (pre-pr does not run that file); fixed in 8570f2c601.
 **Converged:** Yes (iteration 5 raised no BLOCKER, WARNING or CONVENTION)
 **Total findings:** 0 BLOCKERs, 15 WARNINGs, 0 CONVENTIONs, 23 NITs
 **Fixed:** 12 | **Deferred:** 3 | **Asked (awaiting user):** 0
@@ -90,6 +90,36 @@ Re-stamped 2026-12-15T07:56:10Z: rebased clean onto main 7666789fcc after #11127
 - [NIT] install/kosmos:5380 - connect empty body (pre-existing)
 **Converged** - no new actionable findings.
 
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] install/kosmos cmd_notice - 55 now exits 3, reversing #7153's exit 1 --> DEFERRED: the plan's decision (a send can fail on its last bytes after the board read the whole body)
+- [WARNING] install/kosmos:8246 - feedback's two exit-3 meanings --> FIXED (e35e8f1ada: not saved exits 1, a maybe exits 3)
+- [WARNING] tools/windows/kosmos-cli.js:6436 - a future read-only POST must be marked read --> DEFERRED: no unmarked read today
+- [NIT] install/kosmos agent check help names no exit 3 --> FIXED on both CLIs (e35e8f1ada)
+- [NIT] install/kosmos:1018 - comment wrap
+- [NIT] install/kosmos close-many list carries pre-existing 1/2/3/5
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] install/kosmos:9588 - the close-many in-loop "not tried" list lacked 35 --> FIXED (1492ab889b; the guard now holds both lists equal; a mutant dropping 35 fails it)
+- [WARNING] install/kosmos:1022 - 16, 23, 61 are a maybe on Windows and close-many, exit 1 on a Mac single write --> DEFERRED: recorded in the plan's Not done here, for a follow-up card
+- [CONVENTION] .claude/plans/maybecodes-11125.md:3 - stale "stacked" line --> FIXED (1492ab889b)
+- [NIT] install/kosmos "(52/56)" comments --> FIXED (1492ab889b)
+- [NIT] tools/windows/kosmos-cli.js:1650 - file-notices take as a read (the plan's weakest premise)
+- [NIT] install/kosmos:9631 - close-many wording for 8/55/92 (plan: Not done here)
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 new WARNINGs after dedup (3 raised: reads keep their words, a plan decision; unmarked Windows read POSTs, same as iteration 6's, and the named sites checked are writes or retry in their own loop; file-notices, the plan's weakest premise), 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [NIT] install/kosmos:1018 - comment wrap
+- [NIT] say_unreached header does not name 35 or 6
+**Converged** - no new actionable findings. Validation at 1492ab889b: EXIT=0/0, hash 46c52edbf508.
+
 ### Final Ledger
 
 | # | Iter | Category | File | Origin | Description | Status | Resolution |
@@ -109,6 +139,13 @@ Re-stamped 2026-12-15T07:56:10Z: rebased clean onto main 7666789fcc after #11127
 | 13 | 4 | WARNING | install/kosmos task close | SELF | close-many nothing-sent list not tied to the set | FIXED | 980f5bec6a |
 | 14 | 4 | WARNING | cli.maybecodes-11125.test.js | SELF | guard weaker than its name | DEFERRED | same as 7 |
 | 15 | 4 | WARNING | file-notices | SELF | a take is reported safe to repeat | DEFERRED | weakest premise in the plan; Mac parity |
+
+| 16 | 6 | WARNING | install/kosmos cmd_notice | BRANCH | 55 reverses #7153 | DEFERRED | plan decision |
+| 17 | 6 | WARNING | install/kosmos:8246 | SELF | feedback 3 meanings | FIXED | e35e8f1ada |
+| 18 | 6 | WARNING | tools/windows/kosmos-cli.js:6436 | BRANCH | unmarked read POST hazard | DEFERRED | none today |
+| 19 | 7 | WARNING | install/kosmos:9588 | BRANCH | in-loop list lacked 35 | FIXED | 1492ab889b |
+| 20 | 7 | WARNING | install/kosmos:1022 | SELF | 16/23/61 parity | DEFERRED | plan Not done here |
+| 21 | 7 | CONVENTION | plan:3 | SELF | stale stacked line | FIXED | 1492ab889b |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - None.
