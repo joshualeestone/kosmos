@@ -48,6 +48,11 @@ No blockers. Fixed: our own download sentences never reached Settings (now in `m
 setup says so; a proxy's password, a bearer token and control characters in the log; write-refused and certificate
 errors have their own advice; "or use Terminal" is gone from the watcher's sentence (#996).
 
+## Review round 4 (sonnet)
+No blockers. Fixed: more secret shapes cut from the log (Basic, `state=`/`code=`/`token=` without https); a cut between a
+label and its token; a setup step that could not start for a full disk; three cryptic download sentences; a test line
+that could never fail.
+
 ## Checks
 engine/connect.test.js (#11159 arms), connect.install-997, connect.win32signin, server.connect, and
 docs/browser-checks/render-connect-linux-stuck-5449.js arm 4. Shots: `firstrun-claude-stuck-11159`.
