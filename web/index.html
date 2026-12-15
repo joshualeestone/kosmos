@@ -10972,6 +10972,8 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 #panel-create:has(:is(#cstep-market, #cstep-marketteam):not([hidden])) { max-width: 78rem; }
 .mk-bar { display: flex; align-items: center; gap: 12px; margin: -4px 0 6px; }
 .mk-bar[hidden] { display: none; }
+.mk-msg-act { margin-top: 12px; }   /* kosmos#11166: the one button under a store message */
+.mk-msg-act[hidden] { display: none; }
 .mk-filter { display: inline-flex; align-items: center; gap: 8px; font-size: .9375rem; color: var(--label-2); cursor: pointer; }
 .mk-section { margin-top: 22px; }
 .mk-section h3, .mk-label { font: 600 .8125rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .04em; color: var(--label-2); margin: 0 0 10px; }
@@ -11098,7 +11100,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mkd-blurb { margin: 8px 0 0; font-size: 1.0625rem; line-height: 1.4; max-width: 40rem; }
 .mkd-act { display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
 .mkd-act .btn { border-radius: 999px; padding-inline: 22px; }
-.mkd-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 22px; padding: 12px 0;
+.mkd-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0 0 22px; padding: 12px 0;
              border-block: 1px solid var(--separator); }
 .mkd-stats > div { text-align: center; padding: 2px 8px; border-left: 1px solid var(--separator); }
 .mkd-stats > div:first-child { border-left: 0; }
@@ -11147,8 +11149,10 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
   .mk-rows, .mk-rows.mk-two { grid-template-columns: minmax(0, 1fr); }
   .mkd-head { gap: 16px; }
   .mkd-icon .mk-app { width: 88px; height: 88px; }
-  .mkd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+  .mk-msg-act { min-height: 44px; }
+  .mkd-stats { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
   .mkd-stats > div:nth-child(3) { border-left: 0; }
+  .mkd-stats > div:nth-child(3):last-child { grid-column: 1 / -1; }   /* three figures: the last sits centered under the two */
   .mkd-shots img { height: 9.5rem; }
   .mkd-steps { grid-template-columns: minmax(0, 1fr); }
 }
@@ -18019,6 +18023,7 @@ window.kosmosMeasureScrollbarWidth();
         <p class="dhint mk-sub" id="mk-sub">Ready-made teams of agents, some with their work already planned.</p>
         <div class="mk-bar"><label class="mk-filter"><input type="checkbox" id="mk-wf-only"> Only teams with a workflow included</label></div>
         <p class="dhint" id="mk-msg" role="status" aria-live="polite" hidden></p>
+        <button class="btn mk-msg-act" id="mk-msg-act" type="button" hidden></button>
         <div id="mk-list"></div>
       </div>
     </div>
@@ -18063,6 +18068,7 @@ window.kosmosMeasureScrollbarWidth();
       <!-- #5444 (Mona Lisa, 0.7.26 design pass): a plain line, not .rolelimit's bordered box, which read as a field to type in
            ("Ready-made teams are coming soon."). The gold Upload an org chart is the one thing to do here. -->
       <p class="dhint" id="team-seeded-msg" role="status" aria-live="polite" style="margin:18px 0 0;" hidden></p>
+      <button class="btn mk-msg-act" id="team-seeded-retry" type="button" hidden>Try again</button>
     </div>
     <p class="rolelimit" id="team-orgchart-msg" role="status" aria-live="polite" hidden></p>
     <div class="nak-team-opt" id="team-orgchart-opt" hidden>
@@ -72785,7 +72791,7 @@ const MARKET_ART = {
 let MARKET_FROM = '';   // the shelf the open team's tile was clicked on, for Back
 function marketHasArt(t) { return Boolean(t && Object.prototype.hasOwnProperty.call(MARKET_ART, t.key)); }
 /* The shelves of Discover, in order. Editorial picks by key: a key the catalogue does not list is skipped, and a shelf
-   left with nothing is not drawn. "top" ranks one heading by the catalogue's own order. Every team is also reachable
+   left with nothing is not drawn. "top" ranks one heading in marketOrder. Every team is also reachable
    from its heading in the sidebar, so a shelf choosing some teams hides none. */
 const MARKET_SHELVES = [
   { id: 'week', kind: 'heroes', keys: ['month-end-close', 'support-inbox', 'job-search', 'content-calendar', 'year-end-close'] },
@@ -72831,7 +72837,37 @@ function marketShelf(id, title, note, body, all, allId) {
   return '<section class="mk-section mk-shelf" data-shelf="' + esc(id) + '"><div class="mk-shelf-head"><div><h3>' + esc(title) + '</h3>'
     + (note ? '<p>' + esc(note) + '</p>' : '') + '</div>' + (all ? '<button type="button" class="mk-all" data-all="' + esc(allId || id) + '">See All</button>' : '') + '</div>' + body + '</section>';
 }
-function marketSay(text) { const m = document.getElementById('mk-msg'); m.textContent = text; m.hidden = !text; }
+/* kosmos#11166: a message may carry one button, the way out of the state it describes: act is { text, run }. */
+let MARKET_ACT = null;
+function marketSay(text, act) {
+  const m = document.getElementById('mk-msg'); m.textContent = text; m.hidden = !text;
+  const b = document.getElementById('mk-msg-act');
+  MARKET_ACT = act || null;
+  b.textContent = act ? act.text : ''; b.hidden = !act;
+}
+document.getElementById('mk-msg-act').addEventListener('click', () => { if (MARKET_ACT) MARKET_ACT.run(); });
+/* The list could not be read. Asking again downloads again (the board holds none); focus stays on the button if it fails
+   again, and openMarketplace puts it on the title if it does not. */
+function marketSayFailed() {
+  marketSay(SEEDED_FAILED, { text: 'Try again', run: async () => {
+    await openMarketplace();
+    const b = document.getElementById('mk-msg-act');
+    if (SEEDED_FAILED && !b.hidden) b.focus();
+  } });
+}
+/* The workflow filter left nothing to show: the button turns it off. */
+function marketSayNoWorkflow(text, label) {
+  marketSay(text, { text: label, run: () => {
+    document.getElementById('mk-wf-only').checked = false;
+    paintMarketplace();
+    document.getElementById('cstep-market-title').focus();
+  } });
+}
+/* kosmos#11166: within a heading, the teams with their work planned (the ones with their own art) come first, then the
+   catalogue's rank. Its ranks put the older teams first, so a heading opened with a run of the same plain icon. */
+function marketOrder(a, b) {
+  return (b.workflow ? 1 : 0) - (a.workflow ? 1 : 0) || (a.rank || 0) - (b.rank || 0) || String(a.label).localeCompare(String(b.label));
+}
 /* What the marketplace shows: Discover (null), one heading ({ group }), the modules ({ modules: true }) or one shelf's
    whole list ({ shelf }). Kept while a team's page is open, so Back returns to the same place. */
 let MARKET_VIEW = null;
@@ -72859,7 +72895,7 @@ function marketShown() {
 }
 function marketShelfTeams(sh, teams, modules) {
   if (sh.kind === 'modules') return modules;
-  if (sh.kind === 'top') return teams.filter((t) => t.group === sh.group).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  if (sh.kind === 'top') return teams.filter((t) => t.group === sh.group).sort(marketOrder);
   const byKey = new Map(teams.map((t) => [t.key, t]));
   const picked = (sh.keys || []).map((k) => byKey.get(k)).filter(Boolean);
   if (sh.kind !== 'heroes') return picked;
@@ -72892,9 +72928,10 @@ function paintMarketplace() {
   const { teams, modules, wfOnly } = marketShown();
   const all = SEEDED_TEAMS || [];
   const anyModule = Boolean(MARKET_MODULES && MARKET_MODULES.length);   // kosmos#10432 review 1: modules count as something listed
-  document.querySelector('#cstep-market .mk-bar').hidden = !all.length && !anyModule;   // no filter beside "coming soon"
+  document.querySelector('#cstep-market .mk-bar').hidden = !all.length && !anyModule;   // no filter when nothing is listed
+  const failed = SEEDED_FAILED && !all.length && !anyModule;
   const groups = seededTeamGroups(teams);
-  for (const g of groups) g.teams.sort((a, b) => (a.rank || 0) - (b.rank || 0) || String(a.label).localeCompare(String(b.label)));
+  for (const g of groups) g.teams.sort(marketOrder);
   paintMarketSide(seededTeamGroups(all), anyModule);
   const title = document.getElementById('cstep-market-title');
   const sub = document.getElementById('mk-sub');
@@ -72911,7 +72948,9 @@ function paintMarketplace() {
     sub.textContent = list.length ? (list.length === 1 ? '1 to choose from.' : list.length + ' to choose from.') : '';
     html = '<section class="mk-section mk-catlist"><div class="mk-rows mk-two">' + list.map((t) => marketRow(t, 0, true)).join('') + '</div></section>';
     document.getElementById('mk-list').innerHTML = html;
-    marketSay(!list.length ? (wfOnly ? 'No team here has a workflow included yet.' : 'Nothing here yet.') : '');
+    if (failed) marketSayFailed();
+    else if (!list.length && wfOnly) marketSayNoWorkflow('No team here has a workflow included yet.', MARKET_VIEW.modules ? 'Show all modules' : 'Show all teams here');
+    else marketSay(list.length ? '' : 'Nothing here yet.');
     return;
   }
   title.textContent = 'Discover';
@@ -72952,7 +72991,10 @@ function paintMarketplace() {
       document.querySelectorAll('#mk-list .mk-dots button').forEach((b, n) => { if (n === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
     }, { passive: true });
   }
-  marketSay(!all.length && !anyModule ? 'Ready-made teams are coming soon.' : (wfOnly && !teams.length && !modules.length ? 'No team has a workflow included yet.' : ''));
+  if (failed) marketSayFailed();
+  else if (!all.length && !anyModule) marketSay('Ready-made teams are coming soon.');
+  else if (wfOnly && !teams.length && !modules.length) marketSayNoWorkflow('No team has a workflow included yet.', 'Show all teams');
+  else marketSay('');
 }
 function marketGo(view) {
   MARKET_VIEW = view;
@@ -72980,15 +73022,14 @@ async function openMarketplace(focusOn) {
     marketSay('Loading the teams...');
     document.getElementById('mk-list').innerHTML = '';
     try {
-      const res = await fetch('/api/teams/seeded?modules=1', { cache: 'no-store' });
-      if (!res.ok) throw new Error('status ' + res.status);
-      const data = await res.json();
+      const data = await seededRead('/api/teams/seeded?modules=1');
       const list = Array.isArray(data) ? data : (data && Array.isArray(data.teams) ? data.teams : []);
       const all = list.filter((t) => t && typeof t.key === 'string' && typeof t.label === 'string');
       const teams = all.filter((t) => t.kind !== 'module');
       SEEDED_TEAMS = teams.length ? teams : null;
       MARKET_MODULES = all.filter((t) => t.kind === 'module');
-    } catch { SEEDED_TEAMS = null; MARKET_MODULES = null; }
+      SEEDED_FAILED = '';
+    } catch (e) { SEEDED_TEAMS = null; MARKET_MODULES = null; SEEDED_FAILED = seededFailedText(e && e.message); }
     if (gen !== SEEDED_GEN) return;
   }
   paintMarketplace();
@@ -73005,17 +73046,19 @@ async function openMarketplace(focusOn) {
 function marketDetailStats(t, d, waits) {
   const n = d && Array.isArray(d.members) ? d.members.length : (Number(t.count) || 0);
   const w = d && d.team ? d.team.workflow : null;
+  const planned = Boolean(t.workflow || w);
   const qs = w && Array.isArray(w.setup) ? w.setup : null;
   const now = qs ? qs.filter((q) => q && q.asked !== 'later').length : (t.workflow && Number(t.workflow.questions)) || 0;
   const later = qs ? qs.length - now : 0;
   const cell = (dt, dd, small) => '<div><dt>' + esc(dt) + '</dt><dd>' + esc(dd) + (small ? '<small>' + esc(small) + '</small>' : '') + '</dd></div>';
   document.getElementById('mkd-stats').innerHTML = cell(n === 1 ? 'Agent' : 'Agents', n ? String(n) : '-', t.kind === 'module' ? 'one job' : 'one team')
+    /* kosmos#11166: a team with no planned workflow has no setup and no workflow to count, so neither figure is drawn. */
     /* Mona's review: the big number is the whole setup, and the small line says how much is asked when you add it. */
-    + cell('Setup', now + later ? String(now + later) : '-', now + later ? (later ? now + ' when you add it, ' + later + ' later' : (now === 1 ? 'question' : 'questions')) : '')
+    + (planned ? cell('Setup', now + later ? String(now + later) : '-', now + later ? (later ? now + ' when you add it, ' + later + ' later' : (now === 1 ? 'question' : 'questions')) : '') : '')
     + cell('Category', t.kind === 'module' ? 'Module' : (t.group || 'Team'), '')
     /* Once the lane is drawn, its gold boxes are the count of steps that wait for you; until then, whether a plan comes. */
     + (typeof waits === 'number' ? cell('Waits for you', String(waits), waits === 1 ? 'step' : 'steps')
-      : cell('Workflow', t.workflow ? 'Included' : 'None', t.workflow ? 'planned for you' : ''));
+      : (planned ? cell('Workflow', 'Included', 'planned for you') : ''));
 }
 /* Mona's review: what setup asks when you add the team, and what its lead (or a module's agent) asks later. */
 function marketSetupLine(total, later, module) {
@@ -73044,7 +73087,7 @@ function marketDetailWorks(w) {
 }
 function marketDetailMore(t) {
   const el = document.getElementById('mkd-more');
-  const pool = t.kind === 'module' ? (MARKET_MODULES || []) : (SEEDED_TEAMS || []).filter((x) => x.group === t.group);
+  const pool = t.kind === 'module' ? (MARKET_MODULES || []) : (SEEDED_TEAMS || []).filter((x) => x.group === t.group).sort(marketOrder);
   const more = pool.filter((x) => x.key !== t.key).slice(0, 6);
   el.hidden = !more.length;
   el.innerHTML = more.length ? '<h3 class="mk-label">' + esc(t.kind === 'module' ? 'More modules' : 'More in ' + (t.group || 'the marketplace')) + '</h3><div class="mk-rows">'
@@ -73387,10 +73430,25 @@ document.getElementById('mk-add').addEventListener('click', () => {
 });
 
 /* #4556: the Team screen. The ready-made teams come from the seeded catalogue (GET /api/teams/seeded, #4555),
-   and creating one is #4557's openTeamCreate(key), which this page now always defines. A catalogue that is missing
-   or empty reads as "coming soon" rather than offering a control that does nothing; the openTeamCreate guard below
+   and creating one is #4557's openTeamCreate(key), which this page now always defines. A catalogue that could not be
+   read says so, with Try again (kosmos#11166); an empty one reads as "coming soon" rather than offering a control that does nothing; the openTeamCreate guard below
    stays as a belt for a page assembled without it. The org chart (#1280) opens its existing panel, moved here from the Single screen. */
 let SEEDED_TEAMS = null;
+/* kosmos#11166: the last read of the list failed (no internet on a computer that holds no catalogue, most often), which is
+   not the same as a catalogue with no teams in it: only the second is "coming soon". */
+let SEEDED_FAILED = '';   // the sentence that says so, or ''
+/* Being online helps only when nothing was downloaded, which the board's own reason says (teamseed NOT_DOWNLOADED). A
+   download it refused, or a board that did not answer, must not send anyone to check their internet. */
+function seededFailedText(reason) {
+  return 'Kosmos could not load the ready-made teams. ' + (/\bonline\b/i.test(String(reason || '')) ? 'Check this computer is online, then try again.' : 'Try again in a few minutes.');
+}
+/* The teams route's answer, or a throw carrying the board's reason. */
+async function seededRead(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error((data && data.error) || 'status ' + res.status);
+  return data;
+}
 /* kosmos#10432: the catalogue's modules (one agent carrying one written skill), which only the marketplace lists. They are
    kept apart from SEEDED_TEAMS, which the Team screen's dropdown also reads and which stays teams only (the board lists
    modules only when asked, GET /api/teams/seeded?modules=1). null until the marketplace has read them. */
@@ -73411,12 +73469,20 @@ function resetTeamStep() {
   SEEDED_GEN += 1;
   document.getElementById('orgchartpick').hidden = true;
   document.getElementById('team-orgchart-open').setAttribute('aria-expanded', 'false');
-  const m = document.getElementById('team-seeded-msg'); m.textContent = ''; m.hidden = true;
+  teamSaySeeded('');
 }
-function teamSaySeeded(text) {
+function teamSaySeeded(text, retry) {
   const m = document.getElementById('team-seeded-msg');
   m.textContent = text; m.hidden = !text;
+  document.getElementById('team-seeded-retry').hidden = !retry;
 }
+document.getElementById('team-seeded-retry').addEventListener('click', async () => {
+  const gen = SEEDED_GEN + 1;   // the read this press starts
+  await loadSeededTeams();
+  if (gen !== SEEDED_GEN) return;   // they left, or asked again
+  const b = document.getElementById('team-seeded-retry');
+  (b.hidden ? document.getElementById('cstep-team-title') : b).focus();
+});
 function paintSeededTeam() {
   const sel = document.getElementById('team-seeded');
   const t = (SEEDED_TEAMS || []).find((x) => x.key === sel.value) || null;
@@ -73447,15 +73513,14 @@ async function loadSeededTeams() {
     SEEDED_STALE = false;   // kosmos#10403: the marketplace switch moved since this list was read
     MARKET_MODULES = null;   // kosmos#10432 review 1: read with the teams, so the marketplace reads them again too
     try {
-      const res = await fetch('/api/teams/seeded', { cache: 'no-store' });
-      if (!res.ok) throw new Error('status ' + res.status);
-      const data = await res.json();
+      const data = await seededRead('/api/teams/seeded');
       const list = Array.isArray(data) ? data : (data && Array.isArray(data.teams) ? data.teams : []);
       // The menu's order comes from seededTeamGroups (#5021); this rank order is only the list's own.
       const teams = list.filter((t) => t && typeof t.key === 'string' && typeof t.label === 'string')
         .sort((a, b) => (Number(a.rank) || 0) - (Number(b.rank) || 0));
       SEEDED_TEAMS = teams.length ? teams : null;   // round 3: an empty list is asked again next visit, like a 404
-    } catch { SEEDED_TEAMS = null; }
+      SEEDED_FAILED = '';
+    } catch (e) { SEEDED_TEAMS = null; SEEDED_FAILED = seededFailedText(e && e.message); }
   }
   if (gen !== SEEDED_GEN) return;
   /* Review round 5: a catalogue with no way to create a team yet (#4557's openTeamCreate) is still "coming soon":
@@ -73472,7 +73537,8 @@ async function loadSeededTeams() {
   if (none) {
     sel.innerHTML = '';
     document.getElementById('team-seeded-desc').textContent = '';
-    teamSaySeeded('Ready-made teams are coming soon.');
+    const failed = Boolean(SEEDED_FAILED) && !SEEDED_TEAMS;
+    teamSaySeeded(failed ? SEEDED_FAILED : 'Ready-made teams are coming soon.', failed);
     return;
   }
   const chosen = sel.value;   // a revisit keeps the team they had picked, while it is still offered

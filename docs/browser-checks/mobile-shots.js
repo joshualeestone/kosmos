@@ -267,6 +267,28 @@ async function marketScroll11093(page, sel) {
   await page.waitForTimeout(400);
 }
 
+/* kosmos#11166: the store's states with nothing, or little, to show: which is 'fail' (the board could not download the
+   catalogue), 'empty' (the workflow filter on a heading with no such team) or 'plain' (a team without a workflow). */
+async function storeState11166(page, which) {
+  await marketStub11093(page);
+  const down = 'Kosmos has not downloaded the prebuilt teams to this computer yet. Check it is online and try again';
+  if (which === 'fail') await page.route((u) => new URL(u).pathname === '/api/teams/seeded', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: down }) }).catch(() => {}));
+  await page.route((u) => new URL(u).pathname === '/api/teams/seeded/website', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    team: { key: 'website', label: 'Website Team', purpose: 'Plans, writes and builds your website, then keeps it working.', lead: 'lead', workflow: null },
+    members: [{ slot: 'lead', title: 'Website Lead', name: 'Kieran', focus: ['Sets the brief and reviews the work.'] }, { slot: 'design', title: 'Web Designer', name: 'Talia', focus: ['Designs the pages.'] }] }) }).catch(() => {}));
+  await page.addStyleTag({ content: '#conn, .asb, .asb-close, #sbadge { display: none !important; }' });
+  await page.click('#new-agent', { timeout: 5000 });
+  await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
+  if (which === 'fail') { await page.waitForSelector('#mk-msg-act', { state: 'visible', timeout: 8000 }); return; }
+  await page.waitForSelector('#mk-list .mk-pic', { state: 'visible', timeout: 8000 });
+  const side = which === 'empty' ? 'g:Home and family' : 'g:Technology';
+  await page.evaluate((id) => document.querySelector('#mk-side [data-side="' + id + '"]').click(), side);
+  if (which === 'empty') { await page.check('#mk-wf-only'); await page.waitForSelector('#mk-msg-act', { state: 'visible', timeout: 5000 }); return; }
+  if (which === 'list') return;
+  await page.click('#mk-list .mk-tile[data-key="website"]', { timeout: 5000 });
+  await page.waitForSelector('#mk-team-members .mkd-face', { state: 'visible', timeout: 8000 });
+}
+
 const HELDCOUNT_8140 = { card: 'Winter catalogue', row: 'Winter catalogue tasks', page: 'Winter catalogue page' };
 async function heldCount8140(page, data, which) {
   const id = await page.evaluate(async ([name, chat]) => {
@@ -3684,6 +3706,11 @@ const SCREENS = [
   { name: 'store-money', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
     await marketOpen11093(page); await marketScroll11093(page, '#mk-list [data-shelf="money"]');
   } },
+  /* kosmos#11166: the store when the download failed, when the filter leaves a heading empty, one heading's list, and a team without a workflow. */
+  { name: 'store-fail', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await storeState11166(page, 'fail'); } },
+  { name: 'store-empty', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await storeState11166(page, 'empty'); } },
+  { name: 'store-list', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await storeState11166(page, 'list'); } },
+  { name: 'store-plain', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await storeState11166(page, 'plain'); } },
   { name: 'store-team', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => { await marketOpen11093(page, 'team'); } },
   { name: 'store-ap', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => { await marketOpen11093(page, 'team', 'accounts-payable'); } },
   { name: 'store-ap-flow', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
