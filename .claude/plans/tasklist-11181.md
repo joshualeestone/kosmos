@@ -6,7 +6,7 @@ Builder: Baron Draxum.
 ## What changes
 
 1. **A quiet task says why it is quiet.** `kosmos task list ... --stale` rows carry the start of the task's last
-   message, and who wrote it (a transcript keeps each message on one line, so its start is its first line):
+   message, and who wrote it (a transcript keeps each message on one line):
    `#5  open  nobody  Quiet one  (quiet 10 days, last message from rex: "waiting on the export")`
    - The board adds a `lastSaid` field (`{ text, by }` or `{ text, person: true }`) to each row of the quiet
      list (server.js, the `quietDays` branch). It reads each transcript once and hands it to
@@ -14,7 +14,8 @@ Builder: Baron Draxum.
    - The text is one-spaced and cut at 120 characters. The CLI folds quotes and brackets in it, so it cannot close
      the quotation or print a row mark of its own.
    - A row from an older board that sends no `lastSaid` prints as before.
-2. **An open task whose title names a date that has passed gets a gentle mark:**
+2. **An open task whose title names a date that has passed gets a gentle mark** (not on a held, built or
+   repeating task: closing those is not the reader's call; review 3):
    `[its title names 2026-12-10, which has passed: close it, or restate it with kosmos task edit]`
    - It appears on the plain list, the compact lists and the across-project lists.
    - It does nothing else: no close, no message to anyone, no hold.

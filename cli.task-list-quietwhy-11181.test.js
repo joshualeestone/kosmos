@@ -129,6 +129,12 @@ test('engine: titleDateWords marks an open task when every real date in its titl
   assert.equal(w('build 12026-12-10 or 2026-12-101'), '', 'digits running on are not a date');
   assert.equal(w('the 2026-12-10 call', { isClosed: true }), '', 'a closed task is not marked');
   assert.equal(w('the 2026-12-10 call', { dueDate: '2026-12-20' }), '', 'a task with its own due date is left to the due words');
+  /* Closing these is not the reader's call. */
+  assert.equal(w('the 2026-12-10 call', { onHold: true }), '', 'a held task is not marked');
+  assert.equal(w('the 2026-12-10 call', { builtAt: '2026-12-11T00:00:00Z' }), '', 'a built task is not marked');
+  assert.equal(w('the 2026-12-10 call', { repeat: { every: 'week' } }), '', 'a repeating task is not marked');
+  /* CONTROL: built by another holder, the reader's part is still open, so it is marked. */
+  assert.equal(w('the 2026-12-10 call', { builtAt: '2026-12-11T00:00:00Z', builtForCaller: false }), ' ' + MARK('2026-12-10'));
   assert.equal(tasklist.titleDateWords({}, NOW), '');
   assert.equal(tasklist.titleDateWords(null, NOW), '');
   /* CONTROL: the same title with the date moved into the future is unmarked, so the mark follows the clock, not the text. */
