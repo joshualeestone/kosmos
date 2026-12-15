@@ -30,3 +30,6 @@ Card: #11125. Stacked on isitrunning-11123 (#11133), which touches the same line
 - tools.windows-kosmos-cli-maybecodes-11125.test.js: timeout write exit 3 (read CONTROL 1), ENETDOWN and EACCES exit 1,
   ETIMEDOUT still a maybe.
 - tools.windows-kosmos-cli-busy-4466.test.js: the timed-out report now pins exit 3.
+- Reads keep their old words for 8, 55 and 92 ("is it running?"): 8 is an answer that is not HTTP, so a read
+  cannot claim Kosmos is running (review 2). The room read list and the two health probes keep their old lists and
+  are marked; the source guard counts the marked lines, so a marker copied onto a write line is seen.

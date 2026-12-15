@@ -1033,7 +1033,12 @@ say_unreached() {   # <what could not happen, e.g. "record that"> <curl exit> [w
           say "Kosmos is running but did not answer in time, so we could not $1. It may still have happened: check before doing it again. It does not need a restart."
         fi
       else
-        say "Kosmos is running but did not answer in time, so we could not $1. Wait a minute and try again; it does not need a restart."
+        # A read keeps its old words for 8, 55 and 92 (kosmos#11125 widened only the write arm): 8 is an answer that is
+        # not HTTP, so "Kosmos is running" would be a claim we cannot make.
+        case "$2" in
+          8|55|92) say "We could not reach Kosmos to $1. Is it running at $URL?" ;;
+          *) say "Kosmos is running but did not answer in time, so we could not $1. Wait a minute and try again; it does not need a restart." ;;
+        esac
       fi ;;
     # #6968: refused (kosmos_curl asks once more a second later when the budget allows). Nothing was sent. Not "is it running?":
     # that question made agents conclude a busy or restarting board was down.
@@ -3386,7 +3391,7 @@ cmd_msg() {
     exit 3
   elif [ "$rc" -ne 0 ]; then
     say_unreached "send that" "$rc" write   # #4466: a cut reply (52/56) is busy too, not "is it running?"
-    _keep_piped   # kosmos#9243: a cut reply (18/52/56) is always asked once more, so it ends above, as a maybe
+    _keep_piped   # kosmos#9243: a cut reply (_write_maybe_rc's set) is always asked once more, so it ends above, as a maybe
     exit 1
   fi
   # kosmos#9637: the board answered this send, so its id is not needed for a repeat; a message sent again is a new one.
@@ -6572,7 +6577,7 @@ cmd_community_follow() {
         say "Kosmos did not finish answering. It may have happened; running it again is safe, and if it goes through, its answer says where things stand now."
         exit 3 ;;
     esac
-    say_unreached "$verb that agent" "$_rc"   # 18/28/52/56 are answered above
+    say_unreached "$verb that agent" "$_rc"   # the maybe codes (_write_maybe_rc's set) are answered above
     exit 1
   fi
   _code="${_body##*$'\n'}"
@@ -7670,7 +7675,7 @@ cmd_room() {
   _body=$(kosmos_curl "$_bt" "$_tok" -sS -m "$_rmt" -w $'\n%{http_code}' "$URL/api/project/$esc_project/room?as=text${_n:+&n=$_n}${_unans}${_byid:+&$_byid=$_byidval}" 2>/dev/null) || _rc=$?
   if [ "$_rc" -ne 0 ]; then
     case "$_rc" in
-      8|18|28|52|55|56|92)
+      18|28|52|56)   # a read: not the write set (kosmos#11125)
         if [ -n "$_rb_since" ]; then
           _room_busy_copy && exit 1
           say_unreached "read that room" "$_rc"
@@ -8075,8 +8080,8 @@ fi
 # stdout is the verb's own text and nothing else (callers capture it); every sentence of ours goes to stderr.
 # Returns the verb's exit code, or 9 when the board did not run the verb (it could not be reached, or it refused): the
 # whole sentence has then been said here, so the caller says nothing more and exits 1 (a second "we could not save
-# that" after "it may still have happened" would contradict it). No verb returns 9. A timeout on a save says it may
-# have landed: check before doing it again.
+# that" after "it may still have happened" would contradict it). No verb returns 9. A save the board may have kept
+# (_write_maybe_rc's set) returns 10 instead, and its caller exits 3, a maybe (kosmos#11125). No verb returns 10.
 _fb_ask() {
   local _v="$1" _what="$2"; shift 2
   local _fail=9 _req="" _resp="" _rc=0
@@ -8227,7 +8232,8 @@ cmd_feedback() {
       # kosmos#5294: save, then send NOW (engine/feedbacksend.sendNow: the same opt-out, scrub, collector and 3 h
       # floor as the board's hourly sweep) and print the one sentence for what happened. Before this it printed
       # "It stays on this computer." (true when #2158 wrote it, stale once sending shipped), and a user's agent took
-      # that to mean the report never reached the team. Exit 3 is "not saved"; anything after the save cannot be.
+      # that to mean the report never reached the team. The verb's 3 is "not saved"; anything after the save cannot be.
+      # (The command's own exit 3 is a maybe, from _fb_ask's 10: kosmos#11125.)
       local fb_msg fb_rc
       fb_msg="$(if [ "$_fb_board" = 1 ]; then KOSMOS_FEEDBACK_BODY="$body" KOSMOS_FEEDBACK_DAY="$_fb_day" _fb_ask write "save that report"; else KOSMOS_FEEDBACK_BODY="$body" KOSMOS_FEEDBACK_DAY="$_fb_day" "$NODE" -e '
         const app = process.argv[1];
@@ -9610,7 +9616,7 @@ KOSMOS_PIECES
           # As Windows' mayHaveClosed: every failure but these (nothing sent) may have closed it, so it is a maybe (exit 3
           # below, kosmos#11125), never "is it running?".
           case "$_stoprc" in
-            1|2|3|5|6|7|26|96|97|98|99|130) say_unreached "close task $_stop" "$_stoprc" write ;;
+            1|2|3|5|6|7|26|35|96|97|98|99|130) say_unreached "close task $_stop" "$_stoprc" write ;;   # 35: a failed TLS handshake sent nothing
             *) _stopmaybe=1
                say "Kosmos is running but did not answer in time, so we could not close task $_stop. It may still have happened: check before doing it again. It does not need a restart."
                say "Task $_stop may have closed anyway: check kosmos task list ${project:-<project-id>} before closing it again." ;;
