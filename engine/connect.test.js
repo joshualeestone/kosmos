@@ -3853,7 +3853,7 @@ driverTest('#11159: a program that said nothing still leaves its ending in the l
     [{ ok: false, stdout: '', stderr: '', error: Object.assign(new Error('Command failed: ' + command), { code: 'ENOENT' }) }, '(code ENOENT)'],
     [{ ok: false, stdout: '', stderr: '', error: Object.assign(new Error('Command failed: ' + command), { killed: true, signal: 'SIGTERM' }) }, '(timed out or stopped, signal SIGTERM)'],
     [{ ok: false, stdout: '', stderr: '' }, 'it said nothing'],
-    [{ ok: false, stdout: '', stderr: 'proxy http://me:PROXYPW@corp:8080/ Authorization: Bearer BEARER99 \x1b[31m10%\r90%\x1b[0m see https://claude.com/cai/oauth/authorize?code=true&state=STATE1234 for a@b.example ' + KEY }, '10% / 90% see https://claude.com/cai/oauth/authorize?[cut] for [email]'],
+    [{ ok: false, stdout: '', stderr: 'proxy http://me:PROXYPW@corp:8080/ Authorization: Bearer BEARER99 or Basic BASIC99 or claude.ai/oauth/authorize?code=true&state=BARESTATE \x1b[31m10%\r90%\x1b[0m see https://claude.com/cai/oauth/authorize?code=true&state=STATE1234 for a@b.example ' + KEY }, '10% / 90% see https://claude.com/cai/oauth/authorize?[cut] for [email]'],
   ]) {
     connect.setRunner((f, args) => (args[0] === 'new-session' ? res : { ok: true, stdout: '' }));
     connect.setDryRun(false);
@@ -3863,7 +3863,7 @@ driverTest('#11159: a program that said nothing still leaves its ending in the l
     });
     plainForThePerson(lines, has);
     assert.doesNotMatch(lines[0], /[\x00-\x1f]/, 'a control character is in the log');
-    for (const secret of ['PROXYPW', 'BEARER99', 'SECRETCODE', 'STATE1234', 'a@b.example', KEY]) assert.ok(!lines[0].includes(secret), secret + ' is in the log: ' + lines[0]);
+    for (const secret of ['PROXYPW', 'BEARER99', 'BASIC99', 'BARESTATE', 'SECRETCODE', 'STATE1234', 'a@b.example', KEY]) assert.ok(!lines[0].includes(secret), secret + ' is in the log: ' + lines[0]);
   }
 });
 
@@ -3884,6 +3884,10 @@ driverTest('#11159: a very long line is cut before it is cleaned, without leavin
   const line = await say('START ' + KEY + ' ' + 'word '.repeat(760) + 'THE END');
   assert.ok(line.endsWith('THE END') && !line.includes('START'), line.slice(0, 200));
   assert.ok(!line.includes('A1b2C3d4'), 'part of a key is in the log');
+  // The same with the cut between a label and its token: the token goes with it.
+  const label = await say('Authorization: Bearer ' + 'LABELLED' + 'z'.repeat(40) + ' ' + 'w' + ' word'.repeat(788) + ' THE END');
+  // (4020 characters, so the cut is inside "Bearer".)
+  assert.ok(label.endsWith('THE END') && !label.includes('LABELLED'), label.slice(0, 200));
   assert.match(await say('short START THE END'), /\| short START THE END$/, 'control: a short line is whole');
 });
 
@@ -3923,10 +3927,16 @@ test('#11159: every kind of download failure says what to do, and never the raw 
   for (const c of ['ENOTFOUND', 'ENOSPC', 'EACCES', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SOMETHING_NEW']) assert.doesNotMatch(coded(c), /RAW/);
   assert.equal(words(new TypeError('Cannot read properties of undefined')), 'Try again');
   assert.equal(words(new Error('the download stalled')), 'The download stalled. Try again in a few minutes');
-  for (const settled of ['this platform (x) has no published Claude Code build, so it was not downloaded',
-    'the download service has no build for this kind of computer (x)', 'It needs tmux, so Claude was not downloaded. Install it and try again']) {
-    assert.doesNotMatch(words(new Error(settled)), /in a few minutes/, settled);
-    assert.ok(src.includes(settled.slice(-22).replace(/ \(x\)$/, '')) || /Install it/.test(settled), 'connect.js no longer says this: ' + settled);
+  // The sentences trying again cannot fix, as connect.js throws them: each template is found in the source, then filled.
+  const constant = (name) => { const m = src.match(new RegExp('^const ' + name + " = '((?:[^'\\\\]|\\\\.)*)'", 'm')); assert.ok(m, name + ' was not found'); return m[1]; };
+  for (const [thrown, filled] of [
+    ["'this platform (' + platform + ') has no published Claude Code build, so it was not downloaded'", 'this platform (x) has no published Claude Code build, so it was not downloaded'],
+    ['the download service has no build for this kind of computer (${plat})', 'the download service has no build for this kind of computer (x)'],
+    ['${LINUX_NO_TMUX}, so Claude was not downloaded. ${LINUX_TMUX_HINT}', constant('LINUX_NO_TMUX') + ', so Claude was not downloaded. ' + constant('LINUX_TMUX_HINT')],
+    ['${MUSL_LIBS_MISSING}, so Claude was not downloaded. ${MUSL_LIBS_HINT}', constant('MUSL_LIBS_MISSING') + ', so Claude was not downloaded. ' + constant('MUSL_LIBS_HINT')],
+  ]) {
+    assert.ok(src.includes(thrown), 'connect.js no longer throws this: ' + thrown);
+    assert.doesNotMatch(words(new Error(filled)), /in a few minutes/, filled);
   }
 });
 

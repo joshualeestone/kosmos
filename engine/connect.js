@@ -781,7 +781,7 @@ function fetchText(url, redirects, track) {
       }
       let body = '';
       res.setEncoding('utf8');
-      res.on('data', (c) => { body += c; if (body.length > 1024 * 1024) { req.destroy(); reject(new Error('answer too large')); } });
+      res.on('data', (c) => { body += c; if (body.length > 1024 * 1024) { req.destroy(); reject(new Error('the download service sent an answer we did not expect')); } });
       res.on('end', () => resolve(body));
       res.on('error', reject);
     });
@@ -975,7 +975,8 @@ function fetchSegment(url, segPath, start, end, onChunk, track, redirects) {
       }
       if (res.statusCode !== 206) {
         res.resume();
-        reject(new Error(`the download service did not honour a byte range (answered ${res.statusCode})`));
+        // `noRanges` is what makes downloadClaude fetch the file in one piece instead.
+        reject(Object.assign(new Error(`the download service would not send the file in parts (it answered ${res.statusCode})`), { noRanges: true }));
         return;
       }
       const out = fs.createWriteStream(segPath, { flags: 'a' });
@@ -1000,7 +1001,7 @@ function fetchSegment(url, segPath, start, end, onChunk, track, redirects) {
       let seen = 0;
       res.on('data', (c) => {
         seen += c.length;
-        if (seen > capBytes) { req.destroy(new Error('the download service streamed past the requested byte range, so we stopped')); return; }
+        if (seen > capBytes) { req.destroy(new Error('the download service sent more than we asked for, so we stopped')); return; }
         if (onChunk) onChunk(c.length);
       });
       req.on('error', fail);
@@ -1367,7 +1368,7 @@ async function download(onProgress, track, platform = process.platform) {
     // discard the partial and its segments and retry as ONE stream from the
     // start. Only this specific range-not-honoured error falls back; a genuine
     // network failure still propagates so installClaudeCode's retry/resume owns it.
-    if (/did not honour a byte range/.test(String((err && err.message) || err))) {
+    if (err && err.noRanges === true) {
       try { fs.unlinkSync(part); } catch { /* no partial to discard */ }
       cleanupSegments(part);
       await fetchFile(url, part, onProgress, undefined, track, true);
@@ -1518,13 +1519,15 @@ function stuckTail(tail) {
    and any e-mail address too. Control characters go, so a progress bar cannot rewrite the line. */
 function logStuck(because, tech) {
   try {
-    /* Bounded first: the address pattern is slow on one very long unbroken run (6 s at 100,000 characters). The piece the
-       cut went through is dropped whole, so half a key cannot slip past the cleaning. */
+    /* Bounded first: the address pattern is slow on one very long unbroken run (6 s at 100,000 characters). The line the
+       cut went through is dropped whole (on one long line, two words), so neither half a key nor a token without the
+       word before it that marks it can slip past the cleaning. */
     let raw = String(tech);
-    if (raw.length > 4000) raw = raw.slice(-4000).replace(/^\S*/, '').trim() || 'one very long line, left out';
+    if (raw.length > 4000) raw = raw.slice(-4000).replace(/^.*\n|^\S*\s+(?:\S+\s+)?|^\S*$/, '').trim() || 'one very long line, left out';
     // eslint-disable-next-line no-control-regex
     raw = raw.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r/g, '\n').replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ' ');
-    const line = stuckTail(raw).replace(/:\/\/[^/\s@]+@/g, '://[cut]@').replace(/\bBearer\s+\S+/gi, 'Bearer [cut]').replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?[cut]').replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]')
+    const line = stuckTail(raw).replace(/:\/\/[^/\s@]+@/g, '://[cut]@').replace(/\b(Bearer|Basic)\s+\S+/gi, '$1 [cut]')
+      .replace(/\b(state|code|token|access_token|refresh_token|id_token|code_challenge|code_verifier|client_secret|password)=[^\s&]+/gi, '$1=[cut]').replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?[cut]').replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email]')
       .replace(/\s*\n\s*/g, ' / ');
     console.error('claude sign-in: stuck: ' + because + ' | ' + line);
   } catch { /* nothing to log to */ }
@@ -2468,7 +2471,7 @@ async function installClaudeCode(hooks) {
     // fresh download sweeps all OTHER versions from the dir (see download's
     // "every fresh download owns the dir"), so at most this one version sits
     // until the next Connect, exactly as the success-path cleanup guarantees.
-    const full = /ENOSPC|EDQUOT|no space left|quota exceeded/i.test(`${inst.stdout || ''}\n${inst.stderr || ''}`);
+    const full = /ENOSPC|EDQUOT|no space left|not enough space|quota exceeded/i.test(`${inst.stdout || ''}\n${inst.stderr || ''}\n${(inst.error && inst.error.code) || ''}`);
     return fail('Claude downloaded but did not finish setting itself up. ' + (full ? NO_SPACE_WORDS : 'Try again'), null, techOf(inst));
   }
   /**

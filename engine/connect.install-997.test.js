@@ -343,6 +343,13 @@ test('#11159: a full disk during the setup step is said, since trying again alon
   assert.match(res.message, /This computer is out of space\. Free some up, then try again$/);
   assert.equal(res.detail, null);
   assert.match(res.tech, /no space left on device/);
+  // A setup that could not even start for lack of space says nothing itself; its code does.
+  const silent = await withRelease(t, {}, {
+    runner: (file, args) => (args && args[0] === 'install')
+      ? { ok: false, stdout: '', stderr: '', error: Object.assign(new Error('spawn x ENOSPC'), { code: 'ENOSPC' }) }
+      : { ok: true, stdout: '' },
+  });
+  assert.match(silent.message, /This computer is out of space/);
 });
 
 // ── the hook contract ───────────────────────────────────────────────────────
