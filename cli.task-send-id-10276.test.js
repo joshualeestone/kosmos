@@ -161,7 +161,7 @@ test('Mac: another project, task number, --to list or text is another send id', 
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
-test('Mac: with no installed Kosmos there is no send id, and an unanswered send keeps the old words and exit 1', { skip: SKIP_POSIX_SHELL }, async () => {
+test('Mac: with no installed Kosmos there is no send id, and an unanswered send keeps the old words, and is a maybe (exit 3, kosmos#11125)', { skip: SKIP_POSIX_SHELL }, async () => {
   const home = makeHome(false);
   try {
     await withStub(async (port, bodies, mode) => {
@@ -170,7 +170,7 @@ test('Mac: with no installed Kosmos there is no send id, and an unanswered send 
       assert.equal('send_id' in bodies[bodies.length - 1].body, false, JSON.stringify(bodies[bodies.length - 1].body));
       mode.answer = null;
       const cut = await runCli(['task', 'message', 'p10276', '3', 'hello'], port, home);
-      assert.equal(cut.code, 1, cut.out);
+      assert.equal(cut.code, 3, cut.out);
       assert.match(cut.out, /Kosmos is running but did not answer in time, so we could not send that message\. It may still have happened: check before doing it again\./);
       assert.equal(cut.out.includes(AGAIN), false);
       assert.equal('send_id' in bodies[bodies.length - 1].body, false);

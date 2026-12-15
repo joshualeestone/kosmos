@@ -255,7 +255,7 @@ test('#4466 an --auto report stays inside the hook timeout END TO END: a slow he
   delete env.KOSMOS_BUSY_WAIT;
   const out = await runCli(['report', 'started', '--auto'], env);
   const ended = Date.now();
-  assert.equal(out.code, 1, out.stdout + out.stderr);
+  assert.equal(out.code, 3, out.stdout + out.stderr);   // kosmos#11125: a write that timed out is a maybe (the hook exits 0 either way)
   // Measured from the board's FIRST request, which is where the CLI's 12 s budget starts: the process's own
   // start-up (bash, the tmux pick) comes before it and varies with the machine, and the 3 s AUTO_REPORT_TOTAL_S
   // leaves under the hook's 15 s is for it. Under 14 s: 12 plus a second of whole-second SECONDS rounding and
