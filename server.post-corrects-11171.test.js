@@ -216,6 +216,35 @@ test('#11171 review 1: new words for an answer to the person are still that answ
   assert.equal((await post({ text: 'Leo -> Zed: at four', corrects: plain.id, hold_unreached: true })).held, true);
 }));
 
+test('#11171 review 2: a swarm switched off since is not woken by a correction, unless the new words name it', () => withRoom(async () => {
+  const one = await post({ text: 'Leo -> Mara: please count the covers' });
+  assert.equal(one.outcomes.mara, 'placed');
+  const all = projects.readAll();
+  const list = Array.isArray(all) ? all : all.projects;
+  projects.writeAll(list.map((p) => (p.id === ROOM ? { ...p, swarmOff: ['mara'] } : p)));
+  try {
+    assert.equal(projects.swarmOffSet(ROOM).has('mara'), true, 'the precondition: she is off');
+    const two = await post({ text: 'count the inside pages instead', corrects: one.id });
+    assert.notEqual((two.outcomes || {}).mara, 'placed', JSON.stringify(two.outcomes));
+    assert.equal('addressed' in rowOf(two.id), false);
+    const three = await post({ text: 'Leo -> Mara: count the spines instead', corrects: one.id });
+    assert.equal(three.outcomes.mara, 'placed', 'control: named in the new words');
+  } finally {
+    projects.writeAll(list.map((p) => { const { swarmOff, ...rest } = p; return rest; }));
+  }
+}));
+
+test('#11171 review 2: two corrections of different posts sent at once in the same words are two posts', () => withRoom(async () => {
+  const a = await post({ text: 'Leo -> Mara: page one is late' });
+  const b = await post({ text: 'Leo -> Mara: page two is late' });
+  const [x, y] = await Promise.all([post({ text: 'it is on time after all', corrects: a.id }), post({ text: 'it is on time after all', corrects: b.id })]);
+  assert.notEqual(x.id, y.id);
+  assert.deepEqual([x.corrects, y.corrects], [a.id, b.id]);
+  // Control: the same one sent twice at once is one post.
+  const [p, q] = await Promise.all([post({ text: 'really on time', corrects: a.id }), post({ text: 'really on time', corrects: a.id })]);
+  assert.equal(p.id, q.id);
+}));
+
 test('#11171: replacedPosts points every earlier post of a family at the newest, however they were chained', () => {
   const p = (id, corrects, more) => ({ kind: 'post', id, from: 'leo', project: 'p', text: 'x', ...(corrects ? { corrects } : {}), ...more });
   const map = (rows) => Object.fromEntries(messages.replacedPosts(rows));

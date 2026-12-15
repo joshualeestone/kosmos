@@ -92698,7 +92698,7 @@ function pjRoomRow(m, p, hideHeader) {
   if (typeof m.replacedBy === 'string' && m.replacedBy) {
     // The later one may not be drawn here (the archive view, when it is in the live room): then no dead jump.
     replyEl += (typeof PJ_ARCH !== 'undefined' && pjArchShowing() ? PJ_ARCH.posts : PJ_ROOM_POSTS).has(m.replacedBy)
-      ? '<button type="button" class="msg-replyto msg-replaced" data-jump="' + esc(m.replacedBy) + '" aria-label="This message was replaced by a later one. Go to it">'
+      ? '<button type="button" class="msg-replyto msg-replaced" data-jump="' + esc(m.replacedBy) + '" aria-label="Replaced by a later message. Go to it">'
         + '<b>Replaced by a later message</b></button>'
       : '<span class="msg-replyto msg-replaced"><b>Replaced by a later message</b></span>';
   }
