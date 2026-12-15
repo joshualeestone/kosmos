@@ -61,7 +61,7 @@ function withRoom(fn) {
   // Every tmux call answers as a healthy pane, so a post is typed to whoever it wakes; nothing reaches a real tmux.
   chat.setRunner((args) => ({ ran: true, spawnFailed: false, status: 0, out: args[0] === 'display-message' ? '2.1.212\t\t0\n' : '', err: '' }));
   chat.setDryRun(false);
-  return Promise.resolve().then(() => fn(board)).finally(() => { messages.setRunner(null); board.restore(); });
+  return Promise.resolve().then(() => fn(board)).finally(() => { chat.setPauser(null); messages.setRunner(null); board.restore(); });
 }
 async function post(body, who = 'leo') {
   const res = await fetch(base + '/api/post', {
@@ -237,12 +237,15 @@ test('#11171 review 2: a swarm switched off since is not woken by a correction, 
 test('#11171 review 2: two corrections of different posts sent at once in the same words are two posts', () => withRoom(async () => {
   const a = await post({ text: 'Leo -> Mara: page one is late' });
   const b = await post({ text: 'Leo -> Mara: page two is late' });
+  // The wait before Enter is held open, so the second post arrives while the first is still being typed (the in-flight twin).
+  chat.setPauser(() => new Promise((done) => setTimeout(done, 150)));
   const [x, y] = await Promise.all([post({ text: 'it is on time after all', corrects: a.id }), post({ text: 'it is on time after all', corrects: b.id })]);
   assert.notEqual(x.id, y.id);
   assert.deepEqual([x.corrects, y.corrects], [a.id, b.id]);
   // Control: the same one sent twice at once is one post.
   const [p, q] = await Promise.all([post({ text: 'really on time', corrects: a.id }), post({ text: 'really on time', corrects: a.id })]);
   assert.equal(p.id, q.id);
+  assert.ok(p.duplicate === true || q.duplicate === true);
 }));
 
 test('#11171: replacedPosts points every earlier post of a family at the newest, however they were chained', () => {
