@@ -182,15 +182,15 @@ test('#8307: withdrawing the file tells only the marker; the next different file
       return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
     });
     chat.setDryRun(false);
-    const r = await mark(n, asAgent('zed'), { note: 'pulled it, wrong figures' });
+    const r = await mark(n, asAgent('zed'), { note: 'pulled it, wrong figures', no_file: true });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.deepEqual(told(r), ['mona'], 'a withdrawal reached the checkers: ' + JSON.stringify(r.json));
-    assert.match(String(r.json.summary), /This mark sent no file, so the file the task named before is withdrawn\. To keep it, mark it again with --file and its path\./, 'the marker was not told it withdrew the file: ' + r.json.summary);
+    assert.match(String(r.json.summary), /The file you sent is taken off the task\. To put it back, mark it again with --file and its path\./, 'the marker was not told it withdrew the file: ' + r.json.summary);
     assert.doesNotMatch(String(r.json.summary), /["\\]/, 'the summary carries a character the CLI cannot read');
     assert.equal(Object.keys(r.json).pop(), 'summary', 'summary is not the last key, which the CLI reads it as');
     const typed = pastedMessages(sends);
     assert.equal(typed.length, 1, JSON.stringify(typed));
-    assert.doesNotMatch(typed[0], /withdrawn|replaces|no longer counts/, 'the assignee\'s line spoke of the file: ' + typed[0]);
+    assert.doesNotMatch(typed[0], /withdrawn|taken off|replaces|no longer counts/, 'the assignee\'s line spoke of the file: ' + typed[0]);
     // The next different file reaches the old file's checkers: ivy typed to, gone8307 said as not told.
     sends.length = 0;
     const next = await mark(n, asAgent('zed'), { fingerprint: B, file_path: FILE_B });
@@ -205,7 +205,7 @@ test('#8307: withdrawing the file tells only the marker; the next different file
     const self = await mark(n, asAgent('ivy'), { fingerprint: 'sha256:' + 'e'.repeat(64), file_path: FILE_A });
     assert.equal(self.status, 200, JSON.stringify(self.json));
     assert.equal((self.json.delivered || []).some((d) => d.agent === 'ivy'), false, 'the marker was told about its own mark');
-    assert.doesNotMatch(String(self.json.summary || ''), /withdrawn/, 'CONTROL: a mark that sent a file was told it withdrew one');
+    assert.doesNotMatch(String(self.json.summary || ''), /withdrawn|taken off/, 'CONTROL: a mark that sent a file was told it withdrew one');
   } finally {
     chat.resetForTests();
   }
@@ -230,7 +230,7 @@ test('#8307: a withdrawn file sent back says nothing to its checker (it was neve
   const n = tasks.create(projectId, { sentence: 'Make the agenda', who: 'mona' }).number;
   await mark(n, asAgent('mona'), { fingerprint: A, file_path: FILE_A });
   await mark(n, asAgent('ivy'));
-  await mark(n, asAgent('mona'), { note: 'forgot the file' });
+  await mark(n, asAgent('mona'), { note: 'forgot the file', no_file: true });
   const sends = [];
   try {
     chat.setRunner((args) => {

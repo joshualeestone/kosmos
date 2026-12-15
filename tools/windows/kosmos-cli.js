@@ -169,8 +169,9 @@ const USAGE = {
     '  kosmos task files <project-id|--all>                         check each built or closed task\'s delivered file again on this computer: matches, changed or missing',
     '  kosmos task built <project-id> <task-number> ["note"]  mark it built; with checks, the note says how each went',
     '      --clear                                                  take the built mark off',
-    '      --file <path>                                            send the delivered file\'s fingerprint (sha256:, its plain sha256; for a PDF, pdf-normalized:, with its own dates and ID left out) and its path with the mark, once per file; a file sent again by its name replaces only that one, and files not sent stay as they were; another agent\'s mark keeps them, your own mark without --file drops them, unless it sends only --waiting',
-    '      --check <file-name>                                      as another agent, check only the files named (once per file); without it a mark checks every file, and withdraws any you sent yourself',
+    '      --file <path>                                            send the delivered file\'s fingerprint (sha256:, its plain sha256; for a PDF, pdf-normalized:, with its own dates and ID left out) and its path with the mark, once per file; a file sent again by its name replaces only that one, and files not sent stay as they were; another agent\'s mark keeps them, and so does your own without --file',
+    '      --no-file                                                take the files you sent off the task (a mark that only leaves --file out keeps them)',
+    '      --check <file-name>                                      as another agent, check only the files named (once per file); without it a mark checks every file another agent sent',
     '      --waiting <who>                                          what it waits on: person, review or release (or none, to say it waits on nothing named)',
     '      --commit <ref>                                           record the commit a code fix landed as (run it in the repository the fix is in); the task keeps it after it closes',
     '  kosmos task review <project-id> <task-number> approved|changes|finding ["<what you found>"]  record your review of another agent\'s work; it marks nothing built and changes no check',
@@ -913,6 +914,18 @@ function sayGroup(ctx, g, to, keepPiped, haveSid) {
   return 1;
 }
 
+/* kosmos#11199: a path typed the way Git Bash writes a drive, /c/Users/x, as Windows reads it: C:/Users/x. Git Bash turns
+   such an argument into a Windows path itself, except where that is switched off (MSYS_NO_PATHCONV) or the path reaches
+   the command another way, and Windows then reads /c/... as a folder named c on the current drive: "cannot read that
+   file" for a file that is there. A file that really is at that literal place is left as typed. Windows only. */
+function gitBashPath(ctx, file) {
+  const rules = ctx.pathRules || path;
+  const m = rules.sep === '\\' && typeof file === 'string' ? /^\/([A-Za-z])(\/[^/][^]*)$/.exec(file) : null;
+  if (!m) return file;
+  try { if ((ctx.fs || fs).existsSync(file)) return file; } catch (_) { /* read as Git Bash means it */ }
+  return m[1].toUpperCase() + ':' + m[2];
+}
+
 /* #6726: the path sent for --file, made absolute by joining text as install/kosmos's "$PWD/$path" does. Never
    path.resolve: it removes `..` and `.` by text, so the board would not see a `..` it refuses, and through a link or
    junction the shortened path names another file. On Windows only a path on a drive (C:\x or C:/x) is taken. A
@@ -994,7 +1007,7 @@ function takeFileArg(ctx, args, words) {
       if (REPLY_FILE_CONTROL.test(given)) { ctx.err(words.control); return { code: 2 }; }
       // The folder is read only for a relative path; one deleted under the command reads as '' and is refused.
       const here = () => { try { return ctx.cwd(); } catch { return ''; } };
-      file = replyFileAbsolute(given, here, ctx.pathRules);
+      file = replyFileAbsolute(given.split(/[\\/]/).includes('..') ? given : gitBashPath(ctx, given), here, ctx.pathRules);
       if (file === null) {
         // A relative path refused because the folder it is joined onto is not on a drive: say so, naming that folder.
         const rel = !/^[A-Za-z]:/.test(given) && !/^[\\/]/.test(given);
@@ -2897,12 +2910,12 @@ function taskHoldAs(want) {
    off with --clear. Presents the agent token, as message does, so the board names who marked it. */
 async function taskBuilt(ctx, args) {
   const [project, num] = args;
-  if (!project || !num) { ctx.err('Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)'); return 2; }
+  if (!project || !num) { ctx.err('Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ... | --no-file] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --no-file takes the files you sent off the task; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)'); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
   /* kosmos#4889, as install/kosmos: --clear, (#6330) --file <path> and (#7508) --commit <ref> are built's options; any
      other --word is refused, and past a bare -- everything is the note. */
   const rest = args.slice(2);
-  let clear = false, past = false, wantFile = false, cref = null, wantCommit = false, waiting = null, wantWaiting = false, wantCheck = false;
+  let clear = false, past = false, noFile = false, wantFile = false, cref = null, wantCommit = false, waiting = null, wantWaiting = false, wantCheck = false;
   const files = [];   // kosmos#9105: every --file
   const checks = [];   // kosmos#9105: every --check <name>
   const words = [];
@@ -2916,11 +2929,12 @@ async function taskBuilt(ctx, args) {
     }
     if (!past && a === '--') { past = true; continue; }
     if (!past && a === '--clear') { clear = true; continue; }
+    if (!past && a === '--no-file') { noFile = true; continue; }   // kosmos#11199
     if (!past && a === '--file') { wantFile = true; continue; }   // #6330 slice 2
     if (!past && a === '--check') { wantCheck = true; continue; }   // kosmos#9105
     if (!past && a === '--commit') { wantCommit = true; continue; }   // #7508
     if (!past && a === '--waiting') { wantWaiting = true; continue; }   // kosmos#8934
-    if (!past && /^--[A-Za-z]/.test(a)) { refuseOption(ctx, 'task built', 'Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)', a); return 2; }
+    if (!past && /^--[A-Za-z]/.test(a)) { refuseOption(ctx, 'task built', 'Usage: kosmos task built <project-id> <task-number> ["note"] [--waiting person|review|release|none] [--file <path> ... | --no-file] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file\'s fingerprint, once per file; --no-file takes the files you sent off the task; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)', a); return 2; }
     words.push(a);
   }
   if (wantFile) { ctx.err('--file needs the path of the delivered file.'); return 2; }
@@ -2930,6 +2944,12 @@ async function taskBuilt(ctx, args) {
   if (cref !== null && cref.startsWith('-')) { ctx.err('--commit needs the commit the fix landed as, for example --commit HEAD (got ' + cref + ').'); return 2; }   // review 2: not the next option
   const note = words.join(' ');
   if (clear && note) { ctx.err('--clear takes the mark off, so it takes no note. Run it without the note.'); return 2; }
+  /* kosmos#11199, as install/kosmos: the one way to take the files you sent off the task. */
+  if (noFile) {
+    if (clear) { ctx.err('--clear takes the mark off, so it takes no --no-file. Run it without --no-file.'); return 2; }
+    if (files.length) { ctx.err('--no-file takes the files you sent off the task, so it takes no --file. Run it without one of the two.'); return 2; }
+    if (checks.length) { ctx.err('--no-file takes the files you sent off the task, so it takes no --check. Run it without one of the two.'); return 2; }
+  }
   /* kosmos#8934, as install/kosmos: what it waits on, one of three words, checked here as the board checks it. */
   if (clear && waiting !== null) { ctx.err('--clear takes the mark off, so it takes no --waiting. Run it without --waiting.'); return 2; }
   /* #6330 slice 2: the delivered file's fingerprint, worked out here; the board never reads the file. kosmos#6849: the one
@@ -2963,7 +2983,7 @@ async function taskBuilt(ctx, args) {
          (control characters, a network path such as \\server\share, over 1024 characters) is sent as none, as the Mac
          command sends it, and the mark goes without it. */
       let whole = null;
-      try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), file); } catch (_) { whole = null; }
+      try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), gitBashPath(ctx, file)); } catch (_) { whole = null; }
       const got = fileprint.fingerprint(typeof whole === 'string' ? whole : file);
       if (!fileprint.isPrint(got)) { ctx.err('Kosmos cannot read that file: ' + file + '. Name the delivered file.'); return { code: 2 }; }
       fingerprint = got;
@@ -3047,7 +3067,7 @@ async function taskBuilt(ctx, args) {
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/built', { note, clear, from_pane: '', ...(fingerprint ? { fingerprint } : {}), ...(filePath ? { file_path: filePath } : {}),
     // kosmos#9105: every file with its name (none when the one file has no usable name), and the files a check names.
     ...(sent.length && sent[0].name ? { files: sent.map((x) => ({ name: x.name, fingerprint: x.fingerprint, ...(x.filePath ? { file_path: x.filePath } : {}) })), closed_files: true } : {}),   // kosmos#10880: closed_files, this CLI reads the closed-task answer
-    ...(checkNames ? { check: checkNames } : {}),
+    ...(checkNames ? { check: checkNames } : {}), ...(noFile ? { no_file: true } : {}),
     ...(commit ? { commit } : {}), ...(waiting ? { waiting_on: waiting } : {}) });
   if (!r.reached) {
     return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
@@ -3301,7 +3321,7 @@ async function taskCheck(ctx, args) {
     if (g.file === null) continue;
     if (REPLY_FILE_CONTROL.test(g.file)) { ctx.err(CHECK_FILE_CONTROL); return 2; }
     const here = () => { try { return ctx.cwd(); } catch { return ''; } };
-    const whole = replyFileAbsolute(g.file, here, ctx.pathRules);
+    const whole = replyFileAbsolute(gitBashPath(ctx, g.file), here, ctx.pathRules);
     if (whole === null || REPLY_FILE_CONTROL.test(whole)) {
       const rel = !/^[A-Za-z]:/.test(g.file) && !/^[\\/]/.test(g.file);
       ctx.err(whole !== null ? CHECK_FILE_CONTROL
@@ -3403,7 +3423,7 @@ async function taskReview(ctx, args) {
   if (got['--file'] !== null) {
     const file = got['--file'];
     let whole = file;   // resolved against the CLI's folder, as task built --file is
-    try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), file); } catch (_) { whole = null; }
+    try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), gitBashPath(ctx, file)); } catch (_) { whole = null; }
     if (typeof whole !== 'string') whole = file;   // as taskBuilt: an unresolvable path is read as typed, and refused below
     let st = null;
     try { st = fs.statSync(whole); } catch { st = null; }
@@ -3477,7 +3497,7 @@ async function taskRan(ctx, args) {
     if (want) { words.push(a); want = false; continue; }
     if (wantFile) {   // kosmos#10979, as install/kosmos
       if (/^--/.test(a) || !a) { ctx.err('--file needs a file, not ' + (a || 'nothing') + '. ' + RAN_USAGE); return 2; }
-      file = require('node:path').resolve(a); wantFile = false; continue;
+      file = require('node:path').resolve(gitBashPath(ctx, a)); wantFile = false; continue;
     }
     if (wantValue) {   // kosmos#5836, as install/kosmos (review 1: an option is not a reading)
       if (/^--/.test(a)) { ctx.err('--value needs the reading, not ' + a + '. ' + RAN_USAGE); return 2; }
@@ -3630,7 +3650,7 @@ async function taskWake(ctx, args) {
   if (want) { ctx.err('--' + want + ' needs a value. ' + WAKE_USAGE); return 2; }
   if (count !== 1) { ctx.err('Say one thing to wake on (a task waits for one). ' + WAKE_USAGE); return 2; }
   // A file is sent as its full path: the board does not share this command's folder.
-  if (kind === 'file') { try { value = (ctx.pathRules || require('node:path')).resolve(ctx.cwd(), value); } catch (_) { /* sent as given; the board asks for a full path */ } }
+  if (kind === 'file') { try { value = (ctx.pathRules || require('node:path')).resolve(ctx.cwd(), gitBashPath(ctx, value)); } catch (_) { /* sent as given; the board asks for a full path */ } }
   const body = clear ? { clear: true, from_pane: '' } : { [kind]: value, from_pane: '' };
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/wake', body);
   if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; check the task (kosmos task show ' + project + ' ' + num + ') before doing it again.') : ctx.unreachable('change that task');
@@ -4093,7 +4113,7 @@ async function projectWho(ctx, args) {
   if (/^-[A-Za-z-]/.test(args[0])) { refuseOption(ctx, 'project who', 'Usage: kosmos project who <file>   (a file starting with - is ./-name)', args[0], 'target'); return 2; }
   let file;
   // Review 8: through ctx.pathRules (path.win32 on Windows), the seam reply --file uses, so a test can run Windows rules.
-  try { file = (ctx.pathRules || require('node:path')).resolve(ctx.cwd(), args[0]); } catch (_) { file = args[0]; }
+  try { file = (ctx.pathRules || require('node:path')).resolve(ctx.cwd(), gitBashPath(ctx, args[0])); } catch (_) { file = args[0]; }
   let query;
   // Review 8: a lone surrogate (a name NTFS allows) makes encodeURIComponent throw; say so rather than crash.
   try { query = encodeURIComponent(file); } catch (_) { ctx.err('That path has a character Kosmos cannot send, so nothing was asked.'); return 1; }
@@ -5753,12 +5773,12 @@ async function verbFingerprint(ctx, args) {
   let fileprint;
   try { fileprint = ctx.engine('fileprint'); } catch { ctx.err('Kosmos could not find its own fingerprint reader; this install looks incomplete.'); return 1; }
   if (args.length === 2) {   // #7213, as install/kosmos: compare like with like and say which kind
-    const c = fileprint.compare(args[0], args[1]);
+    const c = fileprint.compare(gitBashPath(ctx, args[0]), args[1]);
     if (!c.ok) { ctx.err(args[0] + ': ' + c.words); return 2; }
     ctx.out(args[0] + ' ' + c.words);
     return c.match ? 0 : 1;
   }
-  const got = fileprint.fingerprint(args[0]);
+  const got = fileprint.fingerprint(gitBashPath(ctx, args[0]));
   if (!fileprint.isPrint(got)) { ctx.err(args[0] + ': ' + got); return 2; }
   ctx.out(got);
   return 0;
@@ -6613,7 +6633,7 @@ function clause(s) { return s ? String(s).replace(/[.\s]+$/, '') : ''; }
 /* A "maybe" is exit 3, never 1: 1 invites the retry that duplicates the send. */
 function maybe(err, sentence) { err(sentence); return 3; }
 
-module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, USAGE_REPLY_OPTION, USAGE_REPLY_STATUS, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
+module.exports = { main, gitBashPath, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, USAGE_REPLY_OPTION, USAGE_REPLY_STATUS, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
   taskList, // #1307: the task list's rendering (the webhook mark), for cli.task-webhook-1307.test.js
   listeningOn, // kosmos#6970: its netstat reading, for tools.windows-kosmos-cli-refused-6970.test.js
 };

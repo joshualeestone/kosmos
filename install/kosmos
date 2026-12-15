@@ -8783,8 +8783,9 @@ cmd_task() {
       say "  kosmos task files <project-id|--all>                         check each built or closed task's delivered file again on this computer: matches, changed or missing"
       say "  kosmos task built <project-id> <task-number> [\"note\"]  mark it built; with checks, the note says how each went"
       say "      --clear                                                  take the built mark off"
-      say "      --file <path>                                            send the delivered file's fingerprint (sha256:, its plain sha256; for a PDF, pdf-normalized:, with its own dates and ID left out) and its path with the mark, once per file; a file sent again by its name replaces only that one, and files not sent stay as they were; another agent's mark keeps them, your own mark without --file drops them, unless it sends only --waiting"
-      say "      --check <file-name>                                      as another agent, check only the files named (once per file); without it a mark checks every file, and withdraws any you sent yourself"
+      say "      --file <path>                                            send the delivered file's fingerprint (sha256:, its plain sha256; for a PDF, pdf-normalized:, with its own dates and ID left out) and its path with the mark, once per file; a file sent again by its name replaces only that one, and files not sent stay as they were; another agent's mark keeps them, and so does your own without --file"
+      say "      --no-file                                                take the files you sent off the task (a mark that only leaves --file out keeps them)"
+      say "      --check <file-name>                                      as another agent, check only the files named (once per file); without it a mark checks every file another agent sent"
       say "      --waiting <who>                                          what it waits on: person, review or release (or none, to say it waits on nothing named)"
       say "      --commit <ref>                                           record the commit a code fix landed as (run it in the repository the fix is in); the task keeps it after it closes"
       say "  kosmos task review <project-id> <task-number> approved|changes|finding [\"<what you found>\"]  record your review of another agent's work; it marks nothing built and changes no check"
@@ -9070,7 +9071,7 @@ cmd_task() {
       # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
       [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)"; exit 2; } ;;
     built)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ... | --no-file] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --no-file takes the files you sent off the task; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       local _c _cpast=0 _cfile=0 _ccommit=0 _cwait=0 _ccheck=0   # kosmos#9105: --check <name>, and --file again for each file; kosmos#4889: --clear, (#6330) --file <path>, (#7508) --commit <ref> and (#8934) --waiting <who> are built's options; any other --word is refused
       for _c in "${@:3}"; do
@@ -9082,7 +9083,7 @@ cmd_task() {
           case "$_c" in person|review|release|none) _cwait=2; continue ;; esac
           say "--waiting says what the task waits on: person, review, release or none (got $_c)."; exit 2
         fi
-        case "$_c" in --) _cpast=1 ;; --clear) ;; --file) _cfile=1 ;; --check) _ccheck=1 ;; --commit) _ccommit=1 ;; --waiting) _cwait=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ...] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)" "$_c" ;; esac
+        case "$_c" in --) _cpast=1 ;; --clear|--no-file) ;; --file) _cfile=1 ;; --check) _ccheck=1 ;; --commit) _ccommit=1 ;; --waiting) _cwait=1 ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ... | --no-file] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --no-file takes the files you sent off the task; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)" "$_c" ;; esac
       done
       [ "$_cfile" != 1 ] || { say "--file needs the path of the delivered file."; exit 2; }
       [ "$_ccheck" != 1 ] || { say "--check needs the name of a file the task was marked built with (kosmos task show lists them)."; exit 2; }
@@ -9799,7 +9800,7 @@ KOSMOS_PIECES
       # #3951: mark a task built, waiting to be released or checked (the Tasks page's "Built but waiting"), or take
       # the mark off with --clear. Every arg after the number that is not --clear or --file <path> is the note, folded as message does.
       # The agent token names who marked it (the pane is the fallback, as for message).
-      local project num note="" clear=false _b file="" _bfile=0 cref="" _bcommit=0 waiting="" _bwait=0 _bcheck=0
+      local project num note="" clear=false _b file="" _bfile=0 cref="" _bcommit=0 waiting="" _bwait=0 _bcheck=0 nofile=false
       local -a files=() checks=()   # kosmos#9105: every --file, and every --check <name>
       project="${1:-}"; num="${2:-}"; shift 2 2>/dev/null || true
       local _bpast=0
@@ -9813,10 +9814,17 @@ KOSMOS_PIECES
         if [ "$_bpast" = 0 ] && [ "$_b" = "--check" ]; then _bcheck=1; continue; fi   # kosmos#9105
         if [ "$_bpast" = 0 ] && [ "$_b" = "--commit" ]; then _bcommit=1; continue; fi   # #7508
         if [ "$_bpast" = 0 ] && [ "$_b" = "--waiting" ]; then _bwait=1; continue; fi   # kosmos#8934
+        if [ "$_bpast" = 0 ] && [ "$_b" = "--no-file" ]; then nofile=true; continue; fi   # kosmos#11199
         if [ "$_bpast" = 0 ] && [ "$_b" = "--clear" ]; then clear=true; else note="${note:+$note }$_b"; fi
       done
       if [ "$clear" = true ] && [ -n "$note" ]; then
         say "--clear takes the mark off, so it takes no note. Run it without the note."; exit 2
+      fi
+      # kosmos#11199: the one way to take the files you sent off the task; a mark that only leaves --file out keeps them.
+      if [ "$nofile" = true ]; then
+        [ "$clear" = true ] && { say "--clear takes the mark off, so it takes no --no-file. Run it without --no-file."; exit 2; }
+        [ "$_bfile" = 0 ] || { say "--no-file takes the files you sent off the task, so it takes no --file. Run it without one of the two."; exit 2; }
+        [ "$_bcheck" = 0 ] || { say "--no-file takes the files you sent off the task, so it takes no --check. Run it without one of the two."; exit 2; }
       fi
       # kosmos#8934: what it waits on, one of three words (checked again here, as the board checks it).
       if [ "$_bwait" -gt 0 ]; then
@@ -9837,6 +9845,8 @@ KOSMOS_PIECES
         done
         check_json=",\"check\":[$check_json]"
       fi
+      local nofile_json=""
+      [ "$nofile" = true ] && nofile_json=',"no_file":true'
       if [ "$_bfile" = 2 ]; then   # given, even as "" (an unset variable): refused below as Windows refuses it (review 2)
         [ "$clear" = true ] && { say "--clear takes the mark off, so it takes no file. Run it without --file."; exit 2; }
         for file in "${files[@]}"; do
@@ -9925,7 +9935,7 @@ KOSMOS_PIECES
       local rc=0 body
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/built" \
         -H 'content-type: application/json' \
-        --data "{\"note\":\"$esc_note\",\"clear\":$clear,\"from_pane\":\"$esc_pane\"${fingerprint:+,\"fingerprint\":\"$fingerprint\"}${waiting:+,\"waiting_on\":\"$waiting\"}$file_json$files_json$check_json$commit_json}" 2>/dev/null) || rc=$?
+        --data "{\"note\":\"$esc_note\",\"clear\":$clear,\"from_pane\":\"$esc_pane\"${fingerprint:+,\"fingerprint\":\"$fingerprint\"}${waiting:+,\"waiting_on\":\"$waiting\"}$file_json$files_json$check_json$nofile_json$commit_json}" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || fail_write "mark that task" "$rc"
       case "$body" in
         '{"task":'*)

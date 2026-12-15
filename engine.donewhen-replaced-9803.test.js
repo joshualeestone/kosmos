@@ -229,7 +229,7 @@ test('review 8: after a withdrawal, a different file is a replacement, so the no
   const { id, n } = fresh();
   tasks.setCheckResult(id, n, 1, true, 'read it through', { by: 'mara' });
   ok(tasks.setBuilt(id, n, { by: 'mara', fingerprint: A, note: 'check 2 to follow' }));
-  ok(tasks.setBuilt(id, n, { by: 'mara', note: 'forgot the file' }));
+  ok(tasks.setBuilt(id, n, { by: 'mara', note: 'not that file', noFile: true }));
   assert.ok(task(id, n).builtReplaces, 'CONTROL: the file was withdrawn');
   const r = tasks.setBuilt(id, n, { by: 'mara', fingerprint: B });
   assert.equal(r.ok, false);

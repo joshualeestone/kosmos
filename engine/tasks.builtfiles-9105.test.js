@@ -109,10 +109,10 @@ test('#9105: a check is refused for a file not on the task, the checker\'s own f
   assert.deepEqual(byName(n, 'report.md').checkedBy, [], 'a refused check was recorded');
 });
 
-test('#9105: the sender\'s own mark with no files withdraws every file it sent', () => {
+test('#9105: the sender taking its files off withdraws every file it sent', () => {
   const n = freshTask();
   mark(n, { by: 'mona', files: two() });
-  const r = mark(n, { by: 'mona', note: 'not ready after all' });
+  const r = mark(n, { by: 'mona', note: 'not ready after all', noFile: true });
   assert.deepEqual(r.replacedFiles.map((e) => [e.name, e.kind]), [['report.md', 'withdrawn'], ['data.csv', 'withdrawn']]);
   const t = get(n);
   assert.equal(t.builtFingerprint, undefined);
@@ -126,13 +126,45 @@ test('#9105: the sender\'s own mark with no files withdraws every file it sent',
   assert.equal(tasks.closedHowAt(get(n)), 'change');
 });
 
-test('#9105: files from two senders: a no-file mark withdraws its own and checks the other\'s', () => {
+test('#11199: files from two senders: --no-file takes off its own and leaves the other\'s unchecked', () => {
   const n = freshTask();
   mark(n, { by: 'mona', files: [{ name: 'report.md', fingerprint: A }] });
   mark(n, { by: 'ivy', files: [{ name: 'data.csv', fingerprint: B }] });
-  const r = mark(n, { by: 'mona', note: 'mine is not ready' });
+  const r = mark(n, { by: 'mona', note: 'mine is not ready', noFile: true });
   assert.deepEqual(r.replacedFiles.map((e) => [e.name, e.kind]), [['report.md', 'withdrawn']]);
-  assert.deepEqual(byName(n, 'data.csv').checkedBy, ['mona']);
+  assert.deepEqual(byName(n, 'data.csv').checkedBy, []);
+  assert.equal(byName(n, 'data.csv').fingerprint, B);
+});
+
+test('#11199: the sender\'s own mark without files keeps them, is no check of its own, and checks the other\'s', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', files: two() });
+  mark(n, { by: 'ivy', files: [{ name: 'map.md', fingerprint: C }] });
+  const r = mark(n, { by: 'mona', note: 'one more word', waitingOn: 'person' });
+  assert.equal(r.replacedFiles, undefined, 'a mark that only named no file took one off');
+  assert.deepEqual(r.keptOwn, ['report.md', 'data.csv']);
+  assert.deepEqual(get(n).builtFiles.map((e) => [e.name, e.fingerprint, e.checkedBy]), [['report.md', A, []], ['data.csv', B, []], ['map.md', C, ['mona']]]);
+  assert.equal(get(n).builtNote, 'one more word');
+  // A check that was there stays, and a caller with no name is neither the sender nor a checker.
+  mark(n, { by: 'zed', check: ['report.md'] });
+  mark(n, { by: 'mona', note: 'and another' });
+  mark(n, { note: 'from nobody' });
+  assert.deepEqual(byName(n, 'report.md').checkedBy, ['zed']);
+  assert.equal(byName(n, 'report.md').fingerprint, A);
+});
+
+test('#11199: --no-file alone keeps the note; it is refused with a file or a check, from the person, and with nothing to take off', () => {
+  const n = freshTask();
+  mark(n, { by: 'mona', note: 'the report', files: two() });
+  assert.match(refused(n, { by: 'mona', noFile: true, files: two() }), /send no file and no check with it/);
+  assert.match(refused(n, { by: 'zed', noFile: true, check: ['report.md'] }), /send no file and no check with it/);
+  assert.match(refused(n, { person: true, noFile: true }), /send no file and no check with it/);
+  assert.match(refused(n, { by: 'zed', noFile: true }), /you have no delivered file on this task to take off/);
+  assert.match(refused(n, { noFile: true }), /you have no delivered file on this task to take off/);
+  assert.equal(byName(n, 'report.md').fingerprint, A, 'a refused mark changed the files');
+  mark(n, { by: 'mona', noFile: true });
+  assert.equal(get(n).builtFiles.some((e) => e.fingerprint), false);
+  assert.equal(get(n).builtNote, 'the report', 'taking the files off dropped the note');
 });
 
 test('#9105: the person\'s mark keeps every file and checks each', () => {
@@ -202,7 +234,7 @@ test('#9105 review 3: a fingerprint without a name on a several-file task is the
   const n = freshTask();
   mark(n, { by: 'mona', files: [{ name: 'a.md', fingerprint: A }] });
   mark(n, { by: 'bob', files: [{ name: 'b.md', fingerprint: B }] });
-  mark(n, { by: 'mona', note: 'withdraw mine' });
+  mark(n, { by: 'mona', note: 'withdraw mine', noFile: true });
   const r = mark(n, { by: 'mona', fingerprint: C });
   assert.deepEqual(get(n).builtFiles.map((e) => [e.name, e.fingerprint || null, e.by || null]), [['a.md', C, 'mona'], ['b.md', B, 'bob']]);
   assert.equal((r.replacedFiles || []).some((x) => x.name === 'b.md'), false, 'bob\'s checkers were told his file was replaced');
@@ -399,8 +431,8 @@ test('#9105 review 6: sentPrints tells two files without a name apart', () => {
 test('#9105 review 7: withdrawing frees places under the cap, as the refusal says', () => {
   const n = freshTask();
   mark(n, { by: 'mona', files: Array.from({ length: 20 }, (_, i) => ({ name: 'f' + i, fingerprint: A })) });
-  assert.match(refused(n, { by: 'mona', files: [{ name: 'new', fingerprint: B }] }), /withdraw yours first with a mark without --file/);
-  mark(n, { by: 'mona', note: 'withdraw them all' });
+  assert.match(refused(n, { by: 'mona', files: [{ name: 'new', fingerprint: B }] }), /take yours off first with --no-file/);
+  mark(n, { by: 'mona', note: 'withdraw them all', noFile: true });
   mark(n, { by: 'mona', files: [{ name: 'new', fingerprint: B }] });
   const t = get(n);
   assert.ok(t.builtFiles.length <= tasks.BUILT_FILES_MAX, 'the store grew past the cap: ' + t.builtFiles.length);

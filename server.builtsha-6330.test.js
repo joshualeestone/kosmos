@@ -104,10 +104,13 @@ test('engine: a new fingerprint is a new mark; the same one is the same mark (CO
   assert.equal(stored(n).builtFingerprintBy, 'mona', 'the kept fingerprint was credited to the checker');
   const again = tasks.setBuilt(projectId, n, { by: 'zed', note: '1 met.' });
   assert.equal(again.changed, false, 'the same mark again, with the kept fingerprint, counted as a change');
-  // The sender re-marking without one sent a new version without its fingerprint: the old one is dropped (review 5).
+  // kosmos#11199: the sender re-marking without one keeps it (it used to be dropped, review 5); --no-file drops it.
   const fixed = tasks.setBuilt(projectId, n, { by: 'mona', note: 'fixed' });
   assert.equal(fixed.ok, true, fixed.because);
-  assert.equal(stored(n).builtFingerprint, undefined, 'the sender\'s new mark kept a stale fingerprint');
+  assert.equal(stored(n).builtFingerprint, B, 'the sender\'s own mark dropped its file');
+  assert.deepEqual(stored(n).builtCheckedBy, ['zed'], 'the sender became a checker of its own file, or its checks went');
+  assert.equal(tasks.setBuilt(projectId, n, { by: 'mona', note: 'pulled', noFile: true }).ok, true);
+  assert.equal(stored(n).builtFingerprint, undefined, 'taking the file off kept its fingerprint');
   assert.equal(stored(n).builtFingerprintBy, undefined);
   // An identical mark sent by another agent is a change: they hashed and sent it (review 6).
   tasks.setBuilt(projectId, n, { by: 'mona', note: 'ok', fingerprint: A });
@@ -120,7 +123,7 @@ test('engine: a new fingerprint is a new mark; the same one is the same mark (CO
   assert.equal(stored(n2).builtFingerprint, undefined);
 });
 
-test('engine: the person\'s mark keeps an agent\'s fingerprint; an unnamed agent\'s mark drops it, whoever sent it (review 6)', () => {
+test('engine: the person\'s mark keeps an agent\'s fingerprint; so does an unnamed agent\'s, whoever sent it (kosmos#11199)', () => {
   const n = tasks.create(projectId, { sentence: 'Build the map', who: 'mona' }).number;
   tasks.setBuilt(projectId, n, { by: 'mona', note: 'done', fingerprint: A });
   tasks.setBuilt(projectId, n, { person: true, note: 'looks right' });
@@ -134,7 +137,8 @@ test('engine: the person\'s mark keeps an agent\'s fingerprint; an unnamed agent
   tasks.setBuilt(projectId, n2, { by: 'zed', note: '1 met.' });
   assert.equal(stored(n2).builtFingerprint, A, 'CONTROL: a named checker keeps an unnamed sender\'s fingerprint');
   tasks.setBuilt(projectId, n2, { by: null, note: 'again' });
-  assert.equal(stored(n2).builtFingerprint, undefined, 'an unnamed agent\'s mark kept a fingerprint it may have replaced');
+  assert.equal(stored(n2).builtFingerprint, A, 'an unnamed agent\'s mark dropped the file');
+  assert.deepEqual(stored(n2).builtCheckedBy, ['zed'], 'a caller with no name was counted as a checker');
 });
 
 test('route: an agent\'s fingerprint is stored; a bad shape is 400 and stores nothing; the screen sends none', async () => {

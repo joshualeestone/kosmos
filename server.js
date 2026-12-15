@@ -8573,8 +8573,8 @@ function taskFinalWordHint(t, senderName, projectId, byKey) {
 /* kosmos#9515: a reviewer that accepts a task in its conversation has accepted it in words only: the task reads
    "waiting on a review" until another agent marks it (kosmos#8934). So the answer to a message from an agent other than
    the one that marked it says how to record an acceptance. Never inferred from the words, as above. Never for the
-   screen, the latest marker, an agent whose own file is among the delivered ones (a mark of its own without --file takes
-   that file off), one holding a part of it that it has not reported finished (its mark would report that too: review 1),
+   screen, the latest marker, an agent whose own file is among the delivered ones (its own mark is
+   never a check of that file), one holding a part of it that it has not reported finished (its mark would report that too: review 1),
    or a task on hold or closed (kosmos#10696 part 3: a built repeating task gets it too). Same plain characters as above. */
 function taskReviewHint(t, senderName, projectId, byKey) {
   // kosmos#10696 part 3 review 1: a built repeating task can wait on a review too; its acceptance is recorded the same way.
@@ -32724,6 +32724,8 @@ const server = http.createServer(async (req, res) => {
           ...(!viaScreen && body.files != null ? { files: body.files, fingerprint: null, filePath: null } : {}),
           // kosmos#9105: the files a checker's mark checks, by name (without it, every one).
           check: !viaScreen && body.check != null ? body.check : null,
+          // kosmos#11199: the sender takes its own files off the task.
+          noFile: !viaScreen && body.no_file === true,
           // kosmos#10880 review 1: a CLI that knows the closed-task answer says so; without it a closed task is refused as before.
           closedFiles: !viaScreen && body.closed_files === true });
       if (!out.ok) {
@@ -32774,24 +32776,35 @@ const server = http.createServer(async (req, res) => {
           // Nobody to tell: no sentence, so the CLI adds nothing to a solo mark.
         }
       }
-      /* kosmos#8307 review 2: a mark without a file from its sender withdraws the file it named (the #6330 rule), so the
-         marker hears it and how to keep the file. Review 7: only the marker; a later different file tells the checkers.
+      /* kosmos#8307 review 2: a withdrawal (since kosmos#11199 only --no-file makes one) is said to the marker, with how to
+         put the file back. Review 7: only the marker; a later different file tells the checkers.
          It claims no delivery. No double quote, backslash
          or control character, which the CLI's sed could not read. */
       // kosmos#9105: several files withdrawn at once are said as several (their names are plain, checked by the engine).
       const withdrawnFiles = Array.isArray(out.replacedFiles) ? out.replacedFiles.filter((x) => x && x.kind === 'withdrawn') : [];
       if (!viaScreen && body.clear !== true && withdrawnFiles.length > 1) {
-        summary = (summary ? summary + ' ' : '') + 'This mark sent no file, so the ' + withdrawnFiles.length + ' files you sent are withdrawn ('
+        summary = (summary ? summary + ' ' : '') + 'The ' + withdrawnFiles.length + ' files you sent are taken off the task ('
           + withdrawnFiles.slice(0, 5).map((x) => "'" + Array.from(String(x.name || '').replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/\p{Cf}/gu, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'").join(', ')
           + (withdrawnFiles.length > 5 ? ' and ' + (withdrawnFiles.length - 5) + ' more' : '') + ').'
-          + ' To keep them, mark it again with --file and each path.';
+          + ' To put them back, mark it again with --file and each path.';
       } else if (!viaScreen && body.clear !== true && withdrawnFiles.length === 1 && out.task && tasks.filesOf(out.task).some((e) => e.fingerprint)) {
         // kosmos#9105: one of several files withdrawn is named, since the task still names others.
-        summary = (summary ? summary + ' ' : '') + 'This mark sent no file, so ' + "'" + Array.from(String(withdrawnFiles[0].name || 'a file').replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/\p{Cf}/gu, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'"
-          + ', which you sent, is withdrawn; the other files stay. To keep it, mark it again with --file and its path.';
+        summary = (summary ? summary + ' ' : '') + "'" + Array.from(String(withdrawnFiles[0].name || 'a file').replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/\p{Cf}/gu, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'"
+          + ', which you sent, is taken off the task; the other files stay. To put it back, mark it again with --file and its path.';
       } else if (!viaScreen && body.clear !== true && out.replaced && out.replaced.kind === 'withdrawn') {
-        summary = (summary ? summary + ' ' : '') + 'This mark sent no file, so the file the task named before is withdrawn.'
-          + ' To keep it, mark it again with --file and its path.';   // review 3: no claim of who was told
+        summary = (summary ? summary + ' ' : '') + 'The file you sent is taken off the task.'
+          + ' To put it back, mark it again with --file and its path.';   // review 3: no claim of who was told
+      }
+      /* kosmos#11199: the marker's own mark that sent no file kept the one it sent before, so it hears that the task still
+         names that version, what to do if the file has changed since, and how to take it off. Not for a mark that changed
+         nothing or only what it waits on. Same plain characters as above. */
+      const keptOwn = !viaScreen && body.clear !== true && out.changed === true && out.waitsOnly !== true && Array.isArray(out.keptOwn) ? out.keptOwn : [];
+      if (keptOwn.length) {
+        const one = keptOwn.length === 1;
+        const shown = keptOwn.filter(Boolean).slice(0, 5).map((x) => "'" + Array.from(String(x).replace(/["\\\u0000-\u001f\u007f]/g, ' ').replace(/\p{Cf}/gu, '').replace(/'/g, '\u2019')).slice(0, 80).join('') + "'").join(', ');
+        summary = (summary ? summary + ' ' : '') + 'The task keeps ' + (one ? 'the file you sent before' : 'the ' + keptOwn.length + ' files you sent before')
+          + (shown ? ' (' + shown + (keptOwn.length > 5 ? ' and ' + (keptOwn.length - 5) + ' more' : '') + ')' : '')
+          + '. If ' + (one ? 'it has' : 'one has') + ' changed since, send it again with --file; to take ' + (one ? 'it' : 'them') + ' off, mark it with --no-file.';
       }
       /* kosmos#9803 review 5: a mark that replaced a file set aside the check reports made before it (nothing says which
          file they were made against), so the agent is told here rather than at its next mark. */

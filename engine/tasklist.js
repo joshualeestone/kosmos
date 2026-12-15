@@ -640,7 +640,7 @@ function showLines(body, num, project) {
         const checked = names(e.checkedBy, e.checkedByPerson);
         if (checked.length) field('  Checked', 'by ' + checked.join(', ') + ' (marked built after it was sent)');
         else if (e.replaces) field('  Checked', 'not yet: nobody has checked it since it replaced the one below');
-      } else field('File ' + label, 'withdrawn (the last mark from its sender sent no file)');
+      } else field('File ' + label, 'withdrawn (its sender took it off)');
       if (e.replaces) {
         const old = e.replaces;
         const oldWhen = typeof old.at === 'string' ? whenWords(old.at) : '';
@@ -673,7 +673,7 @@ function showLines(body, num, project) {
       const oldBy = typeof old.by === 'string' && old.by ? q(old.by) : null;
       const oldWhen = typeof old.at === 'string' ? whenWords(old.at) : '';
       field(current ? 'Replaces' : 'Withdrawn file', old.fingerprint + (oldBy ? ', sent by ' + oldBy : '') + (oldWhen ? ', ' + oldWhen : '')
-        + (current ? '' : ' (the last mark sent no file)'));
+        + (current ? '' : ' (its sender took it off)'));
       const oldChecked = names(old.checkedBy, old.checkedByPerson);
       if (oldChecked.length) field('Out of date', 'the checks of that file, by ' + oldChecked.join(', ') + (current ? ': they are not checks of this one' : ''));
     }

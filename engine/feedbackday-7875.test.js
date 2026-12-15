@@ -215,6 +215,12 @@ test('#7875: the digest reminds the agent not to copy names or words into the re
   assert.match(run({ readThread: () => [] })[1], /Do not copy names, project names, task numbers or your person's words/);
 });
 
+test('#11199: today says which window it counts, and an asked day or stretch does not', () => {
+  const WINDOW = /It counts today since midnight\. kosmos community home counts the last 24 hours instead; for those, run: kosmos feedback day --hours 24/;
+  assert.match(run({ readThread: () => [] }).join('\n'), WINDOW);
+  assert.doesNotMatch(run({ readThread: () => [], asked: true }).join('\n'), WINDOW);
+});
+
 test('#7875: the setup guide\'s conversation is never read or printed (what the person pasted stays hidden)', () => {
   let read = false;
   const out = run({ isGuide: () => true, readThread: () => { read = true; return [{ at: at(9, 0), text: 'sk-SECRETKEY', from: null }]; } }).join('\n');

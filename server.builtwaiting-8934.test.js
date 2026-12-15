@@ -161,9 +161,9 @@ test('engine: the sender\'s correction keeps the file; a checker\'s --waiting bo
   assert.equal(stored(n).builtFingerprint, P, 'the sender\'s correction withdrew the file');
   assert.equal(stored(n).builtFilePath, '/tmp/flyer.pdf');
   assert.equal(stored(n).builtReplaces, undefined, 'the file was moved to builtReplaces as withdrawn');
-  // CONTROL: the sender's own plain mark without --file still withdraws it, as before.
-  tasks.setBuilt(projectId, n, { by: 'mona', note: 'flyer attached' });
-  assert.equal(stored(n).builtFingerprint, undefined, 'CONTROL: a plain re-mark without --file kept the file');
+  // CONTROL: the file can still be taken off, with --no-file (kosmos#11199: no longer by a plain re-mark).
+  tasks.setBuilt(projectId, n, { by: 'mona', note: 'flyer attached', noFile: true });
+  assert.equal(stored(n).builtFingerprint, undefined, 'CONTROL: --no-file kept the file');
   const m = newTask('Deliver the poster');
   tasks.setBuilt(projectId, m, { by: 'mona', note: 'poster done' });
   const check = tasks.setBuilt(projectId, m, { by: 'zed', waitingOn: 'release' });
