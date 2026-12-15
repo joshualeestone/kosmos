@@ -1,4 +1,4 @@
-// Browser-check-surface: cstep-kind nak-btn nak-swarm cstep-team team-seeded team-seeded-go team-orgchart-open create-path-back
+// Browser-check-surface: cstep-kind nak-btn nak-swarm cstep-team team-seeded team-seeded-go team-seeded-retry team-orgchart-open create-path-back
 'use strict';
 
 /**
@@ -18,7 +18,7 @@
  *   K4 Swarm: no Project Manager and no import; "Pick a role"; the role menu leaves out the roles that direct agents
  *      (Project Manager, Project Director) and opens on the first that remains; 16px on a phone; step 2 shows the
  *      Swarm card alone and the swarm settings;
- *   K5 Team with no catalogue: no dropdown or Create, "coming soon" said once, Upload an org chart is the gold action
+ *   K5 Team with no catalogue: no dropdown or Create, the failed read said once with Try again, Upload an org chart is the gold action
  *      with no repeated label or divider, and it opens its panel;
  *   K6 Team with a catalogue: the dropdown is back and the org chart is the plain second choice; the teams are
  *      listed, and Create hands the chosen key to openTeamCreate;
@@ -232,14 +232,14 @@ const visible = (page, sel) => page.evaluate((s) => { const e = document.querySe
       await page.waitForTimeout(400);
       const k5 = await page.evaluate(() => ({ onTeam: !document.getElementById('cstep-team').hidden,
         pick: !document.getElementById('team-seeded-pick').closest('[hidden]'),
-        msg: document.getElementById('team-seeded-msg').textContent,
+        msg: document.getElementById('team-seeded-msg').textContent, retry: !document.getElementById('team-seeded-retry').hidden,
         soon: (document.getElementById('cstep-team').innerText.match(/coming soon/gi) || []).length,
         gold: document.getElementById('team-orgchart-open').classList.contains('uprime'),
         labelShown: !document.getElementById('team-orgchart-label').hidden,
         divider: getComputedStyle(document.getElementById('team-orgchart-opt')).borderTopWidth,
         allAgents: !document.getElementById('create-back').hidden }));
-      ok(t + ' K5 Team with no catalogue: no dropdown or Create, "coming soon" said once, Upload an org chart is the gold action (Mona\'s review)',
-        k5.onTeam && !k5.pick && k5.msg === 'Ready-made teams are coming soon.' && k5.soon === 1 && k5.gold && !k5.labelShown && k5.divider === '0px' && !k5.allAgents, JSON.stringify(k5));
+      ok(t + ' K5 Team with no catalogue: no dropdown or Create, the failed read said once with Try again and no "coming soon" (#11166), Upload an org chart is the gold action (Mona\'s review)',
+        k5.onTeam && !k5.pick && k5.msg === 'Kosmos could not load the ready-made teams. Try again in a few minutes.' && k5.retry && k5.soon === 0 && k5.gold && !k5.labelShown && k5.divider === '0px' && !k5.allAgents, JSON.stringify(k5));
       /* #5444 (Mona Lisa, 0.7.26 design pass): the line is plain text, not a bordered box the size of a text field (it
          read as somewhere to type). CONTROL: the old box style (.rolelimit) does draw a border, measured in this page. */
       const k5box = await page.evaluate(() => {
@@ -247,7 +247,7 @@ const visible = (page, sel) => page.evaluate((s) => { const e = document.querySe
         const probe = document.createElement('p'); probe.className = 'rolelimit'; probe.textContent = 'x';
         m.parentNode.appendChild(probe); const old = getComputedStyle(probe).borderTopWidth; probe.remove();
         return { border: cs.borderTopWidth, boxed: m.classList.contains('rolelimit'), old }; });
-      ok(t + ' K5 #5444 "coming soon" is a plain line, not a box shaped like a field (control: the old style draws one)',
+      ok(t + ' K5 #5444 the line is plain, not a box shaped like a field (control: the old style draws one)',
         k5box.border === '0px' && !k5box.boxed && parseFloat(k5box.old) > 0, JSON.stringify(k5box));
       await page.click('#team-orgchart-open');
       ok(t + ' K5 Upload an org chart opens its panel on the Team screen', await visible(page, '#orgchart-text'));

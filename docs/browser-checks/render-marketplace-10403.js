@@ -1,4 +1,4 @@
-// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededRead mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -37,9 +37,9 @@ function chk(ok, label, extra) {
 
 const WF = (featured) => ({ promise: 'Keeps your books up to date every week.', featured, questions: 3 });
 const TEAMS = [
-  { key: 'sales', label: 'Sales Team', kind: 'business', group: 'Marketing and sales', blurb: 'Sells.', count: 4, look: { icon: 'megaphone', colour: 'orange' } },
+  { key: 'sales', label: 'Sales Team', kind: 'business', group: 'Marketing and sales', rank: 1, blurb: 'Sells.', count: 4, look: { icon: 'megaphone', colour: 'orange' } },
   { key: 'books', label: 'Bookkeeping Team', kind: 'business', group: 'Money', blurb: 'Keeps the books.', count: 3, look: { icon: 'coins', colour: 'green' }, workflow: WF(true) },
-  { key: 'mkt', label: 'Marketing Team', kind: 'business', group: 'Marketing and sales', blurb: 'Markets.', count: 5, look: { icon: 'megaphone', colour: 'orange' }, workflow: WF(false), plus: true },   // #10414: comes with Kosmos+
+  { key: 'mkt', label: 'Marketing Team', kind: 'business', group: 'Marketing and sales', rank: 9, blurb: 'Markets.', count: 5, look: { icon: 'megaphone', colour: 'orange' }, workflow: WF(false), plus: true },   // #10414: comes with Kosmos+
   { key: 'odd', label: 'Odd Team', kind: 'business', group: 'Strange', blurb: 'Unknown art.', count: 2, look: { icon: 'zzzz', colour: 'nope' } },
   { key: 'home', label: 'Household Team', kind: 'personal', group: 'Home and family', blurb: 'Runs the house.', count: 3 },
   // Catalogue text is untrusted: markup in a label, a blurb or a heading must show as text.
@@ -113,6 +113,8 @@ async function run(engine, setting, viewport, opts) {
         }
         // one arm: no teams yet (kosmos#10432: the modules still come when asked, in the arms that carry them)
         if (u.includes('/api/teams/seeded') && window.__noTeams) return enc({ teams: mods && u.includes('modules=1') ? mods : [] });
+        // kosmos#11166: the board's own answer when it holds no catalogue and could not download one, or was refused one.
+        if (/\/api\/teams\/seeded(\?|$)/.test(u) && window.__teamsFail) { window.__failReads = (window.__failReads || 0) + 1; return enc({ error: window.__teamsFail }, 503); }
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
         if (u.includes('/api/teams/seeded')) {
           window.__listReads = (window.__listReads || 0) + 1;
@@ -791,6 +793,64 @@ const screen = (page) => page.evaluate(() => {
       chk(wf === '', `${name}: #10432 workflow-only with only a module: no "No team has a workflow" line`, JSON.stringify(wf));
       chk(nt.errs.length === 0, `${name}: #10432 no page errors (no teams)`, nt.errs.join(' | '));
       await nt.browser.close();
+    }
+    /* --- kosmos#11166: the states around the list: a failed read, a filter that leaves nothing, a team with no plan --- */
+    for (const at of [null, { width: 390, height: 844 }]) {
+      const where = at ? `${name} phone` : name;
+      const st = await run(engine, 'on', at, { modules: true });
+      const p = st.page;
+      const say = () => p.evaluate(() => { const m = document.getElementById('mk-msg'), b = document.getElementById('mk-msg-act');
+        return { msg: m.hidden ? '' : m.textContent, act: b.hidden ? '' : b.textContent, h: Math.round(b.getBoundingClientRect().height),
+          teams: document.querySelectorAll('#mk-list .mk-tile[data-key]').length, bar: !document.querySelector('#cstep-market .mk-bar').hidden,
+          focus: document.activeElement && document.activeElement.id }; });
+      const ok0 = await say();
+      chk(ok0.msg === '' && ok0.act === '' && ok0.teams > 0, `${where}: #11166 CONTROL: a list that loads shows no message and no button`, JSON.stringify(ok0));
+      // A workflow team leads its heading though the catalogue ranks it last, in the list and on Discover.
+      const order = await p.evaluate(() => [...document.querySelectorAll('#mk-list [data-shelf="g:Marketing and sales"] .mk-tile')].map((t) => t.dataset.key).join());
+      chk(order === 'mkt,sales', `${where}: #11166 under a heading, the team with a workflow comes before a better-ranked one without`, order);
+      // The filter leaves a heading empty: the button turns it off, in place.
+      await p.evaluate(() => document.querySelector('#mk-side [data-side="g:Home and family"]').click());
+      await p.check('#mk-wf-only');
+      const empty = await say();
+      chk(empty.msg === 'No team here has a workflow included yet.' && empty.act === 'Show all teams here' && empty.teams === 0 && (!at || empty.h >= 44), `${where}: #11166 an empty filtered heading offers all its teams`, JSON.stringify(empty));
+      await p.click('#mk-msg-act');
+      const full = await say();
+      chk(full.msg === '' && full.act === '' && full.teams === 1 && full.focus === 'cstep-market-title' && !(await p.isChecked('#mk-wf-only')), `${where}: #11166 pressing it clears the filter and shows them`, JSON.stringify(full));
+      // Figures: a team with no plan shows only what it has; one with a plan shows all four.
+      const stats = async (key) => { await p.evaluate((k) => openMarketTeam(k), key); await p.waitForTimeout(200);
+        return p.evaluate(() => [...document.querySelectorAll('#mkd-stats dt')].map((e) => e.textContent).join()); };
+      const plain = await stats('sales');
+      chk(/^Agents?,Category$/.test(plain), `${where}: #11166 a team without a workflow shows no empty Setup or Workflow figure`, plain);
+      const planned = await stats('books');
+      chk(/^Agents?,Setup,Category,(Waits for you|Workflow)$/.test(planned), `${where}: #11166 CONTROL: a team with one shows four figures`, planned);
+      // The read fails. With no catalogue the board says to check it is online; a refused one is not about the internet.
+      const fail = async (why) => { await p.evaluate((w) => { window.__teamsFail = w; SEEDED_TEAMS = null; MARKET_MODULES = null; MARKET_VIEW = null; return openMarketplace(); }, why); return say(); };
+      const off = await fail('Kosmos has not downloaded the prebuilt teams to this computer yet. Check it is online and try again');
+      chk(off.msg === 'Kosmos could not load the ready-made teams. Check this computer is online, then try again.' && off.act === 'Try again' && !off.bar && off.teams === 0 && (!at || off.h >= 44),
+        `${where}: #11166 a failed download says so with Try again, never "coming soon"`, JSON.stringify(off));
+      const before = await p.evaluate(() => window.__failReads);
+      await p.click('#mk-msg-act'); await p.waitForTimeout(200);
+      const again = await say();
+      chk((await p.evaluate(() => window.__failReads)) === before + 1 && again.act === 'Try again' && again.focus === 'mk-msg-act', `${where}: #11166 Try again asks the board again and keeps the focus when it fails`, JSON.stringify(again));
+      const refused = await fail('Kosmos downloaded the prebuilt teams but could not use them');
+      chk(refused.msg === 'Kosmos could not load the ready-made teams. Try again in a few minutes.', `${where}: #11166 a refused download does not blame the internet`, JSON.stringify(refused));
+      // The plain Team step says the same, and its button brings the list back.
+      await p.evaluate(() => chooseCreatePath('team', 'scratch')); await p.waitForTimeout(300);
+      const step = () => p.evaluate(() => ({ msg: document.getElementById('team-seeded-msg').hidden ? '' : document.getElementById('team-seeded-msg').textContent,
+        retry: !document.getElementById('team-seeded-retry').hidden, pick: !document.getElementById('team-seeded-pick').hidden }));
+      const s1 = await step();
+      chk(/could not load/.test(s1.msg) && s1.retry && !s1.pick, `${where}: #11166 the Team step says the read failed too`, JSON.stringify(s1));
+      await p.evaluate(() => { window.__teamsFail = ''; });
+      await p.click('#team-seeded-retry'); await p.waitForTimeout(250);
+      const s2 = await step();
+      chk(s2.msg === '' && !s2.retry && s2.pick, `${where}: #11166 its Try again brings the list`, JSON.stringify(s2));
+      // And the store recovers the same way.
+      await fail('not online'); await p.evaluate(() => { window.__teamsFail = ''; });
+      await p.click('#mk-msg-act'); await p.waitForTimeout(250);
+      const back = await say();
+      chk(back.msg === '' && back.act === '' && back.teams > 0 && back.bar && back.focus === 'cstep-market-title', `${where}: #11166 the store's Try again brings the teams`, JSON.stringify(back));
+      chk(st.errs.length === 0, `${where}: #11166 no page errors`, st.errs.join(' | '));
+      await st.browser.close();
     }
     /* --- kosmos#11113: New Agent reached without openCreate still asks whether the marketplace is on --- */
     {
