@@ -6,14 +6,14 @@ diff_hash: 9f8aeee854619c1226ca49953d11c13a75ea366463bd73e3ce00371eac282978
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-15T18:43:50Z
-iterations: 6
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
-**Converged:** Yes. Round 6, a whole-branch read, found nothing above a NIT.
+**Iterations:** 7
+**Converged:** Yes. Round 6, a whole-branch read, found nothing above a NIT; round 7 read the one commit made after it and found nothing above a NIT.
 
 ### Per-Iteration Breakdown
 
@@ -57,3 +57,8 @@ converged: true
 - [NIT] reading aloud does not say a post was replaced, as for "Also answers" --> KEPT
 
 After round 6: the first full validation failed on one test (the control of the Windows `kosmos msg --help` test, which the new `kosmos post --corrects` made untrue). That control, two lines of browser-check docs and one sentence of the plan were corrected; no product code changed. The second full validation is clean.
+
+#### Iteration 7
+**Reviewer model:** sonnet
+**Scope:** the commit made after round 6 only (test control, docs, plan sentence).
+- [NIT] the control catches a leak of the exact msg help wording only --> KEPT: that wording is what it guards
