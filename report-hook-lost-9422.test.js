@@ -13,16 +13,16 @@ const cp = require('node:child_process');
 const HOOK = path.join(__dirname, 'install', 'kosmos-report-hook.sh');
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'rhlost-'));
 const LOG = path.join(SB, 'calls.log');
-const MODE = path.join(SB, 'mode');      // "<fails-left> <unreached|refused> <sleep-seconds>"
+const MODE = path.join(SB, 'mode');      // "<fails-left> <kind> <sleep-seconds>"; <kind> is one of the stub's case arms below
 const CLI = path.join(SB, 'kosmos');   // indents its lines by two spaces, as install/kosmos's say() does
 const NOTE = path.join(SB, 'kosmos-report-throttle', 'turn-end-failures.log');
 fs.writeFileSync(CLI, '#!/bin/bash\n'
   + 'L=$(printf "%s|" "$@"); printf "%s\\n" "$L" >> "' + LOG + '"\n'
   + '[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\n'
   + 'if [ "$1" = report ] && [ "$2" = idle ]; then read n kind wait < "' + MODE + '"; sleep "${wait:-0}";\n'
-  // kosmos#11147: written to a temp file and renamed, never rewritten in place. A rename is atomic, so a second send
-  // reading MODE sees the old count or the new one; a `>` empties the file first, and a send that read it then found
-  // no count, exited 0 and was not retried (2 sends where the test counts 3, CI 12-15).
+  // kosmos#11147: written to a temp file and renamed, never rewritten in place, kept identical to
+  // report-hook-turnend-7977's stub, whose two-Stops test flaked on the `>` rewrite (a second send read the emptied
+  // file as no count and exited 0). No test here sends two idles at once.
   + '  if [ "$n" -gt 0 ]; then echo "$((n-1)) $kind 0" > "' + MODE + '.$$" && mv -f "' + MODE + '.$$" "' + MODE + '";\n'
   + '    case "$kind" in waiting) echo "  That was not recorded: it is waiting on a person (needs_you), so an automatic idle did not overwrite that." ;;\n'
   + '      unsaved) echo "  That was not recorded: we could not save that report." ;; down) echo "  Kosmos is not running, so this could not be recorded. Start it with: kosmos start" ;; refused) echo "  Kosmos refused that: something went wrong." ;; unmatched) echo "  That was not recorded: we could not match that to one of your agents." ;; busy) echo "  Kosmos is running but too busy to answer (no reply in 4 s), so this could not be recorded. Wait a minute and try again; it does not need a restart." ;; account) echo "  That was not recorded: this board only records a report from the account that started it; run kosmos report from that account, or present an agent token." ;; *) echo "  Kosmos is not reachable right now." ;; esac; exit 1; fi; fi\n'

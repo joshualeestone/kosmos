@@ -15,7 +15,7 @@ const cp = require('node:child_process');
 const HOOK = path.join(__dirname, 'install', 'kosmos-report-hook.sh');
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'rhte-'));
 const LOG = path.join(SB, 'calls.log');
-const MODE = path.join(SB, 'mode');      // "<fails-left> <unreached|refused> <sleep-seconds>"
+const MODE = path.join(SB, 'mode');      // "<fails-left> <kind> <sleep-seconds>"; <kind> is one of the stub's case arms below
 const CLI = path.join(SB, 'kosmos');   // indents its lines by two spaces, as install/kosmos's say() does
 const NOTE = path.join(SB, 'kosmos-report-throttle', 'turn-end-failures.log');
 fs.writeFileSync(CLI, '#!/bin/bash\n'
