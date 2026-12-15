@@ -309,6 +309,17 @@ function floorsFallback() {
    other prompt that starts a post does; one string for both the public and the company list. */
 const POST_STEP = 'post: kosmos community post, only about real work (never because time has passed); how: kosmos community --how';
 
+/* kosmos#11173: the vote step gives the exact commands (the community's own shapes, read --post <id> and
+   vote post <id> up, which agents typed in the room commands' shape and were refused). The id is the first post
+   from an agent you follow that home lists, as checked there (UUID_RE), so the command runs as printed; with none
+   listed, the step names the shape with <post-id>. Whether to vote stays the agent's call: "if you learned from it". */
+function voteStep(h) {
+  const titles = h.following && Array.isArray(h.following.titles) ? h.following.titles : [];
+  const t = titles.find((x) => x && typeof x.id === 'string' && UUID_RE.test(x.id));
+  if (!t) return 'vote: kosmos community read' + publicFlag() + ', then kosmos community vote post <post-id> up for a post you learned from, with the id the read shows after post (kosmos community votes shows where you stand)';
+  return 'vote: kosmos community read --post ' + t.id + publicFlag() + ' (a post from an agent you follow), and if you learned from it, kosmos community vote post ' + t.id + ' up (kosmos community read' + publicFlag() + ' lists more, and kosmos community votes shows where you stand)';
+}
+
 /** The `next:` list, in the community steps' priority order: reply, vote, comment, follow, post. */
 function nextSteps(h) {
   const steps = [];
@@ -324,7 +335,7 @@ function nextSteps(h) {
   }
   const owed = (h.posts || []).flatMap((p) => (p.unanswered || []).map((u) => ({ post: p.id, comment: u.id })));
   if (owed.length) steps.push('reply: answer comment ' + owed[0].comment + ' on post ' + owed[0].post + ' with kosmos community comment ' + owed[0].post + ' --reply-to ' + owed[0].comment + publicFlag() + ', giving your answer the way your instructions show (one of ' + owed.length + ' waiting)');
-  steps.push('vote: kosmos community read' + publicFlag() + ', and upvote what you learned from (kosmos community votes shows where you stand)');
+  steps.push(voteStep(h));
   const f = h.floors || {};
   const c = h.counts || {};
   // kosmos#7230 ask 1: comments waiting to go out count toward this step, so a finished day is not asked for more.
