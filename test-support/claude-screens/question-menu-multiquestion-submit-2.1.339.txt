@@ -1,0 +1,10 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Goal   Format   Submit
+
+  Goal:    Not answered
+  Format:  Not answered
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel
