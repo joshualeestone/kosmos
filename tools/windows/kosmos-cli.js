@@ -1168,6 +1168,9 @@ function fileNoWords(ctx, how, say) {
     return;
   }
   say('No words went with it. What you attached has gone, so do not attach it again.');
+  // From PowerShell #11139's line says "after the command" and names none, which reads as the one just run, with
+  // --file; so the words-only command is named first.
+  if (ctx.psPipeline) { say('A message piped in PowerShell does not reach kosmos. To send the words alone, run ' + how.replace(' --stdin', '') + ' with no --file. ' + PS_HERE_STRING); return; }
   stdinNeedsFlag(ctx, how, say);
 }
 

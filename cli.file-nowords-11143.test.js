@@ -222,7 +222,7 @@ test('#11143 Windows CLI: from PowerShell, where piped text never arrives, the l
       }
       const at = said.indexOf(SAID);
       assert.ok(at >= 0, c.name + ': it does not say that no words went: ' + said.join('\n'));
-      assert.match(said[at + 1], /in PowerShell does not reach kosmos\. Give the text as one single-quoted here-string/, c.name);
+      assert.match(said[at + 1], /in PowerShell does not reach kosmos\. To send the words alone, run kosmos (reply|post p1) with no --file\. Give the text as one single-quoted here-string/, c.name);
       assert.ok(!said.join('\n').includes(LAST), c.name + ': it sends a PowerShell caller to --stdin');
     } finally { await b.close(); }
   }

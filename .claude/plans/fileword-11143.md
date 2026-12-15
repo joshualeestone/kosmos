@@ -39,6 +39,9 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, dd2b57262), not on main: it 
   again, so "do not attach it again" would contradict them (review round 3).
   Rejected (round 4): adding "send the words with the files that did not go" there. The line before already says how
   to send those, and whether to combine them is the sender's call.
+- **From PowerShell**, after a send, the second line names the words-only command first ("To send the words alone,
+  run kosmos reply with no --file."), then #11139's here-string text: that text says "after the command" and names none,
+  which reads as the one just run, with --file (review round 5).
 - **From PowerShell** the second line is #11139's here-string line, not `--stdin`, because a pipe there never arrives.
 - Not after a post the room could not record (it is not in the room; that block says what to do instead). A folded
   duplicate post does get them: the earlier identical post also went with no words.
