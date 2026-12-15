@@ -33,3 +33,9 @@ Card: #11125. Stacked on isitrunning-11123 (#11133), which touches the same line
 - Reads keep their old words for 8, 55 and 92 ("is it running?"): 8 is an answer that is not HTTP, so a read
   cannot claim Kosmos is running (review 2). The room read list and the two health probes keep their old lists and
   are marked; the source guard counts the marked lines, so a marker copied onto a write line is seen.
+- Three writes whose say_unreached call had no write argument (connections found, connect, agent check) now use the
+  maybe set too; connect says "It may have connected; check with: kosmos connections" on both CLIs (review 3).
+- A write cut with 8, 55 or 92 says "Kosmos did not finish answering": neither "running" nor "in time" fits them.
+- Windows file-notices (not the hook) is marked a read: a timeout exits 1, as on the Mac. Taking notices does hand
+  them over, but a rerun is safe and the Mac has always called it a read; weakest premise: a notice handed over by
+  a cut take is not shown again.
