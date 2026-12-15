@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: edgeguard-11185
-diff_hash: da385fcf47f7f862e91dcc0b12017009440f955abc802a3902e6596a3092d032
+diff_hash: c031ade88522d53fe7bb9a3005980203c8168152060f22800d8a18d4aaf722a7
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T23:04:15Z
-iterations: 8
+timestamp: 2026-12-15T23:54:37Z
+iterations: 9
 converged: true
 ---
 
@@ -93,6 +93,19 @@ each was green with the control showing the hub: runs 49662412894, 49663665590, 
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
 
+#### Iteration 9 (after the PR's CI went red)
+**Reviewer model:** sonnet
+**Why it ran:** PR #11200's shell suite failed `tools/test-ci-created-url-6742.sh`: the new workflow lacked the top-level
+`AGENT_WORKFORCE_CREATED_URL` every workflow must carry. Fixed at 5ba8ba0ba1; all 21 `tools/test-*.sh` that read
+workflows now pass. A code change after the proof needs a fresh review and validation, so this round reviewed the
+whole branch blind.
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] tools/windows/edgehub-guard-11185.js:226 - the board's own writing and handing out of the launch file is not exercised --> FIXED (77fb741c62): the header says so and names where it is covered (engine/agentbrowser.test.js asserts the written config and launch file)
+- [WARNING] .github/workflows/windows-edgehub-11185.yml:31 - PR paths are narrow --> DEFERRED: deliberate, stated in the header (a change elsewhere is caught the next Monday)
+- [WARNING] .github/workflows/windows-edgehub-11185.yml:44 - one concurrency group for schedule and dispatch --> FIXED (77fb741c62)
+No BLOCKER was open, so no further round (cap 8, a ninth only for a blocker); this round was owed to the post-proof change.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -120,6 +133,10 @@ each was green with the control showing the hub: runs 49662412894, 49663665590, 
 | 21 | 7 | WARNING | tools/windows/edgehub-guard-11185.js:104 | SELF | settle trusts one tab at 4 s | FIXED | 601881a1cd |
 | 22 | 7 | WARNING | tools/windows/edgehub-guard-11185.js:171 | SELF | no tree kill after death | FIXED | 601881a1cd |
 | 23 | 7 | WARNING | .github/workflows/windows-edgehub-11185.yml:97 | SELF | author filter unconfirmed | DEFERRED | measured working |
+| 24 | 9 | WARNING | .github/workflows/windows-edgehub-11185.yml | BRANCH | missing top-level AGENT_WORKFORCE_CREATED_URL (CI) | FIXED | 5ba8ba0ba1 |
+| 25 | 9 | WARNING | tools/windows/edgehub-guard-11185.js:226 | BRANCH | launch-file wiring not exercised | FIXED | 77fb741c62 |
+| 26 | 9 | WARNING | .github/workflows/windows-edgehub-11185.yml:31 | BRANCH | narrow PR paths | DEFERRED | stated limit |
+| 27 | 9 | WARNING | .github/workflows/windows-edgehub-11185.yml:44 | SELF | shared concurrency group | FIXED | 77fb741c62 |
 
 ### NITs (non-blocking, iteration 8, left for a later change)
 - [NIT] .github/workflows/windows-edgehub-11185.yml:99 - close only on run_attempt 1, as windows-rest-card.js does
