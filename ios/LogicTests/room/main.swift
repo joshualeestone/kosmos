@@ -1963,10 +1963,13 @@ check(NewTeam.parseDetail(Data(ntDetailJSON.replacingOccurrences(of: #""name":"M
 check(portReq?.url?.path == "/api/catalogue/portrait" && portReq?.url?.query == "team=marketing&slot=head"
       && NewAgent.portraitRequest(mac: npMac, team: "marketing", slot: "Head of x") == nil, "a portrait only for a team and seat the route's pattern allows")
 // kosmos#11194: a team's icon is the one the computer's page asks for.
-let iconReq = NewTeam.iconRequest(mac: npMac, key: "month-end-close")
+let iconTeams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"month-end-close","label":"A","picture":true},{"key":"marketing","label":"B"},{"key":"sales","label":"C","picture":"yes"}]}"#.utf8)) ?? []
+let iconReq = iconTeams.first.flatMap { NewTeam.iconRequest(mac: npMac, team: $0) }
+check(iconTeams.count == 3 && iconTeams.filter { NewTeam.iconRequest(mac: npMac, team: $0) != nil }.map(\.key) == ["month-end-close"], "only a team the computer marks is asked for, so an older computer is never asked")
 check(iconReq?.url?.path == "/market-art/month-end-close-icon.webp" && (iconReq?.httpMethod ?? "GET") == "GET" && iconReq?.url?.host == npMac.host
       && boardPage.contains("'<img src=\"/market-art/' + esc(t.key) + '-icon.webp\""), "a team's icon is the picture the computer's page shows")
-check(NewTeam.iconRequest(mac: npMac, key: "../settings") == nil && NewTeam.iconRequest(mac: npMac, key: "") == nil, "an icon only for a key the route's pattern allows")
+let badKeys = ["../settings", ""].map { NewTeam.Team(key: $0, label: "X", blurb: "", count: 1, group: nil, picture: true) }
+check(badKeys.allSatisfy { NewTeam.iconRequest(mac: npMac, team: $0) == nil }, "an icon only for a key the route's pattern allows")
 // A team with no icon of its own wears its heading's, under the names and colours the computer's page draws.
 let lookTeams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"sales","label":"Sales","look":{"icon":"megaphone","colour":"orange"}},{"key":"a","label":"A"},{"key":"b","label":"B","look":{"icon":"zzz","colour":"nope"}}]}"#.utf8)) ?? []
 check(lookTeams.count == 3 && lookTeams[0].look.symbol == "megaphone" && lookTeams[0].look.light == 0xa85600 && lookTeams[1].look == NewTeam.Look() && lookTeams[2].look == NewTeam.Look(), "a team's heading look is read from the list; none, or an unknown one, is the plain tile")

@@ -413,6 +413,7 @@ enum NewTeam {
         let blurb: String
         let count: Int
         let group: String?
+        var picture = false       // the computer says it holds this team's own icon; an older one says nothing
         var look = Look()         // its heading's, for a team with no icon of its own
         var id: String { key }
     }
@@ -452,11 +453,11 @@ enum NewTeam {
         return r
     }
 
-    // kosmos#11194: a team's icon, the one the computer's marketplace shows. The board answers JSON 404 for a team with
-    // none, and an older one its page, so only a WebP is taken as a picture.
-    static func iconRequest(mac: URL, key: String) -> URLRequest? {
-        guard isKey(key) else { return nil }
-        return URLRequest(url: URL(string: "/market-art/\(key)-icon.webp", relativeTo: mac)!.absoluteURL)
+    // kosmos#11194: a team's icon, the one the computer's marketplace shows. Asked only for a team the
+    // computer marked `picture`: a computer without the route answers it with its whole page, megabytes for each row.
+    static func iconRequest(mac: URL, team: Team) -> URLRequest? {
+        guard team.picture, isKey(team.key) else { return nil }
+        return URLRequest(url: URL(string: "/market-art/\(team.key)-icon.webp", relativeTo: mac)!.absoluteURL)
     }
     // What the computer draws for a team with no icon: its heading's icon in its heading's colour (the page's MARKET_ICONS
     // and --mk-* colours), here as the phone's own symbol for the same name. A name this app does not know, or none,
@@ -494,6 +495,7 @@ enum NewTeam {
             guard let key = t["key"] as? String, isKey(key), let label = t["label"] as? String, !NewProject.trimmed(label).isEmpty else { return nil }
             return Team(key: key, label: label, blurb: t["blurb"] as? String ?? "", count: t["count"] as? Int ?? 0,
                         group: (t["group"] as? String).flatMap { NewProject.trimmed($0).isEmpty ? nil : $0 },
+                        picture: t["picture"] as? Bool ?? false,
                         look: Look(t["look"] as? [String: Any]))
         }
     }

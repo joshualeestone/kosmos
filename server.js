@@ -13201,7 +13201,11 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 503, { error: because });
           return;
         }
-        sendJson(res, 200, { teams: r.teams });
+        /* kosmos#11194: `picture` on a team whose icon this computer holds, so the iPhone app asks for those alone. The
+           folder not read: no marks, and the app draws each team's heading icon. */
+        let art = new Set();
+        try { art = new Set(fs.readdirSync(path.join(__dirname, 'web', 'market-art'))); } catch { art = new Set(); }
+        sendJson(res, 200, { teams: r.teams.map((t) => (art.has(t.key + '-icon.webp') ? { ...t, picture: true } : t)) });
       } catch { if (!res.headersSent) sendJson(res, 500, { error: 'we could not list the teams' }); }
     };
     if (agentCall) catalogue.refresh().then(answer, answer);

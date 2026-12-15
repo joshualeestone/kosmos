@@ -190,8 +190,9 @@ struct NewAgentView: View {
                let obj = try? JSONSerialization.jsonObject(with: Data(words.utf8)) as? [String: Any] {
                 teams = list
                 for (key, b64) in obj["icons"] as? [String: String] ?? [:] {
-                    guard let data = Data(base64Encoded: b64), NewTeam.icon(status: 200, data: data) == .picture else { continue }
-                    teamIcons[key] = UIImage(data: data)
+                    guard let data = Data(base64Encoded: b64), NewTeam.icon(status: 200, data: data) == .picture, let icon = UIImage(data: data)
+                    else { fatalError("KOSMOS_SAMPLE_TEAMS: the icon for \(key) is not a picture") }   // never a shot without it
+                    teamIcons[key] = icon
                 }
             }
             teamKey = "marketing"
@@ -364,7 +365,7 @@ struct NewAgentView: View {
                             teamKey = t.key
                             Task { await loadDetail(t.key) }
                         }
-                        .task { await loadTeamIcon(t.key) }
+                        .onAppear { Task { await loadTeamIcon(t) } }   // not .task: a row scrolled away would cancel it
                     }
                 } else if teamsFailed {
                     HStack { Text(NewTeam.Words.teamsUnread).foregroundColor(Palette.secondary); Spacer()
@@ -1297,9 +1298,10 @@ struct NewAgentView: View {
     }
 
     // Asked as its row comes on screen, so a long list is not fetched at once.
-    private func loadTeamIcon(_ key: String) async {
-        guard teamIconsAsked.insert(key).inserted else { return }
-        let got = await client.throughMac { NewTeam.iconRequest(mac: $0, key: key) }
+    private func loadTeamIcon(_ t: NewTeam.Team) async {
+        let key = t.key
+        guard t.picture, teamIconsAsked.insert(key).inserted else { return }
+        let got = await client.throughMac { NewTeam.iconRequest(mac: $0, team: t) }
         switch NewTeam.icon(status: got?.1.statusCode, data: got?.0 ?? Data()) {
         case .picture: teamIcons[key] = got.flatMap { UIImage(data: $0.0) }
         case .none: break
