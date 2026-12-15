@@ -5,8 +5,9 @@
  *
  * #10970 stopped the hub with one launch switch (`--disable-features=...msDownloadsHub`, engine/agentbrowser.js
  * EDGE_FEATURES). The switch names an Edge feature, so an Edge update can bring the hub back with no sign, and closing
- * that tab hung the agent's browser for its whole idle limit. This starts the pinned browser server exactly as Kosmos
- * does on Windows (installed by agentbrowser.ensureInstalled into a scratch folder, launched with agentbrowser.configFor),
+ * that tab hung the agent's browser for its whole idle limit. This starts the pinned browser server with Kosmos's own
+ * launch (installed by agentbrowser.ensureInstalled into a scratch folder, launched with agentbrowser.configFor and the
+ * edgeLaunchFor file). How the board writes that file and hands it to an agent is not checked here; the engine tests do.
  * serves a page with one download, clicks it, and lists the tabs, twice:
  *   OURS     with Kosmos's launch file: exactly one tab, no hub, the file landed, and a second tab closes by index.
  *   CONTROL  without it: the hub tab must appear, or this check could not see the hub come back (it is then red too).
