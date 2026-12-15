@@ -91039,6 +91039,9 @@ function dmPinSet(session, pinned, name) {
   if (!pin) DM_PIN.open = false;
   const el = typeof document !== 'undefined' ? document.getElementById('d-dmpin') : null;
   if (!el) return;
+  // A decision pinned since (the agent's, say) ends the Undo for the one before: offering it again later would bring
+  // back a decision already replaced.
+  if (pin && DM_PIN.undo && DM_PIN.undo.session === session && !DM_PIN.undo.busy) { clearTimeout(DM_PIN.undo.timer); DM_PIN.undo = null; }
   const undo = !pin && DM_PIN.undo && DM_PIN.undo.session === session ? DM_PIN.undo : null;
   const undoLine = undo
     ? '<div class="pj-pin pj-pin-undone"><span class="pj-pin-tx">Unpinned the current decision.</span>'
@@ -91104,8 +91107,12 @@ async function dmPinMessage(row) {
   const bar = row && row.querySelector ? row.querySelector('.rxns[data-at]') : null;
   const at = bar ? bar.getAttribute('data-at') : '';
   if (!session || !at) return;
-  const from = row.classList && row.classList.contains('you') ? '' : undefined;   // the person's own; else the agent's
-  const got = await dmPinSend(session, at, from);
+  // The person's own row is '' ; an agent's row carries the conversation's name, which makes the match exact when the
+  // person's row shares its time. A row kept under an earlier name (a renamed agent) answers 404, so it is asked again
+  // by time alone.
+  const own = !!(row.classList && row.classList.contains('you'));
+  let got = await dmPinSend(session, at, own ? '' : session);
+  if (!own && got.status === 404) got = await dmPinSend(session, at, undefined);
   if (!CURRENT || CURRENT.sessionName !== session) return;
   const ok = got.status >= 200 && got.status < 300;
   msgToast(!ok ? dmPinRefusal(got) : got.replaced ? 'Pinned as the current decision, in place of the one before.' : 'Pinned as the current decision.');
