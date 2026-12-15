@@ -145,15 +145,15 @@ function openParts(session, projects, now = Date.now(), seen = null) {
 /* kosmos#11144 (12-14 agent feedback): a task with two or more holders on open parts and a built mark (named or not).
    The facts its line adds, read here so nudgeText stays pure: when it was marked, this agent's own part sentence, the
    other open holders' own part sentences, and the done-when checks still open here. A part has a sentence of its own
-   only when addPart added it (addedVia) and its trimmed sentence differs from the task's: the first part is the task
-   itself, and its stored sentence keeps an old title after a rename. A check reported unmet and moved to another task is
-   not open here. Fewer than two holders: {}. */
+   only when addPart added it (addedVia, or any id but 1, for parts stored before addedVia) and its trimmed sentence
+   differs from the task's: part 1 is the task itself, and its stored sentence keeps an old title after a rename. A check
+   reported unmet and moved to another task is not open here. Fewer than two holders: {}. */
 const SHARED_OTHERS_NAMED = 3;
 function sharedMarkFacts(t, part, parts, now, tasks) {
   const open = parts.filter((y) => y.who && !y.closedAt);
   if (new Set(open.map((y) => y.who)).size < 2) return {};
   const task = typeof t.sentence === 'string' ? t.sentence.trim() : '';
-  const ownOf = (y) => (y.addedVia && typeof y.sentence === 'string' && y.sentence.trim() && y.sentence.trim() !== task ? y.sentence.trim() : null);
+  const ownOf = (y) => ((y.addedVia || y.id !== 1) && typeof y.sentence === 'string' && y.sentence.trim() && y.sentence.trim() !== task ? y.sentence.trim() : null);
   const ms = Date.parse(t.builtAt);
   const results = tasks.checkResultsOf(t) || [];
   const others = open.filter((y) => y.who !== part.who && ownOf(y)).map((y) => ({ who: y.who, sentence: ownOf(y) }));
