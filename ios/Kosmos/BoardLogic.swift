@@ -2454,6 +2454,34 @@ enum Board {
     // code points, so unicodeScalars here).
     static func dmPinMayBeCut(_ p: DMPin) -> Bool { p.cut ?? (p.excerpt.unicodeScalars.count >= dmPinExcerptMax) }
 
+    // kosmos#11146: the strip's race rules, decided here so the logic suite can run them (ChatView only applies them).
+    // A pin arriving (from a read, a pin's answer or an Undo's) for the strip showing `shown`: it ends a waiting Undo when
+    // it is a pin and that Undo's re-pin is not on its way (the board's dmPinSet: that Undo would bring back a decision
+    // already replaced); it changes the strip only when it differs, and no pin closes the strip.
+    struct DMPinApply: Equatable { let pin: DMPin?; let endsUndo: Bool; let changed: Bool; let closes: Bool }
+    static func dmPinApply(shown: DMPin?, incoming: DMPin?, undoToken: Int?, undoBusy: Int?) -> DMPinApply {
+        let endsUndo = incoming != nil && undoToken != nil && undoBusy != undoToken
+        guard incoming != shown else { return DMPinApply(pin: shown, endsUndo: endsUndo, changed: false, closes: false) }
+        return DMPinApply(pin: incoming, endsUndo: endsUndo, changed: true, closes: incoming == nil)
+    }
+    // An Unpin answered done offers the Undo only while the strip is empty or still shows the pin taken off: a newer pin
+    // shown meanwhile stays, with nothing to undo.
+    static func dmUnpinOffersUndo(shown: DMPin?, unpinned: DMPin) -> Bool {
+        shown == nil || shown.map(dmPinKey) == dmPinKey(unpinned)
+    }
+    // An Undo's deadline: gone when another Undo (or none) has replaced it; wait while its re-pin is on its way; else it
+    // expires.
+    enum DMUndoDeadline: Equatable { case gone, wait, expire }
+    static func dmUndoDeadline(token: Int, current: Int?, busy: Int?) -> DMUndoDeadline {
+        guard current == token else { return .gone }
+        return busy == token ? .wait : .expire
+    }
+    // A pin, Unpin, Undo or whole-message answer is used only under the account or computer (epoch) and the agent
+    // (generation, bumped by resetPin) it was asked under.
+    static func dmPinAnswerApplies(startedIn: Int, epoch: Int, startedGen: Int, gen: Int) -> Bool {
+        startedIn == epoch && startedGen == gen
+    }
+
     // The rows the board offers "Pin as the current decision" on (its hasDmPin): the person's own message with a time, not
     // from an earlier part (it has no ".rxns" there); or the agent's with a time that is not a question and not Kosmos's own
     // notice in its name. Never Kosmos's own line.

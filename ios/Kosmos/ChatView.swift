@@ -236,6 +236,10 @@ struct ChatView: View {
     // VoiceOver's focus moves to the Undo after an Unpin, and back to Unpin after an Undo (the board's DM_PIN.focus),
     // since the button it was on has gone.
     @AccessibilityFocusState private var pinFocus: PinFocus?
+    // kosmos#11146: focus goes to a button only once it is drawn. One on screen takes it now; one not drawn yet takes it
+    // when it appears (the board focuses the element it has just made), so focus is never set on a button not there.
+    @State private var pinDrawn: Set<PinFocus> = []
+    @State private var pinFocusWanted: PinFocus?
     @State private var dmPinChangedAt: Int?
     @State private var dmPinNote: String?    // the line a pin refusal put under the composer, cleared by one that works
     @State private var dmPinRoutes = false   // a read from this Mac carried `pinned` (Thread.pinKnown): it can take a pin
@@ -2411,6 +2415,8 @@ struct ChatView: View {
                         .disabled(dmPinUndoBusy == undo.token)
                         .accessibilityLabel("Undo unpin the current decision")   // the board's aria-label
                         .accessibilityFocused($pinFocus, equals: .undo)
+                        .onAppear { pinShown(.undo) }
+                        .onDisappear { pinDrawn.remove(.undo) }
                 }
                 .font(.footnote)
             }
@@ -2451,6 +2457,8 @@ struct ChatView: View {
                         .disabled(dmUnpinBusy)
                         .accessibilityLabel("Unpin the current decision")   // the board's aria-label
                         .accessibilityFocused($pinFocus, equals: .unpin)
+                        .onAppear { pinShown(.unpin) }
+                        .onDisappear { pinDrawn.remove(.unpin) }
                 }
             }
             if short {
@@ -2460,14 +2468,14 @@ struct ChatView: View {
         }
     }
 
-    // A read's pin, or the kept copy's. A decision pinned since ends a waiting Undo for the one before (the board's dmPinSet:
-    // that Undo would bring back a decision already replaced), unless its re-pin is on its way. No pin closes the strip.
+    // A read's pin, or the kept copy's, as Board.dmPinApply decides (kosmos#11146).
     private func applyPin(_ p: Board.DMPin?) {
-        if p != nil, let u = dmPinUndo, dmPinUndoBusy != u.token { dmPinUndo = nil }
-        guard p != dmPin else { return }
-        if p == nil { dmPinOpen = false }
-        dmPin = p
-        if dmPinOpen, let p { readWholeIfCut(p) }
+        let a = Board.dmPinApply(shown: dmPin, incoming: p, undoToken: dmPinUndo?.token, undoBusy: dmPinUndoBusy)
+        if a.endsUndo { dmPinUndo = nil }
+        guard a.changed else { return }
+        if a.closes { dmPinOpen = false }
+        dmPin = a.pin
+        if dmPinOpen, let shown = a.pin { readWholeIfCut(shown) }
     }
 
     // Opening reads the whole of a decision that may be cut, once per pin (a failed read is kept, so the strip says why; a
@@ -2496,7 +2504,7 @@ struct ChatView: View {
         let startedIn = client.chatEpoch, asked = agent, gen = dmPinGen
         Task {
             let got = await client.pinnedWhole(of: asked, key: key)
-            guard startedIn == client.chatEpoch, gen == dmPinGen, dmPinFull?.key == key else { return }   // another pin, agent or computer
+            guard Board.dmPinAnswerApplies(startedIn: startedIn, epoch: client.chatEpoch, startedGen: gen, gen: dmPinGen), dmPinFull?.key == key else { return }   // another pin, agent or computer
             dmPinFull = PinWhole(key: key, whole: got)
         }
     }
@@ -2517,7 +2525,20 @@ struct ChatView: View {
         dmPin = nil; dmPinOpen = false; dmPinFull = nil; dmPinUndo = nil; dmPinUndoBusy = nil; dmPinChangedAt = nil
         dmPinRoutes = false; dmUnpinBusy = false; dmPinBusy = false
         if let was = dmPinNote, composerNote == was { composerNote = nil }
-        dmPinNote = nil; flashedRow = nil; pinGoTo = nil
+        dmPinNote = nil; flashedRow = nil; pinGoTo = nil; pinFocusWanted = nil
+    }
+
+    // VoiceOver's focus to the Undo or Unpin button: now if it is drawn, else when it appears (pinShown). Either way it is
+    // set on the next main-queue turn, after this turn's state change. Whether the announcement posted just before is
+    // cut short by the move is not measured (kosmos#11146 asks for that on CI's Macs).
+    private func wantPinFocus(_ f: PinFocus) {
+        if pinDrawn.contains(f) { pinFocusWanted = nil; DispatchQueue.main.async { pinFocus = f } } else { pinFocusWanted = f }
+    }
+    private func pinShown(_ f: PinFocus) {
+        pinDrawn.insert(f)
+        guard pinFocusWanted == f else { return }
+        pinFocusWanted = nil
+        DispatchQueue.main.async { pinFocus = f }
     }
 
     // A pin, Unpin or Undo was answered: reads already started do not replace the pin; the one asked now does.
@@ -2542,7 +2563,7 @@ struct ChatView: View {
             var got = await client.pinDecision(at: at, from: Board.dmPinFrom(row, session: asked.session), to: asked)
             if row.who == .agent, got.status == 404 { got = await client.pinDecision(at: at, from: nil, agentRow: true, to: asked) }
             // Another agent or computer since: resetPin cleared the flag, which may now be a newer pin's.
-            guard startedIn == client.chatEpoch, gen == dmPinGen else { return }
+            guard Board.dmPinAnswerApplies(startedIn: startedIn, epoch: client.chatEpoch, startedGen: gen, gen: dmPinGen) else { return }
             dmPinBusy = false
             guard got.ok else { pinSay(Board.dmPinRefusal(got), refused: true); return }
             applyPin(got.pin ?? Board.localDMPin(row, session: asked.session))   // shown now; the read that follows confirms it
@@ -2559,7 +2580,7 @@ struct ChatView: View {
         let startedIn = client.chatEpoch, asked = agent, gen = dmPinGen
         Task {
             let got = await client.unpinDecision(p, of: asked)
-            guard startedIn == client.chatEpoch, gen == dmPinGen else { return }   // as pinRow's
+            guard Board.dmPinAnswerApplies(startedIn: startedIn, epoch: client.chatEpoch, startedGen: gen, gen: dmPinGen) else { return }   // as pinRow's
             dmUnpinBusy = false
             switch got {
             case .failed: pinSay(Board.dmUnpinFailed, refused: true)
@@ -2567,7 +2588,7 @@ struct ChatView: View {
             case .done:
                 // A newer pin shown meanwhile stays, with nothing to undo; the follow-up read settles it. The strip
                 // already empty (a read landed first) still offers the Undo.
-                guard dmPin == nil || dmPin.map(Board.dmPinKey) == Board.dmPinKey(p) else { pinChanged(); return }
+                guard Board.dmUnpinOffersUndo(shown: dmPin, unpinned: p) else { pinChanged(); return }
                 dmPinUndoToken &+= 1
                 let token = dmPinUndoToken
                 dmPinUndo = PinUndo(pin: p, token: token)
@@ -2575,7 +2596,7 @@ struct ChatView: View {
                 dmPinOpen = false
                 dmPin = nil
                 pinSay(Board.dmUnpinned, refused: false)
-                DispatchQueue.main.async { pinFocus = .undo }   // once the Undo is drawn
+                wantPinFocus(.undo)
                 pinChanged()
             }
         }
@@ -2584,9 +2605,11 @@ struct ChatView: View {
     // The Undo goes after its eight seconds; one whose re-pin is on its way at the deadline waits for its answer.
     private func expireUndo(_ token: Int, after seconds: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
-            guard dmPinUndo?.token == token else { return }
-            if dmPinUndoBusy == token { expireUndo(token, after: 0.25); return }
-            dmPinUndo = nil
+            switch Board.dmUndoDeadline(token: token, current: dmPinUndo?.token, busy: dmPinUndoBusy) {
+            case .gone: return
+            case .wait: expireUndo(token, after: 0.25)
+            case .expire: dmPinUndo = nil
+            }
         }
     }
 
@@ -2599,12 +2622,12 @@ struct ChatView: View {
         Task {
             let got = await client.pinDecision(at: u.pin.at, from: u.pin.from, ifNone: true, to: asked)
             if dmPinUndoBusy == u.token { dmPinUndoBusy = nil }
-            guard startedIn == client.chatEpoch, gen == dmPinGen else { return }
+            guard Board.dmPinAnswerApplies(startedIn: startedIn, epoch: client.chatEpoch, startedGen: gen, gen: dmPinGen) else { return }
             guard got.ok else { pinSay(Board.dmPinRefusal(got), refused: true); return }
             if dmPinUndo?.token == u.token { dmPinUndo = nil }
             applyPin(got.pin ?? Board.DMPin(at: u.pin.at, from: u.pin.from, by: "the person", setAt: u.pin.setAt, excerpt: u.pin.excerpt, cut: u.pin.cut))
             pinSay(Board.dmRepinned, refused: false)
-            DispatchQueue.main.async { pinFocus = .unpin }   // once Unpin is drawn again
+            wantPinFocus(.unpin)
             pinChanged()
         }
     }

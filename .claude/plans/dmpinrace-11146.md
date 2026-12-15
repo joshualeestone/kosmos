@@ -1,0 +1,25 @@
+# dmpinrace-11146: the iPhone current-decision strip's race rules as pure functions, and VoiceOver focus that waits for its button (kosmos#11146)
+
+Stacked on dmpin-ios-11129 (#11129), which adds the strip. It merges after that branch and is rebased onto main then.
+
+## Why
+The last review round of #11129 left two warnings:
+1. ChatView decided the strip's race rules itself, so the logic suite (which does not compile views) could only count source lines. A reordered guard would still pass.
+2. VoiceOver's focus moved to Undo, and back to Unpin, with `DispatchQueue.main.async`, assuming the button is drawn one turn later. Focus set on a button that is not there is dropped.
+
+## Change
+1. BoardLogic gains four pure functions. ChatView now applies them and decides nothing itself:
+   - `dmPinApply`: whether an arriving pin replaces the shown one, closes the strip, or ends a waiting Undo (unless that Undo's own re-pin is on its way);
+   - `dmUnpinOffersUndo`: the Undo is offered only on an empty strip or on the pin taken off;
+   - `dmUndoDeadline`: when an Undo's timer fires, it is gone, waits or expires;
+   - `dmPinAnswerApplies`: an answer counts only under the epoch and generation it was asked under.
+2. Focus: each button records when it is drawn (`pinDrawn`, kept by onAppear and onDisappear). `wantPinFocus` moves focus on the next turn if the button is drawn; otherwise it leaves the request for that button's onAppear. resetPin clears a waiting request.
+
+## Measured
+- Typecheck: all 97 app sources, 0 errors.
+- Logic suite against main's page: 3,357/3,357. Room suite: 1,445/1,445.
+- Four mutants on a scratch copy each fail exactly their own check: the Undo-busy exception removed; the Undo offered on a same-message pin; the deadline never waiting; the generation not compared.
+
+## Not done, and why
+- Whether the VoiceOver announcement posted just before the focus move is cut short is not measured here. It needs VoiceOver on a device or on CI's hosted Macs, so the card keeps that part.
+- The round's NITs stay as #11129 left them: a second Pin while one is on its way gives no feedback; a pin refusal replaces any line under the composer, as a delete refusal does; a kept copy's pin stays above a refused first read; and the "pinned by" contrast is for the design review.
