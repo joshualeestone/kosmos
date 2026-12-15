@@ -116,7 +116,13 @@ test('no file a boot or a task reads is written into the anchor with a plain wri
   const boardSrc = fs.readFileSync(path.join(__dirname, 'win32board.js'), 'utf8');
   assert.doesNotMatch(anchorSrc, /fs\.writeFileSync\(\s*(pointerAt|bootAt)\b/);
   assert.doesNotMatch(boardSrc, /fs\.writeFileSync\(\s*bootAt\b/);
-  assert.match(anchorSrc, /writeFileAtomic\(pointerAt\b/);
+  // kosmos#11106: the pointer and the boot shim go through writeAtomicIfChanged, which writes only through
+  // win32swap.writeFileAtomic (and only when the bytes differ).
+  assert.match(anchorSrc, /writeAtomicIfChanged\(pointerAt\b/);
+  assert.match(anchorSrc, /writeAtomicIfChanged\(bootAt\b/);
+  const helper = anchorSrc.slice(anchorSrc.indexOf('function writeAtomicIfChanged('), anchorSrc.indexOf('function writeRootsAt('));
+  assert.match(helper, /win32swap\.writeFileAtomic\(at, body\)/, 'writeAtomicIfChanged does not write through win32swap');
+  assert.doesNotMatch(helper, /fs\.writeFileSync\(/);
   assert.match(anchorSrc, /writeFileAtomic\(bootAt\b/);
   assert.match(boardSrc, /writeFileAtomic\(bootAt\b/);
 });
