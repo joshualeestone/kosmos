@@ -2480,7 +2480,7 @@ check(Board.alsoJumpAction(who: "You", byPerson: true, gist: "prices") == "Go to
 check(Board.alsoJumpLabel(who: "Eli", gist: "prices") == "Eli: prices, also answered here", "the words read in the post")
 check(alsoRoom.contains("Button(Board.alsoJumpAction(who: who, byPerson: other.byPerson, gist: gist)) { jumpAlso(other.id) }"), "VoiceOver: each other answered post is an action on the bubble")
 check(alsoRoom.contains("hasPreview: row.preview != nil || !alsoReplied.isEmpty"), "VoiceOver: no double-tap lands on an also-button by position")
-check(alsoRoom.contains("if replied != nil || !alsoReplied.isEmpty {"), "VoiceOver: the agent's chat stays an action where only the others are loaded")
+check(alsoRoom.contains("if replied != nil || !alsoReplied.isEmpty || corrected != nil || replacedLoaded {"), "VoiceOver: the agent's chat stays an action where only the others are loaded")
 check(alsoRoom.contains("jumpAlso: { id in jumpTo = id }"), "the room gives the bubble its jump to each")
 check(alsoRoom.contains("row.alsoAnswers.compactMap { id in rows.first { $0.id == id && $0.kind != .kosmos } }"), "the loaded ones come from the room's rows, never a Kosmos line")
 check(Board.alsoAnswersWords(loaded: 0, away: 0) == nil, "a plain reply has no line")
@@ -3160,5 +3160,48 @@ do {
           && roomView.contains("u.epoch != store.clientForChat.chatEpoch ? nil : u }"),
           "an Undo made on another account or computer is dropped, not sent (its post id names another post there)")
 }
+section("kosmos#11180: a corrected post is marked on the phone, as on the page (kosmos#11171)")
+do {
+    let json = #"{"ok":true,"rows":[{"kind":"post","id":"m3","from":"eli","text":"About 8%.","replacedBy":"m6","at":"2026-10-23T15:05:00.000Z"},{"kind":"post","id":"m6","from":"eli","text":"About 12%, not 8%.","corrects":"m3","at":"2026-10-23T15:14:00.000Z"},{"kind":"post","id":"m7","from":"eli","text":"Plain.","corrects":"m7","replacedBy":"x-1","at":"2026-10-23T15:15:00.000Z"},{"kind":"post","id":"m8","from":"eli","text":"Odd.","corrects":"m9\n","replacedBy":12,"at":"2026-10-23T15:16:00.000Z"}]}"#
+    let rows = Board.parseRoom(Data(json.utf8))?.rows ?? []
+    let byId = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+    check(rows.count == 4, "the four posts are read")
+    check(byId["m3"]?.replacedBy == "m6" && byId["m3"]?.corrects == nil, "the earlier post carries the later one's id")
+    check(byId["m6"]?.corrects == "m3" && byId["m6"]?.replacedBy == nil, "the later post carries the earlier one's id")
+    check(byId["m7"]?.corrects == nil && byId["m7"]?.replacedBy == nil, "its own id, or an outside row's id, is no mark")
+    check(byId["m8"]?.corrects == nil && byId["m8"]?.replacedBy == nil, "an id with a line end, or a number, is no mark")
+    check(Board.correctionId("m12", own: "m3") == "m12" && Board.correctionId(nil, own: "m3") == nil, "correctionId: a message id, else none")
+    check(Board.correctsWords(loaded: true) == "Corrects:" && Board.correctsWords(loaded: false) == "Corrects an earlier message",
+          "the later post's words, with and without the earlier post loaded")
+    check(Board.replacedWords == "Replaced by a later message", "the earlier post's words")
+    check(Board.correctsJumpLabel(gist: "About 8%.") == "About 8%., the earlier message this corrects. Go to it", "the page's aria-label for the Corrects jump")
+    let page = boardPage
+    check(page.contains("'<span class=\"msg-alsoans\">Corrects' + (was ? ':' : ' an earlier message') + '</span>'")
+          && page.contains("<b>Replaced by a later message</b>")
+          && page.contains("aria-label=\"Replaced by a later message. Go to it\"")
+          && page.contains("', the earlier message this corrects. Go to it'"),
+          "the page still says the same words (web/index.html, kosmos#11171), so a change there fails here")
+    let view = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    check(view.contains("corrected: row.corrects.flatMap { id in rows.first { $0.id == id && $0.kind == .post } },")
+          && view.contains("replacedLoaded: row.replacedBy.map { id in rows.contains { $0.id == id && $0.kind == .post } } ?? false,"),
+          "the room gives the bubble the loaded targets, posts only")
+    check(view.contains("            correctionMarks\n            if !words.isEmpty || row.attachments.isEmpty {"), "the marks sit above the post's own words")
+    check(view.contains("if let corrected { Button(Board.correctsJumpAction) { jumpAlso(corrected.id) } }")
+          && view.contains("if replacedLoaded, let later = row.replacedBy { Button(Board.replacedJumpAction) { jumpAlso(later) } }"),
+          "VoiceOver: each jump is an action on the post")
+    check(view.contains("|| corrected != nil || replacedLoaded))"), "VoiceOver: no double-tap lands on a mark's button by position")
+    check(view.contains("Button(\"Copy\") { UIPasteboard.general.string = Board.roomWords(row) }"), "Copy takes Board.roomWords, the post's own words (the marks are drawn apart from it)")
+    // Review 1: a post whose only jump is a mark keeps "Open <name>'s chat", which the do-nothing double-tap took.
+    check(view.contains("if replied != nil || !alsoReplied.isEmpty || corrected != nil || replacedLoaded {"), "VoiceOver: the agent's chat stays an action on a post whose mark is a button")
+    // Review 1: the page's order, Corrects then Replaced, for a post in a chain that carries both.
+    let marks = view.components(separatedBy: "@ViewBuilder private var correctionMarks: some View {").last ?? ""
+    let corAt = marks.range(of: "if row.corrects != nil {"), repAt = marks.range(of: "if row.replacedBy != nil {")
+    check(corAt != nil && repAt != nil && corAt!.lowerBound < repAt!.lowerBound, "Corrects is drawn before Replaced, as on the page")
+    // Review 1: the pin strip marks a replaced pinned post, as the board's strip does.
+    check(view.contains("let mark: Text = r.replacedBy != nil ? Text(\" \" + Board.replacedWords + \":\").italic() : Text(\"\")") && view.contains("                        pinText(r)"),
+          "the pin strip says a pinned post was replaced")
+    check(page.contains("'<i>Replaced by a later message:</i> '"), "the board's strip still says so (web/index.html, kosmos#11171)")
+}
+
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

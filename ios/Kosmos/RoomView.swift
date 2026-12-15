@@ -879,6 +879,14 @@ struct RoomView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // kosmos#11180: who, then (for a replaced post) the board strip's italic "Replaced by a later message:", then the post.
+    // A function, so CI's compiler type-checks the joined Text quickly.
+    private func pinText(_ r: Board.RoomRow) -> Text {
+        let who = Text(r.byPerson ? "You" : displayName(r)).bold()
+        let mark: Text = r.replacedBy != nil ? Text(" " + Board.replacedWords + ":").italic() : Text("")
+        return who + mark + Text(" " + Board.roomWords(r))
+    }
+
     // One pin: the kind and who pinned it as a small line, then the post (a 44 pt target) with Unpin beside it.
     private func pinLine(_ p: Board.RoomPin) -> some View {
         let open = pinsOpen.contains(p.kind)
@@ -895,7 +903,7 @@ struct RoomView: View {
                     Button {
                         if open { pinsOpen.remove(p.kind) } else { pinsOpen.insert(p.kind) }
                     } label: {
-                        (Text(r.byPerson ? "You" : displayName(r)).bold() + Text(" " + Board.roomWords(r)))
+                        pinText(r)
                             .font(.footnote).foregroundColor(Palette.primary)
                             .lineLimit(open ? nil : 1)
                             .multilineTextAlignment(.leading)
@@ -2120,6 +2128,10 @@ struct RoomView: View {
                            alsoReplied: alsoLoaded,
                            alsoAway: row.alsoAnswers.count - alsoLoaded.count,
                            jumpAlso: { id in jumpTo = id },
+                           // kosmos#11180: the earlier post this one corrects, when loaded here, and whether the later
+                           // post that replaced this one is; both jump through jumpAlso, as the page's buttons do.
+                           corrected: row.corrects.flatMap { id in rows.first { $0.id == id && $0.kind == .post } },
+                           replacedLoaded: row.replacedBy.map { id in rows.contains { $0.id == id && $0.kind == .post } } ?? false,
                            // Only once the whole room is loaded can an original be said to be gone; before that it may
                            // simply be on an older page.
                            roomComplete: (archiveShown.map { $0.older.cursor } ?? store.older[project.id]?.cursor) == nil,
@@ -2689,6 +2701,9 @@ struct RoomBubble: View {
     var alsoReplied: [Board.RoomRow] = []
     var alsoAway = 0
     var jumpAlso: (String) -> Void = { _ in }
+    // kosmos#11180: the earlier post this one corrects (loaded here), and whether the post that replaced this one is.
+    var corrected: Board.RoomRow? = nil
+    var replacedLoaded = false
     let roomComplete: Bool
     var mayBeArchived = false   // kosmos#7365 slice 3c review 1: the original may be in the archive
     let nameOf: (Board.RoomRow) -> String
@@ -2751,7 +2766,7 @@ struct RoomBubble: View {
         // so every other post keeps the double-tap it had.
         // kosmos#9424 review 2: a post whose only loaded answers are the others gets the do-nothing default too, so a
         // double-tap never lands on one of their buttons by position; each is its own action instead.
-        .modifier(ReplyJumpDefault(on: replied != nil, jump: jump, hasPreview: row.preview != nil || !alsoReplied.isEmpty))
+        .modifier(ReplyJumpDefault(on: replied != nil, jump: jump, hasPreview: row.preview != nil || !alsoReplied.isEmpty || corrected != nil || replacedLoaded))
         .accessibilityActions {
             if answerable {
                 // React, Reply, Copy (the spec): each reaction pill is merged into the post, so each one is an action.
@@ -2775,9 +2790,12 @@ struct RoomBubble: View {
                 let gist = Board.replyGist(other, shownName: who)
                 Button(Board.alsoJumpAction(who: who, byPerson: other.byPerson, gist: gist)) { jumpAlso(other.id) }
             }
+            // kosmos#11180: the corrected post's jumps, each its own action, as the also-answered ones are.
+            if let corrected { Button(Board.correctsJumpAction) { jumpAlso(corrected.id) } }
+            if replacedLoaded, let later = row.replacedBy { Button(Board.replacedJumpAction) { jumpAlso(later) } }
             // The double-tap goes, as the label says (review 2); the agent's chat, which the avatar gave it, stays. Also
             // where only the other answered posts are loaded: their do-nothing default took it (kosmos#9424 review 3).
-            if replied != nil || !alsoReplied.isEmpty {
+            if replied != nil || !alsoReplied.isEmpty || corrected != nil || replacedLoaded {   // kosmos#11180: a mark's button too
                 if !mine && last && row.kind != .external { Button("Open \(name)'s chat", action: openAgent) }
             }
             // The post is read as one element and its cards are not buttons in it, so each file is an action on it
@@ -2791,6 +2809,40 @@ struct RoomBubble: View {
             // An outside post's words are drawn as plain text, so only its card is a link.
             MessageLinksSheet.action(Board.messageLinkChoices(row.kind == .external ? "" : words, preview: row.preview),
                                      open: openLinks, each: { openURLHere($0) })
+        }
+    }
+
+    /* kosmos#11180: the page's two marks for a corrected post (kosmos#11171). On a replaced post, "Replaced by a later
+       message" above its own words, a jump when the later post is loaded here and words alone when it is not; on the
+       later post, "Corrects:" and the earlier post's gist as a jump, or "Corrects an earlier message" alone. Laid out
+       as the reply header is (a 44 pt place to tap); read as words in the post, each jump also an action on it. */
+    @ViewBuilder private var correctionMarks: some View {
+        if row.corrects != nil {
+            Text(Board.correctsWords(loaded: corrected != nil)).font(.caption).foregroundColor(Palette.tertiary)
+            if let corrected {
+                let gist = Board.replyGist(corrected, shownName: nameOf(corrected))
+                Button(action: { jumpAlso(corrected.id) }) {
+                    Text(gist).font(.footnote).foregroundColor(Palette.secondary).lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .padding(.leading, 8).overlay(Rectangle().fill(Palette.separator).frame(width: 2), alignment: .leading)
+                        .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityRepresentation { Text(Board.correctsJumpLabel(gist: gist)) }
+            }
+        }
+        if row.replacedBy != nil {
+            if replacedLoaded, let later = row.replacedBy {
+                Button(action: { jumpAlso(later) }) {
+                    Text(Board.replacedWords).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+                        .padding(.leading, 8).overlay(Rectangle().fill(Palette.separator).frame(width: 2), alignment: .leading)
+                        .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityRepresentation { Text(Board.replacedJumpLabel) }
+            } else {
+                Text(Board.replacedWords).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+            }
         }
     }
 
@@ -2863,6 +2915,7 @@ struct RoomBubble: View {
                 }
                 if let away = also.away { Text(away).font(.footnote).foregroundColor(Palette.tertiary) }
             }
+            correctionMarks
             if !words.isEmpty || row.attachments.isEmpty {
                 Group {
                     if row.kind == .external {

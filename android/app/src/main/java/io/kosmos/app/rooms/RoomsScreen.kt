@@ -36,12 +36,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +75,7 @@ import io.kosmos.app.chat.LinkPreviewPictures
 import io.kosmos.app.chat.LinkPreviewUnder
 import io.kosmos.app.sweep.SweepDots
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * kosmos#8046 rooms: the native Projects list (ios/Kosmos/ProjectsView.swift's list) and one project's room
@@ -338,6 +342,7 @@ fun RoomScreen(
     }
     val timeFormat = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     // A new post's bubble is shown at once: the list goes to its end (index 0, reversed) for a new one only, by id, so
     // one dropped and one added in the same frame still scrolls, and a Delete never does.
     val shownPending = remember(project.id) { pending.map { it.id }.toMutableSet() }
@@ -427,7 +432,12 @@ fun RoomScreen(
                     itemsIndexed(rows.asReversed(), key = { _, r -> r.id }) { ri, row ->
                         val i = n - 1 - ri
                         RoomRow(p, row, first = Rooms.startsRun(rows, i), last = i == n - 1 || Rooms.startsRun(rows, i + 1),
-                            name = Rooms.senderName(row, project.members), time = row.at?.let { timeFormat.format(java.util.Date(it)) }, previews = previews)
+                            name = Rooms.senderName(row, project.members), time = row.at?.let { timeFormat.format(java.util.Date(it)) }, previews = previews,
+                            // kosmos#11180: a corrected post's marks, and a jump to the other post (reversed list: the
+                            // posts on their way come first, then the newest row).
+                            corrected = Rooms.correctedTarget(row, rows), replacedLoaded = Rooms.replacedTarget(row, rows) != null,
+                            nameOf = { Rooms.senderName(it, project.members) },
+                            jump = { id -> Rooms.jumpIndex(rows, pending.size, id)?.let { scope.launch { listState.animateScrollToItem(it) } } })
                     }
                     // Reversed, so this last item is the top: the start of the live part with messages archived.
                     if (Rooms.archiveBoundaryShown(state)) item(key = "meta:archived") { ArchivedBoundary(p, onOpenBoard) }
@@ -487,7 +497,9 @@ fun RoomScreen(
 
 @Composable
 private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Boolean, name: String, time: String?,
-                    previews: LinkPreviewPictures<ImageBitmap>? = null) {
+                    previews: LinkPreviewPictures<ImageBitmap>? = null,
+                    corrected: Rooms.Row? = null, replacedLoaded: Boolean = false,
+                    nameOf: (Rooms.Row) -> String = { "" }, jump: (String) -> Unit = {}) {
     if (row.kind == Rooms.Kind.KOSMOS) {
         // Kosmos's own lines (notes, valve bands, refusals): centred, quiet, no bubble.
         Text(row.text, color = p.secondary, fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -499,10 +511,8 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
     // kosmos#8046 (audit item 1): the post is one TalkBack stop (Rooms.spoken); a link preview under it is its own stop,
     // in the iPhone's spoken words, so it sits outside the post's cleared part, and the lines after it stay unread as before.
     Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 2.dp)) {
-        Column(
-            horizontalAlignment = align,
-            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = Rooms.spoken(row, name, time) },
-        ) {
+        // kosmos#11180: the name is said in the post's own stop (Rooms.spoken), so its line above the marks is silent.
+        Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }) {
             if (first && !mine) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
                     Text(name, color = p.secondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -510,6 +520,12 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
                     if (row.kind == Rooms.Kind.EXTERNAL) Text(if (row.externalAgent) "  External agent" else "  External", color = p.secondary, fontSize = 11.sp)
                 }
             }
+        }
+        CorrectionMarks(p, row, corrected, replacedLoaded, nameOf, jump)
+        Column(
+            horizontalAlignment = align,
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = Rooms.spoken(row, name, time) },
+        ) {
             // The bubble takes the width its words need, up to its share of the row, on the sender's side.
             Box(Modifier.fillMaxWidth(BUBBLE_SHARE), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                 Text(
@@ -530,6 +546,44 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
             if (row.unverified) Text(Rooms.unverifiedLine, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
             Rooms.silenceLine(row)?.let { Text(it, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
             if (last && time != null) Text(time, color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+    }
+}
+
+/**
+ * kosmos#11180: the page's two marks for a corrected post (kosmos#11171), above the post's own words, which stay, in the
+ * page's order (Corrects, then Replaced, for a post in a chain with both). On a
+ * replaced post "Replaced by a later message", a jump when the later post is loaded here and words alone when not; on
+ * the later post "Corrects:" with the earlier post's gist as a jump, or "Corrects an earlier message" alone. Each jump
+ * is its own TalkBack stop, read in the page's aria-label words, 48 dp tall; the post's spoken words are its own only.
+ */
+@Composable
+private fun CorrectionMarks(p: AgentsPalette, row: Rooms.Row, corrected: Rooms.Row?, replacedLoaded: Boolean,
+                            nameOf: (Rooms.Row) -> String, jump: (String) -> Unit) {
+    val mine = row.byPerson
+    val align = if (mine) Alignment.End else Alignment.Start
+    @Composable
+    fun quote(text: String, bold: Boolean, said: String, to: String) {
+        Text(text, color = p.secondary, fontSize = 13.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(BUBBLE_SHARE).heightIn(min = 48.dp)
+                .clickable(role = Role.Button) { jump(to) }
+                .clearAndSetSemantics { contentDescription = said }
+                .drawBehind { drawLine(p.separator, Offset(0f, 6.dp.toPx()), Offset(0f, size.height - 6.dp.toPx()), 2.dp.toPx()) }
+                .padding(start = 10.dp, end = 6.dp, top = 12.dp, bottom = 12.dp))
+    }
+    Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth()) {
+        if (row.corrects != null) {
+            Text(Rooms.correctsWords(corrected != null), color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+            if (corrected != null) {
+                val gist = Rooms.gist(corrected, nameOf(corrected))
+                quote(gist, false, Rooms.correctsJumpLabel(gist), corrected.id)
+            }
+        }
+        val later = row.replacedBy
+        if (later != null) {
+            if (replacedLoaded) quote(Rooms.replacedWords, true, Rooms.replacedJumpLabel, later)
+            else Text(Rooms.replacedWords, color = p.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         }
     }
 }

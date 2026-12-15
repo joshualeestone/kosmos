@@ -35,7 +35,7 @@ import java.util.TimeZone
  */
 class RoomsFixtureActivity : ComponentActivity() {
 
-    private class FakeMac(private val delayMs: Long) {
+    private class FakeMac(private val delayMs: Long, private val corrects: Boolean = false) {
         private val rows = mutableListOf<Map<String, Any?>>()
         private var ids = 0
         private val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
@@ -47,6 +47,18 @@ class RoomsFixtureActivity : ComponentActivity() {
                     rows.add(mapOf("kind" to "post", "id" to "f${++ids}", "from" to if (i == 1) "dana" else "eli",
                         "text" to text, "at" to iso.format(Date(start + i * 60_000L))))
                 }
+            // kosmos#11180, `--ez corrects true`: the board's message ids (m + digits, which the marks need), Eli's third
+            // post replaced by a later one (both loaded, so both marks jump), and Dana's correcting a post not loaded.
+            if (corrects) {
+                rows.clear()
+                fun post(id: String, from: String, text: String, min: Int, extra: Map<String, Any?> = emptyMap()) =
+                    rows.add(mapOf("kind" to "post", "id" to id, "from" to from, "text" to text, "at" to iso.format(Date(start + min * 60_000L))) + extra)
+                post("m1", "eli", "Morning. The draft is in Files.", 0)
+                post("m2", "dana", "Thanks, reading it now. Page two is the one with the table.", 1, mapOf("corrects" to "m90"))
+                post("m3", "eli", "Two notes on page three.", 2, mapOf("replacedBy" to "m4"))
+                post("m4", "eli", "Three notes on page three, not two. The third is about the dates.", 3, mapOf("corrects" to "m3"))
+                ids = 4
+            }
         } }
 
         private fun json(body: Map<String, Any?>?, status: Int = 200) = BoardReply(status, body, contentType = "application/json")
@@ -81,7 +93,7 @@ class RoomsFixtureActivity : ComponentActivity() {
         // Held by RoomsPollers, as the app's poller is: RoomsHost sends posts in that holder's scope, and a poller it does
         // not hold posts nothing.
         val poller = RoomsPollers.get(SESSION) {
-            val mac = FakeMac(intent.getLongExtra("delay", 800L))
+            val mac = FakeMac(intent.getLongExtra("delay", 800L), intent.getBooleanExtra("corrects", false))
             RoomsPoller(send = { mac.answer(it) }, cookie = { "fixture" })
         }
         setContent {

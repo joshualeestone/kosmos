@@ -253,6 +253,15 @@ final class RoomStore: ObservableObject {
                 room = room.replacingOccurrences(of: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"#,
                     with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"replyTo":"m4","alsoAnswers":["m3","m90"],"#)
             }
+            // kosmos#11180, KOSMOS_SAMPLE_CORRECTS=1: Eli replaces his price post with a later one (replacedBy / corrects,
+            // both loaded, so both marks jump), and Cleo's kick-off corrects a post not in the sample ("Corrects an
+            // earlier message", no jump).
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_CORRECTS"] == "1" {
+                room = room.replacingOccurrences(of: #"{"kind":"post","id":"m3","from":"eli","#, with: #"{"kind":"post","id":"m3","from":"eli","replacedBy":"m6","#)
+                    .replacingOccurrences(of: #"{"kind":"post","id":"m2","from":"cleo","#, with: #"{"kind":"post","id":"m2","from":"cleo","corrects":"m0","#)
+                    .replacingOccurrences(of: #""at":"2026-10-23T15:12:00.000Z"}]}"#,
+                        with: #""at":"2026-10-23T15:12:00.000Z"},{"kind":"post","id":"m6","from":"eli","text":"Two of them undercut us on the linen range by about 12%, not 8%. The sheet is fixed.","corrects":"m3","mentioned":[],"at":"2026-10-23T15:14:00.000Z"}]}"#)
+            }
             // kosmos#9644: posts kept under KOSMOS_SAMPLE_ROOM_SEND and rows KOSMOS_SAMPLE_ROOM_REPLY added stay across reads,
             // as the room's newest rows (inside the newest page when KOSMOS_SAMPLE_ROOM_PAGED pages it).
             let full = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
