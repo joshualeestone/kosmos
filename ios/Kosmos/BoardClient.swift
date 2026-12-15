@@ -1039,7 +1039,9 @@ final class BoardClient: ObservableObject {
                 sampleThreads[session] = sample
             }
             sample.pinned = sampleDMPins[session]   // kosmos#11129: the sample's current decision, as a read carries it
-            sample.pinKnown = true
+            // Only the pin shots' sample takes pins: every other sample run keeps main's long-press sheet, which the
+            // existing UI tests measure (PR #11160's first CI run).
+            sample.pinKnown = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN"] == "1"
             return .thread(sample)
         }
         #endif
