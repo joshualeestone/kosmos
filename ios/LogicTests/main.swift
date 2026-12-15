@@ -8343,6 +8343,10 @@ do {
           "VoiceOver offers it too, by its own words")
     check(chatView.contains("pinStrip   // kosmos#11129") && chatView.contains("expireUndo(token, after: Board.dmPinUndoSeconds)"),
           "the strip is drawn above the conversation, and the Undo expires after eight seconds")
+    // PR #11160's CI: the chat's height is kept in a reference, never in @State, so a size change never redraws the chat.
+    check(chatView.contains("@State private var chatHeight = HeightBox()") && chatView.contains(".onChange(of: g.size.height) { chatHeight.value = $0 }")
+          && !chatView.contains("@State private var chatHeight: CGFloat"),
+          "the strip's cap reads the chat's height from a reference, so measuring it never redraws the conversation")
     // Design ruling on PR #11160 (as #11137's room strip): 8 pt of plain chat background above the strip, after its own card
     // so in dark the gap is the chat's, only when the banner or the diagnostics line is directly above (not the search bar).
     let dmStripSrc = chatView.components(separatedBy: "@ViewBuilder private var pinStrip: some View {").last?.components(separatedBy: "private func pinLines(").first ?? ""
