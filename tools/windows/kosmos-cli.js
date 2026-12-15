@@ -140,7 +140,8 @@ const USAGE = {
   notice: 'Usage: kosmos notice --from "<source>" --stdin <project-id>   (a job on this computer writes a line into a room in Kosmos\'s own voice, the text on stdin, its line breaks kept (agents reading the room see it on one line), at most 4000 characters; <source> names the job, such as "builder alarm")',
   task: [
     'Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|review|done-when|check|hold|unhold|repeat|ran|told|wake|edit>',
-    '  kosmos task list <project-id> [--state open|built|held|done]  list this project\'s tasks, open first',
+    '  kosmos task list <project-id> [--state open|built|held|done]  list this project\'s unfinished tasks, open first',
+    '  kosmos task list <project-id> --all                          the same with its finished tasks too',
     '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each',
     '  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)',
     '  kosmos task list --all --state open|built|held               the same lists, by the --state names a project\'s list takes',
