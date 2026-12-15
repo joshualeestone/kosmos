@@ -49,6 +49,10 @@ Built on `pipednoflag-11139` (Raiden, kosmos#11139, first at dd2b57262, now 5fff
   hint would leave the file with no words pinned, and the words not. The lines come before what the pin did, as for a post.
   Weakest premise: somebody who meant to pin the file itself loses that pin if they then follow the hint; it is for words that
   were meant to go, so the words are taken as the decision.
+- **The pin is the only option the named command repeats.** A post's `--in-reply-to`, `--new` and `--no-reply` are not (review
+  round 8). Without its pin, the file with no words stays up as the room's or the conversation's decision until someone changes
+  it; those three shape one message, which the sender is writing anew. Rejected: repeating every option given, which makes the line
+  a long command to copy and has to follow each option added later.
 - Not after a post the room could not record (it is not in the room; that block says what to do instead). A folded
   duplicate post does get them: the earlier identical post also went with no words.
 
