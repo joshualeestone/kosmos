@@ -2444,6 +2444,7 @@ const SCREENS = [
     await openTab(page, 'projects');
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+    if (DATA.teamOf) await page.waitForFunction((t) => { const r = document.querySelector('#pj-room'); return r && r.innerText.includes(t); }, DATA.room[2][2].slice(0, 30), { timeout: 8000 });   // kosmos#11188: never an empty room
     await page.evaluate(() => {
       const r = document.querySelector('#pj-room');
       if (!r) return;

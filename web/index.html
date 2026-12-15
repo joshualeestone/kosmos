@@ -11138,6 +11138,9 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .tmk { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 22.5%; overflow: hidden;
        box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-ink) 12%, transparent); background: var(--k-surface); }
 .tmk > img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 0; }
+/* A dark icon on a dark page keeps its edge. */
+.tmk::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); pointer-events: none; }
+.tmk:not(.tmk-badge) { position: relative; }
 .tmk > .mk-icon { width: 100%; height: 100%; border-radius: 0; }
 .tmk > .mk-icon svg { width: 62%; height: 62%; }
 .tmk.tmk-badge { position: absolute; left: -5px; bottom: -4px; width: 15px; height: 15px; border-radius: 4px; box-shadow: 0 0 0 2px var(--k-surface); z-index: 2; }
@@ -11148,8 +11151,10 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .pjname > .tmk { width: 30px; height: 30px; }
 .pj-list.asgrid .pj-row .pjname:has(> .tmk) { align-items: center; }
 .pj-list.asgrid .pj-row .pjname:has(> .tmk) .pj-unread { align-self: center; }
-.pj-row.has-team { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--team-tone) 15%, transparent), transparent 84px); }
-.pjmid.has-team { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--team-tone) 17%, transparent), transparent 60px); }
+.pj-row.has-team { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--team-tone) var(--team-wash, 15%), transparent), transparent 84px); }
+#pj-one-view .pjcol.pjmid.has-team { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--team-tone) var(--team-wash, 17%), transparent), transparent 60px) !important; }
+:root[data-theme="dark"] { --team-wash: 42%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --team-wash: 42%; } }
 #pj-one-team { display: grid; flex: none; }
 #pj-one-team[hidden] { display: none; }
 .dteam { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; color: var(--label-2); }
