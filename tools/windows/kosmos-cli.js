@@ -1082,7 +1082,7 @@ async function verbReply(ctx, args) {
     text = got.text;
   }
   if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_OPTION); ctx.err(USAGE_REPLY_STATUS); return 2; }   // kosmos#9810: as install/kosmos
-  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text, ctx.lastCut()); };   // kosmos#11123
+  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
   const body = file ? { text, from_pane: '', file } : { text, from_pane: '' };
   if (files.length > 1) body.files = files;   // kosmos#10699: the whole list; an older board reads only `file`
   if (options.length) body.options = options;   // kosmos#10699
@@ -1290,7 +1290,7 @@ async function verbPost(ctx, args) {
   if (pin !== null) body.pin = pin;   // kosmos#11035: the board checks the word and refuses the post before sending it
   /* #2909: a piped message may have no other copy, so a failure after the read keeps it in a
      private file and names the path. A no-op without --stdin. */
-  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text, ctx.lastCut()); };   // kosmos#11123
+  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
   /* The board drops a request body over its limit, which would read as unreachable; measured on the
      encoded body, as install/kosmos does. */
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was posted: that message is too large to send to the board at all. Post a summary, or split it.'); keepPiped(); return 2; }
@@ -2375,22 +2375,24 @@ async function taskClose(ctx, args) {
       if (ok.length) ctx.out((ok.length > 1 ? 'Closed tasks ' : 'Closed task ') + ok.join(', ') + ' on ' + project + '.');
       for (const line of withs) ctx.out(line);
       for (const line of bad) ctx.err(line);
-      /* As a single close's words (ctx.unreachable): only a timeout or a reset after the request went may have closed it;
-         a refused connection or a board not proven ours sent nothing, so that task is named as not tried. */
+      /* Only a timeout or a failure after connecting may have closed it; a refused connection or a board not proven ours
+         sent nothing, so that task is named as not tried. kosmos#11123: a cut (not a timeout) is a maybe, exit 3. */
       const mayHaveClosed = lost && !lost.refused && !lost.notConnected && !lost.notProven;
+      const cutClose = mayHaveClosed && !lost.timedOut;
       let left = stop >= 0 ? all.slice(stop + 1) : [];
       if (lost) {
         /* A timeout, reset or cut-off answer after the request went: install/kosmos's words for the same (say_unreached
            write), not ctx.unreachable's "is it running?" or "too busy". A redirect is not the board (kosmos#6464): it did
            not reach Kosmos, so it is named not tried, as install/kosmos names it. */
         if (lost.redirected) ctx.err('Whatever answered tried to send the close of task ' + all[stop] + ' somewhere else, which Kosmos never does, so it did not reach Kosmos.');
+        else if (cutClose) ctx.err('Kosmos did not finish answering, so we could not close task ' + all[stop] + '. It may still have happened: check before doing it again.');
         else if (mayHaveClosed) ctx.err('Kosmos is running but did not answer in time, so we could not close task ' + all[stop] + '. It may still have happened: check before doing it again. It does not need a restart.');
         else ctx.unreachable('close task ' + all[stop]);
         if (mayHaveClosed) ctx.err('Task ' + all[stop] + ' may have closed anyway: check kosmos task list ' + project + ' before closing it again.');
         else left = all.slice(stop);
       } else if (wide && left.length) ctx.err('That reason holds for every task on ' + project + ', so the rest were not sent.');
       if (left.length) ctx.err('Not tried: ' + left.join(', ') + '.');   // never read, so not said to be open: one may be closed already
-      return bad.length || lost ? 1 : 0;
+      return bad.length ? 1 : cutClose ? 3 : lost ? 1 : 0;
     }
   }
   const r = by
@@ -6423,7 +6425,6 @@ async function main(argv, io) {
       return 1;
     },
     url,
-    lastCut: () => !lastNotConnected,   // kosmos#11123: a piped copy after unreachable() is a maybe when this is true
     agentToken: () => hook.agentToken(env),
     pathRules: o.pathRules || path,   // #6726: path.win32 in a test, so the Windows path rules run on any machine
     driveInfo: o.driveInfo,   // kosmos#8227 item 1: a test's (letter) -> engine/windrives.js entry, so a network drive can be faked

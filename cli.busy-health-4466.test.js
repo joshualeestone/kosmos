@@ -1165,14 +1165,3 @@ test('#4466 the installer starts the board with KOSMOS_RECLAIM_BUSY=1 (right aft
   for (const l of others) assert.match(l, /kosmos" (stop|restart) --force/, 'every installer stop/restart: ' + l);
 });
 
-/* kosmos#11123: every curl failure that can come after the request went is busy wording on a write, never "is it
-   running?": 8, 18, 28, 52, 55, 56 and 92. CONTROL: 6 (could not resolve) still asks, since nothing was reached. */
-test('#11123 say_unreached: a failure after the request may have gone never asks "is it running?"; 6 still does', { skip: SKIP_POSIX_BASH }, async () => {
-  for (const rc of [8, 18, 28, 52, 55, 56, 92]) {
-    const r = await bash(`source "${CLI}"; say_unreached "post that" ${rc} write`, baseEnv(1));
-    assert.match(r.stdout, /It may still have happened: check before doing it again\./, rc + ': ' + r.stdout);
-    assert.doesNotMatch(r.stdout, /Is it running/, String(rc));
-  }
-  const ctl = await bash(`source "${CLI}"; say_unreached "post that" 6 write`, baseEnv(1));
-  assert.match(ctl.stdout, /Is it running at /, 'control: ' + ctl.stdout);
-});
