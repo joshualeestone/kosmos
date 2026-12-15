@@ -239,7 +239,11 @@ struct ChatView: View {
     @State private var dmPinChangedAt: Int?
     @State private var dmPinNote: String?    // the line a pin refusal put under the composer, cleared by one that works
     @State private var dmPinRoutes = false   // a read from this Mac carried `pinned` (Thread.pinKnown): it can take a pin
-    @State private var chatHeight: CGFloat = 0       // the chat's own height, for the strip's cap
+    // The chat's own height, for the strip's cap. A reference, as Settings' (kosmos#9832), so a size change never redraws the
+    // chat: as @State it redrew the whole conversation on every change of the chat's height, and with it CI's iPhone UI tests
+    // saw a settling send move 4 pt (PR #11160's first run). The strip reads it whenever it is drawn.
+    final class HeightBox { var value: CGFloat = 0 }
+    @State private var chatHeight = HeightBox()
     @State private var pinLinesHeight: CGFloat = 0   // the strip's lines, measured, so it is as tall as they are
     // kosmos#11129: opening the strip goes to the pinned message when it is loaded (ChatList's goTo) and rings it for the
     // board's 1.8 s, as a room's reply jump does.
@@ -354,8 +358,8 @@ struct ChatView: View {
         .messageLinksHost()   // kosmos#10605: the one Links sheet of this chat
         .environment(\.paneWidth, bubbleWidth)   // kosmos#9002: in two panes, the pane this chat is in; on a phone the screen, as always
         .background(GeometryReader { g in
-            Color.clear.onAppear { contentWidth = g.size.width; chatHeight = g.size.height }.onChange(of: g.size.width) { contentWidth = $0 }
-                .onChange(of: g.size.height) { chatHeight = $0 }   // kosmos#11129: the pinned strip's cap
+            Color.clear.onAppear { contentWidth = g.size.width; chatHeight.value = g.size.height }.onChange(of: g.size.width) { contentWidth = $0 }
+                .onChange(of: g.size.height) { chatHeight.value = $0 }   // kosmos#11129: the pinned strip's cap
         })
         // kosmos#7034 build 11 reviews 2 and 4: the header star's stars, asked again on a switch to another computer.
         .task(id: client.chatEpoch) { await client.readStarsIfUnknown() }
@@ -2370,7 +2374,7 @@ struct ChatView: View {
     @ViewBuilder private var pinStrip: some View {
         let undo = dmPin == nil ? dmPinUndo : nil
         if dmPin != nil || undo != nil {
-            let cap = (chatHeight > 0 ? chatHeight : UIScreen.main.bounds.height) * Board.roomPinsMaxShare
+            let cap = (chatHeight.value > 0 ? chatHeight.value : UIScreen.main.bounds.height) * Board.roomPinsMaxShare
             let lines = pinLines(undo)
                 .background(GeometryReader { g in Color.clear.onAppear { pinLinesHeight = g.size.height }
                     .onChange(of: g.size.height) { now in pinLinesHeight = now } })
