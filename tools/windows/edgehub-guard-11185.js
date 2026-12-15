@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+'use strict';
+/*
+ * kosmos#11185 (split from #11182 part 2): Edge must not open its downloads hub after an agent's download.
+ *
+ * #10970 stopped the hub with one launch switch (`--disable-features=...msDownloadsHub`, engine/agentbrowser.js
+ * EDGE_FEATURES). The switch names an Edge feature, so an Edge update can bring the hub back with no sign, and closing
+ * that tab hung the agent's browser for its whole idle limit. This starts the pinned browser server exactly as Kosmos
+ * does on Windows (installed by agentbrowser.ensureInstalled into a scratch folder, launched with agentbrowser.configFor),
+ * serves a page with one download, clicks it, and lists the tabs, twice:
+ *   OURS     with Kosmos's launch file: exactly one tab, no hub, the file landed, and a second tab closes by index.
+ *   CONTROL  without it: the hub tab must appear, or this check could not see the hub come back (it is then red too).
+ * Run by .github/workflows/windows-edgehub-11185.yml on a GitHub-hosted Windows runner. Elsewhere it refuses, unless
+ * EDGEHUB_GUARD_FORCE=1 (a Windows computer someone chose to run it on). Exit 0 green, 1 red, 2 refused.
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const cp = require('node:child_process');
+
+const CALL_CAP_MS = 60000;
+const HUB = /downloads-hub/;
+
+/* The tab lines of a browser_tabs list answer ("- 0: (current) [title] (url)" in the pinned server). */
+function tabLines(text) {
+  return String(text || '').split('\n').filter((l) => /^\s*-\s*\d+:/.test(l));
+}
+
+/* The ref of the page's download link in a snapshot ('- link "download" [ref=e2]'), or null. */
+function downloadRef(text) {
+  const m = String(text || '').match(/link "download"[^\n]*\[ref=(e\d+)\]/);
+  return m ? m[1] : null;
+}
+
+/*
+ * PURE verdict over what the two runs saw. Each run: { tabsText, files, closeMs, error }.
+ * Returns { ok, lines }: every line says one thing a person reads in the job log or on the card.
+ */
+function judge(ours, control) {
+  const lines = [];
+  let ok = true;
+  const bad = (s) => { ok = false; lines.push('RED: ' + s); };
+  if (ours.error) bad('with our launch file the run did not finish: ' + ours.error);
+  else {
+    const tabs = tabLines(ours.tabsText);
+    if (!tabs.length) bad('with our launch file the tab list could not be read: ' + JSON.stringify(String(ours.tabsText || '').slice(0, 300)));
+    else if (HUB.test(ours.tabsText)) bad('with our launch file Edge opened its downloads hub again (the #10970 switch no longer stops it)');
+    else if (tabs.length !== 1) bad('with our launch file one download left ' + tabs.length + ' tabs open, not 1');
+    else lines.push('ok: with our launch file one download left exactly one tab, and no hub');
+    if (!(ours.files || []).length) bad('with our launch file the download did not land in the output folder');
+    else lines.push('ok: the download landed (' + ours.files.join(', ') + ')');
+    if (ours.closeMs == null) bad('with our launch file closing a second tab by index did not return within ' + CALL_CAP_MS / 1000 + ' s');
+    else lines.push('ok: closing a second tab by index returned in ' + ours.closeMs + ' ms');
+  }
+  if (control.error) bad('the control run (no launch file) did not finish: ' + control.error);
+  else if (!HUB.test(control.tabsText)) bad('CONTROL: without our launch file Edge opened no downloads hub, so this check cannot see the hub come back. If Edge dropped the hub for good, the switch may be unneeded; read #10970 before changing anything');
+  else lines.push('ok: CONTROL: without our launch file the hub tab opened, so this check can go red');
+  return { ok, lines };
+}
+
+/* The server's launch, from Kosmos's own configFor, so this runs what an agent's browser runs. */
+function launchFor(ab, o) {
+  const cfg = ab.configFor({ platform: 'win32', node: o.node, cli: o.cli, edgeLaunch: o.edgeLaunch, outputDir: o.outputDir });
+  const s = cfg.mcpServers[ab.SERVER_NAME];
+  return { command: s.command, args: s.args };
+}
+
+function edgeVersion() {
+  try {
+    const out = cp.execFileSync('reg', ['query', 'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}', '/v', 'pv'], { encoding: 'utf8', windowsHide: true });
+    const m = out.match(/pv\s+REG_SZ\s+(\S+)/);
+    return m ? m[1] : 'unknown';
+  } catch { return 'unknown'; }
+}
+
+/* One run: start the server, download once, list the tabs, then (OURS only) open and close a second tab by index. */
+function drive(launch, base, outputDir, withClose) {
+  return new Promise((resolve) => {
+    const child = cp.spawn(launch.command, launch.args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let buf = '';
+    let id = 0;
+    const waiting = new Map();
+    let stderr = '';
+    child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        let m;
+        try { m = JSON.parse(line); } catch { continue; }
+        if (m && m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
+      }
+    });
+    const call = (method, params) => new Promise((done) => {
+      const my = ++id;
+      const t0 = Date.now();
+      const timer = setTimeout(() => { waiting.delete(my); done({ timedOut: true, ms: Date.now() - t0 }); }, CALL_CAP_MS);
+      waiting.set(my, (m) => { clearTimeout(timer); done({ m, ms: Date.now() - t0 }); });
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: my, method, params }) + '\n');
+    });
+    const textOf = (r) => (r.m && r.m.result && r.m.result.content || []).map((c) => c.text || '').join('\n');
+    const tool = async (name, args) => {
+      const r = await call('tools/call', { name, arguments: args || {} });
+      if (r.timedOut) throw new Error(name + ' did not answer within ' + CALL_CAP_MS / 1000 + ' s');
+      if (r.m.error) throw new Error(name + ': ' + JSON.stringify(r.m.error).slice(0, 300));
+      return { text: textOf(r), ms: r.ms };
+    };
+    const finish = (res) => {
+      try { child.kill(); } catch { /* already gone */ }
+      let files = [];
+      try { files = fs.readdirSync(outputDir).filter((f) => f.endsWith('.csv')); } catch { /* none */ }
+      resolve(Object.assign({ files }, res));
+    };
+    (async () => {
+      const init = await call('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'edgehub-guard-11185', version: '1' } });
+      if (init.timedOut) throw new Error('the browser server did not start (' + stderr.trim().slice(-300) + ')');
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+      const page = await tool('browser_navigate', { url: base + '/' });
+      const ref = downloadRef(page.text);
+      if (!ref) throw new Error('the page snapshot named no download link: ' + JSON.stringify(page.text.slice(0, 300)));
+      await tool('browser_click', { element: 'download link', ref });
+      await new Promise((r) => setTimeout(r, 4000));
+      const tabs = await tool('browser_tabs', { action: 'list' });
+      let closeMs = null;
+      if (withClose) {
+        await tool('browser_tabs', { action: 'new' });
+        try { closeMs = (await tool('browser_tabs', { action: 'close', index: 1 })).ms; } catch { closeMs = null; }
+      }
+      try { await tool('browser_close', {}); } catch { /* the verdict does not depend on it */ }
+      finish({ tabsText: tabs.text, closeMs });
+    })().catch((e) => finish({ error: String((e && e.message) || e) }));
+  });
+}
+
+async function main() {
+  const hosted = process.env.RUNNER_ENVIRONMENT === 'github-hosted';
+  if (os.platform() !== 'win32' || !(hosted || process.env.EDGEHUB_GUARD_FORCE === '1')) {
+    console.log('edgehub-guard-11185: refused: this runs only on a GitHub-hosted Windows runner (EDGEHUB_GUARD_FORCE=1 on a Windows computer you chose)');
+    return 2;
+  }
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'edgehub-11185-'));
+  process.env.AGENT_WORKFORCE_RUNNERS_DIR = path.join(scratch, 'runners');   // read at call time by runners.managedRoot
+  const ab = require('../../engine/agentbrowser');
+  console.log('Edge ' + edgeVersion() + ', browser server ' + ab.PIN.version + ', node ' + process.version);
+  const inst = await ab.ensureInstalled({ node: process.execPath });
+  if (!inst.ok) { console.log('RED: the pinned browser server did not install: ' + inst.because); return 1; }
+  const edgeLaunch = path.join(scratch, 'edge-launch.json');
+  fs.writeFileSync(edgeLaunch, JSON.stringify(ab.edgeLaunchFor(), null, 2) + '\n');
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/file.csv') {
+      res.writeHead(200, { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="file.csv"' });
+      res.end('a,b\n1,2\n');
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<html><body><a id="dl" href="/file.csv">download</a></body></html>');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const run = async (name, withLaunch) => {
+    const outputDir = path.join(scratch, 'out-' + name);
+    fs.mkdirSync(outputDir, { recursive: true });
+    const launch = launchFor(ab, { node: process.execPath, cli: ab.cliPath(), edgeLaunch: withLaunch ? edgeLaunch : undefined, outputDir });
+    console.log(name + ': ' + launch.args.slice(1).join(' '));
+    const r = await drive(launch, base, outputDir, withLaunch);
+    console.log(name + ' tabs: ' + JSON.stringify(r.tabsText || r.error || ''));
+    return r;
+  };
+  const ours = await run('ours', true);
+  const control = await run('control', false);
+  server.close();
+  const v = judge(ours, control);
+  v.lines.forEach((l) => console.log(l));
+  console.log(v.ok ? 'GREEN' : 'RED');
+  return v.ok ? 0 : 1;
+}
+
+module.exports = { judge, tabLines, downloadRef, launchFor, CALL_CAP_MS };
+
+if (require.main === module) {
+  main().then((code) => process.exit(code), (e) => { console.log('RED: ' + ((e && e.stack) || e)); process.exit(1); });
+}

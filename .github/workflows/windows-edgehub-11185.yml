@@ -1,0 +1,90 @@
+# kosmos#11185 (split from #11182 part 2): the Edge downloads hub must stay shut after an agent's download.
+#
+# #10970 stopped the hub with one launch switch naming an Edge feature (engine/agentbrowser.js EDGE_FEATURES). An Edge
+# update can rename or drop that feature, the hub comes back, and closing it hung an agent's browser for its whole idle
+# limit. tools/windows/edgehub-guard-11185.js installs and starts the pinned browser server as Kosmos does, downloads
+# one file with and without our launch file, and is red when ours leaves a second tab, when the download does not land,
+# when a close by index does not return, or when the control shows no hub (an unarmed check is red, never green).
+#
+# Its own job, not a test file: a file that tests for Windows joins every PR's Windows job (tools/windows-tests.js), and
+# an Edge update or a registry hiccup there would stop every merge for something outside the PR. Here it runs weekly,
+# by hand, and on a pull request that changes what it checks. windows-latest goes only to GitHub-hosted machines here
+# (the repo's own runners are self-hosted macOS), and the script refuses unless RUNNER_ENVIRONMENT is github-hosted.
+# A scheduled red files a card, or comments on the open one (label edge-downloads-hub-red).
+# GitHub disables a schedule after 60 days without repository activity, so silence is not green: read the run list.
+
+name: windows-edgehub-11185
+
+on:
+  schedule:
+    - cron: '0 11 * * 1'   # Mondays 11:00 UTC, 05:00 CST / 06:00 CDT
+  workflow_dispatch:
+  push:   # MEASURE-ONLY, removed before review
+    branches: [edgeguard-11185]
+  pull_request:
+    paths:
+      - engine/agentbrowser.js
+      - tools/windows/edgehub-guard-11185.js
+      - .github/workflows/windows-edgehub-11185.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-edgehub-11185-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  guard:
+    name: Edge downloads hub stays shut (11185)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: keep LF line endings for the checkout below, as shipped
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: which runner is this
+        shell: bash
+        run: |
+          echo "runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          echo "image:  ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: one download, with and without our launch file
+        shell: bash
+        run: node tools/windows/edgehub-guard-11185.js
+
+  card:
+    needs: guard
+    if: always() && github.event_name == 'schedule' && needs.guard.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: file or comment on the card
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RESULT: ${{ needs.guard.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          label=edge-downloads-hub-red
+          gh label create "$label" --repo "$REPO" --color B60205 \
+            --description "The weekly Windows check that Edge's downloads hub stays shut is not green (#11185)" 2>/dev/null || true
+          body="The weekly check that Edge's downloads hub stays shut after an agent's download ended \"$RESULT\": $RUN_URL
+          Its log names the Edge version and which check went red. Background: #10970 (the switch), #11185 (this check)."
+          open=$(gh issue list --repo "$REPO" --label "$label" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPO" --body "$body"
+          else
+            gh issue create --repo "$REPO" --label "$label" --label windows \
+              --title "Windows: the weekly Edge downloads-hub check is not green" --body "$body"
+          fi
