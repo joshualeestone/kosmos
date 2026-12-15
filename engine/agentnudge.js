@@ -156,7 +156,7 @@ function sharedMarkFacts(t, part, parts, now, tasks) {
   const ownOf = (y) => ((y.addedVia || y.id !== 1) && typeof y.sentence === 'string' && y.sentence.trim() && y.sentence.trim() !== task ? y.sentence.trim() : null);
   const ms = Date.parse(t.builtAt);
   const results = tasks.checkResultsOf(t) || [];
-  const others = open.filter((y) => y.who !== part.who && ownOf(y)).map((y) => ({ who: y.who, sentence: ownOf(y) }));
+  const others = open.filter((y) => y.who !== part.who).map((y) => ({ who: y.who, sentence: ownOf(y) })).filter((o) => o.sentence);
   return { shared: {
     atWords: Number.isFinite(ms) ? require('./taskrepeat').whenWords(ms, now) : '',
     own: ownOf(part),
@@ -187,7 +187,8 @@ function sharedMarkedLine(s, markedBy, command) {
   const shown = s.openChecks.map((c) => c.n + (c.text ? ' ("' + plainWords(c.text, 60) + '")' : ''));
   const checks = shown.length ? ' Its done-when checks not yet reported met: ' + shown.join(', ') + '.' : '';
   if (!markedBy) {
-    return ' It is already marked built' + when + ', but the mark carries no name, so it covers nobody.' + checks
+    return ' It is already marked built' + when + ', but the mark carries no name, so it covers nobody.'
+      + (s.own ? ' Your own part, "' + plainWords(s.own, SENTENCE_CAP) + '", is still open.' : '') + checks
       + ' If your part is done, mark it again from your own session ' + command + '.';
   }
   const head = ' It is already marked built by ' + markedBy + when;
@@ -202,9 +203,10 @@ function sharedMarkedLine(s, markedBy, command) {
 }
 
 function nudgeText(part) {
-  /* kosmos#11144: on a shared task the opening quotes the task's own words and the marked line names the part. */
+  /* kosmos#11144: on a shared task the opening quotes the task's own words (the part's when the task has none), and the
+     marked line names this agent's own part, named mark or not. */
   const shared = part.marked && part.marked.shared ? part.marked.shared : null;
-  const words = plainWords(shared ? shared.task : part.sentence, SENTENCE_CAP);
+  const words = plainWords(shared && shared.task ? shared.task : part.sentence, SENTENCE_CAP);
   /* #4771 (review 2): the agent in Josh's 0.7.15 report was nudged here about a project its person had paused in the
      room. Its instructions teach `kosmos project pause` only after they are next re-written, so the nudge, which
      reaches a running agent at exactly that moment, names the verb too. */
