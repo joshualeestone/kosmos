@@ -116,7 +116,8 @@ function drive(launch, base, outputDir, withClose) {
     const finish = (res) => {
       try { child.kill(); } catch { /* already gone */ }
       let files = [];
-      try { files = fs.readdirSync(outputDir).filter((f) => f.endsWith('.csv')); } catch { /* none */ }
+      try { files = fs.readdirSync(outputDir, { recursive: true }).map(String).filter((f) => f.endsWith('.csv')); } catch { /* none */ }
+      try { console.log('  output folder: ' + JSON.stringify(fs.readdirSync(outputDir, { recursive: true }).map(String))); } catch { /* none */ }
       resolve(Object.assign({ files }, res));
     };
     (async () => {
@@ -127,7 +128,8 @@ function drive(launch, base, outputDir, withClose) {
       const snap = snapshotPath(page.text);
       const ref = downloadRef(snap ? fs.readFileSync(snap, 'utf8') : page.text);
       if (!ref) throw new Error('the page snapshot named no download link: ' + JSON.stringify(page.text.slice(0, 300)));
-      await tool('browser_click', { element: 'download link', ref });
+      const clicked = await tool('browser_click', { element: 'download link', ref });
+      console.log('  click: ' + JSON.stringify(clicked.text.slice(0, 600)));
       await new Promise((r) => setTimeout(r, 4000));
       const tabs = await tool('browser_tabs', { action: 'list' });
       let closeMs = null;
