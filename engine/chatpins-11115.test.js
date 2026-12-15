@@ -50,7 +50,7 @@ test('#11115: a pin keeps the row, who set it, when, and the start of its words'
   assert.equal(r.replaced, null);
   assert.deepEqual(pins.pinOf('leo'), {
     at: AT2, from: 'leo', by: 'the person', setAt: '2026-12-14T11:00:00.000Z',
-    excerpt: 'We ship on Friday.\nThe notes go out the day before.',
+    excerpt: 'We ship on Friday.\nThe notes go out the day before.', cut: false,
   });
   assert.equal(pins.pinOf('mara'), null, 'another conversation is untouched');
 });
@@ -239,9 +239,12 @@ test('#11115: pinWords gives the whole of a 281-character pinned message; the pi
 
 test('#11115: a pin says cut only when the words were longer than 280; two rows at its time give no whole words', () => {
   writeThread('leo', [{ at: AT1, from: 'leo', text: 'a'.repeat(280) }, { at: AT2, from: 'leo', text: 'b'.repeat(281) }]);
-  assert.equal(pins.setPin('leo', { at: AT1, from: 'leo', by: 'leo' }).pin.cut, undefined, 'exactly 280 is not cut');
+  assert.equal(pins.setPin('leo', { at: AT1, from: 'leo', by: 'leo' }).pin.cut, false, 'exactly 280 is not cut');
+  assert.equal(pins.pinOf('leo').cut, false, 'cut: false is kept in the file, so no reader falls back to the length');
   assert.equal(pins.setPin('leo', { at: AT2, from: 'leo', by: 'leo' }).pin.cut, true);
   assert.equal(pins.pinOf('leo').cut, true, 'cut is kept in the file');
   writeThread('leo', [{ at: AT2, from: 'leo', text: 'b'.repeat(281) }, { at: AT2, from: 'leo', text: 'another at the same time' }]);
-  assert.equal(pins.pinWords('leo').status, 'unreadable');
+  const two = pins.pinWords('leo');
+  assert.equal(two.status, 'ambiguous');
+  assert.equal(two.pin.at, AT2);
 });
