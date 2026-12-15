@@ -457,6 +457,8 @@ struct MessageActionTarget: Identifiable {
     var blockName: String = ""
     // kosmos#11129: "Pin to the top" on a room's post (kosmos#11035); runs once the sheet has gone. nil hides it.
     var pin: (() -> Void)? = nil
+    // kosmos#11129: the Pin row's words: the room's by default, "Pin as the current decision" in a direct chat (kosmos#11115).
+    var pinLabel: String = Board.roomPinAction
 }
 
 private struct MessageActionsOpenKey: EnvironmentKey { static let defaultValue: ((MessageActionTarget) -> Void)? = nil }
@@ -687,7 +689,7 @@ struct MessageActionsSheet: View {
                 row("Reply", "arrowshape.turn.up.left") { after(reply); dismiss() }
             }
             if let pin = target.pin {
-                row(Board.roomPinAction, "pin") { after(pin); dismiss() }
+                row(target.pinLabel, "pin") { after(pin); dismiss() }
             }
             if !target.text.isEmpty {
                 row("Copy text", "doc.on.doc") {
@@ -996,7 +998,7 @@ struct MessageActions: ViewModifier {
                     // KOSMOS_SAMPLE_MINE=<emoji> (Mona Lisa's #7419 shot): that quick reaction shows as already the person's.
                     if let mine = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MINE"], !mine.isEmpty {
                         t = MessageActionTarget(mine: t.mine.union([mine]), react: t.react, reply: t.reply, text: t.text, delete: t.delete,
-                                                report: t.report, block: t.block, blockName: t.blockName, pin: t.pin)
+                                                report: t.report, block: t.block, blockName: t.blockName, pin: t.pin, pinLabel: t.pinLabel)
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { opened = t.id; open?(t) }
                     if want == "more" { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { NotificationCenter.default.post(name: .sampleSheetMore, object: nil) } }
@@ -1025,14 +1027,15 @@ struct MessageActionsAccessibility: ViewModifier {
 extension View {
     func messageActions(mine: Set<String>, react: ((String) -> Void)?, reply: (() -> Void)?, text: String,
                         delete: (() -> Void)? = nil, report: (() -> Void)? = nil, block: (() -> Void)? = nil,
-                        blockName: String = "", pin: (() -> Void)? = nil) -> some View {
+                        blockName: String = "", pin: (() -> Void)? = nil, pinLabel: String = Board.roomPinAction) -> some View {
         modifier(MessageActions(target: { MessageActionTarget(mine: mine, react: react, reply: reply, text: text, delete: delete,
-                                                                report: report, block: block, blockName: blockName, pin: pin) }))
+                                                                report: report, block: block, blockName: blockName, pin: pin, pinLabel: pinLabel) }))
     }
     func messageActionsHost() -> some View { modifier(MessageActionsHost()) }
     func messageLinksHost() -> some View { modifier(MessageLinksHost()) }   // kosmos#10605
     func messageActionsAccessibility(mine: Set<String>, react: ((String) -> Void)?, reply: (() -> Void)?, text: String,
-                                     delete: (() -> Void)? = nil) -> some View {
-        modifier(MessageActionsAccessibility(target: { MessageActionTarget(mine: mine, react: react, reply: reply, text: text, delete: delete) }))
+                                     delete: (() -> Void)? = nil, pin: (() -> Void)? = nil, pinLabel: String = Board.roomPinAction) -> some View {
+        modifier(MessageActionsAccessibility(target: { MessageActionTarget(mine: mine, react: react, reply: reply, text: text, delete: delete,
+                                                                           pin: pin, pinLabel: pinLabel) }))
     }
 }

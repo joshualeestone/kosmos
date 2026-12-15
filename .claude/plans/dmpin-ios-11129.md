@@ -1,0 +1,54 @@
+# dmpin-ios-11129: the iPhone shows and sets a direct conversation's current decision
+
+Card: kosmos#11129, the direct-conversation half. Renet Tilley holds the card and built the room half (PR #11137, branch
+iospins-11129); this branch is stacked on hers and goes in after it. Split agreed with her 12-14 19:54: mine are
+BoardLogic.swift, BoardClient.swift and ChatView.swift; ComposerExtras.swift is shared (her `pin` on the long-press
+sheet is reused, with a label so a direct chat says its own words); her room files are not touched. The server and the
+board's page are Baron's #11128 (kosmos#11115): this follows its routes and words.
+
+## What the server gives (PR #11128)
+- GET /api/agent/<name>/thread carries `pinned`: { at, from, by, setAt, excerpt, cut }, or null. The answer's ETag hashes
+  the whole body, `pinned` included, so a pin change reaches a phone whose rows did not change.
+- POST .../thread/pin { at, from, ifNone?, agentRow? }: 200 { ok, pin, replaced? }; 404 no message at that time; 409 two
+  share it, or (ifNone) a newer decision since, with newer: true.
+- POST .../thread/unpin { at, from }: 200 { ok, cleared }; 409 newer: true when another decision was pinned meanwhile.
+- GET .../thread/pin: { pinned, words } (the whole message), or { pinned, words: null, ambiguous: true }.
+
+## What the phone does, as the board's page does
+1. A "Current decision" strip above the conversation: who wrote it ("You", or the agent's shown name), the words cut to one
+   line, who pinned it ("pinned by you", "pinned by <name>", or "pinned"), and Unpin. A tap opens it to the whole text;
+   when the excerpt may be cut it reads the whole message once per pin, and says "Shortened..." in the board's words
+   until it has it or when it cannot. Opening also goes to the message when it is loaded, centred, with the 1.8 s gold
+   ring the room uses for a reply's jump.
+2. "Pin as the current decision" in a direct message's long-press sheet and its VoiceOver actions, on the rows the board
+   offers it on: the person's own message with a time (not from an earlier part), or the agent's with a time that is not a
+   question and not Kosmos's own notice in its name (`kosmos: true`, which the server refuses). The person's row is sent
+   with from '' and the agent's with the conversation's name; an agent row that answers 404 (kept under an earlier name)
+   is asked again by time among the agent's rows (agentRow), never the person's.
+3. Unpin names the pin shown; a 409 newer leaves the newer one and says so. After an Unpin the strip says "Unpinned the
+   current decision." with Undo for eight seconds; Undo pins the same message again with ifNone, so it never overwrites a
+   decision pinned since. A new pin ends a waiting Undo.
+4. Words are the board's (web/index.html), checked from the page by the logic suite so the two cannot drift.
+
+## Decisions
+- The pin lives in ChatView's own state, taken from each whole or first-page read and the kept copy, not read back off
+  `thread`. Several client and sample paths rebuild a Thread without it; this way none can make the strip blink. The four
+  BoardLogic helpers that rebuild a Thread still carry it.
+- A read that started before a pin, Unpin or Undo was answered does not replace the strip (Renet's roomPinsReadApplies,
+  reused: it is a rule about read numbers, not rooms).
+- Refusals go on the composer line, as a delete's do, and a later pin that works takes its own line away. Successes are
+  announced to VoiceOver only, as a reaction's are.
+- The strip is capped at 40% of the chat's height (Renet's Board.roomPinsMaxShare, the board's 40vh) and scrolls past it.
+- Rejected: a second sheet slot for the direct pin (Renet asked for one slot with a label); a fixed-height strip (Renet's
+  review found it took 40% of the room for one line).
+
+## Weakest premise
+The design shots and UI tests run only on the CI hosted Macs (no simulator on the fleet Mac while Josh uses Kosmos), so
+the strip's look and the jump to the message are judged there, not here. The logic suite runs here.
+
+## Tests
+- ios/LogicTests/main.swift, a kosmos#11129 section: the `pinned` read (and a read without it, and a malformed one), the
+  gate, the requests and their bodies, the answers and refusals, the whole-message read, who and pinned-by, the words
+  against web/index.html, and the view wiring by source text.
+- ios/LogicTests/room/main.swift: Renet's check of the sheet's Pin row, updated to the labelled line, asserting the same.
+- DesignShotsUITests: the strip, opened, and the Undo line (KOSMOS_SAMPLE_DMPIN=1), light and dark, on CI.

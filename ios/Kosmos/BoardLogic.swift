@@ -2183,6 +2183,9 @@ enum Board {
         var automatic = false
         // kosmos#10857: set on the wake hello (who is then .kosmos); nil on every other row.
         var wake: Wake? = nil
+        // kosmos#11129: Kosmos's own notice in the agent's name (`kosmos: true` on an agent's row), which takes no pin (the
+        // server's chatpins skips it, and the board's menu offers none).
+        var kosmosNotice = false
         // Reply and reactions only on this agent's own messages, not a question (server.js: a reply_to must be the
         // agent's or the person's, never a question; chat.reactDirect: only `from === name`), as the board's hover bar.
         func answerable(by session: String) -> Bool {
@@ -2317,7 +2320,7 @@ enum Board {
         }
     }
     static func withReactions(_ thread: Thread, at: String, pills: [ChatReaction]) -> Thread {
-        Thread(rows: withReactions(thread.rows, at: at, pills: pills), olderCount: thread.olderCount, choices: thread.choices)
+        Thread(rows: withReactions(thread.rows, at: at, pills: pills), olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned)
     }
 
     // MARK: An unsent draft (kosmos#8958; the board's dm-draft, kosmos#6717)
@@ -2362,7 +2365,7 @@ enum Board {
 
     // The dismissed draft taken out at once (the next read confirms).
     static func withoutDraft(_ thread: Thread, id: String) -> Thread {
-        Thread(rows: thread.rows.filter { $0.draftId != id }, olderCount: thread.olderCount, choices: thread.choices)
+        Thread(rows: thread.rows.filter { $0.draftId != id }, olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned)
     }
 
     // MARK: Deleting the person's own message (kosmos#7614, Josh 10-30; the routes are Mona Lisa's, contract on the card)
@@ -2419,7 +2422,160 @@ enum Board {
     // with that `at`, never an agent's that happens to share the time.
     static func withoutMessage(_ rows: [ChatRow], at: String) -> [ChatRow] { rows.filter { !($0.atRaw == at && $0.who == .person) } }
     static func withoutMessage(_ thread: Thread, at: String) -> Thread {
-        Thread(rows: withoutMessage(thread.rows, at: at), olderCount: thread.olderCount, choices: thread.choices)
+        Thread(rows: withoutMessage(thread.rows, at: at), olderCount: thread.olderCount, choices: thread.choices, pinned: thread.pinned)
+    }
+
+    // MARK: A direct conversation's current decision (kosmos#11129; the board's kosmos#11115, PR #11128)
+
+    // The thread read's `pinned`: { at, from, by, setAt, excerpt, cut }. `from` is '' for the person's message and the
+    // agent's name for its own; `by` is "the person", an agent's name, or '' for a process nobody could name. `cut` is the
+    // server's word on whether the excerpt is shortened; a pin kept before it said so has none (nil).
+    struct DMPin: Equatable {
+        let at: String
+        let from: String
+        let by: String
+        let setAt: String
+        let excerpt: String
+        let cut: Bool?
+    }
+    // The excerpt's length in code points (engine/chatpins.js EXCERPT_MAX, the board's DM_PIN_EXCERPT).
+    static let dmPinExcerptMax = 280
+    static let dmPinUndoSeconds: TimeInterval = 8   // the board's setTimeout(expire, 8000)
+
+    // A pin is read only with a time to name it by, as the board's dmPinSet.
+    static func parseDMPin(_ any: Any?) -> DMPin? {
+        guard let p = any as? [String: Any], let at = p["at"] as? String, !at.isEmpty else { return nil }
+        return DMPin(at: at, from: p["from"] as? String ?? "", by: p["by"] as? String ?? "", setAt: p["setAt"] as? String ?? "",
+                     excerpt: p["excerpt"] as? String ?? "", cut: p["cut"] as? Bool)
+    }
+    // One pin from another: its message and when it was set (the board's dmPinKey).
+    static func dmPinKey(_ p: DMPin) -> String { [p.at, p.from, p.setAt].joined(separator: "|") }
+    // Whether the excerpt may be shortened: the server's `cut`, else judged by length as the board does (Array.from counts
+    // code points, so unicodeScalars here).
+    static func dmPinMayBeCut(_ p: DMPin) -> Bool { p.cut ?? (p.excerpt.unicodeScalars.count >= dmPinExcerptMax) }
+
+    // The rows the board offers "Pin as the current decision" on (its hasDmPin): the person's own message with a time, not
+    // from an earlier part (it has no ".rxns" there); or the agent's with a time that is not a question and not Kosmos's own
+    // notice in its name. Never Kosmos's own line.
+    static func dmPinOk(_ row: ChatRow) -> Bool {
+        guard !(row.atRaw ?? "").isEmpty, !row.kosmosNotice else { return false }
+        switch row.who {
+        case .person: return !row.earlierPart
+        case .agent: return row.wayThrough != .question && row.wayThrough != .permission
+        case .kosmos: return false
+        }
+    }
+    // The sender the pin names: '' for the person's row, the conversation's name for the agent's (the board's dmPinMessage).
+    static func dmPinFrom(_ row: ChatRow, session: String) -> String { row.who == .person ? "" : session }
+    // The row a pin names, among those shown, so opening the strip can go to it: same time, and the person's row for
+    // from '' or an agent's otherwise. nil when it is not loaded.
+    static func dmPinRow(_ p: DMPin, in rows: [ChatRow]) -> ChatRow? {
+        rows.last { $0.atRaw == p.at && (p.from.isEmpty ? $0.who == .person : $0.who == .agent) }
+    }
+
+    // A pin as the Mac keeps one for `row`, pinned by the person now: for the Debug sample chats, which have no Mac.
+    static func sampleDMPin(_ row: ChatRow, session: String, now: Date = Date()) -> DMPin {
+        let scalars = row.text.unicodeScalars
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return DMPin(at: row.atRaw ?? "", from: dmPinFrom(row, session: session), by: "the person", setAt: f.string(from: now),
+                     excerpt: String(String.UnicodeScalarView(scalars.prefix(dmPinExcerptMax))), cut: scalars.count > dmPinExcerptMax)
+    }
+
+    // POST /api/agent/<name>/thread/pin { at, from?, ifNone?, agentRow? }. `from` nil asks for any one message at that time.
+    static func dmPinRequest(mac: URL, session: String, at: String, from: String?, ifNone: Bool = false, agentRow: Bool = false) -> URLRequest? {
+        guard isAgentSession(session), !at.isEmpty, at.count <= 64 else { return nil }   // chatpins AT_MAX
+        var body: [String: Any] = ["at": at]
+        if let from { body["from"] = from }
+        if ifNone { body["ifNone"] = true }
+        if agentRow { body["agentRow"] = true }
+        return dmPinPost(mac: mac, path: "/api/agent/\(session)/thread/pin", body: body)
+    }
+    // POST .../thread/unpin { at, from }: only the pin shown comes off; a newer one stays (409, newer).
+    static func dmUnpinRequest(mac: URL, session: String, at: String, from: String) -> URLRequest? {
+        guard isAgentSession(session), !at.isEmpty, at.count <= 64 else { return nil }
+        return dmPinPost(mac: mac, path: "/api/agent/\(session)/thread/unpin", body: ["at": at, "from": from])
+    }
+    private static func dmPinPost(mac: URL, path: String, body: [String: Any]) -> URLRequest {
+        var r = URLRequest(url: URL(string: path, relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return r
+    }
+    // GET .../thread/pin: the whole of the pinned message, for a decision longer than its excerpt.
+    static func dmPinWholeRequest(mac: URL, session: String) -> URLRequest? {
+        guard isAgentSession(session) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/agent/\(session)/thread/pin", relativeTo: mac)!.absoluteURL)
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.timeoutInterval = 10   // the board's: a read that never answers ends as a failed one after 10 seconds
+        return r
+    }
+
+    // A pin or Undo's answer (the board's dmPinSend): status 0 when none came.
+    struct DMPinAnswer: Equatable {
+        let status: Int
+        let pin: DMPin?
+        let replaced: Bool
+        let newer: Bool
+        var ok: Bool { (200..<300).contains(status) }
+    }
+    static func dmPinAnswer(status: Int, body: Data?) -> DMPinAnswer {
+        let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let ok = (200..<300).contains(status)
+        return DMPinAnswer(status: status, pin: ok ? parseDMPin(obj?["pin"]) : nil, replaced: ok && obj?["replaced"] != nil && !(obj?["replaced"] is NSNull),
+                           newer: !ok && (obj?["newer"] as? Bool) == true)
+    }
+    // An Unpin's answer: done, a newer decision left pinned (409 newer), or failed.
+    enum DMUnpinAnswer: Equatable { case done, newer, failed }
+    static func dmUnpinAnswer(status: Int, body: Data?) -> DMUnpinAnswer {
+        if (200..<300).contains(status) { return .done }
+        let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        return (obj?["newer"] as? Bool) == true ? .newer : .failed
+    }
+    // The whole-message read, for the pin with `key` (the board's dmPinFetchWhole): its words, or that two messages now
+    // share its time, or that it could not be read (another pin answered, no answer, or anything else).
+    enum DMPinWhole: Equatable { case words(String), ambiguous, failed }
+    static func dmPinWhole(status: Int, body: Data?, key: String) -> DMPinWhole {
+        guard (200..<300).contains(status), let obj = body.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }),
+              let p = parseDMPin(obj["pinned"]), dmPinKey(p) == key else { return .failed }
+        if let w = obj["words"] as? String { return .words(w) }
+        return (obj["ambiguous"] as? Bool) == true ? .ambiguous : .failed
+    }
+
+    // The board's words (web/index.html, kosmos#11115), so the phone and the board say one thing.
+    static let dmPinHeading = "Current decision"
+    static let dmPinAction = "Pin as the current decision"
+    static let dmUnpinned = "Unpinned the current decision."
+    static let dmRepinned = "Pinned the current decision again."
+    static let dmUnpinNewer = "A newer decision was pinned meanwhile, so it was left pinned."
+    static let dmUnpinFailed = "We could not unpin it. Try again."
+    static func dmPinned(replaced: Bool) -> String {
+        replaced ? "Pinned as the current decision, in place of the one before." : "Pinned as the current decision."
+    }
+    static func dmPinRefusal(_ a: DMPinAnswer) -> String {
+        if a.newer { return "A newer decision was pinned meanwhile, so the earlier one was not put back." }
+        return a.status == 404 ? "That message is no longer in this conversation, so it cannot be pinned."
+            : a.status == 409 ? "Two messages here share that time, so we could not tell which one to pin."
+            : "We could not pin it. Try again."
+    }
+    // The opened strip's line when the words shown are not the whole message (the board's .pj-pin-short).
+    static func dmPinShortened(_ whole: DMPinWhole?) -> String {
+        switch whole {
+        case .ambiguous: return "Shortened to its first \(dmPinExcerptMax) characters: two messages now share its time, so the whole one cannot be told apart."
+        case .failed: return "Shortened to its first \(dmPinExcerptMax) characters: the whole message could not be read just now. Close it and open it again to try again."
+        default: return "Shortened: reading the whole message."
+        }
+    }
+    // Who wrote it and who pinned it, by the names the chat shows (the board's dmWho): the conversation's agent by its shown
+    // name, any other sender (an earlier name) as the Mac names it.
+    static func dmPinWho(_ p: DMPin, session: String, name: String) -> String {
+        p.from.isEmpty ? "You" : (p.from == session ? name : p.from)
+    }
+    static func dmPinBy(_ p: DMPin, session: String, name: String) -> String {
+        if p.by == "the person" { return "pinned by you" }
+        if p.by.isEmpty { return "pinned" }
+        return "pinned by " + (p.by == session ? name : p.by)
     }
 
     // pjReplyWords: the first non-empty line, at most two marks on a letter, cut to 80 code points with an ellipsis.
@@ -3283,6 +3439,8 @@ enum Board {
         let olderCount: Int
         // The question's buttons, when the Mac says they can be pressed now (#7016).
         var choices: Choices? = nil
+        // kosmos#11129: the conversation's current decision (kosmos#11115), nil when none is pinned.
+        var pinned: DMPin? = nil
     }
 
     // MARK: Answering a question (kosmos#7016; the board's dmChoicesFrom, dmChoicesHtml and dmChoicePress)
@@ -3420,7 +3578,7 @@ enum Board {
     }
     // No thread read, no buttons (dropChoices): the thread without its buttons and without any row's Deny.
     static func withoutChoices(_ t: Thread) -> Thread {
-        Thread(rows: t.rows.map { var r = $0; r.denyOnly = nil; return r }, olderCount: t.olderCount)
+        Thread(rows: t.rows.map { var r = $0; r.denyOnly = nil; return r }, olderCount: t.olderCount, pinned: t.pinned)
     }
 
     // kosmos#8952: a question or permission row with no buttons opens nothing: the board draws none for it either (the same
@@ -3633,7 +3791,7 @@ enum Board {
         else { return nil }
         let parsed = parseRows(rows, idPrefix: "")
         let older = (obj["olderCount"] as? NSNumber)?.intValue ?? 0
-        return Thread(rows: parsed, olderCount: max(0, older), choices: parseChoices(obj))
+        return Thread(rows: parsed, olderCount: max(0, older), choices: parseChoices(obj), pinned: parseDMPin(obj["pinned"]))
     }
 
     // The rows of a read. `idPrefix` keeps an earlier page's ids apart from the latest read's and from each other.
@@ -3686,7 +3844,8 @@ enum Board {
                            draftId: way == .draft && kind == "kosmos" ? draftId(row["draftId"]) : nil,
                            options: who == .agent && from != nil && kind == nil ? parseReplyOptions(row["options"]) : [],
                            automatic: who == .person && isTrue(row["automatic"]),
-                           wake: isWake ? wakeState(row["delivery"]) : nil)
+                           wake: isWake ? wakeState(row["delivery"]) : nil,
+                           kosmosNotice: who == .agent && isTrue(row["kosmos"]))
         }
     }
 

@@ -176,4 +176,46 @@ final class DesignShotsUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    // kosmos#11129 (the direct half): a conversation's current decision. KOSMOS_SAMPLE_DMPIN=1 pins Dana's newest reply, so
+    // the strip shows closed, then opened (which goes to the message and rings it), then after Unpin with its Undo.
+    func testADirectConversationPin() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_DMPIN": "1"], dark: dark)
+            let unpin = app.buttons["Unpin the current decision"]
+            XCTAssertTrue(unpin.waitForExistence(timeout: 30), "the current decision is not showing")
+            XCTAssertTrue(app.staticTexts["Current decision"].exists, "the strip has no heading")
+            XCTAssertTrue(app.staticTexts["pinned by you"].exists, "the strip does not say who pinned it")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "11129-dm-pin", dark: dark)
+            let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dana '")).firstMatch
+            XCTAssertTrue(line.waitForExistence(timeout: 5), "the decision's line is not a button")
+            line.tap()
+            Thread.sleep(forTimeInterval: 0.6)   // opened, and the ring is on (it lasts 1.8 s)
+            keep(app, "11129-dm-pin-open", dark: dark)
+            unpin.tap()
+            let undo = app.buttons["Undo unpin the current decision"]
+            XCTAssertTrue(undo.waitForExistence(timeout: 10), "Unpin offered no Undo")
+            XCTAssertTrue(app.staticTexts["Unpinned the current decision."].exists, "the strip does not say it was unpinned")
+            keep(app, "11129-dm-unpinned", dark: dark)
+            app.terminate()
+        }
+    }
+
+    // kosmos#11129: a direct message's long-press sheet, whose Pin row says the direct chat's words.
+    func testADirectMessageSheetWithPin() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_SHEET": "1"], dark: dark)
+            let pin = app.buttons["Pin as the current decision"]
+            XCTAssertTrue(pin.waitForExistence(timeout: 30), "the sheet did not open with Pin as the current decision")
+            XCTAssertFalse(app.buttons["Pin to the top"].exists, "the direct chat's sheet says the room's words")
+            let copy = app.buttons["Copy text"]
+            XCTAssertTrue(copy.waitForExistence(timeout: 5) && copy.isHittable, "the sheet's last row is not on screen")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "11129-dm-sheet", dark: dark)
+            app.terminate()
+        }
+    }
 }
