@@ -34,7 +34,8 @@ kosmos#10063.
 
 - A row at or before the page's oldest time: an earlier page, or one sharing the edge's time. The page cannot speak for it.
 - A row with no stored time, or one not in plain ISO Z; every row when a paged page has no timed row.
-- Every row when the Mac says it could not read all of the room (`Page.partial`).
+- Every row when the Mac says it could not read all of the room (`Page.partial`). A defence only: today's room route
+  answers an unreadable log with a 503, which is a failed read before any merge.
 - A post on its way or refused: never in these rows (`RoomsPoller.pending`).
 - Who spoke (`stampSpeakers`) compares with every id the room has shown, which only grows, so a row that goes and comes
   back is not taken as a new post.
@@ -43,6 +44,9 @@ kosmos#10063.
 
 - A post further up, on an earlier page already loaded, stays until the room is opened again: no refresh reads those rows.
   If it is the very row the earlier-page cursor names, reading further back fails until then, as before this change.
+- A Kosmos line has no id of its own: its identity is its time and its place among rows of that exact time. If a row
+  sharing the time of the page's first row goes, such a line can show twice until the room is opened again, as before
+  this change and as on the iPhone. Past the edge the stale copy goes.
 - At the live start, rows the page lacks go even when nothing on that page is drawn, as reopening the room would show.
 - Two reads whose snapshots the Mac took in reverse order could drop a post for one refresh. It comes back at the next.
 
