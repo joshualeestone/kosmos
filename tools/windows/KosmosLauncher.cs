@@ -3015,6 +3015,10 @@ class KosmosLauncher
             shellLink.SetWorkingDirectory(workingDirectory);
             shellLink.SetIconLocation(exe, 0);
             shellLink.SetDescription(ShortcutDescription);
+            // kosmos#11106: set explicitly, so what is written and what StartMenuShortcutAlreadySays requires agree by
+            // construction rather than by the shell's defaults.
+            shellLink.SetHotkey(0);
+            shellLink.SetShowCmd(1);   // SW_SHOWNORMAL
             ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(at, true);
             return null;
         }

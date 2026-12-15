@@ -44,4 +44,6 @@ on Windows CI is what shows which.
 
 ## Done when
 On Windows, a hand-off with nothing to change leaves Kosmos.lnk and engine-path byte-identical with their old
-times (Homer's box), and the probe test is green on Windows CI.
+times (Homer's box), the skipped shortcut still opens Kosmos from the Start menu (a skip keeps the shortcut's stored
+ID list as it was), and the probe test is green on Windows CI. Refresh now sets the hotkey (none) and the window
+(normal) explicitly, so the write and the compare agree by construction.
