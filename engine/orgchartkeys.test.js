@@ -511,25 +511,25 @@ test('kosmos#11130: the fallback reads the flat error shape, never follows a Sto
     assert.equal(stopped.ok, false);
     assert.equal(seen.length, 1, 'nothing is sent after the person pressed Stop');
   } finally { console.warn = warn; }
-  keys.setTimeoutMs(4000);   // the fallback's floor is then a quarter of it, 1 s
+  keys.setTimeoutMs(8000);   // the fallback's floor is then a quarter of it, 2 s
   try {
     // A first answer that leaves under the floor: no second request.
     seen = [];
-    reply = () => ({ status: 404, body: { error: { code: 'model_not_found' } }, delay: 3300 });
+    reply = () => ({ status: 404, body: { error: { code: 'model_not_found' } }, delay: 6600 });
     const late = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
     assert.match(late.because, /cannot use gpt-6\.3-astra/, late.because);
     assert.equal(seen.length, 1, 'too little time left for the fallback');
-    // A fallback that runs gets only what the first request left: the read ends at the 4 s budget, not 1.6 s + 4 s.
+    // A fallback that runs gets only what the first request left: the read ends at the 8 s budget, not 3.2 s + 8 s.
     seen = [];
     reply = () => (model() === 'gpt-6.3-astra'
-      ? { status: 404, body: { error: { code: 'model_not_found' } }, delay: 1600 }
-      : { status: 200, body: ANSWER.openai(), delay: 10000 });
+      ? { status: 404, body: { error: { code: 'model_not_found' } }, delay: 3200 }
+      : { status: 200, body: ANSWER.openai(), delay: 20000 });
     const t0 = Date.now();
     const slow = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
     const took = Date.now() - t0;
     assert.equal(seen.length, 2);
     assert.match(slow.because, /took too long/, slow.because);
-    assert.ok(took < 4800, 'one budget for the whole read, took ' + took + ' ms');
+    assert.ok(took < 9600, 'one budget for the whole read, took ' + took + ' ms');
   } finally { keys.setTimeoutMs(null); }
 });
 
