@@ -117,9 +117,27 @@ for (const v of VERBS) {
       checkRefusal(v, await fromFile(v.args), v.name + ', a < file');   // also what a heredoc is there, in Git Bash or zsh
       checkRefusal(v, await node(v.args, 'ignore'), v.name + ', CONTROL the null device');
       assert.deepEqual(b.posted, [], 'something reached the board');
+      await fromFile(v.send);
+      assert.equal(b.posted.length, 1, 'CONTROL: the command the last line names did not send');
+      assert.ok(b.posted[0].body.includes(WORDS), 'CONTROL: the file was not what was sent: ' + b.posted[0].body);
     } finally { await b.close(); }
   });
 }
+
+test('#11139 Mac: --help opens with the usage, not with "Nothing was sent" (the bare verb still says it)', { skip: SKIP }, async () => {
+  for (const verb of ['msg', 'post', 'reply']) {
+    const help = await run(MAC_CLI, [verb, '--help'], 9, 'ignore');
+    assert.equal(help.code, 0, verb + ': ' + help.out);
+    assert.match(help.out.trim(), new RegExp('^Usage: kosmos ' + verb + ' '), verb + ' --help');
+    assert.doesNotMatch(help.out, /Nothing was (sent|posted)/, verb + ' --help');
+    const bare = await run(MAC_CLI, [verb], 9, 'ignore');
+    assert.equal(bare.code, 2, verb + ': ' + bare.out);
+    assert.match(bare.out.trim(), /^Nothing was (sent|posted): /, verb + ' run bare');
+  }
+  // kosmos#7980: the help mark left in somebody's environment does not hide the line from a message that did not go.
+  const child = await run('/bin/sh', ['-c', 'KOSMOS_HELP_REDISPATCH=1 "$@"', 'sh', MAC_CLI, 'msg', 'leo'], 9, 'ignore');
+  assert.match(child.out.trim(), /^Nothing was sent: /);
+});
 
 test('#11139 Windows CLI: from PowerShell, where piped text never arrives, the last line gives the here-string and not --stdin', async () => {
   const cli = require('./tools/windows/kosmos-cli');
