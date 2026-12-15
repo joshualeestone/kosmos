@@ -22,17 +22,18 @@ const leoCard = () => (LEO = LEO || fleet.install([fleet.agent('leo')]).agents[0
 const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(HTML);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-function lift(doc, current) {
-  return new Function('document', 'esc', 'CURRENT', page.liftConst(SCRIPT, 'DM_PIN') + '\n'
+// fetch: the whole-message read (dmPinFetchWhole); by default one that never answers, so a test sees the strip while it reads.
+function lift(doc, current, fetch = () => new Promise(() => {})) {
+  return new Function('document', 'esc', 'CURRENT', 'fetch', page.liftConst(SCRIPT, 'DM_PIN') + '\n'
     + ['DM_PIN_EXCERPT', 'dmPinKey', 'dmPinMayBeCut'].map((n) => page.liftConst(SCRIPT, n)).join('\n') + '\n'
-    + page.liftAll(SCRIPT, ['dmWho', 'dmPinLine', 'dmPinSet', 'dmPinReset', 'dmPinRefusal'])
-    + '\nreturn { dmPinLine, dmPinSet, dmPinReset, dmPinRefusal, DM_PIN };')(doc, esc, current);
+    + page.liftAll(SCRIPT, ['dmWho', 'dmPinLine', 'dmPinSet', 'dmPinReset', 'dmPinRefusal', 'dmPinFetchWhole'])
+    + '\nreturn { dmPinLine, dmPinSet, dmPinReset, dmPinRefusal, DM_PIN };')(doc, esc, current, fetch);
 }
-function withStrip(current = leoCard()) {
+function withStrip(current = leoCard(), fetch) {
   let html = '';
   const el = { hidden: true, dataset: {}, paints: 0, contains: () => false, querySelector: () => null };
   Object.defineProperty(el, 'innerHTML', { get: () => html, set: (v) => { html = v; el.paints++; } });
-  return { el, f: lift({ getElementById: (id) => (id === 'd-dmpin' ? el : null), activeElement: null, body: {} }, current) };
+  return { el, f: lift({ getElementById: (id) => (id === 'd-dmpin' ? el : null), activeElement: null, body: {} }, current, fetch) };
 }
 const PIN = { at: '2026-12-14T10:05:00.000Z', from: 'leo', by: 'the person', setAt: '2026-12-14T11:00:00.000Z', excerpt: 'We ship on Friday.\nThe notes go out the day before.' };
 
@@ -207,4 +208,26 @@ test('#11115: opened, a 281-character decision shows the whole read words; until
   g.DM_PIN.open = true;
   g.dmPinSet('leo', { ...PIN, excerpt: 'c'.repeat(279) }, 'Leo');
   assert.doesNotMatch(el2.innerHTML, /Shortened/);
+});
+
+test('#11115: a long decision pinned while the strip is open is read too; the server\'s cut decides, not the length', async () => {
+  const reads = [];
+  const WHOLE = 'v'.repeat(300) + 'END';
+  const { el, f } = withStrip(undefined, async (url) => { reads.push(url); return { ok: true, json: async () => ({ pinned: LONGPIN, words: WHOLE }) }; });
+  const LONGPIN = { ...PIN, at: '2026-12-14T12:00:00.000Z', setAt: '2026-12-14T12:00:01.000Z', excerpt: WHOLE.slice(0, 280), cut: true };
+  f.dmPinSet('leo', PIN, 'Leo');
+  f.DM_PIN.open = true;
+  f.dmPinSet('leo', PIN, 'Leo');
+  assert.equal(reads.length, 0, 'CONTROL: a short decision is not read');
+  f.dmPinSet('leo', LONGPIN, 'Leo');   // the agent pinned a long one; a poll brings it
+  assert.equal(reads.length, 1, 'the new long decision was not read');
+  assert.match(reads[0], /\/api\/agent\/leo\/thread\/pin$/);
+  await new Promise((r) => setImmediate(r));
+  assert.match(el.innerHTML, /vEND<\/button>/, 'the whole words were not drawn when the read answered');
+  f.dmPinSet('leo', LONGPIN, 'Leo');
+  assert.equal(reads.length, 1, 'a poll read it again');
+  // A masked excerpt under 280 characters that the server says was cut is still read.
+  const masked = { ...PIN, at: '2026-12-14T13:00:00.000Z', excerpt: 'short after masking', cut: true };
+  f.dmPinSet('leo', masked, 'Leo');
+  assert.equal(reads.length, 2);
 });

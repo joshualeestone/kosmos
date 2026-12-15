@@ -236,3 +236,12 @@ test('#11115: pinWords gives the whole of a 281-character pinned message; the pi
   writeThread('leo', [{ at: AT2, from: 'leo', text: 'another' }]);
   assert.equal(pins.pinWords('leo').status, 'gone');
 });
+
+test('#11115: a pin says cut only when the words were longer than 280; two rows at its time give no whole words', () => {
+  writeThread('leo', [{ at: AT1, from: 'leo', text: 'a'.repeat(280) }, { at: AT2, from: 'leo', text: 'b'.repeat(281) }]);
+  assert.equal(pins.setPin('leo', { at: AT1, from: 'leo', by: 'leo' }).pin.cut, undefined, 'exactly 280 is not cut');
+  assert.equal(pins.setPin('leo', { at: AT2, from: 'leo', by: 'leo' }).pin.cut, true);
+  assert.equal(pins.pinOf('leo').cut, true, 'cut is kept in the file');
+  writeThread('leo', [{ at: AT2, from: 'leo', text: 'b'.repeat(281) }, { at: AT2, from: 'leo', text: 'another at the same time' }]);
+  assert.equal(pins.pinWords('leo').status, 'unreadable');
+});
