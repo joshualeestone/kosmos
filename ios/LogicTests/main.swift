@@ -8393,8 +8393,9 @@ do {
           && Board.dmPinApply(shown: nil, incoming: pb, undoToken: 7, undoBusy: 6).endsUndo
           && !Board.dmPinApply(shown: nil, incoming: pb, undoToken: 7, undoBusy: 7).endsUndo
           && !Board.dmPinApply(shown: pa, incoming: nil, undoToken: 7, undoBusy: nil).endsUndo
-          && !Board.dmPinApply(shown: nil, incoming: pb, undoToken: nil, undoBusy: nil).endsUndo,
-          "a pin ends a waiting Undo unless that Undo's own re-pin is on its way; no pin, or no Undo, ends nothing")
+          && !Board.dmPinApply(shown: nil, incoming: pb, undoToken: nil, undoBusy: nil).endsUndo
+          && Board.dmPinApply(shown: pa, incoming: pa, undoToken: 7, undoBusy: nil) == Board.DMPinApply(pin: pa, endsUndo: true, changed: false, closes: false),
+          "a pin ends a waiting Undo unless that Undo's own re-pin is on its way, the pin already shown included; no pin, or no Undo, ends nothing")
     check(Board.dmUnpinOffersUndo(shown: nil, unpinned: pa) && Board.dmUnpinOffersUndo(shown: pa, unpinned: pa)
           && !Board.dmUnpinOffersUndo(shown: pb, unpinned: pa) && !Board.dmUnpinOffersUndo(shown: pa2, unpinned: pa),
           "an Unpin offers the Undo on an empty strip or the pin it took off, never over a newer pin (the same message pinned again included)")
@@ -8405,18 +8406,21 @@ do {
     check(Board.dmPinAnswerApplies(startedIn: 1, epoch: 1, startedGen: 5, gen: 5) && !Board.dmPinAnswerApplies(startedIn: 1, epoch: 2, startedGen: 5, gen: 5)
           && !Board.dmPinAnswerApplies(startedIn: 1, epoch: 1, startedGen: 5, gen: 6),
           "an answer is used only under the computer and the agent it was asked under")
-    check(chatView.contains("let a = Board.dmPinApply(shown: dmPin, incoming: p, undoToken: dmPinUndo?.token, undoBusy: dmPinUndoBusy)")
+    check(chatView.contains("let a = Board.dmPinApply(shown: dmPin, incoming: p, undoToken: dmPinUndo?.token, undoBusy: dmPinUndoBusy)\n        if a.endsUndo { dmPinUndo = nil }\n        guard a.changed else { return }")
           && chatView.contains("guard Board.dmUnpinOffersUndo(shown: dmPin, unpinned: p) else { pinChanged(); return }")
           && chatView.contains("switch Board.dmUndoDeadline(token: token, current: dmPinUndo?.token, busy: dmPinUndoBusy)")
           && !chatView.contains("dmPinUndoBusy != u.token { dmPinUndo = nil }"),
           "ChatView applies those rules rather than deciding them itself")
     // VoiceOver focus waits for its button: never set on one not drawn (kosmos#11146).
-    check(chatView.contains("if pinDrawn.contains(f) { pinFocusWanted = nil; DispatchQueue.main.async { pinFocus = f } } else { pinFocusWanted = f }")
+    check(chatView.contains("if (pinDrawn[f] ?? 0) > 0 { DispatchQueue.main.async { if pinFocusWanted == f { pinFocus = f } } }")
+          && chatView.contains("DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusWindow) { if pinFocusToken == token { pinFocusWanted = nil } }")
+          && chatView.contains("pinDrawn[f, default: 0] += 1") && chatView.contains("pinDrawn[f] = max(0, (pinDrawn[f] ?? 0) - 1)")
+          && chatView.contains("pinFocusWanted = nil; pinFocusToken &+= 1")
           && chatView.contains(".onAppear { pinShown(.undo) }") && chatView.contains(".onAppear { pinShown(.unpin) }")
-          && chatView.contains(".onDisappear { pinDrawn.remove(.undo) }") && chatView.contains(".onDisappear { pinDrawn.remove(.unpin) }")
+          && chatView.contains(".onDisappear { pinGone(.undo) }") && chatView.contains(".onDisappear { pinGone(.unpin) }")
           && chatView.contains("wantPinFocus(.undo)") && chatView.contains("wantPinFocus(.unpin)")
           && !chatView.contains("DispatchQueue.main.async { pinFocus = .undo }") && !chatView.contains("DispatchQueue.main.async { pinFocus = .unpin }"),
-          "focus goes to Undo after an Unpin, and to Unpin after an Undo, only once that button is drawn")
+          "focus goes to Undo after an Unpin, and to Unpin after an Undo, on each drawn copy while the request stands; an unused request is dropped")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
