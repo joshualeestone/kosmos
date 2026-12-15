@@ -2,23 +2,26 @@
 pre_challenge: true
 method: challenge-loop
 branch: tbstore-11140
-diff_hash: f6098f062d553e3eb97e04febf2889df3cf74fd23d208abcc3b630a2efcd0d76
+diff_hash: 0ca452ff2207789716a508444dc9f30643878f701f2a76b51196dc5170d08c17
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T02:11:39Z
-iterations: 5
-converged: true
+timestamp: 2026-12-15T02:48:34Z
+iterations: 8
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
-**Converged:** Yes (iteration 5: no findings at all)
+**Iterations:** 8
+**Converged:** No: stopped at the fleet's 8-round review cap (Splinter's usage rule, 2026-10-22). Iteration 5 had
+converged; CI then went red on Windows (PR #11142), the fix reopened the loop, and iteration 8 raised one WARNING, fixed
+without a 9th round. Its leftover NITs are listed below.
 **Total findings:** 9 (0 BLOCKERs, 3 WARNINGs, 2 CONVENTIONs, 4 NITs acted on; further NITs recorded below)
 **Fixed:** 6 | **Deferred:** 2 | **Asked (awaiting user):** 0
 
-Validation: pre-pr on 3caa9df3f7 (hash f6098f062d55), 530 tests, 529 pass, 0 fail, 1 skipped; the new file ran in it
-(5 of 5). An earlier validation queued on b5393b80c6 was stopped before it ran, after iteration 1's edits; its
+Validation: pre-pr on 710fa39d2e (hash 0ca452ff2207), 1220 tests, 1166 pass, 0 fail; the new file ran in it (6 of 6).
+The run before it, on 923850fa57, was red on engine/windows-tests-1777.test.js (the ALL_SKIP_OK entry did not carry
+the test's own skip reason); fixed in 710fa39d2e. An earlier validation queued on b5393b80c6 was stopped before it ran, after iteration 1's edits; its
 "failed" entry is for that old hash and was never a test result.
 
 ### Per-Iteration Breakdown
@@ -65,6 +68,29 @@ Validation: pre-pr on 3caa9df3f7 (hash f6098f062d55), 530 tests, 529 pass, 0 fai
 **Self-generated:** 0 of the above
 **Converged** — no new actionable findings.
 
+#### Iteration 6 (after CI red: windows shard 3, every test skipped and the file was not in ALL_SKIP_OK)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+- [WARNING] tools/lib/throwaway-board.sh:78 — "kept on a board restart" described a caller that does not exist --> FIXED (7e4714f1f0): "kept if tb_boot runs again on the same WORK"
+- [WARNING] .claude/plans/tbstore-11140.md — the store premise was untested --> FIXED (7e4714f1f0): sixth test pins dataRootFor for the agent HOME, Mac and Linux; control: with AGENT_WORKFORCE_DATA set it resolves elsewhere
+- [NIT] the "points elsewhere" test used a broken link --> FIXED (7e4714f1f0): a real folder
+- [NIT] skip reasons disagreed between the test and the ALL_SKIP_OK entry --> FIXED (710fa39d2e)
+- [NIT] the "could not link" branch is untested (noted)
+
+#### Iteration 7
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+- [NIT] tools/windows-tests.js:263 — "all 5 tests" was a stale count --> FIXED (923850fa57): no count
+- [NIT] dangling-link wording; die-text coupling (repeats, noted)
+
+#### Iteration 8
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+- [WARNING] tools.throwaway-board-store-11140.test.js:104 — the sixth test's comment claimed it pins the agent process's store; it pins dataRootFor for a given home only --> FIXED (710fa39d2e): the comment names the half it pins and that the launch half is untested
+- [NIT] skip-reason wording disagreed --> FIXED (710fa39d2e), and required by engine/windows-tests-1777.test.js
+- [NIT] shard number in the comment is perishable (consistent with siblings; noted)
+- [NIT] no dangling-link test (unreachable from the helper; noted)
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -74,6 +100,9 @@ Validation: pre-pr on 3caa9df3f7 (hash f6098f062d55), 530 tests, 529 pass, 0 fai
 | 3 | 1 | CONVENTION | .claude/plans/tbstore-11140.md | BRANCH | control described as committed | FIXED | 3a43a88a2d |
 | 4 | 3 | WARNING | tools/lib/throwaway-board.sh:80 | BRANCH | literal readlink comparison | FIXED | 2045463b4d |
 | 5 | 3 | CONVENTION | .claude/plans/tbstore-11140.md | BRANCH | by-hand control stated openly | DEFERRED | reviewer: acceptable |
+| 7 | 6 | WARNING | tools/lib/throwaway-board.sh:78 | BRANCH | restart wording described no caller | FIXED | 7e4714f1f0 |
+| 8 | 6 | WARNING | .claude/plans/tbstore-11140.md | BRANCH | store premise untested | FIXED | 7e4714f1f0 |
+| 9 | 8 | WARNING | tools.throwaway-board-store-11140.test.js:104 | SELF | premise test comment overclaimed | FIXED | 710fa39d2e |
 | 6 | 2 | NIT | tools.throwaway-board-store-11140.test.js:61 | BRANCH | keep vs re-make not distinguished | DEFERRED | behaviour identical for callers |
 
 ### NITs (non-blocking, across all iterations)
