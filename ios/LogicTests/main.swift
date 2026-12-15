@@ -8406,7 +8406,8 @@ do {
     check(Board.dmPinAnswerApplies(startedIn: 1, epoch: 1, startedGen: 5, gen: 5) && !Board.dmPinAnswerApplies(startedIn: 1, epoch: 2, startedGen: 5, gen: 5)
           && !Board.dmPinAnswerApplies(startedIn: 1, epoch: 1, startedGen: 5, gen: 6),
           "an answer is used only under the computer and the agent it was asked under")
-    check(chatView.contains("let a = Board.dmPinApply(shown: dmPin, incoming: p, undoToken: dmPinUndo?.token, undoBusy: dmPinUndoBusy)\n        if a.endsUndo { dmPinUndo = nil }\n        guard a.changed else { return }")
+    check(chatView.contains("    private func applyPin(_ p: Board.DMPin?) {\n        let a = Board.dmPinApply(shown: dmPin, incoming: p, undoToken: dmPinUndo?.token, undoBusy: dmPinUndoBusy)\n        if a.endsUndo { dmPinUndo = nil }\n        guard a.changed else { return }\n        if a.closes { dmPinOpen = false }\n        dmPin = a.pin\n        if dmPinOpen, let now = a.pin { readWholeIfCut(now) }\n    }\n")
+          && chatView.contains("    private func expireUndo(_ token: Int, after seconds: TimeInterval) {\n        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {\n            switch Board.dmUndoDeadline(token: token, current: dmPinUndo?.token, busy: dmPinUndoBusy) {\n            case .gone: return\n            case .wait: expireUndo(token, after: 0.25)\n            case .expire: dmPinUndo = nil\n            }\n        }\n    }\n")
           && chatView.contains("guard Board.dmUnpinOffersUndo(shown: dmPin, unpinned: p) else { pinChanged(); return }")
           && chatView.contains("switch Board.dmUndoDeadline(token: token, current: dmPinUndo?.token, busy: dmPinUndoBusy)")
           && !chatView.contains("dmPinUndoBusy != u.token { dmPinUndo = nil }"),
@@ -8417,6 +8418,8 @@ do {
           && chatView.contains("pinDrawn[f, default: 0] += 1") && chatView.contains("pinDrawn[f] = max(0, (pinDrawn[f] ?? 0) - 1)")
           && chatView.contains("pinFocusWanted = nil; pinFocusToken &+= 1; pinFocus = nil")
           && chatView.contains("private func wantPinFocus(_ f: PinFocus) {\n        pinFocus = nil\n        pinFocusWanted = f")
+          && chatView.contains(".accessibilityFocused($pinFocus, equals: .undo)") && chatView.contains(".accessibilityFocused($pinFocus, equals: .unpin)")
+          && chatView.contains("pinFocus = nil   // a rebuilt copy")
           && chatView.contains(".onAppear { pinShown(.undo) }") && chatView.contains(".onAppear { pinShown(.unpin) }")
           && chatView.contains(".onDisappear { pinGone(.undo) }") && chatView.contains(".onDisappear { pinGone(.unpin) }")
           && chatView.contains("wantPinFocus(.undo)") && chatView.contains("wantPinFocus(.unpin)")
