@@ -3800,8 +3800,10 @@ function claudeQuestionMenu(text, given) {
    among the rows above it, which is what tells it from a permission prompt drawn with the same footer. */
 const CLAUDE_QMENU_FREE_ROW = /^\s*(?:[❯›]\s*)?\d{1,2}\.\s+(?:\[[ x✓✔]\]\s+)?(?:Type something(?:\.| else)?|Chat about this)\s*$/;
 /* kosmos#10763: any footer of the newer layout (its key hints end in this: lower case from 2.1.341, capitals on 2.1.339,
-   kosmos#11183), and its review step's row. The older layout's footer ends in it too, so `lower` below is also true on an
-   older menu; every check it gates needs a row only the newer layout draws (Submit answers, enter to submit, Ask). */
+   kosmos#11183), and its review step's row. The older layout's footers end in it too, so `lower` below is also true on
+   an older screen. Three of its checks need a row only the newer layout draws (Submit answers, enter to submit, Ask). The
+   free-row check ("Type something.") needs no `lower`, so an older screen with a free row above one of those footers now
+   counts as a form that is up: delivery holds, and no button is offered, the safe direction. */
 const CLAUDE_LOWER_FOOTER = /(?:^|·)\s*[Ee]sc to cancel\s*$/;   // kosmos#11183: 2.1.339 writes "Esc"
 const CLAUDE_ASK_SUBMIT_ROW = /^\s*(?:❯\s*)?\d{1,2}\.\s+Submit answers\s*$/;
 function claudeQuestionMenuUp(text) {
