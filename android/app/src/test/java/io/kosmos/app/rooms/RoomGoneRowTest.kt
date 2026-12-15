@@ -61,6 +61,18 @@ class RoomGoneRowTest {
         rule.onNode(said(5)).assertIsDisplayed()
     }
 
+    @Test fun theirOwnPostThatGoesAndComesBackIsNotFollowed() {
+        val rows = readingFurtherUp().dropLast(1)   // their own post 39 is the newest
+        state.value = read(state.value, 2, rows)
+        rule.waitForIdle()
+        state.value = read(state.value, 3, rows.dropLast(1))
+        rule.waitForIdle()
+        state.value = read(state.value, 4, rows)
+        rule.waitForIdle()
+        assertEquals("premise: post 39 is back", "m39", state.value.rows!!.last().id)
+        rule.onNode(said(5)).assertIsDisplayed()
+    }
+
     @Test fun controlTheirOwnNewPostIsStillFollowed() {
         val rows = readingFurtherUp()
         state.value = read(state.value, 2, rows + post(41, mine = true))

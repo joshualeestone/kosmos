@@ -371,15 +371,15 @@ fun RoomScreen(
     // A newer post arrived: a list keyed by id stays on the row it showed, so the new ones would land out of sight.
     // Brought into view when the person was at the newest post before (the list still anchored on that row, however
     // many arrived in one read), or when it is their own. Not when the newest one went (Rooms.followsNewest), so every
-    // change of rows is looked at: the ids the list had must be current when that happens.
+    // change of rows is looked at: the ids the list has shown must be current when that happens.
     val newest = rows.lastOrNull()
     var lastNewest by remember(project.id) { mutableStateOf<String?>(null) }
-    var lastIds by remember(project.id) { mutableStateOf(emptySet<String>()) }
+    var seenIds by remember(project.id) { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(rows) {
         val before = lastNewest
-        val had = lastIds
+        val had = seenIds
         lastNewest = newest?.id
-        lastIds = rows.mapTo(HashSet()) { it.id }
+        seenIds = had + rows.map { it.id }
         // With a bubble at the foot (index 0) this is false, and need not be true: the list stays on the bubble, and the
         // new rows land just above it, in view.
         val firstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
