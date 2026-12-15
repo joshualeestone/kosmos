@@ -112,8 +112,8 @@ function lastSaidWords(x) {
   const text = q(s.text);
   if (!text) return '';
   const cut = [...text].length > SAID_CHARS ? [...text].slice(0, SAID_CHARS).join('').trimEnd() + '...' : text;
-  /* `by` is whatever name the writer's request carried (engine/tasks.js say keeps any string), so only a plain name
-     (letters, digits, dot, underscore, hyphen; no space) is printed: "the person" or a sentence cannot pose as one. */
+  /* Only a plain name (letters, digits, dot, underscore, hyphen; no space) is printed, so "the person" or a sentence
+     cannot pose as one. */
   const who = s.person === true ? 'the person' : (typeof s.by === 'string' && SAID_BY_RE.test(s.by) ? s.by : 'someone');
   return ', last message from ' + who + ': "' + cut + '"';
 }

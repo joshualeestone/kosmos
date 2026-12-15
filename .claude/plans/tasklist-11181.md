@@ -54,8 +54,11 @@ two print identical text.
 
 - The last message goes only on rows the caller may read: every row for the person, and on an agent's token only
   the rows of projects that agent is on. `--every-project` also lists other projects' rows for an agent (marked
-  not a member); those get no `lastSaid`, because the task activity route refuses an agent a project it is not on.
-  (Review 1 found the first version sent it on those rows too.)
+  not a member); those get no `lastSaid`. (Review 1 found the first version sent it on those rows too.)
+- "last message from the person" trusts the transcript row's `person` mark, which the task message route sets for
+  a caller it reads as the screen (isViaScreen). That mark was already in the transcript and `kosmos task activity`
+  already prints it; this change prints it in one more place, the quiet list. Whether isViaScreen can be fooled is
+  a question about that route, not this list. (Review 5.)
 - Agents put dates in titles as `YYYY-MM-DD`. If they write words instead, item 2 marks nothing, which is safe.
 - The writer's name in the quiet reason is printed only when it is a plain name (letters, digits, dot, underscore,
   hyphen, no space); anything else prints "someone", so a writer named "the person" cannot pose as the person.

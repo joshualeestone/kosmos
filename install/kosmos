@@ -8715,7 +8715,7 @@ cmd_task() {
   case "$sub" in
     ''|help|-h|--help)
       say "Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|review|done-when|check|hold|unhold|repeat|ran|told|wake|edit>"
-      say "  kosmos task list <project-id> [--state open|built|held|done]  list this project's unfinished tasks, open first"
+      say "  kosmos task list <project-id> [--state open|built|held|done]  this project's tasks: with nothing after it, its unfinished ones, open first"
       say "  kosmos task list <project-id> --all                          the same with its finished tasks too"
       say "  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each"
       say "  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)"
@@ -8778,7 +8778,7 @@ cmd_task() {
     # cmd_post and cmd_room use, so a malformed invocation is named even when the board is stopped
     # (rather than reporting "not running" and hiding the usage).
     list)
-      [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, --every-project or --mine)"; exit 2; }
+      [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--all | --state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or, with no project: --all, --every-project or --mine)"; exit 2; }
       # kosmos#7992: --mine is --all kept to the tasks this agent holds. `--mine ...` and `--all --mine ...` are the same; the
       # word is taken out here, so the --all checks below read the rest exactly as they read --all's.
       # kosmos#9477: --every-project (also `--all --every-project`) is --all over every project; the word is taken out too.

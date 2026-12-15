@@ -28082,7 +28082,7 @@ const server = http.createServer(async (req, res) => {
            text is cut here at 400 characters; the CLIs print its first 120 (engine/tasklist.js lastSaidWords). A
            transcript that cannot be read gives none, and its row is read for activity as before. Only on a row of a
            project the caller may read: an agent's --every-project list also carries other projects' rows (marked
-           notMember), and the task activity route refuses an agent a project it is not on, so those rows get none. */
+           notMember), and those rows get none. */
         const taskchatRead = require('./engine/taskchat');
         const saidOf = (events) => {
           for (let i = events.length - 1; i >= 0; i--) {
