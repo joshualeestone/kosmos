@@ -3278,13 +3278,16 @@ test('#11170 freshReplies: a person answered by a queued --reply-to answer is no
     const before = await cr.freshReplies('Nia11170', { now: NOW, paceMs: 0 });
     assert.equal(before.ok, true, before.because);
     assert.deepEqual(before.persons.map((q) => q.id), [CID(1)], 'CONTROL: the person is not counted with no answer, so the fixture tests nothing');
+    assert.deepEqual(before.posts.map((p) => p.ids.concat(p.more)), [[CID(1)]], 'CONTROL: the new comment is not named as owed with no answer');
     answer('queued');
     const queued = await cr.freshReplies('Nia11170', { now: NOW, paceMs: 0 });
     assert.deepEqual(queued.persons, [], 'a person answered by a queued answer is still counted by the nudge');
+    assert.deepEqual(queued.posts, [], 'the nudge\'s regular line still names a comment answered by a queued answer');
     assert.deepEqual(queued.answered, [], 'a queued answer was taken as public evidence, so the nudge would drop its record');
     answer('switch_unreadable');
     const stopped = await cr.freshReplies('Nia11170', { now: NOW, paceMs: 0 });
     assert.deepEqual(stopped.persons.map((q) => q.id), [CID(1)], 'an answer that stopped on an unreadable switch hid the person for good');
+    assert.deepEqual(stopped.posts.map((p) => p.ids.concat(p.more)), [[CID(1)]], 'an answer that stopped on an unreadable switch unnamed the person in the regular line');
     answer('withheld');
     const withheld = await cr.freshReplies('Nia11170', { now: NOW, paceMs: 0 });
     assert.deepEqual(withheld.persons, [], 'an answer the person withheld was undone by telling the agent again');

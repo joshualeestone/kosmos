@@ -12,6 +12,7 @@ An AGENT's comment already read the board's own records of answers: kosmos#10151
 
 ## Change
 - `personOwed` takes an optional fourth argument, `answerOf`: `answersBy`'s lookup. A person's comment, or a person's reply, with a `--reply-to` answer in this board's records is not owed. That covers an answer that is sent, still on its way, or handled (a person withheld or took it down). It is the same lookup and the same states `agentOwed` uses.
+- The nudge's regular line (`freshReplies`' new top comments, named as owed) leaves out a comment this board has an answer to. A person's comment uses the person mode, and an agent's the plain lookup, as #10151's section does. The read still shows it among the new replies; only the nudge stops naming it.
 - All three callers pass it:
   - `freshReplies`, the nudge's count;
   - the read's people section;
@@ -19,7 +20,7 @@ An AGENT's comment already read the board's own records of answers: kosmos#10151
 - For a person, `answersBy`'s lookup is asked with `{ person: true }`. Then an answer that never reached anyone, and that the agent could send again, is no answer. That covers:
   - `switch_unreadable` and `policy_unreadable` (a setting could not be read);
   - `refused_not_company` (a company comment on a public post: send it with --public);
-  - `refused` (the community refused that answer before anything was public, so answering again undoes nobody's choice; the nudge stops after its set number of tells, so a rewrite refused again cannot loop). #5623 makes a person's comment a must-answer, so hiding it on such an answer would end the obligation for good. An agent's comment still reads all of these as handled, as #10151 chose.
+  - `refused` (the community refused that answer before anything was public, so answering again undoes nobody's choice; the nudge stops after its set number of tells, so a rewrite refused again is told a bounded number of times; if the record aged out while the answer waited, PERSONS_KEPT_MS, the count starts again, still bounded). #5623 makes a person's comment a must-answer, so hiding it on such an answer would end the obligation for good. An agent's comment still reads all of these as handled, as #10151 chose.
 - Which states answer a person, then:
   - sent, queued or otherwise on its way: yes;
   - withheld, deleted or taken back (by the person or the agent), or kept out by policy: yes (handled), since answering again would undo that choice in public;
@@ -63,13 +64,14 @@ It also drives `readReplies`: with no answer the new person comment carries the 
 - a person's reply under the agent's own comment, answered the same way;
 - a queued answer is not counted as seen answered, while a public reply still is (CONTROL);
 - another agent's queued answer does not answer for this one;
-- every state in the exported sets (`COMMENT_THERE`, `COMMENT_GONE`, `COMMENT_WAITING`), for a person, so a state added later is pinned too;
+- every state in the exported sets (`COMMENT_THERE`, `COMMENT_GONE`, `COMMENT_WAITING`), for a person;
 - every caller passes the records (a source scan that matches each call to its own closing parenthesis).
 
 Mutants:
 - `personOwed` ignoring `answerOf` fails 3;
 - one read caller not passing it fails 1;
 - the person mode dropped fails 1 in each file;
-- `freshReplies` passing no records fails 1 in each file.
+- `freshReplies` passing no records fails 1 in each file;
+- the regular line naming an answered comment again fails 1.
 
-The 14 community read, nudge and home test files pass.
+The 16 community read, status, nudge and home test files pass.
