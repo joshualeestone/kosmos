@@ -115,9 +115,11 @@ struct RoomView: View {
     // the pin just taken off with its Undo (a token per Unpin, so an older timer never takes a newer Undo away), and the
     // kinds with an Unpin on its way.
     @State private var pinsOpen: Set<String> = []
-    @State private var pinUndo: (pin: Board.RoomPin, token: Int)?
+    struct PinUndo { let pin: Board.RoomPin; let token: Int }
+    @State private var pinUndo: PinUndo?
     @State private var pinUndoToken = 0
-    @State private var pinUndoBusy = false
+    @State private var pinUndoBusy: Int?   // the token of the Undo whose re-pin is on its way, so a newer Undo stays usable
+    @State private var roomHeight: CGFloat = 0   // the room's own height, for the strip's cap
     @State private var pinsBusy: Set<String> = []
     @State private var reopenNote: String?
     // About four footnote lines at the person's own text size (the board's 4.4em while typing; review 2).
@@ -212,7 +214,8 @@ struct RoomView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            if let arch = archiveShown { archiveHead(arch) } else if !searchMode { pinStrip }   // kosmos#11129
+            if let arch = archiveShown { archiveHead(arch) }
+            pinStrip   // kosmos#11129: in the archive and a search too, as the board's (every read carries the pins)
             if let report = roomDiagReport { roomDiagLine(report) }   // kosmos#9644
             roomList   // kosmos#9644
                 .messagesVisibleArea()   // kosmos#7419 review 4: the lit message's hole stays in the posts' own area
@@ -279,6 +282,8 @@ struct RoomView: View {
         // kosmos#8045: the tray holds the keyboard's room while it is open (AttachMenu.swift, PhotoTrayFollowsKeyboard).
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
         .background(Palette.chatGround.ignoresSafeArea())
+        .background(GeometryReader { g in Color.clear.onAppear { roomHeight = g.size.height }
+            .onChange(of: g.size.height) { now in roomHeight = now } })   // kosmos#11129: the pinned strip's cap
         // kosmos#11129: a pin that went (another screen unpinned it, or the last one) closes, so it does not come back open
         // (the board's pjPinsSet). On the room itself, which is always drawn, unlike the strip.
         .onChange(of: (store.pins[project.id] ?? []).map(\.kind)) { kinds in pinsOpen.formIntersection(kinds) }
@@ -832,31 +837,32 @@ struct RoomView: View {
         let pins = store.pins[project.id] ?? []
         let undo = pinUndo.flatMap { u in pins.contains { $0.kind == u.pin.kind } ? nil : u }
         if !pins.isEmpty || undo != nil {
-            // Its whole height when that fits under the cap, and scrolling inside the cap when it does not.
+            // Its whole height when that fits under the cap, and scrolling inside the cap when it does not. The cap is a share
+            // of the room's own height (roomHeight, which shrinks with the keyboard), the screen's until the room is measured.
             ViewThatFits(in: .vertical) {
-                pinLines(pins, undo: undo?.pin)
-                ScrollView { pinLines(pins, undo: undo?.pin) }
+                pinLines(pins, undo: undo)
+                ScrollView { pinLines(pins, undo: undo) }
             }
-            .frame(maxHeight: UIScreen.main.bounds.height * Board.roomPinsMaxShare)
+            .frame(maxHeight: (roomHeight > 0 ? roomHeight : UIScreen.main.bounds.height) * Board.roomPinsMaxShare)
             .background(Palette.card)
             .accessibilityElement(children: .contain)
         }
     }
 
-    private func pinLines(_ pins: [Board.RoomPin], undo: Board.RoomPin?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func pinLines(_ pins: [Board.RoomPin], undo: PinUndo?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             Text(Board.roomPinsHeading).font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)
                 .accessibilityAddTraits(.isHeader)
             ForEach(pins, id: \.kind) { pinLine($0) }
             if let undo {
                 HStack(spacing: 8) {
-                    Text(Board.roomUnpinned(undo.kind)).foregroundColor(Palette.secondary)
+                    Text(Board.roomUnpinned(undo.pin.kind)).foregroundColor(Palette.secondary)
                     Spacer(minLength: 4)
                     Button { repin(undo) } label: {
                         Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
-                        .disabled(pinUndoBusy)
-                        .accessibilityLabel("Undo unpin " + Board.roomPinKindWords(undo.kind))
+                        .disabled(pinUndoBusy == undo.token)
+                        .accessibilityLabel("Undo unpin " + Board.roomPinKindWords(undo.pin.kind))
                 }
                 .font(.footnote)
             }
@@ -865,6 +871,7 @@ struct RoomView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // One pin: the kind and who pinned it as a small line, then the post (a 44 pt target) with Unpin beside it.
     private func pinLine(_ p: Board.RoomPin) -> some View {
         let open = pinsOpen.contains(p.kind)
         let kind = Board.roomPinKindWords(p.kind)
@@ -872,30 +879,33 @@ struct RoomView: View {
             HStack(spacing: 6) {
                 Text(kind).font(.caption.weight(.semibold)).foregroundColor(Palette.secondary)   // the board's .pj-pin-kind, --label-2
                 Text(Board.roomPinBy(p.by, names: store.names)).font(.caption).foregroundColor(Palette.tertiary)
-                Spacer(minLength: 4)
+            }
+            .padding(.top, 4)
+            HStack(alignment: .top, spacing: 8) {
+                if let r = p.row {
+                    // Its name is its own words (who, then the post), so VoiceOver reads the post; open or not is its value.
+                    Button {
+                        if open { pinsOpen.remove(p.kind) } else { pinsOpen.insert(p.kind) }
+                    } label: {
+                        (Text(r.byPerson ? "You" : displayName(r)).bold() + Text(" " + Board.roomWords(r)))
+                            .font(.footnote).foregroundColor(Palette.primary)
+                            .lineLimit(open ? nil : 1)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(open ? "Expanded" : "Collapsed")
+                    .accessibilityHint(open ? "Shows one line" : "Shows the whole message")
+                } else {
+                    Text(Board.roomPinGone).font(.footnote).italic().foregroundColor(Palette.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
                 Button { unpinPin(p) } label: {
                     Text("Unpin").font(.footnote).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                     .disabled(pinsBusy.contains(p.kind))
                     .accessibilityLabel("Unpin " + kind)
-            }
-            if let r = p.row {
-                // Its name is its own words (who, then the post), so VoiceOver reads the post; open or not is its value.
-                Button {
-                    if open { pinsOpen.remove(p.kind) } else { pinsOpen.insert(p.kind) }
-                } label: {
-                    (Text(r.byPerson ? "You" : displayName(r)).bold() + Text(" " + Board.roomWords(r)))
-                        .font(.footnote).foregroundColor(Palette.primary)
-                        .lineLimit(open ? nil : 1)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(open ? "Open" : "Closed")
-                .accessibilityHint(open ? "Shows one line" : "Shows the whole message")
-            } else {
-                Text(Board.roomPinGone).font(.footnote).italic().foregroundColor(Palette.secondary)
             }
         }
     }
@@ -906,7 +916,7 @@ struct RoomView: View {
         Task {
             guard let got = await store.pin(row, in: project.id) else { return }
             Self.say(got.say)
-            if got.ok, pinUndo?.pin.kind == "status", !pinUndoBusy { pinUndo = nil }
+            if got.ok, let u = pinUndo, u.pin.kind == "status", pinUndoBusy != u.token { pinUndo = nil }
         }
     }
 
@@ -919,16 +929,15 @@ struct RoomView: View {
             guard let ok else { return }
             guard ok else { Self.say(Board.roomUnpinFailed); return }
             pinsOpen.remove(p.kind)
-            // Another kind's Undo that this Unpin replaces (one not already on its way) is said to have gone.
-            let undoGone = pinUndo.flatMap { u in u.pin.kind != p.kind && !pinUndoBusy ? u.pin.kind : nil }
+            // Another kind's Undo that this Unpin replaces is said to have gone; one already on its way keeps going (its
+            // answer is still read), so it is not.
+            let undoGone = pinUndo.flatMap { u in u.pin.kind != p.kind && pinUndoBusy != u.token ? u.pin.kind : nil }
             // A pin whose post is gone gets no Undo: it could only fail.
             if p.row != nil {
                 pinUndoToken &+= 1
-                let token = pinUndoToken
-                pinUndo = (p, token)
-                expirePinUndo(token, after: Board.roomPinUndoSeconds)
-            } else if !pinUndoBusy {
-                // An Undo already on its way is left to finish (it is still answered), where the board would drop it.
+                pinUndo = PinUndo(pin: p, token: pinUndoToken)
+                expirePinUndo(pinUndoToken, after: Board.roomPinUndoSeconds)
+            } else {
                 pinUndo = nil
             }
             Self.say(Board.roomUnpinned(p.kind, undoGone: undoGone))
@@ -939,20 +948,20 @@ struct RoomView: View {
     private func expirePinUndo(_ token: Int, after seconds: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             guard pinUndo?.token == token else { return }
-            if pinUndoBusy { expirePinUndo(token, after: 0.25); return }
+            if pinUndoBusy == token { expirePinUndo(token, after: 0.25); return }
             pinUndo = nil
         }
     }
 
-    private func repin(_ pin: Board.RoomPin) {
-        guard !pinUndoBusy else { return }
-        pinUndoBusy = true
+    private func repin(_ u: PinUndo) {
+        guard pinUndoBusy != u.token else { return }
+        pinUndoBusy = u.token
         Task {
-            let got = await store.repin(pin, in: project.id)
-            pinUndoBusy = false
+            let got = await store.repin(u.pin, in: project.id)
+            if pinUndoBusy == u.token { pinUndoBusy = nil }
             guard let got else { return }
             Self.say(got.say)
-            if got.ok, pinUndo?.pin.kind == pin.kind { pinUndo = nil }
+            if got.ok, pinUndo?.token == u.token { pinUndo = nil }
         }
     }
 

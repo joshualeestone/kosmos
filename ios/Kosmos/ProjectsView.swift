@@ -328,7 +328,7 @@ final class RoomStore: ObservableObject {
         older[project] = fresh.older
         if newest { archivedCount[project] = page.archivedCount }
         // A read that started before a pin, Unpin or Undo was answered does not put back what that answer changed.
-        if newest, read > (pinsChangedAt[project] ?? 0) { pins[project] = page.pins }
+        if newest, Board.roomPinsReadApplies(read: read, changedAt: pinsChangedAt[project]) { pins[project] = page.pins }
         // Review 1: an archive set or undone elsewhere while this one shows: read it again, as the board's poll does
         // when the count it sees changes.
         let failed = archiveRefreshFailed[project]

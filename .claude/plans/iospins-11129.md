@@ -16,8 +16,8 @@ main to build it against yet.
    own words (`pjPinRefusal`, `pjPinPost`, `pjPinKindWords`, "pinned by you").
 2. **Store (ProjectsView.swift RoomStore).** `pins[project]` from the newest live read; `pin`, `unpin`, `repin`. Unpin
    and Undo update the strip at once and then re-read, as the board does. `KOSMOS_SAMPLE_PINS=1` for shots.
-3. **View (RoomView.swift).** The Pinned strip above the thread, not in the archive or a search: per pin its kind, who
-   pinned it and Unpin, then who posted and the post cut to one line; a tap opens it to the whole post. Unpin gives an
+3. **View (RoomView.swift).** The Pinned strip above the thread, in the archive and a search too, as the board: per pin its kind and who
+   pinned it, then who posted and the post cut to one line, with Unpin beside it; a tap opens it to the whole post. Unpin gives an
    Undo for eight seconds (a token per Unpin, so an older timer never removes a newer Undo; an Undo on its way at the
    deadline is waited for). A pin whose post is gone says so and gets no Undo.
 4. **Sheet (ComposerExtras.swift).** `MessageActionTarget.pin`, a "Pin to the top" row (run once the sheet has gone,
@@ -38,8 +38,9 @@ main to build it against yet.
 
 ## Weakest premise
 
-That 40% of the screen is the right cap for the strip on a phone. It is the board's 40vh, and past it the strip
-scrolls, so the thread always keeps at least 60%. The design shots are where that is judged.
+That 40% of the room's height is the right cap for the strip on a phone. It is the board's 40vh, measured from the
+room's own height (which shrinks with the keyboard), and past it the strip scrolls. The design shots are where that
+is judged.
 
 ## Tests
 

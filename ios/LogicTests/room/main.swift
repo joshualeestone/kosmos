@@ -3027,13 +3027,19 @@ do {
     let roomView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
     let projectsView = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     let extras = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ComposerExtras.swift"), encoding: .utf8)) ?? ""
-    check(projectsView.contains("if newest, read > (pinsChangedAt[project] ?? 0) { pins[project] = page.pins }"),
+    check(projectsView.contains("if newest, Board.roomPinsReadApplies(read: read, changedAt: pinsChangedAt[project]) { pins[project] = page.pins }")
+          && projectsView.contains("private func pinsChanged(_ project: String) { pinsChangedAt[project] = roomReads[project] ?? 0 }"),
           "the live read keeps the room's pins, unless it started before a pin change was answered")
-    check(roomView.contains(".frame(maxHeight: UIScreen.main.bounds.height * Board.roomPinsMaxShare)") && Board.roomPinsMaxShare == 0.4
+    // Reads 1 and 2 started; an Unpin is answered (changedAt 2); read 2 lands late and must not put the pin back; read 3,
+    // started after, may. No change yet: every read applies.
+    check(!Board.roomPinsReadApplies(read: 2, changedAt: 2) && !Board.roomPinsReadApplies(read: 1, changedAt: 2)
+          && Board.roomPinsReadApplies(read: 3, changedAt: 2) && Board.roomPinsReadApplies(read: 1, changedAt: nil),
+          "a read in flight when a pin change was answered does not replace the pins; a later one does")
+    check(roomView.contains(".frame(maxHeight: (roomHeight > 0 ? roomHeight : UIScreen.main.bounds.height) * Board.roomPinsMaxShare)") && Board.roomPinsMaxShare == 0.4
           && boardPage.contains("max-height: 40vh; overflow-y: auto; }   /* opened pins never squeeze the thread away */"),
-          "the strip is capped at 40% of the screen, as the board's 40vh")
+          "the strip is capped at 40% of the room's height, as the board's 40vh")
     check(projectsView.contains("pins = [:]; pinNotes = [:]"), "another account or computer starts with no pins (reset)")
-    check(roomView.contains("if let arch = archiveShown { archiveHead(arch) } else if !searchMode { pinStrip }"), "the strip shows above the thread, not in the archive or a search")
+    check(roomView.contains("if let arch = archiveShown { archiveHead(arch) }\n            pinStrip   // kosmos#11129"), "the strip shows above the thread, in the archive and a search too")
     check(roomView.contains("pin: answerable ? pin : nil)") && roomView.contains("pin: { pinPost(row) },")
           && roomView.contains("if let pin { Button(Board.roomPinAction, action: pin) }"), "a room post's sheet and VoiceOver offer Pin to the top")
     check(extras.contains("row(Board.roomPinAction, \"pin\") { after(pin); dismiss() }"), "the sheet's row runs the pin once it has gone")
