@@ -367,7 +367,7 @@ async function read(reader, prompt, name, media, buf, signal) {
 }
 
 /* The least time left that is still worth a second request on the fallback model: 15 s, or a quarter of the
-   budget when the budget is shorter (only the tests set one). */
+   budget when the budget is under 60 s (only the tests set one). */
 const FALLBACK_MIN_MS = 15 * 1000;
 
 async function readOnce(reader, prompt, name, media, buf, signal) {
