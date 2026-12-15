@@ -190,7 +190,7 @@ function sharedMarkedLine(s, markedBy, command) {
   const part = s.own
     ? head + ', but that mark covers only ' + markedBy + '. Your own part, "' + plainWords(s.own, SENTENCE_CAP) + '", is still open.'
     : others
-      ? head + ', but that mark covers only ' + markedBy + '. Your part is the task as written, apart from the separate parts of ' + others + '.'
+      ? head + ', but that mark covers only ' + markedBy + '. Your part is the task as written; the other holders have separate parts of their own: ' + others + '.'
       : head + '. This task has no separate part for each holder, so that mark covers only ' + markedBy + ', and your share is the whole task as written.';
   return part + checks + ' If your part is done too, mark it yourself and Kosmos stops nudging you about it ' + command + '.';
 }
