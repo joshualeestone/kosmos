@@ -6,7 +6,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * (the board runs from Kosmos.exe; the verbs-parity test exempts those as person verbs), so its one
  * way to send an agent toward a restart is the "could not reach Kosmos ... Is it running?" sentence
  * on a timeout. Both arms go through main() with a fetch seam: a timeout says busy and "does not
- * need a restart"; a refused connection keeps the "Is it running" sentence (the control that shows
+ * need a restart"; a board never reached keeps the "Is it running" sentence (the control that shows
  * the two are told apart, not both rewritten).
  */
 const test = require('node:test');
@@ -43,7 +43,7 @@ test('#4466 Windows: a WRITE that times out says it may still have happened, and
   assert.doesNotMatch(h.err(), /Is it running|kosmos start|restart it|try again/, 'no retry advice: after a timeout a write may already have landed');
 });
 
-test('#4466 Windows CONTROL: a refused connection still asks whether Kosmos is running', async () => {
+test('#4466 Windows CONTROL: a board never reached (a name that does not resolve) still asks whether Kosmos is running', async () => {
   // kosmos#11123: a board that cannot be reached at all (no address); a bare fetch failure with no cause is now a maybe.
   const h = harness(Object.assign(new Error('fetch failed'), { name: 'TypeError', cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) }));
   assert.equal(await cli.main(['room', 'proj'], h.io), 1);
@@ -243,3 +243,19 @@ for (const [verb, argv] of [['report', ['report', 'working', 'on it']], ['react'
     assert.doesNotMatch(h.err(), /Is it running/);
   });
 }
+
+/* kosmos#11123: closing several tasks, one cut after it went: the same words and exit as a single close cut the same
+   way (a maybe, exit 3), naming the rest not tried. CONTROL: the same close timed out keeps its exit 1. */
+test('#11123 Windows: task close of several, one cut: a maybe (exit 3), never "Is it running?"; a timeout stays exit 1', async () => {
+  const closed = '{"ok":true,"task":{"number":4,"status":"closed"}}';
+  const s = sequence([closed, reset()]);
+  const code = await cli.main(['task', 'close', 'proj', '4', '5', '6'], s.io);
+  assert.equal(code, 3, s.out() + '\n' + s.err());
+  assert.match(s.err(), /Kosmos did not finish answering, so we could not close task 5\. It may still have happened/);
+  assert.match(s.err(), /Not tried: 6\./);
+  assert.doesNotMatch(s.err(), /Is it running|did not answer in time/);
+  const hang = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+  const t = sequence([closed, hang]);
+  assert.equal(await cli.main(['task', 'close', 'proj', '4', '5', '6'], t.io), 1, t.err());
+  assert.match(t.err(), /did not answer in time, so we could not close task 5/);
+});

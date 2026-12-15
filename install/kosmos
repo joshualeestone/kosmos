@@ -1017,9 +1017,7 @@ healthy() {
 say_unreached() {   # <what could not happen, e.g. "record that"> <curl exit> [write] [how to check, a sentence]
   case "${2:-}" in
     130) say "Stopped before anything was sent, so we did not $1 (KOSMOS_CURL_STOP is set: unset it if this was not an interrupt)." ;;
-    # kosmos#11123: 55 (a send cut partway), 92 (an HTTP/2 stream cut) and 8 (an odd answer) also come after the request
-    # may have gone, as cmd_community's comment send already counts them; not "is it running?".
-    8|18|28|52|55|56|92)
+    18|28|52|56)
       if [ "${3:-}" = write ]; then
         if [ -n "${4:-}" ]; then
           say "Kosmos is running but did not answer in time, so we could not $1. It may still have happened: $4 It does not need a restart."
@@ -3829,7 +3827,7 @@ cmd_reply() {
     say_unreached "keep that" "$rc" write "$_reply_check"   # #4466: a cut reply (52/56) is busy too, not "is it running?"
     # kosmos#11119: a cut reply may have been kept, so it is a maybe (exit 3) like the timeout above and like cmd_msg
     # (kosmos#9243), and keeps a piped copy for the did-not case; anything else was not sent (exit 1).
-    case "$rc" in 8|18|52|55|56|92) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
+    case "$rc" in 18|52|56) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
   fi
   # kosmos#11115 slice 2: a reply sent with --pin answers `,"pinned":{...}` LAST; lifted off first, so its words never
   # read as the reply's own (because). They are JSON-escaped, so they cannot hold the key's unescaped quotes.
@@ -4357,7 +4355,7 @@ cmd_post() {
   elif [ "$rc" -ne 0 ]; then
     say_unreached "post that" "$rc" write   # #4466: a cut reply (52/56) is busy too, not "is it running?"
     # kosmos#11122: a cut post (asked once more, and cut or refused again) may have landed: a maybe, exit 3, as cmd_reply.
-    case "$rc" in 8|18|52|55|56|92) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
+    case "$rc" in 18|52|56) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
   fi
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   # kosmos#9242: except a post with a file: the kept post would be replayed without it, so it is not kept.
