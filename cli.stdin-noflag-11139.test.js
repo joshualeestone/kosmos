@@ -76,7 +76,11 @@ function run(cmd, args, port, stdin, input) {
     let out = '';
     child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
     child.on('error', reject);
-    child.on('close', (code, signal) => (typeof code === 'number' ? resolve({ code, out }) : reject(new Error('no exit code (' + signal + '): ' + out))));
+    child.on('close', (code, signal) => {
+      const r = { code, out };
+      if (typeof r.code !== 'number') { reject(new Error('the CLI gave no exit code (' + signal + '): ' + out)); return; }
+      resolve(r);
+    });
     if (stdin === 'pipe') { child.stdin.on('error', () => { /* it never reads */ }); child.stdin.end(input); }
   });
 }
