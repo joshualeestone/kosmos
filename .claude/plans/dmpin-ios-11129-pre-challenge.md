@@ -2,19 +2,19 @@
 pre_challenge: true
 method: challenge-loop
 branch: dmpin-ios-11129
-diff_hash: a7be4da79be32ff245a8b49f1918757acb8c567c8f4ad4144b516907a18407b2
+diff_hash: a1cef8cd9fe4d78806cb7f88a337272af87e401c98068d6a8a340f934f9d4fcb
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T08:07:22Z
-iterations: 9
+timestamp: 2026-12-15T08:17:36Z
+iterations: 10
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9
-**Converged:** No. The loop stopped at the fleet's standing 8-round limit for one branch, plus the whole-branch read that the same rule requires after a later change (round 9). Neither round 8 nor round 9 found a BLOCKER. Its two WARNINGs (the pin race rules have no executable test, and VoiceOver focus assumes the button is drawn one turn later) were filed as kosmos#11146 and are built on branch dmpinrace-11146, which is stacked on this one and goes in next.
-**Total findings:** 1 BLOCKER, 15 WARNINGs, 4 CONVENTIONs (2 of them checks that found no fault), 38 NITs
+**Iterations:** 10
+**Converged:** No. The loop stopped at the fleet's standing 8-round limit for one branch, plus the whole-branch reads that the same rule requires after each later change (rounds 9 and 10). No round from 8 on found a BLOCKER, and round 10 found no WARNING. Its two WARNINGs (the pin race rules have no executable test, and VoiceOver focus assumes the button is drawn one turn later) were filed as kosmos#11146 and are built on branch dmpinrace-11146, which is stacked on this one and goes in next.
+**Total findings:** 1 BLOCKER, 15 WARNINGs, 4 CONVENTIONs (2 of them checks that found no fault), 43 NITs
 **Fixed:** 1 BLOCKER, 12 WARNINGs (one of them in part) | **Deferred:** 3 WARNINGs and 1 CONVENTION to kosmos#11146 (fixed 1 CONVENTION in the plan); NITs kept are named in the plan | **Asked (awaiting user):** 0
 
 Reviewed stacked on Renet Tilley's iospins-11129 (PR #11137, the room half of kosmos#11129). After #11137 merged at 7666789fcc, this branch was rebased onto main with `--onto`, so only its own 9 commits moved. Every added and removed line is the same as before the rebase (diff of the two diffs' changed lines: identical), so no line needs a new round. After the rebase, validation found one guard this branch had not met: server.ios-routes-6838.test.js refused BoardLogic's dmPinPost, whose URL is built away from the request. A SITES entry now declares both routes and checks dmPinPost's two callers (bb9c4daf58). A mutant that changes the unpin route fails it, and round 9 read the whole branch after that commit. Re-checked on main: typecheck of all 97 app sources rc 0, logic suite 3,349/3,349, room suite 1,446/1,446, and the validation below.
@@ -83,6 +83,12 @@ Reviewed stacked on Renet Tilley's iospins-11129 (PR #11137, the room half of ko
 - [WARNING] (reasoned) a read whose pin is turned away still keeps its ETag, so the follow-up read can get 304 and the strip keeps the phone's own pin until the conversation changes --> DEFERRED to kosmos#11146 by the 8-round rule (recorded on the card)
 - [CONVENTION] the plan's merge-order note still said the words check fails as stacked --> FIXED (25d8e9c8f2, plan prose)
 - [NIT] `at` counted in graphemes where the server counts UTF-16 (equal for ISO times), `UIScreen.main` as the first-pass fallback, a refused Undo left live as the board leaves it --> kept
+
+#### Iteration 10 (whole branch, after the design ruling's gap)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+- The commit it read: Mona Lisa's ruling on PR #11160 asked for 8 pt of plain chat background above the strip, after its card, only under the banner or the diagnostics line (81a918b4a6). The logic suite checks the order and the condition, and two mutants (the gap inside the card, the search-bar exception dropped) each fail that check. Mona said yes to the gap at 02:13.
+- [NIT] a files-only fallback pin shows no words until the next read, `UIScreen.main` fallback, Debug goTo shadowing, an Unpin answered under a re-pin of the same message waits for the next read, exact-text wiring checks --> kept (the plan records them)
 
 ### Unmeasured
 The strip's look, the jump to the message and VoiceOver focus are judged on CI's hosted Macs (design shots and UI tests). No simulator runs on the fleet Mac while Josh uses Kosmos.
