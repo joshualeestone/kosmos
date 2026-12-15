@@ -12,9 +12,11 @@ in the board's log, with typed codes and credentials cleaned out.
   (`logStuck`, through `stuckTail`) and is never stored or served. Every caller that passed tool output now passes it as
   `tech`: the window closing (both arms), the window not opening, the code not typed, Claude's setup step, the missing
   program's path, an unplanned error. Those reasons now name the next step ("Try again ...").
-- `installClaudeCode` answers `{ message, detail, tech }`. A download error with a system code is logged, and the person
-  reads `downloadErrorWords` (offline, out of space, or nothing). Our own download sentences carry no code and still show.
-- `engine/win32signin.js` `capture()`: adds `said`, Claude's own "Login failed: ..." sentence, which stays on screen.
+- `installClaudeCode` answers `{ message, detail, tech }`. A download error with a system code is logged, and what to do
+  (`downloadErrorWords`) goes in `message`, which both sign-in screens show. Our own sentences carry no code and still show.
+- `techOf(res)`: a failed program's last lines plus its code, signal or timeout (never error.message, which repeats the
+  command line). `logStuck` also cuts a web address's query and e-mail addresses.
+- Windows: "Login failed: <reason>" on stderr becomes "Claude said the sign-in failed. Try again ..."; the reason is logged.
 - `web/index.html`: the reason is drawn as a sentence (`pjSentence`), since it can now be two.
 
 ## Decided
@@ -23,6 +25,15 @@ in the board's log, with typed codes and credentials cleaned out.
   (web.status-detail.test.js).
 - A stuck record stored by an earlier version keeps its old `tail` until the next try. Weakest part of this: somebody
   who updates while stuck still reads the old line once. Not worth a rewrite of stored state.
+
+- The Windows host's own start sentences (connect.win32signin.test.js pins them) keep their wording: the card under them
+  already gives the way through on Windows (the PowerShell line, or how to install Claude Code), which is not "Try again".
+- The two "no home directory we can resolve" sentences stay on screen: they are ours, and only a container's owner meets them.
+
+## Review round 1 (opus)
+No blockers. Fixed: raw text after "Login failed" on Windows; download advice missing in Settings and for other error
+codes; the log losing a missing program's or a timeout's cause; the install and unplanned arms' log untested; a link's
+query and an e-mail address in the log. Kept, with reasons above: the Windows start sentences, the two home sentences.
 
 ## Checks
 engine/connect.test.js (#11159 arms), connect.install-997, connect.win32signin, server.connect, and

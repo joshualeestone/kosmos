@@ -790,13 +790,10 @@ function createSigninHost() {
     }
     const lines = redact(session.stderr.text()).split('\n').map((l) => l.trimEnd()).filter((l) => l.trim())
       .slice(-STDERR_TAIL_LINES);
-    /* Claude's own sentence for the person ("Login failed: ..."). The rest of stderr, and the exit line, are for the
-       board's log: connect.js shows `said` and logs `stderr` (#11159). */
-    const said = lines.filter((l) => /^\s*Login failed\b/.test(l)).join('\n');
     lines.push(session.exitCode !== null
       ? 'claude auth login exited with code ' + session.exitCode
       : 'claude auth login was stopped' + (session.signal ? ' (' + session.signal + ')' : ''));
-    return { ok: false, stdout: '', stderr: lines.join('\n'), said, exitCode: session.exitCode };
+    return { ok: false, stdout: '', stderr: lines.join('\n'), exitCode: session.exitCode };
   }
 
   async function sendCode(code) {
