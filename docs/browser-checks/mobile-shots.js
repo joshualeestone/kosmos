@@ -2441,6 +2441,11 @@ const SCREENS = [
     await page.waitForSelector('#pj-list.asgrid .pjtally', { state: 'visible', timeout: 8000 });
     await page.mouse.move(1, 1);
   } },
+  { name: 'project-live', owner: 'Mona Lisa', go: async (page, data) => {
+    await SCREENS.find((x) => x.name === 'project-room').go(page, data);
+    await page.click('#pj-live-sw [data-live="1"]');
+    await page.waitForSelector('#pj-live .tlv-lane', { state: 'visible', timeout: 8000 });
+  } },
   { name: 'project-room', owner: 'Kano', go: async (page, data) => {
     freshCommitments();
     await openTab(page, 'projects');

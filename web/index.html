@@ -11170,6 +11170,29 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --team-wash: 42%; } }
 #pj-one-team { display: grid; flex: none; }
 #pj-one-team[hidden] { display: none; }
+/* kosmos#11191: a team's project shows its work live: one lane per agent, and one for what waits on the person. */
+.tlv-sw { display: flex; gap: 4px; align-self: flex-start; padding: 3px; margin: 0 0 12px; border-radius: 10px; background: var(--k-sunk); }
+.tlv-sw[hidden], .tlv[hidden] { display: none; }
+.tlv-sw button { font: inherit; font-size: .8125rem; font-weight: 600; color: var(--k-ink-2); background: none; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.tlv-sw button[aria-pressed="true"] { background: var(--k-surface); color: var(--k-ink); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+.pjmid.show-live > *:not(.pjmidhead):not(.tlv-sw):not(.tlv) { display: none !important; }
+.pjmid.show-live .pjconvsearch { display: none; }   /* it searches and archives the messages */
+.tlv { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tlv-lane { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--k-rule); background: var(--k-surface); }
+.tlv-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tlv-who .tkface, .tlv-who img { flex: none; }
+.tlv-n { min-width: 0; }
+.tlv-n b { display: block; font-size: .9375rem; }
+.tlv-n small { display: block; font-size: .75rem; color: var(--k-ink-2); overflow-wrap: anywhere; }
+.tlv-st { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 600; color: var(--k-ink-2); margin-top: 2px; }
+.tlv-work { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.tlv-task { font: inherit; text-align: left; color: var(--k-ink); background: var(--k-sunk); border: 0; border-radius: 10px; padding: 9px 12px; min-height: 44px; max-width: 100%; cursor: pointer; overflow-wrap: anywhere; }
+.tlv-task small { display: block; font-size: .75rem; color: var(--k-ink-2); }
+.tlv-task b { display: block; font-size: .875rem; font-weight: 600; }
+.tlv-none { font-size: .8125rem; color: var(--k-ink-2); margin: 0; }
+.tlv-you { background: color-mix(in srgb, var(--k-gold, #e0ad3c) 16%, var(--k-surface)); border-color: color-mix(in srgb, var(--k-gold, #e0ad3c) 50%, var(--k-rule)); }
+.tlv-you .tlv-task { background: var(--k-surface); }
+@media (max-width: 700px) { .tlv-lane { grid-template-columns: minmax(0, 1fr); gap: 10px; } .tlv-sw button { min-height: 44px; } .tlv-task { width: 100%; } }
 @media (max-width: 560px) { :root[data-look="new"] #pj-one-team { display: none; } }   /* its one-line title has no room for both */
 .dteam { display: inline-flex; align-items: center; align-self: center; gap: 6px; font-size: .8125rem; color: var(--label-2); }
 .dteam[hidden] { display: none; }
@@ -19178,6 +19201,8 @@ window.kosmosMeasureScrollbarWidth();
         </div>
         </div>
       </div>
+      <div class="tlv-sw" id="pj-live-sw" role="group" aria-label="What this project shows" hidden><button type="button" data-live="0" aria-pressed="true">Messages</button><button type="button" data-live="1" aria-pressed="false">Work</button></div>
+      <div class="tlv" id="pj-live" hidden></div>
       <!-- THE ROOM (View D): this project's thread, drawn from the record
            by project alone. Every post carries who said it; posts you make
            here go to EVERYONE on the project, @-mentions arrive as
@@ -87143,6 +87168,55 @@ function pjPaintShared(p) {
   box.hidden = false;
 }
 
+/* kosmos#11191: the team's work, live. Everything here is read from what the board already knows: each agent's state and
+   the open tasks it holds on this project. A team carries no record of which step its work has reached, so nothing here
+   says one. `TLV_OPEN` is which project's work is showing; another project opens on its messages. */
+let TLV_OPEN = null;
+function teamLiveHtml(p) {
+  const open = (p.tasks || []).filter((t) => t && !(t.progress && t.progress.closed));
+  const holds = (t, who) => (Array.isArray(t.parts) ? t.parts : []).some((x) => x && x.who === who && !x.closedAt);
+  const task = (t, line) => '<button type="button" class="tlv-task" data-live-task="' + Number(t.number) + '"><small>' + esc(line) + '</small><b>' + esc(t.sentence || t.title || t.what || '') + '</b></button>';
+  const forYou = (t) => t.builtAt || (t.onHold === true && t.onHoldForPerson === true);
+  const members = (p.agents || []).map((m) => memberWithOneState(m)).filter(Boolean);
+  const lanes = members.map((m) => {
+    const card = boardCardOf(m.sessionName) || m;
+    const mine = open.filter((t) => holds(t, m.sessionName) && !forYou(t));
+    const st = cardStOf(card).st;
+    return '<div class="tlv-lane" data-live-agent="' + esc(m.sessionName) + '"><div class="tlv-who">' + tkFace(p, m.sessionName)
+      + '<span class="tlv-n"><b>' + esc(m.name) + '</b>' + (m.role ? '<small>' + esc(roleLine({ role: m.roleHere || m.role }, ROLE_TITLES)) + '</small>' : '')
+      + '<span class="tlv-st">' + (GLYPH[st] || '') + esc(stateCopyOf(card).label) + '</span></span></div>'
+      + '<div class="tlv-work">' + (mine.length ? mine.map((t) => task(t, 'Task ' + Number(t.number) + (t.onHold === true ? ' \u00b7 on hold' : ''))).join('') : '<p class="tlv-none">No open task here.</p>') + '</div></div>';
+  });
+  const asks = members.filter((m) => typeof m.needsYouHere === 'string' && m.needsYouHere);
+  const yours = open.filter(forYou);
+  const you = asks.map((m) => '<button type="button" class="tlv-task" data-pn-open="' + esc(m.sessionName) + '"><small>' + esc(m.name) + (m.needsYouHere === 'question' ? ' is asking' : ' needs you') + '</small><b>'
+      + esc(m.stateReportedBy === 'agent' && m.because ? pjSaidWords(String(m.because)) : 'Open to see what it needs') + '</b></button>').join('')
+    + yours.map((t) => task(t, 'Task ' + Number(t.number) + (t.builtAt ? ' \u00b7 built, ready for you to check' : ' \u00b7 on hold until you answer'))).join('');
+  return '<div class="tlv-lane tlv-you"><div class="tlv-who"><span class="tlv-n"><b>Waiting on you</b></span></div><div class="tlv-work">'
+    + (you || '<p class="tlv-none">Nothing is waiting on you here.</p>') + '</div></div>' + lanes.join('');
+}
+function paintTeamLive(p) {
+  const sw = document.getElementById('pj-live-sw'), box = document.getElementById('pj-live');
+  if (!sw || !box) return;
+  const team = Boolean(p && p.team), on = team && TLV_OPEN === p.id;
+  sw.hidden = !team; box.hidden = !on;
+  box.parentElement.classList.toggle('show-live', on);
+  sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.live === '1') === on)));
+  if (!on) return;
+  const html = teamLiveHtml(p);
+  if (box.__html !== html) { box.__html = html; box.innerHTML = html; }
+}
+document.getElementById('pj-live-sw').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-live]');
+  if (!b) return;
+  TLV_OPEN = b.dataset.live === '1' ? PJ_CURRENT : null;
+  paintTeamLive(pjById(PJ_CURRENT));
+});
+document.getElementById('pj-live').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-live-task]'), a = e.target.closest('[data-pn-open]');
+  if (t) openTaskPage(Number(t.dataset.liveTask));
+  else if (a) openDetail(a.dataset.pnOpen, undefined, PJ_CURRENT);
+});
 function paintOneProject() {
   const p = pjById(PJ_CURRENT);
   if (!p) { pjView('list'); PJ_CURRENT = null; pjMarkOpen(null); return; }
@@ -87238,6 +87312,7 @@ function paintOneProject() {
      direct children here was removed. The element, its placeSubProjects relocation,
      and its click delegate are gone. */
   paintProjectTasks(p);
+  paintTeamLive(p);   // kosmos#11191
   /* Agent-made projects say so (#327). `by` is the pane's agent when one was
      offered and resolved; otherwise the honest generic. Screen-made shows
      nothing: "made by you" under everything is furniture. */
