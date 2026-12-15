@@ -987,15 +987,18 @@ test('kosmos#8593: gpt-6 is recognised: gpt-6-astra sorts first, is verified (no
   assert.equal(old.find((r) => r.default).arg, 'gpt-5.6-terra');
 });
 
-test('kosmos#11130: gpt-6.3-astra sorts first and is the default, above 6.2 and 6, each above its -healthcare twin', () => {
-  // The astra ids a real account's /v1/models returned on 2026-12-14, in the order OpenAI listed them, plus two older
-  // rows. A -healthcare id ties its base on rank (no tier word), so the id order decides, and the base must win.
-  const ids = ['gpt-6-astra', 'gpt-6-astra-healthcare', 'gpt-6.2-astra', 'gpt-6.2-astra-healthcare', 'gpt-6.3-astra',
-    'gpt-6.3-astra-healthcare', 'gpt-5.6-terra', 'gpt-5.5'];
+test('kosmos#11130: gpt-6.3-astra is first and the default; 6.3 > 6.2 > 6, each base above its -healthcare', () => {
+  // The astra ids a real account's /v1/models returned on 2026-12-14, plus two older rows, given in REVERSE so the
+  // sort (not the input) has to produce the order. A -healthcare id ties its base on rank (no tier word), so the
+  // tiebreak on the id decides, and the base must win.
+  const ids = ['gpt-5.5', 'gpt-5.6-terra', 'gpt-6.3-astra-healthcare', 'gpt-6.3-astra', 'gpt-6.2-astra-healthcare',
+    'gpt-6.2-astra', 'gpt-6-astra-healthcare', 'gpt-6-astra'];
   const rows = openai.chatModelsFromList(ids.map((id) => ({ id })));
   assert.deepEqual(rows.map((r) => r.arg), ['gpt-6.3-astra', 'gpt-6.3-astra-healthcare', 'gpt-6.2-astra',
-    'gpt-6.2-astra-healthcare', 'gpt-6-astra', 'gpt-6-astra-healthcare', 'gpt-5.6-terra', 'gpt-5.5'], 'newest astra first');
-  assert.deepEqual(rows.filter((r) => r.default).map((r) => r.arg), ['gpt-6.3-astra'], 'exactly one default, gpt-6.3-astra');
+    'gpt-6.2-astra-healthcare', 'gpt-6-astra', 'gpt-6-astra-healthcare', 'gpt-5.6-terra', 'gpt-5.5'],
+    'newest astra first');
+  assert.deepEqual(rows.filter((r) => r.default).map((r) => r.arg), ['gpt-6.3-astra'],
+    'exactly one default, gpt-6.3-astra');
   const top = rows[0];
   assert.ok(!top.unverified, 'recognised (the gpt-6 family), so no compatibility marker');
   assert.match(top.why, /newest and most capable/);
