@@ -90,6 +90,13 @@ const SITES = [
     pins: ['let prefix = "/api/attachment/"', '$0 == url + "/preview"', '$0.hasPrefix("/api/unfurl/image?url=")'],
     callers: { pattern: /\battachmentRequest\(mac:[^,]+,\s*path:\s*([^)]+)\)/g, every: /\battachmentRequest\(/g,
       skip: /\bfunc\s+attachmentRequest\(/, expect: ['a.url', 'path'], scope: 'app' } },
+  // kosmos#11129: a direct conversation's current decision, pinned or unpinned. dmPinPost sends both; its two callers
+  // pass their route as a literal, so a new caller or a changed route fails here.
+  { file: 'ios/Kosmos/BoardLogic.swift', text: 'var r = URLRequest(url: URL(string: path, relativeTo: mac)!.absoluteURL)', method: 'POST',
+    routes: ['POST /api/agent/x/thread/pin', 'POST /api/agent/x/thread/unpin'],
+    pins: ['dmPinPost(mac: mac, path: "/api/agent/\\(session)/thread/pin"', 'dmPinPost(mac: mac, path: "/api/agent/\\(session)/thread/unpin"'],
+    callers: { pattern: /\bdmPinPost\(mac:[^,]+,\s*path:\s*("[^"]*")/g, every: /\bdmPinPost\(/g,
+      skip: /\bfunc\s+dmPinPost\(/, expect: ['"/api/agent/\\(session)/thread/pin"', '"/api/agent/\\(session)/thread/unpin"'], scope: 'file' } },
   // The phone's notification switches: read with GET, written with PUT, through request(_:method:).
   { file: 'ios/Kosmos/SettingsLogic.swift', text: 'var r = URLRequest(url: url, cachePolicy', method: 'variable',
     routes: ['GET /api/phone-notify', 'PUT /api/phone-notify'], pins: ['URL(string: "/api/phone-notify"'],
