@@ -39,6 +39,8 @@ main to build it against yet.
 
 - **A gap under the "need you" banner** (Mona Lisa's design ruling on the first CI shots). While the banner shows, 8 pt of plain room
   sits above the strip, outside its background: in dark the strip's card filled in behind the banner's rounded corners.
+  It follows the banner alone, as ruled, so a search bar, seal line or archive heading between the two also gets it below.
+  Rejected: a condition naming each of those lines, which the next line added there would have to remember to join.
 
 ## Weakest premise
 
