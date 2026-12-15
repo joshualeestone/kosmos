@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11185: the verdict and launch of tools/windows/edgehub-guard-11185.js, which runs the real check on a hosted
    Windows runner (.github/workflows/windows-edgehub-11185.yml). Here only what is PURE: each red the job must give,
    that the control decides whether the check is armed, and that the launch is Kosmos's own (configFor), with our
@@ -11,7 +12,7 @@ const ab = require('./engine/agentbrowser');
 const ONE = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)';   // as the pinned server printed it on a hosted runner, 12-15
 const TWO_HUB = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)\n- 1: [Downloads](edge://downloads-hub/)';
 const TWO = '### Result\n- 0: (current) [](http://127.0.0.1:50553/)\n- 1: [](about:blank)';
-const good = { tabsText: ONE, files: ['file.csv'], closeMs: 20 };
+const good = { tabsText: ONE, finalTabsText: ONE, files: ['file.csv'], closeMs: 20 };
 const armed = { tabsText: TWO_HUB, files: ['file.csv'] };
 
 test('#11185: one tab, no hub, the file landed, a close returned, and the control saw the hub: green', () => {
@@ -27,8 +28,10 @@ test('#11185: each way the fix can fail is red, and says which', () => {
     [{ ...good, tabsText: 'no list here' }, /tab list could not be read/],
     [{ ...good, files: [] }, /did not land/],
     [{ ...good, closeMs: null }, /closing a second tab by index gave no answer/],
+    [{ ...good, closeMs: g.CLOSE_PROMPT_MS + 1 }, /took 10001 ms, over 10000 ms/],
+    [{ ...good, finalTabsText: TWO_HUB }, /downloads hub opened late, by the last tab list/],
     [{ ...good, closeMs: null, closeError: 'browser_tabs was refused: ### Error' }, /closing a second tab by index failed: browser_tabs was refused/],
-    [{ error: 'browser_click did not answer within 60 s' }, /run did not finish: browser_click/],
+    [{ error: 'browser_click did not answer within 30 s' }, /run did not finish: browser_click/],
   ];
   for (const [ours, why] of cases) {
     const v = g.judge(ours, armed);
@@ -68,7 +71,7 @@ test('#11185: the launch is configFor\'s Windows launch, our Edge file on the on
   assert.match(JSON.stringify(ab.edgeLaunchFor()), /msDownloadsHub/);
 });
 
-test('#11185: the tab list is read until it holds still, so a hub that opens late is still seen', async () => {
+test('#11185: the tab list is read until four reads agree, so a hub that opens within those reads is still seen', async () => {
   const run = async (texts) => {
     let i = 0; let t = 0; let reads = 0;
     const last = await g.settledTabs(async () => { reads += 1; return { text: texts[Math.min(i++, texts.length - 1)] }; },

@@ -19,7 +19,8 @@ const path = require('node:path');
 const http = require('node:http');
 const cp = require('node:child_process');
 
-const CALL_CAP_MS = 60000;
+const CALL_CAP_MS = 30000;   // per call; two runs at this cap stay inside the job's 20 minutes with a verdict line
+const CLOSE_PROMPT_MS = 10000;   // the #10970 hang was a close that never returned; slower than this is red too
 const SETTLE_POLL_MS = 1000;   // the tab list is read until it holds still: the same count for SETTLE_STABLE reads
 const SETTLE_STABLE = 4;
 const SETTLE_MAX_MS = 20000;   // or the hub shows, or this passes; the same wait for both runs
@@ -48,7 +49,8 @@ function downloadRef(text) {
 }
 
 /*
- * PURE verdict over what the two runs saw. Each run: { tabsText, files, closeMs, closeError, error }.
+ * PURE verdict over what the two runs saw. Each run: { tabsText, finalTabsText, files, closeMs, closeError, error }.
+ * finalTabsText is OURS only: the list read again just before the browser closes, after the second tab came and went.
  * Returns { ok, lines }: every line says one thing a person reads in the job log or on the card.
  */
 function judge(ours, control) {
@@ -62,10 +64,12 @@ function judge(ours, control) {
     else if (HUB.test(ours.tabsText)) bad('with our launch file Edge opened its downloads hub again (the #10970 switch no longer stops it)');
     else if (tabs.length !== 1) bad('with our launch file one download left ' + tabs.length + ' tabs open, not 1');
     else lines.push('ok: with our launch file one download left exactly one tab, and no hub');
+    if (HUB.test(ours.finalTabsText || '')) bad('with our launch file the downloads hub opened late, by the last tab list before the browser closed');
     if (!(ours.files || []).length) bad('with our launch file the download did not land in the output folder');
     else lines.push('ok: the download landed (' + ours.files.join(', ') + ')');
     if (ours.closeError) bad('with our launch file closing a second tab by index failed: ' + ours.closeError);
     else if (ours.closeMs == null) bad('with our launch file closing a second tab by index gave no answer');
+    else if (ours.closeMs > CLOSE_PROMPT_MS) bad('with our launch file closing a second tab by index took ' + ours.closeMs + ' ms, over ' + CLOSE_PROMPT_MS + ' ms');
     else lines.push('ok: closing a second tab by index returned in ' + ours.closeMs + ' ms');
   }
   if (control.error) bad('the control run (no launch file) did not finish: ' + control.error);
@@ -124,6 +128,7 @@ function drive(launch, base, outputDir, withClose) {
     child.on('exit', (code, sig) => dieAll('the browser server exited (' + (sig || code) + '): ' + stderr.trim().slice(-300)));
     child.stdin.on('error', () => { /* the exit or error handler above says why */ });
     child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
+    child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => {
       buf += d;
       let i;
@@ -131,7 +136,7 @@ function drive(launch, base, outputDir, withClose) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         let m;
         try { m = JSON.parse(line); } catch { continue; }
-        if (m && m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
+        if (m && m.id && !m.method && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
       }
     });
     const call = (method, params) => new Promise((done) => {
@@ -176,12 +181,14 @@ function drive(launch, base, outputDir, withClose) {
       const tabs = await settledTabs(() => tool('browser_tabs', { action: 'list' }));
       let closeMs = null;
       let closeError = null;
+      let finalTabsText = null;
       if (withClose) {
         await tool('browser_tabs', { action: 'new' });
         try { closeMs = (await tool('browser_tabs', { action: 'close', index: 1 })).ms; } catch (e) { closeError = String((e && e.message) || e); }
+        finalTabsText = (await tool('browser_tabs', { action: 'list' })).text;
       }
       try { await tool('browser_close', {}); } catch { /* the verdict does not depend on it */ }
-      finish({ tabsText: tabs.text, closeMs, closeError });
+      finish({ tabsText: tabs.text, finalTabsText, closeMs, closeError });
     })().catch((e) => finish({ error: String((e && e.message) || e) }));
   });
 }
@@ -230,7 +237,7 @@ async function main() {
   return v.ok ? 0 : 1;
 }
 
-module.exports = { judge, settledTabs, tabLines, downloadRef, snapshotPath, toolRefused, launchFor, CALL_CAP_MS };
+module.exports = { judge, settledTabs, tabLines, downloadRef, snapshotPath, toolRefused, launchFor, CALL_CAP_MS, CLOSE_PROMPT_MS };
 
 if (require.main === module) {
   main().then((code) => process.exit(code), (e) => { console.log('RED: ' + ((e && e.stack) || e)); process.exit(1); });

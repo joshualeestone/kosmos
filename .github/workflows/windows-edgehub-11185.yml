@@ -12,7 +12,10 @@
 # (the repo's own runners are self-hosted macOS), and the script refuses unless RUNNER_ENVIRONMENT is github-hosted.
 # Never make it a required check: it is path-filtered, so a PR that changes none of those paths would wait for it
 # forever, and it depends on the runner image's Edge and on the npm registry, which no PR controls.
-# A scheduled red files a card, or comments on the open one (label edge-downloads-hub-red).
+# On a PR that changes engine/agentbrowser.js it runs anyway, by choice: a pin bump that brings the hub back should be
+# red on that PR. The cost: a red here is kept on that commit and holds its merge, so if Edge ever drops the hub for
+# good (the control goes red), those PRs stay red until the check is changed, as its red line says.
+# A scheduled red files a card, or comments on the open one (label edge-downloads-hub-red); a scheduled green closes it.
 # GitHub disables a schedule after 60 days without repository activity, so silence is not green: read the run list.
 
 name: windows-edgehub-11185
@@ -61,14 +64,14 @@ jobs:
 
   card:
     needs: guard
-    if: always() && github.event_name == 'schedule' && needs.guard.result != 'success'
+    if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       issues: write
     steps:
-      - name: file or comment on the card
+      - name: file, comment on, or close the card
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -82,6 +85,12 @@ jobs:
           body="The weekly check that Edge's downloads hub stays shut after an agent's download ended \"$RESULT\": $RUN_URL
           Its log names the Edge version and which check went red. Background: #10970 (the switch), #11185 (this check)."
           open=$(gh issue list --repo "$REPO" --label "$label" --state open --json number --jq '.[0].number // empty')
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --repo "$REPO" --comment "The weekly check is green again: $RUN_URL"
+            fi
+            exit 0
+          fi
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$REPO" --body "$body"
           else
