@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: tmuxexact-10819
-diff_hash: abe360bacd21f8ff6ae0826ef2d443c384f0747ee901ea98edf9788646eaac65
+diff_hash: cd2d93c2c51e10f7ae0109c17b65601c982c93079379fb8a8320982dc5faa02c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T02:08:55Z
+timestamp: 2026-12-15T02:47:58Z
 iterations: 8
 converged: true
 ---
@@ -20,6 +20,12 @@ converged: true
 Validation at 7613de452c through queued-heavy: passed, 1782 tests, 1779 pass, 0 fail, 3 skipped (the pre-PR selection, 156 test
 files and the gates; CI runs the rest), hash abe360bacd21. Subdir audit clean. Control: the SUPERVISOR test is red against
 main's bin/agent-supervisor.sh and green here.
+
+**After the loop (re-stamped):** CI on b224755e21 was red in windows shard 4 only: supervisor.exacttarget-10819.test.js needs a real
+tmux, so all its tests skip on Windows, and it was not in ALL_SKIP_OK. 6b6014f4ef adds that entry (tools/windows-tests.js) and one plan
+line; no product code. The loop was already at the fleet's 8-round cap, so this commit got ONE extra blind reader instead of a
+round (Liu Kang agreed). Validation at 6b6014f4ef through queued-heavy: passed, 2197 tests, 2138 pass, 0 fail, 59 skipped, hash cd2d93c2c51e.
+The figures in the paragraph above are the earlier run, at 7613de452c.
 
 The commit shas below are the rebased ones. Two commits (097a1e363f, 0f717bbdda) conflicted in install/setup.sh and
 install.uninstall-sweep.test.js, which this branch had changed and then put back; main's version was kept, so neither file is
@@ -85,6 +91,11 @@ tools/test-linux-restart-async-live-6183.sh, fixed in b8d0c7ca8c.
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
 
+#### Extra blind reader on 6b6014f4ef (past the 8 rounds, this commit only)
+**Reviewer model:** claude-opus-5-5
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+One broad grep also showed it a few lines of pre-challenge files, this branch's included; it reports it did not open or use them.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -112,6 +123,9 @@ tools/test-linux-restart-async-live-6183.sh, fixed in b8d0c7ca8c.
 - [NIT] engine/status.js:1801 - a colon-less "=name" passes exactPane unchanged; no caller sends it (8)
 - [NIT] supervisor.exacttarget-10819.test.js:88 - the supervisor scan covers three verbs; a future display-message or send-keys by name is not counted, none today (8)
 - [NIT] supervisor.exacttarget-10819.test.js:128 - the status.js count sees only array-literal -t arguments (1 to 7 and 8)
+
+- [NIT] supervisor.exacttarget-10819.test.js:31 - "through /bin/bash" is literally true of the two SUPERVISOR tests; BOARD goes through a /bin/sh wrapper (extra reader)
+- [NIT] supervisor.exacttarget-10819.test.js - the status.js source check needs no tmux but skips with the live part; it runs on macOS and Linux CI (extra reader)
 
 ### Strengths (across all iterations)
 - The test runs the shipped supervisor's own commands against a real tmux on a private socket, with a control that they still read sam when sam is there
