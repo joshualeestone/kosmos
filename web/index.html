@@ -10972,6 +10972,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 #panel-create:has(:is(#cstep-market, #cstep-marketteam):not([hidden])) { max-width: 78rem; }
 .mk-bar { display: flex; align-items: center; gap: 12px; margin: -4px 0 6px; }
 .mk-bar[hidden] { display: none; }
+.mk-bar:not([hidden]) + #mk-msg { margin-top: 10px; }
 .mk-msg-act { margin-top: 12px; }   /* kosmos#11166: the one button under a store message */
 .mk-msg-act[hidden] { display: none; }
 .mk-filter { display: inline-flex; align-items: center; gap: 8px; font-size: .9375rem; color: var(--label-2); cursor: pointer; }
@@ -11205,6 +11206,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
   .mkf-li .mkf-who b { font: 600 .875rem var(--font-ui); }
   .mkf-li .mkf-who small { font-size: .75rem; color: var(--label-2); }
   .mkf-li .mkf-face { background: var(--separator); }
+  .mkf-li .mkf-face.mkd-noface { color: var(--label-2); }   /* off the dark lane: the pale letter was lost on the light page */
   .mkf-li .mkf-step { display: block; margin: 0; }
   .mkf-li .mkf-you { margin-top: 10px; position: relative; }
   .mkf-li .mkf-you::before { content: ''; position: absolute; left: 50%; top: -12px; height: 10px; border-left: 2px dashed var(--gold); }
