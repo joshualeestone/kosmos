@@ -290,14 +290,16 @@ const screen = (page) => page.evaluate(() => {
        without the two rules these arms see the browser's own ring (auto), without the underline nothing. After a click:
        no ring. The click arms are regression guards only: neither engine here draws a
        ring after a click, with or without the :focus rule (measured), so they fail only if a later rule adds one. */
-    const ringOf = (id, focus) => page.evaluate(([i, f]) => { const e = document.getElementById(i); if (f) e.focus(); const s = getComputedStyle(e); return { on: document.activeElement === e, style: s.outlineStyle, w: s.outlineWidth, line: s.textDecorationLine, lw: s.textDecorationThickness }; }, [id, focus]);
+    const ringOf = (id, focus) => page.evaluate(([i, f]) => { const e = document.getElementById(i); if (f) e.focus(); const s = getComputedStyle(e); return { on: document.activeElement === e, style: s.outlineStyle, w: s.outlineWidth, line: s.textDecorationLine, lw: s.textDecorationThickness, text: e.textContent.trim().length, width: e.getBoundingClientRect().width }; }, [id, focus]);
     // After a key: nothing focused, a real key pressed, then the page's own focus() call, as Enter on a tile does.
     const afterKey = async (id) => { await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.keyboard.press('Tab'); return ringOf(id, true); };
     // Mona's ruling on PR #11135: an underline under the words, no box round the heading.
-    const keyed = (r) => r.on && r.style === 'none' && r.line === 'underline' && r.lw === '2px';
+    // It must have words to underline and a width on screen, or a computed underline draws nothing.
+    const keyed = (r) => r.on && r.style === 'none' && r.line === 'underline' && r.lw === '2px' && r.text > 0 && r.width > 0;
+    const clicked = (r) => r.on && r.style === 'none' && r.line === 'none';   // after a click: no ring and no underline
     await page.click('#cstep-market-title');
     const dclick = await ringOf('cstep-market-title', false);
-    chk(dclick.on && dclick.style === 'none', `${name}: regression guard: the store's Discover title, focused after a click, draws no ring`, JSON.stringify(dclick));
+    chk(clicked(dclick), `${name}: regression guard: the store's Discover title, focused after a click, draws no ring and no underline`, JSON.stringify(dclick));
     const dkey = await afterKey('cstep-market-title');
     chk(keyed(dkey), `${name}: the Discover title, focused after a key, is underlined, with no ring round it`, JSON.stringify(dkey));
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="books"]');
@@ -305,7 +307,7 @@ const screen = (page) => page.evaluate(() => {
     chk(await shown(page, 'cstep-marketteam'), `${name}: a tile opens its detail`);
     // The tile was clicked, and the page moved the focus to the team's title: no ring.
     const tclick = await ringOf('mk-team-title', false);
-    chk(tclick.on && tclick.style === 'none', `${name}: regression guard: a team page's title, focused after a click on its tile, draws no ring`, JSON.stringify(tclick));
+    chk(clicked(tclick), `${name}: regression guard: a team page's title, focused after a click on its tile, draws no ring and no underline`, JSON.stringify(tclick));
     const tkey = await afterKey('mk-team-title');
     chk(keyed(tkey), `${name}: a team page's title, focused after a key, is underlined, with no ring round it`, JSON.stringify(tkey));
     const det = await page.evaluate(() => ({ title: document.getElementById('mk-team-title').textContent, members: document.querySelectorAll('#mk-team-members li').length, wf: document.getElementById('mk-team-wf').hidden ? '' : document.getElementById('mk-team-wf').textContent }));
@@ -681,11 +683,12 @@ const screen = (page) => page.evaluate(() => {
     await page.waitForTimeout(150);
     chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back returns to the marketplace`);
     // kosmos#11111: every heading in New Agent the page focuses takes the same underline. The list is read from the
-    // page (each h2 with tabindex -1 in New Agent), so a seventh one added without the ring fails here.
+    // page (each h2 with tabindex -1 in New Agent), so a seventh one added without the focus rule fails here.
     const focusHeads = await page.evaluate(() => [...document.querySelectorAll('#panel-create h2[tabindex="-1"]')].map((e) => e.id).sort().join());
-    chk(focusHeads === 'cstep-market-title,cstep-role-title,cstep-team-title,gs-title,mk-team-title,tc-title', `${name}: New Agent's focused headings are the six the ring rule names`, focusHeads);
+    chk(focusHeads === 'cstep-market-title,cstep-role-title,cstep-team-title,gs-title,mk-team-title,tc-title', `${name}: New Agent's focused headings are the six the focus rule names`, focusHeads);
     for (const [step, id] of [['role', 'cstep-role-title'], ['team', 'cstep-team-title'], ['teammake', 'tc-title'], ['guided', 'gs-title']]) {
-      await page.evaluate((s) => cstep(s), step);
+      // Team setup and getting started are filled in by code when a team loads; give them their loaded words first.
+      await page.evaluate(([s, i]) => { cstep(s); const e = document.getElementById(i); if (!e.textContent.trim()) e.textContent = 'Bookkeeping'; }, [step, id]);
       const r = await afterKey(id);
       chk(keyed(r), `${name}: the ${step} step's title, focused after a key, is underlined, with no ring round it`, JSON.stringify(r));
     }
