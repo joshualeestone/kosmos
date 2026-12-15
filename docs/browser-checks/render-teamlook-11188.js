@@ -41,7 +41,7 @@ function chk(ok, label, extra) {
         const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
         document.documentElement.setAttribute('data-layout', 'tabs');
         LAST = [ag('run', ART), ag('off', ART, { running: false, state: 'offline' }), ag('trust', ART, { state: 'needs_trust', needsTrust: true }),
-          ag('alone', null), ag('gone', GONE)];
+          ag('alone', null), ag('gone', GONE), ag('head', HEADING)];
         PROJECTS = [];
         showTab('agents');
         BOARD_SEEN = true; BOARD_LAYOUT = 'grid'; boardApplyVisibility(true); AGENT_STARS = new Set();
@@ -113,6 +113,27 @@ function chk(ok, label, extra) {
       chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
       ran += 1;
       await page.close();
+
+      /* An upright tablet sizes every svg in a card for the memory ring (64px): a heading's icon must stay inside its badge. */
+      const tab = await browser.newPage({ viewport: { width: 820, height: 1180 }, colorScheme: theme, hasTouch: true });
+      await tab.addInitScript(() => { window.setInterval = () => 0; window.fetch = async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); });
+      await tab.goto(PAGE);
+      const fit = await tab.evaluate(() => {
+        const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
+        document.documentElement.setAttribute('data-layout', 'tabs');
+        LAST = [{ sessionName: 'head', name: 'head', role: 'Writer', state: 'idle', running: true, isNamedOurs: true, hasAvatar: false, avatarVer: 0, context: {}, profile: {},
+          team: { key: 'brand-new', label: 'Brand New Team', look: { icon: 'ledger', colour: 'teal' } } }];
+        PROJECTS = [];
+        showTab('agents');
+        BOARD_SEEN = true; BOARD_LAYOUT = 'grid'; boardApplyVisibility(true); AGENT_STARS = new Set();
+        repaintAgentOrder();
+        const g = document.querySelector('#grid [data-agent="head"] .agauge');
+        const w = (el) => (el ? el.getBoundingClientRect().width : 0);
+        return { badge: w(g.querySelector('.tmk-badge')), icon: w(g.querySelector('.tmk-badge svg')), ring: w(g.querySelector(':scope > svg')) };
+      });
+      chk(fit.badge >= 20 && fit.icon > 0 && fit.icon < fit.badge, `${t} upright tablet: a heading's icon fits inside its badge`, JSON.stringify(fit));
+      chk(Math.round(fit.ring) === 64, `${t} upright tablet, control: the card's own ring is the 64px tile`, JSON.stringify(fit));
+      await tab.close();
     }
     await browser.close();
   }

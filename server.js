@@ -11075,6 +11075,7 @@ const server = http.createServer(async (req, res) => {
                    that skips an identical repaint (the org chart) still refreshes
                    the avatar. Carried in the URL as `?v=`; see store.avatarVersion. */
                 avatarVer: store.avatarVersion(k.name),
+                team: profile ? teamseed.teamOfKey(profile.fromTeam) : null,   // kosmos#11188: as the running rows carry it
                 profile,
                 /* #3564: a swarm that is not running is still a swarm (its settings, unmeasured), so the
                    screen offers its On/Off and not the provider switch create refuses for a swarm. */
