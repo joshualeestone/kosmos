@@ -5,6 +5,9 @@
    first line, and the sha256 of exactly those characters. doctrine.planFor uses it to tell an unedited copy from one
    a person changed. `sections` holds the sha256 of every section of every one of them, for a span holding some. */
 const blocks = [
+  { version: 68, length: 27429, sha256: '20f022a1c87cd6c52804528f0b2d4afae039345e527af606a81f8651e7e81691' },
+  { version: 68, length: 26361, sha256: '2dadbb67d86474eff1199c536983945a425589e27236fa59e1cbfe3a9f103b62' },
+  { version: 68, length: 25874, sha256: '6fe425212b35972d94bc780da145c69adfb175233cc741e38d762d5994a064db' },
   { version: 67, length: 27333, sha256: 'ea63ed12f3f629020cce8873542a02be8dc8bd20ac0594b924649a9740c34024' },
   { version: 67, length: 26265, sha256: 'bb248ee50df811237c1c6f90a34eba5ba850efd5eeeb5a067ec3b7cace791e6f' },
   { version: 67, length: 25778, sha256: 'c2416f825f2c9e36901d086794b0e2b5b7a02d6e920fe6d134f700572f4d9cf4' },
@@ -268,6 +271,7 @@ blocks.sections = [
   '850accd6f1a0f3c06bc7ef1e07bd94ffff0b6c31466e1e331e4a555d3ab15b1a',
   '85f60eca423529181e68f731723d5537b5dcb7fe1d920404eff86df9d8674c8c',
   '88e446b477b04c752f732f80adb334759b969fb425097a9bc1e1c42932cf7f7e',
+  '894b043c07421f019439cb05df66bc8536e51f76b14fc0d5e7fbb2d456fbcf85',
   '8a127503174ab70b8a9c78e76e76dc5c6b4fca6efddc874c0e64cbc1bf9f3892',
   '8ce2fa0d27021979ea956f9fd6ad227a3f223154a948e621592ca35fa43ca2c5',
   '8e6e47e997e308a92cc5057d481818e800250d192f01fe9c7b169da7a5cba25d',
