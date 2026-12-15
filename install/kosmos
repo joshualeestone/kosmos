@@ -3111,7 +3111,7 @@ _say_msg_id() {
   # kosmos#9243: a duplicate prints its id too. The usual duplicate is the CLI's own retry after a timeout, whose first
   # attempt printed nothing, and the not-confirmed line points at this id.
   _mid=$(printf '%s' "${1:-}" | sed -n 's/.*"delivery":{[^}]*"id":"\(m[123456789][0123456789]*\)".*/\1/p')
-  [ -n "$_mid" ] && say "Its id is $_mid: kosmos msg --status $_mid says later whether they answered or read it."
+  [ -n "$_mid" ] && say "Its id is $_mid: kosmos msg --status $_mid says later whether they answered or read it; kosmos msg --corrects $_mid <new words> replaces it."
   return 0
 }
 
@@ -4201,7 +4201,8 @@ cmd_post() {
   # kosmos#10149: --check asks the board what this post would do and sends nothing; --send-anyway posts without the
   # look the board is otherwise asked for first (a script that has decided). Both only before the project id.
   # kosmos#11035: --pin <word> pins the new post under that kind, so kosmos room shows it first. Only before the project id.
-  local no_reply=0 in_reply_to="" from_stdin=0 new_post=0 check_only=0 send_anyway=0 _trimmed _keep _orig="" _pin="" _pin_given=0
+  # kosmos#11171: --corrects <id> says these words replace an earlier post of yours in this room; the room marks that one.
+  local corrects="" no_reply=0 in_reply_to="" from_stdin=0 new_post=0 check_only=0 send_anyway=0 _trimmed _keep _orig="" _pin="" _pin_given=0
   while :; do
     case "${1:-}" in
       --check) check_only=1; shift ;;
@@ -4211,6 +4212,8 @@ cmd_post() {
       --pin=*) [ "$_pin_given" = 0 ] || { say "Give --pin once."; exit 2; }; _pin_given=1; _pin="${1#--pin=}"; shift; [ -n "$_pin" ] || { say "--pin takes a word, like merge-hold."; exit 2; } ;;
       --stdin)    from_stdin=1; shift ;;
       --new)      new_post=1; shift ;;
+      --corrects) corrects="${2:-}"; shift 2 2>/dev/null || shift; [ -n "$corrects" ] || { say "Usage: --corrects needs the id of a post of yours, like m12"; exit 2; } ;;
+      --corrects=*) corrects="${1#--corrects=}"; shift; [ -n "$corrects" ] || { say "Usage: --corrects needs the id of a post of yours, like m12"; exit 2; } ;;
       --in-reply-to) in_reply_to="${2:-}"; shift 2 2>/dev/null || { say "Usage: --in-reply-to needs a message id, like m12"; exit 2; }; case "$in_reply_to" in ''|--*) say "Usage: --in-reply-to needs a message id, like m12"; exit 2 ;; esac ;;
       --in-reply-to=*) in_reply_to="${1#--in-reply-to=}"; [ -n "$in_reply_to" ] || { say "Usage: --in-reply-to needs a message id, like m12"; exit 2; }; shift ;;
       *) break ;;
@@ -4221,12 +4224,18 @@ cmd_post() {
     say "Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from."
     exit 2
   fi
+  _post_corrects_ok() {   # asked again below, after flags given behind the project id
+    [ -n "$corrects" ] || return 0
+    case "$corrects" in m[123456789]*) case "${corrects#m}" in *[!0123456789]*) say "Usage: --corrects needs the id of a post of yours, like m12"; exit 2 ;; esac ;; *) say "Usage: --corrects needs the id of a post of yours, like m12"; exit 2 ;; esac
+    if [ -n "$in_reply_to" ]; then say "A correction names the post it corrects, so it cannot also answer one: drop --in-reply-to."; exit 2; fi
+  }
+  _post_corrects_ok
   if [ "$check_only" = 1 ] && [ "$send_anyway" = 1 ]; then
     say "Use --check or --send-anyway, not both: --check sends nothing, --send-anyway sends without asking first."
     exit 2
   fi
   project="${1:-}"
-  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$project" target ;; esac   # kosmos#4889
+  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--corrects <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$project" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   # kosmos#8769: a lone --stdin after the project id has one reading only (the message is on stdin), so it is taken as the
   # flag. With any other word beside it the intent is unclear, and it is refused as before (#2909).
@@ -4237,12 +4246,14 @@ cmd_post() {
   # else is read as before (message text, or the stdin-or-arguments refusal).
   if [ $# -gt 0 ]; then
     local -a _late_r=("$@")
-    local _late=1 _late_j=0 _late_s="$from_stdin" _late_nr="$no_reply" _late_irt="$in_reply_to" _late_new="$new_post"
+    local _late=1 _late_j=0 _late_s="$from_stdin" _late_nr="$no_reply" _late_irt="$in_reply_to" _late_new="$new_post" _late_cor="$corrects"
     while [ "$_late_j" -lt "${#_late_r[@]}" ]; do
       case "${_late_r[$_late_j]}" in
         --stdin) _late_s=1 ;;
         --no-reply) _late_nr=1 ;;
         --new) _late_new=1 ;;
+        --corrects) _late_j=$((_late_j + 1)); _late_cor="${_late_r[$_late_j]:-}"; case "$_late_cor" in ''|--*) _late=0 ;; esac ;;
+        --corrects=*) _late_cor="${_late_r[$_late_j]#--corrects=}"; [ -n "$_late_cor" ] || _late=0 ;;
         --in-reply-to) _late_j=$((_late_j + 1)); _late_irt="${_late_r[$_late_j]:-}"; case "$_late_irt" in ''|--*) _late=0 ;; esac ;;
         --in-reply-to=*) _late_irt="${_late_r[$_late_j]#--in-reply-to=}"; [ -n "$_late_irt" ] || _late=0 ;;
         *) _late=0 ;;
@@ -4250,7 +4261,8 @@ cmd_post() {
       _late_j=$((_late_j + 1))
     done
     if [ "$_late" = 1 ] && [ "$_late_s" = 1 ]; then
-      from_stdin=1; no_reply="$_late_nr"; in_reply_to="$_late_irt"; new_post="$_late_new"; set --
+      from_stdin=1; no_reply="$_late_nr"; in_reply_to="$_late_irt"; new_post="$_late_new"; corrects="$_late_cor"; set --
+      _post_corrects_ok
       if [ "$new_post" = 1 ] && [ -n "$in_reply_to" ]; then
         say "Use --new or --in-reply-to, not both: a reply is already bound to the room its message came from."
         exit 2
@@ -4274,7 +4286,7 @@ cmd_post() {
         exit 2
       fi
     done
-    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--corrects <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$project" ] || { [ -z "$text" ] && [ -z "$_pfile" ]; }; then
@@ -4283,7 +4295,7 @@ cmd_post() {
     # reading it (review 2), so both lines are written to be true whether anything was piped or not, and name no word
     # of the caller's.
     _nothing_went "Nothing was posted: kosmos post needs a project id, then the message."
-    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
+    say "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--corrects <id>] [--new] [--check] [--send-anyway] [--pin <word>] [--stdin] [--file <path>] <project-id> <what you want to tell the room>  (up to 65536 characters)  (--stdin: read the message from stdin, so backticks and \$ arrive as written; --file <path>: attach a file from your Files folder or a project you are on, up to 100 MB each; repeat it for up to 10 files in one post) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624)."
     _stdin_needs_flag "kosmos post --stdin <project-id> < message.md"
     exit 2
   fi
@@ -4336,6 +4348,8 @@ cmd_post() {
     esc_irt=$(printf '%s' "$in_reply_to" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
     _irt_field=",\"in_reply_to\":\"$esc_irt\""
   fi
+  # kosmos#11171: only the checked shape (m and digits) gets here, so it needs no escaping.
+  [ -z "$corrects" ] || _irt_field=",\"corrects\":\"$corrects\""
   local _new_field=""
   [ "$new_post" -eq 1 ] && _new_field=',"new_post":true'
   # kosmos#9242: the file's path, escaped the same hand-rolled way; the board reads and checks it.
@@ -4420,6 +4434,8 @@ cmd_post() {
     if [ "$check_only" = 1 ]; then say "Nothing was posted, and nothing was checked: this board is serving another Kosmos. Ask again once your own Kosmos is open."; exit 1; fi
     # kosmos#11035: nor a post with --pin: a kept post would be replayed later without its pin.
     if [ "$_pin_given" = 1 ]; then say "Nothing was posted: this board is serving another Kosmos, and a post with --pin is not kept to send later. Post it again once your own Kosmos is open."; _keep_piped; exit 1; fi
+    # kosmos#11171: nor a correction, as for a direct message: the room may have moved on by the time it would go.
+    if [ -n "$corrects" ]; then say "Nothing was posted: this board is serving another Kosmos, and a correction is not kept to send later. Post it again once your own Kosmos is open."; _keep_piped; exit 1; fi
     if [ -n "$_pfile" ]; then say "Nothing was posted: this board is serving another Kosmos, and a post with a file is not kept to send later. Post it again once your own Kosmos is open."; _keep_piped; exit 1; fi
     keep_in_outbox post "$_data" ;; esac
   # ⚠️ Globs are ANCHORED on the top-level keys. The post response embeds
@@ -4491,6 +4507,25 @@ cmd_post() {
         _file_no_words "kosmos post --stdin$_pwords $project < message.md"
       fi
     fi
+  }
+  # kosmos#11171: after a post that went: whether the room took it as the correction it was sent as (a board older than
+  # --corrects posts it as an ordinary post, and answers no `corrects`). The engine writes the key, and words in the
+  # post arrive JSON-escaped, so they cannot spell it.
+  _say_post_corrects() {
+    if [ -n "$corrects" ]; then
+      case "$body" in
+        *"\"corrects\":\"$corrects\""*) say "It corrects $corrects: the room now shows $corrects as replaced." ;;
+        *) say "It went as an ordinary post: this Kosmos is older than --corrects, so $corrects is not marked. Update Kosmos, or say in the room which post it replaces." ;;
+      esac
+    fi
+  }
+  # Its own id and how to correct it, said last: every other line is about this post's delivery.
+  _say_post_id() {
+    local _pid
+    # The id right after the reason, so not a post the room could not record (`unrecorded` sits between them): it is in
+    # no room view, so there is nothing there to mark.
+    _pid=$(printf '%s' "$body" | sed -n -e 's/^{"delivery":{"state":"[a-z]*","because":null,"id":"\(m[123456789][0123456789]*\)".*/\1/p' -e 's/^{"delivery":{"state":"[a-z]*","because":"[^"]*","id":"\(m[123456789][0123456789]*\)".*/\1/p') || true
+    if [ -n "$_pid" ]; then say "Its id is $_pid: kosmos post --corrects $_pid $project <new words> replaces it."; fi
   }
   # kosmos#10149: nothing was sent. Anchored on the answer's own opening; a check's answer holds none of the post's
   # words, and the note is read anchored on the end, as a sent post's is (the engine puts it last).
@@ -4588,6 +4623,7 @@ cmd_post() {
       _say_post_files   # kosmos#10699
       _say_post_no_words   # kosmos#11143
       _say_post_pin   # kosmos#11035
+      _say_post_corrects   # kosmos#11171
       _say_held_input   # kosmos#9656
       # #6925: it went through a held room as this member's one summary; say so, so the agent does not try another.
       case "$body" in   # a case on the captured body, not printf | grep -q (the SIGPIPE/pipefail rule above)
@@ -4596,6 +4632,7 @@ cmd_post() {
       esac
       if [ -n "$_wake" ]; then say "$_wake."; fi   # kosmos#11043
       if [ -n "$_ambig" ]; then say "$_ambig"; fi
+      _say_post_id   # kosmos#11171
       ;;
     '{"delivery":{"state":"unconfirmed"'*)
       because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
@@ -4630,6 +4667,7 @@ cmd_post() {
         _say_post_files   # kosmos#10699
         _say_post_no_words unsure   # kosmos#11143
         _say_post_pin   # kosmos#11035
+        _say_post_corrects   # kosmos#11171
         _say_held_input   # kosmos#9656
         if [ -n "$_unsure" ]; then say "Kosmos may have typed it in, but could not confirm it, for: $_unsure. It may well have arrived."; fi
         if [ -n "$_missed" ]; then
@@ -4646,6 +4684,7 @@ cmd_post() {
       esac
       if [ -n "$_wake" ]; then say "$_wake."; fi   # kosmos#11043
       if [ -n "$_ambig" ]; then say "$_ambig"; fi
+      _say_post_id   # kosmos#11171
       exit 3
       ;;
     *)

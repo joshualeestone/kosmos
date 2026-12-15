@@ -3415,7 +3415,7 @@ function standingQuestionAsks({ projectId, to, answered, nowMs }) {
   return out;
 }
 
-function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers, check, holdUnreached }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
+function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers, corrects, check, holdUnreached }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
   const at = new Date().toISOString();
   /* The OPERATOR path: no pane to derive (the post comes off the room's
      composer through the server, which is the operator's own surface),
@@ -3601,29 +3601,52 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       .filter((x) => log.some((r) => r && r.kind === 'post' && r.id === x && r.project === projectId)
         || ((p) => Boolean(p && p.projectId === projectId))(pendingPost(x)))
     : [];
+  /* kosmos#11171: `kosmos post --corrects <id>`: new words for a post of the sender's own in THIS room. The row keeps the
+     id it names; the earlier post is not touched, and every reader of the room works out from the rows which one stands
+     (replacedPosts). Someone else's post, or one in another room, is refused with the same words as one that is not
+     there. Never on the person's post, which has no such flag. */
+  let corrected = null;
+  if (operator !== true && corrects !== undefined && corrects !== null) {
+    const wanted = messageIdOf(corrects);
+    if (!/^m[0-9]+$/.test(wanted)) return refuse('--corrects takes a post id like m12, so nothing was posted');
+    if (answered) return refuse('a correction names the post it corrects, so it cannot also answer one, and nothing was posted');
+    const p = pendingPost(wanted);
+    corrected = log.find((r) => r && r.kind === 'post' && r.id === wanted && r.project === projectId)
+      || (p && p.projectId === projectId ? p.row : null);
+    if (!corrected || corrected.operator === true || corrected.from !== from) {
+      return refuse('there is no post ' + wanted + ' of yours in this room to correct, so nothing was posted');
+    }
+  }
+  const correctsId = corrected ? corrected.id : null;
+  /* Who the correction is for: the members the earlier post reached or asked, so nobody who acted on the first words
+     misses the new ones because the new words do not name them again. */
+  const correctsFor = corrected ? [...new Set([...namedIn(corrected),
+    ...(Array.isArray(corrected.to) ? corrected.to : []).filter((n) => corrected.outcomes && corrected.outcomes[n]
+      && corrected.outcomes[n] !== roomhold.QUIET && corrected.outcomes[n] !== chat.DELIVERY.COULD_NOT)])]
+    .filter((n) => n !== from) : [];
   /* kosmos#9242: and the attached file, by its name and size (a copy has a new id every time, and no content hash is
      kept): the same file again is the same post, a corrected file is a new one. Residual, stated: a different file
      with the same name and exactly the same size, within the fold's window, still folds. */
   const fileOf = (a, as) => { const f = Array.isArray(as) && as[0] ? as[0] : a; return f && typeof f.name === 'string' ? f.name + '\u0000' + f.size : ''; };
   const fileKey = fileOf(attachment, attachments);
-  const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + (alsoIds.length ? ',' + [...alsoIds].sort().join(',') : '') + '\u0000' + fileKey, stored);
+  const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + (alsoIds.length ? ',' + [...alsoIds].sort().join(',') : '') + (correctsId ? '\u0000corrects ' + correctsId : '') + '\u0000' + fileKey, stored);
   /* kosmos#10149: a check sends nothing, so it is never answered as a repeat of a post that did go. */
   if (operator !== true && check !== true) {
     const unrecorded = unrecordedTwin(postKey, log, projectId);   // #4926 review 2: delivered but not recorded
     if (unrecorded) return asDuplicate(unrecorded);
-    const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId && (Array.isArray(r.alsoAnswers) ? [...r.alsoAnswers].sort().join(',') : '') === [...alsoIds].sort().join(',')
+    const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId && (r.corrects || null) === correctsId && (Array.isArray(r.alsoAnswers) ? [...r.alsoAnswers].sort().join(',') : '') === [...alsoIds].sort().join(',')
       && fileOf(r.attachment, r.attachments) === fileKey);   // kosmos#9242
     // An outside party's reply in a federated room is an 'external' row: it breaks the quiet like any post.
     if (samePost && quietSince(log, samePost, (r) => (r.kind === 'post' || r.kind === 'external') && r.project === projectId)) {
       const foldedState = aggregateState(samePost.outcomes);
-      return { state: foldedState, because: foldedState === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null, id: samePost.id, at: samePost.at, outcomes: samePost.outcomes || null, from, text: stored, duplicate: true };
+      return { state: foldedState, because: foldedState === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null, id: samePost.id, at: samePost.at, outcomes: samePost.outcomes || null, from, text: stored, duplicate: true, ...(correctsId ? { corrects: correctsId } : {}) };
     }
     // Only the async path waits on an in-flight twin: a synchronous caller (sendPost) expects a receipt.
     const inFlight = asynchronousDelivery ? inFlightTwin(postKey) : null;
     if (inFlight) return inFlight.then(asDuplicate);
   }
 
-  if (askWhichRoom === true && operator !== true) {
+  if (askWhichRoom === true && operator !== true && !corrected) {   // kosmos#11171: a correction is bound to its post's room
     /* The rooms the agent can still post in: a question from a room it was removed
        from, or one that is gone, must not send it to a command that is refused. */
     const canPostIn = (pid) => {
@@ -3763,6 +3786,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const mentioned = operator === true ? atNamed.mentioned : addressedMembers(cleaned, recipients, roster, atNamed.mentioned, from, { raw: text });
   /* Round 1: @all is a broadcast, not a request to each member, so a swarm switched off here still needs its own name. */
   const namedHere = operator === true ? atNamed.mentioned : addressedMembers(cleaned, recipients, roster, atNamed.mentioned, from, { all: false, raw: text });
+  // kosmos#11171: both are sets of their own here (addressedMembers copies), so the row's `mentioned` keeps to the @-names.
+  for (const n of correctsFor) if (recipients.includes(n)) { mentioned.add(n); namedHere.add(n); }
   /* kosmos#7886 item 2: whether the person's post is open to any member's claim, read by the claim guard's own rule
      (claimAskedMembers) on the row this post becomes. Only then does the whole-room envelope say to claim it first. Not
      in a room shared with another computer (a claim there is this computer's alone), and not when no reply is wanted. */
@@ -4175,7 +4200,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      beside a colleague's post, could read as a fresh instruction the person never gave again
      (review rounds 17 and 23, which found it applies to an addressed member too). Each still learns
      which post and whose it was, and can read it with kosmos room. */
-  const answers = replied.tag;
+  // kosmos#11171: and the post it corrects, in the words a direct message's correction uses (kosmos#10591).
+  const answers = replied.tag + (correctsId ? ' \u00b7 corrects ' + correctsId : '');
   /* A COLLEAGUE's words are quoted only to its author, the members that post addressed, and the members
      THIS reply addresses (rounds 25 and 26): a member who got it as background and is not being asked
      now must not receive those words right after a reply's bracket, where they could read as endorsed;
@@ -4586,6 +4612,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       /* #3745: stored only when this post answers another, so an ordinary post's row is unchanged. */
       ...(answered ? { replyTo: answered.id } : {}),
       ...(alsoIds.length ? { alsoAnswers: alsoIds } : {}),   // kosmos#9422
+      ...(correctsId ? { corrects: correctsId } : {}),   // kosmos#11171
       ...(attachment && typeof attachment === 'object' && typeof attachment.id === 'string' ? { attachment } : {}),
       ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}) });
     PENDING_POSTS.delete(id);   // kosmos#8165: recorded now; an unrecorded one stays pending (it was delivered)
@@ -4629,6 +4656,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
          to know; kosmos#8699: a post that names them is namesPerson, below).
          A boolean, never the posts' words. Only present on a reply, so an ordinary post's answer is unchanged. */
       ...(answered ? { repliesToPerson: answered.operator === true } : {}),
+      // kosmos#11171: what it was recorded as correcting; both CLIs read its absence as a board older than --corrects.
+      ...(correctsId ? { corrects: correctsId } : {}),
       /* kosmos#8699: whether this post names the person (an @-name or its own header), which the route turns into the
          same names-you notice a reply to them gets. A boolean, never the words. */
       ...(personWord ? { namesPerson: true } : {}),
@@ -5290,6 +5319,42 @@ function answeredIds(row) {
   if (!row) return [];
   const out = typeof row.replyTo === 'string' && /^m\d+$/.test(row.replyTo) ? [row.replyTo] : [];
   if (Array.isArray(row.alsoAnswers)) for (const x of row.alsoAnswers) if (typeof x === 'string' && /^m\d+$/.test(x) && !out.includes(x)) out.push(x);
+  return out;
+}
+
+/* kosmos#11171: which of a room's posts were replaced by a later one of the same agent's (`kosmos post --corrects`), as
+   earlier id -> the id that stands now. All corrections of one post are one family, however they were chained (m2
+   corrects m1, then m3 corrects m1 or m2): the newest stands and every other one points at it. Only a link between two
+   posts of one agent in one room counts, so an edited record cannot mark another's post. */
+function replacedPosts(rows) {
+  const posts = new Map();
+  let any = false;
+  for (const r of rows || []) {
+    if (!r || r.kind !== 'post' || typeof r.id !== 'string') continue;
+    posts.set(r.id, r);
+    if (typeof r.corrects === 'string') any = true;
+  }
+  const out = new Map();
+  if (!any) return out;
+  const num = (id) => Number(String(id).slice(1)) || 0;
+  // An id is only ever corrected by a later one, so the walk always goes down and ends.
+  const up = (r) => {
+    const t = typeof r.corrects === 'string' ? posts.get(r.corrects) : null;
+    return t && t.operator !== true && r.operator !== true && t.from === r.from && t.project === r.project && num(t.id) < num(r.id) ? t : null;
+  };
+  const families = new Map();   // the first post's id -> every post of its family
+  for (const r of posts.values()) {
+    if (!up(r)) continue;
+    const members = [];
+    let root = r;
+    for (let t = r; t; t = up(t)) { members.push(t.id); root = t; }
+    if (!families.has(root.id)) families.set(root.id, new Set());
+    for (const id of members) families.get(root.id).add(id);
+  }
+  for (const f of families.values()) {
+    const newest = [...f].reduce((a, b) => (num(b) > num(a) ? b : a));
+    for (const id of f) if (id !== newest) out.set(id, newest);
+  }
   return out;
 }
 
@@ -6162,7 +6227,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,
   suspectedMisrouteCount, confirmedNewPostCount,
-  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, groupReport, groupNamesForLog, GROUP_MAX, correctAsync, CORRECTIONS_MAX, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
+  resolveSender, paneSession, paneClaim, send, sendAsync, sendGroupAsync, groupReport, groupNamesForLog, GROUP_MAX, correctAsync, CORRECTIONS_MAX, replacedPosts, logRefusedSend, sendPost, sendPostAsync, reopenRoom, roomHeld, roomHeldForOne, list, pairCount, readLog, record, roomNote, NOTE_AUDIENCE_AGENTS, externalPost, externalKeptOn, markerProblem,
   unreadAll, unread, markSeen, seenRead, SEEN,
   setRunner, resetForTests, mentionedMembers, addressedMembers, reachedCount, ambiguousNote, outsidersNote, unmatchedNote, holdStepId,
 };

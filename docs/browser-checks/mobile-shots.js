@@ -2405,6 +2405,28 @@ const SCREENS = [
     await page.waitForSelector('#pj-room .msg-alsoans', { state: 'attached', timeout: 8000 });
     await page.evaluate(() => { const t = document.querySelector('#pj-room .msg-alsoans'); if (t) t.scrollIntoView({ block: 'center' }); });
   } },
+  // kosmos#11171: an agent's post corrected by a later one of its own: the earlier says so above its words, the later names it.
+  { name: 'room-corrects-11171', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
+    await page.route(/\/api\/project\/[^/]+\/room(\?[^#]*)?$/, async (r) => {
+      try {
+        if (r.request().method() !== 'GET') { await r.continue(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        const row = (id, ago, text, more) => ({ kind: 'post', id, from: data.chatAgent, at: new Date(Date.now() - ago * 60000).toISOString(), to: [], outcomes: {}, mentioned: [], text, ...more });
+        rows.push(row('m11171001', 22, 'The proofs go to the printer on Friday at 3pm. Please send any last changes before then.', { replacedBy: 'm11171003' }),
+          row('m11171002', 9, 'The price list is final and in the project folder.'),
+          row('m11171003', 2, 'The printer moved us up: the proofs go on Thursday at noon.', { corrects: 'm11171001' }));
+        body.rows = rows;
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await SCREENS.find((s) => s.name === 'project-room').go(page, data);
+    await page.waitForSelector('#pj-room .msg-replaced', { state: 'attached', timeout: 8000 });
+    await page.evaluate(() => { const t = document.querySelector('#pj-room .msg-alsoans'); if (t) t.scrollIntoView({ block: 'center' }); });
+  } },
   /* kosmos#10780 (April): a room post whose files the board no longer holds. One was left out of a restored backup, one
      was removed; the third is still here, as the control. The post is added on the way to the page; nothing is written. */
   { name: 'room-gone-10780', owner: 'April', noServiceWorker: true, go: async (page, data) => {

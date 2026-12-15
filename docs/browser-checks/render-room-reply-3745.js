@@ -402,6 +402,23 @@ function chk(ok, label, extra) {
     chk(also && also.copied === 'one answer for three', 'copying a combined reply from the page copies its own words only', JSON.stringify(also && also.copied));
     chk(also && also.adjacent && also.adjacent.vh === true && also.adjacent.also.length === 1 && also.adjacent.also[0] === also.want, 'right under its first answer, a combined reply still names the others (the first stays a spoken-only line)', JSON.stringify(also && also.adjacent));
     chk(also && also.spoken === also.plainSpoken && also.spoken === 'one answer for three', 'reading a combined reply aloud reads its own words only, as a plain reply', JSON.stringify({ spoken: also && also.spoken, plain: also && also.plainSpoken }));
+    // kosmos#11171: an agent's correction names the post it corrects, and that post says a later one replaced it; both jump.
+    const fix = await p.evaluate(() => {
+      const ids = [...PJ_ROOM_POSTS.keys()];
+      const row = (extra) => { const d = document.createElement('div'); d.innerHTML = pjRoomRow(Object.assign({ kind: 'post', id: 'm999987', from: 'leo', to: [], text: 'the cut is at 4pm', at: new Date().toISOString(), outcomes: {} }, extra), pjById(PJ_CURRENT), false); return d; };
+      const read = (d) => ({ label: (d.querySelector('.msg-alsoans') || {}).textContent || null,
+        jumps: [...d.querySelectorAll('.msg-replyto[data-jump]')].map((b) => [b.getAttribute('data-jump'), b.textContent.trim(), b.getAttribute('aria-label')]),
+        copied: msgCopyText(d.querySelector('.msg') || d).trim(), spoken: speechTextOfRow(d).trim() });
+      return { want: ids[0], gist: pjReplyGist(PJ_ROOM_POSTS.get(ids[0]), ''), corrects: read(row({ corrects: ids[0] })), away: read(row({ corrects: 'm999984' })),
+        replaced: read(row({ replacedBy: 'm999988' })), plain: read(row({})) };
+    });
+    chk(fix.corrects.label === 'Corrects:' && fix.corrects.jumps.length === 1 && fix.corrects.jumps[0][0] === fix.want && /, the earlier message this corrects\. Go to it$/.test(fix.corrects.jumps[0][2])
+      && fix.away.label === 'Corrects an earlier message' && fix.away.jumps.length === 0,
+      'a correction names the post it corrects and jumps to it; one not loaded here is said without a dead link', JSON.stringify(fix));
+    chk(fix.replaced.jumps.length === 1 && fix.replaced.jumps[0][0] === 'm999988' && fix.replaced.jumps[0][1] === 'Replaced by a later message'
+      && fix.plain.jumps.length === 0 && fix.plain.label === null, 'the corrected post says a later one replaced it and jumps there (and a plain post says neither)', JSON.stringify(fix));
+    chk([fix.corrects, fix.away, fix.replaced, fix.plain].every((x) => x.copied === 'the cut is at 4pm' && x.spoken === fix.plain.spoken),
+      'copying or reading aloud either post takes its own words only', JSON.stringify(fix));
     // The quoted words and name are the post's own text, drawn into the page: they must stay text.
     const escaped = await p.evaluate(() => {
       const pr = pjById(PJ_CURRENT);

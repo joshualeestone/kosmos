@@ -1,0 +1,175 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11171: `kosmos post --corrects <id>`: an agent's later post replaces an earlier one of its own in that room,
+ * through the real POST /api/post and both reads of the room. The later post names the earlier one, the earlier one says
+ * which post stands now, and whoever the earlier one woke is woken again. Nobody can mark another's post.
+ *
+ * Sandbox and harness as server.post-pin-11035.test.js: the roots are temp folders set BEFORE server.js is required.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-11171-')));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(SANDBOX, 'panes.txt');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const { start, server, boardAuthState } = require('./server');
+const fleet = require('./test-support/fleet');
+const chat = require('./engine/chat');
+const messages = require('./engine/messages');
+const projects = require('./engine/projects');
+const sendertoken = require('./engine/sendertoken');
+
+const TOK = 'BOARDTOKEN_11171_0123456789abcdef';
+const ROOM = 'room-11171';
+const OTHER = 'other-11171';
+const TOKENS = {};
+let base;
+
+test.before(async () => {
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  boardAuthState.on = true;
+  boardAuthState.token = TOK;
+  for (const who of ['leo', 'mara', 'raph']) {
+    const minted = sendertoken.mint(who);
+    assert.ok(minted.ok, JSON.stringify(minted));
+    TOKENS[who] = minted.token;
+  }
+  projects.readAll();
+  projects.writeAll([
+    { id: ROOM, name: 'Room', agents: ['leo', 'mara', 'raph'], createdAt: new Date().toISOString() },
+    { id: OTHER, name: 'Other', agents: ['leo', 'mara'], createdAt: new Date().toISOString() },
+  ]);
+});
+test.after(() => { try { server.close(); } catch { /* closed */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
+
+function withRoom(fn) {
+  const board = fleet.install(['leo', 'mara', 'raph'].map((n) => fleet.agent(n, { state: 'idle' })));
+  messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+  // Every tmux call answers as a healthy pane, so a post is typed to whoever it wakes; nothing reaches a real tmux.
+  chat.setRunner((args) => ({ ran: true, spawnFailed: false, status: 0, out: args[0] === 'display-message' ? '2.1.212\t\t0\n' : '', err: '' }));
+  chat.setDryRun(false);
+  return Promise.resolve().then(() => fn(board)).finally(() => { messages.setRunner(null); board.restore(); });
+}
+async function post(body, who = 'leo') {
+  const res = await fetch(base + '/api/post', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': TOKENS[who] },
+    body: JSON.stringify({ from_pane: '%3', new_post: true, project: ROOM, ...body }),
+  });
+  return (await res.json()).delivery;
+}
+const rowOf = (id) => (messages.record().rows || []).find((r) => r && r.kind === 'post' && r.id === id);
+async function roomJson() {
+  const res = await fetch(base + '/api/project/' + ROOM + '/room', { headers: { 'x-kosmos-board-token': TOK } });
+  assert.equal(res.status, 200, await res.clone().text());
+  return (await res.json()).rows.filter((m) => m.kind === 'post');
+}
+async function roomText(query, who) {
+  const res = await fetch(base + '/api/project/' + ROOM + '/room?as=text' + (query || ''), {
+    headers: { 'x-kosmos-board-token': TOK, ...(who ? { 'x-kosmos-agent-token': TOKENS[who] } : {}) } });
+  return res.text();
+}
+
+test('#11171: a correction is marked on both posts, in both reads of the room', () => withRoom(async () => {
+  const first = await post({ text: 'Leo -> Mara: the cut is at 3pm' });
+  assert.ok(first.id, JSON.stringify(first));
+  const plain = await post({ text: 'Leo -> Mara: the notes are in the folder' });
+  const fix = await post({ text: 'the cut is at 4pm', corrects: first.id });
+  assert.equal(fix.state, 'placed', JSON.stringify(fix));
+  assert.equal(fix.corrects, first.id);
+  assert.equal(rowOf(fix.id).corrects, first.id);
+  assert.equal(rowOf(first.id).text, 'Leo -> Mara: the cut is at 3pm', 'the earlier words are not changed');
+
+  const rows = await roomJson();
+  const of = (id) => rows.find((m) => m.id === id);
+  assert.equal(of(fix.id).corrects, first.id);
+  assert.equal(of(first.id).replacedBy, fix.id);
+  assert.equal('replacedBy' in of(fix.id), false);
+  assert.equal('replacedBy' in of(plain.id), false, 'an ordinary post is unmarked');
+  assert.equal('corrects' in of(plain.id), false);
+
+  const text = await roomText();
+  assert.match(text, new RegExp('\\[' + first.id + '\\] leo \\(replaced by \\[' + fix.id + '\\], read that one instead\\) -> mara: '), text);
+  assert.match(text, new RegExp('\\[' + fix.id + '\\] leo \\(corrects \\[' + first.id + '\\]\\) -> mara: the cut is at 4pm'), text);
+  assert.match(text, new RegExp('\\[' + plain.id + '\\] leo -> mara: '), text);
+}));
+
+test('#11171: whoever the earlier post woke is woken by the correction, and only they, with no name in the new words', () => withRoom(async () => {
+  const first = await post({ text: 'Leo -> Mara: please check build 12' });
+  assert.equal(first.outcomes.raph, 'quiet');
+  const fix = await post({ text: 'build 13, not 12', corrects: first.id });
+  assert.equal(fix.outcomes.mara, 'placed', JSON.stringify(fix.outcomes));
+  assert.equal(fix.outcomes.raph, 'quiet');
+  // Control: the same words as an ordinary post wake nobody.
+  const alone = await post({ text: 'build 13, not 12, said plainly' });
+  assert.equal(alone.outcomes.mara, 'quiet');
+  // The row keeps its own @-names apart from who was carried over.
+  assert.equal('mentioned' in rowOf(fix.id), false);
+  assert.deepEqual(rowOf(fix.id).addressed, ['mara']);
+}));
+
+test('#11171: a replaced ask leaves the waiting list, and the post that replaced it stands there instead', () => withRoom(async () => {
+  const first = await post({ text: 'Leo -> Raph: is the sky green?' });
+  assert.match(await roomText('&unanswered=1', 'raph'), new RegExp('\\[' + first.id + '\\]'));   // control: it was listed
+  const fix = await post({ text: 'is the sky blue?', corrects: first.id });
+  const list = await roomText('&unanswered=1', 'raph');
+  assert.match(list, new RegExp('\\[' + fix.id + '\\] leo'), list);
+  assert.doesNotMatch(list, new RegExp('\\[' + first.id + '\\] leo'), list);
+}));
+
+test('#11171: refused, and nothing posted: another agent\'s post, another room\'s, none at all, a bad id, an answer beside it', () => withRoom(async () => {
+  const mine = await post({ text: 'Leo -> Mara: one more thing' });
+  const elsewhere = await post({ text: 'Leo -> Mara: over here', project: OTHER });
+  const before = (messages.record().rows || []).filter((r) => r && r.kind === 'post').length;
+  const sameWords = [];
+  for (const [body, who] of [[{ corrects: mine.id }, 'mara'], [{ corrects: elsewhere.id }, 'leo'], [{ corrects: 'm99999' }, 'leo']]) {
+    const d = await post({ text: 'changed', ...body }, who);
+    assert.equal(d.state, 'could_not', JSON.stringify(d));
+    sameWords.push(d.because.replace(/m\d+/, 'ID'));
+  }
+  assert.equal(new Set(sameWords).size, 1, 'the refusal tells no one that another\'s post exists: ' + sameWords.join(' | '));
+  for (const body of [{ corrects: 'banana' }, { corrects: 12 }, { corrects: mine.id, in_reply_to: mine.id }]) {
+    const d = await post({ text: 'changed', ...body });
+    assert.equal(d.state, 'could_not', JSON.stringify(body) + ' ' + JSON.stringify(d));
+  }
+  assert.equal((messages.record().rows || []).filter((r) => r && r.kind === 'post').length, before);
+  assert.equal((await post({ text: 'changed', corrects: mine.id })).state, 'placed');   // control: the same words go when it is theirs
+}));
+
+test('#11171: the same correction sent again is one post, and the same words without --corrects are another', () => withRoom(async () => {
+  const first = await post({ text: 'Leo -> Mara: lunch at noon' });
+  const a = await post({ text: 'lunch at one', corrects: first.id });
+  const b = await post({ text: 'lunch at one', corrects: first.id });
+  assert.equal(b.id, a.id);
+  assert.equal(b.duplicate, true);
+  assert.equal(b.corrects, first.id, 'a repeat still says what it corrects, or the CLI would blame an older board');
+  const c = await post({ text: 'lunch at one' });
+  assert.notEqual(c.id, a.id);
+}));
+
+test('#11171: replacedPosts points every earlier post of a family at the newest, however they were chained', () => {
+  const p = (id, corrects, more) => ({ kind: 'post', id, from: 'leo', project: 'p', text: 'x', ...(corrects ? { corrects } : {}), ...more });
+  const map = (rows) => Object.fromEntries(messages.replacedPosts(rows));
+  assert.deepEqual(map([p('m1'), p('m2')]), {});
+  assert.deepEqual(map([p('m1'), p('m2', 'm1')]), { m1: 'm2' });
+  assert.deepEqual(map([p('m1'), p('m2', 'm1'), p('m3', 'm2')]), { m1: 'm3', m2: 'm3' });
+  assert.deepEqual(map([p('m1'), p('m2', 'm1'), p('m3', 'm1')]), { m1: 'm3', m2: 'm3' });
+  assert.deepEqual(map([p('m9'), p('m10', 'm9')]), { m9: 'm10' });   // by number, not by spelling
+  // An edited record: another's post, the person's, another room's, and a loop all mark nothing.
+  assert.deepEqual(map([p('m1', null, { from: 'mara' }), p('m2', 'm1')]), {});
+  assert.deepEqual(map([p('m1', null, { operator: true }), p('m2', 'm1')]), {});
+  assert.deepEqual(map([p('m1', null, { project: 'q' }), p('m2', 'm1')]), {});
+  assert.deepEqual(map([p('m1', 'm2'), p('m2', 'm1')]), { m1: 'm2' });
+});
