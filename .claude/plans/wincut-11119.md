@@ -27,3 +27,6 @@ The card asked to decide. The line itself says "do not send it again", and msg a
 
 ## Weakest premise
 That `notConnected` is false only when the request went. call() sets it for the connect-phase codes, every refused shape and every not-proven refusal (#4373 part B, #6970, #1765). A failure shape fetch reports that is none of those (an unknown cause code before connecting) would now read as a maybe rather than "could not reach". That errs toward "do not send it again, check first", the safer side for a write.
+
+## Left after the review rounds
+The Mac counts only curl 28, 18, 52 and 56 as a maybe on a write; Windows counts any failure not shown to be before the request went. Raised in the eighth and last round, with no blocker open; #11125. Also #11122 (Mac post) and #11123 (Windows report, react and others).
