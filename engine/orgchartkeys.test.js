@@ -523,7 +523,7 @@ test('kosmos#11130: the fallback reads the flat error shape, never follows a Sto
     seen = [];
     reply = () => (model() === 'gpt-6.3-astra'
       ? { status: 404, body: { error: { code: 'model_not_found' } }, delay: 4000 }
-      : { status: 200, body: ANSWER.openai(), delay: 20000 });
+      : { status: 200, body: ANSWER.openai(), delay: 12000 });
     const t0 = Date.now();
     const slow = await keys.read(reader, PROMPT_, 'chart.pdf', 'application/pdf', PDF);
     const took = Date.now() - t0;
