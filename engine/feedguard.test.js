@@ -717,24 +717,33 @@ const HELD = [
   ['JSON list', '{"tokens": ["' + MADE.hex + '"]}'],
   ['lower case ending', 'db_password_prod=' + MADE.mixed],
   ['lower case _pass', 'db_pass=' + MADE.mixed],
-  ['Basic with an accent', 'Authorization: Basic ' + Buffer.from('app:t\u00efger').toString('base64')],
+  ['Basic with an accent', 'Authorization: Basic ' + Buffer.from('app:t\u00efger').toString('base64'), 'Authorization header value'],
+  ['for something, colon', 'Password for staging: ' + MADE.mixed],
+  ['in brackets, colon', 'Password (prod): ' + MADE.mixed],
+  ['key for something, hex', 'API key for the test box: ' + MADE.hex],
+  ['numbered label', 'DB_PASSWORD2=' + MADE.mixed],
+  ['hyphen ending', 'api-key-prod: ' + MADE.mixed],
+  ['camelCase ending', '{"accessTokenValue": "' + MADE.mixed + '"}'],
+  ['word and year', 'password: Summer' + '#2024'],
+  ['spoken passcode in two groups', 'the passcode is 482-193'],
   ['more key names', 'sshKey: ' + MADE.mixed + ' and more'],
-  ['Stripe', 'sk' + '_test_' + 'a1B2'.repeat(6)],
-  ['GitLab', 'glp' + 'at-' + 'a1b2'.repeat(5)],
-  ['npm', 'np' + 'm_' + 'a1b2'.repeat(9)],
-  ['Google key', 'AI' + 'za' + 'a1b2'.repeat(9)],
-  ['Google access token', 'ya' + '29.' + 'a1b2'.repeat(6)],
-  ['xAI', 'xa' + 'i-' + 'a1b2'.repeat(6)],
-  ['JSON Web Token', 'ey' + 'J' + 'a1b2c3.' + 'd4e5f6.' + 'g7h8i9'],
-  ['Bearer', 'Authorization: Bearer ' + MADE.mixed + MADE.mixed],
-  ['Basic', 'Authorization: Basic ' + Buffer.from('app:tiger').toString('base64')],
-  ['address, host with no dot', 'redis://:' + MADE.mixed + '@localhost:6379'],
+  ['Stripe', 'sk' + '_test_' + 'a1B2'.repeat(6), 'Stripe key'],
+  ['GitLab', 'glp' + 'at-' + 'a1b2'.repeat(5), 'GitLab token'],
+  ['npm', 'np' + 'm_' + 'a1b2'.repeat(9), 'npm token'],
+  ['Google key', 'AI' + 'za' + 'a1b2'.repeat(9), 'Google API key'],
+  ['Google access token', 'ya' + '29.' + 'a1b2'.repeat(6), 'Google access token'],
+  ['xAI', 'xa' + 'i-' + 'a1b2'.repeat(6), 'xAI key'],
+  ['JSON Web Token', 'ey' + 'J' + 'a1b2c3.' + 'd4e5f6.' + 'g7h8i9', 'JSON Web Token'],
+  ['Bearer', 'Authorization: Bearer ' + MADE.mixed + MADE.mixed, 'Authorization header value'],
+  ['Basic', 'Authorization: Basic ' + Buffer.from('app:tiger').toString('base64'), 'Authorization header value'],
+  ['address, host with no dot', 'redis://:' + MADE.mixed + '@localhost:6379', 'password in an address'],
+  ['address, an @ in the password', 'postgres://app:p@ss' + 'w0rd1@localhost/app', 'password in an address'],
 ];
-for (const [label, body] of HELD) {
+for (const [label, body, why = 'value beside a secret label'] of HELD) {
   test('relay#1031 held: ' + label, () => {
     const v = bodyVerdict('It stopped here. ' + body);
     assert.equal(v.publish, false);
-    assert.ok(v.findings.some((f) => f.cls === 'secret_token' && f.field === 'body'), JSON.stringify(v.findings));
+    assert.ok(v.findings.some((f) => f.cls === 'secret_token' && f.field === 'body' && f.why === why), JSON.stringify(v.findings));
   });
 }
 
@@ -760,6 +769,10 @@ const ORDINARY = [
   'secret: /etc/app/token-2026.json, password: ~/.config/app/pass2',
   'Tokens: 200000 in, 12000000 out, token_count: 4821ab, tokens: kosmos-2026',
   'Tokens: 120k/200k, tokens: 100k-200k, tokens: 45.2k/200k, tokens: input=45k',
+  'Tokens: 2M/month, tokens: 1.5M/day, tokens: 150K/session, output tokens: $15/million, tokens: 120k→200k',
+  'privateKey: Uint8Array, secretKey: Uint8Array, token: oauth2Token, token = refreshToken2',
+  'password: user?.password2, password=$db_password2, tokenCount: 4821abcd, token-count: 4821abcd',
+  'The tokenizer: gpt2x-fast9, keyboard: 0a1b2c3d4e0a1b2c3d4e, tests_passed: 179/179',
   'Design tokens: 16px/24px, design tokens: v2.1.0-rc1',
   'first_pass: 179/179, suite_pass=3602/3602, tests_pass: 2138/2138',
   'token_type: bearer2x4y, secret_name: prod1a2b, client_secret_id: 4821ab99',
@@ -798,7 +811,7 @@ test('relay#1031: the label decides: the same hex run publishes alone and is hel
 test('relay#1031: the new checks stay linear on long inputs', () => {
   const fns = fg.PATTERNS.filter((p) => /secret label|header value|password in an address|Web Token/.test(p.why));
   assert.equal(fns.length, 4);
-  const unit = ['token for a ', 'set a ', 'set the token to ', '--token ', '--', 'password |', 'token:["', 'token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'eyJaaaaaa.' + 'a'.repeat(3000), 'token_A', 'password:\\"', 'secret: a)', 'token: agent-', '***:', 'secret: aaaaaaaa'];
+  const unit = ['token for a ', 'token for ', 'password (', 'tokenA_', 'set a ', 'set the token to ', '--token ', '--', 'password |', 'token:["', 'token:', 'password is ', 'key ', 'bearer ', 'basic ', '://a:', 'eyJ', 'eyJaaaaaa.', 'eyJaaaaaa.' + 'a'.repeat(3000), 'token_A', 'password:\\"', 'secret: a)', 'token: agent-', '***:', 'secret: aaaaaaaa'];
   for (const p of fns) for (const u of unit) {
     const s = u.repeat(Math.ceil(65536 / u.length));
     const ms = cpuMillisecondsOf(() => { if (p.fn) p.fn(s); else p.re.test(s); });
