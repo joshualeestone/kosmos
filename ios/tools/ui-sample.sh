@@ -284,10 +284,11 @@ if [ "$uikit" = 1 ]; then
   #   archive lands on the boundary row, and a search draws on the same list. kosmos#9964: a drag on the posts takes the
   #   keyboard down and keeps the words in the box; a drag on the @ list of members leaves the keyboard up.
   classes="$classes RoomListUITests:10"
-  # kosmos#7348, kosmos#8058: DesignShotsUITests (3), screenshots for a person's eye (a sent direct message; a file loading;
-  #   kosmos#9863: a project room whose reads fail, KOSMOS_SAMPLE_ROOM_READFAIL),
+  # kosmos#7348, kosmos#8058: DesignShotsUITests (5), screenshots for a person's eye (a sent direct message; a file loading;
+  #   kosmos#9863: a project room whose reads fail, KOSMOS_SAMPLE_ROOM_READFAIL; kosmos#11129: a room's pins and its Unpin,
+  #   and a room post's long-press sheet with Pin to the top),
   #   kept as design shots (UI_SAMPLE_SHOTS above). This arm only: only its jobs set UI_SAMPLE_SHOTS.
-  classes="$classes DesignShotsUITests:3"
+  classes="$classes DesignShotsUITests:5"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`
@@ -295,7 +296,7 @@ fi
 # (ios.ui-sample-shard-8453.test.js checks it). Move a class across if a run shows a half near the job's limit.
 # kosmos#10692: over the 23 runs before 12-10 evening 1/2 jobs took 17 to 36 minutes (median 28) and passing 2/2 jobs 45
 # to 66, with one cancelled at 75. So RoomListUITests moved to 1/2: median 11.6 minutes of tests over 18 passing runs,
-# the largest class in 2/2. kosmos#7348: DesignShotsUITests (3 short tests) is in 1/2 too.
+# the largest class in 2/2. kosmos#7348: DesignShotsUITests (5 short tests) is in 1/2 too.
 earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests DesignShotsUITests "
 # kosmos#9582: the plain arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
