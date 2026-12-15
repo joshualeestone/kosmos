@@ -296,13 +296,14 @@ const posts = (pg) => pg.evaluate(() => window.__org.filter((x) => x.method === 
     await p17.evaluate(() => { window.__inviteRefused = true; });
     await p17.click('.plus-org-invited-join').catch(() => {});
     await p17.waitForFunction(() => document.getElementById('plus-org-msg').textContent !== '', null, { timeout: 5000 }).catch(() => {});
-    const full17 = { msg: await text(p17, 'plus-org-msg'), joins: await joins(p17) };
+    await p17.waitForTimeout(100);
+    const full17 = { msg: await text(p17, 'plus-org-msg'), joins: await joins(p17), off: await p17.evaluate(() => [...document.querySelectorAll('.plus-org-invited-join')].filter((b) => b.disabled).length) };
     const left17 = await p17.evaluate(() => {
       PLUS_ORG.state = { enrolled: true, org: { name: 'Acme', slug: 'acme', kind: 'company' } }; plusOrgPaint();
       PLUS_ORG.state = { enrolled: false }; PLUS_ORG.open = true; plusOrgPaint();
       return [...document.querySelectorAll('.plus-org-invited-join')].filter((b) => b.getClientRects().length).length;
     });
-    chk(full17.msg === 'This company has no free seat right now.' && full17.joins.length === 2 && left17 === 0, 'M17 no free seat keeps the offer; after a join and a leave no spent invite is offered', JSON.stringify({ full17, left17 }));
+    chk(full17.msg === 'This company has no free seat right now.' && full17.joins.length === 2 && full17.off === 0 && left17 === 0, 'M17 no free seat keeps the offer; after a join and a leave no spent invite is offered', JSON.stringify({ full17, left17 }));
     await p17.close();
 
     // M15: a company name at its longest (the server's 80), with nowhere to break.
