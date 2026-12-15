@@ -5,7 +5,9 @@ Card: kosmos#11111 (marketplace on by default). Splinter, 2026-12-14 18:27, from
 ## 1. A notched ring round the page title
 The page focuses New Agent's headings (tabindex -1) when their screen opens, so a screen reader moves there. There are six, read from the page: `#cstep-role-title` (Role), `#cstep-team-title` (Team), `#cstep-market-title` (Discover), `#mk-team-title` (a team's page), `#tc-title` (team setup, after Add) and `#gs-title` (getting started). Homer's shots showed two; review rounds 3 and 4 found the rest, all reachable from the store. After a key (Enter on a card, a tile, a heading or Add), Chromium drew its own notched ring, and WebKit its own (measured). Splinter's rule: a focus from code hides it, a keyboard focus keeps it. So:
 - `:focus { outline: none; }`: after a click, no ring;
-- `:focus-visible { outline: 2px solid var(--label-3); outline-offset: 4px; border-radius: 4px; }`: after a key, a designed grey ring (the one `.fr-body h2` defines), not the gold of the store's tiles: a heading's ring marks a place, not a control.
+- `:focus-visible { outline: none; text-decoration: underline 2px var(--label-3); text-underline-offset: 6px; }`: after a key, a grey underline under the words.
+
+Mona's ruling on the PR (via Splinter, 12-14 19:26): the first version, a 2px ring round the heading box, read as a text field; a yes if the ring fits the words (width: fit-content) or becomes an underline, my choice. I chose the underline: fit-content changes the layout of six headings (a centred one moves, a long one wraps differently); an underline follows the words on every line and moves nothing.
 
 Decided, against two precedents: `#gs-title` had `:focus { outline: none }` (#10405) and first run turns its heading ring off (`#firstrun .fr-body h2:focus-visible`), so both drew nothing even after a key. I folded `#gs-title` into the rule, so a keyboard user landing there now sees the ring; a mouse user still sees none, which was #10405's concern. First run is not New Agent and is left alone. What would change my mind: a design ruling that headings never draw a ring.
 
@@ -14,8 +16,8 @@ The badge is fixed at the bottom left at 1160 wide and over (with a pointer that
 
 ## Checks
 - `render-storebadge-10934.js`: the store and a team's page in New Agent show no badge (both engines). Two CONTROLs: a team page left unhidden while New Agent is closed still shows it, and New Agent open on its Role step still shows it. Without the rule the two arms fail in both engines.
-- `render-marketplace-10403.js`: the list of New Agent headings with tabindex -1 is read from the page and must be the six the rule names, so a seventh fails. Each, focused after a key (nothing focused, Tab pressed, then focus()), draws the designed 2px ring in both engines; without the rules every key arm sees the browser's own ring (auto). Focused after a click, no ring: those arms are labelled regression guards, since neither engine draws a ring after a click with or without the `:focus` rule (measured). render-guidedsetup-10405 and render-teamcreate-4557 still pass.
-- `render-storebadge-10934.js`: its create-step arm expected "the browser's own ring" on the Role title; it still asserts a ring, now the designed one.
+- `render-marketplace-10403.js`: the list of New Agent headings with tabindex -1 is read from the page and must be the six the rule names, so a seventh fails. Each, focused after a key (nothing focused, Tab pressed, then focus()), is underlined (2px) with no ring, in both engines; without the rules every key arm sees the browser's own ring (auto), and without the underline all twelve fail. Focused after a click, no ring: those arms are labelled regression guards, since neither engine draws a ring after a click with or without the `:focus` rule (measured). render-guidedsetup-10405 and render-teamcreate-4557 still pass.
+- `render-storebadge-10934.js`: its create-step arm expected "the browser's own ring" on the Role title; it now asserts the underline (without it, both engines fail).
 
 ## Weakest premise
 That `:focus-visible` after a focus from code follows the last input in the Windows app as it does in Chromium here. The checks run Playwright's Chromium, not the app's own WebView2 build.
