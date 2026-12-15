@@ -1,4 +1,4 @@
-// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title mk-list mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -678,8 +678,11 @@ const screen = (page) => page.evaluate(() => {
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
     chk(await shown(page, 'cstep-market'), `${name}: and that Team step's Back returns to the marketplace`);
-    // kosmos#11111 round 3: New Agent's other two titles the page focuses (Role and Team) take the same designed ring.
-    for (const [step, id] of [['role', 'cstep-role-title'], ['team', 'cstep-team-title']]) {
+    // kosmos#11111: every heading in New Agent the page focuses takes the same designed ring. The list is read from the
+    // page (each h2 with tabindex -1 in New Agent), so a seventh one added without the ring fails here.
+    const focusHeads = await page.evaluate(() => [...document.querySelectorAll('#panel-create h2[tabindex="-1"]')].map((e) => e.id).sort().join());
+    chk(focusHeads === 'cstep-market-title,cstep-role-title,cstep-team-title,gs-title,mk-team-title,tc-title', `${name}: New Agent's focused headings are the six the ring rule names`, focusHeads);
+    for (const [step, id] of [['role', 'cstep-role-title'], ['team', 'cstep-team-title'], ['teammake', 'tc-title'], ['guided', 'gs-title']]) {
       await page.evaluate((s) => cstep(s), step);
       const r = await afterKey(id);
       chk(keyed(r), `${name}: the ${step} step's title, focused after a key, draws the designed ring and not the notched one`, JSON.stringify(r));
