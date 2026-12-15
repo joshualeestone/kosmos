@@ -8375,9 +8375,48 @@ do {
     // could never fail. resetPin bumps it, and each of the four answers compares the value it started under.
     check(chatView.contains("dmPinGen &+= 1\n        dmPin = nil")
           && chatView.components(separatedBy: "asked = agent, gen = dmPinGen").count - 1 == 4
-          && chatView.components(separatedBy: "gen == dmPinGen").count - 1 == 4
+          && chatView.components(separatedBy: "Board.dmPinAnswerApplies(startedIn: startedIn, epoch: client.chatEpoch, startedGen: gen, gen: dmPinGen)").count - 1 == 4
           && !chatView.contains("asked.session == agent.session"),
           "a pin, Unpin, Undo or whole-message answer started before another agent or computer is dropped")
+
+    // kosmos#11146: the race rules themselves, run (the view only applies them: the wiring checks below).
+    let pa = Board.DMPin(at: "a", from: "", by: "the person", setAt: "1", excerpt: "A", cut: false)
+    let pb = Board.DMPin(at: "b", from: "dana", by: "the person", setAt: "2", excerpt: "B", cut: false)
+    let pa2 = Board.DMPin(at: "a", from: "", by: "the person", setAt: "3", excerpt: "A", cut: false)   // the same message, pinned again
+    check(Board.dmPinApply(shown: pa, incoming: pb, undoToken: nil, undoBusy: nil) == Board.DMPinApply(pin: pb, endsUndo: false, changed: true, closes: false)
+          && Board.dmPinApply(shown: pa, incoming: pa, undoToken: nil, undoBusy: nil) == Board.DMPinApply(pin: pa, endsUndo: false, changed: false, closes: false),
+          "a different pin replaces the strip's; the same one changes nothing")
+    check(Board.dmPinApply(shown: pa, incoming: nil, undoToken: nil, undoBusy: nil) == Board.DMPinApply(pin: nil, endsUndo: false, changed: true, closes: true)
+          && !Board.dmPinApply(shown: nil, incoming: nil, undoToken: nil, undoBusy: nil).closes,
+          "no pin empties and closes the strip; an empty strip stays as it is")
+    check(Board.dmPinApply(shown: nil, incoming: pb, undoToken: 7, undoBusy: nil).endsUndo
+          && Board.dmPinApply(shown: nil, incoming: pb, undoToken: 7, undoBusy: 6).endsUndo
+          && !Board.dmPinApply(shown: nil, incoming: pb, undoToken: 7, undoBusy: 7).endsUndo
+          && !Board.dmPinApply(shown: pa, incoming: nil, undoToken: 7, undoBusy: nil).endsUndo
+          && !Board.dmPinApply(shown: nil, incoming: pb, undoToken: nil, undoBusy: nil).endsUndo,
+          "a pin ends a waiting Undo unless that Undo's own re-pin is on its way; no pin, or no Undo, ends nothing")
+    check(Board.dmUnpinOffersUndo(shown: nil, unpinned: pa) && Board.dmUnpinOffersUndo(shown: pa, unpinned: pa)
+          && !Board.dmUnpinOffersUndo(shown: pb, unpinned: pa) && !Board.dmUnpinOffersUndo(shown: pa2, unpinned: pa),
+          "an Unpin offers the Undo on an empty strip or the pin it took off, never over a newer pin (the same message pinned again included)")
+    check(Board.dmUndoDeadline(token: 3, current: 3, busy: nil) == .expire && Board.dmUndoDeadline(token: 3, current: 3, busy: 3) == .wait
+          && Board.dmUndoDeadline(token: 3, current: 4, busy: nil) == .gone && Board.dmUndoDeadline(token: 3, current: nil, busy: 3) == .gone
+          && Board.dmUndoDeadline(token: 3, current: 3, busy: 2) == .expire,
+          "an Undo expires at its deadline, waits while its own re-pin is on its way, and an older Undo's timer touches nothing")
+    check(Board.dmPinAnswerApplies(startedIn: 1, epoch: 1, startedGen: 5, gen: 5) && !Board.dmPinAnswerApplies(startedIn: 1, epoch: 2, startedGen: 5, gen: 5)
+          && !Board.dmPinAnswerApplies(startedIn: 1, epoch: 1, startedGen: 5, gen: 6),
+          "an answer is used only under the computer and the agent it was asked under")
+    check(chatView.contains("let a = Board.dmPinApply(shown: dmPin, incoming: p, undoToken: dmPinUndo?.token, undoBusy: dmPinUndoBusy)")
+          && chatView.contains("guard Board.dmUnpinOffersUndo(shown: dmPin, unpinned: p) else { pinChanged(); return }")
+          && chatView.contains("switch Board.dmUndoDeadline(token: token, current: dmPinUndo?.token, busy: dmPinUndoBusy)")
+          && !chatView.contains("dmPinUndoBusy != u.token { dmPinUndo = nil }"),
+          "ChatView applies those rules rather than deciding them itself")
+    // VoiceOver focus waits for its button: never set on one not drawn (kosmos#11146).
+    check(chatView.contains("if pinDrawn.contains(f) { pinFocusWanted = nil; DispatchQueue.main.async { pinFocus = f } } else { pinFocusWanted = f }")
+          && chatView.contains(".onAppear { pinShown(.undo) }") && chatView.contains(".onAppear { pinShown(.unpin) }")
+          && chatView.contains(".onDisappear { pinDrawn.remove(.undo) }") && chatView.contains(".onDisappear { pinDrawn.remove(.unpin) }")
+          && chatView.contains("wantPinFocus(.undo)") && chatView.contains("wantPinFocus(.unpin)")
+          && !chatView.contains("DispatchQueue.main.async { pinFocus = .undo }") && !chatView.contains("DispatchQueue.main.async { pinFocus = .unpin }"),
+          "focus goes to Undo after an Unpin, and to Unpin after an Undo, only once that button is drawn")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
