@@ -8356,10 +8356,14 @@ do {
           && boardClientSrc.contains("sample.pinKnown = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_DMPIN\"] == \"1\"")
           && !boardClientSrc.contains("sample.pinKnown = true"),
           "a chat with no pin shown draws no ring around any bubble, and a sample run without the pin shots offers no Pin")
-    // kosmos#11146: before the lines measure taller than the cap, they are held at their own height and the frame is
-    // clipped at the cap, so a long decision just opened never draws taller than the scroll that replaces it.
-    check(chatView.contains("if pinLinesHeight > cap { ScrollView { lines }.frame(height: cap) }\n                else { lines.fixedSize(horizontal: false, vertical: true).frame(maxHeight: cap, alignment: .top).clipped() }"),
-          "the direct strip never draws taller than its cap, even before its lines are measured")
+    // kosmos#11146: under the cap the frame is the lines' last measured height, a fixed height (a maxHeight frame grows to
+    // what the chat offers), so a long decision just opened is drawn at the height it had until its own is measured.
+    let dmStripBody = chatView.components(separatedBy: "@ViewBuilder private var pinStrip: some View {").dropFirst().first?
+        .components(separatedBy: "private var pinGapAbove").first ?? ""
+    check(dmStripBody.contains("if pinLinesHeight > cap { ScrollView { lines }.frame(height: cap) }")
+          && dmStripBody.contains("lines.fixedSize(horizontal: false, vertical: true)\n                        .frame(height: pinLinesHeight > 0 ? pinLinesHeight : nil, alignment: .top).clipped()")
+          && !dmStripBody.contains("frame(maxHeight"),
+          "the direct strip's plain branch is held at its lines' last measured height, never a frame that can grow")
     // PR #11160's CI: the chat's height is kept in a reference, never in @State, so a size change never redraws the chat.
     check(chatView.contains("@State private var chatHeight = HeightBox()") && chatView.contains(".onChange(of: g.size.height) { chatHeight.value = $0 }")
           && !chatView.contains("@State private var chatHeight: CGFloat"),
