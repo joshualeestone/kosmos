@@ -1075,9 +1075,9 @@ test('what the terminal said is shown escaped, never executed', () => {
 });
 
 test('#11159: a stuck sign-in reads as sentences, with no monospace box when there is nothing for the person in it', () => {
-  const closed = connectHarness({ phase: 'stuck', because: 'the sign-in window closed before Claude finished. Try again to open a new one', tail: null });
+  const closed = connectHarness({ phase: 'stuck', because: 'the sign-in closed before Claude finished. Try again to start a new one', tail: null });
   const out = closed.els['fr-sub'].innerHTML;
-  assert.match(out, /The sign-in window closed before Claude finished\. Try again to open a new one\./);
+  assert.match(out, /The sign-in closed before Claude finished\. Try again to start a new one\./);
   assert.doesNotMatch(out, /fr-conn-tail/, 'an empty box is drawn under the reason');
   assert.deepEqual(closed.actions, { primary: 'Try again', alt: 'Continue anyway' }, 'the button the sentence names');
   // CONTROL: Claude's own screen is still shown.
