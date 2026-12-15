@@ -28,9 +28,9 @@
 const MAX_ANSWER_BYTES = 4 << 20;   // a real answer is a few kilobytes
 /* A cap on what the model may generate, reasoning included, because the read is billed to the person's key: well
    past a large chart's answer (2000 people is about 200 KB of JSON), so it only stops a runaway. Under each model's
-   own ceiling, from its docs: gpt-6-astra "128,000 max output tokens"; grok-4.7 "Output limit | No text output
-   limit". Both providers' strict JSON schema accept a nullable type array (["string", "null"]), as STRICT_SCHEMA
-   uses. */
+   own ceiling: gpt-6.3-astra took this cap on a real PDF and PNG read (kosmos#11130, 2026-12-14), as gpt-6-astra
+   ("128,000 max output tokens", its docs) did; grok-4.7 "Output limit | No text output limit". Both providers'
+   strict JSON schema accept a nullable type array (["string", "null"]), as STRICT_SCHEMA uses. */
 const MAX_OUTPUT_TOKENS = 64000;
 /* An override honoured only to this computer (the tests' stub server): an address, not the name `localhost`, which
    a hosts file can point elsewhere. Any other override is ignored, so the key only ever goes to its provider. */
@@ -97,7 +97,10 @@ function responsesAnswer(body) {
 const PROVIDERS = {
   openai: {
     name: 'OpenAI',
-    model: 'gpt-6-astra',
+    /* kosmos#11130: gpt-6.3-astra (was gpt-6-astra). On the 7-person test chart, PDF and PNG, both read every
+       person, title and manager as the chart shows them, and marked the same rows unsure; 6.3 took about half the
+       time. */
+    model: 'gpt-6.3-astra',
     url: () => urlFrom('AGENT_WORKFORCE_ORGCHART_OPENAI_URL', 'https://api.openai.com/v1/responses'),
     headers: (key) => ({ authorization: 'Bearer ' + key }),
     // OpenAI's vision guide: PNG, JPEG, WEBP and non-animated GIF; PDFs through input_file.

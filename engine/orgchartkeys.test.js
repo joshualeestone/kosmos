@@ -457,11 +457,18 @@ test('#4560: the log line says which request field a 400 names, from an allowlis
   assert.ok(!lines[0].includes(KEY));
 });
 
+test('kosmos#11130: the OpenAI org-chart read asks for gpt-6.3-astra, the model measured on a real chart', () => {
+  const p = keys.PROVIDERS.openai;
+  assert.equal(p.model, 'gpt-6.3-astra');
+  const body = p.body('read it', 'application/pdf', Buffer.from('%PDF-1.4'));
+  assert.equal(body.model, 'gpt-6.3-astra', 'the request body carries it');
+});
+
 test('#4560: a bare 403 or 404 (no provider code) is not blamed on the key: it can be a moved endpoint or a blocked region', () => {
   const p = keys.PROVIDERS.openai;
   assert.equal(keys.refusal(p, 404, {}), 'OpenAI could not read the chart (404). Try again, or use a CSV or Excel export.');
   assert.equal(keys.refusal(p, 403, null), 'OpenAI could not read the chart (403). Try again, or use a CSV or Excel export.');
-  assert.match(keys.refusal(p, 404, { error: { code: 'model_not_found' } }), /cannot use gpt-6-astra/, 'CONTROL: the provider saying so still names the model');
+  assert.match(keys.refusal(p, 404, { error: { code: 'model_not_found' } }), /cannot use gpt-6\.3-astra/, 'CONTROL: the provider saying so still names the model');
   // The flat shape ({ code, error: "<message>" }): the code is still read, and the message (here echoing the key) is not.
   const x = keys.PROVIDERS.xai;
   const flat = keys.refusal(x, 400, { code: 'invalid_api_key', error: 'Incorrect API key provided: ' + KEY });
