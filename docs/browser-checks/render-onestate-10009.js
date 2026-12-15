@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-surface: pj-one-agents pj-member-st d-state pj-one-notice
+// Browser-check-surface: pj-one-agents pj-member-st d-state pj-one-notice pj-crumb
 
 /**
  * kosmos#10009: an agent's own page and a project's member row show the same state at the same moment, because both
@@ -11,6 +11,9 @@
  * Also, from review 1: a window Kosmos cannot tie to the agent shows its screen's state with the "Not linked to
  * Kosmos" flag and is never drawn red or listed as needing the person; a projects reading out of step does not draw a
  * row red; an agent the board has a card for but the projects roster does not reads that card, not "cannot see".
+ *
+ * Also, kosmos#10059: the board poll repaints the project page every five seconds, and keyboard focus on a parent
+ * project's breadcrumb link stays on that link (the same element) across it; a rename still redraws the crumb.
  *
  * CONTROL: the same check against the page from before #10009 finds agents apart (PAGE_FILE=<older web/index.html>
  * EXPECT_APART=1; that page has no pjRepaintOnBoardPoll, so it paints the project the way its own timer does).
@@ -139,6 +142,28 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
     say(by.vinny.red, 'vinny (a stall the projects poll carries too, in step) is red, as the engine now judges it', JSON.stringify(by.vinny));
     say(!by.oona.red, 'oona (the projects poll still says needs_you; the board says working): the row is not red on the stale flag', JSON.stringify(by.oona));
     say(!by.wanda.flag, 'CONTROL: a tied agent carries no "Not linked" flag');
+  }
+  if (!EXPECT_APART) {
+    const crumb = await page.evaluate(() => {
+      PROJECTS = [{ id: 'pTop', name: 'Top', agents: [] }, Object.assign(PROJECTS[0], { parent: 'pTop' })];
+      pjRepaintOnBoardPoll();
+      const at = () => document.querySelector('#pj-crumb .pj-crumb-link[data-project="pTop"]');
+      /* The first-run dialog, open on this bare page, makes the panel inert and pulls focus back to itself. */
+      const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
+      for (let n = at(); n; n = n.parentElement) { n.inert = false; n.removeAttribute('hidden'); if (getComputedStyle(n).display === 'none') n.style.display = 'block'; }
+      const link = at();
+      if (!link) return { link: false };
+      link.focus();
+      const focused = document.activeElement === link;
+      pjRepaintOnBoardPoll(); pjRepaintOnBoardPoll();
+      const kept = document.activeElement === link && at() === link;
+      PROJECTS[0].name = 'Renamed';
+      pjRepaintOnBoardPoll();
+      return { link: true, focused, kept, renamed: at() ? at().textContent : null };
+    });
+    say(crumb.link && crumb.focused, 'CONTROL: the parent project\'s breadcrumb link takes keyboard focus', JSON.stringify(crumb));
+    say(crumb.kept === true, 'kosmos#10059: the breadcrumb link keeps keyboard focus across the board poll\'s repaints', JSON.stringify(crumb));
+    say(crumb.renamed === 'Renamed', 'a renamed parent project is still redrawn in the breadcrumb', JSON.stringify(crumb));
   }
   say(got.out.length === 14, 'every agent was painted in both views', String(got.out.length));
   say(errs.length === 0, 'no page errors', errs.join(' | '));

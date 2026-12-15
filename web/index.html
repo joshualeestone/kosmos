@@ -30367,9 +30367,12 @@ async function tick() {
     if (typeof paintDetailSignedOut === 'function') paintDetailSignedOut();   // kosmos#8662: a sign-in clears the note
 
     const lim = new URLSearchParams(location.search).get('limit');
+    /* kosmos#10059: judged against the reading this answer replaces, so before LAST is stored. */
+    const askedAt = early && typeof early.at === 'number' ? early.at : pollStartAt;
+    if (typeof boardPollLanded === 'function') boardPollLanded(pollSeq, askedAt, Date.now());
     LAST = data.agents;
     // kosmos#10059: the first poll's answer may be the one the page asked for at start-up (early), sent before this poll.
-    if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = early && typeof early.at === 'number' ? early.at : pollStartAt;
+    if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = askedAt;
     /* kosmos#9827: in the Mac app, an agent's new direct message becomes the app's own notification (macNoticeTell).
        HERE, before any painter: paintTalk zeroes the open conversation's dmUnread on this same object later in this
        tick, which would hide exactly the message the person is most likely to get (the window left on that agent). */
@@ -46588,6 +46591,8 @@ let LAST = [];
  */
 let LAST_AT = 0;
 let LAST_ASKED_AT = 0;   // kosmos#10059: when the board poll whose answer is in LAST was sent (boardReadingStale)
+let LAST_POLL_SEQ = 0;   // kosmos#10059: that poll's number (tick.seq), so a poll that went unanswered in between shows
+let BOARD_SHAKY_AT = 0;  // kosmos#10059: when the board poll last let its reading go stale while polling; 0 = steady
 const ROOM_SPOKE_AT = new Map();
 /**
  * 🛑 #2660: THE SAME THING, FOR THE DIALOG BOX, BECAUSE #1150 ONLY EVER FIXED
@@ -78646,6 +78651,7 @@ function pjNotice(roster, projectId) {
    shown it since #8719 (with the sentence that Kosmos does not type into it); the projects poll used to say `unknown`
    for it. Null when the poll has no card for this agent: the member row then keeps the projects poll's own reading. */
 const ONE_STATE_STALE_MS = 15000;   // three board polls
+const ONE_STATE_STEADY_MS = 60000;  // kosmos#10059: how long the board poll must keep up before its reading is used again
 const ONE_STATE_FIELDS = ['state', 'stateEvidence', 'stateRead', 'stateHeld', 'stateReportedBy', 'stateProject', 'because',
   'disruption', 'timedOut', 'deliveryStall', 'neverTurned', 'reportsMissing', 'awaitingApproval', 'running', 'needsTrust',
   'isNamedOurs', 'crashLoop', 'stuckError', 'ownBound', 'reconnect', 'modelName' /* review 3: a model switch is worded from it */,
@@ -78682,8 +78688,28 @@ function memberPresent(m) {
 /* Review 6/8: the board reading well behind the projects one (the board poll failing while projects answers). Neither
    its state nor its presence is used then. kosmos#10059: the two readings are compared by when each poll was SENT, so a
    slow board answer counts as old as the moment it was asked. */
-function boardReadingStale() {
+function boardReadingBehind() {
   return typeof PJ_ASKED_AT !== 'undefined' && typeof LAST_ASKED_AT !== 'undefined' && PJ_ASKED_AT - LAST_ASKED_AT > ONE_STATE_STALE_MS;
+}
+/* kosmos#10059: that comparison alone makes a row alternate when some board polls never answer: each late answer lays the
+   board's reading over the row, and it goes stale again before the next one. So a board poll that let its reading go
+   stale is not used again until it has kept up for ONE_STATE_STEADY_MS; the projects reading stands meanwhile, unless
+   that one is itself well behind. */
+function boardReadingStale() {
+  if (boardReadingBehind()) return true;
+  return typeof BOARD_SHAKY_AT !== 'undefined' && BOARD_SHAKY_AT > 0 && typeof PJ_ASKED_AT !== 'undefined'
+    && LAST_ASKED_AT - PJ_ASKED_AT <= ONE_STATE_STALE_MS;
+}
+/* Called by tick with each answer, before it replaces the reading held. Only a reading that went stale while the page
+   was polling counts (a poll sent in between got no answer): a computer waking from sleep, or the first answer of the
+   page, says nothing about the board. */
+function boardPollLanded(seq, askedAt, now) {
+  if (seq < LAST_POLL_SEQ) return;   // polls overlap: an older one answering after a newer one is no news
+  const behind = LAST_ASKED_AT > 0 && boardReadingBehind();
+  const missed = seq - LAST_POLL_SEQ > 1;
+  if (behind && (missed || BOARD_SHAKY_AT > 0)) BOARD_SHAKY_AT = now;
+  else if (BOARD_SHAKY_AT > 0 && now - BOARD_SHAKY_AT >= ONE_STATE_STEADY_MS) BOARD_SHAKY_AT = 0;
+  LAST_POLL_SEQ = seq;
 }
 function boardCardOf(sessionName) {
   return typeof LAST !== 'undefined' && Array.isArray(LAST) ? (LAST.find((x) => x && x.sessionName === sessionName) || null) : null;
@@ -85865,11 +85891,13 @@ function paintOneProject() {
          of .pj-crumb), so when the lead ellipsis-truncates hard it is not eaten with the
          lead -- the row stays "Kosm… / Mobile", never an ambiguous "Kosm… Mobile". The
          inter-ancestor separators stay inside the lead and truncate with it. */
-      crumbEl.innerHTML = '<span class="pj-crumb-lead">' + ancNodes.map(crumbLink).join(sep) + '</span>'
+      /* kosmos#10059: written only when it changed. This runs on every board poll, and a redraw drops keyboard focus
+         from an ancestor link. */
+      setIfChanged(crumbEl, '<span class="pj-crumb-lead">' + ancNodes.map(crumbLink).join(sep) + '</span>'
         + sep
-        + '<span class="pj-crumb-cur">' + esc(cur) + '</span>';
+        + '<span class="pj-crumb-cur">' + esc(cur) + '</span>');
     } else {
-      crumbEl.innerHTML = '<span class="pj-crumb-cur">' + esc(cur) + '</span>';
+      setIfChanged(crumbEl, '<span class="pj-crumb-cur">' + esc(cur) + '</span>');
     }
     /* #6480: a top-level project's only crumb is its own name, which the heading says just below, so today's look
        hides it (CSS .pj-crumb-only) and keeps the back chevron, except on an upright tablet (body.pj-tasks-top). The
