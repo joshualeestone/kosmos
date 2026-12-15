@@ -258,8 +258,24 @@ test('#11171 review 3: a held post that was corrected is not announced as waitin
   // And later, from the record alone: both held, only the one that stands is told.
   const judged = messages.staleHeld(ROOM, [old.id, fix.id], undefined, undefined, 'mara');
   assert.deepEqual([judged.evenIfAsked.has(old.id), judged.has(fix.id)], [true, false]);
+  assert.equal(judged.answered.has(old.id), true, 'or a usage limit that kept it would keep it still');
   // Control: for a member the correction never reached, the first post is as it was.
   assert.equal(messages.staleHeld(ROOM, [old.id], undefined, undefined, 'raph').has(old.id), false);
+}));
+
+test('#11171 review 4: a correction that could not be typed leaves the held first post held', () => withRoom(async () => {
+  const healthy = (args) => ({ ran: true, spawnFailed: false, status: 0, out: args[0] === 'display-message' ? '2.1.212\t\t0\n' : '', err: '' });
+  const old = await post({ text: 'Leo -> Mara: print 500 of the blue cover' });
+  roomhold.take('mara', ROOM);
+  assert.equal(roomhold.hold('mara', ROOM, roomhold.addressedId(old.id)), true);
+  chat.setRunner((args) => (args[0] === 'display-message' ? healthy(args) : { ...healthy(args), status: 1, err: 'boom' }));
+  const failed = await post({ text: 'print 600 of the green cover', corrects: old.id });
+  assert.equal(failed.state, 'could_not', JSON.stringify(failed));
+  assert.deepEqual(roomhold.heldIn('mara', ROOM), [roomhold.addressedId(old.id)]);
+  // Control: typed, it is told as replaced and no longer held.
+  chat.setRunner(healthy);
+  assert.equal((await post({ text: 'print 700 of the green cover', corrects: old.id })).outcomes.mara, 'placed');
+  assert.deepEqual(roomhold.heldIn('mara', ROOM), []);
 }));
 
 test('#11171 review 2: two corrections of different posts sent at once in the same words are two posts', () => withRoom(async () => {
