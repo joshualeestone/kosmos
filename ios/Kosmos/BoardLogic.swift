@@ -2469,12 +2469,12 @@ enum Board {
     static func dmUnpinOffersUndo(shown: DMPin?, unpinned: DMPin) -> Bool {
         shown == nil || shown.map(dmPinKey) == dmPinKey(unpinned)
     }
-    // An Undo's deadline: gone when another Undo (or none) has replaced it; wait while its re-pin is on its way; else it
-    // expires.
     // How long a request to move VoiceOver's focus to Undo or Unpin stands (ChatView): long enough for the strip to be
     // drawn and re-measured after the change, short enough that an unused request never lands on a later, unrelated pin.
     // The length is judged, not measured.
     static let dmPinFocusWindow: TimeInterval = 1
+    // An Undo's deadline: gone when another Undo (or none) has replaced it; wait while its re-pin is on its way; else it
+    // expires.
     enum DMUndoDeadline: Equatable { case gone, wait, expire }
     static func dmUndoDeadline(token: Int, current: Int?, busy: Int?) -> DMUndoDeadline {
         guard current == token else { return .gone }
