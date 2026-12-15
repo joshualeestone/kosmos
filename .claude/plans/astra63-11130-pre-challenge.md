@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: astra63-11130
-diff_hash: 70b5b38c40c55ae9a490aa73ca2bd9a3f7ce803167bce2c7febf10719cb6d879
+diff_hash: 271a797b38821c27a72947efcb1e2c39096e4d16c08a699b46a31e3277f61616
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T00:57:34Z
+timestamp: 2026-12-15T01:11:09Z
 iterations: 8
 converged: false
 ---
@@ -20,7 +20,22 @@ Round 8 raised no BLOCKER; its one WARNING repeats the timing concern of rounds 
 
 Final gate (6j): validation_log_run_or_skip rc 0, audit_subdir_claudemd_changed_paths rc 0, on HEAD 90e0634135.
 
-### Per-Iteration Breakdown
+### Rerun after the cap (2026-12-15 01:05Z)
+
+One commit was added after the run above: a test in engine/runnerrestart-9374.test.js pinning that
+runners.codexCanRun treats gpt-6.3-astra as needing the pinned Codex 0.169.0 (perturbation: dropping the `gpt-6.`
+prefix form turns it red), and a plan line. A fresh blind run reviewed the whole branch:
+
+#### Rerun iteration 1
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] engine/runnerrestart-9374.test.js:290 - comment named one refusal code, the plan two --> FIXED (ed0094cd99)
+- [NIT] engine/orgchartkeys.test.js:500 - margins could carry a comment
+- [NIT] engine/orgchartkeys.js:13 - header exception reads awkwardly, not wrong
+**Converged** - no new actionable findings. Final gate on ed0094cd99: validation rc 0, subdir audit rc 0.
+
+### Per-Iteration Breakdown (first run)
 
 #### Iteration 1
 **Reviewer model:** sonnet
