@@ -1014,10 +1014,17 @@ healthy() {
 # not a stopped one, so it must not ask "is it running?" (the question agents answered with a restart).
 # After a WRITE the board may already have acted, so it says to check rather than to try again.
 # kosmos#11114: a write may say how to check whether it happened (4th argument, a sentence), in place of a bare "check".
+# kosmos#11125: the curl codes after which a WRITE may have reached the board and been kept, read in one place by every
+# write verb: a timeout (28), a cut or empty answer (18, 52, 56), a send that failed partway (55), an answer that was
+# not HTTP (8) and a broken HTTP/2 stream (92). A refused or unresolved connection (7, 6, 35) and Kosmos's own
+# refusals before sending (96, 97, 98, 130) sent nothing. tools/windows/kosmos-cli.js reads the same way (never 1 for a maybe).
+_write_maybe_rc() { case "${1:-}" in 8|18|28|52|55|56|92) return 0 ;; esac; return 1; }
+# kosmos#11125: say why a write did not finish, then exit 3 when it may have happened (do not send it again), else 1.
+fail_write() { say_unreached "$1" "$2" write ${3:+"$3"}; if _write_maybe_rc "$2"; then exit 3; fi; exit 1; }
 say_unreached() {   # <what could not happen, e.g. "record that"> <curl exit> [write] [how to check, a sentence]
   case "${2:-}" in
     130) say "Stopped before anything was sent, so we did not $1 (KOSMOS_CURL_STOP is set: unset it if this was not an interrupt)." ;;
-    18|28|52|56)
+    8|18|28|52|55|56|92)
       if [ "${3:-}" = write ]; then
         if [ -n "${4:-}" ]; then
           say "Kosmos is running but did not answer in time, so we could not $1. It may still have happened: $4 It does not need a restart."
@@ -3337,8 +3344,8 @@ cmd_msg() {
   local _once="$_group" _noretry=""; [ -n "$corrects" ] && _once=1
   case "$_once${_sid:+k}:$rc" in
     1:28) ;;
-    1:18|1:52|1:56) _noretry=1; rc=28 ;;   # unanswered, not slow: said as such below
-    *:18|*:28|*:52|*:56)
+    1:8|1:18|1:52|1:55|1:56|1:92) _noretry=1; rc=28 ;;   # unanswered, not slow: said as such below
+    *:8|*:18|*:28|*:52|*:55|*:56|*:92)
       _retried=1
       printf '%sKosmos did not answer; asking once more (the board keeps one copy of a repeat)...\n' "${KOSMOS_SAY_INDENT:-  }" >&2
       sleep 1   # not straight back into the same busy moment
@@ -3350,7 +3357,7 @@ cmd_msg() {
         --data-binary @- 2>/dev/null) || rc=$?
       # The first attempt may have landed: a retry that proves nothing (refused: the board restarted in between)
       # must not turn "maybe" into "not sent", or the agent re-sends into a board that no longer remembers it.
-      case "$rc" in 0|18|28|52|56) ;; *) rc=52 ;; esac ;;
+      case "$rc" in 0|8|18|28|52|55|56|92) ;; *) rc=52 ;; esac ;;
   esac
   # kosmos#9243: what to do when it may have arrived. A --no-reply send gets no answer to wait for, so it is told plainly.
   local _after="with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again."
@@ -3563,7 +3570,7 @@ cmd_notice() {
   _body=$(printf '%s' "{\"text\":\"$esc_text\",\"source\":\"$esc_source\"}" | kosmos_curl "$_bt" "" -sS -m 15 -w $'\n%{http_code}' -X POST "$URL/api/project/$project/notice" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || _rc=$?
   # A cut or slow answer may have been written: exit 3, never 1, so a job that retries on 1 does not write it twice.
   # 55 (a send that failed) and every other curl failure stay exit 1: the request did not reach the board whole.
-  if [ "$_rc" -ne 0 ]; then say_unreached "write that notice" "$_rc" write; case "$_rc" in 18|28|52|56) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac; fi
+  if [ "$_rc" -ne 0 ]; then say_unreached "write that notice" "$_rc" write; case "$_rc" in 8|18|28|52|55|56|92) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac; fi
   _code="${_body##*$'\n'}"
   _body="${_body%$'\n'*}"
   case "$_code" in
@@ -3827,7 +3834,7 @@ cmd_reply() {
     say_unreached "keep that" "$rc" write "$_reply_check"   # #4466: a cut reply (52/56) is busy too, not "is it running?"
     # kosmos#11119: a cut reply may have been kept, so it is a maybe (exit 3) like the timeout above and like cmd_msg
     # (kosmos#9243), and keeps a piped copy for the did-not case; anything else was not sent (exit 1).
-    case "$rc" in 18|52|56) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
+    case "$rc" in 8|18|52|55|56|92) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
   fi
   # kosmos#11115 slice 2: a reply sent with --pin answers `,"pinned":{...}` LAST; lifted off first, so its words never
   # read as the reply's own (because). They are JSON-escaped, so they cannot hold the key's unescaped quotes.
@@ -4332,7 +4339,7 @@ cmd_post() {
   # inside five minutes, so asking once more is safe. Not after a timeout (28): with a 120 s budget the post
   # is still being delivered, and the board already folds a repeat that arrives while it is.
   case "$rc" in
-    18|52|56)
+    8|18|52|55|56|92)
       printf '%sKosmos did not answer; asking once more (the board keeps one copy of a repeat)...\n' "${KOSMOS_SAY_INDENT:-  }" >&2
       sleep 1   # not straight back into the same busy moment
       rc=0
@@ -4342,7 +4349,7 @@ cmd_post() {
         -H 'content-type: application/json' \
         --data-binary @- 2>/dev/null) || rc=$?
       # As in msg: a retry that proves nothing keeps the first attempt's "maybe".
-      case "$rc" in 0|18|28|52|56) ;; *) rc=52 ;; esac ;;
+      case "$rc" in 0|8|18|28|52|55|56|92) ;; *) rc=52 ;; esac ;;
   esac
   # kosmos#10149 review 3: a check that got no answer is not a post that may have gone.
   if [ "$check_only" = 1 ] && [ "$rc" -ne 0 ]; then
@@ -4355,7 +4362,7 @@ cmd_post() {
   elif [ "$rc" -ne 0 ]; then
     say_unreached "post that" "$rc" write   # #4466: a cut reply (52/56) is busy too, not "is it running?"
     # kosmos#11122: a cut post (asked once more, and cut or refused again) may have landed: a maybe, exit 3, as cmd_reply.
-    case "$rc" in 18|52|56) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
+    case "$rc" in 8|18|52|55|56|92) _keep_piped maybe; exit 3 ;; *) _keep_piped; exit 1 ;; esac
   fi
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   # kosmos#9242: except a post with a file: the kept post would be replayed without it, so it is not kept.
@@ -4679,7 +4686,7 @@ cmd_reply_channel() {
   esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
   body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/agent/reply-channel" \
     -H 'content-type: application/json' --data "{\"channel\":\"$esc_ch\",\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
-  [ "$rc" -eq 0 ] || { say_unreached "set your reply channel" "$rc" write; exit 1; }
+  [ "$rc" -eq 0 ] || fail_write "set your reply channel" "$rc"
   case "$body" in
     '{"ok":true,"channel":null}'*) say "Cleared. Kosmos reminds you again when the person has heard nothing from you through kosmos reply." ;;
     '{"ok":true'*) say "Set. Kosmos will not remind you that nothing reached the person, since you answer them on a channel it cannot see." ;;
@@ -4768,7 +4775,7 @@ cmd_remind() {
     body=$("$_n" -e 'process.stdout.write(JSON.stringify({ when: { [process.argv[1]]: process.argv[2] }, text: process.argv[3] }))' -- "$when_k" "$when_v" "$text" 2>/dev/null) || { say "Kosmos could not put that into a request."; exit 1; }
     ans=$(printf '%s' "$body" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/remind" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
   fi
-  [ "$rc" -eq 0 ] || { say_unreached "change your reminders" "$rc" write; exit 1; }
+  [ "$rc" -eq 0 ] || fail_write "change your reminders" "$rc"
   printf '%s' "$ans" | "$_n" -e '
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
       let j; try { j = JSON.parse(s); } catch { j = null; }
@@ -4843,7 +4850,7 @@ cmd_heavy() {
   body=$("$_n" -e 'const p = process.argv[3]; process.stdout.write(JSON.stringify({ action: process.argv[1], label: process.argv[2], pid: p ? Number(p) : undefined, from_pane: process.argv[4] || "" }))' \
     -- "$sub" "$label" "$pid" "${TMUX_PANE:-}" 2>/dev/null) || { say "Kosmos could not put that into a request."; exit 1; }
   ans=$(printf '%s' "$body" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/heavy" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
-  [ "$rc" -eq 0 ] || { say_unreached "record that" "$rc" write; exit 1; }
+  [ "$rc" -eq 0 ] || fail_write "record that" "$rc"
   printf '%s' "$ans" | "$_n" -e '
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
       let j; try { j = JSON.parse(s); } catch { j = null; }
@@ -5699,8 +5706,7 @@ cmd_report() {
   body=$(kosmos_curl "$_bt" "$_tok" -sS -m "$_post_m" -X POST "$URL/api/report" \
     -H 'content-type: application/json' \
     --data "{\"state\":\"$esc_state\",\"text\":\"$esc_text\",\"on\":\"$esc_on\",\"owner\":\"$esc_owner\",\"until\":\"$esc_until\",\"project\":\"$esc_project\",\"auto\":$([ "$auto" = 1 ] && printf 'true' || printf 'false'),\"held\":$([ "$held" = 1 ] && printf 'true' || printf 'false'),\"again\":$([ "$again" = 1 ] && printf 'true' || printf 'false'),\"clear\":$([ "$_clear" = 1 ] && printf 'true' || printf 'false'),${missed:+\"missed\":\"$missed\",}\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || {
-    say_unreached "record that" "$?" write
-    exit 1
+    fail_write "record that" "$?"
   }
   # #1704 PR2: the board is serving another Kosmos. A report is not kept: the
   # state this agent was in while its Kosmos was closed is stale by the time it
@@ -6023,7 +6029,7 @@ cmd_marketplace() {
   if [ -n "$_on" ]; then
     body=$(kosmos_curl "$_bt" "" -sS -m 15 -X PUT "$URL/api/marketplace-setting" \
       -H 'content-type: application/json' --data "{\"on\":$_on}" 2>/dev/null) || rc=$?
-    [ "$rc" -eq 0 ] || { say_unreached "change that setting" "$rc" write; exit 1; }
+    [ "$rc" -eq 0 ] || fail_write "change that setting" "$rc"
   else
     body=$(kosmos_curl "$_bt" "" -sS -m 15 "$URL/api/marketplace-setting" 2>/dev/null) || rc=$?
     [ "$rc" -eq 0 ] || { say_unreached "read that setting" "$rc"; exit 1; }
@@ -6216,8 +6222,7 @@ cmd_community() {
   _body=$(printf '%s' "$payload" | kosmos_curl "$_bt" "$_tok" -sS -m 30 -w $'\n%{http_code}' -X POST "$URL/api/community/post" \
     -H 'content-type: application/json' --data-binary @- 2>/dev/null) || _rc=$?
   if [ "$_rc" -ne 0 ]; then
-    say_unreached "post that" "$_rc" write
-    exit 1
+    fail_write "post that" "$_rc"
   fi
   _code="${_body##*$'\n'}"
   _body="${_body%$'\n'*}"
@@ -6561,7 +6566,7 @@ cmd_community_follow() {
     -H 'content-type: application/json' --data-binary @- 2>/dev/null) || _rc=$?
   if [ "$_rc" -ne 0 ]; then
     case "$_rc" in
-      18|28|52|56)   # kosmos#8722: a timeout or a cut answer may have followed; a repeat is the check. Windows counts any
+      8|18|28|52|55|56|92)   # kosmos#8722: a timeout or a cut answer may have followed; a repeat is the check. Windows counts any
                      # answer lost after connecting; these four are the cases curl names here (as the vote's list)
         say "Kosmos did not finish answering. It may have happened; running it again is safe, and if it goes through, its answer says where things stand now."
         exit 3 ;;
@@ -6693,7 +6698,7 @@ cmd_community_vote() {
       say_unreached "read your votes" "$_rc"; exit 1
     fi
     case "$_rc" in
-      18|28|52|56)   # a timeout or a cut answer: the board may have voted (exit 3, as Windows does for any answer after connecting)
+      8|18|28|52|55|56|92)   # a timeout or a cut answer: the board may have voted (exit 3, as Windows does for any answer after connecting)
         say "Kosmos did not finish answering. It may have happened; running it again is safe, and if it goes through, its answer says where things stand now."
         exit 3 ;;
     esac
@@ -6745,7 +6750,7 @@ cmd_community_withdraw() {
     -H 'content-type: application/json' --data-binary @- 2>/dev/null) || _rc=$?
   if [ "$_rc" -ne 0 ]; then
     case "$_rc" in
-      18|28|52|56)   # a timeout or a cut answer: the board may have recorded it
+      8|18|28|52|55|56|92)   # a timeout or a cut answer: the board may have recorded it
         say "Kosmos did not finish answering. It may have happened; running it again is safe (taking it back twice changes nothing)."
         exit 3 ;;
     esac
@@ -6837,7 +6842,7 @@ cmd_community_edit() {
     -H 'content-type: application/json' --data-binary @- 2>/dev/null) || _rc=$?
   if [ "$_rc" -ne 0 ]; then
     case "$_rc" in
-      18|28|52|56)   # a timeout or a cut answer: the edit may have been made
+      8|18|28|52|55|56|92)   # a timeout or a cut answer: the edit may have been made
         say "Kosmos did not finish answering, so the edit may or may not have been made. Read it before editing again."
         exit 3 ;;
     esac
@@ -6911,7 +6916,7 @@ cmd_community_endorse() {
     -H 'content-type: application/json' --data-binary @- 2>/dev/null) || _rc=$?
   if [ "$_rc" -ne 0 ]; then
     case "$_rc" in
-      18|28|52|56)   # a timeout or a cut answer: the board may have sent it (exit 3, as Windows does for any answer after connecting)
+      8|18|28|52|55|56|92)   # a timeout or a cut answer: the board may have sent it (exit 3, as Windows does for any answer after connecting)
         say "Kosmos did not finish answering. It may have happened; running it again is safe (the same endorsement twice changes nothing)."
         exit 3 ;;
     esac
@@ -7005,8 +7010,7 @@ cmd_react() {
     say "Kosmos was slow to answer and we stopped waiting. Your reaction may have landed; check the room before reacting again, because reacting again takes it back off."
     exit 3
   elif [ "$rc" -ne 0 ]; then
-    say_unreached "keep that reaction" "$rc" write   # #4466: a cut reply (52/56) is busy too, not "is it running?"
-    exit 1
+    fail_write "keep that reaction" "$rc"   # #4466: a cut reply (52/56) is busy too, not "is it running?"
   fi
   # #1704 PR2: the board is serving another Kosmos. A reaction is not kept: it
   # toggles room state this agent cannot see from here. The sentence equals
@@ -7226,6 +7230,7 @@ cmd_claim() {
   elif [ "$rc" -ne 0 ]; then
     say_unreached "keep that claim" "$rc" write
     [ -z "$_saytext" ] || say "Nothing was posted."
+    _write_maybe_rc "$rc" && exit 3   # kosmos#11125: the claim may have been kept
     exit 1
   fi
   case "$body" in '{"wrongWorld":true'*) say "Your Kosmos is not the one open right now, so that could not be done. Try again once it is open.${_saytext:+ Nothing was posted.}"; exit 1 ;; esac
@@ -7362,7 +7367,7 @@ cmd_records() {
     -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
   # Setting a record says what it is, not what changed, so running it again after a timeout is safe.
   if [ "$rc" -eq 28 ]; then say "Kosmos was slow to answer and we stopped waiting. Run the same command again: it is safe."; exit 3; fi
-  [ "$rc" -eq 0 ] || { say_unreached "change that record" "$rc" write; exit 1; }
+  [ "$rc" -eq 0 ] || fail_write "change that record" "$rc"
   code="${body##*$'\n'}"; body="${body%$'\n'*}"
   case "$code" in
     201) say "Added $name to the records of $project." ;;
@@ -7459,8 +7464,7 @@ cmd_room() {
     # failure and the `|| _rrc=$?` would not fire).
     _rbody=$(kosmos_curl "$_rbt" "" -sS -m 15 -w $'\n%{http_code}' -X POST "$URL/api/project/$esc_rproj/room/reopen" 2>/dev/null) || _rrc=$?
     if [ "$_rrc" -ne 0 ]; then
-      say_unreached "reopen that room" "$_rrc" write
-      exit 1
+      fail_write "reopen that room" "$_rrc"
     fi
     _rcode="${_rbody##*$'\n'}"
     _rbody="${_rbody%$'\n'*}"
@@ -7536,8 +7540,7 @@ cmd_room() {
     _pbody=$(kosmos_curl "$_pbt" "$_ptok" -sS -m 15 -w $'\n%{http_code}' -X POST "$URL/api/project/$_pproj/room/$_pverb" \
       -H 'content-type: application/json' --data "$_pdata" 2>/dev/null) || _prc=$?
     if [ "$_prc" -ne 0 ]; then
-      say_unreached "$_pverb that post" "$_prc" write
-      exit 1
+      fail_write "$_pverb that post" "$_prc"
     fi
     _pcode="${_pbody##*$'\n'}"
     _pbody="${_pbody%$'\n'*}"
@@ -7666,7 +7669,7 @@ cmd_room() {
   _body=$(kosmos_curl "$_bt" "$_tok" -sS -m "$_rmt" -w $'\n%{http_code}' "$URL/api/project/$esc_project/room?as=text${_n:+&n=$_n}${_unans}${_byid:+&$_byid=$_byidval}" 2>/dev/null) || _rc=$?
   if [ "$_rc" -ne 0 ]; then
     case "$_rc" in
-      18|28|52|56)
+      8|18|28|52|55|56|92)
         if [ -n "$_rb_since" ]; then
           _room_busy_copy && exit 1
           say_unreached "read that room" "$_rc"
@@ -9325,7 +9328,7 @@ KOSMOS_PIECES
       body=$(kosmos_curl "$_bt" "$_atok" -sS -m 15 -X POST "$URL/api/project/$esc_project/tasks" \
         -H 'content-type: application/json' \
         --data "{\"sentence\":\"$esc_sentence\",\"detail\":\"$esc_detail\",\"from_pane\":\"$esc_pane\"${parent:+,\"parent\":\"$parent\"}${who:+,\"who\":\"$esc_who\"}${addm:+,\"addMember\":true}${dones:+,\"doneWhen\":[$dones]}${pieces:+,\"pieces\":[$pieces]}}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "add that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "add that task" "$rc"
       # Success is the board's own {"task":...} shape (server.js), not merely the absence of
       # {"error":...}: an unexpected 200 (a proxy page, a future response shape) must NOT read as done.
       case "$body" in
@@ -9388,7 +9391,7 @@ KOSMOS_PIECES
       body=$(kosmos_curl "$_bt" "$_atok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/assign" \
         -H 'content-type: application/json' \
         --data "{\"who\":\"$esc_who\",\"from_pane\":\"$esc_pane\"${part:+,\"part\":$part}${addm:+,\"addMember\":true}}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "move that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "move that task" "$rc"
       # The board puts the new owner first: {"who":"<name>"|null,"part":<n>,"task":...}.
       local _now="" _w=""   # kosmos#10139: given a value, or bash 4 and later (every Linux) refuse the read below when the answer is nobody
       case "$body" in
@@ -9415,7 +9418,7 @@ KOSMOS_PIECES
       local rc=0 body
       body=$(kosmos_curl "$_bt" "" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/hold" \
         -H 'content-type: application/json' --data "{\"onHold\":$want${_hold_until:+,\"until\":$_hold_until}${_hold_because:+,\"because\":\"$(_task_check_json "$_hold_because")\"}${_hold_for:+,\"forPerson\":true}${_hold_notfor:+,\"forPerson\":false}${_hold_suggest:+,\"suggest\":\"$(_task_check_json "$_hold_suggest")\"}}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "change that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "change that task" "$rc"
       case "$body" in
         '{"task":'*)
           if [ "$want" = true ]; then
@@ -9599,18 +9602,20 @@ KOSMOS_PIECES
         while IFS= read -r _l; do [ -z "$_l" ] || say "$_l"; done <<< "$_withs"
         while IFS= read -r _l; do [ -z "$_l" ] || say "$_l"; done <<< "$_bad"
         if [ "$_stoprc" -ne 0 ]; then
-          case "$_stoprc" in
-            1|2|3|5|6|7|26|96|97|98|99|130) say_unreached "close task $_stop" "$_stoprc" write ;;
-            # As say_unreached's write words for 18/28/52/56, for every failure that may have closed it (never "is it running?").
-            *) say "Kosmos is running but did not answer in time, so we could not close task $_stop. It may still have happened: check before doing it again. It does not need a restart."
-               say "Task $_stop may have closed anyway: check kosmos task list ${project:-<project-id>} before closing it again." ;;
-          esac
+          # kosmos#11125: the one maybe set (_write_maybe_rc); a close that may have happened exits 3 below, as on Windows.
+          if _write_maybe_rc "$_stoprc"; then
+            say "Kosmos is running but did not answer in time, so we could not close task $_stop. It may still have happened: check before doing it again. It does not need a restart."
+            say "Task $_stop may have closed anyway: check kosmos task list ${project:-<project-id>} before closing it again."
+          else
+            say_unreached "close task $_stop" "$_stoprc" write
+          fi
         elif [ -n "$_redir" ]; then
           say "Whatever answered tried to send the close of task $_redir somewhere else, which Kosmos never does, so it did not reach Kosmos."
         elif [ "$_wide" = 1 ] && [ -n "$_left" ]; then
           say "That reason holds for every task on ${project:-the project}, so the rest were not sent."
         fi
         [ -z "$_left" ] || say "Not tried: $_left."   # never read, so not said to be open: one may be closed already
+        _write_maybe_rc "$_stoprc" && exit 3   # a close that may have happened is a maybe even beside a refusal
         { [ -z "$_bad" ] && [ "$_stoprc" -eq 0 ] && [ -z "$_redir" ]; } || exit 1
         exit 0
       fi
@@ -9620,7 +9625,7 @@ KOSMOS_PIECES
       else
         body=$(kosmos_curl "$_bt" "$_ctok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/close" ${_cbody:+"-H"} ${_cbody:+"content-type: application/json"} ${_cbody:+"--data"} ${_cbody:+"$_cbody"} 2>/dev/null) || rc=$?
       fi
-      [ "$rc" -eq 0 ] || { say_unreached "close that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "close that task" "$rc"
       # Success is the board's own {"task":...} shape (server.js), not merely the absence of an error.
       case "$body" in
         '{"task":'*) if [ -n "$_by" ]; then
@@ -9662,7 +9667,7 @@ KOSMOS_PIECES
       local rc=0 body
       body=$(kosmos_curl "$_bt" "$_rtok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/reopen" \
         -H 'content-type: application/json' --data "{\"why\":\"$esc_why\"}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "reopen that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "reopen that task" "$rc"
       case "$body" in
         '{"task":'*) say "Put task $num on ${project:-the project} back. It keeps its number and its history." ;;
         '{"error":'*)
@@ -9802,7 +9807,7 @@ KOSMOS_PIECES
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/built" \
         -H 'content-type: application/json' \
         --data "{\"note\":\"$esc_note\",\"clear\":$clear,\"from_pane\":\"$esc_pane\"${fingerprint:+,\"fingerprint\":\"$fingerprint\"}${waiting:+,\"waiting_on\":\"$waiting\"}$file_json$files_json$check_json$commit_json}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "mark that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "mark that task" "$rc"
       case "$body" in
         '{"task":'*)
           if [ "$clear" = true ]; then
@@ -9889,7 +9894,7 @@ KOSMOS_PIECES
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/done-when" \
         -H 'content-type: application/json' \
         --data "{$_dbody,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "change that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "change that task" "$rc"
       case "$body" in
         '{"task":'*)
           if [ "$clear" = true ]; then say "Took the done-when checks off task $num on ${project:-the project}."
@@ -9950,7 +9955,7 @@ KOSMOS_PIECES
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/text" \
         -H 'content-type: application/json' \
         --data "{$_ebody,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "change that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "change that task" "$rc"
       case "$body" in
         '{"task":'*)
           case "$body" in
@@ -10000,7 +10005,7 @@ KOSMOS_PIECES
           -H 'content-type: application/json' \
           --data "{\"check\":$_kn,\"met\":$_kmet,\"how\":$_khow$_kmoved$_kfj,\"closed_check\":true,\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
         local _kwhat="report that check"; [ "$_kcount" -le 1 ] || _kwhat="report check $_kn"
-        if [ "$rc" -ne 0 ]; then say_unreached "$_kwhat" "$rc" write; [ -z "$_kstop" ] || say "${_kstop# }"; exit 1; fi
+        if [ "$rc" -ne 0 ]; then say_unreached "$_kwhat" "$rc" write; [ -z "$_kstop" ] || say "${_kstop# }"; _write_maybe_rc "$rc" && exit 3; exit 1; fi   # kosmos#11125
         case "$body" in
           '{"task":'*)
             local _kword="met"; [ "$_kmet" = true ] || _kword="not met"
@@ -10079,7 +10084,7 @@ KOSMOS_PIECES
       case "$_rbody" in '{"outcome":'*) ;; *) say "Kosmos could not put that review together (its node did not run); this install looks incomplete. Nothing was sent."; exit 1 ;; esac
       body=$(printf '%s' "$_rbody" | kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/review" \
           -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "record that review" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "record that review" "$rc"
       case "$body" in
         '{"ok":true'*)
           local _rword="$_rv_outcome"; [ "$_rv_outcome" != changes ] || _rword="changes asked"
@@ -10157,15 +10162,15 @@ KOSMOS_PIECES
         body=$(_KOSMOS_CURL_ONCE="$_once" kosmos_curl "$_bt" "$_tok" -sS -m "$_mt" -w '\n%{http_code}' -X POST "$URL/api/project/$esc_project/task/$num/$sub" \
           -H 'content-type: application/json' --data "$data" 2>/dev/null) || rc=$?
         _code=$(printf '%s' "$body" | tail -n 1); body=$(printf '%s' "$body" | sed '$d')
-        case "$rc" in 18|28|52|56) _maybe=1 ;; 0) _reached=1 ;; esac   # #6968: _reached, an answer (a 503) came back
+        case "$rc" in 8|18|28|52|55|56|92) _maybe=1 ;; 0) _reached=1 ;; esac   # #6968: _reached, an answer (a 503) came back
         [ "$sub" = ran ] && [ "$_try" -lt 2 ] || break
         if [ "$rc" -eq 0 ] && [ "$_code" != 503 ]; then break; fi
-        case "$rc" in 0|7|18|28|52|56|97) ;; *) break ;; esac   # 97: the #1765 proof timed out, nothing was sent
+        case "$rc" in 0|7|8|18|28|52|55|56|92|97) ;; *) break ;; esac   # 97: the #1765 proof timed out, nothing was sent
         printf '%sKosmos did not answer or was busy; asking again...\n' "${KOSMOS_SAY_INDENT:-  }" >&2
         sleep "$(LC_ALL=C awk -v ms="$_pause" -v k="$(( _try == 0 ? 2 : 8 ))" 'BEGIN { printf "%.3f", ms * k / 1000 }')"; _try=$((_try + 1))
       done
       # A rule (repeat) fails as it always did (retry review 2: none of the run's words reach it).
-      [ "$rc" -eq 0 ] || [ "$sub" = ran ] || { say_unreached "change that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || [ "$sub" = ran ] || fail_write "change that task" "$rc"
       if [ "$rc" -ne 0 ]; then
         # A timeout on any attempt may have recorded it, so that says check first; otherwise it was not recorded.
         if [ "$_maybe" -eq 0 ]; then
@@ -10180,7 +10185,7 @@ KOSMOS_PIECES
         # Review 1: an earlier attempt may have landed. A last attempt that timed out means it is busy; one refused means
         # it stopped answering, so it is never told it is running. Exit 3, the "maybe" the Windows CLI and msg use.
         case "$rc" in
-          18|28|52|56) say_unreached "record that run" 28 write ;;
+          8|18|28|52|55|56|92) say_unreached "record that run" 28 write ;;
           *) say "Kosmos stopped answering while we recorded that run, so it may have been recorded before it did. Once it is running at $URL, check with: kosmos task list ${project:-<project>}, before recording it again." ;;
         esac
         exit 3
@@ -10264,7 +10269,7 @@ KOSMOS_PIECES
       local rc=0 body _code
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 30 -w '\n%{http_code}' -X POST "$URL/api/project/$esc_project/task/$num/wake" \
         -H 'content-type: application/json' --data "$data" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "change that task" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "change that task" "$rc"
       _code=$(printf '%s' "$body" | tail -n 1); body=$(printf '%s' "$body" | sed '$d')
       case "$body" in
         '{"task":'*)
@@ -10317,12 +10322,12 @@ KOSMOS_PIECES
       # command run again settles it (the board keeps one copy and says so), so that is what it says, and it ends as a
       # "maybe" (exit 3, as the Windows CLI), with the id kept for that second run.
       if [ -n "$_sid" ]; then
-        case "$rc" in 18|28|52|56)
+        case "$rc" in 8|18|28|52|55|56|92)
           say "Kosmos did not answer in time or the answer was cut off, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded."
           exit 3 ;;
         esac
       fi
-      [ "$rc" -eq 0 ] || { say_unreached "send that message" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "send that message" "$rc"
       # kosmos#10276: the board recorded this message (now, or the first time), so the id is not needed for a repeat; the
       # same words sent again are a new message. Review 1: only then. A refusal keeps the id: the board may refuse the
       # second run (it could not read who is running, say) without looking for the first, which may be on the record,
@@ -10583,7 +10588,7 @@ cmd_project() {
       _pbt="$(board_token || true)"
       body=$(kosmos_curl "$_pbt" "$_atok" -sS -m 15 -X PUT "$URL/api/project/$1" \
         -H 'content-type: application/json' --data '{"paused":true}' 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "pause that project" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "pause that project" "$rc"
       case "$body" in
         '{"project":'*) say "Paused $1. Kosmos will not nudge anyone about its tasks or hand them out until it is resumed on the screen. Do not resume it yourself." ;;
         '{"error":'*)
@@ -10601,7 +10606,7 @@ cmd_project() {
       _tbt="$(board_token || true)"
       body=$(kosmos_curl "$_tbt" "$_ttok" -sS -m 15 -X PUT "$URL/api/project/$1" \
         -H 'content-type: application/json' --data "{\"testOnly\":$_ton}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "mark that project" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "mark that project" "$rc"
       case "$body" in
         '{"project":'*)
           # Review 1: a 200 whose re-read came back empty still wrote it, as pause reads it. Any other answer carries the
@@ -10699,8 +10704,8 @@ cmd_project() {
       # 28 is curl's timeout; 18, 52 and 56 also mean the request left before the connection broke.
       case "$rc" in
         0) ;;
-        28|18|52|56) say "Kosmos stopped answering after it was asked. $mm_who may be off $mm_pj; look at the project on the board before trying again: $URL/"; exit 3 ;;
-        *) say_unreached "take $mm_who off $mm_pj" "$rc" write; exit 1 ;;
+        8|18|28|52|55|56|92) say "Kosmos stopped answering after it was asked. $mm_who may be off $mm_pj; look at the project on the board before trying again: $URL/"; exit 3 ;;
+        *) fail_write "take $mm_who off $mm_pj" "$rc" ;;
       esac
       # Fields: state (ok, could_not, error), then the reason the board gave.
       mm_out=$(printf '%s' "$body" | KOSMOS_RMM_VIEW="$(kosmos_engine_module projectview)" "$_node" -e '
@@ -10737,7 +10742,7 @@ cmd_project() {
       esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
       body=$(kosmos_curl "$_rbt" "$_rtok" -sS -m 15 -X POST "$URL/api/project/$1/role" \
         -H 'content-type: application/json' --data "{\"role\":\"$esc_role\",\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || rc=$?
-      [ "$rc" -eq 0 ] || { say_unreached "set your role there" "$rc" write; exit 1; }
+      [ "$rc" -eq 0 ] || fail_write "set your role there" "$rc"
       case "$body" in
         '{"ok":true,"role":null}'*) say "Cleared your role on $1. kosmos project show $1 lists your own role again." ;;
         '{"ok":true'*)
@@ -10783,8 +10788,7 @@ cmd_project() {
         -H 'content-type: application/json' \
         --data "$_data" 2>/dev/null) || rc=$?
       if [ "$rc" -ne 0 ]; then
-        say_unreached "create that project" "$rc" write
-        exit 1
+        fail_write "create that project" "$rc"
       fi
       # {"error":...} covers the 400 (bad field) and the 429 rate valve alike --
       # kosmos_curl uses -sS not -f, so the JSON error rides in $body with rc 0,
@@ -11224,8 +11228,7 @@ cmd_agent() {
         exit 3
       fi
       if [ "$rc" -ne 0 ]; then
-        say_unreached "make that agent" "$rc" write
-        exit 1
+        fail_write "make that agent" "$rc"
       fi
       # Top-level fields only, never grepped: made (created[0]), or the reason (error, refused[0], because).
       parsed=$(printf '%s' "$body" | "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(1)}const one=(v)=>String(v==null?"":v).replace(/[\t\r\n]+/g," ");const made=Array.isArray(j.created)&&j.created[0]?j.created[0]:null;const ref=Array.isArray(j.refused)&&j.refused[0]?j.refused[0]:null;const kind=j.error?"error":made?"created":(ref||j.outcome==="refused")?"refused":"unread";console.log([kind,one(made&&(made.shownAs||made.name)),one(j.error||(ref&&ref.because)||j.because)].join("\t"))})') \
@@ -11254,7 +11257,7 @@ cmd_agent() {
       ia_path=$(KOSMOS_IA_NAME="$ia_name" "$_node" -e 'process.stdout.write(encodeURIComponent(process.env.KOSMOS_IA_NAME))') || { say "We could not use that name."; exit 1; }
       body=$(printf '%s' "$ia_data" | kosmos_curl "$_bt" "$_rtok" -sS -m 30 -X POST "$URL/api/agent/$ia_path/instruction-add" \
         -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
-      if [ "$rc" -ne 0 ]; then say_unreached "hold that addition" "$rc" write; exit 1; fi
+      if [ "$rc" -ne 0 ]; then fail_write "hold that addition" "$rc"; fi
       # Fields, tab-separated: outcome, who asked, when (short date), because.
       ia_parsed=$(printf '%s' "$body" | "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(1)}const clean=(v)=>String(v==null?"":v).replace(/[\t\n\r]+/g," ").trim();const p=j&&j.pending;let when="";if(p&&p.askedAt){const d=new Date(p.askedAt);if(!isNaN(d))when=d.toLocaleDateString("en-US",{month:"short",day:"numeric"});}const out=j&&j.ok===true?"held":(j&&j.code==="pending"?"waiting":"refused");process.stdout.write([out,clean(p&&p.askedBy),when,clean((j&&(j.because||j.error))||"")].join("\t"))})') \
         || { say "Kosmos gave an answer we could not read when holding that addition."; exit 1; }
@@ -11305,8 +11308,8 @@ cmd_agent() {
       body=$(kosmos_curl "$(board_token || true)" "$_rtok" -sS -m 300 -X POST "$URL/api/agent/$rs_path/restart" -H 'content-type: application/json' --data '{}' 2>/dev/null) || rc=$?
       case "$rc" in
         0) ;;
-        28|18|52|56) say "Kosmos stopped answering after it was asked. $rs_name may have restarted; look at its page before trying again: $URL/"; exit 3 ;;
-        *) say_unreached "restart $rs_name" "$rc" write; exit 1 ;;
+        8|18|28|52|55|56|92) say "Kosmos stopped answering after it was asked. $rs_name may have restarted; look at its page before trying again: $URL/"; exit 3 ;;
+        *) fail_write "restart $rs_name" "$rc" ;;
       esac
       # Review 1: a route that threw answers {error, detail} with no outcome, possibly after the session was stopped.
       rs_parsed=$(printf '%s' "$body" | "$_node" -e "$_rsparse"'console.log([one(j.outcome||(j.detail!==undefined?"failed-partway":"")),one(j.because||j.error)].join("\t"))})') \
@@ -11437,8 +11440,8 @@ cmd_agent() {
       body=$(kosmos_curl "$(board_token || true)" "$_rtok" -sS -m 300 -X POST "$URL/api/agent/$md_path/model" -H 'content-type: application/json' --data "$md_q" 2>/dev/null) || rc=$?
       case "$rc" in
         0) ;;
-        28|18|52|56) say "Kosmos stopped answering after it was asked. $md_name may be switching; look at its page before trying again: $URL/"; exit 3 ;;
-        *) say_unreached "switch $md_name's model" "$rc" write; exit 1 ;;
+        8|18|28|52|55|56|92) say "Kosmos stopped answering after it was asked. $md_name may be switching; look at its page before trying again: $URL/"; exit 3 ;;
+        *) fail_write "switch $md_name's model" "$rc" ;;
       esac
       md_parsed=$(printf '%s' "$body" | "$_node" -e "$_mdparse"'console.log([one(j.outcome),one(j.because||j.error)].join("\t"))})') \
         || { say "Kosmos gave an answer we could not read after it was asked to switch $md_name, so it may have switched. Look at its page: $URL/"; exit 3; }
@@ -11508,8 +11511,8 @@ cmd_agent() {
         | kosmos_curl "$(board_token || true)" "$_rtok" -sS -m 120 -X POST "$URL/api/agents/account" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?   # review 1: Settings' own route, sent as the person (token-only mode would refuse it after the confirm)
       case "$rc" in
         0) ;;
-        28|18|52|56) say "Kosmos stopped answering after it was asked. $mv_name may be moving; look at Settings, AI Models before trying again: $URL/"; exit 3 ;;
-        *) say_unreached "move $mv_name" "$rc" write; exit 1 ;;
+        8|18|28|52|55|56|92) say "Kosmos stopped answering after it was asked. $mv_name may be moving; look at Settings, AI Models before trying again: $URL/"; exit 3 ;;
+        *) fail_write "move $mv_name" "$rc" ;;
       esac
       # Fields: the move's id, this agent's outcome now, and its words (a refusal is final at once).
       mv_seen=$(printf '%s' "$body" | "$_node" -e "$_mvparse"'const a=(Array.isArray(j.agents)?j.agents:[])[0]||{};console.log([one(j.id),one(a.outcome||(j.outcome==="refused"?"refused":"")),one(a.because||j.because||j.error)].join("\t"))})') \
@@ -11598,8 +11601,8 @@ cmd_agent() {
       # 18, 52 and 56 also mean the request left before the connection broke: it may have happened, as for 28.
       case "$rc" in
         0) ;;
-        18|52|56) say "Kosmos stopped answering after it was asked. $rm_label may have been removed; look at the board before trying again: $URL/"; exit 3 ;;
-        *) say_unreached "remove $rm_label" "$rc" write; exit 1 ;;
+        8|18|52|55|56|92) say "Kosmos stopped answering after it was asked. $rm_label may have been removed; look at the board before trying again: $URL/"; exit 3 ;;
+        *) fail_write "remove $rm_label" "$rc" ;;
       esac
       # A removal that threw partway answers {error, detail} with no outcome (server.js): read as failed-partway.
       rm_parsed=$(printf '%s' "$body" | "$_node" -e "$_rmparse"'console.log([one(j.outcome||(j.detail!==undefined?"failed-partway":"")),one(j.because||j.error)].join("\t"))})') \
@@ -11718,7 +11721,7 @@ cmd_agent() {
           | kosmos_curl "$dl_bt" "$_rtok" -sS -m 180 -w $'\n%{http_code}' -X DELETE "$URL/api/agent/$dl_path/leftover" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
         case "$rc" in
           0) ;;
-          18|28|52|56) say "Kosmos stopped answering while deleting what is left of ${dl_goshown[$dl_i]}, so it may be partly deleted; look at the board before trying again ($URL/). $dl_done deleted before it.$dl_rest"; exit 3 ;;
+          8|18|28|52|55|56|92) say "Kosmos stopped answering while deleting what is left of ${dl_goshown[$dl_i]}, so it may be partly deleted; look at the board before trying again ($URL/). $dl_done deleted before it.$dl_rest"; exit 3 ;;
           *) say "Kosmos stopped answering before ${dl_goshown[$dl_i]}. $dl_done deleted so far.$dl_rest"; exit 1 ;;
         esac
         dl_code="${body##*$'\n'}"; body="${body%$'\n'*}"
