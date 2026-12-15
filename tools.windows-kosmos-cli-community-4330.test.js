@@ -136,7 +136,8 @@ test('#4330: a 200 that is neither held nor published is not called posted', asy
 });
 
 test('#4330: an unreachable board is named with its address; a timeout is a maybe (exit 3), not a failure', async () => {
-  const down = harness({ throws: Object.assign(new Error('fetch failed'), { name: 'TypeError' }) });
+  // kosmos#11123: unreachable means never connected (ENOTFOUND); a failure after connecting is a maybe, tested in busy-4466.
+  const down = harness({ throws: Object.assign(new Error('fetch failed'), { name: 'TypeError', cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) }) });
   assert.equal(await cli.main(['community', 'post', 'hi'], down.io), 1);
   assert.match(down.lines.err.join('\n'), /^We could not reach Kosmos to post that\. Is it running at http:\/\/127\.0\.0\.1:16180\?$/);
   const slow = harness({ throws: Object.assign(new Error('aborted'), { name: 'TimeoutError' }) });

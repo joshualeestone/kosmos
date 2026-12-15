@@ -756,7 +756,7 @@ test('#4580 a post whose reply is CUT is asked once more too; a board that keeps
       assert.notEqual(out.code, 0, args[0]);
       // kosmos#9243: msg says wait for their answer (no id to check); post keeps its own sentence.
       assert.match(out.stdout, args[0] === 'msg' ? /did not answer when asked once more\. The message may have been delivered; with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again\./ : /It may still have happened: check before doing it again/, args[0] + ': ' + out.stdout);
-      if (args[0] === 'msg') assert.equal(out.code, 3, 'msg cut twice is a maybe (exit 3)');
+      assert.equal(out.code, 3, args[0] + ' cut twice is a maybe (exit 3; kosmos#11122 for post)');
       assert.doesNotMatch(out.stdout, /not running|Is it running/);
       assert.equal(fs.readFileSync(firstFile + '.sends', 'utf8').length, 2, args[0] + ': one retry, then stop');
     });
@@ -775,7 +775,7 @@ test('#4580 cut, then refused (the board restarted): still "may have happened", 
   for (const args of [['msg', 'mara', 'signed'], ['post', 'proj', 'signed']]) {
     await withBoard('cutthendie', async (port) => {
       const out = await runCli(args, baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, KOSMOS_BUSY_WAIT: '3', TMUX_PANE: '%42' }));
-      assert.notEqual(out.code, 0, args[0]);
+      assert.equal(out.code, 3, args[0] + ': a maybe (kosmos#11122 for post)');
       assert.match(out.stderr, /asking once more/, args[0]);
       assert.match(out.stdout, args[0] === 'msg' ? /with no id, kosmos msg --status cannot check it/ : /It may still have happened: check before doing it again/, args[0] + ': ' + out.stdout);
       assert.doesNotMatch(out.stdout, /Is it running|not running/, args[0]);
@@ -1163,4 +1163,16 @@ test('#4466 the installer starts the board with KOSMOS_RECLAIM_BUSY=1 (right aft
   const others = setup.split('\n').filter((l) => /"\$KOSMOS_HOME\/bin\/kosmos" (stop|restart)\b/.test(l) && !/^\s*#/.test(l));
   assert.ok(others.length >= 1);
   for (const l of others) assert.match(l, /kosmos" (stop|restart) --force/, 'every installer stop/restart: ' + l);
+});
+
+/* kosmos#11123: every curl failure that can come after the request went is busy wording on a write, never "is it
+   running?": 8, 18, 28, 52, 55, 56 and 92. CONTROL: 6 (could not resolve) still asks, since nothing was reached. */
+test('#11123 say_unreached: a failure after the request may have gone never asks "is it running?"; 6 still does', { skip: SKIP_POSIX_BASH }, async () => {
+  for (const rc of [8, 18, 28, 52, 55, 56, 92]) {
+    const r = await bash(`source "${CLI}"; say_unreached "post that" ${rc} write`, baseEnv(1));
+    assert.match(r.stdout, /It may still have happened: check before doing it again\./, rc + ': ' + r.stdout);
+    assert.doesNotMatch(r.stdout, /Is it running/, String(rc));
+  }
+  const ctl = await bash(`source "${CLI}"; say_unreached "post that" 6 write`, baseEnv(1));
+  assert.match(ctl.stdout, /Is it running at /, 'control: ' + ctl.stdout);
 });

@@ -44,7 +44,8 @@ test('#4466 Windows: a WRITE that times out says it may still have happened, and
 });
 
 test('#4466 Windows CONTROL: a refused connection still asks whether Kosmos is running', async () => {
-  const h = harness(Object.assign(new Error('fetch failed'), { name: 'TypeError' }));
+  // kosmos#11123: a board that cannot be reached at all (no address); a bare fetch failure with no cause is now a maybe.
+  const h = harness(Object.assign(new Error('fetch failed'), { name: 'TypeError', cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) }));
   assert.equal(await cli.main(['room', 'proj'], h.io), 1);
   assert.match(h.err(), /^We could not reach Kosmos to read that room\. Is it running at http:\/\/127\.0\.0\.1:16180\?$/);
 });
@@ -223,3 +224,22 @@ test('#9637 Windows: an answered msg lets its id go; no installed Kosmos sends n
   await cli.main(['msg', 'mara', 'plain'], bare.io);
   assert.deepEqual(bare.sids(), [null]);
 });
+
+/* kosmos#11123: a reset after connecting (fetch's cause ECONNRESET) is not "is it running?" on any verb. A read says try
+   again (it changed nothing); a write may have landed, so it is a maybe (exit 3) that says check first. */
+
+test('#11123 Windows: a READ whose answer is cut says try again, exit 1, never "Is it running?"', async () => {
+  const h = harness(reset());
+  assert.equal(await cli.main(['room', 'proj'], h.io), 1);
+  assert.match(h.err(), /^Kosmos did not finish answering, so we could not read that room\. Try again in a minute\.$/);
+  assert.doesNotMatch(h.err(), /Is it running|may still have happened/);
+});
+
+for (const [verb, argv] of [['report', ['report', 'working', 'on it']], ['react', ['react', 'proj', 'm3', 'thumbsup']]]) {
+  test('#11123 Windows: a WRITE (' + verb + ') whose answer is cut is a maybe: exit 3, check first, never "Is it running?"', async () => {
+    const h = harness(reset());
+    assert.equal(await cli.main(argv, h.io), 3, h.err());
+    assert.match(h.err(), /^Kosmos did not finish answering, so we could not .+\. It may still have happened: check before doing it again\.$/m);
+    assert.doesNotMatch(h.err(), /Is it running/);
+  });
+}

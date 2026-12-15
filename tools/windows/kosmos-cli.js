@@ -1090,7 +1090,7 @@ async function verbReply(ctx, args) {
     text = got.text;
   }
   if (!text && !file) { ctx.err(USAGE.reply); if (replyFileTaught(ctx.pathRules)) ctx.err(USAGE_REPLY_FILE); ctx.err(USAGE_REPLY_OPTION); ctx.err(USAGE_REPLY_STATUS); return 2; }   // kosmos#9810: as install/kosmos
-  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
+  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text, ctx.lastCut()); };   // kosmos#11123
   const body = file ? { text, from_pane: '', file } : { text, from_pane: '' };
   if (files.length > 1) body.files = files;   // kosmos#10699: the whole list; an older board reads only `file`
   if (options.length) body.options = options;   // kosmos#10699
@@ -1310,7 +1310,7 @@ async function verbPost(ctx, args) {
   if (pin !== null) body.pin = pin;   // kosmos#11035: the board checks the word and refuses the post before sending it
   /* #2909: a piped message may have no other copy, so a failure after the read keeps it in a
      private file and names the path. A no-op without --stdin. */
-  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text); };
+  const keepPiped = () => { if (fromStdin) keepPipedCopy(ctx, text, ctx.lastCut()); };   // kosmos#11123
   /* The board drops a request body over its limit, which would read as unreachable; measured on the
      encoded body, as install/kosmos does. */
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was posted: that message is too large to send to the board at all. Post a summary, or split it.'); keepPiped(); return 2; }
@@ -6214,6 +6214,7 @@ async function main(argv, io) {
   let lastWasRead = false;   // a GET changes nothing, so its timeout needs no "it may have happened"
   let lastNotProven = '';    // #1765: why the last call sent nothing (the listener could not prove itself), or ''
   let lastConnRefused = false;   // kosmos#6970: the last call ended in a refused connection (after its one retry, if any)
+  let lastNotConnected = true;   // kosmos#11123: false when the last call failed after connecting (a reset, a cut answer)
 
   /* #1765: a token goes only to a listener that has proved it already holds that token (engine/boardproof.js: an
      HMAC over a fresh random nonce, checked here with our own copy). Every account on a Windows computer uses the
@@ -6261,6 +6262,7 @@ async function main(argv, io) {
       r = await attempt(method, route, body, c, headers, bound, started);
     }
     lastConnRefused = r.connRefused === true;
+    lastNotConnected = r.reached || r.notConnected === true;
     return r;
   }
 
@@ -6430,11 +6432,18 @@ async function main(argv, io) {
          so these stop before it. Can't tell (listeningOn null): the busy words, as the Mac does without lsof. */
       // o.listening: a test's stand-in for netstat's reading (url) -> true | false | null, for a Windows run off Windows.
       else if (lastConnRefused && (o.listening || listeningOn)(url, { env }) === false) err('Kosmos did not take the connection and we could not see anything listening at ' + url + ', so we did not ' + what + ' and nothing was sent. If Kosmos is restarting, try again in a moment.');
+      /* kosmos#11123: the request may have gone and the answer was cut (a reset, a body cut off, or a failure call() cannot
+         place before connecting). Not "is it running?". A write is a maybe (exit 3); a read changed nothing. */
+      else if (!lastNotConnected && !lastConnRefused) {
+        err('Kosmos did not finish answering, so we could not ' + what + '.' + (lastWasRead ? ' Try again in a minute.' : ' It may still have happened: check before doing it again.'));
+        return lastWasRead ? 1 : 3;
+      }
       else if (lastConnRefused) err('Kosmos did not take the connection, so we did not ' + what + ' and nothing was sent. This is usually a passing connection problem (Kosmos busy for a moment, or restarting): try again in a moment. It does not need a restart.');
       else err('We could not reach Kosmos to ' + what + '. Is it running at ' + url + '?');
       return 1;
     },
     url,
+    lastCut: () => !lastNotConnected,   // kosmos#11123: a piped copy after unreachable() is a maybe when this is true
     agentToken: () => hook.agentToken(env),
     pathRules: o.pathRules || path,   // #6726: path.win32 in a test, so the Windows path rules run on any machine
     driveInfo: o.driveInfo,   // kosmos#8227 item 1: a test's (letter) -> engine/windrives.js entry, so a network drive can be faked
