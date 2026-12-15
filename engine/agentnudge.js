@@ -142,24 +142,29 @@ function openParts(session, projects, now = Date.now(), seen = null) {
   return out;
 }
 
-/* kosmos#11144 (12-14 agent feedback): a task with two or more holders on open parts, marked built by one of them. The
-   facts its line adds, read here so nudgeText stays pure: when it was marked, this agent's own part sentence, the other
-   holders' own part sentences, and the done-when checks not yet reported met. A part "has its own sentence" when its
-   trimmed sentence differs from the task's (partsOf fills a missing one with the task's). Fewer than two holders: {}. */
+/* kosmos#11144 (12-14 agent feedback): a task with two or more holders on open parts and a built mark (named or not).
+   The facts its line adds, read here so nudgeText stays pure: when it was marked, this agent's own part sentence, the
+   other open holders' own part sentences, and the done-when checks still open here. A part has a sentence of its own
+   only when addPart added it (addedVia) and its trimmed sentence differs from the task's: the first part is the task
+   itself, and its stored sentence keeps an old title after a rename. A check reported unmet and moved to another task is
+   not open here. Fewer than two holders: {}. */
+const SHARED_OTHERS_NAMED = 3;
 function sharedMarkFacts(t, part, parts, now, tasks) {
-  const holders = new Set(parts.filter((y) => y.who && !y.closedAt).map((y) => y.who));
-  if (holders.size < 2) return {};
+  const open = parts.filter((y) => y.who && !y.closedAt);
+  if (new Set(open.map((y) => y.who)).size < 2) return {};
   const task = typeof t.sentence === 'string' ? t.sentence.trim() : '';
-  const ownOf = (y) => (typeof y.sentence === 'string' && y.sentence.trim() && y.sentence.trim() !== task ? y.sentence.trim() : null);
+  const ownOf = (y) => (y.addedVia && typeof y.sentence === 'string' && y.sentence.trim() && y.sentence.trim() !== task ? y.sentence.trim() : null);
   const ms = Date.parse(t.builtAt);
   const results = tasks.checkResultsOf(t) || [];
+  const others = open.filter((y) => y.who !== part.who && ownOf(y)).map((y) => ({ who: y.who, sentence: ownOf(y) }));
   return { shared: {
     atWords: Number.isFinite(ms) ? require('./taskrepeat').whenWords(ms, now) : '',
     own: ownOf(part),
     task,
-    otherParts: parts.filter((y) => y.who && y.who !== part.who && ownOf(y)).map((y) => ({ who: y.who, sentence: ownOf(y) })),
+    otherParts: others.slice(0, SHARED_OTHERS_NAMED),
+    otherPartsMore: Math.max(0, others.length - SHARED_OTHERS_NAMED),
     openChecks: (Array.isArray(t.doneWhen) ? t.doneWhen : []).map((c, i) => ({ n: i + 1, text: typeof c === 'string' ? c : '' }))
-      .filter((c, i) => !(results[i] && results[i].met === true)),
+      .filter((c, i) => !(results[i] && (results[i].met === true || results[i].movedTo))),
   } };
 }
 
@@ -186,7 +191,8 @@ function sharedMarkedLine(s, markedBy, command) {
       + ' If your part is done, mark it again from your own session ' + command + '.';
   }
   const head = ' It is already marked built by ' + markedBy + when;
-  const others = s.otherParts.map((o) => plainWords(o.who, 80) + ' ("' + plainWords(o.sentence, 60) + '")').join(', ');
+  const others = s.otherParts.map((o) => plainWords(o.who, 80) + ' ("' + plainWords(o.sentence, 60) + '")').join(', ')
+    + (s.otherPartsMore > 0 ? ' and ' + s.otherPartsMore + ' more' : '');
   const part = s.own
     ? head + ', but that mark covers only ' + markedBy + '. Your own part, "' + plainWords(s.own, SENTENCE_CAP) + '", is still open.'
     : others
@@ -196,10 +202,9 @@ function sharedMarkedLine(s, markedBy, command) {
 }
 
 function nudgeText(part) {
-  /* kosmos#11144: when the agent's own part has its own sentence, the opening names the TASK and the marked line names the
-     part, so the two are not the same words twice. */
+  /* kosmos#11144: on a shared task the opening quotes the task's own words and the marked line names the part. */
   const shared = part.marked && part.marked.shared ? part.marked.shared : null;
-  const words = plainWords(shared && shared.own ? shared.task : part.sentence, SENTENCE_CAP);
+  const words = plainWords(shared ? shared.task : part.sentence, SENTENCE_CAP);
   /* #4771 (review 2): the agent in Josh's 0.7.15 report was nudged here about a project its person had paused in the
      room. Its instructions teach `kosmos project pause` only after they are next re-written, so the nudge, which
      reaches a running agent at exactly that moment, names the verb too. */
