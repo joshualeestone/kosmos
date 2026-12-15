@@ -7,7 +7,7 @@ The direct conversation's pinned strip draws its lines at their own height until
 
 ## Change
 Under the cap, the plain branch is now framed at the lines' last measured height, which is a fixed height. The lines inside it are held at their own height (`fixedSize(horizontal: false, vertical: true)`) and clipped.
-- **Opening a long decision:** it draws for one frame at the height it had (the collapsed height, under the cap). When its own height is measured, it then either grows to that height or hands over to the ScrollView at the cap. It never draws past the cap.
+- **Opening a long decision:** it draws for one frame at the height it had (the collapsed height, under the cap). When its own height is measured, it then either grows to that height or hands over to the ScrollView at the cap. Opening never draws it past the cap. This does not cover the cap itself shrinking (the keyboard rising, a rotation). The cap reads the chat's height from a reference box, as before this change, so the strip keeps its stored height until something else redraws it.
 - **A short strip:** it is exactly its lines' height, as before.
 - **Before the first measure** (the strip just appeared) the frame passes the lines' own height through, as before.
 - The measuring background stays on `lines`, inside `fixedSize`, so it reads the lines' own height and never the clipped frame's.
