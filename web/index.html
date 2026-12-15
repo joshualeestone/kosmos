@@ -30370,7 +30370,7 @@ async function tick() {
     const lim = new URLSearchParams(location.search).get('limit');
     /* kosmos#10059: judged against the reading this answer replaces, so before LAST is stored. */
     const askedAt = early && typeof early.at === 'number' ? early.at : pollStartAt;
-    if (typeof boardPollLanded === 'function') boardPollLanded(pollSeq, askedAt, Date.now());
+    if (typeof boardPollLanded === 'function' && !boardPollLanded(pollSeq, askedAt, Date.now())) return;   // older than what is on screen: a newer poll has painted
     LAST = data.agents;
     // kosmos#10059: the first poll's answer may be the one the page asked for at start-up (early), sent before this poll.
     if (typeof LAST_ASKED_AT !== 'undefined') LAST_ASKED_AT = askedAt;
@@ -78653,6 +78653,7 @@ function pjNotice(roster, projectId) {
    for it. Null when the poll has no card for this agent: the member row then keeps the projects poll's own reading. */
 const ONE_STATE_STALE_MS = 15000;   // three board polls
 const ONE_STATE_STEADY_MS = 60000;  // kosmos#10059: how long the board poll must keep up before its reading is used again
+const ONE_STATE_POLL_GAP_MS = 10000;  // kosmos#10059: more than this between two polls (they go out every 5 s) and the page was not polling: asleep, or throttled
 const ONE_STATE_FIELDS = ['state', 'stateEvidence', 'stateRead', 'stateHeld', 'stateReportedBy', 'stateProject', 'because',
   'disruption', 'timedOut', 'deliveryStall', 'neverTurned', 'reportsMissing', 'awaitingApproval', 'running', 'needsTrust',
   'isNamedOurs', 'crashLoop', 'stuckError', 'ownBound', 'reconnect', 'modelName' /* review 3: a model switch is worded from it */,
@@ -78684,7 +78685,7 @@ function agentStateOf(card) {
 /* Review 4: one presence rule for a member, the row's and the needs-you notice's: on the projects roster, or with a card
    on the board poll. */
 function memberPresent(m) {
-  return !!m && (m.present === true || (!boardReadingStale() && typeof boardCardOf === 'function' && !!boardCardOf(m.sessionName)));
+  return !!m && (m.present === true || (!boardReadingStaleFor(m) && typeof boardCardOf === 'function' && !!boardCardOf(m.sessionName)));
 }
 /* Review 6/8: the board reading well behind the projects one (the board poll failing while projects answers). Neither
    its state nor its presence is used then. kosmos#10059: the two readings are compared by when each poll was SENT, so a
@@ -78694,23 +78695,31 @@ function boardReadingBehind() {
 }
 /* kosmos#10059: that comparison alone makes a row alternate when some board polls never answer: each late answer lays the
    board's reading over the row, and it goes stale again before the next one. So a board poll that let its reading go
-   stale is not used again until it has kept up for ONE_STATE_STEADY_MS; the projects reading stands meanwhile, unless
-   that one is itself well behind. */
+   stale is not used again until it has kept up for ONE_STATE_STEADY_MS; the projects reading stands meanwhile, unless it
+   is itself more than that much older (a shorter limit would alternate when both polls are poor). */
 function boardReadingStale() {
   if (boardReadingBehind()) return true;
   return typeof BOARD_SHAKY_AT !== 'undefined' && BOARD_SHAKY_AT > 0 && typeof PJ_ASKED_AT !== 'undefined'
-    && LAST_ASKED_AT - PJ_ASKED_AT <= ONE_STATE_STALE_MS;
+    && LAST_ASKED_AT - PJ_ASKED_AT <= ONE_STATE_STEADY_MS;
 }
-/* Called by tick with each answer, before it replaces the reading held. Only a reading that went stale while the page
-   was polling counts (a poll sent in between got no answer): a computer waking from sleep, or the first answer of the
-   page, says nothing about the board. */
+/* A member the projects roster does not carry (stopped, or waiting on a trust prompt) is known to the board poll alone,
+   so the wait above is not applied to it: it would hide that agent's red for as long as the board poll stays poor. */
+function boardReadingStaleFor(m) {
+  return m && m.present === true ? boardReadingStale() : boardReadingBehind();
+}
+/* Called by tick with each answer, before it replaces the reading held; false means the answer is older than that
+   reading (polls overlap) and must not replace it. A reading that went stale counts against the board poll only when a
+   poll sent in between got no answer AND the polls were going out: a computer that slept sent one or two in an hour, and
+   that, like the first answer of the page, says nothing about the board. */
 function boardPollLanded(seq, askedAt, now) {
-  if (seq < LAST_POLL_SEQ) return;   // polls overlap: an older one answering after a newer one is no news
+  if (seq < LAST_POLL_SEQ) return false;
+  const sent = seq - LAST_POLL_SEQ;
   const behind = LAST_ASKED_AT > 0 && boardReadingBehind();
-  const missed = seq - LAST_POLL_SEQ > 1;
-  if (behind && (missed || BOARD_SHAKY_AT > 0)) BOARD_SHAKY_AT = now;
-  else if (BOARD_SHAKY_AT > 0 && now - BOARD_SHAKY_AT >= ONE_STATE_STEADY_MS) BOARD_SHAKY_AT = 0;
+  const polling = askedAt - LAST_ASKED_AT <= sent * ONE_STATE_POLL_GAP_MS;
+  if (behind && polling && (sent > 1 || BOARD_SHAKY_AT > 0)) BOARD_SHAKY_AT = now;
+  else if (BOARD_SHAKY_AT > 0 && (now - BOARD_SHAKY_AT >= ONE_STATE_STEADY_MS || now < BOARD_SHAKY_AT)) BOARD_SHAKY_AT = 0;   // now < it: the clock was set back
   LAST_POLL_SEQ = seq;
+  return true;
 }
 function boardCardOf(sessionName) {
   return typeof LAST !== 'undefined' && Array.isArray(LAST) ? (LAST.find((x) => x && x.sessionName === sessionName) || null) : null;
@@ -78726,7 +78735,7 @@ function memberWithOneState(m) {
   if (!m || typeof m !== 'object' || m.oneState === true) return m;
   /* Review 6: a board reading well behind the projects one (the board poll failing while projects answers) is not laid
      over a fresher member: the projects reading stands until the board poll answers again. */
-  if (boardReadingStale()) return m;
+  if (boardReadingStaleFor(m)) return m;
   const one = agentStateOf(boardCardOf(m.sessionName));
   if (!one) return m;
   const over = { oneState: true };

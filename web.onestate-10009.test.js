@@ -41,6 +41,12 @@ function constBlock(name) {
   return m[0];
 }
 
+function limit(name) {
+  const m = RAW.match(new RegExp('^const ' + name + ' = \\d+;', 'm'));
+  assert.ok(m, name + ' vanished from web/index.html');
+  return m[0];
+}
+
 /* The overlay with a given board poll (LAST) and known projects; nothing else from the page. times.askedAt is when the
    board poll in LAST was sent (LAST_ASKED_AT), times.pjAt when the projects poll was (PJ_ASKED_AT); LAST_AT is now. */
 function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
@@ -54,9 +60,11 @@ function overlay(LAST, PROJECTS = [{ id: 'p1' }], times = {}) {
     pageFnSource('memberInStep'),
     pageFnSource('workingSampleIsStale'),
     pageFnSource('agentStateOf'),
-    'let BOARD_SHAKY_AT = 0;',
+    'const BOARD_SHAKY_AT = ' + (times.shakyAt || 0) + ';',
     pageFnSource('boardReadingBehind'),
     pageFnSource('boardReadingStale'),
+    limit('ONE_STATE_STEADY_MS'),
+    pageFnSource('boardReadingStaleFor'),
     pageFnSource('memberPresent'),
     pageFnSource('boardCardOf'),
     pageFnSource('memberWithOneState'),
@@ -239,6 +247,16 @@ test('kosmos#10009 rebase review 5: every card field the row\'s word, red and do
   }
 });
 
+test('kosmos#10059: an unsteady board poll is not laid over a member, but a member only it knows keeps its red', () => {
+  const now = Date.now(), times = { askedAt: now, pjAt: now, shakyAt: now - 5000 };
+  const on = member('a', { state: 'idle', needsYouHere: null });
+  assert.equal(overlay([card('a', { state: 'working' })], undefined, times).memberWithOneState(on), on, 'an unsteady board reading was laid over a member the projects poll reads');
+  const off = member('a', { present: false, tied: false, state: 'unknown', needsYouHere: null, needsYouQuiet: null });
+  const page = overlay([card('a', { state: 'needs_trust', running: false })], undefined, times);
+  assert.equal(page.memberWithOneState(off).state, 'needs_trust', 'an agent waiting on a trust prompt lost its red while the board poll was unsteady');
+  assert.equal(page.memberPresent(off), true);
+});
+
 test('kosmos#10059: the 15 s rule is applied to the two send times (a board poll asked 16 s before the projects poll is stale)', () => {
   const now = Date.now();
   const m = member('a', { state: 'needs_you', needsYouHere: 'question' });
@@ -253,11 +271,11 @@ test('kosmos#10059: each poll stamps the moment it was sent, not the moment its 
   const tickSrc = pageFnSource('tick');
   assert.match(tickSrc, /const pollStartAt = Date\.now\(\);/, 'tick no longer notes when its poll went out');
   assert.match(tickSrc, /const askedAt = early && typeof early\.at === 'number' \? early\.at : pollStartAt;/, 'the board reading is not stamped with its poll\'s send time (or the start-up request\'s, for the first poll)');
-  // Stamped with the reading it describes, before any painter reads boardReadingStale off the new LAST: between the
-  // two lines there is only a comment and the typeof guard.
   assert.match(tickSrc, /LAST_ASKED_AT = askedAt;/, 'the board reading is not stamped with its send time');
   // Judged against the reading it replaces, so before LAST and its stamp are stored.
-  assert.match(tickSrc, /boardPollLanded\(pollSeq, askedAt, Date\.now\(\)\);\s*LAST = data\.agents;/, 'tick does not judge the answer before storing it');
+  assert.match(tickSrc, /!boardPollLanded\(pollSeq, askedAt, Date\.now\(\)\)\) return;[^\n]*\n\s*LAST = data\.agents;/, 'tick does not judge the answer before storing it');
+  // Stamped with the reading it describes, before any painter reads boardReadingStale off the new LAST: between the
+  // two lines there is only a comment and the typeof guard.
   const set = tickSrc.indexOf('LAST = data.agents;');
   const stamp = tickSrc.indexOf('LAST_ASKED_AT = ');
   assert.ok(set !== -1 && stamp > set, 'LAST_ASKED_AT is not set after LAST');
