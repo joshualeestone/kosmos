@@ -14,13 +14,15 @@ tb_boot, as after a board restart, keeps the link). This matches a real install,
 ## Decisions
 - Option 1 of the card (the link in the harness), not option 3 (carry AGENT_WORKFORCE_DATA into the agent launch): the
   bug is only in the sandbox, and option 3 changes the product's launch environment for one test helper.
-- If something other than our link is already at that path, tb_boot refuses (die) rather than replacing it: a real
-  folder there means an agent already wrote outside the board's store, which is the state this exists to prevent.
+- If something other than our link is already at that path, tb_boot refuses (die) rather than replacing it. Neither
+  caller (plus-signin-auto.sh, board-render-auto.sh) puts anything there, so this only guards a future caller that
+  seeds the agent HOME before the first boot.
 
 ## Test
 tools.throwaway-board-store-11140.test.js sources the helper with a stub node (the board never comes up; die is
 defined not to exit) and asserts: the link exists and resolves to $D/Kosmos; a second tb_boot keeps it; a real
-folder already there is refused. Control: the same harness against the helper at origin/main has no link.
+folder, or a link elsewhere, already there is refused and left as it was. Control, run by hand once (not committed):
+the same four tests against the helper at origin/main fail 4 of 4.
 
 ## Weakest premise
 The writer is assumed to resolve its store from the agent HOME (AGENT_WORKFORCE_HOME = $WORK/awhome). Measured once

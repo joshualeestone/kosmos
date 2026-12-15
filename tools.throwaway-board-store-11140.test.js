@@ -71,7 +71,7 @@ test('#11140: a real folder already where the link goes is refused, not replaced
   fs.mkdirSync(STORE(work), { recursive: true });
   fs.writeFileSync(path.join(STORE(work), 'kept'), 'agent data');
   const r = boot(work);
-  assert.match(r.stdout, /already exists as a folder.*refused/, r.stdout);
+  assert.match(r.stdout, /already exists and is not a link to the board's store.*refused/, r.stdout);
   assert.doesNotMatch(r.stdout, /did not come up/, 'the board was booted after the refusal');
   assert.ok(!fs.lstatSync(STORE(work)).isSymbolicLink());
   assert.equal(fs.readFileSync(path.join(STORE(work), 'kept'), 'utf8'), 'agent data');
@@ -84,4 +84,5 @@ test('#11140: a link that points elsewhere is refused', { skip: SKIP }, () => {
   const r = boot(work);
   assert.match(r.stdout, /links somewhere other than the board's store.*refused/, r.stdout);
   assert.doesNotMatch(r.stdout, /did not come up/);
+  assert.equal(fs.readlinkSync(STORE(work)), path.join(work, 'elsewhere'), 'the foreign link was replaced');
 });
