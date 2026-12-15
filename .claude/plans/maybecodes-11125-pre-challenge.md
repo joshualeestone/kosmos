@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: maybecodes-11125
-diff_hash: 7f97d30e5d1f4ae0ad8a8d5cbd1cb088f5a80fdee08ce43f67aafdc301ffa56b
+diff_hash: deb50a347d6e2bdcd7cec76a7a10352e37492b7090528f7a92fb38f8ec7859bc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T02:37:55Z
+timestamp: 2026-12-15T07:56:10Z
 iterations: 5
 converged: true
 ---
@@ -27,6 +27,8 @@ Also run by hand: the 16 test files that touch connect, connections found, agent
 cli.maybecodes-11125 10 of 10; the Windows maybecodes file 8 of 8. Mutants caught: 55 dropped from _write_maybe_rc,
 one list reverted, the _fb_ask return 10 removed, the read marker copied onto a write line, 55 added to close-many's
 nothing-sent list.
+
+Re-stamped 2026-12-15T07:56:10Z: rebased clean onto main 7666789fcc after #11127 and #11133 merged (the branch had been stacked on them). Rebased clean, no line changed: range-diff shows only neighbouring context from #11132 (reply --pin) in cmd_reply. Validation on the rebased tree: EXIT=0/0, hash deb50a347d6e.
 
 ### Per-Iteration Breakdown
 
