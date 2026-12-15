@@ -548,8 +548,26 @@ async function signed(method, route, body, opts) {
   } catch (e) { return { ok: false, because: String(e && e.message || e) }; }
 }
 
+/* kosmos#11198: a refusal of an invite's join, for somebody who was sent no code and pressed Join, not Connect Account. */
+const INVITE_SAY = Object.freeze({
+  org_invite_gone: SAY.org_invite_gone, org_code_unknown: SAY.org_invite_gone, org_code_used: SAY.org_invite_gone, org_code_expired: SAY.org_invite_gone,
+  org_wrong_domain: 'This company now takes only email addresses at its own domain. Ask your company to invite you at one.',
+  org_wrong_email: 'That invite was made for a different email address. Sign in with the address it was sent to.',
+  org_pilot_full: 'This company has no free seat right now. Ask your company to free a seat or add one, then press Join again.',
+  org_already_member: 'This account is already in this company. Nothing changed on this computer.',
+});
+function forInvite(code, r) {
+  if (!r || r.ok || typeof code !== 'string' || !INVITE_BY_ID.test(code.trim())) return r;
+  // An undone join says why first (undoFirstJoin, code org_code_used): kept, with only its last sentence about the code.
+  const undone = /Joining was undone/.test(r.because);
+  const because = (!undone && INVITE_SAY[r.code]) || String(r.because || '')
+    .replace('That code is used up: ask whoever sent it for a new one.', 'That invite is used up: ask your company for a new one.').replace(/Connect Account/g, 'Join');
+  return { ...r, because };
+}
+
 /* What a code is for: the company, the role, and the consent words. Binds nothing. */
-async function preview(code, opts) {
+async function preview(code, opts) { return forInvite(code, await previewNow(code, opts)); }
+async function previewNow(code, opts) {
   if (!joinsBy(code)) return { ok: false, because: 'That is not a join code. Check it and try again.' };
   const r = await signed('POST', ROUTES.redeem, { code: code.trim() }, opts);
   /* Contract v1.3: already in that company, the preview is refused (409 org_already_member) and status carries the
@@ -710,7 +728,7 @@ async function undoFirstJoin(lead, opts) {
 
 /* Enroll THIS world. Sends nothing unless the person accepted. `code` is required for a first join and omitted when an
    existing member moves the enrollment to this world. */
-async function enroll(code, accepted, opts) { return oneAtATime(() => enrollNow(code, accepted, opts)); }
+async function enroll(code, accepted, opts) { return forInvite(code, await oneAtATime(() => enrollNow(code, accepted, opts))); }
 async function enrollNow(code, accepted, opts) {
   const KIND = (opts && opts.orgKind) || recKind(opts);   // kosmos#6251: the org's kind, as this board knows it, for every sentence below
   if (accepted !== true) return { ok: false, declined: true, because: 'Not accepted, so nothing was sent.' };
