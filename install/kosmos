@@ -4464,7 +4464,12 @@ cmd_post() {
   _say_post_no_words() {
     if [ -n "$_pfile" ] && [ -z "$text" ]; then
       if [ "${1:-}" = unsure ] || { [ "${#_pfiles[@]}" -gt 1 ] && { [ -z "$_pall" ] || [ "$_pall" = "]}" ]; }; }; then _file_no_words ""
-      else _file_no_words "kosmos post --stdin $project < message.md"; fi
+      else
+        # --pin kept, as for a reply, when it is a word a board can pin by (engine/roompins.js KIND), which needs no quoting.
+        local _pwords=""
+        case "$_pin" in ''|-*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) ;; *) _pwords=" --pin $_pin" ;; esac
+        _file_no_words "kosmos post --stdin$_pwords $project < message.md"
+      fi
     fi
   }
   # kosmos#10149: nothing was sent. Anchored on the answer's own opening; a check's answer holds none of the post's
