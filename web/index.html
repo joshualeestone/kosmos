@@ -72954,7 +72954,7 @@ function paintMarketplace() {
     document.getElementById('mk-list').innerHTML = html;
     if (reading) marketSay('Loading the teams...');
     else if (failed) marketSayFailed();
-    else if (!list.length && wfOnly) marketSayNoWorkflow('No team here has a workflow included yet.', MARKET_VIEW.modules ? 'Show all modules' : 'Show all teams here');
+    else if (!list.length && wfOnly) marketSayNoWorkflow('No team here has a workflow included yet.', MARKET_VIEW.modules ? 'View All Modules' : 'View All Teams Here');
     else marketSay(list.length ? '' : 'Nothing here yet.');
     return;
   }
@@ -72999,7 +72999,7 @@ function paintMarketplace() {
   if (reading) marketSay('Loading the teams...');
   else if (failed) marketSayFailed();
   else if (!all.length && !anyModule) marketSay('Ready-made teams are coming soon.');
-  else if (wfOnly && !teams.length && !modules.length) marketSayNoWorkflow('No team has a workflow included yet.', 'Show all teams');
+  else if (wfOnly && !teams.length && !modules.length) marketSayNoWorkflow('No team has a workflow included yet.', 'View All Teams');
   else marketSay('');
 }
 function marketGo(view) {
@@ -73029,7 +73029,7 @@ async function openMarketplace(focusOn) {
     marketSay('Loading the teams...');
     document.getElementById('mk-list').innerHTML = '';
     try {
-      const data = await seededRead('/api/teams/seeded?modules=1');
+      const data = await seededAnswer(await fetch('/api/teams/seeded?modules=1', { cache: 'no-store' }));
       const list = Array.isArray(data) ? data : (data && Array.isArray(data.teams) ? data.teams : []);
       const all = list.filter((t) => t && typeof t.key === 'string' && typeof t.label === 'string');
       const teams = all.filter((t) => t.kind !== 'module');
@@ -73455,8 +73455,7 @@ function seededFailedText(reason) {
   return 'Kosmos could not load the ready-made teams. ' + (/\bonline\b/i.test(String(reason || '')) ? 'Check this computer is online, then try again.' : 'Try again in a few minutes.');
 }
 /* The teams route's answer, or a throw carrying the board's reason. */
-async function seededRead(url) {
-  const res = await fetch(url, { cache: 'no-store' });
+async function seededAnswer(res) {
   const data = await res.json().catch(() => null);
   if (!res.ok || !data) throw new Error((data && data.error) || 'status ' + res.status);
   return data;
@@ -73527,7 +73526,7 @@ async function loadSeededTeams(again) {
     SEEDED_STALE = false;   // kosmos#10403: the marketplace switch moved since this list was read
     MARKET_MODULES = null;   // kosmos#10432 review 1: read with the teams, so the marketplace reads them again too
     try {
-      const data = await seededRead('/api/teams/seeded');
+      const data = await seededAnswer(await fetch('/api/teams/seeded', { cache: 'no-store' }));
       const list = Array.isArray(data) ? data : (data && Array.isArray(data.teams) ? data.teams : []);
       // The menu's order comes from seededTeamGroups (#5021); this rank order is only the list's own.
       const teams = list.filter((t) => t && typeof t.key === 'string' && typeof t.label === 'string')

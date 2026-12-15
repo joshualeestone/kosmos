@@ -1,4 +1,4 @@
-// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededRead mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -826,7 +826,7 @@ const screen = (page) => page.evaluate(() => {
       await p.evaluate(() => document.querySelector('#mk-side [data-side="g:Home and family"]').click());
       await p.check('#mk-wf-only');
       const empty = await say();
-      chk(empty.msg === 'No team here has a workflow included yet.' && empty.act === 'Show all teams here' && empty.teams === 0 && (!at || empty.h >= 44), `${where}: #11166 an empty filtered heading offers all its teams`, JSON.stringify(empty));
+      chk(empty.msg === 'No team here has a workflow included yet.' && empty.act === 'View All Teams Here' && empty.teams === 0 && (!at || empty.h >= 44), `${where}: #11166 an empty filtered heading offers all its teams`, JSON.stringify(empty));
       await p.click('#mk-msg-act');
       const full = await say();
       chk(full.msg === '' && full.act === '' && full.teams === 1 && full.focus === 'cstep-market-title' && !(await p.isChecked('#mk-wf-only')), `${where}: #11166 pressing it clears the filter and shows them`, JSON.stringify(full));
