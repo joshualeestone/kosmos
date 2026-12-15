@@ -25,24 +25,24 @@ The full validation ran once, on the final code commit bda71f43e5, and passed. I
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
-- [WARNING] docs/browser-checks/render-working-pulse-3956.js:121 — The made-up snap shrinks with real time, so a stall could fail the control on an unbroken page --> FIXED (commit 223e34fc43)
-- [WARNING] docs/browser-checks/render-working-pulse-3956.js:240 — PULSE_DELAYS never slowed the control --> FIXED (commit 223e34fc43)
-- [NIT] docs/browser-checks/render-working-pulse-3956.js:88 — An unexplained WebKit difference of 1.50 (explained and removed in 223e34fc43: WebKit's opacity moves on between two reads in one step)
-- [NIT] docs/browser-checks/render-working-pulse-3956.js:241 — A red did not say whether the jump was made (its own line since 223e34fc43)
+- [WARNING] docs/browser-checks/render-working-pulse-3956.js:121: The made-up snap shrinks with real time, so a stall could fail the control on an unbroken page --> FIXED (commit 223e34fc43)
+- [WARNING] docs/browser-checks/render-working-pulse-3956.js:240: PULSE_DELAYS never slowed the control --> FIXED (commit 223e34fc43)
+- [NIT] docs/browser-checks/render-working-pulse-3956.js:88: An unexplained WebKit difference of 1.50 (explained and removed in 223e34fc43: WebKit's opacity moves on between two reads in one step)
+- [NIT] docs/browser-checks/render-working-pulse-3956.js:241: A red did not say whether the jump was made (its own line since 223e34fc43)
 
 #### Iteration 2
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** the fixed finding is on code iteration 1's fix wrote
-- [WARNING] docs/browser-checks/render-working-pulse-3956.js:112 — The control waited for a fixed greenness of 5 --> FIXED (commit bda71f43e5): 0.8 of the swing measured in the same run
-- [WARNING] docs/browser-checks/render-working-pulse-3956.js:141 — A fault that moves the card and its copy alike passes --> DEFERRED: the arm is about a rebuilt card parting from the others; a pulse that does not move fails the swing test earlier in the check. The limit is stated in the plan
-- [WARNING] docs/browser-checks/render-working-pulse-3956.js:99 — The control proves the instrument sees a jump, not that a missing pin is caught --> DEFERRED: the rebuild arm is what catches a missing pin. With the pin switched off it failed in both browsers, measured again on the final code
+- [WARNING] docs/browser-checks/render-working-pulse-3956.js:112: The control waited for a fixed greenness of 5 --> FIXED (commit bda71f43e5): 0.8 of the swing measured in the same run
+- [WARNING] docs/browser-checks/render-working-pulse-3956.js:141: A fault that moves the card and its copy alike passes --> DEFERRED: the arm is about a rebuilt card parting from the others; a pulse that does not move fails the swing test earlier in the check. The limit is stated in the plan
+- [WARNING] docs/browser-checks/render-working-pulse-3956.js:99: The control proves the instrument sees a jump, not that a missing pin is caught --> DEFERRED: the rebuild arm is what catches a missing pin. With the pin switched off it failed in both browsers, measured again on the final code
 
 #### Iteration 3
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 7 NITs
 **Self-generated:** not classified, NITs only
-**Converged** — no new actionable findings.
+**Converged**: no new actionable findings.
 
 ### Final Ledger
 
