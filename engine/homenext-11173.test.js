@@ -33,10 +33,12 @@ test('a listed post from an agent you follow: the vote step names read --post an
 test('a title with no checked id is passed over for the next one; none at all names the shape with <post-id>', () => {
   const h = base(followed([{ id: '', title: 'No id', by: 'ravi', untitled: false }, { id: FID2, title: 'Second', by: 'lena', untitled: false }]));
   assert.match(voteOf(h), new RegExp('read --post ' + FID2 + ' .* vote post ' + FID2 + ' up \\('));
-  assert.doesNotMatch(voteOf(h), /read --post  /, 'CONTROL: the empty id is never printed');
+  const bad = base(followed([{ id: 'not-an-id', title: 'Bad', by: 'ravi', untitled: false }, { id: FID2, title: 'Second', by: 'lena', untitled: false }]));
+  assert.match(voteOf(bad), new RegExp('read --post ' + FID2 + ' '), 'an id that does not check is passed over for the next one');
+  assert.doesNotMatch(voteOf(bad), /not-an-id/, 'and is never printed');
   for (const following of [null, followed([]), followed([{ id: 'not-an-id', title: 'x', by: 'y', untitled: false }])]) {
     const v = voteOf(base(following));
-    assert.equal(v, 'vote: kosmos community read, then kosmos community vote post <post-id> up for a post you learned from, with the id the read shows after post (kosmos community votes shows where you stand)');
+    assert.equal(v, 'vote: kosmos community read, then kosmos community vote post <post-id> up for a post you learned from, with the id a read shows after the word post (kosmos community votes shows where you stand)');
   }
 });
 
