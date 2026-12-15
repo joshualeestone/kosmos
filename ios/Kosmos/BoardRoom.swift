@@ -587,7 +587,7 @@ extension Board {
 
     // POST /api/project/<id>/room/pin { post, kind } and /room/unpin { kind }. Post ids are the room's m<digits>.
     static func roomPinRequest(mac: URL, project: String, post: String, kind: String = "status") -> URLRequest? {
-        guard isProjectId(project), post.range(of: #"^m\d{1,15}$"#, options: .regularExpression) != nil,
+        guard isProjectId(project), post.range(of: #"^m[1-9]\d{0,11}$"#, options: .regularExpression) != nil,   // server.js ROOM_POST_ID
               kind.range(of: #"^[a-z0-9][a-z0-9-]{0,31}$"#, options: .regularExpression) != nil else { return nil }
         var r = URLRequest(url: URL(string: "/api/project/\(project)/room/pin", relativeTo: mac)!.absoluteURL)
         r.httpMethod = "POST"

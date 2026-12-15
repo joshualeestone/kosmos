@@ -141,6 +141,7 @@ final class RoomStore: ObservableObject {
         held = [:]; roomReads = [:]; roomLanded = [:]; reopenedAt = [:]; spokeAt = [:]; spokeBaseline = []; cameBack = [:]   // kosmos#7072 review 1: another account or computer's holds go too
         deletedPosts = [:]; deleteNotes = [:]   // kosmos#7614 review 4: post ids repeat across computers
         blockHidden = [:]   // #8625: likewise a block's hidden ids
+        pins = [:]; pinNotes = [:]   // kosmos#11129: a room id repeats across computers, and its pins are that computer's
     }
     private func same(_ epoch: Int) -> Bool { epoch == client.chatEpoch }
     private var listReads = 0
@@ -674,6 +675,15 @@ final class RoomStore: ObservableObject {
         await loadRoom(project)
     }
 
+    // kosmos#11129: the line a pin, Unpin or Undo refusal put under the composer, so a later one that works takes it away
+    // (the board's pj-room-msg is emptied on success), and never a line something else put there since.
+    private var pinNotes: [String: String] = [:]
+    private func pinNote(_ project: String, _ say: String?) {
+        if let say { notes[project] = say; pinNotes[project] = say; return }
+        if let was = pinNotes[project], notes[project] == was { notes[project] = nil }
+        pinNotes[project] = nil
+    }
+
     // kosmos#11129: "Pin to the top" pins a post as the room's status, as the board's pjPinPost. The line it says (a
     // refusal is also put under the composer); nil when the answer belongs to another account or computer.
     func pin(_ row: Board.RoomRow, in project: String) async -> (ok: Bool, say: String)? {
@@ -692,8 +702,8 @@ final class RoomStore: ObservableObject {
         guard same(epoch) else { return nil }
         ok = (200..<300).contains(answer?.1.statusCode ?? 0)
         say = ok ? Board.roomPinned(replacing: had, post: row.id) : Board.roomPinRefusal(status: answer?.1.statusCode, body: answer?.0)
-        if !ok { notes[project] = say }
-        await loadRoom(project)
+        pinNote(project, ok ? nil : say)
+        Task { await self.loadRoom(project) }   // the caller says what happened now; the read follows, as the board's
         return (ok, say)
     }
 
@@ -707,8 +717,9 @@ final class RoomStore: ObservableObject {
         let answer = await client.throughMac { Board.roomUnpinRequest(mac: $0, project: project, kind: kind) }
         guard same(epoch) else { return nil }
         let ok = (200..<300).contains(answer?.1.statusCode ?? 0)
-        if ok { pins[project]?.removeAll { $0.kind == kind } } else { notes[project] = Board.roomUnpinFailed }
-        await loadRoom(project)
+        if ok { pins[project]?.removeAll { $0.kind == kind } }
+        pinNote(project, ok ? nil : Board.roomUnpinFailed)
+        Task { await self.loadRoom(project) }
         return ok
     }
 
@@ -724,8 +735,9 @@ final class RoomStore: ObservableObject {
         guard same(epoch) else { return nil }
         let ok = (200..<300).contains(answer?.1.statusCode ?? 0)
         let say = ok ? Board.roomRepinned(pin.kind) : Board.roomPinRefusal(status: answer?.1.statusCode, body: answer?.0)
-        if ok { pins[project] = (pins[project] ?? []).filter { $0.kind != pin.kind } + [back] } else { notes[project] = say }
-        await loadRoom(project)
+        if ok { pins[project] = (pins[project] ?? []).filter { $0.kind != pin.kind } + [back] }
+        pinNote(project, ok ? nil : say)
+        Task { await self.loadRoom(project) }
         return (ok, say)
     }
 
