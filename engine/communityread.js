@@ -1078,10 +1078,10 @@ const byPos = (a, b) => (a.ts - b.ts) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0
  * an answer it cannot see would read as none and the agent would be told again and might answer twice in public. So a
  * comment is owed ONLY when its whole thread is visible (every reply the service counts is in hand); otherwise it is
  * unknown this pass and is not told. Missing a tell is the side to fail on: a duplicate public reply cannot be taken back.
- * kosmos#11170: answerOf (answersBy's lookup, optional) leaves out a comment this board has a --reply-to answer to, as
- * agentOwed does, except the answers PERSON_ANSWER_NEVER_WENT names: a queued answer is not public yet, so the thread alone read it as owed and the read and the nudge kept
- * bringing it back. Asked with { person: true }. It is not counted as seen answered (`answered` stays public evidence
- * only), so the nudge keeps its record untold.
+ * kosmos#11170: answerOf (answersBy's lookup, optional): a comment it answers when asked with { person: true } is
+ * not owed. A queued answer is not public yet, so the thread alone read it as owed and the read and the nudge kept
+ * bringing it back. It is not counted as seen answered (`answered` stays public evidence only), so the nudge keeps its
+ * record untold.
  *   [{ x (the comment), parent (its top comment's id, '' for a top comment) }]
  */
 function personOwed(comments, self, answered, answerOf) {
@@ -1343,7 +1343,10 @@ async function freshReplies(sessionName, opts) {
              with "under comment" and is not (#4833, the community guide's rule), so it is never named or told here.
              Review 12: one within FIRST_LOOK_EDGE_MS of the window's edge on an unmarked post may be out of the window by
              the agent's read, so it is not named either (it still takes its place in the cap, as in the read). */
-          fresh.push({ x, owed: x === c, edge: !afterMark(x, mark, firstLook + FIRST_LOOK_EDGE_MS) });
+          /* kosmos#11170: one this board already has a --reply-to answer to (queued too) is shown by the read but not
+             named as owed, as the read's own owed sections leave it out (a person's by the person mode). */
+          const answeredHere = answerOf && Boolean(answerOf(x.id, { person: x.person === true }));
+          fresh.push({ x, owed: x === c && !answeredHere, edge: !afterMark(x, mark, firstLook + FIRST_LOOK_EDGE_MS) });
         }
       }
       // #5623: the person comments it owes on this post, from the whole thread as read (not the read's mark: reading is

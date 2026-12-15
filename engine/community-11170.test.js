@@ -106,7 +106,7 @@ test('#11170: per state, for a person and for an agent: sent, queued and handled
   } finally { status.itemsFor = real; }
 });
 
-test('#11170: every state communityread knows reads, for a person, as the person set says (a state added later is answered)', () => {
+test('#11170: every state in the exported state sets reads, for a person, as the person set says', () => {
   const status = require('./communitystatus');
   const real = status.itemsFor;
   const NO_ANSWER = new Set(['not_sent', 'before_on', 'refused_empty', 'switch_unreadable', 'policy_unreadable', 'refused_not_company', 'refused']);
