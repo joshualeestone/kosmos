@@ -61,10 +61,12 @@ const LINES = [
   '',
   'The hour matters for two things only. **Sequencing:** something reversible',
   'with a long window before anyone would notice can wait until a person is',
-  'awake to catch it. **Messages to a person:** a third unanswered message late',
-  'at night lands worse than the same words in the morning. That is a fact about',
-  'their attention, not politeness. Do not message someone at 3am to prove you',
-  'are not being sentimental. Whether they opened the conversation since your',
+  'awake to catch it. For anything you mean to do at a set time, `kosmos remind`',
+  'types a note into your session then.',
+  '**Messages to a person:** a third unanswered message late at night lands',
+  'worse than the same words in the morning. That is a fact about their',
+  'attention, not politeness. Do not message someone at 3am to prove you are',
+  'not being sentimental. Whether they opened the conversation since your',
   'last direct message is not a guess: `kosmos reply --status` says.',
   '',
   'If you find yourself reasoning toward stopping, ask: **would I say this at',
@@ -1405,8 +1407,18 @@ function block() {
  *     block is relabelled in engine/doctrine-past.js.
  *     WEAKEST PREMISE, NAMED: that the dropped emoji meanings taught nothing an agent needed to act on; the thumbs up,
  *     which can be a go, is kept for that reason.
+ * 68. kosmos#11182 part 1 (agent feedback, 12-15, Windows): an agent promised a job for a set hour, heard nothing in
+ *     between, and missed the hour; it asked for a wake-me-at command and hand-registered a scheduled task instead.
+ *     `kosmos remind` (#11037, served in 0.8.61) is that command, on every platform, but only the CLI's command list
+ *     named it. The hour rule's Sequencing sentence, where an agent decides to put something off until later, now names
+ *     it. Same headings, every platform's text changes, so no unchanged block is relabelled in engine/doctrine-past.js.
+ *     Rejected: a hint whenever an agent writes a clock time (it would read every message for times, for one command
+ *     the rules can simply name); a line in the project block's holds (an agent on no project never sees it, and
+ *     `kosmos remind` already replaces a task made only to be held --until).
+ *     WEAKEST PREMISE, NAMED: that an agent promising a time reads the hour rule at that moment; `kosmos --help` lists
+ *     the verb too.
  */
-const DOCTRINE_VERSION = 67;
+const DOCTRINE_VERSION = 68;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each
