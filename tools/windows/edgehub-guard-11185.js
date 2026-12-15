@@ -142,6 +142,10 @@ function drive(launch, base, outputDir, withClose) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         let m;
         try { m = JSON.parse(line); } catch { continue; }
+        if (m && m.method && m.id != null) {   // a request from the server: refused, so it never waits on us
+          child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'not supported by this check' } }) + '\n');
+          continue;
+        }
         if (m && m.id && !m.method && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
       }
     });
@@ -241,6 +245,7 @@ async function main() {
   const ours = await run('ours', true);
   const control = await run('control', false);
   server.close();
+  try { fs.rmSync(scratch, { recursive: true, force: true }); } catch { /* a file Edge still holds; the runner is thrown away */ }
   const v = judge(ours, control);
   v.lines.forEach((l) => console.log(l));
   console.log(v.ok ? 'GREEN' : 'RED');

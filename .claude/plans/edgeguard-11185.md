@@ -22,6 +22,10 @@ hand never touches the card, so after a fix the card closes at the next Monday's
 A PR that changes engine/agentbrowser.js runs the check by choice: a pin bump that brings the hub back should be red
 there. If Edge ever drops the hub for good, those PRs stay red until the check changes.
 
+## What the tests cannot reach
+The Mac test covers the verdict, the settle loop, the parsing and the launch. Starting the server, the JSON-RPC calls
+and the refusal are proven only by the hosted runs below; every code change to them was followed by one.
+
 ## Rejected
 - A test file in the Windows test selection: it would run in every PR's Windows job, where an Edge update or an npm
   registry hiccup would stop every merge for something outside the PR.
