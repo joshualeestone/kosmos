@@ -551,10 +551,10 @@ extension Board {
     // The strip's most, as a share of the room's own height, scrolling past it, so opened pins never squeeze the thread
     // away (the board's .pj-pins max-height: 40vh).
     static let roomPinsMaxShare: CGFloat = 0.4
-    // A room read may replace the pins only when it started after the last pin, Unpin or Undo was answered: reads are
-    // numbered as they start, and `changedAt` is the number reached when the answer came.
     // A post the server can pin: its own numbered id (server.js ROOM_POST_ID), as the board offers Pin only on one.
     static func roomPinPostOk(_ id: String) -> Bool { id.range(of: #"^m[1-9]\d{0,11}$"#, options: .regularExpression) != nil }
+    // A room read may replace the pins only when it started after the last pin, Unpin or Undo was answered: reads are
+    // numbered as they start, and `changedAt` is the number reached when the answer came.
     static func roomPinsReadApplies(read: Int, changedAt: Int?) -> Bool { read > (changedAt ?? 0) }
     // When an Unpin takes another kind's Undo away, the announcement says so (the board's pin click handler).
     static func roomUnpinned(_ kind: String, undoGone: String?) -> String {

@@ -808,7 +808,8 @@ struct MessageActionsHost: ViewModifier {
     static let sampleNoPanel = false
     #endif
 
-    // The sheet's height before More: the reaction row, Reply, Copy text and Delete (kosmos#7614), at the person's text size.
+    // The sheet's height before More: the reaction row, Reply, Copy text, Delete (kosmos#7614), Report and Block (#8625) and
+    // Pin to the top (kosmos#11129), at the person's text size.
     private func small(_ t: MessageActionTarget) -> PresentationDetent { .height(smallHeight(t)) }
     private func smallHeight(_ t: MessageActionTarget) -> CGFloat {
         let rowH: CGFloat = typeSize.isAccessibilitySize ? 76 : 50
