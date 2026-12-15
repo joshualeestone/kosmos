@@ -8417,14 +8417,14 @@ do {
     check(chatView.contains("    private func wantPinFocus(_ f: PinFocus) {\n        pinFocus = nil\n        pinFocusWanted = f\n        pinFocusToken &+= 1\n        let token = pinFocusToken\n        if (pinDrawn[f] ?? 0) > 0 { setPinFocusSoon(f) }\n        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusWindow) { if pinFocusToken == token { pinFocusWanted = nil } }\n    }\n")
           && chatView.contains("    private func pinShown(_ f: PinFocus) {\n        pinDrawn[f, default: 0] += 1\n        guard pinFocusWanted == f else { return }\n        pinFocus = nil   // a rebuilt copy: the value may already be f, and setting an equal value moves nothing\n        setPinFocusSoon(f)\n    }\n")
           && chatView.contains("    private func pinGone(_ f: PinFocus) { pinDrawn[f] = max(0, (pinDrawn[f] ?? 0) - 1) }\n")
-          && chatView.contains("    private func setPinFocusSoon(_ f: PinFocus) {\n        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusSet) { if pinFocusWanted == f { pinFocus = f } }\n    }\n")
+          && chatView.contains("    private func setPinFocusSoon(_ f: PinFocus) {\n        let token = pinFocusToken\n        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusSet) { if pinFocusToken == token, pinFocusWanted == f { pinFocus = f } }\n    }\n")
           && chatView.contains("                        .accessibilityLabel(\"Undo unpin the current decision\")   // the board's aria-label\n                        .accessibilityFocused($pinFocus, equals: .undo)\n                        .onAppear { pinShown(.undo) }\n                        .onDisappear { pinGone(.undo) }\n")
           && chatView.contains("                        .accessibilityLabel(\"Unpin the current decision\")   // the board's aria-label\n                        .accessibilityFocused($pinFocus, equals: .unpin)\n                        .onAppear { pinShown(.unpin) }\n                        .onDisappear { pinGone(.unpin) }\n")
           && chatView.contains("pinFocusWanted = nil; pinFocusToken &+= 1; pinFocus = nil")
           && chatView.contains("wantPinFocus(.undo)") && chatView.contains("wantPinFocus(.unpin)")
           && !chatView.contains("DispatchQueue.main.async { pinFocus = .undo }") && !chatView.contains("DispatchQueue.main.async { pinFocus = .unpin }"),
           "focus goes to Undo after an Unpin, and to Unpin after an Undo, on each drawn copy while the request stands; an unused request is dropped")
-    check(Board.dmPinFocusSet > 0 && Board.dmPinFocusSet < Board.dmPinFocusWindow, "focus is set after its clear, well inside the request's window")
+    check(Board.dmPinFocusSet > 0 && Board.dmPinFocusSet * 10 <= Board.dmPinFocusWindow, "focus is set after its clear, well inside the request's window (a tenth of it at most)")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

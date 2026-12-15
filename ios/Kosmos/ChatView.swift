@@ -237,7 +237,7 @@ struct ChatView: View {
     // since the button it was on has gone.
     @AccessibilityFocusState private var pinFocus: PinFocus?
     // kosmos#11146: focus is set on a drawn copy of its button. A request stands for Board.dmPinFocusWindow: a copy drawn
-    // now takes it on the next turn, and every copy that appears in that time takes it again, since the strip's
+    // now takes it shortly after (Board.dmPinFocusSet), and every copy that appears in that time takes it again, since the strip's
     // re-measure after an Unpin or Undo can swap its plain lines for a scroll view (or back) and rebuild the button. Copies
     // are counted, not flagged, so the order of an old copy's onDisappear and a new one's onAppear does not matter.
     @State private var pinDrawn: [PinFocus: Int] = [:]
@@ -2553,8 +2553,10 @@ struct ChatView: View {
     }
     // After a clear, the value is set a moment later rather than on the next main-queue turn, so the clear is drawn first
     // and the two do not reach SwiftUI as one unchanged value. The delay is judged, not measured (Board.dmPinFocusSet).
+    // Each set belongs to the request standing when it was made (its token), so one dropped by resetPin never lands.
     private func setPinFocusSoon(_ f: PinFocus) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusSet) { if pinFocusWanted == f { pinFocus = f } }
+        let token = pinFocusToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusSet) { if pinFocusToken == token, pinFocusWanted == f { pinFocus = f } }
     }
     private func pinGone(_ f: PinFocus) { pinDrawn[f] = max(0, (pinDrawn[f] ?? 0) - 1) }
 
