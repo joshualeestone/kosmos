@@ -84,17 +84,17 @@ async function anim(page, sel) {
   });
 }
 
-/* kosmos#11161. SNAP: how far the card may move beyond its never-rebuilt copy between two readings. The snap
-   this guards against is about five; the two agree to within rounding when the pulse is in phase.
+/* kosmos#11161. SNAP: how far the card's green may be from its never-rebuilt copy's. The snap this guards against
+   is about five.
    PULSE_DELAYS (for proving this check, never set in CI): milliseconds to wait before each reading, repeated in
-   turn, so PULSE_DELAYS=167 is an evenly slow machine and PULSE_DELAYS=130,130,400 one that stalls. */
+   turn, so PULSE_DELAYS=150 is an evenly slow machine and PULSE_DELAYS=130,130,400 one that stalls. */
 const SNAP = 2.5;
 const DELAYS = (process.env.PULSE_DELAYS || '').split(',').filter(Boolean).map(Number);
 if (DELAYS.some((n) => !(n >= 0))) throw new Error('PULSE_DELAYS must be numbers of milliseconds');
-const told = (w) => `largest excess ${w.worst.excess.toFixed(2)} (card moved ${w.worst.card.toFixed(2)}, its copy ${w.worst.ref.toFixed(2)}) across a ${w.worst.gap} ms gap${w.worst.rebuilt ? ', card just rebuilt' : ''}; ${w.frames} frames, longest gap ${w.longest} ms`;
+const told = (w) => `at most ${w.worst.apart.toFixed(2)} apart (card ${w.worst.card.toFixed(2)}, its copy ${w.worst.lo.toFixed(2)} to ${w.worst.hi.toFixed(2)}), ${w.worst.gap} ms after the reading before${w.worst.rebuilt ? ', card just rebuilt' : ''}; ${w.frames} frames, longest gap ${w.longest} ms`;
 
-/* Reads the working card and a never-rebuilt copy of it on the same frames for `ms`, rebuilding the card every
-   5 s. With `jump`, makes one rebuild instead and restarts that card's pulse at 0%. */
+/* Reads the working card and a never-rebuilt copy of it together for `ms`, rebuilding the card every 5 s. With
+   `jump`, it makes one rebuild instead, restarts that card's pulse at 0% while its copy is green, and stops. */
 function watchPulse(page, opts) {
   return page.evaluate(async ({ src, ms, delays, jump }) => {
     /* eslint-disable no-undef */
@@ -108,38 +108,42 @@ function watchPulse(page, opts) {
     ref.style.cssText += ';position:fixed;left:0;top:0;width:200px;pointer-events:none';
     document.body.appendChild(ref);
     const find = () => document.querySelector('.acard.working:not([data-pulse11161])');
-    const out = { worst: { excess: -1, card: 0, ref: 0, gap: 0, rebuilt: false }, replaced: 0, frames: 0, longest: 0, jumped: false };
-    let prev = null; let lo = Infinity; let hi = -Infinity; let turn = 0;
+    const out = { worst: { apart: -1, card: 0, lo: 0, hi: 0, gap: 0, rebuilt: false }, replaced: 0, frames: 0, longest: 0, jumped: false };
+    let prev = null; let least = Infinity; let most = -Infinity; let turn = 0;
     const start = performance.now();
     let nextRebuild = start + 5000;
-    while (performance.now() < start + ms) {
+    while (performance.now() < start + ms && !out.jumped) {
       if (delays.length) await wait(delays[turn++ % delays.length]);
       await frame();
       // Its own step, read on the NEXT frame, as a poll's rebuild is: the page pins the pulse from a MutationObserver
       // (a microtask), so reading in the same step as the write would read the card before the page could pin it.
       if (!jump && performance.now() >= nextRebuild) { rebuild(); nextRebuild += 5000; continue; }
-      if (jump && !out.jumped && prev && Math.abs((document.timeline.currentTime % 3600) - 1700) < 150) {
+      if (jump && out.frames >= 3) {
         rebuild();
         await wait(400);   // past the page's own pins, the MutationObserver's and animationstart's, which would undo the jump
+        while (px(ref) < 5 && performance.now() < start + ms) await frame();
         for (const a of find().getAnimations({ subtree: true })) {
-          if (a.animationName === 'working-pulse') { a.startTime = document.timeline.currentTime - 400; out.jumped = true; }
+          if (a.animationName === 'working-pulse') { a.startTime = document.timeline.currentTime; out.jumped = true; }
         }
-        continue;
+        // read below in this same step, so no stall can come between the jump and its reading
       }
       const el = find();
       if (!el) continue;
-      const now = { el, card: px(el), ref: px(ref), t: performance.now() };
-      lo = Math.min(lo, now.ref); hi = Math.max(hi, now.ref);
+      // The copy is read on both sides of the card: webkit's pulse moves on between two reads in one step, so a
+      // stall between them would otherwise part the two.
+      const t = performance.now(); const before = px(ref); const card = px(el); const after = px(ref);
+      const lo = Math.min(before, after); const hi = Math.max(before, after);
+      const apart = Math.max(lo - card, card - hi, 0);
+      least = Math.min(least, lo); most = Math.max(most, hi);
       if (prev) {
-        const gap = Math.round(now.t - prev.t); const card = now.card - prev.card; const moved = now.ref - prev.ref;
-        const rebuilt = el !== prev.el;
+        const gap = Math.round(t - prev.t); const rebuilt = el !== prev.el;
         if (rebuilt) out.replaced += 1;
         out.frames += 1; out.longest = Math.max(out.longest, gap);
-        if (Math.abs(card - moved) > out.worst.excess) out.worst = { excess: Math.abs(card - moved), card, ref: moved, gap, rebuilt };
+        if (apart > out.worst.apart) out.worst = { apart, card, lo, hi, gap, rebuilt };
       }
-      prev = now;
+      prev = { el, t };
     }
-    out.refKept = ref.isConnected; out.refSwing = hi - lo;
+    out.refKept = ref.isConnected; out.refSwing = most - least;
     ref.remove();
     rebuild();   // leaves a card on the page's own clock, whatever the jump did to the last one
     await frame();
@@ -226,19 +230,20 @@ async function placeSiblings(page) {
            must happen (or this arm proves nothing). kosmos#8990: a poll that changes nothing no longer
            rebuilds the grid (setGridHtml skips markup it already wrote), and this fixture's cards do not
            change, so the watch makes the rebuild itself every 5 s.
-           kosmos#11161: a step is judged against the time it took. The pulse moves further across a long
-           gap between two readings, so a slow machine's ordinary movement used to read as a snap. A copy
-           of the card that is never rebuilt is read on the same frame: over any gap both move alike, and
-           what is left over (the "excess") is the snap. */
+           kosmos#11161: the card is judged against a copy of it that is never rebuilt, not against its own
+           reading a frame ago. The pulse moves further across a long gap between two readings, so a slow
+           machine's ordinary movement used to read as a snap. Both run on the page's one clock, so over any
+           gap they stay together, and being apart is the snap. */
         const watch = await watchPulse(page, { ms: 16000, delays: DELAYS });
         chk(watch.replaced >= 2, `${engineName}: precondition: the board rebuilt the working card during the watch`, `rebuilt ${watch.replaced}x`);
         chk(watch.refKept && watch.refSwing > 3, `${engineName}: precondition: the copy it is compared with was never rebuilt, and pulses`, `swing ${watch.refSwing.toFixed(1)}`);
-        chk(watch.worst.excess < SNAP, `${engineName}: a rebuilt card continues the pulse, it does not snap back to white`, told(watch));
+        chk(watch.worst.apart < SNAP, `${engineName}: a rebuilt card continues the pulse, it does not snap back to white`, told(watch));
 
-        /* Control (kosmos#11161): a made-up snap, across one 400 ms gap, must be seen. The card is rebuilt near
-           the pulse's greenest point and its animation restarted at 0%, which is what a rebuild did before #3956. */
-        const jump = await watchPulse(page, { ms: 9000, delays: [], jump: true });
-        chk(jump.jumped && jump.worst.excess >= SNAP && jump.worst.rebuilt && jump.worst.gap >= 390, `${engineName}: control: a made-up snap across a 400 ms gap is caught`, told(jump));
+        /* Control (kosmos#11161): a made-up snap across a gap of 400 ms or more must be seen. The card is rebuilt and its
+           pulse restarted at 0% while the copy is green, which is what a rebuild did before #3956. */
+        const jump = await watchPulse(page, { ms: 20000, delays: DELAYS, jump: true });
+        chk(jump.jumped, `${engineName}: precondition: the made-up snap was made`);
+        chk(jump.worst.apart >= SNAP && jump.worst.rebuilt && jump.worst.gap >= 390, `${engineName}: control: a made-up snap across a long gap is caught`, told(jump));
 
         /* Control: the idle card does not pulse, and the same instrument says so. */
         const i = await anim(page, '.acard:not(.working)');
