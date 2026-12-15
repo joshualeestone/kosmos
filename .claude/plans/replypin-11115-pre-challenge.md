@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: replypin-11115
-diff_hash: ed4c49ec37fc95876cbc720bf70e2b5be77663c4841e685d757155af1bb5d1e7
+diff_hash: 3624556e9cb90ca63d1d645a86f307a0d4169e2dc45d5aea754a9b0c6f8a15cc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T00:42:21Z
-iterations: 2
+timestamp: 2026-12-15T02:42:48Z
+iterations: 3
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 2
+**Iterations:** 3
 **Converged:** Yes
 **Total findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 9 NITs
 **Fixed:** 1 | **Deferred:** 1 | **Asked (awaiting user):** 0
@@ -47,6 +47,18 @@ Final validation on 5e9c395e61: pre-pr PASSED, build clean, subdir audit clean, 
 - [NIT] install/kosmos:3833 - escaped quote in `because` (duplicate of iteration 1's NIT)
 - [NIT] plan - does not say pin:false is accepted and means no pin (the server test covers it)
 - [NIT] install/kosmos - `_say_reply_pin` defined per call; the file does the same elsewhere
+(iteration 2 converged; CI then went red on engine/limits-10148, which pins the reply usage word for word: fixed in
+39faa5698d, its regex now allows [--pin], and the loop ran again on the new head)
+
+#### Iteration 3
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 6 NITs
+- [NIT] tools/windows/kosmos-cli.js:1056 - `--file --pin x` attaches x on Windows, refused on the Mac (malformed command only)
+- [NIT] tools/windows/kosmos-cli.js:1105 - file-then-pin refusal order differs from the Mac (same exit)
+- [NIT] install/kosmos:3846 - `because` read stops at an escaped quote (duplicate of iterations 1 and 2)
+- [NIT] server.js:23996 - two pinned replies in one millisecond: the second pin is refused, the reply kept
+- [NIT] server.js:23939 - pin: null refused while file: null means not given
+- [NIT] server.js:23996 - an agent's pin replaces a person's (as the card says: a later pin replaces it)
 **Converged** - no new actionable findings.
 
 ### Final Ledger
@@ -77,3 +89,6 @@ Final validation on 5e9c395e61: pre-pr PASSED, build clean, subdir audit clean, 
 Rebased clean with --onto origin/main 208083d162: the 3 replypin commits applied with no conflict and no line changed;
 the hash moved only because slice 1's commits are now on main and left the diff. Validation on the rebased tree:
 pre-pr PASSED (120 test files), EXIT=0/0, hash ed4c49ec37fc.
+
+Validation on 39faa5698d (after the limits fix, rebased on main): pre-pr PASSED (121 test files), EXIT=0/0,
+hash 3624556e9cb9.
