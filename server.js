@@ -21024,6 +21024,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         const saved = store.writeSettings(patch);
+        if ('quietHours' in patch) phonenotify.quietRecheck();   // kosmos#11233: a held push follows the new hours at once
         const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), quietHours: require('./engine/quiethours').settingFrom(saved), waitingBadge: waitingBadgeOn(saved), yourDay: persondigest.yourDayOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
         /* #4405: switching the setup assistant ON in Settings > Help is how a person GETS one when
            none is on this computer (never made, or the guide agent was removed). Create it
@@ -24027,11 +24028,13 @@ const server = http.createServer(async (req, res) => {
         }
         // #718: phone notifications, only when the person turned them on
         // (engine/phonenotify.js). Never the reply's words.
+        const replyPushId = 'reply:' + replyAt + ':' + who;
         if (kept.recorded === true) {
-          phonenotify.happened({ kind: 'replied', id: 'reply:' + replyAt + ':' + who, agent: sender.card.name || who, session: who, project: null });
+          phonenotify.happened({ kind: 'replied', id: replyPushId, agent: sender.card.name || who, session: who, project: null });
         }
+        /* kosmos#11233 slice 2: said only when this reply's push is the one held (happened() holds it before returning). */
         let quietLine = null;
-        if (kept.recorded === true) { try { quietLine = require('./engine/quiethours').sentSentence(); } catch { quietLine = null; } }
+        if (kept.recorded === true && phonenotify.quietHolding(replyPushId)) { try { quietLine = require('./engine/quiethours').heldSentence(); } catch { quietLine = null; } }
         sendJson(res, 200, {
           kept: kept.recorded === true,
           because: kept.recorded === true ? null : kept.because,

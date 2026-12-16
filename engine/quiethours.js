@@ -46,8 +46,8 @@ function quietNow(now = Date.now(), s = store.readSettings()) {
   return inside(q, clockIn(zoneOf(s))(now).hour);
 }
 
-/** When the quiet hours that hold at `now` end (ms), or null when they do not hold. Every zone's offset is a whole
-    number of quarter hours, so the end (the hour `to` begins on their clock) falls on a quarter hour. */
+/** When the quiet hours that hold at `now` end (ms), or null when they do not hold: the first quarter hour after `now`
+    whose hour on their clock is outside them. Every zone's offset is a whole number of quarter hours. */
 function endsAt(now = Date.now(), s = store.readSettings()) {
   const q = settingFrom(s);
   if (!q) return null;
@@ -56,18 +56,18 @@ function endsAt(now = Date.now(), s = store.readSettings()) {
   const QUARTER = 15 * 60000;
   for (let t = Math.floor(now / QUARTER) * QUARTER + QUARTER, i = 0; i < 4 * 49; t += QUARTER, i += 1) {
     const c = clock(t);
-    if (c.hour === q.to && c.minute === 0) return t;
+    if (!inside(q, c.hour)) return t;
   }
   return null;
 }
 
 function hourWord(h) { return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? 'am' : 'pm'); }
 
-/** The sentence an agent is told when it sends during quiet hours, or null outside them. */
-function sentSentence(now = Date.now(), s = store.readSettings()) {
+/** The sentence an agent is told when the push for its answer is held for quiet hours, or null when they are off. */
+function heldSentence(s = store.readSettings()) {
   const q = settingFrom(s);
-  if (!q || !quietNow(now, s)) return null;
-  return 'It is your person\'s quiet hours until ' + hourWord(q.to) + ' their time, so their phone is not buzzed until then; they see it now only if they open Kosmos.';
+  if (!q) return null;
+  return 'It is your person\'s quiet hours until ' + hourWord(q.to) + ' their time, so their phone is not buzzed for it until then.';
 }
 
-module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, sentSentence };
+module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence };

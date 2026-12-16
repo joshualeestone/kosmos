@@ -743,29 +743,42 @@ const macHolds = new Map();   // session -> [timer], the replied pushes waiting 
 /* kosmos#11233 slice 2: the person's quiet hours (engine/quiethours.js). A replied push made during them waits until they
    end, and then only the newest one goes: one buzz, not one per answer. The messages themselves are already in the
    conversations. Kept in memory only, so a restart during quiet hours drops the waiting push, never a message. */
-let quietHeld = null;   // { timer, event, held } where held counts the pushes it stands for
+let quietHeld = null;   // { timer, event, held, madeAt, send } where held counts the pushes it stands for
+/* A timer's clock stops while the computer sleeps, so a wait of hours could end hours late. The hold wakes at least this
+   often and asks the quiet hours again, as they are then: ended, moved, or switched off. */
+let QUIET_TICK_MS = 5 * 60 * 1000;
 function quietEndsAt() { try { return require('./quiethours').endsAt(clock()); } catch { return null; } }
-function holdForQuiet(ev, until, send) {
-  let held = 1;
-  if (quietHeld) {
-    clearTimeout(quietHeld.timer);
-    held += quietHeld.held;
-    const own = quietHeld.event.onResult;   // a push that will now never go is told so
-    if (typeof own === 'function') { try { own(false); } catch { /* the caller's */ } }
+function quietArm() {
+  if (!quietHeld) return;
+  clearTimeout(quietHeld.timer);
+  const end = quietEndsAt();
+  if (end !== null) {
+    const timer = setTimeout(() => { try { quietArm(); } catch { /* as every timer here */ } }, Math.max(0, Math.min(end - clock(), QUIET_TICK_MS)));
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    quietHeld.timer = timer;
+    return;
   }
-  const timer = setTimeout(() => {
-    const waiting = quietHeld;
-    quietHeld = null;
-    try { if (waiting) send(waiting.event); } catch { /* as every send here */ }
-  }, Math.max(0, until - clock()));
-  if (timer && typeof timer.unref === 'function') timer.unref();
-  quietHeld = { timer, event: ev, held };
+  const waiting = quietHeld;
+  quietHeld = null;
+  if (wroteAfter(waiting.event.session, waiting.madeAt)) { sayReply(waiting.event.session, 'dropping the quiet-hours', 'the person wrote to it since'); return; }
+  try { waiting.send(waiting.event); } catch { /* as every send here */ }
+}
+function holdForQuiet(ev, send) {
+  let held = 1;
+  if (quietHeld) { clearTimeout(quietHeld.timer); held += quietHeld.held; }
+  quietHeld = { timer: null, event: ev, held, madeAt: clock(), send };
+  quietArm();
   const who = require('./phonenotice').logName(ev.session);
   process.stderr.write('phonenotify: holding replied' + (who ? ' for ' + who : '') + ' until quiet hours end ('
     + held + ' waiting, the newest goes)\n');
 }
+/** The quiet-hours setting changed (POST /api/settings): look at the held push now, not at its next wake. Never throws. */
+function quietRecheck() { try { quietArm(); } catch { /* best-effort */ } }
+/** Whether the push of the event with this id is the one held for quiet hours (server.js says so to the agent). */
+function quietHolding(id) { return !!quietHeld && quietHeld.event.id === id; }
 function quietHeldForTests() { return quietHeld ? quietHeld.held : 0; }
-function resetQuietForTests() { if (quietHeld) clearTimeout(quietHeld.timer); quietHeld = null; }
+function resetQuietForTests() { if (quietHeld) clearTimeout(quietHeld.timer); quietHeld = null; QUIET_TICK_MS = 5 * 60 * 1000; }
+function setQuietTickForTests(ms) { QUIET_TICK_MS = ms; }
 function setMacHoldForTests(ms) { MAC_HOLD_MS = ms; }
 function resetMacForTests() { macInUseAt = -Infinity; for (const ts of macHolds.values()) for (const t of ts) clearTimeout(t); macHolds.clear(); }
 /* kosmos#9827 (Josh 12-05 12:53: never asked to allow notifications on his laptop, which views his mini): which state a
@@ -872,14 +885,21 @@ function macShown(session) {
       gathered.held = null;
       recountAfterEvents();
     }
+    let dropped = 0;
+    if (quietHeld && quietHeld.event.session === session) {   // kosmos#11233: a Mac showed it, so the quiet-hours push is not sent
+      clearTimeout(quietHeld.timer);
+      quietHeld = null;
+      dropped = 1;
+      sayReply(session, 'dropping the quiet-hours', 'a Mac in use showed one');
+    }
     const held = macHolds.get(session);
-    if (!held) return 0;
+    if (!held) return dropped;
     macHolds.delete(session);
     for (const t of held) clearTimeout(t);
     const who = require('./phonenotice').logName(session);
     process.stderr.write('phonenotify: held back ' + held.length + ' replied' + (who ? ' for ' + who : '') + ': a Mac in use showed it\n');
     recountLater();   // the icon number still reaches the phone, alone
-    return held.length;
+    return held.length + dropped;
   } catch { return 0; }
 }
 
@@ -1066,7 +1086,7 @@ function happened(event) {
     }, (at) => !!at.kinds[route.sw] && levelAllows(ev, route));
     const quietUntil = event.kind === 'replied' ? quietEndsAt() : null;
     if (quietUntil !== null) {
-      holdForQuiet({ ...event }, quietUntil, (held) => {
+      holdForQuiet({ ...event }, (held) => {
         // The gates again, as they are when quiet hours end: the person may have switched notices off meanwhile.
         const now = pushableState();
         if (!now || !now.kinds[route.sw] || !levelAllows(held, route)) return;
@@ -1142,4 +1162,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, quietHeldForTests, resetQuietForTests, setPersonWroteAt, setReplyWindowForTests, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => { lastSent.clear(); forgetRepliesForTests(); }, routeFor };
+module.exports = { now, quietRecheck, quietHolding, quietHeldForTests, resetQuietForTests, setQuietTickForTests, setPersonWroteAt, setReplyWindowForTests, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => { lastSent.clear(); forgetRepliesForTests(); }, routeFor };

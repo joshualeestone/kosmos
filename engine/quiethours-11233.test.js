@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#11233 slice 2: engine/quiethours.js. When quiet hours hold, when they end on the person's clock, and the
  * sentence an agent is told.
@@ -38,8 +39,17 @@ test('the end is when the end hour begins on the person\'s clock, a half-hour zo
   assert.equal(q.endsAt(at('2026-12-16T20:00:00Z'), k), at('2026-12-17T01:30:00Z'), '7am in Kolkata is 01:30 UTC');
 });
 
-test('the sentence names the end hour, and is null outside', () => {
-  const s = { timezone: 'UTC', quietHours: { from: 22, to: 7 } };
-  assert.equal(q.sentSentence(at('2026-12-16T23:10:00Z'), s), 'It is your person\'s quiet hours until 7am their time, so their phone is not buzzed until then; they see it now only if they open Kosmos.');
-  assert.equal(q.sentSentence(at('2026-12-16T12:00:00Z'), s), null);
+test('the sentence names the end hour, and is null when quiet hours are off', () => {
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }), 'It is your person\'s quiet hours until 7am their time, so their phone is not buzzed for it until then.');
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 13, to: 12 } }), 'It is your person\'s quiet hours until 12pm their time, so their phone is not buzzed for it until then.');
+  assert.equal(q.heldSentence({ timezone: 'UTC' }), null);
+});
+
+test('a clock change: an end hour that does not exist that night ends at the first hour after it, not a day later', () => {
+  const c = { timezone: 'America/Chicago', quietHours: { from: 22, to: 2 } };
+  // 2027-03-14: Chicago's clocks go from 1:59 CST to 3:00 CDT, so 2am never happens.
+  assert.equal(q.endsAt(at('2027-03-14T07:30:00Z'), c), at('2027-03-14T08:00:00Z'), '1:30 CST ends at 3:00 CDT');
+  assert.equal(q.quietNow(at('2027-03-14T08:00:00Z'), c), false, 'and that moment is outside them');
+  // CONTROL, the night before: 2am exists and is the end.
+  assert.equal(q.endsAt(at('2027-03-13T07:30:00Z'), c), at('2027-03-13T08:00:00Z'), '1:30 CST ends at 2:00 CST');
 });
