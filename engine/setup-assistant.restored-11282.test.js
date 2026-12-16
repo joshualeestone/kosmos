@@ -60,14 +60,30 @@ test('the setup is what it claims: this process has the restored Kosmos open', (
   assert.equal(ra.isHere(), true);
 });
 
-test('#11282: the old guide is set aside whole, and a new one is made under its name', () => {
+test('#11282: the old guide is set aside, a new one is made under its name, and it has the old one\'s files', () => {
   put();
   const calls = [];
   const out = seed(calls);
   assert.deepEqual([out.seeded, out.name, calls], [true, slug, [sa.GUIDE_NAME]], JSON.stringify(out));
   assert.equal(fs.existsSync(path.join(dir, 'CLAUDE.md')), false, 'the new guide has a folder of its own');
   assert.equal(aside().length, 1);
-  assert.equal(fs.readFileSync(path.join(made.dir, aside()[0], 'Files', 'list.txt'), 'utf8'), 'made for the person');
+  assert.equal(fs.readFileSync(path.join(made.dir, aside()[0], 'CLAUDE.md'), 'utf8'), 'the old guide');
+  assert.equal(fs.readFileSync(path.join(dir, 'Files', 'list.txt'), 'utf8'), 'made for the person', 'its files are where the person sees them');
+});
+
+test('#11282: both guide names are freed, and a file is never put over one already there', () => {
+  put();
+  const second = path.join(workers, create.slugFor(sa.GUIDE_FALLBACK_NAME));
+  fs.mkdirSync(path.join(second, 'Files'), { recursive: true });
+  fs.writeFileSync(path.join(second, sa.GUIDE_MARKER), 'x\n');
+  fs.writeFileSync(path.join(second, 'Files', 'list.txt'), 'the second one');
+  fs.writeFileSync(path.join(second, 'Files', 'more.txt'), 'more');
+  const calls = [];
+  assert.equal(seed(calls).seeded, true);
+  assert.deepEqual([calls, aside().length, fs.existsSync(second)], [[sa.GUIDE_NAME], 2, false]);
+  const read = (n) => fs.readFileSync(path.join(dir, 'Files', n), 'utf8');
+  assert.deepEqual([read('list.txt'), read('more.txt')], ['made for the person', 'more']);
+  assert.equal(aside().filter((n) => fs.existsSync(path.join(made.dir, n, 'Files', 'list.txt'))).length, 1, 'the one not moved is still kept');
 });
 
 test('#11282: nothing moves until there is a model to run one on', async () => {
