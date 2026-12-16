@@ -19,7 +19,7 @@ env:
   BUILD: ${{ inputs.build }}
 jobs:
   archive:
-    runs-on: xcode-27
+    runs-on: xcode-27   # a GitHub-hosted Mac with Xcode 27.0; builds 89 and 90 were made with that Xcode
     timeout-minutes: 60
     steps:
       - name: The inputs are a commit and a number
@@ -51,7 +51,8 @@ jobs:
       - name: Pack it with its hash
         run: |
           cd "$RUNNER_TEMP/out"
-          COPYFILE_DISABLE=1 tar -cf "../kosmos-ios-$BUILD.tar" Kosmos.xcarchive
+          echo "$COMMIT" > commit
+          COPYFILE_DISABLE=1 tar -cf "../kosmos-ios-$BUILD.tar" commit Kosmos.xcarchive
           cd ..
           shasum -a 256 "kosmos-ios-$BUILD.tar" | tee "kosmos-ios-$BUILD.tar.sha256"
       - uses: actions/upload-artifact@v4

@@ -57,6 +57,7 @@ function token(key, keyId, issuer) {
 
 async function main([keyPath, keyId, issuer, bundle, version, build]) {
   if (!build) { console.error('usage: asc-open.js <key.p8> <key id> <issuer id> <bundle id> <version> <build>'); return 2; }
+  if (!/^\d+(\.\d+)*$/.test(version) || !/^\d+$/.test(build)) { console.error(`asc-open: not one plain version and build number: ${JSON.stringify(version)} (${build})`); return 2; }
   let auth;
   // The error's own text is never printed: it can quote the key file.
   try { auth = 'Bearer ' + token(fs.readFileSync(keyPath), keyId, issuer); } catch { console.error('asc-open: the key file could not be read as a private key'); return 2; }
@@ -73,5 +74,5 @@ async function main([keyPath, keyId, issuer, bundle, version, build]) {
   } catch (e) { console.error('asc-open: could not ask App Store Connect: ' + e.message); return 2; }
 }
 
-module.exports = { compareVersions, refusal, read };
+module.exports = { compareVersions, refusal, read, main };
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

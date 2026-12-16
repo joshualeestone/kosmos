@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { compareVersions, refusal, read } = require('./ios/tools/asc-open.js');
+const { compareVersions, refusal, read, main } = require('./ios/tools/asc-open.js');
 
 const onSale = [{ version: '1.0', state: 'READY_FOR_SALE' }];
 
@@ -49,6 +49,15 @@ test('read takes the app whose bundle id is exactly the one asked for', async ()
   assert.deepEqual(await read(get, 'io.kosmos.app'), { versions: [{ version: '1.0', state: 'READY_FOR_DISTRIBUTION' }], builds: ['90'] });
   assert.ok(asked[1].startsWith('/v1/apps/ours/') && asked[2].includes('filter[app]=ours'));
   await assert.rejects(read(async () => ({ data: [] }), 'io.kosmos.app'), /sees no app/);
+});
+
+test('two versions at once, or an empty one, is refused before the key is read', async (t) => {
+  const said = [];
+  t.mock.method(console, 'error', (line) => said.push(line));
+  for (const version of ['1.0\n1.1', '', '1.x']) assert.equal(await main(['/no/such/key', 'ID', 'issuer', 'io.kosmos.app', version, '91']), 2);
+  assert.equal(said.filter((l) => l.includes('not one plain version')).length, 3);
+  assert.equal(await main(['/no/such/key', 'ID', 'issuer', 'io.kosmos.app', '1.1', '91']), 2);
+  assert.match(said.at(-1), /key file could not be read/);
 });
 
 test('the hosted archive workflow is started by hand only, and names no secret', () => {

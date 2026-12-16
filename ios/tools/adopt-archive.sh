@@ -5,7 +5,8 @@
 #   ios/tools/adopt-archive.sh <kosmos-ios-N.tar> <folder> <team> <bundle-id> <build>
 #
 # Checks the tar against the .sha256 file beside it, unpacks <folder>/Kosmos.xcarchive, and checks that the app and its
-# notification extension carry the bundle ids and the build number asked for, and one version. Then it signs both ad hoc
+# notification extension carry the bundle ids and the build number asked for, and one version, and that the files this
+# run signs with are the same here as at the commit the archive was built from. Then it signs both ad hoc
 # with the repo's entitlements: an export takes the entitlements from the archive's signature, and an unsigned archive
 # has none. The export replaces the ad hoc signature with the real one.
 # Prints the version, alone, on stdout.
@@ -25,6 +26,11 @@ got=$(shasum -a 256 "$tar" | awk '{print $1}')
 archive="$out/Kosmos.xcarchive"
 [ ! -e "$archive" ] || die "$archive is already there"
 tar -xf "$tar" -C "$out"
+commit=$(cat "$out/commit" 2>/dev/null || true)
+printf '%s' "$commit" | LC_ALL=C grep -Eq '^[0-9a-f]{40}$' || die "the archive does not say which commit it was built from"
+git -C "$ios" cat-file -e "$commit^{commit}" 2>/dev/null || die "the archive was built from $commit, which this checkout does not have: fetch first"
+git -C "$ios" diff --quiet "$commit" -- Kosmos.entitlements KosmosNotice.entitlements Signing.xcconfig \
+  || die "the entitlements or Signing.xcconfig here differ from $commit, which the archive was built from: use a checkout of that commit"
 app="$archive/Products/Applications/Kosmos.app"
 ext="$app/PlugIns/KosmosNotice.appex"
 version=""

@@ -196,7 +196,8 @@ Build 90 was the first made this way. A hosted Mac compiles, and this Mac only s
 3. `gh workflow run ios-archive.yml -f commit=<40-character commit> -f build=<N>`, and when it is green,
    `gh run download <run id>`: a `.tar` and its `.sha256`, kept for 7 days.
 4. From a checkout of that same commit, with both profile settings above:
-   `ios/tools/archive.sh --build <N> --from-archive <the .tar>` signs and checks it. Add `--upload` to send it too.
+   `ios/tools/archive.sh --build <N> --from-archive <the .tar>` signs and checks it (the tar names its commit, and
+   signing files that differ from it are refused). Add `--upload` to send it too.
 
 The archive is unsigned: the certificate and the App Store Connect key stay on this Mac, never in GitHub. Every build
 that Apple accepts goes to the internal testers by itself. External testers and the App Store are separate steps that

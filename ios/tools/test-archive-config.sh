@@ -163,7 +163,7 @@ else echo "FAIL  the upload does not read the linked key's folder (assigns=$assi
 # kosmos#11262: an archive compiled elsewhere is adopted only when its hash, ids, build number and version are right,
 # and leaves carrying the repo's entitlements. Fake bundles around a copy of /usr/bin/true, signed ad hoc.
 adopt="$here/adopt-archive.sh"
-fakearchive() {   # <folder> <app version> <extension version>: prints the tar's path
+fakearchive() {   # <folder> <app version> <extension version> [commit]: prints the tar's path
   local app="$1/src/Kosmos.xcarchive/Products/Applications/Kosmos.app" code id v exe
   mkdir -p "$app/PlugIns/KosmosNotice.appex" "$1/out"
   for code in "$app|io.kosmos.app|$2|Kosmos" "$app/PlugIns/KosmosNotice.appex|io.kosmos.app.notice|$3|KosmosNotice"; do
@@ -173,7 +173,8 @@ fakearchive() {   # <folder> <app version> <extension version>: prints the tar's
       -c "Add :CFBundleExecutable string $exe" "$code/Info.plist" >/dev/null
   done
   "$pb" -c 'Add :ApplicationProperties:Team string ""' "$1/src/Kosmos.xcarchive/Info.plist" >/dev/null
-  COPYFILE_DISABLE=1 tar -cf "$1/k.tar" -C "$1/src" Kosmos.xcarchive
+  echo "${4:-$(git -C "$here" rev-parse HEAD)}" > "$1/src/commit"
+  COPYFILE_DISABLE=1 tar -cf "$1/k.tar" -C "$1/src" commit Kosmos.xcarchive
   shasum -a 256 "$1/k.tar" > "$1/k.tar.sha256"
   echo "$1/k.tar"
 }
@@ -189,12 +190,19 @@ if [ "$rc" -eq 0 ] && [ "$got" = 1.1 ] && codesign --verify --deep --strict "$ap
   && [ "$("$pb" -c 'Print :ApplicationProperties:Team' "$work/adopt/out/Kosmos.xcarchive/Info.plist")" = "$kosmos" ]; then echo "PASS  an unsigned archive is adopted with the app's and the extension's entitlements"
 else echo "FAIL  adopting a right archive: rc=$rc [$got]"; fail=1; fi
 refuses() {   # <name> <words the refusal must hold> <tar> <build>
-  mkdir -p "$work/ref"; rm -rf "${work:?}/ref/Kosmos.xcarchive"
+  mkdir -p "$work/ref"; rm -rf "${work:?}/ref/Kosmos.xcarchive" "${work:?}/ref/commit"
   got=$("$adopt" "$3" "$work/ref" "$kosmos" io.kosmos.app "$4" 2>&1); rc=$?
   if [ "$rc" -ne 0 ] && printf '%s' "$got" | grep -qF -- "$2"; then echo "PASS  adopt-archive.sh refuses $1"; else echo "FAIL  adopt-archive.sh on $1: rc=$rc [$got]"; fail=1; fi
 }
 refuses 'another build number' 'is build 7, not 8' "$good" 8
 refuses 'an extension at another version' 'and its extension 1.0' "$(fakearchive "$work/split" 1.1 1.0)" 7
+refuses 'an archive that names no commit' 'does not say which commit' "$(fakearchive "$work/nocommit" 1.1 1.1 unknown)" 7
+refuses 'a commit this checkout does not have' 'does not have: fetch first' "$(fakearchive "$work/gone" 1.1 1.1 "$(printf '0%.0s' {1..40})")" 7
+# A commit whose signing files differ: this checkout's own tree with one entitlements file emptied, made without touching it.
+blob=$(git -C "$here" hash-object -w --stdin </dev/null)
+other=$(export GIT_INDEX_FILE="$work/index"; git -C "$here/../.." read-tree HEAD && git -C "$here/../.." update-index --cacheinfo "100644,$blob,ios/Kosmos.entitlements" \
+  && git -C "$here/../.." -c user.name=t -c user.email=t@t commit-tree "$(git -C "$here/../.." write-tree)" -m t </dev/null)
+refuses 'an archive built from other entitlements' 'differ from' "$(fakearchive "$work/other" 1.1 1.1 "$other")" 7
 printf 'x' >> "$good"; refuses 'a tar that does not match its hash' 'does not match its .sha256' "$good" 7
 rm "$good.sha256"; refuses 'a tar with no hash beside it' 'download both files' "$good" 7
 # archive.sh --from-archive signs by hand only, compiles nothing, and exports the adopted archive.
@@ -203,7 +211,7 @@ out=$(unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin:$PATH"
 if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'signs by hand'; then echo "PASS  --from-archive without the two profiles is refused"; else echo "FAIL  --from-archive without profiles: rc=$rc [$out]"; fail=1; fi
 "$pb" -c "Set :CFBundleVersion 999999" "$work/from/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/Info.plist"
 "$pb" -c "Set :CFBundleVersion 999999" "$work/from/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/PlugIns/KosmosNotice.appex/Info.plist"
-COPYFILE_DISABLE=1 tar -cf "$from" -C "$work/from/src" Kosmos.xcarchive; shasum -a 256 "$from" > "$from.sha256"
+COPYFILE_DISABLE=1 tar -cf "$from" -C "$work/from/src" commit Kosmos.xcarchive; shasum -a 256 "$from" > "$from.sha256"
 rm -f "$work/xcodebuild.args"
 ( unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID; PATH="$work/bin:$PATH" KOSMOS_IOS_PROFILE='Kosmos App Store' KOSMOS_IOS_NOTICE_PROFILE='Kosmos Notice App Store' "$here/archive.sh" --build 999999 --from-archive "$from" ) >/dev/null 2>&1
 args=$(cat "$work/xcodebuild.args" 2>/dev/null)
