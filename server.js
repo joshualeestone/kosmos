@@ -31554,7 +31554,8 @@ const server = http.createServer(async (req, res) => {
     }
     const taskchat = require('./engine/taskchat');
     // kosmos#10276 review 1: a message's send id is its sender's own, for a repeat; a reader of the task is not given it.
-    const events = taskchat.read(id, Number(taskActivity[2])).map((r) => ('send_id' in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'send_id')) : r));
+    const events = taskchat.read(id, Number(taskActivity[2])).map((r) => ('send_id' in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'send_id')) : r))
+      .map((r) => require('./engine/attachments').rowWithPresence(r, id, 'project'));   // kosmos#11297: a message's files, marked gone when removed
     /* kosmos#9142: a repeating task's occurrences (engine/taskrepeat.js occurrences), from these same events, so the page
        and the CLIs show one row per run or miss. Only when the task repeats and has rows; never fails the route. */
     const occurrencesFor = (all) => {
@@ -33113,6 +33114,10 @@ const server = http.createServer(async (req, res) => {
          so the same message sent again after an unanswered try is recorded once. Refused, not ignored, when malformed:
          ignoring it would record a repeat. */
       if ('send_id' in body && !messages.sendIdOk(body.send_id)) { sendJson(res, 400, { error: 'send_id must be 32 lowercase hexadecimal characters' }); return; }
+      /* kosmos#11297: `file` / `files`, the paths of files the message carries (`kosmos task message --file`), read as a
+         reply's or a room post's are (replyFilesOf: 1 to 10, no repeats). Copied below, only once the message will be recorded. */
+      const msgPaths = replyFilesOf(body);
+      if (typeof msgPaths === 'string') { sendJson(res, 400, { error: msgPaths + ', so that message was not recorded' }); return; }
       /* Who is sending: the screen (the operator's board) or a process (an agent
          running `kosmos task message`). A request that presents an agent token, in
          the header or the body, is always an agent (isViaScreen), so it is named and
@@ -33169,6 +33174,16 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 403, { error: 'that agent is not on this project, so it cannot write in its tasks' + NOT_ON_PROJECT_FIX });
             return;
           }
+        }
+        /* kosmos#11297: a file is taken as a room post's is (#9242 review 3, the check-file route's rule): only from an agent
+           Kosmos started with its own token, on this computer, on this project, and only from its Files folder or this
+           project's own folder (replyfile.attach, below). Refused here, before anything is recorded or anyone told. */
+        if (msgPaths.length) {
+          if (viaScreen) { sendJson(res, 400, { error: 'files are attached to a task message by an agent; on the page, write the message in words, so that message was not recorded' }); return; }
+          if (isRemoteRequest(req)) { sendJson(res, 403, { error: 'a file can go with a task message only from an agent running on this computer, so that message was not recorded' }); return; }
+          if (!presentedAgentToken(req, body) || !senderCard) { sendJson(res, 403, { error: 'a file can go with a task message only from an agent Kosmos started with its own agent token, so that message was not recorded' }); return; }
+          if (unreadable) { sendJson(res, 503, { error: 'we could not read the projects, so that message was not recorded' }); return; }
+          if (!memberRecord) { sendJson(res, 404, { error: 'there is no project by that name, so that message was not recorded' }); return; }
         }
         /* kosmos#10276: the same sender's same send id on this task again is the message it already recorded (its first try
            went unanswered, so it ran the command again). Answered from the task's own record with when it was recorded:
@@ -33252,10 +33267,31 @@ const server = http.createServer(async (req, res) => {
            messages and posts already are, #3769). Keyed on the identified sender, so any other agent passes
            unchanged. Two callers are not masked: one nobody could identify (recorded as "An agent"), and one that
            claims the screen, which is taken as the person whoever sent it (isViaScreen). */
-        const saidText = !viaScreen && senderCard ? guideMasked(senderCard.sessionName, body.text) : body.text;
+        /* kosmos#11297: the files, copied now that the message will be recorded: all or nothing, as a room post's (one
+           refused takes back the copies already made). Words are optional with files: their names stand in, as a post's. */
+        const replyfile = require('./engine/replyfile');
+        const msgFiles = [];
+        for (const f of msgPaths) {
+          let got;
+          try { got = replyfile.attach(senderCard.sessionName, f, { roster, scope: 'project', owner: id, onlyProject: id }); }
+          catch (e) { for (const rec of msgFiles) replyfile.discard(rec); throw e; }
+          if (!got.ok) {
+            for (const rec of msgFiles) replyfile.discard(rec);
+            sendJson(res, 400, { error: (msgPaths.length > 1 ? path.basename(f) + ': ' : '') + got.because + ', so that message was not recorded' });
+            return;
+          }
+          msgFiles.push(got.rec);
+        }
+        const wordsGiven = typeof body.text === 'string' && body.text.trim();
+        const sayText = msgFiles.length && !wordsGiven ? msgFiles.map((r) => r.name).join(', ') : body.text;
+        const saidText = !viaScreen && senderCard ? guideMasked(senderCard.sessionName, sayText) : sayText;
         /* kosmos#9945: the row records its writer (the person for the screen, else the identified agent; a caller
            nobody could identify records none), so a built task can tell new input from its builder's own word. */
-        const t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: saidBy, sendId: 'send_id' in body ? body.send_id : null });   // kosmos#10276
+        let t;
+        try {
+          t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: saidBy, sendId: 'send_id' in body ? body.send_id : null,   // kosmos#10276
+            files: msgFiles.length ? require('./engine/attachments').rowFields(msgFiles).attachments : null });
+        } catch (e) { for (const rec of msgFiles) replyfile.discard(rec); throw e; }
         /* kosmos#8259: a holder writing in its for-you task's conversation has told the person; the person writing in it
            answers the hold, and each holder's line says to take it off hold if it does. Best-effort, after the record. */
         const holdtold = require('./engine/holdtold');
@@ -33320,8 +33356,10 @@ const server = http.createServer(async (req, res) => {
         const onIt = memberRecord && Array.isArray(memberRecord.agents) ? memberRecord.agents.filter((a) => sameAgentName(a, author, true)) : [];
         const answerTo = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(author) && onIt.length === 1 && !assignees.some((m) => sameAgentName(m, author, byKey))
           ? ' --to ' + author : '';
+        /* kosmos#11297: each file the message carries, named where the assignee can open it (the room's own trailer). */
+        const fileTrailer = msgFiles.length ? require('./engine/attachments').wireNote(msgFiles) : '';
         const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p
-          + '" - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."';
+          + '"' + fileTrailer + ' - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."';
         // kosmos#8259: the clause rides inside the same limit, so the whole line still fits what any path types.
         const clauseRoom = Math.max(0, ...others.map((m) => holdtold.clauseFor(answered, m).length));
         if (lineFor(rawPreview).length + clauseRoom > require('./engine/messages').spillLimit()) preview = rawPreview.slice(0, 140) + '...';
@@ -33375,6 +33413,7 @@ const server = http.createServer(async (req, res) => {
         const finalWord = !viaScreen && senderCard
           ? taskFinalWordHint(t, senderCard.sessionName, id, byKey) || taskReviewHint(t, senderCard.sessionName, id, byKey) : '';   // #6066, kosmos#9515
         sendJson(res, 200, { ok: true, delivered, ...(body.to !== undefined ? { to: toNames } : {}),
+          ...(msgFiles.length ? { attached: msgFiles.map((r) => r.name) } : {}),   // kosmos#11297
           // #7408 review 1: a sender that named only itself on a task nobody holds hears "Nobody is assigned", not "Nobody else".
           summary: taskMessageSummary(delivered, assignees.length || others.length ? named.length : 0) + (finalWord ? ' ' + finalWord : '') });
       } catch (err) {

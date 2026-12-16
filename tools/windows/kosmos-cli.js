@@ -2730,7 +2730,9 @@ async function taskActivity(ctx, args) {
    and close do since #4491): the route names the sender from it and leaves the
    sender off the notified list, which a Windows agent (no pane) could not
    otherwise get. */
-const TASK_MESSAGE_USAGE = 'Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] "<what to say>"   (up to 2000 characters)';
+const TASK_MESSAGE_USAGE = 'Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] "<what to say>"   (up to 2000 characters; with --file the words are optional)';
+/* kosmos#11297, as install/kosmos _take_files: --file for a task message, read as a reply's and a post's are (takeFileArg). */
+const TASK_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A task message carries up to 10; send the rest in another.', needsPath: '--file needs the path of the file to attach, so nothing was sent.\n' + TASK_MESSAGE_USAGE, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 /* kosmos#7408, as install/kosmos _take_to: `--to <agent>` (several, up to 10) before `--` names agents to tell besides
    the assignees; past `--` it is words. Returns { to, rest }, or null once it has said why. */
 function takeTo(ctx, args) {
@@ -2762,17 +2764,21 @@ async function taskMessage(ctx, args) {
   const [project, num] = args;
   const took = takeTo(ctx, args.slice(2));
   if (!took) return 2;
-  const left = textArgs(ctx, 'task message', TASK_MESSAGE_USAGE, took.rest);   // kosmos#4889
+  const tookFiles = takeFileArg(ctx, took.rest, TASK_FILE_WORDS);   // kosmos#11297
+  if (tookFiles.code) return tookFiles.code;
+  const files = tookFiles.files;
+  const left = textArgs(ctx, 'task message', TASK_MESSAGE_USAGE, tookFiles.rest);   // kosmos#4889
   if (!left) return 2;
   const text = left.join(' ');
-  if (!project || !num || !text) { ctx.err(TASK_MESSAGE_USAGE); return 2; }
+  if (!project || !num || (!text && !files.length)) { ctx.err(TASK_MESSAGE_USAGE); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
   /* kosmos#10276, as install/kosmos: this message's send id (the same one if the same command is run again), so the board
      records it once. Keyed by the project, the task number, the --to list and the words. None outside an installed Kosmos. */
   /* Review 1: a kept id is reused for an hour, not a direct message's day: the same words on the same task hours later
      are meant as a new message. */
-  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : ''), text, '', false, TASK_SEND_ID_REUSE_MS);
-  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}), ...(sid ? { send_id: sid.id } : {}) });
+  // kosmos#11297: the files are part of the key, so the same words with another file are a new message.
+  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : '') + (files.length ? ' files ' + JSON.stringify(files) : ''), text, '', false, TASK_SEND_ID_REUSE_MS);
+  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}), ...(files.length ? { files } : {}), ...(sid ? { send_id: sid.id } : {}) });
   if (!r.reached) {
     // kosmos#10276: a timeout or a cut answer can come after the board recorded the words; with a send id, the same command again settles it.
     // Review 1: only when the request may have reached the board. One that never connected was not sent: main's words, exit 1.
@@ -2793,6 +2799,11 @@ async function taskMessage(ctx, args) {
     // #4540: the board's own sentence about who was told and who was not; none from an older board.
     const told = typeof r.json.summary === 'string' && r.json.summary.trim() ? ' ' + r.json.summary.trim() : '';
     ctx.out('Message recorded on task ' + num + ' of ' + project + '.' + told);
+    // kosmos#11297, as install/kosmos: attached only when the board says so; an older board records the words and drops the files.
+    if (files.length) {
+      ctx.out(Array.isArray(r.json.attached) ? 'Attached: ' + files.length + ' file' + (files.length > 1 ? 's' : '') + ', shown in the task\'s conversation.'
+        : 'This Kosmos does not take files with a task message yet, so your words were recorded without them. Update Kosmos, then send the files again.');
+    }
     // kosmos#7408 review 1: a board that answers no "to" does not know --to, so the names were not told; never the hint then.
     /* Review 2: on stdout, as install/kosmos says it; exit 0 on purpose (the message WAS recorded, so a failing exit would
        invite a resend that records it twice). */
