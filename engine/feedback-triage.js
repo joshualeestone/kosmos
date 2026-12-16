@@ -337,13 +337,18 @@ function isFormQuestion(item) {
  *  tried crashed. The list jumps when I scroll." stays a candidate, and so does "Nothing we tried stopped the crash."
  *  (the statement must END on its own problem word, or on a when or where after it). A constant pattern of optional
  *  parts in a fixed order, so it cannot backtrack far. */
+/** When it was looked for. */
 const CLEAR_WHEN = '(?: (?:today|so far|yet|this time|this week))?';
+/** Where it was looked for. */
 const CLEAR_WHERE = '(?: (?:in|on|with) (?:kosmos|(?:the|this|my|our) (?:app|board|mac|computer|phone|browser|page|room|rooms)))?';
+/** One whole clause, start to end, saying that nothing failed. */
 const NOTHING_FAILED = new RegExp('^nothing(?: else)?(?:(?: that)? (?:i|we) (?:have )?(?:used|tried|opened|checked|touched|ran|did|saw)'
   + CLEAR_WHERE + ')?' + CLEAR_WHEN + '(?: (?:is|was|has|has been|went|looks|looked|seems|seemed|appears|appeared))?'
   + ' (?:broken|broke|wrong|failed|crashed)' + CLEAR_WHERE + CLEAR_WHEN + '$');
+/** Words that only point at other items. Never add a word that can describe a problem: it would hide a report. */
 const POINTER = new Set(['the', 'see', 'only', 'just', 'item', 'items', 'point', 'points', 'one', 'two', 'three', 'four', 'both',
   'above', 'below', 'earlier']);
+/** Whether every clause of the item says nothing failed or only points at other items. */
 function onlyNothingFailed(item) {
   const s = String(item);
   if (!READABLE.test(s)) return false;   // text the lists cannot judge, as for an answered label

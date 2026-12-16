@@ -303,7 +303,7 @@ function leastCpuMs(fn) {
   return min;
 }
 
-test('#9949: "nothing else we tried crashed" is below the bar, and any other words beside it keep the item', () => {
+test('#9949: "nothing else we tried crashed" is below the bar, and lines close to it that report a problem are kept', () => {
   const t = require('./feedback-triage');
   for (const l of ['Both points above. Nothing else we tried on the board crashed.', 'Nothing else we tried on the board crashed.',
     'Nothing I tried on the board today was broken.', 'Nothing that we used in Kosmos has failed so far.',
