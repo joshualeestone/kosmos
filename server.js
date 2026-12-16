@@ -19843,6 +19843,7 @@ const server = http.createServer(async (req, res) => {
        `withStopDone` exists to prevent, arriving through the one exit it could
        not reach. Now it can. */
     let stopReport = null;
+    let claudeSignedOut = false;   // kosmos#11291: for the catch below, as stopReport is
     let stopUnavailable = false;
     /* The door, hoisted for the same reason as the two above: the outer
        `.catch` needs it. Both catches used to pass `restorable: true`
@@ -20266,7 +20267,7 @@ const server = http.createServer(async (req, res) => {
             }, stopReport, true));
             return;
           }
-          signedOut = true;
+          signedOut = claudeSignedOut = true;
           /* Claude is signed out now, so holding the removal back would protect nobody. An agent put on the main folder
              during the sign-out is named instead. */
           try {
@@ -20412,7 +20413,9 @@ const server = http.createServer(async (req, res) => {
          agents were really stopped is the state `withStopDone` exists to
          prevent, arriving through the one exit it could not reach. */
       .catch(() => sendJson(res, 400, withStopDone(
-        { error: 'we could not read that request' }, stopReport, !deleteDoor,
+        claudeSignedOut
+          ? { error: 'Claude is signed out, but something went wrong while removing this account from Kosmos. Check whether it is still in the list.', signOut: claudesignout.STATES.SIGNED_OUT }
+          : { error: 'we could not read that request' }, stopReport, !deleteDoor,
       )));
     return;
   }

@@ -143,6 +143,28 @@ const row = (isDefault) => ({
     await main(s).evaluate((b) => { b.click(); });
     ok(await main(s).evaluate((b) => b === document.activeElement), 'the armed button does not hold the focus');
 
+    // The Mac app's press, imitated: an unprevented press on a button gives it no focus and takes the focus from what had it.
+    const webkitPress = (pg) => pg.evaluate(() => document.addEventListener('mousedown', (e) => {
+      if (e.defaultPrevented || !e.target.closest('button')) return;
+      e.preventDefault();
+      document.getElementById('set-accounts').focus();
+    }));
+    for (const ticked of [false, true]) {
+      const w = await open(1100);
+      await webkitPress(w);
+      await main(w).click();
+      if (ticked) await tick(w).click();
+      await main(w).click();
+      await w.waitForFunction(() => window.__sent.length > 0, null, { timeout: 3000 }).catch(() => {});
+      const sent = await w.evaluate(() => window.__sent);
+      ok(sent.length === 1 && !!sent[0].signOut === ticked, 'with the Mac app\'s press, Remove did not go through (ticked ' + ticked + '): ' + JSON.stringify(sent));
+    }
+    const w2 = await open(1100);
+    await webkitPress(w2);
+    await main(w2).click(); await tick(w2).click();
+    await w2.evaluate(() => document.getElementById('set-accounts').focus());
+    ok(await choice(w2).isHidden() && await text(main(w2)) === 'Remove', 'with the Mac app\'s press, moving away does not end the confirm');
+
     // Tabbing on past the choice ends the confirm.
     const t = await open(1100);
     await main(t).focus(); await t.keyboard.press('Enter'); await t.keyboard.press('Tab'); await t.keyboard.press('Space'); await t.keyboard.press('Tab');
