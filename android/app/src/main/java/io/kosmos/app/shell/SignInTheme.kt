@@ -8,7 +8,8 @@ package io.kosmos.app.shell
  * untouched. Reversible: delete the call in BoardWebViewClient.onPageFinished.
  *
  * The coordinator page keeps its colours in CSS custom properties on :root, so the override sets those first and
- * then the few fixed colours (the body gradient, the card, the chip) that do not read them.
+ * then the few fixed colours (the body gradient, the card, the chip) that do not read them. The link colour leaves out
+ * .addr: the Open my Kosmos button is a link too, and brown on its gold is too faint to read (kosmos#11319).
  */
 object SignInTheme {
 
@@ -23,7 +24,7 @@ object SignInTheme {
           box-shadow: 0 1px 3px rgba(40, 30, 10, .08) !important; }
         .chip { background: rgba(214, 166, 46, .16) !important; border-color: rgba(184, 134, 11, .45) !important;
           color: var(--ink) !important; }
-        a { color: #8a6410 !important; }
+        a:not(.addr) { color: #8a6410 !important; }
     """.trimIndent()
 
     /** Whether a finished page is the coordinator's own (its scheme and host, any path), the only place the theme
