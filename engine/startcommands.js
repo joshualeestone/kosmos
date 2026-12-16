@@ -716,7 +716,12 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (w.dynamic) { unsafe.push('a PATH made when the command runs'); return; }
     // The host platform, not startCommandScripts' platform option: path.resolve below is the host's too, and the two
     // must agree (a Windows split resolved by POSIX rules, or the reverse, names folders nobody searches).
-    const pieces = splitPathValue(value, process.platform === 'win32', GIT_BASH_CONVERTS.map((n) => vars[n]));
+    // kosmos#8451: split with each known folder as Kosmos holds it (C:\x): its \x piece is on this drive, where /x is drive X.
+    const asHeld = Object.values(vars).filter((v) => shellValue(v) !== v).sort((a, b) => b.length - a.length).reduce((t, v) => t.split(shellValue(v)).join(v), value);
+    const pieces = splitPathValue(asHeld, process.platform === 'win32', GIT_BASH_CONVERTS.map((n) => vars[n]));
+    /* kosmos#8451: and each drive folder in it whole. Bash splits C:/x at its colon, but a program it starts may get the
+       folder as meant, and the split alone puts a D: folder on the agent folder's drive (review 2). */
+    if (process.platform === 'win32') for (const m of value.matchAll(/(?:^|[:;])([A-Za-z]:[\\/][^:;]*)/g)) if (!pieces.includes(m[1])) pieces.push(m[1]);
     if (pieces.unsure) unsafe.push('a PATH with too many home or temp folders in it to read every way the shell may');
     for (const c of pieces) {
       if (!c || c === PATH_MARK) continue;
@@ -890,6 +895,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       const text = args.map((x) => x.text + (x.dynamic ? ' "$_"' : '')).join(' ');
       if (unknown) unsafe.push('a command given to eval, made when the command runs');
       if ((fed || body) && /[;&|\n]/.test(text)) unsafe.push('input given to an eval of more than one command');
+      if (!args.some((x) => x.text) && !fed && !body) continue;   // eval "$(tool init)": nothing in it is known, and that is said
       const end = {};
       more(text + fed + body, end);
       /* It runs in this shell: a folder it moved to is one Kosmos does not follow from here, and a folder it put on PATH

@@ -208,6 +208,14 @@ test('kosmos#8451: a script named through a known folder in a line read twice is
   const onD = { ...full, HOME: 'D:\\H' };
   const d = sc.pathsOfWords(sc.shellWords('awk "BEGIN{system(\\"$HOME/x.sh\\")}"', onD), 'C:\\A', onD).runPaths;
   assert.deepEqual(d, ['D:\\H\\x.sh']);
+  // Review 2: a folder put on PATH through a variable Git Bash does not convert, on any drive, alone or in a list.
+  const dirs = { ...full, TOOLS: 'D:\\w' };
+  for (const [c, want] of [['PATH="$CLAUDE_PROJECT_DIR/bin" foo', 'C:\\A\\bin\\foo'], ['PATH=/usr/bin:$CLAUDE_PROJECT_DIR/bin:$PATH foo', 'C:\\A\\bin\\foo'],
+    ['PATH=$TOOLS/b2:$CLAUDE_PROJECT_DIR/bin foo', 'D:\\w\\b2\\foo'], ['PATH=$TOOLS/b2:$CLAUDE_PROJECT_DIR/bin foo', 'C:\\A\\bin\\foo'], ['PATH="$HOME/bin:$PATH" foo', 'C:\\H\\bin\\foo'],
+    ['PATH=x$HOME/bin:$PATH foo', 'C:\\H\\bin\\foo']]) {
+    const r = sc.pathsOfWords(sc.shellWords(c, dirs), 'C:\\A', dirs).runPaths;
+    assert.ok(has(r, want), c + ': ' + want + ' not among ' + JSON.stringify(r));
+  }
   // A home on a network share.
   const share = { ...full, HOME: '\\\\srv\\h' };
   for (const c of ['bash $HOME/x.sh', 'bash -c "bash $HOME/x.sh"', 'eval "bash $HOME/x.sh"', 'BASH_ENV=$HOME/x.sh bash -c true']) {

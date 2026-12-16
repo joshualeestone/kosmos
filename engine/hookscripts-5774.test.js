@@ -965,7 +965,7 @@ test('kosmos#8451: eval\'s arguments are a command line, and one Kosmos cannot r
     assert.deepEqual([line(c).runPaths, line(c).unsafe], [['/H/x.sh'], []], c);
   }
   assert.match(String(line('eval "$CMD"').unsafe), /given to eval, made when the command runs/);
-  assert.match(String(line('eval "$(/opt/env.sh)"').unsafe), /given to eval/);
+  assert.deepEqual(line('eval "$(/opt/env.sh)"').unsafe, ['a command given to eval, made when the command runs'], 'said once');
   assert.deepEqual(line('eval "$(/opt/env.sh)"').runPaths, ['/opt/env.sh'], 'the command inside is still read');
   assert.match(String(line('cd /opt && eval "cd /plug" && ./x.sh').unsafe), /a cd moved to that Kosmos cannot read/, 'eval runs in this shell, so its cd moves the line');
   assert.deepEqual(line('eval "export PATH=/p:$PATH"; lint').runPaths, ['/p/lint'], 'and so does a PATH it sets');

@@ -12,6 +12,8 @@ mean depends on where Git is installed.
    assignment), and hid the path from checks for a slash (code after -e or -c, awk's program, a glued -r, --from=).
    `shellValue` fills it in with forward slashes instead, the same file, as Git Bash does with /c/...
    Rejected: rewriting only lines read again (the first version); review 1 found five more places.
+   Review 2 caught what that first lost: a folder put on PATH through a variable Git Bash does not convert, which the
+   split at the colon had named by luck. Each drive folder in a PATH is now named whole too, on its own drive.
    Two more fixes the same cases needed: a backslash typed in an assignment's value is real (bash does not read a value
    twice), and a path inside code keeps its drive, so a home on D: is not read on the agent folder's C:.
 2. **Every system: eval was not read.** Its arguments are read as a command line, with its input. A part made when the
