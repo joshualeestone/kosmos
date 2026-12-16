@@ -537,7 +537,10 @@ test('#5358 source: the Path is the user\'s, read unexpanded, written as the kin
   assert.match(write, /env\.SetValue\("Path", after, kind\);/, 'the Path is not written back as the kind it was');
   assert.doesNotMatch(CODE, /\bsetx\b/i, 'setx cuts a Path at 1024 characters');
   assert.doesNotMatch(CODE, /SetEnvironmentVariable\("Path"/, 'SetEnvironmentVariable(User) expands nothing and rewrites the kind');
-  const refresh = method('RefreshWindowsRegistration');
+  // kosmos#10482: the steps live in RegisterHere, shared by a launch (RefreshWindowsRegistration) and the board's
+  // --refresh-registration, so the order is read there and the launch must still go through it.
+  assert.match(method('RefreshWindowsRegistration'), /RegisterHere\(root\)/, 'a launch no longer runs the registration steps');
+  const refresh = method('RegisterHere');
   assert.ok(refresh.indexOf('AddBinToUserPath(root)') > refresh.indexOf('RegisterUninstallEntry('), 'the Path entry is not added after the Apps entry that remembers it');
   assert.ok(refresh.indexOf('RegisterUninstallEntry(') > -1, 'the refresh no longer writes the Apps entry');
   const uninstall = method('Uninstall');
