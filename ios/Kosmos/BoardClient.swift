@@ -1789,7 +1789,14 @@ final class BoardClient: ObservableObject {
         let webDocument = Board.isWebDocument(name: a.name, type: a.type)
         let epoch = chatEpoch
         #if DEBUG
-        if let sample = sampleFile(a) { return sample }
+        if let sample = sampleFile(a) {
+            // kosmos#11267: KOSMOS_SAMPLE_FILE_DELAY_MS=<n> makes each sample file arrive n ms late, so the swipe's later files
+            // come after the viewer is open, as they do from a real Mac (WebFileUITests.testAMessagesFilesSwipeInOneViewer).
+            if let ms = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FILE_DELAY_MS"].flatMap(UInt64.init), ms > 0 {
+                try? await Task.sleep(nanoseconds: ms * 1_000_000)
+            }
+            return sample
+        }
         #endif
         guard let held = admitted, let request = Board.attachmentRequest(mac: held.url, path: a.url),
               let (data, answer) = await env.send(request), epoch == chatEpoch,
@@ -1807,6 +1814,23 @@ final class BoardClient: ObservableObject {
             try data.write(to: file, options: [.atomic, .completeFileProtection])
             #else
             try data.write(to: file, options: [.atomic])
+            #endif
+            return file
+        } catch { return nil }
+    }
+
+    // kosmos#11267: what the swipe shows in place of a file that could not be fetched: a short note, saved as a file of its
+    // own in the files folder (so closed removes it as it removes a fetched one). Nil if even that cannot be written.
+    func notFetched(_ a: Board.Attachment) -> URL? {
+        let folder = env.files.appendingPathComponent("not-fetched-" + a.id, isDirectory: true)
+        let file = folder.appendingPathComponent("Not opened.txt")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Its words name the file, so it is kept as a fetched file is (iOS only: macOS refuses the option).
+            #if os(iOS)
+            try Data(Board.swipeNotFetched(a.name).utf8).write(to: file, options: [.atomic, .completeFileProtection])
+            #else
+            try Data(Board.swipeNotFetched(a.name).utf8).write(to: file, options: [.atomic])
             #endif
             return file
         } catch { return nil }
@@ -2040,11 +2064,25 @@ final class BoardClient: ObservableObject {
             UIColor(red: 0.95, green: 0.95, blue: 0.93, alpha: 1).setFill(); ctx.fill(CGRect(x: 600, y: 210, width: 120, height: 160))
         }
     }
+    // kosmos#11267: a sample photo, numbered by its colour and its dots (n of them), so each page of the swipe is told apart
+    // in a picture. Drawn, never a real photo.
+    nonisolated static func samplePhoto(_ n: Int, size: CGSize) -> Data? {
+        let hues: [UIColor] = [UIColor(red: 0.29, green: 0.47, blue: 0.67, alpha: 1), UIColor(red: 0.40, green: 0.60, blue: 0.42, alpha: 1),
+                               UIColor(red: 0.78, green: 0.52, blue: 0.30, alpha: 1), UIColor(red: 0.58, green: 0.42, blue: 0.66, alpha: 1)]
+        return UIGraphicsImageRenderer(size: size).pngData { ctx in
+            hues[(max(n, 1) - 1) % hues.count].setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor(white: 1, alpha: 0.18).setFill(); ctx.fill(CGRect(x: 0, y: size.height * 0.7, width: size.width, height: size.height * 0.3))
+            UIColor.white.setFill()
+            let d = size.width / 10
+            for i in 0..<max(n, 1) { ctx.cgContext.fillEllipse(in: CGRect(x: d + CGFloat(i) * d * 1.6, y: d, width: d, height: d)) }
+        }
+    }
     // The sample chats' files, drawn here so no real file is ever in a picture.
     private func sampleThumbnail(_ a: Board.Attachment) -> Data? {
         // kosmos#9644: and the picture Eli's sample answer in a room carries (RoomStore.sampleConfirmAndAnswer).
         guard a.id == RoomStore.sampleAnswerFile
                 || sampleThreads.values.contains(where: { $0.rows.contains { $0.attachments.contains(a) } }) else { return nil }
+        if let n = Self.samplePhotoNumber(a) { return Self.samplePhoto(n, size: CGSize(width: 128, height: 128)) }   // kosmos#11267
         let size = CGSize(width: 128, height: 128)
         return UIGraphicsImageRenderer(size: size).pngData { ctx in
             UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
@@ -2054,10 +2092,24 @@ final class BoardClient: ObservableObject {
         }
     }
     #endif
+    // kosmos#11267: which of the sample photos (KOSMOS_SAMPLE_PHOTOS) this is, 1 to 4, or nil.
+    nonisolated static func samplePhotoNumber(_ a: Board.Attachment) -> Int? {
+        guard a.kind == "image", a.id.count == 24, a.id.hasPrefix("5a6d0c1e2f3a4b5c6d7e8fa"), let n = Int(a.id.suffix(1)), (1...4).contains(n) else { return nil }
+        return n
+    }
     private func sampleFile(_ a: Board.Attachment) -> URL? {
         guard sampleThreads.values.contains(where: { $0.rows.contains { $0.attachments.contains(a) } }) else { return nil }
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FILE"] == "fail" { return nil }
         let folder = env.files.appendingPathComponent(a.id, isDirectory: true)
+        #if canImport(UIKit)
+        // kosmos#11267: the sample photos are written as the pictures they are, so Quick Look shows them.
+        if let n = Self.samplePhotoNumber(a), let png = Self.samplePhoto(n, size: CGSize(width: 1200, height: 900)) {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent("venue-\(n).png")
+            try? png.write(to: file)
+            return file
+        }
+        #endif
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // kosmos#8953: a web page is written as itself, naming the probe address (KOSMOS_SAMPLE_WEBFILE_PROBE) in a sample of
         // the ways a page can load something, so WebFileUITests can show that none of them reaches it.
@@ -2227,7 +2279,19 @@ final class BoardClient: ObservableObject {
         let cleoFiles = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_WEBFILE"] == "1"
             ? cleo.replacingOccurrences(of: #""preview":null}]}"#, with: #""preview":null},{"id":"5a6d0c1e2f3a4b5c6d7e8f92","name":"Launch page.html","type":"text/html","size":2048,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f92","preview":null},{"id":"5a6d0c1e2f3a4b5c6d7e8f93","name":"Chart.svg","type":"image/svg+xml","size":512,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f93","preview":null}]}"#)
             : cleo
-        if let t = Board.parseThread(Data(cleoFiles.utf8)) { sampleThreads["cleo"] = t }
+        // kosmos#11267: KOSMOS_SAMPLE_PHOTOS=1 adds a message with four photos and a PDF to Cleo's chat, for the swipe through
+        // a message's files (WebFileUITests.testAMessagesFilesSwipeInOneViewer, the design shots). The photos are drawn here (samplePhoto).
+        let photoFile = { (n: Int) -> String in
+            let id = String(format: "5a6d0c1e2f3a4b5c6d7e8fa%d", n)
+            return #"{"id":"\#(id)","name":"Venue \#(n).jpg","type":"image/jpeg","size":\#(180000 + n * 1000),"kind":"image","url":"/api/attachment/\#(id)","preview":"/api/attachment/\#(id)/preview"}"#
+        }
+        let photos = #",{"at":"2026-10-22T16:20:00Z","text":"Photos from the venue visit, and the floor plan.","from":"cleo","attachments":["#
+            + (1...4).map(photoFile).joined(separator: ",")
+            + #",{"id":"5a6d0c1e2f3a4b5c6d7e8fb0","name":"Floor plan.pdf","type":"application/pdf","size":96000,"kind":"pdf","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8fb0","preview":null}]}"#
+        let cleoPhotos = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_PHOTOS"] == "1"
+            ? cleoFiles.replacingOccurrences(of: #"{"at":"2026-10-22T16:12:00Z""#, with: String(photos.dropFirst()) + #",{"at":"2026-10-22T16:12:00Z""#)
+            : cleoFiles
+        if let t = Board.parseThread(Data(cleoPhotos.utf8)) { sampleThreads["cleo"] = t }
         // kosmos#11129: KOSMOS_SAMPLE_DMPIN=1 pins Dana's newest reply as the current decision, pinned by the person, for the
         // strip's design shots.
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN"] == "1", let row = sampleThreads["dana"]?.rows.last(where: { $0.who == .agent }) {

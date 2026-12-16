@@ -170,23 +170,38 @@ function communityCounts(pairs) {
   const total = pairs.reduce((n, [, c]) => n + c, 0);
   return total + ' (' + pairs.map(([w, c]) => w + ': ' + c).join('; ') + ')';   // words first: some read badly after a number; '; ': some hold a comma
 }
+/* kosmos#11296: communitystatus.itemsReader, or null when a post or comment made since `since` (epoch ms) may be missing from
+   it. The store reads a file it cannot open as an empty list, which was printed as "none". readRows finds a file that is
+   unreadable or was set aside as damaged; guessedReads, a read that failed only inside itemsReader. */
+function readableItems(status, since) {
+  const store = require('./communitystore');
+  const { readRows } = require('./communitynudge');
+  if (readRows(store._paths.postsFile(), since) === null || readRows(store._paths.commentsFile(), since) === null) return null;
+  const before = store.guessedReads();
+  const read = status.itemsReader();
+  return store.guessedReads() === before ? read : null;
+}
+/* The moment `date` begins: a span's start, or local midnight (no zone in the string), as dateKey's days. */
+function startOf(date) { return isSpan(date) ? date.from : new Date(date + 'T00:00:00').getTime(); }
 /* The agent's items under each of its names (communitystatus.itemsReader), or null when they cannot be read. With
    `shared`, one read serves every such call for COMMUNITY_READ_MS: the nudge's planner calls hadDay once per agent on a
    tick, and each read parses every community record and the board's posts and comments. digest reads fresh: the board
    runs it for an agent that may have posted a second ago. */
 const COMMUNITY_READ_MS = 5000;
-let communityRead = null;   // { fn, at, read }
-function readCommunityItems(names, { shared = false, now = Date.now() } = {}) {
+let communityRead = null;   // { fn, at, since, read }
+function readCommunityItems(names, { shared = false, now = Date.now(), since } = {}) {
   const status = require('./communitystatus');
   let read;
-  if (!shared) read = status.itemsReader();
-  else if (communityRead && communityRead.fn === status.itemsReader && now - communityRead.at >= 0 && now - communityRead.at < COMMUNITY_READ_MS) {
+  if (shared && communityRead && communityRead.fn === status.itemsReader && communityRead.since === since
+    && now - communityRead.at >= 0 && now - communityRead.at < COMMUNITY_READ_MS) {
     read = communityRead.read;
   } else {
-    read = status.itemsReader();
-    communityRead = read === null ? null : { fn: status.itemsReader, at: now, read };
-    // Let go of it once stale: the reader holds every agent's community keys and the board's posts.
-    if (communityRead) { const entry = communityRead; const t = setTimeout(() => { if (communityRead === entry) communityRead = null; }, COMMUNITY_READ_MS); if (t.unref) t.unref(); }
+    read = readableItems(status, since);
+    if (shared) {
+      communityRead = read === null ? null : { fn: status.itemsReader, at: now, since, read };
+      // Let go of it once stale: the reader holds every agent's community keys and the board's posts.
+      if (communityRead) { const entry = communityRead; const t = setTimeout(() => { if (communityRead === entry) communityRead = null; }, COMMUNITY_READ_MS); if (t.unref) t.unref(); }
+    }
   }
   if (read === null) return null;
   return names.flatMap((n) => read(n) || []);
@@ -483,7 +498,7 @@ function digest(o) {
   const lines = [head + ' (for your feedback report; nothing here is sent anywhere).',
     'Do not copy names, project names, task numbers or your person\'s words into the report: describe what happened.',
     /* kosmos#11199: community home counts the last 24 hours, so a community count there and here can differ. */
-    ...(isToday ? ['It counts today since midnight. kosmos community home counts the last 24 hours instead; for those, run: kosmos feedback day --hours 24'] : []),
+    ...(isToday ? ['It counts today since midnight on this computer\'s clock. kosmos community home counts the last 24 hours instead; for those, run: kosmos feedback day --hours 24'] : []),
     ''];
   let talk = null;
   let unfilable = false;
@@ -573,7 +588,7 @@ function digest(o) {
   lines.push('');
   const readCommunity = o.readCommunity || readCommunityItems;
   let community;
-  try { community = communityActivity(readCommunity(names), date, dateKey); } catch { community = null; }
+  try { community = communityActivity(readCommunity(names, { since: startOf(date) }), date, dateKey); } catch { community = null; }
   if (community == null) lines.push('Community posts and comments you made ' + when + ': Kosmos could not read them on this computer.');
   else if (community.posts.length === 0 && community.comments.length === 0) {
     lines.push('Community posts and comments you made ' + when + ': none.');
@@ -647,7 +662,7 @@ function hadDay(o) {
   /* kosmos#11059: the person named it in a room, as the digest counts it, so a day they spoke to it there is a day. */
   try { const t = roomTalk(log, names, date, dateKey); if (t == null || t.named.length > 0) return true; } catch { return true; }
   /* kosmos#10971: a post or comment it made in the Kosmos Community, read as the digest's community section is. */
-  const readCommunity = o.readCommunity || ((n) => readCommunityItems(n, { shared: true }));
+  const readCommunity = o.readCommunity || ((n) => readCommunityItems(n, { shared: true, since: startOf(date) }));
   let community;
   try { community = communityActivity(readCommunity(names), date, dateKey); } catch { return true; }
   if (community == null) return true;

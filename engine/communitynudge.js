@@ -121,15 +121,17 @@ const sameAgent = (a, b) => key(a) === key(b);
 const within = (iso, now) => { const t = Date.parse(iso); return Number.isFinite(t) && t > now - DAY_MS && t <= now + 60 * 1000; };
 
 /* A store file read directly (never through loadJson, which answers an unreadable file with [] and moves it aside: a
-   guessed 0 and a side effect). [] for no file; null when it cannot be read, is not a list, or a quarantined copy sits
-   beside it (the earlier rows are in that copy, so a count from the fresh file would be too low: postTimesAll's rule). */
-function readRows(file) {
+   guessed 0 and a side effect). [] for no file and no such copy; null when it cannot be read, is not a list, or a quarantined copy sits
+   beside it (the earlier rows are in that copy, so a count from the fresh file would be too low: postTimesAll's rule).
+   kosmos#11296: `since` (epoch ms) is where the caller's count begins. A copy set aside before then holds no row it asks for,
+   so it is passed over (postTimesAll takes no such time and minds every copy); its name carries the moment. */
+function readRows(file, since = -Infinity) {
   let rows;
-  try { rows = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return e && e.code === 'ENOENT' ? [] : null; }
+  try { rows = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (!(e && e.code === 'ENOENT')) return null; rows = []; }
   if (!Array.isArray(rows)) return null;
   try {
     const base = path.basename(file) + '.corrupt-';
-    if (fs.readdirSync(path.dirname(file)).some((f) => f.startsWith(base))) return null;
+    if (fs.readdirSync(path.dirname(file)).some((f) => f.startsWith(base) && !(parseInt(f.slice(base.length), 10) < since))) return null;
   } catch { /* the folder went: the read above already answered */ }
   return rows;
 }
@@ -164,7 +166,8 @@ function localCounts(agentKey, now, sinceShown = null) {
   let comments = null;
   let queuedComments = null;
   let agedOut = null;   // kosmos#8895: set only when the last showing's time is given
-  const c = readRows(communitystore._paths.commentsFile());
+  const from = Math.min(now, Number.isFinite(sinceShown) ? sinceShown : now) - DAY_MS;   // the earliest row counted below
+  const c = readRows(communitystore._paths.commentsFile(), from);
   if (c !== null && sent && csent && cdels) {
     // The service ids of this agent's own posts: an answer on your own post is a reply, not one of the two.
     const own = new Set(Object.values(sent).filter((r) => r && sameAgent(r.agent, agentKey) && typeof r.remoteId === 'string' && r.remoteId).map((r) => key(r.remoteId)));
@@ -204,7 +207,7 @@ function localCounts(agentKey, now, sinceShown = null) {
     queuedComments = new Set(mine.filter(waiting).map((r) => key(r.remotePostId)).filter((k) => !counted.has(k))).size;
   }
   let posts = null;
-  const p = readRows(communitystore._paths.postsFile());
+  const p = readRows(communitystore._paths.postsFile(), from);
   if (p !== null && sent && dels) {
     posts = p.filter((r) => r && typeof r === 'object' && !(r.author && r.author.type === 'user') && sameAgent(postAgent(r), agentKey)
       && within(r.receivedAt, now) && isPublic(sent[String(r.id)], dels, String(r.id))).length;
@@ -345,4 +348,4 @@ async function nudge(agentKey, { postId = null, now = Date.now(), vote = false, 
   }
 }
 
-module.exports = { nudge, countsPhrase, agedSentence, COUNTS_UNCHANGED, COMMENT_TIE_BREAK, noteFollowed, noteUnfollowed, localCounts, accountRefused, followsFile, shownName, DAY_MS };
+module.exports = { nudge, countsPhrase, agedSentence, COUNTS_UNCHANGED, COMMENT_TIE_BREAK, noteFollowed, noteUnfollowed, localCounts, readRows, accountRefused, followsFile, shownName, DAY_MS };

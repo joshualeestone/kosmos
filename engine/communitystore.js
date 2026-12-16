@@ -111,6 +111,10 @@ function quarantineCorrupt(file) {
   }
 }
 
+/* kosmos#11296: how many reads here answered the fallback for a file that IS there (unreadable, or damaged). Reads are
+   synchronous, so a caller that finds it unchanged around its own reads knows none of them was guessed. */
+let guessedReads = 0;
+
 // Read a JSON collection, defaulting to `fallback`. A MISSING file is a clean
 // fallback (fresh install). A CORRUPT file is different: returning `fallback`
 // and letting the next insert overwrite it would silently DISCARD every prior
@@ -124,6 +128,7 @@ function loadJson(file, fallback) {
   try {
     raw = fs.readFileSync(file, 'utf8');
   } catch (e) {
+    if (!(e && e.code === 'ENOENT')) guessedReads += 1;
     return fallback; // missing: clean fallback, nothing to preserve
   }
   try {
@@ -134,12 +139,14 @@ function loadJson(file, fallback) {
     // than a later TypeError. `null` counts as wrong-shape too (it is not the
     // fallback collection), so it is quarantined, not silently accepted.
     if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed) !== Array.isArray(fallback)) {
+      guessedReads += 1;
       quarantineCorrupt(file);
       return fallback;
     }
     return parsed;
   } catch (e) {
     // Present but unparseable: preserve the bytes before any write clobbers them.
+    guessedReads += 1;
     quarantineCorrupt(file);
     return fallback;
   }
@@ -863,6 +870,7 @@ module.exports = {
   publishedServiceComments,
   markServiceCommentNotSent,
   markAgentNotSent,
+  guessedReads: () => guessedReads,   // kosmos#11296
   serviceComments,
   commentMeta,
   publicFeed,

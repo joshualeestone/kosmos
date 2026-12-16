@@ -21,6 +21,7 @@ struct RoomView: View {
     @Environment(\.openURL) private var openURL   // #8625: Report opens a mail to Kosmos
     let openPage: (URL) -> Void
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize   // kosmos#11267: the swipe viewer's "3 of 6" at the app's size
     @State private var draft = ""
     // kosmos#7348: the box's text at the last post and when, so the box filling back with it is cleared again (as the chat).
     @State private var lastSent: (text: String, at: Date)?
@@ -140,6 +141,7 @@ struct RoomView: View {
     @State private var fileStates: [String: FileCardState] = [:]
     @State private var previewURL: URL?
     @State private var openedFile: URL?
+    @StateObject private var swipe = MessageFilesViewer()   // kosmos#11267: a post's files, swiped through
     // The first scroll to the newest row has happened: only then may the top of the room ask for an older page (a
     // first layout from the top would otherwise load one at once and move the reader off the newest posts).
     @State private var settledAtBottom = false
@@ -470,6 +472,7 @@ struct RoomView: View {
             fileStates = [:]
             previewURL = nil
             openedFile = nil
+            swipe.close()   // kosmos#11267
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background { loop?.cancel(); loop = nil } else if phase == .active && visible && loop == nil { start() }
@@ -772,10 +775,12 @@ struct RoomView: View {
 
     // kosmos#7062: a post's file, fetched from the computer and shown by filePreview, exactly as the chat opens one
     // (ChatView.openFile), one file at a time.
-    private func openFile(_ f: Board.Attachment) {
-        guard f.gone == nil, !fileStates.values.contains(.loading), previewURL == nil else { return }   // kosmos#11014
+    // kosmos#11267: `among` is the post's files; with more than one to show, the viewer swipes through them, as the chat's.
+    private func openFile(_ f: Board.Attachment, among: [Board.Attachment]) {
+        guard f.gone == nil, !fileStates.values.contains(.loading), previewURL == nil, !swipe.isOpen else { return }   // kosmos#11014
         fileStates[f.id] = .loading
         let opened = client.chatEpoch
+        let many = Board.swipeFiles(among, tapped: f)
         Task {
             let file = await client.fetchFile(f)
             // Signed out, another account or another Mac while it came: the file belongs to the one before (review 1,
@@ -786,7 +791,8 @@ struct RoomView: View {
             // is hidden from VoiceOver), so nothing more is posted here, as in the chat (review 3: it was said twice).
             guard let file else { return }
             // Left the room while it came: nothing will show it, so it goes now.
-            if visible { openedFile = file; previewURL = file } else { client.closed(file) }
+            guard visible else { client.closed(file); return }
+            if let many { swipe.open(many.files, start: many.start, first: file, client: client, typeSize: typeSize) } else { openedFile = file; previewURL = file }
         }
     }
 
@@ -2802,7 +2808,7 @@ struct RoomBubble: View {
             // (kosmos#7062), saying what the card would: opening, another file opening, failed, or opens on the board.
             // kosmos#11014: not for a file the Mac no longer holds (the post's label reads the card's words for it).
             ForEach(Array(row.attachments.enumerated()).filter { $0.element.gone == nil }, id: \.offset) { _, f in
-                Button(fileActionName(f)) { openFile(f) }
+                Button(fileActionName(f)) { openFile(f, row.attachments) }
             }
             // kosmos#10605 (review 3): the post's links, its text's and its tables' and the preview card's (kosmos#7864
             // slice 2, named from the address's own host, never the page's site name), as one Links action, as in a chat.
@@ -2944,7 +2950,7 @@ struct RoomBubble: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(row.attachments.enumerated()), id: \.offset) { _, f in
                         FileCard(file: f, thumbnail: thumbnails[f.id], state: fileStates[f.id] ?? .ready,
-                                 waiting: fileStates.values.contains(.loading) && fileStates[f.id] != .loading, open: { openFile(f) })
+                                 waiting: fileStates.values.contains(.loading) && fileStates[f.id] != .loading, open: { openFile(f, row.attachments) })
                     }
                 }
                 .padding(.top, words.isEmpty ? 0 : 2)
@@ -2987,7 +2993,7 @@ struct RoomBubble: View {
     // board draws pjAttachmentCards after the post's body.
     var thumbnails: [String: Data] = [:]
     var fileStates: [String: FileCardState] = [:]
-    var openFile: (Board.Attachment) -> Void = { _ in }
+    var openFile: (Board.Attachment, [Board.Attachment]) -> Void = { _, _ in }   // kosmos#11267: the file and its post's files
     // kosmos#7864 slice 2: the picture of the post's link preview, once the client has it through the Mac.
     var previewImage: CGImage? = nil
     @Environment(\.openURL) private var openURLHere

@@ -1,4 +1,5 @@
 import SwiftUI
+import QuickLook   // kosmos#11267: MessageFilesViewer
 
 // kosmos#7016 (slice 3b, part 2): a file an agent sent, as a card inside its bubble that opens in Quick Look, built to
 // Mona Lisa's slice 3b spec, section 3, and the board's pjAttachmentCard. What a row's files are and how they are named
@@ -373,5 +374,210 @@ struct FileCard: View {
             // kosmos#11014: so does a file the Mac no longer holds, in place of an earlier tap's failure (openFile refuses it).
             Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || file.gone != nil ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || file.gone != nil ? nil : lines)   // the warning is never cut off
         }
+    }
+}
+
+// kosmos#11267 (Josh 12-16): a message's files in one full-screen Quick Look, swiped left and right in the message's order,
+// starting at the one tapped, its title saying where the person is ("3 of 6"). Which files take part is
+// Board.swipeFiles; one file alone still opens through filePreview, as before.
+//
+// The tapped file is fetched before the viewer opens (its card shows that); the others are fetched after, nearest first
+// (Board.swipeFetchOrder), one at a time, so opening is as quick as opening one file. A page whose file has not come
+// yet shows Quick Look's own wait and is drawn when it comes. A file that could not be fetched shows a short note
+// instead (BoardClient.notFetched). Every file it fetched is removed from the phone when it closes, as one file is.
+@MainActor
+final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+    private final class Item: NSObject, QLPreviewItem {
+        var previewItemURL: URL?
+        let previewItemTitle: String?
+        init(title: String) { previewItemTitle = title }
+    }
+
+    private var files: [Board.Attachment] = []
+    private var items: [Item] = []
+    private var kept: [URL] = []
+    private var asked = Set<Int>()   // pages Quick Look asked for before their file came: drawn again when it comes
+    private weak var controller: QLPreviewController?
+    // iOS 26's Quick Look shows the item's title ("3 of 6") only while its bars are on screen, and a photo opens with them
+    // hidden (CI runs 49833557201 and 49841742108). So the viewer has a label of its own that shows while the bars are
+    // hidden, and hides while Quick Look's own title is there, so the place is always shown once. Earlier iOS keeps its
+    // bars, and its title says the same.
+    private weak var placeLabel: UILabel?
+    private var fetching: Task<Void, Never>?
+    private var watch: Timer?
+    private var client: BoardClient?
+    private var epoch = 0
+    @Published private(set) var isOpen = false
+
+    // Shows `list` from `start`, whose file `first` is already fetched; the rest are fetched while it is open.
+    func open(_ list: [Board.Attachment], start: Int, first: URL, client: BoardClient, typeSize: DynamicTypeSize) {
+        guard !isOpen, list.indices.contains(start), let top = Self.topController() else { client.closed(first); return }
+        self.client = client
+        epoch = client.chatEpoch
+        files = list
+        items = list.indices.map { Item(title: Board.swipePlace($0, of: list.count)) }
+        items[start].previewItemURL = first
+        kept = [first]
+        asked = []
+        let ql = FilesPreviewController()
+        ql.dataSource = self
+        ql.delegate = self
+        ql.currentPreviewItemIndex = start
+        // Review 1: the viewer is kept alive by Quick Look (the data source and delegate are weak), so its files go
+        // when Quick Look goes, even if the chat or room that opened it has gone first.
+        let id = ObjectIdentifier(ql)
+        ql.gone = { [self] in end(id) }
+        controller = ql
+        isOpen = true
+        top.present(ql, animated: true) { [weak self, weak ql] in
+            // Review 2: closed while it was still sliding in (a dismiss then can be ignored), so it goes now; its files are gone.
+            guard let self, self.isOpen else { if ql?.presentingViewController != nil { ql?.dismiss(animated: false) }; return }
+            // Review 1: a present UIKit refused (another screen was mid-change) leaves no viewer, so nothing would end it.
+            guard self.controller === ql, ql?.presentingViewController == nil else { return }
+            self.finish()
+        }
+        if #available(iOS 26, *) { addPlace(to: ql, typeSize: typeSize) }
+        // Quick Look says nothing when the person swipes, so the page shown is looked at while it is open: one that was
+        // asked for before its file came is drawn again once the file is there.
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.redrawIfCome() }
+        }
+        RunLoop.main.add(t, forMode: .common)   // review 1: also while a swipe is being dragged
+        watch = t
+        let order = Board.swipeFetchOrder(start: start, count: list.count)
+        fetching = Task { [weak self] in
+            for i in order {
+                guard let self, self.isOpen, !Task.isCancelled else { return }
+                let got = await client.fetchFile(list[i])
+                guard self.isOpen, !Task.isCancelled, self.epoch == client.chatEpoch else { if let got { client.closed(got) }; return }
+                guard let file = got ?? client.notFetched(list[i]) else { continue }
+                self.items[i].previewItemURL = file
+                self.kept.append(file)
+                if self.controller?.currentPreviewItemIndex == i { self.asked.remove(i); self.controller?.refreshCurrentPreviewItem() }
+            }
+        }
+    }
+
+    // Signed out, another account or another computer, or the screen reset: closed at once, and its files go.
+    func close() {
+        guard isOpen else { return }
+        // Review 1: dismissed from the screen under it, so a share sheet or Markup open over the viewer goes with it.
+        (controller?.presentingViewController ?? controller)?.dismiss(animated: false)
+        finish()
+    }
+
+    // Quick Look said it is gone: ends the viewer it belongs to, never a newer one (review 1).
+    private func end(_ id: ObjectIdentifier) {
+        guard isOpen, let c = controller, ObjectIdentifier(c) == id else { return }
+        finish()
+    }
+
+    private func addPlace(to ql: QLPreviewController, typeSize: DynamicTypeSize) {
+        let label = PaddedLabel()
+        // kosmos#9832: at the app's own text size (passed from the opening view's SwiftUI environment), not the phone's.
+        let size = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))).pointSize
+        label.font = .systemFont(ofSize: size, weight: .semibold)
+        label.textColor = .label
+        label.backgroundColor = .secondarySystemBackground.withAlphaComponent(0.9)
+        label.layer.cornerRadius = 14
+        label.layer.masksToBounds = true
+        label.accessibilityIdentifier = "swipePlace"
+        label.translatesAutoresizingMaskIntoConstraints = false
+        ql.view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: ql.view.centerXAnchor),
+            label.topAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
+        ])
+        placeLabel = label
+        showPlace(ql.currentPreviewItemIndex)
+    }
+
+    private func showPlace(_ i: Int) {
+        guard let label = placeLabel, !files.isEmpty else { return }
+        let words = Board.swipePlace(min(max(i, 0), files.count - 1), of: files.count)
+        if label.text != words { label.text = words; label.accessibilityLabel = words }
+        // Quick Look's close button is on screen exactly when its bars (and its own title) are. If it cannot be found
+        // at all, the label stays: the place shown twice is better than not shown.
+        let barsShown = label.superview.flatMap { Self.findView(in: $0, id: "QLOverlayDoneButtonAccessibilityIdentifier") }
+            .map { Self.onScreen($0) } ?? false
+        label.isHidden = barsShown
+        label.superview?.bringSubviewToFront(label)
+    }
+
+    private static func findView(in v: UIView, id: String) -> UIView? {
+        if v.accessibilityIdentifier == id { return v }
+        for s in v.subviews { if let f = findView(in: s, id: id) { return f } }
+        return nil
+    }
+
+    private static func onScreen(_ v: UIView) -> Bool {
+        var cur: UIView? = v
+        while let c = cur { if c.isHidden || c.alpha < 0.05 { return false }; cur = c.superview }
+        return v.window != nil
+    }
+
+    private func redrawIfCome() {
+        guard let ql = controller else { finish(); return }   // review 1: gone without a word, so its files go now
+        let i = ql.currentPreviewItemIndex
+        showPlace(i)
+        if asked.contains(i), items.indices.contains(i), items[i].previewItemURL != nil {
+            asked.remove(i)
+            ql.refreshCurrentPreviewItem()
+        }
+    }
+
+    private func finish() {
+        fetching?.cancel(); fetching = nil
+        watch?.invalidate(); watch = nil
+        for f in kept { client?.closed(f) }
+        kept = []; items = []; files = []; asked = []
+        controller = nil
+        isOpen = false
+    }
+
+    nonisolated func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+        MainActor.assumeIsolated { items.count }
+    }
+
+    nonisolated func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+        MainActor.assumeIsolated {
+            let item = items.indices.contains(index) ? items[index] : Item(title: "")
+            if item.previewItemURL == nil { asked.insert(index) }
+            return item
+        }
+    }
+
+    nonisolated func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        MainActor.assumeIsolated { end(ObjectIdentifier(controller)) }
+    }
+
+    // The screen showing now, to present over: the key window's top presented controller.
+    private static func topController() -> UIViewController? {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first { $0.isKeyWindow }
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        return top
+    }
+}
+
+// kosmos#11267: the viewer's Quick Look, which says when it has left the screen for good: dismissed, or taken away with
+// the screen it was shown over. (Covered by a share sheet or Markup over it is not gone.)
+private final class FilesPreviewController: QLPreviewController {
+    var gone: (() -> Void)?
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isBeingDismissed || presentingViewController == nil || presentingViewController?.isBeingDismissed == true else { return }
+        let g = gone; gone = nil; g?()
+    }
+}
+
+// kosmos#11267: the viewer's "3 of 6", with room around the words.
+private final class PaddedLabel: UILabel {
+    override func drawText(in rect: CGRect) { super.drawText(in: rect.insetBy(dx: 12, dy: 4)) }
+    override var intrinsicContentSize: CGSize {
+        let s = super.intrinsicContentSize
+        return CGSize(width: s.width + 24, height: s.height + 8)
     }
 }

@@ -3245,6 +3245,64 @@ function heldSentence(shown, because) {
 }
 
 
+/* kosmos#11282: whether `g` (existingGuide's answer) is the OTHER computer's guide, come back as a folder with a
+   personal backup. Its folder stopped this Kosmos's own guide, and the list of restored agents leaves it out, because
+   this Kosmos makes its own: so there was none at all. Only all of these make it one: this Kosmos was made by a
+   restore, the folder carries the guide's marker, its startup job is PROVEN absent, and this Kosmos has no record of
+   it (restoredagents.known: no profile, not removed). A guide made here that lost its job has a profile, so it keeps
+   the answer below. Any doubt is no. */
+function fromRestore(g) {
+  if (!g || g.byBirth || g.job !== 'no') return false;
+  try {
+    const ra = require('./restoredagents');
+    // isHere reads a mark it cannot look at as restored, and known reads a damaged profile as none: both asked again here.
+    if (!ra.isHere() || !fs.lstatSync(path.join(path.dirname(store.ROOT), require('./restoreworld').RESTORED_MARK)).isFile()) return false;
+    try { JSON.parse(fs.readFileSync(store.profilePath(g.name), 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') return false; }
+    return ra.known(g.name) === false;
+  } catch { return false; }
+}
+
+/* Moves such a folder out of the agents' folder into this Kosmos's own, `old-guide-` and a random end, so the guide can
+   be made under its name. Never deleted. The new guide shows the old one's messages with the person, which are stored by
+   name; its Claude session and its own notes stay in the folder set aside. False when one could not be moved. */
+const OLD_GUIDE = 'old-guide-';
+function setAsideRestoredGuides(deps) {
+  for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
+    const g = existingGuide(candidate, deps);
+    if (!fromRestore(g)) continue;
+    try {
+      const to = path.join(path.dirname(store.ROOT), OLD_GUIDE + require('node:crypto').randomBytes(4).toString('hex'));
+      fs.renameSync(guideFolder(g.name), to);
+    } catch { return false; }
+  }
+  return true;
+}
+
+/* What the old guide made for the person goes into the new one's Files folder, where they see it and the next backup
+   takes it. Every folder set aside is looked at, not only this try's: a guide can be refused after the move (no runner
+   for the first model) and made by a later try. Never over a file already there; what cannot be moved stays. */
+function carryFiles(agentName) {
+  const real = (d) => { try { return fs.lstatSync(d).isDirectory(); } catch { return false; } };
+  const here = path.dirname(store.ROOT);
+  let folders = [];
+  try { folders = fs.readdirSync(here).filter((n) => n.startsWith(OLD_GUIDE)).map((n) => path.join(here, n)).filter(real); } catch { /* none */ }
+  const dir = folders.length ? guideFolder(agentName) : null;
+  if (!dir || !real(dir)) return;
+  const to = path.join(dir, 'Files');
+  for (const from of folders.map((f) => path.join(f, 'Files'))) {
+    try {
+      if (!real(from)) continue;
+      fs.mkdirSync(to, { recursive: true });
+      if (!real(to)) return;
+      for (const n of fs.readdirSync(from)) {
+        let there = true;
+        try { fs.lstatSync(path.join(to, n)); } catch (e) { there = !(e && e.code === 'ENOENT'); }
+        if (!there) { try { fs.renameSync(path.join(from, n), path.join(to, n)); } catch { /* stays where it is */ } }
+      }
+    } catch { /* stays where it is */ }
+  }
+}
+
 /* kosmos#8484: a guide already made under either name, as the seed's answer, or null when there is none. Both names
    are checked, so a guide under "Josh AI" (made when the person's own Josh held the first name) is found too.
    - with its startup job: adopted ({ seeded: true, adopted: true }), never made again;
@@ -3259,7 +3317,7 @@ function adoptExisting(deps) {
   const found = [];
   for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
     const g = existingGuide(candidate, deps);
-    if (!g) continue;
+    if (!g || fromRestore(g)) continue;   // kosmos#11282: not this Kosmos's guide; setAsideRestoredGuides moves it
     /* A guide the person removed (its job file stays on disk) is not adopted as here, and none is made beside it:
        it is put back, which is the person's choice. A removed list that cannot be read is not known either way. */
     let removed = 'unknown';
@@ -3332,6 +3390,8 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
   let connected;
   try { connected = !!hasConnectedAccount(); } catch { connected = false; }
   if (!connected) return { seeded: false, reason: 'no connected account to run the assistant on' };
+  /* kosmos#11282: only now, with a model to run one on. Not final: the next try moves it. */
+  if (!setAsideRestoredGuides(deps)) return { seeded: false, state: 'unclear', reason: 'the setup guide that came back from the backup could not be set aside' };
 
   let out;
   let name;
@@ -3411,6 +3471,7 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
 
   const avatarCopied = copyGuideAvatar(out.name || name, avatarDir);
   const marked = markGuideFolder(out.name || name);
+  if (require('./restoredagents').isHere()) carryFiles(out.name || name);   // kosmos#11282
   return { seeded: true, name: out.name || name, avatarCopied, marked };
 }
 

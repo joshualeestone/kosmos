@@ -216,7 +216,7 @@ test('#7875: the digest reminds the agent not to copy names or words into the re
 });
 
 test('#11199: today says which window it counts, and an asked day or stretch does not', () => {
-  const WINDOW = /It counts today since midnight\. kosmos community home counts the last 24 hours instead; for those, run: kosmos feedback day --hours 24/;
+  const WINDOW = /It counts today since midnight on this computer's clock\. kosmos community home counts the last 24 hours instead; for those, run: kosmos feedback day --hours 24/;
   assert.match(run({ readThread: () => [] }).join('\n'), WINDOW);
   assert.doesNotMatch(run({ readThread: () => [], asked: true }).join('\n'), WINDOW);
 });

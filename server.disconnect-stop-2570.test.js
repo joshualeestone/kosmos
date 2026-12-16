@@ -699,12 +699,19 @@ test('#2684: the Claude DELETE door removes the default by clearing its identity
   fs.writeFileSync(nodePath.join(dir, 'projects', 'keep.jsonl'), '{"kept":true}\n');
   fs.writeFileSync(nodePath.join(HOME, '.claude.json'),
     JSON.stringify({ oauthAccount: { emailAddress: 'main@example.com' }, numStartups: 3 }));
+  fs.writeFileSync(nodePath.join(dir, '.credentials.json'), 'made-up-11291');
   registeredNotRunning('mycroft', dir, 'claude');
   const r = await del('claude', { dir, stopAgents: true, remove: true });
   assert.equal(r.code, 200, 'the default is deletable via the remove door once its agent is stopped. body: ' + JSON.stringify(r.json));
   assert.equal(r.json.removed, true, 'removed');
   assert.match(String(r.json.because), /main Claude connection is removed/,
     'the delete-door message says the folder + history are kept, not that history goes with it');
+  /* kosmos#11291: the Delete door leaves Claude's saved sign-in too, so neither its sentence nor the stopped agent's
+     way back may say that the sign-in was cleared. */
+  assert.match(String(r.json.because), /This does not sign Claude out: any saved sign-in stays on this computer/);
+  assert.match(String(r.json.because), /it runs on the main folder, whose account you just removed, so give it another Claude account first\./);
+  assert.doesNotMatch(String(r.json.because), /cleared/);
+  assert.equal(fs.readFileSync(nodePath.join(dir, '.credentials.json'), 'utf8'), 'made-up-11291', 'the saved sign-in is untouched');
   const after = JSON.parse(fs.readFileSync(nodePath.join(HOME, '.claude.json'), 'utf8'));
   assert.ok(!('oauthAccount' in after), 'identity cleared');
   assert.equal(after.numStartups, 3, 'unrelated config preserved');

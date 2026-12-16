@@ -123,4 +123,50 @@ final class WebFileUITests: XCTestCase {
         app.buttons["Done"].tap()
         probe.listener.cancel()
     }
+
+    // kosmos#11267 (Josh 12-16): a message's files open in one viewer that swipes between them. Cleo's sample message with
+    // four photos and a PDF (KOSMOS_SAMPLE_PHOTOS=1); each sample file arrives 1.5 s late (KOSMOS_SAMPLE_FILE_DELAY_MS), so
+    // the pages swiped to come after the viewer is open, as from a real computer. The title says where the person is.
+    func testAMessagesFilesSwipeInOneViewer() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_PHOTOS": "1",
+                                 "KOSMOS_SAMPLE_FILE_DELAY_MS": "1500"]
+        app.launch()
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Venue 2.jpg")).firstMatch
+        if !card.waitForExistence(timeout: 15) { app.swipeDown() }
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "Venue 2.jpg's card is not in Cleo's chat")
+        // Review 2: where the card sits once the list has stopped moving (two reads apart agree).
+        var before = card.frame
+        for _ in 0..<10 { Thread.sleep(forTimeInterval: 0.3); let now = card.frame; if abs(now.minY - before.minY) < 0.5 { break }; before = now }
+        card.tap()
+        // The place is the viewer's own label (bars hidden) or Quick Look's title, "2 of 5, Actions Menu" (bars shown),
+        // and only ever one of them (review 1).
+        let places = { (words: String) in app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", words, words + ",")) }
+        let place = { (words: String) in places(words).firstMatch }
+        // Review 2: the viewer's label follows the bars on a 0.25 s tick, so "once" is waited for, not read at one instant.
+        let once = { (words: String) -> Bool in
+            let e = self.expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: places(words))
+            return XCTWaiter.wait(for: [e], timeout: 3) == .completed
+        }
+        XCTAssertTrue(place("2 of 5").waitForExistence(timeout: 20), "the viewer did not open on the photo tapped, saying 2 of 5")
+        XCTAssertTrue(once("2 of 5"), "the place is not shown exactly once with the bars hidden (\(places("2 of 5").count))")
+        shot(app, "11267-opened-2-of-5")
+        app.swipeLeft()
+        XCTAssertTrue(place("3 of 5").waitForExistence(timeout: 10), "a swipe left did not go to the next file (3 of 5)")
+        Thread.sleep(forTimeInterval: 2.5)   // its file comes 1.5 s late: the page is drawn again when it does
+        shot(app, "11267-swiped-3-of-5")
+        app.swipeRight(); app.swipeRight()
+        XCTAssertTrue(place("1 of 5").waitForExistence(timeout: 10), "two swipes right did not reach the first file (1 of 5)")
+        // The control: the title follows the page, so "2 of 5" is no longer shown on the first.
+        XCTAssertFalse(place("2 of 5").exists, "the title still says 2 of 5 on the first file")
+        // Quick Look's close is "Done" before iOS 26 and an X after it; either is the person's way out.
+        let close = app.buttons.matching(NSPredicate(format: "identifier == 'QLOverlayDoneButtonAccessibilityIdentifier' OR label ==[c] 'done' OR label ==[c] 'close'")).firstMatch
+        if !(close.exists && close.isHittable) { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }   // a tap brings the bars back
+        XCTAssertTrue(close.waitForExistence(timeout: 5) && close.isHittable, "the viewer has no Done or close button")
+        XCTAssertTrue(once("1 of 5"), "the place is not shown exactly once with the bars up (\(places("1 of 5").count))")
+        close.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 10) && card.isHittable, "closing did not come back to the chat")
+        // Review 1: the same place, not only the same chat: the card is where it was when it was tapped.
+        XCTAssertEqual(card.frame.minY, before.minY, accuracy: 2, "closing did not come back to the same place in the chat")
+    }
 }

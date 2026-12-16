@@ -242,7 +242,7 @@ function apiKeyStored(dir) {
 }
 
 /* kosmos#10943: A REMOVED DEFAULT ACCOUNT STAYS REMOVED. The default folder (~/.claude) is Claude Code's home, so
-   removing its account only clears the sign-in (#2684). That alone did not stick for the person: a Claude session still
+   removing its account only clears the account's details (#2684). That alone did not stick for the person: a Claude session still
    running on the folder can write its sign-in back, and then the row, its live check and its "sign in again" all
    return. So removing it also records WHICH account was removed, in Kosmos's own data folder, and while the default
    holds that same account `list()` leaves it out, which is what every live check, notice and move target reads.

@@ -44,12 +44,13 @@ final class DesignShotsUITests: XCTestCase {
         return sum / CGFloat(n * n) / 255
     }
 
-    private func keep(_ app: XCUIApplication, _ name: String, dark: Bool) {
+    private func keep(_ app: XCUIApplication, _ name: String, dark: Bool, side: Bool = true) {
         let shot = app.screenshot()
         let a = XCTAttachment(screenshot: shot); a.name = "design-shot-" + name + (dark ? "-dark" : "-light"); a.lifetime = .keepAlways; add(a)
         guard let b = brightness(shot.image) else { return XCTFail("\(name): the picture could not be read") }
         print("UI-NOTE design shot \(a.name ?? name): mean brightness of the top half \(b)")
         // One cut at the middle: a picture is either on the side its name says or it is not.
+        guard side else { return }
         if dark { XCTAssertLessThan(b, 0.5, "\(name): the picture named dark is not dark (mean brightness \(b))") }
         else { XCTAssertGreaterThan(b, 0.5, "\(name): the picture named light is not light (mean brightness \(b))") }
     }
@@ -108,6 +109,34 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(card.isHittable, "the loading card is not on screen")
             Thread.sleep(forTimeInterval: 1.0)   // the dots have drawn
             keep(app, "8058-file-loading", dark: dark)
+            app.terminate()
+        }
+    }
+
+    // kosmos#11267 (Josh 12-16): a message with several photos, and the viewer that swipes between them ("2 of 5", then the
+    // next one after a swipe), in light and in dark.
+    func testAMessagesFilesSwiped() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_PHOTOS": "1"], dark: dark)
+            let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Venue 2.jpg'")).firstMatch
+            if !card.waitForExistence(timeout: 15) { app.swipeDown() }
+            XCTAssertTrue(card.waitForExistence(timeout: 15), "Venue 2.jpg's card is not in Cleo's chat, so this would be a shot of no message")
+            Thread.sleep(forTimeInterval: 1.0)   // the photos' small pictures have drawn
+            keep(app, "11267-message-photos", dark: dark)
+            card.tap()
+            let place = { (w: String) in app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", w, w + ",")).firstMatch }
+            XCTAssertTrue(place("2 of 5").waitForExistence(timeout: 20), "the viewer did not open saying 2 of 5")
+            Thread.sleep(forTimeInterval: 1.0)
+            // Quick Look shows a photo on black in light and dark alike, so these two are not checked for their side.
+            keep(app, "11267-viewer-2-of-5", dark: dark, side: false)
+            app.swipeLeft()
+            XCTAssertTrue(place("3 of 5").waitForExistence(timeout: 10), "a swipe did not go to 3 of 5")
+            Thread.sleep(forTimeInterval: 1.5)
+            keep(app, "11267-viewer-3-of-5", dark: dark, side: false)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()   // its bars, with Quick Look's own title
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "11267-viewer-bars", dark: dark, side: false)
             app.terminate()
         }
     }
