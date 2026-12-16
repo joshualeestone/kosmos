@@ -1,5 +1,6 @@
 'use strict';
 // kosmos#11262: an iPhone upload asks App Store Connect first, and the hosted archive workflow holds no secret.
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
