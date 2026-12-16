@@ -23203,7 +23203,16 @@ const server = http.createServer(async (req, res) => {
           scattered: act.reading.scattered === true, partial: act.partial === true,
           ranges: act.reading.ranges.filter(([a, b]) => b - a < 24).map(([a, b]) => ({ from: a % 24, to: b % 24 })),
           inside: act.reading.inside, timezone: act.reading.tz || null } : null;
-        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' && seenKnown ? opened : null, ...(oa ? { answer: oa } : {}), active: activeJson }); return; }
+        /* kosmos#11233 slice 3: and whether the person's quiet hours hold now, until when (engine/quiethours.js). A failure
+           costs this line only, and reads as no quiet hours, which is what the agent knew before. */
+        let quietLine = null; let quietUntil = null;
+        try {
+          const qh = require('./engine/quiethours'); const st = store.readSettings();
+          quietLine = qh.statusSentence(st, nowInbox);
+          const end = quietLine ? qh.endsAt(nowInbox, st) : null;
+          quietUntil = end === null ? null : new Date(end).toISOString();
+        } catch { quietLine = null; quietUntil = null; }
+        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' && seenKnown ? opened : null, ...(oa ? { answer: oa } : {}), active: activeJson, quiet: quietUntil ? { until: quietUntil } : null }); return; }
         const ago = (v) => { const m = Math.max(0, Math.floor((nowInbox - ms(v)) / 60000)); return m < 1 ? 'just now' : m < 120 ? m + (m === 1 ? ' minute ago' : ' minutes ago') : m < 2880 ? Math.floor(m / 60) + ' hours ago' : Math.floor(m / 1440) + ' days ago'; };
         let t;
         if (state === 'not_sent') {
@@ -23226,6 +23235,7 @@ const server = http.createServer(async (req, res) => {
               : ' Kosmos cannot tell whether that answer reached your session.');
         }
         t += '\n' + (act && act.text ? act.text : 'Kosmos cannot tell right now when your person usually writes.');
+        if (quietLine) t += '\n' + quietLine;
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(t + '\n');
         return;
       }

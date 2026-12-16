@@ -57,3 +57,10 @@ test('a clock change: an end hour that does not exist that night ends at the fir
   // CONTROL, the night before: 2am exists and is the end.
   assert.equal(q.endsAt(at('2027-03-13T07:30:00Z'), c), at('2027-03-13T08:00:00Z'), '1:30 CST ends at 2:00 CST');
 });
+
+test('slice 3: the --status line names the end on the person\'s clock, and is null outside quiet hours or when off', () => {
+  assert.equal(q.statusSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T23:10:00Z')),
+    'It is your person\'s quiet hours until 7am their time: a reply sent now reaches their conversation at once, but does not buzz their phone until then.');
+  assert.equal(q.statusSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T12:00:00Z')), null, 'CONTROL: outside the hours');
+  assert.equal(q.statusSentence({ timezone: 'UTC', quietHours: null }, at('2026-12-16T23:10:00Z')), null, 'CONTROL: off');
+});
