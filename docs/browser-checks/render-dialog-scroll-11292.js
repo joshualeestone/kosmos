@@ -23,6 +23,7 @@ let pw;
 try { pw = require('playwright'); }
 catch { console.log('render-dialog-scroll-11292: playwright not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
 const { closeBrowserBounded, childPidsOf } = require('./lib-bounded-close.js');
+const { pastFirstRun } = require('./lib-past-firstrun.js');
 
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
 const SIZES = [[1280, 720], [1024, 640], [844, 390], [390, 664]];
@@ -40,9 +41,9 @@ async function open(browser, w, h) {
   });
   await page.goto(PAGE);
   await page.waitForTimeout(400);
-  // A bare board opens first run's welcome (#firstrun, z-index 60), which makes the rest of the page inert. Close it with
-  // Escape, as other checks do (hiding it by attribute leaves the page inert), and say so if anything is still inert.
-  if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+  // A bare board opens first run's welcome (#firstrun, z-index 60), which makes the rest of the page inert. Get past it the
+  // shared way (hiding it by attribute leaves the page inert), and say so if anything is still inert.
+  await pastFirstRun(page);
   const inert = await page.evaluate(() => Array.from(document.querySelectorAll('body > *')).filter((n) => n.inert).map((n) => n.id || n.tagName));
   if (inert.length) say(false, 'first run closed and nothing is left inert', inert.join(', '));
   return { page, errs };
