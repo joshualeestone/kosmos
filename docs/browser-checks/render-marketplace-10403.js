@@ -951,7 +951,7 @@ const screen = (page) => page.evaluate(() => {
     const art = {};
     for (const f of fs.readdirSync(ART)) if (f.endsWith('.webp')) art[f] = 'data:image/webp;base64,' + fs.readFileSync(path.join(ART, f)).toString('base64');
     // Looked at enlarged: at that size the art itself is bright there (a stripe, a dot, a ring, a word, Family Budget's
-    // own rim), not a cut corner. Named by size, so the same corner is still checked at every size not named.
+    // own rim), not a cut corner. In WebKit at 1x a trace of the cut corner greys that rim at one corner: too faint to see. Named by size, so the same corner is still checked at every size not named.
     const ITSELF = ['row:budget-vs-actual-icon.webp@0', 'row:budget-vs-actual-icon.webp@2', 'under:budget-vs-actual-icon.webp@0',
       'under:budget-vs-actual-icon.webp@2', 'under:refund-desk-icon.webp@1', 'page:budget-vs-actual-icon.webp@0', 'page:budget-vs-actual-icon.webp@2', 'page-phone:budget-vs-actual-icon.webp@0', 'page-phone:budget-vs-actual-icon.webp@2', 'page-phone:family-budget-icon.webp@3',
       'row:family-budget-icon.webp@3', 'page:family-budget-icon.webp@2', 'page:family-budget-icon.webp@3',
