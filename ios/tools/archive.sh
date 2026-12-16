@@ -7,6 +7,9 @@
 #
 #   ios/tools/archive.sh --build <N>            archive + export an .ipa, then check it
 #   ios/tools/archive.sh --build <N> --upload   the same, then upload that build to App Store Connect
+#   ios/tools/archive.sh --build <N> --from-archive <kosmos-ios-N.tar> [--upload]
+#                                               compile nothing: sign and check (and upload) the unsigned archive that
+#                                               .github/workflows/ios-archive.yml made on a hosted Mac (kosmos#11262)
 #   ios/tools/archive.sh --check-config         only the signing-settings checks below, then stop
 #
 # It refuses io.kosmos.app under any team but Kosmos Agent Manager, Inc.'s (#6262, #4089).
@@ -27,7 +30,8 @@
 # well to be safe.
 #
 # --build is required: App Store Connect refuses a build number it has seen before, so the number is
-# chosen on purpose for every upload rather than read from the project.
+# chosen on purpose for every upload rather than read from the project. With --upload, App Store Connect is asked first
+# whether it would take this version and build number (asc-open.js), so a refusal comes before the archive, not after it.
 #
 # The Team ID comes from ios/Signing.xcconfig and nowhere else. Signing is automatic by default, so the Mac
 # running this needs Xcode signed in to an Apple ID on that team (Xcode, Settings, Accounts), or an
@@ -46,6 +50,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 ios=$(cd "$here/.." && pwd)
 
 build=""
+from=""
 upload=0
 check_only=0
 # The signing settings this run reads: the project's own file. ios/tools/test-archive-config.sh points the
@@ -58,6 +63,7 @@ xcconfig="${KOSMOS_IOS_XCCONFIG:-$ios/Signing.xcconfig}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --build) [ $# -ge 2 ] || { echo "archive.sh: --build needs a number" >&2; exit 2; }; build="$2"; shift 2 ;;
+    --from-archive) [ $# -ge 2 ] && [ -n "$2" ] || { echo "archive.sh: --from-archive needs the .tar the workflow made" >&2; exit 2; }; from="$2"; shift 2 ;;
     --upload) upload=1; shift ;;
     --check-config) check_only=1; shift ;;   # run the signing-settings checks below, then stop
     -h|--help) sed -n '2,/^[^#]/p' "$0" | sed '$d'; exit 0 ;;   # the whole header, however long
@@ -136,6 +142,10 @@ if [ "$check_only" -eq 1 ]; then
   exit 0
 fi
 
+if [ -n "$from" ] && [ -z "${KOSMOS_IOS_PROFILE+x}" ]; then
+  echo "archive.sh: --from-archive signs by hand: KOSMOS_IOS_PROFILE and KOSMOS_IOS_NOTICE_PROFILE must name the two App Store profiles." >&2
+  exit 2
+fi
 
 auth=(-allowProvisioningUpdates)
 if [ "$upload" -eq 1 ] && [ -z "${ASC_KEY_PATH:-}" ]; then
@@ -178,11 +188,25 @@ manual=()
 while IFS= read -r line; do manual+=("$line"); done < "$out/build-settings"
 [ -z "${KOSMOS_IOS_PROFILE:-}" ] || echo "== signing by hand: Apple Distribution, profiles '$KOSMOS_IOS_PROFILE' and '$KOSMOS_IOS_NOTICE_PROFILE' (extension)"
 
-echo "== archive: team $team, build $build"
-xcodebuild -project "$ios/Kosmos.xcodeproj" -scheme Kosmos -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath "$archive" \
-  DEVELOPMENT_TEAM="$team" KOSMOS_BUNDLE_ID="$bundle" \
-  CURRENT_PROJECT_VERSION="$build" ${manual[@]+"${manual[@]}"} "${auth[@]}" archive
+# The version App Store Connect will see: the archive's own when it is already built, else the project's one value.
+if [ -n "$from" ]; then
+  echo "== take $from"
+  version=$("$here/adopt-archive.sh" "$from" "$out" "$team" "$bundle" "$build")
+else
+  version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION = \(.*\);$/\1/p' "$ios/Kosmos.xcodeproj/project.pbxproj" | sort -u)
+fi
+if [ "$upload" -eq 1 ]; then
+  echo "== ask App Store Connect about $version ($build)"
+  node "$here/asc-open.js" "$ASC_KEY_PATH" "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$bundle" "$version" "$build"
+fi
+
+if [ -z "$from" ]; then
+  echo "== archive: team $team, build $build"
+  xcodebuild -project "$ios/Kosmos.xcodeproj" -scheme Kosmos -configuration Release \
+    -destination 'generic/platform=iOS' -archivePath "$archive" \
+    DEVELOPMENT_TEAM="$team" KOSMOS_BUNDLE_ID="$bundle" \
+    CURRENT_PROJECT_VERSION="$build" ${manual[@]+"${manual[@]}"} "${auth[@]}" archive
+fi
 
 echo "== export"
 xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
