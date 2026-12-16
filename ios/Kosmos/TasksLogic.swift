@@ -501,6 +501,10 @@ enum Tasks {
         "other": "Kosmos needs you to look at it.",
     ]
 
+    // kosmos#11284: a decision row's button, in PJ_NEEDS_WHY's word for the reason: "Answer" only when the agent it opens
+    // (the first one waiting) asked a question; a stalled delivery or a lost connection has nothing to answer.
+    static func decisionAct(_ t: Board.TaskRow) -> String { t.waitingOn.first?.reason == "question" ? "Answer" : "Open" }
+
     // The row's lines under its title, stacked as tskRow stacks them (review 1: not one line per group, so a decision
     // row that is a missed run or a built task keeps its reason): the agents on it (In progress, Assigned), the
     // ready-to-check phrase, then the wait line, the who line, the schedule line and the built line, each when it

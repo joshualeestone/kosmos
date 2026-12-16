@@ -385,7 +385,7 @@ struct TasksView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAction(named: Text("Answer")) { answerAgent(a.who) }
             Button { answerAgent(a.who) } label: {
-                answerWord(onBoard: answersOnBoard(a.who)).font(.footnote.weight(.semibold)).foregroundColor(Palette.card)
+                answerWord("Answer", onBoard: answersOnBoard(a.who)).font(.footnote.weight(.semibold)).foregroundColor(Palette.card)
                     .padding(.horizontal, 14).padding(.vertical, 6)
                     .background(Capsule().fill(Palette.primary))
                     .frame(minHeight: 44).contentShape(Rectangle())   // review 3 of #7797: a 44pt tap area, the capsule as it was
@@ -412,24 +412,25 @@ struct TasksView: View {
         let said = Tasks.spokenLines([line, whoLeft, newInput])
         let large = typeSize >= .accessibility1
         let decision = t.state == "decision" && !t.waitingOn.isEmpty
+        let act = Tasks.decisionAct(t)   // kosmos#11284
         return VStack(alignment: .leading, spacing: 6) {
             Button { open(t) } label: { rowText(t, line: line, whoLeft: whoLeft, newInput: newInput, crumb: crumb, projectShown: projectShown, large: large) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Tasks.spoken(t, line: said, projectShown: projectShown)
                     + (crumb ? ", " + Tasks.partOf(t) : ""))
                 .accessibilityHint("Opens the task")
-                .modifier(AnswerAction(on: decision) { answer(t) })
+                .modifier(AnswerAction(on: decision, word: act) { answer(t) })
                 .modifier(LeaveMissedAction(on: leaveMissed != nil && !leavingMissed && Tasks.offersLeaveMissed(t)) { leaveMissed?(t) })   // review 2: not while one is in the air
             if decision {
                 Button { answer(t) } label: {
-                    answerWord(onBoard: t.waitingOn.first.map { answersOnBoard($0.who) } ?? false)
+                    answerWord(act, onBoard: t.waitingOn.first.map { answersOnBoard($0.who) } ?? false)
                         .font(.footnote.weight(.semibold)).foregroundColor(Palette.card)
                         .padding(.horizontal, 14).padding(.vertical, 6)
                         .background(Capsule().fill(Palette.primary))
                         .frame(minHeight: 44).contentShape(Rectangle())   // review 3 of #7797: a 44pt tap area, the capsule as it was
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Answer")   // kosmos#8957: never the board icon's symbol name
+                .accessibilityLabel(act)   // kosmos#8957: never the board icon's symbol name
                 .accessibilityHint(t.waitingOn.first.map { answersOnBoard($0.who) } ?? false ? "" : "Opens the chat")   // the note says it
                 if t.waitingOn.first.map({ answersOnBoard($0.who) }) ?? false { OpensOnBoardNote() }   // kosmos#8957
             }
@@ -538,9 +539,9 @@ struct TasksView: View {
     }
 }
 
-// kosmos#8957: "Answer", with the board icon when it opens the computer's board.
-private func answerWord(onBoard: Bool) -> Text {
-    onBoard ? Text("Answer") + Text(" ") + Text(Image(systemName: Board.boardIcon)) : Text("Answer")
+// kosmos#8957: the button's word ("Answer" or "Open"), with the board icon when it opens the computer's board.
+private func answerWord(_ word: String, onBoard: Bool) -> Text {
+    onBoard ? Text(word) + Text(" ") + Text(Image(systemName: Board.boardIcon)) : Text(word)
 }
 
 // kosmos#10161 review 1: Leave it as a VoiceOver action on the row too, beside Answer, so it is reached from the row.
@@ -551,12 +552,13 @@ private struct LeaveMissedAction: ViewModifier {
         if on { content.accessibilityAction(named: Text("Leave it for the next run"), run) } else { content }
     }
 }
-// A decision row's Answer, also as a custom accessibility action (the spec), only on a row that has one.
+// A decision row's button, also as a custom accessibility action (the spec), only on a row that has one.
 private struct AnswerAction: ViewModifier {
     let on: Bool
+    let word: String
     let run: () -> Void
     @ViewBuilder func body(content: Content) -> some View {
-        if on { content.accessibilityAction(named: Text("Answer"), run) } else { content }
+        if on { content.accessibilityAction(named: Text(word), run) } else { content }
     }
 }
 
