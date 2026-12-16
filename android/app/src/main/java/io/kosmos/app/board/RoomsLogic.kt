@@ -382,6 +382,10 @@ object Rooms {
         val unverified: Boolean = false,
         /** Agents this post addressed that have not answered here yet, names shown. */
         val unanswered: List<String> = emptyList(),
+        /** kosmos#11317: where a post stands with each agent it went to, by session: has it, held for it, never got it. */
+        val given: List<String> = emptyList(),
+        val waiting: List<String> = emptyList(),
+        val missed: List<String> = emptyList(),
         val refusal: Refusal? = null,
         /** kosmos#8046 (audit item 1): a post's link preview (server.js withPreviews; never on an outside row, #3311). */
         val preview: LinkPreview.Preview? = null,
@@ -393,10 +397,6 @@ object Rooms {
          */
         val corrects: String? = null,
         val replacedBy: String? = null,
-        /** kosmos#11317: where a post stands with each agent it went to, by session: has it, held for it, never got it. */
-        val given: List<String> = emptyList(),
-        val waiting: List<String> = emptyList(),
-        val missed: List<String> = emptyList(),
     ) {
         /** What a run is grouped by: the person, an agent, an outside sender; Kosmos never groups. */
         val sender: String get() = when (kind) {
@@ -471,8 +471,8 @@ object Rooms {
                     val byPerson = row["operator"] == true
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
                         preview = LinkPreview.parse(row["preview"]), atRaw = atRaw,
-                        corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id),
-                        given = strings(row["given"]), waiting = strings(row["waiting"]), missed = strings(row["missed"]))
+                        corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id))
+                        .copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = strings(row["missed"]))
                 }
                 "external" -> {
                     val words = row["text"] as? String ?: return@forEach
