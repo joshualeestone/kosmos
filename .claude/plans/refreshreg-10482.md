@@ -27,6 +27,17 @@ through a rollback and an in-app update; one plain launch of Kosmos.exe put it b
   recorded in the Apps key, the length limit, the broadcast) took several rounds; a node port would be a second copy.
   This is the `--check-run-folder` pattern. Rejected: a node port of AddBinToUserPath; restarting the person's open
   window after an update (it would close a window in use).
+- Known trade-off, accepted: the board does not wait for the Kosmos.exe it starts, and on Windows a child outlives its
+  parent, so for its short life (under a few seconds) it holds its own image in the install folder. An update or
+  rollback swap that began in that moment would meet a held file, retry for its bound (1 to 2 s) and stop as `held`,
+  which the next board start finishes; nothing is lost, but the stop names "a program may still be running" rather than
+  this step. It cannot overlap the updater's own confirm-or-roll-back of a new board: the step runs after the board
+  listens, so a board that runs it answers. The automatic update downloads and stages for many seconds before any swap.
+  What remains is a person pressing Roll back or Update within a second or two of a board start. Rejected: having the
+  swap find and wait for (or end) such a child, which puts process enumeration into the updater's critical path for a
+  window this small. What would change it: a `held` update traced to this step.
+- A plain Kosmos.exe launch now registers twice: once in its own launch duties, then again when the board it starts
+  runs this step. Harmless (the steps change nothing the second time) at the cost of one more short run.
 - Run at EVERY board start, not once per version: the step is idempotent (the shortcut is skipped when unchanged since
   #11106, the Path is written only when it changes, the Apps entry is rewritten as every launch already does), and a
   per-version marker would be one more piece of state to get wrong. Cost: one short Kosmos.exe run per board start.
