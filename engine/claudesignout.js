@@ -31,14 +31,18 @@ function setRunner(fn) { runner = typeof fn === 'function' ? fn : null; }
 
 /**
  * Whether the real Claude's main folder may be another one than the account this board shows. AGENT_WORKFORCE_HOME and
- * AGENT_WORKFORCE_CLAUDE_CONFIG move what Kosmos reads and not what Claude uses, so a board on a sandbox would sign out
- * the real person. Under the test runner the answer is always yes.
+ * AGENT_WORKFORCE_CLAUDE_CONFIG move what Kosmos reads and not what Claude uses, and a changed HOME may still reach the
+ * real person's Keychain, so a board on a sandbox could sign out the real person. Under the test runner, or when the
+ * real home cannot be read, the answer is always yes.
  */
 function elsewhere() {
   if (process.env.NODE_TEST_CONTEXT) return true;
   if (process.env.AGENT_WORKFORCE_CLAUDE_CONFIG) return true;
-  const home = process.env.AGENT_WORKFORCE_HOME;
-  return Boolean(home) && path.resolve(home) !== path.resolve(os.homedir());
+  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  try {
+    const real = norm(os.userInfo().homedir);
+    return norm(os.homedir()) !== real || norm(process.env.AGENT_WORKFORCE_HOME || os.homedir()) !== real;
+  } catch { return true; }
 }
 
 function runLogout(env) {
@@ -64,6 +68,7 @@ async function once() {
   if (ran && ran.err && ran.err.code === 'ENOENT') {
     return { state: STATES.REFUSED, because: 'We could not find Claude Code on this computer, so nothing was signed out.' };
   }
+  sub.resetCache();   // what was read before the logout is no longer the answer
   const after = await sub.checkLive();
   if (after.state === sub.STATE.NONE) return { state: STATES.SIGNED_OUT, already: false, because: 'Claude is signed out on this computer.' };
   if (after.state === sub.STATE.CONNECTED) return { state: STATES.STILL, because: 'Claude is still signed in on this computer.' };

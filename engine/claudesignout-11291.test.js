@@ -92,3 +92,14 @@ test('kosmos#11291: a board on a test folder never signs the real Claude out', a
   try { const r2 = await so.signOutMain(); assert.equal(r2.state, 'refused'); assert.match(r2.because, /test folder/); }
   finally { if (ctx !== undefined) process.env.NODE_TEST_CONTEXT = ctx; delete process.env.AGENT_WORKFORCE_CLAUDE_BIN; }
 });
+
+test('kosmos#11291: a changed HOME alone is refused too: the real Keychain could still be behind it', async () => {
+  const had = { ctx: process.env.NODE_TEST_CONTEXT, home: process.env.HOME, prof: process.env.USERPROFILE, kos: process.env.AGENT_WORKFORCE_HOME };
+  const put = (k, v) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+  sub.setRunner(() => said(true));
+  process.env.AGENT_WORKFORCE_CLAUDE_BIN = path.join(SANDBOX, 'no-such-claude');   // if the guard fails, nothing real can run
+  delete process.env.NODE_TEST_CONTEXT; delete process.env.AGENT_WORKFORCE_HOME;
+  process.env.HOME = SANDBOX; process.env.USERPROFILE = SANDBOX;
+  try { const r = await so.signOutMain(); assert.equal(r.state, 'refused'); assert.match(r.because, /test folder/); }
+  finally { put('NODE_TEST_CONTEXT', had.ctx); put('HOME', had.home); put('USERPROFILE', had.prof); put('AGENT_WORKFORCE_HOME', had.kos); delete process.env.AGENT_WORKFORCE_CLAUDE_BIN; }
+});

@@ -288,7 +288,7 @@ test('#2684: the default row renders a LIVE Disconnect (identity-clear) and keep
     'the DEFAULT row lost its data-forget, so its live Disconnect cannot fire');
   assert.match(onDefault, /data-forget-provider="claude"/, 'the DEFAULT Disconnect lost its provider marker');
   // its title states the #2684 kept-folder consequence, not the old refusal.
-  assert.match(onDefault, /Removes this account from Kosmos\. This does not sign Claude out: any saved sign-in stays on this computer.*Kosmos keeps it hidden until you press Show it/,
+  assert.match(onDefault, /Removes this account from Kosmos\. Unless you choose to sign Claude out too, any saved sign-in stays on this computer.*Kosmos keeps it hidden until you press Show it/,
     'the DEFAULT title no longer states what removing it does (kosmos#10943)');
   // kosmos#10943: the default row's control reads as removal, and its spoken name says so too (WCAG 2.5.3).
   assert.match(onDefault, />Remove<\/button>$/, 'the DEFAULT row lost its Remove label');
