@@ -72383,8 +72383,9 @@ function tcGoToTeam(auto) {
       }
     }
     /* Review 5: a poll that changes a card rebuilds it, so the focused card is replaced and focus drops to the
-       page. While the mark is up, focus goes back to the same agent's new card, unless the person moved it. */
-    if (live && focused && first && !first.isConnected) {
+       page; #11271: so does one that moves the card. While the mark is up, focus goes back to the same agent's card,
+       unless the person moved it. */
+    if (live && focused && first && (!first.isConnected || document.activeElement === document.body)) {
       const again = [...document.querySelectorAll(sel)].find((e) => e.dataset.agent === first.dataset.agent && e.offsetParent);
       const at = document.activeElement;
       if (again && (!at || at === document.body)) { const t = again.querySelector('.namego') || again; if (t === again) { again.tabIndex = -1; tabbed.add(again); } t.focus({ preventScroll: true }); first = again; }
