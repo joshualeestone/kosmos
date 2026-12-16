@@ -464,7 +464,7 @@ test('behind the wall the agents\' own homes cannot be read; an agy agent\'s own
 const LOG_SEARCH_CAP = 5000;
 /* One non-empty file under `folder` that opens outside the wall, searched a few folders deep (the power log keeps its
    files under Library/, none at the top), or null. Links are neither followed nor returned; at most LOG_SEARCH_CAP
-   entries are looked at, so a large tree with nothing openable costs a bounded walk. The
+   entries are looked at, so a large tree with nothing openable costs a bounded walk. Of those, the
    file written to last comes first: macOS removes the oldest, and the log store's first name was the next to go
    (kosmos#11302). */
 function openableFileUnder(folder) {
@@ -509,7 +509,7 @@ test('#10260: each log folder is a folder on this computer, and the folder above
   assert.equal(beside.status, 0, 'ON: the folder above the log store still lists');
 });
 /* kosmos#11302: the file and the control's read of it. macOS can remove a log file between the search and the read, so a
-   read that fails is tried once more on a fresh search. Null when there is no file to read. */
+   read that fails, or finds the file emptied, is tried once more on a fresh search. Null when there is no file to read. */
 function controlRead(folder, find = openableFileUnder) {
   let got = null;
   for (let i = 0; i < 2; i++) {
@@ -517,21 +517,27 @@ function controlRead(folder, find = openableFileUnder) {
     if (!file) return got;
     const run = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/head', '-c', '1', file], { encoding: 'buffer' });
     got = { file, run };
-    if (run.status === 0) return got;
+    if (run.status === 0 && run.stdout.length === 1) return got;
   }
   return got;
 }
 test('#11302: a log file removed between the search and the read is looked for again', { skip: LOG_SANDBOX_SKIP }, () => {
   const dir = fs.mkdtempSync(nodePath.join(SANDBOX, 'Logs-'));
-  for (const [n, at] of [['0003', 1000], ['0002', 2000], ['0001', 3000]]) { // the names count the other way on purpose
+  for (const [n, at] of [['0001', 1000], ['0002', 3000], ['0003', 2000]]) { // the newest is neither the first name nor the last
     fs.writeFileSync(nodePath.join(dir, n), 'x'); fs.utimesSync(nodePath.join(dir, n), at, at);
   }
-  assert.equal(nodePath.basename(openableFileUnder(dir)), '0001', 'the newest, whatever its name');
+  assert.equal(nodePath.basename(openableFileUnder(dir)), '0002', 'the newest, whatever its name');
   let searches = 0;
   const got = controlRead(dir, (d) => { const f = openableFileUnder(d); if (++searches === 1) fs.unlinkSync(f); return f; });
   assert.equal(got.run.status, 0, String(got.run.stderr));
-  assert.equal(nodePath.basename(got.file), '0002');
+  assert.equal(nodePath.basename(got.file), '0003');
   assert.equal(searches, 2);
+  // Emptied between the two, as a database's side file can be: `head` succeeds on it and gives nothing.
+  searches = 0;
+  fs.writeFileSync(nodePath.join(dir, '0004'), 'x');
+  const full = controlRead(dir, (d) => { const f = openableFileUnder(d); if (++searches === 1) fs.truncateSync(f); return f; });
+  assert.equal(full.run.stdout.length, 1);
+  assert.equal(nodePath.basename(full.file), '0003');
   // Gone both times: the failed read comes back, for the control to say so.
   assert.notEqual(controlRead(dir, () => nodePath.join(dir, 'never')).run.status, 0);
   assert.equal(controlRead(fs.mkdtempSync(nodePath.join(SANDBOX, 'NoLogs-'))), null);
