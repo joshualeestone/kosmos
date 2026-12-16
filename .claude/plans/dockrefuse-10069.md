@@ -13,7 +13,9 @@
 - An answer to macOS's question drops the answer kept for five minutes, so the Dock follows it at the next count.
 - Nothing on the page changes. Settings > App icon already says why the number is missing, from the refusal itself.
 
-Rejected: reading the Dock's own label to check. It can raise a permission prompt on the person's screen.
+Rejected: reading the Dock's own label again to check. The one read on the card was made through macOS's accessibility labels; doing it from a process that has not been allowed can raise a permission prompt on the person's screen.
+
+Left as it is: an answer already being fetched in the same few milliseconds as the person's own answer can put the old value back, for at most five minutes. Before this change every answer waited that long. A counter would close it, for more code than the case is worth.
 
 ## Tests
 - Eight new rows in `--kosmos-app-badge-selftest` (24 to 32), which the bundle build runs. Compiled and run on Mortals: 32 of 32. With the old rule put back, the rows for a refusal whose badge setting is not off fail.
