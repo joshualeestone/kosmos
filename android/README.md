@@ -3,7 +3,8 @@
 > **The app this module builds now is the native shell (#8046).** `MainActivity` is the launcher: a native (Jetpack
 > Compose) shell with native screens (the Agents list, the chat, Projects) and the board's other pages in one WebView
 > inside it, the same hybrid the iPhone app ships. It keeps the app's identity, signing and Play listing. The Trusted Web
-> Activity described below (`KosmosLauncherActivity`) was removed in #11304, since nothing could start it any more; the sections about it describe how the app worked before #8046 and the parts still shared
+> Activity described below (`KosmosLauncherActivity`) was removed in #11304, since nothing could start it any
+> more; the sections about it describe how the app worked before #8046 and the parts still shared
 > (the address rule, `OpenAddressActivity`, the icons, assetlinks). The plan and its decisions are in
 > `.claude/plans/android-shell-8046.md`.
 >
@@ -332,7 +333,7 @@ Any web page or app can fire that intent, so the app binds it to its own launch:
 the old TWA launcher put a fresh per-launch nonce in the sign-in page's launch
 URL (`#kosmos-app=<hex>`), the page sent it back, and only a matching nonce opens the
 address as a TWA; any other choice opens in a plain Custom Tab. That launcher was removed
-in #11304, so nothing saves a nonce now and an install made since #8046 always gets the Custom Tab. Adding the address as a
+in #11304, so nothing saves a nonce now. Adding the address as a
 trusted origin would not be enough: Chrome verifies a TWA's launch address against its
 own `assetlinks.json`, and every Mac's vouches for this app. The page hands off only
 when it holds a nonce, so an older app keeps the web behaviour.
