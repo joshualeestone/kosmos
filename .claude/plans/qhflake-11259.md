@@ -39,11 +39,14 @@ answer, before kai's) still separates ada's time from kai's.
 
 ## Proof
 
-- Posting slowed by 1 s (a wait added before every post, in a throwaway copy): the new file 16 of 16; the old file
+- Posting slowed by 1 s (a wait added before every post, in a throwaway copy): the new file 17 of 17 (the timer test
+  included: it moves the clock from where it stands after the reply, not from the earlier setting); the old file
   (origin/main) 9 of 16 fail, including both from the card.
-- Three behaviours broken in `engine/phonenotify.js`, each turns its test red: the end push sent with the end time
-  instead of the answer's; no Mac chance at the end; the person having written ignored.
-- 3 runs of the file: 16 of 16, about 9 s each.
+- Behaviours broken in `engine/phonenotify.js`, each turns its own test red: the end push sent with the end time
+  instead of the answer's; no Mac chance at the end; the person having written ignored; the hold never waking early
+  (the "computer slept" test); no icon-number recount on hold; the end timer always waiting the 5-minute wake (the new
+  timer test).
+- The file: 17 of 17, about 4 s a run.
 
 ## Not done
 

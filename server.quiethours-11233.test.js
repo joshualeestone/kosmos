@@ -208,7 +208,8 @@ test('the computer slept past the end: the hold wakes, asks again, and sends; wh
 test('the hold\'s own timer sends at the end, with no wake in between', async () => {
   quietEndingIn(AHEAD);
   const id = await reply('ada', 'Done');
-  shift += AHEAD - 50;   // the module's clock moves to 50 ms before the end
+  const t = Date.now() + shift;   // the module's clock now, however long the reply took
+  shift += Math.floor(t / 3600000) * 3600000 + 3600000 - 50 - t;   // to 50 ms before the end
   phonenotify.quietRecheck();   // the hold arms its timer for the 50 ms left (the 5-minute wake is longer)
   assert.equal(phonenotify.quietHeldForTests(), 1, 'sent before the end');
   await until(() => ids().length > 0, 5000);
