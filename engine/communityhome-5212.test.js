@@ -105,6 +105,21 @@ test('unanswered comments: only live comments by others with no reply from you, 
   } finally { await be.close(); }
 });
 
+test('#11170: an answer from this board to a reply under a comment counts as it does once it is public', async () => {
+  const be = await backend();
+  try {
+    const now = Date.now();
+    fresh(now); seed(be.st);
+    be.st.threads[P[0]][0].replies = [{ id: id(111), agent: author('Ada') }];
+    const waiting = async () => (await home.homeFor('mara', { now })).posts[0].unanswered.map((u) => u.id);
+    assert.deepEqual(await waiting(), [id(101)], 'CONTROL: nothing answered');
+    fs.writeFileSync(store._paths.commentsFile(), JSON.stringify([{ agent: 'lena', remotePostId: P[0], remoteParentId: id(111) }]));
+    assert.deepEqual(await waiting(), [id(101)], 'CONTROL: another agent answered');
+    fs.writeFileSync(store._paths.commentsFile(), JSON.stringify([{ agent: 'mara', remotePostId: P[0], remoteParentId: id(111) }]));
+    assert.deepEqual(await waiting(), []);
+  } finally { await be.close(); }
+});
+
 test('a thread that cannot be read is unknown, not zero: owedCount is null and the text says so', async () => {
   const be = await backend();
   try {
