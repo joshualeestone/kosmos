@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Asks App Store Connect whether it would take a build with this version and build number, before anything is compiled
- * or signed for an upload (kosmos#11262). Apple refuses a version it has already approved (1.0 since 2026-12-10) and a
+ * Asks App Store Connect whether it would take a build with this version and build number, so a
+ * refusal comes early (kosmos#11262). Apple refuses a version it has already approved (1.0 since 2026-12-10) and a
  * build number it has seen, and says so only at the upload, after a whole archive. Reads only; archive.sh --upload runs it.
  *
  *   node ios/tools/asc-open.js <key.p8> <key id> <issuer id> <bundle id> <version> <build>
@@ -64,14 +64,14 @@ async function main([keyPath, keyId, issuer, bundle, version, build]) {
   try {
     const get = async (p) => {
       const r = await fetch(API + p, { headers: { authorization: auth }, signal: AbortSignal.timeout(30000) });
-      if (!r.ok) throw new Error(`App Store Connect answered ${r.status}`);
+      if (!r.ok) throw new Error(`it answered ${r.status} for ${p}`);
       return r.json();
     };
     const why = refusal({ version, build, ...(await read(get, bundle)) });
     if (why) { console.error('asc-open: Apple would refuse this upload: ' + why); return 1; }
     console.log(`asc-open: App Store Connect is open for ${version} (${build})`);
     return 0;
-  } catch (e) { console.error('asc-open: could not ask App Store Connect: ' + e.message); return 2; }
+  } catch (e) { console.error('asc-open: could not ask App Store Connect: ' + e.message + (e.cause && e.cause.code ? ` (${e.cause.code})` : '')); return 2; }
 }
 
 module.exports = { compareVersions, refusal, read, main };
