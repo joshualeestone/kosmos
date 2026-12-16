@@ -412,6 +412,20 @@ function inside(child, parent) {
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 }
 
+/* kosmos#11281: a Kosmos whose rooms came back is set up. It opened on "Welcome to Kosmos", over all of it, because the
+   record that setup is finished (engine/firstrun.js) is the old computer's and is never in a backup. So the restore
+   writes this Kosmos's own, in the form firstrun.complete() does. Last, so one that stopped part way has none; only
+   with a list of rooms, because without one the welcome still has its "Getting started" room to make. Best effort:
+   without it the person sees the welcome, as before. */
+function setUp(dataDir) {
+  try {
+    if (!fs.lstatSync(path.join(dataDir, 'projects.json')).isFile()) return;
+    const flag = path.join(dataDir, 'first-run.json');
+    try { fs.lstatSync(flag); return; } catch (e) { if (!certainlyAbsent(e)) return; }
+    store.saveFlushed(flag, `${JSON.stringify({ completedAt: new Date().toISOString() }, null, 2)}\n`);
+  } catch { /* the welcome shows */ }
+}
+
 /* kosmos#10517: moves the restored `board` files into the new Kosmos's data folder (dataDir), each only if its path is
    on engine/backupboard.js's allowlist, checked here again because a snapshot's paths are chosen by whoever made it: a
    planted board.token stays in the restore folder, shown as kept, and is never written where the board reads it. Never
@@ -547,6 +561,7 @@ function finishBoard(restoreDir, dataDir, projectsDir, beat = () => {}, markerDi
     try { if (!fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* kept */ }
   };
   prune(src);
+  setUp(dataDir);
   return ended(Object.assign({ restored, left }, roomsRepointed !== undefined ? { roomsRepointed, roomsMissingFolder } : {}, because ? { because } : {}));
 }
 
