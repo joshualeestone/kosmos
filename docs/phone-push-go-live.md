@@ -362,9 +362,10 @@ archive.sh uses).
 
 **What to have settled before the first upload (decisions are named where they are someone's; the facts are checked):**
 - **Version.** The version comes from `MARKETING_VERSION` in `ios/Kosmos.xcodeproj/project.pbxproj`
-  (1.0 since kosmos#7352, to match the App Store version prepared for submission), and the build number
-  from `ios/tools/archive.sh --build N`. Josh can change the version the store shows at submission; the
-  build must then carry the same one. The build number must go up on every upload.
+  (1.1 since kosmos#11260), and the build number from `ios/tools/archive.sh --build N`. Josh can change the
+  version the store shows at submission; the build must then carry the same one. Once a version is on sale
+  (1.0 has been since 2026-12-10), raise `MARKETING_VERSION` before the next upload: Apple takes no new build
+  under a version already out. The build number must go up on every upload.
 - **Export compliance (encryption).** Set in the code since #6262: `ITSAppUsesNonExemptEncryption
   = false` in `ios/Kosmos-Info.plist`, so a TestFlight upload does not stop at Apple's question. It
   is item 1 of "First buildable slice" in kosmos #6262's card body (Splinter's brief). It is a
