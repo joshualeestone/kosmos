@@ -7248,21 +7248,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
        switch is Settings > Computer > App icon (#4025): off, the board serves counts.waiting as null
        and the badge clears. UNUserNotificationCenter needs a real bundle, so a bare binary
        (a selftest, the prototype build) skips the question. */
+    /* kosmos#10069: PURE. Whether macOS draws a Dock number for Kosmos. The two settings are asked apart: on the fleet Mac
+       (0.8.62) macOS refused Kosmos's notifications and the app, asking only badgeSetting, still logged "shows 779";
+       with the same refusal the Dock had been read with no number. An app that has never asked (.notDetermined,
+       .notSupported) shows it, as it always did. */
+    static func badgeAllowed(status: UNAuthorizationStatus, badge: UNNotificationSetting) -> Bool {
+        return status != .denied && badge != .disabled
+    }
+    /// kosmos#10069: PURE. What macOS answered, in fixed words, for its log: which of the two settings hid the number.
+    static func badgeAnswerWords(status: UNAuthorizationStatus, badge: UNNotificationSetting) -> String {
+        let asked = status == .denied ? "refused" : status == .notDetermined ? "never asked" : "allowed"
+        let drawn = badge == .disabled ? "off" : badge == .enabled ? "on" : "not set"
+        return "notifications " + asked + ", badges " + drawn
+    }
     /* Asked at most every five minutes (the setting almost never changes, and a badge update runs
        every few seconds): the last answer is kept and handed on in between. */
     private static var badgeSettingAnswer: (allowed: Bool, at: TimeInterval)?
+    private static var badgeAnswerLogged = ""
     static func badgesAllowed(_ done: @escaping (Bool) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))   // badgeSettingAnswer is read and written only here
         guard Bundle.main.bundleIdentifier != nil else { done(true); return }
         if let last = badgeSettingAnswer, ProcessInfo.processInfo.systemUptime - last.at < 300 { done(last.allowed); return }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
-            /* kosmos#10069: macOS draws no Dock number for an app whose notifications are off, whether the person said Don't
-               Allow when Kosmos asked (kosmos#9827) or turned badges off by name: both read badgeSetting .disabled. #9827 kept
-               the count after a refusal, on the premise that it had shown before Kosmos asked; on the fleet Mac it then logged
-               "shows 3447" over a Dock with no number. So .disabled hides it, and the log and Settings say why. An app that has
-               never asked (.notDetermined) still shows it, as it always did. */
-            let allowed = settings.badgeSetting != .disabled
-            DispatchQueue.main.async { badgeSettingAnswer = (allowed, ProcessInfo.processInfo.systemUptime) }
+            let allowed = badgeAllowed(status: settings.authorizationStatus, badge: settings.badgeSetting)
+            let words = badgeAnswerWords(status: settings.authorizationStatus, badge: settings.badgeSetting)
+            DispatchQueue.main.async {
+                badgeSettingAnswer = (allowed, ProcessInfo.processInfo.systemUptime)
+                if words != badgeAnswerLogged { badgeAnswerLogged = words; logToSystem("dock badge: macOS says " + words) }
+            }
             done(allowed)
         }
     }
@@ -12242,7 +12255,22 @@ if CommandLine.arguments.contains("--kosmos-app-badge-selftest") {
     state(nil, true, "no number (nothing waiting, or the board gave no count)", "no label is no number")
     state("<a>", true, "no number (nothing waiting, or the board gave no count)", "anything but a count never reaches the log")
     state("", true, "no number (nothing waiting, or the board gave no count)", "nor an empty label")
-    let expected = 24
+    // kosmos#10069: a refusal hides the number whatever the badge setting reads; so do badges turned off alone.
+    func rule(_ status: UNAuthorizationStatus, _ badge: UNNotificationSetting, _ want: Bool, _ words: String, _ why: String) {
+        ran += 1
+        let got = AppDelegate.badgeAllowed(status: status, badge: badge)
+        let said = AppDelegate.badgeAnswerWords(status: status, badge: badge)
+        let ok = got == want && said == words
+        if !ok { bad += 1 }
+        print((ok ? "PASS  " : "FAIL  ") + "rule   " + why + (ok ? "" : " (got: \(got), " + said + ")"))
+    }
+    rule(.denied, .enabled, false, "notifications refused, badges on", "REFUSED WITH BADGES STILL READING ON HIDES IT")
+    rule(.denied, .notSupported, false, "notifications refused, badges not set", "refused, with no badge setting, hides it")
+    rule(.denied, .disabled, false, "notifications refused, badges off", "refused with badges off hides it")
+    rule(.authorized, .disabled, false, "notifications allowed, badges off", "badges turned off alone hide it")
+    rule(.authorized, .enabled, true, "notifications allowed, badges on", "allowed shows it")
+    rule(.notDetermined, .notSupported, true, "notifications never asked, badges not set", "never asked shows it, as it always did")
+    let expected = 30
     if ran != expected {
         print("\nbadge-check: only \(ran) of \(expected) rows ran, so this proved nothing")
         exit(1)

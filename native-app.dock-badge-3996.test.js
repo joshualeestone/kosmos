@@ -85,7 +85,8 @@ test('#3996: only the board\'s own page can hand over a count, and the page hand
 
 test('#3996: a macOS badge setting of off would win (a forward check), and the one notification ask keeps the badge', () => {
   const allowed = body('static func badgesAllowed(');
-  assert.match(allowed, /settings\.badgeSetting != \.disabled/);
+  assert.match(allowed, /let allowed = badgeAllowed\(status: settings\.authorizationStatus, badge: settings\.badgeSetting\)\n/);
+  assert.match(allowed, /done\(allowed\)/, 'the answer handed on is not the rule\'s');
   assert.match(allowed, /Bundle\.main\.bundleIdentifier != nil/, 'UNUserNotificationCenter outside a bundle crashes');
   /* #4409: the notification centre's call carries options (`requestAuthorization(options:`); speech recognition's
      `SFSpeechRecognizer.requestAuthorization { }` is the mic button's own ask, made only when the person presses it. */
@@ -129,6 +130,9 @@ test('kosmos#10069: what the Dock carries is written to macOS\'s log once per ch
   assert.equal(SRC.split(CONN).length - 1, clears, 'a place that clears the Dock does not say so in the log (' + clears + ' clears)');
   const words = body('static func badgeStateWords(');
   assert.match(words, /label == "999\+" \|\| \(!label\.isEmpty && label\.allSatisfy\(\{ \$0\.isASCII && \$0\.isNumber \}\)\)/, 'a label that is not a count could reach the log');
+  // kosmos#10069 again: what macOS answered is logged once per change, in fixed words only.
+  assert.match(body('static func badgesAllowed('), /if words != badgeAnswerLogged \{ badgeAnswerLogged = words; logToSystem\("dock badge: macOS says " \+ words\) \}/);
   // The rows that drive it run at bundle build (--kosmos-app-badge-selftest).
+  assert.match(SRC, /rule\(\.denied, \.enabled, false, /, 'the selftest has no row for a refusal whose badge setting still reads on');
   assert.match(SRC, /state\("3", false, "hidden, 3 waiting \(notifications or badges are off for Kosmos in System Settings\)"/, 'the selftest has no row for a badge hidden by the setting');
 });
