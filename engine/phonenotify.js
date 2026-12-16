@@ -953,7 +953,7 @@ function macShown(session) {
    once; one already gathered behind it keeps its time, which makes it the second try. A board that restarts inside a
    window loses the gathered push, not the replies. */
 let REPLY_WINDOW_MS = 2 * 60 * 1000;
-// session -> { at: when its last push went, madeAt: when the reply in its newest push was made, failed, held: { fire, allowed, madeAt, count } | null, timer }
+// session -> { at: when its last push went, madeAt: when the reply in its newest push was made, failed, held: { fire, allowed, quiet, madeAt, count } | null, timer }
 const replyBuzz = new Map();
 let personWroteAt = null;   // (session) => ms | null
 function setPersonWroteAt(fn) { personWroteAt = typeof fn === 'function' ? fn : null; }
@@ -969,21 +969,26 @@ function sayReply(session, what, why) {
   const who = require('./phonenotice').logName(session);
   process.stderr.write('phonenotify: ' + what + ' replied' + (who ? ' for ' + who : '') + ': ' + why + '\n');
 }
+/** Whether a newer reply of this agent already went or is gathered, so this one is dropped (said, and the icon counted). */
+function replyPassed(session, madeAt) {
+  const now = clock();
+  const r = replyBuzz.get(session);
+  const newer = (t) => t > madeAt && t <= now;   // not a time from the future
+  if (!r || !((!r.failed && newer(r.madeAt)) || (r.held && newer(r.held.madeAt)))) return false;
+  if (r.held) r.held.count += 1;
+  sayReply(session, 'dropping', 'a newer reply ' + (r.held ? 'is gathered' : 'already went'));
+  recountAfterEvents();
+  return true;
+}
 /** One replied push that may go now: send it (`fire(state, onResult)`), keep it for the window's end, or drop it when a newer one went or is kept. `madeAt` is when
     the reply was made, which a Mac's hold puts before now. `allowed` asks the kind's switch and the level again, as they
     are when the gathered push goes. `quiet(count)` keeps a gathered push for the end of quiet hours that began meanwhile, and
     returns whether it did. */
 function replyTurn(session, madeAt, s, fire, allowed, quiet) {
   if (typeof session !== 'string' || !session) { fire(s, null); return; }
+  if (replyPassed(session, madeAt)) return;
   const now = clock();
   const r = replyBuzz.get(session);
-  const newer = (t) => t > madeAt && t <= now;   // not a time from the future
-  if (r && ((!r.failed && newer(r.madeAt)) || (r.held && newer(r.held.madeAt)))) {
-    if (r.held) r.held.count += 1;
-    sayReply(session, 'dropping', 'a newer reply ' + (r.held ? 'is gathered' : 'already went'));
-    recountAfterEvents();
-    return;
-  }
   // A time from the future (a clock that went back) holds nothing.
   if (r && !r.failed && r.at <= now && now - r.at < REPLY_WINDOW_MS && !wroteAfter(session, r.madeAt)) {
     r.held = { fire, allowed, quiet, madeAt, count: (r.held ? r.held.count : 0) + 1 };
@@ -1120,9 +1125,11 @@ function happened(event) {
       event = done ? { ...ev, onResult: (ok) => { done(ok); if (typeof own === 'function') own(ok); } } : ev;
       go(at);
     }, (at) => !!at.kinds[route.sw] && levelAllows(ev, route), (count) => quietHold(ev, made, count));
-    /* kosmos#11233 slice 2: during quiet hours, keep this push until they end, and return true. */
+    /* kosmos#11233 slice 2: during quiet hours, keep this push until they end, and return true. kosmos#11242: one a newer
+       reply already passed is dropped here: held, it could be the one chosen at the end, and take another agent's place. */
     const quietHold = (ev, made, count = 1) => {
       if (quietEndsAt() === null) return false;
+      if (replyPassed(ev.session, made)) return true;
       holdForQuiet(ev, (held, heldMadeAt) => {   // heldMadeAt: when that answer was made, not this call
         // The gates again, as they are when quiet hours end: the person may have switched notices off meanwhile.
         const now = pushableState();

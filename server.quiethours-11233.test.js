@@ -361,14 +361,19 @@ function quietStartingIn(ms) {
   phonenotify.setClock(() => Date.now() + shift);
   return () => { phonenotify.setClock(() => Date.now() + shift + 3600000); phonenotify.quietRecheck(); };
 }
-const START = 1000;   // the gathering window (WINDOW) ends after it, for replies made before it
+const START = 1000;       // slack for the replies made before quiet hours
+const LATE_WINDOW = 3000;  // the gathering window in the tests below: long past START, for the replies made after it
+async function lateWindow(fn) {
+  phonenotify.setReplyWindowForTests(LATE_WINDOW);
+  try { await fn(() => wait(LATE_WINDOW + 150)); } finally { phonenotify.setReplyWindowForTests(WINDOW); }
+}
 
-test('#11242: an answer gathered when quiet hours start waits for their end; CONTROL: without them it goes at the window\'s end', async () => {
+test('#11242: an answer gathered when quiet hours start waits for their end; CONTROL: without them it goes at the window\'s end', () => lateWindow(async (atEnd) => {
   const endQuiet = quietStartingIn(START);
   const first = await reply('ada', 'On it');
   const second = await reply('ada', 'Done');
   assert.deepEqual(ids(), [first], 'fixture: the second was not gathered');
-  await atWindowEnd();
+  await atEnd();
   assert.deepEqual(ids(), [first], 'the gathered answer buzzed during quiet hours');
   assert.equal(phonenotify.quietHeldForTests(), 1);
   endQuiet();
@@ -380,39 +385,39 @@ test('#11242: an answer gathered when quiet hours start waits for their end; CON
   sent = [];
   const a = await reply('ada', 'On it');
   const b = await reply('ada', 'Done');
-  await atWindowEnd();
+  await atEnd();
   assert.deepEqual(ids(), [a, b], 'CONTROL');
-});
+}));
 
-test('#11242: an older answer that joins late goes neither before another agent\'s newer one, nor instead of it', async () => {
+test('#11242: an older answer that joins late goes neither before another agent\'s newer one, nor instead of it', () => lateWindow(async (atEnd) => {
   const endQuiet = quietStartingIn(START);
   await reply('ada', 'On it');
   await reply('ada', 'Done');
   await wait(START);
   const kai = await reply('kai', 'Made during quiet hours');
-  await atWindowEnd();
+  await atEnd();
   assert.equal(phonenotify.quietHeldForTests(), 2, 'ada\'s gathered answer did not join');
   assert.equal(phonenotify.quietHolding(kai), true, 'the older answer became the one to go');
   sent = [];
   endQuiet();
   await wait(100);
   assert.deepEqual(ids(), [kai]);
-});
+}));
 
-test('#11242: nor does it replace the same agent\'s newer one, and it is still counted', async () => {
+test('#11242: nor does it replace the same agent\'s newer one, and it is still counted', () => lateWindow(async (atEnd) => {
   const endQuiet = quietStartingIn(START);
   await reply('ada', 'On it');
   await reply('ada', 'Nearly');
   await wait(START);
   const newest = await reply('ada', 'Made during quiet hours');
   assert.equal(phonenotify.quietHeldForTests(), 1, 'fixture: the gathered one joined too early');
-  await atWindowEnd();
+  await atEnd();
   assert.equal(phonenotify.quietHeldForTests(), 2);
   sent = [];
   endQuiet();
   await wait(100);
   assert.deepEqual(ids(), [newest]);
-});
+}));
 
 test('#11242: an answer waiting for a Mac in use when quiet hours start waits for their end', async () => {
   phonenotify.setMacHoldForTests(START + 400);
@@ -420,6 +425,7 @@ test('#11242: an answer waiting for a Mac in use when quiet hours start waits fo
     const endQuiet = quietStartingIn(START);
     phonenotify.macInUse();
     const id = await reply('ada', 'Done');
+    assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun');
     await wait(START + 700);
     assert.deepEqual(ids(), [], 'it buzzed during quiet hours');
     assert.equal(phonenotify.quietHeldForTests(), 1);
@@ -429,6 +435,27 @@ test('#11242: an answer waiting for a Mac in use when quiet hours start waits fo
     assert.deepEqual(ids(), [id]);
   } finally { phonenotify.setMacHoldForTests(12 * 1000); }
 });
+
+test('#11242: an answer whose newer one already buzzed does not join, so it cannot take another agent\'s place', () => lateWindow(async (atEnd) => {
+  phonenotify.setMacHoldForTests(START + 400);
+  try {
+    const endQuiet = quietStartingIn(START);
+    await reply('kai', 'On it');
+    const kai = await reply('kai', 'Done');   // gathered
+    phonenotify.macInUse();
+    await reply('ada', 'Nearly');   // waits for the Mac
+    phonenotify.setGuideCheckForTests(() => true);   // the Mac can no longer show it
+    const newer = await reply('ada', 'Done');
+    assert.equal(ids().includes(newer), true, 'fixture: ada\'s newer answer did not buzz at once');
+    assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun');
+    await atEnd();
+    assert.equal(phonenotify.quietHeldForTests(), 1, 'ada\'s older answer joined, or kai\'s did not');
+    sent = [];
+    endQuiet();
+    await wait(100);
+    assert.deepEqual(ids(), [kai]);
+  } finally { phonenotify.setGuideCheckForTests(null); phonenotify.setMacHoldForTests(12 * 1000); }
+}));
 
 test('#11242: quiet hours switched on and off inside an agent\'s window: the push at their end is gathered, then goes once', async () => {
   const first = await reply('ada', 'On it');
