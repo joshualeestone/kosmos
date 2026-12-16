@@ -3392,6 +3392,13 @@ do {
     let joined = page([post(3, corrects: 2, by: 4), post(4, corrects: 1)], older: 5).rows
     let on = newest(joined, page([post(4, corrects: 1), post(9, corrects: 4)], older: 8))
     check(marks(on) == ["m3": "m9", "m4": "m9"], "a mark never points at a post itself replaced: \(marks(on))")
+    // Kano's close case: m4 is not held either.
+    let bare = page([post(3, corrects: 2, by: 4), post(5, "dana")], older: 5).rows
+    let past = newest(bare, page([post(5, "dana"), post(9, corrects: 4)], older: 8))
+    check(marks(past) == ["m3": "m9"], "the board's post is not held, but a later one corrects it: that one: \(marks(past))")
+    check(marks(newest(past, page([post(5, "dana"), post(9, corrects: 4), post(10, "dana")], older: 8))) == ["m3": "m9"], "and still at the next read")
+    check(marks(newest(past, page([post(5, "dana")], older: 8))).isEmpty, "until that one goes too")
+    check(marks(newest(bare, page([post(5, "dana"), post(9, "dana", corrects: 4)], older: 8))).isEmpty, "never one of another agent's")
 
     // An earlier page
     let overlap = earlier(page([post(1, by: 9), post(2, "dana")], older: 4), held)

@@ -13,6 +13,7 @@ The rule is on the card, agreed with Kano for Android. This is how the iPhone do
   `replacedBySent` keeps the board's own word beside it.
 - `Board.mergeEarlier`: the copy shown still wins over an earlier page's copy, but a mark only the page's copy has is kept.
 - A mark follows its target's own mark to the end, so it never points at a post that is itself replaced (review 1).
+- When the post the board named is not held, a later post of the same agent that corrects it takes the mark (found by Kano).
 - The archive is not worked out: its marks stay as the board sent them.
 - The views are unchanged: they already draw `replacedBy`.
 
