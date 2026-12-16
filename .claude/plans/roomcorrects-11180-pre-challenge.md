@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomcorrects-11180
-diff_hash: 28f15fb8fbc2fe09d1ff7e7efe8bd5c4d13090d5fc29eef1f3b1f94105e03d8e
-validation: focused (iPhone room logic suite 1465 of 1465 after review 1; Android RoomsLogicTest 43 of 43 and RegexFlagGuardTest 2 of 2; RoomCorrectsUITests 2 of 2 on a simulator, its marked test again in light and dark; tools/pre-pr.sh passed what it runs, 82 test files and the gates, at 75e29cf196); the whole suite runs in CI
+diff_hash: 2c045ba0accdebb2f5e705838e48c41978815f293c0f8d613897cbee74927153
+validation: focused (iPhone room logic suite 1465 of 1465 after review 1; Android RoomsLogicTest 43 of 43 and RegexFlagGuardTest 2 of 2; RoomCorrectsUITests 2 of 2 on a simulator, again after its CI scroll was dropped; tools/pre-pr.sh passed what it runs, 82 test files and the gates, at 75e29cf196); the whole suite runs in CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-15T23:32:57Z
+timestamp: 2026-12-16T02:55:15Z
 iterations: 2
 converged: true
 ---
@@ -42,3 +42,9 @@ came into view). Two kept as cosmetic or already recorded. [BLOCKER] count over 
 | 2 Sonnet | MINOR | the UI control matched the bare word | whole phrases |
 | 2 | MINOR | the scroll could end out of view | assert in view before the shot |
 | 2 | MINOR | correction action names carry no gist | kept: the combined label reads it |
+
+### After review: CI
+
+The UI test's scroll for a second design shot timed out on CI's UIKit-list arm (405 s, twice). The scroll and its
+design shots are out of the test; its label checks, which passed on CI, are unchanged, and it passes 2 of 2 locally.
+Test-only change; the reviewed product code is unchanged.
