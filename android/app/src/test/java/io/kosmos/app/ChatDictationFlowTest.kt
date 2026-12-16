@@ -34,6 +34,7 @@ class ChatDictationFlowTest {
     private val said = mutableListOf<String>()
     private var services = mutableListOf<FakeService>()
     private var permission = true
+    private var yes = true
     private var clockMs = 10_000L
 
     /** Holds what Dictation launches until the test runs it: the main thread's next turn, by hand. */
@@ -46,7 +47,7 @@ class ChatDictationFlowTest {
     private fun dictation(available: Boolean = true, finishWaitMs: Long = 60_000, onDeviceFirst: Boolean = false, defaultService: Boolean = true,
                           dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = Dictation(
         recognizerFor = { onDevice -> if (available && (onDevice || defaultService)) FakeService(onDevice && onDeviceFirst).also { services += it } else null },
-        granted = { permission }, announce = { said += it },
+        granted = { permission }, defaultServiceAllowed = { yes }, announce = { said += it },
         scope = CoroutineScope(dispatcher), clock = { clockMs }, finishWaitMs = finishWaitMs,
     )
 
@@ -261,6 +262,48 @@ class ChatDictationFlowTest {
         services[1].listener!!.error(8)           // busy: try again in a moment
         assertEquals(Mic.UNAVAILABLE, d.state)
         assertEquals("cancel", services[1].calls.last())
+    }
+
+    @Test fun theDefaultServiceNeverListensWithoutAYes() {
+        yes = false
+        val d = dictation()                       // no on-device recognizer on this phone
+        d.tap()
+        assertTrue(d.asksDefaultService)
+        assertFalse("start" in services[0].calls)
+        assertFalse(d.busy)
+        d.defaultServiceAnswered()                // Not now
+        assertFalse(d.asksDefaultService)
+        d.tap()                                   // asked again
+        assertTrue(d.asksDefaultService)
+        yes = true
+        d.defaultServiceAnswered()                // Use it: the answer opens no microphone
+        assertFalse(d.busy)
+        assertTrue(services.none { "start" in it.calls })
+        d.tap()
+        assertTrue(d.listening)
+        assertEquals(listOf("start"), services.last().calls)
+    }
+
+    @Test fun theSwitchMidSentenceStopsAndAsksFirst() {
+        yes = false
+        box = "Dear Dana,"
+        val d = dictation(onDeviceFirst = true)
+        d.tap()
+        assertTrue(d.listening)                   // on the device: never asked
+        assertFalse(d.asksDefaultService)
+        services[0].listener!!.error(12)          // it would switch now
+        assertTrue(d.asksDefaultService)
+        assertFalse(d.busy)
+        assertEquals("cancel", services[0].calls.last())
+        assertFalse("start" in services[1].calls)
+        assertEquals("Dear Dana,", box)
+        yes = true
+        d.defaultServiceAnswered()
+        d.tap()
+        services[2].listener!!.error(12)
+        assertTrue(d.listening)                   // with the yes it switches as before
+        services[3].listener!!.partial("the draft")
+        assertEquals("Dear Dana, the draft", box)
     }
 
     @Test fun onlyTheDefaultServiceIsSaidToSendWordsAway() {

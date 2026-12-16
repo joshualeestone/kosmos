@@ -34,6 +34,7 @@ import io.kosmos.app.board.ChatDictation.Mic
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -116,6 +117,7 @@ class ChatDictationScreenTest {
     private fun startListening() {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         speechServiceOnThePhone()
+        DefaultServiceYes(app).give()
         show()
         tap(ChatDictation.micLabel(false))
         shadowOf(app.mainLooper).idle()
@@ -124,6 +126,7 @@ class ChatDictationScreenTest {
         assertEquals("says where the words may go", 1, count(ChatDictation.defaultServiceLine))
     }
 
+    private fun press(words: String) { rule.onNode(hasText(words)).performClick(); rule.waitForIdle() }
     private fun refuse(request: Int) { rule.runOnIdle { registry.dispatchResult(request, false) }; rule.waitForIdle() }
 
     @Test fun theMicrophonesLineAndTheSearchsTakeTurnsByWhatCameLast() {
@@ -174,8 +177,41 @@ class ChatDictationScreenTest {
         assertEquals(1, count(ChatDictation.micLine(Mic.DENIED_FOR_GOOD)!!))
     }
 
+    @Test fun theDefaultServiceIsAskedAboutOnceAndOnlyATapStartsIt() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        speechServiceOnThePhone()
+        show()
+        tap(ChatDictation.micLabel(false))
+        assertEquals(1, count(ChatDictation.defaultServiceAsk))
+        assertEquals("not listening yet", 0, count(ChatDictation.defaultServiceLine))
+        press(ChatDictation.defaultServiceNotNow)
+        assertEquals(0, count(ChatDictation.defaultServiceAsk))
+        assertFalse(DefaultServiceYes(app).given)
+        tap(ChatDictation.micLabel(false))        // asked again
+        assertEquals(1, count(ChatDictation.defaultServiceAsk))
+        press(ChatDictation.defaultServiceUse)
+        assertEquals(0, count(ChatDictation.defaultServiceAsk))
+        assertEquals("the answer opens no microphone", 0, count(ChatDictation.defaultServiceLine))
+        tap(ChatDictation.micLabel(false))
+        assertEquals(0, count(ChatDictation.defaultServiceAsk))
+        assertEquals("the line each time it listens", 1, count(ChatDictation.defaultServiceLine))
+    }
+
+    @Test fun theYesIsOnTheDiskForTheNextLaunchAndAnUnreadableOneIsNoYes() {
+        assertFalse(DefaultServiceYes(app).given)
+        DefaultServiceYes(app).give()
+        assertTrue(DefaultServiceYes(app).given)
+        // What a restarted app reads is the file, not this process's copy of it.
+        val file = java.io.File(app.dataDir, "shared_prefs/" + DefaultServiceYes.PREFS + ".xml").readText()
+        assertTrue(file, Regex("name=\"" + DefaultServiceYes.KEY + "\" value=\"true\"").containsMatchIn(file))
+        app.getSharedPreferences(DefaultServiceYes.PREFS, android.content.Context.MODE_PRIVATE).edit()
+            .putString(DefaultServiceYes.KEY, "true").commit()
+        assertFalse(DefaultServiceYes(app).given)
+    }
+
     @Test fun aYesToThePermissionStartsFromTheSameTap() {
         speechServiceOnThePhone()
+        DefaultServiceYes(app).give()
         show()
         tap(ChatDictation.micLabel(false))
         assertEquals(0, count(ChatDictation.defaultServiceLine))

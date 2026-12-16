@@ -22,6 +22,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -51,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.ChatDictation
 import io.kosmos.app.board.ChatDictation.Mic
+import io.kosmos.app.shell.AppTextSizeScope
 import io.kosmos.app.sweep.SweepDots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -68,6 +73,8 @@ import kotlinx.coroutines.launch
 class Dictation(
     private val recognizerFor: (onDevice: Boolean) -> Recognizer?,
     private val granted: () -> Boolean,
+    /** The person's stored yes to the phone's default speech service (DefaultServiceYes). Read at every start. */
+    private val defaultServiceAllowed: () -> Boolean,
     private val announce: (String) -> Unit,
     private val scope: CoroutineScope,
     /** Time since boot, not the wall clock, so a clock change cannot stretch or skip Send's 0.4 s settle. */
@@ -109,6 +116,10 @@ class Dictation(
     var onDefaultService by mutableStateOf(false)
         private set
 
+    /** The default service would be used and the person has not said yes to it yet: the composer asks. */
+    var asksDefaultService by mutableStateOf(false)
+        private set
+
     val listening: Boolean get() = state == Mic.LISTENING
     /** Listening or finishing: Send waits, so a message never goes without its last words. */
     val busy: Boolean get() = listening || finishing
@@ -140,6 +151,15 @@ class Dictation(
     /** [none]: what is said when there is no recognizer to take. */
     private fun begin(onDevice: Boolean, none: Mic = Mic.NO_SERVICE) {
         val r = recognizerFor(onDevice) ?: run { stop(); refuse(none); return }
+        // No sound goes to the default service before the person's yes (Liu Kang m10128): not at a start, and not at the
+        // switch from the phone's own recognizer, which has stopped by now. The words already in the box stay.
+        if (!r.onDevice && !defaultServiceAllowed()) {
+            r.cancel()
+            stop()
+            state = Mic.READY   // a line from an earlier try goes; the question is what is asked now
+            asksDefaultService = true
+            return
+        }
         val mine = ++generation
         recognizer = r
         onDefaultService = !r.onDevice
@@ -255,9 +275,13 @@ class Dictation(
         if (ChatDictation.clearsOnReturn(state, granted(), busy)) state = Mic.READY
     }
 
+    /** The question was answered, either way. The answer opens no microphone: the next tap does, or asks again. */
+    fun defaultServiceAnswered() { asksDefaultService = false }
+
     /** Leaving the chat: stop, and drop a refusal line so it is asked afresh next time. */
     fun reset() {
         sayWhenDone = false   // leaving says its own things
+        asksDefaultService = false
         stop()
         if (state != Mic.READY) state = Mic.READY
     }
@@ -270,7 +294,10 @@ class Dictation(
  * decides for itself where it listens. Null when the phone has no speech service at all.
  */
 class SpeechService private constructor(private val sr: SpeechRecognizer, override val onDevice: Boolean) : Dictation.Recognizer {
+    private var started = false
+
     override fun start(listener: Dictation.Listener) {
+        started = true
         sr.setRecognitionListener(object : RecognitionListener {
             override fun onPartialResults(b: Bundle?) { first(b)?.let(listener::partial) }
             override fun onResults(b: Bundle?) { listener.final(first(b) ?: "") }
@@ -290,7 +317,7 @@ class SpeechService private constructor(private val sr: SpeechRecognizer, overri
 
     override fun stop() = sr.stopListening()
 
-    override fun cancel() { sr.cancel(); sr.destroy() }
+    override fun cancel() { if (started) sr.cancel(); sr.destroy() }
 
     private fun first(b: Bundle?): String? = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
 
@@ -309,7 +336,7 @@ class SpeechService private constructor(private val sr: SpeechRecognizer, overri
 }
 
 /** What the composer needs from dictation: its state to draw, and what a tap on the microphone does. */
-class DictationTap(val dictation: Dictation, val tap: () -> Unit)
+class DictationTap(val dictation: Dictation, val allowDefaultService: () -> Unit = {}, val tap: () -> Unit)
 
 /**
  * The chat's dictation, its microphone permission and its lifecycle, one per [chat] (a new chat, or another account's,
@@ -325,9 +352,10 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
     val draft by rememberUpdatedState(currentDraft)
     val write by rememberUpdatedState(onDraft)
     val granted = { ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
+    val yes = remember { DefaultServiceYes(context) }
     val d = remember(chat) {   // the caller keys this on the Mac and session (ChatHost passes its poller)
         @Suppress("DEPRECATION")   // a one-off line; the refusal lines are also drawn under the box
-        Dictation(recognizerFor = { SpeechService.create(context, it) }, granted = granted,
+        Dictation(recognizerFor = { SpeechService.create(context, it) }, granted = granted, defaultServiceAllowed = { yes.given },
             announce = { view.announceForAccessibility(it) }, scope = scope)
     }
     val start = { d.toggle(draft(), { draft() }, { write(it) }) }
@@ -365,7 +393,7 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
     }
     DisposableEffect(d) { onDispose { d.reset() } }
     return remember(d) {
-        DictationTap(d) {
+        DictationTap(d, allowDefaultService = { yes.give() }) {
             when {
                 !d.takesTap() || askedBy[0] != null -> {}
                 d.busy -> d.toggle(draft(), { draft() }, { write(it) })   // stop, or nothing while finishing
@@ -394,6 +422,43 @@ private fun Context.findActivity(): Activity? {
     var c: Context? = this
     while (c is ContextWrapper) { if (c is Activity) return c; c = c.baseContext }
     return null
+}
+
+/** The person's one yes, on this phone, to the phone's default speech service, which may send what they say to its maker.
+ *  Anything that cannot be read back is no yes, so it is asked again. "Not now" is not kept. */
+class DefaultServiceYes(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val given: Boolean get() = try { prefs.getBoolean(KEY, false) } catch (_: ClassCastException) { false }
+    @android.annotation.SuppressLint("ApplySharedPref")   // written before the next tap can rely on it
+    fun give() { prefs.edit().putBoolean(KEY, true).commit() }
+
+    internal companion object {
+        const val PREFS = "io.kosmos.app.chat.dictation"
+        const val KEY = "default-service-yes"
+    }
+}
+
+/** Asked once, before the phone's default speech service first listens. Closing it any other way is "Not now". */
+@Composable
+internal fun DefaultServiceQuestion(tap: DictationTap, p: ChatPalette) {
+    val d = tap.dictation
+    if (!d.asksDefaultService) return
+    // A dialog is a window of its own, so the app's text size reaches its words only through AppTextSizeScope.
+    AlertDialog(
+        onDismissRequest = { d.defaultServiceAnswered() },
+        containerColor = p.ground,
+        text = { AppTextSizeScope { Text(ChatDictation.defaultServiceAsk, color = p.primary, fontSize = 16.sp) } },
+        confirmButton = {
+            TextButton(onClick = { tap.allowDefaultService(); d.defaultServiceAnswered() }) {
+                AppTextSizeScope { Text(ChatDictation.defaultServiceUse, color = p.link, fontSize = 16.sp) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { d.defaultServiceAnswered() }) {
+                AppTextSizeScope { Text(ChatDictation.defaultServiceNotNow, color = p.link, fontSize = 16.sp) }
+            }
+        },
+    )
 }
 
 /** The microphone inside the composer: grey at rest, a red stop while listening, the simple dots (not pressable)

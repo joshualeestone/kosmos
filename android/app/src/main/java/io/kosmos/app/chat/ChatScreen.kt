@@ -343,6 +343,7 @@ fun ChatScreen(
     val mic = rememberDictation(chatKey, scope, currentDraft) { onDraft(it); blocked = null }
     LaunchedEffect(draft) { mic.dictation.boxChanged(currentDraft()) }   // the box as it is now, not this frame's
 
+    DefaultServiceQuestion(mic, p)
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)

@@ -44,9 +44,14 @@ Scorpion's read of that fix (no BLOCKER, no WARNING, 1 NIT, fixed):
 14. NIT: on a phone with only an on-device recognizer, its language error ended as "no speech recognition" when the
     fallback found no default service. It now says the first failure.
 
-The line of item 10 tells the person while the service listens; it does not ask first. It is drawn at about the moment the
-microphone opens (not measured on a device), so the first words can be said before it is read, and after the switch to
-the default service the person may already be talking.
+## The one-time question (Liu Kang m10128)
+
+No sound goes to the phone's default speech service until the person has said yes once on this phone, since the line of
+item 10 can only be read once listening has begun. `Dictation.begin` checks the stored yes at every start, the switch
+from the on-device recognizer included: without it, listening stops, the words in the box stay, and the dialog asks.
+"Use it" is stored (`DefaultServiceYes`) and opens no microphone, the next tap does; "Not now" stores nothing, so the
+next tap asks again. A phone whose on-device recognizer works is never asked. The line stays, each time.
+Accepted: turning the phone closes the question unanswered, and the next tap asks again.
 
 The caret cost below is closed: main's box puts the cursor at the end on any change from outside.
 

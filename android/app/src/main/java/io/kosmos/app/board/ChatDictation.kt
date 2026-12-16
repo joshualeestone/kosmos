@@ -40,6 +40,12 @@ object ChatDictation {
      *  type it into the box. */
     const val defaultServiceLine = "Your phone's speech service is listening. It may send what you say to its maker."
 
+    /** Asked once, before that service first listens (Liu Kang m10128), and its two answers. */
+    const val defaultServiceAsk =
+        "Your phone's speech service will turn your words into text. It may send what you say to its maker. Kosmos only gets the words."
+    const val defaultServiceUse = "Use it"
+    const val defaultServiceNotNow = "Not now"
+
     /** The one line over the box. A refusal ([note]) and a press line come first, never hidden. Then the search's line
      *  (a message just sent may not be among the matches) and the microphone's: the microphone's when the person tapped
      *  it after that send, or the tap would seem to do nothing; otherwise the search's, since a microphone line can stay
