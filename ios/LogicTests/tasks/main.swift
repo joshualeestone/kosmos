@@ -63,8 +63,8 @@ for (k, v) in Tasks.needsWhy {
 }
 check(Tasks.decisionAct(row(1, "decision") { $0.waitingOn = [.init(who: "rex", reason: "trust"), .init(who: "cleo", reason: "question")] }) == "Open",
       "two agents waiting: the word is for the first, whose chat the button opens")
-check(repoText("ios/Kosmos/TasksView.swift").contains("answerWord(act, onBoard:") && repoText("ios/Kosmos/TasksView.swift").contains(".accessibilityLabel(act)")
-      && repoText("ios/Kosmos/TasksView.swift").contains("AnswerAction(on: decision, word: act)"), "the row draws, speaks and offers that word")
+check(repoText("ios/Kosmos/TasksView.swift").contains("answerWord(act, onBoard:") && repoText("ios/Kosmos/TasksView.swift").contains(".accessibilityLabel(actSpoken)")
+      && repoText("ios/Kosmos/TasksView.swift").contains("AnswerAction(on: decision, word: actSpoken)"), "the row draws, speaks and offers that word")
 check(page.contains("'<span>all subtasks built, ready for you to check</span>'"), "premise: the board still says all subtasks built, ready for you to check")
 check(page.contains("const WANT_TASK = PARAMS.get('task');"), "premise: the board opens ?task= at boot")
 
@@ -246,6 +246,11 @@ check(repoText("ios/Kosmos/TasksView.swift").contains("let whole = Tasks.lineSho
       "the row's line has no limit then (seen on a simulator: the wait is line one, so two lines cut the suggestion off)")
 let noStart = row(1, "decision") { $0.waitingOn = [.init(who: "rex-discord", reason: "trust")] }
 check(Tasks.rowLine(noStart, now: now, name: name) == "Rex: Waiting for you to approve it before it can start.", "no known start: the who line alone")
+// kosmos#11284: the first agent waiting sets the button's word, and VoiceOver hears their name with it.
+let askFirst = row(1, "decision") { $0.waitingOn = [.init(who: "cleo-discord", reason: "question"), .init(who: "rex-discord", reason: "trust")] }
+check(Tasks.decisionAct(askFirst) == "Answer", "and the other way round, the question's")
+check(Tasks.decisionAct(row(1, "decision") { $0.waitingOn = [.init(who: "rex", reason: "a_newer_reason")] }) == "Open", "a reason this phone does not know: Open")
+check(Tasks.decisionActSpoken(askFirst, name: name) == "Answer Cleo" && Tasks.decisionActSpoken(noStart, name: name) == "Open Rex", "spoken with the agent's name")
 // kosmos#7918 (tskRow, #7916): a question the agent holds until the person is back reads held, with no age.
 let heldAsk = row(1, "decision") { $0.waitingOn = [.init(who: "cleo-discord", reason: "question", held: true)]; $0.waitingSince = iso(24) }
 check(Tasks.rowLine(heldAsk, now: now, name: name) == "Cleo: Held until you are back.", "every question held: held, no age")
