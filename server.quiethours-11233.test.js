@@ -176,7 +176,7 @@ test('the computer slept past the end: the hold wakes, asks again, and sends; wh
   const id = await reply('ada', 'Done');
   await wait(200);
   assert.deepEqual(ids(), [], 'woke and sent while still quiet');
-  const later = Date.now() + 120000;   // the clock jumps past the end, as after a sleep
+  const later = phonenotify.now() + 120000;   // the module's clock jumps past the end, as after a sleep
   phonenotify.setClock(() => later);
   await wait(200);
   assert.deepEqual(ids(), [id], 'did not send after the end');
