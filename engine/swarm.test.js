@@ -406,6 +406,30 @@ function armTmux() {
   return fn;
 }
 
+test('kosmos#11295: `kosmos agent list` says paused exactly when a message is refused as paused', () => {
+  const { rosterRow, agentLines } = require('./clilists');
+  const set = swarm.settingsOf(swarm.birthProfile({ dailyTokenLimit: 1000 }));
+  const look = (settings) => {
+    store.writeProfile('lead', { ...swarm.birthProfile({ dailyTokenLimit: 1000 }), swarm: settings });
+    return withFleet([fleet.agent('lead', { state: 'idle' })], (board) => {
+      const c = board.agents.find((a) => a.sessionName === 'lead');
+      armTmux();
+      const v = chat.deliver('lead', 'build the thing', board.agents);
+      return { refused: v.pausedSwarm === true, line: agentLines([rosterRow(JSON.parse(JSON.stringify(c)))])   /* as the route: from the status body */.lines.slice(1).join('\n') };
+    });
+  };
+  try {
+    for (const because of ['limit', 'stopped', 'person']) {
+      const r = look({ ...swarm.pausedFor(set, because), pausedBecause: because });
+      assert.equal(r.refused, true, because + ': the message was not refused as paused');
+      assert.match(r.line, /^ {2}paused, so messages to it are refused: /, because + ': the list does not say so');
+    }
+    const on = look({ ...set, active: true });   // CONTROL
+    assert.equal(on.refused, false);
+    assert.equal(on.line, '');
+  } finally { store.writeProfile('lead', null); chat.setRunner(null); }
+});
+
 test('#3564 a PAUSED swarm is typed at NOT AT ALL; an active one and a looking-after command get past the gate', () => {
   store.writeProfile('lead', { ...swarm.birthProfile({ dailyTokenLimit: 1000 }), swarm: swarm.pausedFor(swarm.settingsOf(swarm.birthProfile({ dailyTokenLimit: 1000 })), 'limit') });
   try {
