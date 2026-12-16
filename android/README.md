@@ -307,6 +307,10 @@ permanent Play identity at the first upload and cannot change afterwards.
 
 ## Opening your own Kosmos (#2854)
 
+> **Written for the TWA app before #8046.** The launcher that gave the sign-in page its nonce was
+> removed in #11304, so the full-screen open below no longer has a nonce to match. What "Open my
+> Kosmos" does in the current app is open on #11310.
+
 The app starts at the front door, `login.kosmosplus.com`, and nothing per-user is
 built into it. But each person's board lives on their own address,
 `<name>.kosmosplus.com`, and a TWA trusts only the origin it was launched with, so

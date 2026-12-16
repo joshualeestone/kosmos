@@ -18,7 +18,10 @@ test passes, and `OpenAddressActivity` ("Open my Kosmos") behaves exactly as it 
 - Resources only the pair used: `KosmosLoadErrorTheme` (light and night), the five `load_error_*` colours (light and
   night), and `loadErrorLogoDescription`. The `loadErrorTitle`, `loadErrorMessage` and `loadErrorRetry` strings STAY:
   `MainActivity`'s own load-error screen uses them.
-- `AddressChoice.isSignInUrl` (only the launcher called it) and its test go.
+- `AddressChoice.isSignInUrl` (only the launcher called it) and its test go, and so does
+  `HandoffNonce.FRAGMENT_KEY` (only the launcher and its test used it).
+- The `twa_splash/` path in `res/xml/filepaths.xml`: only the launcher's TWA splash wrote there
+  (`OpenAddressActivity` launches with no splash), so the FileProvider now shares only chat files.
 - `OpenAddressActivity` read the launcher's saved nonce through `KosmosLauncherActivity.PREFS` / `PREF_NONCE`. Those
   two constants move into `OpenAddressActivity` with the SAME values (`"kosmos"`, `"handoffNonce"`), so it reads the same
   stored value as before and its behaviour does not change. `OpenAddressActivityTest` follows.
@@ -37,7 +40,8 @@ path is a separate behaviour change and a separate card.
 
 ## Kept, as the card says
 `HandoffNonce` (PushTapProof uses it), `androidbrowserhelper` and `DelegationService` (notification delegation and
-`OpenAddressActivity`'s TwaLauncher), the `FileProvider` and splash resources (not proven unused; out of scope).
+`OpenAddressActivity`'s TwaLauncher), the `FileProvider` itself (ChatFileOpener) and the splash drawable and colour
+(the launch themes use them).
 
 ## Weakest premise
 Nothing here was run on a phone or emulator (no device on this Mac; heavy local runs are queued). The build and unit
