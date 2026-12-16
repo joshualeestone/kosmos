@@ -6135,6 +6135,46 @@ function personWroteAt(agent) {
   return last;
 }
 
+/** kosmos#11233: the times (ms) the person wrote in ANY agent's direct conversation from `since` to `now`, for
+    engine/activehours.js. Their own words only, as personWroteAt reads them (no `from`, not `automatic`). One
+    unreadable thread is counted in `unreadable` and skipped; null only when the chats folder cannot be listed.
+    When a thread's live file does not reach back to `since` and it continues a rolled-over file, the rolled-over
+    files are read too (asideChain); a row carried into the newer file is counted once. */
+function personWritesSince(since, now = Date.now()) {
+  let files;
+  try { files = fs.readdirSync(DIR()); } catch (err) {
+    if (err && err.code === 'ENOENT') return { times: [], unreadable: 0 };
+    return null;
+  }
+  const times = [];
+  let unreadable = 0;
+  for (const f of files) {
+    const m = DIRECT_THREAD_FILE.exec(f);
+    if (!m) continue;
+    let thread;
+    try { thread = readThread(DIRECT, m[1]); } catch { unreadable += 1; continue; }
+    let rows = Array.isArray(thread.messages) ? thread.messages : [];
+    const first = rows.length ? Date.parse(rows[0] && rows[0].at) : NaN;
+    if (thread.continues && !(Number.isFinite(first) && first < since)) {
+      try {
+        const older = asideChain(DIRECT, m[1], true, thread.continues, thread.projectBornAt || null);
+        rows = [...older.flatMap((a) => (Array.isArray(a.messages) ? a.messages : [])), ...rows];
+      } catch { unreadable += 1; }
+    }
+    const seen = new Set();
+    for (const msg of rows) {
+      if (!msg || (typeof msg.from === 'string' && msg.from) || msg.automatic === true) continue;
+      const at = Date.parse(msg.at);
+      if (!Number.isFinite(at) || at < since || at > now) continue;
+      const key = msg.at + '\u0000' + String(msg.text == null ? '' : msg.text);
+      if (seen.has(key)) continue;   // a row a rollover carried into the newer file
+      seen.add(key);
+      times.push(at);
+    }
+  }
+  return { times, unreadable };
+}
+
 function dmUnreadAll() {
   const summary = dmSummaryAll();
   if (summary === null) return null;
@@ -6606,7 +6646,7 @@ module.exports = {
   withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_LAUNCH_SLACK_MS, FIRST_LINE_NOT_TAKEN, SENT_WATCH_LIFE_MS,   // kosmos#9398 slice 4
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
-  dmSeenRead, markDmSeen, dmSummaryAll, personWroteAt, dmUnreadAll, dmUnread, DM_SEEN,
+  dmSeenRead, markDmSeen, dmSummaryAll, personWroteAt, personWritesSince /* kosmos#11233 */, dmUnreadAll, dmUnread, DM_SEEN,
   setRunner, setDryRun, setPauser, tmuxCall: tmux, _pasteForTest: { pasteWire, pasteWireAsync, pasteWireSteps, tmuxExecAsync, bufferArg, chunkMarked, CHIP_MIN_CHARS, pasteMarked, composerReadable, marksFor /* kosmos#11042 */ } /* kosmos#9486 slice 15 */, paneKeysBusy /* kosmos#8952 slice (d): engine/permgrow.js, through the same runner and dry-run guard */, setChannel, resetForTests, CODEX_ENTER_GAP_MS,
   chatsDir: DIR,
 };
