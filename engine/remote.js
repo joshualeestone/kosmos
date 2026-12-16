@@ -476,7 +476,8 @@ const resetConnectorCapabilitiesForTests = ({ startedHere = true, runningPid = n
 };
 /* The production addresses are the defaults (#648): a bundle needs nothing
  * baked for a Mac to reach the real relay and coordinator. Precedence: env
- * (tests, self-host), then the relay saved in remote.json, then production. */
+ * (tests, self-host), then the relay saved in remote.json, then production
+ * (the relay only while the coordinator is production too: kosmos#11280). */
 const DEFAULT_RELAY = 'relay.kosmosplus.com:8443';
 const DEFAULT_COORDINATOR = 'https://login.kosmosplus.com';
 const COORDINATOR = () =>
