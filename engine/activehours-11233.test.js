@@ -161,8 +161,20 @@ test('the window edge falls inside rows a rollover carried: the walk reads on, s
     const at = new Date(i < 950 ? now - 20 * 86400000 + i * 60000 : now - (2100 - i) * 60000).toISOString();
     chat.appendMessage(chat.DIRECT, 'edge', i % 10 === 0 ? { text: 'p' + i, at, delivery: placed } : { text: 'a' + i, at, from: 'edge', delivery: placed });
   }
-  const after = chat.personWritesSince(now - ah.WINDOW_MS, now).times.length;
-  assert.equal(after - before, 115, 'rows 950 to 2099, every 10th: 115, none twice');
+  // The walk must read the earlier set-aside file too. Damaged, the walk stops short of the window: said, not hidden.
+  const live = chat.readThread(chat.DIRECT, 'edge');
+  const dir = path.dirname(chat.threadFile(chat.DIRECT, 'edge'));
+  const chain = chat.asideChain(chat.DIRECT, 'edge', true, live.continues, live.projectBornAt || null);
+  assert.equal(chain.length, 2, 'two files were set aside');
+  const older = path.join(dir, chain[0].name);
+  const good = fs.readFileSync(older, 'utf8');
+  fs.writeFileSync(older, '{ not json');
+  let short;
+  try { short = chat.personWritesSince(now - ah.WINDOW_MS, now); } finally { fs.writeFileSync(older, good); }
+  assert.equal(short.unreadable, 1, 'the earlier file could not be read');
+  const after = chat.personWritesSince(now - ah.WINDOW_MS, now);
+  assert.equal(after.unreadable, 0, 'CONTROL: restored');
+  assert.equal(after.times.length - before, 115, 'rows 950 to 2099, every 10th: 115, none twice');
 });
 
 test('a set-aside file that cannot be read is said, not counted as no messages; once read, it is not read again', () => {
@@ -218,9 +230,13 @@ test('an unreadable room log is said, not read as no room posts', () => {
     assert.ok(got.times.length > 0, 'the direct messages are still read');
     assert.match(ah.forStatus(now).text, /some of their messages could not be read/);
     assert.equal(ah.forStatus(now).ok, true, 'one source read is still a reading');
-    // And the conversations too: a file where the chats folder should be cannot be listed.
     const chats = path.dirname(chat.threadFile(chat.DIRECT, 'kim'));
     fs.renameSync(chats, chats + '.away-11233');
+    // No conversations at all is an empty source, not a failed one: still a reading, which says what failed.
+    const empty = ah.forStatus(now);
+    assert.equal(empty.ok, true);
+    assert.match(empty.text, /^Kosmos cannot tell yet when your person usually writes \(0 messages of theirs in the last 14 days; some of their messages could not be read\)\.$/);
+    // And a file where the chats folder should be cannot be listed: now neither source could be read.
     fs.writeFileSync(chats, '');
     try {
       const none = ah.forStatus(now);
