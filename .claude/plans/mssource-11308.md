@@ -12,6 +12,7 @@ nothing from Microsoft's source.
 **Rejected:** ignoring every error from `apt-get update`. A broken Ubuntu source would then show up later as a missing package, the
 confusing red of #10658. Also rejected: trying again, which does not help while the server refuses.
 
-**Weakest premise:** that the hosted image names the source in a file of its own. A file that names another source too is left alone.
+**Weakest premise:** that the hosted image names the source in a file of its own under `sources.list.d`. A line in `sources.list` itself is
+not looked for. A file that names another source too is left alone.
 
 **Not tested here:** a real hosted runner. The pull request's own CI run is that test: its apt steps run with the source off.

@@ -45,17 +45,17 @@ if [ "$(id -u)" = 0 ]; then echo "skip the write through sudo: run as root, no f
   chmod 444 "$U"
   printf '#!/bin/bash\necho "$1" >> "%s/sudo.log"\nchmod 755 "%s"; chmod 644 "%s"; "$@"; rc=$?; chmod 444 "%s"; chmod 555 "%s"; exit $rc\n' "$T" "${U%/*}" "$U" "$U" "${U%/*}" > "$T/bin/sudo"; chmod +x "$T/bin/sudo"; chmod 555 "$R/etc/apt/sources.list.d"
   P="$PATH"; PATH="$T/bin:$PATH"; go; PATH="$P"
-  [ "$RC" = 0 ] && full && [ "$(cat "$T/sudo.log" 2>/dev/null)" = "$(printf 'mv\ntee')" ] && [ -f "${U%/*}/microsoft-prod.list.off" ]; ok $? "a folder only root may write is written through sudo"
+  [ "$RC" = 0 ] && full && [ "$(cat "$T/sudo.log" 2>/dev/null)" = "$(printf 'mv\ntee')" ] && [ -f "${U%/*}/microsoft-prod.list.disabled" ]; ok $? "a folder only root may write is written through sudo"
   chmod 755 "$R/etc/apt/sources.list.d"
 fi
 
 # kosmos#11308: Microsoft's source, in either form, is taken off; nothing else is.
 D() { (cd "$R/etc/apt/sources.list.d" && ls); }
 mk msoff; printf 'deb http://archive.ubuntu.com/ubuntu resolute main\n' > "$U"; go
-[ "$RC" = 0 ] && [ -z "$OUT" ] && [ "$(D)" = "$(printf 'microsoft-prod.list.off\nubuntu.sources')" ]; ok $? "Microsoft's source is taken off, and Ubuntu's stays"
+[ "$RC" = 0 ] && [ -z "$OUT" ] && [ "$(D)" = "$(printf 'microsoft-prod.list.disabled\nubuntu.sources')" ]; ok $? "Microsoft's source is taken off, and Ubuntu's stays"
 mk msdeb822; rm "$R/etc/apt/sources.list.d/microsoft-prod.list"
-printf 'Types: deb\nURIs: https://packages.microsoft.com/ubuntu/26.04/prod/\nSuites: resolute\nComponents: main\n' > "$R/etc/apt/sources.list.d/microsoft-prod.sources"; go
-[ -f "$R/etc/apt/sources.list.d/microsoft-prod.sources.off" ] && [ ! -e "$R/etc/apt/sources.list.d/microsoft-prod.sources" ] && full; ok $? "and in the newer form, on a runner that also needs Ubuntu's written"
+printf 'Types: deb\nURIs: https://Packages.Microsoft.com/ubuntu/26.04/prod/\nSuites: resolute\nComponents: main\n' > "$R/etc/apt/sources.list.d/microsoft-prod.sources"; go
+[ -f "$R/etc/apt/sources.list.d/microsoft-prod.sources.disabled" ] && [ ! -e "$R/etc/apt/sources.list.d/microsoft-prod.sources" ] && full; ok $? "and in the newer form, on a runner that also needs Ubuntu's written"
 mk mixed; rm "$R/etc/apt/sources.list.d/microsoft-prod.list"
 printf '%s\ndeb http://archive.ubuntu.com/ubuntu resolute main\n' "$MS" > "$R/etc/apt/sources.list.d/mixed.list"
 printf '# %s\ndeb https://example.com/apt stable main\n' "$MS" > "$R/etc/apt/sources.list.d/other.list"; go
