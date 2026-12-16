@@ -14,7 +14,7 @@ mean depends on where Git is installed.
    Rejected: rewriting only lines read again (the first version); review 1 found five more places.
    Review 2 caught what that first lost: a folder put on PATH through a variable Git Bash does not convert, which the
    split at the colon had named by luck. Each drive folder in a PATH is now named whole too, on its own drive.
-   Review 3 caught a folder that is a drive's root: H:\\ and /x.sh make H://x.sh, which read as a web address.
+   Review 3 caught a folder that is a drive's root: H:\ and /x.sh make H://x.sh, which read as a web address.
    Two more fixes the same cases needed: a backslash typed in an assignment's value is real (bash does not read a value
    twice), and a path inside code keeps its drive, so a home on D: is not read on the agent folder's C:.
 2. **Every system: eval was not read.** Its arguments are read as a command line, with its input. A part made when the
@@ -28,10 +28,10 @@ mean depends on where Git is installed.
 - Drafted on a Mac with a stand-in (platform reported as win32, path.win32 for the parser). The stand-in is not proof:
   the Windows CI job runs this file for real, because its name carries win32.
 
+- Review 4: a PATH folder named from the home folder can also bring a report that Git's folder was not found, on a
+  Windows machine where Kosmos cannot find Git. The folder itself is named either way.
+
 ## Not covered
 
-- What bash really runs when a variable Git Bash does not convert loses its backslashes (a file of that odd name).
-- What eval's text does to the rest of the line beyond a cd or a PATH (an alias, a function, another variable).
-- `PATH+=:/p` is not read as a PATH, with or without eval. A value with a space in an assignment is cut at the space.
-  Both were so before, on every system.
-- A network share inside code handed to a program (`awk "... \\server\share\x"`), since `//` is also an operator there.
+- Some less common spellings of a PATH or of an assignment, and what eval does to the rest of a line beyond a folder
+  or a PATH. All were so before this change.
