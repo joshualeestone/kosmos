@@ -23,11 +23,16 @@ relay-repo change and a deploy). Rejected: refusing to start the board (too stro
 
 Weakest premise: that nothing relies on a non-default coordinator plus the default relay on purpose. Searched:
 tools/tunnel-handshake-gate.sh names the production relay itself (explicit, unaffected); every test file
-naming the changed code (configured, relaySet, fedseats, enrolled, DEFAULT_RELAY, TUNNEL_COORDINATOR: 42 files) is
-run with node --test on the branch; the result is on the card and the PR.
+naming the changed code (configured, relaySet, fedseats, enrolled, DEFAULT_RELAY, TUNNEL_COORDINATOR, plus the
+communitysend tests: 93 files) is run with node --test on the branch; the result is on the card and the PR.
 
 ## Tests
-engine/remote.test.js, five #11280 tests (plus the room-seat gate pin and the not-a-URL rule): test coordinator with no relay spawns no tunnel, says why, stays configured;
-production coordinator (unset, or named exactly) still dials the production relay; explicit relay kept.
-Control: main's remote.js plus only the relaySet export fails the first test with the tunnel started on
---relay relay.kosmosplus.com:8443; the other two pass on both.
+engine/remote.test.js, five #11280 tests:
+1. a test coordinator with no relay starts no tunnel, says why, and stays configured;
+2. the production coordinator (unset, exact, trailing slash, uppercase host) still dials the production relay;
+3. server.js gates the room seats on relaySet (a source pin);
+4. an address that is not a URL is not the production coordinator;
+5. a test coordinator with an explicit relay keeps it.
+Control: main's remote.js plus only the relaySet export fails test 1 ("ensure started a tunnel with no relay of its
+own"; the first version of the test showed the tunnel started on --relay relay.kosmosplus.com:8443); tests 2 and 5
+pass on both.
