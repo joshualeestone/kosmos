@@ -96,7 +96,12 @@ function atStart(opts) {
     const env = o.env || process.env;
     if (env[RUNNING_ENV] === '1') { log(o, 'Kosmos did not refresh its registration: this board was started by that step.'); done(false); return; }
     let refusal = null;
-    try { refusal = (o.ownerRefusal || (() => require('./update').updateOwnerRefusal()))(); } catch (e) { refusal = 'the owner check failed'; }
+    try { refusal = (o.ownerRefusal || (() => require('./update').updateOwnerRefusal()))(); } catch (e) {
+      /* Logged, unlike the ordinary skips: a broken owner check would otherwise turn the step off at every start unseen. */
+      log(o, 'Kosmos did not refresh its registration: it could not tell whether this board owns its install (' + ((e && e.message) || 'an error') + ').');
+      done(false);
+      return;
+    }
     if (refusal) { done(false); return; }   // a sandboxed or throwaway board: the person's real registration is not its to touch
     let root = null;
     try { root = (o.bundleRoot || (() => require('./win32board').bundleRoot()))(); } catch { root = null; }

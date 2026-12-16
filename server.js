@@ -36731,13 +36731,6 @@ if (require.main === module) {
   try { require('./engine/win32runfolder').atStart(); } catch (err) {
     process.stderr.write('Kosmos could not check its own folder at start (' + ((err && err.code) || 'an error') + ').\n');
   }
-  /* kosmos#10482: on Windows, the board that owns the install runs Kosmos.exe's registration step (Start menu, Settings
-     > Apps, the Path entry for `kosmos`) at each start, because an in-app update starts the board, never Kosmos.exe
-     (engine/win32registration.js). A few quick checks run here; reading Kosmos.exe and running it happen off the
-     board's thread. Never fatal, never waited on. */
-  try { require('./engine/win32registration').atStart(); } catch (err) {
-    process.stderr.write('Kosmos could not refresh its registration at start (' + ((err && err.code) || 'an error') + ').\n');
-  }
   /* #1598: authorize live launchctl/tmux for the real board process ONLY. The
      guarded modules (engine/remove.js, engine/delete-leftover.js, engine/create.js)
      fail closed until this runs, so a stray removal dry-runs loudly rather than
@@ -37344,6 +37337,15 @@ if (require.main === module) {
       /* kosmos#10380: the board's memory in its own log, once now and every hour, so a series exists after the fact
          (#10379 had to start one from outside, after a person's Mac ran out of memory). */
       try { require('./engine/selfmemory').startHourly(); } catch { /* the log line is no reason to stop the board */ }
+      /* kosmos#10482: on Windows, the board that owns the install runs Kosmos.exe's registration step (Start menu,
+         Settings > Apps, the Path entry for `kosmos`), because an in-app update starts the board, never Kosmos.exe
+         (engine/win32registration.js). Here, once this board answers on its port, not in the boot block: a new build
+         that dies while starting never starts a Kosmos.exe from the install folder, so it cannot hold a file there
+         while the updater swaps back; and a board that hands off and never serves does not run it. A few quick checks
+         run here; reading Kosmos.exe and running it happen off the board's thread. Never fatal, never waited on. */
+      try { require('./engine/win32registration').atStart(); } catch (err) {
+        process.stderr.write('Kosmos could not refresh its registration at start (' + ((err && err.code) || 'an error') + ').\n');
+      }
       /* #1704 PR3: start again the agents a pause-switch stopped when this Kosmos
          was left. Here, not in start(): live execution is armed above and the board
          is listening, and routing tests that call start() never reach this. Not
