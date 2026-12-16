@@ -22,9 +22,9 @@ osr() { sed -n "s/^$1=//p" "$root/etc/os-release" 2>/dev/null | tr -d '"' | head
 [ "$(osr ID)" = ubuntu ] || exit 0
 for f in "$apt"/sources.list.d/*.list "$apt"/sources.list.d/*.sources; do
   [ -f "$f" ] || continue
-  hosts="$(sed -E '/^[[:space:]]*#/d' "$f" 2>/dev/null | grep -oE '[a-z+]+:/+[^/[:space:]]+' | sed -E 's|^[a-z+]+:/+||' | sort -u)"
+  hosts="$(sed -E '/^[[:space:]]*#/d' "$f" 2>/dev/null | tr '[:upper:]' '[:lower:]' | grep -oE '[a-z+]+:/+[^/[:space:]]+' | sed -E 's|^[a-z+]+:/+||' | sort -u)"
   [ "$hosts" = packages.microsoft.com ] || continue
-  if [ -w "$apt/sources.list.d" ]; then mv -f "$f" "$f.off"; else sudo mv -f "$f" "$f.off"; fi \
+  if [ -w "$apt/sources.list.d" ]; then mv -f "$f" "$f.disabled"; else sudo mv -f "$f" "$f.disabled"; fi \
     || echo "kosmos#11308: $f could not be taken off this runner"
 done
 # A source is a line that is not a comment and names an Ubuntu archive host, or the hosted image's own mirror list.
