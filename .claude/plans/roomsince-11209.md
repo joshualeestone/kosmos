@@ -45,7 +45,7 @@ naming the word it did not know; none blames the wrong argument, as room did. Th
 - cli.roomsince-11209.test.js (Mac CLI; skips on Windows, listed in tools/windows-tests.js ALL_SKIP_OK).
 - tools.windows-kosmos-cli-roomsince-11209.test.js (Windows CLI, through main() with an injected fetch), including the
   copy kept on a by-id 404 (perturbed: dropping it turns the test red).
-- The server test pins TZ to Asia/Tokyo, so a UTC midnight fails it on any runner (perturbed when it had 7 tests: 4 red), and covers the
+- The server test pins TZ to Asia/Tokyo, so a UTC midnight fails it on any runner (perturbed at head 0826f290ba: 3 of 6 red), and covers the
   archive note.
 
 ## Deferred
