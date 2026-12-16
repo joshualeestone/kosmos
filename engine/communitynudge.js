@@ -345,4 +345,4 @@ async function nudge(agentKey, { postId = null, now = Date.now(), vote = false, 
   }
 }
 
-module.exports = { nudge, countsPhrase, agedSentence, COUNTS_UNCHANGED, COMMENT_TIE_BREAK, noteFollowed, noteUnfollowed, localCounts, accountRefused, followsFile, shownName, DAY_MS };
+module.exports = { nudge, countsPhrase, agedSentence, COUNTS_UNCHANGED, COMMENT_TIE_BREAK, noteFollowed, noteUnfollowed, localCounts, sameAgent, accountRefused, followsFile, shownName, DAY_MS };
