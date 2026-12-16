@@ -138,6 +138,17 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
       const asked = window.__asked; await new Promise((r) => setTimeout(r, 300));
       return { asked: window.__asked - asked, top: body.scrollTop };
     });
+    // The person's own Stop, with the board answering "stopped" from then on: nothing is brought into view.
+    got.ended = await page.evaluate(async (x) => {
+      const live = frRevealReason; let reveals = 0;
+      frRevealReason = () => { reveals += 1; };   // eslint-disable-line no-global-assign
+      for (const k of Object.keys(window.__a)) if (/^\/.*\/signin$/.test(k)) window.__a[k] = { status: 200, body: { ...window.__a[k].body, state: 'stopped' } };
+      const stop = document.getElementById(x === 'fr-muse-say' ? 'fr-muse-cancel' : 'fr-gemini-sub-cancel');
+      const there = !!stop && stop.getClientRects().length > 0; if (there) stop.click();
+      await new Promise((r) => setTimeout(r, 200));
+      frRevealReason = live;   // eslint-disable-line no-global-assign
+      return { there, reveals };
+    }, id);
   }
   return got;
 }
@@ -169,17 +180,19 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
       const controlled = new Set();   // the control runs on the first failure of each area
       for (const c of CASES) {
         const control = !controlled.has(c[0]); controlled.add(c[0]);
-        const missed = []; const jumped = []; let asked = 0;
+        const missed = []; const jumped = []; const pulled = []; let asked = 0;
         for (const offset of OFFSETS[engine]) {
           const on = await run(page, c, offset, true);
           if (!on.seen) missed.push({ offset, ...on });
           if (on.stayed) { asked += on.stayed.asked; if (on.stayed.top !== 0) jumped.push({ offset, ...on.stayed }); }
+          if (on.ended && (!on.ended.there || on.ended.reveals)) pulled.push({ offset, ...on.ended });
           if (control && !(await run(page, c, offset, false)).seen) off[c[0]] = (off[c[0]] || 0) + 1;
         }
         check(`${engine} ${width}x${height} ${c[0]}: ${c[1]}: the reason is in view from all ${OFFSETS[engine].length} positions`, !missed.length, missed.length ? JSON.stringify(missed) : '');
         if (c[6]) {
           check(`${engine} ${width}x${height} ${c[0]}: ${c[1]}: a person who scrolls away is left there while the page keeps asking`,
             !jumped.length && asked > 0, `asked again ${asked} times${jumped.length ? ' ' + JSON.stringify(jumped) : ''}`);
+          check(`${engine} ${width}x${height} ${c[0]}: ${c[1]}: the person's own Stop does not move the page`, !pulled.length, pulled.length ? JSON.stringify(pulled) : '');
         }
       }
       check(`${engine} ${width}x${height}: no page errors`, !errors.length, errors.slice(0, 2).join(' | '));
