@@ -25,3 +25,12 @@ Addresses #11155.
 | final | 5 | 2 | 0 |
 
 In every stop with the final version no job was left loaded and the folder was marked. The Mac's list of Kosmos jobs was the same before and after.
+
+## Live runs again on main's code (after the rebase, 2026-12-15, head 2b206cdaf5, load about 2)
+| Version | Agents | Stops | Wrongly called stuck | Folder marked |
+|---|---|---|---|---|
+| this branch | 1 | 3 | 0 | 3 of 3 |
+| this branch | 5 | 2 | 0 | 2 of 2 |
+| main without it | 5 | 1 | all 5 jobs | no |
+
+Each stop took 2 to 3 seconds. The Mac's list of Kosmos jobs was the same before and after.
