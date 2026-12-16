@@ -102,6 +102,16 @@ test('#11207: no answer at all to a save or a read says so, and the next press s
   assert.equal(h.look().hidden, true);
 });
 
+test('#11207: a save whose answer cannot be read asks the board where the setting is', async () => {
+  let saved = false;
+  const h = harness((init) => {
+    if (init.method === 'PUT') { saved = true; return { body: null }; }
+    return { body: { on: saved, ok: true } };
+  });
+  await h.P.marketSettingClick();
+  assert.deepEqual(h.look(), { hidden: false, checked: 'true', msg: '' });
+});
+
 test('#11207: a read that lands during a save does not leave the old position drawn', async () => {
   let saved = false;
   let release;
