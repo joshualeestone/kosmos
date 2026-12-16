@@ -224,6 +224,8 @@ fun ChatScreen(
     onBack: () -> Unit,
     /** A press on a question's button (kosmos#7016). */
     onPress: (Chat.ChoiceOption, Chat.Choices) -> Unit = { _, _ -> },
+    /** kosmos#10699: a press on an answer the agent offered on its reply: the row's id and the answer's words. */
+    onAnswer: (String, String) -> Unit = { _, _ -> },
     /** true when a press is in the air, having said so above the box ("Still sending your choice"): a send then waits
      *  with its words left in the box (ChatView.send's dmChoiceBlocksSend). */
     onHoldForPress: () -> Boolean = { false },
@@ -378,7 +380,7 @@ fun ChatScreen(
                 thread != null -> key(ChatSearch.needle(query)) { Conversation(name, thread, shown.state, p, now, time, agentRunning, onRetryPending, onRetryRow, onDelete, onPress, clock,
                     waiting && shown.asking, approval, if (searchMode) ({}) else onEarlier, onRetryEarlier, working = header?.working == true, session = session,
                     loaded = shown.loaded, files = files, previews = previews, onReply = startReply, onSendAsNew = onSendAsNew, onReact = onReact,
-                    onPull = onPull, onOpenBoard = onOpenBoard) }
+                    onPull = onPull, onAnswer = onAnswer, onOpenBoard = onOpenBoard) }
                 // A message sent before any conversation was read is still shown, with its not-sent line if it fails
                 // (ChatView's pendingBubbles under the loading and failure states).
                 else -> Column(Modifier.fillMaxSize()) {
@@ -619,8 +621,11 @@ private fun Conversation(
     /** kosmos#8046: the way-through button's action (ChatScreen's own onOpenBoard). */
     onOpenBoard: () -> Unit,
     onPull: (suspend () -> Unit)? = null,
+    onAnswer: (String, String) -> Unit = { _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
+    // kosmos#10699: not in a search, which leaves rows out, so it cannot tell what the person wrote after them.
+    val offered = if (loaded == null) Chat.offered(thread, state.pending, state.sending || state.pressing) else null
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
     // (ChatView's redraw(after:)), on the poller's own clock (the one that stamped them).
     // On the frame where armed or answered changes, choiceClock is still the old time until the effect runs: harmless,
@@ -1026,6 +1031,7 @@ private fun Conversation(
                                 reply = if (it.row.answerable(session)) it.row.let { r -> { onReply(r) } } else null,
                                 react = if (it.row.answerable(session)) it.row.atRaw?.let { at -> { e: String -> onReact(e, at) } } else null,
                                 onRetry = { r -> scope.launch { onRetryRow(r) } }, previews = previews, files = files, onOpenBoard = onOpenBoard)
+                            offered?.takeIf { o -> o.rowId == it.row.id }?.let { o -> OfferedAnswers(o, p, maxWidth) { words -> onAnswer(o.rowId, words) } }
                         }
                     }
                     is Line.Sent -> SentRow(line.pending, name, p, time, maxWidth, agentRunning, line.pending.id in state.retrying,
@@ -1248,6 +1254,26 @@ private fun QuestionBubble(
     }
 }
 
+/**
+ * kosmos#10699: the answers an agent offered on its reply, one under another so a long one stays readable (the iPhone's
+ * ReplyOptionsView). TalkBack reads "Answers" once before them, by a 1 dp line that only speaks, as [ChoiceButtons].
+ */
+@Composable
+internal fun OfferedAnswers(offered: Chat.Offered, p: ChatPalette, maxWidth: androidx.compose.ui.unit.Dp, onPress: (String) -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 2.dp).widthIn(max = maxWidth).semantics { isTraversalGroup = true },
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).semantics { contentDescription = "Answers" })
+        for (words in offered.options) {
+            Box(Modifier.heightIn(min = 48.dp).alpha(if (offered.off) 0.5f else 1f).clip(shape).background(p.card).border(1.dp, p.optionStroke, shape)
+                .clickable(enabled = !offered.off, role = Role.Button, onClickLabel = "send this answer") { onPress(words) }
+                .padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                Text(words, color = p.primary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
 /** One option: its number in the secondary colour, then its words (or a card's [caption], Allow or Deny, in their place);
  *  a 2 dp edge while armed; off (half seen) while the buttons are off. TalkBack hears [spoken]: the option's words, or the
  *  card's. */
@@ -1344,7 +1370,7 @@ private fun MessageRow(
                 }
             }
         }
-        r.who == Chat.Who.KOSMOS && r.wayThrough == null -> Text(r.text, color = p.secondary, fontSize = 13.sp,
+        r.who == Chat.Who.KOSMOS && r.wayThrough == null -> Text(r.wake?.let { Chat.wakeLine(it, name) } ?: r.text, color = p.secondary, fontSize = 13.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp))
         // A question or permission with no buttons says where to answer while the agent waits on it (Chat.askingNow).
         // kosmos#8046: a file or unsent words is a button that opens this agent's chat on the computer's board (the

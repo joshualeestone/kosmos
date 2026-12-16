@@ -217,6 +217,24 @@ object Chat {
      *  now, which draws its buttons ([choicesFor]). */
     enum class WayThrough { QUESTION, PERMISSION, ATTACHMENT, DRAFT }
 
+    /** kosmos#10857: how far the wake hello got, from its delivery; [because] is the Mac's reason when it gave one. */
+    sealed class Wake {
+        data object Placed : Wake()
+        data object Unconfirmed : Wake()
+        data class NotReached(val because: String?) : Wake()
+    }
+
+    /** The board's words for the wake hello (dmRow, kosmos#10835), as the iPhone's wakeLine. */
+    fun wakeLine(wake: Wake, name: String): String {
+        val who = name.ifEmpty { "them" }
+        return when (wake) {
+            Wake.Placed -> "Kosmos said hello to wake $who."
+            Wake.Unconfirmed -> "Kosmos said hello to wake $who. It may not have reached them."
+            is Wake.NotReached -> "Kosmos tried to say hello to wake $who, but it did not reach them." +
+                (wake.because?.let { " " + sentence(it) } ?: "")
+        }
+    }
+
     data class Row(
         val id: String,
         /** The Mac's own time for the row, as it sent it: a sent message is matched to its row by it. */
@@ -246,6 +264,12 @@ object Chat {
         val reactions: List<Reaction> = emptyList(),
         /** kosmos#8046 (audit item 1): the link preview the Mac attached (server.js withPreviews), drawn under the bubble. */
         val preview: LinkPreview.Preview? = null,
+        /** kosmos#10857: set on the hello Kosmos sends to wake an agent: Kosmos's line ([wakeLine]), not the person's words. */
+        val wake: Wake? = null,
+        /** kosmos#10699: the answers an agent offered on its reply, drawn as buttons on one row only ([offered]). */
+        val options: List<String> = emptyList(),
+        /** kosmos#10699: sent for the person without their typing it, so it answers nothing. */
+        val automatic: Boolean = false,
     ) {
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
@@ -275,8 +299,19 @@ object Chat {
             val at = row["at"] as? String
             val kind = row["kind"] as? String
             val from = str(row["from"])
+            val d = row["delivery"] as? Map<*, *>
+            val state = d?.get("state") as? String
+            // kosmos#10857: the wake hello, known by its shape as the board's dmRow knows it (kosmos#10835): no sender,
+            // automatic, exactly "hello", no file. A "hello" the person typed is not automatic, so it stays theirs.
+            val wake = if (from != null || kind == "kosmos" || kind == "question" || row["automatic"] != true || text != "hello" ||
+                row["attachment"] != null || (row["attachments"] as? List<*>)?.isNotEmpty() == true) null
+                else when (state) {
+                    "placed" -> Wake.Placed
+                    "unconfirmed" -> Wake.Unconfirmed
+                    else -> Wake.NotReached(str(d?.get("because")))
+                }
             val who = when {
-                kind == "kosmos" -> Who.KOSMOS
+                kind == "kosmos" || wake != null -> Who.KOSMOS
                 kind == "question" || from != null -> Who.AGENT
                 else -> Who.PERSON
             }
@@ -288,8 +323,6 @@ object Chat {
             var resendable = false
             var retryable = false
             var retrying = false
-            val d = row["delivery"] as? Map<*, *>
-            val state = d?.get("state") as? String
             if (who == Who.PERSON && state != null && state != "placed") {
                 val failed = state == "could_not" && d["duplicateOf"] == null
                 notSent = when {
@@ -320,8 +353,31 @@ object Chat {
                 notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
                 retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true,
                 permission = card, denyOnly = deny, files = ChatFiles.parse(row), reactions = parseReactions(row["reactions"]),
-                preview = LinkPreview.parse(row["preview"]))
+                preview = LinkPreview.parse(row["preview"]), wake = wake,
+                // Read as the board reads them (dmReplyOptionsHtml): every non-empty string, in order. The Mac has already
+                // checked the list (engine/chat.js replyOptionsProblem).
+                options = if (from != null && kind == null) (row["options"] as? List<*>).orEmpty().mapNotNull(::str) else emptyList(),
+                automatic = who == Who.PERSON && row["automatic"] == true)
         }
+    }
+
+    /** kosmos#10699: the answers drawn under one row; [off] while a press would send nothing. */
+    data class Offered(val rowId: String, val options: List<String>, val off: Boolean)
+
+    /**
+     * The answer buttons to draw now (the board's dmOpenOptionsAt): on the newest agent reply that offers some, while the
+     * person has written nothing after it. Kosmos's rows and an automatic one do not count. [pending] is what this phone
+     * sent: one the Mac took answers it before a read brings its row, so the buttons never come back for a moment in
+     * between. Off while a message or a press is in the air, and while a message sent since got no answer: it may have
+     * arrived, and its own Try again looks first, where a second press would send the answer twice.
+     */
+    fun offered(thread: Thread?, pending: List<Pending>, inTheAir: Boolean): Offered? {
+        val row = thread?.rows.orEmpty().lastOrNull { (it.who == Who.AGENT && it.options.isNotEmpty() && it.atRaw != null) || (it.who == Who.PERSON && !it.automatic) }
+            ?.takeIf { it.who == Who.AGENT } ?: return null
+        // The Mac's `at` is an ISO time, so it orders as text.
+        val since = pending.filter { p -> p.after?.let { it >= row.atRaw!! } == true }
+        if (since.any { it.state !is PendingState.Failed && it.state != PendingState.Sending }) return null
+        return Offered(row.id, row.options, off = inTheAir || since.any { it.state == PendingState.Failed(null) })
     }
 
     /** The start of the unsent-words line, before the agent's name (one string, so [wayThroughNameAt] cannot drift). */
@@ -1246,7 +1302,8 @@ object Chat {
     fun replyHead(target: String?, rows: List<Row>, agentName: String, session: String = "", olderLeft: Int): ReplyHead? {
         target ?: return null
         rows.firstOrNull { it.atRaw == target }?.let { orig ->
-            return ReplyHead.Answers(if (orig.who == Who.PERSON) selfName else agentName, replyGist(orig, agentName, session))
+            // kosmos#10857: a reply to the wake hello names Kosmos (the board's dmReplyWho).
+            return ReplyHead.Answers(if (orig.who == Who.PERSON) selfName else if (orig.wake != null) "Kosmos" else agentName, replyGist(orig, agentName, session))
         }
         // The Mac's `at` is an ISO time, so it orders as text, as the iPhone's String comparison does.
         val oldest = rows.mapNotNull { it.atRaw }.minOrNull()

@@ -412,6 +412,23 @@ class ChatPoller(
         return true
     }
 
+    /** kosmos#10699: the answer buttons drawn now, and whether they are off ([Chat.offered]). */
+    private fun offered(): Chat.Offered? = _state.value.let { Chat.offered(it.thread, it.pending, it.sending || it.pressing) }
+
+    /** Whether a press of [words] on row [rowId] would send: that row still offers them and nothing is in the air. */
+    fun canAnswer(rowId: String, words: String): Boolean = offered()?.let { !it.off && it.rowId == rowId && words in it.options } == true
+
+    /**
+     * kosmos#10699: an answer pressed: its words go as the person's own message, never as a reply to one, and what is in
+     * the box stays (the iPhone's answerWith). false when nothing was sent. [send] puts the bubble up before it waits on
+     * anything, so a second press in the same moment finds the buttons off.
+     */
+    suspend fun answer(rowId: String, words: String): Boolean {
+        if (!canAnswer(rowId, words) || !send(words)) return false
+        readOnce()
+        return true
+    }
+
     /** Posts a pending message and settles it by the answer. Cancelled part way (the chat closed), it is left failed with
      *  no answer, never stuck sending: the read-first Try again finds it if it did arrive. */
     private suspend fun deliver(id: String, text: String, replyTo: String?) {
