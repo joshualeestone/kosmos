@@ -726,9 +726,11 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
        is drive X. Both are kept: a typed C:/x has the same text as a variable's (review 3). */
     const asHeld = Object.values(vars).filter((v) => shellValue(v) !== v).sort((a, b) => b.length - a.length).reduce((t, v) => t.split(shellValue(v)).join(v), value);
     if (asHeld !== value) { const more2 = split(asHeld); for (const p of more2) if (!pieces.includes(p)) pieces.push(p); if (more2.unsure) pieces.unsure = true; }
-    /* kosmos#8451: and each drive folder in it whole. Bash splits C:/x at its colon, but a program it starts may get the
-       folder as meant, and the split alone puts a D: folder on the agent folder's drive (review 2). */
-    if (process.platform === 'win32') for (const m of value.matchAll(/(?:^|[:;])([A-Za-z]:[\\/][^:;]*)/g)) if (!pieces.includes(m[1])) pieces.push(m[1]);
+    /* kosmos#8451: and a folder in it that a known one starts (C:\x, C:\x/bin), whole. Bash splits it at its colon, but a
+       program it starts may get it as meant, and the split alone puts a D: folder on the agent folder's drive (review 2).
+       A typed C:/t that no variable names is only split, as Git Bash does. */
+    const known = process.platform === 'win32' ? Object.values(vars).map(shellValue).filter((v) => /^[A-Za-z]:\//.test(v)).map((v) => v.toLowerCase()) : [];
+    if (known.length) for (const m of value.matchAll(/(?:^|[:;])([A-Za-z]:[\\/][^:;]*)/g)) if (known.some((v) => shellValue(m[1]).toLowerCase().startsWith(v)) && !pieces.includes(m[1])) pieces.push(m[1]);
     if (pieces.unsure) unsafe.push('a PATH with too many home or temp folders in it to read every way the shell may');
     for (const c of pieces) {
       if (!c || c === PATH_MARK) continue;
