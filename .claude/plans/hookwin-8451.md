@@ -15,6 +15,8 @@ mean depends on where Git is installed.
    Review 2 caught what that first lost: a folder put on PATH through a variable Git Bash does not convert, which the
    split at the colon had named by luck. Each drive folder in a PATH is now named whole too, on its own drive.
    Review 3 caught a folder that is a drive's root: H:\ and /x.sh make H://x.sh, which read as a web address.
+   Review 5: an inner shell may drop a folder's backslashes and look in the agent's own folder. A line read twice is now
+   read both ways, so that place is named as well.
    Two more fixes the same cases needed: a backslash typed in an assignment's value is real (bash does not read a value
    twice), and a path inside code keeps its drive, so a home on D: is not read on the agent folder's C:.
 2. **Every system: eval was not read.** Its arguments are read as a command line, with its input. A part made when the
