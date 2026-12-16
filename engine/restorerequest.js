@@ -39,6 +39,8 @@ const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 // A signer's id, as the admin list holds it: an admin's id there is their email (kosmos#11288). Without " and \, which
 // JSON escapes, so the canonical bytes still hold every string as it is.
 const SIGNER_RE = /^[\x21\x23-\x5b\x5d-\x7e]{1,128}$/;
+// Emails are one person's in any case, so ids are compared without it: two spellings are never two people.
+const sameId = (a, b) => a.toLowerCase() === b.toLowerCase();
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const NONCE_RE = /^[0-9a-f]{32}$/;
 const HOUR = 3600;
@@ -115,7 +117,7 @@ function signedRecord(input, signatures, service, roster) {
     bytes = requestBytes(req);
   } catch (e) { return no(`malformed request: ${e.message}`); }
   if (req.org !== service.org || req.unwrap !== service.unwrap) return no('the request is for another org or unwrap service');
-  if (req.requester === req.approver) return no('one admin cannot both request and approve');
+  if (sameId(req.requester, req.approver)) return no('one admin cannot both request and approve');
   let sigs;
   try { sigs = { requester: signatures?.requester, approver: signatures?.approver, contact: signatures?.contact }; } catch { return no('the signatures could not be read'); }
   const keys = {};
@@ -132,12 +134,12 @@ function signedRecord(input, signatures, service, roster) {
     const c = roster.contact;
     if (!c || req.contact !== c.id) return no('break-glass needs the org security contact named on this service\'s roster');
     if (!(c.pub instanceof crypto.KeyObject) || c.pub.type !== 'public') return no('the roster\'s security contact has no public key');
-    if (c.id === req.requester || c.id === req.approver || c.pub.equals(keys.requester) || c.pub.equals(keys.approver)) {
+    if (sameId(c.id, req.requester) || sameId(c.id, req.approver) || c.pub.equals(keys.requester) || c.pub.equals(keys.approver)) {
       return no('the security contact must be a third person');
     }
     // A third PERSON, not a third admin (design v2.1: two admins alone cannot break glass): the contact may not be
     // a rostered admin, by id or by key.
-    if (roster.admins.has(c.id) || [...roster.admins.values()].some((k) => k instanceof crypto.KeyObject && c.pub.equals(k))) {
+    if ([...roster.admins.keys()].some((id) => sameId(id, c.id)) || [...roster.admins.values()].some((k) => k instanceof crypto.KeyObject && c.pub.equals(k))) {
       return no('the security contact may not also be an admin');
     }
     if (!verifies(bytes, c.pub, sigs.contact)) return no('the security contact\'s signature does not verify');

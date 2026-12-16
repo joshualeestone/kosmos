@@ -106,6 +106,21 @@ test('#5536 request: two ids on one key are one person, for the admins and for t
   assert.equal(check(bg, { roster: contactIsAlice, signatures: signed(bg, { requester: alice, approver: bob, contact: alice }), now: T0 + 5 * H }).why, 'the security contact must be a third person', 'the requester\'s key, too');
 });
 
+test('#11288 request: two spellings of one email are one person, whatever keys they hold', () => {
+  const two = keyFromSeed(5);   // the same person's second device
+  const admins = new Map([['ann@x.test', alice.publicKey], ['bob@x.test', bob.publicKey], ['Ann@x.test', two.publicKey]]);
+  const ask = { requester: 'ann@x.test', approver: 'bob@x.test' };
+  const twice = base({ ...ask, approver: 'Ann@x.test' });
+  assert.equal(check(twice, { roster: { ...roster, admins }, signatures: signed(twice, { requester: alice, approver: two }) }).why, 'one admin cannot both request and approve');
+  const glass = (contact, over = {}) => {
+    const r = base({ ...ask, ...over, breakGlass: true, contact, waitEndsAt: T0 + 4 * H });
+    return check(r, { roster: { admins: new Map([...admins].slice(0, 2).concat([['cat@x.test', carol.publicKey]])), contact: { id: contact, pub: two.publicKey } }, signatures: signed(r, { requester: alice, approver: bob, contact: two }), now: T0 + 5 * H });
+  };
+  assert.equal(glass('Bob@x.test').why, 'the security contact must be a third person');
+  assert.equal(glass('Cat@x.test').why, 'the security contact may not also be an admin');
+  assert.equal(glass('dee@x.test').ok, true, 'CONTROL: somebody else entirely');
+});
+
 test('#5536 request: seenAt is keyed by requestId, so a second request under a seen nonce has its own id and its own wait', () => {
   const r1 = base(), r2 = base({ member: 'm-99', destination: 'cd'.repeat(32) });
   assert.equal(r1.nonce, r2.nonce);

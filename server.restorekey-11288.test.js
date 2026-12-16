@@ -73,6 +73,12 @@ test('#11288: a member\'s computer makes its key, sees the same code again, and 
   assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: true, key: null });
 });
 
+test('#11288: making or removing the key asks a remote session to sign in again; reading it does not', () => {
+  const { needsRemoteStepUp } = require('./server');
+  assert.equal(needsRemoteStepUp(R, 'POST'), true);
+  assert.equal(needsRemoteStepUp(R, 'GET'), false);
+});
+
 test('#11288: with the company not read (a Leave or a join waiting, a damaged record) a good key is neither shown nor removed', async () => {
   enroll('org_1');
   const made = (await call('POST', R, SCREEN, {})).json.key;

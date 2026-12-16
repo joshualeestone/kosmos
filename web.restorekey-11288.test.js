@@ -102,6 +102,16 @@ test('#11288: removing asks first, starts on Cancel, and sends the code on the s
   assert.equal(w.$('-make').hidden, false, 'a new one can be made');
 });
 
+test('#11288: after Remove the block stays open, so Make and the keyboard are not hidden a minute later', async () => {
+  const w = world();
+  await w.read({ offer: false, key: KEY });
+  w.press('-remove'); w.press('-yes');
+  w.asked.pop().answer({ ok: true });
+  await w.settle();
+  for (let i = 0; i < 3; i++) await w.read(OFFER);
+  assert.deepEqual([w.$('-msg').textContent, w.$('-body').hidden, w.$('-make').hidden], ['', false, false]);
+});
+
 test('#11288: a question about one code never stands over another', async () => {
   const w = world();
   await w.read({ offer: false, key: KEY });
@@ -130,7 +140,7 @@ test('#11288: a code left from a company shows on its own, with only Remove, and
   busy.press('-again');
   busy.asked.pop().answer({ offer: false, key: KEY });
   await busy.settle();
-  assert.deepEqual([busy.$('-code').textContent, busy.$('-again').hidden], [CODE, true]);
+  assert.deepEqual([busy.$('-code').textContent, busy.$('-again').hidden, busy.$('-msg').textContent], [CODE, true, ''], 'read now, so nothing beside the code says it was not');
   assert.equal(busy.ctx.document.activeElement.id, 'plus-restore-copy', 'the keyboard is not left on a hidden button');
 });
 

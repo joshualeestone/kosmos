@@ -54,7 +54,7 @@ function read({ dataRoot } = {}) {
   let fd = null;
   try {
     if (!NOFOLLOW && fs.lstatSync(file).isSymbolicLink()) throw new Error('a link');
-    fd = fs.openSync(file, fs.constants.O_RDONLY | (NOFOLLOW || 0));
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
     const st = fs.fstatSync(fd);
     if (!st.isFile() || st.size > MAX_BYTES) throw new Error('damaged');
     const j = JSON.parse(fs.readFileSync(fd, 'utf8'));
