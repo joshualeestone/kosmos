@@ -22,9 +22,8 @@ which an agent's answer still lands at once but the phone is not buzzed until th
   the person having written to that agent takes it out at the end, and the newest still waiting is the one that goes.
   At the end a Mac in use gets its usual chance to show it first (kosmos#9827), and the icon number is counted again
   whenever an answer starts or stops waiting.
-  Known limit: a push already in the 10847 gathering window, or in the Mac-in-use wait, when quiet hours start can
-  still go just after the start (at most REPLY_WINDOW_MS or MAC_HOLD_MS late). Only a new answer is checked against
-  the hours.
+  A push already in the 10847 gathering window, or in the Mac-in-use wait, when quiet hours start could still go just
+  after the start in this slice; closed by kosmos#11242 (.claude/plans/quietfollow-11242.md).
 - **The end is the first quarter hour outside the hours,** so a night whose end hour is skipped by a clock change
   ends at the next hour, not a day later.
 - **A board restart during quiet hours drops the held push.** The messages are all in the conversation; only the buzz

@@ -10,7 +10,8 @@
  *   - at the end a Mac in use gets its chance first; the icon number is counted again as answers wait or stop;
  *   - the gates as they are at the end: a kind switched off meanwhile sends nothing;
  *   - CONTROL: outside quiet hours a reply buzzes at once and says nothing about quiet;
- *   - a needs-you notice is never held.
+ *   - a needs-you notice is never held;
+ *   - kosmos#11242: a push already waiting when they start joins them, in the order the answers were made.
  *
  *   node --test server.quiethours-11233.test.js
  */
@@ -348,4 +349,121 @@ test('a needs-you notice is never held', async () => {
   await wait(100);
   assert.deepEqual(ids(), ['q-11233:1']);
   assert.equal(phonenotify.quietHeldForTests(), 0);
+});
+
+/* kosmos#11242: a push already waiting when quiet hours start joins them, rather than going just after the start. */
+// Quiet hours that start `ms` from now on the module's clock and last an hour. Returns a function that ends them.
+function quietStartingIn(ms) {
+  const t = Date.now();
+  const h = new Date(t).getUTCHours();
+  store.writeSettings({ timezone: 'UTC', quietHours: { from: (h + 1) % 24, to: (h + 2) % 24 } });
+  const shift = Math.floor(t / 3600000) * 3600000 + 3600000 - ms - t;
+  phonenotify.setClock(() => Date.now() + shift);
+  return () => { phonenotify.setClock(() => Date.now() + shift + 3600000); phonenotify.quietRecheck(); };
+}
+const START = 1000;   // the gathering window (WINDOW) ends after it, for replies made before it
+
+test('#11242: an answer gathered when quiet hours start waits for their end; CONTROL: without them it goes at the window\'s end', async () => {
+  const endQuiet = quietStartingIn(START);
+  const first = await reply('ada', 'On it');
+  const second = await reply('ada', 'Done');
+  assert.deepEqual(ids(), [first], 'fixture: the second was not gathered');
+  await atWindowEnd();
+  assert.deepEqual(ids(), [first], 'the gathered answer buzzed during quiet hours');
+  assert.equal(phonenotify.quietHeldForTests(), 1);
+  endQuiet();
+  await wait(100);
+  assert.deepEqual(ids(), [first, second], 'the gathered answer did not go when quiet hours ended');
+
+  store.writeSettings({ quietHours: null });
+  phonenotify.resetCooldownForTests();
+  sent = [];
+  const a = await reply('ada', 'On it');
+  const b = await reply('ada', 'Done');
+  await atWindowEnd();
+  assert.deepEqual(ids(), [a, b], 'CONTROL');
+});
+
+test('#11242: an older answer that joins late goes neither before another agent\'s newer one, nor instead of it', async () => {
+  const endQuiet = quietStartingIn(START);
+  await reply('ada', 'On it');
+  await reply('ada', 'Done');
+  await wait(START);
+  const kai = await reply('kai', 'Made during quiet hours');
+  await atWindowEnd();
+  assert.equal(phonenotify.quietHeldForTests(), 2, 'ada\'s gathered answer did not join');
+  assert.equal(phonenotify.quietHolding(kai), true, 'the older answer became the one to go');
+  sent = [];
+  endQuiet();
+  await wait(100);
+  assert.deepEqual(ids(), [kai]);
+});
+
+test('#11242: nor does it replace the same agent\'s newer one, and it is still counted', async () => {
+  const endQuiet = quietStartingIn(START);
+  await reply('ada', 'On it');
+  await reply('ada', 'Nearly');
+  await wait(START);
+  const newest = await reply('ada', 'Made during quiet hours');
+  assert.equal(phonenotify.quietHeldForTests(), 1, 'fixture: the gathered one joined too early');
+  await atWindowEnd();
+  assert.equal(phonenotify.quietHeldForTests(), 2);
+  sent = [];
+  endQuiet();
+  await wait(100);
+  assert.deepEqual(ids(), [newest]);
+});
+
+test('#11242: an answer waiting for a Mac in use when quiet hours start waits for their end', async () => {
+  phonenotify.setMacHoldForTests(START + 400);
+  try {
+    const endQuiet = quietStartingIn(START);
+    phonenotify.macInUse();
+    const id = await reply('ada', 'Done');
+    await wait(START + 700);
+    assert.deepEqual(ids(), [], 'it buzzed during quiet hours');
+    assert.equal(phonenotify.quietHeldForTests(), 1);
+    phonenotify.resetMacForTests();   // the Mac is no longer in use
+    endQuiet();
+    await wait(100);
+    assert.deepEqual(ids(), [id]);
+  } finally { phonenotify.setMacHoldForTests(12 * 1000); }
+});
+
+test('#11242: quiet hours switched on and off inside an agent\'s window: the push at their end is gathered, then goes once', async () => {
+  const first = await reply('ada', 'On it');
+  assert.deepEqual(ids(), [first]);
+  const h = hourNow();
+  store.writeSettings({ timezone: 'UTC', quietHours: { from: h, to: (h + 2) % 24 } });
+  const second = await reply('ada', 'Done');
+  assert.equal(phonenotify.quietHeldForTests(), 1);
+  assert.equal((await quiet(null)).status, 200);
+  assert.deepEqual(ids(), [first], 'the push at the end did not wait for the window');
+  await atWindowEnd();
+  assert.deepEqual(ids(), [first, second]);
+});
+
+test('#11242: at the end, an answer dropped because the person wrote has the icon number counted, though another still waits', async () => {
+  let asked = 0;
+  let wroteAda = null;
+  phonenotify.setPersonWroteAt((s) => (s === 'ada' ? wroteAda : null));
+  phonenotify.setBadgeSource(() => { asked += 1; return 1; });
+  try {
+    quietStartingIn(0);
+    await reply('ada', 'Done');
+    await reply('kai', 'Also done');
+    await wait(2600);   // the counts their holds asked for: BADGE_SETTLE_MS and a little
+    asked = 0;
+    wroteAda = phonenotify.now();
+    phonenotify.setClock(((at) => () => at)(phonenotify.now() + 3600000));   // past the end, before the hold looks
+    phonenotify.macInUse();   // kai's push now waits for this Mac, so no push carries a number
+    phonenotify.quietRecheck();
+    assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours did not end');
+    await wait(2600);
+    assert.deepEqual(ids().filter(Boolean), [], 'fixture: kai\'s push did not wait for the Mac');   // the number alone has no id
+    assert.ok(asked > 0, 'the icon number was not counted again');
+  } finally {
+    phonenotify.setBadgeSource(null); phonenotify.resetBadgeForTests();
+    phonenotify.setPersonWroteAt((s) => chat.personWroteAt(s));
+  }
 });
