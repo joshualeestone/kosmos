@@ -768,7 +768,10 @@ function quietArm() {
   }
   const last = quietNewest(held);
   if (!last) { recountAfterEvents(); return; }
-  try { held.send(last.event); } catch { /* as every send here */ }
+  let others = 0;
+  for (const w of held.waiting.values()) if (w !== last) others += w.count;
+  if (last.count - 1 + others > 0) sayReply(last.event.session, 'sending the newest quiet-hours', (last.count - 1 + others) + ' more answered meanwhile');
+  try { held.send(last.event, last.madeAt); } catch { /* as every send here */ }
 }
 function holdForQuiet(ev, send) {
   if (!quietHeld) quietHeld = { timer: null, waiting: new Map(), send };
@@ -1094,14 +1097,14 @@ function happened(event) {
     };
     // kosmos#10847: every replied push passes here, so a burst is one buzz and then one more.
     const madeAt = clock();
-    const inTurn = (ev, s) => replyTurn(ev.session, madeAt, s, (at, done) => {
+    const inTurn = (ev, s, made = madeAt) => replyTurn(ev.session, made, s, (at, done) => {
       const own = ev.onResult;
       event = done ? { ...ev, onResult: (ok) => { done(ok); if (typeof own === 'function') own(ok); } } : ev;
       go(at);
     }, (at) => !!at.kinds[route.sw] && levelAllows(ev, route));
     const macCanShow = (ev) => typeof ev.session === 'string' && !!ev.session && macInUseNow() && !macCannotShow(ev.session);
     /* kosmos#9827 slice 2: a Mac is in use. Wait for it to show this message; if it does, macShown drops this push. */
-    const macWait = (shown) => {
+    const macWait = (shown, made = madeAt) => {
       const timer = setTimeout(() => {
         try {
           const list = macHolds.get(shown.session);
@@ -1109,7 +1112,7 @@ function happened(event) {
           // The gates again, as they are now: the person may have switched notices off while it waited.
           const now = pushableState();
           if (!now || !now.kinds[route.sw] || !levelAllows(shown, route)) return;
-          inTurn(shown, now);
+          inTurn(shown, now, made);
         } catch { /* as below */ }
       }, MAC_HOLD_MS);
       if (timer && typeof timer.unref === 'function') timer.unref();   // as every timer here: never holds the board's exit
@@ -1120,11 +1123,11 @@ function happened(event) {
     };
     const quietUntil = event.kind === 'replied' ? quietEndsAt() : null;
     if (quietUntil !== null) {
-      holdForQuiet({ ...event }, (held) => {
+      holdForQuiet({ ...event }, (held, heldMadeAt) => {   // heldMadeAt: when that answer was made, not this call
         // The gates again, as they are when quiet hours end: the person may have switched notices off meanwhile.
         const now = pushableState();
         if (!now || !now.kinds[route.sw] || !levelAllows(held, route)) { sayReply(held.session, 'dropping the quiet-hours', 'phone notices for it were switched off meanwhile'); recountAfterEvents(); return; }
-        if (macCanShow(held)) macWait({ ...held }); else inTurn(held, now);
+        if (macCanShow(held)) macWait({ ...held }, heldMadeAt); else inTurn(held, now, heldMadeAt);
       });
     } else if (event.kind === 'replied' && macCanShow(event)) {
       macWait({ ...event });   // a caller that changes its event meanwhile changes nothing sent

@@ -21024,7 +21024,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         const saved = store.writeSettings(patch);
-        if ('quietHours' in patch) phonenotify.quietRecheck();   // kosmos#11233: a held push follows the new hours at once
+        if ('quietHours' in patch || 'timezone' in patch) phonenotify.quietRecheck();   // kosmos#11233: a held push follows the new hours at once
         const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), quietHours: require('./engine/quiethours').settingFrom(saved), waitingBadge: waitingBadgeOn(saved), yourDay: persondigest.yourDayOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
         /* #4405: switching the setup assistant ON in Settings > Help is how a person GETS one when
            none is on this computer (never made, or the guide agent was removed). Create it
