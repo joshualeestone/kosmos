@@ -222,6 +222,24 @@ function chk(ok, label, extra) {
       chk(await codeVal() === '', 'arm 5 (' + label + '): and the leftover code is gone', JSON.stringify(await codeVal()));
     }
 
+    // Arm 6: the plan's decision, pinned. Closing and reopening the box while a sign-in is still on its code step
+    // empties a typed code (a code is for one sign-in, and the box cannot tell an accident from a goodbye), but the
+    // live step's words stay, since the poll repaints them only when the step changes.
+    await p.click('#acct-add-close');
+    await p.waitForTimeout(200);
+    await openFor('/sandbox/accounts/ada', 'ada@example.com');
+    chk(await startToCode(), 'arm 6 setup: a sign-in is live on its code step');
+    await p.fill('#acct-code', '626262');
+    chk(await codeVal() === '626262', 'arm 6 control: the person typed a code');
+    const liveSay = await p.textContent('#acct-flow-say');
+    chk(liveSay.length > 0, 'arm 6 control: the live step has words', JSON.stringify(liveSay));
+    await p.click('#acct-add-close');
+    await p.waitForTimeout(200);
+    await openFor('/sandbox/accounts/ada', 'ada@example.com');
+    await p.waitForTimeout(1500);   // past a poll: it must not repaint the field
+    chk(await codeVal() === '', 'arm 6: reopening on a live sign-in empties the typed code (the plan decision)', JSON.stringify(await codeVal()));
+    chk(await p.textContent('#acct-flow-say') === liveSay, 'arm 6: and the live step keeps its words', JSON.stringify(await p.textContent('#acct-flow-say')));
+
     chk(errors.length === 0, 'no page errors', errors.join(' | '));
   } finally {
     await browser.close();

@@ -42373,12 +42373,12 @@ document.getElementById('acct-cancel').addEventListener('click', async () => {
        engine on idle, which paints nothing, and a person who just pressed
        the one exit they could find needs to see that it worked.
        kosmos#11265, read as first run's frConnCancel reads it: the engine refuses by answering with the LIVE phase of a
-       sign-in another Kosmos window owns, so that is said (worded to stay true if this window just started a new one) and the code stays. Any other error answer proves nothing
-       either way (the engine can stop the sign-in and then fail tidying up), so it claims nothing and the poll shows
-       where the sign-in really is. Only a real stop empties the code field. */
+       sign-in another Kosmos window owns (or one this window has just started), so that is said and the code stays.
+       An error answer, or an answer that cannot be read, proves nothing either way (the engine can stop the sign-in
+       and then fail tidying up), so it claims nothing and the poll shows where the sign-in really is. */
     if (st && frConnActive(st.phase)) {
       note.textContent = 'Kosmos did not stop it: the sign-in is still running. If another Kosmos window on this computer started it, stop it there.';
-    } else if (res.ok) {
+    } else if (st) {
       document.getElementById('acct-code').value = '';
       note.textContent = 'Stopped. Nothing changed; start the sign-in again whenever you like.';
     } else {
