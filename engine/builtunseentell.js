@@ -8,7 +8,8 @@
  *
  * Which: an open task marked built UNSEEN_DAYS days ago or more, with no record of the person opening it since that mark
  * (engine/taskseen.js: the board's own page; a look anywhere else is not recorded, so the line says "no record"). Not:
- *  - a task on hold, or in a paused or archived project: parked on purpose;
+ *  - a task on hold, or in a paused or archived project: parked on purpose; or in a test project, whose agents do only
+ *    what they are asked (review 1);
  *  - a repeating task: its runs go on, whatever its mark says;
  *  - one waiting on a release: what it waits for is not the person's look;
  *  - one the person marked built: they know of it;
@@ -27,20 +28,33 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NAMED_MAX = 5;
 
 function plain(s, max) { return require('./agentnudge').plainWords(s, max); }
+/* Review 1: an agent with no tmux pane is marked under its key (store.safeKey, "maravoss") where the project and the parts
+   can hold its display spelling ("Mara Voss"), so names are matched exactly first and then by that key, when one member
+   alone has it. */
+function keyOf(n) { try { return require('./store').safeKey(n); } catch { return null; } }
+function memberNamed(members, name) {
+  if (typeof name !== 'string' || !name) return null;
+  if (members.includes(name)) return name;
+  const k = keyOf(name);
+  const same = k ? members.filter((m) => keyOf(m) === k) : [];
+  return same.length === 1 ? same[0] : null;
+}
 function pasteId(id) { return /^[A-Za-z0-9._-]{1,80}$/.test(id) && /[^.]/.test(id) ? id : '<project-id>'; }
 // A webhook's words are outside text (kosmos#1307): its task is named by number only.
 const wordsOf = (t) => (t.addedVia === 'webhook' ? '' : t.sentence || '');
 
-/** One item per agent and project owed a line now. `projects` as projects.readAll() gives them; `o.seenAt` for tests. */
+/** One item per agent and project owed a line now. `projects` as projects.readAll() gives them. `o`: { told (a Set, the
+ * lines sent whose mark could not be saved: toldKey), seenAt (tests) }. */
 function owed(projects, now = Date.now(), o = {}) {
   const tasks = require('./tasks');
   const P = require('./projects');
   const seenAt = typeof o.seenAt === 'function' ? o.seenAt : require('./taskseen').seenAt;
   const out = [];
   for (const p of Array.isArray(projects) ? projects : []) {
-    if (!p || p.archived === true || P.isPaused(p)) continue;
+    if (!p || p.archived === true || P.isPaused(p) || P.isTestOnly(p)) continue;
     const members = Array.isArray(p.agents) ? p.agents.slice() : [];
-    const here = (who) => typeof who === 'string' && who !== '' && members.includes(who) && !P.isSwarmOff(p, who);
+    const here = (name) => { const m = memberNamed(members, name); return m && !P.isSwarmOff(p, m) ? m : null; };
+    const parents = new Set((Array.isArray(p.tasks) ? p.tasks : []).map((t) => t && t.parent).filter(Boolean));   // othersBelow builds a tree: only for a task with something under it
     const mine = new Map();   // agent -> its tasks in this project
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (!t || typeof t.number !== 'number' || t.repeat || t.builtByPerson === true || t.builtWaitingOn === 'release') continue;
@@ -50,11 +64,11 @@ function owed(projects, now = Date.now(), o = {}) {
       const parent = t.parent ? tasks.byNumber(p, t.parent) : null;
       if (parent && !tasks.progressOf(parent).closed) continue;
       const told = t.builtUnseenTold && t.builtUnseenTold.at === t.builtAt && Array.isArray(t.builtUnseenTold.who) ? t.builtUnseenTold.who : [];
-      const builder = [t.builtBy].concat(Array.isArray(t.builtWho) ? t.builtWho : []).find(here) || null;
+      const builder = [t.builtBy].concat(Array.isArray(t.builtWho) ? t.builtWho : []).map(here).find(Boolean) || null;
       const open = tasks.partsOf(t).filter((x) => x && !x.closedAt);
       const reviewers = t.builtWaitingOn === 'review'
-        ? [...new Set(open.map((x) => x.who))].filter((who) => here(who) && who !== builder && !tasks.builtFor(t, who)) : [];
-      const owe = (builder ? [builder] : []).concat(reviewers).filter((who) => !told.includes(who));
+        ? [...new Set(open.map((x) => here(x.who)).filter(Boolean))].filter((who) => who !== builder && !tasks.builtFor(t, (n) => memberNamed(members, n) === who)) : [];
+      const owe = (builder ? [builder] : []).concat(reviewers).filter((who) => !told.includes(who) && !(o.told instanceof Set && o.told.has(toldKey(p.id, t.number, t.builtAt, who))));
       if (!owe.length) continue;
       // The seen record is one small file: read last, so only a task somebody is owed a line about reads it.
       let seen = null;
@@ -62,7 +76,7 @@ function owed(projects, now = Date.now(), o = {}) {
       if (seen && Date.parse(seen) >= at) continue;
       for (const who of owe) {
         /* As duepasttell: closing is an agent's call only on a task it alone holds, with nobody else's open work under it. */
-        const shared = open.some((x) => x.who !== who) || require('./holdstale').othersBelow(p, t.number, who);
+        const shared = open.some((x) => memberNamed(members, x.who) !== who) || (parents.has(t.number) && require('./holdstale').othersBelow(p, t.number, who));
         if (!mine.has(who)) mine.set(who, []);
         mine.get(who).push({ n: t.number, sentence: wordsOf(t), builtAt: t.builtAt, days: Math.floor((now - at) / DAY_MS),
           review: who !== builder, askPerson: shared });
@@ -71,7 +85,7 @@ function owed(projects, now = Date.now(), o = {}) {
     for (const [who, list] of mine) {
       list.sort((a, b) => b.days - a.days || a.n - b.n);
       out.push({ projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: list[0].n, tasks: list,
-        dueDate: who + '@' + list.map((x) => x.n + '/' + x.builtAt).join(','),   // the delivery loop's key for this line
+        dueDate: who,   // with the project and n, the delivery loop's key: the same while tries are counted, though the list grows
         holders: [who], members });
     }
   }
@@ -90,7 +104,7 @@ function tellText(item) {
     return 'Kosmos: task #' + x.n + where + quoted(x.sentence, 160) + ', was marked built ' + x.days + ' days ago, ' + none + 'it since. '
       + (x.review ? 'It waits on a review and you are on it: review it, or say on the task who should. '
         : 'If it still needs their look, tell them in one line what to check. ')
-      + (x.askPerson ? 'If it is no longer needed, ask them whether to close it: other agents are on it too.'
+      + (x.askPerson ? 'If it is no longer needed, ask them whether to close it.'
         : 'If it was delivered and is no longer needed, close it (kosmos task close ' + id + ' ' + x.n + ' --no-longer-needed).')
       + ' Kosmos tells you this once for this mark.';
   }
@@ -131,10 +145,18 @@ function markTold(item, who, outcome) {
   for (const n of wrote) taskchat.record(item.projectId, n, { kind: 'built-unseen-told', built: at.get(n), told: who, reached: outcome === 'reached' });
 }
 
-/** One telling pass (duepasttell.sweep's options). Never throws. */
+/* Review 1: which line this was, by task, mark and agent. The loop's own guard against an unsaved mark is kept per line,
+   and a line here is a list that can change, so it would be sent again for the same task. */
+function toldKey(projectId, n, builtAt, who) { return [projectId, n, builtAt, who].join('\u0000'); }
+
+/** One telling pass (duepasttell.sweep's options, and `told`, a Set the caller keeps between passes). Never throws. */
 function sweep(o) {
-  const items = Array.isArray(o.items) ? o.items : owed(o.projects, Number.isFinite(o.now) ? o.now : Date.now());
-  return require('./duepasttell').sweep({ ...o, items, textOf: tellText, mark: typeof o.mark === 'function' ? o.mark : markTold });
+  const items = Array.isArray(o.items) ? o.items : owed(o.projects, Number.isFinite(o.now) ? o.now : Date.now(), { told: o.told });
+  const mark = typeof o.mark === 'function' ? o.mark : markTold;
+  return require('./duepasttell').sweep({ ...o, items, textOf: tellText, mark: (item, who, outcome, now) => {
+    if (o.told instanceof Set) for (const x of item.tasks) o.told.add(toldKey(item.projectId, x.n, x.builtAt, who));
+    mark(item, who, outcome, now);
+  } });
 }
 
 module.exports = { owed, tellText, markTold, sweep, UNSEEN_DAYS };

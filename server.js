@@ -36250,17 +36250,18 @@ function start(port = PORT) {
          this line, so it waits for the Prompter, as the hold-stale tell does. */
       const BUILT_UNSEEN_BOOK = new Map();
       const BUILT_UNSEEN_IDLE = new Map();
+      const BUILT_UNSEEN_TOLD = new Set();   // lines sent, kept in case the task's own mark of it cannot be saved
       const builtUnseenTick = setInterval(() => {
         try {
           const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
           if (!allowed || heartbeatSetting.read().on !== true) return;
           const projs = projects.readAll();
-          const unseen = builtunseentell.owed(projs);
+          const unseen = builtunseentell.owed(projs, Date.now(), { told: BUILT_UNSEEN_TOLD });
           if (!unseen.length) return;
           builtunseentell.sweep({
             projects: projs, items: unseen, roster: safeRoster(), now: Date.now(), recentTyped: TELL_TYPED, allowed,
             limit: (() => { try { return limits.read(); } catch { return limits.DEFAULTS; } })(),
-            sent: AGENT_NUDGE_SENT, book: BUILT_UNSEEN_BOOK, idleSeen: BUILT_UNSEEN_IDLE,
+            sent: AGENT_NUDGE_SENT, book: BUILT_UNSEEN_BOOK, told: BUILT_UNSEEN_TOLD, idleSeen: BUILT_UNSEEN_IDLE,
             idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
             deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
             DELIVERY: chat.DELIVERY,
