@@ -14,7 +14,7 @@ converged: true
 
 **Iterations:** 7
 **Converged:** Yes
-**Total actionable findings:** 13, plus 2 from the closing validation. Repeats of earlier entries are not counted.
+**Total actionable findings:** 11, plus 2 from the closing validation. Repeats of earlier entries are not counted.
 **Deferred:** 1 | **Asked (awaiting user):** 0
 
 Validation ran after iteration 6 converged and failed on two repo rules. Both were fixed, which changed code, so
