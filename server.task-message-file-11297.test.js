@@ -196,6 +196,11 @@ test('kosmos#11297: an agent reading the task later is told where each file is, 
   assert.equal((await read()).words.includes('[attached file:'), false, 'a removed file is still given a path');
 }));
 
+test('kosmos#11297: a token that names no agent is refused even beside a pane that does, and nothing is copied', () => withLeo(async () => {
+  const src = write(path.join(FILES, 'by-pane.png'), 'png');
+  await refused({ text: 'look', files: [src], from_pane: '%3' }, 403, /./, { headers: { 'x-kosmos-agent-token': 'not-a-real-token-11297' } });
+}));
+
 test('kosmos#11297: a text file keeps its lines in the preview the full-page view shows', () => withLeo(async () => {
   const src = write(path.join(FILES, 'steps.txt'), 'one\ntwo\tthree\x07four');
   const r = await say({ text: 'the steps', files: [src] });
