@@ -7676,7 +7676,7 @@ cmd_room() {
   # #7848: and that no other agent they asked has claimed (the board decides; this only passes the flag).
   # kosmos#7969: --all (with --unanswered) shows the asks older than the board's few days too.
   local _n="" _ngiven=0 _arg _unans="" _all=0
-  # kosmos#8616: --post <post-id> reads one post; --since <post-id> the rows after it (oldest first, up to -n).
+  # kosmos#8616: --post <post-id> reads one post; --since <post-id> the rows after it, or (kosmos#11209) <date> the rows from that day on (oldest first, up to -n).
   local _byid="" _byidval=""
   project=""
   local _room_usage="Usage: kosmos room <project-id> [-n N] [--unanswered [--all]] [--post <post-id> | --since <post-id>|<date>]   (read a room, the last 40 rows or the last N, up to 200; --post: that one post (not one in the room's archive); --since: the rows after that post in the room's order, or from that day (like 2026-12-10, midnight on this computer), oldest first, up to -n; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent's ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold; kosmos room pin <project-id> <post-id> [--kind <word>] to show a post first in every read; kosmos room unpin <project-id> [<word>] to take it off)"

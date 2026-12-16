@@ -29239,8 +29239,8 @@ const server = http.createServer(async (req, res) => {
        own line instead (kosmos#4926). */
     let onlyUnanswered = false;
     let unansweredAll = false;   // kosmos#7969: --all, the asks older than UNANSWERED_DAYS too
-    /* kosmos#8616: `kosmos room <id> --post <post-id>` reads that one post, and `--since <post-id>` the rows after it (text
-       view only): an agent that holds a post id (a notice, a reply's --in-reply-to) need not list a busy room to find it. */
+    /* kosmos#8616: `kosmos room <id> --post <post-id>` reads that one post, and `--since <post-id>` the rows after it, or
+       `--since <date>` (kosmos#11209) the rows from that day on (text view only): an agent that holds a post id (a notice, a reply's --in-reply-to) need not list a busy room to find it. */
     let readPost = null;
     let readSince = null;
     try {
