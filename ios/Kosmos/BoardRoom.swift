@@ -504,9 +504,12 @@ extension Board {
         var marked = rows.map { r -> RoomRow in
             guard r.kind == .post else { return r }
             var out = r
-            if !unread, let by = r.replacedBySent, posts[by] == nil, newest || postNumber(by) <= top { out.replacedBySent = nil }
+            // The post the board named is not held, but a later one of the same agent's corrects it: that one stands (Android's
+            // rule too), and the board's word stays as the link to it.
+            let next = r.replacedBySent.flatMap { by in posts[by] == nil ? r.from.flatMap { stands[by + "|" + $0] } : nil }
+            if !unread, next == nil, let by = r.replacedBySent, posts[by] == nil, newest || postNumber(by) <= top { out.replacedBySent = nil }
             let found = roots[r.id].flatMap { stands[$0] }.flatMap { $0 == r.id ? nil : $0 }
-            out.replacedBy = later(later(found, out.replacedBySent), was[r.id])
+            out.replacedBy = later(later(later(found, next), out.replacedBySent), was[r.id])
             return out
         }
         // Review 1: a mark whose own target is marked points at the end of that line, never at a post itself replaced: the
