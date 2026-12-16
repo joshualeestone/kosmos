@@ -3351,6 +3351,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   let emptyBefore = false;   // kosmos#6717: the box was read, and empty, just before our paste
   if (composerReadable(allowed.card)) {
     let box = readComposer(target);
+    if (box.overfull) {   // kosmos#11311: too full to read is not empty
+      return { state: DELIVERY.COULD_NOT, because: NOT_OURS_BECAUSE, inputHeld: true, busy: true, at, paneState, paneNote: noteFor(DELIVERY.COULD_NOT) };
+    }
     if (box.ok && box.text) {
       /* Round 1, reworked in round 7: the text is the line the board itself left there unsent (remembered, and still
          all of it ours): press Enter on it once, watch the box empty (as after any Enter), and then type this line as

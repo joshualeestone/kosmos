@@ -83,6 +83,21 @@ test('#11311: the reminder sweep does not call a quoted prompt an open one', () 
   } finally { chat.viewport = real; }
 });
 
+test('#11311: no other provider\'s recorded screen is changed', () => {
+  const root = path.join(__dirname, '..', 'test-support');
+  let marked = 0;
+  for (const dir of ['codex-screens', 'gemini-screens', 'grok-screens']) {
+    const files = fs.readdirSync(path.join(root, dir)).filter((f) => /\.(txt|ansi)$/.test(f));
+    assert.ok(files.length > 0, 'CONTROL: screens were read from ' + dir);
+    for (const f of files) {
+      const text = fs.readFileSync(path.join(root, dir, f), 'utf8');
+      if (/⏵⏵|\? for shortcuts/.test(text)) marked += 1;
+      assert.equal(status.withoutUnsentText(text), text, dir + '/' + f);
+    }
+  }
+  assert.ok(marked > 0, 'CONTROL: at least one of them carries a footer mark the rule looks for');
+});
+
 test('#11311: no recorded dialog is taken for the box', () => {
   const asking = fs.readdirSync(SCREENS).filter((f) => f.endsWith('.txt')
     && stateOf(fs.readFileSync(path.join(SCREENS, f), 'utf8')) === 'needs_you');

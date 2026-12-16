@@ -109,6 +109,21 @@ test('#11311: a prompt quoted in text left unsent in the box is not this agent\'
   });
 });
 
+test('#11311: nothing is typed behind text that overfills the box', async () => {
+  const rows = ['⏺ Done.', '', '─── ↑ 9 more ' + '─'.repeat(67), '  the end of a long text', '─'.repeat(80), '  ⏵⏵ bypass permissions on (shift+tab to cycle)'];
+  await onScreen(rows.join('\n'), 'idle', async (board, calls) => {
+    const v = await chat.deliverAsync('casey', 'A room post for Casey.', board.agents);
+    assert.equal(v.state, chat.DELIVERY.COULD_NOT, JSON.stringify(v));
+    assert.equal(v.inputHeld, true);
+    assert.deepEqual(calls.typed(), []);
+  });
+  const empty = [...rows.slice(0, 2), '─'.repeat(80), '❯ ', ...rows.slice(4)];
+  await onScreen(empty.join('\n'), 'idle', async (board, calls) => {
+    await chat.deliverAsync('casey', 'A room post for Casey.', board.agents);
+    assert.ok(calls.typed().length > 0, 'CONTROL: an empty box is typed into');
+  });
+});
+
 test('#5743 the synchronous sender is refused too', async () => {
   await onScreen(MENU, 'needs_you', async (board, calls) => {
     const v = chat.deliver('casey', 'A line for Casey.', board.agents);

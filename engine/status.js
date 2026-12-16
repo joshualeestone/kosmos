@@ -1965,7 +1965,8 @@ function visibleWithoutDim(line, dimIn = false, state = null) {
 /* #6256 item 7: the rule under the box is found on the row's raw text (every escape removed, dim kept), so a theme
    that drew the rule dim still ends the box there rather than merging the footer into it. */
 const rawRow = (line) => String(line).replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
-/* kosmos#6436: { rows: true } also answers how many rows the box draws (a scrolled box draws the pane's most). */
+/* kosmos#6436: { rows: true } also answers how many rows the box draws (a scrolled box draws the pane's most).
+   kosmos#11311: { ok: false, overfull: true } is a box so full that its first row is out of sight: not read, and not empty. */
 function composerText(ansi, opts) {
   if (typeof ansi !== 'string' || !ansi) return { ok: false };
   const lines = ansi.split('\n');
@@ -1976,20 +1977,23 @@ function composerText(ansi, opts) {
   const rows = lines.map((line) => visibleWithoutDim(line, rawRow(line).startsWith('\u276f') ? false : carry.dim, carry));
   let at = -1;
   for (let i = 0; i < rows.length; i += 1) if (rows[i].startsWith('❯ ') || rows[i] === '❯') at = i;
-  if (at < 0) return { ok: false };
+  if (at < 0) {
+    const raw = lines.map(rawRow);
+    const top = raw.findLastIndex((r) => SCROLLED_BOX_TOP.test(r));
+    return top >= 0 && raw.slice(top + 1).some((r) => COMPOSER_RULE.test(r)) ? { ok: false, overfull: true } : { ok: false };
+  }
   const parts = [];
   for (let i = at; i < rows.length && !COMPOSER_RULE.test(rawRow(lines[i])); i += 1) parts.push(rows[i]);
   const text = parts.join(' ').replace(/^❯/, '').replace(/[\s ]+/g, ' ').trim();
   return opts && opts.rows ? { ok: true, text, rows: parts.length } : { ok: true, text };
 }
-/* kosmos#11311: the screen with the text left unsent in Claude Code's input box blanked. That text is not the agent's
-   screen state: a message quoting another agent's dialog, left there, read as this agent asking. Rows are blanked, never
-   removed, so no older row moves into a reader's bottom rows. A box is a full-width rule, a row starting with the box's
+/* kosmos#11311: the screen with the text left unsent in Claude Code's input box blanked: that text is not the agent's
+   screen state. Rows are blanked, never removed, so no older row moves into a reader's bottom rows. A box is a full-width rule, a row starting with the box's
    mark, rows indented by two (as Claude Code draws them) or empty, and a rule with the prompt's footer under it, which a
    dialog replaces. A long text scrolls: its first row is out of sight and the rule above says how much is
    ("─── ↑ 20 more ───"). Anything else, a first row that is itself a numbered option included, is returned as it came. */
 const PROMPT_FOOTER = /⏵⏵|\? for shortcuts/;
-const BOX_FOOTER_ROWS = 8;
+const BOX_FOOTER_ROWS = 8;   // the rows looked through under the box; a taller footer leaves the screen as it came
 const SCROLLED_BOX_TOP = /^─+ ↑ \d+ more ─+\s*$/;
 function withoutUnsentText(text) {
   if (typeof text !== 'string' || !text) return text;
