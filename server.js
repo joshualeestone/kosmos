@@ -20272,6 +20272,7 @@ const server = http.createServer(async (req, res) => {
                 : ' So this account was not removed.' + (so.state === claudesignout.STATES.REFUSED ? ''
                   : ' To try again, press Remove and choose to sign Claude out once more, or ' + how)),
               signOut: so.state,
+              ...(unlisted ? { unlisted: true } : {}),
               usedBy: [],
             }, stopReport, true));
             return;

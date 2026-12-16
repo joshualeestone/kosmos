@@ -121,7 +121,7 @@ test('kosmos#11291: a sign-out that did not happen leaves the account listed, an
     works = true;
     out.again = await del({ dir: DIR, signOut: true }, PERSON);
   `);
-  assert.deepEqual([o.failed.code, o.failed.listed, o.failed.json.signOut], [400, true, 'still']);
+  assert.deepEqual([o.failed.code, o.failed.listed, o.failed.json.signOut, o.failed.json.unlisted], [400, true, 'still', undefined]);
   assert.match(o.failed.json.error, /still signed in on this computer\. So this account was not removed\. To try again, press Remove and choose to sign Claude out once more/);
   assert.deepEqual([o.again.code, o.again.listed], [200, false]);
 });
@@ -170,7 +170,7 @@ test('kosmos#11291: a second try after an unconfirmed sign-out still remembers t
     out.nobody = await del({ dir: DIR, signOut: true }, PERSON);
   `);
   assert.deepEqual([o.first.code, o.first.json.signOut, o.second.code, o.hidden], [400, 'still', 200, true]);
-  assert.equal(o.first.listed, false);
+  assert.deepEqual([o.first.listed, o.first.json.unlisted], [false, true]);
   assert.match(o.first.json.error, /no longer lists it\. To finish signing out, run claude auth logout/);
   assert.doesNotMatch(o.first.json.error, /press Remove/);
   assert.match(o.second.json.because, /stays hidden until you press Show it/);

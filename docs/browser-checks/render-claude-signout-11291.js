@@ -44,7 +44,7 @@ const row = (isDefault) => ({
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.goto('file://' + PAGE);
     await page.evaluate(async ({ rows, said, failed }) => {
-      window.__sent = []; window.__fail = false; window.__agent = null;
+      window.__sent = []; window.__fail = false; window.__agent = null; window.__gone = false;
       let list = rows;
       const real = window.fetch;
       window.fetch = (u, opts) => {
@@ -52,6 +52,7 @@ const row = (isDefault) => ({
         if (url.indexOf('/api/accounts/claude') !== -1 && opts && opts.method === 'DELETE') {
           const body = JSON.parse(opts.body); window.__sent.push(body);
           if (window.__agent) return Promise.resolve({ ok: false, json: async () => ({ error: 'stub: ada is on it', usedBy: [window.__agent] }) });
+          if (window.__gone) { list = list.filter((r) => r.dir !== body.dir); return Promise.resolve({ ok: false, json: async () => ({ error: failed, signOut: 'still', unlisted: true, usedBy: [] }) }); }
           if (window.__fail) return Promise.resolve({ ok: false, json: async () => ({ error: failed, usedBy: [] }) });
           list = list.filter((r) => r.dir !== body.dir);
           return Promise.resolve({ ok: true, json: async () => ({ forgotten: true, because: said }) });
@@ -143,6 +144,14 @@ const row = (isDefault) => ({
     const s = await open(1100);
     await main(s).evaluate((b) => { b.click(); });
     ok(await main(s).evaluate((b) => b === document.activeElement), 'the armed button does not hold the focus');
+
+    // Not confirmed, and the account left the list: the row goes, and the sentence stays.
+    const g = await open(1100);
+    await g.evaluate(() => { window.__gone = true; });
+    await main(g).click(); await tick(g).click(); await main(g).click();
+    await g.waitForFunction((t) => document.getElementById('set-accounts-msg').textContent.trim() === t, FAILED, { timeout: 5000 }).catch(() => ok(false, 'the unconfirmed sign-out was not said'));
+    ok(await main(g).count() === 0 && await other(g).count() === 1, 'an account that left the list is still shown');
+    ok(await g.evaluate(() => document.activeElement && document.activeElement.id) === 'set-accounts', 'the focus is lost when the row goes');
 
     // A press on the account below lands, though the choice above it goes away with the same press.
     const b = await open(1100);
