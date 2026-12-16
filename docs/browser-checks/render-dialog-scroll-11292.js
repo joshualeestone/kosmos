@@ -6,6 +6,7 @@
  *     step), at 1280x720, 1024x640, 844x390 and 390x664: the title, every shown control and Close are brought fully on
  *     screen by scrollIntoView and are the element under their own centre (Qwen at 1280x720 lost both ends before);
  *   - a mouse wheel over that dialog scrolls it (844x390, Qwen);
+ *   - scrolled down, closed and opened again, it starts where a first open does (review 3);
  *   - a dialog that fits is still centred (control for the change of alignment: top and bottom gaps within 2px), and
  *     so is "Kosmos has been updated", whose box is a .wn-box, not a .rm-box (review 1);
  *   - the provider list still hangs past the dialog's bottom edge and its last entry can be reached (a scroll box on
@@ -110,6 +111,23 @@ const REACH = (els) => {
         const after = await page.evaluate(() => document.getElementById('acct-add-modal').scrollTop);
         say(after > before, '[' + engine + ' 844x390] a mouse wheel over Add a provider (Qwen) scrolls it', 'scrollTop ' + before + ' -> ' + after);
         noErrs('[' + engine + ' 844x390 wheel]', errs);
+        await page.close();
+      }
+      {
+        // Reopen (review 3): a dim is hidden, not rebuilt, and keeps its scroll offset; scrolled to the bottom, closed and
+        // opened again, it must start where a first open starts.
+        const { page, errs } = await open(browser, 844, 390);
+        const first = await page.evaluate(() => { openAcctAdd(); acctPick('alibaba', { focus: false }); return document.getElementById('acct-add-modal').scrollTop; });
+        await page.waitForTimeout(50);
+        const r = await page.evaluate(() => {
+          const m = document.getElementById('acct-add-modal');
+          m.scrollTop = m.scrollHeight; const bottom = m.scrollTop;
+          closeAcctAdd(); openAcctAdd(); acctPick('alibaba', { focus: false });
+          return new Promise((res) => requestAnimationFrame(() => res({ bottom, again: m.scrollTop })));
+        });
+        say(r.bottom > first + 50 && r.again === first, '[' + engine + ' 844x390] Add a provider scrolled down, closed and opened again starts where a first open does',
+          'first ' + first + ', scrolled to ' + r.bottom + ', reopened at ' + r.again);
+        noErrs('[' + engine + ' 844x390 reopen]', errs);
         await page.close();
       }
 
