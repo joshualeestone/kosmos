@@ -26,15 +26,16 @@ jobs:
         run: |
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be 40 hex characters"; exit 1; }
           [[ "$BUILD" =~ ^[1-9][0-9]*$ ]] || { echo "build must be a whole number"; exit 1; }
+      - name: The commit is on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$COMMIT" --jq .status)
+          [[ "$status" == behind || "$status" == identical ]] || { echo "$COMMIT is not on main ($status)"; exit 1; }
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.commit }}
-          fetch-depth: 0
           persist-credentials: false
-      - name: The commit is on main
-        run: |
-          test "$(git rev-parse HEAD)" = "$COMMIT"
-          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main"; exit 1; }
       - name: Xcode 27.0
         run: |
           sudo xcode-select -s /Applications/Xcode_27.0.app
@@ -42,6 +43,7 @@ jobs:
       - name: Unsigned device archive
         working-directory: ios
         run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
           xcodebuild -project Kosmos.xcodeproj -scheme Kosmos -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/out/Kosmos.xcarchive" \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \

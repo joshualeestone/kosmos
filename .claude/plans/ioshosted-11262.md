@@ -22,8 +22,8 @@ the person uses Kosmos. This makes that route the repo's own.
 - `--upload` stops when App Store Connect cannot be asked (exit 2): the upload needs it a few minutes later anyway.
 
 ## Weakest premise
-The workflow cannot be started by hand until it is on main, so its first real run is after the merge. Its compile step is
-build 90's; a throwaway branch with a push trigger is how the rest gets tried first.
+The workflow cannot be started by hand until it is on main. A throwaway branch ran it on a push instead, with the commit and
+number written in: that made build 91. The trigger and its inputs are the part not yet run.
 
 ## Measured 2026-12-16
 - Adopting build 90's real archive: entitlements right, signature verifies, a second run and a wrong build refused.
@@ -31,3 +31,6 @@ build 90's; a throwaway branch with a push trigger is how the rest gets tried fi
 - Build 90 itself, read from the uploaded file after review round 2: `KosmosSharedKeychainGroup` had no team prefix in the
   app or the extension, because an unsigned compile leaves `$(AppIdentifierPrefix)` empty. The entitlements were right, so
   every check passed. The sign-only step now sets it, and `check-ipa-entitlements.sh` fails build 90 for that reason.
+- Build 91 went to TestFlight through these scripts: the archive from the hosted run, then `archive.sh --build 91 --from-archive
+  <tar>` without and with `--upload`. Its settings differ from build 90's only in the build number and the shared group.
+- Checkout with the whole history took 3 min 21 s, shallow 21 s, so "is it on main" is asked of GitHub's compare API instead.
