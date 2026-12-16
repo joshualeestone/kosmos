@@ -81,7 +81,7 @@ function endWord(s, now) {
 function quietStatus(s = store.readSettings(), now = Date.now()) {
   const end = endsAt(now, s);
   if (end === null) return null;
-  return { until: end, text: 'It is your person\'s quiet hours until ' + wordAt(s, end) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. Only answers wait: a notice that you need them still buzzes.' + ' ' + AT_THE_END };
+  return { until: end, text: 'It is your person\'s quiet hours until ' + wordAt(s, end) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone while quiet hours last. Only answers wait: a notice that you need them is not held for quiet hours.' + ' ' + AT_THE_END };
 }
 
 /** The sentence an agent is told when the push for its answer is held for quiet hours, or null when they do not hold
