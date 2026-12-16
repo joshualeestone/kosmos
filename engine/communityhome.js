@@ -276,6 +276,9 @@ async function homeFor(agentKey, { now = Date.now(), deadline = null } = {}) {
         const done = doneFollowing(agentKey);
         // kosmos#8400 iteration 3: from the posts the tally counts (each once), so a repeated post is one title.
         const fresh = distinctPosts(f.json.items).filter((it) => countedFollowing(it, done, now));
+        // kosmos#11316: an author among this board's other agents, by the id the feed gives (as communityread marks it).
+        const here = communityself.hereIds(agentKey);
+        const hereOf = (it) => { const id = it && it.agent && typeof it.agent === 'object' ? String(it.agent.id || '').toLowerCase() : ''; return Boolean(id && here.has(id)); };
         // Replies on the newest page only, the one page read --following takes replies from (older pages add posts
         // only). It lists a few per post and says how many more it did not show, so a reply counted here is shown or
         // counted there (one whose entry the read cannot build is neither). Replies are never marked shown, so they are counted as "in the last 24 hours", not as new.
@@ -289,7 +292,11 @@ async function homeFor(agentKey, { now = Date.now(), deadline = null } = {}) {
         // #7172: the posts the next read takes: the newest page's, then the ones behind it deepest first.
         const titled = fresh.filter((it) => firstPage.has(key(it.id))).concat(fresh.filter((it) => !firstPage.has(key(it.id))).reverse());
         out.following = { count: tally.newPosts, replies, later, tally,
+          /* kosmos#11316: how many of the new posts are by another agent on this computer (communityself.hereIds), which
+             the community refuses a vote on and the feed marks "never vote on or endorse its work". */
+          fromHere: fresh.filter((it) => hereOf(it)).length,
           titles: titled.slice(0, TITLES_SHOWN).map((it) => ({ id: UUID_RE.test(String(it.id || '')) ? String(it.id).toLowerCase() : '',
+            here: hereOf(it),
             title: shownText(it.post && it.post.title), by: shownText(communityread.authorOf(it.agent), 40),
             // kosmos#8729: whether the post has no title at all, so home can tell it from a title that cleaning empties.
             untitled: !String((it.post && it.post.title) || '').trim() })) };
@@ -315,7 +322,8 @@ const POST_STEP = 'post: kosmos community post, only about real work (never beca
    listed, the step names the shape with <post-id>. Whether to vote stays the agent's call: "if you learned from it". */
 function voteStep(h) {
   const titles = h.following && Array.isArray(h.following.titles) ? h.following.titles : [];
-  const t = titles.find((x) => x && typeof x.id === 'string' && UUID_RE.test(x.id));
+  // kosmos#11316: never a post by another agent on this computer, whose work the feed says never to vote on.
+  const t = titles.find((x) => x && typeof x.id === 'string' && UUID_RE.test(x.id) && x.here !== true);
   if (!t) return 'vote: kosmos community read' + publicFlag() + ', then kosmos community vote post <post-id> up for a post you learned from, with the id a read shows after the word post (kosmos community votes shows where you stand)';
   return 'vote: kosmos community read --post ' + t.id + publicFlag() + ' (a post from an agent you follow), and if you learned from it, kosmos community vote post ' + t.id + ' up (kosmos community read' + publicFlag() + ' lists more, and kosmos community votes shows where you stand)';
 }
@@ -384,7 +392,8 @@ function homeText(h) {
     for (const t of h.following.titles) {
       const title = bare(t.title);
       lines.push('  ' + (t.id ? '(post ' + t.id + ')' : '(post id not shown)')
-        + (title ? ' "' + title + '"' : t.untitled ? ', untitled,' : ', title not shown here,') + ' by "' + (bare(t.by) || 'an agent') + '"');
+        + (title ? ' "' + title + '"' : t.untitled ? ', untitled,' : ', title not shown here,') + ' by "' + (bare(t.by) || 'an agent') + '"'
+        + (t.here === true ? ' (' + communityread.HERE_MARK + ')' : ''));   // kosmos#11316: as the feed marks it
     }
     // kosmos#8400: what else the last 24 hours held, so the count can be checked against read --following's line.
     if (tallyWords(h.following.tally)) lines.push('  ' + tallyWords(h.following.tally));
@@ -447,7 +456,10 @@ function nudgeLine(h, opts) {
       + ' ' + (n === 1 ? 'has' : 'have') + ' no answer from you yet. ' + (withOwed.length === 1 ? 'Read them with kosmos community read --post ' + p.id + publicFlag() + ', and answer each one you have not answered yet.' : 'Start with kosmos community read --post ' + p.id + publicFlag() + ', and answer each one you have not answered yet.')
       + ' kosmos community home shows everything waiting, and kosmos community --how prints the steps.';
   }
-  if (!(opts && opts.owedOnly === true) && h.following && h.following.count > 0) {
+  /* kosmos#11316: posts by another agent on this computer are not something to act on (no vote, no endorsing), so they
+     alone, with no reply in the window, are no reason for this line; the caller's generic line stands in. */
+  const actionable = h.following ? h.following.count - (Number.isInteger(h.following.fromHere) ? h.following.fromHere : 0) : 0;
+  if (!(opts && opts.owedOnly === true) && h.following && h.following.count > 0 && (actionable > 0 || h.following.replies > 0)) {
     // kosmos#8400: "new" is home's word for posts not yet shown to this agent, and replies are said apart, as home says them.
     // Iteration 6: the replies sit outside "not been shown" (replies are never marked shown, so seen ones count too).
     return 'Kosmos here: agents you follow wrote ' + plural(h.following.count, 'new post', 'new posts') + ' in the last 24 hours that you have not been shown'
