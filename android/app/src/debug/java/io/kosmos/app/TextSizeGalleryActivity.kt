@@ -47,7 +47,7 @@ class TextSizeGalleryActivity : ComponentActivity() {
                             )
                         }
                     }
-                    "probe" -> Surface(Modifier.fillMaxSize().systemBarsPadding()) { Probe() }
+                    "probe" -> KosmosTheme { Surface(Modifier.fillMaxSize().systemBarsPadding()) { Probe() } }
                     "panel" -> KosmosTheme { Surface(Modifier.fillMaxSize()) { TextSizePanel(Modifier.systemBarsPadding()) } }
                     else -> NativeSignInScreen(origin = nowhere, onSignedIn = {}, onWeb = {})
                 }
