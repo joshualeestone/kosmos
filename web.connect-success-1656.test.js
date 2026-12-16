@@ -144,7 +144,8 @@ test('kosmos#1656: closeAcctAdd puts the modal back to its form state on the way
   // #3566: closeAcctAdd also clears the Gemini/Grok key step (acctApikeyShow(null)).
   // #3939: closeAcctAdd also puts Meta Muse's step away (acctMuseShow(false)), and (slice 3c-2) counts the visit.
   // kosmos#7198: closeAcctAdd also gives back the login notices' inert (loginAdvInert(false), render-refreshlogin-5407 D4). #7206: and puts the DeepSeek step away.
-  const close = new Function('document', 'acctAddConfirmReset', 'acctOpenaiSubStop', 'acctOpenaiSubReset', 'ACCT_ADD_RETURN_FOCUS', 'acctApikeyShow', 'acctMuseShow', 'ACCT_ADD_VISIT', 'acctQwenShow', 'loginAdvInert', 'acctCompatShow', lift(SCRIPT, 'closeAcctAdd') + '\nreturn closeAcctAdd;')(dom.document, () => {}, () => {}, () => {}, null, () => {}, () => {}, 0, () => {}, () => {}, () => {});
+  // kosmos#11265: and empties the code field (acctFlowReset, render-signin-again-11265).
+  const close = new Function('document', 'acctAddConfirmReset', 'acctOpenaiSubStop', 'acctOpenaiSubReset', 'ACCT_ADD_RETURN_FOCUS', 'acctApikeyShow', 'acctMuseShow', 'ACCT_ADD_VISIT', 'acctQwenShow', 'loginAdvInert', 'acctCompatShow', 'acctFlowReset', lift(SCRIPT, 'closeAcctAdd') + '\nreturn closeAcctAdd;')(dom.document, () => {}, () => {}, () => {}, null, () => {}, () => {}, 0, () => {}, () => {}, () => {}, () => {});
   close();
   assert.equal(dom.els.get('acct-success').hidden, true, 'the success panel is hidden on close');
   for (const id of ['acct-add-t', 'acct-add-in', 'acct-runs-as-you', 'acct-provider-field', 'acct-add-acts']) {
@@ -161,7 +162,9 @@ test('kosmos#1656: closeAcctAdd puts the modal back to its form state on the way
    inside an async fetch handler, so its call site is pinned by source instead. */
 test('kosmos#1656: acctFlowPaint on the connected phase shows success (Claude wiring, run)', () => {
   // #3939 slice 3c-2: the flow's end also clears the line beside the picker when it named this sign-in.
-  const dom = fakeDom([...IDS, 'acct-flow', 'acct-flow-say', 'acct-code-row', 'acct-add', 'acct-add-note', 'acct-add-pick-say']);
+  // kosmos#11265: the end also hides the Finishing spinner and empties the code field.
+  const dom = fakeDom([...IDS, 'acct-flow', 'acct-flow-say', 'acct-code-row', 'acct-add', 'acct-add-note', 'acct-add-pick-say', 'acct-code', 'acct-flow-spin']);
+  dom.els.get('acct-code').value = '123456';   // the code that finished this sign-in
   dom.els.get('acct-add-modal').hidden = false;   // modal is open when the connect lands
   dom.els.get('acct-success').hidden = true;
   dom.els.get('acct-claude-flow').hidden = true;
@@ -178,6 +181,8 @@ test('kosmos#1656: acctFlowPaint on the connected phase shows success (Claude wi
   paint({ phase: 'connected' });
   assert.equal(dom.els.get('acct-success').hidden, false, 'the connected phase shows the success panel: the call site is wired');
   assert.equal(dom.els.get('acct-success-say').textContent, 'Successfully connected to your Claude account.');
+  assert.equal(dom.els.get('acct-code').value, '', 'kosmos#11265: the finished sign-in leaves no code for the next account');
+  assert.equal(dom.els.get('acct-flow-spin').hidden, true, 'kosmos#11265: the Finishing spinner goes with the panel');
 });
 
 test('kosmos#1656: the OpenAI add-success is wired to acctShowSuccess (source-pinned)', () => {
