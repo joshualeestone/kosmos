@@ -959,7 +959,9 @@ const screen = (page) => page.evaluate(() => {
       'threes-phone:month-end-close-tile.webp@3', 'threes-wide:refund-desk-tile.webp@3', 'shots:refund-desk-tile.webp@3', 'shots-phone:bug-triage-tile.webp@3', 'shots-phone:slide-maker-tile.webp@2'];
     const [arts, icons] = await ac.page.evaluate(() => [Object.keys(MARKET_ART).length, Object.values(MARKET_ART).filter((a) => a.icon).length]);
     for (const size of ['row', 'under', 'page', 'page-phone', 'threes', 'threes-phone', 'threes-wide', 'hero-wide', 'hero', 'hero-phone', 'pair-phone', 'pair', 'shots', 'shots-phone']) {
-      const boxes = await ac.page.evaluate(async ({ art, size }) => {
+      let seen = 0; const bad = [];
+      for (const part of [0, 1, 2]) {   // a third at a time: all of them at 2x is taller than WebKit on Linux can photograph (32767)
+      const boxes = await ac.page.evaluate(async ({ art, size, part }) => {
         const old = document.querySelector('[data-corners]'); if (old) old.remove();
         const host = document.createElement('div');
         host.dataset.corners = '1';
@@ -969,7 +971,7 @@ const screen = (page) => page.evaluate(() => {
         const wide = { threes: [322, 'mk-threes', 'tile'], 'threes-phone': [229, 'mk-threes', 'tile'], 'threes-wide': [392, 'mk-threes', 'tile'], 'hero-wide': [1012, 'mk-heroes', 'hero'], 'hero-phone': [315, 'mk-heroes', 'hero'], 'pair-phone': [267, 'mk-pairs', 'hero'],
            hero: [996, 'mk-heroes', 'hero'], pair: [489, 'mk-pairs', 'hero'] };
         let html = '';
-        for (const k of Object.keys(MARKET_ART)) {
+        for (const k of Object.keys(MARKET_ART).filter((_, i) => i % 3 === part)) {
           if (wrap[size]) { if (MARKET_ART[k].icon) html += '<div class="' + wrap[size][0] + '">' + marketApp(own(k)) + '</div>'; }
           else if (wide[size]) html += '<div class="' + wide[size][1] + '" style="display:block;width:' + wide[size][0] + 'px"><div class="mk-pic">' + marketArt(own(k), wide[size][2]) + '</div></div>';
           else {
@@ -993,9 +995,9 @@ const screen = (page) => page.evaluate(() => {
           return { f: i.dataset.f, x: r.x - b.x, y: r.y - b.y, w: r.width, h: r.height, r: rad.endsWith('%') ? r.width * parseFloat(rad) / 100 : parseFloat(rad),
             corners: [at(0, 0), at(c.width - 1, 0), at(0, c.height - 1), at(c.width - 1, c.height - 1)].map((p) => p.map((v) => v * dim)) };
         });
-      }, { art, size });
+      }, { art, size, part });
       const shot = (await ac.page.locator('[data-corners]').screenshot()).toString('base64');
-      const bad = (await ac.page.evaluate(async ({ shot, boxes }) => {
+      bad.push(...(await ac.page.evaluate(async ({ shot, boxes }) => {
         const im = new Image(); im.src = 'data:image/png;base64,' + shot; await im.decode();
         const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
         const g = c.getContext('2d'); g.drawImage(im, 0, 0);
@@ -1018,9 +1020,11 @@ const screen = (page) => page.evaluate(() => {
           });
         }
         return out;
-      }, { shot, boxes })).filter((b) => !ITSELF.includes(size + ':' + b));
+      }, { shot, boxes })).filter((b) => !ITSELF.includes(size + ':' + b)));
+      seen += boxes.length;
+      }
       const want = /^shots/.test(size) ? arts * 2 : ['row', 'under', 'page', 'page-phone'].includes(size) ? icons : arts;
-      chk(want > 30 && boxes.length === want && bad.length === 0, `${name} ${dpr}x: #11201 ${size}: no picture shows its file's pale corners (${boxes.length} pictures)`, bad.length + ' ' + bad.slice(0, 8).join(' '));
+      chk(want > 30 && seen === want && bad.length === 0, `${name} ${dpr}x: #11201 ${size}: no picture shows its file's pale corners (${seen} pictures)`, bad.length + ' ' + bad.slice(0, 8).join(' '));
     }
     await ac.browser.close();
     }
