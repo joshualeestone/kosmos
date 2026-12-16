@@ -117,7 +117,7 @@ test('#11311: nothing is typed behind text that overfills the box', async () => 
     assert.equal(v.inputHeld, true);
     assert.deepEqual(calls.typed(), []);
   });
-  const empty = [...rows.slice(0, 2), '─'.repeat(80), '❯ ', ...rows.slice(4)];
+  const empty = [...rows.slice(0, 2), '─'.repeat(80), '❯\u00a0', ...rows.slice(4)];
   await onScreen(empty.join('\n'), 'idle', async (board, calls) => {
     await chat.deliverAsync('casey', 'A room post for Casey.', board.agents);
     assert.ok(calls.typed().length > 0, 'CONTROL: an empty box is typed into');

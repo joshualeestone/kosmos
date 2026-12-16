@@ -1175,7 +1175,8 @@ function* pasteWireSteps(target, wire, marked, opened) {
  *   - it runs down to the next rule line (─), wrapped rows indented;
  *   - DIM text (SGR 2, until SGR 0 or 22) is not typed text: the placeholder ("Try ..."), the queued hint ("Press up
  *     to edit queued messages") and suggestions are drawn dim (bulletin ghost-text-needs-ansi-capture);
- *   - a long box scrolls: only its last rows show, so ours is matched by its tail.
+ *   - a long box scrolls: only its last rows show, so ours is matched by its tail (a "↑ N more" edge may stand above
+ *     them, and then no ❯ is drawn, kosmos#11311).
  * Answers { ok: true, text } (text '' when empty), or { ok: false } when no live box is on screen (a menu, a dialog,
  * another program): then the caller does what it did before this card.
  */
@@ -1340,7 +1341,10 @@ function readComposer(target, card) {
   }
   const got = tmux(['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
   if (!got.ran || got.status !== 0) return { ok: false };
-  return status.composerText(got.out, { rows: true });
+  const box = status.composerText(got.out, { rows: true });
+  /* kosmos#11311: a cut box counts as one row over STUCK_ROWS_MAX however few it shows, so its hidden rows are never taken
+     for nothing: it is too long to read whole, and only the end rules judge it. */
+  return box.cut ? { ...box, rows: STUCK_ROWS_MAX + 1 } : box;
 }
 /* kosmos#10797: Codex's, Gemini's and Grok's prompts are read too (status.promptText), only to follow a line of ours: was it taken
    after the Enter, and does one kept behind a question stand there whole again. What else stands in them is never judged
@@ -3351,9 +3355,6 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
   let emptyBefore = false;   // kosmos#6717: the box was read, and empty, just before our paste
   if (composerReadable(allowed.card)) {
     let box = readComposer(target);
-    if (box.overfull) {   // kosmos#11311: too full to read is not empty
-      return { state: DELIVERY.COULD_NOT, because: NOT_OURS_BECAUSE, inputHeld: true, busy: true, at, paneState, paneNote: noteFor(DELIVERY.COULD_NOT) };
-    }
     if (box.ok && box.text) {
       /* Round 1, reworked in round 7: the text is the line the board itself left there unsent (remembered, and still
          all of it ours): press Enter on it once, watch the box empty (as after any Enter), and then type this line as

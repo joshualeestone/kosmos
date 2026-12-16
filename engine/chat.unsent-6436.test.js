@@ -100,6 +100,27 @@ test('kosmos#6436: a long line left unsent in a scrolled box is pressed by the n
   assert.equal(t2.enters(), 2);
 }));
 
+/* kosmos#11311: the same scrolled box as a later Claude Code draws it: an edge saying how much is out of sight, and no ❯. */
+function boxUnderEdge(text, keep) {
+  const rows = rowsOf(text);
+  return ['─── ↑ ' + (rows.length - keep) + ' more ' + '─'.repeat(66), ...rows.slice(-keep).map((r) => '  ' + r), RULE, '  ⏵⏵ bypass permissions on (shift+tab to cycle)'].join('\n') + '\n';
+}
+
+test('kosmos#11311: a long line left under a "more" edge is pressed by the next delivery; other text there never is', () => withAgent((roster) => {
+  const scrolled = boxUnderEdge(LONG, KEEP);
+  arm([EMPTY, scrolled]);
+  assert.equal(chat.deliver('al', LONG, roster).unsubmitted, true, 'PRECONDITION: left in the box');
+  const t = arm([boxUnderEdge(LONG + ' and words of a person', KEEP)]);
+  assert.equal(chat.deliver('al', 'a later line', roster).inputHeld, true);
+  assert.equal(t.enters() + t.pasted(), 0);
+  const NEXT = 'a short line that comes after the long one';
+  const t2 = arm([scrolled, EMPTY, EMPTY, box(NEXT), EMPTY]);
+  const v = chat.deliver('al', NEXT, roster);
+  assert.equal(v.state, chat.DELIVERY.PLACED, v.because);
+  assert.equal(v.earlierSubmitted, true, 'the long line went first');
+  assert.equal(t2.enters(), 2);
+}));
+
 test('kosmos#6436 CONTROL: text added to a scrolled box, or a short end that is not what the box showed, is never pressed', () => withAgent((roster) => {
   const scrolled = box(LONG, KEEP);
   arm([EMPTY, scrolled]);
