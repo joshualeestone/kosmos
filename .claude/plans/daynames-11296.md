@@ -15,12 +15,13 @@ board's. So one can fail while the other counts. Whether that is what happened t
   a set-aside damaged copy beside it: "Kosmos could not read them on this computer", the sentence it already had.
 - communitynudge.readRows: no file, but a set-aside damaged copy beside it, is unreadable too (it answered an empty list, against
   its own comment). So home's counts say unknown there, not 0.
+- A set-aside copy counts only if it was set aside after the time asked about began (its name carries the moment). Review 2: without
+  this, one damaged file would hide the section on every later day. Home's 24 hours use the same rule.
 - The day view says whose midnight it uses: "on this computer's clock".
 
 **Rejected, after review 1:** matching names without regard to case, as home does. A Windows agent Kosmos made has one spelling, so
 it does not explain the report; it could credit one agent with another's comments; and it would contradict community status.
 
-**Unchanged on purpose:** hadDay (the nudge's shared read). The board runs it, and a set-aside copy stays until a person acts, so the
-strict rule there would ask an idle agent for a report every day.
+**Unchanged on purpose:** hadDay (the nudge's shared read). The board runs it, for every agent on each tick, from one shared read.
 
 **If it comes back:** the new sentence tells a failed read from a real "none" in the next report.
