@@ -9,7 +9,7 @@ The interrupted box is drawn in the same place as the failure box of #11249, und
 
 ## The change
 - **`engine/connect.js`:** the public answer for an interrupted connection carries `interruptedAt`, the dead flow's last write. It does not change once the process is gone, so it names the interruption. Every other phase answers null.
-- **`web/index.html`:** the interrupted branch of `frPaintConnect` calls the existing `frConnRevealCode()` when `frInterruptionIsNews(interruptedAt)` says this one has not been shown. The last one shown is kept in localStorage, so a reload or a second window does not move the page again.
+- **`web/index.html`:** the interrupted branch of `frPaintConnect` calls the existing `frConnRevealCode()` when `frInterruptionIsNews(interruptedAt)` says this one has not been shown. The last one shown is kept in localStorage, so a reload or a second window does not move the page again. Where storage refuses, the page remembers it until it is closed. An interruption with no date (not something the board writes) counts as one and the same.
 - The comment on `frConnRevealCode` said a tall box lines up by its top. From below it lines up by its bottom edge (Raiden's outside read of #11251). Comment only.
 
 ## Decisions
