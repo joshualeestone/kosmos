@@ -143,7 +143,7 @@ check "the job was looked at for the whole wait before it was called stuck (7 lo
 
 # --- 2b. kosmos#11155: a job that is only slow to finish is not called stuck ----------------------------------------
 # Counted in looks, not seconds, so a busy machine cannot change the answer: each job stays listed for three looks
-# after its bootout. A lib that looks once fails every check of this part.
+# after its bootout. A lib that looks once fails every late-job check of this part.
 reset_fake
 run_lib "$SANDBOX/a2b.log" '
   tb_init; mkdir -p "$WORK/launch"
