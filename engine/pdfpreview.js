@@ -220,11 +220,12 @@ function placeAt(from, out) {
 
 /* The same file: the same device and inode, or, where a drive reports inode 0 (some Windows volumes), the same size and
    change time as well, which a PNG about to be written over a PDF will not share by chance. Both stats are bigint
-   (#11278): an NTFS id past 2^53 rounds as a number, so two files could share one. */
+   (#11278): an NTFS id past 2^53 rounds as a number, so two files could share one. The times are the Ns fields, as a bigint Ms drops
+   everything under a millisecond. */
 function sameFile(a, b) {
   if (a.dev !== b.dev) return false;
   if (a.ino && b.ino) return a.ino === b.ino;
-  return a.size === b.size && a.mtimeMs === b.mtimeMs && a.birthtimeMs === b.birthtimeMs;
+  return a.size === b.size && a.mtimeNs === b.mtimeNs && a.birthtimeNs === b.birthtimeNs;
 }
 
 /* Where the PNG goes: --out made absolute (its folder must exist; an existing file there must be a regular file, and
