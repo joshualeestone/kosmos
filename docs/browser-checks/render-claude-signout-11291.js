@@ -86,6 +86,8 @@ const row = (isDefault) => ({
       const fits = await choice(p).evaluate((e) => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= window.innerWidth && e.scrollWidth <= e.clientWidth + 1; });
       ok(fits, 'the choice runs off the screen' + at);
 
+      ok(/The next control can also sign Claude out$/.test(await main(p).getAttribute('aria-label')), 'the spoken name does not say there is a choice' + at);
+
       // The words are the target too, and ticking must not end the confirm.
       await choice(p).locator('label span').click();
       ok(await tick(p).isChecked(), 'a press on the words does not tick the choice' + at);
@@ -95,6 +97,7 @@ const row = (isDefault) => ({
       // Leaving forgets it, so a later plain Remove never signs anyone out.
       await other(p).focus();
       ok(await choice(p).isHidden() && await text(main(p)) === 'Remove', 'moving away does not end the confirm' + at);
+      ok(!/sign Claude out/.test(await main(p).getAttribute('aria-label')), 'the spoken name still offers the choice at rest' + at);
       await main(p).click();
       ok(!(await tick(p).isChecked()), 'the choice was still ticked the next time' + at);
 
