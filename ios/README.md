@@ -194,7 +194,8 @@ Build 90 was the first made this way. A hosted Mac compiles, and this Mac only s
 2. Ask Apple before compiling, with the key settings `--upload` uses (it only reads):
    `node ios/tools/asc-open.js "$ASC_KEY_PATH" "$ASC_KEY_ID" "$ASC_ISSUER_ID" io.kosmos.app <version> <N>`.
 3. `gh workflow run ios-archive.yml -f commit=<40-character commit> -f build=<N>`, and when it is green,
-   `gh run download <run id>`: a `.tar` and its `.sha256`, kept for 7 days.
+   `gh run download <run id>`: a `.tar` and its `.sha256`, kept for 7 days. Use only a run you started yourself from
+   main: the hash catches a bad download, not an archive somebody else made.
 4. From a checkout of that same commit, with both profile settings above:
    `ios/tools/archive.sh --build <N> --from-archive <the .tar>` signs and checks it (the tar names its commit, and
    signing files that differ from it are refused). Add `--upload` to send it too.

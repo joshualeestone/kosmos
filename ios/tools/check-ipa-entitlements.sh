@@ -14,10 +14,11 @@
 # And it refuses an app built for the App Store screenshots (KOSMOS_STORE_SHOTS, #6262), which opens a
 # given address instead of Kosmos+ (check-no-shots-flag.sh).
 #
-# And (kosmos#6487) it checks the notification extension inside the app is signed as <bundle>.notice by the same team,
-# is not a development build, and shares the app's keychain group, by the same name in both Info.plists, which is where
-# the code reads it (kosmos#11262: build 90 was signed right and named it without the team). When the extension asks for message-style notices
-# (KosmosMessageStyle), the app must hold Communication Notifications.
+# And (kosmos#6487) it checks the notification extension inside the app is signed as <bundle>.notice
+# by the same team, is not a development build, and shares the app's keychain group, by the same name
+# in both Info.plists, which is where the code reads it (kosmos#11262: build 90 was signed right and
+# named it without the team). When the extension asks for message-style notices (KosmosMessageStyle),
+# the app must hold Communication Notifications.
 #
 # Usage: ios/tools/check-ipa-entitlements.sh <Kosmos.ipa | Kosmos.app> [TEAM_ID] [BUNDLE_ID]
 # Ends with one VERDICT line; no verdict line means the check did not finish.
