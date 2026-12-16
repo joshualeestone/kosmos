@@ -41320,6 +41320,7 @@ const AGY_CONFIRMING_WORDS = 'Confirming the sign-in: Kosmos is asking Antigravi
 const AGY_FIRST_CHECK_WORDS = 'Checking whether Antigravity is installed and signed in on this computer. This can take up to a minute, and there is nothing to do until it answers.';
 /* #9809: said while a "Use a different account" sign-in signs Antigravity out of the earlier account. */
 const AGY_SIGNING_OUT_WORDS = 'Signing Antigravity out of its Google account on this computer. Google\'s sign-in opens next.';
+const AGY_NO_WINDOW_WORDS = 'Kosmos could not open the sign-in window. Try Show the sign-in window again, or Stop.';
 function agySubDriver(pre, onReady) { return {
   busy: false,
   gen: 0,          // bumped when the row closes: an answer for a closed row writes nothing (review round 1)
@@ -41334,6 +41335,7 @@ function agySubDriver(pre, onReady) { return {
   termsFor: '',    // #4960: the sign-in whose terms the box was last set for (set once, then it is the person's)
   answeredFor: '', // #4960 round 2: the sign-in whose terms the person answered (a late poll does not ask again)
   sendingTerms: false,   // #4960: an answer to the terms is on its way
+  told: new Set(), // kosmos#11254: the stuck reasons already brought into view; a read that gets no answer forgets none
   /* Round 28: the person pressed Stop this sign-in. That stops it even with its window open (only the
      passive ways out, closing the dialog or switching provider, leave an open window running). */
   stop() {
@@ -41379,7 +41381,7 @@ function agySubDriver(pre, onReady) { return {
      is left. Each state is said in the step's own status line. */
   async follow(mine) {
     const live = () => mine === this.gen && this.signing;
-    let told = '';   // kosmos#11254: the stuck reason already brought into view; a read that gets no answer does not forget it
+    this.told = new Set();
     let focusedFor = null;   // the reason the box was last focused for ('' for none); null before the first time
     while (live()) {
       let st = null;
@@ -41392,7 +41394,7 @@ function agySubDriver(pre, onReady) { return {
         return;
       }
       const state = st && st.state;
-      if (typeof state === 'string' && state !== 'stuck') told = '';
+      if (typeof state === 'string' && state !== 'stuck') this.told.clear();
       this.windowOpen = !!(st && st.shown && !st.showFailed);
       /* #9809 review 1: the sign-out is over (the board forgot the earlier sign-in when it sent it), so the list behind
          this dialog is painted again once. A person who stops here must not find a row still saying "Signed in". */
@@ -41450,8 +41452,7 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'stuck' && st.shown && st.showFailed) {
         // The window did not open: say so and offer it again (round 10).
         this.rows(false, true);
-        const why = 'Kosmos could not open the sign-in window. Try Show the sign-in window again, or Stop.';
-        this.fail(why, '', false, why === told); told = why;
+        this.fail(AGY_NO_WINDOW_WORDS, '', false, this.told.has(AGY_NO_WINDOW_WORDS)); this.told.add(AGY_NO_WINDOW_WORDS);
       } else if (state === 'stuck' && st.shown) {
         // The window is open and the person drives it: no second Show (each would open another window).
         this.rows(false, false);
@@ -41462,7 +41463,7 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'stuck') {
         this.rows(false, true);
         const why = frCap((st && st.because) || 'Antigravity is showing a step Kosmos does not recognise') + '. Show the sign-in window to finish it yourself.';
-        this.fail(why, '', false, why === told); told = why;
+        this.fail(why, '', false, this.told.has(why)); this.told.add(why);
       } else if (state === 'done') {
         this.signing = false; this.rows(false, false);
         this.next = 'check';
@@ -41511,9 +41512,15 @@ function agySubDriver(pre, onReady) { return {
     if (r && r.ok) { this.answeredFor = id; this.rows(false, false); this.say("Finishing Antigravity's setup…", '', false, false, true); return; }
     this.fail(frCap((r && r.error) || 'Kosmos could not pass your answer on just now') + '.', '', false);
   },
+  /* kosmos#11256: a press that fails is answered here and by the next status read. Both say the same words, and whichever
+     comes first brings them into view; the other leaves the page where the person has it. */
   async showWindow() {
-    const r = await this.post('/api/antigravity/signin/show', { id: this.signinId });
-    if (!(r && r.ok)) this.fail(frCap((r && r.error) || 'Kosmos could not open the sign-in window') + '.', '', false);
+    const mine = this.gen; const id = this.signinId;
+    const before = this.told.has(AGY_NO_WINDOW_WORDS);   // from an earlier press: this one is answered in view again
+    const r = await this.post('/api/antigravity/signin/show', { id });
+    if ((r && r.ok) || mine !== this.gen || id !== this.signinId) return;   // opened, or the step was left meanwhile
+    const why = r && r.error && r.error !== 'Kosmos could not open the sign-in window' ? frCap(r.error) + '.' : AGY_NO_WINDOW_WORDS;
+    this.fail(why, '', false, !before && this.told.has(why)); this.told.add(why);
   },
   wire() {
     const go = this.el('paste-go'); if (go) go.addEventListener('click', () => this.sendCode());
@@ -42266,6 +42273,7 @@ function acctOpenaiSubWatch() {
     try {
       r = await fetch('/api/accounts/openai/subscription/status?sessionId=' + encodeURIComponent(id), { cache: 'no-store' });
     } catch { return; }   // a network blip is transient: keep polling
+    if (id !== ACCT_OPENAI_SUB_SESSION) return;   // kosmos#11256: a late answer about a sign-in that is over or replaced
     if (r.status === 404) {
       // The session is gone host-side. Terminal -- do not keep polling a 404.
       acctOpenaiSubStop();
@@ -42276,7 +42284,7 @@ function acctOpenaiSubWatch() {
     }
     if (!r.ok) return;    // a 5xx or other non-404 error is transient: keep polling
     const out = await r.json().catch(() => null);
-    if (!out) return;
+    if (!out || id !== ACCT_OPENAI_SUB_SESSION) return;
     // #3436: a device sign-in's link and code arrive by this poll, not by the start answer.
     if (ACCT_OPENAI_SUB_MODE === 'device') openaiSubPaintDevice({ open: 'acct-openai-sub-open', openRow: 'acct-openai-sub-open-row', code: 'acct-openai-sub-code' }, out);
     const view = acctOpenaiSubView(out.state);
@@ -102532,6 +102540,7 @@ function frOpenaiSubWatch() {
     if (!id) { acctOpenaiSubStop(); return; }
     let r;
     try { r = await fetch('/api/accounts/openai/subscription/status?sessionId=' + encodeURIComponent(id), { cache: 'no-store' }); } catch { return; }
+    if (id !== ACCT_OPENAI_SUB_SESSION) return;   // kosmos#11256: a late answer about a sign-in that is over or replaced
     if (r.status === 404) {
       acctOpenaiSubStop(); ACCT_OPENAI_SUB_SESSION = null; frOpenaiSubReset();
       if (msg) { msg.className = 'dhint'; msg.textContent = 'That sign-in expired. Nothing changed; you can try again.'; frRevealReason(msg); }
@@ -102539,7 +102548,7 @@ function frOpenaiSubWatch() {
     }
     if (!r.ok) return;
     const out = await r.json().catch(() => null);
-    if (!out) return;
+    if (!out || id !== ACCT_OPENAI_SUB_SESSION) return;
     // #3436: a device sign-in's link and code arrive by this poll, not by the start answer.
     if (ACCT_OPENAI_SUB_MODE === 'device') openaiSubPaintDevice({ open: 'fr-openai-sub-open', openRow: 'fr-openai-sub-open-row', code: 'fr-openai-sub-code' }, out);
     const view = acctOpenaiSubView(out.state);
