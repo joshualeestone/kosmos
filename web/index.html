@@ -36129,6 +36129,8 @@ function acctFlowPaint(st) {
     btn.disabled = true;
     say.textContent = (typeof signinSay === 'function' ? signinSay(ACCT_FLOW_SAY, phase, !document.getElementById('acct-claude-open-row').hidden, st) : ACCT_FLOW_SAY[phase]) || 'Working…';
     { const spin = document.getElementById('acct-flow-spin'); if (spin) spin.hidden = phase !== 'signin-completing'; }   // kosmos#11265
+    { const n = document.getElementById('acct-add-note');   // kosmos#11265: the sign-in is live, so an unconfirmed Stop did not stop it
+      if (n && /could not confirm the sign-in stopped/.test(n.textContent)) n.textContent = ''; }
     const wantCode = phase === 'signin-awaiting-code';
     // Angel's contract: a rejected code does NOT move the polled state (the
     // POST answers alone, handled at the submit button). A because on this
@@ -42386,7 +42388,7 @@ document.getElementById('acct-cancel').addEventListener('click', async () => {
        and then fail tidying up), so it claims nothing and the poll shows where the sign-in really is. */
     if (st && frConnActive(st.phase)) {
       note.textContent = 'Kosmos did not stop it: the sign-in is still running. If another Kosmos window on this computer started it, stop it there.';
-    } else if (st) {
+    } else if (st && typeof st.phase === 'string') {
       document.getElementById('acct-code').value = '';
       note.textContent = 'Stopped. Nothing changed; start the sign-in again whenever you like.';
     } else {
