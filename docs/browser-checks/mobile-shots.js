@@ -1767,7 +1767,7 @@ const SCREENS = [
     await page.waitForFunction(() => [...document.querySelectorAll('#wn-tiles .wn-badge img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   } },
   // kosmos#11126: the release's own What's New, from this checkout's built web/whats-new.json, as the board serves it
-  // on each platform (whatsNewWindow below). Shoot it on the release branch to see the window a release ships;
+  // on each platform (whatsNewWindow above). Shoot it on the release branch to see the window a release ships;
   // desktop only, since What's New never opens on a phone (kosmos#7839).
   { name: 'whatsnew-window-mac', owner: 'Mona Lisa', desktopOnly: true, go: async (page) => whatsNewWindow(page, 'darwin') },
   { name: 'whatsnew-window-windows', owner: 'Mona Lisa', desktopOnly: true, go: async (page) => whatsNewWindow(page, 'win32') },
