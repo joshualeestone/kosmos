@@ -2,74 +2,75 @@
 pre_challenge: true
 method: challenge-loop
 branch: autoalive-9987
-diff_hash: 04b6484288eca5f99142cf56ef21cb07d3fbf64ff5beb0bb115f2dff8dc9097c
-validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step, which is only an echo; validated instead by every update test file touching the automatic record or its stamp, update.win32-arm, fixture-discipline and no-name-refs, with the no-schtasks preload: 99 tests, 99 pass, 0 fail; mutation controls for both new tests)
+diff_hash: ad955bd05a723e64ee7a4e9009a854e6b87b931c1671cc2b1b86ab377a216f0c
+validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo's type-check/lint-fix/test/build sequence, whose only real step is yarn test; validated instead with the runtime node and the no-schtasks preload: all 27 engine/update*.test.js files plus fixture-discipline, no-name-refs-3071, tmpscope-first-9104, engine.reachable, windows-tests-1777 and win32-separator-guard: 348 tests, 346 pass, 0 fail, 2 skipped)
 subdir_audit: passed
-timestamp: 2026-12-11T06:01:10Z
-iterations: 3
+timestamp: 2026-12-16T17:15:12Z
+iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-Fresh run after the 2026-12-10 rebase onto main (this file replaces the 2026-12-05 proof, 3 iterations, converged, whose
-hash was against the old base). Code changed since that review: noteAutoEndedAlive merged with main's #10255
-(keepAliveFailure, a code argument), a blind review of that merge (no blocker; its NIT, stamp before record, fixed in
-d9742f78d9; its WARNING written on #9987), then this run's fixes below.
+**This is a fresh run after the 2026-12-16 rebase onto main 91b50ba50f.** The branch had converged twice before (3 rounds, then 3 after the rebase onto #10255). Main's #11076 then changed the same witness block, and the rebase met one conflict, resolved by keeping both (see the plan). Because the resolution changed code, the earlier proofs do not cover it, so the loop ran again on the whole branch.
 
-**Iterations:** 3
-**Converged:** Yes
-**Total findings:** 2 (1 BLOCKER, 1 WARNING, 0 CONVENTIONs, 9 NITs)
-**Fixed:** 1 | **Deferred:** 1 | **Asked (awaiting user):** 0
+**Iterations:** 4 (a fresh blind reviewer each round, the standard prompt; the only change: `origin/main` as the diff base, because this box's local `main` is far behind)
+**Converged:** Yes. Round 4 found NITs only; the one about wording was fixed.
+**Total findings:** 0 BLOCKERs, 5 WARNINGs, 1 CONVENTION, 12 NITs
+**Fixed:** 4 WARNINGs + 1 CONVENTION + 6 NITs | **Deferred:** 1 WARNING (documented residual) | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
-#### Iteration 1 (the 6.0 validation pass)
-**New findings:** 1 BLOCKER, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
-- [BLOCKER] initial-validation: validation_log_run_or_skip failed (see helper output) --> DEFERRED: environmental, not the code. The helper's TypeScript arm needs yarn or npm on PATH to run the repo's "type-check" script, which is `echo 'plain JavaScript, nothing to type-check'`; this box has neither. Validated by the test files that exercise the change (see the validation field).
-Plan posture stamp: production (present and valid). Commit messages: all 6 pre-rebase originals compared, 0 differ.
+#### Iteration 1
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 3 NITs
+- [WARNING] no test pinned that the Windows stamp is dated from when the witness saw the failure, not the attempt's start --> FIXED (90e13e4008): the restart test asserts it (control: dropping that date fails it)
+- [WARNING] a helper slow past the window that then fails loses its "did not finish" line --> DEFERRED: written in the plan as an accepted residual (the hold still protects the person; what would change it is named)
+- [CONVENTION] the plan's Tests section was stale (6 tests, the call's arguments) --> FIXED
+- [NIT] one-line packed witness call --> FIXED (split); [NIT] null-is-failure comment --> FIXED; [NIT] slow-helper test title --> FIXED in iteration 3
 
-#### Iteration 2 (fresh blind agent)
-**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 5 NITs
-- [WARNING] engine/update.js (the witness) — a helper that was only slow and then landed its version leaves the witness's stamp with the record gone; nothing pinned that outcome. --> FIXED (852ac0be4b): a test pins it as the intended outcome (no "did not finish" line, the stamp dropped, the next newer update not held, and the known cost stated: no "started again" line at that boot). Control: with the boot reader keeping a landed stamp, the test fails.
-- [NIT] engine/update.js — the Windows branch copied keepAliveFailure's stamp write. --> taken (852ac0be4b): keepAliveFailure takes an optional time; one stamp writer; the Mac path passes none and is unchanged.
-- [NIT] engine/update.js — the if/else with an early return made the Mac log line read as shared. --> taken (852ac0be4b): each platform's line in its own branch.
-- [NIT] engine/update.js — the witness call on one long line.
-- [NIT] engine/update-autoalive-win32-9987.test.js — no test of the notLanded guard on the witness path. --> taken (852ac0be4b): a test, with a control (without the guard it fails).
-- [NIT] engine/update.win32-arm.test.js — an existing test's witness now prints its line to the runner's stdout (harmless noise).
+#### Iteration 2
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+- [WARNING] the new timing assertion could flake (a 20 ms witness window against Windows timer granularity) --> FIXED (4db1d52408): a 300 ms window and a 40 ms gap, a control that the witness has not fired early; 10 runs clean; the regression control still fails it
+- [NIT] the hold's time read from module state --> FIXED (the witness passes failedAt)
+- [NIT] the slow-helper test builds state by hand; [NIT] the refusal line is generic --> both addressed in iteration 3
 
-#### Iteration 3 (fresh blind agent)
-**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
-**Duplicates of prior findings (confirmed resolved):** the one stamp writer and the stamp-before-record order were read and named strengths.
-- [NIT] .claude/plans/autoalive-9987.md — the plan says 6 tests (now 8) and shows the witness call in its old one-argument form.
-- [NIT] engine/update.js — the stamp's time is chosen by platform rather than by caller (same answer today, since only the witness reaches there on Windows).
-- [NIT] engine/update-autoalive-win32-9987.test.js — the "only slow" test covers the boot side with a planted stamp (RUNNING cannot change in-process), not the witness-then-land sequence end to end; its name could say so.
-- [NIT] engine/update.js — the witness line is still one long line (same as iteration 2's).
-**Converged** — no new actionable findings.
+#### Iteration 3
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+- [WARNING] no test of a REFUSED automatic attempt, the branch where the rebase joined #11076 and this card --> FIXED (f846999e99): planted through win32apply's own writer; record removed, hold kept, the refusal's reason said (control: fails on the version that did not pass the reason)
+- [WARNING] no control that a person's own Update press is left alone --> FIXED (f846999e99): existing record unchanged, no stamp (control: removing the opts.auto gate fails it)
+- [NIT] nested ternary --> FIXED; [NIT] pass the refusal reason --> FIXED; [NIT] stale doc comment --> FIXED; [NIT] test title --> FIXED
 
-#### Final validation (6j)
-validation_log_run_or_skip: failed again for the same environmental reason (no npm/yarn). Substitute on the final code (852ac0be4b): 99 tests, 99 pass, 0 fail. Mutation controls, file restored byte-identical after each: keepAliveFailure without its notLanded guard fails the "running version" test; the boot reader keeping a landed stamp fails the "only slow" test. Subdir CLAUDE.md audit: passed. Worktree clean.
+#### Iteration 4
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Converged.**
+- [NIT] the refused line had two colons --> FIXED (a019046e8a): "the update helper refused to start it (reason)"
+- [NIT] a separate Windows witness wrapper --> not changed: the early return on windowsWitness is the contract, and the doc comment names the Windows inputs
+- [NIT] the timing test on a loaded runner --> accepted: its control fails it with a plain message rather than a false pass
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Description | Status | Resolution |
 |---|------|----------|-----------|-------------|--------|------------|
-| 1 | 1 | BLOCKER | initial-validation | Helper failed: no npm/yarn for an echo-only type-check | DEFERRED | Environmental; validated by targeted tests instead |
-| 2 | 2 | WARNING | engine/update.js (witness) | Slow-then-landed outcome unpinned | FIXED | 852ac0be4b |
+| 1 | 1 | WARNING | engine/update-autoalive-win32-9987.test.js | stamp's date not pinned | FIXED | 90e13e4008 |
+| 2 | 1 | WARNING | engine/update.js witness | slow-then-fail loses its line | DEFERRED | accepted residual, in the plan |
+| 3 | 1 | CONVENTION | plan | stale Tests section | FIXED | 90e13e4008 |
+| 4 | 2 | WARNING | engine/update-autoalive-win32-9987.test.js | timing assertion could flake | FIXED | 4db1d52408 |
+| 5 | 3 | WARNING | engine/update-autoalive-win32-9987.test.js | refused automatic attempt untested | FIXED | f846999e99 |
+| 6 | 3 | WARNING | engine/update-autoalive-win32-9987.test.js | manual press control missing | FIXED | f846999e99 |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
-None.
+- none
+
+### Validation actually run (the helper could not run here)
+- Every engine/update*.test.js file (27) plus the policy tests: 346 pass, 0 fail, 2 skipped, with the runtime node and the no-schtasks preload.
+- Each new test's control was run: the date dropped, the reason not passed, the opts.auto gate removed; each fails as it should.
 
 ### NITs (non-blocking, across all iterations)
-- [NIT] engine/update.js — witness call on one long line (iterations 2 and 3)
-- [NIT] engine/update.win32-arm.test.js — witness line printed to the runner's stdout (iteration 2)
-- [NIT] .claude/plans/autoalive-9987.md — test count and call shape behind the code (iteration 3)
-- [NIT] engine/update.js — stamp time chosen by platform, not by caller (iteration 3)
-- [NIT] engine/update-autoalive-win32-9987.test.js — "only slow" test is boot-side only (iteration 3)
-(Taken in iteration 2: the duplicated stamp write, the log-line branching, the notLanded test.)
+- a separate Windows witness wrapper (iteration 4, not changed, reason above)
+- the timing test on a loaded runner (iterations 2 and 4, guarded by a plain control)
 
 ### Strengths (across all iterations)
-- The stamp is written before the record goes, as #10255's keepAliveFailure does, and now only keepAliveFailure writes it (iterations 2 and 3).
-- The witness call is best effort: a throw cannot crash the board, and the in-memory hold is set first (iterations 2 and 3).
-- The fail-closed cases (a valid journal past staged, an unreadable journal, a witness not yet fired, a stamp past the hour) each have a control built with the real writers, and the test asserts the anchor is inside the sandbox (iterations 2 and 3).
-- The Mac, Linux and rollback paths are untouched; the Windows path needs the explicit { windowsWitness: true } opt-in (iteration 2).
+- One stamp writer (keepAliveFailure with an optional atMs): the notLanded guard and the future-clock clamp stay in one place
+- The stamp is written before the record goes, so a crash leaves a hold, never neither
+- The witness call is best effort after the in-memory hold, so a disk error cannot crash the board
+- Every new branch has a control; the update anchor is proven inside the sandbox before any journal is planted
