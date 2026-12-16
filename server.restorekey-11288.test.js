@@ -73,6 +73,19 @@ test('#11288: a member\'s computer makes its key, sees the same code again, and 
   assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: true, key: null });
 });
 
+test('#11288: with the company not read (a Leave waiting, a damaged record, a family) a good key is neither shown nor removed', async () => {
+  enroll('org_1');
+  const made = (await call('POST', R, SCREEN, {})).json.key;
+  const file = path.join(store.ROOT, oe.ENROLLMENT_FILE);
+  for (const lose of [() => fs.rmSync(file), () => fs.writeFileSync(file, '{'), () => enroll('org_1', 'family')]) {
+    lose();
+    assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: false, key: null });
+    for (const body of [{ remove: true }, { remove: true, code: made.code }, {}]) assert.equal((await call('POST', R, SCREEN, body)).status, 409);
+    enroll('org_1');
+    assert.deepEqual((await call('GET', R, SCREEN)).json.key, made, 'and it is there when the company is back');
+  }
+});
+
 test('#11288: an agent sees and makes nothing', async (t) => {
   const b = fleet.install([fleet.agent('leo', { state: 'idle' })]);
   t.after(() => b.restore());

@@ -60,6 +60,27 @@ test('asked twice it gives the same code; another company is refused and nothing
   assert.deepEqual(fs.readFileSync(file(dataRoot)), bytes);
 });
 
+test('a key another process made in between is the one answered, never written over', () => {
+  const dataRoot = root(), open = fs.openSync;
+  let theirs = null;
+  fs.openSync = (f, flags, ...rest) => {
+    if (flags === 'wx' && !theirs) { fs.openSync = open; theirs = rk.make({ org: 'acme', dataRoot }); }
+    return open(f, flags, ...rest);
+  };
+  let mine;
+  try { mine = rk.make({ org: 'acme', dataRoot }); } finally { fs.openSync = open; }
+  assert.ok(theirs, 'premise: the other one was made inside this one');
+  assert.deepEqual(mine, theirs);
+  assert.equal(rk.read({ dataRoot }).fingerprint, plain(theirs.code));
+});
+
+test('a write that fails gives out no code and leaves nothing behind', () => {
+  const dataRoot = root(), sync = fs.fsyncSync;
+  fs.fsyncSync = () => { throw Object.assign(new Error('no space at ' + dataRoot), { code: 'ENOSPC' }); };
+  try { assert.throws(() => rk.make({ org: 'acme', dataRoot }), (e) => e.message === rk.SAY.notSaved); } finally { fs.fsyncSync = sync; }
+  assert.deepEqual(fs.readdirSync(dataRoot), []);
+});
+
 test('a damaged record is said, never used and never replaced by itself; removing it is the way out', () => {
   const good = root(); rk.make({ org: 'acme', dataRoot: good });
   const j = JSON.parse(fs.readFileSync(file(good), 'utf8'));
