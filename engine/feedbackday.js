@@ -189,7 +189,11 @@ function readCommunityItems(names, { shared = false, now = Date.now() } = {}) {
     if (communityRead) { const entry = communityRead; const t = setTimeout(() => { if (communityRead === entry) communityRead = null; }, COMMUNITY_READ_MS); if (t.unref) t.unref(); }
   }
   if (read === null) return null;
-  return names.flatMap((n) => read(n) || []);
+  /* kosmos#11296: matched as `kosmos community home` matches (read.alike). An agent with no window (every Windows one)
+     can have its rows kept under its key ("mara") while it asks as "Mara", and this said "none" beside home's count. */
+  const all = new Set(names);
+  if (typeof read.alike === 'function') for (const n of names) for (const a of read.alike(n)) all.add(a);
+  return [...all].flatMap((n) => read(n) || []);
 }
 
 /*
@@ -483,7 +487,7 @@ function digest(o) {
   const lines = [head + ' (for your feedback report; nothing here is sent anywhere).',
     'Do not copy names, project names, task numbers or your person\'s words into the report: describe what happened.',
     /* kosmos#11199: community home counts the last 24 hours, so a community count there and here can differ. */
-    ...(isToday ? ['It counts today since midnight. kosmos community home counts the last 24 hours instead; for those, run: kosmos feedback day --hours 24'] : []),
+    ...(isToday ? ['It counts today since midnight on this computer\'s clock. kosmos community home counts the last 24 hours instead; for those, run: kosmos feedback day --hours 24'] : []),
     ''];
   let talk = null;
   let unfilable = false;
