@@ -41512,15 +41512,16 @@ function agySubDriver(pre, onReady) { return {
     if (r && r.ok) { this.answeredFor = id; this.rows(false, false); this.say("Finishing Antigravity's setup…", '', false, false, true); return; }
     this.fail(frCap((r && r.error) || 'Kosmos could not pass your answer on just now') + '.', '', false);
   },
-  /* kosmos#11256: a press that fails is answered here and by the next status read. Both say the same words, and whichever
-     comes first brings them into view; the other leaves the page where the person has it. */
+  /* kosmos#11256: a window that did not open is said by this press's answer and by the next status read, in the same words.
+     Whichever comes first brings them into view; the other leaves the page where the person has it. */
   async showWindow() {
     const mine = this.gen; const id = this.signinId;
-    const before = this.told.has(AGY_NO_WINDOW_WORDS);   // from an earlier press: this one is answered in view again
+    const before = new Set(this.told);   // shown before this press: its own answer is brought into view again
     const r = await this.post('/api/antigravity/signin/show', { id });
-    if ((r && r.ok) || mine !== this.gen || id !== this.signinId) return;   // opened, or the step was left meanwhile
+    // Opened; or meanwhile the step was left, or the sign-in ended or was replaced.
+    if ((r && r.ok) || mine !== this.gen || id !== this.signinId || !this.signing) return;
     const why = r && r.error && r.error !== 'Kosmos could not open the sign-in window' ? frCap(r.error) + '.' : AGY_NO_WINDOW_WORDS;
-    this.fail(why, '', false, !before && this.told.has(why)); this.told.add(why);
+    this.fail(why, '', false, !before.has(why) && this.told.has(why)); this.told.add(why);
   },
   wire() {
     const go = this.el('paste-go'); if (go) go.addEventListener('click', () => this.sendCode());
@@ -42292,11 +42293,7 @@ function acctOpenaiSubWatch() {
     if (!view.done) return;
     acctOpenaiSubStop();
     if (view.ok) {
-      /* Guard against two overlapping ticks (a slow status fetch under a 1200ms
-         interval) both seeing connected and double-painting success: the null is
-         synchronous with the check, so the second tick falls through. */
-      if (!ACCT_OPENAI_SUB_SESSION) return;
-      ACCT_OPENAI_SUB_SESSION = null;
+      ACCT_OPENAI_SUB_SESSION = null;   // before the await: the id check above then drops an overlapping tick
       await acctOpenaiSubConnected(out.account);
       return;
     }
@@ -102556,7 +102553,6 @@ function frOpenaiSubWatch() {
     if (!view.done) return;
     acctOpenaiSubStop();
     if (view.ok) {
-      if (!ACCT_OPENAI_SUB_SESSION) return;   // a slow overlapping tick already handled it
       // The status fetch is async: the person may have left step 5 while it was in
       // flight. Do not paint a connected box into a pane they navigated away from.
       if (FR_STEP !== 5) { ACCT_OPENAI_SUB_SESSION = null; return; }

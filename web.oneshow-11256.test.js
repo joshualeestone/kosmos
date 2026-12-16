@@ -83,6 +83,7 @@ async function gemini() {
   const el = (id) => (els[id] || (els[id] = { id, hidden: false, textContent: '', setAttribute() {}, hasAttribute: () => true, focus() {}, addEventListener() {}, contains: () => false }));
   const s = { state: 'stuck', because: 'Antigravity is showing a step Kosmos does not recognise' };
   const sub = new Function('document', 'fetch', 'setTimeout', 'frRevealReason', 'frCap', `
+    let AGY_INSTALLED = null;
     ${lift('const AGY_CONFIRMING_WORDS', 'function agySubDriver(')}
     ${lift('function agySubDriver(', 'const FR_AGY_SUB = ')}
     return agySubDriver('fr-gemini-sub-', () => {});
@@ -116,6 +117,22 @@ test('Gemini: a Show press the board never answers, with the stuck step still th
   await (await g.press())(null); await g.read(); await g.read();
   assert.equal(g.moved.length, 2, JSON.stringify(g.moved));
 });
+
+test('Gemini: a second press refused for another reason is brought into view again', async () => {
+  const g = await gemini(); const other = { ok: false, error: 'there is no sign-in to show' };
+  for (const moves of [2, 3]) { await (await g.press())(other); await g.read(); assert.equal(g.moved.length, moves, JSON.stringify(g.moved)); }
+});
+
+for (const [state, said] of [['failed', /did not finish/], ['done', /^Ready\./]]) {
+  test(`Gemini: the sign-in ends (${state}) while Show is still out: the late failure does not write over it`, async () => {
+    const g = await gemini(); const answer = await g.press();
+    Object.assign(g.s, { state, because: 'the sign-in did not finish' }); await g.read();
+    const line = g.els['fr-gemini-sub-code']; const go = g.els['fr-gemini-sub-go'];
+    const was = [line.textContent, go.hidden, g.moved.length]; assert.match(line.textContent, said);
+    await answer(NO_WINDOW);
+    assert.deepEqual([line.textContent, go.hidden, g.moved.length], was);
+  });
+}
 
 test('Gemini: Stop pressed while Show is still out: its failure says and moves nothing; a new wait starts fresh', async () => {
   const g = await gemini();
