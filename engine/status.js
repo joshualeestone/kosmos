@@ -1982,6 +1982,34 @@ function composerText(ansi, opts) {
   const text = parts.join(' ').replace(/^❯/, '').replace(/[\s ]+/g, ' ').trim();
   return opts && opts.rows ? { ok: true, text, rows: parts.length } : { ok: true, text };
 }
+/* kosmos#11311: the screen with the text left unsent in Claude Code's input box blanked. That text is not the agent's
+   screen state: a message quoting another agent's dialog, left there, read as this agent asking. Rows are blanked, never
+   removed, so no older row moves into a reader's bottom rows. A box is a full-width rule, a row starting with the box's
+   mark, rows indented by two (as Claude Code draws them) or empty, and a rule with the prompt's footer under it, which a
+   dialog replaces. A long text scrolls: its first row is out of sight and the rule above says how much is
+   ("─── ↑ 20 more ───"). Anything else, a first row that is itself a numbered option included, is returned as it came. */
+const PROMPT_FOOTER = /⏵⏵|\? for shortcuts/;
+const BOX_FOOTER_ROWS = 8;
+const SCROLLED_BOX_TOP = /^─+ ↑ \d+ more ─+\s*$/;
+function withoutUnsentText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  const rows = lines.map(rawRow);
+  let end = rows.length - 1;
+  while (end >= 0 && !rows[end].trim()) end -= 1;
+  let low = -1;
+  for (let i = end - 1; i >= Math.max(0, end - BOX_FOOTER_ROWS); i -= 1) if (COMPOSER_RULE.test(rows[i])) { low = i; break; }
+  if (low < 0 || !rows.slice(low + 1, end + 1).some((r) => PROMPT_FOOTER.test(r))) return text;
+  let first = low - 1;
+  while (first >= 0 && (!rows[first].trim() || rows[first].startsWith('  '))) first -= 1;
+  if (first < 0) return text;
+  if (!SCROLLED_BOX_TOP.test(rows[first])) {
+    if (first < 1 || !/^❯(\s|$)/.test(rows[first]) || !COMPOSER_RULE.test(rows[first - 1]) || OPTION_LINE.test(rows[first])) return text;
+    lines[first] = '❯ ';
+  }
+  for (let i = first + 1; i < low; i += 1) lines[i] = '';
+  return lines.join('\n');
+}
 /* kosmos#10797: what stands in the prompt of a provider other than Claude Code, from an ANSI capture. Used only to find a
    line Kosmos itself typed there, never to show a person's text. { ok: false } when no live prompt is drawn (a question
    covers it). `cut`: the prompt shows only the end of a longer text.
@@ -6203,7 +6231,7 @@ function startupMenuIn(text) {
   const dialog = startupDialogIn(text);
   if (dialog) return dialog;
   if (composerText(screenTail(text)).ok) return null;
-  const tail = stripEscapes(text).trimEnd().split('\n').slice(-25);
+  const tail = withoutUnsentText(stripEscapes(text)).trimEnd().split('\n').slice(-25);   // kosmos#11311: a scrolled box
   if (!drawsOptionMenu(tail.join('\n'))) return null;
   return { because: CONSENT_PROMPT_GENERIC_BECAUSE, evidence: String(tail[tail.length - 1] || '').trim() };
 }
@@ -6750,6 +6778,8 @@ function classify(pane, paneText) {
       };
     }
   }
+
+  paneText = withoutUnsentText(paneText);   // kosmos#11311
 
   if (grokPane) {
     const ask = grokAskReading(paneText);   // kosmos#10791
@@ -12610,7 +12640,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, askingQuestionOf /* kosmos#11183 */, safeguardsMenuAt, claudeWindowCols, claudeQuestionMenu, claudeAskMultiWhere /* kosmos#10769: chat.answerQuestionMenu */, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
-  startupDialogIn, startupMenuIn, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
+  startupDialogIn, startupMenuIn, withoutUnsentText, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,
