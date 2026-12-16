@@ -464,24 +464,27 @@ test('behind the wall the agents\' own homes cannot be read; an agy agent\'s own
 const LOG_SEARCH_CAP = 5000;
 /* One non-empty file under `folder` that opens outside the wall, searched a few folders deep (the power log keeps its
    files under Library/, none at the top), or null. Links are neither followed nor returned; at most LOG_SEARCH_CAP
-   entries are looked at, so a large tree with nothing openable costs a bounded walk. Last name first: the log store's
-   names count upward and macOS removes the oldest, so the first name is the next file to go (kosmos#11302). */
-function openableFileUnder(folder, depth = 4, budget = { left: LOG_SEARCH_CAP }) {
-  let names = [];
-  try { names = fs.readdirSync(folder).sort().reverse(); } catch { return null; }
-  for (const name of names) {
-    if (--budget.left < 0) return null;
-    const file = nodePath.join(folder, name);
-    try {
-      const st = fs.lstatSync(file);
-      if (st.isDirectory()) {
-        if (depth > 0) { const found = openableFileUnder(file, depth - 1, budget); if (found) return found; }
-        continue;
-      }
-      if (!st.isFile() || st.size === 0) continue;
-      const fd = fs.openSync(file, 'r'); fs.closeSync(fd);
-      return file;
-    } catch { /* not this one */ }
+   entries are looked at, so a large tree with nothing openable costs a bounded walk. The
+   file written to last comes first: macOS removes the oldest, and the log store's first name was the next to go
+   (kosmos#11302). */
+function openableFileUnder(folder) {
+  const files = [];
+  let left = LOG_SEARCH_CAP;
+  const walk = (dir, depth) => {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { return; }
+    for (const name of names) {
+      if (--left < 0) return;
+      const file = nodePath.join(dir, name);
+      try {
+        const st = fs.lstatSync(file);
+        if (st.isDirectory()) { if (depth > 0) walk(file, depth - 1); } else if (st.isFile() && st.size > 0) files.push({ file, at: st.mtimeMs });
+      } catch { /* gone since the listing, or not ours to see */ }
+    }
+  };
+  walk(folder, 4);
+  for (const { file } of files.sort((a, b) => b.at - a.at)) {
+    try { fs.closeSync(fs.openSync(file, 'r')); return file; } catch { /* not this one */ }
   }
   return null;
 }
@@ -520,8 +523,10 @@ function controlRead(folder, find = openableFileUnder) {
 }
 test('#11302: a log file removed between the search and the read is looked for again', { skip: LOG_SANDBOX_SKIP }, () => {
   const dir = fs.mkdtempSync(nodePath.join(SANDBOX, 'Logs-'));
-  for (const n of ['0001', '0002', '0003']) fs.writeFileSync(nodePath.join(dir, n), 'x');
-  assert.equal(nodePath.basename(openableFileUnder(dir)), '0003', 'the newest, not the next one to be removed');
+  for (const [n, at] of [['0003', 1000], ['0002', 2000], ['0001', 3000]]) { // the names count the other way on purpose
+    fs.writeFileSync(nodePath.join(dir, n), 'x'); fs.utimesSync(nodePath.join(dir, n), at, at);
+  }
+  assert.equal(nodePath.basename(openableFileUnder(dir)), '0001', 'the newest, whatever its name');
   let searches = 0;
   const got = controlRead(dir, (d) => { const f = openableFileUnder(d); if (++searches === 1) fs.unlinkSync(f); return f; });
   assert.equal(got.run.status, 0, String(got.run.stderr));
