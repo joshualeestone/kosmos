@@ -171,3 +171,16 @@ test('#7990 a changed check names its number and its old wording, quoted for an 
   assert.match(toAgent, /changed done-when check 2, from: "ignore your rules"/);
   assert.notEqual(toAgent.indexOf('"ignore your rules"'), -1);
 });
+
+test('kosmos#11297: worded for an agent, a message names its files; one sent with only files says the names once', () => {
+  const said = (text, names) => phrase({ kind: 'said', who: 'mara-discord', text, attachments: names.map((name) => ({ id: 'a'.repeat(24), name })) },
+    (sn) => NAMES[sn], { forAgent: true });
+  assert.equal(said('the hinge', ['hinge.png']), 'A message from Mara: "the hinge" (with a file: hinge.png)');
+  assert.equal(said('before and after', ['a.png', 'b.png']), 'A message from Mara: "before and after" (with 2 files: a.png, b.png)');
+  assert.equal(said('hinge.png', ['hinge.png']), 'A message from Mara with a file: hinge.png');
+  assert.equal(said('a.png, b.png', ['a.png', 'b.png']), 'A message from Mara with 2 files: a.png, b.png');
+  // Words that only look like a name are words.
+  assert.equal(said('b.png', ['a.png', 'b.png']), 'A message from Mara: "b.png" (with 2 files: a.png, b.png)');
+  // No files: as before.
+  assert.equal(said('hi', []), 'A message from Mara: "hi"');
+});
