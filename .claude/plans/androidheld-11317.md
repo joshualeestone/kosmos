@@ -1,10 +1,16 @@
-# androidheld-11317: the Android room says when a post is held for an agent
+# androidheld-11317: the Android room follows a post held for an agent
 
 ## Why
 
 kosmos#11317, the Android half of #10858. When an agent cannot take a room post yet, the board and the iPhone say "<agent>
-has not got it yet; Kosmos passes it on as soon as it can.", and take it back once the agent has it. The Android room said
-nothing, so the post looked like one everybody had. Seen on an emulator with a fixture, 2026-12-16.
+has not got it yet; Kosmos passes it on as soon as it can.", and take it back once the agent has it.
+
+The Android room did half of this. The board also writes the hold into `delivery.ambiguousNote` (server.js, #10782), and
+Android showed that sentence. But it never took it back, so it still said "has not got it yet" after the agent had it (the
+web's #10827). Typing the next message hid it, and TalkBack was not told.
+
+The card first said Android showed nothing. That was wrong: the emulator fixture of 2026-12-16 left out `ambiguousNote`.
+A blind review of this branch found it.
 
 ## What changes (android/ only)
 

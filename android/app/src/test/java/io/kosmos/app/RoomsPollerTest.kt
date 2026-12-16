@@ -1392,7 +1392,7 @@ class RoomsPollerTest {
         p.setDraft("spring", "the next one")
         assertEquals("typing does not hide it", heldSaid, p.boxes.value["spring"]?.line)
         read(reply(null, 500))
-        repeat(20) { yield() }
+        withTimeout(5_000) { while (p.room.value?.failed != true) yield() }
         assertEquals("a failed read says nothing new", heldSaid, p.boxes.value["spring"]?.line)
         read(room(postRow("m1", 1), mine("m9", mapOf("given" to listOf("eli")))))
         p.says("Eli has it now.")
@@ -1415,13 +1415,13 @@ class RoomsPollerTest {
     }
 
     @Test fun theNamesAreOfTheRoomPostedInWhateverIsOpenWhenTheAnswerComes() = runBlocking {
-        val answer = CompletableDeferred<BoardReply>()
-        val p = RoomsPoller({ answer.await() }, { "tok" })
+        val session = CompletableDeferred<String>()
+        val p = RoomsPoller({ heldReply }, { session.await() })
         p.open("spring", mapOf("eli" to "Eli"))
         val post = launch { p.submit(mac, "spring", "hello") }
         repeat(5) { yield() }
-        p.open("autumn", mapOf("gus" to "Gus"))
-        answer.complete(heldReply)
+        p.open("autumn", mapOf("gus" to "Gus"))   // while the post still waits for its session
+        session.complete("tok")
         post.join()
         assertEquals(heldSaid, p.boxes.value["spring"]?.line)
         assertNull("the other room says nothing", p.boxes.value["autumn"]?.line)
