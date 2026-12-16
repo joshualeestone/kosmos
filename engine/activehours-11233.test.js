@@ -190,6 +190,7 @@ test('a set-aside file that cannot be read is said, not counted as no messages; 
   assert.ok(live.continues, 'the conversation rolled over (the test needs it to)');
   const aside = path.join(path.dirname(chat.threadFile(chat.DIRECT, 'brk')), live.continues);
   const good = fs.readFileSync(aside, 'utf8');
+  try {
   fs.writeFileSync(aside, '{ not json');
   const broken = chat.personWritesSince(since, now);
   assert.equal(broken.unreadable - base.unreadable, 1, 'the damaged file is said');
@@ -208,7 +209,54 @@ test('a set-aside file that cannot be read is said, not counted as no messages; 
   const again = chat.personWritesSince(since, now);
   assert.equal(again.times.length - base.times.length, 111, 'the new message counted, the set-aside file not read again');
   assert.equal(again.unreadable, base.unreadable);
-  fs.writeFileSync(aside, good);
+  } finally {
+    fs.writeFileSync(aside, good);
+  }
+});
+
+test('a walk that stops at another conversation\'s file still counts the rows carried from it: they are its only copy read', () => {
+  const placed = { state: chat.DELIVERY.PLACED };
+  const now = Date.now();
+  const since = now - ah.WINDOW_MS;
+  const base = chat.personWritesSince(since, now);
+  for (let i = 0; i < 2100; i += 1) {
+    const at = new Date(now - (2100 - i) * 60000).toISOString();
+    chat.appendMessage(chat.DIRECT, 'stp', i % 10 === 0 ? { text: 'p' + i, at, delivery: placed } : { text: 'a' + i, at, from: 'stp', delivery: placed });
+  }
+  const dir = path.dirname(chat.threadFile(chat.DIRECT, 'stp'));
+  const live = chat.readThread(chat.DIRECT, 'stp');
+  const a2 = JSON.parse(fs.readFileSync(path.join(dir, live.continues), 'utf8'));
+  assert.ok(a2.continues && a2.carried > 0, 'two rollovers, the newer carrying rows (the test needs it to)');
+  const a1Path = path.join(dir, a2.continues);
+  const good = fs.readFileSync(a1Path, 'utf8');
+  const a1 = JSON.parse(good);
+  const person = (rows) => rows.filter((r) => r && !r.from && !r.automatic).length;
+  // What only the older file holds: its own rows, less the tail the newer one carried.
+  const lost = person(a1.messages.slice(a1.carried || 0, a1.messages.length - a2.carried));
+  const carriedPerson = person(a2.messages.slice(0, a2.carried));
+  assert.ok(carriedPerson > 0, 'the carried rows hold some of the person\'s (or this proves nothing)');
+  // Read with the older file foreign FIRST: a complete walk is kept by name (a set-aside file is never rewritten).
+  try {
+    fs.writeFileSync(a1Path, JSON.stringify({ ...a1, agent: 'someone-else' }));
+    const stopped = chat.personWritesSince(since, now);
+    assert.equal(stopped.unreadable, base.unreadable, 'another conversation\'s file is not a failed read');
+    assert.equal(stopped.times.length - base.times.length, 210 - lost, 'everything but what only the older file holds');
+  } finally {
+    fs.writeFileSync(a1Path, good);
+  }
+  const whole = chat.personWritesSince(since, now);
+  assert.equal(whole.times.length - base.times.length, 210, 'CONTROL: restored and not kept from the stopped walk, all 210');
+});
+
+test('the person\'s messages in a project conversation count; an agent\'s there do not', () => {
+  const placed = { state: chat.DELIVERY.PLACED };
+  const now = Date.now();
+  const since = now - ah.WINDOW_MS;
+  const base = chat.personWritesSince(since, now).times.length;
+  chat.appendMessage('proj-11233', 'kim', { text: 'in the project', at: new Date(now - 7200000).toISOString(), delivery: placed });
+  chat.appendMessage('proj-11233', 'kim', { text: 'agent answer', at: new Date(now - 7100000).toISOString(), from: 'kim', delivery: placed });
+  assert.ok(fs.existsSync(chat.threadFile('proj-11233', 'kim')), 'the project thread file was written');
+  assert.equal(chat.personWritesSince(since, now).times.length - base, 1);
 });
 
 test('a message written after a reading is counted by the next one (the per-file cache follows the file)', () => {

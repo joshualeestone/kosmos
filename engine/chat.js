@@ -6158,10 +6158,10 @@ const personTimesOf = (rows) => {
 
 /* The person's times in the set-aside files a thread continues, back to `since`, as { times, files } (how many files
    were read), or null when a file the walk needed could not be read. */
-function asideTimesSince(agent, continues, bornAt, since) {
+function asideTimesSince(id, agent, continues, bornAt, since) {
   const known = ASIDE_TIMES.get(continues);
   if (known && known.since <= since) return known;
-  const earlier = asideChain(DIRECT, agent, true, continues, bornAt, since);
+  const earlier = asideChain(id, agent, true, continues, bornAt, since);
   const oldest = earlier[0];
   const meta = oldest ? ASIDE_META.get(oldest.name) : null;
   const own = oldest ? oldest.messages[oldest.carried] : null;
@@ -6177,17 +6177,31 @@ function asideTimesSince(agent, continues, bornAt, since) {
   // kept, since this is rare and a later walk may read on.
   const stopAt = oldest ? (meta ? meta.continues : null) : continues;
   if (typeof stopAt !== 'string' || !stopAt || stopAt.includes('/') || stopAt.includes('\\')) return null;
-  try { JSON.parse(fs.readFileSync(path.join(path.dirname(threadFile(DIRECT, agent)), stopAt), 'utf8')); }
+  try { JSON.parse(fs.readFileSync(path.join(path.dirname(threadFile(id, agent)), stopAt), 'utf8')); }
   catch { return null; }
-  return { since, times, files: earlier.length, keep: false };
+  // chainRows leaves out the oldest file's carried rows, copies of a file before it. Here that file is not read, so
+  // they are this conversation's only copy.
+  const carriedTimes = oldest ? personTimesOf(oldest.messages.slice(0, oldest.carried || 0)) : [];
+  return { since, times: carriedTimes.concat(times), files: earlier.length, keep: false };
 }
 
-/** kosmos#11233: the times (ms) the person wrote in ANY agent's direct conversation from `since` to `now`, for
-    engine/activehours.js. Their own words only, as personWroteAt reads them (no `from`, not `automatic`). A thread
-    that could not be read, or whose set-aside files could not all be read back to `since`, is counted in `unreadable`
-    (and what was read of it is kept); null only when the chats folder cannot be listed.
+/** kosmos#11233: the times (ms) the person wrote in ANY agent's conversation, direct or in a project
+    (`<project>.<agent>.json`), from `since` to `now`, for engine/activehours.js. Their own words only, as
+    personWroteAt reads them (no `from`, not `automatic`). A thread that could not be read, or whose set-aside files
+    could not all be read back to `since`, is counted in `unreadable` (its live file's rows are still counted, its
+    set-aside files' are not); null only when the chats folder cannot be listed. A .json file that is not a thread's
+    (its name does not round-trip through threadFile) is skipped.
     When a thread's live file does not reach back to `since` and it continues a rolled-over file, the rolled-over
     files are read too (asideChain); a row carried into the newer file is counted once. */
+/* A live thread file's project id (DIRECT for a direct one) and agent, or null for any other file in the folder. */
+function threadOfFile(f) {
+  const d = DIRECT_THREAD_FILE.exec(f);
+  const m = d ? null : /^([a-z0-9_-]{1,128})\.(.+)\.json$/.exec(f);
+  const who = d ? { id: DIRECT, agent: d[1] } : (m ? { id: m[1], agent: m[2] } : null);
+  if (!who) return null;
+  try { return path.basename(threadFile(who.id, who.agent)) === f ? who : null; } catch { return null; }
+}
+
 function personWritesSince(since, now = Date.now()) {
   let files;
   try { files = fs.readdirSync(DIR()); } catch (err) {
@@ -6199,8 +6213,8 @@ function personWritesSince(since, now = Date.now()) {
   const live = new Set();
   const named = new Set();
   for (const f of files) {
-    const m = DIRECT_THREAD_FILE.exec(f);
-    if (!m) continue;
+    const who = threadOfFile(f);
+    if (!who) continue;
     live.add(f);
     let st = null;
     try { st = fs.statSync(path.join(DIR(), f)); } catch { st = null; }
@@ -6211,7 +6225,7 @@ function personWritesSince(since, now = Date.now()) {
       if (known.continues) named.add(known.continues);
     } else {
       let thread;
-      try { thread = readThread(DIRECT, m[1]); } catch { unreadable += 1; PERSON_TIMES.delete(f); continue; }
+      try { thread = readThread(who.id, who.agent); } catch { unreadable += 1; PERSON_TIMES.delete(f); continue; }
       if (thread.continues) named.add(thread.continues);
       const current = Array.isArray(thread.messages) ? thread.messages : [];
       let whole = true;
@@ -6220,7 +6234,7 @@ function personWritesSince(since, now = Date.now()) {
         // The live file's first `carried` rows are copies of the set-aside file's last rows, counted there when that
         // file was read (as chainRows serves them).
         let older = null;
-        try { older = asideTimesSince(m[1], thread.continues, thread.projectBornAt || null, since); } catch { older = null; }
+        try { older = asideTimesSince(who.id, who.agent, thread.continues, thread.projectBornAt || null, since); } catch { older = null; }
         if (older === null) {
           unreadable += 1; whole = false;
           mine = personTimesOf(current);
