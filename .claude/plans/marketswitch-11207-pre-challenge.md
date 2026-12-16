@@ -2,22 +2,24 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketswitch-11207
-diff_hash: c175b45660d6881d4fbb49f9dd2b4e243b81e7293875b974483664769a452407
+diff_hash: ee67f9b4a6a8451a13904fed9694631b69bde319bea24bdb4fb75df77b9a9805
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T19:34:04-0600
-iterations: 4
+timestamp: 2026-12-16T02:04:44-0600
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4 blind reviews
+**Iterations:** 7 blind reviews (4 before a rebase onto main on 12-16, 3 after it)
 **Converged:** Yes
-**Total findings:** 1 from validation (1 BLOCKER), and from the reviews 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 15 NITs
-**Fixed:** the validation BLOCKER and 4 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Total findings:** 1 from validation (1 BLOCKER), and from the reviews 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 24 NITs
+**Fixed:** the validation BLOCKER, both WARNINGs and 6 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 The full validation was run after the reviews, not before the first one (the queue rule on this Mac). The static gates and the affected tests ran first.
+
+The shas named in iterations 1 to 4 are from before the rebase. Same commits after it: c3b818d001 is b71748646c, 04df781e4c is 17d7bd7005, cb11913888 is 46966ebb4d, 4675a3ab68 is 9b7228fd8b.
 
 ### Per-Iteration Breakdown
 
@@ -60,14 +62,46 @@ The full validation was run after the reviews, not before the first one (the que
 **Converged**: no new actionable findings.
 - [NIT] web/index.html:22464 - the Team step shows its org chart choice only once the roles have loaded, so the sentence is not true in that moment or if they fail; kept
 
-#### Final validation (4675a3ab68)
+#### Validation of 4675a3ab68
 4,976 tests, 4,970 pass, 0 fail, 6 skipped.
+
+#### Rebase onto main (cc6e3759e5)
+One conflict, a comment list in render-marketplace-10403.js; both lines kept.
+
+#### Iteration 5 (cc6e3759e5, whole branch)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs (1 a repeat)
+**Self-generated:** 1 of the above
+- [WARNING] web/index.html:22471 - "ready-made single agents are not offered" is untrue of the built-in ready-made jobs, which stay --> FIXED (732522f287): they are named as the marketplace's
+- [NIT] web/index.html:22471 - the sentence carried no condition of its own --> FIXED (732522f287)
+- [NIT] web.marketplace-switch-11207.test.js:37 - no test let a request get no answer --> FIXED (732522f287)
+- [NIT] web/index.html:42816 - a save that landed but whose answer was lost reads as not saved; kept: the Undo switch does the same
+
+#### Iteration 6 (732522f287, whole branch)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs (1 a repeat)
+**Self-generated:** 0 of the above
+- [WARNING] web/index.html:42810 - a save that answers 200 with a body the page cannot read hid the switch and said nothing changed --> FIXED (6c9ab5f6e9): the page asks the board again, with a test
+- [NIT] render-marketplace-10403.js:943 - the damaged saved choice is covered by the unit test only
+
+#### Iteration 7 (6c9ab5f6e9, whole branch)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs (1 a repeat)
+**Self-generated:** not classified: NITs do not enter the ledger
+**Converged**: no new actionable findings.
+- [NIT] web.marketplace-switch-11207.test.js:92 - no test for a save that landed and whose answer was lost
+- [NIT] .claude/plans/marketswitch-11207.md:20 - the plan's test list omits two of the cases
+
+#### Final validation (6c9ab5f6e9)
+4,978 tests, 4,972 pass, 0 fail, 6 skipped. render-marketplace-10403.js on the same commit: 467 checks, 0 failed.
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
 | 1 | after 2 | BLOCKER | web.marketplace-switch-11207.test.js:1 | BRANCH | does not load tmpscope first | FIXED | cb11913888 |
+| 2 | 5 | WARNING | web/index.html:22471 | SELF | the off sentence is untrue of the built-in jobs | FIXED | 732522f287 |
+| 3 | 6 | WARNING | web/index.html:42810 | BRANCH | an unreadable answer to a save hides the switch | FIXED | 6c9ab5f6e9 |
 
 ### Strengths (across all iterations)
 - No new route, file or default; the route already refuses an agent's token
