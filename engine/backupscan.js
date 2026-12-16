@@ -90,7 +90,7 @@ const KOSMOS_STORES = [
   // data root goes through an allowlist that names neither (backupboard.js); this is the second lock.
   // .tmp: handoverrecv writes a key under a temporary name first, and a crash there would leave it.
   [STORE_NAME('restore-key'), 'Kosmos restore key'],
-  [{ test: (p) => HANDOVER_DIR.test(p) && /\.key\.json|\.tmp$/i.test(p) }, 'Kosmos hand-over keys'],
+  [{ test: (p) => HANDOVER_DIR.test(p) && /\.key\.json|(^|\/)\.[^/]+\.[0-9a-f]+\.tmp$/i.test(p) }, 'Kosmos hand-over keys'],
   [STORE_NAME('board\\.token'), 'Kosmos board token'],
   [STORE_NAME('(mac_key|mac_identity|install_key)'), 'Kosmos Mac signing key'],   // #5871: mac_identity holds mac_key too
   [STORE_NAME('phone-notify'), 'Kosmos phone notify token'],

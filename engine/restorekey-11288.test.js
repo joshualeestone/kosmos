@@ -130,6 +130,6 @@ test('it is removed only by its own code, and a folder it cannot be written to g
 test('no backup takes it and no last good copy is kept of it', () => {
   const { pathDecision } = require('./backupscan');
   for (const p of ['Kosmos/restore-key.json', 'worlds/w1/Kosmos/restore-key.json.4711.ab.tmp', 'Kosmos/handover/ho_1.key.json', 'Kosmos/handover/.ho_1.abc123.tmp']) assert.equal(pathDecision(p).include, false, p);
-  for (const p of ['docs/restore-keys.md', 'projects/handover/notes.md', 'projects/handover/plan.json']) assert.equal(pathDecision(p).include, true, `CONTROL: ${p}`);
+  for (const p of ['docs/restore-keys.md', 'projects/handover/notes.md', 'projects/handover/plan.json', 'projects/client-handover/2026/render.tmp']) assert.equal(pathDecision(p).include, true, `CONTROL: ${p}`);
   assert.match(fs.readFileSync(path.join(__dirname, 'storecheck.js'), 'utf8'), /SENSITIVE_FILES = new Set\(\[[^\]]*'restore-key\.json'/);
 });
