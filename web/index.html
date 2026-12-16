@@ -10706,13 +10706,15 @@ body.consolidated .tkcard:hover { border-color: transparent; }
 }
 .rm-back { position: fixed; inset: 0; background: rgba(17, 20, 24, 0.72);
            display: flex; align-items: flex-start; justify-content: center;
-           padding: var(--space-5); z-index: 50; overflow-y: auto; overscroll-behavior: contain; }
+           padding: var(--space-5); z-index: 50; overflow: hidden auto; overscroll-behavior: contain; }
 /* kosmos#11292: a dialog taller than the window scrolls inside its dim instead of losing its title and its Close off
    the top and bottom (Add a provider at 1280x720 with Qwen chosen was 866px tall). The dim is the scroll box, not the
    dialog, so Add a provider's logo list can still hang past its dialog's edge. Its auto margins centre a dialog that
    fits and drop to 0 for one that does not, so its top is never pushed above the scroll's reach, as align-items:
-   center would push it (and `safe center` is missing from the older WebKit the Mac app may run on). */
-.rm-back > .rm-box { margin-block: auto; }
+   center would push it (and `safe center` is missing from the older WebKit the Mac app may run on). Every child, not
+   only .rm-box: "Kosmos has been updated" and the invite step are a .wn-box (review 1). Not the file preview, whose dim
+   is display: block with a box that fills it. Sideways it clips, as the window's edge did before it scrolled. */
+.rm-back:not(.pv-back) > * { margin-block: auto; }
 /* ⚠️ A FIELD INSIDE A `--bg-elevated` BOX TAKES `--bg`, the paper of that
    system, for the same reason a field inside a `k-surface` box takes `--k-bg`:
    otherwise it is the same colour as its own container and only a hairline

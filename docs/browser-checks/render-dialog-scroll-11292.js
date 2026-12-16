@@ -6,10 +6,14 @@
  *     step), at 1280x720, 1024x640, 844x390 and 390x664: the title, every shown control and Close are brought fully on
  *     screen by scrollIntoView and are the element under their own centre (Qwen at 1280x720 lost both ends before);
  *   - a mouse wheel over that dialog scrolls it (844x390, Qwen);
- *   - a dialog that fits is still centred (control for the change of alignment: top and bottom gaps within 2px);
- *   - the provider list still hangs past the dialog's edge and its last entry can be reached (a scroll box on the
- *     dialog itself would clip it, the reason #5956 scoped New task's scroll to New task);
- *   - every other dialog on .rm-back, made taller than an 844x390 window, has its first and last control reachable.
+ *   - a dialog that fits is still centred (control for the change of alignment: top and bottom gaps within 2px), and
+ *     so is "Kosmos has been updated", whose box is a .wn-box, not a .rm-box (review 1);
+ *   - the provider list still hangs past the dialog's bottom edge and its last entry can be reached (a scroll box on
+ *     the dialog itself would clip it, the reason #5956 scoped New task's scroll to New task);
+ *   - every other dialog on .rm-back in the page at load, made taller than an 844x390 window, has its top and its first
+ *     and last control reachable; any it cannot open is named on a "note" line, and "Kosmos has been updated" (built
+ *     when it opens) is opened and checked the same way;
+ *   - no page error in any section.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-dialog-scroll-11292.js
  */
@@ -23,6 +27,7 @@ const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', '
 const SIZES = [[1280, 720], [1024, 640], [844, 390], [390, 664]];
 const PROVIDERS = ['claude', 'openai', 'google', 'xai', 'alibaba', 'meta'];
 const fails = [];
+const noErrs = (tag, errs) => say(errs.length === 0, tag + ' no page errors', errs.slice(0, 2).join(' | '));
 const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fails.push(label); };
 
 async function open(browser, w, h) {
@@ -78,6 +83,7 @@ const REACH = (els) => {
             const dlg = document.getElementById('acct-add-dialog');
             const ctl = Array.from(dlg.querySelectorAll('button, input, select, textarea, a[href]'))
               .filter((el) => !el.closest('[hidden]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'
+                /* drawn with a size: an image link whose picture has not loaded here is 0 wide */ && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0
                 && !el.classList.contains('pcombo-src'));
             const els = [document.getElementById('acct-add-t')].concat(ctl, [document.getElementById('acct-add-close')]);
             const out = REACHF(els);
@@ -88,13 +94,13 @@ const REACH = (els) => {
           say(bad.out.length === 0, '[' + engine + ' ' + w + 'x' + h + '] Add a provider, ' + p + ': title, ' + (bad.n - 2) + ' controls and Close reachable',
             'dialog ' + bad.height + 'px' + (bad.out.length ? '; not reached: ' + bad.out.slice(0, 4).join(', ') : ''));
         }
-        say(errs.length === 0, '[' + engine + ' ' + w + 'x' + h + '] no page errors', errs.slice(0, 2).join(' | '));
+        noErrs('[' + engine + ' ' + w + 'x' + h + ']', errs);
         await page.close();
       }
 
       // 2. A wheel over the dialog scrolls it.
       {
-        const { page } = await open(browser, 844, 390);
+        const { page, errs } = await open(browser, 844, 390);
         await page.evaluate(() => { openAcctAdd(); acctPick('alibaba', { focus: false }); });
         const box = await page.locator('#acct-add-dialog').boundingBox();
         await page.mouse.move(box.x + box.width / 2, Math.min(300, box.y + box.height / 2));
@@ -103,12 +109,13 @@ const REACH = (els) => {
         await page.waitForTimeout(400);
         const after = await page.evaluate(() => document.getElementById('acct-add-modal').scrollTop);
         say(after > before, '[' + engine + ' 844x390] a mouse wheel over Add a provider (Qwen) scrolls it', 'scrollTop ' + before + ' -> ' + after);
+        noErrs('[' + engine + ' 844x390 wheel]', errs);
         await page.close();
       }
 
       // 3. A dialog that fits stays centred; 4. the provider list hangs past the dialog and its last entry is reachable.
       {
-        const { page } = await open(browser, 1280, 720);
+        const { page, errs } = await open(browser, 1280, 720);
         const c = await page.evaluate(() => {
           openAcctAdd();
           const r = document.getElementById('acct-add-dialog').getBoundingClientRect();
@@ -132,20 +139,38 @@ const REACH = (els) => {
             return { n: opts.length, hit: !!hit && (hit === last || last.contains(hit)), listBottom: Math.round(list.getBoundingClientRect().bottom), dlgBottom: Math.round(dlg.bottom) };
           });
           say(!l.error && l.hit, '[' + engine + ' 1280x720] the provider list opens and its last entry is reachable, not clipped', l.error || (l.n + ' entries'));
+          say(!l.error && l.listBottom > l.dlgBottom, '[' + engine + ' 1280x720] the provider list hangs past the dialog\'s bottom edge (so nothing in the dialog clips it)',
+            l.error || ('list bottom ' + l.listBottom + ', dialog bottom ' + l.dlgBottom));
         } else say(false, '[' + engine + ' 1280x720] the provider combobox trigger is there');
+        // "Kosmos has been updated": a .wn-box, built when it opens; centred while it fits.
+        const wn = await page.evaluate(() => {
+          if (typeof wnOpen !== 'function') return { error: 'wnOpen is not a function' };
+          closeAcctAdd();
+          wnOpen('9.9.9', [{ icon: 'spark', title: 'One thing', line: 'A line about it.' }]);
+          const box = document.querySelector('#whatsnew > .wn-box');
+          if (!box) return { error: 'no #whatsnew > .wn-box' };
+          const r = box.getBoundingClientRect();
+          return { top: Math.round(r.top), gapBottom: Math.round(innerHeight - r.bottom) };
+        });
+        say(!wn.error && wn.top > 20 && Math.abs(wn.top - wn.gapBottom) <= 2, '[' + engine + ' 1280x720] "Kosmos has been updated" is centred',
+          wn.error || ('gaps ' + wn.top + '/' + wn.gapBottom));
+        noErrs('[' + engine + ' 1280x720 list]', errs);
         await page.close();
       }
 
       // 5. Every other dialog on .rm-back, made taller than the window.
       {
-        const { page } = await open(browser, 844, 390);
+        const { page, errs } = await open(browser, 844, 390);
         const rows = await page.evaluate((reach) => {
           const REACHF = new Function('return ' + reach)();
           const out = [];
+          // Build "Kosmos has been updated" (it is made when it opens), then hide it so the loop opens it in turn.
+          if (typeof wnOpen === 'function') { wnOpen('9.9.9', [{ icon: 'spark', title: 'One thing', line: 'A line about it.' }]); document.getElementById('whatsnew').hidden = true; }
           for (const bk of document.querySelectorAll('.rm-back')) {
             if (bk.id === 'acct-add-modal') continue;
-            const box = bk.querySelector(':scope > .rm-box');
-            if (!box) continue;
+            if (bk.classList.contains('pv-back')) { out.push({ id: bk.id, skipped: 'the file preview (its box fills the dim; not a dialog that can be taller)' }); continue; }
+            const box = Array.from(bk.children).find((c) => c.tagName !== 'SCRIPT' && c.tagName !== 'TEMPLATE');
+            if (!box) { out.push({ id: bk.id, skipped: 'no box in the dim at load' }); continue; }
             const reopen = [];
             for (let n = bk; n && n !== document.body; n = n.parentElement) if (n.hidden) { reopen.push(n); n.hidden = false; }
             if (getComputedStyle(bk).display === 'none') { reopen.forEach((n) => { n.hidden = true; }); out.push({ id: bk.id, skipped: 'not displayed in this mode' }); continue; }
@@ -153,7 +178,8 @@ const REACH = (els) => {
             pad.style.height = '900px';
             box.insertBefore(pad, box.children[1] || null);
             const ctl = Array.from(box.querySelectorAll('button, input, select, textarea, a[href]'))
-              .filter((el) => !el.closest('[hidden]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+              .filter((el) => !el.closest('[hidden]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'
+                /* drawn with a size: an image link whose picture has not loaded here is 0 wide */ && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0);
             // Its top: the first child with a height (some dialogs fill their title only when they open, so it is empty here).
             const top = Array.from(box.children).find((c) => c !== pad && c.getBoundingClientRect().height > 0);
             const els = [top].concat(ctl.length ? [ctl[0], ctl[ctl.length - 1]] : []);
@@ -169,6 +195,8 @@ const REACH = (els) => {
           say(r.bad.length === 0, '[' + engine + ' 844x390] #' + r.id + ', made taller than the window: its top and first and last controls are reachable',
             r.bad.length ? 'not reached: ' + r.bad.join(', ') : '');
         }
+        say(rows.some((r) => r.id === 'whatsnew' && !r.skipped), '[' + engine + '] "Kosmos has been updated" was among the dialogs made taller');
+        noErrs('[' + engine + ' 844x390 dialogs]', errs);
       }
     } finally {
       await closeBrowserBounded(browser, pids);

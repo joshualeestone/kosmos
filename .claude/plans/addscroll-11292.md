@@ -52,3 +52,20 @@ and arm 4 reaches the last entry of the provider list; a popup inside some other
 5. Every other `.rm-back` dialog, made taller than an 844x390 window: its top and first and last control reached.
 
 It must fail on main's page (arm 1 at least) and pass on this branch.
+
+## Review 1 (Opus)
+
+- MAJOR, fixed: "Kosmos has been updated" (#whatsnew) and the invite step put a `.wn-box`, not a `.rm-box`, on the dim,
+  so `.rm-back > .rm-box` left them stuck to the top. The rule is now `.rm-back:not(.pv-back) > *`; the check asserts
+  #whatsnew is centred (it is on main and here) and makes it taller than the window with the others.
+- MINOR, fixed: the provider-list arm now asserts the list hangs past the dialog's bottom edge (718 against 571).
+- MINOR, fixed: arm 5 names any dim it cannot open (the file preview; #fedinv-modal is not displayed in this mode)
+  instead of skipping it silently, and takes any box, not only `.rm-box`.
+- NIT, fixed: page errors are asserted in every section.
+- NIT, fixed: the dim is `overflow: hidden auto`, so a wide child clips sideways as the window's edge did, with no
+  sideways scrollbar.
+- Check: a control drawn 0 wide (the App Store badge, whose picture does not load on file://) is skipped; it was the
+  element under its own centre only by accident in WebKit.
+
+Results: main 56 failures (14 Add a provider, 2 wheel, 40 other dialogs made taller), this branch 120 of 120.
+render-dialog-gutter-4506.js (the surface gate maps .rm-back to it): 52 passed on this branch.
