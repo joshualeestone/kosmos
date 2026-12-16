@@ -1,0 +1,169 @@
+'use strict';
+/**
+ * kosmos#11233 slice 2: quiet hours. Through the real settings and reply routes, with a stand-in coordinator.
+ *
+ * Guarded here:
+ *   - the setting saves and reads back; a bad one is refused; null turns it off;
+ *   - a reply during quiet hours is kept at once, says so to the agent, and buzzes nothing;
+ *   - when they end, ONE push goes, for the newest reply held (from any agent);
+ *   - the gates as they are at the end: a kind switched off meanwhile sends nothing;
+ *   - CONTROL: outside quiet hours a reply buzzes at once and says nothing about quiet;
+ *   - a needs-you notice is never held.
+ *
+ *   node --test server.quiethours-11233.test.js
+ */
+require('./test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-11233q-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(SANDBOX, 'panes.txt');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+const STATE = path.join(SANDBOX, 'remote');
+process.env.AGENT_WORKFORCE_TUNNEL_STATE = STATE;
+process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = 'https://coord.example.test';
+
+require('./test-support/faketmux-win').serveOnWindows();
+const fleet = require('./test-support/fleet');
+const { start, server, boardAuthState } = require('./server');
+const phonenotify = require('./engine/phonenotify');
+const chat = require('./engine/chat');
+const create = require('./engine/create');
+const store = require('./engine/store');
+const sendertoken = require('./engine/sendertoken');
+
+const WINDOW = 1500;   // long enough for a few replies over HTTP on a loaded machine
+const NOTIFY = path.join(STATE, 'phone-notify.json');
+const onDisk = (kinds) => fs.writeFileSync(NOTIFY, JSON.stringify({ on: true, notifyId: 'n1', token: 'knt1_usetoken01234', ...(kinds ? { kinds } : {}) }));
+let base;
+let board;
+let sent = [];
+const ids = () => sent.map((m) => m.id);
+const keep = (url, headers, body) => sent.push(JSON.parse(body));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const atWindowEnd = () => wait(WINDOW + 150);
+
+test.before(async () => {
+  for (const n of ['ada', 'kai']) {
+    fs.mkdirSync(create.workerDir(n), { recursive: true });
+    fs.writeFileSync(path.join(create.workerDir(n), 'CLAUDE.md'), `# ${n}\n\nYou are **${n}**, a writer.\n`);
+    store.writeProfile(n, { provider: 'anthropic' });
+  }
+  board = fleet.install([fleet.agent('ada', { state: 'idle' }), fleet.agent('kai', { state: 'idle' })]);
+  await start(0);
+  phonenotify.setBadgeSource(null);   // the icon number is server.phonenotify-badge-9773.test.js's
+  base = `http://127.0.0.1:${server.address().port}`;
+  boardAuthState.on = false;
+  phonenotify.setAvailableForTests(true);
+  phonenotify.setReplyWindowForTests(WINDOW);
+  fs.mkdirSync(STATE, { recursive: true });
+  for (const f of ['mac_id', 'address', 'tls.crt', 'tls.key']) fs.writeFileSync(path.join(STATE, f), 'x');
+  const remoteFile = require('./engine/remote').FILE;
+  fs.mkdirSync(path.dirname(remoteFile), { recursive: true });
+  fs.writeFileSync(remoteFile, JSON.stringify({ on: true }));
+});
+test.beforeEach(() => {
+  sent = [];
+  onDisk();
+  phonenotify.setSender(keep);
+  phonenotify.resetMacForTests();
+  phonenotify.resetCooldownForTests();
+});
+test.after(() => {
+  phonenotify.resetMacForTests();
+  phonenotify.resetCooldownForTests();
+  phonenotify.setReplyWindowForTests(2 * 60 * 1000);
+  phonenotify.setSender(null);
+  phonenotify.setAvailableForTests(phonenotify.PHONE_APP_CAN_RECEIVE);
+  for (const n of ['ada', 'kai']) sendertoken.revoke(n);
+  server.closeAllConnections(); server.close();
+  board.restore();
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+async function reply(who, text) {
+  const r = await fetch(base + '/api/reply', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint(who).token }, body: JSON.stringify({ text }) });
+  assert.equal((await r.json()).kept, true, 'fixture: the reply was not kept');
+  const all = chat.readThread(chat.DIRECT, who).messages;
+  return 'reply:' + all[all.length - 1].at + ':' + who;   // the push id of the reply just kept (server.js)
+}
+
+const quiet = (on) => fetch(base + '/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ quietHours: on }) });
+const hourNow = () => new Date().getUTCHours();
+// Quiet hours over the current UTC hour, on a UTC clock, ending `ms` from now on the module's clock.
+function quietEndingIn(ms) {
+  store.writeSettings({ timezone: 'UTC', quietHours: { from: hourNow(), to: (hourNow() + 1) % 24 } });
+  const end = Math.floor(Date.now() / 3600000) * 3600000 + 3600000;
+  const shift = end - ms - Date.now();
+  phonenotify.setClock(() => Date.now() + shift);
+}
+test.afterEach(() => { phonenotify.setClock(null); phonenotify.resetQuietForTests(); store.writeSettings({ quietHours: null }); });
+
+test('the setting saves and reads back; a bad one is refused; null turns it off', async () => {
+  let r = await quiet({ from: 22, to: 7 });
+  assert.equal(r.status, 200);
+  assert.deepEqual((await r.json()).quietHours, { from: 22, to: 7 });
+  assert.deepEqual((await (await fetch(base + '/api/settings')).json()).quietHours, { from: 22, to: 7 });
+  for (const bad of [{ from: 7, to: 7 }, { from: 24, to: 7 }, { from: '22', to: 7 }, { from: 22 }, [22, 7], 'on']) {
+    r = await quiet(bad);
+    assert.equal(r.status, 400, JSON.stringify(bad) + ' was taken');
+  }
+  assert.deepEqual((await (await fetch(base + '/api/settings')).json()).quietHours, { from: 22, to: 7 }, 'a refused one changed it');
+  r = await quiet(null);
+  assert.equal((await r.json()).quietHours, null);
+});
+
+test('during quiet hours: kept at once, said to the agent, nothing buzzed; at the end one push, for the newest', async () => {
+  quietEndingIn(600);
+  const before = chat.readThread(chat.DIRECT, 'ada').messages.length;
+  const r = await fetch(base + '/api/reply', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('ada').token }, body: JSON.stringify({ text: 'Done' }) });
+  const j = await r.json();
+  assert.equal(j.kept, true);
+  assert.equal(chat.readThread(chat.DIRECT, 'ada').messages.length, before + 1, 'the message itself waited');
+  const end = (hourNow() + 1) % 24;
+  assert.equal(j.quiet, 'It is your person\'s quiet hours until ' + (end % 12 === 0 ? 12 : end % 12) + (end < 12 ? 'am' : 'pm')
+    + ' their time, so their phone is not buzzed until then; they see it now only if they open Kosmos.');
+  await reply('kai', 'Also done');
+  const newest = await reply('ada', 'And this');
+  assert.deepEqual(ids(), [], 'a push went during quiet hours');
+  assert.equal(phonenotify.quietHeldForTests(), 3);
+  await wait(900);
+  assert.deepEqual(ids(), [newest], 'not exactly one push, for the newest reply');
+  assert.equal(phonenotify.quietHeldForTests(), 0);
+});
+
+test('the gates at the end: replies switched off meanwhile, nothing goes', async () => {
+  quietEndingIn(500);
+  await reply('ada', 'Done');
+  onDisk({ replied: false });
+  await wait(800);
+  assert.deepEqual(ids(), []);
+});
+
+test('CONTROL: outside quiet hours a reply buzzes at once and says nothing about quiet', async () => {
+  store.writeSettings({ timezone: 'UTC', quietHours: { from: (hourNow() + 2) % 24, to: (hourNow() + 3) % 24 } });
+  const r = await fetch(base + '/api/reply', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('kai').token }, body: JSON.stringify({ text: 'Now' }) });
+  const j = await r.json();
+  assert.equal(j.kept, true);
+  assert.equal('quiet' in j, false);
+  assert.equal(ids().length, 1, 'a reply outside quiet hours did not buzz');
+});
+
+test('a needs-you notice is never held', async () => {
+  quietEndingIn(60000);
+  phonenotify.happened({ kind: 'needs_you', id: 'q-11233:1', agent: 'ada', session: 'ada', project: null });
+  await wait(100);
+  assert.deepEqual(ids(), ['q-11233:1']);
+  assert.equal(phonenotify.quietHeldForTests(), 0);
+});

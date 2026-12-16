@@ -1143,6 +1143,8 @@ async function verbReply(ctx, args) {
   if (r.json && r.json.kept === true) {
     /* kosmos#11115 slice 2, as install/kosmos: said after the reply's own line. An older board answers no pinned key. */
     const sayPin = () => {
+      // kosmos#11233 slice 2, as install/kosmos: every kept reply ends here, so the quiet-hours sentence is said first.
+      if (typeof r.json.quiet === 'string' && r.json.quiet && !REPLY_FILE_CONTROL.test(r.json.quiet)) ctx.out(r.json.quiet);
       if (!pin) return 0;
       const p = r.json.pinned;
       if (!p || typeof p !== 'object') ctx.out('It was not pinned: this Kosmos is older than --pin. Update Kosmos to pin replies.');
