@@ -3388,6 +3388,10 @@ do {
     let gap = page([post(3, corrects: 2), post(4, corrects: 1)], older: 5).rows
     check(marks(Board.withCorrections(gap, newest: true)).isEmpty, "two different posts not held: no guess")
     check(marks(earlier(page([post(1), post(2, corrects: 1)], older: 3), gap)) == ["m1": "m4", "m2": "m4", "m3": "m4"], "and the whole family once they load")
+    // The board joined two families the phone cannot (m3 corrects m2, m4 corrects m1), then m4 is corrected too.
+    let joined = page([post(3, corrects: 2, by: 4), post(4, corrects: 1)], older: 5).rows
+    let on = newest(joined, page([post(4, corrects: 1), post(9, corrects: 4)], older: 8))
+    check(marks(on) == ["m3": "m9", "m4": "m9"], "a mark never points at a post itself replaced: \(marks(on))")
 
     // An earlier page
     let overlap = earlier(page([post(1, by: 9), post(2, "dana")], older: 4), held)
@@ -3399,6 +3403,8 @@ do {
     // A read the computer could not answer
     check(marks(newest(a, page([], ok: false))) == ["m1": "m5"], "an ok:false read takes no mark off")
     check(marks(newest(sent, page([post(1)], ok: false))) == ["m1": "m5"], "not even when its copy of the post carries none")
+    let after = earlier(page([post(0, "dana")], older: 3), newest(overlap, page([], ok: false)))
+    check(marks(after) == ["m1": "m9"], "nor does the read after it lose the board's own mark: \(marks(after))")
     // The archive: the board's mark as sent, its post in the live room
     check(marks(Board.mergeEarlier(page([post(1, by: 90)]).rows, under: page([post(2, by: 91)]).rows)) == ["m1": "m90", "m2": "m91"], "an archive page's marks stay as sent")
 

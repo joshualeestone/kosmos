@@ -49,8 +49,8 @@ extension Board {
         // kosmos#11180 (the board's #11171): the earlier post of the sender's own that this one corrects, and, on a
         // replaced post, the newest post that replaced it. Message ids only (correctionId); nil on an ordinary post.
         var corrects: String? = nil
-        // kosmos#11248: replacedBy is worked out again at every read from the posts held (withCorrections), never carried
-        // over; replacedBySent is the board's own word for it, as last sent on this row.
+        // kosmos#11248: replacedBy is worked out again at every read from the posts held (withCorrections), carried over
+        // only by a read the computer could not answer; replacedBySent is the board's own word for it, as last sent on this row.
         var replacedBy: String? = nil
         var replacedBySent: String? = nil
         var mentioned: [String] = []
@@ -477,7 +477,8 @@ extension Board {
     // with it. An earlier page (`newest` false) can name a post newer than any held: kept until the next newest read.
     // `unread` (ok:false) never takes a mark off: one shown before stays.
     // Not for the archive, shown on its own: a mark there can name a live post, so it stays as the board sent it.
-    // Known and accepted (the card): m3 corrects m2 and m4 corrects m1, with m1 and m2 not held: m3 gets no mark here.
+    // Known and accepted (the card): m3 corrects m2 and m4 corrects m1, with m1 and m2 not held: m3 gets no mark here from
+    // m4, so it has none, or keeps one on an earlier correction, until the posts between load or the board sends it.
     static func withCorrections(_ rows: [RoomRow], newest: Bool, unread: Bool = false, before: [RoomRow]? = nil) -> [RoomRow] {
         var posts: [String: RoomRow] = [:]
         for r in rows where r.kind == .post { posts[r.id] = r }
@@ -500,7 +501,7 @@ extension Board {
         for (id, root) in roots { stands[root] = later(id, stands[root]) }
         var was: [String: String] = [:]
         if unread { for r in before ?? [] { if let by = r.replacedBy { was[r.id] = by } } }
-        return rows.map { r in
+        var marked = rows.map { r -> RoomRow in
             guard r.kind == .post else { return r }
             var out = r
             if !unread, let by = r.replacedBySent, posts[by] == nil, newest || postNumber(by) <= top { out.replacedBySent = nil }
@@ -508,6 +509,16 @@ extension Board {
             out.replacedBy = later(later(found, out.replacedBySent), was[r.id])
             return out
         }
+        // Review 1: a mark whose own target is marked points at the end of that line, never at a post itself replaced: the
+        // board can join two families the posts held cannot. Latest first, so a target's end is known when it is asked for.
+        var end: [String: String] = [:]
+        for i in marked.indices.sorted(by: { postNumber(marked[$0].id) > postNumber(marked[$1].id) }) {
+            guard let by = marked[i].replacedBy else { continue }
+            let last = end[by] ?? by
+            marked[i].replacedBy = last
+            end[marked[i].id] = last
+        }
+        return marked
     }
     // A message id's number ("m12" is 12), 0 for anything else; and the later of two ids, nil being no post.
     private static func postNumber(_ id: String) -> Int { id.hasPrefix("m") ? Int(id.dropFirst()) ?? 0 : 0 }
