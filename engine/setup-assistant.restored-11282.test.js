@@ -71,6 +71,14 @@ test('#11282: the old guide is set aside, a new one is made under its name, and 
   assert.equal(fs.readFileSync(path.join(dir, 'Files', 'list.txt'), 'utf8'), 'made for the person', 'its files are where the person sees them');
 });
 
+test('#11282: a guide refused after the move, and made by a later try, still gets the files', () => {
+  put();
+  const refused = sa.seedSetupAssistant({ createAgent: () => ({ outcome: create.OUTCOME.REFUSED, because: 'its runner is not installed' }), hasConnectedAccount: () => true, deps: deps() });
+  assert.deepEqual([refused.seeded, aside().length], [false, 1], JSON.stringify(refused));
+  assert.equal(seed([]).seeded, true);
+  assert.equal(fs.readFileSync(path.join(dir, 'Files', 'list.txt'), 'utf8'), 'made for the person');
+});
+
 test('#11282: both guide names are freed, and a file is never put over one already there', () => {
   put();
   const second = path.join(workers, create.slugFor(sa.GUIDE_FALLBACK_NAME));
@@ -82,8 +90,10 @@ test('#11282: both guide names are freed, and a file is never put over one alrea
   assert.equal(seed(calls).seeded, true);
   assert.deepEqual([calls, aside().length, fs.existsSync(second)], [[sa.GUIDE_NAME], 2, false]);
   const read = (n) => fs.readFileSync(path.join(dir, 'Files', n), 'utf8');
-  assert.deepEqual([read('list.txt'), read('more.txt')], ['made for the person', 'more']);
-  assert.equal(aside().filter((n) => fs.existsSync(path.join(made.dir, n, 'Files', 'list.txt'))).length, 1, 'the one not moved is still kept');
+  const kept = aside().map((n) => path.join(made.dir, n, 'Files', 'list.txt')).filter((f) => fs.existsSync(f));
+  assert.equal(kept.length, 1, 'the one not moved is still kept');
+  assert.deepEqual([read('list.txt'), fs.readFileSync(kept[0], 'utf8')].sort(), ['made for the person', 'the second one']);
+  assert.equal(read('more.txt'), 'more');
 });
 
 test('#11282: nothing moves until there is a model to run one on', async () => {
@@ -107,6 +117,9 @@ test('#11282: it is left alone, and none is made, when it may be this Kosmos\'s 
   store.writeProfile(slug, { displayName: sa.GUIDE_NAME, dir });
   assert.equal(stays('a guide this Kosmos has a record of', 'no').out.guideWithoutJob, slug);
   put();
+  fs.writeFileSync(store.profilePath(slug), '{"displayName": "Jo');
+  assert.equal(stays('a record of it that is damaged', 'no').out.guideWithoutJob, slug);
+  put();
   assert.equal(stays('a guide with its startup job', 'yes').out.adopted, true);
   put();
   assert.equal(stays('a job that could not be looked at', 'unknown').out.guideUnchecked, slug);
@@ -115,6 +128,12 @@ test('#11282: it is left alone, and none is made, when it may be this Kosmos\'s 
   put();
   fs.renameSync(MARK, MARK + '.off');
   try { assert.equal(stays('a Kosmos no restore made', 'no').out.guideWithoutJob, slug); } finally { fs.renameSync(MARK + '.off', MARK); }
+  if (process.platform === 'win32') return;   // a link there needs a right this user may not have
+  put();
+  fs.renameSync(MARK, MARK + '.off');
+  fs.symlinkSync('/nowhere', MARK);
+  try { assert.equal(ra.isHere(), true, 'premise: the start gate reads doubt as restored'); assert.equal(stays('a mark that is not certain', 'no').out.guideWithoutJob, slug); }
+  finally { fs.unlinkSync(MARK); fs.renameSync(MARK + '.off', MARK); }
 });
 
 test('#11282: a folder that cannot be moved stops the seed with nothing made', { skip: process.platform === 'win32' || process.getuid() === 0 ? 'folder permissions do not stop this user' : false }, () => {
