@@ -819,7 +819,8 @@ killed_once_report() {
 # kosmos#11064 END
 # kosmos#7872: the room's read-higher-up check went red now and then, so its pass alone says little. On a pass too, its part of the
 # app's scroll trace: which row the list is pinned to, each jump, and the rows on the screen when the keyboard starts. The trace
-# names no tests; that check's launches are the ones where the debug scroll pins p181. A jump's stack is left out. Never a verdict.
+# names no tests; that check's launches are the ones where the debug scroll pins p181. A jump's stack is left out. It only
+# prints: never a verdict, and the one call that could hang is ended after 20 s.
 room_check="RoomKeyboardUITests testRoomReadHigherUpStaysWhereItWas"
 pin_lines() {
   awk 'function out() { if (seg ~ /room anchor p181\n/) printf "%s", seg; seg = "" }
@@ -828,17 +829,14 @@ pin_lines() {
        END { out() }' "$1"
 }
 pin_report() {
-  local app bid data
+  local app bid data said=""
   grep -q -F "Test Case '-[KosmosUITests.$room_check]' passed" "$log" || return 0
   app="$(find "$appdir" -maxdepth 2 -name Kosmos.app -type d 2>/dev/null | head -1)"
   bid="$([ -n "$app" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
-  data="$([ -n "$bid" ] && xcrun simctl get_app_container "$udid" "$bid" data 2>/dev/null)"
-  if [ -n "$data" ] && [ -s "$data/Documents/trace.txt" ]; then
-    echo "  $room_check: the pinned row, jumps and rows on the screen (kosmos#7872):"
-    pin_lines "$data/Documents/trace.txt"
-  else
-    echo "  (no scroll trace from the app for $room_check)"
-  fi
+  data="$([ -n "$bid" ] && perl -e 'alarm 20; exec @ARGV' xcrun simctl get_app_container "$udid" "$bid" data 2>/dev/null)"
+  [ -n "$data" ] && [ -s "$data/Documents/trace.txt" ] && said="$(pin_lines "$data/Documents/trace.txt")"
+  echo "  $room_check: the pinned row, jumps and rows on the screen (kosmos#7872):"
+  printf '%s\n' "${said:-    (none in the trace, or no trace)}"
   return 0
 }
 # kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look).

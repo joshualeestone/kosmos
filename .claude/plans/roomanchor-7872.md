@@ -35,7 +35,7 @@ a jump just before will-show is then not run end to end here; LogicTests cover t
 
 **Weakest part:** that no late measuring can leave a person's pin out of sight after a drag is read from one drag trace and from
 the code, not proved. Another drag in the same log (testADragOnThePostsTakesTheKeyboardDown, keyboard already up, build 84's parts
-on) renamed the pin p218, p186, p202, p164, p165 while the list jumped 2779 and 990 pt; where p165 sat is not in the trace. **Would change my mind:** a trace with a drag, a pin below the screen, and a jump before will-show.
+on) renamed the pin p220, p219, p218, p186, p202, p164, p165 while the list jumped 2779 and 990 pt; where p165 sat is not in the trace. **Would change my mind:** a trace with a drag, a pin below the screen, and a jump before will-show.
 
 ## Not measured here
 This Mac has no iPhone simulator. GitHub's iOS run is the check.
