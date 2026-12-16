@@ -135,7 +135,7 @@ candidates.
 
 "Nothing else we tried on the board crashed" is also a line that says nothing went wrong. It is
 set aside when the whole item is made of such statements, or of words that point at other items
-("Both points above."). With anything else beside it, the item is scored as written. Only a fixed
+and say where ("Both points above."). With anything else beside it, the item is scored as written. Only a fixed
 set of phrasings is recognised, with no digits, curly quotes or dashes; others stay candidates.
 
 The tool scores against this bar but does not enforce it. A reviewer can add or

@@ -315,6 +315,8 @@ test('#9949: "nothing else we tried crashed" is below the bar, and lines close t
   for (const l of ['Nothing else we tried on the board crashed. The room list jumps to the top when I scroll it.',
     'Nothing I used in the app failed, but the export button is missing on the phone.',
     'Sync lags. Nothing else we tried on the board crashed.',
+    'Nothing else we tried on the board crashed. Just one.', 'Only two. Nothing else we tried on the board crashed.',
+    'Points 1 and 2 above. Nothing else we tried on the board crashed.',
     'Nothing I tried in the app fixed the crash on the settings page.',
     'Nothing I used in the app failed to load except the files list on my phone.',
     'Nothing I used in the app failed. \u540c\u6b65\u5f88\u6162',
