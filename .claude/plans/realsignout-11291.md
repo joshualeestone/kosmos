@@ -12,13 +12,15 @@ Part 1 (#11299) made the words true: Remove keeps Claude signed in. This adds th
    it by mouse and keyboard at two widths.
 
 **Decided while building:** the account's details are read before the sign-out and handed to the removal, because Claude's logout may
-clear them and the removal would then not be remembered (#10943). What was true before the sign-out (agents, a running move) is asked
-again after it. A remote session may ask for it, as it may already remove the account: DELETE is not a step-up route.
+clear them and the removal would then not be remembered (#10943). An agent put on the main folder during the
+sign-out no longer holds the removal back, since Claude is already signed out by then; the answer names it. The details read before
+an unconfirmed sign-out are kept for the second try. A remote session may ask for it, as it may already remove the account: DELETE is not a step-up route.
 
 **Measured:** `claude auth status` (2.1.349) follows a sign-in saved in a file, not the account's details. Table on the card.
 
-**Guard:** AGENT_WORKFORCE_HOME moves what Kosmos reads and not what Claude uses, so a test board could have signed out the real
-person. The engine refuses there, and always under the test runner, unless a test gives it a stand-in.
+**Guard:** Claude reads its own folders whatever Kosmos's settings say, so a test board could have signed out the real person. The
+engine runs the real logout only on a board started for real, with no data folder of its own, on this account's real home, not on a
+dry run and not under the test runner. Anything it cannot read answers no.
 
 **Rejected:** deleting the sign-in file ourselves (on a Mac it is in the Keychain); signing out on every Remove (#2684).
 

@@ -35657,6 +35657,11 @@ async function paintAccounts(opts) {
     /* kosmos#11291: "Also sign Claude out", under the main Claude row while its Remove is armed. */
     const soBox = isDefaultClaude ? ([...box.querySelectorAll('[data-signout-for]')].find((x) => x.dataset.signoutFor === String(targetDir)) || null) : null;
     const soTick = soBox ? soBox.querySelector('input') : null;
+    const armedText = () => {
+      const so = !!(soTick && soTick.checked);
+      if (moveTo) return 'Move ' + moveTo.what + (so ? ', remove and sign Claude out?' : ' and remove?');
+      return so ? 'Remove and sign Claude out?' : CONFIRM;
+    };
     const soShow = (on) => { if (soBox) { soBox.hidden = !on; if (!on) soTick.checked = false; } };
     /* 🛑 THE ARMED STATE WAS INVISIBLE TO ASSISTIVE TECH, AND THE CONFIRM IS THE
        SAFETY STEP OF A DESTRUCTIVE ACTION. `aria-label` WINS over name-from-content
@@ -35698,8 +35703,8 @@ async function paintAccounts(opts) {
       soBox.addEventListener('mousedown', (e) => e.preventDefault());
       soBox.addEventListener('focusout', (e) => { if (e.relatedTarget !== btn && !soBox.contains(e.relatedTarget)) disarm(); });
       soTick.addEventListener('change', () => {
-        if (!armed || moveTo || btn.disabled) return;
-        btn.textContent = soTick.checked ? 'Remove and sign Claude out?' : CONFIRM;
+        if (!armed || btn.disabled) return;
+        btn.textContent = armedText();
         armLabel(true);
       });
     }
@@ -35723,7 +35728,9 @@ async function paintAccounts(opts) {
         if (msg) msg.textContent = 'We could not tell which provider that account belongs to, so nothing was changed.';
         return;
       }
-      if (!armed) { armed = true; btn.textContent = CONFIRM; btn.classList.add('armed'); armLabel(true); soShow(true); return; }
+      if (!armed) { armed = true; btn.textContent = CONFIRM; btn.classList.add('armed'); armLabel(true); soShow(true);
+        if (soBox) btn.focus({ preventScroll: true });   // Safari does not focus a pressed button, and leaving it is what ends the confirm
+        return; }
       btn.disabled = true;
       const signOut = !!(soTick && soTick.checked);   // kosmos#11291: read once, at the press
       if (soTick) soTick.disabled = true;
@@ -35813,12 +35820,12 @@ async function paintAccounts(opts) {
           const one = blocking.length === 1;
           if (target) {
             const cards = blocking.map((n) => (LAST || []).find((c) => c && c.sessionName === n) || { sessionName: n });
-            moveTo = { dir: String(target.dir), names: blocking,
+            moveTo = { dir: String(target.dir), names: blocking, what: (one ? blocking[0] : blocking.length + ' agents') + ' to ' + acctPrimaryName(target),
               stopped: new Set(blocking.filter((n) => { const c = cards.find((k) => k.sessionName === n); return c && c.state && cardStOf(c).pres === 'off'; })) };
             armed = true;
             btn.disabled = false;
             if (soTick) soTick.disabled = false;
-            btn.textContent = 'Move ' + (one ? blocking[0] : blocking.length + ' agents') + ' to ' + acctPrimaryName(target) + ' and remove?';
+            btn.textContent = armedText();
             btn.classList.add('armed');
             armLabel(true);
             if (msg) {

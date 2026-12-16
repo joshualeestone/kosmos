@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-signout-11291-'));
 process.env.AGENT_WORKFORCE_HOME = SANDBOX;
@@ -81,25 +82,31 @@ test('kosmos#11291: two presses run one logout', async () => {
   assert.deepEqual(a, b);
 });
 
-test('kosmos#11291: a board on a test folder never signs the real Claude out', async () => {
+test('kosmos#11291: with no stand-in, a test never reaches Claude at all', async () => {
   let checks = 0;
-  sub.setRunner(() => { checks += 1; return said(true); });   // and no stand-in for the logout
+  sub.setRunner(() => { checks += 1; return said(true); });
   const r = await so.signOutMain();
   assert.deepEqual([r.state, checks], ['refused', 0]);
-  const ctx = process.env.NODE_TEST_CONTEXT;
-  delete process.env.NODE_TEST_CONTEXT;                       // the folder alone is enough, without the test runner's mark
-  process.env.AGENT_WORKFORCE_CLAUDE_BIN = path.join(SANDBOX, 'no-such-claude');   // if the guard fails, nothing real can run
-  try { const r2 = await so.signOutMain(); assert.equal(r2.state, 'refused'); assert.match(r2.because, /test folder/); }
-  finally { if (ctx !== undefined) process.env.NODE_TEST_CONTEXT = ctx; delete process.env.AGENT_WORKFORCE_CLAUDE_BIN; }
 });
 
-test('kosmos#11291: a changed HOME alone is refused too: the real Keychain could still be behind it', async () => {
-  const had = { ctx: process.env.NODE_TEST_CONTEXT, home: process.env.HOME, prof: process.env.USERPROFILE, kos: process.env.AGENT_WORKFORCE_HOME };
-  const put = (k, v) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
-  sub.setRunner(() => said(true));
-  process.env.AGENT_WORKFORCE_CLAUDE_BIN = path.join(SANDBOX, 'no-such-claude');   // if the guard fails, nothing real can run
-  delete process.env.NODE_TEST_CONTEXT; delete process.env.AGENT_WORKFORCE_HOME;
-  process.env.HOME = SANDBOX; process.env.USERPROFILE = SANDBOX;
-  try { const r = await so.signOutMain(); assert.equal(r.state, 'refused'); assert.match(r.because, /test folder/); }
-  finally { put('NODE_TEST_CONTEXT', had.ctx); put('HOME', had.home); put('USERPROFILE', had.prof); put('AGENT_WORKFORCE_HOME', had.kos); delete process.env.AGENT_WORKFORCE_CLAUDE_BIN; }
+/* Only the question is asked here, in a child process, never the sign-out itself. */
+test('kosmos#11291: only a board started for real, on this account\'s own home and data, may run the real logout', () => {
+  const ask = (extra, live = true) => {
+    const e = { ...process.env, HOME: os.userInfo().homedir, USERPROFILE: os.userInfo().homedir };
+    for (const k of Object.keys(e)) if (/^(NODE_TEST_CONTEXT|AGENT_WORKFORCE_.*|KOSMOS_.*)$/i.test(k)) delete e[k];
+    const script = `${live ? `require(${JSON.stringify(path.join(__dirname, 'live-execution.js'))}).allowLiveExecution();` : ''}
+      process.stdout.write(String(require(${JSON.stringify(path.join(__dirname, 'claudesignout.js'))}).mayRunForReal()));`;
+    return execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', env: { ...e, ...extra } });
+  };
+  assert.equal(ask({}), 'true', 'CONTROL: the product itself may');
+  assert.equal(ask({}, false), 'false', 'not started for real');
+  for (const [why, extra] of Object.entries({
+    'its own data folder and the real home': { AGENT_WORKFORCE_DATA: path.join(SANDBOX, 'data') },
+    'its own home': { AGENT_WORKFORCE_HOME: SANDBOX },
+    'a changed HOME': { HOME: SANDBOX, USERPROFILE: SANDBOX },
+    'a home that does not exist': { AGENT_WORKFORCE_HOME: path.join(SANDBOX, 'nowhere') },
+    'its own Claude config': { AGENT_WORKFORCE_CLAUDE_CONFIG: path.join(SANDBOX, 'c.json') },
+    'a dry run': { AGENT_WORKFORCE_DRY_RUN: '1' },
+    'the test runner': { NODE_TEST_CONTEXT: 'child-v8' },
+  })) assert.equal(ask(extra), 'false', why);
 });

@@ -27,19 +27,23 @@ function drive(steps) {
     const fs = require('node:fs');
     const sub = require(${JSON.stringify(nodePath.join(REPO, 'engine', 'subscription.js'))});
     const so = require(${JSON.stringify(nodePath.join(REPO, 'engine', 'claudesignout.js'))});
-    const move = require(${JSON.stringify(nodePath.join(REPO, 'engine', 'accountmove.js'))});
     const cfg = process.env.DEF_CFG;
     const listed = () => { try { return Boolean(JSON.parse(fs.readFileSync(cfg, 'utf8')).oauthAccount); } catch { return false; } };
-    let signedIn = true, works = true, clears = false, logouts = 0, listedAtLogout = null, moving = false, movesAfter = false;
+    let signedIn = true, works = true, clears = false, logouts = 0, listedAtLogout = null, agents = [], agentsAfter = null;
     sub.setRunner(() => ({ stdout: JSON.stringify({ loggedIn: signedIn }), err: null }));
     so.setRunner(() => {
       logouts += 1; listedAtLogout = listed();
       if (works) signedIn = false;
       if (clears) fs.writeFileSync(cfg, JSON.stringify({ keep: 1 }));   // Claude's logout drops the account's details itself
-      if (movesAfter) moving = true;
+      if (agentsAfter) agents = agentsAfter;
       return { err: null };
     });
-    move.busy = () => moving;
+    /* Agents on the main folder, as their launch files would say. */
+    const create = require(${JSON.stringify(nodePath.join(REPO, 'engine', 'create.js'))});
+    const register = require(${JSON.stringify(nodePath.join(REPO, 'engine', 'register.js'))});
+    const realKnown = register.known, realJob = create.readJob;
+    register.known = () => { const k = realKnown(); return { ...k, names: [...((k && k.names) || []), ...agents] }; };
+    create.readJob = (n) => (agents.includes(n) ? { runner: 'claude', configDir: null } : realJob(n));
     const app = require(${JSON.stringify(nodePath.join(REPO, 'server.js'))});
     const srv = app.server || app;
     const DIR = process.env.DEF_DIR, SECOND = process.env.SECOND_DIR, SIGN_IN = process.env.SIGN_IN;
@@ -87,12 +91,11 @@ test('kosmos#11291: only the person, and only the main account, can sign Claude 
     out.second = await del({ dir: SECOND, signOut: true }, PERSON);
   `);
   for (const k of ['agent', 'bodyToken', 'process']) {
-    assert.ok(o[k].code === 403 || o[k].code === 401, k + ' was answered ' + o[k].code);
+    assert.equal(o[k].code, 403, k);
+    assert.match(o[k].json.error, /only you can sign Claude out/, k);
     assert.equal(o[k].logouts, 0, k + ' ran a logout');
     assert.equal(o[k].listed, true, k + ' removed the account');
   }
-  assert.equal(o.process.code, 403);
-  assert.match(o.process.json.error, /only you can sign Claude out/);
   assert.deepEqual([o.second.code, o.second.logouts], [400, 0]);
   assert.match(o.second.json.error, /Only the main Claude account/);
 });
@@ -133,11 +136,49 @@ test('kosmos#11291: the removal is still remembered when the logout itself clear
   assert.deepEqual([o.gone.code, o.gone.listed, o.hidden], [200, false, true]);
 });
 
-test('kosmos#11291: an account move that started during the sign-out still stops the removal, and the answer says both', () => {
+test('kosmos#11291: with an agent on the main account nothing is signed out, and the refusal names it', () => {
   const o = drive(`
-    movesAfter = true;
+    agents = ['ada'];
+    out.refused = await del({ dir: DIR, signOut: true }, PERSON);
+    agents = [];
+    out.control = await del({ dir: DIR, signOut: true }, PERSON);
+  `);
+  assert.deepEqual([o.refused.code, o.refused.logouts, o.refused.signedIn, o.refused.listed], [400, 0, true, true]);
+  assert.deepEqual(o.refused.json.usedBy, ['ada']);
+  assert.deepEqual([o.control.code, o.control.logouts], [200, 1], 'CONTROL: the same request with no agent signs out');
+});
+
+test('kosmos#11291: an agent put on the main folder during the sign-out is named in the answer', () => {
+  const o = drive(`
+    agentsAfter = ['ada'];
     out.r = await del({ dir: DIR, signOut: true }, PERSON);
   `);
-  assert.deepEqual([o.r.code, o.r.listed, o.r.json.signOut], [400, true, 'signed_out']);
-  assert.match(o.r.json.error, /Claude is signed out, but this account was not removed from Kosmos, because an account move started/);
+  assert.deepEqual([o.r.code, o.r.listed, o.r.json.signedOut], [200, false, true]);
+  assert.match(o.r.json.because, /ada is on the main Claude folder, so give it another Claude account\./);
+});
+
+test('kosmos#11291: a second try after an unconfirmed sign-out still remembers the removal; with nothing to remember, no promise', () => {
+  const o = drive(`
+    clears = true; works = false;        // the details went, the sign-in did not
+    out.first = await del({ dir: DIR, signOut: true }, PERSON);
+    works = true;
+    out.second = await del({ dir: DIR, signOut: true }, PERSON);
+    fs.writeFileSync(cfg, SIGN_IN);
+    out.hidden = hidden();
+    require(${JSON.stringify(nodePath.join(REPO, 'engine', 'accounts.js'))}).clearRemovedDefault();
+    fs.writeFileSync(cfg, JSON.stringify({ keep: 1 }));
+    out.nobody = await del({ dir: DIR, signOut: true }, PERSON);
+  `);
+  assert.deepEqual([o.first.code, o.first.json.signOut, o.second.code, o.hidden], [400, 'still', 200, true]);
+  assert.match(o.second.json.because, /stays hidden until you press Show it/);
+  assert.equal(o.nobody.code, 200);
+  assert.doesNotMatch(o.nobody.json.because, /stays hidden/);
+});
+
+test('kosmos#11291: the Delete door signs out the same way', () => {
+  const o = drive(`
+    out.r = await del({ dir: DIR, remove: true, signOut: true }, PERSON);
+  `);
+  assert.deepEqual([o.r.code, o.r.logouts, o.r.json.removed, o.r.json.signedOut, o.r.listed], [200, 1, true, true, false]);
+  assert.match(o.r.json.because, /Claude is signed out on the computer running Kosmos too/);
 });

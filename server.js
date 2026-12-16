@@ -325,6 +325,7 @@ function stampServedPlatform(pageBuffer) {
 const discover = require('./engine/discover');
 const subscription = require('./engine/subscription');
 const claudesignout = require('./engine/claudesignout');   // kosmos#11291
+let CLAUDE_SIGNING_OUT_OF = null;   // kosmos#11291: the main account as read before a sign-out that is not confirmed yet
 const pageCompress = require('./engine/pagecompress');
 const compressedPage = pageCompress.makePageCompressor();   // kosmos#7490
 /* 🛑 #1938: THE DISK SCAN IS HEAVIER THAN found() AND THE BOARD POLLS IT EVERY 5s.
@@ -20249,11 +20250,12 @@ const server = http.createServer(async (req, res) => {
 
         /* kosmos#11291: sign out first, and remove the account only once Claude answers that it is signed out, so a
            sign-out that did not happen leaves the account in the list. With agents still on it nothing is signed out:
-           the removal below refuses and names them. */
-        let signedOutOf = null;
+           the removal below refuses and names them. Claude's logout may clear the account's details itself, so they are
+           read first and kept until an answer, for a second try after one that was not confirmed. */
         let signedOut = false;
+        let nowWithout = '';
         if (signOut && !usedBy.length) {
-          try { signedOutOf = accounts.identityOf(dir); } catch { signedOutOf = null; }
+          try { CLAUDE_SIGNING_OUT_OF = accounts.identityOf(dir) || CLAUDE_SIGNING_OUT_OF; } catch { /* keep what was read before */ }
           const so = await claudesignout.signOutMain();
           if (so.state !== claudesignout.STATES.SIGNED_OUT) {
             sendJson(res, 400, withStopDone({
@@ -20265,27 +20267,16 @@ const server = http.createServer(async (req, res) => {
             return;
           }
           signedOut = true;
-          /* The sign-out takes seconds, so what was true before it is asked again: an agent put on the main folder
-             meanwhile still blocks the removal. */
-          const now = enumerateAgentsOnAccount(dir, true, 'claude');
-          let moving = false;
-          try { moving = accountmove.busy() === true; } catch { moving = true; }
-          if (!now.complete || now.usedBy.length || moving) {
-            const one = now.usedBy.length === 1;
-            sendJson(res, 400, withStopDone({
-              error: 'Claude is signed out, but this account was not removed from Kosmos, because '
-                + (now.usedBy.length
-                  ? now.usedBy.join(', ') + (one ? ' was' : ' were') + ' put on it meanwhile. Move ' + (one ? 'it' : 'them')
-                    + ' to another account, then press Remove again.'
-                  : moving ? 'an account move started meanwhile. Press Remove again once it has finished.'
-                  : 'we could not check which agents are on it. Press Remove again.'),
-              signOut: so.state,
-              usedBy: [],
-            }, stopReport, true));
-            return;
-          }
+          /* Claude is signed out now, so holding the removal back would protect nobody. An agent put on the main folder
+             during the sign-out is named instead. */
+          try {
+            const on = [...new Set([...enumerateAgentsOnAccount(dir, true, 'claude').usedBy, ...agentsStillRunningOnDefault()])];
+            if (on.length) nowWithout = ` ${on.join(', ')} ${on.length === 1 ? 'is' : 'are'} on the main Claude folder, so give ${on.length === 1 ? 'it' : 'them'} another Claude account.`;
+          } catch { /* the answer stands without names */ }
         }
-        const leftBehind = signedOut ? CLAUDE_SIGNED_OUT_TOO : CLAUDE_STAYS_SIGNED_IN;
+        const signedOutOf = signedOut ? CLAUDE_SIGNING_OUT_OF : null;
+        if (signedOut) CLAUDE_SIGNING_OUT_OF = null;
+        const leftBehind = signedOut ? CLAUDE_SIGNED_OUT_TOO + nowWithout : CLAUDE_STAYS_SIGNED_IN;
 
         if (remove) {
           const gone = accounts.removeAccount(dir, usedBy, signedOutOf);
@@ -20320,6 +20311,7 @@ const server = http.createServer(async (req, res) => {
                      pin on "main Claude connection is removed" is kept as the sentence's opening. */
                   ? 'The main Claude connection is removed. ' + (gone.sticks === false
                       ? 'We could not save that it was removed, so if a Claude session adds it back, it will show again. '
+                      : gone.sticks === null ? ''
                       : 'Kosmos will not show it, check it or ask you to sign in to it again. ')
                     + leftBehind
                   : 'That account is deleted from this computer. Its sign-in file is gone, and any history kept only under it goes with it.')
@@ -20383,6 +20375,8 @@ const server = http.createServer(async (req, res) => {
                    that it stays removed. */
                 ? 'That account is off the list. We could not save that it was removed, so if a Claude session on this computer adds it back, it will show again. '
                   + leftBehind
+                : out.sticks === null   // kosmos#11291: no account was there to remember, so no promise that it stays hidden
+                ? 'That account is removed. ' + leftBehind
                 : 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
                 + 'If a Claude session on this computer adds it back, it stays hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos. '
                 + leftBehind)
