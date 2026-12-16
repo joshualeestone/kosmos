@@ -27,6 +27,7 @@ extension Board {
         "stuck_rate": ("Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model.", .open),
         "own_bound": ("Kosmos could not get it going, and stopped trying. Open it to see what it shows.", .open),
         "kos_refused": ("A permission rule refused one of its kosmos commands. If the rule is yours, allow kosmos in its permission settings.", .open),   // kosmos#10454
+        "delivery_stall": ("Messages sent to it are not getting through. Open it to see what it shows.", .open),   // kosmos#11212: the board's PJ_NEEDS_WHY.delivery_stall
         "other": ("Kosmos needs you to look at it.", .open),
     ]
 
@@ -36,7 +37,9 @@ extension Board {
     }
 
     static func todayReason(_ agent: Agent) -> (sentence: String, action: TodayAction) {
-        let (sentence, action) = todayWhy[agent.needsReason ?? "other"] ?? todayWhy["other"]!
+        let known = agent.needsReason.flatMap { todayWhy[$0] == nil ? nil : $0 } ?? "other"
+        // kosmos#11212: as the board's boardWhyOf, a stalled delivery is said only where nothing more exact is known.
+        let (sentence, action) = todayWhy[known == "other" && agent.deliveryStalled ? "delivery_stall" : known]!
         return (sentence, action)
     }
 
