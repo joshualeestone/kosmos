@@ -413,13 +413,14 @@ struct TasksView: View {
         let large = typeSize >= .accessibility1
         let decision = t.state == "decision" && !t.waitingOn.isEmpty
         let act = Tasks.decisionAct(t)   // kosmos#11284
+        let actSpoken = Tasks.decisionActSpoken(t, name: agentName)
         return VStack(alignment: .leading, spacing: 6) {
             Button { open(t) } label: { rowText(t, line: line, whoLeft: whoLeft, newInput: newInput, crumb: crumb, projectShown: projectShown, large: large) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Tasks.spoken(t, line: said, projectShown: projectShown)
                     + (crumb ? ", " + Tasks.partOf(t) : ""))
                 .accessibilityHint("Opens the task")
-                .modifier(AnswerAction(on: decision, word: act) { answer(t) })
+                .modifier(AnswerAction(on: decision, word: actSpoken) { answer(t) })
                 .modifier(LeaveMissedAction(on: leaveMissed != nil && !leavingMissed && Tasks.offersLeaveMissed(t)) { leaveMissed?(t) })   // review 2: not while one is in the air
             if decision {
                 Button { answer(t) } label: {
@@ -430,12 +431,12 @@ struct TasksView: View {
                         .frame(minHeight: 44).contentShape(Rectangle())   // review 3 of #7797: a 44pt tap area, the capsule as it was
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(act)   // kosmos#8957: never the board icon's symbol name
+                .accessibilityLabel(actSpoken)   // kosmos#8957: never the board icon's symbol name
                 .accessibilityHint(t.waitingOn.first.map { answersOnBoard($0.who) } ?? false ? "" : "Opens the chat")   // the note says it
                 if t.waitingOn.first.map({ answersOnBoard($0.who) }) ?? false { OpensOnBoardNote() }   // kosmos#8957
             }
-            // kosmos#10161: the row's "leave it for the next run" as a button, below the row's lines and Answer (the page's
-            // leaveBtn, kosmos#10153, sits inline after its sentence; a phone row has no room inline). Outlined, not filled: Answer is the row's main act; this is the quieter choice.
+            // kosmos#10161: the row's "leave it for the next run" as a button, below the row's lines and its Answer or Open (the page's
+            // leaveBtn, kosmos#10153, sits inline after its sentence; a phone row has no room inline). Outlined, not filled: that one is the row's main act; this is the quieter choice.
             if let leaveMissed, Tasks.offersLeaveMissed(t) {
                 Button { leaveMissed(t) } label: {
                     Text("Leave it").font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
@@ -544,7 +545,7 @@ private func answerWord(_ word: String, onBoard: Bool) -> Text {
     onBoard ? Text(word) + Text(" ") + Text(Image(systemName: Board.boardIcon)) : Text(word)
 }
 
-// kosmos#10161 review 1: Leave it as a VoiceOver action on the row too, beside Answer, so it is reached from the row.
+// kosmos#10161 review 1: Leave it as a VoiceOver action on the row too, beside Answer or Open, so it is reached from the row.
 private struct LeaveMissedAction: ViewModifier {
     let on: Bool
     let run: () -> Void

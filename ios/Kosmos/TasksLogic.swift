@@ -504,6 +504,10 @@ enum Tasks {
     // kosmos#11284: a decision row's button, in PJ_NEEDS_WHY's word for the reason: "Answer" only when the agent it opens
     // (the first one waiting) asked a question; a stalled delivery or a lost connection has nothing to answer.
     static func decisionAct(_ t: Board.TaskRow) -> String { t.waitingOn.first?.reason == "question" ? "Answer" : "Open" }
+    // Spoken with the agent's name, as the room's notice is: "Open" alone, beside a row that opens the task, says the same thing.
+    static func decisionActSpoken(_ t: Board.TaskRow, name: (String) -> String) -> String {
+        decisionAct(t) + (t.waitingOn.first.map { " " + name($0.who) } ?? "")
+    }
 
     // The row's lines under its title, stacked as tskRow stacks them (review 1: not one line per group, so a decision
     // row that is a missed run or a built task keeps its reason): the agents on it (In progress, Assigned), the
