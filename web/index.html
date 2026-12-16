@@ -64112,7 +64112,7 @@ document.getElementById('plus-org-adminkey-copy').addEventListener('click', asyn
     : 'Kosmos could not copy it. Click the entry, press ' + selectAllKeysWord() + ', then ' + copyKeysWord() + '.';
 });
 /* kosmos#11288 slice 2: this computer's code for receiving a company's restore. Read from /api/org/restorekey at most once
-   a minute while this view is painted. Everything shown is set as text. */
+   a minute while this view is painted, and at once after a press. Everything shown is set as text. */
 // where: the company this view is for ('' for none). presses: a count that moves with every press and every change of
 // where, so an answer asked for before one is dropped. open: what the person chose, or null to follow what is kept here.
 // asking: the code whose removal is being asked about, so the question never stands over another code.
