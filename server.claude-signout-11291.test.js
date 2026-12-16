@@ -170,6 +170,9 @@ test('kosmos#11291: a second try after an unconfirmed sign-out still remembers t
     out.nobody = await del({ dir: DIR, signOut: true }, PERSON);
   `);
   assert.deepEqual([o.first.code, o.first.json.signOut, o.second.code, o.hidden], [400, 'still', 200, true]);
+  assert.equal(o.first.listed, false);
+  assert.match(o.first.json.error, /no longer lists it\. To finish signing out, run claude auth logout/);
+  assert.doesNotMatch(o.first.json.error, /press Remove/);
   assert.match(o.second.json.because, /stays hidden until you press Show it/);
   assert.equal(o.nobody.code, 200);
   assert.doesNotMatch(o.nobody.json.because, /stays hidden/);

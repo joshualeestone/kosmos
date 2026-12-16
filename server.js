@@ -20263,9 +20263,14 @@ const server = http.createServer(async (req, res) => {
           else if (CLAUDE_SIGNING_OUT_OF && Date.now() - CLAUDE_SIGNING_OUT_OF.at > CLAUDE_SIGNING_OUT_KEPT_MS) CLAUDE_SIGNING_OUT_OF = null;
           const so = await claudesignout.signOutMain();
           if (so.state !== claudesignout.STATES.SIGNED_OUT) {
+            /* With its details cleared the account leaves the list, so there is no Remove to press again. */
+            let unlisted = false;
+            try { unlisted = !!now && !accounts.identityOf(dir); } catch { /* said as still listed */ }
+            const how = 'run claude auth logout in a terminal on the computer running Kosmos.';
             sendJson(res, 400, withStopDone({
-              error: so.because + ' So this account was not removed.' + (so.state === claudesignout.STATES.REFUSED ? ''
-                : ' To try again, press Remove and choose to sign Claude out once more, or run claude auth logout in a terminal on the computer running Kosmos.'),
+              error: so.because + (unlisted ? ' Claude cleared this account\u2019s details, so Kosmos no longer lists it. To finish signing out, ' + how
+                : ' So this account was not removed.' + (so.state === claudesignout.STATES.REFUSED ? ''
+                  : ' To try again, press Remove and choose to sign Claude out once more, or ' + how)),
               signOut: so.state,
               usedBy: [],
             }, stopReport, true));
