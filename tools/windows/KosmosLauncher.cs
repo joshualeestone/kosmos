@@ -92,6 +92,14 @@ class KosmosLauncher
     // copy of the rule.
     internal const string CheckRunFolderFlag = "--check-run-folder";
 
+    // kosmos#10482: what the board runs at each start (engine/win32registration.js). An in-app update swaps the folder
+    // and starts the board from its logon task, and never runs Kosmos.exe, so the every-launch registration (Start menu
+    // shortcut, Settings > Apps entry, the Path entry for `kosmos`) did not run after an update until the person opened
+    // Kosmos again (measured on the Windows box, 12-16). This runs that same step for this folder and nothing else: no
+    // window, no box, no board, no install or update. One JSON line on stdout says what it did. The board asks this
+    // program rather than keeping a second copy of the Path rules in node.
+    internal const string RefreshRegistrationFlag = "--refresh-registration";
+
     // The engine helpers' word that the person confirmed: engine/win32uninstall.js and
     // win32relocate.js and win32update.js are dry runs without it. Passed only after the person confirmed
     // (the uninstall), or because opening Kosmos from a cleaned-up folder or a newer download is the
@@ -174,6 +182,14 @@ class KosmosLauncher
         if (Array.Exists(args, a => string.Equals(a, CheckRunFolderFlag, StringComparison.OrdinalIgnoreCase)))
         {
             Console.Out.Write(RunFolderAnswer(Here()));
+            Console.Out.Flush();
+            return 0;
+        }
+        // kosmos#10482: the board's registration step, answered the same way: nothing else runs, never a box.
+        if (Array.Exists(args, a => string.Equals(a, RefreshRegistrationFlag, StringComparison.OrdinalIgnoreCase)))
+        {
+            showMessageBoxes = false;
+            Console.Out.Write(RefreshRegistrationAnswer(Here()));
             Console.Out.Flush();
             return 0;
         }
@@ -2765,19 +2781,51 @@ class KosmosLauncher
     // shortcut on every launch, and none of them affects Kosmos running. --console says it.
     static void RefreshWindowsRegistration(string root)
     {
+        RegistrationProblems p = RegisterHere(root);
+        if (showMessageBoxes) return;
+        if (p.Shortcut != null) Console.Error.WriteLine("Kosmos could not update its Start menu shortcut: " + p.Shortcut);
+        if (p.Entry != null) Console.Error.WriteLine("Kosmos could not update its entry in Settings > Apps: " + p.Entry);
+        if (p.PathEntry != null) Console.Error.WriteLine("Kosmos could not add its kosmos command to your Path: " + p.PathEntry);
+    }
+
+    // What each of the three registration steps said: null when it was done (or there was nothing to change).
+    internal struct RegistrationProblems { public string Shortcut, Entry, PathEntry; }
+
+    // The three steps, in the order the every-launch registration has always run them. Shared by a launch
+    // (RefreshWindowsRegistration) and the board's --refresh-registration (RefreshRegistrationAnswer), so the two
+    // cannot drift apart.
+    static RegistrationProblems RegisterHere(string root)
+    {
         string exe = Assembly.GetExecutingAssembly().Location;
-        string shortcutProblem = RefreshStartMenuShortcut(exe, root);
+        RegistrationProblems p = new RegistrationProblems();
+        p.Shortcut = RefreshStartMenuShortcut(exe, root);
         string version = null;
         try { version = AppVersionFromManifest(File.ReadAllText(Path.Combine(root, ManifestFileName), Encoding.UTF8)); }
         catch { /* no version is written rather than a wrong one */ }
-        string entryProblem = RegisterUninstallEntry(exe, root, version, BuildSizeInKilobytes(root, exe));
+        p.Entry = RegisterUninstallEntry(exe, root, version, BuildSizeInKilobytes(root, exe));
         // After the Apps entry, which is where the Path entry Kosmos added is remembered.
-        string pathProblem = AddBinToUserPath(root);
-        if (showMessageBoxes) return;
-        if (shortcutProblem != null) Console.Error.WriteLine("Kosmos could not update its Start menu shortcut: " + shortcutProblem);
-        if (entryProblem != null) Console.Error.WriteLine("Kosmos could not update its entry in Settings > Apps: " + entryProblem);
-        if (pathProblem != null) Console.Error.WriteLine("Kosmos could not add its kosmos command to your Path: " + pathProblem);
+        p.PathEntry = AddBinToUserPath(root);
+        return p;
     }
+
+    // kosmos#10482: the board's --refresh-registration, as one JSON line. Registers only a real build, and only from a
+    // folder a launch would run from: the #1765 rule (UnsafeRunFolderReason) is checked first, so this flag cannot point
+    // the Start menu, the Apps entry or the Path at a folder other people on this PC can change. Never a box.
+    internal static string RefreshRegistrationAnswer(string here)
+    {
+        if (!IsKosmosBuild(here)) return "{\"done\":false,\"reason\":" + JsonText("this folder is not a Kosmos build") + "}";
+        string unsafeReason;
+        try { unsafeReason = UnsafeRunFolderReason(here); }
+        catch (Exception e) { unsafeReason = "the folder could not be read (" + e.Message + ")"; }
+        if (unsafeReason != null) return "{\"done\":false,\"reason\":" + JsonText(unsafeReason) + "}";
+        RegistrationProblems p;
+        try { p = RegisterHere(here); }
+        catch (Exception e) { return "{\"done\":false,\"reason\":" + JsonText("registration failed: " + e.Message) + "}"; }
+        return "{\"done\":true,\"shortcut\":" + JsonTextOrNull(p.Shortcut) + ",\"entry\":" + JsonTextOrNull(p.Entry)
+            + ",\"path\":" + JsonTextOrNull(p.PathEntry) + "}";
+    }
+
+    static string JsonTextOrNull(string s) { return s == null ? "null" : JsonText(s); }
 
     // ---- #5358: the person's own terminals find `kosmos` ----------------------
     // An agent's shell already finds it (engine/win32launch.childEnv puts bin\ first on the agent's Path). A
