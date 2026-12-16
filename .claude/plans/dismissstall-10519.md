@@ -17,7 +17,8 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
   quiet rule (`needsQuietBecause`).
 - `dismissalStands(stored, key)`: the sweep's rule (not dropped, no gone clock): what dismissalCovers allows, plus a
   bare `<reason>` while the same reason has a stall beside it (review 1). So the stall is shown, but a long stall does
-  not throw away the person's dismissal of the give-up, which stays dismissed once messages flow again.
+  not throw away the person's dismissal of the give-up, which stays dismissed once messages flow again. And the mirror
+  (review 4): a bare `delivery_stall` dismissal stands while a compoundable reason is raised beside the stall.
 - The sweep's narrowing (review 2): a with-stall dismissal whose stall is gone (`dismissalNarrowsTo`) stays quiet, and
   on the same gone clock as a drop (NEEDS_GONE_MS, so one flickering read does not count) it is rewritten to the bare
   `<reason>`. So the one-way cover does not last for good: the give-up stays dismissed, and a later, separate stall is
@@ -46,7 +47,7 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
   (web PJ_NEEDS_WHY.delivery_stall, iOS needsWhy["delivery_stall"], #10009/#10057).
 - Left (review 3 NIT): the page's memberInStep does not compare the stall for the three compoundable reasons, so for up
   to one projects poll (about 5 s) a Dismiss can send a key from before a stall began; the row then comes back once.
-  Self-correcting, and a page change; not in this PR.
+  Self-correcting, and a page change; not in this PR. Recorded on #10519 as a page follow-up when the PR opens.
 - Item 2 of the card (a stopped red member cannot be dismissed) is accepted, with reasons, on the card; not in this PR.
 
 ## Test
