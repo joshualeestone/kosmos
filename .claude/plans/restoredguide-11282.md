@@ -14,3 +14,5 @@
 **Weakest premise:** that the old guide's own notes and Claude session are rarely wanted. They stay in the folder set aside, which no screen shows and no later backup takes.
 
 **Seen on a live board,** on a copy really restored with 0.8.62: the released code answers "refused" and there is no guide; this branch set the folder aside, made the guide, and it started. (Moving its Files was added after that, in review, and is covered by tests.)
+
+**Known and left:** with the agents' folder on another disk than the restored Kosmos's own, the folder cannot be moved and there is no guide, as today.
