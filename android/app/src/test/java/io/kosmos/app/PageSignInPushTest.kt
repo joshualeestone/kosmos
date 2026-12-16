@@ -14,8 +14,9 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * kosmos#11224: a sign-in on a Kosmos+ page inside the app registers the phone for push, and a sign-out there
- * unregisters it. The app's own bridge, session and push lane run here; Firebase and Kosmos+ are behind [fcm]. The one
- * line this repeats rather than runs is BoardApp's, which is Compose: the last test pins it. Robolectric for android.util.Log.
+ * unregisters it. The app's own bridge, session and push lane run here; Firebase and Kosmos+ are behind [fcm].
+ * BoardApp is Compose, so [page] repeats its two lines rather than running them: the last test pins the one that starts
+ * push, SessionScriptsWiringTest the one that takes the page's message. Robolectric for android.util.Log.
  */
 @RunWith(RobolectricTestRunner::class)
 class PageSignInPushTest {
@@ -49,7 +50,7 @@ class PageSignInPushTest {
     }
 
     @Test fun aFreshSessionFromThePageRegistersAgain() {
-        page("in:kst_a")
+        held = "kst_a"; push.start("kst_a")   // a launch with a saved session
         page("in:kst_b")   // another account, or the fresh session a new second step hands back
         assertEquals(listOf("register kst_a fcm1", "register kst_b fcm1"), calls)
     }
