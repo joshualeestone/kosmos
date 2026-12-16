@@ -12,4 +12,4 @@ at any size the store draws it, and a check fails if one comes back.
 - The pictures on a team's page gained a frame of their own (.mkd-shot), since a picture cannot clip itself.
 - Weakest premise: the figures fit today's 44 sets of art. New art cut with rounder corners would show again; the check
   reads every file in the page's table, so it would fail.
-- A few corners are named in the check, each at one size, where the art itself is bright there. Each was looked at enlarged.
+- A few corners are named in the check, each only for the sizes where the art itself is bright there. Each was looked at enlarged.
