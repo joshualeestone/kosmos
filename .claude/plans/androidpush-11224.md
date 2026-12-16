@@ -10,8 +10,8 @@ FirebasePush.start, and its sign-out reaches FirebasePush.stop. No app code chan
 - `android.yml`: the new suite is in the list that must have run.
 
 ## Weakest premise
-BoardApp is Compose, so the test repeats its one line and pins the source text rather than running it, as
-SessionScriptsWiringTest does.
+BoardApp is Compose, so the test repeats two of its lines rather than running them. Their source text is pinned: the one
+that starts push here, the one that takes the page's message in SessionScriptsWiringTest.
 
 ## Not covered
 A real push on a phone: it needs the Firebase settings file (#8046).
