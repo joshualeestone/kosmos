@@ -791,6 +791,15 @@ class RoomsLogicTest {
             marks(said(3, corrects = 2, replacedBy = 4), said(4, corrects = 1), said(5, corrects = 4)))
     }
 
+    @Test fun aMarkNeverPointsAtAPostThatIsItselfReplaced() {
+        // m2 corrects m1, m3 corrects m2, m4 corrects m1; m1 and m2 are not held. The board sent m3's mark; then m9 corrects m4.
+        val shown = Rooms.RoomState("spring", rows = listOf(said(3, corrects = 2, replacedBy = 4), said(4, corrects = 1)), older = Rooms.Older(2, "c"))
+        assertEquals("premise: the board's mark", mapOf("m3" to "m4"), marksIn(shown))
+        assertEquals("on to the newest, on a page without m3", mapOf("m3" to "m9", "m4" to "m9"), marksIn(after(shown, newest(listOf(said(4, corrects = 1, replacedBy = 9), said(9, corrects = 4)), 3))))
+        assertEquals("the post in between not held either", mapOf("m3" to "m9"), marks(said(3, corrects = 2, replacedBy = 4), said(9, corrects = 4)))
+        assertEquals("CONTROL: another sender's correction of it marks nothing", mapOf("m3" to "m4"), marks(said(3, corrects = 2, replacedBy = 4), said(9, corrects = 4, from = "cleo")))
+    }
+
     @Test fun twoCorrectionsOfAPostNotHeldAreOneFamily() {
         assertEquals(mapOf("m2" to "m3"), marks(said(2, corrects = 1), said(3, corrects = 1)))
         assertEquals("another sender's names the same post: no mark", emptyMap<String, String?>(), marks(said(2, corrects = 1), said(3, corrects = 1, from = "cleo")))
