@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketswitch-11207
-diff_hash: d9639fcdb44092dd9eaf9f26e82e2652f91380b972ada15658f504320564a1eb
+diff_hash: c175b45660d6881d4fbb49f9dd2b4e243b81e7293875b974483664769a452407
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T19:21:51-0600
-iterations: 3
+timestamp: 2026-12-15T19:34:04-0600
+iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3 blind reviews
+**Iterations:** 4 blind reviews
 **Converged:** Yes
-**Total findings:** 1 from validation (1 BLOCKER), and from the reviews 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 12 NITs
-**Fixed:** the validation BLOCKER and 3 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Total findings:** 1 from validation (1 BLOCKER), and from the reviews 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 15 NITs
+**Fixed:** the validation BLOCKER and 4 NITs | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 The full validation was run after the reviews, not before the first one (the queue rule on this Mac). The static gates and the affected tests ran first.
 
@@ -45,12 +45,22 @@ The full validation was run after the reviews, not before the first one (the que
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs (1 a repeat)
 **Self-generated:** not classified: NITs do not enter the ledger
 **Converged**: no new actionable findings.
-- [NIT] web/index.html:22465 - with the switch off, single ready-made agents (modules) are not offered either, and the words do not say so; kept as shown to Josh
+- [NIT] web/index.html:22465 - with the switch off, single ready-made agents (modules) are not offered either, and the words do not say so --> FIXED (4675a3ab68), on Splinter's word
 - [NIT] web/index.html:42805 - the overtaken-save branch is not reachable from today's callers; kept as defence
 - [NIT] web/index.html:42806 - a 200 whose body cannot be parsed reads as unread although the save landed
 - [NIT] web.switch-markup.test.js:46 - mkt-toggle is not in the shared list; the new test file pins the same markup
 
-#### Final validation (cb11913888)
+#### Validation of cb11913888
+4,976 tests, 4,970 pass, 0 fail, 6 skipped.
+
+#### Iteration 4 (4675a3ab68, whole branch)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs (2 repeats)
+**Self-generated:** not classified: NITs do not enter the ledger
+**Converged**: no new actionable findings.
+- [NIT] web/index.html:22464 - the Team step shows its org chart choice only once the roles have loaded, so the sentence is not true in that moment or if they fail; kept
+
+#### Final validation (4675a3ab68)
 4,976 tests, 4,970 pass, 0 fail, 6 skipped.
 
 ### Final Ledger
