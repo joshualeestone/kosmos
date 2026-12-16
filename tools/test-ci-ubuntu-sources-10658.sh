@@ -34,7 +34,7 @@ Components: main universe restricted multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg'
 full() { [ "$(sed -n '1p' "$U" | cut -c1-1)" = '#' ] && [ "$(sed 1d "$U")" = "$FULL" ]; }
 
-mk empty; go; [ "$RC" = 0 ] && full; ok $? "an empty ubuntu.sources gets the standard source, checked with Ubuntu's own key"
+mk empty; go; [ "$RC" = 0 ] && full; ok $? "an empty ubuntu.sources gets the standard source, checked with Ubuntu's own key"  # pipe-status-ok
 case "$OUT" in *'::warning '*kosmos#10658*) ok 0 "and the run says so" ;; *) ok 1 "and the run says so (got: $OUT)" ;; esac
 before="$(cat "$U")"; go; [ "$(cat "$U")" = "$before" ] && [ -z "$OUT" ]; ok $? "a second call changes nothing and says nothing"
 
@@ -43,11 +43,23 @@ before="$(cat "$U")"; go; [ "$(cat "$U")" = "$before" ] && [ -z "$OUT" ]; ok $? 
 if [ "$(id -u)" = 0 ]; then echo "skip the write through sudo: run as root, no folder is closed to it"; else
   mk rootowned; mkdir "$T/bin"
   chmod 444 "$U"
-  printf '#!/bin/bash\necho "$1" >> "%s/sudo.log"\nchmod 644 "%s"; "$@"; rc=$?; chmod 444 "%s"; exit $rc\n' "$T" "$U" "$U" > "$T/bin/sudo"; chmod +x "$T/bin/sudo"; chmod 555 "$R/etc/apt/sources.list.d"
+  printf '#!/bin/bash\necho "$1" >> "%s/sudo.log"\nchmod 755 "%s"; chmod 644 "%s"; "$@"; rc=$?; chmod 444 "%s"; chmod 555 "%s"; exit $rc\n' "$T" "${U%/*}" "$U" "$U" "${U%/*}" > "$T/bin/sudo"; chmod +x "$T/bin/sudo"; chmod 555 "$R/etc/apt/sources.list.d"
   P="$PATH"; PATH="$T/bin:$PATH"; go; PATH="$P"
-  [ "$RC" = 0 ] && full && [ "$(cat "$T/sudo.log" 2>/dev/null)" = tee ]; ok $? "a folder only root may write is written through sudo"
+  [ "$RC" = 0 ] && full && [ "$(cat "$T/sudo.log" 2>/dev/null)" = "$(printf 'mv\ntee')" ] && [ -f "${U%/*}/microsoft-prod.list.off" ]; ok $? "a folder only root may write is written through sudo"
   chmod 755 "$R/etc/apt/sources.list.d"
 fi
+
+# kosmos#11308: Microsoft's source, in either form, is taken off; nothing else is.
+D() { (cd "$R/etc/apt/sources.list.d" && ls); }
+mk msoff; printf 'deb http://archive.ubuntu.com/ubuntu resolute main\n' > "$U"; go
+[ "$RC" = 0 ] && [ -z "$OUT" ] && [ "$(D)" = "$(printf 'microsoft-prod.list.off\nubuntu.sources')" ]; ok $? "Microsoft's source is taken off, and Ubuntu's stays"
+mk msdeb822; rm "$R/etc/apt/sources.list.d/microsoft-prod.list"
+printf 'Types: deb\nURIs: https://packages.microsoft.com/ubuntu/26.04/prod/\nSuites: resolute\nComponents: main\n' > "$R/etc/apt/sources.list.d/microsoft-prod.sources"; go
+[ -f "$R/etc/apt/sources.list.d/microsoft-prod.sources.off" ] && [ ! -e "$R/etc/apt/sources.list.d/microsoft-prod.sources" ] && full; ok $? "and in the newer form, on a runner that also needs Ubuntu's written"
+mk mixed; rm "$R/etc/apt/sources.list.d/microsoft-prod.list"
+printf '%s\ndeb http://archive.ubuntu.com/ubuntu resolute main\n' "$MS" > "$R/etc/apt/sources.list.d/mixed.list"
+printf '# %s\ndeb https://example.com/apt stable main\n' "$MS" > "$R/etc/apt/sources.list.d/other.list"; go
+[ "$(D)" = "$(printf 'mixed.list\nother.list\nubuntu.sources')" ]; ok $? "a file that names any other source is left alone"
 
 mk gone; rm "$U"; go; has 'Suites: resolute-security'; ok $? "a missing ubuntu.sources is written too"
 mk commented; printf '# URIs: http://archive.ubuntu.com/ubuntu/\n' > "$U"; go; has 'Suites: resolute-security'; ok $? "a source that is only a comment counts as none"
@@ -81,7 +93,7 @@ for f in "$W"/*.yml; do
 done
 [ "$m" -ge 2 ]; ok $? "the workflows that run ci-browser-deps.sh were found ($m: the browser checks and the apt-keep seed)"
 a="$(grep -n 'run: bash tools/ci-ubuntu-sources\.sh' "$W/test-linux-setup-4920.yml" | head -1 | cut -d: -f1)"; b="$(grep -n 'name: Execute install/setup.sh' "$W/test-linux-setup-4920.yml" | head -1 | cut -d: -f1)"
-[ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; ok $? "the Linux installer's workflow calls it before setup.sh"
+[ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; ok $? "the Linux installer's workflow calls it before setup.sh"  # pipe-status-ok
 [ "$n" -ge 3 ]; ok $? "the workflows that use apt directly were found ($n; browser-checks uses it through ci-browser-deps.sh since kosmos#10732)"
 
 [ "$fails" = 0 ] && { echo "PASS test-ci-ubuntu-sources-10658"; exit 0; }

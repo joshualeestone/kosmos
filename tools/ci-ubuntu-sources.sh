@@ -9,6 +9,10 @@
 # one is, it changes nothing. Suites and components are the ones a healthy runner's own file names. It never fails the
 # step: when it cannot help, the install after it says what is wrong.
 #
+# It also takes Microsoft's package source off the runner (kosmos#11308). CI installs nothing from it, and apt-get update fails
+# when any listed source refuses it: one 403 from there stopped the browser checks before any ran. Only a file that names
+# nothing but packages.microsoft.com is renamed, to an ending apt does not read.
+#
 # Only for the hosted amd64 runners. For the test: KOSMOS_CI_ROOT is put before every path read or written.
 set -u
 root="${KOSMOS_CI_ROOT:-}"
@@ -16,6 +20,13 @@ apt="$root/etc/apt"; key=/usr/share/keyrings/ubuntu-archive-keyring.gpg
 osr() { sed -n "s/^$1=//p" "$root/etc/os-release" 2>/dev/null | tr -d '"' | head -1; }
 
 [ "$(osr ID)" = ubuntu ] || exit 0
+for f in "$apt"/sources.list.d/*.list "$apt"/sources.list.d/*.sources; do
+  [ -f "$f" ] || continue
+  hosts="$(sed -E '/^[[:space:]]*#/d' "$f" 2>/dev/null | grep -oE '[a-z+]+:/+[^/[:space:]]+' | sed -E 's|^[a-z+]+:/+||' | sort -u)"
+  [ "$hosts" = packages.microsoft.com ] || continue
+  if [ -w "$apt/sources.list.d" ]; then mv -f "$f" "$f.off"; else sudo mv -f "$f" "$f.off"; fi \
+    || echo "kosmos#11308: $f could not be taken off this runner"
+done
 # A source is a line that is not a comment and names an Ubuntu archive host, or the hosted image's own mirror list.
 if grep -hvE '^[[:space:]]*#' "$apt/sources.list" "$apt"/sources.list.d/*.list "$apt"/sources.list.d/*.sources 2>/dev/null \
     | grep -E '(^|[/.])ubuntu\.com|apt-mirrors' >/dev/null; then
