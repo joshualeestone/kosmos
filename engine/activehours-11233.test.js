@@ -274,6 +274,11 @@ test('an unreadable room log is said, not read as no room posts', () => {
   const log = path.join(store.ROOT, 'messages.jsonl');
   const aside = log + '.away-11233';
   const now = Date.now();
+  // Run alone, nothing earlier has written either source: give it one room row and one direct message for kim
+  // (Renet, #11238). In the whole file both already exist, so this writes nothing there.
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  if (!fs.existsSync(log)) fs.writeFileSync(log, JSON.stringify({ kind: 'post', id: 'seed', project: 'none', from: 'you', to: [], text: 'seed', at: new Date(now - 3600000).toISOString(), outcomes: {}, operator: true }) + '\n');
+  if (!fs.existsSync(chat.threadFile(chat.DIRECT, 'kim'))) chat.appendMessage(chat.DIRECT, 'kim', { text: 'seed', at: new Date(now - 3600000).toISOString(), delivery: { state: chat.DELIVERY.PLACED } });
   assert.equal(ah.personTimes(now).unreadable, 0, 'CONTROL: readable');
   fs.renameSync(log, aside);
   fs.mkdirSync(log);   // anything but a regular file in the log's place is unreadable on every platform (#9279)
