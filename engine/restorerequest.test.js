@@ -189,6 +189,8 @@ test('#11288 request: a signer is named as the admin list names them, by their e
   const good = check(req, { roster: both, signatures: signed(req) });
   assert.ok(good.ok, good.why);
   assert.deepEqual([good.requester, good.approver], [emails.requester, emails.approver]);
+  // sha256 of bytes written out by hand, with no JSON encoder: < > & / ' stay as they are.
+  assert.equal(rr.requestId(base({ requester: "a<b>c&d/e'f@g", approver: 'bob@x.test' })), '0addf76789953c0c0d6fbdf6c68f8cce8f3009b54bbf9245e8cf9d2c926e80a6');
   for (const [k, v] of [['requester', 'a b@x.test'], ['requester', 'a"b'], ['approver', 'a\\b'], ['approver', 'b\u00e9@x.test'], ['approver', 'b'.repeat(129)], ['member', 'm@x.test']])
     assert.throws(() => rr.requestBytes(base({ [k]: v })), new RegExp('bad ' + k), v);
 });
