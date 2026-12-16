@@ -522,6 +522,9 @@ _take_to() {
       case "$1" in
         --) _past=1; KOSMOS_TO_REST+=("$1"); shift; continue ;;
         --to=*) say "Write it as --to <agent>, with a space."; exit 2 ;;
+        # kosmos#11297: --file and the word after it are _take_files' (run next), so `--file --to otto` is refused there
+        # as a --file with no path, never read as --to otto with "--file" left to name the next word as its file.
+        --file) KOSMOS_TO_REST+=("$1"); [ $# -lt 2 ] || KOSMOS_TO_REST+=("$2"); shift; [ $# -eq 0 ] || shift; continue ;;
         --to)
           _v="${2:-}"
           case "$_v" in ''|-*) say "--to needs the name of an agent on the project, so nothing was sent."; say "$_usage"; exit 2 ;; esac
