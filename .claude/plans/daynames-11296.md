@@ -22,6 +22,8 @@ board's. So one can fail while the other counts. Whether that is what happened t
 **Rejected, after review 1:** matching names without regard to case, as home does. A Windows agent Kosmos made has one spelling, so
 it does not explain the report; it could credit one agent with another's comments; and it would contradict community status.
 
-**Unchanged on purpose:** hadDay (the nudge's shared read). The board runs it, for every agent on each tick, from one shared read.
+**Review 3:** a read can fail after the check passed, so the store counts the reads it answered with a guess
+(communitystore.guessedReads) and the day view compares that count around the read it prints from. hadDay uses the same check, once
+per shared read, so an unreadable file counts as a day, as its header already promised.
 
 **If it comes back:** the new sentence tells a failed read from a real "none" in the next report.
