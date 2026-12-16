@@ -78,7 +78,7 @@ members: [{ slot: 'module', title: 'Data Tidier', name: 'Matilda', role: 'ops', 
 async function run(engine, setting, viewport, opts) {
   const browser = await engine.launch({ headless: process.env.HEADED === '0' });
   try {
-    const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 }, ...(opts && opts.dark ? { colorScheme: 'dark' } : {}) });
+    const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 }, ...(opts && opts.dark ? { colorScheme: 'dark', deviceScaleFactor: 2 } : {}) });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     await page.addInitScript(([teams, detail, setting, mods, noTeams]) => {
@@ -943,14 +943,20 @@ const screen = (page) => page.evaluate(() => {
     chk(scrollers > 0, `${name}: control: the phone layout has a scroller (so the exclusion above is not vacuous)`, String(scrollers));
     await ph.browser.close();
     /* kosmos#11201: every picture the store has, through the page's own markup and styles, on the dark page. A corner
-       fails when, along most of its curve, the pixel just inside the frame is the pale colour at the file's own corner
-       and the picture a little further in is not. */
+       fails when the file is pale at that corner and, at several points along the curve, something in the last two
+       pixels inside the frame is clearly brighter than the picture a little further in. At 2x, since a thin line a
+       person can see falls between whole pixels. */
     const ac = await run(engine, 'on', { width: 1280, height: 900 }, { dark: true });
     const art = {};
     for (const f of fs.readdirSync(ART)) if (f.endsWith('.webp')) art[f] = 'data:image/webp;base64,' + fs.readFileSync(path.join(ART, f)).toString('base64');
-    // Looked at enlarged: the art itself is pale at this corner and changes colour just inside it. Not a cut corner.
-    const ITSELF = ['refund-desk-icon.webp@1', 'billing-reconciliation-hero.webp@1'];
-    for (const size of ['row', 'under', 'page', 'threes', 'threes-phone', 'hero', 'pair', 'shots', 'shots-phone']) {
+    // Looked at enlarged: at that size the art itself is bright there (a stripe, a dot, a ring, a word, Family Budget's
+    // own rim), not a cut corner. Named by size, so the same corner is still checked at every other size.
+    const ITSELF = ['row:budget-vs-actual-icon.webp@0', 'row:budget-vs-actual-icon.webp@2', 'under:budget-vs-actual-icon.webp@0',
+      'under:budget-vs-actual-icon.webp@2', 'under:refund-desk-icon.webp@1', 'row:family-budget-icon.webp@3', 'page:family-budget-icon.webp@2', 'page:family-budget-icon.webp@3',
+      'threes:slide-maker-tile.webp@2', 'threes-phone:slide-maker-tile.webp@2', 'threes-wide:slide-maker-tile.webp@2',
+      'threes-phone:month-end-close-tile.webp@3', 'threes-wide:refund-desk-tile.webp@3', 'shots:refund-desk-tile.webp@3', 'shots-phone:bug-triage-tile.webp@3'];
+    const [arts, icons] = await ac.page.evaluate(() => [Object.keys(MARKET_ART).length, Object.values(MARKET_ART).filter((a) => a.icon).length]);
+    for (const size of ['row', 'under', 'page', 'threes', 'threes-phone', 'threes-wide', 'hero', 'pair', 'shots', 'shots-phone']) {
       const boxes = await ac.page.evaluate(async ({ art, size }) => {
         const old = document.querySelector('[data-corners]'); if (old) old.remove();
         const host = document.createElement('div');
@@ -958,7 +964,7 @@ const screen = (page) => page.evaluate(() => {
         host.style.cssText = 'position:absolute;left:0;top:0;z-index:99999;width:1240px;display:flex;flex-wrap:wrap;gap:12px;padding:12px;background:#0c0d0f';
         const own = (k) => ({ key: k, label: 'Team', look: null });
         const wrap = { row: ['', 56], under: ['mk-under', 40], page: ['mkd-icon', 128] };
-        const wide = { threes: [322, 'mk-threes', 'tile'], 'threes-phone': [358, 'mk-threes', 'tile'], hero: [996, 'mk-heroes', 'hero'], pair: [489, 'mk-pairs', 'hero'] };
+        const wide = { threes: [322, 'mk-threes', 'tile'], 'threes-phone': [229, 'mk-threes', 'tile'], 'threes-wide': [358, 'mk-threes', 'tile'], hero: [996, 'mk-heroes', 'hero'], pair: [489, 'mk-pairs', 'hero'] };
         let html = '';
         for (const k of Object.keys(MARKET_ART)) {
           if (wrap[size]) { if (MARKET_ART[k].icon) html += '<div class="' + wrap[size][0] + '">' + marketApp(own(k)) + '</div>'; }
@@ -992,7 +998,7 @@ const screen = (page) => page.evaluate(() => {
         const k = im.naturalWidth / document.querySelector('[data-corners]').getBoundingClientRect().width;
         const d = g.getImageData(0, 0, c.width, c.height).data;
         const px = (x, y) => { const i = (Math.round(y * k) * c.width + Math.round(x * k)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
-        const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+        const lum = (p) => (p[0] * 3 + p[1] * 6 + p[2]) / 10;
         const out = [];
         for (const b of boxes) {
           const R = b.r;
@@ -1001,14 +1007,16 @@ const screen = (page) => page.evaluate(() => {
             let hit = 0;
             for (let a = 15; a <= 75; a += 5) {
               const t = a * Math.PI / 180, q = (m) => px(cx + sx * m * Math.cos(t), cy + sy * m * Math.sin(t));
-              if (far(q(R - 1.5), b.corners[n]) < 60 && far(q(R - Math.max(5, R * 0.3)), b.corners[n]) > 80) hit += 1;
+              const inner = lum(q(R - Math.max(4, R * 0.25)));
+              if ([0.5, 1, 1.5, 2].some((m) => lum(q(R - m)) - inner > 30)) hit += 1;
             }
             if (hit >= 4) out.push(b.f + '@' + n);
           });
         }
         return out;
-      }, { shot, boxes })).filter((b) => !ITSELF.includes(b));
-      chk(boxes.length >= 40 && bad.length === 0, `${name}: #11201 ${size}: no picture shows its file's pale corners (${boxes.length} pictures)`, bad.length + ' ' + bad.slice(0, 8).join(' '));
+      }, { shot, boxes })).filter((b) => !ITSELF.includes(size + ':' + b));
+      const want = /^shots/.test(size) ? arts * 2 : ['row', 'under', 'page'].includes(size) ? icons : arts;
+      chk(want > 30 && boxes.length === want && bad.length === 0, `${name}: #11201 ${size}: no picture shows its file's pale corners (${boxes.length} pictures)`, bad.length + ' ' + bad.slice(0, 8).join(' '));
     }
     await ac.browser.close();
     ran += 1;
