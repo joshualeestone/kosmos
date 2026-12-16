@@ -254,6 +254,29 @@ const screen = (page) => page.evaluate(() => {
     const sales = await page.evaluate(() => document.querySelector('#mk-list .mk-tile[data-key="sales"] .mk-icon').className);
     chk(sales === 'mk-icon mk-c-orange', `${name}: a known colour name gets its colour`, sales);
 
+    // #11272: "See All" is text a person has to read: AA contrast (4.5) on the page's own ground, in both themes.
+    for (const theme of ['light', 'dark']) {
+      const all = await page.evaluate((t) => {
+        const was = document.documentElement.getAttribute('data-theme');
+        document.documentElement.setAttribute('data-theme', t);
+        const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+        const lum = (c) => c.slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        // These few teams fill no shelf past its limit, so the page's own shelf is drawn here with its See All.
+        const shelf = document.createElement('div');
+        shelf.innerHTML = marketShelf('x', 'X', '', '', true);   // eslint-disable-line no-undef
+        document.getElementById('mk-list').append(shelf);
+        const b = shelf.querySelector('.mk-all');
+        let ground = null;
+        for (let e = b; e && !ground; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] === 1) ground = c; }
+        const ink = rgb(getComputedStyle(b).color);
+        shelf.remove();
+        const [hi, lo] = [lum(ink), lum(ground || [255, 255, 255])].sort((x, y) => y - x);
+        if (was === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', was);
+        return { ratio: Math.round((hi + 0.05) / (lo + 0.05) * 100) / 100, ink, ground };
+      }, theme);
+      chk(all.ground && all.ratio >= 4.5, `${name}: See All is readable on the ${theme} page`, JSON.stringify(all));
+    }
+
     // kosmos#11102: the line under Discover is true of what it shows: some teams planned, then (filter on) every one.
     const subAll = await page.evaluate(() => document.getElementById('mk-sub').textContent);
     chk(subAll === 'Ready-made teams of agents, some with their work already planned.', `${name}: Discover says some teams come with their work planned`, subAll);

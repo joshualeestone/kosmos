@@ -11032,7 +11032,8 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
                  padding-top: 14px; border-top: 1px solid var(--separator); }
 .mk-shelf-head h3 { font: 700 1.25rem/1.2 var(--font-ui); margin: 0; color: var(--k-ink); text-transform: none; letter-spacing: 0; }
 .mk-shelf-head p { margin: 2px 0 0; font-size: .875rem; color: var(--label-2); }
-.mk-all { border: 0; background: none; color: var(--k-link, var(--gold)); font: 600 .9375rem var(--font-ui); cursor: pointer; padding: 0 6px; white-space: nowrap;
+/* #11272: --gold-edge, the gold that reads as small text on both grounds (--gold is 2.1:1 on the light one). */
+.mk-all { border: 0; background: none; color: var(--gold-edge); font: 600 .9375rem var(--font-ui); cursor: pointer; padding: 0 6px; white-space: nowrap;
   min-height: 44px; margin: -9px 0; }
 .mk-all:focus-visible { outline: 2px solid var(--gold); border-radius: 6px; }
 /* Every shelf item is still a .mk-tile button with the team's key, so one click handler opens any of them. */
@@ -71385,12 +71386,19 @@ document.getElementById('gs-form').addEventListener('submit', (e) => {
     // The label's first child is the question's own text (gsPaint adds "(optional)" after it, as a second child).
     const which = missing.labels && missing.labels[0] ? missing.labels[0].firstChild.textContent : 'the marked question';
     msg.hidden = false; msg.textContent = 'Answer this one to go on: ' + which + (/[.?!]$/.test(which) ? '' : '.');
+    msg.dataset.about = missing.dataset.key;
     missing.focus();
     return;
   }
   msg.hidden = true; msg.textContent = '';
   GS.answers = answers;
   openTeamCreate(GS.key, { setup: answers, back: GS.back });
+});
+// #11272: the line naming an unanswered question goes once that question has an answer.
+document.getElementById('gs-list').addEventListener('input', (e) => {
+  const msg = document.getElementById('gs-msg');
+  if (msg.hidden || e.target.dataset.key !== msg.dataset.about || !gsCollect().answers[msg.dataset.about]) return;
+  msg.hidden = true; msg.textContent = '';
 });
 document.getElementById('gs-back').addEventListener('click', () => {
   GS_GEN += 1;
@@ -72340,6 +72348,7 @@ function tcGoToTeam(auto) {
   if (layoutConsolidated()) { showTab('projects'); openConsolidatedAgents(); } else showTab('agents');
   const until = Date.now() + TC_JUST_MADE_MS;
   let first = null;
+  let place = -1;   // #11271: where in the list the topmost new card was when the page last scrolled to it
   let focused = false;
   // Review 19: once the person clicks or presses a key, focus is theirs: the mark loop stops putting it back.
   let moved = false;   // review 20: and the first scroll and focus wait on it too (a late card must not take focus)
@@ -72357,11 +72366,20 @@ function tcGoToTeam(auto) {
       el.classList.toggle('just-made', live);
       if (live && !first && !moved && el.offsetParent) {
         first = el;
-        el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         // Focus leaves the hidden step for the first new member, unless the person has already moved it elsewhere.
         const at = document.activeElement;
         // Review 29: the card's own "Open <name>" button when it has one (a named control), else the card itself.
         if (!at || at === document.body || document.getElementById('panel-create').contains(at)) { const t = el.querySelector('.namego') || el; if (t === el) { el.tabIndex = -1; tabbed.add(el); } t.focus({ preventScroll: true }); focused = true; }
+      }
+    }
+    /* #11271: the list re-sorts after this screen opens (a team just said hello to goes to the top of "Last talked
+       to"), so the page follows the new cards until the person moves it themselves. */
+    if (live && first && !moved) {
+      const cards = [...document.querySelectorAll('.acard[data-agent], .lrow[data-agent]')].filter((e) => e.offsetParent);
+      const at = cards.findIndex((e) => e.matches(sel));
+      if (at >= 0 && at !== place) {
+        place = at;
+        cards[at].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }
     }
     /* Review 5: a poll that changes a card rebuilds it, so the focused card is replaced and focus drops to the
