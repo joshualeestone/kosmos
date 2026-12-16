@@ -32,7 +32,7 @@ test passes, and `OpenAddressActivity` ("Open my Kosmos") behaves exactly as it 
 The card asks whether `OpenAddressActivity` should still have a full-screen path, since only the launcher ever wrote the
 nonce. **Decision: leave its behaviour unchanged in this card.** It keeps reading the same stored nonce; on a new install
 nothing is stored, so it opens a Custom Tab with the address bar, exactly as main does today. Removing the full-screen
-path is a separate behaviour change and a separate card.
+path is a separate behaviour change and a separate card: #11310.
 - Rejected: deleting the full-screen path here. It would change what a person sees, and this card is meant to change
   nothing visible.
 - What would change my mind: a device check showing the native shell's "Open my Kosmos" never reaches
