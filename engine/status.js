@@ -1966,10 +1966,17 @@ function visibleWithoutDim(line, dimIn = false, state = null) {
    that drew the rule dim still ends the box there rather than merging the footer into it. */
 const rawRow = (line) => String(line).replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
 /* kosmos#6436: { rows: true } also answers how many rows the box draws (a scrolled box draws the pane's most).
-   kosmos#11311: { ok: false, overfull: true } is a box so full that its first row is out of sight: not read, and not empty. */
+   kosmos#11311: a box scrolled under a "↑ N more" edge shows no ❯: its visible rows are the text, with `cut: true`. */
 function composerText(ansi, opts) {
   if (typeof ansi !== 'string' || !ansi) return { ok: false };
   const lines = ansi.split('\n');
+  const raw = lines.map(rawRow);
+  const live = claudeBox(raw);
+  if (live && live.scrolled) {   // never a placeholder, so dim is not asked about
+    const shown = raw.slice(live.first, live.low);
+    const text = shown.join(' ').replace(/[\s\u00a0]+/g, ' ').trim() || raw[live.first - 1].replace(/─/g, '').trim();   // blank rows in sight: the edge's words, never ''
+    return { ok: true, text, cut: true, ...(opts && opts.rows ? { rows: shown.length } : {}) };
+  }
   const carry = { dim: false };
   /* Review 2: the carry restarts at a row that begins with the box's ❯ (tmux would have written the dim-off before a
      ❯ drawn plain), so a dim run left open higher in the scrollback can never make typed text in the box read as empty
@@ -1977,41 +1984,42 @@ function composerText(ansi, opts) {
   const rows = lines.map((line) => visibleWithoutDim(line, rawRow(line).startsWith('\u276f') ? false : carry.dim, carry));
   let at = -1;
   for (let i = 0; i < rows.length; i += 1) if (rows[i].startsWith('❯ ') || rows[i] === '❯') at = i;
-  if (at < 0) {
-    const raw = lines.map(rawRow);
-    const top = raw.findLastIndex((r) => SCROLLED_BOX_TOP.test(r));
-    return top >= 0 && raw.slice(top + 1).some((r) => COMPOSER_RULE.test(r)) ? { ok: false, overfull: true } : { ok: false };
-  }
+  if (at < 0) return { ok: false };
   const parts = [];
   for (let i = at; i < rows.length && !COMPOSER_RULE.test(rawRow(lines[i])); i += 1) parts.push(rows[i]);
   const text = parts.join(' ').replace(/^❯/, '').replace(/[\s ]+/g, ' ').trim();
   return opts && opts.rows ? { ok: true, text, rows: parts.length } : { ok: true, text };
 }
-/* kosmos#11311: the screen with the text left unsent in Claude Code's input box blanked: that text is not the agent's
-   screen state. Rows are blanked, never removed, so no older row moves into a reader's bottom rows. A box is a full-width rule, a row starting with the box's
-   mark, rows indented by two (as Claude Code draws them) or empty, and a rule with the prompt's footer under it, which a
-   dialog replaces. A long text scrolls: its first row is out of sight and the rule above says how much is
-   ("─── ↑ 20 more ───"). Anything else, a first row that is itself a numbered option included, is returned as it came. */
+/* kosmos#11311: where Claude Code's live input box is: { first, low, scrolled }, its first text row and the rule under it,
+   or null. A box is a full-width rule, a row starting with the box's mark, rows indented by two or empty, and a rule with
+   the prompt's footer under it, which a dialog replaces. A long text scrolls: its first row is out of sight and the edge
+   above says how much is ("─── ↑ 20 more ───"). `rows` carry no escapes. */
 const PROMPT_FOOTER = /⏵⏵|\? for shortcuts/;
-const BOX_FOOTER_ROWS = 8;   // the rows looked through under the box; a taller footer leaves the screen as it came
+const BOX_FOOTER_ROWS = 8;   // the rows looked through under the box; a taller footer means no box is found
 const SCROLLED_BOX_TOP = /^─+ ↑ \d+ more ─+\s*$/;
-function withoutUnsentText(text) {
-  if (typeof text !== 'string' || !text) return text;
-  const lines = text.split('\n');
-  const rows = lines.map(rawRow);
+function claudeBox(rows) {
   let end = rows.length - 1;
   while (end >= 0 && !rows[end].trim()) end -= 1;
   let low = -1;
   for (let i = end - 1; i >= Math.max(0, end - BOX_FOOTER_ROWS); i -= 1) if (COMPOSER_RULE.test(rows[i])) { low = i; break; }
-  if (low < 0 || !rows.slice(low + 1, end + 1).some((r) => PROMPT_FOOTER.test(r))) return text;
+  if (low < 0 || !rows.slice(low + 1, end + 1).some((r) => PROMPT_FOOTER.test(r))) return null;
   let first = low - 1;
   while (first >= 0 && (!rows[first].trim() || rows[first].startsWith('  '))) first -= 1;
-  if (first < 0) return text;
-  if (!SCROLLED_BOX_TOP.test(rows[first])) {
-    if (first < 1 || !/^❯(\s|$)/.test(rows[first]) || !COMPOSER_RULE.test(rows[first - 1]) || OPTION_LINE.test(rows[first])) return text;
-    lines[first] = '❯ ';
-  }
-  for (let i = first + 1; i < low; i += 1) lines[i] = '';
+  if (first < 0) return null;
+  if (SCROLLED_BOX_TOP.test(rows[first])) return first + 1 < low ? { first: first + 1, low, scrolled: true } : null;
+  return first > 0 && /^❯(\s|$)/.test(rows[first]) && COMPOSER_RULE.test(rows[first - 1]) ? { first, low, scrolled: false } : null;
+}
+/* kosmos#11311: the screen with the text left unsent in Claude Code's input box blanked: that text is not the agent's
+   screen state. Rows are blanked, never removed, so no older row moves into a reader's bottom rows. With no box found, or
+   a box whose first row is a numbered option, the text is returned as it came. */
+function withoutUnsentText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  const rows = lines.map(rawRow);
+  const box = claudeBox(rows);
+  if (!box || (!box.scrolled && OPTION_LINE.test(rows[box.first]))) return text;
+  for (let i = box.first; i < box.low; i += 1) lines[i] = '';
+  if (!box.scrolled) lines[box.first] = '❯\u00a0';
   return lines.join('\n');
 }
 /* kosmos#10797: what stands in the prompt of a provider other than Claude Code, from an ANSI capture. Used only to find a
@@ -2101,6 +2109,8 @@ async function panePidAsync(target) {
 const BOX_DIM_ALONE = /^(Try ".*"|Press up to edit queued messages)$/;
 function plainBoxText(text) {
   const rows = String(text == null ? '' : text).split('\n');
+  const live = claudeBox(rows);
+  if (live && live.scrolled) return composerText(rows.join('\n')).text;   // kosmos#11311
   let at = -1;
   for (let i = 0; i < rows.length; i += 1) if (rows[i].startsWith('\u276f\u00a0')) at = i;
   if (at < 0) return '';

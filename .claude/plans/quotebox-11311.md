@@ -25,8 +25,11 @@ and a test holds that.
 **Weakest premise:** that a dialog always replaces the prompt's footer. The code already rests on it (the idle rule in `classify`).
 
 **What the false reading was hiding:** with the card no longer asking, a message could be typed behind the unsent text and one Enter send
-both. The existing guard reads the box first, but could not read one so full that its first row is out of sight. That box is now reported
-as `overfull` and the message is refused, as it is for any box holding text. Tested, with an empty box as the control.
+both. The guard that reads the box first (`composerText`) looks for the box's ❯, and a box scrolled under a "more" edge draws none, so it
+could not read it, or read an older box further up as empty. The existing design already says what to do with a box that shows only its
+end, so `composerText` now returns those visible rows with `cut`, and the rest follows unchanged: other text is never typed behind, the
+board's own long line is recognised by its end and pressed, the card says text is waiting, and the sweep leaves it as "too long to read
+whole". `claudeBox` is the one finder behind this and the blanking.
 
 **Still read as asking, as before (each errs toward asking, never toward calm):**
 - a prompt whose footer has neither ⏵⏵ nor "? for shortcuts" under it, which may be so in the default and plan modes while the box holds
@@ -36,4 +39,4 @@ as `overfull` and the message is refused, as it is for any box holding text. Tes
 
 Other providers' prompts are not touched.
 
-**Tested:** `engine/status.unsenttext-11311.test.js`, the saved screen, and a throwaway board with a control (results on the card).
+**Tested:** `engine/status.unsenttext-11311.test.js`, new cases in the menu-hold, 6436 and 6717 files (each fails with its piece removed), the saved screen, and a throwaway board with a control (results on the card).

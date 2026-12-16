@@ -15,7 +15,7 @@ const FOOTER = ['  Files', '  ⏵⏵ bypass permissions on (shift+tab to cycle)'
 const QUOTE = ['=== HEADS-UP ===', 'one agent is on a dialog:', '    Do you want to proceed?', '    ❯ 1. Yes', '      2. No', '',
   '    Esc to cancel', '=== END HEADS-UP ==='];
 const inBox = (rows, above = ['⏺ Done.', '']) =>
-  [...above, RULE, '❯ ' + rows[0], ...rows.slice(1).map((r) => (r ? '  ' + r : '')), RULE, ...FOOTER, '', ''].join('\n');
+  [...above, RULE, '❯\u00a0' + rows[0], ...rows.slice(1).map((r) => (r ? '  ' + r : '')), RULE, ...FOOTER, '', ''].join('\n');
 const stateOf = (text) => status.classify(PANE, text).state;
 
 test('#11311: a dialog quoted in unsent text is not this agent asking', () => {
@@ -47,13 +47,34 @@ test('#11311: the box hides its own text only: a dialog above it, and a working 
   assert.equal(stateOf(inBox(QUOTE, ['· Improvising… (35s · ↓ 1.5k tokens)'])), 'working');
 });
 
+const underEdge = (rows, above = []) => [...above, '─── ↑ 20 more ' + '─'.repeat(66), ...rows.map((r) => (r ? '  ' + r : '')), RULE, ...FOOTER, ''].join('\n');
+
+test('#11311: a scrolled box is read by its visible rows, whatever an older box above it shows', () => {
+  const older = ['⏺ Done.', '', RULE, '❯\u00a0', RULE];
+  assert.deepEqual(status.composerText(underEdge(['the end', 'of it'], older), { rows: true }), { ok: true, text: 'the end of it', cut: true, rows: 2 });
+  assert.equal(status.composerText(older.concat(FOOTER).join('\n')).text, '', 'CONTROL: the older box alone reads as empty');
+  assert.notEqual(status.composerText(underEdge(['', ''])).text, '', 'blank rows in sight are not an empty box');
+});
+
+test('#11311: text in a scrolled box shows on the card like any other', () => {
+  const pane = { ...PANE, target: 'made-here:0.0' };
+  const screen = underEdge(QUOTE.slice(2));
+  const at = Date.parse('2026-12-16T23:00:00Z');
+  status.resetUnsentForTests();
+  try {
+    status.setAnsiCapture(() => screen);
+    assert.equal(status.unsentInputOf(pane, screen, at), null);
+    assert.deepEqual(status.unsentInputOf(pane, screen, at + status.UNSENT_SHOW_MS), { since: new Date(at).toISOString() });
+  } finally { status.setAnsiCapture(null); status.resetUnsentForTests(); }
+});
+
 test('#11311: rows are blanked in place, and text outside the box is untouched', () => {
   const stuck = inBox(QUOTE);
   const got = status.withoutUnsentText(stuck).split('\n');
   const was = stuck.split('\n');
   assert.equal(got.length, was.length);
   got.forEach((row, i) => { if (i < 3 || i > 10) assert.equal(row, was[i]); });
-  assert.deepEqual(got.slice(3, 11), ['❯ ', '', '', '', '', '', '', '']);
+  assert.deepEqual(got.slice(3, 11), ['❯\u00a0', '', '', '', '', '', '', '']);
 });
 
 test('#11311: what is not plainly the box comes back as it was', () => {

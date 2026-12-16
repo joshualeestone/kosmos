@@ -364,6 +364,17 @@ test('kosmos#6717: a box drawing seven rows may be hiding its start (a pasted li
   assert.equal(saved.length, 0, 'no fragment saved as if it were the whole text');
 }));
 
+test('kosmos#11311: a box under a "more" edge hides its start however few rows it shows, so it is left whole', () => withAgent(async (roster, card) => {
+  const calls = [];
+  const drawn = ['─── ↑ 2 more ' + '─'.repeat(66), '  the last words', '  of a person', RULE, '  ⏵⏵ bypass permissions on'].join('\n') + '\n';
+  chat.setRosterSource(() => roster);
+  chat.setRunner((args) => { calls.push(args); return { ran: true, spawnFailed: false, status: 0, out: args[0] === 'capture-pane' ? drawn : '0\n', err: '' }; });
+  const r = await chat.recoverStuckInput(card, SINCE);
+  assert.equal(r.outcome, 'left');
+  assert.equal(r.because, 'it is too long to read whole');
+  assert.equal(calls.filter((a) => a[0] === 'send-keys').length, 0);
+}));
+
 test('kosmos#6717: an agent whose terminal window someone has open is left alone (the text is in front of them)', () => withAgent(async (roster, card) => {
   const p = pane(PERSON, { attached: true });
   saveInto(p);
