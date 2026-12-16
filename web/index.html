@@ -36030,9 +36030,10 @@ function acctFlowStop() {
   if (ACCT_FLOW_TIMER) { clearInterval(ACCT_FLOW_TIMER); ACCT_FLOW_TIMER = null; }
 }
 /* kosmos#11265 (Josh 12-16): a second account's Sign in again opened with the FIRST account's sign-in code still in the
-   field, as if that step were done. The code belongs to one sign-in, so it is emptied whenever the box opens, closes, a
-   sign-in is stopped or a sign-in ends. With no sign-in under way the earlier step's line and spinner go too; a live
-   sign-in keeps its line, since the poll only repaints it when the step changes. */
+   field, as if that step were done. The code belongs to one sign-in, so this empties it whenever the box opens or
+   closes; Stop this sign-in and acctFlowPaint's ended branch empty it themselves. With no sign-in under way the
+   earlier step's line and spinner go too; a live sign-in keeps its line, since the poll only repaints it when the step
+   changes. */
 function acctFlowReset() {
   const code = document.getElementById('acct-code');
   if (code) code.value = '';
@@ -42365,9 +42366,11 @@ document.getElementById('acct-code-go').addEventListener('click', async () => {
 document.getElementById('acct-claude-copy').addEventListener('click', acctClaudeCopyLink);
 document.getElementById('acct-cancel').addEventListener('click', async () => {
   const note = document.getElementById('acct-add-note');
-  document.getElementById('acct-code').value = '';   // kosmos#11265: a stopped sign-in's code is no use to the next one
   try {
-    await fetch('/api/connect/cancel', { method: 'POST' });
+    const res = await fetch('/api/connect/cancel', { method: 'POST' });
+    // kosmos#11265: a stopped sign-in's code is no use to the next one. Only once the stop is accepted: a stop that
+    // did not reach Kosmos leaves the sign-in waiting, with the person's code still in the field.
+    if (res.ok) document.getElementById('acct-code').value = '';
     /* The receipt is said here, not left to the poll: cancel lands the
        engine on idle, which paints nothing, and a person who just pressed
        the one exit they could find needs to see that it worked. */
