@@ -5707,8 +5707,8 @@ const ASIDE_META = new Map();
  * undated files too. A cycle or a broken link ends the
  * chain where it is: what was read is kept, nothing is invented. A count is taken from the cache only while its file
  * has the same size and modification time.
- * kosmos#11233: `until` (ms, with `withRows` only) ends the walk after the first file whose first row is older than
- * it, for a caller that needs only the rows since then; omitted, the whole chain is read as before.
+ * kosmos#11233: `until` (ms, with `withRows` only) ends the walk after the first file whose first own (not carried) row
+ * is older than it, for a caller that needs only the rows since then; omitted, the whole chain is read as before.
  */
 function asideChain(projectId, agent, withRows, from, bornAt, until) {
   const file = threadFile(projectId, agent);
@@ -5754,7 +5754,9 @@ function asideChain(projectId, agent, withRows, from, bornAt, until) {
     ASIDE_META.set(next, { count: rows.length - carried, carried, continues: cont, born: recBorn, size: st ? st.size : -1, mtime: st ? st.mtimeMs : -1 });
     out.unshift(withRows ? { name: next, carried, messages: rows } : { name: next, carried, count: rows.length - carried });
     next = cont;
-    if (withRows && Number.isFinite(until) && rows.length && Date.parse(rows[0].at) < until) break;
+    // The file's OWN rows start after the ones it carried from the file before; when its first own row is older
+    // than `until`, every earlier file is older too.
+    if (withRows && Number.isFinite(until) && rows.length > carried && Date.parse(rows[carried].at) < until) break;
   }
   return out;
 }
@@ -6138,6 +6140,10 @@ function personWroteAt(agent) {
   return last;
 }
 
+/* kosmos#11233: per thread file, the person's times read from it (and its set-aside files back to `since`), kept while
+   the file's size and modification time are unchanged. */
+const PERSON_TIMES = new Map();
+
 /** kosmos#11233: the times (ms) the person wrote in ANY agent's direct conversation from `since` to `now`, for
     engine/activehours.js. Their own words only, as personWroteAt reads them (no `from`, not `automatic`). One
     unreadable thread is counted in `unreadable` and skipped; null only when the chats folder cannot be listed.
@@ -6151,25 +6157,41 @@ function personWritesSince(since, now = Date.now()) {
   }
   const times = [];
   let unreadable = 0;
+  const live = new Set();
   for (const f of files) {
     const m = DIRECT_THREAD_FILE.exec(f);
     if (!m) continue;
-    let thread;
-    try { thread = readThread(DIRECT, m[1]); } catch { unreadable += 1; continue; }
-    const current = Array.isArray(thread.messages) ? thread.messages : [];
-    let rows = current;
-    const first = current.length ? Date.parse(current[0] && current[0].at) : NaN;
-    if (thread.continues && !(Number.isFinite(first) && first < since)) {
-      // The files set aside at MAX_MESSAGES, back only as far as the window; chainRows counts a carried row once.
-      try { rows = chainRows(asideChain(DIRECT, m[1], true, thread.continues, thread.projectBornAt || null, since), current, thread.carried); }
-      catch { unreadable += 1; }
+    live.add(f);
+    let st = null;
+    try { st = fs.statSync(path.join(DIR(), f)); } catch { st = null; }
+    const known = PERSON_TIMES.get(f);
+    let mine;
+    if (known && st && known.size === st.size && known.mtime === st.mtimeMs && known.since <= since) {
+      mine = known.times;
+    } else {
+      let thread;
+      try { thread = readThread(DIRECT, m[1]); } catch { unreadable += 1; PERSON_TIMES.delete(f); continue; }
+      const current = Array.isArray(thread.messages) ? thread.messages : [];
+      let rows = current;
+      let whole = true;
+      const first = current.length ? Date.parse(current[0] && current[0].at) : NaN;
+      if (thread.continues && !(Number.isFinite(first) && first < since)) {
+        // The files set aside at MAX_MESSAGES, back only as far as the window; chainRows counts a carried row once.
+        try { rows = chainRows(asideChain(DIRECT, m[1], true, thread.continues, thread.projectBornAt || null, since), current, thread.carried); }
+        catch { unreadable += 1; whole = false; }
+      }
+      mine = [];
+      for (const msg of rows) {
+        if (!msg || (typeof msg.from === 'string' && msg.from) || msg.automatic === true) continue;
+        const at = Date.parse(msg.at);
+        if (Number.isFinite(at)) mine.push(at);
+      }
+      if (whole && st) PERSON_TIMES.set(f, { size: st.size, mtime: st.mtimeMs, since, times: mine });
+      else PERSON_TIMES.delete(f);
     }
-    for (const msg of rows) {
-      if (!msg || (typeof msg.from === 'string' && msg.from) || msg.automatic === true) continue;
-      const at = Date.parse(msg.at);
-      if (Number.isFinite(at) && at >= since && at <= now) times.push(at);
-    }
+    for (const at of mine) if (at >= since && at <= now) times.push(at);
   }
+  for (const f of PERSON_TIMES.keys()) if (!live.has(f)) PERSON_TIMES.delete(f);
   return { times, unreadable };
 }
 

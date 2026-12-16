@@ -26,8 +26,8 @@ function zoneOf(settings) {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
 }
 
-/** A function giving the hour (0-23) and minute of a time on the clock of `tz` (null: this computer's). One formatter
-    per reading, not one per message. */
+/** A function giving the hour (0-23) and minute of a time on the clock of `tz`, or of this computer when `tz` is null
+    or not a zone Intl knows. One formatter per reading, not one per message. */
 function clockFor(tz) {
   let fmt = null;
   if (tz) { try { fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }); } catch { fmt = null; } }
@@ -55,7 +55,10 @@ function personTimes(now = Date.now()) {
     if (dm === null) unreadable += 1; else times.push(...dm.times), unreadable += dm.unreadable;
   } catch { unreadable += 1; }
   try {
-    for (const r of require('./messages').readLog()) {
+    // record(), not readLog(): an unreadable log answers ok:false with no rows, which must not read as no posts.
+    const rec = require('./messages').record();
+    if (!rec || rec.ok !== true) unreadable += 1;
+    for (const r of (rec && Array.isArray(rec.rows) ? rec.rows : [])) {
       if (!r || r.kind !== 'post' || r.operator !== true) continue;
       const at = Date.parse(r.at);
       if (Number.isFinite(at) && at >= since && at <= now) times.push(at);
