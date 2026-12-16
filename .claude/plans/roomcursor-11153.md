@@ -14,17 +14,19 @@ Android); not reproduced on an iPhone.
    or when rows went and the page carries every row that stayed. Otherwise the older place is kept.
 2. `RoomRow.place`: the computer's `key` for the row, on every kind.
 3. `Board.placeAfter` / `Board.olderRefused`: after a 400, the place steps to the oldest row shown with a later stored time,
-   compared as text. Every refusal moves it, the last one too; at most 5 more reads in one pull, then Try again. The count
+   compared as text. Every refusal moves it, the last one too; at most 5 more reads in one pull, then Try again (a pull that meets an
+   archive move is made once more, as before, and counts afresh). The count
    of earlier rows is not touched. The rule agreed with Kano on #11153.
 4. `RoomStore.loadOlder` and `loadArchiveOlder` use it. Only a 400 steps; any other failure keeps the place.
 5. `RoomStore.refusedPlace`: no row shown is later. The next newest page's own place is taken.
 6. `loadOlderUIKit`: a read dropped because a re-read moved the place does not use up the list's one extra ask.
 7. #10673: `Board.pageReplaces`, the one place the replace rule is written; `refreshRoom` and `roomRowsDropped` call it.
 
-## Why a later place is always safe
+## Why a later place skips nothing
 
 The page before it holds every row sorting before it, so nothing unread is skipped; rows already shown come again and the
-merge is by id. A higher number at the refused time is never tried: the computer refuses "<at>|<k>" when it has no more
+merge is by id. One exception to the merge: a Kosmos line's id is its place, so a line whose number moved (a row sharing
+its exact time went) shows twice until the room is reopened, as #10664 already notes (review 1). A higher number at the refused time is never tried: the computer refuses "<at>|<k>" when it has no more
 than k rows of that time, so it refuses those too.
 
 ## archiveMoved
@@ -37,6 +39,11 @@ for the same thing, read later, so it replaces the estimate and does not undo it
 - The deleted post itself stays on screen until the room is reopened (#10664's gap, agreed with Kano).
 - The archive view with no later row shown keeps Try again: its newest page is read again when the archive's count moves or
   when it is opened again.
+- No later row to step to while several earlier pages are loaded (an older computer that sends no `key`, or times not in
+  plain ISO in Z): the newest page's place is taken, so earlier pulls re-read pages already shown before reaching new
+  messages. On the new list a page that adds no row gets one extra ask, then waits for the reader to scroll (review 1).
+  Better than the refusal for good it replaces.
+- A refused place with no later row, met by a read that finds the archive moved, can be freed one read later (review 1).
 - The route gives no code for this 400, so any 400 steps: up to 5 extra reads.
 - A row written later at exactly a shown row's stored time, ahead of it, makes that row's old key name the new row. Every
   cursor has this limit; stepping meets it a little more often (Kano, #11154).

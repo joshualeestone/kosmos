@@ -523,8 +523,9 @@ extension Board {
     // - the page is the whole live room (olderCount 0): nothing earlier is left to read;
     // - rows went (withoutGone) and the page carries every row that stayed, so it reaches at least as far back; or
     // - `refused` is the place kept: the computer refused it and no row shown has a later one (loadOlder).
-    // A place later than the one it replaces is always safe: the read before it brings rows already shown again, and the
-    // merge is by id. Not seen here: the oldest row shown went and earlier pages are loaded, as the newest page does not
+    // A place later than the one it replaces skips nothing unread: the read before it brings rows already shown again, and
+    // the merge is by id (a Kosmos line's id is its place, so one whose number moved shows twice, as withoutGone says).
+    // Not seen here: the oldest row shown went and earlier pages are loaded, as the newest page does not
     // reach it. loadOlder recovers from that when the computer refuses the place (olderRefused).
     static func refreshRoom(_ shown: [RoomRow]?, older: (count: Int, cursor: String?)?, page: RoomPage, refused: String? = nil)
         -> (rows: [RoomRow], older: (count: Int, cursor: String?)) {
@@ -542,8 +543,8 @@ extension Board {
     // kosmos#11153: how many places after a refused one a single pull reads before it says Try again.
     static let olderSteps = 5
 
-    // kosmos#11153 (one rule for both phones; Android's is RoomsLogic.kt placeAfter): the place to read earlier messages
-    // from once the computer refused `refused`, because the row it named has gone: the oldest row shown with a LATER stored
+    // kosmos#11153 (one rule for both phones; Android's, kosmos#11154, is placeAfter in RoomsLogic.kt): the place to read
+    // earlier messages from once the computer refused `refused`, because the row it named has gone: the oldest row shown with a LATER stored
     // time, compared as text, the computer's own order. Never a higher number at the same time: the computer refuses
     // "<at>|<k>" when it has no more than k rows of that time, so it refuses those too. Nothing is skipped, as the page
     // before a later time holds every row of the refused one. nil when no row shown is later, or when a time is not in the
@@ -567,8 +568,10 @@ extension Board {
 
     // kosmos#11153: what an earlier-messages read does when the computer refuses the place it read from (a 400). `nth` is
     // which refusal of this one pull it is, from 1. The place moves on EVERY refusal, the last one too, so Try again starts
-    // at a new place and gets further; only olderSteps more reads are made by themselves. `place` nil: no row shown is
-    // later, so the place stays, and the newest page's next read gives a new one (refreshRoom's `refused`).
+    // at a new place and gets further; only olderSteps more reads are made by themselves (loadOlder counts afresh in the one
+    // repeat it makes after an archive move). `place` nil: no row shown is
+    // later, so the place stays, and the newest page's next plain read gives a new one (refreshRoom's `refused`; a read that
+    // finds the archive moved can leave it to the one after).
     static func olderRefused(_ cursor: String, nth: Int, rows: [RoomRow]) -> (place: String?, again: Bool) {
         let next = placeAfter(cursor, in: rows)
         return (next, next != nil && nth <= olderSteps)
