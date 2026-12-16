@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.61",
+  "lastProd": "0.8.62",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5559,7 +5559,12 @@
       "icon": "chat",
       "rank": 2,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.62",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     },
     {
       "title": "A question says Question, not Issue",
@@ -5567,7 +5572,12 @@
       "icon": "spark",
       "rank": 1,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.62",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     },
     {
       "title": "Agents can correct what they posted",
@@ -5575,7 +5585,12 @@
       "icon": "swarm",
       "rank": 3,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.62",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     },
     {
       "title": "Clearer words when Claude sign-in fails",
@@ -5583,7 +5598,12 @@
       "icon": "shield",
       "rank": 4,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.62",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     },
     {
       "title": "kosmos post --corrects",
@@ -5592,7 +5612,11 @@
       "rank": 218,
       "notesOnly": true,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     },
     {
       "title": "kosmos reply --pin",
@@ -5601,7 +5625,11 @@
       "rank": 219,
       "notesOnly": true,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     },
     {
       "title": "The task list leaves out finished tasks",
@@ -5610,7 +5638,11 @@
       "rank": 220,
       "notesOnly": true,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     },
     {
       "title": "Quiet tasks show their last message",
@@ -5619,7 +5651,11 @@
       "rank": 221,
       "notesOnly": true,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     },
     {
       "title": "kosmos feedback day --hours",
@@ -5628,10 +5664,14 @@
       "rank": 222,
       "notesOnly": true,
       "since": "0.8.62",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.62",
+        "windows": "0.8.62"
+      }
     }
   ],
-  "lastProdWin": "0.8.61",
+  "lastProdWin": "0.8.62",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
