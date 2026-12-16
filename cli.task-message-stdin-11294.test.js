@@ -204,11 +204,13 @@ test('#11294 review 1: with Kosmos down, piped words are read and kept once, fro
   for (const [label, run] of runs) {
     const words = 'kept while down ' + label;
     const r = await run(words);
-    assert.notEqual(r.code, 0, label + ': ' + r.text);
-    const m = r.text.match(/The piped message (?:was not sent|may not have been sent)[;,][^\n]*?saved at (\S+?)(?:,|\s|$)/);
+    /* Review 2: nothing listens, so it surely did not arrive: exit 1 and "was not sent", never the maybe. */
+    assert.equal(r.code, 1, label + ': ' + r.text);
+    const m = r.text.match(/The piped message was not sent; it is saved at (\S+)/);
     assert.ok(m, label + ': no saved copy while down: ' + r.text);
     assert.equal((r.text.match(/saved at/g) || []).length, 1, label + ': kept exactly once: ' + r.text);
     assert.equal(fs.readFileSync(m[1], 'utf8'), words, label + ': the copy holds the words');
+    assert.ok(r.text.trim().indexOf('The piped message') > 0, label + ': the reason comes before the copy: ' + r.text);
     fs.rmSync(m[1], { force: true });
   }
 });
