@@ -120,6 +120,7 @@ function quietEndingIn(ms) {
 // kosmos#11259: quiet hours end when a test says so, never on a real-time wait. A test sets them to end a minute ahead
 // (no reply over HTTP is that slow), then this moves the module's clock just past the end and asks the hold at once.
 // `macInUse`: a Mac is seen in use on the new clock first, as its page would on its next poll.
+// The sends that follow are synchronous here (no icon-number source is set), so a test may check them straight after.
 function endQuiet({ macInUse = false } = {}) {
   const t = Date.now() + shift;
   shift += Math.floor(t / 3600000) * 3600000 + 3600000 - t + 10;
@@ -202,6 +203,16 @@ test('the computer slept past the end: the hold wakes, asks again, and sends; wh
   phonenotify.setClock(() => later);
   await until(() => ids().length > 0, 5000);   // the next 50 ms wake, however late a busy machine runs it
   assert.deepEqual(ids(), [id], 'did not send after the end');
+});
+
+test('the hold\'s own timer sends at the end, with no wake in between', async () => {
+  quietEndingIn(AHEAD);
+  const id = await reply('ada', 'Done');
+  shift += AHEAD - 50;   // the module's clock moves to 50 ms before the end
+  phonenotify.quietRecheck();   // the hold arms its timer for the 50 ms left (the 5-minute wake is longer)
+  assert.equal(phonenotify.quietHeldForTests(), 1, 'sent before the end');
+  await until(() => ids().length > 0, 5000);
+  assert.deepEqual(ids(), [id], 'the timer did not send at the end');
 });
 
 test('the person wrote to the agent while it waited: not sent', async () => {
@@ -296,6 +307,7 @@ test('at the end, a Mac in use gets its chance first, as for any answer', async 
     quietEndingIn(AHEAD);
     await reply('ada', 'Done');
     endQuiet({ macInUse: true });   // quiet hours end now, with the Mac in use: the push waits for it (600 ms)
+    assert.equal(phonenotify.quietHeldForTests(), 0, 'quiet hours did not end, so this proved nothing about the Mac');
     assert.deepEqual(ids(), [], 'the push went at once though a Mac was in use');
     assert.equal(phonenotify.macShown('ada'), 1, 'the Mac had nothing of ada\'s waiting');
     await wait(800);   // past the Mac's 600 ms
@@ -309,7 +321,7 @@ test('the icon number is counted again when an answer starts waiting, and when o
   try {
     quietEndingIn(AHEAD);
     await reply('ada', 'Done');
-    await until(() => asked > 0, 10000);   // BADGE_SETTLE_MS (2.5 s) and a busy machine's delay
+    await until(() => asked > 0, 10000);   // the recount, however late a busy machine runs it
     assert.ok(asked > 0, 'holding an answer did not count the icon number again');
     asked = 0;
     phonenotify.macShown('ada');
