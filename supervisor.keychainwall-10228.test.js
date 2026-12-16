@@ -464,10 +464,11 @@ test('behind the wall the agents\' own homes cannot be read; an agy agent\'s own
 const LOG_SEARCH_CAP = 5000;
 /* One non-empty file under `folder` that opens outside the wall, searched a few folders deep (the power log keeps its
    files under Library/, none at the top), or null. Links are neither followed nor returned; at most LOG_SEARCH_CAP
-   entries are looked at, so a large tree with nothing openable costs a bounded walk. */
+   entries are looked at, so a large tree with nothing openable costs a bounded walk. Last name first: the log store's
+   names count upward and macOS removes the oldest, so the first name is the next file to go (kosmos#11302). */
 function openableFileUnder(folder, depth = 4, budget = { left: LOG_SEARCH_CAP }) {
   let names = [];
-  try { names = fs.readdirSync(folder).sort(); } catch { return null; }
+  try { names = fs.readdirSync(folder).sort().reverse(); } catch { return null; }
   for (const name of names) {
     if (--budget.left < 0) return null;
     const file = nodePath.join(folder, name);
@@ -504,15 +505,42 @@ test('#10260: each log folder is a folder on this computer, and the folder above
   const beside = spawnSync(exe, [...args, '/bin/ls', '/private/var/db'], { encoding: 'utf8' });
   assert.equal(beside.status, 0, 'ON: the folder above the log store still lists');
 });
+/* kosmos#11302: the file and the control's read of it. macOS can remove a log file between the search and the read, so a
+   read that fails is tried once more on a fresh search. Null when there is no file to read. */
+function controlRead(folder, find = openableFileUnder) {
+  let got = null;
+  for (let i = 0; i < 2; i++) {
+    const file = find(folder);
+    if (!file) return got;
+    const run = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/head', '-c', '1', file], { encoding: 'buffer' });
+    got = { file, run };
+    if (run.status === 0) return got;
+  }
+  return got;
+}
+test('#11302: a log file removed between the search and the read is looked for again', { skip: LOG_SANDBOX_SKIP }, () => {
+  const dir = fs.mkdtempSync(nodePath.join(SANDBOX, 'Logs-'));
+  for (const n of ['0001', '0002', '0003']) fs.writeFileSync(nodePath.join(dir, n), 'x');
+  assert.equal(nodePath.basename(openableFileUnder(dir)), '0003', 'the newest, not the next one to be removed');
+  let searches = 0;
+  const got = controlRead(dir, (d) => { const f = openableFileUnder(d); if (++searches === 1) fs.unlinkSync(f); return f; });
+  assert.equal(got.run.status, 0, String(got.run.stderr));
+  assert.equal(nodePath.basename(got.file), '0002');
+  assert.equal(searches, 2);
+  // Gone both times: the failed read comes back, for the control to say so.
+  assert.notEqual(controlRead(dir, () => nodePath.join(dir, 'never')).run.status, 0);
+  assert.equal(controlRead(fs.mkdtempSync(nodePath.join(SANDBOX, 'NoLogs-'))), null);
+});
 for (const folder of require('./engine/keychainwall').LOG_FOLDERS) {
-  const file = LOG_SANDBOX_SKIP ? null : openableFileUnder(folder);
-  const skip = LOG_SANDBOX_SKIP || (file ? false : `no file under ${folder} can be opened outside the wall here, so a refusal inside would prove nothing`);
+  const skip = LOG_SANDBOX_SKIP || (openableFileUnder(folder) ? false : `no file under ${folder} can be opened outside the wall here, so a refusal inside would prove nothing`);
   test(`#10260: behind the wall a file under ${folder} cannot be opened and the folder cannot be listed; outside the wall, in the same run, the file opens`, { skip }, () => {
     const { wordsFor } = require('./engine/keychainwall');
     const [exe, ...args] = wordsFor(fs.mkdtempSync(nodePath.join(SANDBOX, 'Keychains-')), HOMES);
     // CONTROL first: the same read, in a sandbox that refuses nothing, takes its one byte.
-    const control = spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/head', '-c', '1', file], { encoding: 'buffer' });
-    assert.equal(control.status, 0, `CONTROL: outside the wall a file under ${folder} opens`);
+    const found = controlRead(folder);
+    assert.ok(found, `CONTROL: a file under ${folder} opened when this file loaded and none does now`);
+    const { file, run: control } = found;
+    assert.equal(control.status, 0, `CONTROL: outside the wall a file under ${folder} opens (${String(control.stderr).trim()})`);
     assert.equal(control.stdout.length, 1, 'CONTROL: and gives its one byte');
     const inside = spawnSync(exe, [...args, '/usr/bin/head', '-c', '1', file], { encoding: 'buffer' });
     assert.notEqual(inside.status, 0, `ON: the open under ${folder} is refused`);
