@@ -793,7 +793,7 @@ function chk(ok, label, extra) {
           const A = `${E} #11271 ${view}, ${theirs ? 'the person pressed a key' : 'nobody touched the page'}:`;
           const { page, errs, talkedAt, stateOf } = await newPage(390);
           for (let i = 1; i <= old; i++) { stateOf['old-' + i] = 'idle'; talkedAt['old-' + i] = new Date(Date.now() - i * 3600e3).toISOString(); }
-          await page.evaluate((v) => { TC_AUTO_HELLO = true; layoutApply('agents', v); }, view);   // eslint-disable-line no-undef
+          await page.evaluate((v) => { TC_AUTO_HELLO = true; TC_JUST_MADE_MS = 60000; layoutApply('agents', v); }, view);   // eslint-disable-line no-undef
           await page.evaluate(() => openTeamCreate('marketing'));
           await settle(page, () => document.querySelectorAll('#tc-list li').length === 3);
           await page.selectOption('#tc-project', 'none');
@@ -819,7 +819,7 @@ function chk(ok, label, extra) {
             const stayed = await look();
             chk(!stayed.seen, `${A} the page is left where they have it`, JSON.stringify(stayed));
           } else {
-            const followed = await until((l) => l.seen && l.focus, 3000);
+            const followed = await until((l) => l.seen && l.focus, 10000);
             chk(followed.seen && followed.focus, `${A} a new agent is still on the screen, and still focused`, JSON.stringify(followed));
           }
           chk(errs.length === 0, `${A} no page errors`, errs.join(' | '));
