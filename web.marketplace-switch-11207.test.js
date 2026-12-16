@@ -43,7 +43,7 @@ test('#11207: it sits in Settings > Advanced, hidden until read, and its words n
   const row = adv.slice(adv.indexOf('id="mkt-row"'), adv.indexOf('id="mkt-msg"'));
   assert.match(row, /<button class="toggle" id="mkt-toggle" role="switch" aria-label="Open the marketplace when I create a team" hidden>/);
   assert.doesNotMatch(row, /by default/i);
-  assert.match(row, /Teams with their work already planned, and ready-made single agents, are not offered\./);   // what engine/catalogue.js holds back
+  assert.match(row, /With this off, [^.]*, without the marketplace's single agents or its teams with their work already planned\./);   // what engine/catalogue.js holds back
 });
 
 test('#11207: a readable setting draws its position and says nothing', () => {
@@ -87,6 +87,19 @@ test('#11207: a refused save leaves the switch where it was and says so', async 
   const h = harness(() => ({ status: 400, body: { error: 'x' } }));
   await h.P.marketSettingClick();
   assert.deepEqual(h.look(), { hidden: false, checked: 'false', msg: 'We could not save that setting.' });
+});
+
+test('#11207: no answer at all to a save or a read says so, and the next press still saves', async () => {
+  let up = false;
+  const h = harness((init) => { if (!up) throw new TypeError('Failed to fetch'); return { body: { on: JSON.parse(init.body).on, ok: true } }; });
+  await h.P.marketSettingClick();
+  assert.deepEqual(h.look(), { hidden: false, checked: 'false', msg: 'We could not save that setting.' });
+  up = true;
+  await h.P.marketSettingClick();
+  assert.deepEqual(h.look(), { hidden: false, checked: 'true', msg: '' });
+  up = false;
+  await h.P.refreshMarketSetting();
+  assert.equal(h.look().hidden, true);
 });
 
 test('#11207: a read that lands during a save does not leave the old position drawn', async () => {
