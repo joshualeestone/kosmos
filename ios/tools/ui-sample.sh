@@ -99,7 +99,7 @@ done
 #   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this plain-arm run only).
 # kosmos#9815: a class in ios/KosmosUITests/ that is not on this list (or the --uikit one) must be on
 #   ios/tools/ui-not-on-ci.txt with its reason, or ios.ui-classes-on-ci-9815.test.js fails.
-classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 RoomCorrectsUITests:2 KeyboardSlideUITests:6 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:3 SendMovesOnceUITests:3 EndPullUITests:8 WarmReturnChatUITests:6 TextSetupUITests:9 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
+classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 RoomCorrectsUITests:2 KeyboardSlideUITests:6 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:3 SendMovesOnceUITests:3 EndPullUITests:8 WarmReturnChatUITests:6 TextSetupUITests:9 WebFileUITests:2 AccountScreenUITests:4 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
@@ -290,7 +290,7 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#9863: a project room whose reads fail, KOSMOS_SAMPLE_ROOM_READFAIL; kosmos#11129: a room's pins and its Unpin,
   #   a room post's long-press sheet with Pin to the top, a direct conversation's current decision and its message sheet
   #   with Pin), kept as design shots (UI_SAMPLE_SHOTS above). This arm only: only its jobs set UI_SAMPLE_SHOTS.
-  classes="$classes DesignShotsUITests:7"
+  classes="$classes DesignShotsUITests:8"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`

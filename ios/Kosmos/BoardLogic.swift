@@ -2897,6 +2897,39 @@ enum Board {
         return named || markup
     }
 
+    // kosmos#11267 (Josh 12-16): the files of one message that a full-screen viewer swipes through, in the order the message
+    // shows them, and where the tapped one is among them. Every file Quick Look shows takes part (pictures, PDFs,
+    // documents), so "3 of 6" counts what the person sees on the message; left out are a file the Mac no longer holds
+    // (nothing to open) and a web page or markup file (shown by WebFileView, never by Quick Look, kosmos#8953). A file the
+    // message names twice is swiped once, at its first place. Nil when there is nothing to swipe to (one file, or the
+    // tapped one is left out): it opens alone, as before.
+    static func swipeFiles(_ files: [Attachment], tapped: Attachment) -> (files: [Attachment], start: Int)? {
+        var seen = Set<String>()
+        let list = files.filter { $0.gone == nil && !isWebDocument(name: $0.name, type: $0.type) && seen.insert($0.id).inserted }
+        guard list.count > 1, let start = list.firstIndex(where: { $0.id == tapped.id }) else { return nil }
+        return (list, start)
+    }
+
+    // kosmos#11267: the note shown in the swipe in place of a file that could not be fetched.
+    static func swipeNotFetched(_ name: String) -> String {
+        "\(name) could not be opened. Close this and tap the file to try again."
+    }
+
+    // kosmos#11267: where the viewer is, as its title says it.
+    static func swipePlace(_ index: Int, of count: Int) -> String { "\(index + 1) of \(count)" }
+
+    // kosmos#11267: the order the other files are fetched in once the tapped one is shown: nearest first, the next one
+    // before the one before it at each distance, so a swipe either way finds its file already there or on its way.
+    static func swipeFetchOrder(start: Int, count: Int) -> [Int] {
+        guard count > 0, (0..<count).contains(start) else { return [] }
+        var order: [Int] = []
+        for d in 1..<max(count, 1) {
+            if start + d < count { order.append(start + d) }
+            if start - d >= 0 { order.append(start - d) }
+        }
+        return order
+    }
+
     // kosmos#8953: how the phone shows a web page or markup file, now that it is opened here (WebFileView), never on the
     // board. A page, an SVG and a web archive are drawn by a web view that loads nothing; XML is shown as text; MHTML and
     // a compressed SVG have no reader on the phone, so they are offered to Share.

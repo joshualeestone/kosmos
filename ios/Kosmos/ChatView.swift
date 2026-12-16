@@ -189,6 +189,7 @@ struct ChatView: View {
     @State private var previewURL: URL?
     // The file Quick Look was given, kept apart so its removal never depends on which value a closure captured.
     @State private var openedFile: URL?
+    @StateObject private var swipe = MessageFilesViewer()   // kosmos#11267: a message's files, swiped through
     // Bumped when the arm window or the answered lock ends, so the buttons redraw then.
     @State private var tick = 0
     // kosmos#7071: the + beside the composer (kosmos#7596: Camera, Photos or Files).
@@ -578,6 +579,7 @@ struct ChatView: View {
             fileStates = [:]
             previewURL = nil
             openedFile = nil
+            swipe.close()   // kosmos#11267
             armed = nil
             unsureKey = nil
             pressLine = nil
@@ -1346,7 +1348,7 @@ struct ChatView: View {
                     // Heard in the files bubble's own label, so not a second time here.
                     if let head, !headsHidden.contains(row.id) { ReplyHeadLine(head: head).accessibilityHidden(true) }
                     FilesBubble(text: Board.wordsShown(row.text, files: row.attachments), files: row.attachments,
-                                thumbnails: client.thumbnails, states: fileStates, widthShare: widthShare, open: openFile, mine: mine,
+                                thumbnails: client.thumbnails, states: fileStates, widthShare: widthShare, open: { openFile($0, among: row.attachments) }, mine: mine,
                                 faded: false,
                                 spoken: filesSpoken(row, head: head, mine: mine),
                                 actions: (row.answerable(by: agent.session) ? replyActionList(row) : [])
@@ -1626,17 +1628,21 @@ struct ChatView: View {
     // Fetched from the Mac through the kept sign-in, then shown in the system's Quick Look (share, save and print).
     // One file at a time: a second tap while one is on its way does nothing, so a fetched file is never replaced
     // before it is shown (and removed when it closes).
-    private func openFile(_ f: Board.Attachment) {
-        guard f.gone == nil, !fileStates.values.contains(.loading), previewURL == nil else { return }   // kosmos#11014
+    // kosmos#11267: `among` is the message's files; with more than one to show, the viewer swipes through them
+    // (MessageFilesViewer), else the file opens alone as before.
+    private func openFile(_ f: Board.Attachment, among: [Board.Attachment]) {
+        guard f.gone == nil, !fileStates.values.contains(.loading), previewURL == nil, !swipe.isOpen else { return }   // kosmos#11014
         fileStates[f.id] = .loading
         let opened = epoch
+        let many = Board.swipeFiles(among, tapped: f)
         Task {
             let file = await client.fetchFile(f)
             guard opened == client.chatEpoch else { if let file { client.closed(file) }; return }
             fileStates[f.id] = file == nil ? .failed : .ready
             guard let file else { return }
             // Left the chat while it came: nothing will show it, so it goes now.
-            if visible { openedFile = file; previewURL = file } else { client.closed(file) }
+            guard visible else { client.closed(file); return }
+            if let many { swipe.open(many.files, start: many.start, first: file, client: client) } else { openedFile = file; previewURL = file }
         }
     }
 

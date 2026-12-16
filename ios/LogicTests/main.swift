@@ -8451,5 +8451,33 @@ do {
           "the open strip gives wrapped words 4 pt above and below, and leaves one line where it was")
     check(Board.dmPinFocusSet > 0 && Board.dmPinFocusSet * 10 <= Board.dmPinFocusWindow, "focus is set after its clear, well inside the request's window (a tenth of it at most)")
 }
+// kosmos#11267: the files one full-screen viewer swipes through, its "3 of 6", and the order the rest are fetched in.
+do {
+    func f(_ id: String, _ name: String, _ type: String, gone: String? = nil) -> Board.Attachment {
+        var a = Board.Attachment(id: id, name: name, type: type, size: 1, kind: type.hasPrefix("image/") ? "image" : "other",
+                                 url: "/api/attachment/" + id, preview: nil)
+        a.gone = gone
+        return a
+    }
+    let p1 = f("1", "one.jpg", "image/jpeg"), p2 = f("2", "two.png", "image/png"), pdf = f("3", "deck.pdf", "application/pdf")
+    let page = f("4", "site.html", "text/html"), lost = f("5", "lost.jpg", "image/jpeg", gone: "removed"), p3 = f("6", "three.heic", "image/heic")
+    let msg = [p1, page, p2, lost, pdf, p3]
+    let s = Board.swipeFiles(msg, tapped: pdf)
+    check(s?.files.map(\.id) == ["1", "2", "3", "6"] && s?.start == 2,
+          "pictures and other Quick Look files swipe in the message's order; a web page and a file the Mac lost are left out")
+    check(Board.swipeFiles(msg, tapped: page) == nil && Board.swipeFiles(msg, tapped: lost) == nil,
+          "a web page, or a lost file, opens alone as before (never into the swipe)")
+    check(Board.swipeFiles([p1, page], tapped: p1) == nil && Board.swipeFiles([p1], tapped: p1) == nil,
+          "with nothing else to swipe to, the file opens alone")
+    check(Board.swipeFiles([p1, p2, p1], tapped: p1)?.files.map(\.id) == ["1", "2"] && Board.swipeFiles([p1, p2, p1], tapped: p1)?.start == 0,
+          "a file the message names twice is swiped once, at its first place")
+    check(Board.swipeFiles([p1, p2], tapped: p2)?.start == 1, "the control: it starts at the one tapped, not the first")
+    check(Board.swipePlace(2, of: 6) == "3 of 6" && Board.swipePlace(0, of: 2) == "1 of 2", "the viewer's place counts from one")
+    check(Board.swipeFetchOrder(start: 2, count: 6) == [3, 1, 4, 0, 5] && Board.swipeFetchOrder(start: 0, count: 3) == [1, 2]
+          && Board.swipeFetchOrder(start: 3, count: 4) == [2, 1, 0],
+          "the rest are fetched nearest first, the next before the one before at each distance, each once, never the tapped one")
+    check(Board.swipeFetchOrder(start: 0, count: 1) == [] && Board.swipeFetchOrder(start: 5, count: 3) == [] && Board.swipeFetchOrder(start: 0, count: 0) == [],
+          "nothing to fetch for one file or a place outside the list")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

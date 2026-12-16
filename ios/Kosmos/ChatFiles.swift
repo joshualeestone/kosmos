@@ -1,4 +1,5 @@
 import SwiftUI
+import QuickLook   // kosmos#11267: MessageFilesViewer
 
 // kosmos#7016 (slice 3b, part 2): a file an agent sent, as a card inside its bubble that opens in Quick Look, built to
 // Mona Lisa's slice 3b spec, section 3, and the board's pjAttachmentCard. What a row's files are and how they are named
@@ -373,5 +374,119 @@ struct FileCard: View {
             // kosmos#11014: so does a file the Mac no longer holds, in place of an earlier tap's failure (openFile refuses it).
             Text(Board.attachmentMeta(file)).font(.caption).foregroundColor(file.incomplete || file.gone != nil ? Palette.dangerWord : Palette.secondary).lineLimit(file.incomplete || file.gone != nil ? nil : lines)   // the warning is never cut off
         }
+    }
+}
+
+// kosmos#11267 (Josh 12-16): a message's files in one full-screen Quick Look, swiped left and right in the message's order,
+// starting at the one tapped, its title saying where the person is ("3 of 6"). Which files take part is
+// Board.swipeFiles; one file alone still opens through filePreview, as before.
+//
+// The tapped file is fetched before the viewer opens (its card shows that); the others are fetched after, nearest first
+// (Board.swipeFetchOrder), one at a time, so opening is as quick as opening one file. A page whose file has not come
+// yet shows Quick Look's own wait and is drawn when it comes. A file that could not be fetched shows a short note
+// instead (BoardClient.notFetched). Every file it fetched is removed from the phone when it closes, as one file is.
+@MainActor
+final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+    private final class Item: NSObject, QLPreviewItem {
+        var previewItemURL: URL?
+        let previewItemTitle: String?
+        init(title: String) { previewItemTitle = title }
+    }
+
+    private var files: [Board.Attachment] = []
+    private var items: [Item] = []
+    private var kept: [URL] = []
+    private var asked = Set<Int>()   // pages Quick Look asked for before their file came: drawn again when it comes
+    private weak var controller: QLPreviewController?
+    private var fetching: Task<Void, Never>?
+    private var watch: Timer?
+    private var client: BoardClient?
+    private var epoch = 0
+    @Published private(set) var isOpen = false
+
+    // Shows `list` from `start`, whose file `first` is already fetched; the rest are fetched while it is open.
+    func open(_ list: [Board.Attachment], start: Int, first: URL, client: BoardClient) {
+        guard !isOpen, list.indices.contains(start), let top = Self.topController() else { client.closed(first); return }
+        self.client = client
+        epoch = client.chatEpoch
+        files = list
+        items = list.indices.map { Item(title: Board.swipePlace($0, of: list.count)) }
+        items[start].previewItemURL = first
+        kept = [first]
+        asked = []
+        let ql = QLPreviewController()
+        ql.dataSource = self
+        ql.delegate = self
+        ql.currentPreviewItemIndex = start
+        controller = ql
+        isOpen = true
+        top.present(ql, animated: true)
+        // Quick Look says nothing when the person swipes, so the page shown is looked at while it is open: one that was
+        // asked for before its file came is drawn again once the file is there.
+        watch = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.redrawIfCome() }
+        }
+        let order = Board.swipeFetchOrder(start: start, count: list.count)
+        fetching = Task { [weak self] in
+            for i in order {
+                guard let self, self.isOpen, !Task.isCancelled else { return }
+                let got = await client.fetchFile(list[i])
+                guard self.isOpen, !Task.isCancelled, self.epoch == client.chatEpoch else { if let got { client.closed(got) }; return }
+                guard let file = got ?? client.notFetched(list[i]) else { continue }
+                self.items[i].previewItemURL = file
+                self.kept.append(file)
+                if self.controller?.currentPreviewItemIndex == i { self.asked.remove(i); self.controller?.refreshCurrentPreviewItem() }
+            }
+        }
+    }
+
+    // Signed out, another account or another computer, or the screen reset: closed at once, and its files go.
+    func close() {
+        guard isOpen else { return }
+        controller?.dismiss(animated: false)
+        finish()
+    }
+
+    private func redrawIfCome() {
+        guard let ql = controller else { return }
+        let i = ql.currentPreviewItemIndex
+        if asked.contains(i), items.indices.contains(i), items[i].previewItemURL != nil {
+            asked.remove(i)
+            ql.refreshCurrentPreviewItem()
+        }
+    }
+
+    private func finish() {
+        fetching?.cancel(); fetching = nil
+        watch?.invalidate(); watch = nil
+        for f in kept { client?.closed(f) }
+        kept = []; items = []; files = []; asked = []
+        controller = nil
+        isOpen = false
+    }
+
+    nonisolated func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+        MainActor.assumeIsolated { items.count }
+    }
+
+    nonisolated func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+        MainActor.assumeIsolated {
+            let item = items.indices.contains(index) ? items[index] : Item(title: "")
+            if item.previewItemURL == nil { asked.insert(index) }
+            return item
+        }
+    }
+
+    nonisolated func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        MainActor.assumeIsolated { finish() }
+    }
+
+    // The screen showing now, to present over: the key window's top presented controller.
+    private static func topController() -> UIViewController? {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first { $0.isKeyWindow }
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        return top
     }
 }

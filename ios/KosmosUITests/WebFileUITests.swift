@@ -123,4 +123,31 @@ final class WebFileUITests: XCTestCase {
         app.buttons["Done"].tap()
         probe.listener.cancel()
     }
+
+    // kosmos#11267 (Josh 12-16): a message's files open in one viewer that swipes between them. Cleo's sample message with
+    // four photos and a PDF (KOSMOS_SAMPLE_PHOTOS=1); each sample file arrives 1.5 s late (KOSMOS_SAMPLE_FILE_DELAY_MS), so
+    // the pages swiped to come after the viewer is open, as from a real computer. The title says where the person is.
+    func testAMessagesFilesSwipeInOneViewer() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_PHOTOS": "1",
+                                 "KOSMOS_SAMPLE_FILE_DELAY_MS": "1500"]
+        app.launch()
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Venue 2.jpg")).firstMatch
+        if !card.waitForExistence(timeout: 15) { app.swipeDown() }
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "Venue 2.jpg's card is not in Cleo's chat")
+        card.tap()
+        let place = { (words: String) in app.staticTexts[words].firstMatch }
+        XCTAssertTrue(place("2 of 5").waitForExistence(timeout: 20), "the viewer did not open on the photo tapped, saying 2 of 5")
+        shot(app, "11267-opened-2-of-5")
+        app.swipeLeft()
+        XCTAssertTrue(place("3 of 5").waitForExistence(timeout: 10), "a swipe left did not go to the next file (3 of 5)")
+        Thread.sleep(forTimeInterval: 2.5)   // its file comes 1.5 s late: the page is drawn again when it does
+        shot(app, "11267-swiped-3-of-5")
+        app.swipeRight(); app.swipeRight()
+        XCTAssertTrue(place("1 of 5").waitForExistence(timeout: 10), "two swipes right did not reach the first file (1 of 5)")
+        // The control: the title follows the page, so "2 of 5" is no longer shown on the first.
+        XCTAssertFalse(place("2 of 5").exists, "the title still says 2 of 5 on the first file")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 10) && card.isHittable, "Done did not come back to the same place in the chat")
+    }
 }
