@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomcorrects-11180
-diff_hash: 2c045ba0accdebb2f5e705838e48c41978815f293c0f8d613897cbee74927153
+diff_hash: 7762cb8bac09fa074076681ddaca29426a34c4120700de1009858b93cd0a6931
 validation: focused (iPhone room logic suite 1465 of 1465 after review 1; Android RoomsLogicTest 43 of 43 and RegexFlagGuardTest 2 of 2; RoomCorrectsUITests 2 of 2 on a simulator, again after its CI scroll was dropped; tools/pre-pr.sh passed what it runs, 82 test files and the gates, at 75e29cf196); the whole suite runs in CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-16T02:55:15Z
+timestamp: 2026-12-16T03:09:53Z
 iterations: 2
 converged: true
 ---
@@ -48,3 +48,10 @@ came into view). Two kept as cosmetic or already recorded. [BLOCKER] count over 
 The UI test's scroll for a second design shot timed out on CI's UIKit-list arm (405 s, twice). The scroll and its
 design shots are out of the test; its label checks, which passed on CI, are unchanged, and it passes 2 of 2 locally.
 Test-only change; the reviewed product code is unchanged.
+
+### Rebase onto 3a6c8bf226, resolved by hand
+
+main's room-drop change (roomdropand-10664) added `atRaw` to the Android room Row; the field list and the post
+construction in RoomsLogic.kt conflicted. Resolved keeping both sides. Re-reviewed 1 round (Sonnet): no BLOCKER,
+MAJOR or MINOR; merges, `withoutGone` and `copy` keep the new fields, and a dropped target shows the plain words with
+no jump. After the rebase: iPhone room logic PASS 1494/1494; Android RoomsLogicTest 49/49, RegexFlagGuardTest 2/2.
