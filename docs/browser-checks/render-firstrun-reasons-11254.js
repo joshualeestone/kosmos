@@ -136,6 +136,9 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
     got.stayed = await page.evaluate(async () => {
       const body = document.querySelector('#firstrun .fr-body'); body.scrollTop = 0;
       const asked = window.__asked; await new Promise((r) => setTimeout(r, 300));
+      // One stretch of reads that get no answer, then the same reason again.
+      const was = window.__a; window.__a = {}; await new Promise((r) => setTimeout(r, 100));
+      window.__a = was; await new Promise((r) => setTimeout(r, 200));
       return { asked: window.__asked - asked, top: body.scrollTop };
     });
     // The person's own Stop, with the board answering "stopped" from then on: nothing is brought into view.
@@ -192,7 +195,7 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
         if (c[6]) {
           check(`${engine} ${width}x${height} ${c[0]}: ${c[1]}: a person who scrolls away is left there while the page keeps asking`,
             !jumped.length && asked > 0, `asked again ${asked} times${jumped.length ? ' ' + JSON.stringify(jumped) : ''}`);
-          check(`${engine} ${width}x${height} ${c[0]}: ${c[1]}: the person's own Stop does not move the page`, !pulled.length, pulled.length ? JSON.stringify(pulled) : '');
+          check(`${engine} ${width}x${height} ${c[0]}: ${c[1]}: the person's own Stop brings nothing into view`, !pulled.length, pulled.length ? JSON.stringify(pulled) : '');
         }
       }
       check(`${engine} ${width}x${height}: no page errors`, !errors.length, errors.slice(0, 2).join(' | '));
