@@ -77,6 +77,18 @@ test('#11311: rows are blanked in place, and text outside the box is untouched',
   assert.deepEqual(got.slice(3, 11), ['❯\u00a0', '', '', '', '', '', '', '']);
 });
 
+test('#11311: a dialog drawn under a box left on the screen still reads as asking', () => {
+  for (const box of [inBox(['hello']), underEdge(['hello', 'you'])]) {
+    const left = box.trimEnd();
+    assert.equal(stateOf(left), 'idle', 'CONTROL: the box alone');
+    for (const dialog of [['Do you want to proceed?', '❯ 1. Yes', '  2. No'], [RULE, 'Do you want to proceed?', '❯ 1. Yes', '  2. No', '', 'Esc to cancel']]) {
+      const screen = [left, ...dialog].join('\n');
+      assert.equal(stateOf(screen), 'needs_you');
+      assert.ok(chat.questionIn(screen, 'claude'));
+    }
+  }
+});
+
 test('#11311: what is not plainly the box comes back as it was', () => {
   const same = {
     'a first row that is a numbered option': inBox(['1. Yes', '2. No']),
