@@ -1,4 +1,4 @@
-// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title mk-all team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -272,7 +272,7 @@ const screen = (page) => page.evaluate(() => {
         shelf.remove();
         const [hi, lo] = [lum(ink), lum(ground || [255, 255, 255])].sort((x, y) => y - x);
         if (was === null) document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', was);
-        return { ratio: Math.round((hi + 0.05) / (lo + 0.05) * 100) / 100, ink, ground };
+        return { ratio: (hi + 0.05) / (lo + 0.05), ink, ground };
       }, theme);
       chk(all.ground && all.ratio >= 4.5, `${name}: See All is readable on the ${theme} page`, JSON.stringify(all));
     }
@@ -979,7 +979,7 @@ const screen = (page) => page.evaluate(() => {
       'under:budget-vs-actual-icon.webp@2', 'under:refund-desk-icon.webp@1', 'page:budget-vs-actual-icon.webp@0', 'page:budget-vs-actual-icon.webp@2', 'page-phone:budget-vs-actual-icon.webp@0', 'page-phone:budget-vs-actual-icon.webp@2', 'page-phone:family-budget-icon.webp@3',
       'row:family-budget-icon.webp@3', 'page:family-budget-icon.webp@2', 'page:family-budget-icon.webp@3',
       'threes:slide-maker-tile.webp@2', 'threes-phone:slide-maker-tile.webp@2', 'threes-wide:slide-maker-tile.webp@2',
-      'threes-phone:month-end-close-tile.webp@3', 'threes-wide:refund-desk-tile.webp@3', 'shots:refund-desk-tile.webp@3', 'shots-phone:bug-triage-tile.webp@3', 'shots-phone:slide-maker-tile.webp@2'];
+      'threes-phone:month-end-close-tile.webp@3', 'threes:refund-desk-tile.webp@3', 'threes-wide:refund-desk-tile.webp@3', 'shots:refund-desk-tile.webp@3', 'shots-phone:bug-triage-tile.webp@3', 'shots-phone:slide-maker-tile.webp@2'];
     const [arts, icons] = await ac.page.evaluate(() => [Object.keys(MARKET_ART).length, Object.values(MARKET_ART).filter((a) => a.icon).length]);
     for (const size of ['row', 'under', 'page', 'page-phone', 'threes', 'threes-phone', 'threes-wide', 'hero-wide', 'hero', 'hero-phone', 'pair-phone', 'pair', 'shots', 'shots-phone']) {
       let seen = 0; const bad = [];

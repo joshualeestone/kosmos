@@ -259,7 +259,7 @@ function chk(ok, label, extra) {
           await clearFirstRun(page);
           // #4936: off unless an arm is about it (the others settle on rows reading Running); fast retries, a long mark.
           await page.evaluate(() => { TC_AUTO_HELLO = false; TC_HELLO_GAP_MS = 50; TC_JUST_MADE_MS = 60000; });
-          return { talkedAt, stateOf, page, errs, posted, script, slow, hidden, warnSteps, drop, specsFail, specsMangle, projectTaken, projectPosts, holdCreate, checkHold, pictures, portraitAsks, staticAsks, hellos, helloHeld, helloFail, helloHold, helloUnsure, helloStatus, helloHang, pictureFail, stateOf, pictureHold };
+          return { talkedAt, page, errs, posted, script, slow, hidden, warnSteps, drop, specsFail, specsMangle, projectTaken, projectPosts, holdCreate, checkHold, pictures, portraitAsks, staticAsks, hellos, helloHeld, helloFail, helloHold, helloUnsure, helloStatus, helloHang, pictureFail, stateOf, pictureHold };
         };
         const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#tc-list li')].map((li) => ({
           slot: li.dataset.slot,
@@ -785,28 +785,31 @@ function chk(ok, label, extra) {
 
         /* --- #11271: a board that already fills a phone: the list re-sorts after the page lands on the new team, and the
            page follows it, unless the person has taken over -------------------------------------------------------- */
-        for (const theirs of [false, true]) {
-          const A = `${E} #11271 ${theirs ? 'the person pressed a key' : 'nobody touched the page'}:`;
+        for (const { view, theirs, old, names } of [
+          { view: 'grid', theirs: false, old: 12, names: ['Kit', 'Lux', 'Moe'] },
+          { view: 'grid', theirs: true, old: 12, names: ['Nia', 'Oto', 'Pam'] },
+          { view: 'list', theirs: false, old: 40, names: ['Quin', 'Rex', 'Sol'] },   // what a phone through Kosmos+ shows
+        ]) {
+          const A = `${E} #11271 ${view}, ${theirs ? 'the person pressed a key' : 'nobody touched the page'}:`;
           const { page, errs, talkedAt, stateOf } = await newPage(390);
-          for (let i = 1; i <= 12; i++) { stateOf['old-' + i] = 'idle'; talkedAt['old-' + i] = new Date(Date.now() - i * 3600e3).toISOString(); }
-          await page.evaluate(() => { TC_AUTO_HELLO = true; });
+          for (let i = 1; i <= old; i++) { stateOf['old-' + i] = 'idle'; talkedAt['old-' + i] = new Date(Date.now() - i * 3600e3).toISOString(); }
+          await page.evaluate((v) => { TC_AUTO_HELLO = true; layoutApply('agents', v); }, view);   // eslint-disable-line no-undef
           await page.evaluate(() => openTeamCreate('marketing'));
           await settle(page, () => document.querySelectorAll('#tc-list li').length === 3);
           await page.selectOption('#tc-project', 'none');
-          const names = theirs ? ['Nia', 'Oto', 'Pam'] : ['Kit', 'Lux', 'Moe'];
           await page.fill('#tc-list li[data-slot="lead"] .tc-name', names[0]);
           await page.fill('#tc-list li[data-slot="content"] .tc-name', names[1]);
           await page.fill('#tc-list li[data-slot="social"] .tc-name', names[2]);
           await page.click('#tc-go');
           // Where the new agents' cards are in the list, and whether one is wholly on the screen.
           const look = () => page.evaluate(() => {
-            const cards = [...document.querySelectorAll('.acard[data-agent]')].filter((e) => e.offsetParent);
+            const cards = [...document.querySelectorAll('.acard[data-agent], .lrow[data-agent]')].filter((e) => e.offsetParent);
             const mine = cards.filter((e) => e.classList.contains('just-made'));
-            return { n: cards.length, at: mine.map((e) => cards.indexOf(e)), seen: mine.some((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) };
+            return { n: cards.length, at: mine.map((e) => cards.indexOf(e)), focus: mine.some((e) => e.contains(document.activeElement)), seen: mine.some((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) };
           });
           const until = async (ok, ms) => { let l = null; for (let t = 0; t < ms; t += 100) { l = await look(); if (ok(l)) return l; await page.waitForTimeout(100); } return l; };
           const landed = await until((l) => l.at.length === 3 && l.seen, 20000);
-          chk(landed.n >= 15 && landed.at.length === 3 && landed.at[0] >= 12 && landed.seen, `${A} it lands on the new agents, below the twelve already there`, JSON.stringify(landed));
+          chk(landed.at.length === 3 && landed.at[0] >= old && landed.seen && landed.focus, `${A} it lands on the new agents, below the ${old} already there, one of them focused`, JSON.stringify(landed));
           if (theirs) await page.keyboard.press('Shift');
           for (const n of names) talkedAt[slug(n)] = new Date().toISOString();   // the board has now heard of the hellos
           const sorted = await until((l) => l.at[0] === 0, 15000);
@@ -816,8 +819,8 @@ function chk(ok, label, extra) {
             const stayed = await look();
             chk(!stayed.seen, `${A} the page is left where they have it`, JSON.stringify(stayed));
           } else {
-            const followed = await until((l) => l.seen, 3000);
-            chk(followed.seen, `${A} a new agent is still on the screen`, JSON.stringify(followed));
+            const followed = await until((l) => l.seen && l.focus, 3000);
+            chk(followed.seen && followed.focus, `${A} a new agent is still on the screen, and still focused`, JSON.stringify(followed));
           }
           chk(errs.length === 0, `${A} no page errors`, errs.join(' | '));
           await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
