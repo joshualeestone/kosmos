@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import io.kosmos.app.board.AllowList
@@ -15,6 +14,7 @@ import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.shell.TextSizePanel
 import io.kosmos.app.signin.AllowListPreview
 import io.kosmos.app.signin.NativeSignIn
+import io.kosmos.app.shell.KosmosTheme
 import io.kosmos.app.signin.NativeSignInScreen
 
 /**
@@ -39,8 +39,8 @@ class TextSizeGalleryActivity : ComponentActivity() {
                         startAt = NativeSignIn.Screen.Code(email = "someone.with.a.long.address@example.com"))
                     "allow" -> AllowListPreview(AllowList.State(code = "482107", rows = rows(asking = true)))
                     "allow-none" -> AllowListPreview(AllowList.State(rows = rows(asking = false)))
-                    "error", "error-mac" -> Surface(Modifier.fillMaxSize().systemBarsPadding()) {
-                        MaterialTheme {
+                    "error", "error-mac" -> KosmosTheme {
+                        Surface(Modifier.fillMaxSize().systemBarsPadding()) {
                             BoardErrorPane(
                                 failure = if (screen == "error-mac") ShellLoad.LoadFailure.MAC_UNREACHABLE else ShellLoad.LoadFailure.UNREACHABLE,
                                 onRetry = {},
@@ -48,7 +48,7 @@ class TextSizeGalleryActivity : ComponentActivity() {
                         }
                     }
                     "probe" -> Surface(Modifier.fillMaxSize().systemBarsPadding()) { Probe() }
-                    "panel" -> Surface(Modifier.fillMaxSize()) { MaterialTheme { TextSizePanel(Modifier.systemBarsPadding()) } }
+                    "panel" -> KosmosTheme { Surface(Modifier.fillMaxSize()) { TextSizePanel(Modifier.systemBarsPadding()) } }
                     else -> NativeSignInScreen(origin = nowhere, onSignedIn = {}, onWeb = {})
                 }
             }

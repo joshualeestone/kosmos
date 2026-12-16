@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.kosmos.app.shell.AppTabs
@@ -35,10 +37,13 @@ fun BoardTabBar(
     modifier: Modifier = Modifier,
     onSelect: (AppTabs.Tab) -> Unit,
 ) {
+    val line = MaterialTheme.colorScheme.outlineVariant
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
+            // A hairline on top, as the iPhone's bar has: in light mode the bar and the page are nearly one colour.
+            .drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) }
             // The app draws edge to edge, so the bar sits above the system gesture bar, not under it.
             .navigationBarsPadding(),
         horizontalArrangement = Arrangement.SpaceAround,

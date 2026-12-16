@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -18,6 +17,7 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import io.kosmos.app.shell.KosmosTheme
 import java.util.TimeZone
 
 /**
@@ -86,7 +86,7 @@ class RoomsFixtureActivity : ComponentActivity() {
         }
         setContent {
             AppTextSize {
-                MaterialTheme {
+                KosmosTheme {
                     Surface(Modifier.fillMaxSize()) {
                         val settling = remember { intArrayOf(-1) }
                         LaunchedEffect(poller) {
