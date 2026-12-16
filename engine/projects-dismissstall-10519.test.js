@@ -242,3 +242,17 @@ test('kosmos#10519 review 4: a dismissed stall is not swept by a give-up raised 
   // The give-up clears; messages are still stuck: the stall the person dismissed stays dismissed.
   assert.deepEqual(member(one(stallOnly(), p.id), 'mr19').needsYouQuiet, { reason: 'delivery_stall', because: 'dismissed' });
 });
+
+test('kosmos#10519 review 5 GUARD: only idle or working cards carry a stall, which is why STALL_COMPOUNDABLE leaves out trust, gave_up and stuck_auth', () => {
+  /* If status.deliveryStallOf ever marks a stall on another card state, the reasons that state produces must join
+     STALL_COMPOUNDABLE in engine/projects.js, or an older bare dismissal of them would hide the stall again (the bug
+     #10519 fixed) and nothing else would fail. This test is that alarm. */
+  const status = require('./status');
+  for (const [reason, state] of [['trust', 'needs_trust'], ['gave_up', 'connection_lost'], ['stuck_auth', 'auth_failed']]) {
+    assert.equal(status.deliveryStallOf(null, { state }), null, reason + ': a ' + state + ' card can now carry a stall; add "' + reason + '" to STALL_COMPOUNDABLE');
+  }
+  const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
+  const fn = src.slice(src.indexOf('function deliveryStallOf('), src.indexOf('function deliveryStallOf(') + 2000);
+  assert.match(fn, /if \(st\.state !== STATE\.IDLE && st\.state !== STATE\.WORKING\) return null;/,
+    'deliveryStallOf no longer admits only idle and working cards: review STALL_COMPOUNDABLE in engine/projects.js against the states it now admits');
+});

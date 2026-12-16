@@ -61,12 +61,21 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
   a with-stall dismissal covers the stall once the give-up clears, then narrows to it. Controls, re-run at review 3:
   9 of the 10 fail on main's engine/projects.js (the tenth is the unchanged-behaviour test); each review's new tests
   fail on the version before it.
+  Review 4: a dismissed stall is not swept by a give-up raised beside it. Review 5 GUARD: deliveryStallOf returns null
+  for needs_trust, connection_lost and auth_failed cards, and its idle-or-working rule is still in its source; the
+  control widens that rule in a copy of status.js and the guard fails, pointing at STALL_COMPOUNDABLE.
+- Not tested (review 5 NIT): the sweep's race guard for the new 'narrow' write; it reuses the existing per-member
+  re-read check (a Dismiss pressed between the sweep's read and write is not overwritten), unchanged.
 - The existing dismissal tests (6341, 7108, 7931, 10009, the web ones): pass. server.project-needs-dismiss-6341 fails
   identically on main on the Windows box ("a fully-sandboxed board must not enforce": an agent-environment effect).
 
 ## Weakest premise
 That no other reader parses the dismissal key as a bare reason. Checked: the page and the iPhone app only echo it; the
 engine compares it through dismissalCovers and dismissalStands and validates it in dismissNeeds.
+
+Upgrade effect (review 5): someone who, before this ships, dismissed a row while a give-up and a stall both stood has
+the bare key stored (they meant both). After it ships, that member shows once more as "Messages stuck" until dismissed
+again, which stores the with-stall key. One extra row, once, and it says something true.
 
 ## Done when
 On a project, a give-up dismissed earlier and a stall that starts later show the member again in the needs-you notice;
