@@ -239,6 +239,29 @@ class ChatDictationFlowTest {
         assertTrue(d.takesTap())                  // while listening a tap is Stop, never refused
     }
 
+    @Test fun aTapMeantAsStopJustAfterItEndedDoesNotStartItAgain() {
+        val d = dictation()
+        d.tap()
+        services[0].listener!!.error(7)           // it ended by itself as the person went to tap Stop
+        assertFalse(d.busy)
+        assertFalse(d.takesTap())
+        clockMs += ChatDictation.sendSettleMs
+        assertTrue(d.takesTap())
+    }
+
+    @Test fun onlyTheDefaultServiceIsSaidToSendWordsAway() {
+        val d = dictation(onDeviceFirst = true)
+        d.tap()
+        assertFalse(d.onDefaultService)           // this phone's own recognizer
+        services[0].listener!!.error(12)          // falls back
+        assertTrue(d.onDefaultService)
+        d.tap()                                   // finishing: the service still has the microphone
+        assertTrue(d.onDefaultService)
+        services[1].listener!!.final("hello")
+        assertFalse(d.onDefaultService)
+        assertEquals(listOf(ChatDictation.stoppedLine), said)   // the line itself is never spoken
+    }
+
     @Test fun theFallbackStartsOnTheNextTurn() {
         val turns = Turns()
         val d = dictation(onDeviceFirst = true, dispatcher = turns)

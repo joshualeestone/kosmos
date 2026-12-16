@@ -33,6 +33,13 @@ Then one blind read of that fix commit 2ae3b9557e alone (Sonnet; no BLOCKER, 2 W
 9. NITs: the double ask is now tested, and the double-tap test checks that the clock stood still; a tap ignored within
    0.4 s of a send stays silent.
 
+Then Scorpion's outside read of 166320922a (no BLOCKER, 3 WARNINGs, 2 NITs), all fixed:
+10. WARNING: nothing on screen said that the default speech service may send the words to its maker. A line of its own now
+    does, for as long as that service has the microphone; it is drawn, never announced. `docs/play-listing.md` updated.
+11. WARNING: a tap meant as Stop, just after listening ended by itself, started it again. `takesTap` waits 0.4 s there too.
+12. WARNING: the background, leaving, another chat and a granted permission were untested on the screen. Four tests added.
+13. NITs: a phone with only an on-device recognizer was told it has none; a comment named a label that does not change.
+
 The caret cost below is closed: main's box puts the cursor at the end on any change from outside.
 
 Finished for this branch: the diff against main is dictation's own lines; the whole Android suite is green, and the new test goes red
@@ -159,7 +166,7 @@ permission** and would change my mind if the person prefers no new permission ov
 ## Accepted costs
 
 - Where the audio goes (review 6): the phone's own recognizer first; when it fails before a word, the default
-  service, which may use the phone maker's servers, without telling the person (the iPhone also reaches Apple's
+  service, which may use the phone maker's servers, now said on screen while it listens (item 10; the iPhone also reaches Apple's
   servers where on-device is unsupported). Rejected: offline only, which made dictation fail outright on phones
   without the language pack (review 1). The PR body says so, for the Play data-safety answers (Josh's call).
 - Turning the phone (or any change that recreates the screen: a fold, a resize, dark mode) stops dictation and

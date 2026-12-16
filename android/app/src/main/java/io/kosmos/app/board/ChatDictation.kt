@@ -36,6 +36,10 @@ object ChatDictation {
         Mic.NO_SERVICE -> "This phone has no speech recognition, so dictation is not available."
     }
 
+    /** Drawn over the box while the phone's default speech service listens. Never announced: the open microphone would
+     *  type it into the box. */
+    const val defaultServiceLine = "Your phone's speech service is listening. It may send what you say to its maker."
+
     /** The one line over the box. A refusal ([note]) and a press line come first, never hidden. Then the search's line
      *  (a message just sent may not be among the matches) and the microphone's: the microphone's when the person tapped
      *  it after that send, or the tap would seem to do nothing; otherwise the search's, since a microphone line can stay

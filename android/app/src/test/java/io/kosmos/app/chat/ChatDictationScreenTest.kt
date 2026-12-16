@@ -23,6 +23,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatDictation
@@ -63,9 +67,21 @@ class ChatDictationScreenTest {
         }
     }
 
-    private fun show() = rule.setContent {
-        CompositionLocalProvider(LocalActivityResultRegistryOwner provides object : ActivityResultRegistryOwner {
-            override val activityResultRegistry = registry }) { Screen() }
+    private val registryOwner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
+    /** The app's own comings and goings, moved by the test. */
+    private val screenOwner = object : LifecycleOwner {
+        val registry = LifecycleRegistry(this)
+        override val lifecycle: Lifecycle get() = registry
+    }
+    private var open by mutableStateOf(true)
+
+    private fun show() {
+        rule.runOnUiThread { screenOwner.registry.currentState = Lifecycle.State.RESUMED }
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner, LocalLifecycleOwner provides screenOwner) {
+                if (open) Screen()
+            }
+        }
     }
 
     @androidx.compose.runtime.Composable
@@ -89,6 +105,25 @@ class ChatDictationScreenTest {
         shadowOf(app.packageManager).addServiceIfNotPresent(service)
         shadowOf(app.packageManager).addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
     }
+    private fun hear(words: String) {
+        rule.runOnIdle {
+            shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnPartialResults(Bundle().apply {
+                putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(words)) })
+        }
+        rule.waitForIdle()
+    }
+    /** Listening, on the default service (this phone has no on-device one), with the first words in the box. */
+    private fun startListening() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        speechServiceOnThePhone()
+        show()
+        tap(ChatDictation.micLabel(false))
+        shadowOf(app.mainLooper).idle()
+        hear("hello")
+        assertEquals("hello", draft)
+        assertEquals("says where the words may go", 1, count(ChatDictation.defaultServiceLine))
+    }
+
     private fun refuse(request: Int) { rule.runOnIdle { registry.dispatchResult(request, false) }; rule.waitForIdle() }
 
     @Test fun theMicrophonesLineAndTheSearchsTakeTurnsByWhatCameLast() {
@@ -139,17 +174,43 @@ class ChatDictationScreenTest {
         assertEquals(1, count(ChatDictation.micLine(Mic.DENIED_FOR_GOOD)!!))
     }
 
-    @Test fun typingUnderDictationStopsItAndSendWaitsAMoment() {
-        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    @Test fun aYesToThePermissionStartsFromTheSameTap() {
         speechServiceOnThePhone()
         show()
         tap(ChatDictation.micLabel(false))
-        shadowOf(app.mainLooper).idle()
-        rule.runOnIdle {
-            shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnPartialResults(Bundle().apply {
-                putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("hello there")) })
-        }
+        assertEquals(0, count(ChatDictation.defaultServiceLine))
+        rule.runOnIdle { registry.dispatchResult(asked.single(), true) }
         rule.waitForIdle()
+        assertEquals(1, count(ChatDictation.defaultServiceLine))
+    }
+
+    @Test fun theBackgroundLetsTheMicrophoneGo() {
+        startListening()
+        rule.runOnUiThread { screenOwner.registry.currentState = Lifecycle.State.CREATED }   // ON_STOP
+        rule.waitForIdle()
+        assertEquals(0, count(ChatDictation.defaultServiceLine))
+        hear("hello again")
+        assertEquals("nothing is written from the background", "hello", draft)
+    }
+
+    @Test fun leavingTheChatLetsTheMicrophoneGo() {
+        startListening()
+        rule.runOnIdle { open = false }; rule.waitForIdle()
+        hear("hello again")
+        assertEquals("nothing is written after leaving", "hello", draft)
+    }
+
+    @Test fun anotherChatLetsTheMicrophoneGo() {
+        startListening()
+        rule.runOnIdle { chat = "b" }; rule.waitForIdle()
+        assertEquals(0, count(ChatDictation.defaultServiceLine))
+        hear("hello again")
+        assertEquals("nothing is written into the other chat", "hello", draft)
+    }
+
+    @Test fun typingUnderDictationStopsItAndSendWaitsAMoment() {
+        startListening()
+        hear("hello there")
         assertEquals("hello there", draft)
         assertEquals("no arrow while dictating", 0, buttons("Send"))
 

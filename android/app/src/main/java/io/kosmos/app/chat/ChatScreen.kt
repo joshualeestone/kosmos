@@ -2020,6 +2020,9 @@ private fun Composer(
         else Modifier.navigationBarsPadding())) {
         note?.let { Text(it, color = if (noteDanger) p.danger else p.secondary, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        // Its own line, so no other line can hide where the words are going.
+        if (mic?.dictation?.onDefaultService == true) Text(ChatDictation.defaultServiceLine, color = p.secondary, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         replying?.let { ReplyStrip(it, p, onStopReplying) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.field).padding(start = 14.dp, end = 2.dp),

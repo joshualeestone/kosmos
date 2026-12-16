@@ -104,6 +104,11 @@ class Dictation(
     var refusedSinceSend by mutableStateOf(false)
         private set
 
+    /** The phone's default speech service has the microphone, not its on-device recognizer: what is said may leave the
+     *  phone, so the composer says so for as long as it does (ChatDictation.defaultServiceLine). */
+    var onDefaultService by mutableStateOf(false)
+        private set
+
     val listening: Boolean get() = state == Mic.LISTENING
     /** Listening or finishing: Send waits, so a message never goes without its last words. */
     val busy: Boolean get() = listening || finishing
@@ -136,9 +141,10 @@ class Dictation(
         val r = recognizerFor(onDevice) ?: run { stop(); refuse(Mic.NO_SERVICE); return }
         val mine = ++generation
         recognizer = r
+        onDefaultService = !r.onDevice
         live = true
         // No spoken "Listening": TalkBack through the speaker would be heard by the open microphone and typed into the
-        // box (the iPhone's review 2). The button's label changes to "Stop dictating", which TalkBack reads.
+        // box (the iPhone's review 2). The button keeps its label too (MicButton says why).
         state = Mic.LISTENING
         r.start(object : Listener {
             override fun partial(words: String) { if (mine == generation) write(words) }
@@ -213,6 +219,7 @@ class Dictation(
         live = false
         recognizer?.cancel()
         recognizer = null
+        onDefaultService = false
         current = null
         onText = null
         if (state == Mic.LISTENING) {
@@ -235,8 +242,10 @@ class Dictation(
     private var sentAt: Long? = null
 
     /** Whether a tap on the microphone counts. Not right after a send: the microphone appears where the arrow was, so
-     *  the second tap of a double tap on Send would open it. The same wait as Send's after Stop (ChatDictation.sendTakes). */
-    fun takesTap(): Boolean = busy || ChatDictation.sendTakes(clock(), sentAt)
+     *  the second tap of a double tap on Send would open it. Nor right after dictation ended, when a tap meant as Stop
+     *  would start it again. The same wait as Send's after Stop (ChatDictation.sendTakes). */
+    fun takesTap(): Boolean =
+        busy || (ChatDictation.sendTakes(clock(), sentAt) && ChatDictation.sendTakes(clock(), endedAt))
 
     /** Back on screen: a refusal line goes only once the permission now reads granted (ChatDictation.clearsOnReturn). */
     fun returned() {
@@ -283,7 +292,9 @@ class SpeechService private constructor(private val sr: SpeechRecognizer, overri
     private fun first(b: Bundle?): String? = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
 
     companion object {
-        fun available(context: Context): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
+        /** As [create]: either recognizer will do. */
+        fun available(context: Context): Boolean = SpeechRecognizer.isRecognitionAvailable(context) ||
+            (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
 
         fun create(context: Context, onDevice: Boolean): SpeechService? = when {
             onDevice && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ->
