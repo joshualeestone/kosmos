@@ -597,15 +597,15 @@ function splitPathValue(value, win, converted = []) {
 }
 
 /* kosmos#8451: a line that is read a second time (bash -c, a here-string, trap, eval, a value in an assignment) already
-   holds its variables' values, and on Windows those are C:\\x, whose backslashes the second read takes as quoting: the
+   holds its variables' values, and on Windows those are C:\x, whose backslashes the second read takes as quoting: the
    script in it was neither named nor reported. Git Bash holds the GIT_BASH_CONVERTS ones as /c/x, which survives, so
-   each known folder in the line is written with forward slashes too, the same file. Both readings are returned: a
-   variable Git Bash does not convert really does lose its backslashes there. Off Windows, the line alone. */
-function reReadings(line, vars) {
-  if (process.platform !== 'win32' || !line.includes('\\')) return [line];
-  const dirs = Object.values(vars).filter((v) => typeof v === 'string' && /^[A-Za-z]:\\./.test(v)).sort((a, b) => b.length - a.length);
-  const slashed = dirs.reduce((s, d) => s.split(d).join(d.replace(/\\/g, '/')), line);
-  return slashed === line ? [line] : [line, slashed];
+   each known folder in the line is written with forward slashes, the same file. A variable Git Bash does not convert
+   loses its backslashes there (C:Workada/x.sh); Kosmos names the file it meant. Off Windows, the line as it is. */
+function forReread(line, vars) {
+  if (process.platform !== 'win32' || !line.includes('\\')) return line;
+  return Object.values(vars).filter((v) => typeof v === 'string' && /^[A-Za-z]:\\./.test(v))
+    .sort((a, b) => b.length - a.length)   // a folder under the home is rewritten whole, before the home's text in it
+    .reduce((s, d) => s.split(d).join(d.replace(/\\/g, '/')), line);
 }
 
 /*
@@ -690,12 +690,9 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   const more = (line) => {
     if (depth >= 3) { unsafe.push('commands nested too deep for Kosmos to read'); return; }   // review 8: named, not dropped
     const here = cmdCwd || lastCwd;
-    for (const text of reReadings(line, vars)) {
-      const r = pathsOfWords(shellWords(text, vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
-        { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds });
-      paths.push(...r.paths); runPaths.push(...r.runPaths); codePaths.push(...r.codePaths); runners.push(...(r.runners || []));
-      unsafe.push(...(text === line ? r.unsafe : r.unsafe.filter((u) => !unsafe.includes(u))));   // said once, though read twice
-    }
+    const r = pathsOfWords(shellWords(forReread(line, vars), vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
+      { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds });
+    paths.push(...r.paths); runPaths.push(...r.runPaths); codePaths.push(...r.codePaths); runners.push(...(r.runners || [])); unsafe.push(...r.unsafe);
   };
   let cwdReal = cwd;
   try { cwdReal = fs.realpathSync.native(cwd); } catch { /* as given */ }
@@ -707,7 +704,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (name !== 'PATH') {
       /* Review 19: a value is not a command line (TZ=America/Chicago, PYTHONPATH=dir): only an absolute file in it is
          code a program may load (BASH_ENV=/x.sh, NODE_OPTIONS=--require=/x.js), never the program position. */
-      for (const v of reReadings(value, vars).flatMap((x) => shellWords(x, vars))) {
+      for (const v of shellWords(forReread(value, vars), vars)) {
         if (v.dynamic) continue;
         let t = v.text;
         if (t.startsWith('-') && t.includes('=')) t = t.slice(t.indexOf('=') + 1);

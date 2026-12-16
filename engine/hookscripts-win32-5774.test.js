@@ -197,12 +197,11 @@ test('kosmos#8451: a script named through a known folder in a line read twice is
   // The value is C:\H by then, and the second read took its backslashes as quoting: no name and no report.
   for (const c of ['bash -c "bash $HOME/x.sh"', 'bash -c "$HOME/x.sh"', 'sh <<< "bash $HOME/x.sh"', 'trap "bash $HOME/x.sh" EXIT', 'eval "bash $HOME/x.sh"', 'BASH_ENV=$HOME/x.sh bash -c true', 'NODE_OPTIONS="--require=$HOME/x.sh" node C:/m.js', 'bash -c "bash -c \\"bash $HOME/x.sh\\""']) runs(c, 'C:\\H\\x.sh');
   runs('bash -c "bash $CLAUDE_PROJECT_DIR/x.sh"', 'C:\\A\\x.sh');
-  runs('bash -c "bash $CLAUDE_PROJECT_DIR/x.sh"', 'C:\\A\\A\\x.sh');   // and as bash reads a value it did not convert: C:A/x.sh
-  // An agent folder under the home: the home's text is part of it, and both are still written whole.
+  // An agent folder under the home: the home's text is part of it, and it is still written whole.
   const under = { ...full, HOME: 'C:\\H', CLAUDE_PROJECT_DIR: 'C:\\H\\w\\a' };
   const got = sc.pathsOfWords(sc.shellWords('bash -c "bash $CLAUDE_PROJECT_DIR/x.sh"', under), 'C:\\H\\w\\a', under).runPaths;
   assert.ok(has(got, 'C:\\H\\w\\a\\x.sh'), JSON.stringify(got));
-  assert.equal(unsafe('bash -c "bash $HOME/x.sh && eslint ."').length, 1, 'read twice, said once');
-  // CONTROL: a line with no such folder in it is read once, and names what it did.
+  assert.deepEqual(unsafe('bash -c "cd $HOME && ./x.sh"', false), [], 'a cd through it anchors the line, as on a Mac');
+  // CONTROL: a line with no such folder in it reads as it did.
   assert.deepEqual(run('bash -c "echo hi"'), EMPTY);
 });
