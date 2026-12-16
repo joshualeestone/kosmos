@@ -32,7 +32,7 @@ catch {
 const PAGE = nodePath.join(__dirname, '..', '..', 'web', 'index.html');
 const ENGINES = ['chromium', 'webkit'];
 const SIZES = [[1280, 720], [1024, 640], [390, 844]];
-const OFFSETS = { chromium: [0, 40, 80, 130, 200], webkit: [0, 80] };   // px past the least scrolling that shows Connect
+const OFFSETS = { chromium: [0, 40, 80, 130, 200], webkit: [0, 130] };   // px past the least scrolling that shows Connect
 
 const bad = (error) => ({ status: 400, body: { ok: false, error } });
 const ok = (body) => ({ status: 200, body });
@@ -56,13 +56,13 @@ const CASES = [
   ['Grok', 'a refused key', { ...runners(true), '/api/accounts/grok/apikey': bad('xAI did not accept this key') }, key('grok'), 'fr-grok-msg', /did not accept this key/],
   ['Grok', 'a refused install', { ...runners(false), '/api/runners/grok/install': bad('the download did not finish') },
     ['#fr-grok-connect', '#fr-grok-confirm-go'], 'fr-grok-confirm-msg', /download did not finish/i],
+  ['Gemini', 'a refused key', { ...runners(true), ...agy, '/api/accounts/gemini/apikey': bad('Google did not accept this key') }, key('gemini'), 'fr-gemini-msg', /did not accept this key/],
   ['Gemini', 'a sign-in that did not finish', { ...runners(true), ...agy, '/api/antigravity/signin': ok({ id: 'x', state: 'failed', because: 'Kosmos could not confirm the sign-in with Antigravity just now' }), 'POST /api/antigravity/signin': ok({ ok: true, id: 'x' }) },
     sub, 'fr-gemini-sub-code', /could not confirm the sign-in/],
   ['Gemini', 'a sign-in stuck on a step', { ...runners(true), ...agy, '/api/antigravity/signin': ok({ id: 'x', state: 'stuck', because: 'Antigravity is showing a step Kosmos does not recognise' }), 'POST /api/antigravity/signin': ok({ ok: true, id: 'x' }) },
     sub, 'fr-gemini-sub-code', /does not recognise/, true],
   ['Gemini', 'a refused code', { ...runners(true), ...agy, '/api/antigravity/signin': ok({ id: 'x', state: 'code', refusals: 1, url: 'https://example.invalid/', because: "Antigravity did not take that code. Copy the newest code from Google's page and paste it again." }), 'POST /api/antigravity/signin': ok({ ok: true, id: 'x' }) },
     sub, 'fr-gemini-sub-code', /did not take that code/, true],
-  ['Gemini', 'a refused key', { ...runners(true), ...agy, '/api/accounts/gemini/apikey': bad('Google did not accept this key') }, key('gemini'), 'fr-gemini-msg', /did not accept this key/],
   ['Muse', 'a sign-in that did not finish', { ...muse(true), '/api/muse/signin': ok({ id: 'm', state: 'failed', because: "Muse Code's sign-in closed before it finished" }), 'POST /api/muse/signin': ok({ id: 'm', state: 'starting' }) },
     ['#fr-meta-connect', '#fr-muse-go'], 'fr-muse-say', /closed before it finished/],
   ['Muse', 'a sign-in stuck on a step', { ...muse(true), '/api/muse/signin': ok({ id: 'm', state: 'stuck', because: 'Muse Code is showing a step Kosmos does not recognise' }), 'POST /api/muse/signin': ok({ id: 'm', state: 'starting' }) },
