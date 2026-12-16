@@ -49,7 +49,10 @@ extension Board {
         // kosmos#11180 (the board's #11171): the earlier post of the sender's own that this one corrects, and, on a
         // replaced post, the newest post that replaced it. Message ids only (correctionId); nil on an ordinary post.
         var corrects: String? = nil
+        // kosmos#11248: replacedBy is worked out again at every read from the posts held (withCorrections), never carried
+        // over; replacedBySent is the board's own word for it, as last sent on this row.
         var replacedBy: String? = nil
+        var replacedBySent: String? = nil
         var mentioned: [String] = []
         var reactions: [Reaction] = []
         var attachments: [Attachment] = []
@@ -340,7 +343,8 @@ extension Board {
                 row.replyTo = r["replyTo"] as? String
                 row.alsoAnswers = alsoAnswers(r["alsoAnswers"], replyTo: row.replyTo)
                 row.corrects = correctionId(r["corrects"], own: id)
-                row.replacedBy = correctionId(r["replacedBy"], own: id)
+                row.replacedBySent = correctionId(r["replacedBy"], own: id)
+                row.replacedBy = row.replacedBySent
                 row.mentioned = r["mentioned"] as? [String] ?? []
                 row.reactions = (r["reactions"] as? [[String: Any]] ?? []).compactMap { x in
                     guard let e = x["emoji"] as? String, let c = integer(x["count"]), c > 0 else { return nil }
@@ -447,6 +451,70 @@ extension Board {
             return (carried, i, r)
         }
         return keyed.sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }.map { $0.2 }
+    }
+
+    // kosmos#11248: a page of earlier posts merged under the rows shown. The copy shown is kept (it is the newer reading),
+    // but a mark only the page's copy carries is kept too, as that copy may have been read before its correction.
+    static func mergeEarlier(_ page: [RoomRow], under shown: [RoomRow]) -> [RoomRow] {
+        var sent: [String: String] = [:]
+        for r in page { if let by = r.replacedBySent { sent[r.id] = by } }
+        return mergeRoom(page, with: shown).map { r in
+            guard let by = sent[r.id], later(by, r.replacedBySent) != r.replacedBySent else { return r }
+            var out = r
+            out.replacedBySent = by
+            out.replacedBy = later(by, r.replacedBy)
+            return out
+        }
+    }
+
+    // kosmos#11248: the live room's "Replaced by a later message" marks, worked out from the posts held, so an earlier
+    // post is marked when its correction arrives on a page that does not carry it. The board's own rule (correctionRoots
+    // and replacedPosts in engine/messages.js): a correction counts only between two posts of one agent, the corrected
+    // one the earlier; all corrections of one post are one family, the newest stands and the others point at it. One
+    // addition, agreed for both phones: posts of one agent that name the same post NOT held are one family too.
+    // The board's word is kept beside it (replacedBySent) for what the posts held cannot show. It names a later post, and
+    // the phone holds every post from the oldest shown to the newest read, so one not held has gone and takes the mark
+    // with it. An earlier page (`newest` false) can name a post newer than any held: kept until the next newest read.
+    // `unread` (ok:false) never takes a mark off: one shown before stays.
+    // Not for the archive, shown on its own: a mark there can name a live post, so it stays as the board sent it.
+    // Known and accepted (the card): m3 corrects m2 and m4 corrects m1, with m1 and m2 not held: m3 gets no mark here.
+    static func withCorrections(_ rows: [RoomRow], newest: Bool, unread: Bool = false, before: [RoomRow]? = nil) -> [RoomRow] {
+        var posts: [String: RoomRow] = [:]
+        for r in rows where r.kind == .post { posts[r.id] = r }
+        let top = posts.keys.map(postNumber).max() ?? 0
+        var roots: [String: String] = [:]   // a post's id to its family's name
+        let corrections = posts.values.filter { $0.corrects != nil && !$0.byPerson && $0.from != nil }
+            .sorted { postNumber($0.id) < postNumber($1.id) }   // lowest first, so each reads the answer of the one it corrects
+        for r in corrections {
+            guard let target = r.corrects, let from = r.from, postNumber(target) < postNumber(r.id) else { continue }
+            if let t = posts[target] {
+                guard !t.byPerson, t.from == from else { continue }
+                let root = roots[target] ?? target
+                roots[target] = root
+                roots[r.id] = root
+            } else {
+                roots[r.id] = target + "|" + from   // never a post's id, so no family of a held post is met by chance
+            }
+        }
+        var stands: [String: String] = [:]
+        for (id, root) in roots { stands[root] = later(id, stands[root]) }
+        var was: [String: String] = [:]
+        if unread { for r in before ?? [] { if let by = r.replacedBy { was[r.id] = by } } }
+        return rows.map { r in
+            guard r.kind == .post else { return r }
+            var out = r
+            if !unread, let by = r.replacedBySent, posts[by] == nil, newest || postNumber(by) <= top { out.replacedBySent = nil }
+            let found = roots[r.id].flatMap { stands[$0] }.flatMap { $0 == r.id ? nil : $0 }
+            out.replacedBy = later(later(found, out.replacedBySent), was[r.id])
+            return out
+        }
+    }
+    // A message id's number ("m12" is 12), 0 for anything else; and the later of two ids, nil being no post.
+    private static func postNumber(_ id: String) -> Int { id.hasPrefix("m") ? Int(id.dropFirst()) ?? 0 : 0 }
+    private static func later(_ a: String?, _ b: String?) -> String? {
+        guard let a else { return b }
+        guard let b else { return a }
+        return postNumber(a) > postNumber(b) ? a : b
     }
 
     // A re-read of the newest page onto rows already shown. When it overlaps them it is merged and the older cursor kept
