@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#11256: a connection that fails moves the first-run page once.
  *   - ChatGPT: status reads go out every 1.2 s, so a slow board leaves two out together. Only an answer about the
