@@ -4419,7 +4419,7 @@ function permissionRequestId(card) {
   return require('node:crypto').createHash('sha256').update(parts.join('\u001f'), 'utf8').digest('hex');
 }
 function questionIn(text, runner) {
-  const whole = String(text == null ? '' : text);
+  const whole = status.withoutUnsentText(String(text == null ? '' : text));   // kosmos#11311, as status.classify reads it
   if (!whole.trim()) return null;
   const lines = whole.split('\n');
   /* #4034: on a Gemini pane, its question box first. Its box is at the bottom by rule, while a marker phrase
