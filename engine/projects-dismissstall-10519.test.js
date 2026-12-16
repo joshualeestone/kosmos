@@ -254,5 +254,5 @@ test('kosmos#10519 review 5 GUARD: only idle or working cards carry a stall, whi
   const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
   const fn = src.slice(src.indexOf('function deliveryStallOf('), src.indexOf('function deliveryStallOf(') + 2000);
   assert.match(fn, /if \(st\.state !== STATE\.IDLE && st\.state !== STATE\.WORKING\) return null;/,
-    'deliveryStallOf no longer admits only idle and working cards: review STALL_COMPOUNDABLE in engine/projects.js against the states it now admits');
+    'deliveryStallOf no longer admits only idle and working cards, or that line was reformatted (then a false alarm: update this match): review STALL_COMPOUNDABLE in engine/projects.js against the states it now admits');
 });

@@ -1106,7 +1106,8 @@ const HELD_KEY = 'question-held:';
    reason by needsYouReasonPastUsage). Only the reasons that can stand BESIDE a stall: status.deliveryStallOf marks a
    stall on an idle or working card only, so 'trust' (a needs_trust card), 'gave_up' (connection_lost) and 'stuck_auth'
    (auth_failed) never carry one. */
-const STALL_SUFFIX = '+delivery_stall';
+const STALL_REASON = 'delivery_stall';
+const STALL_SUFFIX = '+' + STALL_REASON;
 const STALL_COMPOUNDABLE = ['crash_loop', 'own_bound', 'kos_refused'];
 function needsDismissKey(reason, m) {
   if (!reason) return null;
@@ -1117,7 +1118,7 @@ function needsDismissKey(reason, m) {
 function withStallParts(stored) {
   if (typeof stored !== 'string' || !stored.endsWith(STALL_SUFFIX)) return null;
   const reason = stored.slice(0, -STALL_SUFFIX.length);
-  return STALL_COMPOUNDABLE.includes(reason) ? { reason, stall: 'delivery_stall' } : null;
+  return STALL_COMPOUNDABLE.includes(reason) ? { reason, stall: STALL_REASON } : null;
 }
 /* kosmos#10519 reviews 2 and 3: is this a with-stall dismissal of which only ONE half still stands (the key is now the
    bare reason, the stall having cleared; or 'delivery_stall', the reason having cleared)? The person saw and dismissed
@@ -1151,7 +1152,7 @@ function dismissalStands(stored, key) {
    not with the give-up sentence they had already dismissed. Its key (needsYouKey) stays the with-stall key, so one
    Dismiss covers both. The page and the iPhone word 'delivery_stall' already (#10009). */
 function needsShownAs(why, m, dismissed) {
-  return STALL_COMPOUNDABLE.includes(why) && m && m.deliveryStall && dismissed === why ? 'delivery_stall' : why;
+  return STALL_COMPOUNDABLE.includes(why) && m && m.deliveryStall && dismissed === why ? STALL_REASON : why;
 }
 /* #6341: is this member red here for a reason not counted here (the rows #5692 lists after the counted ones)? */
 function needsRedElsewhere(m) {
@@ -1447,7 +1448,10 @@ function describe(project, roster, all) {
        news again, as a plain 'delivery_stall' dismissal lapses (#10009). A stall back within the window stands as before.
        One clock for both halves (review 4): if one half returns as the other leaves, the clock keeps running from the
        first leaving, so the half dropped may have been gone for less than the window. The cost is only that a later
-       return of it is shown a little sooner. */
+       return of it is shown a little sooner.
+       🛑 ORDER: this branch must come BEFORE dismissalStands below. dismissalStands also says yes to a with-stall
+       dismissal whose key is one half (dismissalCovers), so checked first it would keep such a dismissal standing for
+       good, and it would never narrow (review 6). */
     if (dismissalNarrowsTo(quiet.dismissed[name], key)) {
       const since = Date.parse(quiet.gone[name]);
       if (Number.isFinite(since) && quiet.now - since >= NEEDS_GONE_MS) { verdict[name] = 'narrow'; narrowTo[name] = key; }
