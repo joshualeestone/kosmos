@@ -1155,27 +1155,28 @@ sleep 3; rm -f $S/mcap13/machine-claim; wait "$PA"; ra=$?; wait "$PB"; rb=$?
 ta13=$(sed -n 's/^QUEUED-HEAVY \([0-9:]*\) TURN: running cap-first.*/\1/p' $S/mcap13a.out); tb13=$(sed -n 's/^QUEUED-HEAVY \([0-9:]*\) TURN: running later.*/\1/p' $S/mcap13b.out)
 ok "#9139: a capped run keeps its place through a cut wait; a run that joined during the cut goes after it (turns at ${ta13:-none} and ${tb13:-none})" '[ "$ra" = 0 ] && [ "$rb" = 0 ] && [ -n "$ta13" ] && [ -n "$tb13" ] && ! [[ "$ta13" > "$tb13" ]] && ! grep -q "RUNNING BESIDE" $S/mcap13a.out'
 # Review 4: a beside run's wrapper SIGKILLed: its watcher stops the command and writes the end the wrapper could not.
+# kosmos#5727: the command ignores TERM, so it lives through the watcher's whole 6 s grace, until its KILL.
 cap_hold $S/mcap14 "queued run (not a cut): fake heavy"
-( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap14 QUEUED_HEAVY_CAP_S=1 QUEUED_HEAVY_STOP_GRACE_S=2 exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/bash $QH "cap-killed" sh -c 'sleep 40' ) </dev/null > $S/mcap14.out 2>&1 & PK=$!
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap14 QUEUED_HEAVY_CAP_S=1 QUEUED_HEAVY_STOP_GRACE_S=6 exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/bash $QH "cap-killed" sh -c 'trap "" TERM; sleep 60' ) </dev/null > $S/mcap14.out 2>&1 & PK=$!
 # kosmos#5727: KILL only once the watcher exists. "RUNNING BESIDE" is printed before the command and its watcher start,
-# and a KILL in that gap leaves no watcher: no note ever comes, however long the wait below, and the second run finds
-# the slot dead at once (two CI reds of 2026-12-14: it started within 1 s). The watcher is told by its own `sleep 5`, not
-# by counting group leaders as wl9118 does: a beside run records its slot between the two, with job control on, so the
-# ps pipeline it runs there leads a group too (a 2 s stand-in put there passed the count with no watcher yet).
+# and a KILL in that gap leaves no watcher, so no end note ever comes, however long the wait below (two CI reds of
+# 2026-12-14). The watcher is told by its own `sleep 5`, not by counting group leaders as wl9118 does: a beside run
+# records its slot between the two, with job control on, so the ps pipeline it runs there leads a group too.
 watched14() { local c k; for c in $(pgrep -P "$PK"); do for k in $(pgrep -P "$c"); do [ "$(ps -o command= -p "$k" 2>/dev/null)" = "sleep 5" ] && return 0; done; done; return 1; }
 until_true 40 'grep -q "RUNNING BESIDE" $S/mcap14.out && watched14'; s14=$?   # pipe-status-ok
-kill -KILL "$PK" 2>/dev/null; wait "$PK" 2>/dev/null
 # Review 6: the slot names the command's group too, so a second capped run waits while the killed wrapper's command
 # still runs, and goes beside only once the watcher has stopped it.
+# kosmos#5727: it is seen waiting BEFORE the KILL. Started after it, a slow machine could use up the few seconds until
+# the watcher acted, and the second run then never met the held slot.
 ( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap14 QUEUED_HEAVY_CAP_S=1 KOSMOS_WAIT_EVERY_S=1 exec perl -e 'alarm(shift); exec @ARGV or die' 90 /bin/bash $QH "cap-after-kill" sh -c 'echo AK-RAN' ) > $S/mcap14b.out 2>&1 & PK2=$!
+until_true 30 'grep -q "another run is already beside the holder" $S/mcap14b.out'; h14=$?   # pipe-status-ok
+kill -KILL "$PK" 2>/dev/null; wait "$PK" 2>/dev/null
 # kosmos#5727: the KILLED run's own end line, not any end line, and in the log or a pending file (a writer that loses
 # the lock writes one, folded in later). "Any E line" passed without the watcher's note: with the watcher slow, the
 # second capped run broke the dead run's slot, ran, and wrote an E of its own (measured: a 35 s sleep before the note
 # left this arm green). And not 30 s of wall clock from the KILL (run 48761259977: the note came the second that ran
 # out): the wait starts once the second run has ended (its own alarm, 90 s, bounds that), and 30 s more is what bounds
-# the note. Review 1: the second run's end is only where the wait starts, not proof the note is written: the watcher's
-# TERM ends the command's leader at once, so the second run can break the slot, run and end during the watcher's grace,
-# before its KILL and the note (a couple of seconds at most).
+# the note. Review 1: the second run's end is only where the wait starts, not proof the note is written.
 # Every file the reader reads, in its order (kosmos_beside_runs_since): pending-tmp, pending, folding, then the log, each
 # glob expanded only after the one before was read, so a line folded in during the read is still met (review 2).
 bl14() { local f=$S/mcap14/beside-runs.log; cat "$f".pending-tmp.* 2>/dev/null; cat "$f".pending.* 2>/dev/null; cat "$f".folding.* 2>/dev/null; cat "$f" 2>/dev/null; true; }
@@ -1184,20 +1185,19 @@ end14() { [ -n "$id14" ] && bl14 | grep -q "^E $id14 "; }   # that run's end lin
 id14=""; until_true 5 'id14=$(id14of); [ -n "$id14" ]'
 wait "$PK2"; rk2=$?   # pipe-status-ok
 until_true 30 end14; e14=$?   # pipe-status-ok
-ok "#9139: a SIGKILLed beside wrapper's watcher writes ITS end note (${id14:-no start line found}; the holder's summary does not read it as still going)" '[ "$s14" = 0 ] && [ "$e14" = 0 ]'
+ok "#9139: a SIGKILLed beside wrapper's watcher writes ITS end note (${id14:-no start line found}; watcher seen before the KILL rc $s14, note found rc $e14; the holder's summary does not read it as still going)" '[ "$s14" = 0 ] && [ "$e14" = 0 ]'
 # Review 1: the killed run's own end too, wherever it is: the first E in the log can be the second run's own whenever the
 # watcher's note went to a pending file (a writer that loses the lock writes one). Review 2: and the second run's start
 # from every file too (its S can go to a pending file the same way), both read with a retry like the arm above.
 ea14of() { [ -n "$id14" ] && bl14 | sed -n "s/^E $id14 \([0-9]*\)\$/\1/p" | head -1; }
 sb14of() { bl14 | sed -n 's/^S queued-heavy-[0-9]*-[0-9]* \([0-9]*\) cap-after-kill$/\1/p' | tail -1; }
 ea14=""; sb14=""; until_true 5 'ea14=$(ea14of); sb14=$(sb14of); [ -n "$ea14" ] && [ -n "$sb14" ]'
-# Review 3: the slot is free from the moment the command's leader went, and the note's time is read after the watcher's
-# 0.5 s grace poll and its KILL (the lock does not move it: kosmos_note_beside_run reads the time first), so the next
-# run can start in that gap and read a second before the note across a second boundary. 2 s of slack, as timestamps
-# are whole seconds. Review 4, accepted: that slack also lets a next run that broke the slot up to 2 s early pass this
-# one comparison; the other conditions (the slot message, the run, the slot freed) do not depend on it.
+# Review 3: the slot is free from the moment the command's leader went, and the note's time is read just after (the lock
+# does not move it: kosmos_note_beside_run reads the time first), so the next run can start in that gap and read a
+# second before the note across a second boundary. 2 s of slack, as timestamps are whole seconds. A next run that did
+# not wait starts at least the 6 s grace before the note, so the slack does not hide it.
 ea14s=$(( ${ea14:-0} - 2 ))
-ok "#9139: after a SIGKILLed wrapper, the next capped run waits for its command to stop (end ${ea14:-?}, next start ${sb14:-?}) and the slot is freed" '[ "$rk2" = 0 ] && [ -n "$ea14" ] && [ -n "$sb14" ] && [ "$sb14" -ge "$ea14s" ] && grep -q "another run is already beside the holder" $S/mcap14b.out && grep -q AK-RAN $S/mcap14b.out && [ ! -e $S/mcap14/queued-heavy-beside.slot ]'
+ok "#9139: after a SIGKILLed wrapper, the next capped run waits for its command to stop (end ${ea14:-?}, next start ${sb14:-?}; seen waiting before the KILL rc $h14) and the slot is freed" '[ "$s14" = 0 ] && [ "$h14" = 0 ] && [ "$rk2" = 0 ] && [ -n "$ea14" ] && [ -n "$sb14" ] && [ "$sb14" -ge "$ea14s" ] && grep -q AK-RAN $S/mcap14b.out && [ ! -e $S/mcap14/queued-heavy-beside.slot ]'
 # Review 5: ONE beside run at a time. A second capped run waits while the first is beside the holder and goes beside
 # only after the first ends (both used to go at once: three heavy runs on the box).
 cap_hold $S/mcap15 "queued run (not a cut): fake heavy"
