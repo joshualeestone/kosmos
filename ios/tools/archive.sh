@@ -146,6 +146,13 @@ if [ -n "$from" ] && [ -z "${KOSMOS_IOS_PROFILE+x}" ]; then
   echo "archive.sh: --from-archive signs by hand: KOSMOS_IOS_PROFILE and KOSMOS_IOS_NOTICE_PROFILE must name the two App Store profiles." >&2
   exit 2
 fi
+if [ -n "$from" ]; then
+  [ -f "$from" ] || { echo "archive.sh: no archive at $from" >&2; exit 2; }
+  # This run clears ios/build/archive-<N> before it reads the tar.
+  case "$(CDPATH= cd -P "$(dirname "$from")" && pwd -P)/" in
+    "$(CDPATH= cd -P "$ios" && pwd -P)/build/archive-$build/"*) echo "archive.sh: $from is inside ios/build/archive-$build, which this run clears: move it out first" >&2; exit 2 ;;
+  esac
+fi
 
 auth=(-allowProvisioningUpdates)
 if [ "$upload" -eq 1 ] && [ -z "${ASC_KEY_PATH:-}" ]; then

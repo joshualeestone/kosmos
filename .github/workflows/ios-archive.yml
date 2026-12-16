@@ -1,7 +1,7 @@
 # The iPhone app's device archive for a TestFlight build, compiled on a hosted Mac (kosmos#11262). Started by hand only.
 # The archive is UNSIGNED: no key, certificate or secret is here, and none may be added. Signing, the push-entitlement
 # check and the upload happen on the fleet Mac: ios/tools/archive.sh --build <N> --from-archive <the .tar>.
-# ios/README.md, "A TestFlight build", has the whole order.
+# ios/README.md, "A TestFlight build without compiling on this Mac", has the whole order.
 name: ios-archive
 on:
   workflow_dispatch:
