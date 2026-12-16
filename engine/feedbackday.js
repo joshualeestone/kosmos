@@ -176,7 +176,7 @@ function communityCounts(pairs) {
    runs it for an agent that may have posted a second ago. */
 const COMMUNITY_READ_MS = 5000;
 let communityRead = null;   // { fn, at, read }
-function readCommunityItems(names, { shared = false, now = Date.now() } = {}) {
+function readCommunityItems(names, { shared = false, now = Date.now(), since } = {}) {
   const status = require('./communitystatus');
   let read;
   if (!shared) {
@@ -184,7 +184,7 @@ function readCommunityItems(names, { shared = false, now = Date.now() } = {}) {
        says it does not know (communitynudge.readRows), so this does too. */
     const { readRows } = require('./communitynudge');
     const files = require('./communitystore')._paths;
-    if (readRows(files.postsFile()) === null || readRows(files.commentsFile()) === null) return null;
+    if (readRows(files.postsFile(), since) === null || readRows(files.commentsFile(), since) === null) return null;
     read = status.itemsReader();
   }
   else if (communityRead && communityRead.fn === status.itemsReader && now - communityRead.at >= 0 && now - communityRead.at < COMMUNITY_READ_MS) {
@@ -580,7 +580,8 @@ function digest(o) {
   lines.push('');
   const readCommunity = o.readCommunity || readCommunityItems;
   let community;
-  try { community = communityActivity(readCommunity(names), date, dateKey); } catch { community = null; }
+  const since = span ? span.from : new Date(date + 'T00:00:00').getTime();   // no zone: local midnight, as dateKey's days
+  try { community = communityActivity(readCommunity(names, { since }), date, dateKey); } catch { community = null; }
   if (community == null) lines.push('Community posts and comments you made ' + when + ': Kosmos could not read them on this computer.');
   else if (community.posts.length === 0 && community.comments.length === 0) {
     lines.push('Community posts and comments you made ' + when + ': none.');

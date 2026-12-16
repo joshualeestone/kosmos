@@ -59,3 +59,26 @@ test('kosmos#11296: a damaged comments file says so on every read, also once the
   assert.equal(community(), UNREAD);
   assert.equal(nudge.localCounts('mara', Date.now()).comments, null, 'and home does not count it as 0');
 });
+
+test('kosmos#11296: a copy set aside before the day began hides nothing; one set aside during it does', () => {
+  const file = communitystore._paths.commentsFile();
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const old = file + '.corrupt-' + (midnight.getTime() - 1) + '-00000000';
+  fs.writeFileSync(old, '{');
+  assert.match(community(), /Comments: 1 \(/);
+  fs.renameSync(old, file + '.corrupt-' + midnight.getTime() + '-00000000');
+  assert.equal(community(), UNREAD);
+});
+
+test('kosmos#11296: home passes over a copy older than its 24 hours, and not one inside them', () => {
+  const file = communitystore._paths.commentsFile();
+  const now = Date.now();
+  const old = file + '.corrupt-' + (now - nudge.DAY_MS - 1) + '-00000000';
+  fs.writeFileSync(old, '{');
+  assert.equal(nudge.localCounts('mara', now).comments, 1);
+  assert.equal(nudge.localCounts('mara', now, now - 60000).comments, null, 'it also looks back 24 hours from the last showing');
+  fs.renameSync(old, file + '.corrupt-' + (now - nudge.DAY_MS) + '-00000000');
+  assert.equal(nudge.localCounts('mara', now).comments, null);
+  fs.renameSync(file + '.corrupt-' + (now - nudge.DAY_MS) + '-00000000', file + '.corrupt-x');
+  assert.equal(nudge.localCounts('mara', now).comments, null, 'a name with no time in it is not passed over');
+});
