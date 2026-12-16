@@ -75,7 +75,7 @@ All paths are relative to this repository.
 
 The app icon is Mona Lisa's store graphic (2026-10-07): the Android launcher icon, a white dot-matrix K on Kosmos gold.
 
-The feature graphic and the four phone screenshots are Mona Lisa's (2026-12-15, #11109). Josh picked the dark set. They carry the headlines and cream look of the approved App Store set. The phone screens are captures of the native Android app's own screens in dark mode, from a debug build on a hosted emulator, with sample data only: the conversations and the people in the portraits are made up, and no account data appears. Two things were edited: a second wifi icon that the emulator's demo status bar draws was removed, and in screenshots 2 and 3 one part of the screen is repeated larger over the phone.
+The feature graphic and the four phone screenshots are Mona Lisa's (2026-12-15, #11109). Josh picked the dark set. They carry the headlines and cream look of the approved App Store set. The phone screens are captures of the native Android app's own screens in dark mode, from a debug build on a hosted emulator. The agents carry the names and roles of Kosmos's own agents, which Josh allowed for store pictures (2026-12-09); the conversations and the people in the portraits are made up, and no account data appears. The laptop in screenshot 4 is the one in the App Store set, so it still says Issue where the phone says Question. Two things were edited: a second wifi icon that the emulator's demo status bar draws was removed, and in screenshots 2 and 3 one part of the screen is repeated larger over the phone.
 
 Paste the alt text that matches each image (each is under 140 characters):
 
@@ -199,35 +199,29 @@ Where each value comes from (the fleet's private secrets map, on the operator's 
 
 | Play Console field | Source |
 | --- | --- |
-| Username | the review account's email, `PLAY_REVIEW_EMAIL` in the secrets map entry `play-review-inbox` |
-| Password | the review door's generated password: the one whose SHA-256 the coordinator reads from `KOSMOS_REVIEW_PASSWORD_FILE`, the same password App Store Connect holds for the iPhone review |
+| Username | `KOSMOS_REVIEW_ACCOUNT` in the secrets map entry `kosmos-review-door` |
+| Password | `KOSMOS_REVIEW_DOOR_PASSWORD` in the same entry: the review door's own password, whose SHA-256 the coordinator reads from `KOSMOS_REVIEW_PASSWORD_FILE`. The account's older password does not open the door |
 | Any other information | the text below, pasted as it is |
 
 Before submission, all four must be true:
 
-1. **The review door is open for the whole review.** `KOSMOS_REVIEW_UNTIL` on the coordinator is a date at least 14 days after the submission date (Play review can take up to about 7 days). A GET of `https://login.kosmosplus.com/v1/signin/review` answers 405 while the door is open and 404 when it is closed.
+1. **The review door is open for the whole review.** `KOSMOS_REVIEW_UNTIL` on the coordinator is a date at least 14 days after the submission date and at most 90 days ahead (the door stays closed for a later date). Play review can take up to about 7 days. A GET of `https://login.kosmosplus.com/v1/signin/review` answers 405 while the door is open and 404 when it is closed.
 2. **The review computer is online** with Kosmos running and its demo agents, and stays online for the whole review.
 3. **The instructions work as written** on a clean Android phone or emulator that has never used the account, read from the app version being submitted.
 4. **The review contact is hello@installkosmos.com**, which is answered during the review.
 
-Paste this into the instructions field:
+Paste this into the instructions field. It is 498 characters, written to fit 500, which is what that field is remembered to hold; go by the counter Play Console shows:
 
 ```text
-Kosmos is a free companion to Kosmos+. Nothing is sold in the app.
+The demo computer is kept online and allows your phone by itself.
 
-Kosmos runs AI agents on the person's own computer. The app lets them see those agents, talk to them and answer them from their phone. For this review we provide the account above and a computer running Kosmos on that account with a small team of demo agents. We keep that computer online for the whole review, and it allows your phone by itself.
+1. Tap Sign in with a password. Enter the email and password above, tap Sign in. No code is asked for.
+2. The app shows "Allow this phone" and a code. Press nothing on a computer: in about a minute the row says Allowed. Tap Done. The app opens on Agents.
+3. Optional: tap Turn on notifications.
+4. Tap an agent and send "What are you working on?". It replies.
+5. Open Projects, then a project's room.
 
-Signing in:
-1. Open the app. Tap Sign in with a password.
-2. Enter the email and password above, and tap Sign in. No code is asked for.
-3. The app shows "Allow this phone on your computer" while the demo computer lets this phone in, usually within a minute. There is nothing to do but wait. The app then opens on Agents.
-
-What to try:
-1. On Agents, tap an agent and send "What are you working on?". A reply usually arrives within a minute.
-2. Allow notifications when asked, leave the app and wait for the reply: the notification opens that agent.
-3. Open Projects and a project's room.
-
-If the app says the computer is not answering, write to hello@installkosmos.com and we will bring it back.
+Help: hello@installkosmos.com
 ```
 
 ## Sources checked
