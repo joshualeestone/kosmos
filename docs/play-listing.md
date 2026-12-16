@@ -8,12 +8,12 @@ The checklist below was written before launch. Its unchecked items have not been
 
 - [ ] Confirm the app name, short description, and full description below.
 - [ ] Upload the 512 by 512 app icon and 1024 by 500 feature graphic listed below.
-- [ ] Upload the three 1080 by 1920 phone screenshots in filename order and paste their matching alt text. A fourth, the project room, is pending #5510; add and upload it when it ships.
+- [ ] Upload the four 1080 by 1920 phone screenshots in filename order and paste their matching alt text. They show the native Android app, so upload them with the release that carries it and the dark-mode tab bar fix (#11225), not before.
 - [ ] Complete Data safety with the answers below, then make the four owner attestations called out in that section.
 - [ ] Complete the content rating questionnaire and target audience section with the answers below.
 - [ ] Enter `https://installkosmos.com/privacy` as the privacy policy URL.
 - [ ] Enter `https://login.kosmosplus.com/delete-account` as the account deletion URL.
-- [ ] Provision reusable reviewer access, replace every bracketed reviewer placeholder below, and test it from a clean browser before submission.
+- [ ] Reviewer access: enter the review account in App access from the private secrets map and paste the instructions below, after the four checks in "App access for Play review".
 - [ ] Confirm the live deletion feature flag is enabled and reconcile the privacy policy's email-only deletion wording with the self-service page.
 - [ ] Publish the privacy policy change for Kosmos Cloud and for projects shared only between a person's own computers before the NEW rows go into the form, so the two say the same.
 - [ ] Change the live form only after the privacy policy item above is published. The listing text, graphics, content rating and reviewer access items matter only if Play asks for a resubmission; the Data safety, privacy policy and deletion items apply to the live listing now.
@@ -67,20 +67,24 @@ All paths are relative to this repository.
 | Play field | File | Dimensions | SHA-256 |
 | --- | --- | ---: | --- |
 | App icon | `docs/play-listing/app-icon-512.png` | 512 by 512 | `4e139a7461dfe43fc5fa19c9f7d6121c49aef7f9611a039fa1de0dfc428e71df` |
-| Feature graphic | `docs/play-listing/feature-graphic-1024x500.png` | 1024 by 500 | `0e22abd4cb0a2f3edf9b92dffc8e7bd1c07fdb471e95886c89c54521535dfcc3` |
-| Phone screenshot 1 | `docs/play-listing/phone/01-home.png` | 1080 by 1920 | `7ce07d517e0edcf43a9e6095c23ab0c95e1040f3a68f789d5cf396b8aa2d37ba` |
-| Phone screenshot 2 | `docs/play-listing/phone/02-agent-chat.png` | 1080 by 1920 | `b4acff37cac08db4eb4448dae22a2fb3eb1964f81492a295a48b71572fb66b62` |
-| Phone screenshot 3 | `docs/play-listing/phone/03-push-landing.png` | 1080 by 1920 | `5bb6d922ef7432f75600464e434071ed275ee9c0637efec8cdf0d2d60f34269f` |
+| Feature graphic | `docs/play-listing/feature-graphic-1024x500.png` | 1024 by 500 | `032ee8adc03f487569632e28e851a9d5ff2eac5461e763424904bfb16d7bbb31` |
+| Phone screenshot 1 | `docs/play-listing/phone/01-your-ai-team.png` | 1080 by 1920 | `12e20e7c8a87de733b2b03a37bc6a37e64fb3f4691b93a7d0fe7a3de3a18803b` |
+| Phone screenshot 2 | `docs/play-listing/phone/02-talk-to-any-agent.png` | 1080 by 1920 | `5854e58ccbb183e74102f956693109ca5ff9af5e6ec316bef8a06e0d38cfb88d` |
+| Phone screenshot 3 | `docs/play-listing/phone/03-projects-and-tasks.png` | 1080 by 1920 | `e255e99d1c20f5751dbee21f678ade2d038be3f4a9dcccfe13185bb24f8a544a` |
+| Phone screenshot 4 | `docs/play-listing/phone/04-private-by-design.png` | 1080 by 1920 | `1bd1b54c9a8a80e46d66c81ce8c938b40a27eb0f189b65ac5db7df97a1dee836` |
 
-The app icon and feature graphic are Mona Lisa's store graphics (2026-10-07). The app icon is the Android launcher icon, a white dot-matrix K on Kosmos gold. The feature graphic follows the installkosmos.com look on a cream background and carries the words from Josh's own social card verbatim, "Kosmos Agent Manager" and "Create and manage a team of AI agents", with the gold dot-matrix Kosmos mark on the right and no install button or URL (Play adds its own).
+The app icon is Mona Lisa's store graphic (2026-10-07): the Android launcher icon, a white dot-matrix K on Kosmos gold.
 
-The three phone screenshots are Mona Lisa's corrected store graphics (2026-10-07), showing the Kosmos+ phone layout the Android app actually opens: the navy Kosmos+ top bar with agents as a list, on demo data only. Each is a full 1080 by 1920 (9:16) render with no cropping, and no account data appears. (An earlier set that showed the board's computer layout was discarded; do not use the `*-WRONG-LAYOUT` folders.) A fourth screenshot, the project room, is pending and follows after #5510 ships: add it as "Phone screenshot 4" in upload order, with alt text read from the image, once it lands.
+The feature graphic and the four phone screenshots are Mona Lisa's (2026-12-15, #11109). Josh picked the dark set. They carry the headlines and cream look of the approved App Store set. The phone screens are captures of the native Android app's own screens in dark mode, from a debug build on a hosted emulator, with sample data only: the conversations and the people in the portraits are made up, and no account data appears. Two things were edited: a second wifi icon that the emulator's demo status bar draws was removed, and in screenshots 2 and 3 one part of the screen is repeated larger over the phone.
 
-Paste the alt text that matches each image:
+Paste the alt text that matches each image (each is under 140 characters):
 
-1. `The Kosmos+ app on a phone, titled "Every agent, at a glance": a navy Kosmos+ top bar above a list of agents, with Dana the Writer working, Cleo the Project manager showing a Question with an Answer link, and Eli the Researcher working, each on Claude Sonnet.`
-2. `A direct message with Dana the Writer in the Kosmos+ app, titled "Message any agent": the navy Kosmos+ bar above Dana's note that pages 9 to 12 need Thursday's photos with the full draft to follow Friday, the person's reply "Perfect, thank you," and a "Dana is working" line over the message box.`
-3. `A direct message with Cleo the Project manager in the Kosmos+ app, titled "Answer when an agent asks": the navy Kosmos+ bar above Cleo, marked with a Question badge, asking whether to accept the cheaper of two printer quotes for the catalogue, over the message box.`
+1. `Your AI team, in your pocket. A dark phone screen lists AI agents with portraits, one with a question, most of them working.`
+2. `Talk to any agent, anywhere. In a chat, the agent Splinter asks if an email goes out Tuesday or Wednesday, with three answers to tap.`
+3. `Projects and tasks, moving. In the Spring catalogue room, agents report on their work and the person answers Mona Lisa.`
+4. `Private by design. A phone and a laptop show the same team of agents, which runs on your own computer.`
+
+Alt text for the feature graphic: `Kosmos Agent Manager. Your AI team, in your pocket. An Android phone shows a list of AI agents.`
 
 ## Data safety
 
@@ -189,22 +193,42 @@ The public privacy policy currently tells users to email `hello@installkosmos.co
 
 Select **All or some functionality is restricted**. The useful experience requires a Kosmos+ account, an approved device, and a reachable Kosmos computer.
 
-Do not submit these notes with placeholders. A normal one-time email code is not sufficient because Play requires reusable, always-available access. Create a dedicated review account and test environment outside this preparation task, then paste:
+Play review uses the same review account, review door and review computer that App Review used for the iPhone app (kosmos #7357, #4090; `ios/store/listing.md`, "Notes for App Review"). In Play Console, under App access, add one set of instructions: the account's email goes in the **Username** field and its password in the **Password** field. Neither is ever written into this file or any other file in this repository, which is public.
+
+Where each value comes from (the fleet's private secrets map, on the operator's computer):
+
+| Play Console field | Source |
+| --- | --- |
+| Username | the review account's email, `PLAY_REVIEW_EMAIL` in the secrets map entry `play-review-inbox` |
+| Password | the review door's generated password: the one whose SHA-256 the coordinator reads from `KOSMOS_REVIEW_PASSWORD_FILE`, the same password App Store Connect holds for the iPhone review |
+| Any other information | the text below, pasted as it is |
+
+Before submission, all four must be true:
+
+1. **The review door is open for the whole review.** `KOSMOS_REVIEW_UNTIL` on the coordinator is a date at least 14 days after the submission date (Play review can take up to about 7 days). A GET of `https://login.kosmosplus.com/v1/signin/review` answers 405 while the door is open and 404 when it is closed.
+2. **The review computer is online** with Kosmos running and its demo agents, and stays online for the whole review.
+3. **The instructions work as written** on a clean Android phone or emulator that has never used the account, read from the app version being submitted.
+4. **The review contact is hello@installkosmos.com**, which is answered during the review.
+
+Paste this into the instructions field:
 
 ```text
-Kosmos requires sign-in and an approved test computer.
+Kosmos is a free companion to Kosmos+. Nothing is sold in the app.
 
-1. Open the app.
-2. Enter [REVIEW EMAIL].
-3. Open [REVIEW INBOX URL] and sign in with [REVIEW INBOX USERNAME] and [REVIEW INBOX PASSWORD].
-4. Open the newest Kosmos sign-in email and enter its six-digit code in the app.
-5. If prompted for a second factor, use [REUSABLE SECOND-FACTOR INSTRUCTIONS].
-6. Tap Open my Kosmos for the pre-approved reviewer computer named [REVIEW COMPUTER NAME].
+Kosmos runs AI agents on the person's own computer. The app lets them see those agents, talk to them and answer them from their phone. For this review we provide the account above and a computer running Kosmos on that account with a small team of demo agents. We keep that computer online for the whole review, and it allows your phone by itself.
 
-The review account and inbox are available at all times, do not depend on location, and do not expire during review. No purchase is required. For access problems contact [REVIEW CONTACT EMAIL].
+Signing in:
+1. Open the app. Tap Sign in with a password.
+2. Enter the email and password above, and tap Sign in. No code is asked for.
+3. The app shows "Allow this phone on your computer" while the demo computer lets this phone in, usually within a minute. There is nothing to do but wait. The app then opens on Agents.
+
+What to try:
+1. On Agents, tap an agent and send "What are you working on?". A reply usually arrives within a minute.
+2. Allow notifications when asked, leave the app and wait for the reply: the notification opens that agent.
+3. Open Projects and a project's room.
+
+If the app says the computer is not answering, write to hello@installkosmos.com and we will bring it back.
 ```
-
-Before submission, test those exact instructions on a clean Android device that has never used the account. Keep the test computer reachable throughout review. If an always-on computer cannot be guaranteed, build a dedicated stable reviewer environment rather than asking the reviewer to coordinate a temporary code or availability window.
 
 ## Sources checked
 
