@@ -57,6 +57,12 @@ Accepted: turning the phone closes the question unanswered, and the next tap ask
 account's: after a sign-out, another person signing in on this phone is not asked, but sees the line.
 Scorpion read 166320922a..f579827144 (no BLOCKER, no WARNING); the two notes above are from that read.
 
+Android suite on the rebuild, two runs after the question was added:
+- d2f9562853: red, 7 of 1112, all in ChatDictationScreenTest. Robolectric's phone has an on-device recognizer by default,
+  so those tests took that path and looked for the question and the line, which rightly were not there. Tests only.
+- d8a127f2db: green, 1113 tests, 0 failures, 0 errors, 0 skipped. Those tests now say the phone has none, and a new one
+  covers a phone that has one. All 17 red controls (each wiring taken out in turn) went red in that run.
+
 The caret cost below is closed: main's box puts the cursor at the end on any change from outside.
 
 Finished for this branch: the diff against main is dictation's own lines; the whole Android suite is green, and the new test goes red
