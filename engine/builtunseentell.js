@@ -85,7 +85,9 @@ function owed(projects, now = Date.now(), o = {}) {
     for (const [who, list] of mine) {
       list.sort((a, b) => b.days - a.days || a.n - b.n);
       out.push({ projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: list[0].n, tasks: list,
-        dueDate: who,   // with the project and n, the delivery loop's key: the same while tries are counted, though the list grows
+        /* With the project and n, the delivery loop's key: the oldest task's mark, so it stays the same while tries are
+           counted though the list grows, and a new mark on a task told before (review 3) is a new line. */
+        dueDate: who + '@' + list[0].builtAt,
         holders: [who], members });
     }
   }
@@ -111,8 +113,7 @@ function tellText(item) {
   const named = list.slice(0, NAMED_MAX).map((x) => '#' + x.n + (x.sentence ? ' "' + plain(x.sentence, 60) + '"' : '') + ' (' + x.days + ' days' + (x.review ? ', waits on a review' : '') + ')');
   const more = list.length - named.length;
   return 'Kosmos: ' + list.length + ' tasks you are on' + where + ' were marked built ' + UNSEEN_DAYS + ' days ago or more, ' + none + 'them since: '
-    + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' --built lists every built one). ' : ' --mine --built lists yours). ')   // review 2: --mine leaves out a task this agent only reviews
-   
+    + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' lists them all). ' : ' --mine --built lists yours). ')   // review 3: --built leaves out a task whose mark does not cover the reader, which is what a reviewer is told about
     + 'Go through them once: tell your person in one message which still need their look and what to check, and review any that wait on you. '
     + 'One that was delivered and is no longer needed can be closed (kosmos task close ' + id + ' <task-number> --no-longer-needed); '
     + 'ask your person first if other agents are on it. Kosmos tells you this once for each mark.';

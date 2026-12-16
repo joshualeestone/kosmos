@@ -2029,8 +2029,6 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
        recorded with kosmos task ran stays on the task through a reopen, and still counts. Only the task's own record is
        read: a parent whose parts were checked may still be closed as never run itself (#8301 counts parts apart). */
     if (notRun) {
-      // kosmos#11206 review 1: closed as delivered, on a finished part or subtask ranOnRecord does not read.
-      if (before && t.closedNoLongerNeeded === true) throw new Error('task ' + t.number + ' was closed as delivered, so it cannot be marked never run. It stays closed as it is');
       const { met, ran, built } = ranOnRecord(t);   // kosmos#8736: the one "it ran" test, shared with the replaced path
       if (met || ran || built) {
         /* kosmos#10147: a task refused only for a built mark may have been marked built because it was not needed, and
@@ -2040,6 +2038,9 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
           : ran ? ' has a run recorded on it' : ' was marked built')
           + ', so it ran: it cannot be ' + (before ? 'marked never run. It stays closed as it is' : 'closed as never run. Close it without --not-run') + replacedWay);   // review 4: a closed one has nothing left to close; review 5: closed as progressOf reads it (all its parts closed counts)
       }
+      /* kosmos#11206 reviews 1 and 3: an earlier close already settled that it ran (as delivered, or replaced after it ran),
+         on a finished part or subtask that ranOnRecord does not read. */
+      if (before && (t.closedNoLongerNeeded === true || t.closedUnrun === false)) throw new Error('task ' + t.number + ' is recorded as done, so it ran: it cannot be marked never run. It stays closed as it is');
     }
     /* kosmos#11206 item 3 (feedback): delivered, and its use has passed (made for an event that is over). It counts as done.
        Only when something on record says the work was done: the task's own record, a finished part, or a finished or built subtask.
@@ -2063,7 +2064,7 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     /* kosmos#8736: a replaced task whose own record says it ran is "done, then superseded", not "never run": it is
        replaced (the link is kept) without the never-run mark, so a parent's done-count (#8301) does not count it unrun.
        Replacing finished work is legitimate, so this is not a refusal. */
-    const ranAny = replacedNew && (ranOnRecord(t).any || t.closedNoLongerNeeded === true);
+    const ranAny = replacedNew && (ranOnRecord(t).any || t.closedNoLongerNeeded === true || t.closedUnrun === false);   // review 3: an earlier replace already settled that it ran
     if (after && (notRun || (replacedNew && !ranAny))) changed.closedUnrun = true;
     /* Replaced, and its record says it ran: not "never run". Never over a not-run mark already there (from --not-run,
        or from an earlier replace): a replace does not take one back. */

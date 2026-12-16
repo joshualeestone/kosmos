@@ -158,7 +158,9 @@ test('review 2: a line naming a task the agent only reviews points at a list tha
   const id = project();
   built(id, { holders: [REX, ADA], waitingOn: 'review' }); built(id, { holders: [REX, ADA], waitingOn: 'review' });
   const sent = run(id);
-  assert.match(sent.find((x) => x.s === ADA).text, /\(kosmos task list \S+ --built lists every built one\)/);
+  assert.match(sent.find((x) => x.s === ADA).text, /\(kosmos task list \S+ lists them all\)/);
+  // Why not --built: the board groups a mark that does not cover the reader as open.
+  for (const t of only(id)[0].tasks) assert.deepEqual([tasks.listGroup(t, ADA), tasks.listGroup(t, REX)], ['open', 'built']);
   assert.match(sent.find((x) => x.s === REX).text, /--mine --built lists yours\)/);
 });
 
@@ -234,10 +236,28 @@ test('item 3: refused when nothing says the work was done; a finished subtask sa
   tasks.close(id, n, { noLongerNeeded: true });
   assert.equal(stored(id, n).closedNoLongerNeeded, true);
   // Review 1: the piece is the only evidence, and neither later reason may turn it into work never done.
-  assert.throws(() => tasks.close(id, n, { notRun: true }), /was closed as delivered/);
+  assert.throws(() => tasks.close(id, n, { notRun: true }), /is recorded as done, so it ran/);
   const other = tasks.create(id, { sentence: 'Newer' }).number;
   tasks.close(id, n, { replacedBy: other });
   assert.equal(tasks.closedUnrunOf(stored(id, n)), false);
+  // Review 3: nor after it was replaced, nor by a second replacement.
+  assert.throws(() => tasks.close(id, n, { notRun: true }), /is recorded as done, so it ran/);
+  const third = tasks.create(id, { sentence: 'Newest' }).number;
+  tasks.close(id, n, { replacedBy: third });
+  assert.equal(tasks.closedUnrunOf(stored(id, n)), false);
+  // CONTROL: one nobody worked on still reads as never run, replaced once or twice.
+  const idle = tasks.create(id, { sentence: 'Idle' }).number;
+  for (const by of [other, third]) { tasks.close(id, idle, { replacedBy: by }); assert.equal(tasks.closedUnrunOf(stored(id, idle)), true); }
+});
+
+test('review 3: a second mark on one task is told on a board that never restarted', () => {
+  const id = project();
+  const n = built(id);
+  const book = new Map(); const told = new Set();
+  assert.equal(run(id, { book, told }).length, 1);
+  patch(id, n, { builtAt: ago(15) });
+  assert.equal(run(id, { book, told }).length, 1, 'the new mark was never told');
+  assert.equal(run(id, { book, told }).length, 0);
 });
 
 test('review 1: a mark under the agent\'s key finds it under its display spelling, as the builder and not a reviewer', () => {
