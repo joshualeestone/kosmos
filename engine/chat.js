@@ -6140,13 +6140,43 @@ function personWroteAt(agent) {
   return last;
 }
 
-/* kosmos#11233: per thread file, the person's times read from it (and its set-aside files back to `since`), kept while
-   the file's size and modification time are unchanged. */
+/* kosmos#11233: the person's times, kept so a --status does not re-read what cannot have changed. PERSON_TIMES: per live
+   thread file, kept while its size and modification time are unchanged. ASIDE_TIMES: per newest set-aside file (a
+   `.full` file is never written again), the times from it and the files before it back to `since`. */
 const PERSON_TIMES = new Map();
+const ASIDE_TIMES = new Map();
+
+const personTimesOf = (rows) => {
+  const out = [];
+  for (const msg of rows) {
+    if (!msg || (typeof msg.from === 'string' && msg.from) || msg.automatic === true) continue;
+    const at = Date.parse(msg.at);
+    if (Number.isFinite(at)) out.push(at);
+  }
+  return out;
+};
+
+/* The person's times in the set-aside files a thread continues, back to `since`, or null when the walk ended before
+   it should have (a file it names could not be read, or belongs to another conversation). */
+function asideTimesSince(agent, continues, bornAt, since) {
+  const known = ASIDE_TIMES.get(continues);
+  if (known && known.since <= since) return known.times;
+  const earlier = asideChain(DIRECT, agent, true, continues, bornAt, since);
+  const oldest = earlier[0];
+  if (!oldest) return null;
+  const own = oldest.messages[oldest.carried];
+  const meta = ASIDE_META.get(oldest.name);
+  const reachedBack = own && Date.parse(own.at) < since;
+  if (!reachedBack && !(meta && meta.continues === null)) return null;
+  const times = personTimesOf(chainRows(earlier, [], 0));
+  ASIDE_TIMES.set(continues, { since, times });
+  return times;
+}
 
 /** kosmos#11233: the times (ms) the person wrote in ANY agent's direct conversation from `since` to `now`, for
-    engine/activehours.js. Their own words only, as personWroteAt reads them (no `from`, not `automatic`). One
-    unreadable thread is counted in `unreadable` and skipped; null only when the chats folder cannot be listed.
+    engine/activehours.js. Their own words only, as personWroteAt reads them (no `from`, not `automatic`). A thread
+    that could not be read, or whose set-aside files could not all be read back to `since`, is counted in `unreadable`
+    (and what was read of it is kept); null only when the chats folder cannot be listed.
     When a thread's live file does not reach back to `since` and it continues a rolled-over file, the rolled-over
     files are read too (asideChain); a row carried into the newer file is counted once. */
 function personWritesSince(since, now = Date.now()) {
@@ -6172,19 +6202,20 @@ function personWritesSince(since, now = Date.now()) {
       let thread;
       try { thread = readThread(DIRECT, m[1]); } catch { unreadable += 1; PERSON_TIMES.delete(f); continue; }
       const current = Array.isArray(thread.messages) ? thread.messages : [];
-      let rows = current;
       let whole = true;
       const first = current.length ? Date.parse(current[0] && current[0].at) : NaN;
       if (thread.continues && !(Number.isFinite(first) && first < since)) {
-        // The files set aside at MAX_MESSAGES, back only as far as the window; chainRows counts a carried row once.
-        try { rows = chainRows(asideChain(DIRECT, m[1], true, thread.continues, thread.projectBornAt || null, since), current, thread.carried); }
-        catch { unreadable += 1; whole = false; }
-      }
-      mine = [];
-      for (const msg of rows) {
-        if (!msg || (typeof msg.from === 'string' && msg.from) || msg.automatic === true) continue;
-        const at = Date.parse(msg.at);
-        if (Number.isFinite(at)) mine.push(at);
+        // The live file's first `carried` rows are copies of the set-aside file's last rows, counted there.
+        let older = null;
+        try { older = asideTimesSince(m[1], thread.continues, thread.projectBornAt || null, since); } catch { older = null; }
+        if (older === null) {
+          unreadable += 1; whole = false;
+          mine = personTimesOf(current);
+        } else {
+          mine = older.concat(personTimesOf(current.slice(thread.carried || 0)));
+        }
+      } else {
+        mine = personTimesOf(current);
       }
       if (whole && st) PERSON_TIMES.set(f, { size: st.size, mtime: st.mtimeMs, since, times: mine });
       else PERSON_TIMES.delete(f);

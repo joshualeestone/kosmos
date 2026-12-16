@@ -25,9 +25,11 @@ agents how to use it. Urgent notices are out of scope.
   "cannot tell yet" give no hour to aim for. The agent instructions are NOT edited: they are at the #8735 size
   ceiling and a change is a new doctrine version for every agent; they already send an agent to --status before a
   re-ask (decision on the card, issuecomment-7762981341).
-- **Cost:** --status reads every direct conversation. Each thread's person times are kept per file while its size
-  and modification time are unchanged; the rollover walk stops at the first set-aside file whose own rows reach back
-  past the window (asideChain's optional `until`).
+- **Cost:** --status reads every direct conversation. Each live file's person times are kept while its size and
+  modification time are unchanged, and the set-aside files' times are kept by the newest set-aside file's name (a
+  `.full` file is never written again), so an append re-reads only the live file. The rollover walk stops at the
+  first set-aside file whose own rows reach back past the window (asideChain's optional `until`); a walk that ends
+  short of that (a file it names could not be read) counts as unreadable and is not kept.
 
 ## Files
 - engine/activehours.js (new): clockOf, personTimes, readingOf, sentence, forStatus.
