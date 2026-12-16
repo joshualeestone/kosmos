@@ -199,6 +199,24 @@ check(folded.map(\.text) == ["2 runs found nothing new or repeated the same note
       "two quiet runs fold into one row; a late run never folds")
 check(folded.first?.at == Tasks.parseISO("2026-10-21T10:00:00Z"), "a folded row is dated by its last run")
 check(Board.activityPhrase(["kind": "something-new"], name: { $0 }) == "something-new", "an unknown kind shows its own name")
+// kosmos#11297: a task message's files ride its row (the page's tkActRowsHtml with pjAttachmentCards).
+let picId = "0123456789abcdef01234567"
+let pic: [String: Any] = ["id": picId, "name": "shot.png", "type": "image/png", "size": 2048, "kind": "image",
+                          "url": "/api/attachment/" + picId, "preview": "/api/attachment/" + picId + "/preview"]
+let withWords = Board.activityRows([["kind": "said", "at": "2026-12-16T10:00:00Z", "by": "dana", "who": "dana", "text": "the hinge", "attachments": [pic], "attachment": pic]],
+                                   name: { $0 == "dana" ? "Dana" : $0 })
+check(withWords.first?.text == "Dana: the hinge" && withWords.first?.files.map(\.name) == ["shot.png"]
+      && withWords.first?.files.first?.preview == "/api/attachment/" + picId + "/preview",
+      "a task message with words and a picture: its words, and the picture with its preview")
+let onlyFiles = Board.activityRows([["kind": "said", "at": "2026-12-16T10:00:00Z", "who": "dana", "text": "shot.png", "attachments": [pic]]],
+                                   name: { $0 == "dana" ? "Dana" : $0 })
+check(onlyFiles.first?.text == "Dana" && onlyFiles.first?.files.count == 1,
+      "a message of only files: the names it carries as words are left out (the cards say them), and so is the colon")
+let forged: [String: Any] = ["id": picId, "name": "x.png", "kind": "image", "url": "https://elsewhere.example/x.png"]
+check(Board.activityRows([["kind": "said", "who": "dana", "text": "look", "attachments": [forged]]], name: { $0 }).first?.files.isEmpty == true,
+      "a file whose link is not the board's own attachment route is not drawn")
+check(Board.activityRows([["kind": "closed", "attachments": [pic]]], name: { $0 }).first?.files.isEmpty == true,
+      "only a message's row carries files")
 // kosmos#8679: edited (kosmos#8664) and check-reported read as the page reads them (engine/taskactphrase.test.js's fixtures).
 let named: (String) -> String = { $0 == "mara" ? "Mara" : $0 == "leo" ? "Leo" : $0 }
 check(Board.activityPhrase(["kind": "edited", "person": true, "fromTitle": "Fix login", "title": "Fix login on iPhone"], name: named) == "You changed the title from Fix login to Fix login on iPhone", "edited: the person's new title")

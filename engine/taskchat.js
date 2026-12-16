@@ -114,6 +114,33 @@ function taskChatFile(projectId, number) {
   return path.join(taskChatsDir(), `${k}.task-${number}.jsonl`);
 }
 
+/* kosmos#11297: the files a task message carries (attachments.rowFields' list), kept as objects so the page and the
+   phone can draw them. Bounded like every other field: at most MAX_FILES, only the fields a file row has, each string
+   through clean(), and an id that names a stored attachment (24 hex), so a row never carries a link anywhere else. */
+const MAX_FILES = 10;
+const FILE_KINDS = new Set(['image', 'pdf', 'text', 'other']);
+function fileFields(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const f of list.slice(0, MAX_FILES)) {
+    if (!f || typeof f !== 'object' || !/^[0-9a-f]{24}$/.test(String(f.id || ''))) continue;
+    const id = String(f.id);
+    out.push({
+      id,
+      name: clean(f.name) || 'file',
+      type: clean(f.type) || '',
+      size: Number.isFinite(f.size) ? f.size : 0,
+      kind: FILE_KINDS.has(f.kind) ? f.kind : 'other',
+      url: '/api/attachment/' + id,
+      // An image's or PDF's preview is its own preview URL and nothing else; a text file's is its first characters.
+      preview: (f.kind === 'image' || f.kind === 'pdf') ? (f.preview === '/api/attachment/' + id + '/preview' ? f.preview : null)
+        : f.kind === 'text' && typeof f.preview === 'string' && f.preview ? clean(f.preview) : null,
+      ...(f.incomplete === true ? { incomplete: true } : {}),
+    });
+  }
+  return out;
+}
+
 /**
  * Append one event to a task's transcript. Returns true on write, false on any
  * refusal or failure (never throws). `event` is `{ kind, ...fields }`; `kind` is
@@ -129,8 +156,11 @@ function record(projectId, number, event) {
     const row = { at: new Date().toISOString(), kind: event.kind.trim() };
     for (const [k, v] of Object.entries(event)) {
       if (k === 'kind' || k === 'at') continue;
+      if (k === 'attachment' || k === 'attachments') continue;   // kosmos#11297: kept whole below, never flattened to a string
       row[k] = clean(v);
     }
+    const files = fileFields(event.attachments);
+    if (files.length) { row.attachment = files[0]; row.attachments = files; }
     fs.mkdirSync(taskChatsDir(), { recursive: true });
     fs.appendFileSync(file, JSON.stringify(row) + '\n');
     return true;

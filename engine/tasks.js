@@ -3131,7 +3131,9 @@ function setParent(projectId, n, parent) {
    kosmos#9637), so the same message sent again after an unanswered try can be found by saidWithId and kept once.
    Anything else is not stored. */
 const SAID_SEND_ID_RE = /^[0-9a-f]{32}$/;
-function say(projectId, n, text, { by = null, person = false, sendId = null } = {}) {
+/* kosmos#11297: `files`, the stored files the message carries (attachments.rowFields(recs).attachments, attached by the
+   route from the sender's own folders before this is called), kept on the row for the page and the phone to draw. */
+function say(projectId, n, text, { by = null, person = false, sendId = null, files = null } = {}) {
   const t = (typeof text === 'string' ? text : '').trim();
   if (!t) throw new Error('a message cannot be empty');
   if (t.length > MESSAGE_MAX) throw new Error(`keep the message to ${MESSAGE_MAX} characters or fewer` + wasLong(t.length));
@@ -3145,7 +3147,8 @@ function say(projectId, n, text, { by = null, person = false, sendId = null } = 
   if (!task) throw new Error('there is no task by that number on this project');
   const who = person === true ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {};
   const sid = typeof sendId === 'string' && SAID_SEND_ID_RE.test(sendId) ? { send_id: sendId } : {};
-  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t, ...who, ...sid });
+  const att = Array.isArray(files) && files.length ? { attachments: files } : {};
+  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t, ...who, ...sid, ...att });
   if (!ok) throw new Error('we could not record that message');
   return task;
 }

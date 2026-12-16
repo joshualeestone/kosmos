@@ -7320,6 +7320,9 @@ body:has(#tk-editform:not([hidden])) #tk-title-fix-row { display: none; }
 .tkacts-empty { color: var(--label-2); }
 .tkact { display: flex; gap: 12px; align-items: baseline; padding: 7px 0; }
 .tkact + .tkact { border-top: 1px solid var(--k-rule); }
+/* kosmos#11297: a task message's files, on their own line under its words, as cards a room post draws. */
+.tkact:has(.tkact-files) { flex-wrap: wrap; }
+.tkact-files { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; min-width: 0; }
 .tkact time { flex: 0 0 auto; min-width: 96px; color: var(--label-2); font-size: .8rem; }
 /* kosmos#8731: one unbroken token in a report (a long path, a URL with a query) wraps here instead of running off the
    page. Guarded by web.task-activity-wrap-8731.test.js and docs/browser-checks/render-tasks.js. */
@@ -83397,8 +83400,15 @@ function tkActRowsHtml(events, p, now) {
   const row = (ev) => {
     const at = Date.parse(ev.at);
     const when = Number.isFinite(at) ? agoWords(now - at) : '';
+    /* kosmos#11297: a message's files, drawn as a room post's are (pjAttachmentCards: a thumbnail for a picture, a click
+       opens it full page). A message sent with no words carries the file names as its text, which the cards already
+       say, so its words are left out (pjWords), and so is the colon they would follow. */
+    const files = ev && ev.kind === 'said' && (Array.isArray(ev.attachments) || ev.attachment) ? pjFiles(ev) : [];
+    const said = files.length ? Object.assign({}, ev, { text: pjWords(ev) }) : ev;
+    const words = files.length && !said.text ? what(said).replace(/:\s*$/, '') : what(said);
     return '<div class="tkact"><time datetime="' + esc(String(ev.at)) + '">' + esc(when) + '</time>'
-      + '<span class="tkact-what">' + what(ev) + '</span></div>';
+      + '<span class="tkact-what">' + words + '</span>'
+      + (files.length ? '<span class="tkact-files">' + pjAttachmentCards(ev) + '</span>' : '') + '</div>';
   };
   const quiet = (ev) => ev && ev.kind === 'run' && ev.unchanged === true && ev.late !== true && !(Number(ev.missedBefore) >= 1);   // kosmos#5920: a recovery is never folded away
   const out = [];

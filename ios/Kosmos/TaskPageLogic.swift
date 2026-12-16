@@ -447,6 +447,27 @@ extension Board {
         // row folds, which it opens to show.
         var task: Int? = nil
         var folded: [ActivityRow] = []
+        // kosmos#11297: the files a task message carries, drawn under its words as a room post's are (FileCard).
+        var files: [Attachment] = []
+    }
+
+    // kosmos#11297, the board's tkActRowsHtml: a message's files, and its words without the file names when the names are
+    // all it says (a message sent with only files carries them as its words, which the cards already say), then without
+    // the colon they would follow.
+    static func activitySaid(_ ev: [String: Any], name: (String) -> String) -> (text: String, files: [Attachment]) {
+        guard ev["kind"] as? String == "said" else { return (activityPhrase(ev, name: name), []) }
+        let files = parseAttachments(ev)
+        guard !files.isEmpty else { return (activityPhrase(ev, name: name), []) }
+        let names = files.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let words = (ev["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !names.isEmpty, words == names.joined(separator: ", ") else { return (activityPhrase(ev, name: name), files) }
+        var bare = ev
+        bare["text"] = ""
+        var text = activityPhrase(bare, name: name)
+        // The page's /:\s*$/: one colon and the spaces after it.
+        while let last = text.last, last.isWhitespace { text.removeLast() }
+        if text.hasSuffix(":") { text.removeLast() }
+        return (text, files)
     }
 
     static func taskActivityRequest(mac: URL, project: String, number: Int) -> URLRequest? {
@@ -712,7 +733,8 @@ extension Board {
         }
         func row(_ n: Int, _ mark: String) -> ActivityRow {
             let ev = events[n]
-            var r = ActivityRow(id: mark + "\(n)@" + (ev["at"] as? String ?? ""), at: at(ev), text: activityPhrase(ev, name: name))
+            let said = activitySaid(ev, name: name)   // kosmos#11297
+            var r = ActivityRow(id: mark + "\(n)@" + (ev["at"] as? String ?? ""), at: at(ev), text: said.text, files: said.files)
             if ["closed", "replaced"].contains(ev["kind"] as? String ?? ""), let by = integer(ev["replacedBy"]), r.text.hasSuffix("task \(by)") { r.task = by }
             return r
         }

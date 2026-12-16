@@ -536,6 +536,47 @@ _take_to() {
   done
   [ -z "$KOSMOS_TO_JSON" ] || KOSMOS_TO_JSON="[$KOSMOS_TO_JSON]"
 }
+# kosmos#11297: `kosmos task message` takes `--file <path>` (several allowed, up to 10), as `kosmos reply --file` does:
+# files from the agent's Files folder or the project's own folder, which the board copies and shows in the task's
+# conversation. Taken out of the args before `--`; past `--` it is words. Refuses a --file with no path, an option or
+# `--` as the path, a path with a control character, the same file twice and more than 10. A relative path is made
+# absolute from here. Sets KOSMOS_FILES (the absolute paths, in order) and KOSMOS_FILES_REST (the other words).
+KOSMOS_FILES=(); KOSMOS_FILES_REST=()
+_take_files() {
+  local _usage="$1" _past=0 _f _seen; shift
+  KOSMOS_FILES=(); KOSMOS_FILES_REST=()
+  while [ $# -gt 0 ]; do
+    if [ "$_past" = 0 ]; then
+      case "$1" in
+        --) _past=1; KOSMOS_FILES_REST+=("$1"); shift; continue ;;
+        --file|--file=*)
+          _f=""
+          if [ "$1" = --file ]; then
+            if [ $# -ge 2 ]; then _f="$2"; shift; fi
+          else
+            _f="${1#--file=}"
+          fi
+          case "$_f" in
+            ''|--|--[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*)
+              say "--file needs the path of the file to attach, so nothing was sent."; say "$_usage"; exit 2 ;;
+          esac
+          case "$_f" in /*) ;; *) _f="$PWD/$_f" ;; esac
+          case "$_f" in
+            *[[:cntrl:]]*)
+              say "That file's path has a line break or another control character in it, so it cannot be attached. Rename the file, then send it again."
+              exit 2 ;;
+          esac
+          for _seen in ${KOSMOS_FILES[@]+"${KOSMOS_FILES[@]}"}; do
+            if [ "$_seen" = "$_f" ]; then say "--file named ${_f##*/} twice, so nothing was sent. Name each file once."; exit 2; fi
+          done
+          KOSMOS_FILES+=("$_f")
+          if [ "${#KOSMOS_FILES[@]}" -gt 10 ]; then say "More than 10 files, so nothing was sent. A task message carries up to 10; send the rest in another."; exit 2; fi
+          shift; continue ;;
+      esac
+    fi
+    KOSMOS_FILES_REST+=("$1"); shift
+  done
+}
 # #5970: `--body-file <path>` (or `--body-file=<path>`) gives a verb's text from a file, the same in every shell, as
 # the Windows CLI does (#5946). Taken out of the args before `--`, wherever it sits among the options, so the rest
 # parse as before; past `--` it is words. Refuses: given twice, no path, an option or `--` as the path.
@@ -9082,12 +9123,14 @@ cmd_task() {
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       _no_more_words "task activity" 2 "Usage: kosmos task activity <project-id> <task-number>   (the number is shown by kosmos task list)" "$@" ;;
     message)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
-      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" "${@:3}"   # kosmos#7408
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#4889
+      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" "${@:3}"   # kosmos#7408
+      _take_files "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}   # kosmos#4889
       # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
-      [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)"; exit 2; } ;;
+      # kosmos#11297: files alone are a message (their names stand in for the words).
+      [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || [ "${#KOSMOS_FILES[@]}" -gt 0 ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)"; exit 2; } ;;
     built)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ... | --no-file] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --no-file takes the files you sent off the task; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
@@ -10441,9 +10484,16 @@ KOSMOS_PIECES
       # (the same treatment `add` gives its detail).
       local project num text; project="${1:-}"; num="${2:-}"
       shift 2 2>/dev/null || true
-      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" "$@"   # kosmos#7408
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] \"<what to say>\"   (up to 2000 characters)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" "$@"   # kosmos#7408
+      _take_files "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
       text="$*"
+      # kosmos#11297: the files as a JSON list for "files" (control characters were refused at the flag).
+      local _files_json="" _ff _fe
+      for _ff in ${KOSMOS_FILES[@]+"${KOSMOS_FILES[@]}"}; do
+        _fe=$(printf '%s' "$_ff" | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g')
+        _files_json="${_files_json:+$_files_json,}\"$_fe\""
+      done
       local esc_text esc_pane
       esc_text=$(printf '%s' "$text" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\t\r' '  ' | sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g')
       # from_pane lets the board resolve WHO is sending, so the sender is not notified
@@ -10460,11 +10510,12 @@ KOSMOS_PIECES
       # later are meant as a new message, and an id still kept from an unanswered send would have the board answer
       # "already recorded" and record nothing.
       local _sid="" _sid_file="" _sid_line
-      _sid_line="$(_msg_send_id "task $project $num ${KOSMOS_TO_JSON:-}" "$text" "" 0 "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}" 60)"
+      # kosmos#11297: the files are part of the key, so the same words with another file are a new message.
+      _sid_line="$(_msg_send_id "task $project $num ${KOSMOS_TO_JSON:-}${_files_json:+ files [$_files_json]}" "$text" "" 0 "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}" 60)"
       case "$_sid_line" in [0-9a-f]*' '/*) _sid="${_sid_line%% *}"; _sid_file="${_sid_line#* }" ;; esac
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 -X POST "$URL/api/project/$esc_project/task/$num/message" \
         -H 'content-type: application/json' \
-        --data "{\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"${KOSMOS_TO_JSON:+,\"to\":$KOSMOS_TO_JSON}${_sid:+,\"send_id\":\"$_sid\"}}" 2>/dev/null) || rc=$?
+        --data "{\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\"${KOSMOS_TO_JSON:+,\"to\":$KOSMOS_TO_JSON}${_files_json:+,\"files\":[$_files_json]}${_sid:+,\"send_id\":\"$_sid\"}}" 2>/dev/null) || rc=$?
       # kosmos#10276: a timeout or a cut answer can come after the board recorded the words. With a send id the same
       # command run again settles it (the board keeps one copy and says so), so that is what it says, and it ends as a
       # "maybe" (exit 3, as the Windows CLI), with the id kept for that second run.
@@ -10491,6 +10542,14 @@ KOSMOS_PIECES
           # #4540: the board's own sentence about who was told (it carries no double quote); none from an older board.
           local told; told=$(printf '%s' "$body" | sed -n 's/.*"summary":"\([^"]*\)".*/\1/p')
           say "Message recorded on task $num of ${project:-the project}.${told:+ $told}"
+          # kosmos#11297: the files went with it only when the board says so; a board without --file support records the
+          # words and drops "files" unread, which is said rather than passed off as attached (exit 0: the words WERE recorded).
+          if [ -n "$_files_json" ]; then
+            case "$body" in
+              *'"attached":['*) say "Attached: ${#KOSMOS_FILES[@]} file$([ "${#KOSMOS_FILES[@]}" -gt 1 ] && printf s), shown in the task's conversation." ;;
+              *) say "This Kosmos does not take files with a task message yet, so your words were recorded without them. Update Kosmos, then send the files again." ;;
+            esac
+          fi
           # kosmos#7408: on a task nobody holds, say how to reach someone next time.
           # Review 1: a board that answers no "to" does not know --to, so the names were not told; never the hint then.
           # Review 2: exit 0 on purpose (the message WAS recorded; a failing exit invites a resend that records it twice).

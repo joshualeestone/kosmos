@@ -77,9 +77,12 @@ test.before(() => {
 /* Build the real render fns (esc, agoWords, tkMemberName, tkActPhrase,
    paintTaskActivity) against a stub document + a stubbed fetch that yields
    `events`. Returns the #tk-activity element so a test can read its innerHTML. */
-async function render(events, { openNum, fetchOk = true } = {}) {
+async function render(events, { openNum, fetchOk = true, files = false } = {}) {
+  // kosmos#11297: with `files`, the room's file-card renderers too (a task message's files are drawn with them).
   const src = [fnSource('esc'), fnSource('agoWords'), fnSource('tkMemberName'),
-    fnSource('tkActPhrase'), fnSource('tkActRowsHtml'), fnSource('paintTaskActivity')].join('\n');
+    fnSource('tkActPhrase'), fnSource('tkActRowsHtml'), fnSource('paintTaskActivity'),
+    ...(files ? ['const PV_ATTS = new Map();', fnSource('pjFiles'), fnSource('pjWords'), fnSource('pjAttachmentCards'),
+      fnSource('pjAttachmentCard'), fnSource('pjFileWord'), fnSource('pjSize')] : [])].join('\n');
   const acts = { innerHTML: '' };
   const doc = { getElementById: (id) => (id === 'tk-activity' ? acts : null) };
   const fetchStub = async () => ({
@@ -170,6 +173,31 @@ test('#768: said text is escaped -- it is user input stored raw, escaped once at
   ]);
   assert.doesNotMatch(acts.innerHTML, /<img/, 'a raw <img survived: the said text was not escaped');
   assert.match(acts.innerHTML, /&lt;img/, 'the payload should render as escaped, visible text');
+});
+
+/* kosmos#11297: a task message's files, drawn as a room post's (pjAttachmentCards): a picture as a card with its
+   thumbnail that opens it full page, under the message's words. */
+const PIC_ID = '0123456789abcdef01234567';
+const PIC = { id: PIC_ID, name: 'shot.png', type: 'image/png', size: 2048, kind: 'image',
+  url: '/api/attachment/' + PIC_ID, preview: '/api/attachment/' + PIC_ID + '/preview' };
+test('#11297: a task message with a picture draws the picture as a card, with its thumbnail, under its words', async () => {
+  const acts = await render([{ at: minsAgo(1), kind: 'said', who: 'mona', text: 'the cracked hinge', attachments: [PIC], attachment: PIC }], { files: true });
+  assert.match(acts.innerHTML, /Mona: the cracked hinge/, 'the words are said as before');
+  assert.match(acts.innerHTML, /class="tkact-files"><a class="att att-image haspic" href="\/api\/attachment\/0123456789abcdef01234567"/, 'the picture is a card linking to its file');
+  assert.match(acts.innerHTML, /<img src="\/api\/attachment\/0123456789abcdef01234567\/preview"/, 'with its thumbnail');
+  assert.match(acts.innerHTML, /data-att="0123456789abcdef01234567"/, 'a click opens it full page (the room\'s preview)');
+});
+test('#11297: a message of only files leaves out the names it carries as words, and the colon', async () => {
+  const acts = await render([{ at: minsAgo(1), kind: 'said', who: 'mona', text: 'shot.png', attachments: [PIC] }], { files: true });
+  assert.match(acts.innerHTML, /<span class="tkact-what">Mona<\/span>/, 'the writer alone, no "Mona: shot.png" over a card that says it');
+  assert.match(acts.innerHTML, /att-name">shot\.png</, 'the card names the file');
+});
+test('#11297: a file whose link is not the board\'s own is not drawn, and a row without files is as before', async () => {
+  const forged = { ...PIC, url: 'https://elsewhere.example/x.png', preview: 'https://elsewhere.example/x.png' };
+  const acts = await render([{ at: minsAgo(2), kind: 'said', who: 'mona', text: 'look', attachments: [forged] },
+    { at: minsAgo(1), kind: 'said', who: 'mona', text: 'plain' }], { files: true });
+  assert.doesNotMatch(acts.innerHTML, /elsewhere\.example/, 'a link off the board was drawn');
+  assert.match(acts.innerHTML, /Mona: plain<\/span><\/div>/, 'a message with no files draws no files line');
 });
 
 test('a fetch that lands after the person left the task does not paint the wrong page', async () => {

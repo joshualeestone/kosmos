@@ -81,7 +81,7 @@ const ROWS = [
   ['task ran', /kosmos task ran <project-id>[^\n]*\(a run note and a reading: up to (\d+) characters each\)/, taskrepeat.NOTE_MAX],
   ['task ran (the reading)', /kosmos task ran <project-id>[^\n]*\(a run note and a reading: up to (\d+) characters each\)/, taskrepeat.VALUE_MAX],
   ['task told', /kosmos task told <project-id>[^\n]*\(or --value [^\n]*?\)\s+\(up to (\d+) characters\)/, taskrepeat.VALUE_MAX],
-  ['task message', /kosmos task message <project-id>[^\n]*"<what to say>\\?"\s+\(up to (\d+) characters\)/, tasks.MESSAGE_MAX],
+  ['task message', /kosmos task message <project-id>[^\n]*"<what to say>\\?"\s+\(up to (\d+) characters[;)]/, tasks.MESSAGE_MAX],   // kosmos#11297: "; with --file the words are optional" may follow
   ['task reopen', /kosmos task reopen <project-id>[^\n]*\(the reason: up to (\d+) characters;/, tasks.REOPEN_WHY_MAX],
   ['task built', /kosmos task built <project-id>[^\n]*\(a note, up to (\d+) characters: with checks, how each went;/, tasks.BUILT_NOTE_MAX],
   ['task edit (title)', /kosmos task edit <project-id>[^\n]*the title: up to (\d+) characters/, tasks.SENTENCE_MAX],

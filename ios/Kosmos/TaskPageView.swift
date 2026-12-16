@@ -53,6 +53,11 @@ struct TaskPageView: View {
     @State private var newPart = ""
     // kosmos#8958 slice B9: the folded runs that are open.
     @State private var runsOpen: Set<String> = []
+    // kosmos#11297: a task message's files, opened as a room post's are (RoomView.openFile): one at a time, shown by
+    // filePreview, and removed from the phone once closed.
+    @State private var fileStates: [String: FileCardState] = [:]
+    @State private var previewURL: URL?
+    @State private var openedFile: URL?
     // kosmos#8958 slice B8: what the hold form holds while it differs from the stored hold, and the stored hold it was made
     // against, or last followed.
     @State private var holdDraft: Board.HoldChoice?
@@ -109,7 +114,13 @@ struct TaskPageView: View {
                 model.tookAdded()
             }
             // Another account or Mac: the list is about nothing, and an undo still out would hold it open.
-            .onChange(of: client.chatEpoch) { _ in undoOpen = false; newPart = ""; holdDraft = nil; holdBase = nil; adding = nil; subDraft = NewTask.Draft(); subHeld = nil; subAdded = nil }
+            .onChange(of: client.chatEpoch) { _ in undoOpen = false; newPart = ""; holdDraft = nil; holdBase = nil; adding = nil; subDraft = NewTask.Draft(); subHeld = nil; subAdded = nil
+                fileStates = [:]; previewURL = nil; openedFile = nil }   // kosmos#11297: the files shown belong to the account before
+            // kosmos#11297: a message's file, shown; closed, it is removed from the phone (the room's rule).
+            .filePreview($previewURL)
+            .onChange(of: previewURL) { now in
+                if let was = openedFile, was != now { client.closed(was); openedFile = now }
+            }
             .onChange(of: subDraft) { _ in keepSub() }
             .onChange(of: subHeld) { _ in keepSub() }
             .sheet(item: $adding) { start in Group {
@@ -1189,13 +1200,45 @@ struct TaskPageView: View {
 
     private func activityRow(_ row: Board.ActivityRow) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            if let at = row.at {
-                // Secondary, not tertiary: small text needs AA contrast in dark mode too.
-                Text(Tasks.agoWords(Date().timeIntervalSince(at) * 1000)).font(.caption).foregroundColor(Palette.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                if let at = row.at {
+                    // Secondary, not tertiary: small text needs AA contrast in dark mode too.
+                    Text(Tasks.agoWords(Date().timeIntervalSince(at) * 1000)).font(.caption).foregroundColor(Palette.secondary)
+                }
+                if !row.text.isEmpty {
+                    Text(row.text).font(.subheadline).foregroundColor(Palette.primary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Text(row.text).font(.subheadline).foregroundColor(Palette.primary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            // kosmos#11297: a task message's files, as the room draws a post's (one card each, a thumbnail for a picture,
+            // a tap opens it); each card is its own button, so VoiceOver offers each file.
+            if !row.files.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(row.files.enumerated()), id: \.offset) { _, f in
+                        FileCard(file: f, thumbnail: client.thumbnails[f.id], state: fileStates[f.id] ?? .ready,
+                                 waiting: fileStates.values.contains(.loading) && fileStates[f.id] != .loading, open: { openFile(f) })
+                    }
+                }
+                .padding(.top, 4)
+                .task { for f in row.files { await client.loadThumbnail(f) } }
+            }
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    // kosmos#11297: as RoomView.openFile: fetched from the computer, shown by filePreview, one file at a time.
+    private func openFile(_ f: Board.Attachment) {
+        guard f.gone == nil, !fileStates.values.contains(.loading), previewURL == nil else { return }
+        fileStates[f.id] = .loading
+        let opened = client.chatEpoch
+        Task {
+            let file = await client.fetchFile(f)
+            // Signed out, another account or another Mac while it came: the file belongs to the one before.
+            guard opened == client.chatEpoch else { if let file { client.closed(file) }; return }
+            fileStates[f.id] = file == nil ? .failed : .ready
+            guard let file else { return }
+            // Left the task while it came: nothing will show it, so it goes now.
+            if visible { openedFile = file; previewURL = file } else { client.closed(file) }
+        }
     }
 
     // kosmos#8958 slice B4: the board's tk-receipt, under a closed task's activity. The put-back line ends the history

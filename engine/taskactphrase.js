@@ -153,7 +153,13 @@ function phrase(ev, nameOfMember, opts) {
       const who = nameOf(ev.told) || 'its reviewer';
       return runs + (ev.reached === false ? '; Kosmos could not reach ' + who : '; ' + who + ' was told');
     }
-    case 'said': { const who = nameOf(ev.who); if (agent) return (who ? 'A message from ' + who + ': ' : 'A message: ') + quoted(ev.text || ''); return (who ? who + ': ' : '') + (ev.text || ''); }
+    case 'said': {
+      const who = nameOf(ev.who);
+      /* kosmos#11297: an agent reading the task is told the files the message carries, by name (the page draws them). */
+      const names = Array.isArray(ev.attachments) ? ev.attachments.map((a) => (a && typeof a.name === 'string' ? a.name : '')).filter(Boolean) : [];
+      if (agent) return (who ? 'A message from ' + who + ': ' : 'A message: ') + quoted(ev.text || '') + (names.length ? ' (with ' + (names.length > 1 ? names.length + ' files: ' : 'a file: ') + names.join(', ') + ')' : '');
+      return (who ? who + ': ' : '') + (ev.text || '');
+    }
     /* #5842: a message kept for an agent out of usage, sent once it could be, or dropped a day later (the page's words;
        worded for an agent, the person's own message is "the person's message", as "You" is "The person" above). */
     case 'kept-sent': case 'kept-dropped': {
