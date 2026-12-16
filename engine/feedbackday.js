@@ -179,7 +179,14 @@ let communityRead = null;   // { fn, at, read }
 function readCommunityItems(names, { shared = false, now = Date.now() } = {}) {
   const status = require('./communitystatus');
   let read;
-  if (!shared) read = status.itemsReader();
+  if (!shared) {
+    /* kosmos#11296: the store reads a file it cannot open as an empty list, which this printed as "none". Home's count
+       says it does not know (communitynudge.readRows), so this does too. */
+    const { readRows } = require('./communitynudge');
+    const files = require('./communitystore')._paths;
+    if (readRows(files.postsFile()) === null || readRows(files.commentsFile()) === null) return null;
+    read = status.itemsReader();
+  }
   else if (communityRead && communityRead.fn === status.itemsReader && now - communityRead.at >= 0 && now - communityRead.at < COMMUNITY_READ_MS) {
     read = communityRead.read;
   } else {
@@ -189,11 +196,7 @@ function readCommunityItems(names, { shared = false, now = Date.now() } = {}) {
     if (communityRead) { const entry = communityRead; const t = setTimeout(() => { if (communityRead === entry) communityRead = null; }, COMMUNITY_READ_MS); if (t.unref) t.unref(); }
   }
   if (read === null) return null;
-  /* kosmos#11296: matched as `kosmos community home` matches (read.alike). An agent with no window (every Windows one)
-     can have its rows kept under its key ("mara") while it asks as "Mara", and this said "none" beside home's count. */
-  const all = new Set(names);
-  if (typeof read.alike === 'function') for (const n of names) for (const a of read.alike(n)) all.add(a);
-  return [...all].flatMap((n) => read(n) || []);
+  return names.flatMap((n) => read(n) || []);
 }
 
 /*

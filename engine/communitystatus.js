@@ -285,12 +285,7 @@ function itemsReader(now = Date.now()) {
   const posts = communitystore.publishedPosts();
   const comments = communitystore.serviceComments();
   const queue = communitystore.moderationQueue({ limit: Infinity });
-  const read = (sessionName) => itemsFrom(sessionName, { recs, postStatus, commentStatus, base, posts, comments, queue });
-  /* kosmos#11296: every agent name in these rows that `kosmos community home` would count as `sessionName`'s
-     (communitynudge.sameAgent: the same but for case). For counts only: a list of titles stays with the exact name. */
-  read.alike = (sessionName) => [...new Set([...posts, ...comments, ...queue]
-    .filter((x) => x && typeof x.agent === 'string' && require('./communitynudge').sameAgent(x.agent, sessionName)).map((x) => x.agent))];
-  return read;
+  return (sessionName) => itemsFrom(sessionName, { recs, postStatus, commentStatus, base, posts, comments, queue });
 }
 
 function itemsFrom(sessionName, { recs, postStatus, commentStatus, base, posts, comments, queue }) {
