@@ -75,6 +75,7 @@ test('kosmos#11209: --since <date> (and --since=<date>) reaches the board as &si
       const out = await runCli(args, envFor(port));
       assert.equal(out.code, 0, args.join(' ') + ': ' + out.stderr);
       assert.deepEqual(roomReads(hits), [url], args.join(' '));
+      assert.equal(out.stderr, '', args.join(' ') + ': a board that knows it was warned about: ' + out.stderr);
     }
   }));
 

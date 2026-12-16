@@ -98,6 +98,10 @@ test('kosmos#11209 Windows: a 404 to --post / --since keeps the room copy, as on
     const copies = () => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.txt')) : []);
     assert.equal((await run(['room', 'proj'], () => ({ body: 'm1 leo: first look\n' }), env)).code, 0);
     assert.equal(copies().length, 1, 'a plain read kept no copy');
+    // Review 3: a by-id read that is ANSWERED is not the room, so it does not become the copy either.
+    const copyText = () => fs.readFileSync(path.join(dir, copies()[0]), 'utf8');
+    assert.equal((await run(['room', 'proj', '--since', 'm1'], () => ({ body: 'Read by id: 1 row after m1:\nm2 leo: later\n' }), env)).code, 0);
+    assert.ok(copyText().includes('first look') && !copyText().includes('later'), 'a read by id replaced the room copy: ' + copyText());
     const missing = () => ({ status: 404, body: 'There is no post m999 in this room.\n' });
     for (const argv of [['room', 'proj', '--post', 'm999'], ['room', 'proj', '--since', 'm999']]) {
       assert.equal((await run(argv, missing, env)).code, 1, argv.join(' '));
