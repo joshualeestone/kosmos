@@ -132,7 +132,7 @@ test('during quiet hours: kept at once, said to the agent, nothing buzzed; at th
   assert.equal(chat.readThread(chat.DIRECT, 'ada').messages.length, before + 1, 'the message itself waited');
   const end = (hourNow() + 1) % 24;
   assert.equal(j.quiet, 'It is your person\'s quiet hours until ' + (end % 12 === 0 ? 12 : end % 12) + (end < 12 ? 'am' : 'pm')
-    + ' their time, so their phone is not buzzed for it until then.');
+    + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer from any agent.');
   await reply('kai', 'Also done');
   const newest = await reply('ada', 'And this');
   assert.deepEqual(ids(), [], 'a push went during quiet hours');
@@ -199,6 +199,18 @@ test('a Mac showed it: the waiting push is not sent', async () => {
   assert.equal(phonenotify.macShown('ada'), 1);
   await wait(700);
   assert.deepEqual(ids(), []);
+});
+
+test('two agents answer, then a Mac shows the first: the newest, the second, still goes', async () => {
+  quietEndingIn(400);
+  await reply('ada', 'Done');
+  await reply('kai', 'Also done');
+  assert.equal(phonenotify.quietHeldForTests(), 2, 'both answers count toward the one waiting push');
+  assert.equal(phonenotify.macShown('ada'), 0, 'a Mac showing the older answer dropped the newer one');
+  await wait(900);
+  const got = ids();
+  assert.equal(got.length, 1, 'not exactly one push at the end: ' + JSON.stringify(got));
+  assert.match(got[0], /kai/, 'the push at the end is not the newest answer');
 });
 
 test('CONTROL: outside quiet hours a reply buzzes at once and says nothing about quiet', async () => {
