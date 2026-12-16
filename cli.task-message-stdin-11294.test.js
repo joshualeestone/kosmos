@@ -60,11 +60,11 @@ const taskOf = (n) => tasks.byNumber(projects.readAll().find((p) => p.id === pro
 const isDone = (n) => tasks.progressOf(taskOf(n)).closed;
 const token = (name) => sendertoken.mint(name).token;
 
-async function win(argv, agentToken = null, input = '') {
+async function win(argv, agentToken = null, input = '', url = base) {
   const out = []; const err = [];
   const code = await cli.main(argv, {
-    env: {}, url: base, readStdin: async () => ({ text: input, ended: true, overflow: false }),
-    hook: { resolveUrl: () => base, readBoardToken: () => null, agentToken: () => agentToken },
+    env: {}, url, readStdin: async () => ({ text: input, ended: true, overflow: false }),
+    hook: { resolveUrl: () => url, readBoardToken: () => null, agentToken: () => agentToken },
     out: (s) => out.push(s), err: (s) => err.push(s),
   });
   return { code, text: out.concat(err).join('\n') };
@@ -166,6 +166,7 @@ test('#11294: a piped message the board refuses is kept in a private file', asyn
     assert.match(r.text, /kai is not on this project/, label + ': ' + r.text);
     const m = r.text.match(/The piped message was not sent; it is saved at (\S+)/);
     assert.ok(m, label + ': no saved path: ' + r.text);
+    assert.equal((r.text.match(/saved at/g) || []).length, 1, label + ': kept exactly once: ' + r.text);
     assert.equal(fs.readFileSync(m[1], 'utf8'), words, label + ': the copy holds the words');
     fs.rmSync(m[1], { force: true });
     assert.equal(said(n).length, 0, label);
@@ -182,5 +183,43 @@ test('#11294: the 2000-character limit applies to piped words as it does to type
     assert.equal(piped.code, typed.code, label + ': piped ' + piped.text + ' / typed ' + typed.text);
     assert.match(piped.text, /The piped message was not sent; it is saved at/, label + ': the refused piped words are kept: ' + piped.text);
     assert.equal(said(n).length, typed.code === 0 ? 2 : 0, label);
+  }
+});
+
+/* Review 1: a port nothing listens on, so either command finds Kosmos down. */
+async function deadPort() {
+  const net = require('node:net');
+  const srv = net.createServer();
+  await new Promise((res) => srv.listen(0, '127.0.0.1', res));
+  const port = srv.address().port;
+  await new Promise((res) => srv.close(res));
+  return port;
+}
+
+test('#11294 review 1: with Kosmos down, piped words are read and kept once, from either command', async () => {
+  const port = await deadPort();
+  const runs = [['Windows', (input) => win(['task', 'message', projectId, '3', '--stdin'], token('mara'), input, 'http://127.0.0.1:' + port)],
+    ['Mac', (input) => mac(['task', 'message', projectId, '3', '--stdin'], token('mara'), input, port)]]
+    .filter(([label]) => !(label === 'Mac' && SKIP_POSIX_SHELL));
+  for (const [label, run] of runs) {
+    const words = 'kept while down ' + label;
+    const r = await run(words);
+    assert.notEqual(r.code, 0, label + ': ' + r.text);
+    const m = r.text.match(/The piped message (?:was not sent|may not have been sent)[;,][^\n]*?saved at (\S+?)(?:,|\s|$)/);
+    assert.ok(m, label + ': no saved copy while down: ' + r.text);
+    assert.equal((r.text.match(/saved at/g) || []).length, 1, label + ': kept exactly once: ' + r.text);
+    assert.equal(fs.readFileSync(m[1], 'utf8'), words, label + ': the copy holds the words');
+    fs.rmSync(m[1], { force: true });
+  }
+});
+
+test('#11294 review 1: no message at all is the usage error and names --stdin, the same from either command', async () => {
+  for (const [label, run] of CLIS) {
+    for (const argv of [['task', 'message', projectId, 'x'], ['task', 'message', projectId], ['task', 'message']]) {
+      const r = await run(argv, token('mara'));
+      assert.equal(r.code, 2, label + ' ' + argv.join(' ') + ': ' + r.text);
+      assert.match(r.text, /Usage: kosmos task message <project-id> <task-number> \[--to <agent> \.\.\.\] \[--stdin\]/, label + ' ' + argv.join(' ') + ': ' + r.text);
+      assert.match(r.text, /is read only with --stdin: kosmos task message/, label + ' ' + argv.join(' ') + ': ' + r.text);
+    }
   }
 });

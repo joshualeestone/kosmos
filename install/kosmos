@@ -9163,7 +9163,7 @@ cmd_task() {
       if [ "$KOSMOS_FROM_STDIN" = 1 ]; then
         # kosmos#11294, as msg and reply: words beside --stdin would be sent and the pipe silently dropped, or the reverse.
         # Files may come with it (kosmos#11297): they are not words.
-        [ -z "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Give the message on stdin OR as arguments, not both: $TASK_MSG_STDIN_HOW"; exit 2; }
+        [ -z "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Give the message on stdin OR as arguments, not both: $TASK_MSG_STDIN_HOW  (to say --stdin in the message, put -- before it)"; exit 2; }
       else
         # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
         # kosmos#11297: files alone are a message (their names stand in for the words).
@@ -9361,8 +9361,15 @@ cmd_task() {
       _unknown_sub task "$sub" " | " list add assign close reopen message activity show files built review done-when check hold unhold repeat ran told wake edit
       exit 2 ;;
   esac
+  # kosmos#11294 review 1: a task message given on stdin is read BEFORE the health check, as post, msg and reply read
+  # theirs: a live pipe cannot be replayed, so with Kosmos down the words are read and kept in a private file.
+  if [ "$sub" = message ] && [ "${KOSMOS_FROM_STDIN:-0}" = 1 ]; then
+    local from_stdin=1 text="" _orig="" _trimmed="" _keep=""
+    _read_piped_message sent "$TASK_MSG_STDIN_HOW"
+  fi
   if ! healthy; then
     say_not_up "its tasks are unreachable"
+    _keep_piped   # kosmos#11294: a no-op unless a task message was read from stdin
     exit 1
   fi
   local _bt; _bt="$(agent_board_token || true)"   # #1946: board token for an enforcing board; inert when empty
@@ -10520,16 +10527,15 @@ KOSMOS_PIECES
       # notification to the agents assigned to that task. Fold every arg after the
       # number into the text, so an unquoted multi-word message is not word-split away
       # (the same treatment `add` gives its detail).
-      local project num text from_stdin=0 _orig _trimmed _keep; project="${1:-}"; num="${2:-}"
+      local project num; project="${1:-}"; num="${2:-}"
       shift 2 2>/dev/null || true
       _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" "$@"   # kosmos#7408
-      _take_stdin_flag; from_stdin="$KOSMOS_FROM_STDIN"   # kosmos#11294
+      _take_stdin_flag   # kosmos#11294: the flag out of the words; the words themselves were read before the health check
       _take_files "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
       _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
-      text="$*"
-      # kosmos#11294: the words from stdin (checked above: none were given beside --stdin). Read after the health check,
-      # as reply's is, and kept in a private file on any failure after this, as post, msg and reply keep theirs.
-      if [ "$from_stdin" = 1 ]; then _read_piped_message sent "$TASK_MSG_STDIN_HOW"; fi
+      # kosmos#11294: with --stdin, `text` was read before the health check (none were given beside it); any failure after
+      # this keeps it in a private file, as post, msg and reply keep theirs.
+      if [ "${from_stdin:-0}" != 1 ]; then local text; text="$*"; fi
       # kosmos#11297: the files as a JSON list for "files" (control characters were refused at the flag).
       local _files_json="" _ff _fe
       for _ff in ${KOSMOS_FILES[@]+"${KOSMOS_FILES[@]}"}; do
@@ -10572,7 +10578,12 @@ KOSMOS_PIECES
           exit 3 ;;
         esac
       fi
-      [ "$rc" -eq 0 ] || { _keep_piped; fail_write "send that message" "$rc"; }   # kosmos#11294: keep a piped message
+      if [ "$rc" -ne 0 ]; then
+        # kosmos#11294 review 1: the reason first, then the copy, worded "maybe" when the words may have been recorded.
+        say_unreached "send that message" "$rc" write
+        if _write_maybe_rc "$rc"; then _keep_piped maybe; exit 3; fi
+        _keep_piped; exit 1
+      fi
       # kosmos#10276: the board recorded this message (now, or the first time), so the id is not needed for a repeat; the
       # same words sent again are a new message. Review 1: only then. A refusal keeps the id: the board may refuse the
       # second run (it could not read who is running, say) without looking for the first, which may be on the record,
