@@ -750,9 +750,6 @@ enum Board {
         // names (stateProjectName), ready-made; nil from a Mac older than that, and then Today words it generally. When
         // the wait began (waitingSince, the agent's own report), for Today's order and age; nil when nobody knows.
         var needsReason: String? = nil
-        // kosmos#11212: messages to it are not getting through (the card's deliveryStall). The Mac sends it beside needsReason
-        // "other"; todayReason words the two together.
-        var deliveryStalled = false
         var stateProjectName: String? = nil
         var waitingSince: Date? = nil
         // kosmos#7080: the project the agent's work is attributed to (the card's stateProject), nil when unattributed.
@@ -1334,7 +1331,6 @@ enum Board {
                          macWord: (row["cardWord"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                          macTone: Board.tone(named: row["cardTone"] as? String),
                          needsReason: (row["needsReason"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                         deliveryStalled: row["deliveryStall"] is [String: Any],
                          stateProjectName: (row["stateProjectName"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                          waitingSince: isoDate(row["waitingSince"] as? String),
                          stateProject: (row["stateProject"] as? String).flatMap { $0.isEmpty ? nil : $0 },

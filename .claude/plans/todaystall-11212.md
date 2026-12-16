@@ -14,9 +14,10 @@ Rejected: the engine sending `delivery_stall` as Today's reason. It also works, 
 `needsReason` gets for a wording only the phone lacks.
 
 ## Change
-- `BoardLogic.swift`: `Agent.deliveryStalled`, read from the card's `deliveryStall` object.
-- `TodayLogic.swift`: the `delivery_stall` row in `todayWhy`, and the rule in `todayReason`.
-- `LogicTests/main.swift`: stuck, stuck with an unknown reason, stuck with an exact reason, and the control with no stall.
+- `TodayLogic.swift`: the `delivery_stall` row in `todayWhy`, and the rule in `todayReason`, which reads the
+  `Agent.deliveryStall` the phone already has (#7421).
+- `LogicTests/main.swift`: stuck, stuck with an unknown reason, stuck with no reason, stuck with an exact reason, and the control with no stall.
+- `web.boardissuewhy-10747.test.js`: Today has every reason in the page's `PJ_NEEDS_WHY`, with its words and button.
 
 `BoardRoom.swift` is not touched (Sonya Blade's #11153 and #10673 are in the rooms).
 
