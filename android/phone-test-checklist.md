@@ -215,17 +215,12 @@ options and USB debugging, and connect it with a cable.
 - **One cold start, in Android's own numbers:**
   `adb shell am force-stop io.kosmos.app; sleep 2; adb shell am start -W -n io.kosmos.app/io.kosmos.app.MainActivity`
   (This measures the app's own first frame. Before #8046 it measured the hand-over to Chrome.)
-- **When the sign-in page actually appears, seven times, with the middle result:**
-  `ADB=<path to adb> ANDROID_SERIAL=<the phone's serial> python3 android/evidence/cct-warmup-4109/measure-cold-paint.py <the apk> phone 7`
-  from the Kosmos repository on the Mac (it needs Python with Pillow). It reinstalls the app from the
-  file you give it. It looks for a crop of the emulator's sign-in frame; on the real phone the fonts
-  may differ enough that it never matches, and then it needs a reference frame taken on the phone.
-  It also needs the phone signed out, since it looks for the "Sign in to Kosmos+" heading. (#4109)
+- **When the sign-in page actually appears:** the measuring script in
+  `android/evidence/cct-warmup-4109/` was written for the old Chrome launcher, which #11304 removed,
+  so it no longer runs against a current build. (#4109)
 - **If step 4 shows an address bar with no message after both updates:** first check that the Mac
   runs the update carrying relay #161. Then, with the phone connected, open `chrome://inspect` in
-  Chrome on the Mac and look at the sign-in page's console for the line "an app launch nonce arrived
-  without the app's referrer". (#4090, #2854)
+  Chrome on the Mac and look at the sign-in page's console. (#4090, #2854)
 - **Three checks that need the cable, after both updates** (android README, #4113): an open without
-  the app's own code shows a URL bar; the app started at another address opens the sign-in page
-  instead; a refused open does nothing and the next "Open my Kosmos" still goes full screen. The
-  exact commands are in `android/README.md`, "Not yet seen on a device".
+  the app's own code shows a URL bar; a refused open does nothing. The exact commands are in
+  `android/README.md`, "Not yet seen on a device".
