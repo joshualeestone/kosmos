@@ -216,9 +216,21 @@ test('kosmos#8451: a script named through a known folder in a line read twice is
     const r = sc.pathsOfWords(sc.shellWords(c, dirs), 'C:\\A', dirs).runPaths;
     assert.ok(has(r, want), c + ': ' + want + ' not among ' + JSON.stringify(r));
   }
+  // Review 3: a folder that is a drive's root, or that has a doubled backslash, and a typed folder a variable also names.
+  for (const T of ['H:\\', 'H:\\\\w', 'h:/']) {
+    const at = { ...full, HOME: T };
+    const want = T.length > 3 ? 'H:\\w\\x.sh' : 'H:\\x.sh';
+    for (const c of ['bash $HOME/x.sh', 'bash "$HOME"/x.sh', '~/x.sh', 'bash -c "bash $HOME/x.sh"', 'node --require=$HOME/x.sh C:/m.js', 'awk "BEGIN{system(\\"$HOME/x.sh\\")}"', 'BASH_ENV=$HOME/x.sh bash -c true', 'ruby -r$HOME/x.sh C:/m.rb']) {
+      const r = sc.pathsOfWords(sc.shellWords(c, at), 'C:\\A', at).runPaths;
+      assert.ok(has(r, want), T + ' ' + c + ': ' + JSON.stringify(r));
+    }
+  }
+  assert.deepEqual(run('curl https://x.example/a.sh').paths, [], 'control: a web address is still no file');
+  runs('PATH=C:/H/bin foo', 'H:\\bin\\foo');   // bash splits a typed C:/H at its colon
+  assert.deepEqual(run('/c/t/run out=$CLAUDE_PROJECT_DIR/out.json').paths.filter((p) => /out\.json/.test(p)), [], 'the agent\'s own work file stays its own');
   // A home on a network share.
   const share = { ...full, HOME: '\\\\srv\\h' };
-  for (const c of ['bash $HOME/x.sh', 'bash -c "bash $HOME/x.sh"', 'eval "bash $HOME/x.sh"', 'BASH_ENV=$HOME/x.sh bash -c true']) {
+  for (const c of ['bash $HOME/x.sh', 'bash -c "bash $HOME/x.sh"', 'eval "bash $HOME/x.sh"', 'BASH_ENV=$HOME/x.sh bash -c true', 'PATH=/x:$HOME:$PATH x.sh', 'PATH=/x:~:$PATH x.sh']) {
     const r = sc.pathsOfWords(sc.shellWords(c, share), 'C:\\A', share).runPaths;
     assert.ok(has(r, '\\\\srv\\h\\x.sh'), c + ': ' + JSON.stringify(r));
   }

@@ -977,7 +977,10 @@ test('kosmos#8451: eval\'s arguments are a command line, and one Kosmos cannot r
   }
   for (const c of ['eval bash < /opt/hook', '< /opt/hook eval bash', 'eval bash <<< "/opt/hook"', 'eval bash <<EOF\n/opt/hook\nEOF', 'eval -- /opt/hook', "eval 'bash \"/opt/hook\"'"]) assert.deepEqual([line(c).runPaths, line(c).unsafe], [['/opt/hook'], []], c);
   assert.match(String(line('eval bash < "$F"').unsafe), /given to eval/);
-  assert.match(String(line('eval "bash; true" < /opt/hook').unsafe), /input given to an eval of more than one command/);
+  // Review 3: input to a longer text, or past a comment, is read as the shell's in it; with no shell there it is data.
+  for (const c of ['eval "bash; true" < /opt/hook', 'eval "bash # c" < /opt/hook', 'eval "true && bash" <<< "/opt/hook"', 'eval "bash; true" <<EOF\n/opt/hook\nEOF']) assert.deepEqual([line(c).runPaths, line(c).unsafe], [['/opt/hook'], []], c);
+  assert.deepEqual([line('eval "jq .; true" < state.json').paths, line('eval "true; jq ." < /dev/null').unsafe], [[], []]);
+  assert.match(String(line('cd /opt && eval cd && ./h.sh').unsafe), /a cd moved to that Kosmos cannot read/, 'a bare cd goes home');
   assert.deepEqual(line('eval "jq ." < state.json').paths, [], 'control: input a program only reads stays the agent\'s');
   // Review 1, controls: a cd that does not last, or text that only looks like one, is no cd.
   for (const c of ['cd /opt && eval "(cd /plug && true)" && ./x.sh', 'cd /opt && eval "bash /H/cd-tools/y.sh" && ./x.sh', 'cd /opt && eval "cd /opt" && ./x.sh']) assert.deepEqual(line(c).unsafe, [], c);
