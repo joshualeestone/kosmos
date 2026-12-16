@@ -75,8 +75,8 @@ public class OpenAddressActivityTest {
         ActivityController<TestActivity> controller = Robolectric.buildActivity(
                 TestActivity.class, intent);
         TestActivity activity = controller.get();
-        activity.getSharedPreferences(KosmosLauncherActivity.PREFS, 0).edit()
-                .putString(KosmosLauncherActivity.PREF_NONCE, issuedNonce).commit();
+        activity.getSharedPreferences(OpenAddressActivity.PREFS, 0).edit()
+                .putString(OpenAddressActivity.PREF_NONCE, issuedNonce).commit();
         controller.create();
         return activity;
     }

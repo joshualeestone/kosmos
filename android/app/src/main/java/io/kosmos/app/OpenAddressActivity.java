@@ -26,8 +26,8 @@ import com.google.androidbrowserhelper.trusted.TwaLauncher;
  *
  * Exported because Chrome delivers the intent. Anything else can deliver one too, so every value
  * goes through AddressChoice: a rejected one is ignored, and a
- * choice without the nonce KosmosLauncherActivity gave the sign-in page (HandoffNonce) opens in
- * a plain Custom Tab, never a TWA.
+ * choice without the saved nonce (HandoffNonce) opens in a plain Custom Tab, never a TWA. Only
+ * the old TWA launcher saved one, and kosmos#11304 removed it, so a new install has none.
  */
 public class OpenAddressActivity extends Activity {
 
@@ -38,6 +38,11 @@ public class OpenAddressActivity extends Activity {
     static final String EXTRA_TOKEN = "kst";
     static final String EXTRA_NONCE = "nonce";
     static final String EXTRA_AGENT = "agent";   // an agent session id; AddressChoice checks it
+
+    // Where the old TWA launcher kept the nonce it gave the sign-in page (removed in kosmos#11304).
+    // Same names as it used, so this reads exactly what it read before; nothing writes it now.
+    static final String PREFS = "kosmos";
+    static final String PREF_NONCE = "handoffNonce";
 
     private static final String STATE_BROWSER_LAUNCHED = "browserLaunched";
     // Log lines name the failure only: the extras carry a sign-in token and the person's address.
@@ -72,8 +77,8 @@ public class OpenAddressActivity extends Activity {
         if (readable) {
             choice = AddressChoice.choose(
                     getString(R.string.hostName), address, AddressChoice.split(addresses), token,
-                    getSharedPreferences(KosmosLauncherActivity.PREFS, MODE_PRIVATE)
-                            .getString(KosmosLauncherActivity.PREF_NONCE, null),
+                    getSharedPreferences(PREFS, MODE_PRIVATE)
+                            .getString(PREF_NONCE, null),
                     nonce, agent);
             if (choice == null) Log.i(TAG, "open intent refused by AddressChoice, ignored");
         }

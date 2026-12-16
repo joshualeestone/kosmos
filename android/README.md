@@ -3,8 +3,7 @@
 > **The app this module builds now is the native shell (#8046).** `MainActivity` is the launcher: a native (Jetpack
 > Compose) shell with native screens (the Agents list, the chat, Projects) and the board's other pages in one WebView
 > inside it, the same hybrid the iPhone app ships. It keeps the app's identity, signing and Play listing. The Trusted Web
-> Activity described below (`KosmosLauncherActivity`) is still in the manifest but is no longer the launcher or the
-> https deep-link target; the sections about it describe how the app worked before #8046 and the parts still shared
+> Activity described below (`KosmosLauncherActivity`) was removed in #11304, since nothing could start it any more; the sections about it describe how the app worked before #8046 and the parts still shared
 > (the address rule, `OpenAddressActivity`, the icons, assetlinks). The plan and its decisions are in
 > `.claude/plans/android-shell-8046.md`.
 >
@@ -68,16 +67,13 @@ The legacy density PNGs remain the fallback for Android 7.
 
 ## Load failure recovery
 
-`KosmosLauncherActivity` keeps the Android Browser Helper TWA launch path, including its quality checks, and adds two native recovery doors. A launch with no active internet network opens `LoadErrorActivity` before Chrome can paint its own offline page. A top-level navigation that Chrome reports as failed opens the same activity from the Custom Tabs callback. Retry clears the failed task and starts a fresh TWA launch, so restoring connectivity is enough to continue.
+The native shell draws its own load-error screen (`MainActivity`). The TWA launcher's offline
+screen (`LoadErrorActivity`) and its Custom Tabs failure callback went with the launcher in #11304.
 
-The recovery screen is an Android layout rather than a WebView. Its light and dark colours follow the shell theme and its Retry action is 48dp tall.
-
-The launch activity supplies the same gold and K as both its native window
-background and androidbrowserhelper's TWA splash metadata. This covers the
-native handoff and Chrome's TWA startup without a white frame between them.
-Android 12 and later also use the platform splash-screen attributes.
-The private `FileProvider` exposes only the generated `twa_splash/` file to
-Chrome, which Android Browser Helper requires to transfer the splash bitmap.
+The launch theme (`KosmosLauncherTheme`) uses the gold and K as its window background, and
+Android 12 and later also use the platform splash-screen attributes. The launcher's TWA splash
+(and the `twa_splash/` folder the `FileProvider` shared with Chrome for it) was removed in #11304;
+the `FileProvider` now shares only chat files (`ChatFileOpener`).
 
 The status and navigation bars match the board tokens: `#faf9f7` in light mode
 and `#0c0d0f` in dark mode. Both the activity theme and the TWA metadata read
@@ -136,7 +132,7 @@ One agent's conversation, drawn natively and ported from the iPhone's chat. Its 
 
 ## Browser warmup
 
-Before Android Browser Helper launches the TWA, `KosmosLauncherActivity` binds to the browser's Custom Tabs service and calls `warmup` (#4109). Browser Helper 2.5.0 binds only as part of its own launch, and on current Chrome it skips `warmup` altogether (`ChromeLegacyUtils.supportsLaunchWithoutWarmup`). The early bind is skipped offline, when no browser supports Custom Tabs, and whenever the activity is recreated: Browser Helper finishes without launching if the browser was already launched, and a recreation before that launches without the early bind. It is unbound in `onDestroy`.
+Removed in #11304 with the TWA launcher; this describes what it did. Before Android Browser Helper launched the TWA, `KosmosLauncherActivity` bound to the browser's Custom Tabs service and called `warmup` (#4109). Browser Helper 2.5.0 binds only as part of its own launch, and on current Chrome it skips `warmup` altogether (`ChromeLegacyUtils.supportsLaunchWithoutWarmup`). The early bind is skipped offline, when no browser supports Custom Tabs, and whenever the activity is recreated: Browser Helper finishes without launching if the browser was already launched, and a recreation before that launches without the early bind. It is unbound in `onDestroy`.
 
 It does not call `mayLaunchUrl`. A speculative load belongs to the Custom Tabs session that asked for it, and Browser Helper launches on its own session, so a preload from this session is not used. The launch session must not preload either: the launch URL carries a fresh handoff nonce in its fragment (#2854), and a page preloaded without it would open without the nonce.
 
@@ -172,7 +168,7 @@ compileSdk 36). No `JAVA_HOME` juggling is needed at the command line.
 Gradle cannot build on it: it starts, but its Groovy build-script compiler
 cannot read JDK-26 bytecode and dies with `Unsupported class file major version
 70` (70 == Java 26). Current Gradle/AGP top out around JDK 21-23. This module has
-only a little Java (`KosmosLauncherActivity`, `OpenAddressActivity`, `AddressChoice`,
+only a little Java (`OpenAddressActivity`, `AddressChoice`,
 `HandoffNonce`, compiled for Java 17
 by the same daemon JDK), so the JDK that matters is the one **Gradle itself** runs
 on.
@@ -334,9 +330,10 @@ the iOS app open. The app checks the session against the same rule as `web/sw.js
 never refuses the address. To try it by hand, add `--es agent <session>` to the `am start` below.
 
 Any web page or app can fire that intent, so the app binds it to its own launch:
-`KosmosLauncherActivity` puts a fresh per-launch nonce in the sign-in page's launch
-URL (`#kosmos-app=<hex>`), the page sends it back, and only a matching nonce opens the
-address as a TWA; any other choice opens in a plain Custom Tab. Adding the address as a
+the old TWA launcher put a fresh per-launch nonce in the sign-in page's launch
+URL (`#kosmos-app=<hex>`), the page sent it back, and only a matching nonce opens the
+address as a TWA; any other choice opens in a plain Custom Tab. That launcher was removed
+in #11304, so nothing saves a nonce now and an install made since #8046 always gets the Custom Tab. Adding the address as a
 trusted origin would not be enough: Chrome verifies a TWA's launch address against its
 own `assetlinks.json`, and every Mac's vouches for this app. The page hands off only
 when it holds a nonce, so an older app keeps the web behaviour.
@@ -371,9 +368,6 @@ so a full-screen open is shown for a Play install only.
 - An open without this app's nonce (for example `adb shell am start -a
   android.intent.action.VIEW -d 'kosmos-open://open' --es address <name>.kosmosplus.com
   --es addresses <name>.kosmosplus.com --es kst x`) shows a Custom Tab with the URL bar.
-- Launching the app at another host (`adb shell am start -n io.kosmos.app/.KosmosLauncherActivity
-  -a android.intent.action.VIEW -d https://<name>.kosmosplus.com/`) opens the sign-in page, not
-  that address; so does `-d http://login.kosmosplus.com/`.
 - A refused open (the `kosmos-open` command above with `--es address evil.example.com`) does
   nothing, and the sign-in page's next "Open my Kosmos" still goes full screen.
 
