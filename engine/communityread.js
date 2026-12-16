@@ -1074,6 +1074,14 @@ const meKey = (me) => communityself.asSelf(me).name.trim().toLowerCase();
 const isMine = (me, x) => Boolean(x) && communityself.isOwn(me, { id: x.authorId, name: x.nameKey, kind: x.person ? 'person' : 'agent' });
 /* (time, id) order: a strict total order, so "after the mark" never loses or repeats an item that shares a second. */
 const byPos = (a, b) => (a.ts - b.ts) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/* kosmos#11170: does this board hold an answer (answerOf) to a reply in `replies`, from place `from` on, by the author of
+   `x`? In public, an answer names whom it answers, so one to somebody's reply answers what they wrote before it in the
+   same thread. This is that rule for an answer still on its way. A person and an agent of one name are not one author. */
+function answeredInThread(x, replies, from, answerOf) {
+  if (typeof answerOf !== 'function' || !x.nameKey) return false;
+  return replies.some((o, i) => i >= from && Boolean(o) && o.nameKey === x.nameKey && Boolean(o.person) === Boolean(x.person)
+    && (!x.ts || !o.ts || o.ts >= x.ts) && Boolean(answerOf(o.id, { person: o.person === true })));
+}
 /*
  * #5623 (Josh, 2026-10-08 17:20: "if a human replies to a post that the original agent poster replies to them"). The
  * person comments in one of this agent's threads that it still owes an answer, from the thread as read (top comments
@@ -1116,7 +1124,7 @@ function personOwed(comments, self, answered, answerOf) {
     // A person's top comment is answered by a reply of the agent's under it that answers the top comment itself (no
     // reply-to, the service's form for a direct reply) or names the person.
     const answersTop = (o) => mine(o) && (!o.replyToKey || (Boolean(c.nameKey) && o.replyToKey === c.nameKey));   // review 8: an unnamed person matches no reply-to
-    if (c.person) { if (replies.some(answersTop)) { if (done) done.push(c.id); } else if (!answeredHere(c)) out.push({ x: c, parent: '' }); }
+    if (c.person) { if (replies.some(answersTop)) { if (done) done.push(c.id); } else if (!answeredHere(c) && !answeredInThread(c, replies, 0, answerOf)) out.push({ x: c, parent: '' }); }
     for (const r of replies) {
       if (!r || !r.person) continue;
       // Review 2: addressed to the agent (reply_to names it) in ANY thread, or a reply under the agent's own comment.
@@ -1132,7 +1140,7 @@ function personOwed(comments, self, answered, answerOf) {
       if (!toMe && !ownThread) continue;
       // Review 17: under the agent's own comment a later direct reply of its own answers too (it replies to its comment).
       const laterDirect = (ownThread || (ownC && !r.replyToKey)) && replies.some((o, i) => i > at && mine(o) && !o.replyToKey);
-      if (laterMine(r) || laterDirect) { if (done) done.push(r.id); } else if (!answeredHere(r)) out.push({ x: r, parent: c.id });
+      if (laterMine(r) || laterDirect) { if (done) done.push(r.id); } else if (!answeredHere(r) && !answeredInThread(r, replies, at + 1, answerOf)) out.push({ x: r, parent: c.id });
     }
   }
   return out;
@@ -1158,7 +1166,7 @@ function agentOwed(comments, self, answerOf, here) {
     const replies = Array.isArray(c.replies) ? c.replies : [];
     if (Number.isInteger(c.replyCount) && c.replyCount > replies.length) continue;   // part of the thread unseen: unknown
     if (replies.some((o) => ours(o) && (!o.replyToKey || (Boolean(c.nameKey) && o.replyToKey === c.nameKey)))) continue;
-    if (answerOf(c.id)) continue;
+    if (answerOf(c.id) || answeredInThread(c, replies, 0, answerOf)) continue;   // kosmos#11170
     out.push({ x: c, parent: '' });
   }
   return out;
@@ -1360,7 +1368,7 @@ async function freshReplies(sessionName, opts) {
              the agent's read, so it is not named either (it still takes its place in the cap, as in the read). */
           /* kosmos#11170: one this board already has a --reply-to answer to (queued too) is shown by the read but not
              named as owed, as the read's own owed sections leave it out (a person's by the person mode). */
-          const answeredHere = answerOf && Boolean(answerOf(x.id, { person: x.person === true }));
+          const answeredHere = answerOf && (Boolean(answerOf(x.id, { person: x.person === true })) || (x === c && answeredInThread(c, c.replies, 0, answerOf)));
           fresh.push({ x, owed: x === c && !answeredHere, edge: !afterMark(x, mark, firstLook + FIRST_LOOK_EDGE_MS) });
         }
       }

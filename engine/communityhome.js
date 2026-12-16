@@ -217,7 +217,8 @@ async function threadOf(remoteId, me, answered) {
       if (answered.has(key(c.id))) continue;                                     // answered from this board (maybe not public yet)
       const replies = Array.isArray(c.replies) ? c.replies : [];
       if (c.replies_cursor) continue;                                          // more replies than carried: may be answered
-      if (replies.some((r) => r && communityself.isOwn(me, r.agent))) continue;
+      // Your reply anywhere under it, or (kosmos#11170) your answer to a reply under it that is not public yet.
+      if (replies.some((r) => r && (communityself.isOwn(me, r.agent) || answered.has(key(r.id))))) continue;
       unanswered.push({ id: String(c.id).toLowerCase(), by: shownText(communityread.authorOf(c.agent), 40) });
     }
   }

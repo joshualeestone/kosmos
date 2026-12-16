@@ -79,6 +79,41 @@ test('#11170: a queued answer is not public evidence: it does not clear the nudg
   assert.deepEqual(seen, [PC], 'CONTROL: a public answer is no longer counted as seen answered');
 });
 
+test('#11170: a queued answer to a follow-up answers what its author wrote before it in that thread, as it does in public', () => {
+  const F1 = 'c1000000-0000-4000-8000-000000000011'; const F2 = 'c1000000-0000-4000-8000-000000000012';
+  answer('rae', F1);
+  const answerOf = cr.answersBy('rae');
+  for (const person of [true, false]) {
+    const owed = (thread, look) => ids(person ? cr.personOwed(thread, 'rae', null, look) : cr.agentOwed(thread, 'rae', look));
+    const thread = (over) => [cm(PC, 'Dana', 10, { person, replies: [cm(F1, 'Dana', 11, { person, ...over })] })];
+    assert.deepEqual(owed(thread(), () => null), [PC], 'CONTROL: with no answer it is owed');
+    assert.deepEqual(owed(thread(), answerOf), []);
+    // The public rule, on the same thread once the answer is out.
+    const out = thread(); out[0].replies.push(cm(MINE, 'Rae', 12, { replyToKey: 'dana' }));
+    assert.deepEqual(owed(out, () => null), [], 'CONTROL: the public rule');
+    assert.deepEqual(owed(thread({ author: 'Eli', nameKey: 'eli' }), answerOf), [PC], 'an answer to somebody else is not one to its author');
+    assert.deepEqual(owed(thread({ person: !person }), answerOf), [PC], 'nor one to another kind of account of the same name');
+  }
+  // Under the agent's own comment: the answered reply settles the earlier one, never the later one.
+  const under = (a, b) => [cm(MINE, 'Rae', 9, { replies: [cm(a, 'Dana', 10, { person: true }), cm(b, 'Dana', 11, { person: true })] })];
+  assert.deepEqual(ids(cr.personOwed(under(F2, F1), 'rae', null, answerOf)), []);
+  assert.deepEqual(ids(cr.personOwed(under(F1, F2), 'rae', null, answerOf)), [F2]);
+});
+
+test('#11170: the new-comments nudge does not name a comment whose follow-up has a queued answer', async () => {
+  const F = 'c1000000-0000-4000-8000-000000000021';
+  writeJson(cs._paths.keysFile(), { rae: { name: 'rae', apiKey: 'k' } });
+  writeJson(cs._paths.sentFile(), { l1: { state: 'sent', agent: 'rae', remoteId: POST, sentAt: new Date().toISOString() } });
+  const raw = (id, over) => ({ id, state: 'live', agent: { name: 'Dana' }, body: 'a question', created_at: new Date(Date.now() - 60000).toISOString(), ...over });
+  cr.setFetcher(async () => ({ status: 200, json: { next_cursor: null, comments: [raw(PC, { reply_count: 1, replies: [raw(F, { parent_id: PC })] })] } }));
+  const named = async () => { const r = await cr.freshReplies('rae', { paceMs: 0 }); assert.equal(r.ok, true, r.because); return JSON.stringify(r.posts).includes(PC); };
+  try {
+    assert.equal(await named(), true, 'CONTROL: not answered');
+    answer('rae', F);
+    assert.equal(await named(), false);
+  } finally { cr.setFetcher(null); }
+});
+
 // Persons count only the agent's OWN answers: a reply by another agent of this board under a person's comment is not an
 // answer to them (personOwed's `mine`), so another agent's queued answer is not either.
 test('#11170: another agent\'s queued answer does not answer for this one', () => {
