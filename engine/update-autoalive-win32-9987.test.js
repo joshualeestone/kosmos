@@ -137,7 +137,7 @@ test('kosmos#9987 (Windows): while the witness has not fired (the helper may sti
    it worse unnoticed: no "did not finish" line, the stamp is dropped (the version landed), the next newer update is not
    held. The known cost stays pinned too: with the record gone, this boot has no "started again" line to say. The landed
    version is RUNNING (package.json), as the #9915 and #10255 tests model it. */
-test('kosmos#9987 (Windows): a helper that was only slow and then landed its version leaves no hold and no false "did not finish"', async () => {
+test('kosmos#9987 (Windows): the state the witness leaves when a slow helper then lands its version gives no hold and no false "did not finish"', async () => {
   try {
     const first = boardLife();
     fs.mkdirSync(path.dirname(first.stamp), { recursive: true });
@@ -213,4 +213,56 @@ test('kosmos#9987 (Windows): an unreadable journal (a swap may be under way) kee
     assert.equal(b.begins.length, 1, 'control: the attempt did not start');
     assert.equal(fs.existsSync(b.record), true, 'the record was removed while a journal was present but unreadable');
   } finally { try { fs.rmSync(jp, { force: true }); } catch { /* none */ } clear(); }
+});
+
+test('kosmos#9987 + #11076 (Windows): a REFUSED automatic attempt (a finished not-started journal) removes the record, keeps the hold, and says the refusal', WIN_ONLY, async () => {
+  /* The branch where the rebase joined the two changes: #11076's refusal-aware end, then this card's automatic call. */
+  const anchor = win32anchor.anchorDir('win32', os.homedir(), process.env);
+  const jp = win32apply.journalPathFor(anchor);
+  assert.ok(path.resolve(anchor).toLowerCase().startsWith(path.resolve(process.env.AGENT_WORKFORCE_DATA).toLowerCase() + path.sep), 'the update anchor is not inside the test sandbox: ' + anchor);
+  const pointer = path.join(anchor, win32anchor.POINTER_NAME);
+  const REASON = 'the folder is held by another program';
+  try {
+    update.setWindowsHelperWitnessMs(20);
+    const b = boardLife();
+    fs.mkdirSync(anchor, { recursive: true });
+    fs.writeFileSync(pointer, path.join(b.root, 'app', 'engine'));
+    win32apply.writeStagedJournal(jp, {
+      root: b.root, anchor,
+      prepared: { version: V, expectedIdentity: 'kosmos:default', sha256: 'ab'.repeat(32), runtimeChanged: false, stagedDir: path.join(b.root, '.kosmos-update', 'staged') },
+      fromVersion: RUNNING, fromIdentity: 'kosmos:default', board: { pid: 1, port: 16180 }, now: Date.now(),
+    });
+    // The helper's refusal, as finishWithoutChange leaves it: finished, not started, with its reason, still at staged.
+    const j = JSON.parse(fs.readFileSync(jp, 'utf8')); j.finished = true; j.outcome = 'not-started'; j.because = REASON; fs.writeFileSync(jp, JSON.stringify(j));
+    const read = win32apply.readJournal(jp);
+    assert.equal(read.state, 'finished', 'control: the planted journal does not read as finished');
+    assert.equal(read.journal.outcome, 'not-started', 'control: the planted journal is not a refusal');
+    await update.refresh(); await settle();
+    assert.equal(b.begins.length, 1, 'control: the automatic attempt did not start');
+    assert.equal(fs.existsSync(b.record), true, 'control: no record was written');
+    await wait(80); await settle();
+    assert.equal(fs.existsSync(b.record), false, 'the refused attempt\'s record was kept');
+    assert.equal(fs.existsSync(b.stamp), true, 'the refused attempt kept no hold for a later board life');
+    assert.ok(b.said.some((l) => /did not finish/.test(l) && l.includes(REASON)), 'the automatic line does not say the refusal\'s reason: ' + JSON.stringify(b.said));
+  } finally { for (const f of [jp, pointer]) { try { fs.rmSync(f, { force: true }); } catch { /* none */ } } clear(); }
+});
+
+test('kosmos#9987 (Windows): a person\'s own Update press whose helper dies leaves an existing record alone and writes no stamp (control)', async () => {
+  /* The opts.auto gate is the only thing between a manual press and this card's removal and hold. */
+  try {
+    update.setWindowsHelperWitnessMs(20);
+    const b = boardLife();
+    update.setAutoPref(() => ({ on: false, ok: true }));   // no automatic attempt: the press below is the person's
+    await update.refresh(); await settle();
+    assert.equal(b.begins.length, 0, 'control: an automatic attempt started although automatic updates are off');
+    fs.mkdirSync(path.dirname(b.record), { recursive: true });
+    const planted = JSON.stringify({ to: V, startedAt: new Date(Date.now() - 5 * 60 * 1000).toISOString() }) + '\n';
+    fs.writeFileSync(b.record, planted);
+    update.beginInstall({});
+    await settle();
+    assert.equal(b.begins.length, 1, 'control: the press did not start the helper');
+    await wait(80); await settle();
+    assert.equal(fs.existsSync(b.record) && fs.readFileSync(b.record, 'utf8'), planted, 'a manual press\'s dead helper removed or changed the automatic record');
+    assert.equal(fs.existsSync(b.stamp), false, 'a manual press\'s dead helper wrote an hour\'s hold');
+  } finally { clear(); }
 });

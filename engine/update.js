@@ -1069,11 +1069,11 @@ function keepAliveFailure(rec, code, atMs) {
 /* kosmos#8421: an automatic installer that ended while this board was still alive did not restart it (a refusal before
    the installer stopped the board): say so, and remove the record, so the next boot does not report it again. */
 function noteAutoEndedAlive(code, o) {
-  /* kosmos#9987: on Windows only the helper witness calls this (with null and { windowsWitness: true }), when the helper
-     it was waiting on died before it stopped this board. The record is removed there too, or a later boot read it as an
-     attempt that "did not finish", however old. The hour's hold it carried for a later board life is kept in its own
-     stamp (install.auto.failed, which seedAutoFailure reads), from now, as autoFailedAt is: the witness sees the failure
-     at this moment. Elsewhere (#10255) keepAliveFailure keeps it from the attempt's start, as before. */
+  /* kosmos#9987: on Windows only the helper witness calls this (with null and { windowsWitness: true, failedAt, because }),
+     when the helper it was waiting on died, or refused (#11076), before it stopped this board. The record is removed
+     there too, or a later boot read it as an attempt that "did not finish", however old. The hour's hold it carried for
+     a later board life is kept in its own stamp (install.auto.failed, which seedAutoFailure reads), from the moment the
+     witness saw the failure (failedAt). Elsewhere (#10255) keepAliveFailure keeps it from the attempt's start, as before. */
   const windows = updatePlatform() === 'win32';
   if (windows && !(o && o.windowsWitness === true)) return;   // review 3: as noteAutoStart
   const file = autoRecordFile();
@@ -1082,12 +1082,15 @@ function noteAutoEndedAlive(code, o) {
   // kosmos#10255: the stamp before the record goes, or the next board life has nothing to hold from (a crash between
   // the two then leaves a hold, never neither). The Windows witness passes no exit code (null), which counts as a
   // failure: keepAliveFailure treats only code === 0 as success, so null writes the stamp.
-  // The witness passes the moment it saw the failure (failedAt), not read from module state here (review 2).
-  keepAliveFailure(rec, code, windows ? ((o && Number.isFinite(o.failedAt)) ? o.failedAt : Date.now()) : undefined);
+  // On Windows `o` is the witness's (the return above), which passes the moment it saw the failure (review 2).
+  const failedAt = windows ? (Number.isFinite(o.failedAt) ? o.failedAt : Date.now()) : undefined;
+  keepAliveFailure(rec, code, failedAt);
   if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
   const to = rec && rec.to ? ' to ' + rec.to : '';
   if (windows) {
-    autoLog(`Kosmos's automatic update${to} did not finish: the update helper stopped before it stopped the board, which stays on ${RUNNING}. The helper's own record is in ${windowsApplyLog()}.`);
+    // A helper that refused (#11076) is said with its own reason; one that died, as before.
+    const why = typeof o.because === 'string' && o.because ? o.because : 'the update helper stopped before it stopped the board';
+    autoLog(`Kosmos's automatic update${to} did not finish: ${why}, and the board stays on ${RUNNING}. The helper's own record is in ${windowsApplyLog()}.`);
   } else {
     autoLog(`Kosmos's automatic update${to} did not finish and the board did not stop; it stays on ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`);
   }
@@ -1988,7 +1991,7 @@ function armWindowsHelperWitness(owner, opts, token) {
       autoFailedAt = Date.now();
       // kosmos#9987: remove the automatic record and keep the hour's hold in its stamp. Best effort: the in-memory hold
       // above still applies if it throws.
-      try { noteAutoEndedAlive(null, { windowsWitness: true, failedAt: autoFailedAt }); } catch { /* the in-memory hold still applies */ }
+      try { noteAutoEndedAlive(null, { windowsWitness: true, failedAt: autoFailedAt, because: refused ? helperRefusalSentence(j) : undefined }); } catch { /* the in-memory hold still applies */ }
     }
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();
