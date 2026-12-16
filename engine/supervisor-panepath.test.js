@@ -34,12 +34,17 @@ const priv = (args, env) => spawnSync(realTmux, ['-S', SOCK, '-f', '/dev/null', 
 // machine's own server at run time. Its refusal is fatal; "no server running" (nothing to end) is not.
 const { killServerAt } = require('../test-support/tmux-kill');
 // kosmos#11244: kill-server returns once it has asked, and the server exits a moment later. A new-session in that
-// window can reach the exiting server and fail (the nightly run's keeper got status 1), so wait until it no longer answers.
+// window can reach the exiting server and fail (the nightly run's keeper got status 1), so wait until tmux says nothing
+// is there: the socket is gone, or nothing listens on it. Any other answer, an error included, may still be the server.
+const serverGone = () => {
+  const r = priv(['list-sessions']);
+  return r.status !== 0 && /no server running|No such file or directory|Connection refused/.test(r.stderr || '');
+};
 const killPriv = () => {
   try { killServerAt(realTmux, SOCK, { env: CLEAN, stdio: 'ignore', timeout: 10000 }); } catch (e) { if (/refusing/.test(e.message)) throw e; }
   const until = Date.now() + 5000;
-  while (priv(['list-sessions']).status === 0) {
-    if (Date.now() > until) assert.fail('the private tmux server still answers 5 s after kill-server');
+  while (!serverGone()) {
+    if (Date.now() > until) assert.fail(`the private tmux server is still there 5 s after it was ended: ${(priv(['list-sessions']).stderr || '').trim()}`);
     spawnSync('/bin/sleep', ['0.1']);
   }
 };
@@ -123,7 +128,7 @@ test('on a tmux server that is already running (started with another PATH), the 
   // usually running already: hold one open with a different PATH, then make the pane.
   killPriv();   // a fresh private server, started by the keeper below
   const keeper = priv(['new-session', '-d', '-s', 'keeper', '/bin/sleep', '30'], { PATH: '/server-only:/usr/bin:/bin', HOME: SANDBOX });
-  assert.equal(keeper.status, 0, `fixture: the keeper did not start: ${(keeper.stderr || '').trim() || String(keeper.error || '')}`);
+  assert.equal(keeper.status, 0, `fixture: the keeper did not start (status ${keeper.status}): ${(keeper.stderr || '').trim() || String(keeper.error || '')}`);
   try {
     assert.equal(priv(['show-environment', '-g', 'PATH']).stdout.trim(), 'PATH=/server-only:/usr/bin:/bin', 'fixture: the keeper did not start the server with its PATH');
     assert.equal(paneReads('tmux_new_session', ['-e', 'PATH=/given:/usr/bin:/bin']), '/given:/usr/bin:/bin');
