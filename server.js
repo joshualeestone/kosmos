@@ -6942,6 +6942,8 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/remote/devices/allow',
   // kosmos#7892: making this Mac's admin key, which later signs for the company and is kept one per computer.
   'POST /api/org/adminkey',
+  // kosmos#11288: making (or removing) the key a company's restore of a member's backup is opened with on this computer.
+  'POST /api/org/restorekey',
   // kosmos#7248: putting a kept copy back over one of Kosmos's own stores, from a remote session, asks for sign-in again.
   'POST /api/board/damaged-files/restore',
   // Updating, and anything that downloads and runs software here. PUT /api/autoupdate is gated whole, off as well as
@@ -16653,6 +16655,56 @@ const server = http.createServer(async (req, res) => {
         if (!org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so no admin key was made.' }); return; }
         try { sendJson(res, 200, { ok: true, key: await ak.make({ org, email }) }); }
         catch (err) { const m = said(err); sendJson(res, refusalStatus(m), { ok: false, because: ak.withoutMake(m, canMake()) }); }   // slice 3 review 1: make() reads the kept record before the helper
+      })
+      .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
+    return;
+  }
+  /* kosmos#11288 slice 2: this computer's key for receiving a company's restore (engine/restorekey.js). The screen only.
+     GET: { offer, key: { org, code, createdAt } | null, error?, remove? }. POST makes it; POST { remove: true, code }
+     removes the one shown, and { remove: true } alone only one that cannot be read or belongs to another company. Off
+     unless KOSMOS_ORG_RESTORE=1 in the board's environment: no screen calls this yet. Any member's computer may make one:
+     it opens nothing until a company admin registers its code and two of them sign a restore to it. */
+  if (pathname === '/api/org/restorekey' && (req.method === 'GET' || req.method === 'POST')) {
+    const rk = require('./engine/restorekey');
+    const said = (err, other) => { const m = String(err && err.message || ''); return Object.values(rk.SAY).includes(m) ? m : other; };
+    const look = () => {
+      const oe = require('./engine/orgenroll');
+      const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
+      const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+      let kept = null, error = null;
+      try { kept = rk.read(); } catch (err) { error = said(err, rk.SAY.unreadable); }
+      if (kept && kept.org !== org) error = rk.SAY.otherOrg;
+      return { org, kept, error };
+    };
+    const on = String(process.env.KOSMOS_ORG_RESTORE || '').trim() === '1';
+    if (req.method === 'GET') {
+      if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see this computer\'s restore code, from Settings' }); return; }
+      if (!on) { sendJson(res, 200, { offer: false, key: null }); return; }
+      try {
+        const { org, kept, error } = look();
+        sendJson(res, 200, { offer: !!org && !kept && !error, key: kept && !error ? rk.view(kept) : null, ...(error ? { error, remove: true } : {}) });
+      } catch { sendJson(res, 200, { offer: false, key: null }); }
+      return;
+    }
+    readBody(req, 1024)
+      .then((buf) => {
+        let body = {};
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
+        if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can set this computer up to receive a restore, from Settings' }); return; }
+        if (!on) { sendJson(res, 409, { ok: false, because: 'This Kosmos cannot receive a company restore yet.' }); return; }
+        let here;
+        try { here = look(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was changed.' }); return; }
+        if (body.remove === true) {
+          // A working key goes only by its own code, so a screen that is out of date cannot remove a newer one.
+          const code = typeof body.code === 'string' ? body.code.replace(/ /g, '') : null;
+          if (!here.error && (!here.kept || here.kept.fingerprint !== code)) { sendJson(res, 409, { ok: false, because: 'This computer is not set up with that code any more.' }); return; }
+          try { rk.remove(here.error ? undefined : code); sendJson(res, 200, { ok: true }); }
+          catch (err) { sendJson(res, 500, { ok: false, because: said(err, rk.SAY.notRemoved) }); }
+          return;
+        }
+        if (!here.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot receive a company restore.' }); return; }
+        try { sendJson(res, 200, { ok: true, key: rk.make({ org: here.org }) }); }
+        catch (err) { const m = said(err, rk.SAY.notSaved); sendJson(res, m === rk.SAY.notSaved ? 500 : 409, { ok: false, because: m }); }
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
