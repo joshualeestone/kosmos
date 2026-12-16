@@ -37,15 +37,8 @@ final class RoomCorrectsUITests: XCTestCase {
         let away = post(app, containing: "Corrects an earlier message")
         XCTAssertTrue(away.waitForExistence(timeout: 10), "a correction of a post not loaded here is not said")
         XCTAssertTrue(away.label.contains("Kick-off: the catalogue goes to print"), "the words were said on the wrong post: " + away.label)
-        // Design shots (ios/tools/export-design-shots.sh): the later post at the newest end, then the earlier ones above.
-        keep(app, "design-shot-corrects-later")
-        for _ in 0..<4 where !(earlier.isHittable && away.isHittable) { app.swipeDown() }
-        XCTAssertTrue(earlier.isHittable && away.isHittable, "the earlier posts did not come into view for the shot")   // review 2
-        keep(app, "design-shot-corrects-earlier")
-    }
-
-    private func keep(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot)
+        // No scroll here: on CI's UIKit-list arm a swipe in this room timed out evaluating the UI query (405 s, twice, PR
+        // #11203). The marks are read from the labels above; the card's screenshots were taken by hand.
     }
 
     // Control: the same posts in a room without the setting are found by the same query, and carry no mark, so the test
