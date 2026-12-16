@@ -692,7 +692,7 @@ struct ChatList: UIViewRepresentable {
         }
         func scrollViewWillBeginDragging(_ sv: UIScrollView) { dragged = true; releasedToEnd = false; landedInBounce = false }
         // kosmos#11220: a reader at the newest let go and UIKit's own target for the scroll is the end: most often a pull past
-        // the newest bouncing back (EndPullDriver writes no inset or offset), or a flick or slow release from within endSlack down to the end.
+        // the newest bouncing back (EndPullDriver writes no inset or offset), or a flick from within endSlack down to the end.
         // Rows landing in that motion grow the content under it, and the motion, headed for the old end, came to rest one
         // message short of the new one: read there, the reader was no longer at the newest and the list stopped following. A
         // release that carries on up into the chat has another target and is not one. Cleared when that scroll ends

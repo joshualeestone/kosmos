@@ -36,9 +36,6 @@ switched off (its control arm).
 - Runs on hosted Macs (no simulator on the fleet Mac), via the PR's iPhone CI.
 
 ## Accepted limits
-- A slow release from within the slack (a reader up to 40 pt above the end, counted at the newest, letting go with little
-  or no speed so UIKit's target is the end) takes the same path: a message landing in that glide also ends at the new end.
-  That is intended, since such a reader is counted at the newest.
 - A flick from higher up in the chat (the reader not counted at the end) is not covered, even if it would have reached
   the end: it starts as a reader's scroll, and a landing there is told by the capsule as before.
 - The deterministic test covers the pull's bounce only; the flick from within the slack takes the same code path but has
