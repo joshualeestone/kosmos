@@ -26,5 +26,6 @@ If the person has scrolled on to read about another provider while a sign-in fai
 ## Checks
 - The #11249 sweep again, on a throwaway 0.8.62 board with this change added to its page: 16 failures, three windows, 10 positions, 480 of 480 fully in view. Before the change: 306 of 480.
 - `docs/browser-checks/render-firstrun-reasons-11254.js`, Chromium and WebKit.
-- Taking out each call turned that failure's own arm red and no other: ChatGPT start, status, key, install; Grok sign-in; the shared key and install handlers; Gemini; Muse. Taking out the scroll margin turned 12 arms red. Making Gemini or Muse reveal on every read turned its "left where they went" arm red.
+- Taking out each call turned that failure's own arm red and no other: ChatGPT start, status, key, install; Grok sign-in; the shared key and install handlers; Gemini; Muse. Taking out the scroll margin turned 12 arms red; taking it from Gemini's install line alone turned that one arm red. Making Gemini or Muse reveal on every read turned its "left where they went" arm red.
+- Changed but driven by no case: the ChatGPT install that fails after it started and its ten-minute limit, an expired Grok sign-in, a press with no key, and Gemini's Windows sign-in.
 - Stand-in answers only: no provider program, account or key. Not seen: Safari itself or a real phone.

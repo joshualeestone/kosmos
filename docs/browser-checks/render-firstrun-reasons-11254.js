@@ -48,6 +48,8 @@ const CASES = [
     ['#fr-openai-connect', '#fr-openai-pick-sub'], 'fr-openai-msg', /could not start the OpenAI sign-in/],
   ['ChatGPT', 'a sign-in that did not finish', { ...runners(true), '/api/accounts/openai/subscription/start': ok({ sessionId: 's', mode: 'browser' }), '/api/accounts/openai/subscription/status': ok({ state: 'error' }) },
     ['#fr-openai-connect', '#fr-openai-pick-sub'], 'fr-openai-msg', /did not finish/],
+  ['ChatGPT', 'a sign-in that expired', { ...runners(true), '/api/accounts/openai/subscription/start': ok({ sessionId: 's', mode: 'browser' }), '/api/accounts/openai/subscription/status': { status: 404, body: {} } },
+    ['#fr-openai-connect', '#fr-openai-pick-sub'], 'fr-openai-msg', /sign-in expired/],
   ['ChatGPT', 'a refused key', { ...runners(true), '/api/accounts/openai': bad('OpenAI did not accept this key') }, key('openai'), 'fr-openai-msg', /did not accept this key/],
   ['ChatGPT', 'a refused install', { ...runners(false), '/api/runners/openai/install': bad('the download did not finish') },
     ['#fr-openai-connect', '#fr-openai-confirm-go'], 'fr-openai-confirm-msg', /download did not finish/i],
@@ -57,6 +59,8 @@ const CASES = [
   ['Grok', 'a refused install', { ...runners(false), '/api/runners/grok/install': bad('the download did not finish') },
     ['#fr-grok-connect', '#fr-grok-confirm-go'], 'fr-grok-confirm-msg', /download did not finish/i],
   ['Gemini', 'a refused key', { ...runners(true), ...agy, '/api/accounts/gemini/apikey': bad('Google did not accept this key') }, key('gemini'), 'fr-gemini-msg', /did not accept this key/],
+  ['Gemini', 'a refused install', { ...runners(false), ...agy, '/api/runners/gemini/install': bad('the download did not finish') },
+    ['#fr-gemini-connect', '#fr-gemini-pick-key', '#fr-gemini-confirm-go'], 'fr-gemini-confirm-msg', /download did not finish/i],
   ['Gemini', 'a sign-in that did not finish', { ...runners(true), ...agy, '/api/antigravity/signin': ok({ id: 'x', state: 'failed', because: 'Kosmos could not confirm the sign-in with Antigravity just now' }), 'POST /api/antigravity/signin': ok({ ok: true, id: 'x' }) },
     sub, 'fr-gemini-sub-code', /could not confirm the sign-in/],
   ['Gemini', 'a sign-in stuck on a step', { ...runners(true), ...agy, '/api/antigravity/signin': ok({ id: 'x', state: 'stuck', because: 'Antigravity is showing a step Kosmos does not recognise' }), 'POST /api/antigravity/signin': ok({ ok: true, id: 'x' }) },
@@ -67,6 +71,8 @@ const CASES = [
     ['#fr-meta-connect', '#fr-muse-go'], 'fr-muse-say', /closed before it finished/],
   ['Muse', 'a sign-in stuck on a step', { ...muse(true), '/api/muse/signin': ok({ id: 'm', state: 'stuck', because: 'Muse Code is showing a step Kosmos does not recognise' }), 'POST /api/muse/signin': ok({ id: 'm', state: 'starting' }) },
     ['#fr-meta-connect', '#fr-muse-go'], 'fr-muse-say', /does not recognise/, true],
+  ['Muse', 'an expired code', { ...muse(true), '/api/muse/signin': ok({ id: 'm', state: 'expired' }), 'POST /api/muse/signin': ok({ id: 'm', state: 'starting' }) },
+    ['#fr-meta-connect', '#fr-muse-go'], 'fr-muse-say', /expired/, true],
   ['Muse', 'a failed install', { ...muse(false), '/api/muse/install': bad("Meta's Muse Code installer did not finish") },
     ['#fr-meta-connect', '#fr-muse-go'], 'fr-muse-say', /installer did not finish/],
 ];
@@ -100,7 +106,7 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
     AGY_INSTALLED = null; AGY_OFFERED = null; MUSE_CREATE = null;
     frGo(1); frGo(5);
     frCollapseProviders(null);
-    for (const x of ['fr-openai-msg', 'fr-gemini-msg', 'fr-grok-msg', 'fr-openai-confirm-msg']) document.getElementById(x).textContent = '';
+    for (const x of ['fr-openai-msg', 'fr-gemini-msg', 'fr-grok-msg', 'fr-openai-confirm-msg', 'fr-gemini-confirm-msg', 'fr-grok-confirm-msg']) document.getElementById(x).textContent = '';
     document.getElementById('fr-openai-key').value = document.getElementById('fr-gemini-key').value = document.getElementById('fr-grok-key').value = '';
     document.querySelector('#firstrun .fr-body').scrollTop = 0;
   }, { answers, reveal });
