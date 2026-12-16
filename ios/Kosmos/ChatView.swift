@@ -1642,7 +1642,7 @@ struct ChatView: View {
             guard let file else { return }
             // Left the chat while it came: nothing will show it, so it goes now.
             guard visible else { client.closed(file); return }
-            if let many { swipe.open(many.files, start: many.start, first: file, client: client) } else { openedFile = file; previewURL = file }
+            if let many { swipe.open(many.files, start: many.start, first: file, client: client, typeSize: typeSize) } else { openedFile = file; previewURL = file }
         }
     }
 

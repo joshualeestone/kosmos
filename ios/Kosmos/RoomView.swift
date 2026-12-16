@@ -21,6 +21,7 @@ struct RoomView: View {
     @Environment(\.openURL) private var openURL   // #8625: Report opens a mail to Kosmos
     let openPage: (URL) -> Void
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize   // kosmos#11267: the swipe viewer's "3 of 6" at the app's size
     @State private var draft = ""
     // kosmos#7348: the box's text at the last post and when, so the box filling back with it is cleared again (as the chat).
     @State private var lastSent: (text: String, at: Date)?
@@ -791,7 +792,7 @@ struct RoomView: View {
             guard let file else { return }
             // Left the room while it came: nothing will show it, so it goes now.
             guard visible else { client.closed(file); return }
-            if let many { swipe.open(many.files, start: many.start, first: file, client: client) } else { openedFile = file; previewURL = file }
+            if let many { swipe.open(many.files, start: many.start, first: file, client: client, typeSize: typeSize) } else { openedFile = file; previewURL = file }
         }
     }
 
