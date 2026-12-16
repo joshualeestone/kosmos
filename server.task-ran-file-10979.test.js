@@ -53,6 +53,8 @@ const runsOf = (id, n) => tasks.byNumber(projects.readAll().find((x) => x.id ===
 
 test('#10979: a file in the folder is recorded with the time the board reads, never one the caller sends', async () => {
   const { id, n, folder } = fresh('Ran file ok');
+  // kosmos#11275: Linux dates a file from a clock that ticks every few milliseconds, so one written at once can be dated before the rule.
+  await new Promise((r) => setTimeout(r, 50));
   fs.mkdirSync(path.join(folder, 'out'));
   const file = path.join(folder, 'out', 'report.csv');
   fs.writeFileSync(file, 'a,b\n');
