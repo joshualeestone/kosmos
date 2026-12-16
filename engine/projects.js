@@ -1070,7 +1070,7 @@ function roomLive(project, now) {
 function needsQuietBecause(reason, m, ctx) {
   if (reason === 'stuck_rate') return 'usage';
   if (ctx.paused) return 'paused';
-  if (ctx.dismissed[m.sessionName] === needsDismissKey(reason, m)) return 'dismissed';
+  if (dismissalCovers(ctx.dismissed[m.sessionName], needsDismissKey(reason, m))) return 'dismissed';
   if (reason !== 'question' && !ctx.live) return 'inactive';
   return null;
 }
@@ -1099,8 +1099,25 @@ function needsKeyWords(text) {
 const HELD_KEY = 'question-held:';
 function needsDismissKey(reason, m) {
   if (!reason) return null;
-  if (reason !== 'question') return reason;
+  if (reason !== 'question') return STALL_COMPOUNDABLE.includes(reason) && m && m.deliveryStall ? reason + STALL_SUFFIX : reason;
   return (m && m.stateHeld === true ? HELD_KEY : 'question:') + needsKeyWords(m && m.because);
+}
+/* kosmos#10519 (item 1): a stalled delivery under a graver reason. needsYouReason names the graver one (a give-up, a crash
+   loop, ...) while the row says "Messages stuck", and a project keeps ONE dismissal per member, so a dismissal of that
+   reason made before the stall used to hide the stall too. The key carries the stall ('own_bound+delivery_stall'), so an
+   older bare dismissal no longer matches and the stall is shown. Not for a question: its key carries its words, which a
+   suffix could not be told from, and the agent's next question is news anyway. Not for 'delivery_stall' (it IS the
+   stall), 'other' (ranked below it) or 'stuck_rate' (quiet on a project, and a stall beside it is shown as its own
+   reason by needsYouReasonPastUsage). */
+const STALL_SUFFIX = '+delivery_stall';
+const STALL_COMPOUNDABLE = ['trust', 'crash_loop', 'stuck_auth', 'gave_up', 'own_bound', 'kos_refused'];
+/* kosmos#10519: does the stored dismissal hide this key? The same key, or ONE WAY: a dismissal made with the stall
+   ('own_bound+delivery_stall') also covers the same reason once the stall clears ('own_bound'), so a give-up the person
+   dismissed does not come back the moment messages flow again. A bare dismissal never covers the reason with a stall:
+   that is the news item 1 is about. Used by the quiet rule and by the sweep, so a covered dismissal is not dropped. */
+function dismissalCovers(stored, key) {
+  if (typeof stored !== 'string' || !key) return false;
+  return stored === key || (STALL_COMPOUNDABLE.includes(key) && stored === key + STALL_SUFFIX);
 }
 /* #6341: is this member red here for a reason not counted here (the rows #5692 lists after the counted ones)? */
 function needsRedElsewhere(m) {
@@ -1388,7 +1405,7 @@ function describe(project, roster, all) {
     if (!m) { verdict[name] = 'drop'; continue; }   // no longer a member
     if (!m.present || !m.tied) continue;   // not judged: whatever is stored stays as it is
     const why = needsYouReasonPastUsage(m, project.id);
-    const standing = quiet.dismissed[name] === 'elsewhere' ? why === null && needsRedElsewhere(m) : needsDismissKey(why, m) === quiet.dismissed[name];
+    const standing = quiet.dismissed[name] === 'elsewhere' ? why === null && needsRedElsewhere(m) : dismissalCovers(quiet.dismissed[name], needsDismissKey(why, m));
     if (standing) { verdict[name] = 'stand'; continue; }
     const since = Date.parse(quiet.gone[name]);
     if (Number.isFinite(since) && quiet.now - since >= NEEDS_GONE_MS) verdict[name] = 'drop';
@@ -3465,12 +3482,15 @@ const NEEDS_REASONS = ['question', 'trust', 'gave_up', 'crash_loop', 'stuck_auth
 function dismissNeeds(projectId, sessionName, reason) {
   if (typeof sessionName !== 'string' || !sessionName) throw new Error('say which agent to dismiss');
   // A question's key carries its words ('question:<words>', or #7931 'question-held:<words>' for a held one, under the
-  // same cap, needsDismissKey); every other reason is the bare reason.
+  // same cap, needsDismissKey); every other reason is the bare reason, or (kosmos#10519) one of STALL_COMPOUNDABLE with
+  // the stall beside it ('own_bound+delivery_stall'), exactly as needsDismissKey builds it.
   const prefix = typeof reason !== 'string' ? '' : reason.startsWith(HELD_KEY) ? HELD_KEY : reason.startsWith('question:') ? 'question:' : '';
-  const base = typeof reason !== 'string' ? '' : prefix ? 'question' : reason;
+  const stem = typeof reason === 'string' && !prefix && reason.endsWith(STALL_SUFFIX) ? reason.slice(0, -STALL_SUFFIX.length) : null;
+  const withStall = stem !== null && STALL_COMPOUNDABLE.includes(stem);
+  const base = typeof reason !== 'string' ? '' : prefix ? 'question' : withStall ? stem : reason;
   // #7108: never a key with half an emoji (it would be stored, and break a strict reader of anything that carries it).
   const ok = typeof reason === 'string' && reason.isWellFormed() && NEEDS_REASONS.includes(base)
-    && (base === 'question' ? prefix !== '' && reason.length <= prefix.length + NEEDS_KEY_WORDS : reason === base);
+    && (base === 'question' ? prefix !== '' && reason.length <= prefix.length + NEEDS_KEY_WORDS : reason === base || withStall);
   if (!ok) throw new Error('that is not a reason a project shows');
   const stored = readAll();
   const at = stored.findIndex((p) => p.id === projectId);
