@@ -27,6 +27,11 @@ const create = require('./create');
 const store = require('./store');
 const ra = require('./restoredagents');
 const { RESTORED_MARK } = require('./restoreworld');
+/* On Windows a test process never reads the real Task Scheduler (kosmos#10913), so it answers here that no task is there,
+   as it does for a folder that came from a backup. */
+const win32job = require('./win32job');
+win32job.setRunner((args) => (args[0] === '/Query' ? { ok: false, out: 'ERROR: The system cannot find the file specified.' } : { ok: true, out: '' }));
+test.after(() => win32job.setRunner(null));
 
 const MARK = path.join(made.dir, RESTORED_MARK);
 const slug = create.slugFor(sa.GUIDE_NAME);
