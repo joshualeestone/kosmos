@@ -140,7 +140,10 @@ test('the last real move is one short line; history is closed and holds the move
 });
 
 test('a move today says today; no move at all draws no last line', () => {
-  const today = paint({ ...base, recent: [{ kind: 'move', outcome: 'changed', agent: 'echo', from: '/w', to: '/s', at: Date.now() - 60000 }] }).recent;
+  // kosmos#11221: a minute ago, but never before local midnight. Run in the first minute after midnight, a minute ago is
+  // yesterday and the page rightly says "Dec 15" (seen on CI at 00:01 UTC).
+  const movedToday = Math.max(Date.now() - 60000, new Date().setHours(0, 0, 0, 0));
+  const today = paint({ ...base, recent: [{ kind: 'move', outcome: 'changed', agent: 'echo', from: '/w', to: '/s', at: movedToday }] }).recent;
   assert.match(today, />Moved Echo to spare@example\.com, today\.</);
   const thisYear = new Date(); thisYear.setDate(thisYear.getDate() === 1 ? 2 : 1); thisYear.setHours(9, 0, 0, 0);
   if (thisYear.toDateString() !== new Date().toDateString() && thisYear.getTime() < Date.now()) {
