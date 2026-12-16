@@ -228,3 +228,17 @@ test('kosmos#10519 review 3: a with-stall dismissal covers the stall once the gi
   // A later give-up beside the stall is news.
   assert.notEqual(member(one(givenUp('oh19', true), p.id), 'oh19').needsYouHere, null, 'a later give-up stayed hidden behind the old with-stall dismissal');
 });
+
+test('kosmos#10519 review 4: a dismissed stall is not swept by a give-up raised beside it, so it stays dismissed once the give-up clears', () => {
+  reset();
+  const p = projects.create({ name: 'Mirror', folder: folder('mirror'), agents: ['mr19'] });
+  roomPost(p.id);
+  const stallOnly = () => cards([fleet.agent('mr19', { state: 'idle' })]).map((c) => ({ ...c, deliveryStall: STALL }));
+  projects.dismissNeeds(p.id, 'mr19', 'delivery_stall');
+  // A give-up is raised beside the stall: that is news, and shown (CONTROL), but the stall's dismissal is not on a clock.
+  assert.equal(member(one(givenUp('mr19', true), p.id), 'mr19').needsYouHere, 'own_bound', 'CONTROL: the give-up raised beside the stall must be shown');
+  assert.equal(stored(p.id).needsDismissed.mr19, 'delivery_stall', 'the sweep dropped the stall\'s dismissal');
+  assert.equal((stored(p.id).needsDismissGone || {}).mr19, undefined, 'the sweep started the gone clock on the dismissed stall');
+  // The give-up clears; messages are still stuck: the stall the person dismissed stays dismissed.
+  assert.deepEqual(member(one(stallOnly(), p.id), 'mr19').needsYouQuiet, { reason: 'delivery_stall', because: 'dismissed' });
+});

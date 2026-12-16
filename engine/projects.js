@@ -1140,7 +1140,10 @@ function dismissalCovers(stored, key) {
    by a long stall, so once messages flow again the give-up they dismissed stays dismissed, as it did before. */
 function dismissalStands(stored, key) {
   if (dismissalCovers(stored, key)) return true;
-  return typeof stored === 'string' && STALL_COMPOUNDABLE.includes(stored) && key === stored + STALL_SUFFIX;
+  // A bare half of what the key now joins: the reason (review 1), or the stall itself (review 4: a dismissed stall is not
+  // thrown away by a give-up raised beside it, so once the give-up clears the stall stays dismissed).
+  const parts = withStallParts(key);
+  return Boolean(parts) && (stored === parts.reason || stored === parts.stall);
 }
 /* kosmos#10519 review 3: what a counted member is SAID to need, given its counted reason. When a person's bare dismissal
    of the reason is what the stall broke through (they dismissed the give-up, then messages stopped), the news is the
@@ -1441,7 +1444,10 @@ function describe(project, roster, all) {
     /* kosmos#10519 review 2: a dismissal made WITH a stall ('own_bound+delivery_stall') while the same reason now stands
        WITHOUT one. Quiet still (dismissalCovers), but not for good: on the same gone clock as a drop (so one flickering
        read does not count), it narrows to the bare reason. The give-up stays dismissed, and a later, separate stall is
-       news again, as a plain 'delivery_stall' dismissal lapses (#10009). A stall back within the window stands as before. */
+       news again, as a plain 'delivery_stall' dismissal lapses (#10009). A stall back within the window stands as before.
+       One clock for both halves (review 4): if one half returns as the other leaves, the clock keeps running from the
+       first leaving, so the half dropped may have been gone for less than the window. The cost is only that a later
+       return of it is shown a little sooner. */
     if (dismissalNarrowsTo(quiet.dismissed[name], key)) {
       const since = Date.parse(quiet.gone[name]);
       if (Number.isFinite(since) && quiet.now - since >= NEEDS_GONE_MS) { verdict[name] = 'narrow'; narrowTo[name] = key; }
@@ -3530,9 +3536,9 @@ function dismissNeeds(projectId, sessionName, reason) {
   // same cap, needsDismissKey); every other reason is the bare reason, or (kosmos#10519) one of STALL_COMPOUNDABLE with
   // the stall beside it ('own_bound+delivery_stall'), exactly as needsDismissKey builds it.
   const prefix = typeof reason !== 'string' ? '' : reason.startsWith(HELD_KEY) ? HELD_KEY : reason.startsWith('question:') ? 'question:' : '';
-  const stem = typeof reason === 'string' && !prefix && reason.endsWith(STALL_SUFFIX) ? reason.slice(0, -STALL_SUFFIX.length) : null;
-  const withStall = stem !== null && STALL_COMPOUNDABLE.includes(stem);
-  const base = typeof reason !== 'string' ? '' : prefix ? 'question' : withStall ? stem : reason;
+  const parts = prefix ? null : withStallParts(reason);   // one definition of a with-stall key (review 4)
+  const withStall = parts !== null;
+  const base = typeof reason !== 'string' ? '' : prefix ? 'question' : withStall ? parts.reason : reason;
   // #7108: never a key with half an emoji (it would be stored, and break a strict reader of anything that carries it).
   const ok = typeof reason === 'string' && reason.isWellFormed() && NEEDS_REASONS.includes(base)
     && (base === 'question' ? prefix !== '' && reason.length <= prefix.length + NEEDS_KEY_WORDS : reason === base || withStall);
