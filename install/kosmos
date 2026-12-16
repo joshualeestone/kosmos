@@ -580,6 +580,25 @@ _take_files() {
     KOSMOS_FILES_REST+=("$1"); shift
   done
 }
+# kosmos#11294: `kosmos task message ... --stdin` reads the words from standard input, as post, msg and reply do (#2909),
+# so a long or quoted message has a shell-safe way in. Taken out of KOSMOS_TO_REST before `--`, wherever it sits among the
+# options (beside --to); past `--` it is a word. Sets KOSMOS_FROM_STDIN (1 or 0) and leaves the other words in KOSMOS_TO_REST.
+KOSMOS_FROM_STDIN=0
+TASK_MSG_STDIN_HOW="kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin < message.md"
+_take_stdin_flag() {
+  local _past=0 _a _keep=()
+  KOSMOS_FROM_STDIN=0
+  for _a in ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}; do
+    if [ "$_past" = 0 ]; then
+      case "$_a" in
+        --) _past=1 ;;
+        --stdin) KOSMOS_FROM_STDIN=1; continue ;;
+      esac
+    fi
+    _keep+=("$_a")
+  done
+  KOSMOS_TO_REST=(${_keep[@]+"${_keep[@]}"})
+}
 # #5970: `--body-file <path>` (or `--body-file=<path>`) gives a verb's text from a file, the same in every shell, as
 # the Windows CLI does (#5946). Taken out of the args before `--`, wherever it sits among the options, so the rest
 # parse as before; past `--` it is words. Refuses: given twice, no path, an option or `--` as the path.
@@ -8845,7 +8864,7 @@ cmd_task() {
       say "      --no-longer-needed                                       it was delivered and its use has passed: it counts as done"
       say "      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced"
       say "  kosmos task reopen <project-id> <task-number> [\"why\"]        put a done one back; it keeps its number and history"
-      say "  kosmos task message <project-id> <task-number> \"<what to say>\"  say something in a task's conversation"
+      say "  kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"  say something in a task's conversation"
       say "      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it"
       say "  kosmos task activity <project-id> <task-number>              read a task's conversation, oldest first, in this computer's local time, and whether the person has viewed it"
       say "  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered"
@@ -9135,14 +9154,21 @@ cmd_task() {
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
       _no_more_words "task activity" 2 "Usage: kosmos task activity <project-id> <task-number>   (the number is shown by kosmos task list)" "$@" ;;
     message)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
-      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" "${@:3}"   # kosmos#7408
-      _take_files "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}   # kosmos#4889
-      # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
-      # kosmos#11297: files alone are a message (their names stand in for the words).
-      [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || [ "${#KOSMOS_FILES[@]}" -gt 0 ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)"; exit 2; } ;;
+      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" "${@:3}"   # kosmos#7408
+      _take_stdin_flag   # kosmos#11294: before --file, so a --stdin is never read as a word
+      _take_files "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}   # kosmos#4889
+      if [ "$KOSMOS_FROM_STDIN" = 1 ]; then
+        # kosmos#11294, as msg and reply: words beside --stdin would be sent and the pipe silently dropped, or the reverse.
+        # Files may come with it (kosmos#11297): they are not words.
+        [ -z "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Give the message on stdin OR as arguments, not both: $TASK_MSG_STDIN_HOW"; exit 2; }
+      else
+        # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
+        # kosmos#11297: files alone are a message (their names stand in for the words).
+        [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || [ "${#KOSMOS_FILES[@]}" -gt 0 ] || { say "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)"; exit 2; }
+      fi ;;
     built)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"note\"] [--waiting person|review|release|none] [--file <path> ... | --no-file] [--check <file-name> ...] [--commit <ref>]   (a note, up to 1000 characters: with checks, how each went; --waiting says what it waits on; --file sends a delivered file's fingerprint, once per file; --no-file takes the files you sent off the task; --check checks only the files named, as another agent; --commit records the commit a code fix landed as; or --clear to take the mark off)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
@@ -10494,12 +10520,16 @@ KOSMOS_PIECES
       # notification to the agents assigned to that task. Fold every arg after the
       # number into the text, so an unquoted multi-word message is not word-split away
       # (the same treatment `add` gives its detail).
-      local project num text; project="${1:-}"; num="${2:-}"
+      local project num text from_stdin=0 _orig _trimmed _keep; project="${1:-}"; num="${2:-}"
       shift 2 2>/dev/null || true
-      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" "$@"   # kosmos#7408
-      _take_files "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] \"<what to say>\"   (up to 2000 characters; with --file the words are optional)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+      _take_to "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" "$@"   # kosmos#7408
+      _take_stdin_flag; from_stdin="$KOSMOS_FROM_STDIN"   # kosmos#11294
+      _take_files "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}   # kosmos#11297
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" ${KOSMOS_FILES_REST[@]+"${KOSMOS_FILES_REST[@]}"}; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
       text="$*"
+      # kosmos#11294: the words from stdin (checked above: none were given beside --stdin). Read after the health check,
+      # as reply's is, and kept in a private file on any failure after this, as post, msg and reply keep theirs.
+      if [ "$from_stdin" = 1 ]; then _read_piped_message sent "$TASK_MSG_STDIN_HOW"; fi
       # kosmos#11297: the files as a JSON list for "files" (control characters were refused at the flag).
       local _files_json="" _ff _fe
       for _ff in ${KOSMOS_FILES[@]+"${KOSMOS_FILES[@]}"}; do
@@ -10507,7 +10537,11 @@ KOSMOS_PIECES
         _files_json="${_files_json:+$_files_json,}\"$_fe\""
       done
       local esc_text esc_pane
-      esc_text=$(printf '%s' "$text" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\t\r' '  ' | sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g')
+      # kosmos#11294: LC_ALL=C and a checked pipeline, as reply's (#4582): a piped file whose bytes are not UTF-8 must not make
+      # BSD sed or tr abort, and a failure keeps a piped message instead of sending it empty.
+      if ! esc_text=$(printf '%s' "$text" | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g' | LC_ALL=C tr '\t\r' '  ' | LC_ALL=C sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g'); then
+        say "Nothing was sent: the message could not be prepared for sending."; _keep_piped; exit 2
+      fi
       # from_pane lets the board resolve WHO is sending, so the sender is not notified
       # about its own message (the same field `add` sends).
       esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
@@ -10534,10 +10568,11 @@ KOSMOS_PIECES
       if [ -n "$_sid" ]; then
         case "$rc" in 8|18|28|52|55|56|92)
           say "Kosmos did not answer in time or the answer was cut off, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded."
+          _keep_piped maybe   # kosmos#11294
           exit 3 ;;
         esac
       fi
-      [ "$rc" -eq 0 ] || fail_write "send that message" "$rc"
+      [ "$rc" -eq 0 ] || { _keep_piped; fail_write "send that message" "$rc"; }   # kosmos#11294: keep a piped message
       # kosmos#10276: the board recorded this message (now, or the first time), so the id is not needed for a repeat; the
       # same words sent again are a new message. Review 1: only then. A refusal keeps the id: the board may refuse the
       # second run (it could not read who is running, say) without looking for the first, which may be on the record,
@@ -10572,8 +10607,8 @@ KOSMOS_PIECES
           fi ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
-          say "Kosmos refused that message: ${because:-it did not say why}."; exit 1 ;;
-        *) say "Kosmos gave an answer we could not read when sending that message."; exit 1 ;;
+          say "Kosmos refused that message: ${because:-it did not say why}."; _keep_piped; exit 1 ;;
+        *) say "Kosmos gave an answer we could not read when sending that message."; _keep_piped maybe; exit 1 ;;
       esac
       ;;
   esac
