@@ -81,9 +81,6 @@ class BoardWebViewClient(
 
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
-        // kosmos#8046 no-blue ruling: re-skin the coordinator's sign-in step in Kosmos colours (SignInTheme, scoped to it).
-        // Only on the coordinator's own pages: a Mac-hosted page carrying the same id is never re-skinned.
-        if (SignInTheme.appliesTo(url, coordinatorOrigin)) view.evaluateJavascript(SignInTheme.script, null)
         onPageUrl(url, mainFrameFailed)
         onMainFrameFinished()
     }
