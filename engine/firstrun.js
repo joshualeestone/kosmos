@@ -45,12 +45,25 @@ function seen() {
     const parsed = JSON.parse(fs.readFileSync(FLAG, 'utf8'));
     return parsed && parsed.completedAt ? { known: true, done: true, at: parsed.completedAt } : { known: true, done: false };
   } catch (err) {
-    if (err && err.code === 'ENOENT') return { known: true, done: false };
+    if (err && err.code === 'ENOENT') return restored() || { known: true, done: false };
     // Unreadable: we do not know. The caller treats that as "done", because
     // the cost of re-running onboarding over somebody's working board is
     // higher than the cost of not showing it once.
     return { known: false, done: true };
   }
+}
+
+/* kosmos#11281: a Kosmos made by a restore is set up already. A backup leaves the flag out (it is the old computer's),
+   so the copy opened on "Welcome to Kosmos", over the rooms and agents that had just come back. The restore's own mark
+   sits in that Kosmos's folder, beside its data folder; a Kosmos made any other way has none. null when it is not one. */
+function restored() {
+  try {
+    const mark = path.join(path.dirname(store.ROOT), require('./restoreworld').RESTORED_MARK);
+    if (!fs.lstatSync(mark).isFile()) return null;
+    let at;
+    try { at = JSON.parse(fs.readFileSync(mark, 'utf8')).restoredAt; } catch { /* the mark is what counts, not its date */ }
+    return { known: true, done: true, ...(typeof at === 'string' ? { at } : {}) };
+  } catch { return null; }
 }
 
 function complete() {
