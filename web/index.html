@@ -10705,8 +10705,14 @@ body.consolidated .tkcard:hover { border-color: transparent; }
   :is(#pj-list-view, #pj-one-view, #pj-task-view, #pj-docs-view, #pj-settings-view, #pj-add-view, #nt-modal, #am-modal) textarea.tk-inp { line-height: 1.35; }
 }
 .rm-back { position: fixed; inset: 0; background: rgba(17, 20, 24, 0.72);
-           display: flex; align-items: center; justify-content: center;
-           padding: var(--space-5); z-index: 50; }
+           display: flex; align-items: flex-start; justify-content: center;
+           padding: var(--space-5); z-index: 50; overflow-y: auto; overscroll-behavior: contain; }
+/* kosmos#11292: a dialog taller than the window scrolls inside its dim instead of losing its title and its Close off
+   the top and bottom (Add a provider at 1280x720 with Qwen chosen was 866px tall). The dim is the scroll box, not the
+   dialog, so Add a provider's logo list can still hang past its dialog's edge. Its auto margins centre a dialog that
+   fits and drop to 0 for one that does not, so its top is never pushed above the scroll's reach, as align-items:
+   center would push it (and `safe center` is missing from the older WebKit the Mac app may run on). */
+.rm-back > .rm-box { margin-block: auto; }
 /* ⚠️ A FIELD INSIDE A `--bg-elevated` BOX TAKES `--bg`, the paper of that
    system, for the same reason a field inside a `k-surface` box takes `--k-bg`:
    otherwise it is the same colour as its own container and only a hairline
@@ -10741,7 +10747,8 @@ body.consolidated .tkcard:hover { border-color: transparent; }
 .rm-box.rm-box-form { max-width: 34rem; }
 /* kosmos#5956: New task, taller since it asks how you will know it is done, scrolls inside the backdrop on a phone or a
    short window instead of losing its top and its Create button off-screen. Scoped to this dialog: Add a provider's logo
-   list hangs past its dialog's edge on purpose, and a scroll container would clip it (review 4). */
+   list hangs past its dialog's edge on purpose, and a scroll container would clip it (review 4). Every other dialog
+   scrolls with its dim since kosmos#11292 (.rm-back above). */
 #nt-modal .rm-box.rm-box-form { max-height: 100%; overflow-y: auto; }
 .rm-box-form .field { margin-top: var(--space-5); }
 .rm-box-form .tk-inp { width: 100%; }
