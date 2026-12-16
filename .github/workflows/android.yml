@@ -168,7 +168,7 @@ jobs:
         run: |
           ./gradlew :app:testDebugUnitTest --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
           dir=app/build/test-results/testDebugUnitTest
-          for suite in AddressChoiceTest OpenAddressActivityTest KosmosLauncherActivityTest BrowserWarmupTest IconResourceTest \
+          for suite in AddressChoiceTest OpenAddressActivityTest IconResourceTest \
             TextSizeLogicTest BoardTextSizeScriptTest TextSizeStoreTest TextSizeScopeGuardTest ChromeClientGuardTest \
             chat.ChatTableLinksTest BoardWebHandOffTest ShellLinkLogicTest PushNoticesTest RoomsPushTapGuardTest \
             SignInThemeTest ChatReactActionsTest chat.ChatPollersTest signin.SignInFlightTest SweepGuardTest \

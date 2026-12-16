@@ -22,8 +22,8 @@
             android:name="asset_statements"
             android:resource="@string/assetStatements" />
 
-        <!-- kosmos#8046 hybrid shell: the native entry point (Compose + the board WebView host). It replaces the
-             TWA KosmosLauncherActivity below as the launcher. Deep-link (https VIEW) routing into the native shell
+        <!-- kosmos#8046 hybrid shell: the native entry point (Compose + the board WebView host). It replaced the
+             TWA launcher, which kosmos#11304 removed. Deep-link (https VIEW) routing into the native shell
              is a later increment, so those filters are not carried over yet; until then https links fall back to
              the browser. What has been checked on a device is listed in android/README.md. -->
         <activity
@@ -40,59 +40,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Demoted from launcher by kosmos#8046: kept declared for the TWA machinery OpenAddressActivity uses
-             (androidbrowserhelper). No longer the MAIN/LAUNCHER activity and no longer the https deep-link target.
-             Not exported: with no intent filter only this app starts it (LoadErrorActivity), so no other app can
-             (iteration 6 review). -->
-        <activity
-            android:name="io.kosmos.app.KosmosLauncherActivity"
-            android:exported="false">
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.DEFAULT_URL"
-                android:value="@string/launchUrl" />
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR"
-                android:resource="@color/status_bar_color" />
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR_DARK"
-                android:resource="@color/status_bar_color_dark" />
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
-                android:resource="@color/navigation_bar_color" />
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR_DARK"
-                android:resource="@color/navigation_bar_color_dark" />
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.SPLASH_IMAGE_DRAWABLE"
-                android:resource="@drawable/splash_screen" />
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.SPLASH_SCREEN_BACKGROUND_COLOR"
-                android:resource="@color/splash_background" />
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.SPLASH_SCREEN_FADE_OUT_DURATION"
-                android:value="250" />
-
-            <meta-data
-                android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY"
-                android:value="@string/providerAuthority" />
-
-        </activity>
-
-        <activity
-            android:name="io.kosmos.app.LoadErrorActivity"
-            android:exported="false"
-            android:theme="@style/KosmosLoadErrorTheme" />
-
-        <!-- #2854: opens the person's own address full screen. The sign-in page, running in
-             the TWA above, hands the address here with an intent:// link to this package
+        <!-- #2854: opens the person's own address full screen. The sign-in page hands
+             the address here with an intent:// link to this package
              (scheme kosmos-open, extras address / addresses / kst / nonce) when "Open my
              Kosmos" is tapped. Exported because Chrome delivers it, so any page or app can
              fire it: OpenAddressActivity checks every value with AddressChoice. -->
@@ -109,7 +58,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Chrome receives the prepared splash bitmap through this provider. -->
+        <!-- Hands a chat file to the app that opens it (ChatFileOpener, res/xml/filepaths.xml). -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="@string/providerAuthority"

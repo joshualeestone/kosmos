@@ -113,15 +113,6 @@ final class AddressChoice {
         return new AddressChoice(HTTPS + pick + path + KST_FRAGMENT + token, fullScreen, origins);
     }
 
-    /**
-     * Whether KosmosLauncherActivity may launch this URL (after rebuilding it on coordinatorHost):
-     * https and exactly the coordinator's host. Anything else is replaced by the sign-in page.
-     */
-    static boolean isSignInUrl(String scheme, String host, String coordinatorHost) {
-        return "https".equalsIgnoreCase(scheme) && host != null && coordinatorHost != null
-                && !coordinatorHost.isEmpty() && coordinatorHost.equalsIgnoreCase(host);
-    }
-
     /** The page sends the account's addresses as one comma-separated extra. */
     static List<String> split(String csv) {
         List<String> out = new ArrayList<>();

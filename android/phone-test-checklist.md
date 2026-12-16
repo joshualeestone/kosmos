@@ -213,8 +213,8 @@ This part is for us, only if you want to help measure speed precisely. Turn on t
 options and USB debugging, and connect it with a cable.
 
 - **One cold start, in Android's own numbers:**
-  `adb shell am force-stop io.kosmos.app; adb shell am force-stop com.android.chrome; sleep 2; adb shell am start -W -n io.kosmos.app/io.kosmos.app.KosmosLauncherActivity`
-  (This measures when Android handed over to Chrome, not when the page appeared.)
+  `adb shell am force-stop io.kosmos.app; sleep 2; adb shell am start -W -n io.kosmos.app/io.kosmos.app.MainActivity`
+  (This measures the app's own first frame. Before #8046 it measured the hand-over to Chrome.)
 - **When the sign-in page actually appears, seven times, with the middle result:**
   `ADB=<path to adb> ANDROID_SERIAL=<the phone's serial> python3 android/evidence/cct-warmup-4109/measure-cold-paint.py <the apk> phone 7`
   from the Kosmos repository on the Mac (it needs Python with Pillow). It reinstalls the app from the

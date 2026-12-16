@@ -8,15 +8,13 @@ import java.util.regex.Pattern;
 /**
  * The value that ties an "open this address" intent to this app's own sign-in page (#2854).
  *
- * KosmosLauncherActivity puts a fresh one in the fragment of the URL it launches the sign-in
- * page with, and keeps it. Only that page ever sees it, so an intent that carries it back came
- * from the page this app opened, not from another web page or app, and only then does
- * OpenAddressActivity trust the address full screen.
+ * The old TWA launcher (removed in kosmos#11304) put a fresh one in the fragment of the URL it
+ * launched the sign-in page with, and kept it. Only that page ever saw it, so an intent that
+ * carries the kept value back came from the page this app opened, and only then does
+ * OpenAddressActivity trust the address full screen. PushTapProof uses the same check for
+ * notification taps.
  */
 final class HandoffNonce {
-
-    /** The fragment key on the launch URL; the sign-in page reads the same name. */
-    static final String FRAGMENT_KEY = "kosmos-app";
 
     // 128 random bits as 32 lowercase hex characters.
     private static final Pattern SHAPE = Pattern.compile("[0-9a-f]{32}");
