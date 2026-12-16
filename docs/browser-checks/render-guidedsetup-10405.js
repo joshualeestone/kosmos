@@ -153,7 +153,16 @@ function chk(ok, label, extra) {
             focus: document.activeElement && document.activeElement.dataset.key, guided: !document.getElementById('cstep-guided').hidden }));
           chk(blocked.guided && blocked.focus === 'inbox' && /Which inbox do bills arrive in\?/.test(blocked.msg || ''), `${E} a blank required answer stays here, says which, and focuses it`, JSON.stringify(blocked));
 
+          // #11272: that line goes as soon as its question is answered, not when another is, nor on spaces alone.
+          const asks = () => page.evaluate(() => !document.getElementById('gs-msg').hidden);
+          await page.fill('[data-key="volume"]', '40');
+          const other = await asks();
+          await page.fill('[data-key="volume"]', '');
+          await page.fill('[data-key="inbox"]', '   ');
+          const spaces = await asks();
           await page.fill('[data-key="inbox"]', '  bills   desk  ');
+          const answered = await asks();
+          chk(other && spaces && !answered, `${E} #11272 the line naming an unanswered question goes when that question is answered, and not before`, JSON.stringify({ other, spaces, answered }));
           await page.click('#gs-go');
           await settle(page, () => !document.getElementById('cstep-teammake').hidden && document.querySelectorAll('#tc-list li').length === 2);
           chk(await onStep(page, 'cstep-teammake'), `${E} Continue opens the Team step for the same team`);
