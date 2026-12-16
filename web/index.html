@@ -101340,7 +101340,7 @@ async function frConnResume() {
     const doneAnyway = FR && FR.subscription && FR.subscription.state === 'connected';
     if (frConnActive(st.phase) || ((st.phase === 'stuck' || st.phase === 'interrupted') && !doneAnyway)) {
       FR_CONN_LAST = null;
-      frPaintConnect(st);
+      frPaintConnect(st, { arriving: true });
       if (frConnActive(st.phase)) frConnWatch();
       return;
     }
@@ -101708,7 +101708,7 @@ const FR_CONN_SAY = {
   interrupted: 'A connection attempt was interrupted.',
 };
 
-function frPaintConnect(st) {
+function frPaintConnect(st, how) {
   const box = document.getElementById('fr-sub');
   const msg = document.getElementById('fr-sub-msg');
   const phase = st && st.phase;
@@ -101971,8 +101971,8 @@ function frPaintConnect(st) {
           : '')))
     + '</div>';
     frActions({ label: 'Try again', go: (e) => frConnectStart({ opener: e && e.currentTarget }) }, { label: 'Continue anyway', go: () => frGo(frStepAfter(5)) });
-    // kosmos#11249: in a short window the reason sat below the body's fold. Once per reason (the paint key above), never on a poll.
-    frConnRevealCode();
+    // kosmos#11249: in a short window the reason sat below the body's fold. Not for an old failure met on arriving at the step.
+    if (!(how && how.arriving)) frConnRevealCode();
     return;
   }
 

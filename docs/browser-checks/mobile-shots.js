@@ -3932,6 +3932,12 @@ const SCREENS = [
   verify: async (page) => {
     if (!/closed before Claude finished\. Try again/.test(await page.textContent('#fr-sub'))) throw new Error('the stuck reason is not drawn');
     if (await page.$('#fr-sub .fr-conn-tail')) throw new Error('a raw text box is drawn (#11159)');
+    const inView = await page.evaluate(() => {
+      const body = document.querySelector('#firstrun .fr-body'), b = body.getBoundingClientRect();
+      const line = document.querySelector('#fr-sub .fr-cdetail').getBoundingClientRect();
+      return line.top >= b.top && line.bottom <= b.bottom - (body.dataset.edge === 'b' ? 32 : 0);
+    });
+    if (!inView) throw new Error('the stuck reason is not inside the visible wizard body (#11249)');
   } },
   { name: 'agent-files', owner: 'unowned', go: async (page, data) => {
     await at(page, '?tab=detail&agent=' + data.chatAgent);

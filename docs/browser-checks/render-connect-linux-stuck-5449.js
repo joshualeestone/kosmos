@@ -1,6 +1,6 @@
 // Browser-check-surface: fr-note fr-hatch
 /**
- * The Linux "way out" on the stuck connect card (#5449).
+ * The Linux "way out" on the stuck connect card (#5449), and that card's reason being in view in a short window (#11249, arm 5).
  *
  * 🛑 WHAT THIS EXISTS TO CATCH. On a headless Linux server reached from a browser
  * there is no Terminal app to open, yet the stuck card's escape hatch said "open
@@ -163,11 +163,22 @@ function check(name, pass, detail) {
         frConnRevealCode = () => {}; await paintFresh(); const without = inView();
         frConnRevealCode = real; await paintFresh(); const withIt = inView();
         body.scrollTop = 0; await frames(); frPaintConnect(st); await frames();
-        return { without, withIt, afterPoll: body.scrollTop, room: body.scrollHeight - body.clientHeight };
+        const afterPoll = body.scrollTop, room = body.scrollHeight - body.clientHeight;
+        // Coming back to the step with that failure on record: the page's own arrival path, with the board's answer stood in.
+        const realFetch = window.fetch;
+        window.fetch = async (u, o) => (String(u) === '/api/connect' ? { ok: true, json: async () => st } : realFetch(u, o));
+        frGo(1); document.getElementById('fr-sub').innerHTML = ''; frGo(5); body.scrollTop = 0;
+        for (let i = 0; i < 60 && !document.querySelector('#fr-sub .fr-check.attention'); i++) await frames();
+        await frames();
+        const arrived = { drawn: Boolean(document.querySelector('#fr-sub .fr-check.attention')), scrollTop: body.scrollTop };
+        window.fetch = realFetch;
+        return { without, withIt, afterPoll, room, arrived };
       });
       check(`${engine} ${width}x${height}: the reason a sign-in failed is in view without scrolling`, seen.withIt, JSON.stringify(seen));
       check(`${engine} ${width}x${height}: CONTROL: without the reveal it is out of view`, !seen.without && seen.room > 50, JSON.stringify(seen));
       check(`${engine} ${width}x${height}: a repeat poll does not scroll a person who moved away`, seen.afterPoll === 0, `scrollTop ${seen.afterPoll}`);
+      check(`${engine} ${width}x${height}: coming back to the step with an old failure draws it and leaves the page at its top`,
+        seen.arrived.drawn && seen.arrived.scrollTop === 0, JSON.stringify(seen.arrived));
     }
 
     await browser.close();
