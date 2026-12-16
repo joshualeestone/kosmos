@@ -33,8 +33,15 @@ const priv = (args, env) => spawnSync(realTmux, ['-S', SOCK, '-f', '/dev/null', 
 // Ends the private server by its socket with the repo's one sanctioned kill (kosmos#6857), which refuses the
 // machine's own server at run time. Its refusal is fatal; "no server running" (nothing to end) is not.
 const { killServerAt } = require('../test-support/tmux-kill');
+// kosmos#11244: kill-server returns once it has asked, and the server exits a moment later. A new-session in that
+// window can reach the exiting server and fail (the nightly run's keeper got status 1), so wait until it no longer answers.
 const killPriv = () => {
   try { killServerAt(realTmux, SOCK, { env: CLEAN, stdio: 'ignore', timeout: 10000 }); } catch (e) { if (/refusing/.test(e.message)) throw e; }
+  const until = Date.now() + 5000;
+  while (priv(['list-sessions']).status === 0) {
+    if (Date.now() > until) assert.fail('the private tmux server still answers 5 s after kill-server');
+    spawnSync('/bin/sleep', ['0.1']);
+  }
 };
 // The supervisor's TMUX_BIN, pointed at a private server so no real session is ever touched.
 const TMUX = path.join(SANDBOX, 'tmux');
@@ -115,7 +122,8 @@ test('on a tmux server that is already running (started with another PATH), the 
   // Every pane above exits at once, so each of those tests may start a fresh server. In production the server is
   // usually running already: hold one open with a different PATH, then make the pane.
   killPriv();   // a fresh private server, started by the keeper below
-  assert.equal(priv(['new-session', '-d', '-s', 'keeper', '/bin/sleep', '30'], { PATH: '/server-only:/usr/bin:/bin', HOME: SANDBOX }).status, 0, 'fixture: the keeper did not start');
+  const keeper = priv(['new-session', '-d', '-s', 'keeper', '/bin/sleep', '30'], { PATH: '/server-only:/usr/bin:/bin', HOME: SANDBOX });
+  assert.equal(keeper.status, 0, `fixture: the keeper did not start: ${(keeper.stderr || '').trim() || String(keeper.error || '')}`);
   try {
     assert.equal(priv(['show-environment', '-g', 'PATH']).stdout.trim(), 'PATH=/server-only:/usr/bin:/bin', 'fixture: the keeper did not start the server with its PATH');
     assert.equal(paneReads('tmux_new_session', ['-e', 'PATH=/given:/usr/bin:/bin']), '/given:/usr/bin:/bin');
