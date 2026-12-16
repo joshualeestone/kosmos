@@ -72,7 +72,6 @@ test('#10482: nothing is started off Windows, under its own step, for a board th
     ['a Mac or Linux board', { platform: 'darwin' }],
     ['a board started by the step itself', { env: { [reg.RUNNING_ENV]: '1' } }],
     ['a sandboxed or throwaway board', { ownerRefusal: () => 'This board does not own its install.' }],
-    ['an owner check that throws', { ownerRefusal: () => { throw new Error('boom'); } }],
     ['a source checkout (no bundle root)', { bundleRoot: () => null }],
     ['a bundle root that throws', { bundleRoot: () => { throw new Error('boom'); } }],
     ['no Kosmos.exe in the folder', { exists: () => false }],
@@ -99,6 +98,13 @@ test('#10482: a run stopped by its time limit says so, read from execFile\'s rea
   const { o, logs } = seams({ run: (f, a, opt, cb) => setImmediate(() => cb(err, '')) });
   assert.deepEqual(await reg.atStart(o), { ran: true, answer: null });
   assert.match(logs.join(' | '), /could not refresh its registration \(it did not finish within 30 s and was stopped\)/);
+});
+
+test('#10482: an owner check that throws starts nothing and says so in board.log (it would otherwise turn the step off unseen)', async () => {
+  const { o, calls, logs } = seams({ ownerRefusal: () => { throw new Error('boom'); } });
+  assert.deepEqual(await reg.atStart(o), { ran: false, answer: null });
+  assert.equal(calls.length, 0);
+  assert.match(logs.join(' | '), /could not tell whether this board owns its install \(boom\)/);
 });
 
 test('#10482: a failed, unreadable or throwing run is logged and never rejects', async () => {

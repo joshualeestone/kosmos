@@ -31,11 +31,16 @@ through a rollback and an in-app update; one plain launch of Kosmos.exe put it b
   parent, so for its short life (under a few seconds) it holds its own image in the install folder. An update or
   rollback swap that began in that moment would meet a held file, retry for its bound (1 to 2 s) and stop as `held`,
   which the next board start finishes; nothing is lost, but the stop names "a program may still be running" rather than
-  this step. It cannot overlap the updater's own confirm-or-roll-back of a new board: the step runs after the board
-  listens, so a board that runs it answers. The automatic update downloads and stages for many seconds before any swap.
-  What remains is a person pressing Roll back or Update within a second or two of a board start. Rejected: having the
-  swap find and wait for (or end) such a child, which puts process enumeration into the updater's critical path for a
-  window this small. What would change it: a `held` update traced to this step.
+  this step. It cannot overlap the updater's own confirm-or-roll-back of a new board, because the call is in
+  server.js's `start().then(...)`, once the board answers on its port (review 2 found the first version called it from
+  the boot block, before listening, where a new build dying while starting would already have started the child; it was
+  moved, and a test pins it there). So a board that runs the step answers, and a board that hands off never runs it.
+  The automatic update downloads and stages for many seconds before any swap. What remains is a person pressing Roll
+  back or Update within a second or two of a board having started. Measured on the box: the step's line is in
+  board.log about 4 s after the task starts, node's own start included. Rejected: having the swap find and wait for
+  (or end) such a child, or recording its pid for the updater's held message, which puts process enumeration into the
+  updater's critical path for a window this small; ending it when the board exits does not help, since the updater
+  ends the board's process outright. What would change it: a `held` update traced to this step.
 - A plain Kosmos.exe launch now registers twice: once in its own launch duties, then again when the board it starts
   runs this step. Harmless (the steps change nothing the second time) at the cost of one more short run.
 - Run at EVERY board start, not once per version: the step is idempotent (the shortcut is skipped when unchanged since

@@ -59,13 +59,19 @@ test('#10482: the answer registers only a real build in a folder a launch would 
   assert.equal((SOURCE.match(/AddBinToUserPath\(root\)/g) || []).length, 1, 'a second copy of the Path step');
 });
 
-test('#10482: the board runs the step at start, beside the #1765 run-folder check, guarded so a throw cannot stop the start', () => {
+test('#10482: the board runs the step once it answers on its port (inside start().then), guarded so a throw cannot stop it', () => {
+  /* Not in the boot block: there a new build that dies while starting would already have started a Kosmos.exe from the
+     install folder, which could hold a file while the updater swaps back; and a board that hands off would run it too. */
   const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  const runFolder = server.indexOf("require('./engine/win32runfolder').atStart();");
-  const call = server.indexOf("try { require('./engine/win32registration').atStart(); } catch (err) {");
-  assert.ok(runFolder !== -1, 'the #1765 start check moved: update this test with it');
-  assert.ok(call !== -1, 'the board no longer runs the registration step at start, inside a try');
-  assert.ok(call > runFolder && call - runFolder < 1200, 'the step is no longer beside the run-folder check in the start sequence');
+  const call = "try { require('./engine/win32registration').atStart(); } catch (err) {";
+  const at = server.indexOf(call);
+  assert.ok(at !== -1, 'the board no longer runs the registration step, inside a try');
+  assert.equal(server.indexOf(call, at + 1), -1, 'the step is called twice');
+  const serving = server.lastIndexOf('start().then(() => {', at);
+  assert.ok(serving !== -1, 'the step is not after the board\'s start().then');
+  const between = server.slice(serving, at);
+  assert.match(between, /server\.address\(\)\.port/, 'the step is not in the block that runs once the board answers on its port');
+  assert.doesNotMatch(between, /\n {4}\}\);?\n/, 'the start().then block closed before the step');
 });
 
 test('#10482: the flag is spelled the same in the launcher and the board (the board reads it from the file before running it)', () => {
