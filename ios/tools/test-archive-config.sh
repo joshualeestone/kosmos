@@ -219,6 +219,11 @@ rm -f "$work/xcodebuild.args"
 args=$(cat "$work/xcodebuild.args" 2>/dev/null)
 if printf '%s\n' "$args" | grep -qx -- -exportArchive && ! printf '%s\n' "$args" | grep -qx archive; then echo "PASS  --from-archive exports and never compiles"
 else echo "FAIL  --from-archive ran: [$args]"; fail=1; fi
+# A tar downloaded into the folder the run clears is refused, and still there.
+mkdir -p "$here/../build/archive-999999/dl"; cp "$from" "$from.sha256" "$here/../build/archive-999999/dl/"
+out=$(PATH="$work/bin:$PATH" KOSMOS_IOS_PROFILE=A KOSMOS_IOS_NOTICE_PROFILE=B "$here/archive.sh" --build 999999 --from-archive "$here/../build/archive-999999/dl/k.tar" 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'move it out first' && [ -f "$here/../build/archive-999999/dl/k.tar" ]; then echo "PASS  --from-archive refuses a tar inside the folder it clears"
+else echo "FAIL  --from-archive with the tar in its own folder: rc=$rc [$out]"; fail=1; fi
 # --upload asks App Store Connect before xcodebuild runs: with a stand-in node that refuses, nothing is compiled.
 mkdir -p "$work/nbin"; cp "$work/bin/xcodebuild" "$work/nbin/"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/node.args"\nexit 1\n' "$work" > "$work/nbin/node"; chmod +x "$work/nbin/node"
