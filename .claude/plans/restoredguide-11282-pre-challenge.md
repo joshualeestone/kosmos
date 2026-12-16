@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: restoredguide-11282
-diff_hash: d323a8406344695b761bf3f6bc4594a94cc74467b74d556aaf2e31e78f71a374
+diff_hash: 31e27a060e874bc25f0367de010b46935158c0c7949990420dbf707d0c2c06dc
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-16T19:46:51Z
-iterations: 3
+timestamp: 2026-12-16T21:31:42Z
+iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3
+**Iterations:** 4
 **Converged:** Yes
 **Total actionable findings:** 5: 4 fixed, 1 answered
 **Deferred:** 0 | **Asked (awaiting user):** 0
 
-The last iteration read the whole branch. After it, one line changed: its first nit, which narrows when the new code runs.
+Iterations 3 and 4 read the whole branch. Between them one line changed: the first nit of iteration 3, which narrows when the new code runs.
 
 ### Per-Iteration Breakdown
 
@@ -41,3 +41,10 @@ The last iteration read the whole branch. After it, one line changed: its first 
 - [NIT] an ordinary Kosmos also looked for old folders --> FIXED (eadaa5e545)
 - [NIT] a file left because its name was taken can be carried by a later guide --> left: harmless
 - [NIT] agents' folder on another disk: the folder cannot be moved --> left, in the plan: no guide, as today
+
+#### Iteration 4
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 1 NIT
+- [NIT] no test covers the ordinary-Kosmos side of the last change --> left: without it, an ordinary Kosmos does one extra folder read
+
+After iteration 4 one test file changed (b8a1f6d3b6): CI's Windows shard showed that the new tests had no stand-in for the Task Scheduler. No code a person runs changed.
