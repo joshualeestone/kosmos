@@ -15,8 +15,9 @@ import org.robolectric.RobolectricTestRunner
 /**
  * kosmos#11224: a sign-in on a Kosmos+ page inside the app registers the phone for push, and a sign-out there
  * unregisters it. The app's own bridge, session and push lane run here; Firebase and Kosmos+ are behind [fcm].
- * BoardApp is Compose, so [page] repeats its two lines rather than running them: the last test pins the one that starts
- * push, SessionScriptsWiringTest the one that takes the page's message. Robolectric for android.util.Log.
+ * The app's own wiring is repeated here rather than run, and its source text is pinned: the lines that start and stop
+ * push in the last two tests, the one that takes the page's message in SessionScriptsWiringTest. Robolectric for
+ * android.util.Log.
  */
 @RunWith(RobolectricTestRunner::class)
 class PageSignInPushTest {
@@ -69,5 +70,10 @@ class PageSignInPushTest {
     @Test fun theBoardStartsPushForEachSessionItHolds() {
         val src = java.io.File("src/main/java/io/kosmos/app/MainActivity.kt").readText()
         assertTrue(src.contains("LaunchedEffect(token) { token?.let { FirebasePush.start(context, it) } }"))
+    }
+
+    @Test fun theAppsSessionStopsPushAtASignOut() {
+        val src = java.io.File("src/main/java/io/kosmos/app/signin/AppSession.kt").readText()
+        assertTrue(src.contains("stopPush = { FirebasePush.stop(ctx, it) }"))
     }
 }
