@@ -130,6 +130,8 @@ test('kosmos#10069: what the Dock carries is written to macOS\'s log once per ch
   assert.equal(SRC.split(CONN).length - 1, clears, 'a place that clears the Dock does not say so in the log (' + clears + ' clears)');
   const words = body('static func badgeStateWords(');
   assert.match(words, /label == "999\+" \|\| \(!label\.isEmpty && label\.allSatisfy\(\{ \$0\.isASCII && \$0\.isNumber \}\)\)/, 'a label that is not a count could reach the log');
+  // kosmos#10069: an answer to macOS's question drops the kept one, so the Dock follows it at the next count.
+  assert.match(body('func askNoticePermissionOnce('), /self\.noticeAskOpen = false\n\s*Self\.badgeSettingAnswer = nil/);
   // kosmos#10069 again: what macOS answered is logged once per change, in fixed words only.
   assert.match(body('static func badgesAllowed('), /if words != badgeAnswerLogged \{ badgeAnswerLogged = words; logToSystem\("dock badge: macOS says " \+ words\) \}/);
   // The rows that drive it run at bundle build (--kosmos-app-badge-selftest).

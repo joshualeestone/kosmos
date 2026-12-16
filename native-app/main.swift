@@ -2799,6 +2799,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             DispatchQueue.main.async {
                 self.noticeAskOpen = false
+                Self.badgeSettingAnswer = nil   // kosmos#10069: the kept answer is from before this one; the next count asks again
                 /* kosmos#10619: in macOS's own log, so a person's Mac keeps the answer (logLine writes only the test
                    harness's file). Fixed words, and an error's domain and code only. */
                 let answer: String = granted ? "given" : "not given"
@@ -7250,15 +7251,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
        (a selftest, the prototype build) skips the question. */
     /* kosmos#10069: PURE. Whether macOS draws a Dock number for Kosmos. The two settings are asked apart: on the fleet Mac
        (0.8.62) macOS refused Kosmos's notifications and the app, asking only badgeSetting, still logged "shows 779";
-       with the same refusal the Dock had been read with no number. An app that has never asked (.notDetermined,
-       .notSupported) shows it, as it always did. */
+       read once there, on an earlier version, the Dock itself had no number under that refusal. An app that has never
+       asked (.notDetermined, .notSupported) shows it, as it always did. */
     static func badgeAllowed(status: UNAuthorizationStatus, badge: UNNotificationSetting) -> Bool {
         return status != .denied && badge != .disabled
     }
     /// kosmos#10069: PURE. What macOS answered, in fixed words, for its log: which of the two settings hid the number.
     static func badgeAnswerWords(status: UNAuthorizationStatus, badge: UNNotificationSetting) -> String {
-        let asked = status == .denied ? "refused" : status == .notDetermined ? "never asked" : "allowed"
-        let drawn = badge == .disabled ? "off" : badge == .enabled ? "on" : "not set"
+        let asked: String
+        switch status {
+        case .denied: asked = "refused"
+        case .notDetermined: asked = "never asked"
+        case .authorized: asked = "allowed"
+        case .provisional: asked = "allowed quietly"
+        default: asked = "in a state this app does not know"
+        }
+        let drawn: String
+        switch badge {
+        case .disabled: drawn = "off"
+        case .enabled: drawn = "on"
+        case .notSupported: drawn = "not supported"
+        default: drawn = "in a state this app does not know"
+        }
         return "notifications " + asked + ", badges " + drawn
     }
     /* Asked at most every five minutes (the setting almost never changes, and a badge update runs
@@ -12265,12 +12279,14 @@ if CommandLine.arguments.contains("--kosmos-app-badge-selftest") {
         print((ok ? "PASS  " : "FAIL  ") + "rule   " + why + (ok ? "" : " (got: \(got), " + said + ")"))
     }
     rule(.denied, .enabled, false, "notifications refused, badges on", "REFUSED WITH BADGES STILL READING ON HIDES IT")
-    rule(.denied, .notSupported, false, "notifications refused, badges not set", "refused, with no badge setting, hides it")
+    rule(.denied, .notSupported, false, "notifications refused, badges not supported", "refused, with no badge setting, hides it")
     rule(.denied, .disabled, false, "notifications refused, badges off", "refused with badges off hides it")
     rule(.authorized, .disabled, false, "notifications allowed, badges off", "badges turned off alone hide it")
     rule(.authorized, .enabled, true, "notifications allowed, badges on", "allowed shows it")
-    rule(.notDetermined, .notSupported, true, "notifications never asked, badges not set", "never asked shows it, as it always did")
-    let expected = 30
+    rule(.notDetermined, .notSupported, true, "notifications never asked, badges not supported", "never asked shows it, as it always did")
+    rule(.provisional, .enabled, true, "notifications allowed quietly, badges on", "allowed quietly is not a refusal")
+    rule(.authorized, .notSupported, true, "notifications allowed, badges not supported", "no badge setting is not badges turned off")
+    let expected = 32
     if ran != expected {
         print("\nbadge-check: only \(ran) of \(expected) rows ran, so this proved nothing")
         exit(1)
