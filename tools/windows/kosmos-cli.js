@@ -163,7 +163,7 @@ const USAGE = {
     '      --no-longer-needed                                       it was delivered and its use has passed: it counts as done',
     '      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced',
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
-    '  kosmos task message <project-id> <task-number> "<what to say>"  say something in a task\'s conversation',
+    '  kosmos task message <project-id> <task-number> [--to <agent> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
     '  kosmos task activity <project-id> <task-number>              read a task\'s conversation, oldest first, in this computer\'s local time, and whether the person has viewed it',
     '  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered',
@@ -2789,9 +2789,10 @@ async function taskMessage(ctx, args) {
   const left = textArgs(ctx, 'task message', TASK_MESSAGE_USAGE, tookFiles.rest);   // kosmos#4889
   if (!left) return 2;
   let text = left.join(' ');
-  if (!project || !num) { ctx.err(TASK_MESSAGE_USAGE); return 2; }
+  /* Review 1, as install/kosmos's ${3:-} test: no third word at all is the usage error, before the number is read. */
+  if (!project || !num || args.length < 3) { ctx.err(TASK_MESSAGE_USAGE); stdinNeedsFlag(ctx, TASK_MSG_STDIN_HOW); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
-  if (st.fromStdin && text) { ctx.err('Give the message on stdin OR as arguments, not both: ' + TASK_MSG_STDIN_HOW + ' < message.md'); return 2; }
+  if (st.fromStdin && text) { ctx.err('Give the message on stdin OR as arguments, not both: ' + TASK_MSG_STDIN_HOW + ' < message.md  (to say --stdin in the message, put -- before it)'); return 2; }
   // kosmos#11297: files alone are a message (their names stand in for the words).
   if (!st.fromStdin && !text && !files.length) { ctx.err(TASK_MESSAGE_USAGE); stdinNeedsFlag(ctx, TASK_MSG_STDIN_HOW); return 2; }
   /* kosmos#11294: the words from stdin, read once every argument is known good; on any failure after this they are kept
@@ -2814,8 +2815,11 @@ async function taskMessage(ctx, args) {
     // Review 1: only when the request may have reached the board. One that never connected was not sent: main's words, exit 1.
     if (sid && !r.refused && !r.notConnected) { keep(true); return maybe(ctx.err, TASK_SEND_ID_AGAIN); }
     if (r.timedOut) { keep(true); return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been recorded; check the task before sending it again.'); }
-    keep(false);
-    return ctx.unreachable('send that message');
+    /* Review 1: unreachable decides from its own state whether it MAY have happened (exit 3); the copy says the same,
+       after the reason, as notice's does. */
+    const code = ctx.unreachable('send that message');
+    keep(code === 3);
+    return code;
   }
   /* kosmos#10276: recorded (now, or the first time), so the id is not needed for a repeat; the same words sent again are a
      new message. Review 1: only then. A refusal keeps the id, as install/kosmos: the board may refuse the second run
