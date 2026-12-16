@@ -3471,7 +3471,7 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
 
   const avatarCopied = copyGuideAvatar(out.name || name, avatarDir);
   const marked = markGuideFolder(out.name || name);
-  carryFiles(out.name || name);   // kosmos#11282
+  if (require('./restoredagents').isHere()) carryFiles(out.name || name);   // kosmos#11282
   return { seeded: true, name: out.name || name, avatarCopied, marked };
 }
 
