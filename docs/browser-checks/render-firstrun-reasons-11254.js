@@ -15,6 +15,16 @@
  * the reveal switched off must leave at least one position out of view, or the arm above it proves nothing. And where a
  * failure stays on screen while the page keeps asking, a person who scrolls away is left where they went.
  *
+ * kosmos#11256, the moments a status answer has to be held back for. Each one first shows that the line is out of view where
+ * the person is, so a page that did move would be seen:
+ *   - ChatGPT, two status reads out together: the second answer leaves the page alone.
+ *   - Gemini, a failed press of Show the sign-in window: in view once; the status read after it leaves the page alone.
+ *   - Gemini, a code refused while the person has scrolled just past the line: brought back. The code box is then already in
+ *     view, so the cursor going to it moves nothing; from anywhere else that alone can bring the line in.
+ *   - Settings, the same Gemini, Grok and Muse sign-ins failing: the page is never asked to move. Nothing in that dialog
+ *     scrolls today, so a position would prove nothing and the request itself is counted. CONTROL: a helper that does not
+ *     ask whether it is in first-run setup does make the request.
+ *
  * Hermetic: loads web/index.html over file://, every request answered here. No provider's program runs.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-firstrun-reasons-11254.js
@@ -97,8 +107,8 @@ const inView = (id) => {
   }), top: Math.round(body.scrollTop), line: rects.map((r) => Math.round(r.bottom)).join('/'), limit: Math.round(b.bottom - fade) };
 };
 
-/* One failure from one starting position. reveal=false is the control. */
-async function run(page, [, , answers, presses, id, words, asking], offset, reveal) {
+/* Opens the providers step afresh and presses the way to one failure. reveal=false is the control. */
+async function open(page, answers, presses, offset, reveal) {
   await page.evaluate(({ answers: a, reveal: on }) => {
     window.__a = a;
     if (!window.__real) window.__real = frRevealReason;
@@ -129,7 +139,13 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
     if (/-key$/.test(sel)) await page.keyboard.type('made-up');
     await page.waitForTimeout(30);
   }
-  await page.waitForFunction(({ id: x, src, flags }) => new RegExp(src, flags).test(document.getElementById(x).textContent), { id, src: words.source, flags: words.flags }, { timeout: 5000 });
+}
+const says = (page, id, words) => page.waitForFunction(({ id: x, src, flags }) => new RegExp(src, flags).test(document.getElementById(x).textContent), { id, src: words.source, flags: words.flags }, { timeout: 5000 });
+
+/* One failure from one starting position. */
+async function run(page, [, , answers, presses, id, words, asking], offset, reveal) {
+  await open(page, answers, presses, offset, reveal);
+  await says(page, id, words);
   await page.waitForTimeout(80);
   const got = await page.evaluate(inView, id);
   if (asking) {
@@ -156,6 +172,134 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
   return got;
 }
 
+const setAnswer = (page, path, answer) => page.evaluate(([p, a]) => { window.__a[p] = a; }, [path, answer]);
+const scrollTo = (page, top) => page.evaluate((t) => { const b = document.querySelector('#firstrun .fr-body'); b.scrollTop = t; return b.scrollTop; }, top);
+
+/* Two ChatGPT status reads out together, both saying the sign-in failed, the second answered after the person scrolled away. */
+async function chatgptTwoReads(page) {
+  const path = '/api/accounts/openai/subscription/status';
+  await page.evaluate((p) => { window.__hold = p; window.__held = []; }, path);
+  await open(page, { ...runners(true), '/api/accounts/openai/subscription/start': ok({ sessionId: 's', mode: 'browser' }), [path]: ok({ state: 'error' }) },
+    ['#fr-openai-connect', '#fr-openai-pick-sub'], 0, true);
+  await page.waitForFunction(() => window.__held.length >= 2, null, { timeout: 5000 });
+  await page.evaluate(() => { window.__hold = null; window.__held.shift()(); });
+  await says(page, 'fr-openai-msg', /did not finish/);
+  await page.waitForTimeout(80);
+  const first = await page.evaluate(inView, 'fr-openai-msg');
+  await scrollTo(page, 0);
+  const away = await page.evaluate(inView, 'fr-openai-msg');
+  const late = await page.evaluate(() => { const n = window.__held.length; window.__held.splice(0).forEach((go) => go()); return n; });
+  await page.waitForTimeout(120);
+  return { first: first.seen, hidden: !away.seen, late, top: (await page.evaluate(inView, 'fr-openai-msg')).top };
+}
+
+const STUCK = { id: 'x', state: 'stuck', because: 'Antigravity is showing a step Kosmos does not recognise' };
+const SIGNIN = '/api/antigravity/signin';
+const AGY_ON = { ...runners(true), ...agy, [`POST ${SIGNIN}`]: ok({ ok: true, id: 'x' }) };
+
+/* A press of Show the sign-in window that fails, then the status read that says the window did not open. */
+async function geminiShowFails(page) {
+  await open(page, { ...AGY_ON, [SIGNIN]: ok(STUCK), [`${SIGNIN}/show`]: bad('Kosmos could not open the sign-in window') }, sub, 0, true);
+  await says(page, 'fr-gemini-sub-code', /does not recognise/);
+  await page.waitForTimeout(80);
+  // No status read is answered until the person has scrolled away from the press's own answer.
+  await page.evaluate((p) => { window.__hold = p; window.__held = []; }, SIGNIN);
+  await page.waitForFunction(() => window.__held.length >= 1, null, { timeout: 5000 });
+  await page.evaluate(() => { const l = document.getElementById('fr-gemini-sub-code'); const b = document.querySelector('#firstrun .fr-body');
+    b.scrollTop += l.getBoundingClientRect().bottom - b.getBoundingClientRect().top + 2; });   // just past the line, Show still on screen
+  const before = await page.evaluate(inView, 'fr-gemini-sub-code');
+  const at = await page.evaluate(() => { const z = document.getElementById('fr-gemini-sub-show').getBoundingClientRect(); return [z.left + z.width / 2, z.top + z.height / 2]; });
+  await page.mouse.click(at[0], at[1]);
+  await says(page, 'fr-gemini-sub-code', /could not open the sign-in window/);
+  await page.waitForTimeout(80);
+  const pressed = await page.evaluate(inView, 'fr-gemini-sub-code');
+  await scrollTo(page, 0);
+  const away = await page.evaluate(inView, 'fr-gemini-sub-code');
+  await setAnswer(page, SIGNIN, ok({ ...STUCK, shown: true, showFailed: true }));
+  const asked = await page.evaluate(() => { const n = window.__asked; window.__hold = null; window.__held.splice(0).forEach((go) => go()); return n; });
+  await page.waitForFunction((n) => window.__asked >= n + 3, asked, { timeout: 5000 });
+  const end = await page.evaluate(inView, 'fr-gemini-sub-code');
+  return { hidden: !before.seen, pressed: pressed.seen, awayHidden: !away.seen, top: end.top };
+}
+
+/* A code that comes back refused while the person has scrolled just past the line that will say so. */
+async function geminiCodeRefused(page, reveal) {
+  const url = 'https://example.invalid/';
+  await open(page, { ...AGY_ON, [SIGNIN]: ok({ id: 'x', state: 'code', refusals: 0, url }), [`${SIGNIN}/code`]: ok({ ok: true }) }, sub, 0, reveal);
+  await page.waitForSelector('#fr-gemini-sub-paste', { state: 'visible', timeout: 5000 });
+  await page.fill('#fr-gemini-sub-paste', 'made-up'); await page.press('#fr-gemini-sub-paste', 'Enter');
+  await setAnswer(page, SIGNIN, ok({ id: 'x', state: 'checking', step: 'code-sent' }));   // after the press: it hides the box
+  await says(page, 'fr-gemini-sub-code', /Checking the code/);
+  await page.waitForTimeout(60);
+  await page.evaluate(() => { const l = document.getElementById('fr-gemini-sub-code'); const b = document.querySelector('#firstrun .fr-body');
+    b.scrollTop += l.getBoundingClientRect().top - b.getBoundingClientRect().top + 8; });   // its first line is cut by the top edge
+  await setAnswer(page, SIGNIN, ok({ id: 'x', state: 'code', refusals: 1, url, because: "Antigravity did not take that code. Copy the newest code from Google's page and paste it again." }));
+  await says(page, 'fr-gemini-sub-code', /did not take that code/);
+  await page.waitForTimeout(120);
+  const got = await page.evaluate(inView, 'fr-gemini-sub-code');
+  got.cursor = await page.evaluate(() => document.activeElement && document.activeElement.id);
+  return got;
+}
+
+/* The sign-ins Settings shares with first-run setup: provider, answers, presses, the failed status read, its line, its words. */
+const SETTINGS = [
+  ['Gemini', 'google', AGY_ON, ['#acct-gemini-pick-sub', '#acct-gemini-sub-go'], SIGNIN, ok(STUCK), 'acct-gemini-sub-code', /does not recognise/],
+  ['Grok', 'xai', { ...runners(true), '/api/accounts/grok/subscription/start': ok({ sessionId: 's' }) }, ['#acct-grok-pick-sub'],
+    '/api/accounts/grok/subscription/status', ok({ state: 'error', error: 'the Grok sign-in did not complete' }), 'acct-grok-msg', /did not complete/],
+  ['Muse', 'meta', { ...muse(true), 'POST /api/muse/signin': ok({ id: 'm', state: 'starting' }) }, ['#acct-muse-go'],
+    '/api/muse/signin', ok({ id: 'm', state: 'failed', because: "Muse Code's sign-in closed before it finished" }), 'acct-muse-say', /closed before it finished/],
+];
+/* One of them failing: how often the page was asked to bring its line into view. guarded=false is the control. */
+async function settingsFails(page, [, which, answers, presses, path, failed, id, words], guarded) {
+  await page.evaluate(({ a, w, hold, on }) => {
+    window.__a = a; window.__hold = hold; window.__held = [];
+    if (!window.__real) window.__real = frRevealReason;
+    frRevealReason = on ? window.__real : (line) => requestAnimationFrame(() => line.scrollIntoView({ block: 'nearest' }));   // eslint-disable-line no-global-assign
+    AGY_INSTALLED = null; AGY_OFFERED = null; MUSE_CREATE = null;
+    openAcctAdd(); acctPick(w);
+  }, { a: answers, w: which, hold: path, on: guarded });
+  for (const sel of presses) { await page.waitForSelector(sel, { state: 'visible', timeout: 4000 }); await page.click(sel); }
+  await page.waitForFunction(() => window.__held.length >= 1, null, { timeout: 5000 });
+  await page.evaluate((x) => { window.__moves = 0; document.getElementById(x).scrollIntoView = () => { window.__moves += 1; }; }, id);
+  await setAnswer(page, path, failed);
+  await page.evaluate(() => { window.__hold = null; window.__held.splice(0).forEach((go) => go()); });
+  await says(page, id, words);
+  await page.waitForTimeout(120);
+  return page.evaluate(() => { closeAcctAdd(); return window.__moves; });
+}
+
+/* Runs in the page before its own script: every request answered from window.__a, or held while its path is window.__hold. */
+function answering() {
+  // The page's one-second and 1.2-second waits, shortened so every position can be tried.
+  const st = window.setTimeout.bind(window); const si = window.setInterval.bind(window);
+  window.setTimeout = (f, ms, ...a) => st(f, ms === 1000 ? 25 : ms, ...a);
+  window.setInterval = (f, ms, ...a) => si(f, ms === 1200 || ms === 1000 ? 25 : ms, ...a);
+  window.__a = {}; window.__asked = 0; window.__hold = null; window.__held = [];
+  window.fetch = async (u, o) => {
+    const path = String(u).split('?')[0]; const method = (o && o.method) || 'GET';
+    if (method === 'GET' && /\/signin$/.test(path)) window.__asked += 1;
+    if (method === 'GET' && path === window.__hold) await new Promise((go) => window.__held.push(go));
+    const hit = window.__a[`${method} ${path}`] || window.__a[path];
+    if (!hit) throw new TypeError('not answered: ' + path);
+    return { ok: hit.status === 200, status: hit.status, json: async () => JSON.parse(JSON.stringify(hit.body)) };
+  };
+}
+
+async function settingsArm(engine, browser) {
+  const page = await (await browser.newContext({ viewport: { width: 1024, height: 640 } })).newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(answering);
+  await page.goto('file://' + PAGE);
+  for (const c of SETTINGS) {
+    const still = await settingsFails(page, c, true);
+    const moves = await settingsFails(page, c, false);
+    check(`${engine} Settings ${c[0]}: a sign-in that fails asks for no move`, still === 0, `${still} asked`);
+    check(`${engine} Settings ${c[0]}: CONTROL: a helper that does not ask where it is would ask for one`, moves > 0, `${moves} asked`);
+  }
+  check(`${engine} Settings: no page errors`, !errors.length, errors.slice(0, 2).join(' | '));
+  await page.close();
+}
+
 (async () => {
   for (const engine of ENGINES) {
     const browser = await playwright[engine].launch({ headless: process.env.HEADED === '0' });
@@ -163,20 +307,7 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
     for (const [width, height] of SIZES) {
       const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
       const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-      await page.addInitScript(() => {
-        // The page's one-second and 1.2-second waits, shortened so every position can be tried.
-        const st = window.setTimeout.bind(window); const si = window.setInterval.bind(window);
-        window.setTimeout = (f, ms, ...a) => st(f, ms === 1000 ? 25 : ms, ...a);
-        window.setInterval = (f, ms, ...a) => si(f, ms === 1200 || ms === 1000 ? 25 : ms, ...a);
-        window.__a = {}; window.__asked = 0;
-        window.fetch = async (u, o) => {
-          const path = String(u).split('?')[0]; const method = (o && o.method) || 'GET';
-          const hit = window.__a[`${method} ${path}`] || window.__a[path];
-          if (method === 'GET' && /\/signin$/.test(path)) window.__asked += 1;
-          if (!hit) throw new TypeError('not answered: ' + path);
-          return { ok: hit.status === 200, status: hit.status, json: async () => JSON.parse(JSON.stringify(hit.body)) };
-        };
-      });
+      await page.addInitScript(answering);
       await page.goto('file://' + PAGE);
       await page.evaluate(() => { frOpen(); frGo(5); });
       await page.waitForSelector('#fr-pane-5', { state: 'visible', timeout: 5000 });
@@ -198,9 +329,18 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
           check(`${engine} ${width}x${height} ${c[0]}: ${c[1]}: the person's own Stop brings nothing into view`, !pulled.length, pulled.length ? JSON.stringify(pulled) : '');
         }
       }
+      const at = `${engine} ${width}x${height}`;
+      const two = await chatgptTwoReads(page);
+      check(`${at} ChatGPT: two slow reads both say it failed: in view once, then left where the person went`, two.first && two.hidden && two.late > 0 && two.top === 0, JSON.stringify(two));
+      const show = await geminiShowFails(page);
+      check(`${at} Gemini: a Show press that fails: in view once, then left where the person went`, show.hidden && show.pressed && show.awayHidden && show.top === 0, JSON.stringify(show));
+      const refused = await geminiCodeRefused(page, true); const alone = await geminiCodeRefused(page, false);
+      check(`${at} Gemini: a code refused with its line just out of view: brought back, the cursor in the box`, refused.seen && refused.cursor === 'fr-gemini-sub-paste', JSON.stringify(refused));
+      check(`${at} Gemini: CONTROL: the cursor alone does not bring that line back`, !alone.seen, JSON.stringify(alone));
       check(`${engine} ${width}x${height}: no page errors`, !errors.length, errors.slice(0, 2).join(' | '));
       await page.close();
     }
+    await settingsArm(engine, browser);
     for (const area of ['ChatGPT', 'Grok', 'Gemini', 'Muse']) {
       check(`${engine} ${area}: CONTROL: without the reveal some positions hide the reason`, off[area] > 0, `${off[area] || 0} hidden`);
     }
