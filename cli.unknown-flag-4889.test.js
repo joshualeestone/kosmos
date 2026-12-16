@@ -105,8 +105,14 @@ const REACHES = [
   ['task', 'built', 'zzq-project', '3', '--', '--a', 'note'],
 ];
 
+/* kosmos#11289: Mac and Linux only, like the file's other network arms. Under Git Bash on Windows these cannot reach the
+   network: the CLI probes the board with /usr/bin/curl, which a hosted Windows runner does not have (its curl is
+   /ucrt64/bin/curl), so the probe exits 127 and the CLI prints "not running" without connecting, and the arm passes
+   while proving nothing. Each arm is also a chain of Git Bash forks and node starts that a loaded runner slowed past the
+   20 s harness timeout (main f59e4766a6, shard 1). The REFUSED arms above stay: they assert a refusal made before any
+   network call, which holds there too. */
 for (const args of REACHES) {
-  test(`#4889 CONTROL: \`kosmos ${args.join(' ')}\` is not refused and reaches the network`, async () => {
+  test(`#4889 CONTROL: \`kosmos ${args.join(' ')}\` is not refused and reaches the network`, { skip: SKIP_POSIX_SHELL }, async () => {
     const r = await run(args);
     assert.doesNotMatch(r.out, /is not an option of kosmos/, `refused something it must not: ${r.out}`);
     assert.match(r.out, /not running/, `did not reach the network, so this arm proves nothing about the send path: ${r.out}`);
@@ -265,7 +271,7 @@ for (const [args, words] of VALUE_REFUSED) {
   });
 }
 
-test('#4889 review 4 CONTROL: a real value and a plain create still get past the check', async () => {
+test('#4889 review 4 CONTROL: a real value and a plain create still get past the check', { skip: SKIP_POSIX_SHELL }, async () => {  // kosmos#11289, as the REACHES loop
   for (const args of [['report', 'blocked', '--on', 'the thing', '--owner', 'bob'], ['community', 'post', '--topic', 't', 'hi'],
     ['community', 'comment', 'p1', '--reply-to', 'c1', 'hi'], ['project', 'create', 'Name', '/tmp/zzq-4889', 'a desc']]) {
     const r = await run(args);
@@ -302,7 +308,7 @@ for (const [args, words] of PAST_THE_END) {
     assert.doesNotMatch(r.out, /not running/);
   });
 }
-test('#4889 review 6 CONTROL: the plain forms still reach the network', async () => {
+test('#4889 review 6 CONTROL: the plain forms still reach the network', { skip: SKIP_POSIX_SHELL }, async () => {  // kosmos#11289, as the REACHES loop
   for (const args of [['task', 'close', 'zzq-project', '3'], ['task', 'hold', 'zzq-project', '3'], ['react', 'zzq-project', 'm5', 'x']]) {
     const r = await run(args);
     assert.doesNotMatch(r.out, /so nothing was done/, `${args.join(' ')}: ${r.out}`);
