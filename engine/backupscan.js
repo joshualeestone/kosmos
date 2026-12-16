@@ -67,6 +67,7 @@ const TEMPLATE = /\.(example|sample|template|dist)$/i;
 // store names as a whole token (`mac_key-notes.md`, `chats/mac_key-chat.jsonl`, a project's own `communitysend/keys.json`,
 // a keys file under any folder named with the token such as `projects/communitysend-notes/keys.json`, a person's
 // `projects/undo/blobs/README.md` or `src/undo-stack/blobs/a.js`, any `phone-notify.*` file such as `src/phone-notify.js`,
+// a `restore-key.*` file such as `docs/restore-key.md`, a `*.key.json` file in a folder named with the token `handover`,
 // and a `pairing.*` file directly in a folder named with the token `remote`, such as `src/remote/pairing.ts`). A digit
 // run glued onto the FRONT of a store name (`2mac_key`) is not a copy shape any writer makes, and is not covered.
 // A run of digits glued onto the name counts as a copy too (`mac_key2`, `undo2/`).

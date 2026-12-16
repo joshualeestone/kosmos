@@ -16,7 +16,7 @@
  *
  * The code is all 64 hex digits, in groups: an admin registers and signs every digit of it, so it is never shortened.
  *
- * The private half is a file in the data root, readable by this login only (writeSecret, mode 600), like the hand-over's
+ * The private half is a file in the data root, readable by this login only (mode 600), like the hand-over's
  * one-time key (engine/handoverrecv.js). It is never backed up, never kept as a last good copy (storecheck), and useless
  * by itself: it opens nothing until escrowd releases a member's key to it, and escrowd does that once per signed request.
  * KNOWN: whatever can read this login's files during the wait can read it, as with the hand-over's.
@@ -80,12 +80,30 @@ function make({ org, dataRoot, now = Date.now() } = {}) {
   }
   const { sk, pk } = require('./backupkeys').newMemberKey();   // a fresh raw X25519 pair; nothing about it is a member's
   const record = { v: 1, org, sk: sk.toString('base64'), fingerprint: fingerprintOf(pk), createdAt: now };
-  try { require('./securewrite').writeSecret(recordFile(dataRoot), JSON.stringify(record) + '\n', 0o600, { atomicOnly: true }); }
-  catch { throw new Error(SAY.notSaved); }
-  // Read back, so the code given out is the one on disk.
+  const there = create(recordFile(dataRoot), JSON.stringify(record) + '\n');
+  // Read back, so the code given out is the one on disk: this one, or one another process made in between.
   const kept = read({ dataRoot });
-  if (!kept || kept.fingerprint !== record.fingerprint) throw new Error(SAY.notSaved);
+  if (!kept || (!there && kept.fingerprint !== record.fingerprint)) throw new Error(SAY.notSaved);
+  if (kept.org !== org) throw new Error(SAY.otherOrg);
   return view(kept);
+}
+
+/* Create-exclusive, not securewrite's rename: a rename puts this key over one another process has just given the code of
+   (measured in review: two processes 2 ms apart). A crash in the middle leaves a file read() calls damaged, and no code
+   was given out for it. True when a file was already there. */
+function create(file, text) {
+  let fd = null;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fd = fs.openSync(file, 'wx', 0o600);
+    fs.writeFileSync(fd, text);
+    fs.fsyncSync(fd);
+    return false;
+  } catch (err) {
+    if (fd === null) { if (err && err.code === 'EEXIST') return true; throw new Error(SAY.notSaved); }
+    try { fs.unlinkSync(file); } catch { /* left: read() calls it damaged, and remove() takes it */ }
+    throw new Error(SAY.notSaved);
+  } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
 }
 
 function destination(fingerprint, { dataRoot } = {}) {
