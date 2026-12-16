@@ -79,6 +79,7 @@ const BASELINE = {
   "engine/qwenaccounts.js": 1,
   "engine/receipt.js": 1,
   "engine/register.js": 1,
+  "engine/restorekey.js": 1,   // kosmos#11288: into a file opened 'wx' just above (it never overwrites one), flushed, its folder too
   "engine/restoresink.js": 1,
   "engine/restoreworld.js": 5,
   "engine/runners.js": 11,   // kosmos#5953: Muse Code's verified marker, and its put-back of the old one (a torn marker fails JSON.parse in museWin32Verified, which reads as not installed); slice 4: Muse's swap lock, as Codex's (waitForSwap reads its mtime, not its text)
