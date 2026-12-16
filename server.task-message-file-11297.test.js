@@ -201,6 +201,49 @@ test('kosmos#11297: a token that names no agent is refused even beside a pane th
   await refused({ text: 'look', files: [src], from_pane: '%3' }, 403, /./, { headers: { 'x-kosmos-agent-token': 'not-a-real-token-11297' } });
 }));
 
+test('kosmos#11297: over-long words or a wrong task number are refused before any file is copied', () => withLeo(async () => {
+  const replyfile = require('./engine/replyfile');
+  const real = replyfile.attach;
+  let copies = 0;
+  replyfile.attach = (...a) => { copies += 1; return real(...a); };
+  try {
+    const src = write(path.join(FILES, 'early.png'), 'png');
+    await refused({ text: 'x'.repeat(tasks.MESSAGE_MAX + 1), files: [src] }, 400, /characters or fewer/);
+    const res = await fetch(base + '/api/project/' + PID + '/task/9999/message', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': LEO_TOKEN },
+      body: JSON.stringify({ from_pane: '%3', text: 'look', files: [src] }),
+    });
+    assert.equal(res.status, 404, await res.text());
+    assert.equal(copies, 0, 'a file was copied for a message that was always going to be refused');
+    // CONTROL: the same file on a message that is recorded is copied once.
+    const ok = await say({ text: 'look', files: [src] });
+    assert.equal(ok.code, 200, ok.text);
+    assert.equal(copies, 1);
+  } finally { replyfile.attach = real; }
+}));
+
+test('kosmos#11297: the assignee is typed the file\'s path as chat\'s trailer, so its spaces are kept, never inside the line', () => withLeo(async () => {
+  const chat = require('./engine/chat');
+  const real = chat.deliverAsync;
+  const typed = [];
+  chat.deliverAsync = async (sessionName, line, roster, envelope, trailer) => { typed.push({ sessionName, line, trailer }); return { state: 'placed' }; };
+  try {
+    const n = tasks.create(PID, { sentence: 'Paint the door', who: 'mara' }).number;
+    const src = write(path.join(FILES, 'two  spaces.png'), 'png');
+    const res = await fetch(base + '/api/project/' + PID + '/task/' + n + '/message', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': LEO_TOKEN },
+      body: JSON.stringify({ from_pane: '%3', text: 'this colour', files: [src] }),
+    });
+    assert.equal(res.status, 200, await res.text());
+    const toMara = typed.find((x) => x.sessionName === 'mara');
+    assert.ok(toMara, 'mara was not told: ' + JSON.stringify(typed));
+    const rec = attachments.read(taskchat.read(PID, n).filter((r) => r.kind === 'said').at(-1).attachments[0].id);
+    assert.ok(typeof toMara.trailer === 'string' && toMara.trailer.includes('[attached file: ' + rec.file + ' ('), 'the trailer does not carry the path: ' + JSON.stringify(toMara));
+    assert.ok(rec.file.endsWith('two  spaces.png'), 'the stored name lost its spaces: ' + rec.file);
+    assert.equal(toMara.line.includes('[attached file:'), false, 'the path is inside the line, where chat collapses its spaces');
+  } finally { chat.deliverAsync = real; }
+}));
+
 test('kosmos#11297: a text file keeps its lines in the preview the full-page view shows', () => withLeo(async () => {
   const src = write(path.join(FILES, 'steps.txt'), 'one\ntwo\tthree\x07four');
   const r = await say({ text: 'the steps', files: [src] });
