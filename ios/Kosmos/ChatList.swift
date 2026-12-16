@@ -722,7 +722,11 @@ struct ChatList: UIViewRepresentable {
         func scrolled(_ sv: UIScrollView, how: String) {
             movedAt = 0   // a scroll that has ended is at rest: the next layout holds the place taken here
             // kosmos#11220: a pull's bounce back ends here; let go of it whatever ends.
-            let bounce = releasedPastEnd, bounceLanded = landedInBounce && releasedPastEnd && how == "deceleration"
+            #if DEBUG
+            let bounce = releasedPastEnd
+            #endif
+            let landedReport = landedInBounce && releasedPastEnd && how == "deceleration"
+            let bounceLanded = landedReport && !ChatList.sampleNoBounceKeep
             releasedPastEnd = false; landedInBounce = false
             // kosmos#8221 slice 11: its end is reported, so the person's scroll is over; but an earlier fling's or a drag's end
             // landing while a scroll without a finger is asked for or runs (the scroll it starts stops a fling) is not that
@@ -744,15 +748,14 @@ struct ChatList: UIViewRepresentable {
                 return
             }
             if byPerson { heldByFocus = false; awaitingNewest = false }
-            atEnd = endReached(sv)
-            if bounceLanded, !ChatList.sampleNoBounceKeep {
-                // kosmos#11220: rows landed in a pull's bounce back: the reader is at the newest, at the new end.
-                atEnd = true
+            atEnd = endReached(sv) || bounceLanded   // one write, so the chat is never told "not at the end" on the way
+            if bounceLanded {
+                // kosmos#11220: rows changed in a pull's bounce back: the reader is at the newest, put at the new end.
                 pin()
-                ChatView.trace("uikit list: rows landed in a pull's bounce back, put at the new end (\(geometry(sv)))", ring: false)
+                ChatView.trace("uikit list: rows changed in a pull's bounce back, put at the new end (\(geometry(sv)))", ring: false)
             }
             #if DEBUG
-            if bounce, let tell = sampleBounceTold { sampleBounceTold = nil; tell("bounce land: rows landed in the bounce \(bounceLanded), at end \(atEnd)") }
+            if bounce, let tell = sampleBounceTold { sampleBounceTold = nil; tell("bounce land: rows landed in the bounce \(landedReport), at end \(atEnd)") }
             #endif
             readTop(sv)
             ChatView.trace("uikit list: scroll ended, at end \(atEnd) (was \(wasAtEnd)), by the person \(byPerson), after a \(how) (\(geometry(sv)))", ring: false)
@@ -872,6 +875,7 @@ struct ChatList: UIViewRepresentable {
             guard list.layoutAttributesForItem(at: ip) != nil else { ChatView.trace("uikit list: go to a row dropped, its place is not known", ring: false); return false }
             list.setContentOffset(list.contentOffset, animated: false)
             personUntil = 0; personAskedAt = 0; dragged = false
+            releasedPastEnd = false; landedInBounce = false   // kosmos#11220: a bounce stopped here never reports its end
             // VoiceOver puts its focus on something on screen after the list moves under it; that is not the person moving,
             // so a focus within a second of a go-to is left alone, as after a jump to the newest (focusFollow). Not tried
             // with VoiceOver on.
@@ -1222,10 +1226,11 @@ struct ChatList: UIViewRepresentable {
                     ChatView.trace("uikit list: rows landed under a pull, kept \(Int(pulled)) pt past the end (\(geometry(list)))", ring: false)
                 }
             }
-            // kosmos#11220: rows landing after the finger let go of that pull, while the list bounces back (releasedPastEnd).
+            // kosmos#11220: the rows changed (most often a message landing) after the finger let go of that pull, while the
+            // list bounces back (releasedPastEnd).
             if releasedPastEnd, before != now, let list, list.isDecelerating {
                 landedInBounce = true
-                ChatView.trace("uikit list: rows landed in a pull's bounce back (\(geometry(list)))", ring: false)
+                ChatView.trace("uikit list: rows changed in a pull's bounce back (\(geometry(list)))", ring: false)
             }
             // Review 2: on any change in the rows above it, added or removed (Try again takes the failed line away), not
             // only on more of them.

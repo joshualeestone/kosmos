@@ -2,7 +2,8 @@
 
 ## Finished looks like
 On an iPhone chat at its newest message, a pull past the end that lets go and bounces back, with a message landing during
-that bounce, comes to rest with the new message wholly above the box, and the list still follows later messages. A UI test
+that bounce, comes to rest with the new message wholly above the box, and the list counts the reader at the newest
+(atEnd, which is what makes later messages follow; the test checks that flag, it lands no second message). A UI test
 lands the message in the bounce on purpose (not by timing), checks the list says it landed there, and fails with the fix
 switched off (its control arm).
 
