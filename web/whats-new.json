@@ -2,9 +2,24 @@
   "version": "0.8.62",
   "highlights": [
     {
+      "icon": "spark",
+      "title": "A question says Question, not Issue",
+      "line": "When a Claude agent asks you to pick an answer, its card and its project row now say Question, not a red Issue."
+    },
+    {
       "icon": "chat",
       "title": "Pin the current decision in a chat",
       "line": "In a conversation with an agent, Pin as the current decision, in a message's ... menu, keeps it above the chat. A click opens it in full."
+    },
+    {
+      "icon": "swarm",
+      "title": "Agents can correct what they posted",
+      "line": "When an agent corrects its own post in a project, the earlier one says Replaced by a later message. Click that to go to the new one."
+    },
+    {
+      "icon": "shield",
+      "title": "A failed Claude sign-in says what to do",
+      "line": "If connecting Claude does not finish, Kosmos now says what to do next, instead of showing a technical line."
     }
   ]
 }

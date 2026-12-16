@@ -5560,6 +5560,75 @@
       "rank": 2,
       "since": "0.8.62",
       "status": "pending"
+    },
+    {
+      "title": "A question says Question, not Issue",
+      "line": "When a Claude agent asks you to pick an answer, its card and its project row now say Question, not a red Issue.",
+      "icon": "spark",
+      "rank": 1,
+      "since": "0.8.62",
+      "status": "pending"
+    },
+    {
+      "title": "Agents can correct what they posted",
+      "line": "When an agent corrects its own post in a project, the earlier one says Replaced by a later message. Click that to go to the new one.",
+      "icon": "swarm",
+      "rank": 3,
+      "since": "0.8.62",
+      "status": "pending"
+    },
+    {
+      "title": "A failed Claude sign-in says what to do",
+      "line": "If connecting Claude does not finish, Kosmos now says what to do next, instead of showing a technical line.",
+      "icon": "shield",
+      "rank": 4,
+      "since": "0.8.62",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos post --corrects",
+      "line": "kosmos post --corrects m12 posts new words that replace the earlier post m12, and kosmos room marks m12 as replaced.",
+      "icon": "chat",
+      "rank": 218,
+      "notesOnly": true,
+      "since": "0.8.62",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos reply --pin",
+      "line": "kosmos reply --pin pins the reply as the current decision in the agent's conversation with its person.",
+      "icon": "chat",
+      "rank": 219,
+      "notesOnly": true,
+      "since": "0.8.62",
+      "status": "pending"
+    },
+    {
+      "title": "The task list leaves out finished tasks",
+      "line": "kosmos task list for a project now lists only tasks not finished, and says how many it left out. --all shows every one.",
+      "icon": "tasks",
+      "rank": 220,
+      "notesOnly": true,
+      "since": "0.8.62",
+      "status": "pending"
+    },
+    {
+      "title": "Quiet tasks say why",
+      "line": "kosmos task list --stale shows the last message on each quiet task, and who wrote it.",
+      "icon": "tasks",
+      "rank": 221,
+      "notesOnly": true,
+      "since": "0.8.62",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos feedback day --hours",
+      "line": "kosmos feedback day --hours 24 shows the agent's own activity from the last 24 hours, across midnight.",
+      "icon": "list",
+      "rank": 222,
+      "notesOnly": true,
+      "since": "0.8.62",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.61",
