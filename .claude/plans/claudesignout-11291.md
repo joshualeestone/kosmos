@@ -16,4 +16,7 @@ not sign the person out of Claude in their own terminal. A real sign-out, checke
 **Weakest premise:** that `claude` runs in the person's terminal under that name. The command is from Claude Code's own
 help (`claude auth logout`). It was not run here: on the fleet Mac it could sign out working agents.
 
+**Review 1:** "any saved sign-in", because there may be none; and the answers warn that the command also signs out agents
+on the main folder.
+
 **Limits:** the Keychain half is read from the code, not tested.

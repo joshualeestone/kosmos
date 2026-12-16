@@ -199,8 +199,8 @@ test('#2684 route: the DEFAULT is removed by clearing its details, and the folde
   assert.equal(r.json.forgotten, true);
   /* kosmos#11291: the saved sign-in is left where it was, so the answer says so and never says it was cleared. */
   assert.equal(fs.readFileSync(nodePath.join(r.target, '.credentials.json'), 'utf8'), SAVED, 'Claude\'s saved sign-in is untouched');
-  assert.match(String(r.json.because), /This does not sign Claude out: its saved sign-in stays on this computer/);
-  assert.match(String(r.json.because), /run claude auth logout in a terminal/);
+  assert.match(String(r.json.because), /This does not sign Claude out: any saved sign-in stays on this computer/);
+  assert.match(String(r.json.because), /run claude auth logout in a terminal; that also signs out any agent still running on the main Claude folder\./);
   assert.doesNotMatch(String(r.json.because), /cleared/);
   assert.match(String(r.json.because), /That account is removed\. Kosmos will not show it, check it or ask you to sign in to it again/);   // kosmos#10943
   assert.match(String(r.json.because), /with the Claude folder and any history in it/);

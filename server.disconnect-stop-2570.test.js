@@ -708,7 +708,7 @@ test('#2684: the Claude DELETE door removes the default by clearing its identity
     'the delete-door message says the folder + history are kept, not that history goes with it');
   /* kosmos#11291: the Delete door leaves Claude's saved sign-in too, so neither its sentence nor the stopped agent's
      way back may say that the sign-in was cleared. */
-  assert.match(String(r.json.because), /This does not sign Claude out: its saved sign-in stays on this computer/);
+  assert.match(String(r.json.because), /This does not sign Claude out: any saved sign-in stays on this computer/);
   assert.match(String(r.json.because), /it runs on the main folder, whose account you just removed, so give it another Claude account first\./);
   assert.doesNotMatch(String(r.json.because), /cleared/);
   assert.equal(fs.readFileSync(nodePath.join(dir, '.credentials.json'), 'utf8'), 'made-up-11291', 'the saved sign-in is untouched');
