@@ -9,7 +9,7 @@
 
 ## Shape (decided)
 The helper witness (armWindowsHelperWitness), when it ends an automatic attempt with the board alive, calls noteAutoEndedAlive(null, { windowsWitness: true }): the Windows half of the Mac's noteAutoEndedAlive. The `null` exit code is what makes keepAliveFailure count it as a failure (only 0 is success). It removes the record, writes the hour's hold to install.auto.failed (which seedAutoFailure reads) when the version did not land, and logs a Windows line naming update-apply.log. Best effort: a throw there never crashes the board.
-On Windows the hour runs from when the witness SAW the failure (autoFailedAt, as the in-memory hold does), not from the attempt's start: begin() downloads before it answers, so the start is minutes earlier and the hold would end early. Elsewhere (#10255) it runs from the attempt's start, as before.
+On Windows the hour runs from when the witness SAW the failure (the witness passes it as failedAt, the same moment as the in-memory hold's autoFailedAt; review 2: passed, not read from module state), not from the attempt's start: begin() downloads before it answers, so the start is minutes earlier and the hold would end early. Elsewhere (#10255) it runs from the attempt's start, as before.
 Rejected: ignoring old records at boot (the card's other shape): it would keep a stale record on disk and still say "did not finish" within the hour.
 
 Weakest part: a helper that is merely slow past the witness window and then completes the swap loses its record, so the new board prints no "started again after its automatic update" line (the witness already treated it as dead before this change; the stamp is then dropped because the version landed).
@@ -21,7 +21,7 @@ Main's #11076 changed the same witness block (a helper that refused before its f
 ## Tests
 engine/update-autoalive-win32-9987.test.js (8):
 - the record removed and no later "did not finish";
-- the hold kept across a restart, its stamp dated from when the witness saw the failure (a gap is made between the attempt's start and the witness; control: dropping that date fails it);
+- the hold kept across a restart, its stamp dated from when the witness saw the failure (a 40 ms gap before a 300 ms witness window, well above Windows timer granularity: 10 runs clean; control: dropping that date fails it);
 - the stamp dropped after the hour (control);
 - the record kept while the witness has not fired (control);
 - a helper only slow and then landed: no hold and no false "did not finish" (it writes the witness's leftover state by hand and proves what the next boot does with it, not that the witness produces it);
