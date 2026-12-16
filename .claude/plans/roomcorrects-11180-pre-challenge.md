@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomcorrects-11180
-diff_hash: 7762cb8bac09fa074076681ddaca29426a34c4120700de1009858b93cd0a6931
+diff_hash: 2979c9b4d77be66eb88644aa619184821e26374fdf08ab92cc1fdbc40988b3c8
 validation: focused (iPhone room logic suite 1465 of 1465 after review 1; Android RoomsLogicTest 43 of 43 and RegexFlagGuardTest 2 of 2; RoomCorrectsUITests 2 of 2 on a simulator, again after its CI scroll was dropped; tools/pre-pr.sh passed what it runs, 82 test files and the gates, at 75e29cf196); the whole suite runs in CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-16T03:09:53Z
+timestamp: 2026-12-16T07:19:37Z
 iterations: 2
 converged: true
 ---
@@ -55,3 +55,9 @@ main's room-drop change (roomdropand-10664) added `atRaw` to the Android room Ro
 construction in RoomsLogic.kt conflicted. Resolved keeping both sides. Re-reviewed 1 round (Sonnet): no BLOCKER,
 MAJOR or MINOR; merges, `withoutGone` and `copy` keep the new fields, and a dropped target shows the plain words with
 no jump. After the rebase: iPhone room logic PASS 1494/1494; Android RoomsLogicTest 49/49, RegexFlagGuardTest 2/2.
+
+### Rebase onto d8c8b1bb5e, resolved by hand
+
+One line conflicted: the `classes=` list in ios/tools/ui-sample.sh (main raised EndPullUITests to 8). Kept main's
+line and added RoomCorrectsUITests:2 after RoomAlsoAnswersUITests, as before. No other file of this change moved on
+main. ui-sample guards (9582, 9815, 8453) 15/15.
