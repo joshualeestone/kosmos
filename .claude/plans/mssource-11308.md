@@ -9,7 +9,9 @@ any ran.
 **Checked:** the Linux workflows and their scripts install tmux, zsh, systemd, libpam-systemd and Playwright's system libraries, and
 nothing from Microsoft's source.
 
-**Left out:** `linux-family-install-7281.yml`, which runs the published installer as a person would.
+**Left out:** `linux-family-install-7281.yml`, which is started by hand and runs the published installer on an untouched machine, as a
+person would. `test-linux-setup-4920.yml` does get the change: it checks a pull request's own installer, and this script already repairs
+its package sources (#10658).
 
 **Rejected:** ignoring every error from `apt-get update`. A broken Ubuntu source would then show up later as a missing package, the
 confusing red of #10658. Also rejected: trying again, which does not help while the server refuses.

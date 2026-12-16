@@ -61,6 +61,8 @@ mk mixed; rm "$R/etc/apt/sources.list.d/microsoft-prod.list"
 printf '%s\ndeb http://archive.ubuntu.com/ubuntu resolute main\n' "$MS" > "$R/etc/apt/sources.list.d/mixed.list"
 printf '# %s\ndeb https://example.com/apt stable main\n' "$MS" > "$R/etc/apt/sources.list.d/other.list"; go
 [ "$(D)" = "$(printf 'mixed.list\nother.list\nubuntu.sources')" ]; ok $? "a file that names any other source is left alone"
+mk othercomment; printf '# deb http://archive.ubuntu.com/ubuntu resolute main\n%s\n' "$MS" > "$R/etc/apt/sources.list.d/microsoft-prod.list"; go
+[ "$(D)" = "$(printf 'microsoft-prod.list.disabled\nubuntu.sources')" ]; ok $? "another source that is only a comment does not keep Microsoft's on"
 
 mk gone; rm "$U"; go; has 'Suites: resolute-security'; ok $? "a missing ubuntu.sources is written too"
 mk commented; printf '# URIs: http://archive.ubuntu.com/ubuntu/\n' > "$U"; go; has 'Suites: resolute-security'; ok $? "a source that is only a comment counts as none"
