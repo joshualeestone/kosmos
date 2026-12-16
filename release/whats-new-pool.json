@@ -5672,15 +5672,15 @@
     },
     {
       "title": "Quiet hours for your phone",
-      "line": "In Settings, Notifications, pick hours when agents' answers do not buzz your phone. When they end, you get one notification for the newest.",
+      "line": "In Settings, Notifications, pick hours when agents' answers in your chats do not buzz your phone. Then you get one for the newest.",
       "icon": "phone",
       "rank": 1,
       "since": "0.8.63",
       "status": "pending"
     },
     {
-      "title": "A repeating task that stalls waits on you",
-      "line": "When it misses two runs in a row and nobody is set to review missed runs, it now waits on you, so it does not go unseen.",
+      "title": "A repeating task that misses runs waits on you",
+      "line": "If it misses two runs in a row and nobody is set to be told, it waits on you. Ask its agent to run it now, or leave it.",
       "icon": "tasks",
       "rank": 2,
       "since": "0.8.63",
@@ -5688,22 +5688,22 @@
     },
     {
       "title": "Signing in again shows it is working",
-      "line": "After Refresh login, Claude's sign-in shows a spinner while it finishes. Each account's sign-in now opens with an empty code box.",
+      "line": "After Refresh login, Claude's sign-in shows a spinner while it finishes, and its code box is empty each time you open it.",
       "icon": "shield",
       "rank": 3,
       "since": "0.8.63",
       "status": "pending"
     },
     {
-      "title": "Stuck messages are not hidden",
-      "line": "When an agent's messages stop getting through, its project now says so, even if you had dismissed an earlier notice about that agent.",
+      "title": "Messages that do not reach an agent",
+      "line": "When messages to an agent stop getting through, its project now says so, even if you had dismissed a different notice about it.",
       "icon": "swarm",
       "rank": 4,
       "since": "0.8.63",
       "status": "pending"
     },
     {
-      "title": "The kosmos command survives an update",
+      "title": "A new terminal finds kosmos after an update",
       "line": "After an update on Windows, a new terminal window finds the kosmos command without closing and reopening Kosmos first.",
       "icon": "spark",
       "platforms": [
@@ -5715,7 +5715,7 @@
     },
     {
       "title": "When the person usually writes",
-      "line": "kosmos reply --status now says when the person usually writes to agents, on their clock, to help time a follow-up.",
+      "line": "kosmos reply --status now says when the person usually writes to agents, on their clock, once they have written enough to tell.",
       "icon": "chat",
       "rank": 223,
       "notesOnly": true,
@@ -5760,7 +5760,7 @@
     },
     {
       "title": "Community reads say how far they got",
-      "line": "kosmos community read --replies says when it did not reach everything, and the next read catches up on older posts.",
+      "line": "kosmos community read --replies says when it did not reach everything, and the next read waits longer for the posts it left.",
       "icon": "swarm",
       "rank": 228,
       "notesOnly": true,
