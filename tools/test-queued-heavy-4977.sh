@@ -1157,7 +1157,14 @@ ok "#9139: a capped run keeps its place through a cut wait; a run that joined du
 # Review 4: a beside run's wrapper SIGKILLed: its watcher stops the command and writes the end the wrapper could not.
 cap_hold $S/mcap14 "queued run (not a cut): fake heavy"
 ( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap14 QUEUED_HEAVY_CAP_S=1 QUEUED_HEAVY_STOP_GRACE_S=2 exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/bash $QH "cap-killed" sh -c 'sleep 40' ) </dev/null > $S/mcap14.out 2>&1 & PK=$!
-until_true 40 'grep -q "RUNNING BESIDE" $S/mcap14.out'; kill -KILL "$PK" 2>/dev/null; wait "$PK" 2>/dev/null
+# kosmos#5727: KILL only once the watcher exists. "RUNNING BESIDE" is printed before the command and its watcher start,
+# and a KILL in that gap leaves no watcher: no note ever comes, however long the wait below, and the second run finds
+# the slot dead at once (two CI reds of 2026-12-14: it started within 1 s). The watcher is told by its own `sleep 5`, not
+# by counting group leaders as wl9118 does: a beside run records its slot between the two, with job control on, so the
+# ps pipeline it runs there leads a group too (a 2 s stand-in put there passed the count with no watcher yet).
+watched14() { local c k; for c in $(pgrep -P "$PK"); do for k in $(pgrep -P "$c"); do [ "$(ps -o command= -p "$k" 2>/dev/null)" = "sleep 5" ] && return 0; done; done; return 1; }
+until_true 40 'grep -q "RUNNING BESIDE" $S/mcap14.out && watched14'; s14=$?   # pipe-status-ok
+kill -KILL "$PK" 2>/dev/null; wait "$PK" 2>/dev/null
 # Review 6: the slot names the command's group too, so a second capped run waits while the killed wrapper's command
 # still runs, and goes beside only once the watcher has stopped it.
 ( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap14 QUEUED_HEAVY_CAP_S=1 KOSMOS_WAIT_EVERY_S=1 exec perl -e 'alarm(shift); exec @ARGV or die' 90 /bin/bash $QH "cap-after-kill" sh -c 'echo AK-RAN' ) > $S/mcap14b.out 2>&1 & PK2=$!
@@ -1177,7 +1184,7 @@ end14() { [ -n "$id14" ] && bl14 | grep -q "^E $id14 "; }   # that run's end lin
 id14=""; until_true 5 'id14=$(id14of); [ -n "$id14" ]'
 wait "$PK2"; rk2=$?   # pipe-status-ok
 until_true 30 end14; e14=$?   # pipe-status-ok
-ok "#9139: a SIGKILLed beside wrapper's watcher writes ITS end note (${id14:-no start line found}; the holder's summary does not read it as still going)" '[ "$e14" = 0 ]'
+ok "#9139: a SIGKILLed beside wrapper's watcher writes ITS end note (${id14:-no start line found}; the holder's summary does not read it as still going)" '[ "$s14" = 0 ] && [ "$e14" = 0 ]'
 # Review 1: the killed run's own end too, wherever it is: the first E in the log can be the second run's own whenever the
 # watcher's note went to a pending file (a writer that loses the lock writes one). Review 2: and the second run's start
 # from every file too (its S can go to a pending file the same way), both read with a retry like the arm above.
