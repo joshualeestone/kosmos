@@ -19406,8 +19406,8 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#11291: what a default removal leaves behind. clearDefaultIdentity drops only the account's details from
      ~/.claude.json; Claude's saved sign-in (.credentials.json, or the Mac's Keychain) stays, on purpose (#2684: removing
      it here must not sign the person out of Claude in their own terminal). So say that, and say how to sign out. */
-  const CLAUDE_STAYS_SIGNED_IN = 'This does not sign Claude out: its saved sign-in stays on this computer, with the Claude folder and any history in it. '
-    + 'To sign Claude out too, run claude auth logout in a terminal.';
+  const CLAUDE_STAYS_SIGNED_IN = 'This does not sign Claude out: any saved sign-in stays on this computer, with the Claude folder and any history in it. '
+    + 'To sign Claude out too, run claude auth logout in a terminal; that also signs out any agent still running on the main Claude folder.';
 
   /* #2684: the recovery clause for a CLAUDE DEFAULT removal (disconnect or delete).
      The `.claude` folder is KEPT and the stopped agents' launch files already point
