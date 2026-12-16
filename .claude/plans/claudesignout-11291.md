@@ -18,5 +18,8 @@ help (`claude auth logout`). It was not run here: on the fleet Mac it could sign
 
 **Review 1:** "any saved sign-in", because there may be none; and the answers warn that the command also signs out agents
 on the main folder.
+**Review 2:** the answers name the computer ("on the computer running Kosmos"), since they are also read on a phone or a
+second computer; the sign-out sentences come last; the failed-save answer has a test; four comments and one check label
+no longer repeat the old claim.
 
 **Limits:** the Keychain half is read from the code, not tested.

@@ -45,7 +45,7 @@ function board(seed) {
         headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
       }, (res) => {
         let s = ''; res.on('data', (d) => { s += d; }); res.on('end', () => {
-          process.stdout.write(JSON.stringify({ code: res.statusCode, body: s.slice(0, 900) }));
+          process.stdout.write(JSON.stringify({ code: res.statusCode, body: s.slice(0, 4000) }));
           srv.close(); process.exit(0);
         });
       });
@@ -200,13 +200,27 @@ test('#2684 route: the DEFAULT is removed by clearing its details, and the folde
   /* kosmos#11291: the saved sign-in is left where it was, so the answer says so and never says it was cleared. */
   assert.equal(fs.readFileSync(nodePath.join(r.target, '.credentials.json'), 'utf8'), SAVED, 'Claude\'s saved sign-in is untouched');
   assert.match(String(r.json.because), /This does not sign Claude out: any saved sign-in stays on this computer/);
-  assert.match(String(r.json.because), /run claude auth logout in a terminal; that also signs out any agent still running on the main Claude folder\./);
+  assert.match(String(r.json.because), /run claude auth logout in a terminal on the computer running Kosmos; that also signs out any agent still running on the main Claude folder\./);
   assert.doesNotMatch(String(r.json.because), /cleared/);
   assert.match(String(r.json.because), /That account is removed\. Kosmos will not show it, check it or ask you to sign in to it again/);   // kosmos#10943
   assert.match(String(r.json.because), /with the Claude folder and any history in it/);
   assert.ok(fs.existsSync(r.target), 'the .claude folder is KEPT (only the account\'s details are cleared)');
   assert.ok(!JSON.parse(fs.readFileSync(nodePath.join(r.home, '.claude.json'), 'utf8')).oauthAccount,
     'the oauth identity was cleared from <home>/.claude.json');
+});
+
+test('kosmos#11291: a removal that could not be saved says so, and still says Claude is not signed out', () => {
+  const r = board(({ sb, home }) => {
+    /* A non-empty folder where the record goes: the rename onto it fails on every platform (kosmos#10913). */
+    const root = require('./engine/store').dataRootFor(process.platform, home, { AGENT_WORKFORCE_DATA: nodePath.join(sb, 'data') });
+    const blocked = nodePath.join(root, 'claude-default-removed.json');
+    fs.mkdirSync(blocked, { recursive: true });
+    fs.writeFileSync(nodePath.join(blocked, 'keep'), 'x');
+    return account(home, 'default');
+  });
+  assert.equal(r.code, 200, 'body: ' + JSON.stringify(r.json));
+  assert.match(String(r.json.because), /^That account is off the list\. We could not save that it was removed, so if a Claude session on this computer adds it back, it will show again\. This does not sign Claude out: any saved sign-in stays on this computer/);
+  assert.doesNotMatch(String(r.json.because), /cleared/);
 });
 
 test('#1659 route: a missing account is a quiet success, not an error', () => {
