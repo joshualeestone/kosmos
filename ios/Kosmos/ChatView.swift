@@ -59,7 +59,7 @@ struct ChatView: View {
     @State private var sampleGoN = 0   // kosmos#9644 step 2: bumped once by KOSMOS_SAMPLE_GOTO (Debug only)
     @State private var sampleA11yResult: String?   // kosmos#8221 slice 11: KOSMOS_SAMPLE_A11YSCROLL's result, for its check
     @State private var sampleBounceLanded = false   // kosmos#11220: KOSMOS_SAMPLE_BOUNCELAND's message has landed (Debug only)
-    static let sampleBounceLand = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_BOUNCELAND"] == "1"   // kosmos#11220
+    static let sampleBounceLandOn = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_BOUNCELAND"] == "1"   // kosmos#11220
     static var sampleEarlierAsks = 0           // kosmos#8221 slice 16: pages of earlier messages asked for in this launch
     #endif
     // kosmos#8221 slice 16: KOSMOS_SAMPLE_NOTOPFIX=1 (Debug) is the control: a landing page leaves the top showing until the list
@@ -699,7 +699,7 @@ struct ChatView: View {
     // always nil in a release build.
     private var sampleBounceLand: (() -> Void)? {
         #if DEBUG
-        if Self.sampleBounceLand { return { sampleBounceLanded = true } }
+        if Self.sampleBounceLandOn { return { sampleBounceLanded = true } }
         #endif
         return nil
     }

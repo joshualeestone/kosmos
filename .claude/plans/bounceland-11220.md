@@ -3,7 +3,7 @@
 ## Finished looks like
 On an iPhone chat at its newest message, a pull past the end that lets go and bounces back, with a message landing during
 that bounce, comes to rest with the new message wholly above the box, and the list counts the reader at the newest
-(atEnd, which is what makes later messages follow; the test checks that flag, it lands no second message). A UI test
+(atEnd, which is what makes later messages follow; the test checks where the message rests, not a second message). A UI test
 lands the message in the bounce on purpose (not by timing), checks the list says it landed there, and fails with the fix
 switched off (its control arm).
 
@@ -15,30 +15,33 @@ switched off (its control arm).
   `endSlack` (40 pt) short, sets atEnd false, and the list stops following ("New messages" for later ones).
 
 ## The change (ios/Kosmos/ChatList.swift)
-- `releasedPastEnd`: set in `scrollViewWillEndDragging` when the reader is at the end, the list is past its end and UIKit's
-  own target is the end (a release that carries on into the chat is not one). Cleared at that scroll's end, at a new drag,
-  and by a jump to the newest.
-- `landedInBounce`: set in `apply()` when rows change while `releasedPastEnd` and the list is decelerating.
-- While it is set, the bounce's frames keep the reader counted at the end (`scrollViewDidScroll`), so the chat is not told
-  "not at the end" mid-bounce. When the bounce ends (`scrolled`, "deceleration") the reader is counted at the end and put
-  at the new end (`pin()`).
+- `releasedToEnd`: set in `scrollViewWillEndDragging` when the reader is counted at the end and UIKit's own target for the
+  release is the end: a pull past the end bouncing back, or a flick from within the 40 pt slack down to the end (a release
+  that carries on up into the chat has another target and is not one). Cleared at that scroll's deceleration or drag end,
+  at a new drag, when a scroll with no finger opens, and by a jump to the newest or a go-to.
+- `landedInBounce`: set in `apply()` when rows change while `releasedToEnd` and the list is decelerating.
+- While it is set and the list is still decelerating, its frames keep the reader counted at the end
+  (`scrollViewDidScroll`), so the chat is not told "not at the end" mid-motion. When the motion ends (`scrolled`,
+  "deceleration") the reader is counted at the end and put at the new end (`pin()`).
 
 ## Test (ios/KosmosUITests/EndPullUITests.swift)
 - Debug-only `KOSMOS_SAMPLE_BOUNCELAND=1`: the list calls the chat as the finger lets go past the end; the chat adds one
-  tall sample message (300 pt, far over the 40 pt slack). The state change is made inside the pan's end, so the update
-  that adds the row runs at the end of that run-loop turn, after deceleration has begun and before its first frame. The
-  list reports through the existing sample report (`sample-a11y-scroll`) whether rows landed in the bounce and whether the
+  tall sample message (300 pt, far over the 40 pt slack). That the row lands while the list is still decelerating is not
+  assumed: the list reports it (the CONTROL below). The list reports through the existing sample report (`sample-a11y-scroll`) whether rows landed in the bounce and whether the
   reader is at the end.
-- Test: CONTROL the report says rows landed in the bounce; the sample message's bottom is at or above the box's top; the
-  report says at end true.
+- Test: CONTROL the report says rows landed in the bounce; the sample message's bottom is at or above the box's top. The
+  report's "at end" is not asserted here: with the fix on and rows landed, the list sets it itself, so it could not fail.
 - Control arm `KOSMOS_SAMPLE_NOBOUNCEKEEP=1` (the list as before): rows still land in the bounce (CONTROL), and the
   message rests below the box's top, at end false. So the check above can fail.
 - Runs on hosted Macs (no simulator on the fleet Mac), via the PR's iPhone CI.
 
 ## Accepted limits
-- A message landing in a fling's deceleration that did not start past the end (a flick down toward the newest that stops
-  short of the end) is not covered: the reader was never at the end there. Only the pull's bounce is.
-- The move to the new end at the bounce's end is a jump of up to one message, as a landing at rest already is (pin).
+- A flick from higher up in the chat (the reader not counted at the end) is not covered, even if it would have reached
+  the end: it starts as a reader's scroll, and a landing there is told by the capsule as before.
+- The deterministic test covers the pull's bounce only; the flick from within the slack takes the same code path but has
+  no test of its own.
+- The move to the new end at the motion's end is a jump of about one message (more if the content grew under a fast
+  bounce and it carried further), as a landing at rest already is (pin).
 - The existing timing-based test stays as it is; the new one is the deterministic one.
 
 ## Rejected
