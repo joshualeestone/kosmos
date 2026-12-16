@@ -956,7 +956,7 @@ const screen = (page) => page.evaluate(() => {
       'under:budget-vs-actual-icon.webp@2', 'under:refund-desk-icon.webp@1', 'page:budget-vs-actual-icon.webp@0', 'page:budget-vs-actual-icon.webp@2', 'page-phone:budget-vs-actual-icon.webp@0', 'page-phone:budget-vs-actual-icon.webp@2', 'page-phone:family-budget-icon.webp@3',
       'row:family-budget-icon.webp@3', 'page:family-budget-icon.webp@2', 'page:family-budget-icon.webp@3',
       'threes:slide-maker-tile.webp@2', 'threes-phone:slide-maker-tile.webp@2', 'threes-wide:slide-maker-tile.webp@2',
-      'threes-phone:month-end-close-tile.webp@3', 'threes-wide:refund-desk-tile.webp@3', 'shots:refund-desk-tile.webp@3', 'shots-phone:bug-triage-tile.webp@3'];
+      'threes-phone:month-end-close-tile.webp@3', 'threes-wide:refund-desk-tile.webp@3', 'shots:refund-desk-tile.webp@3', 'shots-phone:bug-triage-tile.webp@3', 'shots-phone:slide-maker-tile.webp@2'];
     const [arts, icons] = await ac.page.evaluate(() => [Object.keys(MARKET_ART).length, Object.values(MARKET_ART).filter((a) => a.icon).length]);
     for (const size of ['row', 'under', 'page', 'page-phone', 'threes', 'threes-phone', 'threes-wide', 'hero-wide', 'hero', 'hero-phone', 'pair-phone', 'pair', 'shots', 'shots-phone']) {
       const boxes = await ac.page.evaluate(async ({ art, size }) => {
