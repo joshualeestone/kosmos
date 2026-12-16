@@ -249,6 +249,38 @@ for (const kind of RENDERERS) test(`--out over an existing PNG replaces it whole
   assert.match(linked.err[0], /is a link/);
 });
 
+/* kosmos#11278: the collision is INJECTED (as engine/undo.ino-9435.test.js does), so this arm fails on every platform, not
+   only when NTFS hands out large ids. A read that does not ask for bigint gets the rounded number, as Node gives it. The win32 stand-in runs everywhere. */
+test('--out over a different file whose NUMBER id equals the PDF\'s is not refused as the PDF itself', async () => {
+  const d = fresh();
+  const src = fakePdf(d);
+  const out = path.join(d, 'keep.png');
+  fs.writeFileSync(out, 'the old picture');
+  const idSrc = 1n << 60n;
+  let idOut = idSrc + 1n;
+  assert.equal(Number(idSrc), Number(idOut), 'precondition: the two ids are equal as numbers');
+  const realStat = fs.statSync;
+  let asked = 0;
+  fs.statSync = function (p, o) {
+    const st = realStat.apply(fs, arguments);
+    const id = p === src ? idSrc : p === out ? idOut : null;
+    if (id === null) return st;
+    asked += 1;
+    return Object.assign(st, { ino: o && o.bigint ? id : Number(id) });
+  };
+  try {
+    const ok = await pdfpreview.main([src, '--out', out], rendererDeps('win32', d, draws('win32', realPng(6, 7))));
+    assert.equal(ok.code, 0, ok.err.join('\n'));
+    assert.ok(fs.readFileSync(out).equals(realPng(6, 7)));
+    // CONTROL: with the exact id equal the same call is refused, so this arm can see a match.
+    idOut = idSrc;
+    const self = await pdfpreview.main([src, '--out', out], rendererDeps('win32', d, async () => assert.fail('ran')));
+    assert.equal(self.code, 2);
+    assert.match(self.err[0], /the PDF itself/);
+  } finally { fs.statSync = realStat; }
+  assert.ok(asked >= 4, 'both files were read through the injected stat (' + asked + ' reads)');
+});
+
 test('a renderer killed for printing too much is a failure, not a timeout', { skip: !fs.existsSync('/bin/sh') && 'its renderer stand-in is a /bin/sh script' }, async () => {
   const d = fresh();
   const bin = fresh();
