@@ -6,16 +6,19 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    project and the agent was told "kosmos room reads one project at a time"), and names an unknown option. Driven through
    the CLI's own main() with an injected fetch, as tools.windows-kosmos-cli-gaps-4891 does. */
 const test = require('node:test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const assert = require('node:assert/strict');
 const cli = require('./tools/windows/kosmos-cli');
 const realHook = require('./engine/kosmos-report-hook');
 const hookStub = { resolveUrl: () => 'http://127.0.0.1:1', readBoardToken: () => 'BOARD11209', agentToken: realHook.agentToken };
 
 const AGENT = 'cd'.repeat(16);
-async function run(argv, answer) {
+async function run(argv, answer, env) {
   const calls = []; const out = []; const err = [];
   const code = await cli.main(argv, {
-    env: { KOSMOS_AGENT_TOKEN: AGENT },
+    env: env || { KOSMOS_AGENT_TOKEN: AGENT },
     hook: hookStub,
     out: (s) => out.push(s), err: (s) => err.push(s),
     fetch: async (url, init) => {
@@ -84,4 +87,23 @@ test('kosmos#11209 Windows: an unknown option is named, on either side of the pr
   const dash = await run(['room', '-drafts'], KNOWS);
   assert.equal(dash.code, 0, dash.err);
   assert.deepEqual(dash.calls.map((c) => c.route), ['/api/project/-drafts/room?as=text']);
+});
+
+test('kosmos#11209 Windows: a 404 to --post / --since keeps the room copy, as on the Mac; a plain read\'s 404 drops it (control)', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-win-roomsince-11209-'));
+  try {
+    fs.mkdirSync(path.join(home, 'app'));   // an installed layout: copies are kept only there
+    const env = { KOSMOS_AGENT_TOKEN: AGENT, KOSMOS_HOME: home };
+    const dir = path.join(home, 'state', 'room-copies');
+    const copies = () => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.txt')) : []);
+    assert.equal((await run(['room', 'proj'], () => ({ body: 'm1 leo: first look\n' }), env)).code, 0);
+    assert.equal(copies().length, 1, 'a plain read kept no copy');
+    const missing = () => ({ status: 404, body: 'There is no post m999 in this room.\n' });
+    for (const argv of [['room', 'proj', '--post', 'm999'], ['room', 'proj', '--since', 'm999']]) {
+      assert.equal((await run(argv, missing, env)).code, 1, argv.join(' '));
+      assert.equal(copies().length, 1, argv.join(' ') + ': a missing post id dropped the room copy');
+    }
+    assert.equal((await run(['room', 'proj'], () => ({ status: 404, body: 'no such project\n' }), env)).code, 1);
+    assert.equal(copies().length, 0, 'CONTROL: a plain read\'s 404 no longer drops the copy');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });

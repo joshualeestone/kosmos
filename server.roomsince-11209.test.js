@@ -5,6 +5,9 @@
  * (kosmos#8616), so an agent back after days away can catch up without a post id. A day that is not real, or anything
  * that is neither a post id nor a day, is refused; --post never takes a day.
  */
+/* Review 1: a zone east of UTC, so a midnight taken in UTC instead of on this computer's clock moves every edge below and
+   fails the day tests; on a runner whose clock is UTC the two midnights would agree and nothing would tell them apart. */
+process.env.TZ = 'Asia/Tokyo';
 require('./test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,6 +29,7 @@ const fleet = require('./test-support/fleet');
 const messages = require('./engine/messages');
 const projects = require('./engine/projects');
 const sendertoken = require('./engine/sendertoken');
+const roomarchive = require('./engine/roomarchive');
 
 let base;
 let roster;
@@ -119,4 +123,32 @@ test('kosmos#11209: a day that is not real, or a word that is neither a post id 
   assert.match(post.text, /^That is not a post id\./, post.text);
   // CONTROL: the same day as --since is read, so the refusals above are about the value, not the route.
   assert.equal((await room(pid, '&since=' + three)).status, 200);
+});
+
+test('kosmos#11209 review 1: the clock is the zone this test set (the control that makes the day edges above mean local time)', () => {
+  assert.equal(new Date(2026, 0, 1).getTimezoneOffset(), -540, 'TZ did not take: the day tests above cannot tell local midnight from UTC');
+});
+
+test('kosmos#11209 review 1: a date read past the archive says how many of the day\'s rows it holds, and shows only live rows', async () => {
+  const { pid, ids, three } = dayRoom('Since11209e');
+  // Archive everything before yesterday's midnight: the three older posts (all over a day old), not the one from now.
+  assert.equal(roomarchive.setMarker(pid, midnight(1).toISOString()).ok, true);
+  const r = await room(pid, '&since=' + three);
+  assert.equal(r.status, 200, r.text);
+  assert.ok(r.text.includes('Read by id: 1 row since ' + three + ':\n'), r.text);
+  assert.ok(r.text.includes('[kosmos] 2 rows from ' + three + ' on are in this room\'s archive and not shown here.\n'), r.text);
+  assert.ok(shown(r.text, ids[3]) && !shown(r.text, ids[1]) && !shown(r.text, ids[2]), r.text);
+});
+
+test('kosmos#11209 review 1: a row whose time cannot be read does not start the day', async () => {
+  const pid = newRoom('Since11209f');
+  const two = midnight(2);
+  const before = postsAt(pid, [new Date(two.getTime() - HOUR)])[0];
+  const badEarly = 'm' + (112090 + (++seq));
+  append({ id: badEarly, kind: 'post', from: POSTER, to: [ME], project: pid, text: 'note ' + badEarly, at: 'not a time', outcomes: {} });
+  const onDay = postsAt(pid, [new Date(two.getTime() + HOUR)])[0];
+  const r = await room(pid, '&since=' + day(two));
+  assert.equal(r.status, 200, r.text);
+  assert.ok(shown(r.text, onDay), 'the day\'s post is missing:\n' + r.text);
+  assert.ok(!shown(r.text, badEarly) && !shown(r.text, before), 'a row before the day\'s first readable time came too:\n' + r.text);
 });

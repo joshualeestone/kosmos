@@ -1940,7 +1940,9 @@ async function verbRoom(ctx, args) {
   if (paths) { try { fs.rmSync(paths.since, { force: true }); } catch (_) { /* best effort */ } }   // any ANSWERED read ends the spell (review 5)
   /* Baron's #8776 follow-up 3, as install/kosmos: refused (not signed in, not allowed, no such room), so a copy kept from
      before is not this reader's any more. A 5xx, 408 or 429 is the board, not the reader: the copy stays. */
-  if (paths && [401, 403, 404].includes(r.status)) { try { fs.rmSync(paths.file, { force: true }); } catch (_) { /* best effort */ } }
+  // kosmos#11209, as install/kosmos: a 404 to --post / --since is a post this room does not have (a typo, an archived post),
+  // not the room refused, so only a read that is not by id drops the copy on a 404.
+  if (paths && ([401, 403].includes(r.status) || (r.status === 404 && !byId))) { try { fs.rmSync(paths.file, { force: true }); } catch (_) { /* best effort */ } }
   if (r.status >= 400) return 1;
   if (copy) {
     try {
