@@ -325,7 +325,8 @@ function stampServedPlatform(pageBuffer) {
 const discover = require('./engine/discover');
 const subscription = require('./engine/subscription');
 const claudesignout = require('./engine/claudesignout');   // kosmos#11291
-let CLAUDE_SIGNING_OUT_OF = null;   // kosmos#11291: the main account as read before a sign-out that is not confirmed yet
+let CLAUDE_SIGNING_OUT_OF = null;   // kosmos#11291: { id, at }, the main account as read before a sign-out that is not confirmed yet
+const CLAUDE_SIGNING_OUT_KEPT_MS = 10 * 60 * 1000;   // long enough for a second try, short enough not to name an account changed since
 const pageCompress = require('./engine/pagecompress');
 const compressedPage = pageCompress.makePageCompressor();   // kosmos#7490
 /* 🛑 #1938: THE DISK SCAN IS HEAVIER THAN found() AND THE BOARD POLLS IT EVERY 5s.
@@ -20256,12 +20257,15 @@ const server = http.createServer(async (req, res) => {
         let signedOut = false;
         let nowWithout = '';
         if (signOut && !usedBy.length) {
-          try { CLAUDE_SIGNING_OUT_OF = accounts.identityOf(dir) || CLAUDE_SIGNING_OUT_OF; } catch { /* keep what was read before */ }
+          let now = null;
+          try { now = accounts.identityOf(dir); } catch { /* what was read before may still do */ }
+          if (now) CLAUDE_SIGNING_OUT_OF = { id: now, at: Date.now() };
+          else if (CLAUDE_SIGNING_OUT_OF && Date.now() - CLAUDE_SIGNING_OUT_OF.at > CLAUDE_SIGNING_OUT_KEPT_MS) CLAUDE_SIGNING_OUT_OF = null;
           const so = await claudesignout.signOutMain();
           if (so.state !== claudesignout.STATES.SIGNED_OUT) {
             sendJson(res, 400, withStopDone({
               error: so.because + ' So this account was not removed.' + (so.state === claudesignout.STATES.REFUSED ? ''
-                : ' Try again, or run claude auth logout in a terminal on the computer running Kosmos.'),
+                : ' To try again, press Remove and choose to sign Claude out once more, or run claude auth logout in a terminal on the computer running Kosmos.'),
               signOut: so.state,
               usedBy: [],
             }, stopReport, true));
@@ -20275,7 +20279,7 @@ const server = http.createServer(async (req, res) => {
             if (on.length) nowWithout = ` ${on.join(', ')} ${on.length === 1 ? 'is' : 'are'} on the main Claude folder, so give ${on.length === 1 ? 'it' : 'them'} another Claude account.`;
           } catch { /* the answer stands without names */ }
         }
-        const signedOutOf = signedOut ? CLAUDE_SIGNING_OUT_OF : null;
+        const signedOutOf = signedOut && CLAUDE_SIGNING_OUT_OF ? CLAUDE_SIGNING_OUT_OF.id : null;
         if (signedOut) CLAUDE_SIGNING_OUT_OF = null;
         // A removal that fails after the sign-out says the sign-out happened.
         const removalFailed = (why) => (signedOut ? { error: 'Claude is signed out, but this account was not removed from Kosmos: ' + why, signOut: claudesignout.STATES.SIGNED_OUT } : { error: why });

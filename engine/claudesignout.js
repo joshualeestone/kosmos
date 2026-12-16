@@ -5,8 +5,7 @@
  *
  * Removing the main account in Kosmos clears the account's details and keeps Claude's saved sign-in on purpose (#2684).
  * This is the separate act a person can choose: Claude's own `auth logout`, then Claude's own `auth status`, which reads the
- * saved sign-in itself (measured with a file sign-in on 2.1.349: details without a sign-in answer "not signed in", a
- * sign-in without details answers "signed in").
+ * saved sign-in itself and not the account's details.
  *
  * signOutMain() -> { state, because }, never throws:
  *   'signed_out'  Claude answered that it is not signed in, after the logout or already before it (`already: true`)
