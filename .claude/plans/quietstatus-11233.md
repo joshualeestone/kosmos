@@ -8,9 +8,12 @@ both slices touch that route.
 ## Decisions
 
 - **The line:** while quiet hours hold, `--status` ends with "It is your person's quiet hours until 7am their time: a
-  reply sent now reaches their conversation at once, but does not buzz their phone before then. When quiet hours end,
-  one notification goes, for the newest answer they have not answered, or seen on a Mac." The second sentence is slice
-  2's, so an agent is never told its own reply will buzz at the end (review round 1: "until then" read that way). It
+  reply sent now reaches their conversation at once, but does not buzz their phone before then. Only answers wait: a
+  notice that you need them still buzzes. When quiet hours end, one notification can go, for the newest answer they
+  have not answered, or seen on a Mac." The last sentence is shared with slice 2's send-time sentence (`AT_THE_END`),
+  so an agent is never told its own reply will buzz at the end (review round 1: "until then" read that way), and it
+  says "can go" because a restart during quiet hours, or notices switched off meanwhile, drops it (review round 2).
+  The middle sentence keeps an agent from reading the line as "the phone is silent": only replies are held. It
   names the end `endsAt` gives on the person's clock (with minutes when the end is not on the hour), computed once for
   the text and the JSON, on the hold's own clock (`phonenotify.now()`).
   Outside the hours, or with them off, nothing is added, so the status reads exactly as before.

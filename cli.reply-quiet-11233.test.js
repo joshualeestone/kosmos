@@ -63,13 +63,13 @@ function withStubBoard(reply, fn) {
 
 const envFor = (port) => ({ PATH: process.env.PATH, HOME, TMPDIR: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42', AGENT_WORKFORCE_DATA: DATA, KOSMOS_HOME: HOME });
 
-const SENTENCE = "It is your person's quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.";
+const SENTENCE = "It is your person's quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac.";
 
 test('#11233: the quiet sentence follows Sent, before a pin line; none without the key', { skip: SKIP_POSIX_SHELL }, async () => {
   await withStubBoard(JSON.stringify({ kept: true, quiet: SENTENCE }), async (port) => {
     const out = await runCli(['reply', 'Done.'], envFor(port));
     assert.equal(out.code, 0, out.stdout + out.stderr);
-    assert.match(out.stdout, /Sent\. It is in their conversation with you\.\n *It is your person's quiet hours until 7am their time, so their phone is not buzzed for it now\. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac\./);
+    assert.match(out.stdout, /Sent\. It is in their conversation with you\.\n *It is your person's quiet hours until 7am their time, so their phone is not buzzed for it now\. When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac\./);
   });
   await withStubBoard(JSON.stringify({ kept: true, quiet: SENTENCE, pinned: { ok: true } }), async (port) => {
     const out = await runCli(['reply', 'Ship', '--pin', 'Thursday.'], envFor(port));
