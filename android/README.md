@@ -17,8 +17,8 @@ This was the Android store shell for Kosmos: a **Trusted Web Activity
 (TWA)**, a thin, Google-blessed native app that opens Kosmos full-screen with no
 browser chrome, starting at the Kosmos+ sign-in page (`login.kosmosplus.com`). Almost all of it
 comes from `androidbrowserhelper` (a launcher activity and a notification
-delegation service) plus a few configuration values. The app code is
-`KosmosLauncherActivity`, `OpenAddressActivity`, the address rule (`AddressChoice`) and
+delegation service) plus a few configuration values. The app code was
+`KosmosLauncherActivity` (removed in #11304), `OpenAddressActivity`, the address rule (`AddressChoice`) and
 `HandoffNonce`, which open the person's own board full
 screen after sign-in (see "Opening your own Kosmos" below).
 
@@ -45,10 +45,10 @@ android/
 ├── app/
 │   ├── build.gradle                                   AGP 8.13.0, compile/target SDK 36
 │   └── src/main/
-│       ├── AndroidManifest.xml                        LauncherActivity + push delegation
+│       ├── AndroidManifest.xml                        MainActivity + push delegation
 │       ├── res/mipmap-anydpi-v26/                     adaptive + round launcher icons
 │       ├── res/drawable*/                              K foreground, splash + push icon
-│       ├── res/xml/filepaths.xml                       shares the TWA splash with Chrome
+│       ├── res/xml/filepaths.xml                       chat files for ChatFileOpener
 │       ├── res/values*/                               light/dark system-bar + splash colours
 │       └── res/values/strings.xml                     ← the ONLY file to edit to repoint
 │                                                        (origin: login.kosmosplus.com)
@@ -76,10 +76,9 @@ Android 12 and later also use the platform splash-screen attributes. The launche
 the `FileProvider` now shares only chat files (`ChatFileOpener`).
 
 The status and navigation bars match the board tokens: `#faf9f7` in light mode
-and `#0c0d0f` in dark mode. Both the activity theme and the TWA metadata read
-qualified activity colours. The TWA dark metadata uses separate, explicit dark
-resource IDs so Chrome receives `#0c0d0f` instead of reusing the light metadata
-ID. The navy page content does not change between the evidence panels. The mode
+and `#0c0d0f` in dark mode. Both the activity theme and the colour scheme `OpenAddressActivity` gives
+its TWA read qualified colours, with separate, explicit dark resource IDs so
+Chrome receives `#0c0d0f` instead of reusing the light one. The navy page content does not change between the evidence panels. The mode
 proof is the Android-controlled top and bottom bars switching from the light
 theme surface with dark controls to the near-black surface with light controls.
 
@@ -344,11 +343,6 @@ coordinator itself. A chosen address that fails, or is not among the account's
 addresses, or comes with a malformed token, is ignored and the sign-in page stays as it was. The rule
 is plain Java with JVM tests: `./gradlew :app:testDebugUnitTest`.
 
-The nonce is replaced whenever the launcher starts the sign-in page again (a relaunch,
-or a link to the sign-in page opened while the app is running). A sign-in page that was
-already open then holds the old one, and its next open is a Custom Tab. That fails
-safe, but nothing says so on screen.
-
 If Chrome refuses to follow the `intent://` link, the page notices it is still on
 screen after a moment, says so, and the next tap opens the address in the browser view
 with the URL bar.
@@ -369,7 +363,7 @@ so a full-screen open is shown for a Play install only.
   android.intent.action.VIEW -d 'kosmos-open://open' --es address <name>.kosmosplus.com
   --es addresses <name>.kosmosplus.com --es kst x`) shows a Custom Tab with the URL bar.
 - A refused open (the `kosmos-open` command above with `--es address evil.example.com`) does
-  nothing, and the sign-in page's next "Open my Kosmos" still goes full screen.
+  nothing.
 
 ## Performance measurements
 
