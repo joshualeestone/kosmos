@@ -134,10 +134,11 @@ test('a rolled-over conversation is read back to the window and no further, and 
   const placed = { state: chat.DELIVERY.PLACED };
   const now = Date.now();
   const before = chat.personWritesSince(now - ah.WINDOW_MS, now).times.length;
-  // 2100 rows roll the file over twice. The first 1000 are 20 days old, so the earlier set-aside file holds nothing in
-  // the window; every 10th row is the person's.
+  // 2100 rows roll the file over twice. The first 1500 are 20 days old: the earlier set-aside file holds nothing in the
+  // window, and the later one's own rows start before it, so the walk need not go past the later one. Every 10th row
+  // is the person's.
   for (let i = 0; i < 2100; i += 1) {
-    const at = new Date(i < 1000 ? now - 20 * 86400000 + i * 60000 : now - (2100 - i) * 60000).toISOString();
+    const at = new Date(i < 1500 ? now - 20 * 86400000 + i * 60000 : now - (2100 - i) * 60000).toISOString();
     chat.appendMessage(chat.DIRECT, 'roll', i % 10 === 0 ? { text: 'p' + i, at, delivery: placed } : { text: 'a' + i, at, from: 'roll', delivery: placed });
   }
   const live = chat.readThread(chat.DIRECT, 'roll');
@@ -145,7 +146,50 @@ test('a rolled-over conversation is read back to the window and no further, and 
   const since = now - ah.WINDOW_MS;
   assert.equal(chat.asideChain(chat.DIRECT, 'roll', true, live.continues, live.projectBornAt || null).length, 2, 'two files were set aside');
   assert.equal(chat.asideChain(chat.DIRECT, 'roll', true, live.continues, live.projectBornAt || null, since).length, 1,
-    'the walk stops at the first file that reaches back past the window');
+    'the walk stops at the first file whose own rows reach back past the window');
   const after = chat.personWritesSince(since, now).times.length;
-  assert.equal(after - before, 110, 'the person\'s 110 rows in the window, none twice, none from 20 days ago');
+  assert.equal(after - before, 60, 'the person\'s 60 rows in the window, none twice, none from 20 days ago');
+});
+
+test('the window edge falls inside rows a rollover carried: the walk reads on, so none of them is lost', () => {
+  const placed = { state: chat.DELIVERY.PLACED };
+  const now = Date.now();
+  const before = chat.personWritesSince(now - ah.WINDOW_MS, now).times.length;
+  // Rows before 950 are 20 days old. The later set-aside file starts with rows carried from the earlier one (its first
+  // carried row is old, its last ones are in the window), and its own rows are all in the window.
+  for (let i = 0; i < 2100; i += 1) {
+    const at = new Date(i < 950 ? now - 20 * 86400000 + i * 60000 : now - (2100 - i) * 60000).toISOString();
+    chat.appendMessage(chat.DIRECT, 'edge', i % 10 === 0 ? { text: 'p' + i, at, delivery: placed } : { text: 'a' + i, at, from: 'edge', delivery: placed });
+  }
+  const after = chat.personWritesSince(now - ah.WINDOW_MS, now).times.length;
+  assert.equal(after - before, 115, 'rows 950 to 2099, every 10th: 115, none twice');
+});
+
+test('a message written after a reading is counted by the next one (the per-file cache follows the file)', () => {
+  const placed = { state: chat.DELIVERY.PLACED };
+  const now = Date.now();
+  const since = now - ah.WINDOW_MS;
+  chat.appendMessage(chat.DIRECT, 'cache', { text: 'one', at: new Date(now - 3600000).toISOString(), delivery: placed });
+  const before = chat.personWritesSince(since, now).times.length;
+  assert.equal(chat.personWritesSince(since, now).times.length, before, 'the same answer twice');
+  chat.appendMessage(chat.DIRECT, 'cache', { text: 'two', at: new Date(now - 1800000).toISOString(), delivery: placed });
+  assert.equal(chat.personWritesSince(since, now).times.length, before + 1);
+});
+
+test('an unreadable room log is said, not read as no room posts', () => {
+  const log = path.join(store.ROOT, 'messages.jsonl');
+  const aside = log + '.away-11233';
+  const now = Date.now();
+  assert.equal(ah.personTimes(now).unreadable, 0, 'CONTROL: readable');
+  fs.renameSync(log, aside);
+  fs.mkdirSync(log);   // anything but a regular file in the log's place is unreadable on every platform (#9279)
+  try {
+    const got = ah.personTimes(now);
+    assert.equal(got.unreadable, 1);
+    assert.ok(got.times.length > 0, 'the direct messages are still read');
+    assert.match(ah.forStatus(now).text, /some of their messages could not be read/);
+  } finally {
+    fs.rmdirSync(log);
+    fs.renameSync(aside, log);
+  }
 });

@@ -13,20 +13,29 @@ agents how to use it. Urgent notices are out of scope.
   data.
 - **Clock:** the board's `timezone` setting (validTimeZone), else this computer's zone.
 - **Reading:** hours bucketed on that clock. The busiest hours holding 80% of the messages are kept, plus any hour
-  exactly as busy as the least busy kept one (so equal hours are never split by hour number). An empty hour between
-  two kept hours is joined in. Runs are joined at their closest gaps until at most three remain. Fewer than 10
-  messages: no reading, "cannot tell yet".
+  exactly as busy as the least busy kept one (so equal hours are never split by hour number). A single hour left out
+  between two kept hours is joined in. Past three runs, two runs at most two hours apart are joined; otherwise the run
+  with the fewest messages is dropped (a wide gap is never bridged, so a stray late message cannot stretch a range
+  over the night). Ranges holding under half the messages: no usual time ("scattered"). Fewer than 10 messages: no
+  reading, "cannot tell yet". A source that could not be read is said in the line.
 - **Where:** `kosmos reply --status` (GET /api/inbox?status=1), as one more line on both CLIs (both print the board's
   text, so neither CLI changes), and `active` in the JSON form.
-- **Instructions:** the timing line in engine/defaults.js gains: --status also says when they usually write; time a
-  re-ask that can wait for those hours (kosmos remind can wake you); never hold back an urgent message for it.
+- **Advice:** in the --status line itself, after a reading with ranges: a re-ask that can wait is best sent then
+  (kosmos remind can wake you); never hold back an urgent message for it. Only there: "any hour", "scattered" and
+  "cannot tell yet" give no hour to aim for. The agent instructions are NOT edited: they are at the #8735 size
+  ceiling and a change is a new doctrine version for every agent; they already send an agent to --status before a
+  re-ask (decision on the card, issuecomment-7762981341).
+- **Cost:** --status reads every direct conversation. Each thread's person times are kept per file while its size
+  and modification time are unchanged; the rollover walk stops at the first set-aside file whose own rows reach back
+  past the window (asideChain's optional `until`).
 
 ## Files
 - engine/activehours.js (new): clockOf, personTimes, readingOf, sentence, forStatus.
-- engine/chat.js: personWritesSince(since, now).
-- server.js: the --status route appends the paragraph; JSON gains `active`.
-- engine/defaults.js: the instruction sentence.
-- Tests: engine/activehours-11233.test.js (pure reading arms with controls, personTimes over real files, rollover),
+- engine/chat.js: personWritesSince(since, now) with its per-file cache; asideChain's optional `until`.
+- server.js: the --status route appends the paragraph; JSON gains `active` (enough, messages, anyHour, scattered,
+  partial, ranges, inside, timezone).
+- Tests: engine/activehours-11233.test.js (pure reading arms with controls, personTimes over real files, rollover
+  walk bound and the carried-row edge, the cache, an unreadable room log),
   server.activehours-11233.test.js (route text and JSON, zone control); server.reply-status-9810.test.js's
   end-anchored assertions accept the new last line.
 
