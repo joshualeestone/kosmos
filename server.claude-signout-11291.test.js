@@ -182,3 +182,19 @@ test('kosmos#11291: the Delete door signs out the same way', () => {
   assert.deepEqual([o.r.code, o.r.logouts, o.r.json.removed, o.r.json.signedOut, o.r.listed], [200, 1, true, true, false]);
   assert.match(o.r.json.because, /Claude is signed out on the computer running Kosmos too/);
 });
+
+test('kosmos#11291: a removal that fails after the sign-out says Claude is signed out, on both doors', () => {
+  const o = drive(`
+    const acc = require(${JSON.stringify(nodePath.join(REPO, 'engine', 'accounts.js'))});
+    acc.forgetAccount = () => ({ ok: false, forgotten: false, because: 'stub: could not write' });
+    acc.removeAccount = () => ({ ok: false, removed: false, because: 'stub: could not write' });
+    out.plain = await del({ dir: DIR }, PERSON);
+    out.forget = await del({ dir: DIR, signOut: true }, PERSON);
+    out.remove = await del({ dir: DIR, remove: true, signOut: true }, PERSON);
+  `);
+  assert.deepEqual([o.plain.code, o.plain.json.error, o.plain.json.signOut], [400, 'stub: could not write', undefined], 'CONTROL');
+  for (const k of ['forget', 'remove']) {
+    assert.deepEqual([o[k].code, o[k].json.signOut], [400, 'signed_out'], k);
+    assert.equal(o[k].json.error, 'Claude is signed out, but this account was not removed from Kosmos: stub: could not write', k);
+  }
+});

@@ -20276,6 +20276,8 @@ const server = http.createServer(async (req, res) => {
         }
         const signedOutOf = signedOut ? CLAUDE_SIGNING_OUT_OF : null;
         if (signedOut) CLAUDE_SIGNING_OUT_OF = null;
+        // A removal that fails after the sign-out says the sign-out happened.
+        const removalFailed = (why) => (signedOut ? { error: 'Claude is signed out, but this account was not removed from Kosmos: ' + why, signOut: claudesignout.STATES.SIGNED_OUT } : { error: why });
         const leftBehind = signedOut ? CLAUDE_SIGNED_OUT_TOO + nowWithout : CLAUDE_STAYS_SIGNED_IN;
 
         if (remove) {
@@ -20292,7 +20294,7 @@ const server = http.createServer(async (req, res) => {
             let dirStillThere = false;
             try { dirStillThere = fs.existsSync(dir); } catch { dirStillThere = false; }
             sendJson(res, 400, withStopDone(
-              { error: gone.because, usedBy: gone.usedBy || [], ...(stopUnavailable ? { stopUnavailable: true } : {}) },
+              { ...removalFailed(gone.because), usedBy: gone.usedBy || [], ...(stopUnavailable ? { stopUnavailable: true } : {}) },
               stopReport, dirStillThere,
             ));
             return;
@@ -20326,7 +20328,7 @@ const server = http.createServer(async (req, res) => {
         const out = accounts.forgetAccount(dir, usedBy, signedOutOf);
         if (!out.ok) {
           sendJson(res, 400, withStopDone(
-            { error: out.because, usedBy: out.usedBy || [], ...(stopUnavailable ? { stopUnavailable: true } : {}) },
+            { ...removalFailed(out.because), usedBy: out.usedBy || [], ...(stopUnavailable ? { stopUnavailable: true } : {}) },
             stopReport, true,
           ));
           return;

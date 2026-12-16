@@ -35692,6 +35692,8 @@ async function paintAccounts(opts) {
          "Disconnect?", which is the WCAG 2.5.3 defect this line was written to
          fix, arriving again through a second state the original could not see. */
       btn.setAttribute('aria-label', on ? btn.textContent + ' ' + REST_LABEL : REST_LABEL);
+      // kosmos#11291: the choice below is named here, because a screen reader stays on this button.
+      if (on && soBox && !btn.disabled) btn.setAttribute('aria-label', btn.getAttribute('aria-label') + '. The next control can also sign Claude out');
     };
     btn.addEventListener('blur', (e) => { if (!(soBox && e && e.relatedTarget && soBox.contains(e.relatedTarget))) disarm(); });
     const disarm = () => { if (!btn.disabled) { armed = false; stopFor = null; moveTo = null; btn.textContent = REST; btn.classList.remove('armed'); armLabel(false); soShow(false); } };
