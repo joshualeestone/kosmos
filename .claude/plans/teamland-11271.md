@@ -12,7 +12,8 @@ Found on the second walk of public 0.8.62 for #11093.
 ## Decisions
 - Follow the place in the list, not the pixel position: the list scrolls inside different containers in the two layouts,
   and a place does not move while a smooth scroll is running.
-- Scroll to the topmost new card, as before.
+- Scroll to the topmost new card, as before, so the rest of the team shows below it. Focus stays on the agent it was given
+  to, so after a re-sort the two can be different new agents. Accepted: the next Tab brings the focused card into view.
 - A card the re-sort MOVES loses keyboard focus just as a redrawn one does, but was still connected, so nothing gave it
   back. Focus now returns to it in both cases (review round 1).
 - Rejected: waiting for the re-sort before the first scroll. It can take several seconds, or never come when the list is
@@ -25,8 +26,8 @@ Found on the second walk of public 0.8.62 for #11093.
 - `render-teamcreate-4557.js`: 12 agents already there (40 in the list view), 390 wide. Nobody touches the page: a new agent
   is on screen and focused after the re-sort, in the card and list views (a phone through Kosmos+ always shows the list). The person presses a key first: the page is left alone.
 - `render-guidedsetup-10405.js`: the line stays for another question's answer and for spaces, and goes for a real answer.
-- `render-marketplace-10403.js`: See All is at least 4.5:1 in both themes. Its README row is not edited, because two parked
-  PRs (#11117, #11210) edit that same one-line row.
+- `render-marketplace-10403.js`: See All is at least 4.5:1 in both themes. Two parked PRs (#11117, #11210) edit the same
+  one-line README row; whichever lands second rebases.
 - All three were run against main's page as the control: each new check fails there, in both browsers (See All in light only).
 - The focus assertion fails in both browsers and both views with the focus change taken out.
 - One line carried for Mona Lisa (#11201): the corner check failed in a real Chromium window at 2x because of the Refund Desk
