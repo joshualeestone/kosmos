@@ -11789,6 +11789,9 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 #firstrun .fr-body[data-edge="b"] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent); }
 #firstrun .fr-code-row { scroll-margin-bottom: 44px; }   /* kosmos#8783: a reveal stops 44px above the edge, clear of the 32px fade */
+/* kosmos#11254: the lines that say why a provider could not be connected, for frRevealReason: clear of the same fade. */
+#fr-openai-msg, #fr-openai-confirm-msg, #fr-gemini-msg, #fr-gemini-confirm-msg, #fr-gemini-sub-code,
+#fr-grok-msg, #fr-grok-confirm-msg, #fr-muse-say { scroll-margin: 12px 0 44px; }
 #firstrun .fc-head { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 26px; }
 #firstrun .fc-k { width: 42px; height: 42px; flex: 0 0 42px; display: block; border-radius: 10px; }
 #firstrun .fr-segs { gap: 8px; margin-bottom: 34px; }
@@ -40422,6 +40425,7 @@ function grokSubDriver(o) {
   let gen = 0;
   const el = (k) => document.getElementById(o.ids[k]);
   const say = (t) => { const m = o.msg(); if (m) m.textContent = t; };
+  const fail = (t) => { say(t); if (typeof frRevealReason === 'function') frRevealReason(o.msg()); };   // kosmos#11254
   const stopPoll = () => { if (poll) { clearInterval(poll); poll = null; } };
   const cancelOnEngine = (id) => fetch('/api/accounts/grok/subscription/cancel', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: id }),
@@ -40450,13 +40454,13 @@ function grokSubDriver(o) {
     reset();
     if (id) cancelOnEngine(id);
   }
-  function finish(text) {
+  function finish(text, failed) {
     /* Stop and the link vanish with the sign-in; focus on either goes back to the button that
        starts one, not to the page body. */
     const a = document.activeElement;
     const had = !!a && (a === el('cancel') || a === el('open'));
     stopPoll(); session = null; reset();
-    if (text != null) say(text);
+    if (text != null) (failed ? fail : say)(text);
     if (had) { const g = el('go'); if (g) g.focus(); }
   }
   function watch(mine) {
@@ -40469,7 +40473,7 @@ function grokSubDriver(o) {
       try { r = await fetch('/api/accounts/grok/subscription/status?sessionId=' + encodeURIComponent(id), { cache: 'no-store' }); }
       catch { return; }   // a network blip: keep polling
       if (mine !== gen || session !== id) return;
-      if (r.status === 404) { finish('That sign-in expired. Nothing changed; you can try again.'); return; }
+      if (r.status === 404) { finish('That sign-in expired. Nothing changed; you can try again.', true); return; }
       if (!r.ok) return;
       const out = await r.json().catch(() => null);
       if (!out || mine !== gen || session !== id) return;
@@ -40479,11 +40483,11 @@ function grokSubDriver(o) {
         /* The account exists on the engine now; a screen that fails to repaint must say so,
            never sit on "Checking the connection…". */
         try { await o.onConnected(out.account || null); }
-        catch { say(o.repaintFailed); }   // each caller says where the account will show
+        catch { fail(o.repaintFailed); }   // each caller says where the account will show
         return;
       }
       if (out.state === 'cancelled') { finish('Sign-in stopped.'); return; }
-      if (out.state === 'error') { finish((pjSentence(out.error) || 'That sign-in did not finish.') + ' You can try again.'); return; }
+      if (out.state === 'error') { finish((pjSentence(out.error) || 'That sign-in did not finish.') + ' You can try again.', true); return; }
       say(GROK_SUB_SAY[out.state] || 'Signing in…');
     }, 1200);
   }
@@ -40502,7 +40506,7 @@ function grokSubDriver(o) {
       });
       out = await res.json().catch(() => null);
     } catch {
-      if (mine === gen) { if (go) { go.disabled = false; go.hidden = false; } say('We could not reach Kosmos to start that sign-in. Try again.'); }
+      if (mine === gen) { if (go) { go.disabled = false; go.hidden = false; } fail('We could not reach Kosmos to start that sign-in. Try again.'); }
       return;
     }
     if (mine !== gen) { if (res.ok && out && out.sessionId) cancelOnEngine(out.sessionId); return; }
@@ -40512,7 +40516,7 @@ function grokSubDriver(o) {
          Settings' Add does, rather than telling the person to choose Grok again (re-choosing the
          provider already chosen fires nothing). A caller with no box is told plainly. */
       if (out && out.needsRunner && o.onMissing) { say(''); o.onMissing(); return; }
-      say(out && out.needsRunner ? grokMissingTool() : (pjSentence(out && (out.error || out.because)) || 'We could not start that sign-in.'));
+      fail(out && out.needsRunner ? grokMissingTool() : (pjSentence(out && (out.error || out.because)) || 'We could not start that sign-in.'));
       return;
     }
     session = out.sessionId;
@@ -40673,6 +40677,7 @@ function museSigninFlow(prefix, opts) {
   const needsInstall = () => !!(opts && opts.needsInstall && opts.needsInstall());
   const el = (x) => document.getElementById(prefix + x);
   const say = (t) => { const m = el('say'); if (m) m.textContent = t; };   // named 'say': the surface gate maps the usual name to other checks
+  const fail = (t) => { say(t); if (typeof frRevealReason === 'function') frRevealReason(el('say')); };   // kosmos#11254
   const stopPoll = () => { if (poll) { clearInterval(poll); poll = null; } };
   // Each address written out whole (#3957 reads every page fetch's URL as a literal).
   const post = (which, body) => {
@@ -40725,11 +40730,11 @@ function museSigninFlow(prefix, opts) {
     // #4569: an expired code waits on the person pressing Get a new code; while a code is live Kosmos is still polling Meta.
     const sp = el('spin'); if (sp) sp.hidden = st.state === 'expired';
   }
-  function finish(text) {
+  function finish(text, failed) {
     // reset() hides each row through hideRow, which moves focus off a control that is going.
     // #6004: an install left behind keeps running on the board; a new press joins that same run (one shared run).
     gen += 1; stopPoll(); id = null; installing = false; reset();
-    if (text != null) say(text);
+    if (text != null) (failed ? fail : say)(text);
   }
   function watch(mine) {
     stopPoll();
@@ -40740,8 +40745,8 @@ function museSigninFlow(prefix, opts) {
       catch { return; }   // a network blip: keep polling
       if (mine !== gen || !st) return;
       // No sign-in at all (the board restarted, say): not "another one started" (round 1).
-      if (!st.id || st.state === 'idle') { finish('That sign-in ended before it finished. You can try again.'); label('Try again'); return; }
-      if (st.id !== id) { finish('Another sign-in started, so this one ended.'); label('Try again'); return; }
+      if (!st.id || st.state === 'idle') { finish('That sign-in ended before it finished. You can try again.', true); label('Try again'); return; }
+      if (st.id !== id) { finish('Another sign-in started, so this one ended.', true); label('Try again'); return; }
       show(st);
       if (st.state === 'done') {
         finish('');
@@ -40758,11 +40763,14 @@ function museSigninFlow(prefix, opts) {
       if (st.state === 'failed' || st.state === 'stopped') {
         const why = pjSentence(st.because) || 'That sign-in did not finish.';
         // Reasons that already say to start again are not told twice (round 5).
-        finish(/again\.?$/.test(why) ? why : why + ' You can try again.');
+        finish(/again\.?$/.test(why) ? why : why + ' You can try again.', true);
         label('Try again');
         return;
       }
-      say(st.state === 'stuck' ? (pjSentence(st.because) || MUSE_SAY.starting) : (MUSE_SAY[st.state] || MUSE_SAY.starting));
+      const now = st.state === 'stuck' ? (pjSentence(st.because) || MUSE_SAY.starting) : (MUSE_SAY[st.state] || MUSE_SAY.starting);
+      const m = el('say');
+      // kosmos#11254: brought into view when it first appears, never again by this once-a-second read
+      if ((st.state === 'stuck' || st.state === 'expired') && m && m.textContent !== now) fail(now); else say(now);
     }, 1200);
   }
   async function start() {
@@ -40776,7 +40784,7 @@ function museSigninFlow(prefix, opts) {
     say(MUSE_SAY.starting);
     let res; let out = null;
     // A refused or failed start re-arms the button and gives it focus back (round 1: it was disabled under focus).
-    const rearm = (t) => { if (spin) spin.hidden = true; if (go) { go.disabled = false; go.textContent = 'Try again'; go.focus(); } say(t); };
+    const rearm = (t) => { if (spin) spin.hidden = true; if (go) { go.disabled = false; go.textContent = 'Try again'; go.focus(); } fail(t); };
     try { res = await post('start', {}); out = await res.json().catch(() => null); }
     catch { if (mine === gen) rearm('We could not reach Kosmos to start that sign-in. Try again.'); return; }
     if (mine !== gen) { if (res.ok && out && out.id) post('stop', { id: out.id }).catch(() => {}); return; }
@@ -40806,10 +40814,10 @@ function museSigninFlow(prefix, opts) {
     retrying = true;
     let res; let out = null;
     try { res = await post('retry', { id: was }); out = await res.json().catch(() => null); }
-    catch { retrying = false; if (mine === gen && id === was) say('We could not reach Kosmos to ask for a new code. Try again.'); return; }
+    catch { retrying = false; if (mine === gen && id === was) fail('We could not reach Kosmos to ask for a new code. Try again.'); return; }
     retrying = false;
     if (mine !== gen || id !== was) return;
-    if (!res.ok) { say(pjSentence(out && (out.error || out.because)) || 'We could not ask for a new code.'); return; }
+    if (!res.ok) { fail(pjSentence(out && (out.error || out.because)) || 'We could not ask for a new code.'); return; }
     hideRow('retry-row');
     say(MUSE_SAY.starting);
   }
@@ -40837,14 +40845,14 @@ function museSigninFlow(prefix, opts) {
       // No answer is not a failure: the install runs on the board and may still be going. A second press shares that run.
       // Labelled for what it does: a press installs, and joins the board's install if one is still running.
       if (go) { go.textContent = 'Install Muse Code'; go.focus(); }
-      say('Muse Code may still be installing. Pressing Install Muse Code again joins that install, or starts it if it stopped.');
+      fail('Muse Code may still be installing. Pressing Install Muse Code again joins that install, or starts it if it stopped.');
       return;
     }
     if (!out.ok) {
       // A refusal a retry cannot change offers nothing to press (as Antigravity's goes to Check again, not Try again).
       // kosmos#5953: Windows's own (a pinned AGENT_WORKFORCE_MUSE_BIN: "another Muse Code") cannot change on a retry either.
       const stuck = /different home|switched off|not available|another Muse Code/.test(out.error || out.because || '');
-      say(pjSentence(out.error || out.because) || 'We could not install Muse Code just now.');
+      fail(pjSentence(out.error || out.because) || 'We could not install Muse Code just now.');
       if (go) {
         if (stuck) { const m = el('say'); if (m) { m.tabIndex = -1; m.focus(); } go.hidden = true; }   // focus to the reason first, never stranded
         else { go.textContent = 'Try again'; go.focus(); }
@@ -41378,7 +41386,7 @@ function agySubDriver(pre, onReady) { return {
       if (st && st.id && st.id !== this.signinId) {
         // Another tab started a sign-in since: that one is its to follow, not this step's.
         this.signing = false; this.rows(false, false); this.next = 'open';
-        this.say('A sign-in started somewhere else, so this one stopped.', 'Sign in with Google', false);
+        this.fail('A sign-in started somewhere else, so this one stopped.', 'Sign in with Google', false);
         return;
       }
       const state = st && st.state;
@@ -41401,7 +41409,8 @@ function agySubDriver(pre, onReady) { return {
         /* Keyed on how many codes Antigravity has refused, not on the words: a second refusal reads the
            same as the first and must bring the cursor back too (round 7). */
         const refusalMark = String(st.refusals || 0) + '|' + (st.because || '');
-        if (focusedFor === null || refusalMark !== focusedFor) { const i = this.el('paste'); if (i) i.focus(); focusedFor = refusalMark; }
+        if (focusedFor === null || refusalMark !== focusedFor) { const i = this.el('paste'); if (i) i.focus(); focusedFor = refusalMark;
+          if (st.because && !this.codeError && typeof frRevealReason === 'function') frRevealReason(this.el('code')); }   // kosmos#11254: the refusal, once
       } else if (state === 'terms' && this.answeredFor === this.signinId) {
         this.rows(false, false);   // answered: a poll that left before the answer landed does not ask again (round 2)
       } else if (state === 'terms') {
@@ -41436,7 +41445,7 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'stuck' && st.shown && st.showFailed) {
         // The window did not open: say so and offer it again (round 10).
         this.rows(false, true);
-        this.say('Kosmos could not open the sign-in window. Try Show the sign-in window again, or Stop.', '', false);
+        this.fail('Kosmos could not open the sign-in window. Try Show the sign-in window again, or Stop.', '', false, true);
       } else if (state === 'stuck' && st.shown) {
         // The window is open and the person drives it: no second Show (each would open another window).
         this.rows(false, false);
@@ -41446,7 +41455,7 @@ function agySubDriver(pre, onReady) { return {
           : 'The sign-in window is open. Finish it there; Kosmos notices when you are done.', '', false);
       } else if (state === 'stuck') {
         this.rows(false, true);
-        this.say(frCap((st && st.because) || 'Antigravity is showing a step Kosmos does not recognise') + '. Show the sign-in window to finish it yourself.', '', false);
+        this.fail(frCap((st && st.because) || 'Antigravity is showing a step Kosmos does not recognise') + '. Show the sign-in window to finish it yourself.', '', false, true);
       } else if (state === 'done') {
         this.signing = false; this.rows(false, false);
         this.next = 'check';
@@ -41458,7 +41467,7 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'failed' || state === 'stopped' || state === 'idle') {
         this.signing = false; this.rows(false, false);
         this.next = 'open';
-        this.say(state === 'failed' ? frCap((st && st.because) || 'The sign-in did not finish') + '.' : 'The sign-in stopped.', 'Sign in with Google', false);
+        this.fail(state === 'failed' ? frCap((st && st.because) || 'The sign-in did not finish') + '.' : 'The sign-in stopped.', 'Sign in with Google', false);
         return;
       } else if (!st || typeof state !== 'string') {
         this.say('Waiting for Kosmos to answer…', '', false);   // no answer, or one that is not a state
@@ -41472,7 +41481,7 @@ function agySubDriver(pre, onReady) { return {
     if (this.winId) return this.winCode();   // #3568 (Windows): its own sign-in takes the code
     if (this.sendingCode) return;   // a second press while the first is out (round 10)
     const i = this.el('paste'); const v = i ? i.value.trim() : '';
-    if (!v) { this.say("Paste the code from Google's page first.", '', false); return; }
+    if (!v) { this.fail("Paste the code from Google's page first.", '', false); return; }
     this.sendingCode = true;
     let r = null;
     try {
@@ -41481,7 +41490,7 @@ function agySubDriver(pre, onReady) { return {
     this.sendingCode = false;
     if (r && r.ok) { this.codeError = ''; if (i) i.value = ''; this.rows(false, false); this.say('Checking the code with Google…', '', false, false, true); return; }
     this.codeError = frCap((r && r.error) || 'Kosmos could not pass the code on just now') + '.';
-    this.say(this.codeError, '', false);
+    this.fail(this.codeError, '', false);
   },
   /* #4960: the person's answer to Antigravity's terms, with their choice for the optional data sharing. */
   async agreeTerms() {
@@ -41493,11 +41502,11 @@ function agySubDriver(pre, onReady) { return {
     this.sendingTerms = false;
     if (mine !== this.gen || id !== this.signinId) return;   // the step was left, or another sign-in began (round 2)
     if (r && r.ok) { this.answeredFor = id; this.rows(false, false); this.say("Finishing Antigravity's setup…", '', false, false, true); return; }
-    this.say(frCap((r && r.error) || 'Kosmos could not pass your answer on just now') + '.', '', false);
+    this.fail(frCap((r && r.error) || 'Kosmos could not pass your answer on just now') + '.', '', false);
   },
   async showWindow() {
     const r = await this.post('/api/antigravity/signin/show', { id: this.signinId });
-    if (!(r && r.ok)) this.say(frCap((r && r.error) || 'Kosmos could not open the sign-in window') + '.', '', false);
+    if (!(r && r.ok)) this.fail(frCap((r && r.error) || 'Kosmos could not open the sign-in window') + '.', '', false);
   },
   wire() {
     const go = this.el('paste-go'); if (go) go.addEventListener('click', () => this.sendCode());
@@ -41532,7 +41541,7 @@ function agySubDriver(pre, onReady) { return {
     if (!live()) return;
     if (!r || !r.ok || !r.id) {
       this.next = 'open';
-      this.say(frCap((r && r.error) || "We could not start Google's sign-in just now") + '.', 'Sign in with Google', false);
+      this.fail(frCap((r && r.error) || "We could not start Google's sign-in just now") + '.', 'Sign in with Google', false);
       return;
     }
     this.winId = r.id;
@@ -41572,7 +41581,7 @@ function agySubDriver(pre, onReady) { return {
       this.winId = null;
       this.winShowPaste(false);
       this.next = 'open';
-      this.say(frCap(st.because || 'The sign-in did not finish') + '.', 'Sign in with Google', false);
+      this.fail(frCap(st.because || 'The sign-in did not finish') + '.', 'Sign in with Google', false);
     } else {
       this.say("Opening Google's sign-in page…", '', false);
     }
@@ -41588,9 +41597,17 @@ function agySubDriver(pre, onReady) { return {
     } catch { r = null; }
     if (go) go.disabled = false;
     if (r && r.ok) { if (inp) inp.value = ''; this.winPaint(r); return; }
-    this.say(frCap((r && r.error) || 'We could not pass that code just now') + '.', '', false);
+    this.fail(frCap((r && r.error) || 'We could not pass that code just now') + '.', '', false);
   },
   el(part) { return document.getElementById(pre + part); },
+  /* kosmos#11254: say why it failed, and bring that sentence into view in first-run setup. once: for a state read
+     every second, where the same words again must not move the page under the person. */
+  fail(text, button, about, once) {
+    const code = this.el('code');
+    const same = !!once && !!code && code.textContent === text && !code.hidden;
+    this.say(text, button, about);
+    if (!same && typeof frRevealReason === 'function') frRevealReason(code);
+  },
   say(text, button, about, done, busy) {
     /* Only when the words change: this runs every second while a sign-in is followed, and the line is
        a live region, so rewriting the same words made a screen reader read them again each second. */
@@ -41646,7 +41663,7 @@ function agySubDriver(pre, onReady) { return {
         if (!(started && started.ok)) {
           const refused = /not installed|not available|not offered|switched off/.test((started && started.error) || '');
           this.next = refused ? 'check' : 'open';
-          this.say(frCap((started && started.error) || "We could not start Antigravity's sign-in just now") + '.', refused ? 'Check again' : 'Sign in with Google', false);
+          this.fail(frCap((started && started.error) || "We could not start Antigravity's sign-in just now") + '.', refused ? 'Check again' : 'Sign in with Google', false);
           return;
         }
         this.signing = true; this.signinId = String(started.id || ''); this.codeError = '';
@@ -41662,14 +41679,14 @@ function agySubDriver(pre, onReady) { return {
           /* No answer is not a failure (review round 7): the install runs on the board and may still be
              going (a dropped request, a sleeping laptop). Check again finds out. */
           this.next = 'check';
-          this.say('Antigravity may still be installing. Press Check again in a moment.', 'Check again', false);
+          this.fail('Antigravity may still be installing. Press Check again in a moment.', 'Check again', false);
           return;
         }
         if (!got.ok) {
           // A refusal a retry cannot change goes back to checking, not round the same Try again.
           const stuck = /different home|switched off|not available/.test(got.error || '');
           this.next = stuck ? 'check' : 'install';
-          this.say(frCap(got.error || 'We could not install Antigravity just now') + '.', stuck ? 'Check again' : 'Try again', false);
+          this.fail(frCap(got.error || 'We could not install Antigravity just now') + '.', stuck ? 'Check again' : 'Try again', false);
           return;
         }
         AGY_INSTALLED = true;
@@ -41695,10 +41712,10 @@ function agySubDriver(pre, onReady) { return {
       if (r && r.offered === false) {
         this.next = 'check';
         AGY_OFFERED = false;
-        this.say('Gemini on a Google subscription is not available on this computer. Press Stop this sign-in to use an API key instead.', '', false);
+        this.fail('Gemini on a Google subscription is not available on this computer. Press Stop this sign-in to use an API key instead.', '', false);
       } else if (!r || typeof r.installed !== 'boolean') {
         this.next = 'check';
-        this.say('We could not check Antigravity just now.', 'Check again', false);
+        this.fail('We could not check Antigravity just now.', 'Check again', false);
       } else if (r.installed === false) {
         this.next = 'install';
         this.say("Gemini on your Google subscription runs on Google's Antigravity, which is not on this computer yet. "
@@ -41793,6 +41810,18 @@ const KEYED_SUB_START = { google: () => FR_AGY_SUB.start(), xai: () => FR_GROK_S
    engine/win32agy.js): a board that has not answered, or an older one, offers the key only. */
 const keyedSubReady = (which) => typeof KEYED_SUB_START[which] === 'function'
   && (which !== 'google' || (onWindows() ? AGY_OFFERED === true : AGY_OFFERED !== false));
+/* kosmos#11254: when connecting ChatGPT, Gemini, Grok or Muse fails in first-run setup, the sentence that says why can
+   sit below the visible part of the step (it looked as if nothing had happened). Brings that ONE sentence into view,
+   clear of the step's bottom fade (the scroll margin on those lines), and moves nothing when it already is. Callers call
+   it once, when the failure appears, never on a repeat of the same status read. In Settings it does nothing: the
+   sign-in drivers are shared with it. Claude's own box has frConnRevealCode. */
+function frRevealReason(line) {
+  if (!line || typeof line.closest !== 'function' || !line.closest('#firstrun .fr-body')
+    || typeof line.scrollIntoView !== 'function' || typeof requestAnimationFrame !== 'function') return;
+  requestAnimationFrame(() => {   // after the press's own focus moves and the rows that just closed
+    try { line.scrollIntoView({ block: 'nearest' }); } catch (_) { /* old engines */ }
+  });
+}
 let FR_KEYED_GEN = 0;   // an answer, a finished download or an Add from an earlier opening changes nothing
 const frK = (which, part) => document.getElementById('fr-' + FR_KEYED[which].pre + '-' + part);
 const frKeyedPanels = (which) => ['confirm', 'pick', 'sub-step', 'flow'].map((part) => frK(which, part)).filter(Boolean);
@@ -41898,7 +41927,7 @@ async function frKeyedConfirm(which) {
   const ok = await keyedRunnerInstall(which, (t) => { if (alive()) msg.textContent = t; }, alive);
   if (!alive()) return;
   bar.hidden = true;
-  if (!ok) { go.disabled = false; return; }
+  if (!ok) { go.disabled = false; frRevealReason(msg); return; }   // kosmos#11254
   FR_KEYED_DOWNLOADED[which] = true;
   msg.textContent = '';
   /* The install ran for "Use an API key" (#3568): go on to the key, not back to the choice. */
@@ -41916,7 +41945,7 @@ async function frKeyedAdd(which) {
   const go = frK(which, 'go');
   const msg = frK(which, 'msg');
   const key = keyField.value.trim();
-  if (!key) { msg.textContent = 'Paste the key first.'; keyField.focus(); return; }
+  if (!key) { msg.textContent = 'Paste the key first.'; keyField.focus(); frRevealReason(msg); return; }
   const mine = FR_KEYED_GEN;
   go.disabled = true;
   msg.textContent = 'Checking the key with ' + p.vendor + '…';
@@ -41955,7 +41984,7 @@ async function frKeyedAdd(which) {
       : p.name + ' is connected.';
     await frPaintKeyed();   // a connected account repaints this line as GPT's gold box
   } catch (err) {
-    if (mine === FR_KEYED_GEN) msg.textContent = String((err && err.message) || 'We could not add that key.');
+    if (mine === FR_KEYED_GEN) { msg.textContent = String((err && err.message) || 'We could not add that key.'); frRevealReason(msg); }
   } finally {
     go.disabled = false;
   }
@@ -102500,7 +102529,7 @@ function frOpenaiSubWatch() {
     try { r = await fetch('/api/accounts/openai/subscription/status?sessionId=' + encodeURIComponent(id), { cache: 'no-store' }); } catch { return; }
     if (r.status === 404) {
       acctOpenaiSubStop(); ACCT_OPENAI_SUB_SESSION = null; frOpenaiSubReset();
-      if (msg) { msg.className = 'dhint'; msg.textContent = 'That sign-in expired. Nothing changed; you can try again.'; }
+      if (msg) { msg.className = 'dhint'; msg.textContent = 'That sign-in expired. Nothing changed; you can try again.'; frRevealReason(msg); }
       return;
     }
     if (!r.ok) return;
@@ -102523,6 +102552,7 @@ function frOpenaiSubWatch() {
     }
     ACCT_OPENAI_SUB_SESSION = null;
     frOpenaiSubReset();
+    if (out.state === 'error') frRevealReason(msg);   // kosmos#11254
   }, 1200);
 }
 async function frOpenaiSubConnected(_account) {
@@ -102599,7 +102629,7 @@ async function frOpenaiSubStart() {
     /* #3335: the sign-in did not start. On the immediate-open path the manual Sign-in
        button is hidden, so re-show it here to leave a retry, and say why. */
     if (go) { go.hidden = false; go.disabled = false; }
-    if (msg) { msg.className = 'dhint'; msg.textContent = String((err && err.message) || 'We could not start that sign-in.'); }
+    if (msg) { msg.className = 'dhint'; msg.textContent = String((err && err.message) || 'We could not start that sign-in.'); frRevealReason(msg); }
   }
 }
 document.getElementById('fr-openai-sub-go').addEventListener('click', () => frOpenaiSubStart());
@@ -102668,6 +102698,7 @@ document.getElementById('fr-openai-confirm-go').addEventListener('click', async 
       if (o && o.job && o.job.phase === 'failed') {
         clearInterval(tick); showBar(false); go.disabled = false;
         if (msg) msg.textContent = o.job.because ? pjSentence(o.job.because) : 'That install did not finish. Nothing changed; you can try again.';
+        frRevealReason(msg);   // kosmos#11254
         return;
       }
       /* Ten minutes, not five: a ~140MB download plus antivirus scanning the
@@ -102677,6 +102708,7 @@ document.getElementById('fr-openai-confirm-go').addEventListener('click', async 
       if (Date.now() - started > 600000) {
         clearInterval(tick); showBar(false); go.disabled = false;
         if (msg) msg.textContent = 'This is taking longer than expected. It may still be working, or it may be stuck. Press Confirm to check again, or finish it later in Settings, AI Models.';
+        frRevealReason(msg);
       }
     }, 2000);
   } catch (err) {
@@ -102684,6 +102716,7 @@ document.getElementById('fr-openai-confirm-go').addEventListener('click', async 
     // The bar is hidden on EVERY exit, as the comment above promises; this exit missed it.
     showBar(false);
     if (msg) msg.textContent = String((err && err.message) || 'We could not start that install. Check this computer is online, then try again.');
+    frRevealReason(msg);
   }
 });
 // Paste-then-Enter is the natural gesture for this screen's non-technical
@@ -102772,7 +102805,7 @@ document.getElementById('fr-openai-go').addEventListener('click', async () => {
   const go = document.getElementById('fr-openai-go');
   const msg = document.getElementById('fr-openai-msg');
   const key = keyField.value;
-  if (!key.trim()) { msg.textContent = 'Paste the key first.'; keyField.focus(); return; }
+  if (!key.trim()) { msg.textContent = 'Paste the key first.'; keyField.focus(); frRevealReason(msg); return; }
   go.disabled = true;
   // Invalidate any pane-entry read ALREADY in flight, so its pre-add answer
   // cannot blank this "Adding…" (or a later error) when it lands -- the same
@@ -102804,6 +102837,7 @@ document.getElementById('fr-openai-go').addEventListener('click', async () => {
     frPaintOpenai({ connected: true, authMode: 'apikey', keyTail: out && out.account && out.account.keyTail, justAdded: true });
   } catch (err) {
     msg.textContent = String((err && err.message) || 'We could not add that account.');
+    frRevealReason(msg);
   } finally {
     // Same one-press guard as fr-llm-connect: harmless to re-enable on
     // success too, since frPaintOpenai has already hidden the whole form.
