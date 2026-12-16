@@ -7252,7 +7252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /* kosmos#10069: PURE. Whether macOS draws a Dock number for Kosmos. The two settings are asked apart: on the fleet Mac
        (0.8.62) macOS refused Kosmos's notifications and the app, asking only badgeSetting, still logged "shows 779";
        read once there, on an earlier version, the Dock itself had no number under that refusal. An app that has never
-       asked (.notDetermined, .notSupported) shows it, as it always did. */
+       asked (status .notDetermined, badge .notSupported) shows it, as it always did. */
     static func badgeAllowed(status: UNAuthorizationStatus, badge: UNNotificationSetting) -> Bool {
         return status != .denied && badge != .disabled
     }
