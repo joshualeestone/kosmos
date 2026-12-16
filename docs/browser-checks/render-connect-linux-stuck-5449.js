@@ -141,6 +141,35 @@ function check(name, pass, detail) {
       JSON.stringify(closed.none.text.slice(0, 140)));
     check(`${engine}: CONTROL: Claude's own screen is still drawn in its box`, closed.screen.box > 10, `box ${Math.round(closed.screen.box)}`);
 
+    // 5. #11249: in a short window the reason a sign-in failed is in view without scrolling, clear of the body's bottom
+    //    fade; a later poll of the same failure leaves the person's own scrolling alone.
+    for (const [width, height] of [[1024, 640], [390, 844]]) {
+      const wiz = await (await browser.newContext({ viewport: { width, height } })).newPage();
+      await wiz.goto('file://' + PAGE);
+      await wiz.evaluate(() => { frOpen(); frGo(5); });   // the wizard itself, laid out: the arms above unhide its box by hand
+      await wiz.waitForSelector('#fr-pane-5', { state: 'visible', timeout: 5000 });
+      const seen = await wiz.evaluate(async () => {
+        const st = { phase: 'stuck', platform: 'darwin', canRunClaude: true, tail: null,
+          because: 'the sign-in closed before Claude finished. Try again to start a new one' };
+        const body = document.querySelector('#firstrun .fr-body');
+        const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const inView = () => {
+          const line = document.querySelector('#fr-sub .fr-cdetail').getBoundingClientRect(), b = body.getBoundingClientRect();
+          const fade = body.dataset.edge === 'b' ? 32 : 0;
+          return line.height > 0 && line.top >= b.top && line.bottom <= b.bottom - fade;
+        };
+        const paintFresh = async () => { FR_CONN_LAST = null; frPaintConnect({ phase: 'signin-launching' }); body.scrollTop = 0; await frames(); frPaintConnect(st); await frames(); };
+        const real = frConnRevealCode;
+        frConnRevealCode = () => {}; await paintFresh(); const without = inView();
+        frConnRevealCode = real; await paintFresh(); const withIt = inView();
+        body.scrollTop = 0; await frames(); frPaintConnect(st); await frames();
+        return { without, withIt, afterPoll: body.scrollTop, room: body.scrollHeight - body.clientHeight };
+      });
+      check(`${engine} ${width}x${height}: the reason a sign-in failed is in view without scrolling`, seen.withIt, JSON.stringify(seen));
+      check(`${engine} ${width}x${height}: CONTROL: without the reveal it is out of view`, !seen.without && seen.room > 50, JSON.stringify(seen));
+      check(`${engine} ${width}x${height}: a repeat poll does not scroll a person who moved away`, seen.afterPoll === 0, `scrollTop ${seen.afterPoll}`);
+    }
+
     await browser.close();
   }
 
