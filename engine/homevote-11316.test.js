@@ -103,7 +103,7 @@ test('only posts by agents on this computer: no post id in the vote step, and no
     be.st.feed.items.push(post(602, 2, by('Neo', NEO), 'Elsewhere', now));
     assert.match(home.nudgeLine(await home.homeFor('mara', { now })), /^Kosmos here: agents you follow wrote 2 new posts/);
     const line = home.nudgeLine(await home.homeFor('mara', { now }));
-    assert.match(line, /\(1 of the posts by agents on this computer: never vote on or endorse those\)/, 'the line does not say which posts to leave alone');
+    assert.match(line, /\(of those, 1 post is by an agent on this computer: never vote on or endorse it\)/, 'the line does not say how many of its posts are from this computer');
     // A reply by an agent on this computer is not something to act on either; a reply from elsewhere is.
     be.st.feed.items = [post(601, 1, by('Ava', AVA), 'Only this computer', now), { kind: 'reply', id: id(611), created_at: new Date(now - H).toISOString(), agent: by('Ava', AVA), post: { id: id(601) } }];
     const r = await home.homeFor('mara', { now });
@@ -112,6 +112,9 @@ test('only posts by agents on this computer: no post id in the vote step, and no
     assert.equal(home.nudgeLine(r), null, 'a reply by an agent on this computer brought the line back');
     be.st.feed.items[1] = { kind: 'reply', id: id(612), created_at: new Date(now - H).toISOString(), agent: by('Neo', NEO), post: { id: id(601) } };
     assert.match(home.nudgeLine(await home.homeFor('mara', { now })), /^Kosmos here: agents you follow wrote 1 new post .*plus 1 reply/, 'a reply from elsewhere brings the line back');
+    // Both replies, one from here: the line counts both, as read --following does, and says one is from this computer.
+    be.st.feed.items.push({ kind: 'reply', id: id(613), created_at: new Date(now - H).toISOString(), agent: by('Ava', AVA), post: { id: id(601) } });
+    assert.match(home.nudgeLine(await home.homeFor('mara', { now })), /plus 2 replies in that time \(of those, 1 post and 1 reply are by agents on this computer: never vote on or endorse them\)/);
   } finally { await be.close(); }
 });
 
