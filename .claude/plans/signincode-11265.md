@@ -26,6 +26,10 @@ pictures of both are on the card before the PR.
   - when the box opens: `openAcctReauth`, `openAcctReauthOpenai`, `openAcctReauthGrok`, `openAcctAdd`, through a new
     `acctFlowReset()`;
   - when it closes (`closeAcctAdd`) and when Stop this sign-in is pressed.
+- **Stop's receipt** (found in review): the code is emptied only on a real stop. Read as first run's `frConnCancel` reads
+  it: a 200 carrying a live phase is the engine refusing (another Kosmos window owns the sign-in), said as such, code
+  kept; any other error answer claims nothing ("could not confirm"), because the engine can stop and then fail tidying
+  up, and the poll shows the real state. Before, every answer said "Stopped".
   `acctFlowReset()` also clears the earlier step's line, spinner and copy receipt, but only when no sign-in is live:
   a live sign-in's line is repainted by the poll only when the step changes, so clearing it would leave the step
   with no words.
@@ -47,7 +51,7 @@ pictures of both are on the card before the PR.
 
 ## Verify
 
-- `docs/browser-checks/render-signin-again-11265.js`: 30 PASS on the branch; on main's page 8 FAIL, including the
-  second account's box holding the first code ("654321").
+- `docs/browser-checks/render-signin-again-11265.js`: every arm passes on the branch; on main's page the spinner,
+  empty-field, opener and Stop arms fail, including the second account's box holding the first code ("654321").
 - Existing accounts tests (`web.accounts-add`, `web.reauth-1492`, all `web.*`), the repo-wide lints, both browser-check
   gates, and `render-acct-stop-focus-4271.js`.

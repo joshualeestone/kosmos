@@ -42368,15 +42368,21 @@ document.getElementById('acct-cancel').addEventListener('click', async () => {
   const note = document.getElementById('acct-add-note');
   try {
     const res = await fetch('/api/connect/cancel', { method: 'POST' });
+    const st = res.ok ? await res.json().catch(() => null) : null;
     /* The receipt is said here, not left to the poll: cancel lands the
        engine on idle, which paints nothing, and a person who just pressed
-       the one exit they could find needs to see that it worked. A refusal is said too (kosmos#11265): the sign-in is
-       still waiting, so "Stopped" would be untrue, and the code stays in the field. */
-    if (res.ok) {
+       the one exit they could find needs to see that it worked.
+       kosmos#11265, read as first run's frConnCancel reads it: the engine refuses by answering with the LIVE phase of a
+       sign-in another Kosmos window owns, so that is said and the code stays. Any other error answer proves nothing
+       either way (the engine can stop the sign-in and then fail tidying up), so it claims nothing and the poll shows
+       where the sign-in really is. Only a real stop empties the code field. */
+    if (st && frConnActive(st.phase)) {
+      note.textContent = 'This sign-in is running under another Kosmos window on this computer, so stop it there.';
+    } else if (res.ok) {
       document.getElementById('acct-code').value = '';
       note.textContent = 'Stopped. Nothing changed; start the sign-in again whenever you like.';
     } else {
-      note.textContent = 'Kosmos did not stop it. It is still waiting; try again.';
+      note.textContent = 'Kosmos could not confirm the sign-in stopped. What shows here next is where it really is.';
     }
   } catch { note.textContent = 'We could not reach Kosmos to stop it. It is still waiting; try again.'; }
   ACCT_FLOW_LAST = null;
