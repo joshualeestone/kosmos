@@ -685,7 +685,7 @@ struct ChatList: UIViewRepresentable {
             }
             personUntil = 0   // an ask made during the window is left to open the next one (its own timer lets it go)
             guard let list, !(list.isTracking || list.isDragging || list.isDecelerating) else { return }   // a finger took over: its end decides
-            dragged = false
+            dragged = false; releasedToEnd = false; landedInBounce = false   // kosmos#11220: as dragged
             ChatView.trace("uikit list: a scroll with no end reported let go, at end \(atEnd) (\(geometry(list)))", ring: false)
             if !atEnd { place = top() }
             laidOut()
@@ -696,7 +696,8 @@ struct ChatList: UIViewRepresentable {
         // Rows landing in that motion grow the content under it, and the motion, headed for the old end, came to rest one
         // message short of the new one: read there, the reader was no longer at the newest and the list stopped following. A
         // release that carries on up into the chat has another target and is not one. Cleared when that scroll ends
-        // (scrolled), at the next drag, when a scroll with no finger opens, and by a jump to the newest or a go-to.
+        // (scrolled), at the next drag, when a scroll with no finger opens, by a jump to the newest or a go-to, and wherever
+        // a stopped motion lets go of dragged.
         var releasedToEnd = false
         // Rows landed while releasedToEnd and the list was still bouncing (apply): its frames keep the reader at the newest
         // (scrollViewDidScroll) and its end puts them at the new end (scrolled).
@@ -723,9 +724,8 @@ struct ChatList: UIViewRepresentable {
         func scrollViewShouldScrollToTop(_ sv: UIScrollView) -> Bool { personScrollStarted(); return true }
         func scrolled(_ sv: UIScrollView, how: String) {
             movedAt = 0   // a scroll that has ended is at rest: the next layout holds the place taken here
-            // kosmos#11220: a pull's bounce back ends with a deceleration's end (or a drag's, when it did not decelerate); its
-            // flags are let go then, or at any other end once the list has stopped (a bounce stopped without its end
-            // reported), not on another kind of end that comes while it still runs.
+            // kosmos#11220: only a deceleration's end can be a bounce's end with rows landed in it. The flags are let go then,
+            // at a drag's end, or at any other end once the list has stopped, not on another kind of end while it still runs.
             #if DEBUG
             let bounce = releasedToEnd
             #endif
@@ -843,7 +843,7 @@ struct ChatList: UIViewRepresentable {
             // above the newest).
             personUntil = 0; personAskedAt = 0
             // A fling stopped that way never reports its end, so its drag would count for the next scroll nobody made.
-            if !(list.isTracking || list.isDragging) { dragged = false }
+            if !(list.isTracking || list.isDragging) { dragged = false; releasedToEnd = false; landedInBounce = false }   // kosmos#11220: as dragged
             list.setNeedsLayout()
             if !(list.isTracking || list.isDragging) { pin() }
         }
@@ -1265,7 +1265,7 @@ struct ChatList: UIViewRepresentable {
                 readTop(list)
                 // Review 2: writing the offset can end a fling or its bounce without the end being reported, which would
                 // leave the person's drag counted for the next scroll nobody made (as the fling stopped in updateUIView).
-                if !(list.isTracking || list.isDragging || list.isDecelerating) { dragged = false }
+                if !(list.isTracking || list.isDragging || list.isDecelerating) { dragged = false; releasedToEnd = false; landedInBounce = false }   // kosmos#11220: as dragged
             } else if pagesDropped, !atEnd, !shown.isEmpty, !shown.contains(where: kept.contains), !ChatList.sampleNoDropFix, let list {
                 // kosmos#8221 slice 14 (found in slice 7's review, round 3): the earlier pages were dropped with every row on
                 // screen in them, so no row is left to hold and the old offset would land the reader in an unrelated part of
@@ -1283,7 +1283,7 @@ struct ChatList: UIViewRepresentable {
                 list.contentOffset = CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top)
                 pinning = false
                 readTop(list)
-                if !(list.isTracking || list.isDragging || list.isDecelerating) { dragged = false }
+                if !(list.isTracking || list.isDragging || list.isDecelerating) { dragged = false; releasedToEnd = false; landedInBounce = false }   // kosmos#11220: as dragged
                 ChatView.trace("uikit list: earlier pages dropped under the reader, put at the top of what remains (\(geometry(list)))", ring: false)
             }
             // kosmos#8221 slice 16: the chat holds its requests for earlier pages from the moment a page's rows land
