@@ -257,6 +257,30 @@ class RoomsLogicTest {
         assertEquals("the start of the room: no cursor left", Rooms.Older(0, null), older)
     }
 
+    @Test fun aRowReadAgainWithAnEarlierPageTakesTheNewReading() {
+        val m1 = post("m1", "2026-10-22T14:01:00.000Z")
+        val m2 = post("m2", "2026-10-22T14:02:00.000Z")
+        val again = m1.copy(replacedBy = "m2")
+        val (all, _) = Rooms.addOlder(listOf(m1, m2), Rooms.Page(listOf(post("m0", "2026-10-22T14:00:00.000Z"), again), 0, null, false, null))
+        assertEquals("each once, in order", listOf("m0", "m1", "m2"), all.map { it.id })
+        assertEquals("a post replaced since it was first read gets its mark", "m2", all[1].replacedBy)
+        assertEquals("CONTROL: a row the page does not carry is left", m2, all[2])
+    }
+
+    @Test fun rowsOfOneTimeKeepTheirOrderAcrossThePagesEdge() {
+        val t = "2026-10-22T14:00:00.000Z"
+        val later = post("m9", "2026-10-22T14:09:00.000Z")
+        fun ids(shown: List<Row>, page: List<Row>) = Rooms.addOlder(shown, Rooms.Page(page, 0, null, false, null)).first
+        val m2 = post("m2", t)
+        val cut = ids(listOf(m2, post("m3", t), later), listOf(post("m0", t), post("m1", t), m2.copy(replacedBy = "m9"), post("m3", t)))
+        assertEquals("the earlier rows of that time go above", listOf("m0", "m1", "m2", "m3", "m9"), cut.map { it.id })
+        assertEquals("and the one read again is the new reading", "m9", cut[2].replacedBy)
+        assertEquals("a shown row gone from the board stays where it was", listOf("m0", "m1", "m2", "m3", "m9"),
+            ids(listOf(m2, post("m3", t), later), listOf(post("m0", t), post("m1", t), post("m3", t))).map { it.id })
+        assertEquals("a row that landed at that time since goes where the page has it", listOf("m1", "m2", "m4", "m9"),
+            ids(listOf(m2, later), listOf(post("m1", t), m2, post("m4", t))).map { it.id })
+    }
+
     @Test fun runsAndSenders() {
         assertTrue("Cleo's first post starts her run", Rooms.startsRun(rows, 2))
         assertFalse("her second post continues it", Rooms.startsRun(rows, 3))
@@ -725,6 +749,68 @@ class RoomsLogicTest {
         assertEquals(3, Rooms.jumpIndex(rows, 0, "m3"))
         assertEquals("two posts on their way come before every row", 5, Rooms.jumpIndex(rows, 2, "m3"))
         assertNull("not loaded: no place", Rooms.jumpIndex(rows, 2, "m90"))
+    }
+
+    // MARK: kosmos#11248, the mark on an earlier post comes from the posts held, not only from the board's own replacedBy
+
+    private fun said(n: Int, corrects: Int? = null, from: String = "eli", replacedBy: Int? = null, byPerson: Boolean = false) =
+        post("m$n", minute(n), from, byPerson = byPerson).copy(atRaw = minute(n), corrects = corrects?.let { "m$it" }, replacedBy = replacedBy?.let { "m$it" })
+    private fun marks(vararg rows: Row) = Rooms.drawn(Rooms.RoomState("spring", rows = rows.toList()))
+        .filter { it.replacedBy != null }.associate { it.id to it.replacedBy }
+    private fun after(state: Rooms.RoomState, page: Rooms.Page): Rooms.RoomState {
+        val (rows, older) = Rooms.refresh(state.rows, state.older, page)
+        return state.copy(rows = rows, older = older)
+    }
+    private fun marksIn(state: Rooms.RoomState) = Rooms.drawn(state).filter { it.replacedBy != null }.associate { it.id to it.replacedBy }
+
+    @Test fun anEarlierPostIsMarkedWhenItsCorrectionArrivesOnAPageWithoutIt() {
+        val shown = Rooms.RoomState("spring", rows = listOf(said(1), said(2), said(3), said(4)), older = Rooms.Older(0, null))
+        assertEquals("premise: no mark yet", emptyMap<String, String?>(), marksIn(shown))
+        val next = after(shown, newest(listOf(said(4), said(5, corrects = 1)), 3))
+        assertEquals(mapOf("m1" to "m5"), marksIn(next))
+        assertNull("worked out when drawn, not kept on the post", next.rows!!.first { it.id == "m1" }.replacedBy)
+    }
+
+    @Test fun onlyASendersOwnLaterPostMarks() {
+        assertEquals("another sender's", emptyMap<String, String?>(), marks(said(1), said(2, corrects = 1, from = "cleo")))
+        assertEquals("the person's own post", emptyMap<String, String?>(), marks(said(1, byPerson = true), said(2, corrects = 1)))
+        assertEquals("from the person", emptyMap<String, String?>(), marks(said(1), said(2, corrects = 1, byPerson = true)))
+        assertEquals("an outside message", emptyMap<String, String?>(), marks(said(1), said(2, corrects = 1).copy(kind = Kind.EXTERNAL)))
+        assertEquals("one that names a later post", emptyMap<String, String?>(), marks(said(1, corrects = 2), said(2)))
+        assertEquals("the board's own replacedBy naming another sender's post held", emptyMap<String, String?>(), marks(said(1, replacedBy = 2), said(2, from = "cleo")))
+        assertEquals("CONTROL: the sender's own", mapOf("m1" to "m2"), marks(said(1), said(2, corrects = 1)))
+    }
+
+    @Test fun theNewestCorrectionStandsHoweverTheyWereChained() {
+        val want = mapOf("m1" to "m3", "m2" to "m3")
+        assertEquals("both name the first", want, marks(said(1), said(2, corrects = 1), said(3, corrects = 1)))
+        assertEquals("one names the other", want, marks(said(1), said(2, corrects = 1), said(3, corrects = 2)))
+        assertEquals("the number decides, not the place in the list", mapOf("m2" to "m10"), marks(said(10, corrects = 2), said(2)))
+        assertEquals("the board's older mark gives way", want, marks(said(1, replacedBy = 2), said(2, corrects = 1), said(3, corrects = 2)))
+        assertEquals("the board's mark joins two posts whose link is not held", mapOf("m3" to "m5", "m4" to "m5"),
+            marks(said(3, corrects = 2, replacedBy = 4), said(4, corrects = 1), said(5, corrects = 4)))
+    }
+
+    @Test fun twoCorrectionsOfAPostNotHeldAreOneFamily() {
+        assertEquals(mapOf("m2" to "m3"), marks(said(2, corrects = 1), said(3, corrects = 1)))
+        assertEquals("another sender's names the same post: no mark", emptyMap<String, String?>(), marks(said(2, corrects = 1), said(3, corrects = 1, from = "cleo")))
+        assertEquals("two different posts not held are not guessed to be one family", emptyMap<String, String?>(), marks(said(3, corrects = 2), said(4, corrects = 1)))
+    }
+
+    @Test fun aMarkNeverOutlivesItsCorrection() {
+        val page = newest(listOf(said(4)), 3)
+        val one = Rooms.RoomState("spring", rows = listOf(said(1), said(4), said(5, corrects = 1)), older = Rooms.Older(0, null))
+        assertEquals("premise", mapOf("m1" to "m5"), marksIn(one))
+        assertEquals("gone with it", emptyMap<String, String?>(), marksIn(after(one, page)))
+        val sent = one.copy(rows = listOf(said(1, replacedBy = 5), said(4), said(5, corrects = 1)))
+        assertEquals("the board's own mark too", emptyMap<String, String?>(), marksIn(after(sent, page)))
+        val two = Rooms.RoomState("spring", rows = listOf(said(1, replacedBy = 5), said(3, corrects = 1, replacedBy = 5), said(4), said(5, corrects = 1)), older = Rooms.Older(0, null))
+        assertEquals("the newest one left", mapOf("m1" to "m3"), marksIn(after(two, page)))
+        val unheld = one.copy(rows = listOf(said(1, replacedBy = 5), said(4)))
+        assertEquals("a page the Mac could not read whole takes nothing off", mapOf("m1" to "m5"), marksIn(after(unheld, page.copy(partial = true))))
+        assertEquals("CONTROL: the same page read whole does", emptyMap<String, String?>(), marksIn(after(unheld, page)))
+        assertEquals("a later post not read yet: the board's mark stays", mapOf("m1" to "m9"), marks(said(1, replacedBy = 9), said(4)))
+        assertEquals("and marks the rest of the family", mapOf("m1" to "m9", "m2" to "m9"), marks(said(1, replacedBy = 9), said(2, corrects = 1)))
     }
 
     @Test fun correctedPostWordsAreThePagesAndTheSpokenPostIsItsOwn() {

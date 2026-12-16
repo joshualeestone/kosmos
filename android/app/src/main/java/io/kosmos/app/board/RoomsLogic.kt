@@ -575,7 +575,8 @@ object Rooms {
         // row the older cursor named may be one that went, and the page reaches at least as far back.
         val whole = page.olderCount == 0 && !page.partial
         val place = if (whole || (placeLost && !page.partial) || (kept.size < shown.size && kept.all { it.id in carried })) Older(page.olderCount, page.olderCursor) else older
-        return withSilence(merge(kept, page.rows), page.silent) to place
+        val merged = merge(kept, page.rows)
+        return withSilence(if (page.partial) merged else withoutGoneMarks(merged), page.silent) to place
     }
 
     /**
@@ -651,9 +652,20 @@ object Rooms {
         return if (k != null && isoZ(time)) time to k else null
     }
 
-    /** An earlier page (read with [Older.cursor]) added above what is shown. */
-    fun addOlder(shown: List<Row>, page: Page): Pair<List<Row>, Older> =
-        merge(page.rows, shown) to Older(page.olderCount, page.olderCursor)
+    /**
+     * An earlier page (read with [Older.cursor]) added above what is shown. A row in both takes the page's reading. Rows of
+     * one stored time keep the page's order, and a shown row the page does not carry stays ahead of the shown row it was
+     * ahead of.
+     */
+    fun addOlder(shown: List<Row>, page: Page): Pair<List<Row>, Older> {
+        val read = page.rows.mapTo(HashSet()) { it.id }
+        val ahead = HashMap<String, List<Row>>()
+        var waiting = mutableListOf<Row>()
+        for (r in shown) {
+            if (r.id in read) { ahead[r.id] = waiting; waiting = mutableListOf() } else waiting += r
+        }
+        return merge(page.rows.flatMap { ahead[it.id].orEmpty() + it }, waiting) to Older(page.olderCount, page.olderCursor)
+    }
 
     /**
      * Consecutive refusals for the same reason fold into one line naming every agent once (the board's pjFoldRoomRows):
@@ -737,6 +749,59 @@ object Rooms {
     /** The posts a row's marks jump to, when they are loaded here (posts only, never a Kosmos line or an outside row). */
     fun correctedTarget(r: Row, rows: List<Row>): Row? = r.corrects?.let { id -> rows.firstOrNull { it.id == id && it.kind == Kind.POST } }
     fun replacedTarget(r: Row, rows: List<Row>): Row? = r.replacedBy?.let { id -> rows.firstOrNull { it.id == id && it.kind == Kind.POST } }
+
+    /** The number in an agent's post id ("m12"); null for the person's post, an outside row, a Kosmos line or another id. */
+    private fun postNumber(r: Row): Long? = if (r.kind == Kind.POST && !r.byPerson && r.from != null) idNumber(r.id) else null
+    private fun idNumber(id: String): Long? = id.takeIf { CORRECTION_ID.matches(it) }?.drop(1)?.toLongOrNull()
+
+    /**
+     * kosmos#11248: [rows] with each replaced post pointing at the newest correction held, by the board's rule
+     * (engine/messages.js, replacedPosts): all corrections of one post are one family however they were chained, only posts
+     * of one sender are in it, and the corrected post is the earlier one. The board sends replacedBy on the earlier post's own
+     * row, which the newest page need not carry, so the later post's corrects is read here. Two posts of one sender that
+     * name the same post, not held, are one family too. The board's own replacedBy joins two posts held; one that
+     * names a later post not held yet marks the whole family.
+     */
+    fun withReplaced(rows: List<Row>): List<Row> {
+        if (rows.none { it.corrects != null || it.replacedBy != null }) return rows
+        val held = rows.associateBy { it.id }
+        val root = HashMap<String, String>()
+        fun find(k: String): String { var at = k; while (true) at = root[at] ?: return at }
+        fun join(a: String, b: String) { val x = find(a); val y = find(b); if (x != y) root[x] = y }
+        for (r in rows) {
+            val n = postNumber(r) ?: continue
+            r.corrects?.let { id ->
+                val t = held[id]
+                val tn = if (t == null) idNumber(id) else postNumber(t)
+                if (tn != null && tn < n && (t == null || t.from == r.from)) join(r.id, if (t == null) "$id|${r.from}" else id)
+            }
+            held[r.replacedBy]?.let { later -> if (later.from == r.from && (postNumber(later) ?: 0) > n) join(r.id, later.id) }
+        }
+        // Each family's newest post: one held, or a later one not held that the board's mark on any of the family names.
+        val newest = HashMap<String, String>()
+        for (r in rows) {
+            if (postNumber(r) == null) continue
+            val family = find(r.id)
+            for (id in listOfNotNull(r.id, r.replacedBy?.takeIf { it !in held })) {
+                if ((idNumber(id) ?: 0) > (newest[family]?.let(::idNumber) ?: -1)) newest[family] = id
+            }
+        }
+        return rows.map { r ->
+            if (postNumber(r) == null) return@map r
+            val mark = newest[find(r.id)]?.takeIf { it != r.id }
+            if (mark == r.replacedBy) r else r.copy(replacedBy = mark)
+        }
+    }
+
+    /**
+     * kosmos#11248: the marks the board sent that name a post no longer in the room, taken off. After a newest page read
+     * whole, every post from the oldest row held to the newest one is held, so a later post that is not has gone (or was
+     * written after that page was read, and comes with the next one).
+     */
+    private fun withoutGoneMarks(rows: List<Row>): List<Row> {
+        val ids = rows.mapTo(HashSet()) { it.id }
+        return rows.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it }
+    }
 
     /**
      * kosmos#11180: where a mark's jump goes in the room's list, which is reversed: the posts on their way come first
@@ -933,8 +998,11 @@ object Rooms {
         return state.copy(rows = rows, older = older, loadingOlder = false, olderFailed = false, placeLost = false)
     }
 
-    /** The rows as drawn: refusals folded after every page is merged (a run split across pages is one line). */
-    fun drawn(state: RoomState): List<Row> = foldRefusals(state.rows.orEmpty())
+    /**
+     * The rows as drawn: refusals folded after every page is merged (a run split across pages is one line), and each
+     * replaced post marked from the rows held now ([withReplaced]), never from a mark kept on it.
+     */
+    fun drawn(state: RoomState): List<Row> = foldRefusals(withReplaced(state.rows.orEmpty()))
 
     // MARK: posting (the board's pjPostSend)
 
