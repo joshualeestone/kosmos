@@ -2743,6 +2743,9 @@ function takeTo(ctx, args) {
     const a = args[i];
     if (!past && a === '--') { past = true; rest.push(a); continue; }
     if (!past && /^--to=/.test(a)) { ctx.err('Write it as --to <agent>, with a space.'); return null; }
+    // kosmos#11297, as install/kosmos: --file and the word after it are takeFileArg's, so `--file --to otto` is refused
+    // there as a --file with no path.
+    if (!past && a === '--file') { rest.push(a); if (i + 1 < args.length) rest.push(args[++i]); continue; }
     if (!past && a === '--to') {
       const v = args[i + 1];
       if (!v || /^-/.test(v)) { ctx.err('--to needs the name of an agent on the project, so nothing was sent.'); ctx.err(TASK_MESSAGE_USAGE); return null; }

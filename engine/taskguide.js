@@ -53,6 +53,11 @@ function guideText() {
   'report). The person opens it from the check. It comes from your Files folder or this project\'s',
   'folder, as a room post\'s file does, up to 100 MB.',
   '',
+  // kosmos#11297
+  '**Showing a picture in a task\'s conversation** (`kosmos task message`): add `--file <path>`',
+  '(up to 10) and the person sees it there, on the board and the phone. Words are optional with',
+  'a file. Files come from where a check\'s does, with the same limits.',
+  '',
   '**To see what is still open in every project you are on,** run `kosmos task list --all`',
   '(one line each, the project first). `kosmos task list --every-project` lists the projects',
   'you are not on too, each such task marked "(not a member)": those are not your queue.',
