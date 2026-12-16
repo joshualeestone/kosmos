@@ -6172,7 +6172,8 @@ function asideTimesSince(id, agent, continues, bornAt, since) {
     ASIDE_TIMES.set(continues, got);
     return got;
   }
-  // The walk stopped short of the window. A file it could not read is unreadable (null). A file it read and would not
+  // The walk stopped short of the window. A file it could not read is unreadable (null), a missing one included:
+  // nothing removes a `.full` file, so one that is gone is damage to say, not the end of the conversation. A file it read and would not
   // follow (another conversation's, asideChain's own rule) ends this conversation there: the times read so far, not
   // kept, since this is rare and a later walk may read on.
   const stopAt = oldest ? (meta ? meta.continues : null) : continues;
@@ -6185,14 +6186,6 @@ function asideTimesSince(id, agent, continues, bornAt, since) {
   return { since, times: carriedTimes.concat(times), files: earlier.length, keep: false };
 }
 
-/** kosmos#11233: the times (ms) the person wrote in ANY agent's conversation, direct or in a project
-    (`<project>.<agent>.json`), from `since` to `now`, for engine/activehours.js. Their own words only, as
-    personWroteAt reads them (no `from`, not `automatic`). A thread that could not be read, or whose set-aside files
-    could not all be read back to `since`, is counted in `unreadable` (its live file's rows are still counted, its
-    set-aside files' are not); null only when the chats folder cannot be listed. A .json file that is not a thread's
-    (its name does not round-trip through threadFile) is skipped.
-    When a thread's live file does not reach back to `since` and it continues a rolled-over file, the rolled-over
-    files are read too (asideChain); a row carried into the newer file is counted once. */
 /* A live thread file's project id (DIRECT for a direct one) and agent, or null for any other file in the folder. */
 function threadOfFile(f) {
   const d = DIRECT_THREAD_FILE.exec(f);
@@ -6202,6 +6195,14 @@ function threadOfFile(f) {
   try { return path.basename(threadFile(who.id, who.agent)) === f ? who : null; } catch { return null; }
 }
 
+/** kosmos#11233: the times (ms) the person wrote in ANY agent's conversation, direct or in a project
+    (`<project>.<agent>.json`), from `since` to `now`, for engine/activehours.js. Their own words only, as
+    personWroteAt reads them (no `from`, not `automatic`). A thread that could not be read, or whose set-aside files
+    could not all be read back to `since`, is counted in `unreadable` (its live file's rows are still counted, its
+    set-aside files' are not); null only when the chats folder cannot be listed. A .json file that is not a thread's
+    (its name does not round-trip through threadFile) is skipped.
+    When a thread's live file does not reach back to `since` and it continues a rolled-over file, the rolled-over
+    files are read too (asideChain); a row carried into the newer file is counted once. */
 function personWritesSince(since, now = Date.now()) {
   let files;
   try { files = fs.readdirSync(DIR()); } catch (err) {
