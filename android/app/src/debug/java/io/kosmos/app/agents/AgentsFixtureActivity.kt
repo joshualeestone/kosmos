@@ -31,13 +31,15 @@ class AgentsFixtureActivity : ComponentActivity() {
         }
         val feed = Agents.Feed(agents = SAMPLE, fresh = true, listedThisRun = true, updatedAt = System.currentTimeMillis())
         setContent {
-            AgentsScreen(
-                feed = feed,
-                images = emptyMap(),
-                onOpen = {},
-                onRetry = {},
-                notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(feed)),
-            )
+            io.kosmos.app.shell.KosmosTheme {
+                AgentsScreen(
+                    feed = feed,
+                    images = emptyMap(),
+                    onOpen = {},
+                    onRetry = {},
+                    notifyAsk = rememberNotifyAsk(agentsCurrent = Agents.agentsCurrent(feed)),
+                )
+            }
         }
     }
 

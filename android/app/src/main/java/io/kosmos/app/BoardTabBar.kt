@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.kosmos.app.shell.AppTabs
@@ -64,6 +65,8 @@ fun BoardTabBar(
                     text = tab.title,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelMedium,
+                    // Weight as well as shade: ink against grey alone is a faint difference for the chosen tab.
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

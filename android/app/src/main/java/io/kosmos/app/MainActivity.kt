@@ -66,6 +66,7 @@ import io.kosmos.app.rooms.roomsReloadUnderList
 import io.kosmos.app.rooms.roomsShownOwesReload
 import io.kosmos.app.rooms.roomsTabBarShown
 import io.kosmos.app.shell.AppTabs
+import io.kosmos.app.shell.KosmosTheme
 import io.kosmos.app.shell.AppTextSize
 import io.kosmos.app.shell.BoardTextSizeScript
 import io.kosmos.app.shell.loadPxPages
@@ -115,7 +116,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             AppTextSize { // kosmos#8046 text size: every native text at the app's own size (TextSizeLogic)
-                io.kosmos.app.shell.KosmosTheme {   // kosmos#11225: light or dark with the phone, never the stock colours
+                KosmosTheme {   // kosmos#11225: light or dark with the phone, never the stock colours
                     Surface(modifier = Modifier.fillMaxSize()) {
                         BoardApp(pushTap)
                     }
