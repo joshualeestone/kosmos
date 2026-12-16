@@ -8,8 +8,8 @@ pointed at a test coordinator (AGENT_WORKFORCE_TUNNEL_COORDINATOR) with no relay
 with tickets the test coordinator signed (seen on the #5536 walk, all refused).
 
 ## Decision
-The fallback follows the coordinator: production relay only when COORDINATOR() is the production one (a trailing slash
-is the same address). Otherwise no relay: the tunnel (ensure) and room seats (server.js fedseats enrolled gate) do not
+The fallback follows the coordinator: production relay only when COORDINATOR() is exactly the production one, the same
+strict comparison the shipped-key checks use (one productionCoordinator() for all of them). Otherwise no relay: the tunnel (ensure) and room seats (server.js fedseats enrolled gate) do not
 start, and status() says "this Kosmos signs in to a test coordinator ... set AGENT_WORKFORCE_TUNNEL_RELAY".
 An explicit relay (env, or saved via setRelay) is kept: it is a choice.
 configured() stays true for a test coordinator, because the Plus page gates the whole sign-in flow on it (#790) and
@@ -19,8 +19,9 @@ Rejected: asking the coordinator for its relay (/v1/meta carries no relay addres
 relay-repo change and a deploy). Rejected: refusing to start the board (too strong for a dev setting).
 
 Weakest premise: that nothing relies on a non-default coordinator plus the default relay on purpose. Searched:
-tools/tunnel-handshake-gate.sh names the production relay itself (explicit, unaffected); tests that set
-TUNNEL_COORDINATOR are run below.
+tools/tunnel-handshake-gate.sh names the production relay itself (explicit, unaffected); every test file
+naming the changed code (configured, relaySet, fedseats, enrolled, DEFAULT_RELAY, TUNNEL_COORDINATOR: 42 files) is
+run with node --test on the branch; the result is on the card and the PR.
 
 ## Tests
 engine/remote.test.js, three #11280 tests: test coordinator with no relay spawns no tunnel, says why, stays configured;

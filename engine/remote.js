@@ -481,8 +481,9 @@ const DEFAULT_RELAY = 'relay.kosmosplus.com:8443';
 const DEFAULT_COORDINATOR = 'https://login.kosmosplus.com';
 const COORDINATOR = () =>
   process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR || DEFAULT_COORDINATOR;
-/* kosmos#11280: whether this board signs in to the production coordinator. A trailing slash is the same address. */
-const productionCoordinator = () => COORDINATOR().replace(/\/+$/, '') === DEFAULT_COORDINATOR;
+/* kosmos#11280: whether this board signs in to the production coordinator. The ONE comparison: the relay default and
+   the shipped coordinator keys (serviceKeys, expectedCoordinatorKeys) all ask this, so they cannot disagree. */
+const productionCoordinator = () => COORDINATOR() === DEFAULT_COORDINATOR;
 /* kosmos#11280: the production relay is the default only for the production coordinator. A board pointed at a test
    coordinator (a walk on 127.0.0.1) with no relay of its own used to fall through to the production relay and dial it
    with tickets that coordinator signed (refused there, but still a test talking to production, every walk). Now that
@@ -498,7 +499,7 @@ const relaySet = () => Boolean(RELAY());
  * served 0.5.24 the connector dialed the real relay while the Plus tab told
  * every stranger "Sign-up is not open yet". Two derivations of one fact
  * disagree the moment one of them learns something; there is one now.
- * kosmos#11280: a test coordinator with no relay is still configured. Sign-in and registration go to the coordinator,
+ * kosmos#11280: any other coordinator with no relay is still configured. Sign-in and registration go to the coordinator,
  * so they work; only the tunnel waits for a relay, and status() says so. */
 const configured = () => relaySet() || !productionCoordinator();
 
@@ -1036,7 +1037,7 @@ function ackCertWatchLost(at) {
    shipped (engine/servicekeys-check.js). A state only. Shown to the person; never put in status().because, which
    the coordinator also receives, since the coordinator is the party a mismatch suspects. */
 const serviceKeyFiles = require('./servicekeys-check');
-function serviceKeys() { return serviceKeyFiles.serviceKeyCheck(STATE_DIR(), { production: COORDINATOR() === DEFAULT_COORDINATOR }); }
+function serviceKeys() { return serviceKeyFiles.serviceKeyCheck(STATE_DIR(), { production: productionCoordinator() }); }
 /* kosmos#6587 (S-7a slice 3): the environment for a setup or sign-in run. With a verified service key set (and the
    production coordinator), the connector is handed its keys and refuses to register under any other (kosmos-relay
    expectkey-6587). Otherwise null, and the run inherits this process's environment exactly as before, except that a
@@ -1046,7 +1047,7 @@ function serviceKeys() { return serviceKeyFiles.serviceKeyCheck(STATE_DIR(), { p
 function setupEnv(accepted = null, shipped = undefined) {
   // The shipped list as setupRun read it for this run (review 3: one read, so the run's shippedList and the list it is
   // handed cannot disagree); read here when not given.
-  const keys = shipped !== undefined ? shipped : serviceKeyFiles.expectedCoordinatorKeys({ production: COORDINATOR() === DEFAULT_COORDINATOR });
+  const keys = shipped !== undefined ? shipped : serviceKeyFiles.expectedCoordinatorKeys({ production: productionCoordinator() });
   if (keys) return envSet({ ...process.env }, 'KOSMOS_EXPECT_COORDINATOR_KEYS', keys);
   /* kosmos#6596 step 8: a key the person accepted vouches for itself at the registration it was taken for, beside the
      pin this computer already holds, so a service that goes back to that key still registers. Never with the
@@ -1127,7 +1128,7 @@ function acceptOfferedKey(key) {
   if (!k || !fresh(lastOffered) || lastOffered.key !== k) return { ok: false, because: 'that is not a key Kosmos+ offered' };
   if (forgetting || forgetInFlight) return { ok: false, because: 'this computer is being forgotten' };
   if (serviceKeySetHeld()) return { ok: false, because: 'this computer holds a signed list of Kosmos+ keys, so a different key cannot be accepted here' };
-  if (serviceKeyFiles.expectedCoordinatorKeys({ production: COORDINATOR() === DEFAULT_COORDINATOR })) {
+  if (serviceKeyFiles.expectedCoordinatorKeys({ production: productionCoordinator() })) {
     return { ok: false, because: 'this version of Kosmos checks Kosmos+ keys against its own signed list, so a different key cannot be accepted here' };
   }
   acceptedKey = { key: k, at: Date.now() };
@@ -1455,10 +1456,10 @@ function status() {
       };
     }
     if (!RELAY()) {
-      // kosmos#11280: a test coordinator gets no production relay by default, so the tunnel stays off and says why.
+      // kosmos#11280: another coordinator gets no production relay by default, so the tunnel stays off and says why.
       return { state: 'off', address: null, because: productionCoordinator()
         ? 'no relay address is set yet'
-        : 'this Kosmos signs in to a test coordinator, so it does not connect to the production relay; set AGENT_WORKFORCE_TUNNEL_RELAY to that coordinator\'s relay' };
+        : 'this Kosmos signs in to a coordinator other than Kosmos+\'s, so it does not connect to the Kosmos+ relay; set AGENT_WORKFORCE_TUNNEL_RELAY to that coordinator\'s relay' };
     }
     if (!child) {
       return restartTimer || restartBecause
@@ -1531,7 +1532,7 @@ function setupRun(args, stdin = null, timeoutMs = 0, opts = {}) {
     let settled = false;
     /* kosmos#6596 follow-up (review 1): whether this registration ran under the shipped list, decided when it starts, as
        the list it is handed is: withKeyChange reads this, never the setting again when the run ends. */
-    const shipped = serviceKeyFiles.expectedCoordinatorKeys({ production: COORDINATOR() === DEFAULT_COORDINATOR });
+    const shipped = serviceKeyFiles.expectedCoordinatorKeys({ production: productionCoordinator() });
     const shippedList = Boolean(opts && opts.register && shipped);
     const finish = (result) => {
       if (settled) return;

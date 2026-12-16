@@ -15965,7 +15965,8 @@ const server = http.createServer(async (req, res) => {
         ok: r.ok !== false,
         /* Configured is a FACT about this machine, asked of the ONE place
            that decides which relay the connector dials (env, saved, or the
-           production default). The page gates the whole flow on it; on
+           production default; see configured() in engine/remote.js for the
+           kosmos#11280 coordinator rule). The page gates the whole flow on it; on
            served 0.5.24 this line re-derived it from saved-or-env, missed
            the default, and told every stranger "Sign-up is not open yet"
            while the connector dialed fine (#790). */
