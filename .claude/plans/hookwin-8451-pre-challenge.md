@@ -2,24 +2,28 @@
 pre_challenge: true
 method: challenge-loop
 branch: hookwin-8451
-diff_hash: 39a1e4bd0774464263bdb045a9cace05256ca79707c03c82637109f741e8dad6
+diff_hash: e9f6177135392bd80b05d170e7595716535f3cae45338229c5348274a2727567
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-16T02:15:01Z
-iterations: 4
+timestamp: 2026-12-16T03:01:41Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
-**Converged:** Yes. Round 4 raised no BLOCKER and no WARNING.
-**Fixed:** both BLOCKERs and every WARNING of rounds 1 to 3, but one accepted in round 2 | **Accepted:** the NITs of round 4 | **Asked:** 0
+**Iterations:** 6
+**Converged:** Yes. Rounds 4 and 6 raised no BLOCKER and no WARNING; round 5 had two WARNINGs, fixed.
+**Fixed:** both BLOCKERs and every WARNING, but one accepted in round 2 | **Accepted:** the NITs of rounds 4 to 6 | **Asked:** 0
 
 ### Validation
 
 The 14 test files that name this parser, through the queue at e92f4019f5 before its rebase: 220 tests, 178 passed, 0 failed, 42 skipped
 (Windows-only tests, on a Mac). The Windows file: 14 of 14 in a stand-in that reports win32; real Windows is CI's.
+
+The first CI run passed that file on real Windows (14 tests, 0 skipped) and failed an older Windows test, which is fixed
+(a831c38caf) without changing the test. Since then, run on the last code: the three Windows and parser files this touches,
+on a Mac and in the stand-in. The wide run above was not repeated; CI does that.
 
 Compared with main on about 1,870 command lines in eight sets of folders (eval lines not compared): no script main named
 is lost. On Windows the names that differ are wrong paths main made up.
@@ -61,4 +65,15 @@ Planted faults: every one caught in the end. One rule no test needed was removed
 - [NIT] a name main gave for a bare word after eval is gone --> ACCEPTED: bash does not look there
 - [NIT] a comment on drive roots could say more --> ACCEPTED
 
-After round 4 only this file and the plan's words changed, and the branch was rebased on main with no conflict.
+After round 4 the branch was rebased on main with no conflict.
+
+#### Iteration 5
+**Reviewer model:** opus
+- [WARNING] a variable that is itself a list lost its folders on a PATH --> FIXED (cb3a75b4ef)
+- [WARNING] a place an inner shell may look, once it has dropped a folder's backslashes, was no longer named --> FIXED (cb3a75b4ef)
+- [NIT] a variable that holds only a drive --> ACCEPTED: Git Bash splits it
+
+#### Iteration 6
+**Reviewer model:** sonnet
+- [NIT] a report can appear twice in deep nesting, or where Git is not found --> ACCEPTED: true, and rare
+- [NIT] extra names from reading a line both ways --> ACCEPTED: harmless
