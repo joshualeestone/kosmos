@@ -24034,7 +24034,7 @@ const server = http.createServer(async (req, res) => {
         }
         /* kosmos#11233 slice 2: said only when this reply's push is the one held (happened() holds it before returning). */
         let quietLine = null;
-        if (kept.recorded === true && phonenotify.quietHolding(replyPushId)) { try { quietLine = require('./engine/quiethours').heldSentence(); } catch { quietLine = null; } }
+        if (kept.recorded === true && phonenotify.quietHolding(replyPushId)) { try { quietLine = require('./engine/quiethours').heldSentence(undefined, phonenotify.now()); } catch { quietLine = null; } }
         sendJson(res, 200, {
           kept: kept.recorded === true,
           because: kept.recorded === true ? null : kept.because,

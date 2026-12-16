@@ -63,11 +63,14 @@ function endsAt(now = Date.now(), s = store.readSettings()) {
 
 function hourWord(h) { return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? 'am' : 'pm'); }
 
-/** The sentence an agent is told when the push for its answer is held for quiet hours, or null when they are off. */
-function heldSentence(s = store.readSettings()) {
-  const q = settingFrom(s);
-  if (!q) return null;
-  return 'It is your person\'s quiet hours until ' + hourWord(q.to) + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer from any agent.';
+/** The sentence an agent is told when the push for its answer is held for quiet hours, or null when they do not hold
+    at `now`. It names the end endsAt gives, so a night whose end hour a clock change skips names the hour after it. */
+function heldSentence(s = store.readSettings(), now = Date.now()) {
+  const end = endsAt(now, s);
+  if (end === null) return null;
+  const c = clockIn(zoneOf(s))(end);
+  const word = c.minute === 0 ? hourWord(c.hour) : hourWord(c.hour).replace(/(am|pm)$/, ':' + String(c.minute).padStart(2, '0') + '$1');
+  return 'It is your person\'s quiet hours until ' + word + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer still waiting.';
 }
 
 module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence };

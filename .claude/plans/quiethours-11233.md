@@ -27,8 +27,8 @@ which an agent's answer still lands at once but the phone is not buzzed until th
     Off and on again keeps the last hours while the page is open; words from Mona Lisa's design review.
   - `kosmos reply`, at send time, only when this reply's push is the one held: "It is your person's quiet hours until
     7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the
-    newest answer from any agent." (Review round 2: one push for the whole board, so a sentence promising this answer's
-    own push would be untrue once another agent answers.)
+    newest answer still waiting." (Review round 2: one push for the whole board, so a sentence promising this answer's
+    own push would be untrue once another agent answers.) It names the end endsAt gives, so a skipped hour is named right.
   - `kosmos reply --status` while the hold lasts: after slice 1 merges (both touch that route).
 - **To the person:** nothing extra on the message.
 

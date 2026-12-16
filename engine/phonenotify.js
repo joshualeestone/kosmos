@@ -741,13 +741,16 @@ let macInUseAt = -Infinity;
 const macHolds = new Map();   // session -> [timer], the replied pushes waiting on a Mac
 
 /* kosmos#11233 slice 2: the person's quiet hours (engine/quiethours.js). A replied push made during them waits until they
-   end, and then only the newest one goes: one buzz, not one per answer. The messages themselves are already in the
-   conversations. Kept in memory only, so a restart during quiet hours drops the waiting push, never a message. */
-let quietHeld = null;   // { timer, event, held, madeAt, send } where held counts the pushes it stands for
+   end, and then only one goes, for the newest answer still waiting: one buzz, not one per answer. Each agent's answer
+   waits on its own: a Mac showing it, or the person writing to that agent since, takes that agent's out and leaves the
+   others. The icon number is counted again whenever one starts or stops waiting. Kept in memory only, so a restart
+   during quiet hours drops the waiting push, never a message. */
+let quietHeld = null;   // { timer, waiting: Map session -> { event, madeAt, count }, oldest first, send }
 /* A timer's clock stops while the computer sleeps, so a wait of hours could end hours late. The hold wakes at least this
    often and asks the quiet hours again, as they are then: ended, moved, or switched off. */
 let QUIET_TICK_MS = 5 * 60 * 1000;
 function quietEndsAt() { try { return require('./quiethours').endsAt(clock()); } catch { return null; } }
+function quietNewest(held = quietHeld) { let last = null; if (held) for (const w of held.waiting.values()) last = w; return last; }
 function quietArm() {
   if (!quietHeld) return;
   clearTimeout(quietHeld.timer);
@@ -758,25 +761,42 @@ function quietArm() {
     quietHeld.timer = timer;
     return;
   }
-  const waiting = quietHeld;
+  const held = quietHeld;
   quietHeld = null;
-  if (wroteAfter(waiting.event.session, waiting.madeAt)) { sayReply(waiting.event.session, 'dropping the quiet-hours', 'the person wrote to it since'); return; }
-  try { waiting.send(waiting.event); } catch { /* as every send here */ }
+  for (const [session, w] of [...held.waiting]) {
+    if (wroteAfter(session, w.madeAt)) { held.waiting.delete(session); sayReply(session, 'dropping the quiet-hours', 'the person wrote to it since'); }
+  }
+  const last = quietNewest(held);
+  if (!last) { recountAfterEvents(); return; }
+  try { held.send(last.event); } catch { /* as every send here */ }
 }
 function holdForQuiet(ev, send) {
-  let held = 1;
-  if (quietHeld) { clearTimeout(quietHeld.timer); held += quietHeld.held; }
-  quietHeld = { timer: null, event: ev, held, madeAt: clock(), send };
+  if (!quietHeld) quietHeld = { timer: null, waiting: new Map(), send };
+  quietHeld.send = send;
+  const before = quietHeld.waiting.get(ev.session);
+  quietHeld.waiting.delete(ev.session);   // set again so it is last: the newest
+  quietHeld.waiting.set(ev.session, { event: ev, madeAt: clock(), count: (before ? before.count : 0) + 1 });
   quietArm();
+  recountAfterEvents();   // the icon number still reaches the phone, alone
   const who = require('./phonenotice').logName(ev.session);
   process.stderr.write('phonenotify: holding replied' + (who ? ' for ' + who : '') + ' until quiet hours end ('
-    + held + ' waiting, the newest goes)\n');
+    + quietHeldForTests() + ' waiting, the newest goes)\n');
+}
+/** Take one agent's answers out of the quiet-hours wait. Returns how many pushes they stood for. */
+function quietDrop(session, why) {
+  const w = quietHeld && quietHeld.waiting.get(session);
+  if (!w) return 0;
+  quietHeld.waiting.delete(session);
+  if (quietHeld.waiting.size === 0) { clearTimeout(quietHeld.timer); quietHeld = null; }
+  sayReply(session, 'dropping the quiet-hours', why);
+  recountAfterEvents();
+  return w.count;
 }
 /** The quiet-hours setting changed (POST /api/settings): look at the held push now, not at its next wake. Never throws. */
 function quietRecheck() { try { quietArm(); } catch { /* best-effort */ } }
-/** Whether the push of the event with this id is the one held for quiet hours (server.js says so to the agent). */
-function quietHolding(id) { return !!quietHeld && quietHeld.event.id === id; }
-function quietHeldForTests() { return quietHeld ? quietHeld.held : 0; }
+/** Whether the push of the event with this id is the one that goes when quiet hours end (server.js says so to the agent). */
+function quietHolding(id) { const w = quietNewest(); return !!w && w.event.id === id; }
+function quietHeldForTests() { let n = 0; if (quietHeld) for (const w of quietHeld.waiting.values()) n += w.count; return n; }
 function resetQuietForTests() { if (quietHeld) clearTimeout(quietHeld.timer); quietHeld = null; QUIET_TICK_MS = 5 * 60 * 1000; }
 function setQuietTickForTests(ms) { QUIET_TICK_MS = ms; }
 function setMacHoldForTests(ms) { MAC_HOLD_MS = ms; }
@@ -885,13 +905,7 @@ function macShown(session) {
       gathered.held = null;
       recountAfterEvents();
     }
-    let dropped = 0;
-    if (quietHeld && quietHeld.event.session === session) {   // kosmos#11233: a Mac showed it, so the quiet-hours push is not sent
-      clearTimeout(quietHeld.timer);
-      quietHeld = null;
-      dropped = 1;
-      sayReply(session, 'dropping the quiet-hours', 'a Mac in use showed one');
-    }
+    const dropped = quietDrop(session, 'a Mac in use showed one');   // kosmos#11233
     const held = macHolds.get(session);
     if (!held) return dropped;
     macHolds.delete(session);
@@ -1084,17 +1098,9 @@ function happened(event) {
       event = done ? { ...ev, onResult: (ok) => { done(ok); if (typeof own === 'function') own(ok); } } : ev;
       go(at);
     }, (at) => !!at.kinds[route.sw] && levelAllows(ev, route));
-    const quietUntil = event.kind === 'replied' ? quietEndsAt() : null;
-    if (quietUntil !== null) {
-      holdForQuiet({ ...event }, (held) => {
-        // The gates again, as they are when quiet hours end: the person may have switched notices off meanwhile.
-        const now = pushableState();
-        if (!now || !now.kinds[route.sw] || !levelAllows(held, route)) return;
-        inTurn(held, now);
-      });
-    } else if (event.kind === 'replied' && typeof event.session === 'string' && event.session && macInUseNow() && !macCannotShow(event.session)) {
-      /* kosmos#9827 slice 2: a Mac is in use. Wait for it to show this message; if it does, macShown drops this push. */
-      const shown = { ...event };   // a caller that changes its event meanwhile changes nothing sent
+    const macCanShow = (ev) => typeof ev.session === 'string' && !!ev.session && macInUseNow() && !macCannotShow(ev.session);
+    /* kosmos#9827 slice 2: a Mac is in use. Wait for it to show this message; if it does, macShown drops this push. */
+    const macWait = (shown) => {
       const timer = setTimeout(() => {
         try {
           const list = macHolds.get(shown.session);
@@ -1110,6 +1116,17 @@ function happened(event) {
       macHolds.get(shown.session).push(timer);
       const who = require('./phonenotice').logName(shown.session);
       process.stderr.write('phonenotify: holding replied' + (who ? ' for ' + who : '') + ' up to ' + Math.round(MAC_HOLD_MS / 1000) + ' s: a Mac is in use\n');
+    };
+    const quietUntil = event.kind === 'replied' ? quietEndsAt() : null;
+    if (quietUntil !== null) {
+      holdForQuiet({ ...event }, (held) => {
+        // The gates again, as they are when quiet hours end: the person may have switched notices off meanwhile.
+        const now = pushableState();
+        if (!now || !now.kinds[route.sw] || !levelAllows(held, route)) return;
+        if (macCanShow(held)) macWait({ ...held }); else inTurn(held, now);
+      });
+    } else if (event.kind === 'replied' && macCanShow(event)) {
+      macWait({ ...event });   // a caller that changes its event meanwhile changes nothing sent
     } else if (event.kind === 'replied') {
       inTurn({ ...event }, s);
     } else {

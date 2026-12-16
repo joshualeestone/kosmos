@@ -39,10 +39,14 @@ test('the end is when the end hour begins on the person\'s clock, a half-hour zo
   assert.equal(q.endsAt(at('2026-12-16T20:00:00Z'), k), at('2026-12-17T01:30:00Z'), '7am in Kolkata is 01:30 UTC');
 });
 
-test('the sentence names the end hour, and is null when quiet hours are off', () => {
-  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }), 'It is your person\'s quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer from any agent.');
-  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 13, to: 12 } }), 'It is your person\'s quiet hours until 12pm their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer from any agent.');
-  assert.equal(q.heldSentence({ timezone: 'UTC' }), null);
+test('the sentence names the end hour, and is null when quiet hours are off or do not hold', () => {
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T23:10:00Z')), 'It is your person\'s quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer still waiting.');
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 13, to: 12 } }, at('2026-12-16T14:00:00Z')), 'It is your person\'s quiet hours until 12pm their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer still waiting.');
+  assert.equal(q.heldSentence({ timezone: 'UTC' }, at('2026-12-16T23:10:00Z')), null);
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T12:00:00Z')), null, 'outside them, no sentence');
+  // 2027-03-14: Chicago skips 2am, so quiet hours 1am to 2am end at 3am CDT, and the sentence says so.
+  assert.match(q.heldSentence({ timezone: 'America/Chicago', quietHours: { from: 1, to: 2 } }, at('2027-03-14T07:30:00Z')), /until 3am their time/);
+  assert.match(q.heldSentence({ timezone: 'America/Chicago', quietHours: { from: 1, to: 2 } }, at('2027-03-07T07:30:00Z')), /until 2am their time/, 'CONTROL: the week before');
 });
 
 test('a clock change: an end hour that does not exist that night ends at the first hour after it, not a day later', () => {
