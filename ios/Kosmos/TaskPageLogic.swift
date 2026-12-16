@@ -92,6 +92,7 @@ extension Board {
         // again. And whether it was closed as never run (kosmos#8301).
         var receiptKey: String? = nil
         var closedUnrun = false
+        var closedNoLongerNeeded = false   // kosmos#11206: delivered, and its use has passed
         // kosmos#8958 slice B8: the hold as it is kept, on a held, open task (nil on any other).
         var hold: TaskHold? = nil
         // kosmos#8958 slice B9: the checks that say when it is done, and those of other tasks that say they moved here; what it
@@ -189,6 +190,7 @@ extension Board {
         page.memberOrder = memberOrder
         if closed { page.receiptKey = closedAt ?? rawParts.compactMap { text($0["closedAt"]) }.max() ?? "" }
         page.closedUnrun = t["closedUnrun"] as? Bool == true
+        page.closedNoLongerNeeded = t["closedNoLongerNeeded"] as? Bool == true
         page.checks = checkResults(t)
         page.movedHere = tasks.flatMap { x -> [MovedCheck] in
             guard let n = integer(x["number"]), n != number else { return [] }
@@ -217,6 +219,7 @@ extension Board.TaskPage {
     var stateWord: String {
         if closed, let r = replacedBy { return "Replaced by task \(r)" }
         if closed && closedUnrun { return Board.closedNotRun }
+        if closed && closedNoLongerNeeded { return Board.closedNoLongerNeededWords }
         if partsTotal > 1 { return "\(partsDone) of \(partsTotal) parts done" }
         return closed ? "Done" : "Open"
     }
@@ -634,6 +637,12 @@ extension Board {
             if let day = s("dueDate") { said = "Its due date, " + day + ", passed" }
             if isFalse(ev["reached"]) { return said + "; Kosmos could not reach " + who }
             return said + "; " + who + " was told"
+        // kosmos#11206: an agent told that this built work has not been opened (engine/builtunseentell.js), as the page words it.
+        case "built-unseen-told":
+            let who: String = nameOf("told") ?? "its builder"
+            let said: String = "Built two weeks ago or more, and no record of you opening it since; "
+            if isFalse(ev["reached"]) { return said + "Kosmos could not reach " + who }
+            return said + who + " was told"
         case "missed":
             let count = ev["count"].map { "\($0)" } ?? ""
             let runs = ev["more"] as? Bool == true ? "More than " + count + " runs missed" : (number(ev["count"]) ?? 0) > 1 ? count + " runs missed" : "A run was missed"
@@ -667,6 +676,7 @@ extension Board {
         case "closed":
             if let r = integer(ev["replacedBy"]) { return "Closed as replaced by task \(r)" }
             if ev["notRun"] as? Bool == true { return "Closed without running" }   // kosmos#8301
+            if ev["noLongerNeeded"] as? Bool == true { return "Closed: delivered, and no longer needed" }   // kosmos#11206
             if s("via") == "parent", let p = integer(ev["parent"]) { return "Marked done with task \(p)" }   // kosmos#7514
             return "Marked done"
         case "not-run": return "Marked as not run"   // kosmos#8301
@@ -1263,6 +1273,7 @@ extension Board {
     static let movedHereTitle = "Moved here from other tasks"
     static let checkUnreported = "Not reported yet"
     static let closedNotRun = "Closed, not run"
+    static let closedNoLongerNeededWords = "Delivered, no longer needed"
 
     static func checkResults(_ t: [String: Any]) -> [TaskCheck] {
         let stored = t["doneWhenResults"] as? [Any] ?? []

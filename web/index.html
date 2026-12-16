@@ -81523,7 +81523,8 @@ function tskRow(t, at) {
           : '<div class="why tsk-landed">' + savedAs + esc(landedSha) + (t.landedInMain === true ? ', in main' : t.landedOnRemote === false ? ', only on this computer so far' : '') + '</div>';   // kosmos#10975
   /* #6923: a task closed as replaced says so under its row, so it does not read as delivered among the done ones. */
   const replacedLine = t.state === 'closed' && Number.isInteger(t.replacedBy) ? '<div class="why tsk-replaced">Replaced by task ' + t.replacedBy + '</div>'
-    : t.state === 'closed' && t.closedUnrun === true ? '<div class="why tsk-replaced">Closed, not run</div>' : '';   // kosmos#8301: nor one that never ran
+    : t.state === 'closed' && t.closedUnrun === true ? '<div class="why tsk-replaced">Closed, not run</div>'
+    : t.state === 'closed' && t.closedNoLongerNeeded === true ? '<div class="why tsk-replaced">Delivered, no longer needed</div>' : '';   // kosmos#11206   // kosmos#8301: nor one that never ran
   /* kosmos#8552: how a done task closed, in the board's word (closedHow, derived by the engine, which sends none for an open
      task): with a change, on a note, or never marked built. Left out where the board cannot find the change it was closed with: that line says so instead. */
   const closedHowWords = t.landedCheck !== 'missing' && typeof tkClosedHowWords === 'function' ? tkClosedHowWords(t) : '';   // typeof: tests lift this function alone
@@ -82231,6 +82232,7 @@ function tkStateWord(t) {
   const closed = g ? g.closed : t.closedAt;
   if (closed && Number.isInteger(t.replacedBy)) return 'Replaced by task ' + t.replacedBy;   // #6923: before the parts count
   if (closed && t.closedUnrun === true) return 'Closed, not run';   // kosmos#8301
+  if (closed && t.closedNoLongerNeeded === true) return 'Delivered, no longer needed';   // kosmos#11206
   if (g && g.total > 1) return g.done + ' of ' + g.total + ' parts done';
   return closed ? 'Done' : 'Open';
 }
@@ -82709,6 +82711,8 @@ function tkActPhrase(ev, p) {
     case 'due-told': { const who = nameOf(ev.told) || 'its holder'; return ev.reached === false ? 'A run was due; Kosmos could not reach ' + who : 'A run was due; ' + who + ' was told'; }
     // kosmos#9436 item 2 slice 2: the holder told that the task's due date had passed (engine/duepasttell.js).
     case 'due-passed-told': { const who = nameOf(ev.told) || 'its holder'; return (ev.dueDate ? 'Its due date, ' + ev.dueDate + ', passed' : 'Its due date passed') + (ev.reached === false ? '; Kosmos could not reach ' + who : '; ' + who + ' was told'); }
+    // kosmos#11206: an agent told that this built work has not been opened by the person (engine/builtunseentell.js).
+    case 'built-unseen-told': { const who = nameOf(ev.told) || 'its builder'; return 'Built two weeks ago or more, and no record of you opening it since; ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was told'); }
     case 'missed': {
       const runs = ev.more === true ? 'More than ' + ev.count + ' runs missed' : Number(ev.count) > 1 ? ev.count + ' runs missed' : 'A run was missed';
       if (ev.person) return runs + '; you review it';
@@ -82745,6 +82749,7 @@ function tkActPhrase(ev, p) {
         : Subject + ' to ' + to + kept + 'was sent ' + when; }
     case 'closed': return Number.isInteger(ev.replacedBy) ? 'Closed as replaced by task ' + ev.replacedBy
       : ev.notRun === true ? 'Closed without running'   // kosmos#8301
+      : ev.noLongerNeeded === true ? 'Closed: delivered, and no longer needed'   // kosmos#11206
       : ev.via === 'parent' && Number.isInteger(ev.parent) ? 'Marked done with task ' + ev.parent : 'Marked done';   // #6923; kosmos#7514
     case 'not-run': return 'Marked as not run';   // kosmos#8301: closed earlier, marked later
     case 'replaced': return Number.isInteger(ev.replacedBy) ? 'Marked as replaced by task ' + ev.replacedBy : 'Marked as replaced';   // #6923: closed earlier, replaced later

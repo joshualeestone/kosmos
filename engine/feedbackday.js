@@ -262,7 +262,8 @@ function taskChanges(files, readTask, names, date, dateKey) {
       const reviewed = r.outcome === 'approved' ? 'reviewed: approved' : r.outcome === 'changes' ? 'reviewed: changes asked'
         : r.outcome === 'finding' ? 'reviewed: a finding' : 'reviewed';
       const kind = r.kind === 'reviewed' ? reviewed
-        : r.kind !== 'closed' ? r.kind : Number.isInteger(r.replacedBy) ? 'closed as replaced' : r.notRun === true ? 'closed as not run' : r.kind;
+        : r.kind !== 'closed' ? r.kind : Number.isInteger(r.replacedBy) ? 'closed as replaced' : r.notRun === true ? 'closed as not run'
+          : r.noLongerNeeded === true ? 'closed as no longer needed' : r.kind;   // kosmos#11206
       if (typeof kind === 'string' && !kinds.includes(kind)) kinds.push(kind);
     }
     if (kinds.length) out.push({ project, number, kinds });

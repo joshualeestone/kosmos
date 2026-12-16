@@ -289,7 +289,10 @@ function builtTag(x) {
   const on = (x && Object.hasOwn(w, String(x.builtWaitingOn)) ? w[x.builtWaitingOn] : '') + (x && x.landedInMain === true ? ', its commit in main' : '');   // kosmos#10975: see builtWaitPhrase
   const since = builtSinceWords(x);   // " since <time>", with its leading space
   // "[built since T]", or after what it waits on "[built, waiting on a review, since T]" (the comma goes before " since").
-  return '[built' + on + (since ? (on ? ',' : '') + since : '') + '] ';
+  /* kosmos#11206 item 2 (feedback): the plain list said how long work had been built and not that nobody had looked. Only
+     the worrying half is said here; --built says both. Nothing from an older board (no seenByPerson field). */
+  const unseen = /not seen by the person/.test(seenWords(x)) ? ', not seen by the person' : '';
+  return '[built' + on + (since ? (on ? ',' : '') + since : '') + unseen + '] ';
 }
 // What a built mark waits on (kosmos#8934), and since when (kosmos#9347).
 /* kosmos#10975 (feedback #10942 item 1): the board found the mark's commit on the main branch (landedInMain), so the row
@@ -429,7 +432,8 @@ function builtWaitsWords(x) {
     + (x && x.landedInMain === true ? ', its commit in main' : '');   // kosmos#10975
 }
 function stateWords(x) {
-  if (x.isClosed) return Number.isInteger(x.replacedBy) ? 'closed, replaced by task ' + x.replacedBy : x.closedUnrun === true ? 'closed, not run' : 'done' + closedHowWords(x);   // kosmos#8301
+  if (x.isClosed) return Number.isInteger(x.replacedBy) ? 'closed, replaced by task ' + x.replacedBy : x.closedUnrun === true ? 'closed, not run'
+    : x.closedNoLongerNeeded === true ? 'done, delivered and no longer needed' : 'done' + closedHowWords(x);   // kosmos#8301, kosmos#11206
   if (x.onHold === true) {
     const u = x.onHoldUntil;
     // kosmos#10958: an event first, so an event with a date to ask again says both (as the Windows list).

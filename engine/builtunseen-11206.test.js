@@ -1,0 +1,218 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11206: built work the person has not opened for two weeks is told once to its builder (and to who reviews it),
+ * the plain list says "not seen by the person", and a task can close as delivered and no longer needed. Real marks and
+ * closes, through engine/tasks.js.
+ *
+ *   node --test engine/builtunseen-11206.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-bu-data-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-bu-proj-'));
+const FLEET_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-bu-fleet-'));
+process.env.AGENT_WORKFORCE_WORKERS = path.join(FLEET_ROOT, 'workers');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(FLEET_ROOT, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(FLEET_ROOT, 'launch');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const projects = require('../engine/projects');
+const tasks = require('../engine/tasks');
+const taskchat = require('../engine/taskchat');
+const bu = require('../engine/builtunseentell');
+const taskseen = require('../engine/taskseen');
+const tasklist = require('../engine/tasklist');
+const { phrase } = require('../engine/taskactphrase');
+const fleet = require('../test-support/fleet');
+test.after(() => { try { fleet.restore(); } catch { /* best effort */ } fs.rmSync(FLEET_ROOT, { recursive: true, force: true }); });
+const BASE = fleet.install([fleet.agent('ada', { state: 'idle' }), fleet.agent('rex', { state: 'idle' })]).agents;
+const sessionOf = (name) => (BASE.find((c) => (c.sessionName || '').startsWith(name)) || {}).sessionName;
+const ADA = sessionOf('ada');
+const REX = sessionOf('rex');
+
+
+const NOW = () => Date.now();
+const DELIVERY = { PLACED: 'placed', UNCONFIRMED: 'unconfirmed', NOT_FOUND: 'not-found' };
+
+const DAY = 86400000;
+const ago = (days) => new Date(NOW() - days * DAY).toISOString();
+/* A project, and a task held by `holders`, marked built by REX `days` days ago. */
+function project(extra = {}) {
+  const p = projects.create({ name: 'Built ' + Math.random().toString(36).slice(2, 8) });
+  projects.mutate(p.id, (x) => ({ ...x, agents: [ADA, REX], createdAt: ago(400), ...extra }));
+  return p.id;
+}
+function patch(id, n, over) { projects.mutate(id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, ...over } : t)) })); }
+function built(id, { holders = [REX], days = 20, waitingOn, over = {}, sentence = 'The venue shortlist' } = {}) {
+  const n = tasks.create(id, { sentence }).number;
+  patch(id, n, { parts: holders.map((who, i) => ({ id: i + 1, sentence: 'part', who, createdAt: ago(60) })) });
+  tasks.setBuilt(id, n, { by: REX, note: 'ready to read', ...(waitingOn ? { waitingOn } : {}) });
+  patch(id, n, { builtAt: ago(days), ...over });
+  return n;
+}
+const stored = (id, n) => tasks.byNumber(projects.readAll().find((x) => x.id === id), n);
+const only = (id) => projects.readAll().filter((x) => x.id === id);
+const settled = () => new Map([[ADA, { since: NOW() - 120000, at: NOW() - 1000 }], [REX, { since: NOW() - 120000, at: NOW() - 1000 }]]);
+function run(id, over = {}) {
+  const sent = [];
+  bu.sweep({ projects: only(id), roster: BASE, now: NOW(), allowed: true, limit: { on: false }, sent: [], book: new Map(),
+    deliver: (s, text) => { sent.push({ s, text }); return { state: 'placed' }; }, DELIVERY, idleSeen: settled(), ...over });
+  return sent;
+}
+const owedTo = (id) => bu.owed(only(id)).map((x) => [x.holders[0], x.tasks.map((t) => t.n)]);
+
+test('item 1: work built two weeks ago and not opened is told to its builder, once per mark', () => {
+  const id = project();
+  const n = built(id);
+  const sent = run(id);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].s, REX);
+  assert.match(sent[0].text, /"The venue shortlist", was marked built 20 days ago, and Kosmos has no record of your person opening it since\./);
+  assert.ok(sent[0].text.includes('(kosmos task close ' + id + ' ' + n + ' --no-longer-needed)'), sent[0].text);
+  assert.deepEqual(stored(id, n).builtUnseenTold, { at: stored(id, n).builtAt, who: [REX] });
+  assert.equal(run(id).length, 0, 'told twice for one mark');
+  const ev = taskchat.read(id, n).find((e) => e.kind === 'built-unseen-told');
+  assert.equal(phrase(ev, () => 'Rex', { forAgent: true }), 'Built two weeks ago or more, and no record of the person opening it since; Rex was told');
+  // A new mark, two weeks later, is told about again.
+  patch(id, n, { builtAt: ago(15) });
+  assert.equal(run(id).length, 1);
+});
+
+test('item 1: the telling is not activity on the task', () => {
+  const id = project();
+  const n = built(id);
+  const was = tasks.lastActivityOf(id, stored(id, n));
+  run(id, { now: NOW() });
+  const rows = taskchat.read(id, n).map((e) => (e.kind === 'built-unseen-told' ? { ...e, at: new Date(NOW() + DAY).toISOString() } : e));
+  assert.equal(rows.filter((e) => e.kind === 'built-unseen-told').length, 1);
+  assert.equal(tasks.lastActivityOf(id, stored(id, n), rows), was);
+});
+
+test('item 1: opened since the mark is not told; opened only before it is', () => {
+  const id = project();
+  const n = built(id);
+  taskseen.markSeen(id, n, new Date(NOW() - 25 * DAY));
+  assert.deepEqual(owedTo(id), [[REX, [n]]]);
+  taskseen.markSeen(id, n, new Date(NOW() - 3 * DAY));
+  assert.deepEqual(owedTo(id), []);
+});
+
+test('item 1: which tasks are left alone', () => {
+  const cases = {
+    'not two weeks old': (id) => built(id, { days: 13 }),
+    'on hold': (id) => tasks.setOnHold(id, built(id), true, { by: REX }),
+    'waiting on a release': (id) => built(id, { waitingOn: 'release' }),
+    'marked by the person': (id) => built(id, { over: { builtByPerson: true } }),
+    'repeating': (id) => built(id, { over: { repeat: { every: 'day', at: '09:30' } } }),
+    'closed': (id) => tasks.close(id, built(id)),
+    'under an open task': (id) => { const up = tasks.create(id, { sentence: 'The event' }).number; patch(id, built(id), { parent: up }); },
+  };
+  for (const [name, make] of Object.entries(cases)) { const id = project(); make(id); assert.deepEqual(owedTo(id), [], name); }
+  for (const extra of [{ paused: true }, { archived: true }]) {
+    const id = project(); built(id);
+    assert.equal(owedTo(id).length, 1, 'CONTROL');
+    projects.mutate(id, (x) => ({ ...x, ...extra }));
+    assert.deepEqual(owedTo(id), [], JSON.stringify(extra));
+  }
+  // Under a closed task nobody carries it, so it is told.
+  const id = project(); const up = tasks.create(id, { sentence: 'The event' }).number; const n = built(id); patch(id, n, { parent: up, });
+  patch(id, up, { closedAt: ago(1) });
+  assert.deepEqual(owedTo(id), [[REX, [n]]]);
+});
+
+test('item 1: a mark that waits on a review is told to the other agent on it too, each once', () => {
+  const id = project();
+  const n = built(id, { holders: [REX, ADA], waitingOn: 'review' });
+  assert.deepEqual(owedTo(id).map((x) => x[0]).sort(), [ADA, REX].sort());
+  const sent = run(id);
+  assert.equal(sent.length, 2);
+  assert.match(sent.find((x) => x.s === ADA).text, /It waits on a review and you are on it: review it/);
+  for (const x of sent) { assert.match(x.text, /ask them whether to close it: other agents are on it too/); assert.ok(!x.text.includes('--no-longer-needed')); }
+  assert.deepEqual(stored(id, n).builtUnseenTold.who.slice().sort(), [ADA, REX].sort());
+  assert.equal(run(id).length, 0);
+  const plain = project(); built(plain, { holders: [REX, ADA] });
+  assert.deepEqual(owedTo(plain).map((x) => x[0]), [REX], 'CONTROL: no review asked for');
+});
+
+test('item 1: months of built work is one line an agent, not one a task', () => {
+  const id = project();
+  const ns = [];
+  for (let i = 0; i < 8; i += 1) ns.push(built(id, { days: 20 + i, sentence: 'Piece ' + i }));
+  const sent = run(id);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /^Kosmos: 8 tasks you are on in Built \w+ were marked built 14 days ago or more/);
+  assert.match(sent[0].text, /"Piece 7" \(27 days\).*, and 3 more \(kosmos task list \S+ --mine --built lists yours\)/);
+  for (const n of ns) assert.deepEqual(stored(id, n).builtUnseenTold.who, [REX]);
+  assert.equal(run(id).length, 0);
+});
+
+test('item 1: a builder off the project: another agent the mark names is told, else nobody, and it is not spent', () => {
+  const id = project({ agents: [ADA] });
+  const n = built(id);
+  assert.deepEqual(owedTo(id), []);
+  patch(id, n, { builtWho: [REX, ADA] });
+  assert.deepEqual(owedTo(id), [[ADA, [n]]]);
+  patch(id, n, { builtWho: [REX] });
+  projects.mutate(id, (x) => ({ ...x, agents: [ADA, REX] }));
+  assert.deepEqual(owedTo(id), [[REX, [n]]]);
+});
+
+test('item 1: a mark made while the line was on its way is not stamped; not allowed sends nothing', () => {
+  const id = project();
+  const n = built(id);
+  assert.equal(run(id, { allowed: false }).length, 0);
+  const item = bu.owed(only(id))[0];
+  patch(id, n, { builtAt: ago(1) });
+  bu.markTold(item, REX, 'reached');
+  assert.equal(stored(id, n).builtUnseenTold, undefined);
+  assert.ok(!taskchat.read(id, n).some((e) => e.kind === 'built-unseen-told'));
+});
+
+test('item 2: the plain list\'s built tag says nobody has looked, and nothing when they have or the board is older', () => {
+  const row = { builtAt: '2026-10-01T10:00:00.000Z', builtWaitingOn: 'review' };
+  assert.match(tasklist.builtTag({ ...row, seenByPerson: null }), /^\[built, waiting on a review, since .*, not seen by the person\] $/);
+  assert.match(tasklist.builtTag({ ...row, seenByPerson: '2026-09-30T10:00:00.000Z' }), /not seen by the person/);
+  for (const x of [{ ...row }, { ...row, seenByPerson: '2026-10-02T10:00:00.000Z' }, { ...row, seenByPerson: null, builtByPerson: true }]) assert.doesNotMatch(tasklist.builtTag(x), /person/);
+});
+
+test('item 3: closed as delivered and no longer needed counts as done, says so, and a reopen clears it', () => {
+  const id = project();
+  const n = built(id);
+  tasks.close(id, n, { noLongerNeeded: true, closedBy: REX });
+  let t = stored(id, n);
+  assert.equal(t.closedNoLongerNeeded, true);
+  assert.equal(t.closedUnrun, undefined);
+  assert.equal(tasks.closedUnrunOf(t), false);
+  const ev = taskchat.read(id, n).filter((e) => e.kind === 'closed').pop();
+  assert.equal(ev.noLongerNeeded, true);
+  assert.equal(phrase(ev, () => null), 'Closed: delivered, and no longer needed');
+  assert.throws(() => tasks.close(id, n, { noLongerNeeded: true }), /closed already/);
+  const other = tasks.create(id, { sentence: 'The new one' }).number;
+  tasks.close(id, n, { replacedBy: other });
+  assert.equal(stored(id, n).closedNoLongerNeeded, undefined, 'two reasons at once');
+  tasks.reopen(id, n);
+  tasks.setBuilt(id, n, { by: REX, note: 'again' });
+  tasks.close(id, n, { noLongerNeeded: true });
+  tasks.reopen(id, n);
+  t = stored(id, n);
+  assert.equal(t.closedNoLongerNeeded, undefined);
+});
+
+test('item 3: refused when nothing says the work was done; a finished subtask says so', () => {
+  const id = project();
+  const n = tasks.create(id, { sentence: 'Never started' }).number;
+  assert.throws(() => tasks.close(id, n, { noLongerNeeded: true }), /nothing on task \d+ says its work was done.*--not-run/);
+  assert.equal(tasks.progressOf(stored(id, n)).closed, false, 'refused and closed');
+  const kid = tasks.create(id, { sentence: 'A piece' }).number;
+  patch(id, kid, { parent: n });
+  tasks.close(id, kid, { notRun: true });
+  assert.throws(() => tasks.close(id, n, { noLongerNeeded: true }), /nothing on task/, 'a piece that never ran is no evidence');
+  tasks.reopen(id, kid); tasks.close(id, kid);
+  tasks.close(id, n, { noLongerNeeded: true });
+  assert.equal(stored(id, n).closedNoLongerNeeded, true);
+});
