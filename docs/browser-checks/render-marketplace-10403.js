@@ -78,7 +78,7 @@ members: [{ slot: 'module', title: 'Data Tidier', name: 'Matilda', role: 'ops', 
 async function run(engine, setting, viewport, opts) {
   const browser = await engine.launch({ headless: process.env.HEADED === '0' });
   try {
-    const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 }, ...(opts && opts.dark ? { colorScheme: 'dark', deviceScaleFactor: 2 } : {}) });
+    const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 }, ...(opts && opts.dark ? { colorScheme: 'dark', deviceScaleFactor: opts.dark } : {}) });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     await page.addInitScript(([teams, detail, setting, mods, noTeams]) => {
@@ -944,20 +944,21 @@ const screen = (page) => page.evaluate(() => {
     await ph.browser.close();
     /* kosmos#11201: every picture the store has, through the page's own markup and styles, on the dark page. A corner
        fails when the file is pale at that corner and, at several points along the curve, something in the last two
-       pixels inside the frame is clearly brighter than the picture a little further in. At 2x, since a thin line a
+       pixels inside the frame is clearly brighter than the picture a little further in. At 2x too, since a thin line a
        person can see falls between whole pixels. */
-    const ac = await run(engine, 'on', { width: 1280, height: 900 }, { dark: true });
+    for (const dpr of [1, 2]) {   // an ordinary screen and a Retina one: each shows lines the other does not
+    const ac = await run(engine, 'on', { width: 1280, height: 900 }, { dark: dpr });
     const art = {};
     for (const f of fs.readdirSync(ART)) if (f.endsWith('.webp')) art[f] = 'data:image/webp;base64,' + fs.readFileSync(path.join(ART, f)).toString('base64');
     // Looked at enlarged: at that size the art itself is bright there (a stripe, a dot, a ring, a word, Family Budget's
     // own rim), not a cut corner. Named by size, so the same corner is still checked at every size not named.
     const ITSELF = ['row:budget-vs-actual-icon.webp@0', 'row:budget-vs-actual-icon.webp@2', 'under:budget-vs-actual-icon.webp@0',
-      'under:budget-vs-actual-icon.webp@2', 'under:refund-desk-icon.webp@1', 'page-phone:budget-vs-actual-icon.webp@0', 'page-phone:budget-vs-actual-icon.webp@2', 'page-phone:family-budget-icon.webp@3',
+      'under:budget-vs-actual-icon.webp@2', 'under:refund-desk-icon.webp@1', 'page:budget-vs-actual-icon.webp@0', 'page:budget-vs-actual-icon.webp@2', 'page-phone:budget-vs-actual-icon.webp@0', 'page-phone:budget-vs-actual-icon.webp@2', 'page-phone:family-budget-icon.webp@3',
       'row:family-budget-icon.webp@3', 'page:family-budget-icon.webp@2', 'page:family-budget-icon.webp@3',
       'threes:slide-maker-tile.webp@2', 'threes-phone:slide-maker-tile.webp@2', 'threes-wide:slide-maker-tile.webp@2',
       'threes-phone:month-end-close-tile.webp@3', 'threes-wide:refund-desk-tile.webp@3', 'shots:refund-desk-tile.webp@3', 'shots-phone:bug-triage-tile.webp@3'];
     const [arts, icons] = await ac.page.evaluate(() => [Object.keys(MARKET_ART).length, Object.values(MARKET_ART).filter((a) => a.icon).length]);
-    for (const size of ['row', 'under', 'page', 'page-phone', 'threes', 'threes-phone', 'threes-wide', 'hero-wide', 'hero', 'pair', 'shots', 'shots-phone']) {
+    for (const size of ['row', 'under', 'page', 'page-phone', 'threes', 'threes-phone', 'threes-wide', 'hero-wide', 'hero', 'hero-phone', 'pair-phone', 'pair', 'shots', 'shots-phone']) {
       const boxes = await ac.page.evaluate(async ({ art, size }) => {
         const old = document.querySelector('[data-corners]'); if (old) old.remove();
         const host = document.createElement('div');
@@ -965,7 +966,7 @@ const screen = (page) => page.evaluate(() => {
         host.style.cssText = 'position:absolute;left:0;top:0;z-index:99999;width:1240px;display:flex;flex-wrap:wrap;gap:12px;padding:12px;background:#0c0d0f';
         const own = (k) => ({ key: k, label: 'Team', look: null });
         const wrap = { row: ['', 56], under: ['mk-under', 40], page: ['mkd-icon', 128], 'page-phone': ['mkd-icon', 88] };
-        const wide = { threes: [322, 'mk-threes', 'tile'], 'threes-phone': [229, 'mk-threes', 'tile'], 'threes-wide': [392, 'mk-threes', 'tile'], 'hero-wide': [1180, 'mk-heroes', 'hero'],   // the store at its widest, 78rem
+        const wide = { threes: [322, 'mk-threes', 'tile'], 'threes-phone': [229, 'mk-threes', 'tile'], 'threes-wide': [392, 'mk-threes', 'tile'], 'hero-wide': [1012, 'mk-heroes', 'hero'], 'hero-phone': [315, 'mk-heroes', 'hero'], 'pair-phone': [267, 'mk-pairs', 'hero'],
            hero: [996, 'mk-heroes', 'hero'], pair: [489, 'mk-pairs', 'hero'] };
         let html = '';
         for (const k of Object.keys(MARKET_ART)) {
@@ -1019,9 +1020,10 @@ const screen = (page) => page.evaluate(() => {
         return out;
       }, { shot, boxes })).filter((b) => !ITSELF.includes(size + ':' + b));
       const want = /^shots/.test(size) ? arts * 2 : ['row', 'under', 'page', 'page-phone'].includes(size) ? icons : arts;
-      chk(want > 30 && boxes.length === want && bad.length === 0, `${name}: #11201 ${size}: no picture shows its file's pale corners (${boxes.length} pictures)`, bad.length + ' ' + bad.slice(0, 8).join(' '));
+      chk(want > 30 && boxes.length === want && bad.length === 0, `${name} ${dpr}x: #11201 ${size}: no picture shows its file's pale corners (${boxes.length} pictures)`, bad.length + ' ' + bad.slice(0, 8).join(' '));
     }
     await ac.browser.close();
+    }
     ran += 1;
   }
   chk(ran === 2, 'precondition: both engines ran', String(ran));
