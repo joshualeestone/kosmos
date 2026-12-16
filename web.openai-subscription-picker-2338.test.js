@@ -154,7 +154,8 @@ test('overlapping ticks cannot double-invoke the connected handler', () => {
   const body = PAGE.slice(i, PAGE.indexOf('\nasync function acctOpenaiSubConnected', i));
   const ok = body.slice(body.indexOf('if (view.ok)'), body.indexOf('error / cancelled'));
   // The guard must null the session synchronously BEFORE the awaited connected call.
-  assert.match(ok, /if \(!ACCT_OPENAI_SUB_SESSION\) return;\s*ACCT_OPENAI_SUB_SESSION = null;\s*await acctOpenaiSubConnected/,
+  assert.match(body, /if \(!out \|\| id !== ACCT_OPENAI_SUB_SESSION\) return;/, 'an answer about a sign-in that is no longer current is not dropped');
+  assert.match(ok, /\{\s*ACCT_OPENAI_SUB_SESSION = null;[^\n]*\n\s*await acctOpenaiSubConnected/,
     'a slow tick can double-paint success: the session is not nulled synchronously before the connected await');
 });
 
