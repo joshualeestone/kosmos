@@ -1791,7 +1791,7 @@ final class BoardClient: ObservableObject {
         #if DEBUG
         if let sample = sampleFile(a) {
             // kosmos#11267: KOSMOS_SAMPLE_FILE_DELAY_MS=<n> makes each sample file arrive n ms late, so the swipe's later files
-            // come after the viewer is open, as they do from a real Mac (MessageFilesUITests).
+            // come after the viewer is open, as they do from a real Mac (WebFileUITests.testAMessagesFilesSwipeInOneViewer).
             if let ms = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FILE_DELAY_MS"].flatMap(UInt64.init), ms > 0 {
                 try? await Task.sleep(nanoseconds: ms * 1_000_000)
             }
@@ -1826,7 +1826,12 @@ final class BoardClient: ObservableObject {
         let file = folder.appendingPathComponent("Not opened.txt")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Its words name the file, so it is kept as a fetched file is (iOS only: macOS refuses the option).
+            #if os(iOS)
+            try Data(Board.swipeNotFetched(a.name).utf8).write(to: file, options: [.atomic, .completeFileProtection])
+            #else
             try Data(Board.swipeNotFetched(a.name).utf8).write(to: file, options: [.atomic])
+            #endif
             return file
         } catch { return nil }
     }
@@ -2275,7 +2280,7 @@ final class BoardClient: ObservableObject {
             ? cleo.replacingOccurrences(of: #""preview":null}]}"#, with: #""preview":null},{"id":"5a6d0c1e2f3a4b5c6d7e8f92","name":"Launch page.html","type":"text/html","size":2048,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f92","preview":null},{"id":"5a6d0c1e2f3a4b5c6d7e8f93","name":"Chart.svg","type":"image/svg+xml","size":512,"kind":"other","url":"/api/attachment/5a6d0c1e2f3a4b5c6d7e8f93","preview":null}]}"#)
             : cleo
         // kosmos#11267: KOSMOS_SAMPLE_PHOTOS=1 adds a message with four photos and a PDF to Cleo's chat, for the swipe through
-        // a message's files (MessageFilesUITests, the design shots). The photos are drawn here (samplePhoto).
+        // a message's files (WebFileUITests.testAMessagesFilesSwipeInOneViewer, the design shots). The photos are drawn here (samplePhoto).
         let photoFile = { (n: Int) -> String in
             let id = String(format: "5a6d0c1e2f3a4b5c6d7e8fa%d", n)
             return #"{"id":"\#(id)","name":"Venue \#(n).jpg","type":"image/jpeg","size":\#(180000 + n * 1000),"kind":"image","url":"/api/attachment/\#(id)","preview":"/api/attachment/\#(id)/preview"}"#
