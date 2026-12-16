@@ -15,7 +15,7 @@ const HTML = fs.readFileSync(path.join(__dirname, 'web/index.html'), 'utf8');
 const SCRIPT = page.scriptOf(HTML);
 
 const CODE = '3f9a 21c0 7d4e 88b1 c25a 0f6e 91b3 d7a4 0be7 c4d2 56f8 1a9e e403 7bc5 a8d2 6f13';
-const KEY = { org: 'org_1', code: CODE, createdAt: Date.UTC(2026, 11, 16, 18) };
+const KEY = { org: 'org_1', code: CODE, createdAt: +new Date(2026, 11, 16, 12) };
 const OFFER = { offer: true, key: null };
 const LEFT = { offer: false, key: null, error: 'For a company it is no longer in.', remove: true };
 
@@ -100,6 +100,16 @@ test('#11288: removing asks first, starts on Cancel, and sends the code on the s
   w.asked.pop().answer(OFFER);
   await w.settle();
   assert.equal(w.$('-make').hidden, false, 'a new one can be made');
+});
+
+test('#11288: a code read by itself, after Try again failed, has no line beside it saying it was not', async () => {
+  const w = world();
+  await w.read({ offer: false, key: null, error: 'Not just now.' });
+  const again = w.press('-again');
+  w.asked.pop().answer({ offer: false, key: null, error: 'Not just now.' });
+  await again;
+  await w.read({ offer: false, key: KEY });
+  assert.deepEqual([w.$('-code').textContent, w.$('-msg').textContent], [CODE, '']);
 });
 
 test('#11288: after Remove the block stays open, so Make and the keyboard are not hidden a minute later', async () => {
