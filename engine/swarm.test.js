@@ -406,7 +406,7 @@ function armTmux() {
   return fn;
 }
 
-test('kosmos#11295: `kosmos agent list` says paused exactly when a message is refused as paused', () => {
+test('kosmos#11295: a running swarm that refuses a direct message as paused says so on `kosmos agent list`', () => {
   const { rosterRow, agentLines } = require('./clilists');
   const set = swarm.settingsOf(swarm.birthProfile({ dailyTokenLimit: 1000 }));
   const look = (settings) => {
@@ -415,14 +415,16 @@ test('kosmos#11295: `kosmos agent list` says paused exactly when a message is re
       const c = board.agents.find((a) => a.sessionName === 'lead');
       armTmux();
       const v = chat.deliver('lead', 'build the thing', board.agents);
-      return { refused: v.pausedSwarm === true, line: agentLines([rosterRow(JSON.parse(JSON.stringify(c)))])   /* as the route: from the status body */.lines.slice(1).join('\n') };
+      const row = rosterRow(JSON.parse(JSON.stringify(c)));   // a plain copy, as the route reads it from the status body
+      return { refused: v.pausedSwarm === true, paused: row.paused, line: agentLines([row]).lines.slice(1).join('\n') };
     });
   };
   try {
-    for (const because of ['limit', 'stopped', 'person']) {
+    for (const because of swarm.PAUSED_BECAUSE) {
       const r = look({ ...swarm.pausedFor(set, because), pausedBecause: because });
       assert.equal(r.refused, true, because + ': the message was not refused as paused');
-      assert.match(r.line, /^ {2}paused, so messages to it are refused: /, because + ': the list does not say so');
+      assert.equal(r.paused, because, because + ': the list does not know this reason');
+      assert.match(r.line, /^ {2}paused, so a direct message to it is refused: /, because + ': the list does not say so');
     }
     const on = look({ ...set, active: true });   // CONTROL
     assert.equal(on.refused, false);

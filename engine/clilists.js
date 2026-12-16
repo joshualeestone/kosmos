@@ -101,9 +101,9 @@ function rosterRow(a, lastReport, signin, now = Date.now(), update = null) {
       row.lastReportAt = new Date(at).toISOString();
     } else if (r && r.never === true) row.neverReported = true;
   }
-  /* kosmos#11295: a swarm switched off (by its token limit, Stop, or the person) is refused every message (chat.js
-     typingGate reads this same field), while its card's word is still what it was doing, usually Idle. */
-  if (a.isNamedOurs === true && a.swarm && a.swarm.active === false) {
+  /* kosmos#11295: a swarm switched off while it runs refuses a direct message (chat.js typingGate reads this same
+     field), and its card's word does not say so. One that is not running is refused for that instead. */
+  if (a.isNamedOurs === true && a.running !== false && a.swarm && a.swarm.active === false) {
     row.paused = Object.hasOwn(PAUSED_WORDS, String(a.swarm.pausedBecause)) ? a.swarm.pausedBecause : 'person';
   }
   const since = (f) => (f && typeof f.since === 'string' ? f.since : null);
@@ -129,12 +129,11 @@ function rosterRow(a, lastReport, signin, now = Date.now(), update = null) {
   return row;
 }
 
-/* kosmos#11295: why a swarm is switched off, by swarm.settingsOf's pausedBecause. The same facts as swarm.pausedSentence,
-   which is what `kosmos msg` prints when it refuses. */
+/* kosmos#11295: why a swarm is switched off, by swarm.js PAUSED_BECAUSE (kept equal by swarm.test.js). */
 const PAUSED_WORDS = {
-  limit: 'it reached today\'s token limit and starts again tomorrow, or when the person sets it to Active',
-  stopped: 'it was stopped, until the person sets it to Active',
-  person: 'until the person sets it to Active',
+  limit: 'it reached today\'s token limit and starts again tomorrow, or when the person sets it to Active in Swarm Settings',
+  stopped: 'it was stopped, until the person sets it to Active in Swarm Settings',
+  person: 'until the person sets it to Active in Swarm Settings',
 };
 
 /* The indented lines under an agent's row, one per state it is in now. None for an agent in none of them. */
@@ -144,7 +143,7 @@ function stateLines(a) {
     return stamp ? stamp.slice(0, 16) : 'a time Kosmos could not read';
   };
   const lines = [];
-  if (typeof a.paused === 'string' && Object.hasOwn(PAUSED_WORDS, a.paused)) lines.push('  paused, so messages to it are refused: ' + PAUSED_WORDS[a.paused]);
+  if (typeof a.paused === 'string' && Object.hasOwn(PAUSED_WORDS, a.paused)) lines.push('  paused, so a direct message to it is refused: ' + PAUSED_WORDS[a.paused]);
   if (a.unsentSince) lines.push('  text unsent in its input box since ' + when(a.unsentSince));
   if (a.notStartedSince) {   // kosmos#8951 review 3: counted, and the stopped case worded apart, as the page
     const n = Number.isInteger(a.notStartedCount) && a.notStartedCount > 0 ? a.notStartedCount : 1;
