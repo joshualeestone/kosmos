@@ -37343,7 +37343,7 @@ if (require.main === module) {
          that dies while starting never starts a Kosmos.exe from the install folder, so it cannot hold a file there
          while the updater swaps back; and a board that hands off and never serves does not run it. A few quick checks
          run here; reading Kosmos.exe and running it happen off the board's thread. Never fatal, never waited on. */
-      try { require('./engine/win32registration').atStart(); } catch (err) {
+      try { require('./engine/win32registration').atStart().catch(() => { /* it never rejects; this is belt and braces */ }); } catch (err) {
         process.stderr.write('Kosmos could not refresh its registration at start (' + ((err && err.code) || 'an error') + ').\n');
       }
       /* #1704 PR3: start again the agents a pause-switch stopped when this Kosmos

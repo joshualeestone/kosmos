@@ -63,7 +63,8 @@ test('#10482: the board runs the step once it answers on its port (inside start(
   /* Not in the boot block: there a new build that dies while starting would already have started a Kosmos.exe from the
      install folder, which could hold a file while the updater swaps back; and a board that hands off would run it too. */
   const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  const call = "try { require('./engine/win32registration').atStart(); } catch (err) {";
+  /* With a .catch on the dropped promise: an unhandled rejection would end the board. */
+  const call = "try { require('./engine/win32registration').atStart().catch(";
   const at = server.indexOf(call);
   assert.ok(at !== -1, 'the board no longer runs the registration step, inside a try');
   assert.equal(server.indexOf(call, at + 1), -1, 'the step is called twice');

@@ -41,6 +41,13 @@ through a rollback and an in-app update; one plain launch of Kosmos.exe put it b
   (or end) such a child, or recording its pid for the updater's held message, which puts process enumeration into the
   updater's critical path for a window this small; ending it when the board exits does not help, since the updater
   ends the board's process outright. What would change it: a `held` update traced to this step.
+- Known trade-off, accepted (review 3): the uninstall. Kosmos.exe --uninstall asks the person first, has the engine
+  stop the board, then removes the Path entry, the shortcut and the Apps entry. A registration child that a board
+  started in its first second or two could, in principle, outlive that board and re-add an entry the uninstall had
+  just removed. It needs the person to answer the uninstall's questions within that second or two of a board start.
+  Rejected: having the child take the launch's install lock (`Local\Kosmos.InstallOrUpdate`), because the uninstall
+  does not take it, so it would not close this; making the uninstall take it is a change to the uninstall, beyond this
+  card. What would change it: an entry found after an uninstall, traced to this step.
 - A plain Kosmos.exe launch now registers twice: once in its own launch duties, then again when the board it starts
   runs this step. Harmless (the steps change nothing the second time) at the cost of one more short run.
 - Run at EVERY board start, not once per version: the step is idempotent (the shortcut is skipped when unchanged since

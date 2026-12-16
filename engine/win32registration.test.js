@@ -107,6 +107,22 @@ test('#10482: an owner check that throws starts nothing and says so in board.log
   assert.match(logs.join(' | '), /could not tell whether this board owns its install \(boom\)/);
 });
 
+test('#10482: a seam that throws synchronously (the exe check, the flag read) still resolves: a rejection would end the board', async () => {
+  for (const [label, over] of [
+    ['the exe check throws', { exists: () => { throw new Error('EBUSY'); } }],
+    ['the flag read throws synchronously', { knowsFlag: () => { throw new Error('EACCES'); } }],
+  ]) {
+    const { o, calls } = seams(over);
+    const got = await reg.atStart(o);   // a rejection fails this test
+    assert.equal(got.ran, false, label);
+    assert.equal(calls.length, 0, label + ': Kosmos.exe was run');
+  }
+  // A log that throws is swallowed where it is written, so the step still runs and still resolves.
+  const { o, calls } = seams({ log: () => { throw new Error('log down'); } });
+  assert.equal((await reg.atStart(o)).ran, true);
+  assert.equal(calls.length, 1);
+});
+
 test('#10482: a failed, unreadable or throwing run is logged and never rejects', async () => {
   {
     const { o, logs } = seams({ run: (f, a, opt, cb) => setImmediate(() => cb(Object.assign(new Error('spawn'), { code: 'ENOENT' }), '')) });
