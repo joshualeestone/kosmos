@@ -1082,7 +1082,8 @@ function noteAutoEndedAlive(code, o) {
   // kosmos#10255: the stamp before the record goes, or the next board life has nothing to hold from (a crash between
   // the two then leaves a hold, never neither). The Windows witness passes no exit code (null), which counts as a
   // failure: keepAliveFailure treats only code === 0 as success, so null writes the stamp.
-  keepAliveFailure(rec, code, windows ? (autoFailedAt || Date.now()) : undefined);
+  // The witness passes the moment it saw the failure (failedAt), not read from module state here (review 2).
+  keepAliveFailure(rec, code, windows ? ((o && Number.isFinite(o.failedAt)) ? o.failedAt : Date.now()) : undefined);
   if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
   const to = rec && rec.to ? ' to ' + rec.to : '';
   if (windows) {
@@ -1987,7 +1988,7 @@ function armWindowsHelperWitness(owner, opts, token) {
       autoFailedAt = Date.now();
       // kosmos#9987: remove the automatic record and keep the hour's hold in its stamp. Best effort: the in-memory hold
       // above still applies if it throws.
-      try { noteAutoEndedAlive(null, { windowsWitness: true }); } catch { /* the in-memory hold still applies */ }
+      try { noteAutoEndedAlive(null, { windowsWitness: true, failedAt: autoFailedAt }); } catch { /* the in-memory hold still applies */ }
     }
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();

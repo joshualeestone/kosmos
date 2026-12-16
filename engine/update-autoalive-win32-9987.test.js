@@ -84,17 +84,20 @@ test('kosmos#9987 (Windows): a helper that dies before stopping the board leaves
 
 test('kosmos#9987 (Windows): a board restarted within the hour after that still holds the next automatic attempt', async () => {
   try {
-    update.setWindowsHelperWitnessMs(20);
+    /* A wide witness window here (300 ms, not 20): the timing assertion below needs a gap well above Windows' timer
+       granularity (about 15.6 ms), or a loaded runner could let the witness fire before the "before" mark is taken. */
+    update.setWindowsHelperWitnessMs(300);
     const first = boardLife();
     await update.refresh(); await settle();
     // Review (challenge loop after the rebase): the hour runs from when the witness SAW the failure, not from the
     // attempt's start (which on Windows is minutes earlier, begin() downloading first). A gap is made between the two, so a
     // stamp dated from startedAt is caught.
     const startedAt = Date.parse(JSON.parse(fs.readFileSync(first.record, 'utf8')).startedAt);
-    await wait(5);
+    await wait(40);
     const beforeWitness = Date.now();
     assert.ok(Number.isFinite(startedAt) && startedAt < beforeWitness, 'control: the record\'s start is not before the witness');
-    await wait(80); await settle();
+    assert.equal(fs.existsSync(first.record), true, 'control: the witness fired before the "before" mark (the window is too short for this box)');
+    await wait(450); await settle();
     assert.equal(fs.existsSync(first.stamp), true, 'the hour\'s hold was not kept for a later board life');
     const stamp = JSON.parse(fs.readFileSync(first.stamp, 'utf8'));
     assert.equal(stamp.to, V, 'the stamp does not name the version that did not land');
