@@ -40738,6 +40738,7 @@ function museSigninFlow(prefix, opts) {
   }
   function watch(mine) {
     stopPoll();
+    let told = '';   // kosmos#11254: the reason already brought into view
     poll = setInterval(async () => {
       if (mine !== gen || !id) { stopPoll(); return; }
       let st;
@@ -40768,9 +40769,9 @@ function museSigninFlow(prefix, opts) {
         return;
       }
       const now = st.state === 'stuck' ? (pjSentence(st.because) || MUSE_SAY.starting) : (MUSE_SAY[st.state] || MUSE_SAY.starting);
-      const m = el('say');
-      // kosmos#11254: brought into view only when the words change
-      if ((st.state === 'stuck' || st.state === 'expired') && m && m.textContent !== now) fail(now); else say(now);
+      const waits = st.state === 'stuck' || st.state === 'expired';
+      if (waits && now !== told) fail(now); else say(now);
+      told = waits ? now : '';
     }, 1200);
   }
   async function start() {
@@ -41378,6 +41379,7 @@ function agySubDriver(pre, onReady) { return {
      is left. Each state is said in the step's own status line. */
   async follow(mine) {
     const live = () => mine === this.gen && this.signing;
+    let told = '';   // kosmos#11254: the stuck reason already brought into view; a read that gets no answer does not forget it
     let focusedFor = null;   // the reason the box was last focused for ('' for none); null before the first time
     while (live()) {
       let st = null;
@@ -41390,6 +41392,7 @@ function agySubDriver(pre, onReady) { return {
         return;
       }
       const state = st && st.state;
+      if (typeof state === 'string' && state !== 'stuck') told = '';
       this.windowOpen = !!(st && st.shown && !st.showFailed);
       /* #9809 review 1: the sign-out is over (the board forgot the earlier sign-in when it sent it), so the list behind
          this dialog is painted again once. A person who stops here must not find a row still saying "Signed in". */
@@ -41447,7 +41450,8 @@ function agySubDriver(pre, onReady) { return {
       } else if (state === 'stuck' && st.shown && st.showFailed) {
         // The window did not open: say so and offer it again (round 10).
         this.rows(false, true);
-        this.fail('Kosmos could not open the sign-in window. Try Show the sign-in window again, or Stop.', '', false, true);
+        const why = 'Kosmos could not open the sign-in window. Try Show the sign-in window again, or Stop.';
+        this.fail(why, '', false, why === told); told = why;
       } else if (state === 'stuck' && st.shown) {
         // The window is open and the person drives it: no second Show (each would open another window).
         this.rows(false, false);
@@ -41457,7 +41461,8 @@ function agySubDriver(pre, onReady) { return {
           : 'The sign-in window is open. Finish it there; Kosmos notices when you are done.', '', false);
       } else if (state === 'stuck') {
         this.rows(false, true);
-        this.fail(frCap((st && st.because) || 'Antigravity is showing a step Kosmos does not recognise') + '. Show the sign-in window to finish it yourself.', '', false, true);
+        const why = frCap((st && st.because) || 'Antigravity is showing a step Kosmos does not recognise') + '. Show the sign-in window to finish it yourself.';
+        this.fail(why, '', false, why === told); told = why;
       } else if (state === 'done') {
         this.signing = false; this.rows(false, false);
         this.next = 'check';
@@ -41602,13 +41607,11 @@ function agySubDriver(pre, onReady) { return {
     this.fail(frCap((r && r.error) || 'We could not pass that code just now') + '.', '', false);
   },
   el(part) { return document.getElementById(pre + part); },
-  /* kosmos#11254: say why it failed, and bring that sentence into view in first-run setup. once: for a state read
-     every second, where the same words again must not move the page under the person. */
-  fail(text, button, about, once) {
-    const code = this.el('code');
-    const same = !!once && !!code && code.textContent === text && !code.hidden;
+  /* kosmos#11254: say why it failed, and bring that sentence into view in first-run setup. again: the follow below
+     reads the same reason every second, and must not move the page under the person. */
+  fail(text, button, about, again) {
     this.say(text, button, about);
-    if (!same && typeof frRevealReason === 'function') frRevealReason(code);
+    if (!again && typeof frRevealReason === 'function') frRevealReason(this.el('code'));
   },
   say(text, button, about, done, busy) {
     /* Only when the words change: this runs every second while a sign-in is followed, and the line is

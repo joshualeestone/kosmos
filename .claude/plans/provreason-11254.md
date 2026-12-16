@@ -13,11 +13,11 @@ Each provider writes its reason on a line under its own row, inside the step tha
 - Called where a failure is written: the ChatGPT handlers, the shared key and install handlers (Gemini, Grok), and a small `fail` beside `say` in the three sign-in drivers (Grok, Gemini, Muse).
 
 ## Decisions
-- **Once per failure.** Most failures end the status reads. Where they go on (a Gemini or Muse sign-in stuck on a step, an expired Muse code, a refused Gemini code), it moves only when the words change or a new refusal arrives.
+- **Once per failure.** Most failures end the status reads. Where they go on (a Gemini or Muse sign-in stuck on a step, an expired Muse code, a refused Gemini code), it moves only for a reason not already shown in that wait, or a new refusal. A status read that gets no answer in between does not count as a change.
 - **The line, not the box.** A box taller than the window can line up by its bottom edge and leave the reason hidden.
 - **Nothing in Settings.** Its dialogs share the sign-in drivers; the helper acts only inside `#firstrun .fr-body`.
 - **Claude's box is not touched.** It has its own helper, `frConnRevealCode` (#11249, #11253, Scorpion's). Agreed before building.
-- **The person's own Stop does not move the page.** A Gemini or Muse sign-in the board reports as stopped without that press does: the person is still waiting on it, and the line says why it ended.
+- **The person's own Stop brings nothing into view.** A Gemini or Muse sign-in the board reports as stopped without that press does: the person is still waiting on it, and the line says why it ended.
 - **Rejected:** moving focus to the reason. It would take the cursor out of a key field the person is about to correct.
 
 ## Weakest part
@@ -27,5 +27,5 @@ If the person has scrolled on to read about another provider while a sign-in fai
 - The #11249 sweep again, on a throwaway 0.8.62 board with this change added to its page: 16 failures, three windows, 10 positions, 480 of 480 fully in view. Before the change: 306 of 480.
 - `docs/browser-checks/render-firstrun-reasons-11254.js`, Chromium and WebKit.
 - Taking out each call turned that failure's own arm red and no other: ChatGPT start, status, key, install; Grok sign-in; the shared key and install handlers; Gemini; Muse. Taking out the scroll margin turned 12 arms red; taking it from Gemini's install line alone turned that one arm red. Making Gemini or Muse reveal on every read turned its "left where they went" arm red.
-- Changed but driven by no case: the ChatGPT install that fails after it started and its ten-minute limit, an expired Grok sign-in, a press with no key, and Gemini's Windows sign-in.
+- Changed but driven by no case: the ChatGPT install that fails after it started and its ten-minute limit, an expired Grok sign-in, a press with no key, a Muse new-code request that fails, a Gemini terms answer or Show-window press that fails, and Gemini's Windows sign-in.
 - Stand-in answers only: no provider program, account or key. Not seen: Safari itself or a real phone.
