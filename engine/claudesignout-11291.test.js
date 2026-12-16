@@ -65,6 +65,17 @@ test('kosmos#11291: no Claude Code on the computer is said, and nothing is claim
   assert.match(r.because, /could not find Claude Code/);
 });
 
+test('kosmos#11291: a Claude Code that could not be started was not asked; one that ran and failed was', async () => {
+  for (const code of ['EACCES', 'EINVAL']) {
+    claude([silent], { err: Object.assign(new Error('x'), { code }) });
+    const r = await so.signOutMain();
+    assert.equal(r.state, 'refused', code);
+    assert.match(r.because, /could not start Claude Code/, code);
+  }
+  claude([silent], { err: Object.assign(new Error('x'), { code: 1 }) });
+  assert.equal((await so.signOutMain()).state, 'unknown', 'CONTROL: it ran, so it may have signed out');
+});
+
 test('kosmos#11291: it is the main folder that is signed out, whatever folder this process runs under', async () => {
   const had = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'another-account');

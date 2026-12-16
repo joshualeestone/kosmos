@@ -35697,6 +35697,9 @@ async function paintAccounts(opts) {
     };
     btn.addEventListener('blur', (e) => { if (!(soBox && e && e.relatedTarget && soBox.contains(e.relatedTarget))) disarm(); });
     const disarm = () => { if (!btn.disabled) { armed = false; stopFor = null; moveTo = null; btn.textContent = REST; btn.classList.remove('armed'); armLabel(false); soShow(false); } };
+    /* WebKit (Safari, the Mac app) does not focus a pressed button: the press takes the focus from whatever has it, and
+       here that would end the confirm before the click lands. Only while armed, so a first press still ends another row's. */
+    btn.addEventListener('mousedown', (e) => { if (armed) e.preventDefault(); });
     if (soBox) {
       // A press on the choice keeps the focus on the button: losing it would end the confirm the choice belongs to.
       soBox.addEventListener('mousedown', (e) => e.preventDefault());

@@ -198,3 +198,15 @@ test('kosmos#11291: a removal that fails after the sign-out says Claude is signe
     assert.equal(o[k].json.error, 'Claude is signed out, but this account was not removed from Kosmos: stub: could not write', k);
   }
 });
+
+test('kosmos#11291: something thrown after the sign-out still says Claude is signed out', () => {
+  const o = drive(`
+    const acc = require(${JSON.stringify(nodePath.join(REPO, 'engine', 'accounts.js'))});
+    acc.forgetAccount = () => { throw new Error('stub'); };
+    out.plain = await del({ dir: DIR }, PERSON);
+    out.r = await del({ dir: DIR, signOut: true }, PERSON);
+  `);
+  assert.deepEqual([o.plain.code, o.plain.json.error], [400, 'we could not read that request'], 'CONTROL');
+  assert.deepEqual([o.r.code, o.r.json.signOut], [400, 'signed_out']);
+  assert.match(o.r.json.error, /^Claude is signed out, but something went wrong/);
+});

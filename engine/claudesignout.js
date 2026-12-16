@@ -68,6 +68,10 @@ async function once() {
   if (ran && ran.err && ran.err.code === 'ENOENT') {
     return { state: STATES.REFUSED, because: 'We could not find Claude Code on this computer, so nothing was signed out.' };
   }
+  // Node names a program it could not start with a letter code (EACCES, EINVAL); one that ran has a number, or none.
+  if (ran && ran.err && /^E[A-Z]+$/.test(String(ran.err.code))) {
+    return { state: STATES.REFUSED, because: 'We could not start Claude Code on this computer, so nothing was signed out.' };
+  }
   sub.resetCache();   // what was read before the logout is no longer the answer
   const after = await sub.checkLive();
   if (after.state === sub.STATE.NONE) return { state: STATES.SIGNED_OUT, already: false, because: 'Claude is signed out on this computer.' };
