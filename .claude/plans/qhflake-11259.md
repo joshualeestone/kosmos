@@ -16,11 +16,16 @@ a Mac in use), so the answer went at once and the assertion failed.
   that moment, as the existing "computer slept" test already does with a clock jump.
 - `endQuiet({ macInUse: true })` marks the Mac in use on the new clock before the recheck; otherwise its last poll would
   read 60 s old, past `MAC_IN_USE_FRESH_MS` (20 s).
-- Every test sets quiet hours with `AHEAD`; `shift` is reset after each test.
+- `shift` is reset after each test.
 - The push-at-end test sets the reply window to 60 s for itself (restored after): with the 1.5 s window a slow
   machine could let the next answer fall outside it, and the test would then pass with the end push's time wrong.
-- What still runs in real time is short and bounded by the code's own timers: the 600 ms Mac hold, the icon-number
-  settle, and the reply window in the tests that do not depend on it.
+- The Mac-in-use test checks straight after `endQuiet` (which is synchronous) and has the Mac show the answer at once,
+  so the 600 ms Mac hold cannot fire first; the repeating "in use" timer is gone.
+- Something that must happen is waited for by polling (`until`, up to 5 or 10 s), never by a fixed sleep: the
+  "computer slept" test's wake (it keeps its 50 ms tick, which is what it tests) and the icon-number recount (2.5 s
+  settle). Fixed waits remain only to show that something did NOT happen (a slow machine can only make those pass
+  later, never fail), plus the push-at-end test's two 150 ms waits, which only separate three times.
+- "the gates at the end" also asserts the hold ended, so it cannot pass with quiet hours never ending.
 
 ## Why the push-at-end test still tells the two answer times apart
 

@@ -52,6 +52,9 @@ const ids = () => sent.map((m) => m.id);
 const keep = (url, headers, body) => sent.push(JSON.parse(body));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const atWindowEnd = () => wait(WINDOW + 150);
+// kosmos#11259: wait for something that must happen by polling for it, up to `ms`, never by a fixed sleep a busy
+// machine can outrun. A fixed wait is kept only to show that something did NOT happen.
+async function until(fn, ms) { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await wait(20); }
 
 test.before(async () => {
   for (const n of ['ada', 'kai']) {
@@ -166,6 +169,7 @@ test('the gates at the end: replies switched off meanwhile, nothing goes', async
   endQuiet();
   await wait(100);
   assert.deepEqual(ids(), []);
+  assert.equal(phonenotify.quietHeldForTests(), 0, 'quiet hours did not end, so this proved nothing about the gates');
 });
 
 test('replies switched off before the answer: nothing is held, and the agent is not told of a buzz to come', async () => {
@@ -196,7 +200,7 @@ test('the computer slept past the end: the hold wakes, asks again, and sends; wh
   assert.deepEqual(ids(), [], 'woke and sent while still quiet');
   const later = phonenotify.now() + 120000;   // the module's clock jumps past the end, as after a sleep
   phonenotify.setClock(() => later);
-  await wait(200);
+  await until(() => ids().length > 0, 5000);   // the next 50 ms wake, however late a busy machine runs it
   assert.deepEqual(ids(), [id], 'did not send after the end');
 });
 
@@ -291,15 +295,11 @@ test('at the end, a Mac in use gets its chance first, as for any answer', async 
   try {
     quietEndingIn(AHEAD);
     await reply('ada', 'Done');
-    const keepInUse = setInterval(() => phonenotify.macInUse(), 50);
-    try {
-      endQuiet({ macInUse: true });
-      await wait(100);   // quiet hours have ended; the Mac is in use, so the push waits for it (600 ms)
-      assert.deepEqual(ids(), [], 'the push went at once though a Mac was in use');
-      assert.equal(phonenotify.macShown('ada'), 1, 'the Mac had nothing of ada\'s waiting');
-      await wait(800);
-      assert.deepEqual(ids(), [], 'the push went though a Mac showed it');
-    } finally { clearInterval(keepInUse); }
+    endQuiet({ macInUse: true });   // quiet hours end now, with the Mac in use: the push waits for it (600 ms)
+    assert.deepEqual(ids(), [], 'the push went at once though a Mac was in use');
+    assert.equal(phonenotify.macShown('ada'), 1, 'the Mac had nothing of ada\'s waiting');
+    await wait(800);   // past the Mac's 600 ms
+    assert.deepEqual(ids(), [], 'the push went though a Mac showed it');
   } finally { phonenotify.setMacHoldForTests(12 * 1000); }
 });
 
@@ -309,11 +309,11 @@ test('the icon number is counted again when an answer starts waiting, and when o
   try {
     quietEndingIn(AHEAD);
     await reply('ada', 'Done');
-    await wait(2600);   // BADGE_SETTLE_MS and a little
+    await until(() => asked > 0, 10000);   // BADGE_SETTLE_MS (2.5 s) and a busy machine's delay
     assert.ok(asked > 0, 'holding an answer did not count the icon number again');
     asked = 0;
     phonenotify.macShown('ada');
-    await wait(2600);
+    await until(() => asked > 0, 10000);
     assert.ok(asked > 0, 'dropping a waiting answer did not count the icon number again');
   } finally { phonenotify.setBadgeSource(null); phonenotify.resetBadgeForTests(); }
 });
