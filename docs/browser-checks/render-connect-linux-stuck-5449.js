@@ -1,6 +1,6 @@
 // Browser-check-surface: fr-note fr-hatch
 /**
- * The Linux "way out" on the stuck connect card (#5449), and that card's reason being in view in a short window (#11249, arm 5).
+ * The Linux "way out" on the stuck connect card (#5449), and that card's reason being in view in a short window (#11249, arm 5; an interrupted one, #11253, arm 6).
  *
  * 🛑 WHAT THIS EXISTS TO CATCH. On a headless Linux server reached from a browser
  * there is no Terminal app to open, yet the stuck card's escape hatch said "open
@@ -179,6 +179,49 @@ function check(name, pass, detail) {
       check(`${engine} ${width}x${height}: a repeat poll does not scroll a person who moved away`, seen.afterPoll === 0, `scrollTop ${seen.afterPoll}`);
       check(`${engine} ${width}x${height}: coming back to the step with an old failure draws it and leaves the page at its top`,
         seen.arrived.drawn && seen.arrived.scrollTop === 0, JSON.stringify(seen.arrived));
+    }
+
+    // 6. #11253: "a connection attempt was interrupted" is brought into view the first time it is met, here by arriving at
+    //    the step through the page's own path (frGo, then the board's answer, stood in), and never again for the same one.
+    for (const [width, height] of [[1024, 640], [390, 844]]) {
+      const wiz = await (await browser.newContext({ viewport: { width, height } })).newPage();
+      const open = async () => {
+        await wiz.goto('file://' + PAGE);
+        await wiz.evaluate(() => {
+          const realFetch = window.fetch;
+          window.INTERRUPTED = { phase: 'interrupted', platform: 'darwin', before: 'signin-browser-open', interruptedAt: '2026-12-16T01:00:00.000Z' };
+          window.fetch = async (u, o) => (String(u) === '/api/connect' ? { ok: true, json: async () => window.INTERRUPTED } : realFetch(u, o));
+          frOpen();
+        });
+      };
+      const meet = (quiet) => wiz.evaluate(async (off) => {
+        const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const real = frConnRevealCode;
+        if (off) frConnRevealCode = () => {};
+        frGo(1); await frames();   // the other step really shown: WebKit keeps the old scroll if it never was
+        document.getElementById('fr-sub').innerHTML = ''; frGo(5);
+        const line = () => [...document.querySelectorAll('#fr-sub .fr-cdetail')].find((e) => /Kosmos was closed while/.test(e.textContent));
+        for (let i = 0; i < 60 && !line(); i++) await frames();
+        await frames();
+        frConnRevealCode = real;
+        const body = document.querySelector('#firstrun .fr-body'), b = body.getBoundingClientRect(), r = line() && line().getBoundingClientRect();
+        return { drawn: Boolean(r), scrollTop: body.scrollTop,
+          inView: Boolean(r) && r.height > 0 && r.top >= b.top && r.bottom <= b.bottom - (body.dataset.edge === 'b' ? 32 : 0) };
+      }, quiet);
+      await open();
+      const without = await meet(true);
+      await wiz.evaluate(() => { localStorage.clear(); FR_INTERRUPTION_SEEN = null; });
+      const first = await meet(false), again = await meet(false);
+      await open();
+      const reloaded = await meet(false);
+      await wiz.evaluate(() => { window.INTERRUPTED = { ...window.INTERRUPTED, interruptedAt: '2026-12-16T02:00:00.000Z' }; });
+      const next = await meet(false);
+      const at = `${engine} ${width}x${height}`;
+      check(`${at}: why a connection was interrupted is in view the first time it is met`, first.inView, JSON.stringify(first));
+      check(`${at}: CONTROL: without the reveal it is out of view`, without.drawn && !without.inView && without.scrollTop === 0, JSON.stringify(without));
+      check(`${at}: the same interruption does not move the page again, coming back or after a reload`,
+        again.drawn && again.scrollTop === 0 && reloaded.drawn && reloaded.scrollTop === 0, JSON.stringify({ again, reloaded }));
+      check(`${at}: a new interruption is brought into view`, next.inView, JSON.stringify(next));
     }
 
     await browser.close();

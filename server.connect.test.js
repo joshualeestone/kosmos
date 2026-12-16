@@ -1026,6 +1026,9 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     function frConnCancel() {}
     function frConnSubmitCode() {}
     let __reveals = 0;
+    const FR_INTERRUPTION_SEEN_KEY = 'k'; let FR_INTERRUPTION_SEEN = null;
+    const localStorage = { getItem: () => null, setItem: () => {} };
+    const frInterruptionIsNews = ${pageFunction('frInterruptionIsNews').toString()};
     function frConnRevealCode() { __reveals += 1; }   // kosmos#8783: counted here; the real one is tested on its own below
     globalThis.__els = __els;
     globalThis.__actions = () => __actions;
@@ -1971,6 +1974,53 @@ test('kosmos#11249: a failed sign-in is brought into view once, and a repeat pol
   old.paint({ ...stuck, arriving: true });
   assert.match(old.els['fr-sub'].innerHTML, /closed before Claude finished/i, 'an old failure is still drawn');
   assert.equal(globalThis.__reveals(), 0, 'an old failure met on arriving at the step must not move the page');
+});
+
+test('kosmos#11253: an interruption is brought into view the first time it is met, arriving or not, and never again', () => {
+  const one = { phase: 'interrupted', before: 'downloading', interruptedAt: '2026-12-16T01:00:00.000Z', arriving: true };
+  const { paint, els } = connectHarness(one);
+  assert.match(els['fr-sub'].innerHTML, /Kosmos was closed while it was/, 'the explanation is not drawn');
+  assert.equal(globalThis.__reveals(), 1, 'the first meeting, on arriving at the step, did not bring the explanation into view');
+  paint({ phase: 'idle' });   // something else drawn in between, so the repeat-paint return is not what stops it
+  paint(one);
+  assert.equal(globalThis.__reveals(), 1, 'the same interruption moved the page a second time');
+  paint({ ...one, interruptedAt: '2026-12-16T02:00:00.000Z', arriving: undefined });
+  assert.equal(globalThis.__reveals(), 1, 'the painter redraws only on a new phase or reason');
+  paint({ phase: 'signin-launching' });
+  paint({ ...one, interruptedAt: '2026-12-16T02:00:00.000Z', arriving: undefined });
+  assert.equal(globalThis.__reveals(), 2, 'a new interruption was not brought into view');
+});
+
+test('kosmos#11253: which interruption was shown is remembered past a reload, and without storage for the page', () => {
+  const make = (storage) => pageFunction('frInterruptionIsNews',
+    "const FR_INTERRUPTION_SEEN_KEY = 'k'; let FR_INTERRUPTION_SEEN = null; const localStorage = globalThis.__store11253;", globalThis.__store11253 = storage);
+  const kept = {};
+  const store = { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; } };
+  assert.equal(make(store)('a'), true);
+  const reloaded = make(store);
+  assert.equal(reloaded('a'), false, 'a reload forgot the interruption was shown');
+  assert.equal(reloaded('b'), true, 'CONTROL: another interruption is news');
+  const refuses = () => { throw new Error('no storage'); };
+  const bare = make({ getItem: refuses, setItem: refuses });
+  assert.equal(bare('a'), true);
+  assert.equal(bare('a'), false, 'with no storage the page itself forgot');
+});
+
+test('kosmos#11253: the board says which interruption it is, the same every time, and only for an interruption', () => {
+  connect.resetForTests();
+  const file = connect.STATE_FILE();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const at = new Date(Date.now() - 60000).toISOString();
+  try {
+    fs.writeFileSync(file, JSON.stringify({ phase: 'signin-browser-open', pid: 999999999, updatedAt: at }));
+    assert.equal(connect.state().phase, 'interrupted');
+    assert.equal(connect.state().interruptedAt, at);
+    assert.equal(connect.state().interruptedAt, at, 'a second look dated the same interruption differently');
+    assert.equal(connect.publicView({ phase: 'stuck', because: 'x', updatedAt: at }).interruptedAt, null, 'CONTROL: a failure is not an interruption');
+  } finally {
+    fs.rmSync(file, { force: true });
+    connect.resetForTests();
+  }
 });
 
 test('kosmos#8783: the late link (a tick after the code step) brings the box into view again, once per new link (never on a repeat poll)', () => {

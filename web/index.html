@@ -102300,6 +102300,8 @@ function frPaintConnect(st) {
       detail: 'Kosmos was closed while it was ' + frConnBefore(before) + '. ' + afterSentence,
     });
     frActions({ label: 'Start again', go: (e) => frConnectStart({ opener: e && e.currentTarget }) }, { label: 'Continue anyway', go: () => frGo(frStepAfter(5)) });
+    // kosmos#11253: brought into view the first time the person meets this interruption, on arriving too, and never again for it.
+    if (frInterruptionIsNews(st.interruptedAt)) frConnRevealCode();
     return;
   }
 
@@ -102389,11 +102391,26 @@ function frConnPaintUrl(url, st) {
      on a Mac the "Browser did not open?" fallback), and pushes the field down again; so the box is brought into view again now (each time this link's stamp changes: a new link, or where it opens; never on a repeat poll). */
   if (key && document.getElementById('fr-conn-code')) frConnRevealCode();
 }
+/* kosmos#11253: is the interruption the board dates `at` one this browser has not shown yet? Says yes once for each one, and
+   remembers it past a reload; with no storage it remembers it for this page. */
+const FR_INTERRUPTION_SEEN_KEY = 'kosmos-firstrun-interruption-seen';
+let FR_INTERRUPTION_SEEN = null;
+function frInterruptionIsNews(at) {
+  const key = String(at || 'undated');
+  let stored = null;
+  try { stored = localStorage.getItem(FR_INTERRUPTION_SEEN_KEY); } catch { /* no storage */ }
+  if (stored === key || FR_INTERRUPTION_SEEN === key) return false;
+  FR_INTERRUPTION_SEEN = key;
+  try { localStorage.setItem(FR_INTERRUPTION_SEEN_KEY, key); } catch { /* this page remembers */ }
+  return true;
+}
+
 /* kosmos#8783: on a phone the wizard body scrolls and the sign-in box (the link to open, then the code field) can sit
    below its fold, under the pinned footer, with nothing to say more is there (a customer's first setup, 11-19). Bring
    the WHOLE box into view, so the link and the field are both on screen; never focus the field (the keyboard would
    cover the link the person must open first). Called when the code step is drawn and when its link arrives, and when a
-   sign-in fails (kosmos#11249: no field then, so only the box moves; a box taller than the body lines up by its top, where the reason is). */
+   sign-in fails or was interrupted (kosmos#11249, #11253: no field then, so only the box moves; a box taller than the body lines
+   up by its top, where the reason is, or by its bottom edge when the person is scrolled below it). */
 function frConnRevealCode() {
   const box = document.getElementById('fr-sub');
   if (!box || typeof box.scrollIntoView !== 'function' || typeof requestAnimationFrame !== 'function') return;
