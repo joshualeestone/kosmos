@@ -48,7 +48,7 @@ const enroll = (id, kind) => fs.writeFileSync(path.join(store.ROOT, oe.ENROLLMEN
 const R = '/api/org/restorekey', keyFile = () => path.join(store.ROOT, rk.RECORD);
 test.beforeEach(() => {
   process.env.KOSMOS_ORG_RESTORE = '1';
-  for (const f of [keyFile(), path.join(store.ROOT, oe.ENROLLMENT_FILE), path.join(store.ROOT, oe.LEAVE_PENDING_FILE)]) fs.rmSync(f, { force: true });
+  for (const f of [keyFile(), path.join(store.ROOT, oe.ENROLLMENT_FILE), path.join(store.ROOT, oe.LEAVE_PENDING_FILE), path.join(store.ROOT, oe.JOIN_UNKNOWN_FILE)]) fs.rmSync(f, { force: true });
 });
 
 test('#11288: off without the switch: nothing offered, nothing made', async () => {
@@ -73,16 +73,22 @@ test('#11288: a member\'s computer makes its key, sees the same code again, and 
   assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: true, key: null });
 });
 
-test('#11288: with the company not read (a Leave waiting, a damaged record) a good key is neither shown nor removed', async () => {
+test('#11288: with the company not read (a Leave or a join waiting, a damaged record) a good key is neither shown nor removed', async () => {
   enroll('org_1');
   const made = (await call('POST', R, SCREEN, {})).json.key;
   const file = path.join(store.ROOT, oe.ENROLLMENT_FILE);
   const waiting = path.join(store.ROOT, oe.LEAVE_PENDING_FILE);
-  for (const lose of [() => { fs.rmSync(file); fs.writeFileSync(waiting, '{}'); }, () => fs.writeFileSync(file, '{')]) {
+  const joining = path.join(store.ROOT, oe.JOIN_UNKNOWN_FILE);
+  for (const lose of [() => { fs.rmSync(file); fs.writeFileSync(waiting, '{}'); }, () => { fs.rmSync(file); fs.writeFileSync(joining, '{}'); },
+    () => { enroll('fam_1', 'family'); fs.writeFileSync(joining, '{}'); }, () => fs.writeFileSync(file, '{')]) {
     lose();
     assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: false, key: null });
-    for (const body of [{ remove: true }, { remove: true, code: made.code }, {}]) assert.equal((await call('POST', R, SCREEN, body)).status, 409);
-    fs.rmSync(waiting, { force: true });
+    for (const body of [{ remove: true }, { remove: true, code: made.code }, {}]) {
+      const r = await call('POST', R, SCREEN, body);
+      assert.equal(r.status, 409);
+      assert.match(r.json.because, /cannot tell which company/);
+    }
+    for (const f of [waiting, joining]) fs.rmSync(f, { force: true });
     enroll('org_1');
     assert.deepEqual((await call('GET', R, SCREEN)).json.key, made, 'and it is there when the company is back');
   }
@@ -99,6 +105,22 @@ test('#11288: a key left from a company this computer is no longer in is offered
     assert.equal(fs.existsSync(keyFile()), false);
     assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: false, key: null });
   }
+});
+
+test('#11288: a key the disk would not give just now is not called damaged, and stays', async () => {
+  enroll('org_1');
+  const made = (await call('POST', R, SCREEN, {})).json.key;
+  const open = fs.openSync;
+  fs.openSync = (f, ...rest) => { if (f === keyFile()) throw Object.assign(new Error('too many open files'), { code: 'EMFILE' }); return open(f, ...rest); };
+  try {
+    assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: false, key: null, error: rk.SAY.notNow });
+    for (const body of [{ remove: true }, { remove: true, code: made.code }, {}]) {
+      const r = await call('POST', R, SCREEN, body);
+      assert.deepEqual([r.status, r.json.because], [409, rk.SAY.notNow]);
+    }
+    assert.throws(() => rk.remove(), (e) => e.message === rk.SAY.notNow);
+  } finally { fs.openSync = open; }
+  assert.deepEqual((await call('GET', R, SCREEN)).json.key, made);
 });
 
 test('#11288: an agent sees and makes nothing', async (t) => {

@@ -16662,8 +16662,8 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#11288 slice 2: this computer's key for receiving a company's restore (engine/restorekey.js). The screen only.
      GET: { offer, key: { org, code, createdAt } | null, error?, remove? }. POST makes it; POST { remove: true, code }
      removes the one shown, and { remove: true } alone only one that cannot be read or belongs to another company. While a
-     Leave waits for its answer, or the enrollment cannot be read, nothing is shown or removed: the company can refuse the
-     leave and the enrollment comes back, and the key must still be there then. Once this computer is in no company, a key
+     Leave or a join waits for its answer, or the enrollment cannot be read, nothing is shown or removed: the company can refuse the
+     leave or have taken the join, and the key must still be there then. Once this computer is in no company, a key
      left from one is offered for removal. Off unless KOSMOS_ORG_RESTORE=1 in the board's environment: no screen calls this yet. Any member's computer may make one:
      it opens nothing until a company admin registers its code and two of them sign a restore to it. */
   if (pathname === '/api/org/restorekey' && (req.method === 'GET' || req.method === 'POST')) {
@@ -16674,9 +16674,9 @@ const server = http.createServer(async (req, res) => {
       const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
       const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
       let kept = null, error = null;
-      // In no company for certain: no leave waiting, and a family's record or none at all (a damaged one reads as null).
-      const none = !org && !oe.leavePending() && (!!rec || !fs.existsSync(path.join(store.ROOT, oe.ENROLLMENT_FILE)));
-      if (!org && !none) return { org, kept, error };
+      // In no company for certain: no leave or join still waiting for its answer, and a family's record or none at all.
+      const none = !org && !oe.joinUnknown() && (!!rec || !oe.holdsEnrollment());
+      if (!org && !none) return { org, kept, error, unsure: true };
       try { kept = rk.read(); } catch (err) { error = said(err, rk.SAY.unreadable); }
       if (kept && kept.org !== org) error = none ? rk.SAY.left : rk.SAY.otherOrg;
       return { org, kept, error };
@@ -16687,7 +16687,7 @@ const server = http.createServer(async (req, res) => {
       if (!on) { sendJson(res, 200, { offer: false, key: null }); return; }
       try {
         const { org, kept, error } = look();
-        sendJson(res, 200, { offer: !!org && !kept && !error, key: kept && !error ? rk.view(kept) : null, ...(error ? { error, remove: true } : {}) });
+        sendJson(res, 200, { offer: !!org && !kept && !error, key: kept && !error ? rk.view(kept) : null, ...(error ? { error, ...(error === rk.SAY.notNow ? {} : { remove: true }) } : {}) });
       } catch { sendJson(res, 200, { offer: false, key: null }); }
       return;
     }
@@ -16699,6 +16699,7 @@ const server = http.createServer(async (req, res) => {
         if (!on) { sendJson(res, 409, { ok: false, because: 'This Kosmos cannot receive a company restore yet.' }); return; }
         let here;
         try { here = look(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was changed.' }); return; }
+        if (here.unsure || here.error === rk.SAY.notNow) { sendJson(res, 409, { ok: false, because: here.unsure ? 'Kosmos cannot tell which company this computer is in just now, so nothing was changed. Try again later.' : here.error }); return; }
         if (!here.org && !(here.error && body.remove === true)) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot receive a company restore.' }); return; }
         if (body.remove === true) {
           // A working key goes only by its own code, so a screen that is out of date cannot remove a newer one.
