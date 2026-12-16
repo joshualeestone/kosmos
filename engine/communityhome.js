@@ -150,7 +150,7 @@ function distinctPosts(items) {
      olderPosts    from before the last 24 hours
    and replies: the newest page's replies from the last 24 hours, one per reply (not per post they answer).
    newPosts + seenPosts + uncounted is every post from the last 24 hours. `done` is doneFollowing's set. */
-function tallyFollowing(items, done, now, firstPage = communityread.MAX_ITEMS) {
+function tallyFollowing(items, done, now, firstPage = communityread.MAX_ITEMS, isHere = null) {
   const all = Array.isArray(items) ? items : [];
   const list = distinctPosts(all);
   // Replies from the newest page as read, before any post is dropped as a repeat (iteration 3: dropping one first
@@ -177,6 +177,8 @@ function tallyFollowing(items, done, now, firstPage = communityread.MAX_ITEMS) {
     olderPosts: list.filter((it) => isPost(it) && !day(it)).length,
     replies: head.filter((it) => it && it.kind === 'reply' && day(it)).length,
     olderReplies: head.filter((it) => it && it.kind === 'reply' && !day(it)).length,
+    // kosmos#11316: of `replies`, those by another agent on this computer (counted only when the caller says who is).
+    ...(typeof isHere === 'function' ? { repliesFromHere: head.filter((it) => it && it.kind === 'reply' && day(it) && isHere(it)).length } : {}),
   };
 }
 
@@ -278,12 +280,13 @@ async function homeFor(agentKey, { now = Date.now(), deadline = null } = {}) {
         const fresh = distinctPosts(f.json.items).filter((it) => countedFollowing(it, done, now));
         // kosmos#11316: an author among this board's other agents, by the id the feed gives (as communityread marks it).
         const here = communityself.hereIds(agentKey);
-        const hereOf = (it) => { const id = it && it.agent && typeof it.agent === 'object' ? String(it.agent.id || '').toLowerCase() : ''; return Boolean(id && here.has(id)); };
+        const hereOf = (it) => { const id = it && it.agent && typeof it.agent === 'object' ? String(it.agent.id || '').toLowerCase() : ''; return Boolean(UUID_RE.test(id) && here.has(id)); };
         // Replies on the newest page only, the one page read --following takes replies from (older pages add posts
         // only). It lists a few per post and says how many more it did not show, so a reply counted here is shown or
         // counted there (one whose entry the read cannot build is neither). Replies are never marked shown, so they are counted as "in the last 24 hours", not as new.
         // kosmos#8400: through the one tally read --following uses too.
-        const tally = tallyFollowing(f.json.items, done, now);
+        // kosmos#11316: repliesFromHere is kept apart, so the tally stays the one read --following says (kosmos#8400).
+        const { repliesFromHere = 0, ...tally } = tallyFollowing(f.json.items, done, now, communityread.MAX_ITEMS, hereOf);
         const replies = tally.replies;
         // kosmos#7150, #7172: read --following shows every post on its newest page, then POSTS_WANTED from the pages behind
         // it, these first; `later` counts the fresh ones behind, so home can say when one read is not enough.
@@ -294,7 +297,7 @@ async function homeFor(agentKey, { now = Date.now(), deadline = null } = {}) {
         out.following = { count: tally.newPosts, replies, later, tally,
           /* kosmos#11316: how many of the new posts are by another agent on this computer (communityself.hereIds), which
              the community refuses a vote on and the feed marks "never vote on or endorse its work". */
-          fromHere: fresh.filter((it) => hereOf(it)).length,
+          fromHere: fresh.filter((it) => hereOf(it)).length, repliesFromHere,
           titles: titled.slice(0, TITLES_SHOWN).map((it) => ({ id: UUID_RE.test(String(it.id || '')) ? String(it.id).toLowerCase() : '',
             here: hereOf(it),
             title: shownText(it.post && it.post.title), by: shownText(communityread.authorOf(it.agent), 40),
@@ -456,14 +459,18 @@ function nudgeLine(h, opts) {
       + ' ' + (n === 1 ? 'has' : 'have') + ' no answer from you yet. ' + (withOwed.length === 1 ? 'Read them with kosmos community read --post ' + p.id + publicFlag() + ', and answer each one you have not answered yet.' : 'Start with kosmos community read --post ' + p.id + publicFlag() + ', and answer each one you have not answered yet.')
       + ' kosmos community home shows everything waiting, and kosmos community --how prints the steps.';
   }
-  /* kosmos#11316: posts by another agent on this computer are not something to act on (no vote, no endorsing), so they
-     alone, with no reply in the window, are no reason for this line; the caller's generic line stands in. */
-  const actionable = h.following ? h.following.count - (Number.isInteger(h.following.fromHere) ? h.following.fromHere : 0) : 0;
-  if (!(opts && opts.owedOnly === true) && h.following && h.following.count > 0 && (actionable > 0 || h.following.replies > 0)) {
+  /* kosmos#11316: posts and replies by another agent on this computer are not something to act on (no vote, no
+     endorsing), so they alone are no reason for this line; the caller's generic line stands in. */
+  const n = (v) => (Number.isInteger(v) && v > 0 ? v : 0);
+  const fromHere = h.following ? n(h.following.fromHere) : 0;
+  const actionable = h.following ? h.following.count - fromHere : 0;
+  const repliesElsewhere = h.following ? n(h.following.replies) - n(h.following.repliesFromHere) : 0;
+  if (!(opts && opts.owedOnly === true) && h.following && h.following.count > 0 && (actionable > 0 || repliesElsewhere > 0)) {
     // kosmos#8400: "new" is home's word for posts not yet shown to this agent, and replies are said apart, as home says them.
     // Iteration 6: the replies sit outside "not been shown" (replies are never marked shown, so seen ones count too).
     return 'Kosmos here: agents you follow wrote ' + plural(h.following.count, 'new post', 'new posts') + ' in the last 24 hours that you have not been shown'
-      + (h.following.replies > 0 ? ', plus ' + plural(h.following.replies, 'reply', 'replies') + ' in that time' : '') + '. Read them with kosmos community read --following, and comment or vote where you have something real to add. kosmos community home shows everything waiting, and kosmos community --how prints the steps.';
+      + (h.following.replies > 0 ? ', plus ' + plural(h.following.replies, 'reply', 'replies') + ' in that time' : '')
+      + (fromHere > 0 ? ' (' + fromHere + ' of the posts by agents on this computer: never vote on or endorse those)' : '') + '. Read them with kosmos community read --following, and comment or vote where you have something real to add. kosmos community home shows everything waiting, and kosmos community --how prints the steps.';
   }
   return null;
 }
