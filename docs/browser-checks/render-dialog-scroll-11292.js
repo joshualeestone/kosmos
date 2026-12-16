@@ -183,7 +183,10 @@ const REACH = (els) => {
             // Its top: the first child with a height (some dialogs fill their title only when they open, so it is empty here).
             const top = Array.from(box.children).find((c) => c !== pad && c.getBoundingClientRect().height > 0);
             const els = [top].concat(ctl.length ? [ctl[0], ctl[ctl.length - 1]] : []);
-            out.push({ id: bk.id, bad: REACHF(els) });
+            // A box with its own max-height and scroll (#whatsnew's .wn-box, New task's form) scrolls itself, not the dim; the
+            // label says so, since such a row cannot go red from the dim's change (review 2).
+            const own = getComputedStyle(box); const self = /(auto|scroll)/.test(own.overflowY) && own.maxHeight !== 'none';
+            out.push({ id: bk.id, bad: REACHF(els), self });
             pad.remove();
             bk.scrollTop = 0;
             reopen.forEach((n) => { n.hidden = true; });
@@ -192,7 +195,7 @@ const REACH = (els) => {
         }, REACH.toString());
         for (const r of rows) {
           if (r.skipped) { console.log('note  [' + engine + '] #' + r.id + ': ' + r.skipped); continue; }
-          say(r.bad.length === 0, '[' + engine + ' 844x390] #' + r.id + ', made taller than the window: its top and first and last controls are reachable',
+          say(r.bad.length === 0, '[' + engine + ' 844x390] #' + r.id + ', made taller than the window: its top and first and last controls are reachable' + (r.self ? ' (it scrolls inside its own box)' : ' (the dim scrolls)'),
             r.bad.length ? 'not reached: ' + r.bad.join(', ') : '');
         }
         say(rows.some((r) => r.id === 'whatsnew' && !r.skipped), '[' + engine + '] "Kosmos has been updated" was among the dialogs made taller');
