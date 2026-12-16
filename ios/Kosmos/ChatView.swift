@@ -58,6 +58,8 @@ struct ChatView: View {
     @State private var sampleScrollRested = false
     @State private var sampleGoN = 0   // kosmos#9644 step 2: bumped once by KOSMOS_SAMPLE_GOTO (Debug only)
     @State private var sampleA11yResult: String?   // kosmos#8221 slice 11: KOSMOS_SAMPLE_A11YSCROLL's result, for its check
+    @State private var sampleBounceLanded = false   // kosmos#11220: KOSMOS_SAMPLE_BOUNCELAND's message has landed (Debug only)
+    static let sampleBounceLand = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_BOUNCELAND"] == "1"   // kosmos#11220
     static var sampleEarlierAsks = 0           // kosmos#8221 slice 16: pages of earlier messages asked for in this launch
     #endif
     // kosmos#8221 slice 16: KOSMOS_SAMPLE_NOTOPFIX=1 (Debug) is the control: a landing page leaves the top showing until the list
@@ -698,6 +700,14 @@ struct ChatView: View {
     // the list itself (ChatList); a reader higher up is told of new messages by the capsule. Later slices added earlier pages
     // (7), a reader's place as rows land above (3) and the pull past the end (9); build 79 added the blank check (diagCheckUIKit),
     // which reports and never repairs. The old (lazy) list's keyboard settled looks and rebuilds were deleted with it (kosmos#9864).
+    // kosmos#11220: KOSMOS_SAMPLE_BOUNCELAND's hook for the list (lands the sample message); nil unless that sample runs, and
+    // always nil in a release build.
+    private var sampleBounceLand: (() -> Void)? {
+        #if DEBUG
+        if Self.sampleBounceLand { return { sampleBounceLanded = true } }
+        #endif
+        return nil
+    }
     @ViewBuilder private func conversationUIKit(_ thread: Board.Thread) -> some View {
         let loaded = Board.shownRows(earlier, thread: thread)
         let rows = Board.chatFilter(loaded, agentName: shown.name, query: query)
@@ -713,7 +723,12 @@ struct ChatView: View {
         // Each id once: a diffable list throws on a repeat, and a row carried into the earlier
         // rows can share its id with one in the new read (parseRows numbers rows per read). The first is kept, as byId keeps it.
         var seen = Set<String>()
-        let ids = (top + items.map(\.id) + sends.map(\.id) + ["end"]).filter { seen.insert($0).inserted }   // kosmos#8283: no working row
+        #if DEBUG
+        let sampleBounce: [String] = sampleBounceLanded ? ["sample-bounce"] : []   // kosmos#11220: the newest message, below the rest
+        #else
+        let sampleBounce: [String] = []
+        #endif
+        let ids = (top + items.map(\.id) + sampleBounce + sends.map(\.id) + ["end"]).filter { seen.insert($0).inserted }   // kosmos#8283: no working row
         // kosmos#8221 slice 2: KOSMOS_SAMPLE_SCROLLUP=<n> on this list too, the n-th row from the end put at the top 3 s
         // after opening (read by the list once, when it is made), with the same marker once it has come to rest.
         #if DEBUG
@@ -739,6 +754,13 @@ struct ChatView: View {
             case "earlier-failed": return AnyView(earlierFailedLine)
             case "nomatch": return AnyView(noMatch)
             case "end": return AnyView(Color.clear.frame(height: endRoom).accessibilityHidden(true))
+            #if DEBUG
+            // kosmos#11220: KOSMOS_SAMPLE_BOUNCELAND's message, 300 pt tall: far more than the list's 40 pt of slack at its end,
+            // so landing it one message short is never counted as at the newest.
+            case "sample-bounce":
+                return AnyView(Text("Landed in the bounce").frame(maxWidth: .infinity, minHeight: 300, alignment: .bottomLeading)
+                    .padding(.horizontal, 16))
+            #endif
             default: return AnyView(EmptyView())   // an id with no cell draws nothing, never a gap
             }
         }, newest: uikitNewest, dropped: earlierDropped, goTo: pinGoTo.map { (id: $0, n: pinGoToCount) } ?? sampleGo, landing: earlierLandings, atEnd: { now in
@@ -776,7 +798,7 @@ struct ChatView: View {
             #if DEBUG
             sampleA11yResult = result
             #endif
-        })
+        }, sampleBounceLand: sampleBounceLand)
         .kosmosTopFade(ground: Palette.chatGround)
         // kosmos#7420 (build 79, review 1): the report's size and keyboard numbers, measured on this list as the lazy list measures
         // its own, so a capture from here never reads "0x0" or "keyboard 0" with the keyboard up.

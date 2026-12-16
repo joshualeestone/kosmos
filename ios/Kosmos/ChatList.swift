@@ -46,6 +46,10 @@ struct ChatList: UIViewRepresentable {
     // the kind VoiceOver makes (told through personScrolls, then the scroll; see Coordinator.sampleA11yScroll for its four
     // modes), then what the list did, for a check. KOSMOS_SAMPLE_A11YFOCUS and KOSMOS_SAMPLE_A11YACTIONS report through it too.
     var sampleA11y: ((String) -> Void)? = nil
+    // Debug only (KOSMOS_SAMPLE_BOUNCELAND=1, kosmos#11220): run by the list as the finger lets go of a pull past the newest
+    // message, so the chat can land a message in the bounce back; the list reports through sampleA11y, when that scroll
+    // ends, whether rows landed in the bounce and whether the reader is at the newest. ChatView passes nil in a release build.
+    var sampleBounceLand: (() -> Void)? = nil
     // kosmos#9644: how a UI check tells which list drew a chat or a room.
     var listId: String = "chat-list-uikit"
     // kosmos#9644 (build 85): how a drag on the posts takes the keyboard down. A chat's list follows the finger
@@ -103,12 +107,16 @@ struct ChatList: UIViewRepresentable {
     // kosmos#9811: KOSMOS_SAMPLE_NOSETTLENEWEST=1 leaves a focus back on the newest to its timed reads alone, as before: the
     // control arm of A11yFocusUITests' stalled "back".
     static let sampleNoSettleNewest = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOSETTLENEWEST"] == "1"
+    // kosmos#11220: KOSMOS_SAMPLE_NOBOUNCEKEEP=1 leaves a pull's bounce back that rows landed in to end where it comes to rest,
+    // as before: the control arm of EndPullUITests' message landing in the bounce.
+    static let sampleNoBounceKeep = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOBOUNCEKEEP"] == "1"
     #else
     static let sampleNoCellActions = false
     static let sampleNoDropFix = false
     static let sampleFocusNoNewest = false
     static let sampleFocusNoOnScreen = false
     static let sampleNoSettleNewest = false
+    static let sampleNoBounceKeep = false
     #endif
 
     final class List: UICollectionView {
@@ -581,7 +589,7 @@ struct ChatList: UIViewRepresentable {
                 heldByFocus = false
                 rereadGen += 1
                 awaitingNewest = false
-                atEnd = endReached(sv)
+                atEnd = endReached(sv) || (landedInBounce && !ChatList.sampleNoBounceKeep)   // kosmos#11220
                 readTop(sv)
                 place = nil
             } else if !own {
@@ -681,7 +689,30 @@ struct ChatList: UIViewRepresentable {
             if !atEnd { place = top() }
             laidOut()
         }
-        func scrollViewWillBeginDragging(_ sv: UIScrollView) { dragged = true }
+        func scrollViewWillBeginDragging(_ sv: UIScrollView) { dragged = true; releasedPastEnd = false; landedInBounce = false }
+        // kosmos#11220: the person let go of a pull past the newest message, so the list is bouncing back to its end on its
+        // own (EndPullDriver writes no inset or offset). Rows landing in that bounce grow the content under it, and the bounce,
+        // headed for the old end, came to rest one message short of the new one: read there, the reader was no longer at the
+        // newest and the list stopped following. Set only when UIKit's own target is the end, so a release that carries on
+        // into the chat is not one. Cleared when that scroll ends (scrolled), at the next drag, and by a jump to the newest.
+        var releasedPastEnd = false
+        // Rows landed while releasedPastEnd and the list was still bouncing (apply): its frames keep the reader at the newest
+        // (scrollViewDidScroll) and its end puts them at the new end (scrolled).
+        var landedInBounce = false
+        func scrollViewWillEndDragging(_ sv: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+            let end = maxY(sv)
+            releasedPastEnd = atEnd && sv.contentOffset.y > end + 0.5 && targetContentOffset.pointee.y >= end - 0.5
+            landedInBounce = false
+            #if DEBUG
+            // KOSMOS_SAMPLE_BOUNCELAND: the chat's state change made here is drawn at the end of this turn of the main loop,
+            // after the bounce has begun and before its first frame, so the row lands in the bounce every run.
+            if releasedPastEnd, let land = sampleBounceLand { sampleBounceLand = nil; land() }
+            #endif
+        }
+        #if DEBUG
+        var sampleBounceLand: (() -> Void)?
+        var sampleBounceTold: ((String) -> Void)?
+        #endif
         func scrollViewDidEndDecelerating(_ sv: UIScrollView) { scrolled(sv, how: "deceleration") }
         func scrollViewDidEndDragging(_ sv: UIScrollView, willDecelerate: Bool) { if !willDecelerate { scrolled(sv, how: "drag") } }
         func scrollViewDidEndScrollingAnimation(_ sv: UIScrollView) { scrolled(sv, how: "animation") }
@@ -690,6 +721,9 @@ struct ChatList: UIViewRepresentable {
         func scrollViewShouldScrollToTop(_ sv: UIScrollView) -> Bool { personScrollStarted(); return true }
         func scrolled(_ sv: UIScrollView, how: String) {
             movedAt = 0   // a scroll that has ended is at rest: the next layout holds the place taken here
+            // kosmos#11220: a pull's bounce back ends here; let go of it whatever ends.
+            let bounce = releasedPastEnd, bounceLanded = landedInBounce && releasedPastEnd && how == "deceleration"
+            releasedPastEnd = false; landedInBounce = false
             // kosmos#8221 slice 11: its end is reported, so the person's scroll is over; but an earlier fling's or a drag's end
             // landing while a scroll without a finger is asked for or runs (the scroll it starts stops a fling) is not that
             // scroll's end: its ask and its window (with the drag the window counted) are kept for it.
@@ -711,6 +745,15 @@ struct ChatList: UIViewRepresentable {
             }
             if byPerson { heldByFocus = false; awaitingNewest = false }
             atEnd = endReached(sv)
+            if bounceLanded, !ChatList.sampleNoBounceKeep {
+                // kosmos#11220: rows landed in a pull's bounce back: the reader is at the newest, at the new end.
+                atEnd = true
+                pin()
+                ChatView.trace("uikit list: rows landed in a pull's bounce back, put at the new end (\(geometry(sv)))", ring: false)
+            }
+            #if DEBUG
+            if bounce, let tell = sampleBounceTold { sampleBounceTold = nil; tell("bounce land: rows landed in the bounce \(bounceLanded), at end \(atEnd)") }
+            #endif
             readTop(sv)
             ChatView.trace("uikit list: scroll ended, at end \(atEnd) (was \(wasAtEnd)), by the person \(byPerson), after a \(how) (\(geometry(sv)))", ring: false)
             if !atEnd { place = focusPlace() ?? top() }
@@ -781,6 +824,7 @@ struct ChatList: UIViewRepresentable {
             guard let list else { return }
             toNewestAt = CACurrentMediaTime()
             atEnd = true
+            releasedPastEnd = false; landedInBounce = false   // kosmos#11220: a bounce this jump stops never reports its end
             goToPending = nil   // a go-to still kept for a list with no room loses to the jump (review 2)
             ChatView.trace("uikit list: to the newest")
             // A fling still running would carry on past the move; stopping it in place first. A finger on the list is never
@@ -1178,6 +1222,11 @@ struct ChatList: UIViewRepresentable {
                     ChatView.trace("uikit list: rows landed under a pull, kept \(Int(pulled)) pt past the end (\(geometry(list)))", ring: false)
                 }
             }
+            // kosmos#11220: rows landing after the finger let go of that pull, while the list bounces back (releasedPastEnd).
+            if releasedPastEnd, before != now, let list, list.isDecelerating {
+                landedInBounce = true
+                ChatView.trace("uikit list: rows landed in a pull's bounce back (\(geometry(list)))", ring: false)
+            }
             // Review 2: on any change in the rows above it, added or removed (Try again takes the failed line away), not
             // only on more of them.
             if let a = anchor, let list, let was = before.firstIndex(of: a.id), let at = now.firstIndex(of: a.id),
@@ -1289,6 +1338,8 @@ struct ChatList: UIViewRepresentable {
         co.goToN = goTo?.n ?? 0
         #if DEBUG
         co.sampleGoToTold = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GOTO"] != nil ? sampleA11y : nil
+        co.sampleBounceLand = sampleBounceLand
+        co.sampleBounceTold = sampleBounceLand != nil ? sampleA11y : nil
         #endif
         let reg = UICollectionView.CellRegistration<UICollectionViewCell, String> { [weak co] c, _, id in co?.configure(c, id) }
         co.source = UICollectionViewDiffableDataSource<Int, String>(collectionView: list) { cv, ip, id in
