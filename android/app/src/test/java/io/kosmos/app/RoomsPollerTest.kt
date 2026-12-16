@@ -400,6 +400,15 @@ class RoomsPollerTest {
         assertEquals(listOf("m5", "m6", "m7", "m8"), ids(p))
     }
 
+    @Test fun anEarlierPageThatLandsEndsALostPlace() = runBlocking {
+        val m = macOf(8)
+        val p = opened(m)
+        setRoom(p, p.room.value!!.copy(placeLost = true))
+        p.loadOlder(mac)
+        assertFalse("premise: the page landed", p.room.value!!.olderFailed)
+        assertFalse(p.room.value!!.placeLost)
+    }
+
     @Test fun aRefreshThatMovesThePlaceDuringTheStepsStopsThem() = runBlocking {
         val m = macOf(8)
         val p = opened(m)
