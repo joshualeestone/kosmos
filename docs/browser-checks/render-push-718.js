@@ -113,6 +113,11 @@ function check(name, pass, detail) {
     /App Store/.test(pnNote.text) && /Google Play/.test(pnNote.text) && !/testing/.test(pnNote.text)
     && pnNote.links.length === 2 && /^https:\/\/apps\.apple\.com\//.test(pnNote.links[0])
     && /^https:\/\/play\.google\.com\//.test(pnNote.links[1]), JSON.stringify(pnNote));
+  /* Apple's rules (App Review 2.3.10) keep another platform's name out of an iOS app: the app marks the page kapptabs. */
+  const pnHid = await page.evaluate(() => { const n = document.getElementById('phone-notify-app'); const root = document.documentElement;
+    const display = () => (n ? getComputedStyle(n).display : 'no note');
+    const before = display(); root.classList.add('kapptabs'); const inApp = display(); root.classList.remove('kapptabs'); return { before, inApp }; });
+  check('#11240: inside the iPhone app the section names no store', pnHid.before === 'block' && pnHid.inApp === 'none', JSON.stringify(pnHid));
 
   /* --- 3. the worker registers, activates, and CONTROLS the page ------------ */
   /* The client registers on load. Wait for an active worker, then reload so the

@@ -43,8 +43,8 @@ const remote = require('./remote');
 // and nothing is sent even if the switch file says on. A constant, not an env var or a setting, so only a release can
 // change it. Tests use setAvailableForTests.
 // #4194: OPEN. A phone app that receives now exists (the Android test build, vc3 #4165: a real push under the Kosmos
-// icon #4172, the tap routes to the agent #4178), so Josh's phone can be tested end to end. The app is not in the
-// stores yet, so the Settings section says it is in testing. #6488: on by default once
+// icon #4172, the tap routes to the agent #4178), so Josh's phone can be tested end to end. Both apps are in
+// their stores now, and the Settings section says where to get them (kosmos#11240). #6488: on by default once
 // connected (ensureDefaultOn), unless the person turned it off; nothing reaches a phone
 // until one is registered. The bundle refuses to ship this open with a connector that lacks
 // `mac-request` (tools/lib/connector-verbs.sh).
