@@ -6188,6 +6188,7 @@ function personWritesSince(since, now = Date.now()) {
   const times = [];
   let unreadable = 0;
   const live = new Set();
+  const named = new Set();
   for (const f of files) {
     const m = DIRECT_THREAD_FILE.exec(f);
     if (!m) continue;
@@ -6198,9 +6199,11 @@ function personWritesSince(since, now = Date.now()) {
     let mine;
     if (known && st && known.size === st.size && known.mtime === st.mtimeMs && known.since <= since) {
       mine = known.times;
+      if (known.continues) named.add(known.continues);
     } else {
       let thread;
       try { thread = readThread(DIRECT, m[1]); } catch { unreadable += 1; PERSON_TIMES.delete(f); continue; }
+      if (thread.continues) named.add(thread.continues);
       const current = Array.isArray(thread.messages) ? thread.messages : [];
       let whole = true;
       const first = current.length ? Date.parse(current[0] && current[0].at) : NaN;
@@ -6217,12 +6220,14 @@ function personWritesSince(since, now = Date.now()) {
       } else {
         mine = personTimesOf(current);
       }
-      if (whole && st) PERSON_TIMES.set(f, { size: st.size, mtime: st.mtimeMs, since, times: mine });
+      if (whole && st) PERSON_TIMES.set(f, { size: st.size, mtime: st.mtimeMs, since, times: mine, continues: thread.continues || null });
       else PERSON_TIMES.delete(f);
     }
     for (const at of mine) if (at >= since && at <= now) times.push(at);
   }
   for (const f of PERSON_TIMES.keys()) if (!live.has(f)) PERSON_TIMES.delete(f);
+  // A rollover names a newer set-aside file; the older one's entry is never asked for again.
+  for (const n of ASIDE_TIMES.keys()) if (!named.has(n)) ASIDE_TIMES.delete(n);
   return { times, unreadable };
 }
 

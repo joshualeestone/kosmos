@@ -32,7 +32,7 @@ agents how to use it. Urgent notices are out of scope.
   short of that (a file it names could not be read) counts as unreadable and is not kept.
 
 ## Files
-- engine/activehours.js (new): clockOf, personTimes, readingOf, sentence, forStatus.
+- engine/activehours.js (new): exports WINDOW_MS, personTimes, readingOf, sentence, forStatus.
 - engine/chat.js: personWritesSince(since, now) with its per-file cache; asideChain's optional `until`.
 - server.js: the --status route appends the paragraph; JSON gains `active` (enough, messages, anyHour, scattered,
   partial, ranges, inside, timezone).
