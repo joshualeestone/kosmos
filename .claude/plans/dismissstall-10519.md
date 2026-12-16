@@ -34,8 +34,19 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
 - Not for a question (its key carries its words, which a suffix could not be told from; the next question is news),
   `delivery_stall` itself, `other` (ranked below the stall) or `stuck_rate` (quiet on a project; a stall beside it is
   already its own reason through needsYouReasonPastUsage).
+- Review 3, what is SAID (`needsShownAs`): when the person's bare dismissal of the reason is what the stall broke through,
+  the member's `needsYouHere` is 'delivery_stall' ("messages are not getting through"), not the give-up sentence they
+  already dismissed; its key stays the with-stall key, so one Dismiss covers both. With nothing dismissed, the graver
+  reason is said, as #10009 decided. Rejected: wording the compound on the page and the iPhone (two surfaces and their
+  gates, for words both already have under 'delivery_stall').
+- Review 3, the other half: a with-stall dismissal also covers 'delivery_stall' once the reason clears (the person saw
+  and dismissed the stall), and narrows to it on the same gone clock, so a later give-up is news.
 - No page or iPhone change: both read `needsYouKey` only to send it back on Dismiss (web/index.html pjNeedsNotice keyOf;
-  ios BoardRoom.needsNotice), and word the row from `needsYouHere`, which is unchanged.
+  ios BoardRoom.needsNotice), and word the row from `needsYouHere`, whose values are all ones they already word
+  (web PJ_NEEDS_WHY.delivery_stall, iOS needsWhy["delivery_stall"], #10009/#10057).
+- Left (review 3 NIT): the page's memberInStep does not compare the stall for the three compoundable reasons, so for up
+  to one projects poll (about 5 s) a Dismiss can send a key from before a stall began; the row then comes back once.
+  Self-correcting, and a page change; not in this PR.
 - Item 2 of the card (a stopped red member cannot be dismissed) is accepted, with reasons, on the card; not in this PR.
 
 ## Test
@@ -44,7 +55,11 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
   while both stand and once the stall clears, and the sweep neither drops it nor starts its gone clock; the cover is one
   way and only for the same reason (a crash loop with a stall is shown); the stall alone and a question keep their keys;
   dismissNeeds takes the compound only for the three reasons and refuses eleven others (the three that never carry a stall among them), older keys unchanged; a bare dismissal is not swept by a long stall (review 1; fails on the pre-review version).
-  Control: 4 of the 5 fail on main's engine/projects.js (the fifth is the unchanged-behaviour test).
+  Review 2: a with-stall dismissal narrows once the stall stays gone, and a stall back inside the window stands.
+  Review 3: the stall that breaks through is said as the stall (control: with nothing dismissed the give-up is said);
+  a with-stall dismissal covers the stall once the give-up clears, then narrows to it. Controls, re-run at review 3:
+  9 of the 10 fail on main's engine/projects.js (the tenth is the unchanged-behaviour test); each review's new tests
+  fail on the version before it.
 - The existing dismissal tests (6341, 7108, 7931, 10009, the web ones): pass. server.project-needs-dismiss-6341 fails
   identically on main on the Windows box ("a fully-sandboxed board must not enforce": an agent-environment effect).
 

@@ -1097,11 +1097,6 @@ function needsKeyWords(text) {
    the calm "held until you are back" row does not also hide the same words asked for real, nor the reverse. A question
    that is not held keeps 'question:<words>' exactly, so every dismissal stored before this still means what it meant. */
 const HELD_KEY = 'question-held:';
-function needsDismissKey(reason, m) {
-  if (!reason) return null;
-  if (reason !== 'question') return STALL_COMPOUNDABLE.includes(reason) && m && m.deliveryStall ? reason + STALL_SUFFIX : reason;
-  return (m && m.stateHeld === true ? HELD_KEY : 'question:') + needsKeyWords(m && m.because);
-}
 /* kosmos#10519 (item 1): a stalled delivery under a graver reason. needsYouReason names the graver one (a give-up, a crash
    loop, ...) while the row says "Messages stuck", and a project keeps ONE dismissal per member, so a dismissal of that
    reason made before the stall used to hide the stall too. The key carries the stall ('own_bound+delivery_stall'), so an
@@ -1113,13 +1108,31 @@ function needsDismissKey(reason, m) {
    (auth_failed) never carry one. */
 const STALL_SUFFIX = '+delivery_stall';
 const STALL_COMPOUNDABLE = ['crash_loop', 'own_bound', 'kos_refused'];
-/* kosmos#10519: does the stored dismissal hide this key? The same key, or ONE WAY: a dismissal made with the stall
-   ('own_bound+delivery_stall') also covers the same reason once the stall clears ('own_bound'), so a give-up the person
-   dismissed does not come back the moment messages flow again. A bare dismissal never covers the reason with a stall:
-   that is the news item 1 is about. The quiet rule's test; the sweep reads dismissalStands, below. */
+function needsDismissKey(reason, m) {
+  if (!reason) return null;
+  if (reason !== 'question') return STALL_COMPOUNDABLE.includes(reason) && m && m.deliveryStall ? reason + STALL_SUFFIX : reason;
+  return (m && m.stateHeld === true ? HELD_KEY : 'question:') + needsKeyWords(m && m.because);
+}
+/* kosmos#10519: a stored with-stall dismissal ('own_bound+delivery_stall') split into its two halves, or null. */
+function withStallParts(stored) {
+  if (typeof stored !== 'string' || !stored.endsWith(STALL_SUFFIX)) return null;
+  const reason = stored.slice(0, -STALL_SUFFIX.length);
+  return STALL_COMPOUNDABLE.includes(reason) ? { reason, stall: 'delivery_stall' } : null;
+}
+/* kosmos#10519 reviews 2 and 3: is this a with-stall dismissal of which only ONE half still stands (the key is now the
+   bare reason, the stall having cleared; or 'delivery_stall', the reason having cleared)? The person saw and dismissed
+   both, so that half stays quiet (dismissalCovers). The sweep narrows the dismissal to that half once the other has
+   stayed gone NEEDS_GONE_MS, so the cover does not last for good and hide a later, separate return of the other half. */
+function dismissalNarrowsTo(stored, key) {
+  const parts = withStallParts(stored);
+  return Boolean(parts) && (key === parts.reason || key === parts.stall);
+}
+/* kosmos#10519: does the stored dismissal hide this key? The same key, or a with-stall dismissal of which this key is
+   one half (dismissalNarrowsTo). A bare dismissal never covers the reason WITH a stall: that is the news item 1 is
+   about. The quiet rule's test; the sweep reads dismissalStands, below. */
 function dismissalCovers(stored, key) {
   if (typeof stored !== 'string' || !key) return false;
-  return stored === key || (STALL_COMPOUNDABLE.includes(key) && stored === key + STALL_SUFFIX);
+  return stored === key || dismissalNarrowsTo(stored, key);
 }
 /* kosmos#10519 review 1: does a stored dismissal still STAND (the sweep: not dropped, no gone clock)? Wider than
    dismissalCovers by one case: a bare '<reason>' stands while the same reason has a stall beside it. The quiet rule
@@ -1129,11 +1142,13 @@ function dismissalStands(stored, key) {
   if (dismissalCovers(stored, key)) return true;
   return typeof stored === 'string' && STALL_COMPOUNDABLE.includes(stored) && key === stored + STALL_SUFFIX;
 }
-/* kosmos#10519 review 2: is this a with-stall dismissal whose stall is gone ('own_bound+delivery_stall' stored, the key
-   now 'own_bound')? The sweep narrows such a dismissal to the bare reason once the stall has stayed gone NEEDS_GONE_MS,
-   so the one-way cover does not last for good and hide a later, separate stall. */
-function dismissalNarrowsTo(stored, key) {
-  return typeof stored === 'string' && STALL_COMPOUNDABLE.includes(key) && stored === key + STALL_SUFFIX;
+/* kosmos#10519 review 3: what a counted member is SAID to need, given its counted reason. When a person's bare dismissal
+   of the reason is what the stall broke through (they dismissed the give-up, then messages stopped), the news is the
+   stall, so the member is shown as 'delivery_stall' ("messages are not getting through", the row's "Messages stuck"),
+   not with the give-up sentence they had already dismissed. Its key (needsYouKey) stays the with-stall key, so one
+   Dismiss covers both. The page and the iPhone word 'delivery_stall' already (#10009). */
+function needsShownAs(why, m, dismissed) {
+  return STALL_COMPOUNDABLE.includes(why) && m && m.deliveryStall && dismissed === why ? 'delivery_stall' : why;
 }
 /* #6341: is this member red here for a reason not counted here (the rows #5692 lists after the counted ones)? */
 function needsRedElsewhere(m) {
@@ -1393,7 +1408,7 @@ function describe(project, roster, all) {
   for (const m of members) {
     const why = needsYouReasonPastUsage(m, project.id);
     const hidden = why === null ? null : needsQuietBecause(why, m, quiet);
-    m.needsYouHere = hidden ? null : why;
+    m.needsYouHere = hidden ? null : needsShownAs(why, m, quiet.dismissed[m.sessionName]);   // kosmos#10519 review 3
     m.needsYouKey = needsDismissKey(why, m);   // what the page sends back to dismiss this member's row
     m.needsYouQuiet = hidden ? { reason: why, because: hidden }
       // A dismissed 'elsewhere' row (no counted reason here), any member of a paused project, or (review 5) one red
@@ -1415,7 +1430,8 @@ function describe(project, roster, all) {
      cannot see now has not been shown to be over it. `needsDismissGone` records when each one was first seen gone.
      'elsewhere' stands while the member is still red here for a reason not counted here (review 3: not merely while
      nothing is counted, which a recovered agent also is, so it never lapsed). */
-  const verdict = {};   // name -> 'drop' | 'stand' | ISO time first seen gone
+  const verdict = {};   // name -> 'drop' | 'stand' | 'narrow' | ISO time first seen gone
+  const narrowTo = {};   // kosmos#10519: name -> the half of a with-stall dismissal it narrows to (the key now)
   for (const name of Object.keys(quiet.dismissed)) {
     const m = members.find((x) => x.sessionName === name);
     if (!m) { verdict[name] = 'drop'; continue; }   // no longer a member
@@ -1428,7 +1444,7 @@ function describe(project, roster, all) {
        news again, as a plain 'delivery_stall' dismissal lapses (#10009). A stall back within the window stands as before. */
     if (dismissalNarrowsTo(quiet.dismissed[name], key)) {
       const since = Date.parse(quiet.gone[name]);
-      if (Number.isFinite(since) && quiet.now - since >= NEEDS_GONE_MS) verdict[name] = 'narrow';
+      if (Number.isFinite(since) && quiet.now - since >= NEEDS_GONE_MS) { verdict[name] = 'narrow'; narrowTo[name] = key; }
       else verdict[name] = Number.isFinite(since) ? quiet.gone[name] : new Date(quiet.now).toISOString();
       continue;
     }
@@ -1460,7 +1476,7 @@ function describe(project, roster, all) {
           if (dis[name] !== quiet.dismissed[name] || gone[name] !== quiet.gone[name]) continue;
           if (v === 'drop') { delete dis[name]; delete gone[name]; }
           // kosmos#10519 review 2: kept as the bare reason, its gone clock ended.
-          else if (v === 'narrow') { dis[name] = dis[name].slice(0, -STALL_SUFFIX.length); delete gone[name]; }
+          else if (v === 'narrow') { dis[name] = narrowTo[name]; delete gone[name]; }
           else if (v === 'stand') delete gone[name];
           // A stored mark that is not a time (a hand-edited store) is replaced, or every read would try again (review 4).
           else if (!Number.isFinite(Date.parse(gone[name]))) gone[name] = v;
