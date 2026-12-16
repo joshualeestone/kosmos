@@ -109,6 +109,7 @@ test('item 1: which tasks are left alone', () => {
     'waiting on a release': (id) => built(id, { waitingOn: 'release' }),
     'marked by the person': (id) => built(id, { over: { builtByPerson: true } }),
     'repeating': (id) => built(id, { over: { repeat: { every: 'day', at: '09:30' } } }),
+    'in a test project': (id) => { built(id); assert.equal(owedTo(id).length, 1, 'CONTROL'); projects.mutate(id, (x) => ({ ...x, testOnly: true })); },
     'closed': (id) => tasks.close(id, built(id)),
     'under an open task': (id) => { const up = tasks.create(id, { sentence: 'The event' }).number; patch(id, built(id), { parent: up }); },
   };
@@ -132,9 +133,11 @@ test('item 1: a mark that waits on a review is told to the other agent on it too
   const sent = run(id);
   assert.equal(sent.length, 2);
   assert.match(sent.find((x) => x.s === ADA).text, /It waits on a review and you are on it: review it/);
-  for (const x of sent) { assert.match(x.text, /ask them whether to close it: other agents are on it too/); assert.ok(!x.text.includes('--no-longer-needed')); }
+  for (const x of sent) { assert.match(x.text, /ask them whether to close it\./); assert.ok(!x.text.includes('--no-longer-needed')); }
   assert.deepEqual(stored(id, n).builtUnseenTold.who.slice().sort(), [ADA, REX].sort());
   assert.equal(run(id).length, 0);
+  const covered = project(); built(covered, { holders: [REX, ADA], waitingOn: 'review', over: { builtWho: [REX, ADA] } });
+  assert.deepEqual(owedTo(covered).map((x) => x[0]), [REX], 'an agent the mark already covers was asked to review it');
   const plain = project(); built(plain, { holders: [REX, ADA] });
   assert.deepEqual(owedTo(plain).map((x) => x[0]), [REX], 'CONTROL: no review asked for');
 });
@@ -215,4 +218,46 @@ test('item 3: refused when nothing says the work was done; a finished subtask sa
   tasks.reopen(id, kid); tasks.close(id, kid);
   tasks.close(id, n, { noLongerNeeded: true });
   assert.equal(stored(id, n).closedNoLongerNeeded, true);
+  // Review 1: the piece is the only evidence, and neither later reason may turn it into work never done.
+  assert.throws(() => tasks.close(id, n, { notRun: true }), /was closed as delivered/);
+  const other = tasks.create(id, { sentence: 'Newer' }).number;
+  tasks.close(id, n, { replacedBy: other });
+  assert.equal(tasks.closedUnrunOf(stored(id, n)), false);
+});
+
+test('review 1: a mark under the agent\'s key finds it under its display spelling, as the builder and not a reviewer', () => {
+  const id = project({ agents: ['Mara Voss', ADA] });
+  const n = built(id, { holders: ['Mara Voss'], waitingOn: 'review', over: { builtBy: 'maravoss', builtWho: ['maravoss'] } });
+  const items = bu.owed(only(id));
+  assert.deepEqual(items.map((x) => [x.holders[0], x.tasks[0].n, x.tasks[0].review, x.tasks[0].askPerson]), [['Mara Voss', n, false, false]]);
+  // Two members with one key: nobody is guessed.
+  projects.mutate(id, (x) => ({ ...x, agents: ['Mara Voss', 'MaraVoss'] }));
+  assert.ok(!bu.owed(only(id)).some((x) => !x.tasks[0].review), 'a builder was guessed');
+});
+
+test('review 1: a told mark that cannot be saved is not sent again when the list grows', () => {
+  const id = project();
+  built(id);
+  const told = new Set(); const book = new Map();
+  const bad = { told, book, mark: () => { throw new Error('disk full'); } };
+  assert.equal(run(id, bad).length, 1);
+  assert.equal(run(id, bad).length, 0);
+  const second = built(id, { days: 30, sentence: 'Another' });
+  const sent = run(id, bad);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, new RegExp('task #' + second + ' '), 'the first task was told again');
+  assert.equal(run(id, bad).length, 0);
+});
+
+test('review 1: a line that cannot be delivered is tried three times, also while the list grows, then counted as not reached', () => {
+  const id = project();
+  const n = built(id, { days: 40 });
+  const book = new Map(); let tries = 0;
+  const fail = { book, deliver: () => { tries += 1; return { state: 'not-found' }; } };
+  for (let i = 0; i < 5; i += 1) { run(id, fail); if (i === 0) built(id, { days: 20, sentence: 'Later' }); }
+  assert.equal(tries, 3);
+  assert.equal(taskchat.read(id, n).find((e) => e.kind === 'built-unseen-told').reached, false);
+  const busy = project(); const b = built(busy);
+  for (let i = 0; i < 5; i += 1) run(busy, { book: new Map(), deliver: () => ({ state: 'x', busy: true }) });
+  assert.equal(stored(busy, b).builtUnseenTold, undefined, 'a busy agent spends no try');
 });

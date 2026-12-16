@@ -7,7 +7,7 @@ with nothing prompting anybody.
 1. **One line after two weeks** (engine/builtunseentell.js). A task marked built 14 days ago or more, with no record of the
    person opening it since, is told once per mark to the agent that built it. If the mark waits on a review, the other
    agents with an open part are told too. One line names every such task an agent has in a project.
-   Left alone: on hold, repeating, waiting on a release, marked by the person, under an open task, paused or archived.
+   Left alone: on hold, repeating, waiting on a release, marked by the person, under an open task, paused, archived or a test project.
    It waits for the Prompter, as the hold-stale line does.
 2. **The plain list** says ", not seen by the person" in the [built ...] tag.
 3. **`kosmos task close <project> <n> --no-longer-needed`**: delivered, and its use has passed. Counts as done. Refused
@@ -27,3 +27,7 @@ that was read. It costs one line per mark, and the line asks the agent to check 
 ## Not done here
 - The "inputs dated" field: a new stored field and its own screen; left on the card.
 - The community replies marker: #11170, built and waiting for a release.
+
+## Known edge
+- An agent with no tmux pane is named correctly, but the delivery loop this shares with the due-date line finds a card by
+  its session name, so such an agent may be held rather than told, as it is for that line. It is never spent.

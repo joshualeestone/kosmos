@@ -2029,6 +2029,8 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
        recorded with kosmos task ran stays on the task through a reopen, and still counts. Only the task's own record is
        read: a parent whose parts were checked may still be closed as never run itself (#8301 counts parts apart). */
     if (notRun) {
+      // kosmos#11206 review 1: closed as delivered, on a finished part or subtask ranOnRecord does not read.
+      if (before && t.closedNoLongerNeeded === true) throw new Error('task ' + t.number + ' was closed as delivered, so it cannot be marked never run. It stays closed as it is');
       const { met, ran, built } = ranOnRecord(t);   // kosmos#8736: the one "it ran" test, shared with the replaced path
       if (met || ran || built) {
         /* kosmos#10147: a task refused only for a built mark may have been marked built because it was not needed, and
@@ -2060,12 +2062,12 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     /* kosmos#8736: a replaced task whose own record says it ran is "done, then superseded", not "never run": it is
        replaced (the link is kept) without the never-run mark, so a parent's done-count (#8301) does not count it unrun.
        Replacing finished work is legitimate, so this is not a refusal. */
-    const ranAny = replacedNew && ranOnRecord(t).any;
+    const ranAny = replacedNew && (ranOnRecord(t).any || t.closedNoLongerNeeded === true);
     if (after && (notRun || (replacedNew && !ranAny))) changed.closedUnrun = true;
     /* Replaced, and its record says it ran: not "never run". Never over a not-run mark already there (from --not-run,
        or from an earlier replace): a replace does not take one back. */
     else if (after && replacedNew && t.closedUnrun !== true) changed.closedUnrun = false;
-    if (!after || closedAt === null || replacedBy !== null || notRun) delete changed.closedNoLongerNeeded;   // kosmos#11206: a reopen clears it, and a later reason takes its place
+    if (!after || closedAt === null || replacedBy !== null) delete changed.closedNoLongerNeeded;   // kosmos#11206: a reopen clears it, and a later reason takes its place
     if (!after || closedAt === null) delete changed.closedUnrun;   // a reopen clears it, also when the parts still read closed
     if (!before && after) setClosedHow(changed, t, p);   // kosmos#8552: read before the built mark goes (below)
     if (!after) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514: reopened, so nothing to tell about its end
