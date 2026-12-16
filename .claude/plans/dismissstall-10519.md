@@ -47,7 +47,11 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
   (web PJ_NEEDS_WHY.delivery_stall, iOS needsWhy["delivery_stall"], #10009/#10057).
 - Left (review 3 NIT): the page's memberInStep does not compare the stall for the three compoundable reasons, so for up
   to one projects poll (about 5 s) a Dismiss can send a key from before a stall began; the row then comes back once.
-  Self-correcting, and a page change; not in this PR. Recorded on #10519 as a page follow-up when the PR opens.
+  Self-correcting, and a page change; not in this PR. And the mirror (review 6): for a member shown as
+  'delivery_stall' under a with-stall key, memberInStep compares only the stall, so a reason that cleared between polls
+  still counts as in step and the compound key is sent; the engine covers it (dismissalNarrowsTo), so the outcome is
+  right. Both directions are one page follow-up: compare both halves for the three compoundable reasons. Recorded on
+  #10519 when the PR opens.
 - Item 2 of the card (a stopped red member cannot be dismissed) is accepted, with reasons, on the card; not in this PR.
 
 ## Test
@@ -65,7 +69,10 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
   for needs_trust, connection_lost and auth_failed cards, and its idle-or-working rule is still in its source; the
   control widens that rule in a copy of status.js and the guard fails, pointing at STALL_COMPOUNDABLE.
 - Not tested (review 5 NIT): the sweep's race guard for the new 'narrow' write; it reuses the existing per-member
-  re-read check (a Dismiss pressed between the sweep's read and write is not overwritten), unchanged.
+  re-read check (a Dismiss pressed between the sweep's read and write is not overwritten), unchanged. Nor the one shared
+  gone clock for both halves of a with-stall dismissal (a half gone for less than the window can be narrowed away when
+  the other half returns as it leaves; a later return of it is then shown a little sooner): a deliberate trade-off, in
+  the sweep's comment.
 - The existing dismissal tests (6341, 7108, 7931, 10009, the web ones): pass. server.project-needs-dismiss-6341 fails
   identically on main on the Windows box ("a fully-sandboxed board must not enforce": an agent-environment effect).
 
