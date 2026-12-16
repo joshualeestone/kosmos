@@ -1528,12 +1528,14 @@ struct RoomView: View {
     // land above; one page at a time.
     // A page that changed nothing (the store was already loading, or it merged to the same rows) tells the list nothing, so a
     // reader still at the top is asked once more a second later, as the chat's one-second backstop; never more than once.
+    // kosmos#11153: a read dropped because a re-read moved the place meanwhile loaded nothing, so it does not use that ask up:
+    // a second move in a row left the reader at the top with nothing reading and no Try again.
     private func loadOlderUIKit(again: Bool = true) {
         guard visible, uikitShowing, !searchMode, !roomOlderLoading, store.older[project.id]?.cursor != nil else { return }
         roomOlderLoading = true
         roomLandingHold = true
         Task {
-            await store.loadOlder(project.id)
+            let movedOn = await store.loadOlder(project.id)
             roomOlderLoading = false
             roomLandings &+= 1
             let mine = roomLandings
@@ -1541,8 +1543,8 @@ struct RoomView: View {
                 // A landing that changed no ids sends no top reading: the hold ends here, for this landing only (review 6).
                 guard roomLandings == mine, !roomOlderLoading else { return }
                 roomLandingHold = false
-                guard again else { return }
-                if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit(again: false) }
+                guard again || movedOn else { return }
+                if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit(again: again && movedOn) }
             }
         }
     }

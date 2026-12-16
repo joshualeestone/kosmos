@@ -342,7 +342,10 @@ trusting a page read once. That page carries every row sorting after its first t
 phone takes it out (`Board.withoutGone`, kosmos#10664). Which side of the page's first row a row is on is the
 computer's order, its stored time as text; rows sorting at or before it, and rows with no time, stay. A `replyTo`, a
 claim or an `unanswered` entry can name a post on an older page: that post is not gone, it is not loaded yet. An
-empty `cursor` is the newest page. Without `n` the route is what the computer's board reads: the whole room.
+empty `cursor` is the newest page. A place whose row was deleted is such a 400 (kosmos#11153): the phone then reads from
+the next row shown with a later stored time, by that row's `key`, up to five more reads in one pull
+(`Board.olderRefused`), and takes the newest page's own place when that page shows the old one may have gone
+(`Board.refreshRoom`). Without `n` the route is what the computer's board reads: the whole room.
 
 ## Not in scope
 

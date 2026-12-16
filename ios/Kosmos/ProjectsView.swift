@@ -40,6 +40,9 @@ final class RoomStore: ObservableObject {
     private var roomReads: [String: Int] = [:]
     // kosmos#7365 slice 3c review 6: the newest live read applied, by project.
     private var roomLanded: [String: Int] = [:]
+    // kosmos#11153: the earlier-messages place the computer refused with no later row shown to step to, by project. The
+    // newest page's next read takes its own place instead (Board.refreshRoom); it matters only while it is the place kept.
+    private var refusedPlace: [String: String] = [:]
     private var reopenedAt: [String: Int] = [:]
     @Published private(set) var loadingOlder: Set<String> = []
     // Rooms whose last older-page read failed: the top of the room offers it again rather than spinning.
@@ -135,7 +138,7 @@ final class RoomStore: ObservableObject {
         rows = [:]; older = [:]; roomFailed = []; roomPartial = []; loadingOlder = []; olderFailed = []; pending = [:]; notes = [:]
         archivedCount = [:]; archive = [:]; archiveNote = [:]; archiveNoteId = [:]; archiveOpens = [:]; archiveRefreshing = []; archiveRefreshFailed = [:]   // kosmos#7365 slice 3c
         returned = [:]; kept = [:]; drafts = [:]; needsFailed = [:]; ownCompare = [:]; ownSeq = [:]; ownAsk = [:]
-        held = [:]; roomReads = [:]; roomLanded = [:]; reopenedAt = [:]; spokeAt = [:]; spokeBaseline = []; cameBack = [:]   // kosmos#7072 review 1: another account or computer's holds go too
+        held = [:]; roomReads = [:]; roomLanded = [:]; refusedPlace = [:]; reopenedAt = [:]; spokeAt = [:]; spokeBaseline = []; cameBack = [:]   // kosmos#7072 review 1: another account or computer's holds go too
         deletedPosts = [:]; deleteNotes = [:]   // kosmos#7614 review 4: post ids repeat across computers
         blockHidden = [:]   // #8625: likewise a block's hidden ids
         pins = [:]; pinNotes = [:]; pinsChangedAt = [:]   // kosmos#11129: a room id repeats across computers, and its pins are that computer's
@@ -313,7 +316,7 @@ final class RoomStore: ObservableObject {
         // its cursor are of another archive); the newer read will say.
         if !newest, let was = archivedCount[project], was != page.archivedCount { return true }
         let moved = newest ? Board.archiveMoved(rows[project], older: older[project], was: archivedCount[project], page: page) : nil
-        let fresh = moved ?? Board.refreshRoom(rows[project], older: older[project], page: page)
+        let fresh = moved ?? Board.refreshRoom(rows[project], older: older[project], page: page, refused: refusedPlace[project])
         // Stamped before the rows are replaced: `before` must be what the room held until this read. The phone's clock,
         // as BoardClient.updatedAt is (its env.now() is Date() outside the tests).
         let stamped = Board.stampSpeakers(spokeAt[project] ?? [:], baselined: spokeBaseline.contains(project), before: rows[project],
@@ -390,13 +393,26 @@ final class RoomStore: ObservableObject {
     }
     // The archive's page before the oldest one shown.
     func loadArchiveOlder(_ project: String) async {
-        guard var view = archive[project], !view.opening, !view.loading, let cursor = view.older.cursor else { return }
+        guard var view = archive[project], !view.opening, !view.loading, var cursor = view.older.cursor else { return }
         let open = archiveOpens[project]
         view.loading = true; view.olderFailed = false
         archive[project] = view
         let epoch = client.chatEpoch
-        let answer = await client.throughMac { Board.roomRequest(mac: $0, project: project, n: Self.pageSize, cursor: cursor, part: .archive) }
-        guard same(epoch), archiveOpens[project] == open, var now = archive[project], now.older.cursor == cursor else { return }
+        var answer: (Data, HTTPURLResponse)?
+        var refusals = 0
+        // kosmos#11153: a refused place steps on, as loadOlder's. With no later row the Try again line stays: the archive's
+        // count moving, or opening it again, reads its newest page in place of these rows (refreshArchive, openArchive).
+        while true {
+            let at = cursor
+            answer = await client.throughMac { Board.roomRequest(mac: $0, project: project, n: Self.pageSize, cursor: at, part: .archive) }
+            guard same(epoch), archiveOpens[project] == open, let held = archive[project], held.older.cursor == at else { return }
+            guard answer?.1.statusCode == 400 else { break }
+            refusals += 1
+            let step = Board.olderRefused(at, nth: refusals, rows: held.rows)
+            if let place = step.place { archive[project]?.older.cursor = place; cursor = place }
+            if !step.again { break }
+        }
+        guard var now = archive[project] else { return }
         now.loading = false
         guard let answer, answer.1.statusCode == 200, let page = Board.parseRoom(answer.0, names: names) else {
             now.olderFailed = true; archive[project] = now; return
@@ -407,8 +423,11 @@ final class RoomStore: ObservableObject {
     }
 
     // The page before the oldest one shown, by the computer's own cursor.
-    func loadOlder(_ project: String, retried: Bool = false) async {
-        guard let cursor = older[project]?.cursor, !loadingOlder.contains(project) else { return }
+    // True when the answer was dropped because a re-read moved the place meanwhile (kosmos#11153): nothing was loaded and
+    // nothing failed, so a reader still at the top has to be asked again.
+    @discardableResult
+    func loadOlder(_ project: String, retried: Bool = false) async -> Bool {
+        guard var cursor = older[project]?.cursor, !loadingOlder.contains(project) else { return false }
         loadingOlder.insert(project)
         olderFailed.remove(project)
         defer { loadingOlder.remove(project) }
@@ -417,19 +436,33 @@ final class RoomStore: ObservableObject {
         // a read through the computer takes one. The cursor is where the rows shown begin in the whole sample room.
         if Self.sample, let end = Self.sampleCursorEnd(cursor) {
             try? await Task.sleep(nanoseconds: 600_000_000)
-            guard older[project]?.cursor == cursor, !Task.isCancelled else { return }
+            guard older[project]?.cursor == cursor, !Task.isCancelled else { return false }
             let full = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? Self.sampleRoom).utf8), names: names)?.rows ?? [], hiddenIn(project))
             let start = max(0, min(end, full.count) - Self.pageSize)
             rows[project] = Board.mergeRoom(rows[project] ?? [], with: Array(full[start..<min(end, full.count)]))
             older[project] = (start, start > 0 ? "sample-\(start)" : nil)
-            return
+            return false
         }
         #endif
         let epoch = client.chatEpoch
-        let answer = await client.throughMac { Board.roomRequest(mac: $0, project: project, n: Self.pageSize, cursor: cursor) }
-        guard same(epoch), older[project]?.cursor == cursor else { return }   // a re-read replaced the room meanwhile
+        var answer: (Data, HTTPURLResponse)?
+        var refusals = 0
+        // kosmos#11153: a place whose row has gone is refused (400), so the read steps to the next row shown and asks again
+        // (Board.olderRefused). Only a 400: any other failure keeps the place. The count of earlier rows is left as it was,
+        // as nothing unread went (archiveMoved measures by it).
+        while true {
+            let at = cursor
+            answer = await client.throughMac { Board.roomRequest(mac: $0, project: project, n: Self.pageSize, cursor: at) }
+            guard same(epoch) else { return false }
+            guard older[project]?.cursor == at else { return true }   // a re-read moved the place, or replaced the room, meanwhile
+            guard answer?.1.statusCode == 400 else { break }
+            refusals += 1
+            let step = Board.olderRefused(at, nth: refusals, rows: rows[project] ?? [])
+            if let place = step.place { older[project]?.cursor = place; cursor = place } else { refusedPlace[project] = at }
+            if !step.again { break }
+        }
         guard let answer, answer.1.statusCode == 200, let page = Board.parseRoom(answer.0, names: names) else {
-            olderFailed.insert(project); return
+            olderFailed.insert(project); return false
         }
         // Review 7: a page read at another archived count than the rows shown were is not merged: the archive moved
         // between the two reads, and only the newest page can say where the live part now starts. That read reconciles
@@ -439,13 +472,14 @@ final class RoomStore: ObservableObject {
             await loadRoom(project)
             // Review 8: not when the room was left; and a retry used up shows the top's Try again, never a spinner that
             // nothing is loading.
-            if !retried, same(epoch), !Task.isCancelled { await loadOlder(project, retried: true) }
+            if !retried, same(epoch), !Task.isCancelled { return await loadOlder(project, retried: true) }
             else if retried { olderFailed.insert(project) }
-            return
+            return false
         }
         rows[project] = Board.withoutDeleted(Board.mergeRoom(page.rows, with: rows[project] ?? []), hiddenIn(project))
         older[project] = (page.olderCount, page.olderCursor)
         archivedCount[project] = page.archivedCount
+        return false
     }
 
     // Posts the words. Kept: the room is re-read, then the bubble goes (so the post never blinks out). Otherwise, as the

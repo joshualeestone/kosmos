@@ -2907,6 +2907,175 @@ do {
           && store.contains("Board.roomRowsDropped(before: rows[project], after: fresh.rows, merged: moved == nil ? page : nil)"),
           "kosmos#10664: a post gone from a plain re-read is not a drop for the list; an archive move still is")
 }
+section("kosmos#11153: earlier messages after the row their place names has gone; #10673: one replace rule")
+do {
+    // The computer's paging, as server.js's room route does it: rows in order of their stored time, a page's cursor is its
+    // first row's "<at>|<k>", and a cursor naming no row is a 400 (nil here). The first check holds it to the route's text.
+    let route = (try? String(contentsOf: repo.appendingPathComponent("server.js"), encoding: .utf8)) ?? ""
+    check(route.contains("const start = time && k >= 0 ? rows.findIndex((r) => r && r.at === time) : -1;")
+          && route.contains("if (at < 0 || !rows[at] || rows[at].at !== time) {")
+          && route.contains("const olderCursor = olderCount > 0 && page[0] && typeof page[0].key === 'string' ? page[0].key : null;"),
+          "the computer's cursor rule is the one this section copies")
+    struct Mac {
+        var rows: [(id: String, at: String)]
+        func read(_ n: Int, cursor: String? = nil) -> Board.RoomPage? {
+            var end = rows.count
+            if let cursor {
+                let bar = cursor.lastIndex(of: "|")!
+                let time = String(cursor[..<bar]), k = Int(cursor[cursor.index(after: bar)...])!
+                guard let start = rows.firstIndex(where: { $0.at == time }), start + k < rows.count, rows[start + k].at == time else { return nil }
+                end = start + k
+            }
+            let from = max(0, end - n)
+            let keys = rows.indices.map { i in rows[i].at + "|\(i - rows.firstIndex { $0.at == rows[i].at }!)" }
+            let json = (from..<end).map { #"{"kind":"post","id":"\#(rows[$0].id)","text":"x","at":"\#(rows[$0].at)","key":"\#(keys[$0])"}"# }.joined(separator: ",")
+            let c = from > 0 ? "\"\(keys[from])\"" : "null"
+            return Board.parseRoom(Data(#"{"ok":true,"rows":[\#(json)],"olderCount":\#(from),"olderCursor":\#(c)}"#.utf8))!
+        }
+        mutating func delete(_ ids: String...) { rows.removeAll { ids.contains($0.id) } }
+    }
+    func minute(_ i: Int) -> String { "2026-12-01T10:\(String(format: "%02d", i)):00.000Z" }
+    func room(_ n: Int) -> Mac { Mac(rows: (1...n).map { ("m\($0)", minute($0)) }) }
+    typealias Older = (count: Int, cursor: String?)
+    // One pull, stepping by Board.olderRefused as RoomStore.loadOlder does (its wiring is pinned below).
+    func pull(_ mac: Mac, _ shown: inout [Board.RoomRow], _ older: inout Older, _ refused: inout String?, n: Int) -> (ok: Bool, reads: Int) {
+        var reads = 0
+        while let at = older.cursor {
+            reads += 1
+            if let page = mac.read(n, cursor: at) {
+                shown = Board.mergeRoom(page.rows, with: shown); older = (page.olderCount, page.olderCursor)
+                return (true, reads)
+            }
+            let step = Board.olderRefused(at, nth: reads, rows: shown)
+            if let place = step.place { older.cursor = place } else { refused = at }
+            if !step.again { return (false, reads) }
+        }
+        return (true, reads)
+    }
+    func ids(_ r: [Board.RoomRow]) -> [String] { r.map(\.id) }
+    func span(_ a: Int, _ b: Int) -> [String] { (a...b).map { "m\($0)" } }
+
+    check(room(3).read(3)!.rows.map(\.place) == [minute(1) + "|0", minute(2) + "|0", minute(3) + "|0"], "a row keeps its place in the room")
+    check(Board.parseRoom(Data(#"{"rows":[{"kind":"note","text":"hi","key":"t|4"},{"kind":"hologram","key":"t|5"},{"kind":"note","text":"yo"}]}"#.utf8))?.rows.map(\.place) == ["t|4", nil],
+          "a Kosmos line keeps its own too, never the one of a row not drawn; nil when the computer sends none")
+
+    // The newest page shows that the oldest row went.
+    var mac = room(10)
+    let first = mac.read(4)!
+    mac.delete("m7")
+    let dead: Older = (first.olderCount, first.olderCursor)
+    check(dead.cursor == minute(7) + "|0" && mac.read(4, cursor: dead.cursor) == nil, "premise: the place names m7, and the computer refuses it once m7 is deleted")
+    let next = mac.read(4)!
+    let fresh = Board.refreshRoom(first.rows, older: dead, page: next)
+    check(ids(fresh.rows) == ["m6", "m8", "m9", "m10"] && fresh.older.cursor == minute(6) + "|0" && fresh.older.count == 5,
+          "rows went and the page carries all that stayed: the page's own place and count are taken: \(fresh.older)")
+    check(ids(mac.read(4, cursor: fresh.older.cursor)!.rows) == span(2, 5), "and earlier messages load from it, none skipped")
+    // The page is the whole live room: nothing earlier is left to read.
+    var small = room(5)
+    let smallFirst = small.read(4)!
+    small.delete("m2", "m3")
+    let whole = Board.refreshRoom(smallFirst.rows, older: (smallFirst.olderCount, smallFirst.olderCursor), page: small.read(4)!)
+    check(ids(whole.rows) == ["m1", "m4", "m5"] && whole.older.cursor == nil && whole.older.count == 0, "a page that is the whole live room leaves nothing earlier to read: \(whole.older)")
+    check(Board.refreshRoom(room(3).read(3)!.rows, older: (2, "kept"), page: room(3).read(3)!).older.cursor == nil, "also when no row went")
+    let partial = Board.parseRoom(Data(#"{"ok":false,"rows":[],"olderCount":0,"olderCursor":null}"#.utf8))!
+    check(Board.refreshRoom(first.rows, older: dead, page: partial, refused: dead.cursor).older.cursor == dead.cursor, "a page the computer could not read moves no place, a refused one included")
+    // Kept when it can still be good.
+    let ten = room(10)
+    let deep: [Board.RoomRow] = ten.read(8)!.rows
+    let deepOlder: Older = (2, minute(3) + "|0")
+    check(Board.refreshRoom(deep, older: deepOlder, page: ten.read(4)!).older.cursor == deepOlder.cursor, "CONTROL: an earlier page loaded and nothing gone: the older place is kept")
+    var midGone = ten
+    midGone.delete("m9")
+    let mid = Board.refreshRoom(deep, older: deepOlder, page: midGone.read(4)!)
+    check(ids(mid.rows) == span(3, 8) + ["m10"] && mid.older.cursor == deepOlder.cursor && mid.older.count == 2, "CONTROL: a row gone while earlier pages are loaded keeps the older place: \(mid.older)")
+
+    // The oldest row shown went, with earlier pages loaded: no refresh can tell, so the read recovers.
+    func gone(_ n: Int, _ take: [String], shown k: Int, newest: Int = 4) -> (mac: Mac, shown: [Board.RoomRow], older: Older) {
+        var m = room(n)
+        let p = m.read(k)!
+        m.rows.removeAll { take.contains($0.id) }
+        let r = Board.refreshRoom(p.rows, older: (p.olderCount, p.olderCursor), page: m.read(newest)!)
+        return (m, r.rows, r.older)
+    }
+    var refused: String? = nil
+    var one = gone(20, ["m9"], shown: 12)
+    check(one.older.cursor == minute(9) + "|0" && one.mac.read(4, cursor: one.older.cursor) == nil, "premise: the refresh keeps a place whose row is gone")
+    var said = pull(one.mac, &one.shown, &one.older, &refused, n: 4)
+    check(said.ok && said.reads == 2 && ids(one.shown) == span(5, 20) && one.older.cursor == minute(5) + "|0", "the oldest row shown deleted: one step, and the page before loads: \(said) \(one.older)")
+    var two = gone(20, ["m9", "m10"], shown: 12)
+    said = pull(two.mac, &two.shown, &two.older, &refused, n: 4)
+    check(said.ok && said.reads == 3 && ids(two.shown) == span(5, 20), "two in a row deleted: two steps: \(said)")
+    // More gone than one pull steps over: the refused read and five more, then Try again goes on from a new place.
+    var many = gone(30, span(9, 15), shown: 22)
+    said = pull(many.mac, &many.shown, &many.older, &refused, n: 4)
+    check(!said.ok && said.reads == 1 + Board.olderSteps && many.older.cursor == minute(15) + "|0" && many.older.count == 8 && refused == nil,
+          "seven gone: six reads, then Try again; the place moved on every refusal and the count did not: \(said) \(many.older)")
+    said = pull(many.mac, &many.shown, &many.older, &refused, n: 4)
+    check(said.ok && said.reads == 2 && ids(many.shown) == span(5, 30), "Try again gets further and loads: \(said)")
+
+    // Rows sharing one stored time.
+    let t = minute(5)
+    var ties = Mac(rows: [("a", minute(1)), ("b", t), ("c", t), ("d", t), ("e", minute(6)), ("f", minute(7))])
+    let tied = ties.read(4)!
+    check(tied.olderCursor == t + "|1", "premise: the page begins at the second of three rows of one time")
+    ties.delete("c", "d")
+    check(Board.placeAfter(t + "|1", in: tied.rows) == minute(6) + "|0", "a refused place steps to a later time, never to a higher number at the same one")
+    var tiedShown = tied.rows, tiedOlder: Older = (tied.olderCount, tied.olderCursor)
+    said = pull(ties, &tiedShown, &tiedOlder, &refused, n: 4)
+    check(said.ok && said.reads == 2 && ids(tiedShown).contains("a") && ids(tiedShown).contains("b"), "and the row of that time never shown before is read, not skipped: \(ids(tiedShown))")
+    check(Board.placeAfter(minute(4) + "|0", in: Array(tied.rows.reversed())) == t + "|1", "of rows at the next time, the first by number, whatever their order in the list")
+
+    // No later row to step to: the next newest page gives the place.
+    var last = room(6)
+    var lastShown = Array(last.read(1)!.rows), lastOlder: Older = (5, minute(6) + "|0")
+    last.delete("m6")
+    said = pull(last, &lastShown, &lastOlder, &refused, n: 2)
+    check(!said.ok && said.reads == 1 && refused == minute(6) + "|0" && lastOlder.cursor == refused, "no row shown is later: the place stays, marked refused: \(said)")
+    // An overlapping page with a row of no stored time kept, so neither refresh rule above applies.
+    let untimed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"mz","text":"x"}]}"#.utf8))!.rows
+    let again = last.read(2)!
+    let held = untimed + again.rows
+    check(Board.refreshRoom(held, older: lastOlder, page: again).older.cursor == refused, "CONTROL: without the mark an overlapping page keeps the refused place")
+    var freed = Board.refreshRoom(held, older: lastOlder, page: again, refused: refused)
+    check(freed.older.cursor == again.olderCursor && freed.older.count == again.olderCount, "with it, the next newest page gives its own: \(freed.older)")
+    said = pull(last, &freed.rows, &freed.older, &refused, n: 2)
+    check(said.ok && ids(freed.rows).contains("m2"), "and earlier messages load: \(said)")
+    check(Board.refreshRoom(held, older: (5, minute(4) + "|0"), page: again, refused: refused).older.cursor == minute(4) + "|0", "a mark left from another place changes nothing")
+
+    // Times the phone cannot order as the computer does are never stepped from or to.
+    check(Board.placeAfter("2026-12-01T10:01:00+02:00|0", in: tied.rows) == nil && Board.placeAfter("junk", in: tied.rows) == nil && Board.placeAfter(t + "|x", in: tied.rows) == nil,
+          "a place of another form steps nowhere")
+    let odd = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"o","text":"x","at":"2026-12-01T11:00:00+02:00","key":"2026-12-01T11:00:00+02:00|0"},{"kind":"post","id":"nokey","text":"x","at":"2026-12-01T10:30:00.000Z"}]}"#.utf8))!.rows
+    check(Board.placeAfter(minute(1) + "|0", in: odd) == nil, "nor to a row of another form, or one with no place")
+
+    // archiveMoved reaches refreshRoom with a count it worked out itself: kept while no row went and the place can be good,
+    // the page's own once the row it names went.
+    var undoPage = ten.read(4)!   // nothing archived now; three were
+    let undo = Board.archiveMoved(deep, older: deepOlder, was: 3, page: undoPage)
+    check(undo?.older.count == 5 && undo?.older.cursor == deepOlder.cursor && undo.map { ids($0.rows) } == span(3, 10), "an archive undone keeps the count archiveMoved gave, and the place: \(undo?.older.count ?? -1)")
+    undoPage = mac.read(4)!
+    let undoGone = Board.archiveMoved(first.rows, older: dead, was: 3, page: undoPage)
+    check(undoGone?.older.count == undoPage.olderCount && undoGone?.older.cursor == undoPage.olderCursor, "and takes the page's own when the row the place names went in the same read")
+
+    // kosmos#10673: refreshRoom and roomRowsDropped agree, on both kinds of page.
+    let swap = Mac(rows: (40...45).map { ("m\($0)", minute($0)) }).read(4)!
+    check(Board.pageReplaces(first.rows, page: swap) && ids(Board.refreshRoom(first.rows, older: dead, page: swap).rows) == ids(swap.rows)
+          && Board.roomRowsDropped(before: first.rows, after: swap.rows, merged: swap), "#10673: a page sharing no row replaces, and the list counts a drop")
+    check(!Board.pageReplaces(first.rows, page: next) && !Board.roomRowsDropped(before: first.rows, after: fresh.rows, merged: next), "#10673: a page sharing rows merges, and the list counts none")
+    check(!Board.pageReplaces([], page: swap), "#10673: nothing shown is nothing to replace")
+    let logic = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/BoardRoom.swift"), encoding: .utf8)) ?? ""
+    check(logic.components(separatedBy: "ids.contains($0.id) }").count == 2 && logic.components(separatedBy: "pageReplaces(").count == 4, "#10673: the rule is written once, and both callers use it")
+
+    // RoomStore and the room's view are not in this build, so their wiring is pinned by its text.
+    let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    check(store.components(separatedBy: "guard answer?.1.statusCode == 400 else { break }").count == 3, "both earlier-messages reads, the room's and the archive's, step on a 400 and on nothing else")
+    check(store.contains("if let place = step.place { older[project]?.cursor = place; cursor = place } else { refusedPlace[project] = at }")
+          && store.contains("if let place = step.place { archive[project]?.older.cursor = place; cursor = place }"), "the place moves before the read stops, so Try again starts at the new one")
+    check(store.contains("page: page, refused: refusedPlace[project])") && store.contains("refusedPlace = [:]"), "the newest page's read is told the refused place, and an account change forgets it")
+    check(store.contains("guard older[project]?.cursor == at else { return true }"), "an answer whose place moved meanwhile says so")
+    let view = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    check(view.contains("guard again || movedOn else { return }") && view.contains("loadOlderUIKit(again: again && movedOn)"), "and the list's one extra ask is not used up by it")
+}
 section("kosmos#10858 (Josh 12-18, #11466) and kosmos#11470: a held post says nothing of the wait; one never given says so under the post")
 do {
     let nm = ["dana": "Dana", "eli": "Eli", "gus": "Gus"]
