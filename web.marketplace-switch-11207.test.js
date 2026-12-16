@@ -43,6 +43,7 @@ test('#11207: it sits in Settings > Advanced, hidden until read, and its words n
   const row = adv.slice(adv.indexOf('id="mkt-row"'), adv.indexOf('id="mkt-msg"'));
   assert.match(row, /<button class="toggle" id="mkt-toggle" role="switch" aria-label="Open the marketplace when I create a team" hidden>/);
   assert.doesNotMatch(row, /by default/i);
+  assert.match(row, /Teams with their work already planned, and ready-made single agents, are not offered\./);   // what engine/catalogue.js holds back
 });
 
 test('#11207: a readable setting draws its position and says nothing', () => {

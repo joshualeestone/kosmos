@@ -10,6 +10,7 @@ Card: kosmos#11207. Turning the marketplace on needs a terminal command today; a
 - **Advanced, not Automation.** Automation is for things Kosmos does by itself. Advanced holds the switches that change which screens you see (Engineering mode, New look). Rejected: a section of its own, too much for one switch.
 - **The words name no default.** Whether it starts on in 0.8.62 is Josh's call (#11111, PR #11117), so the same words are true either way.
 - **A damaged saved choice shows Off, with a line saying how to repair it** (#4332's rule): the marketplace really is off then, as the command says. No answer at all hides the switch, never a false Off.
+- **The words say what turning it off loses** (Splinter, 12-15): teams with their work planned, and ready-made single agents, which engine/catalogue.js holds back together.
 - A refused save says so and leaves the switch where it was.
 
 ## Weakest premise
