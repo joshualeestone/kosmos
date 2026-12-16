@@ -225,6 +225,20 @@ class ChatDictationFlowTest {
         assertEquals(ChatDictation.micLine(Mic.UNAVAILABLE), d.line())
     }
 
+    @Test fun theSecondTapOfADoubleTapOnSendDoesNotOpenTheMicrophone() {
+        val d = dictation()
+        assertTrue(d.takesTap())                  // nothing sent yet
+        d.sending()
+        assertFalse(d.takesTap())
+        clockMs += ChatDictation.sendSettleMs - 1
+        assertFalse(d.takesTap())
+        clockMs += 1
+        assertTrue(d.takesTap())
+        d.tap()
+        d.sending()
+        assertTrue(d.takesTap())                  // while listening a tap is Stop, never refused
+    }
+
     @Test fun theFallbackStartsOnTheNextTurn() {
         val turns = Turns()
         val d = dictation(onDeviceFirst = true, dispatcher = turns)

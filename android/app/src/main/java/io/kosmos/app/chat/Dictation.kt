@@ -231,7 +231,12 @@ class Dictation(
     }
 
     /** A message is being sent: a microphone line from before it now gives way to the search's line about it. */
-    fun sending() { refusedSinceSend = false }
+    fun sending() { refusedSinceSend = false; sentAt = clock() }
+    private var sentAt: Long? = null
+
+    /** Whether a tap on the microphone counts. Not right after a send: the microphone appears where the arrow was, so
+     *  the second tap of a double tap on Send would open it. The same wait as Send's after Stop (ChatDictation.sendTakes). */
+    fun takesTap(): Boolean = busy || ChatDictation.sendTakes(clock(), sentAt)
 
     /** Back on screen: a refusal line goes only once the permission now reads granted (ChatDictation.clearsOnReturn). */
     fun returned() {
@@ -312,7 +317,11 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
             announce = { view.announceForAccessibility(it) }, scope = scope)
     }
     val start = { d.toggle(draft(), { draft() }, { write(it) }) }
+    // A permission request is out: Android answers a second one at once as refused, which would read as refused for good
+    // behind the open dialog. Not saved, so a recreated screen can always ask.
+    val asking = remember(chat) { booleanArrayOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        asking[0] = false
         val activity = context.findActivity()
         val again = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
         when {
@@ -341,13 +350,14 @@ fun rememberDictation(chat: Any?, scope: CoroutineScope, currentDraft: () -> Str
     return remember(d) {
         DictationTap(d) {
             when {
+                !d.takesTap() || asking[0] -> {}
                 d.busy -> d.toggle(draft(), { draft() }, { write(it) })   // stop, or nothing while finishing
                 // No speech service at all: said before asking for a microphone nothing could use.
                 !SpeechService.available(context) -> d.refused(Mic.NO_SERVICE)
                 granted() -> start()
                 // Asked every time, even after a refusal for good: a dialog closed without an answer reads the same as
                 // one Android will no longer show, and only the answer to a fresh ask tells them apart.
-                else -> ask.launch(Manifest.permission.RECORD_AUDIO)
+                else -> { asking[0] = true; ask.launch(Manifest.permission.RECORD_AUDIO) }
             }
         }
     }

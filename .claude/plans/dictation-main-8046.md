@@ -17,6 +17,15 @@ Changed from #10460:
    starts). The old rule (the search's line first, review 9) stands for a refusal from before the send.
 2. Two nits in the gap test: the exact calls, and a clock that moves so `endedAt` says when.
 
+Then one blind read of the rebuilt commit 4be49f5f25 (Opus; no BLOCKER, 2 WARNINGs, 2 NITs):
+3. WARNING, fixed: the second tap of a double tap on Send landed on the microphone that had just taken the arrow's place.
+   A tap within 0.4 s of a send is ignored (`Dictation.takesTap`), as Send already does after Stop. The iPhone has the gap.
+4. WARNING, fixed: the wiring in ChatScreen had no test. `ChatDictationScreenTest` draws the real screen: the line order
+   through two sends, the double tap, the box changed under dictation, and Send's 0.4 s.
+5. NIT, fixed: two quick taps before the first permission dialog asked twice, and the second answer read as refused for good.
+6. NIT, accepted: with TalkBack on, choosing Reply while listening announces "Replying to ...", which the open
+   microphone can hear. The iPhone does the same, and TalkBack is already reading the menu aloud by then.
+
 The caret cost below is closed: main's box puts the cursor at the end on any change from outside.
 
 Finished for this branch: the diff against main is dictation's own lines; the whole Android suite is green, and the new test goes red
