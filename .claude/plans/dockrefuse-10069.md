@@ -1,0 +1,22 @@
+# dockrefuse-10069 (kosmos#10069)
+
+**Finished looks like:** on a Mac where macOS refuses Kosmos's notifications, the app's log says the Dock number is hidden, and says what macOS answered.
+
+## Why again
+#11031 (in 0.8.62) hid the number only when macOS's badge setting read `.disabled`, expecting a refusal to turn it off. On the fleet Mac, 0.8.62 carries that change, the last notice state the board was told is "denied", and the app logged "dock badge: shows N" 58 times after it started.
+
+**Weakest premise:** that the refusal still stands in the running app. The "denied" report came 12 seconds before the app started, and the board logs only changes; no change was logged since. The new log line settles it on any Mac.
+
+## The change
+- `badgeAllowed(status:badge:)` (pure): hidden when notifications are refused OR badges are off. Never asked still shows it.
+- `badgeAnswerWords(status:badge:)` (pure): one log line when macOS's answer changes, in fixed words ("notifications refused, badges on").
+- Nothing on the page changes. Settings > App icon already says why the number is missing, from the refusal itself.
+
+Rejected: reading the Dock's own label to check. It can raise a permission prompt on the person's screen.
+
+## Tests
+- Six new rows in `--kosmos-app-badge-selftest` (24 to 30), which the bundle build runs. Compiled and run on Mortals: 30 of 30. With the old rule put back, the rows for a refusal whose badge setting is not off fail.
+- `native-app*.test.js`: the rule, the log line, and the count of lines that may reach macOS's log (17).
+
+## Closes when
+A release with this is on a Mac that refuses the notifications, and its log reads "hidden, N waiting" beside "macOS says notifications refused".
