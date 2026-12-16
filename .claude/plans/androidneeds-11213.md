@@ -7,8 +7,10 @@ The room's needs-you notice words each reason from `Rooms.needsWhy`. The board's
 ## Change
 - `RoomsLogic.kt`: both reasons, in the board's words, with Open.
 - `RoomsLogicTest.kt`: one test reads `PJ_NEEDS_WHY` from `web/index.html` and requires the app's map to equal it (reasons,
-  words and buttons), so the next reason added on the board alone fails here. A line it cannot read is an error, not a
-  skip. A second test checks the two rows themselves from a route answer.
+  words and buttons). A line it cannot read is an error, not a skip. A second test checks the two rows themselves from a
+  route answer.
+- `android.needswhy-11213.test.js`: the same comparison in the board's own suite. `android.yml` runs only on a change
+  under `android/`, so without this a reason added on the board alone would go green on its own PR.
 
 ## Finished when
 - Both reasons read as the board words them.
