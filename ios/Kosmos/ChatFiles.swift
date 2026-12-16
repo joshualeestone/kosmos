@@ -410,7 +410,7 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
     @Published private(set) var isOpen = false
 
     // Shows `list` from `start`, whose file `first` is already fetched; the rest are fetched while it is open.
-    func open(_ list: [Board.Attachment], start: Int, first: URL, client: BoardClient) {
+    func open(_ list: [Board.Attachment], start: Int, first: URL, client: BoardClient, typeSize: DynamicTypeSize) {
         guard !isOpen, list.indices.contains(start), let top = Self.topController() else { client.closed(first); return }
         self.client = client
         epoch = client.chatEpoch
@@ -436,7 +436,7 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
             guard self.controller === ql, ql?.presentingViewController == nil else { return }
             self.finish()
         }
-        if #available(iOS 26, *) { addPlace(to: ql) }
+        if #available(iOS 26, *) { addPlace(to: ql, typeSize: typeSize) }
         // Quick Look says nothing when the person swipes, so the page shown is looked at while it is open: one that was
         // asked for before its file came is drawn again once the file is there.
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -472,10 +472,11 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
         finish()
     }
 
-    private func addPlace(to ql: QLPreviewController) {
+    private func addPlace(to ql: QLPreviewController, typeSize: DynamicTypeSize) {
         let label = PaddedLabel()
-        label.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
-        label.adjustsFontForContentSizeCategory = true
+        // kosmos#9832: at the app's own text size (passed from the opening view's SwiftUI environment), not the phone's.
+        let size = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))).pointSize
+        label.font = .systemFont(ofSize: size, weight: .semibold)
         label.textColor = .label
         label.backgroundColor = .secondarySystemBackground.withAlphaComponent(0.9)
         label.layer.cornerRadius = 14
