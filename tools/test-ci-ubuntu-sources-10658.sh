@@ -7,6 +7,7 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/test-ci-ubuntu-sources-10658.XXXXXXXXXX")"; trap
 fails=0
 ok() { if [ "$1" = 0 ]; then printf 'ok   %s\n' "$2"; else printf 'FAIL %s\n' "$2"; fails=$((fails + 1)); fi; }
 MS='deb [arch=amd64] https://packages.microsoft.com/ubuntu/26.04/prod resolute main'
+TOOK='kosmos#11308: took microsoft-prod.list off this runner'
 # A runner as the failed one was: a comment-only sources.list, the Microsoft source, an empty ubuntu.sources.
 mk() {   # $1 name
   R="$T/$1"; mkdir -p "$R/etc/apt/sources.list.d" "$R/usr/share/keyrings"
@@ -52,7 +53,7 @@ fi
 # kosmos#11308: Microsoft's source, in either form, is taken off; nothing else is.
 D() { (cd "$R/etc/apt/sources.list.d" && ls); }
 mk msoff; printf 'deb http://archive.ubuntu.com/ubuntu resolute main\n' > "$U"; go
-[ "$RC" = 0 ] && [ -z "$OUT" ] && [ "$(D)" = "$(printf 'microsoft-prod.list.disabled\nubuntu.sources')" ]; ok $? "Microsoft's source is taken off, and Ubuntu's stays"
+[ "$RC" = 0 ] && [ "$OUT" = "$TOOK" ] && [ "$(D)" = "$(printf 'microsoft-prod.list.disabled\nubuntu.sources')" ]; ok $? "Microsoft's source is taken off, and Ubuntu's stays"
 mk msdeb822; rm "$R/etc/apt/sources.list.d/microsoft-prod.list"
 printf 'Types: deb\nURIs: https://Packages.Microsoft.com/ubuntu/26.04/prod/\nSuites: resolute\nComponents: main\n' > "$R/etc/apt/sources.list.d/microsoft-prod.sources"; go
 [ -f "$R/etc/apt/sources.list.d/microsoft-prod.sources.disabled" ] && [ ! -e "$R/etc/apt/sources.list.d/microsoft-prod.sources" ] && full; ok $? "and in the newer form, on a runner that also needs Ubuntu's written"
@@ -64,12 +65,12 @@ printf '# %s\ndeb https://example.com/apt stable main\n' "$MS" > "$R/etc/apt/sou
 mk gone; rm "$U"; go; has 'Suites: resolute-security'; ok $? "a missing ubuntu.sources is written too"
 mk commented; printf '# URIs: http://archive.ubuntu.com/ubuntu/\n' > "$U"; go; has 'Suites: resolute-security'; ok $? "a source that is only a comment counts as none"
 
-same() { go; [ "$RC" = 0 ] && [ "$(cat "$U" 2>/dev/null)" = "$want" ] && [ -z "$OUT" ]; ok $? "$1"; }
+same() { go; [ "$RC" = 0 ] && [ "$(cat "$U" 2>/dev/null)" = "$want" ] && [ "$OUT" = "${2-$TOOK}" ]; ok $? "$1"; }
 mk mirrors; want="$(printf 'Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\nSuites: resolute\nComponents: main')"; printf '%s\n' "$want" > "$U"; same "the hosted image's own mirror list is left alone"
 mk plain; want="$(printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: resolute\nComponents: main')"; printf '%s\n' "$want" > "$U"; same "a normal ubuntu.sources is left alone"
 mk legacy; printf 'deb http://archive.ubuntu.com/ubuntu resolute main\n' > "$R/etc/apt/sources.list"; want=""; same "an older sources.list with an Ubuntu line is enough"
-mk debian; printf 'ID=debian\nVERSION_CODENAME=trixie\n' > "$R/etc/os-release"; want=""; same "another Linux is left alone"
-mk notlinux; rm "$R/etc/os-release"; want=""; same "a machine with no os-release (a Mac) is left alone"
+mk debian; printf 'ID=debian\nVERSION_CODENAME=trixie\n' > "$R/etc/os-release"; want=""; same "another Linux is left alone" ""
+mk notlinux; rm "$R/etc/os-release"; want=""; same "a machine with no os-release (a Mac) is left alone" ""
 
 mk nokey; rm "$R/usr/share/keyrings/ubuntu-archive-keyring.gpg"; go
 [ "$RC" = 0 ] && [ ! -s "$U" ] && case "$OUT" in *'not writing it'*) true ;; *) false ;; esac; ok $? "with no key to check it, nothing is written, and it says so"
