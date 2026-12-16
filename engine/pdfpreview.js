@@ -219,7 +219,8 @@ function placeAt(from, out) {
 }
 
 /* The same file: the same device and inode, or, where a drive reports inode 0 (some Windows volumes), the same size and
-   change time as well, which a PNG about to be written over a PDF will not share by chance. */
+   change time as well, which a PNG about to be written over a PDF will not share by chance. Both stats are bigint
+   (#11278): an NTFS id past 2^53 rounds as a number, so two files could share one. */
 function sameFile(a, b) {
   if (a.dev !== b.dev) return false;
   if (a.ino && b.ino) return a.ino === b.ino;
@@ -238,7 +239,7 @@ function outFor(given, file, page, deps) {
     try { st = fs.lstatSync(out); } catch { st = null; }
     if (st && !st.isFile()) return { ok: false, words: out + ' is there and is ' + (st.isSymbolicLink() ? 'a link' : 'not a plain file') + ', so nothing was drawn. Name another --out.' };
     /* Review 2: by device and inode, not by path: on a disk that ignores case (APFS, NTFS by default) ODD.PNG is odd.png. */
-    try { if (st && sameFile(fs.statSync(out), fs.statSync(file))) return { ok: false, words: '--out names the PDF itself, so nothing was drawn.' }; } catch { /* the PDF was readable a moment ago */ }
+    try { if (st && sameFile(fs.statSync(out, { bigint: true }), fs.statSync(file, { bigint: true }))) return { ok: false, words: '--out names the PDF itself, so nothing was drawn.' }; } catch { /* the PDF was readable a moment ago */ }
     return { ok: true, out };
   }
   const tmp = deps.tmpdir || os.tmpdir();
