@@ -93,6 +93,7 @@ const row = (isDefault) => ({
       ok(await tick(p).isChecked(), 'a press on the words does not tick the choice' + at);
       ok(await text(main(p)) === 'Remove and sign Claude out?', 'the button does not say what it will do now: ' + await text(main(p)) + at);
       ok((await main(p).getAttribute('aria-label')).indexOf('Remove and sign Claude out?') === 0, 'the spoken name does not start with the visible words' + at);
+      ok(!/can also sign/.test(await main(p).getAttribute('aria-label')), 'the spoken name still offers what is already chosen' + at);
 
       // Leaving forgets it, so a later plain Remove never signs anyone out.
       await other(p).focus();
@@ -142,6 +143,17 @@ const row = (isDefault) => ({
     const s = await open(1100);
     await main(s).evaluate((b) => { b.click(); });
     ok(await main(s).evaluate((b) => b === document.activeElement), 'the armed button does not hold the focus');
+
+    // A press on the account below lands, though the choice above it goes away with the same press.
+    const b = await open(1100);
+    await main(b).click();
+    ok(await choice(b).isVisible(), 'the choice is not showing before the press below');
+    const before = await text(other(b));
+    const at2 = await other(b).boundingBox();
+    await b.mouse.move(at2.x + at2.width / 2, at2.y + at2.height / 2); await b.mouse.down(); await b.waitForTimeout(80); await b.mouse.up();
+    await b.waitForTimeout(80);
+    ok(await text(other(b)) !== before, 'a press on the account below was lost');
+    ok(await choice(b).isHidden() && await text(main(b)) === 'Remove', 'a press on the account below leaves the first confirm up');
 
     // The Mac app's press, imitated: an unprevented press on a button gives it no focus and takes the focus from what had it.
     const webkitPress = (pg) => pg.evaluate(() => document.addEventListener('mousedown', (e) => {

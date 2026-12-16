@@ -35662,7 +35662,20 @@ async function paintAccounts(opts) {
       if (moveTo) return 'Move ' + moveTo.what + (so ? ', remove and sign Claude out?' : ' and remove?');
       return so ? 'Remove and sign Claude out?' : CONFIRM;
     };
-    const soShow = (on) => { if (soBox) { soBox.hidden = !on; if (!on) soTick.checked = false; } };
+    /* A press elsewhere ends the confirm as it starts. The choice then goes away only once that press is over: hiding it
+       at once would move the rows below from under the pointer, and their button would get no click. */
+    let pressing = false;
+    const soPress = () => {
+      pressing = true;
+      document.addEventListener('mouseup', () => { pressing = false; if (!armed) soBox.hidden = true; }, { once: true, capture: true });
+    };
+    const soShow = (on) => {
+      if (!soBox) return;
+      document.removeEventListener('mousedown', soPress, true);
+      if (on) document.addEventListener('mousedown', soPress, true);
+      else soTick.checked = false;
+      if (on || !pressing) soBox.hidden = !on;
+    };
     /* 🛑 THE ARMED STATE WAS INVISIBLE TO ASSISTIVE TECH, AND THE CONFIRM IS THE
        SAFETY STEP OF A DESTRUCTIVE ACTION. `aria-label` WINS over name-from-content
        in accessible-name computation, so relabelling `textContent` to "Remove it?"
@@ -35696,7 +35709,7 @@ async function paintAccounts(opts) {
          fix, arriving again through a second state the original could not see. */
       btn.setAttribute('aria-label', on ? btn.textContent + ' ' + REST_LABEL : REST_LABEL);
       // kosmos#11291: the choice below is named here, because a screen reader stays on this button.
-      if (on && soBox && !btn.disabled) btn.setAttribute('aria-label', btn.getAttribute('aria-label') + '. The next control can also sign Claude out');
+      if (on && soBox && !soTick.checked && !btn.disabled) btn.setAttribute('aria-label', btn.getAttribute('aria-label') + '. The next control can also sign Claude out');
     };
     btn.addEventListener('blur', (e) => { if (!(soBox && e && e.relatedTarget && soBox.contains(e.relatedTarget))) disarm(); });
     const disarm = () => { if (!btn.disabled) { armed = false; stopFor = null; moveTo = null; btn.textContent = REST; btn.classList.remove('armed'); armLabel(false); soShow(false); } };
