@@ -968,7 +968,19 @@ test('kosmos#8451: eval\'s arguments are a command line, and one Kosmos cannot r
   assert.match(String(line('eval "$(/opt/env.sh)"').unsafe), /given to eval/);
   assert.deepEqual(line('eval "$(/opt/env.sh)"').runPaths, ['/opt/env.sh'], 'the command inside is still read');
   assert.match(String(line('cd /opt && eval "cd /plug" && ./x.sh').unsafe), /a cd moved to that Kosmos cannot read/, 'eval runs in this shell, so its cd moves the line');
-  assert.match(String(line('eval "export PATH=/p:$PATH"; lint').unsafe), /a PATH set inside eval/);
+  assert.deepEqual(line('eval "export PATH=/p:$PATH"; lint').runPaths, ['/p/lint'], 'and so does a PATH it sets');
+  assert.match(String(line('cd /opt && eval popd && ./x.sh').unsafe), /a cd moved to that Kosmos cannot read/);
+  // Review 1: what is known in it is still named when a part is not, and its input is what it runs.
+  for (const c of ['eval bash $HOME/x.sh "$1"', 'eval "$HOME/x.sh" "$@"', 'eval "bash $HOME/x.sh $1"']) {
+    assert.deepEqual(line(c).runPaths, ['/H/x.sh'], c);
+    assert.match(String(line(c).unsafe), /given to eval/, c);
+  }
+  for (const c of ['eval bash < /opt/hook', '< /opt/hook eval bash', 'eval bash <<< "/opt/hook"', 'eval bash <<EOF\n/opt/hook\nEOF', 'eval -- /opt/hook', "eval 'bash \"/opt/hook\"'"]) assert.deepEqual([line(c).runPaths, line(c).unsafe], [['/opt/hook'], []], c);
+  assert.match(String(line('eval bash < "$F"').unsafe), /given to eval/);
+  assert.match(String(line('eval "bash; true" < /opt/hook').unsafe), /input given to an eval of more than one command/);
+  assert.deepEqual(line('eval "jq ." < state.json').paths, [], 'control: input a program only reads stays the agent\'s');
+  // Review 1, controls: a cd that does not last, or text that only looks like one, is no cd.
+  for (const c of ['cd /opt && eval "(cd /plug && true)" && ./x.sh', 'cd /opt && eval "bash /H/cd-tools/y.sh" && ./x.sh', 'cd /opt && eval "cd /opt" && ./x.sh']) assert.deepEqual(line(c).unsafe, [], c);
   // CONTROLS: what follows an eval is read as before, and a plain one names nothing.
   assert.deepEqual(line('eval "echo hi"; bash $HOME/y.sh').runPaths, ['/H/y.sh']);
   assert.deepEqual(line('cd /opt && eval "echo hi" && ./x.sh').unsafe, []);

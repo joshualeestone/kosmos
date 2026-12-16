@@ -177,6 +177,14 @@ function cachedReaders(cache) {
   return { json: memo('json', readJsonFile), plist: memo('plist', readPlistFile) };
 }
 
+/* kosmos#8451: a known folder as a shell line holds it. On Windows Kosmos has C:\x, and its backslashes are lost when the
+   word is read again (bash -c, a here-string, trap, eval) and hide it from every check for a slash; Git Bash holds
+   /c/x. Forward slashes name the same file and survive both. A variable Git Bash does not convert does lose them there
+   (C:Workada/x.sh); Kosmos names the file the line meant. A network folder (\\server\share) too. */
+function shellValue(v) {
+  return process.platform === 'win32' && typeof v === 'string' && /^(?:[A-Za-z]:[\\/]|\\\\[^\\])/.test(v) ? v.replace(/\\/g, '/') : v;
+}
+
 /*
  * Split a command line into words, as a shell would, for finding paths. Quotes and backslashes are honoured; the
  * operators ; & | ( ) < > and newlines end a word. A variable is replaced when `vars` names it, otherwise the word is
@@ -220,10 +228,10 @@ function shellWords(cmd, vars = {}) {
       const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(inner);
       // ${VAR} and, review 5, ${VAR:-default} / ${VAR-default}: the value when Kosmos knows it (set, so no default).
       const plain = name && (name[0] === inner || /^:?-/.test(inner.slice(name[0].length)));
-      return [plain && known(name[0]) ? vars[name[0]] : null, close + 1, null];
+      return [plain && known(name[0]) ? shellValue(vars[name[0]]) : null, close + 1, null];
     }
     const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(cmd.slice(i + 1));
-    if (name) return [known(name[0]) ? vars[name[0]] : null, i + 1 + name[0].length, null];
+    if (name) return [known(name[0]) ? shellValue(vars[name[0]]) : null, i + 1 + name[0].length, null];
     if (c === '(') {   // $( ... ): to its matching close, so it stays inside this word; its command is read too
       let depth = 0;
       for (let j = i + 1; j < cmd.length; j++) {
@@ -333,7 +341,7 @@ function shellWords(cmd, vars = {}) {
     if (c === '$') { i = dollar(i); continue; }
     if (c === '`') { i = tick(i); continue; }
     // ~ at a word's start, and (review 8) after the = or a : of an assignment (PATH=~/bin:~/x), is the home.
-    if (c === '~' && (cur.text === '' || (cur.assignable && /[=:]$/.test(cur.text))) && !cur.quoted && (i + 1 === cmd.length || /[/:]/.test(cmd[i + 1])) && vars.HOME) { cur.text += vars.HOME; i++; continue; }
+    if (c === '~' && (cur.text === '' || (cur.assignable && /[=:]$/.test(cur.text))) && !cur.quoted && (i + 1 === cmd.length || /[/:]/.test(cmd[i + 1])) && vars.HOME) { cur.text += shellValue(vars.HOME); i++; continue; }
     if (c === '*' || c === '?' || c === '[') cur.globbed = true;
     if (c === '=' && !cur.quoted && !cur.assignable && /^[A-Za-z_][A-Za-z0-9_]*$/.test(cur.text)) cur.assignable = true;
     cur.text += c; i++;
@@ -539,7 +547,11 @@ function gitBashPaths(p, { platform = process.platform, env = process.env, exist
 }
 
 /* An absolute path inside a word that is not itself a path (require('/x.js'), --config=/x). */
-const INNER_ABS = /(?:^|[^A-Za-z0-9_.~/$-])(\/[^\s'"`()<>;|&,/][^\s'"`()<>;|&,]*)/g;   // review 21: jq's // is no path
+const INNER_ABS = process.platform === 'win32'   // kosmos#8451: with its drive, or it would be read on the agent folder's
+  ? /(?:^|[^A-Za-z0-9_.~/$-])((?:[A-Za-z]:)?\/[^\s'"`()<>;|&,/][^\s'"`()<>;|&,]*)/g
+  : /(?:^|[^A-Za-z0-9_.~/$-])(\/[^\s'"`()<>;|&,/][^\s'"`()<>;|&,]*)/g;   // review 21: jq's // is no path
+// A short flag's letters with a path glued on (-r/h/pre.rb); on Windows the path may start with its drive (-rC:/h/pre.rb).
+const GLUED = process.platform === 'win32' ? /^-[A-Za-z]{1,2}?(?=\/|~\/|\.{1,2}\/|[A-Za-z]:\/)/ : /^-[A-Za-z]{1,2}(?=\/|~\/|\.{1,2}\/)/;
 
 /* kosmos#8451: the folders a PATH= value may put in front, for a guard that denies writes to what the next start runs:
    naming a folder too many is harmless, missing one is a hole. A hook line runs in a POSIX shell on every platform (on
@@ -594,18 +606,6 @@ function splitPathValue(value, win, converted = []) {
     for (const p of form.split(':').map(drive)) if (!out.includes(p)) out.push(p);
   }
   return out;
-}
-
-/* kosmos#8451: a line that is read a second time (bash -c, a here-string, trap, eval, a value in an assignment) already
-   holds its variables' values, and on Windows those are C:\x, whose backslashes the second read takes as quoting: the
-   script in it was neither named nor reported. Git Bash holds the GIT_BASH_CONVERTS ones as /c/x, which survives, so
-   each known folder in the line is written with forward slashes, the same file. A variable Git Bash does not convert
-   loses its backslashes there (C:Workada/x.sh); Kosmos names the file it meant. Off Windows, the line as it is. */
-function forReread(line, vars) {
-  if (process.platform !== 'win32' || !line.includes('\\')) return line;
-  return Object.values(vars).filter((v) => typeof v === 'string' && /^[A-Za-z]:\\./.test(v))
-    .sort((a, b) => b.length - a.length)   // a folder under the home is rewritten whole, before the home's text in it
-    .reduce((s, d) => s.split(d).join(d.replace(/\\/g, '/')), line);
 }
 
 /*
@@ -687,11 +687,11 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   const pathDirs = pathDirsIn ? [...pathDirsIn] : [];   // review 6: folders a PATH= assignment put in front (review 23: carried into bash -c)
   const codePaths = [];  // review 7: the paths in an interpreter's code position, where a folder is code too
   const UNKNOWN_CWD = UNKNOWN_RUN_CWD;
-  const more = (line) => {
+  const more = (line, end = null) => {   // end: filled with where the line left the shell (eval)
     if (depth >= 3) { unsafe.push('commands nested too deep for Kosmos to read'); return; }   // review 8: named, not dropped
     const here = cmdCwd || lastCwd;
-    const r = pathsOfWords(shellWords(forReread(line, vars), vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
-      { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds });
+    const r = pathsOfWords(shellWords(line, vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
+      { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds, end });
     paths.push(...r.paths); runPaths.push(...r.runPaths); codePaths.push(...r.codePaths); runners.push(...(r.runners || [])); unsafe.push(...r.unsafe);
   };
   let cwdReal = cwd;
@@ -704,7 +704,8 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (name !== 'PATH') {
       /* Review 19: a value is not a command line (TZ=America/Chicago, PYTHONPATH=dir): only an absolute file in it is
          code a program may load (BASH_ENV=/x.sh, NODE_OPTIONS=--require=/x.js), never the program position. */
-      for (const v of shellWords(forReread(value, vars), vars)) {
+      // kosmos#8451: bash does not read a value twice, so a backslash still in it is real: on Windows, a path's.
+      for (const v of shellWords(process.platform === 'win32' ? value.replace(/\\/g, '/') : value, vars)) {
         if (v.dynamic) continue;
         let t = v.text;
         if (t.startsWith('-') && t.includes('=')) t = t.slice(t.indexOf('=') + 1);
@@ -863,21 +864,41 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       scriptSlot = INTERPRETER.test(prog);
       runnerSub = RUNNER_SUB[prog] || null;
     }
-    /* kosmos#8451: eval's arguments, joined, are a command line run here. One made when the command runs is reported. It
-       runs in this shell, so a cd or a PATH= in it moves what follows, which Kosmos does not trace: also reported. */
+    /* kosmos#8451: eval's arguments, joined, are a command line run here, with eval's own input. A part made when the
+       command runs is reported, and what Kosmos does know is still read ("$_" stands for the rest: never known). */
     if (isHead && prog === 'eval') {
+      const at = words.indexOf(w);
+      let from = at;
+      while (from > 0 && !words[from - 1].marker) from--;   // < file eval bash
+      const q = (x) => (x.dynamic ? '"$_"' : `'${x.text.replace(/'/g, "'\\''")}'`);
       const args = [];
-      for (let k = words.indexOf(w) + 1; k < words.length && !words[k].marker && !words[k].head; k++) if (!words[k].written && !words[k].input && !words[k].heredoc) args.push(words[k]);
-      if (args.some((a) => a.dynamic)) unsafe.push('a command given to eval, made when the command runs');
-      else {
-        const text = args.map((a) => a.text).join(' ');
-        more(text);
-        if (/\b(?:cd|pushd|popd)\b/.test(text)) { cwdUnknown = true; lastCwd = UNKNOWN_CWD; }
-        if (/\bPATH=/.test(text)) unsafe.push('a PATH set inside eval');
+      let fed = '';
+      let body = '';
+      let unknown = false;
+      for (let k = from; k < words.length && !words[k].marker && !(k > at && words[k].head); k++) {
+        const x = words[k];
+        if (k === at || x.written) continue;
+        const isBody = x.heredoc && x.heredocMode !== 'string';
+        if (isBody) { if (typeof x.body === 'string') body = ` <<'KOSMOS_EVAL'\n${x.body}\nKOSMOS_EVAL`; }
+        else if (x.heredoc) fed += ` <<< ${q(x)}`;
+        else if (x.input) fed += ` < ${q(x)}`;
+        else if (k > at) args.push(x);
+        else continue;
+        if (x.dynamic && !isBody) unknown = true;
       }
+      if (args.length && args[0].text === '--') args.shift();
+      const text = args.map((x) => x.text + (x.dynamic ? ' "$_"' : '')).join(' ');
+      if (unknown) unsafe.push('a command given to eval, made when the command runs');
+      if ((fed || body) && /[;&|\n]/.test(text)) unsafe.push('input given to an eval of more than one command');
+      const end = {};
+      more(text + fed + body, end);
+      /* It runs in this shell: a folder it moved to is one Kosmos does not follow from here, and a folder it put on PATH
+         is searched by what comes after. */
+      if (end.pathDirs) for (const d of end.pathDirs) if (!pathDirs.includes(d)) pathDirs.push(d);
+      if (!end.pathDirs || end.cwdUnknown !== cwdUnknown || end.lastCwd !== (cmdCwd || lastCwd)) { cwdUnknown = true; lastCwd = UNKNOWN_CWD; }
       continue;
     }
-    if (prog === 'eval') continue;
+    if (prog === 'eval') continue;   // its words were read above
     // Review 14: trap's first argument is a command line run later (trap '~/h/clean.sh' EXIT).
     if (!isHead && prog === 'trap' && !w.dynamic && !trapDone) { trapDone = true; if (!w.text.startsWith('-')) more(w.text); continue; }
     if (!isHead && prog === 'find' && !w.dynamic && /^-(?:exec|execdir|ok|okdir)$/.test(w.text)) { inExec = true; pendingHead = true; wrapper = ''; continue; }
@@ -911,14 +932,14 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (isFlag && !w.dynamic && /^python[0-9.]*$/.test(prog) && /^-[A-Za-z]*[IP][A-Za-z]*$/.test(text)) pyIsolated = true;
     // Review 23: a shell's -s reads its script from standard input, so later words are arguments, not the script.
     if (isFlag && !w.dynamic && /^(?:(?:ba|z|da|k)?sh)$/.test(prog) && /^-[A-Za-z]*s[A-Za-z]*$/.test(text)) scriptSlot = false;
-    const glued = isFlag && !text.includes('=') && /^-[A-Za-z]{1,2}(?:\/|~\/|\.{1,2}\/)/.test(text);
+    const glued = isFlag && !text.includes('=') && GLUED.test(text);
     const flagScript = (flagScriptNext && !isHead && !isFlag) || valueCode;
     flagScriptNext = !isHead && !w.dynamic && !!(SCRIPT_FLAG[prog] && SCRIPT_FLAG[prog].test(text));
     if (isFlag && !w.dynamic && !flagScriptNext && valueFlags(prog) && valueFlags(prog).test(text)) { skipNext = true; if (MODULE_FLAG.test(prog + ' ' + text)) { scriptSlot = false; folderRunner(`${prog} -m`); } continue; }
     // A flag that carries a path (--require=/x.js): the part after the first '=', when it looks like a path (review 4:
     // --max-old-space-size=4096 names no file).
     const flagValue = isFlag && (text.includes('=') || glued);
-    if (glued) text = text.replace(/^-[A-Za-z]{1,2}/, '');
+    if (glued) text = text.replace(GLUED, '');
     else if (flagValue) {
       text = text.slice(text.indexOf('=') + 1);
       if (!w.dynamic && !text.includes('/') && !/\.[A-Za-z0-9]{1,5}$/.test(text)) continue;
@@ -1008,6 +1029,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     }
   }
   flushRunner();
+  if (whereIn && whereIn.end) Object.assign(whereIn.end, { lastCwd, cwdUnknown, pathDirs });
   return { paths, runPaths, codePaths, unsafe, ...(deferRunners ? { runners } : {}) };
 }
 

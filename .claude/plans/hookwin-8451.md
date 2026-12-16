@@ -7,13 +7,16 @@ mean depends on where Git is installed.
 
 ## What they found
 
-1. **Windows: a script named through a known folder in a line that is read twice was neither named nor reported.**
-   Kosmos fills in the variable (C:\...), and the second read (bash -c, a here-string, trap, a value in an assignment)
-   takes the backslashes as quoting. `forReread` writes each known folder in the line with forward slashes first.
-   Rejected: reading the line both ways. The other reading names only what bash makes of a variable Git Bash does not
-   convert (C:Workada/x.sh), which the parser skips as a package specifier, or a junk folder after a cd.
-2. **Every system: eval was not read at all.** Its arguments are now read as a command line, as trap's is. One built
-   when the command runs is reported, and so is a cd or a PATH= inside it, which move the rest of the line.
+1. **Windows: many scripts named through a known folder were neither named nor reported.** Kosmos fills in the variable
+   as C:\... and those backslashes were lost when the word was read again (bash -c, a here-string, trap, a value in an
+   assignment), and hid the path from checks for a slash (code after -e or -c, awk's program, a glued -r, --from=).
+   `shellValue` fills it in with forward slashes instead, the same file, as Git Bash does with /c/...
+   Rejected: rewriting only lines read again (the first version); review 1 found five more places.
+   Two more fixes the same cases needed: a backslash typed in an assignment's value is real (bash does not read a value
+   twice), and a path inside code keeps its drive, so a home on D: is not read on the agent folder's C:.
+2. **Every system: eval was not read.** Its arguments are read as a command line, with its input. A part made when the
+   command runs is reported and the rest is still named. A folder it puts on PATH is searched by what follows, and a
+   folder it moves to is one Kosmos does not follow from there.
 
 ## What to know
 
@@ -24,6 +27,8 @@ mean depends on where Git is installed.
 
 ## Not covered
 
-- What bash really runs when a variable Git Bash does not convert loses its backslashes: a file of that odd name.
+- What bash really runs when a variable Git Bash does not convert loses its backslashes (a file of that odd name).
 - What eval's text does to the rest of the line beyond a cd or a PATH (an alias, a function, another variable).
-- `.` and `source` of a file that moves the folder, as before.
+- `PATH+=:/p` is not read as a PATH, with or without eval. A value with a space in an assignment is cut at the space.
+  Both were so before, on every system.
+- A network share inside code handed to a program (`awk "... \\server\share\x"`), since `//` is also an operator there.

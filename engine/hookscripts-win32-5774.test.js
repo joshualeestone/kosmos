@@ -202,6 +202,18 @@ test('kosmos#8451: a script named through a known folder in a line read twice is
   const got = sc.pathsOfWords(sc.shellWords('bash -c "bash $CLAUDE_PROJECT_DIR/x.sh"', under), 'C:\\H\\w\\a', under).runPaths;
   assert.ok(has(got, 'C:\\H\\w\\a\\x.sh'), JSON.stringify(got));
   assert.deepEqual(unsafe('bash -c "cd $HOME && ./x.sh"', false), [], 'a cd through it anchors the line, as on a Mac');
+  // Review 1: a backslash typed in an assignment's value, code handed to a program, a glued flag, a flag's =value.
+  for (const c of ["BASH_ENV='C:\\H\\x.sh' bash -c true", 'BASH_ENV="$HOME\\x.sh" bash -c true', 'NODE_OPTIONS="--require=$HOME\\x.sh" node C:/m.js', 'awk "BEGIN{system(\\"$HOME/x.sh\\")}"', 'perl -e "do \'$HOME/x.sh\'"', 'ruby -e "load \'$HOME/x.sh\'"', 'ruby -r$HOME/x.sh C:/m.rb', 'uvx --from=$HOME/x.sh tool']) runs(c, 'C:\\H\\x.sh');
+  // The drive is kept: a home on D: is not read on the agent folder's C:.
+  const onD = { ...full, HOME: 'D:\\H' };
+  const d = sc.pathsOfWords(sc.shellWords('awk "BEGIN{system(\\"$HOME/x.sh\\")}"', onD), 'C:\\A', onD).runPaths;
+  assert.deepEqual(d, ['D:\\H\\x.sh']);
+  // A home on a network share.
+  const share = { ...full, HOME: '\\\\srv\\h' };
+  for (const c of ['bash $HOME/x.sh', 'bash -c "bash $HOME/x.sh"', 'eval "bash $HOME/x.sh"', 'BASH_ENV=$HOME/x.sh bash -c true']) {
+    const r = sc.pathsOfWords(sc.shellWords(c, share), 'C:\\A', share).runPaths;
+    assert.ok(has(r, '\\\\srv\\h\\x.sh'), c + ': ' + JSON.stringify(r));
+  }
   // CONTROL: a line with no such folder in it reads as it did.
   assert.deepEqual(run('bash -c "echo hi"'), EMPTY);
 });
