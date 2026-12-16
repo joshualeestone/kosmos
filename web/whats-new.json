@@ -10,6 +10,24 @@
       "icon": "tasks",
       "title": "A repeating task that stalls waits on you",
       "line": "When it misses two runs in a row and nobody is set to review missed runs, it now waits on you, so it does not go unseen."
+    },
+    {
+      "icon": "shield",
+      "title": "Signing in again shows it is working",
+      "line": "After Refresh login, Claude's sign-in shows a spinner while it finishes. Each account's sign-in now opens with an empty code box."
+    },
+    {
+      "icon": "swarm",
+      "title": "Stuck messages are not hidden",
+      "line": "When an agent's messages stop getting through, its project now says so, even if you had dismissed an earlier notice about that agent."
+    },
+    {
+      "icon": "spark",
+      "title": "The kosmos command survives an update",
+      "line": "After an update on Windows, a new terminal window finds the kosmos command without closing and reopening Kosmos first.",
+      "platforms": [
+        "windows"
+      ]
     }
   ]
 }

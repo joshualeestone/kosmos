@@ -5687,6 +5687,33 @@
       "status": "pending"
     },
     {
+      "title": "Signing in again shows it is working",
+      "line": "After Refresh login, Claude's sign-in shows a spinner while it finishes. Each account's sign-in now opens with an empty code box.",
+      "icon": "shield",
+      "rank": 3,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "Stuck messages are not hidden",
+      "line": "When an agent's messages stop getting through, its project now says so, even if you had dismissed an earlier notice about that agent.",
+      "icon": "swarm",
+      "rank": 4,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "The kosmos command survives an update",
+      "line": "After an update on Windows, a new terminal window finds the kosmos command without closing and reopening Kosmos first.",
+      "icon": "spark",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 5,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
       "title": "When the person usually writes",
       "line": "kosmos reply --status now says when the person usually writes to agents, on their clock, to help time a follow-up.",
       "icon": "chat",
