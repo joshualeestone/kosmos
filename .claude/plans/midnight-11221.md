@@ -12,8 +12,9 @@ Test-only; web/index.html is unchanged (its behaviour was right).
 
 ## Checked
 - 13/13 tests in the file pass at the real time.
-- With the clock faked to 00:00:30 local (a --require preload replacing Date), the old test fails this check and the
-  new one passes it. A second test ("one account is said...") fails in BOTH arms under the fake, because it sets a stop
+- With the test's clock faked to 00:00:30 local (a --require preload replacing Date), the old test fails this check and
+  the new one passes it. The preload does not reach the vm realm the page runs in, which kept the real clock, so this
+  checks the input (the move falls on the same local day as the clock the page reads), not the page running at midnight. A second test ("one account is said...") fails in BOTH arms under the fake, because it sets a stop
   time from the fake clock that the page compares against the real one: an artifact of the fake, not of this change.
 
 ## Rejected
