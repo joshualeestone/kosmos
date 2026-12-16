@@ -760,7 +760,8 @@ object Rooms {
      * of one sender are in it, and the corrected post is the earlier one. The board sends replacedBy on the earlier post's own
      * row, which the newest page need not carry, so the later post's corrects is read here. Two posts of one sender that
      * name the same post, not held, are one family too. The board's own replacedBy joins two posts held; one that
-     * names a later post not held yet marks the whole family.
+     * names a later post not held yet marks the whole family, and a held correction of that later post is in it too, so a
+     * mark never points at a post that is itself replaced.
      */
     fun withReplaced(rows: List<Row>): List<Row> {
         if (rows.none { it.corrects != null || it.replacedBy != null }) return rows
@@ -775,6 +776,7 @@ object Rooms {
                 val tn = if (t == null) idNumber(id) else postNumber(t)
                 if (tn != null && tn < n && (t == null || t.from == r.from)) join(r.id, if (t == null) "$id|${r.from}" else id)
             }
+            r.replacedBy?.takeIf { it !in held && (idNumber(it) ?: 0) > n }?.let { join(r.id, "$it|${r.from}") }
             held[r.replacedBy]?.let { later -> if (later.from == r.from && (postNumber(later) ?: 0) > n) join(r.id, later.id) }
         }
         // Each family's newest post: one held, or a later one not held that the board's mark on any of the family names.

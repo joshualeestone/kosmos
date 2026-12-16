@@ -12,6 +12,8 @@ old words as current. Built on roomolder-11154 (PR #11215); opened only once tha
    agents' posts only, the corrected post is the earlier one, all corrections of a post are one family, the newest stands.
    `Rooms.drawn` calls it each time, so nothing is kept on the post.
 2. Two posts of one sender that name the same post, not held, are one family (agreed on the card).
+   A mark never points at a post that is itself replaced (Sonya's review finding, on the card): her case, with the middle
+   post held, already came out right here; the same case with the middle post not held did not, and now does.
 3. `Rooms.refresh`: after a newest page read whole, a mark the board sent that names a post not held is taken off. A page
    the Mac could not read whole takes none off.
 4. `Rooms.addOlder`: a row both the page and the screen hold takes the page's reading. Rows of one stored time keep the
