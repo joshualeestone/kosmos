@@ -55,10 +55,19 @@ async function status(who, asText = true) {
 
 const hourIn = (ms, tz) => Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms))) % 24;
 const word = (h) => (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? 'am' : 'pm');
+// Tokyo's hours turn at :00 UTC and Kolkata's at :30. The route reads its own clock a moment after the test's, so the
+// test starts at least 20 seconds clear of a half hour; it takes well under a second.
+async function clearOfHourEdge() {
+  const into = Date.now() % 1800000;
+  if (into > 1800000 - 20000) await new Promise((r) => setTimeout(r, 1800000 - into + 500));
+}
+let T0;   // when the first test wrote its messages; the second reads the same ones
 
 test('too few messages: it cannot tell yet; twelve at this hour on past days: that hour, on the person\'s clock, and now is inside it', async () => {
+  await clearOfHourEdge();
   store.writeSettings({ timezone: 'Asia/Tokyo' });
   const now = Date.now();
+  T0 = now;
   for (let d = 1; d <= 9; d += 1) chat.appendMessage(chat.DIRECT, 'kim', { text: 'hi ' + d, at: new Date(now - d * 86400000).toISOString(), delivery: placed });
   const few = await status('kim');
   assert.equal(few.code, 200, few.text);
@@ -75,7 +84,7 @@ test('too few messages: it cannot tell yet; twelve at this hour on past days: th
 });
 
 test('the hour is read on the board\'s timezone: another zone moves the range (control; neither zone has daylight saving, so a change inside the 14 days cannot move a message)', async () => {
-  const now = Date.now();
+  const now = T0;   // the messages' hour, not this test's clock
   store.writeSettings({ timezone: 'Asia/Kolkata' });
   const j = (await status('kim', false)).json;
   assert.equal(j.active.timezone, 'Asia/Kolkata');

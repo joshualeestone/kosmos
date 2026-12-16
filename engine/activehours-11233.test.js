@@ -193,6 +193,11 @@ test('a set-aside file that cannot be read is said, not counted as no messages; 
   fs.writeFileSync(aside, '{ not json');
   const broken = chat.personWritesSince(since, now);
   assert.equal(broken.unreadable - base.unreadable, 1, 'the damaged file is said');
+  // A file that reads but is another conversation's ends this one there: not unreadable, and nothing of it counted.
+  fs.writeFileSync(aside, JSON.stringify({ ...JSON.parse(good), agent: 'someone-else' }));
+  const foreign = chat.personWritesSince(since, now);
+  assert.equal(foreign.unreadable, base.unreadable, 'another conversation\'s file is not a failed read');
+  assert.equal(foreign.times.length, broken.times.length, 'and none of its rows are counted');
   fs.writeFileSync(aside, good);
   const whole = chat.personWritesSince(since, now);
   assert.equal(whole.unreadable, base.unreadable, 'CONTROL: restored, nothing is unreadable');
@@ -232,18 +237,18 @@ test('an unreadable room log is said, not read as no room posts', () => {
     assert.equal(ah.forStatus(now).ok, true, 'one source read is still a reading');
     const chats = path.dirname(chat.threadFile(chat.DIRECT, 'kim'));
     fs.renameSync(chats, chats + '.away-11233');
+    try {
     // No conversations at all is an empty source, not a failed one: still a reading, which says what failed.
     const empty = ah.forStatus(now);
     assert.equal(empty.ok, true);
     assert.match(empty.text, /^Kosmos cannot tell yet when your person usually writes \(0 messages of theirs in the last 14 days; some of their messages could not be read\)\.$/);
     // And a file where the chats folder should be cannot be listed: now neither source could be read.
     fs.writeFileSync(chats, '');
-    try {
-      const none = ah.forStatus(now);
-      assert.equal(none.ok, false);
-      assert.equal(none.text, 'Kosmos cannot tell right now when your person usually writes: their messages could not be read.');
+    const none = ah.forStatus(now);
+    assert.equal(none.ok, false);
+    assert.equal(none.text, 'Kosmos cannot tell right now when your person usually writes: their messages could not be read.');
     } finally {
-      fs.unlinkSync(chats);
+      try { fs.unlinkSync(chats); } catch { /* the arm before the file never wrote it */ }
       fs.renameSync(chats + '.away-11233', chats);
     }
   } finally {
