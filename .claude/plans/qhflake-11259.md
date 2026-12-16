@@ -5,7 +5,7 @@ on a busy Mac and passed alone.
 
 ## Cause
 
-Eight tests set quiet hours to end 300 to 2,500 ms ahead in real time, posted answers over HTTP, then slept past the
+Nine tests set quiet hours to end 300 to 2,500 ms ahead in real time, posted answers over HTTP, then slept past the
 end. When posting took longer than the margin, quiet hours were over before the answer landed (or before the test marked
 a Mac in use), so the answer went at once and the assertion failed.
 
@@ -16,8 +16,11 @@ a Mac in use), so the answer went at once and the assertion failed.
   that moment, as the existing "computer slept" test already does with a clock jump.
 - `endQuiet({ macInUse: true })` marks the Mac in use on the new clock before the recheck; otherwise its last poll would
   read 60 s old, past `MAC_IN_USE_FRESH_MS` (20 s).
-- What still runs in real time is short and bounded by the code's own timers: the 600 ms Mac hold, the 1.5 s reply
-  window, the icon-number settle.
+- Every test sets quiet hours with `AHEAD`; `shift` is reset after each test.
+- The push-at-end test sets the reply window to 60 s for itself (restored after): with the 1.5 s window a slow
+  machine could let the next answer fall outside it, and the test would then pass with the end push's time wrong.
+- What still runs in real time is short and bounded by the code's own timers: the 600 ms Mac hold, the icon-number
+  settle, and the reply window in the tests that do not depend on it.
 
 ## Why the push-at-end test still tells the two answer times apart
 

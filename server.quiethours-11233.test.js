@@ -104,6 +104,7 @@ const hourNow = () => new Date().getUTCHours();
 // Quiet hours over the current UTC hour, on a UTC clock, ending `ms` from now on the module's clock.
 // Returns the end hour, read once with the start, so a run that crosses a real hour cannot disagree with itself.
 let shift = 0;
+const AHEAD = 60000;   // quiet hours end a minute ahead: no reply over HTTP is that slow
 function quietEndingIn(ms) {
   const t = Date.now();
   const h = new Date(t).getUTCHours();
@@ -122,8 +123,7 @@ function endQuiet({ macInUse = false } = {}) {
   if (macInUse) phonenotify.macInUse();
   phonenotify.quietRecheck();
 }
-const AHEAD = 60000;
-test.afterEach(() => { phonenotify.setClock(null); phonenotify.resetQuietForTests(); store.writeSettings({ quietHours: null }); });
+test.afterEach(() => { shift = 0; phonenotify.setClock(null); phonenotify.resetQuietForTests(); store.writeSettings({ quietHours: null }); });
 
 test('the setting saves and reads back; a bad one is refused; null turns it off', async () => {
   let r = await quiet({ from: 22, to: 7 });
@@ -169,7 +169,7 @@ test('the gates at the end: replies switched off meanwhile, nothing goes', async
 });
 
 test('replies switched off before the answer: nothing is held, and the agent is not told of a buzz to come', async () => {
-  quietEndingIn(60000);
+  quietEndingIn(AHEAD);
   onDisk({ replied: false });
   const r = await fetch(base + '/api/reply', { method: 'POST',
     headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('ada').token }, body: JSON.stringify({ text: 'Done' }) });
@@ -180,7 +180,7 @@ test('replies switched off before the answer: nothing is held, and the agent is 
 });
 
 test('quiet hours switched off while a push waits: it goes at once', async () => {
-  quietEndingIn(60000);
+  quietEndingIn(AHEAD);
   const id = await reply('ada', 'Done');
   assert.equal(phonenotify.quietHeldForTests(), 1);
   assert.equal((await quiet(null)).status, 200);
@@ -190,7 +190,7 @@ test('quiet hours switched off while a push waits: it goes at once', async () =>
 
 test('the computer slept past the end: the hold wakes, asks again, and sends; while still quiet it waits', async () => {
   phonenotify.setQuietTickForTests(50);
-  quietEndingIn(60000);
+  quietEndingIn(AHEAD);
   const id = await reply('ada', 'Done');
   await wait(200);
   assert.deepEqual(ids(), [], 'woke and sent while still quiet');
@@ -266,6 +266,8 @@ test('the person wrote to the newest agent: the older one still goes', async () 
 test('the push at the end keeps its own answer\'s time: a message written after it ends the gathering window', async () => {
   let wroteAda = null;
   phonenotify.setPersonWroteAt((s) => (s === 'ada' ? wroteAda : null));
+  // A long window, so a slow machine cannot let 'Next' fall outside it and pass with the end push's time wrong.
+  phonenotify.setReplyWindowForTests(AHEAD);
   try {
     quietEndingIn(AHEAD);
     await reply('ada', 'Done');
@@ -281,7 +283,7 @@ test('the push at the end keeps its own answer\'s time: a message written after 
     await reply('ada', 'Next');
     await wait(200);
     assert.equal(ids().length, 2, 'the next answer waited for the window: the push at the end carried kai\'s later time');
-  } finally { phonenotify.setPersonWroteAt((s) => chat.personWroteAt(s)); }
+  } finally { phonenotify.setPersonWroteAt((s) => chat.personWroteAt(s)); phonenotify.setReplyWindowForTests(WINDOW); }
 });
 
 test('at the end, a Mac in use gets its chance first, as for any answer', async () => {
@@ -305,7 +307,7 @@ test('the icon number is counted again when an answer starts waiting, and when o
   let asked = 0;
   phonenotify.setBadgeSource(() => { asked += 1; return 1; });
   try {
-    quietEndingIn(60000);
+    quietEndingIn(AHEAD);
     await reply('ada', 'Done');
     await wait(2600);   // BADGE_SETTLE_MS and a little
     assert.ok(asked > 0, 'holding an answer did not count the icon number again');
@@ -328,7 +330,7 @@ test('CONTROL: outside quiet hours a reply buzzes at once and says nothing about
 });
 
 test('a needs-you notice is never held', async () => {
-  quietEndingIn(60000);
+  quietEndingIn(AHEAD);
   phonenotify.happened({ kind: 'needs_you', id: 'q-11233:1', agent: 'ada', session: 'ada', project: null });
   await wait(100);
   assert.deepEqual(ids(), ['q-11233:1']);
