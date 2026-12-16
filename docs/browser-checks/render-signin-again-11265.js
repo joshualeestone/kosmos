@@ -1,0 +1,163 @@
+// Browser-check-surface: acct-code acct-flow acct-flow-spin acct-flow-say acct-cancel acct-add
+'use strict';
+/**
+ * kosmos#11265 (Josh 12-16), two things in the "Sign in again" box that Refresh login opens:
+ *   1. While Claude finishes the sign-in, "Finishing..." has the board's spinner beside it, painted (a real box) and
+ *      only on that step: not while the box waits on the person for a code.
+ *   2. Every Sign in again starts with an empty code field. Josh refreshed one account, then a second, and the second
+ *      box opened holding the first sign-in's code. The field is emptied when the box opens, when it closes, when a
+ *      sign-in is stopped and when a sign-in ends.
+ *
+ * Hermetic: boots its own sandboxed board and stubs the sign-in routes (start, the poll, cancel) with page.route, so no
+ * Claude sign-in runs. The box is opened through openAcctReauth, the function Refresh login calls, with made-up
+ * addresses. Each "empty" arm first asserts the field really held the code (the control), so none passes vacuously;
+ * without the fix the empty-field arms read the old code.
+ *
+ * SHOTS=<folder> saves a picture of the box on the Finishing step and on the second account's code step.
+ *
+ *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-signin-again-11265.js
+ */
+require('./lib-sandbox-home.js'); // never read the host Mac's real accounts
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-signin11265-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-signin11265-workers-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-signin11265-projects-'));
+process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-signin11265-launch-'));
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CONFIG_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-signin11265-config-'));
+process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_RELEASE_BASE = 'http://127.0.0.1:9/dist'; // never the real update server
+
+const { chromium } = require('playwright');
+const fleet = require('../../test-support/fleet');
+const srv = require('../../server.js');
+
+const SHOTS = process.env.SHOTS || '';
+const fail = [];
+function chk(ok, label, extra) {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+}
+
+(async () => {
+  fleet.install([]);
+  const server = await srv.start(0);
+  const URL = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: process.env.HEADED !== '1' });
+  try {
+    const r = await fetch(URL + '/api/first-run/complete', { method: 'POST' });
+    chk(r.ok, 'first run is completed on the sandboxed board');
+    const p = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(String(e.message)));
+
+    /* The engine the page talks to, stubbed: `phase` is what the next poll reads; a start moves it to `startsInto`
+       when the request arrives, as the real engine does. */
+    let phase = 'idle';
+    let startsInto = 'idle';
+    await p.route('**/api/connect/start', (route) => { phase = startsInto; route.fulfill({ json: { ok: true } }); });
+    await p.route('**/api/connect/cancel', (route) => { phase = 'idle'; route.fulfill({ json: { ok: true } }); });
+    await p.route(/\/api\/connect(\?.*)?$/, (route) => route.fulfill({ json: { phase } }));
+    await p.route('**/api/first-run', async (route) => {
+      try {
+        const res = await route.fetch();
+        const body = await res.json().catch(() => ({}));
+        await route.fulfill({ json: Object.assign({}, body, { connect: Object.assign({}, body.connect || {}, { willInstall: false }) }) });
+      } catch { await route.abort().catch(() => {}); }
+    });
+
+    await p.goto(URL + '/?tab=settings', { waitUntil: 'load' });
+    await p.waitForTimeout(500);
+    await p.evaluate(() => { try { settingsGo('accounts'); } catch (e) { const s = document.querySelector('[data-go="accounts"]'); if (s) s.click(); } });
+    await p.waitForTimeout(500);
+
+    const codeVal = () => p.inputValue('#acct-code');
+    const spinState = () => p.evaluate(() => {
+      const s = document.getElementById('acct-flow-spin');
+      const b = s && s.getBoundingClientRect();
+      return { hidden: !s || s.hidden, w: b ? Math.round(b.width) : 0, h: b ? Math.round(b.height) : 0,
+        sweeps: !!(s && s.classList.contains('spin-sweep')), say: document.getElementById('acct-flow-say').textContent };
+    });
+    async function openFor(dir, email) {
+      await p.evaluate(([d, e]) => openAcctReauth(d, e), [dir, email]);
+      await p.waitForTimeout(300);
+    }
+    async function startToCode() {
+      phase = 'idle'; startsInto = 'signin-awaiting-code';
+      if (await p.isVisible('#acct-claude-pick-sub').catch(() => false)) { await p.click('#acct-claude-pick-sub'); await p.waitForTimeout(200); }
+      await p.click('#acct-add');
+      return p.waitForSelector('#acct-code', { state: 'visible', timeout: 15000 }).then(() => true, () => false);
+    }
+    const flowGone = () => p.waitForFunction(() => document.getElementById('acct-flow').hidden, null, { timeout: 15000 }).then(() => true, () => false);
+    const shot = async (name) => { if (SHOTS) await p.locator('#acct-add-dialog').screenshot({ path: path.join(SHOTS, name) }); };
+
+    // Arm 1: the first account. Its code goes in, then Claude finishes: the spinner shows only on that step.
+    await openFor('/sandbox/accounts/ada', 'ada@example.com');
+    chk(await p.textContent('#acct-add-t') === 'Sign in again', 'arm 1: the box opened as Sign in again');
+    chk(await startToCode(), 'arm 1: the code field shows while the sign-in waits for a code');
+    const s0 = await spinState();
+    chk(s0.hidden, 'arm 1: no spinner while the box waits on the person for a code', JSON.stringify(s0));
+    await p.fill('#acct-code', '123456');
+    phase = 'signin-completing';
+    const spun = await p.waitForFunction(() => { const s = document.getElementById('acct-flow-spin'); return s && !s.hidden; }, null, { timeout: 15000 }).then(() => true, () => false);
+    const s1 = await spinState();
+    chk(spun && s1.w > 0 && s1.h > 0 && s1.sweeps, 'arm 1: on Finishing the board spinner shows, painted', JSON.stringify(s1));
+    chk(/Finishing/.test(s1.say), 'arm 1: beside the Finishing line', JSON.stringify(s1.say));
+    const moving = await p.evaluate(() => { const i = document.querySelector('#acct-flow-spin i'); return i ? getComputedStyle(i, '::before').animationName : null; });
+    chk(!!moving && moving !== 'none', 'arm 1: and it is animated (it moves)', JSON.stringify(moving));
+    await shot('11265-finishing.png');
+    phase = 'connected';
+    chk(await flowGone(), 'arm 1: the connected poll puts the sign-in panel away');
+    chk((await spinState()).hidden, 'arm 1: and the spinner goes with it');
+    chk(await codeVal() === '', 'arm 1: the ended sign-in leaves no code behind', JSON.stringify(await codeVal()));
+    await p.click('#acct-success-close').catch(() => {});
+    await p.waitForTimeout(300);
+
+    // Arm 2: Josh's case. A code goes in for one account, then Sign in again opens for a second account.
+    await openFor('/sandbox/accounts/ada', 'ada@example.com');
+    chk(await startToCode(), 'arm 2: another sign-in for the first account reaches the code step');
+    await p.fill('#acct-code', '654321');
+    chk(await codeVal() === '654321', 'arm 2 control: the field holds the first account\'s code');
+    await p.click('#acct-add-close');
+    await p.waitForTimeout(300);
+    chk(await codeVal() === '', 'arm 2: closing the box empties the code field', JSON.stringify(await codeVal()));
+    phase = 'idle';
+    await p.waitForTimeout(1500);   // past the next poll: the first sign-in is over
+    await openFor('/sandbox/accounts/bea', 'bea@example.com');
+    chk(/bea@example\.com/.test(await p.textContent('#acct-add-in')), 'arm 2: the box is for the second account');
+    chk(await codeVal() === '', 'arm 2: the second account\'s box opens with an empty code field', JSON.stringify(await codeVal()));
+    chk(await startToCode(), 'arm 2: the second account reaches its own code step');
+    chk(await codeVal() === '', 'arm 2: and its code field is empty there', JSON.stringify(await codeVal()));
+    chk(!/Finishing/.test(await p.textContent('#acct-flow-say')), 'arm 2: and no earlier Finishing line is carried over');
+    await shot('11265-second-account.png');
+
+    // Arm 3: Stop this sign-in empties the field.
+    await p.fill('#acct-code', '777777');
+    chk(await codeVal() === '777777', 'arm 3 control: the field holds a code');
+    await p.click('#acct-cancel');
+    chk(await flowGone(), 'arm 3: Stop puts the sign-in panel away');
+    chk(await codeVal() === '', 'arm 3: and leaves the code field empty', JSON.stringify(await codeVal()));
+
+    // Arm 4: Sign in again opens while the field holds a leftover code (put there directly, as any leftover would be).
+    await p.click('#acct-add-close');
+    await p.waitForTimeout(300);
+    await p.evaluate(() => { document.getElementById('acct-code').value = '424242'; });
+    chk(await codeVal() === '424242', 'arm 4 control: the field holds a leftover code');
+    await openFor('/sandbox/accounts/cy', 'cy@example.com');
+    chk(await codeVal() === '', 'arm 4: opening Sign in again empties a leftover code', JSON.stringify(await codeVal()));
+
+    chk(errors.length === 0, 'no page errors', errors.join(' | '));
+  } finally {
+    await browser.close();
+    server.close();
+    for (const d of [SANDBOX, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGENT_WORKFORCE_PROJECTS, process.env.AGENT_WORKFORCE_LAUNCH, process.env.AGENT_WORKFORCE_CONFIG_ROOT]) {
+      try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ }
+    }
+  }
+  console.log(fail.length ? `render-signin-again-11265: ${fail.length} FAILED` : 'render-signin-again-11265: 0 FAILED');
+  process.exit(fail.length ? 1 : 0);
+})().catch((e) => { console.error('FAIL  render-signin-again-11265: ' + (e && e.stack || e)); process.exit(2); });

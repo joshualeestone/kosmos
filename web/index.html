@@ -16398,7 +16398,12 @@ window.kosmosMeasureScrollbarWidth();
         </div>
       </div>
       <div id="acct-flow" hidden style="margin:10px 0 0;">
-        <p class="dhint" id="acct-flow-say" role="status" aria-live="polite" tabindex="-1" style="margin:0;"></p>
+        <!-- kosmos#11265 (Josh 12-16): "Finishing..." with nothing moving read as stuck, so the board's small spinner sits
+             beside the line while Claude finishes, as first run's own Finishing step already shows one. -->
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="spin spin-sweep" id="acct-flow-spin" hidden style="--sz:14px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <p class="dhint" id="acct-flow-say" role="status" aria-live="polite" tabindex="-1" style="margin:0;"></p>
+        </div>
         <!-- kosmos#4903 S5: on a cloud machine no browser opens on the board, so the sign-in page's link IS the way in.
              kosmos#9469: everywhere else it is the way out when the browser did not open (Windows, 11-30: no browser, no
              link, nothing to press). The copy button is for a page opened in a browser the link does not reach. -->
@@ -36024,6 +36029,21 @@ const ACCT_FLOW_SAY = {
 function acctFlowStop() {
   if (ACCT_FLOW_TIMER) { clearInterval(ACCT_FLOW_TIMER); ACCT_FLOW_TIMER = null; }
 }
+/* kosmos#11265 (Josh 12-16): a second account's Sign in again opened with the FIRST account's sign-in code still in the
+   field, as if that step were done. The code belongs to one sign-in, so it is emptied whenever the box opens, closes, a
+   sign-in is stopped or a sign-in ends. With no sign-in under way the earlier step's line and spinner go too; a live
+   sign-in keeps its line, since the poll only repaints it when the step changes. */
+function acctFlowReset() {
+  const code = document.getElementById('acct-code');
+  if (code) code.value = '';
+  if (frConnActive((ACCT_FLOW_LAST || '').split('|')[0])) return;
+  const say = document.getElementById('acct-flow-say');
+  if (say) say.textContent = '';
+  const spin = document.getElementById('acct-flow-spin');
+  if (spin) spin.hidden = true;
+  const copied = document.getElementById('acct-claude-copy-say');
+  if (copied) { copied.hidden = true; copied.textContent = ''; }
+}
 /* Where focus goes when the Claude sign-in panel is put away with focus inside it (#4271):
    the start button, where the person begins again (as Muse's own Stop does), or, when that
    is not showing, the provider picker (as acctMuseShow does). */
@@ -36107,6 +36127,7 @@ function acctFlowPaint(st) {
     flow.hidden = false;
     btn.disabled = true;
     say.textContent = (typeof signinSay === 'function' ? signinSay(ACCT_FLOW_SAY, phase, !document.getElementById('acct-claude-open-row').hidden, st) : ACCT_FLOW_SAY[phase]) || 'Working…';
+    { const spin = document.getElementById('acct-flow-spin'); if (spin) spin.hidden = phase !== 'signin-completing'; }   // kosmos#11265
     const wantCode = phase === 'signin-awaiting-code';
     // Angel's contract: a rejected code does NOT move the polled state (the
     // POST answers alone, handled at the submit button). A because on this
@@ -36127,6 +36148,8 @@ function acctFlowPaint(st) {
   const focusWasInFlow = flow.contains(document.activeElement);
   flow.hidden = true;
   codeRow.hidden = true;
+  { const spin = document.getElementById('acct-flow-spin'); if (spin) spin.hidden = true; }   // kosmos#11265
+  document.getElementById('acct-code').value = '';   // kosmos#11265: the code was for the sign-in that just ended
   btn.disabled = false;
   /* #3939 slice 3c-2 (review round 4): the sign-in this flow ran has ended, so the line beside the picker
      no longer asks the person to finish or stop it. */
@@ -36923,6 +36946,7 @@ function loginAdvInert(on) {
 function openAcctReauth(dir, email) {
   ACCT_REAUTH_DIR = dir;
   acctReauthChrome(true, email);
+  acctFlowReset();   // kosmos#11265: each account's sign-in starts with an empty code field
   document.getElementById('acct-add-note').textContent = '';
   document.getElementById('acct-claude-msg').textContent = '';   // kosmos#8040: it can now outlive the key step
   document.getElementById('acct-openai-msg').textContent = '';
@@ -36940,6 +36964,7 @@ function openAcctReauth(dir, email) {
 function openAcctReauthOpenai(dir, email) {
   ACCT_OPENAI_REAUTH_DIR = dir;
   acctReauthChrome(true, email);
+  acctFlowReset();   // kosmos#11265
   document.getElementById('acct-add-note').textContent = '';
   document.getElementById('acct-claude-msg').textContent = '';   // kosmos#8040: it can now outlive the key step
   document.getElementById('acct-openai-msg').textContent = '';
@@ -39541,6 +39566,7 @@ function openAcctAdd(ev) {
   document.getElementById('acct-add-note').textContent = '';
   document.getElementById('acct-claude-msg').textContent = '';   // kosmos#8040: it can now outlive the key step
   document.getElementById('acct-openai-msg').textContent = '';
+  acctFlowReset();   // kosmos#11265
   acctPolicyNote();   // kosmos#8938: one line naming the providers the company's policy allows
   modal.hidden = false;
   loginAdvInert(true);
@@ -39600,6 +39626,7 @@ function closeAcctAdd() {
      disabled Start button behind a stale confirm panel for the next open, so
      the confirm is reset on the way out (#1587 review). */
   acctAddConfirmReset();
+  acctFlowReset();   // kosmos#11265: a typed code never waits in the closed box for the next account
   /* #2338: a ChatGPT sign-in left running would keep polling a dead dialog and
      could paint success into a hidden modal (the #1656 hazard). Stop the poll,
      drop the session, and reset the sub-step's live affordances so the next open
@@ -41166,6 +41193,7 @@ document.getElementById('acct-gemini-sub-cancel').addEventListener('click', () =
 function openAcctReauthGrok(dir, email) {
   ACCT_GROK_REAUTH_DIR = dir;
   acctReauthChrome(true, email);
+  acctFlowReset();   // kosmos#11265
   document.getElementById('acct-add-note').textContent = '';
   document.getElementById('acct-add-modal').hidden = false;
   loginAdvInert(true);
@@ -42337,6 +42365,7 @@ document.getElementById('acct-code-go').addEventListener('click', async () => {
 document.getElementById('acct-claude-copy').addEventListener('click', acctClaudeCopyLink);
 document.getElementById('acct-cancel').addEventListener('click', async () => {
   const note = document.getElementById('acct-add-note');
+  document.getElementById('acct-code').value = '';   // kosmos#11265: a stopped sign-in's code is no use to the next one
   try {
     await fetch('/api/connect/cancel', { method: 'POST' });
     /* The receipt is said here, not left to the poll: cancel lands the

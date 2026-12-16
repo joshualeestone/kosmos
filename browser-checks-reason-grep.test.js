@@ -546,6 +546,7 @@ const SITE_COUNTS = {
   'render-settings-agy-3874.js': [3, 2],
   'render-settings-fit-5510.js': [2, 1],
   'render-settings-openai-goldbox.js': [1, 1],
+  'render-signin-again-11265.js': [1, 1],
   'render-signin-visible-3892.js': [1, 0],
   'render-sound-master-2436.js': [1, 1],
   'render-special-purpose.js': [1, 0],
