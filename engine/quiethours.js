@@ -70,7 +70,7 @@ function heldSentence(s = store.readSettings(), now = Date.now()) {
   if (end === null) return null;
   const c = clockIn(zoneOf(s))(end);
   const word = c.minute === 0 ? hourWord(c.hour) : hourWord(c.hour).replace(/(am|pm)$/, ':' + String(c.minute).padStart(2, '0') + '$1');
-  return 'It is your person\'s quiet hours until ' + word + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer still waiting.';
+  return 'It is your person\'s quiet hours until ' + word + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not seen yet.';
 }
 
 module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence };
