@@ -182,7 +182,7 @@ function cachedReaders(cache) {
    /c/x. Forward slashes name the same file and survive both. A variable Git Bash does not convert does lose them there
    (C:Workada/x.sh); Kosmos names the file the line meant. A network folder (\\server\share) too. */
 function shellValue(v) {
-  return process.platform === 'win32' && typeof v === 'string' && /^(?:[A-Za-z]:[\\/]|\\\\[^\\])/.test(v) ? v.replace(/\\/g, '/') : v;
+  return process.platform === 'win32' && typeof v === 'string' && /^(?:[A-Za-z]:[\\/]|\\\\[^\\])/.test(v) ? v.replace(/\\/g, '/').replace(/(?!^)\/{2,}/g, '/') : v;
 }
 
 /*
@@ -193,6 +193,7 @@ function shellValue(v) {
  * or a here-string), `globbed` (an unquoted * ? or [) and `subs` (the commands inside its $(...) and backticks).
  */
 function shellWords(cmd, vars = {}) {
+  const driveRoots = process.platform === 'win32' ? [...new Set(Object.values(vars).map((v) => /^([A-Za-z]):[\\/]+$/.exec(v)).filter(Boolean).map((m) => m[1]))] : [];
   const words = [];
   let cur = null;
   let head = true;
@@ -208,6 +209,9 @@ function shellWords(cmd, vars = {}) {
   };
   const end = () => {
     if (!cur) return;
+    /* kosmos#8451 review 3: a known folder that is a drive's root (H:\) with a path after it is H://x.sh, which reads as
+       a web address. Only for such a folder: in /x://server/h, a PATH list, the // is a network folder's. */
+    for (const d of driveRoots) cur.text = cur.text.replace(new RegExp(`(^-[A-Za-z]{1,2}?|^|[^A-Za-z0-9+./-])${d}:/{2,}`, 'gi'), `$1${d}:/`);
     // Review 5: an assignment is NAME= with the name unquoted; its value may be quoted (FOO="1" bash x.sh).
     const assign = cur.head && cur.assignable;
     if (assign) { cur.head = false; cur.assign = true; }
@@ -716,9 +720,12 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (w.dynamic) { unsafe.push('a PATH made when the command runs'); return; }
     // The host platform, not startCommandScripts' platform option: path.resolve below is the host's too, and the two
     // must agree (a Windows split resolved by POSIX rules, or the reverse, names folders nobody searches).
-    // kosmos#8451: split with each known folder as Kosmos holds it (C:\x): its \x piece is on this drive, where /x is drive X.
+    const split = (t) => splitPathValue(t, process.platform === 'win32', GIT_BASH_CONVERTS.map((n) => vars[n]));
+    const pieces = split(value);
+    /* kosmos#8451: split again with each known folder as Kosmos holds it (C:\x): its \x piece is on this drive, where /x
+       is drive X. Both are kept: a typed C:/x has the same text as a variable's (review 3). */
     const asHeld = Object.values(vars).filter((v) => shellValue(v) !== v).sort((a, b) => b.length - a.length).reduce((t, v) => t.split(shellValue(v)).join(v), value);
-    const pieces = splitPathValue(asHeld, process.platform === 'win32', GIT_BASH_CONVERTS.map((n) => vars[n]));
+    if (asHeld !== value) { const more2 = split(asHeld); for (const p of more2) if (!pieces.includes(p)) pieces.push(p); if (more2.unsure) pieces.unsure = true; }
     /* kosmos#8451: and each drive folder in it whole. Bash splits C:/x at its colon, but a program it starts may get the
        folder as meant, and the split alone puts a D: folder on the agent folder's drive (review 2). */
     if (process.platform === 'win32') for (const m of value.matchAll(/(?:^|[:;])([A-Za-z]:[\\/][^:;]*)/g)) if (!pieces.includes(m[1])) pieces.push(m[1]);
@@ -894,10 +901,13 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       if (args.length && args[0].text === '--') args.shift();
       const text = args.map((x) => x.text + (x.dynamic ? ' "$_"' : '')).join(' ');
       if (unknown) unsafe.push('a command given to eval, made when the command runs');
-      if ((fed || body) && /[;&|\n]/.test(text)) unsafe.push('input given to an eval of more than one command');
       if (!args.some((x) => x.text) && !fed && !body) continue;   // eval "$(tool init)": nothing in it is known, and that is said
       const end = {};
-      more(text + fed + body, end);
+      /* Which command in a longer text gets eval's input is not worked out (a comment would swallow it too): when one of
+         them is a shell or an interpreter, the input is read as that one's. Otherwise it is only data. */
+      const several = /[;&|\n#]/.test(text);
+      more(several ? text : text + fed + body, end);
+      if (several && (fed || body)) for (const t of new Set(text.split(/[^A-Za-z0-9_.-]+/))) if (INTERPRETER.test(t) && t !== '.' && t !== 'source') more(t + fed + body);
       /* It runs in this shell: a folder it moved to is one Kosmos does not follow from here, and a folder it put on PATH
          is searched by what comes after. */
       if (end.pathDirs) for (const d of end.pathDirs) if (!pathDirs.includes(d)) pathDirs.push(d);
@@ -1011,7 +1021,8 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     let relative = false;
     if (path.isAbsolute(text)) ps = /^\/dev(\/|$)/.test(text) ? [] : absOf(text);
     else if (/^\.{0,2}\//.test(text) || (text.includes('/') && (runs || w.quoted || !/['"()=,:]/.test(text)))) { relative = true; ps = cwds.map((d) => path.resolve(d, text)); for (const a of posixRel(text)) if (!ps.includes(a)) ps.push(a); }   // a quoted or run-position word is the path itself (#8451 review 2: and from a POSIX cd, as bash resolves it)
-    else if (text.includes('/')) { for (const m of text.matchAll(INNER_ABS)) paths.push(...absOf(m[1])); continue; }
+    // kosmos#8451 review 3: on Windows a path here has its drive now, so the agent's own work file (out=$CLAUDE_PROJECT_DIR/o) is seen, and left.
+    else if (text.includes('/')) { for (const m of text.matchAll(INNER_ABS)) paths.push(...absOf(m[1]).filter((a) => process.platform !== 'win32' || !inAgentFolder(a))); continue; }
     else if (runs && !isHead) { relative = true; ps = cwds.map((d) => path.join(d, text)); for (const a of posixRel(text)) if (!ps.includes(a)) ps.push(a); }   // bash check.sh: the agent could create it
     if (relative && scriptWord && cwdUnknown) unsafe.push(`a script named from a folder a cd moved to that Kosmos cannot read (${text})`);
     // Review 11: where the script itself sits (not a later argument of an interpreter, such as a hook's mode word).
@@ -1035,7 +1046,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     }
   }
   flushRunner();
-  if (whereIn && whereIn.end) Object.assign(whereIn.end, { lastCwd, cwdUnknown, pathDirs });
+  if (whereIn && whereIn.end) Object.assign(whereIn.end, { lastCwd: cdNext ? UNKNOWN_CWD : lastCwd, cwdUnknown, pathDirs });   // a last bare cd went home
   return { paths, runPaths, codePaths, unsafe, ...(deferRunners ? { runners } : {}) };
 }
 
