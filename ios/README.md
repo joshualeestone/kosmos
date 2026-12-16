@@ -205,6 +205,8 @@ shows as it came.
 - The UIKit-free part (`KosmosNotice/NoticeLogic.swift`) runs in `LogicTests/run.sh`;
   `tools/check-ipa-entitlements.sh` checks the extension in a store build.
 - `--build` is required: App Store Connect refuses a build number it has already seen.
+  The version comes from the project, and must be raised once Apple has approved it
+  (`docs/phone-push-go-live.md`, "Version").
 - `archive.sh` refuses a malformed bundle id, or an empty or malformed Team ID, before it archives anything,
   and refuses `io.kosmos.app` under any team but Kosmos Agent Manager, Inc.'s (the bundle id is
   registered there). That refusal covers `archive.sh` only: an archive made from Xcode's menus or a hand-run
