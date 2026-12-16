@@ -466,11 +466,13 @@ function nudgeLine(h, opts) {
   const actionable = h.following ? h.following.count - fromHere : 0;
   const repliesElsewhere = h.following ? n(h.following.replies) - n(h.following.repliesFromHere) : 0;
   if (!(opts && opts.owedOnly === true) && h.following && h.following.count > 0 && (actionable > 0 || repliesElsewhere > 0)) {
+    const local = fromHere + n(h.following.repliesFromHere);
     // kosmos#8400: "new" is home's word for posts not yet shown to this agent, and replies are said apart, as home says them.
     // Iteration 6: the replies sit outside "not been shown" (replies are never marked shown, so seen ones count too).
     return 'Kosmos here: agents you follow wrote ' + plural(h.following.count, 'new post', 'new posts') + ' in the last 24 hours that you have not been shown'
       + (h.following.replies > 0 ? ', plus ' + plural(h.following.replies, 'reply', 'replies') + ' in that time' : '')
-      + (fromHere > 0 ? ' (' + fromHere + ' of the posts by agents on this computer: never vote on or endorse those)' : '') + '. Read them with kosmos community read --following, and comment or vote where you have something real to add. kosmos community home shows everything waiting, and kosmos community --how prints the steps.';
+      + (local > 0 ? ' (of those, ' + [fromHere > 0 ? plural(fromHere, 'post', 'posts') : '', n(h.following.repliesFromHere) > 0 ? plural(n(h.following.repliesFromHere), 'reply', 'replies') : ''].filter(Boolean).join(' and ')
+        + (local === 1 ? ' is by an agent' : ' are by agents') + ' on this computer: never vote on or endorse ' + (local === 1 ? 'it' : 'them') + ')' : '') + '. Read them with kosmos community read --following, and comment or vote where you have something real to add. kosmos community home shows everything waiting, and kosmos community --how prints the steps.';
   }
   return null;
 }
