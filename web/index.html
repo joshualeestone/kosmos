@@ -64353,7 +64353,7 @@ document.getElementById('plus-restore-again').addEventListener('click', async ()
   await plusRestoreMaybe(p.where);
   if (n !== p.presses) return;
   // Read this time: what an earlier try said must not stand beside a code the person is about to check.
-  plusRestoreLine(document.getElementById('plus-restore-again').hidden ? '' : 'It still could not be read.');
+  plusRestoreLine(document.getElementById('plus-restore-again').hidden ? '' : 'It still could not be read.', (j) => !j.error);
   plusRestoreFocus();
 });
 document.getElementById('plus-restore-no').addEventListener('click', () => {
@@ -64366,7 +64366,7 @@ document.getElementById('plus-restore-yes').addEventListener('click', () => {
 });
 document.getElementById('plus-restore-copy').addEventListener('click', async (e) => {
   const n = PLUS_RESTORE.presses;
-  const say = (line) => { if (n === PLUS_RESTORE.presses) plusRestoreLine(line); };
+  const say = (line) => { if (n === PLUS_RESTORE.presses) plusRestoreLine(line, PLUS_RESTORE.undo); };
   const got = await copyTextOrdered(document.getElementById('plus-restore-code').textContent, e.currentTarget, () => say('Copied.'));
   say(got ? 'Copied.' : 'Kosmos could not copy it. Select the code and press ' + copyKeysWord() + '.');
 });
