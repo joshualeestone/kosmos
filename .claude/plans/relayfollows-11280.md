@@ -27,7 +27,7 @@ naming the changed code (configured, relaySet, fedseats, enrolled, DEFAULT_RELAY
 run with node --test on the branch; the result is on the card and the PR.
 
 ## Tests
-engine/remote.test.js, three #11280 tests: test coordinator with no relay spawns no tunnel, says why, stays configured;
+engine/remote.test.js, five #11280 tests (plus the room-seat gate pin and the not-a-URL rule): test coordinator with no relay spawns no tunnel, says why, stays configured;
 production coordinator (unset, or named exactly) still dials the production relay; explicit relay kept.
 Control: main's remote.js plus only the relaySet export fails the first test with the tunnel started on
 --relay relay.kosmosplus.com:8443; the other two pass on both.
