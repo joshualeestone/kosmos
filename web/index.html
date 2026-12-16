@@ -35074,7 +35074,7 @@ async function paintAccounts(opts) {
               /* #2684: the DEFAULT disconnect clears ONLY the oauth identity from
                  <HOME>/.claude.json; the folder + history are kept. */
               /* kosmos#10943: the default row's control reads as removal, because to the person it is one. */
-              ? 'Removes this account from Kosmos. Only its sign-in is cleared from this computer; the Claude folder and any history in it are kept. If a Claude session on this computer signs it back in, Kosmos keeps it hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.'
+              ? 'Removes this account from Kosmos. This does not sign Claude out: its saved sign-in stays on this computer, with the Claude folder and any history in it. If a Claude session on this computer adds it back, Kosmos keeps it hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.'
               : a.apiKey
               ? 'Takes this account off the list and erases its saved API key from this computer. Nothing else is deleted: its folder is moved aside and Kosmos stops looking inside it, so any history kept only there will not appear any more.'
               : 'Takes this account off the list. Its sign-in file stays on this computer, so nothing is deleted, and Kosmos stops looking inside it, so any history kept only there will not appear any more.')

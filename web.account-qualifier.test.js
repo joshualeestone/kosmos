@@ -288,7 +288,7 @@ test('#2684: the default row renders a LIVE Disconnect (identity-clear) and keep
     'the DEFAULT row lost its data-forget, so its live Disconnect cannot fire');
   assert.match(onDefault, /data-forget-provider="claude"/, 'the DEFAULT Disconnect lost its provider marker');
   // its title states the #2684 kept-folder consequence, not the old refusal.
-  assert.match(onDefault, /Removes this account from Kosmos\. Only its sign-in is cleared from this computer.*Kosmos keeps it hidden until you press Show it/,
+  assert.match(onDefault, /Removes this account from Kosmos\. This does not sign Claude out: its saved sign-in stays on this computer.*Kosmos keeps it hidden until you press Show it/,
     'the DEFAULT title no longer states what removing it does (kosmos#10943)');
   // kosmos#10943: the default row's control reads as removal, and its spoken name says so too (WCAG 2.5.3).
   assert.match(onDefault, />Remove<\/button>$/, 'the DEFAULT row lost its Remove label');
@@ -296,7 +296,7 @@ test('#2684: the default row renders a LIVE Disconnect (identity-clear) and keep
   assert.match(onDefault, /aria-label="Remove main@example\.com \(Claude\)"/, 'the DEFAULT row\'s spoken name does not match Remove');
   assert.match(onOther, />Disconnect<\/button>$/, 'CONTROL: a NON-default row must still read Disconnect');
   assert.ok(!/data-confirm=/.test(onOther), 'CONTROL: a NON-default row keeps the shared confirm');
-  assert.match(onDefault, /the Claude folder and any history in it are kept/,
+  assert.match(onDefault, /with the Claude folder and any history in it/,
     'the DEFAULT title no longer promises the folder + history are kept');
   assert.ok(!/does not remove this computer/.test(onDefault),
     'the DEFAULT title still carries the OLD refusal copy that #2684 removed');

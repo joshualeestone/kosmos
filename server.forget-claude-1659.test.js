@@ -188,13 +188,23 @@ test('#1659 route CONTROL: a path that is not a Claude account is refused, and n
    <HOME>/.claude.json -- the `.claude` folder is KEPT (it is Claude Code's home
    and may hold other accounts' symlinked history). This replaces the old
    "the default is always refused" asymmetry with the OpenAI route. */
-test('#2684 route: the DEFAULT is removed by clearing its sign-in, and the folder is kept', () => {
-  const r = board(({ home }) => account(home, 'default'));
+test('#2684 route: the DEFAULT is removed by clearing its details, and the folder and saved sign-in are kept', () => {
+  const SAVED = '{"claudeAiOauth":{"accessToken":"made-up-11291"}}';   // where Claude keeps its sign-in off the Mac
+  const r = board(({ home }) => {
+    const dir = account(home, 'default');
+    fs.writeFileSync(nodePath.join(dir, '.credentials.json'), SAVED);
+    return dir;
+  });
   assert.equal(r.code, 200, 'body: ' + JSON.stringify(r.json));
   assert.equal(r.json.forgotten, true);
+  /* kosmos#11291: the saved sign-in is left where it was, so the answer says so and never says it was cleared. */
+  assert.equal(fs.readFileSync(nodePath.join(r.target, '.credentials.json'), 'utf8'), SAVED, 'Claude\'s saved sign-in is untouched');
+  assert.match(String(r.json.because), /This does not sign Claude out: its saved sign-in stays on this computer/);
+  assert.match(String(r.json.because), /run claude auth logout in a terminal/);
+  assert.doesNotMatch(String(r.json.because), /cleared/);
   assert.match(String(r.json.because), /That account is removed\. Kosmos will not show it, check it or ask you to sign in to it again/);   // kosmos#10943
-  assert.match(String(r.json.because), /the Claude folder and any history in it are kept/);
-  assert.ok(fs.existsSync(r.target), 'the .claude folder is KEPT (only the sign-in is cleared)');
+  assert.match(String(r.json.because), /with the Claude folder and any history in it/);
+  assert.ok(fs.existsSync(r.target), 'the .claude folder is KEPT (only the account\'s details are cleared)');
   assert.ok(!JSON.parse(fs.readFileSync(nodePath.join(r.home, '.claude.json'), 'utf8')).oauthAccount,
     'the oauth identity was cleared from <home>/.claude.json');
 });
