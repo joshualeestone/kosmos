@@ -165,6 +165,35 @@ test('the window edge falls inside rows a rollover carried: the walk reads on, s
   assert.equal(after - before, 115, 'rows 950 to 2099, every 10th: 115, none twice');
 });
 
+test('a set-aside file that cannot be read is said, not counted as no messages; once read, it is not read again', () => {
+  const placed = { state: chat.DELIVERY.PLACED };
+  const now = Date.now();
+  const since = now - ah.WINDOW_MS;
+  const base = chat.personWritesSince(since, now);
+  for (let i = 0; i < 1100; i += 1) {
+    const at = new Date(now - (1100 - i) * 60000).toISOString();
+    chat.appendMessage(chat.DIRECT, 'brk', i % 10 === 0 ? { text: 'p' + i, at, delivery: placed } : { text: 'a' + i, at, from: 'brk', delivery: placed });
+  }
+  const live = chat.readThread(chat.DIRECT, 'brk');
+  assert.ok(live.continues, 'the conversation rolled over (the test needs it to)');
+  const aside = path.join(path.dirname(chat.threadFile(chat.DIRECT, 'brk')), live.continues);
+  const good = fs.readFileSync(aside, 'utf8');
+  fs.writeFileSync(aside, '{ not json');
+  const broken = chat.personWritesSince(since, now);
+  assert.equal(broken.unreadable - base.unreadable, 1, 'the damaged file is said');
+  fs.writeFileSync(aside, good);
+  const whole = chat.personWritesSince(since, now);
+  assert.equal(whole.unreadable, base.unreadable, 'CONTROL: restored, nothing is unreadable');
+  assert.equal(whole.times.length - base.times.length, 110, 'all 110 of the person\'s rows');
+  assert.ok(broken.times.length < whole.times.length, 'the damaged reading had fewer');
+  fs.writeFileSync(aside, '{ not json');   // a set-aside file is never rewritten, so its times are kept by name
+  chat.appendMessage(chat.DIRECT, 'brk', { text: 'one more', at: new Date(now - 1000).toISOString(), delivery: placed });
+  const again = chat.personWritesSince(since, now);
+  assert.equal(again.times.length - base.times.length, 111, 'the new message counted, the set-aside file not read again');
+  assert.equal(again.unreadable, base.unreadable);
+  fs.writeFileSync(aside, good);
+});
+
 test('a message written after a reading is counted by the next one (the per-file cache follows the file)', () => {
   const placed = { state: chat.DELIVERY.PLACED };
   const now = Date.now();
@@ -188,6 +217,19 @@ test('an unreadable room log is said, not read as no room posts', () => {
     assert.equal(got.unreadable, 1);
     assert.ok(got.times.length > 0, 'the direct messages are still read');
     assert.match(ah.forStatus(now).text, /some of their messages could not be read/);
+    assert.equal(ah.forStatus(now).ok, true, 'one source read is still a reading');
+    // And the conversations too: a file where the chats folder should be cannot be listed.
+    const chats = path.dirname(chat.threadFile(chat.DIRECT, 'kim'));
+    fs.renameSync(chats, chats + '.away-11233');
+    fs.writeFileSync(chats, '');
+    try {
+      const none = ah.forStatus(now);
+      assert.equal(none.ok, false);
+      assert.equal(none.text, 'Kosmos cannot tell right now when your person usually writes: their messages could not be read.');
+    } finally {
+      fs.unlinkSync(chats);
+      fs.renameSync(chats + '.away-11233', chats);
+    }
   } finally {
     fs.rmdirSync(log);
     fs.renameSync(aside, log);

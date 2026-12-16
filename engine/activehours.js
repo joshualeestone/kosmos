@@ -45,26 +45,29 @@ function clockFor(tz) {
 
 function clockOf(ms, tz) { return clockFor(tz)(ms); }
 
-/** The times (ms) the person wrote in the window, from both sources. `unreadable` counts sources that could not be read. */
+/** The times (ms) the person wrote in the window, from both sources. `unreadable` counts what could not be read. */
 function personTimes(now = Date.now()) {
   const since = now - WINDOW_MS;
   const times = [];
   let unreadable = 0;
+  let dmFailed = false;
+  let roomFailed = false;
   try {
     const dm = require('./chat').personWritesSince(since, now);
-    if (dm === null) unreadable += 1; else times.push(...dm.times), unreadable += dm.unreadable;
-  } catch { unreadable += 1; }
+    if (dm === null) { unreadable += 1; dmFailed = true; } else { for (const t of dm.times) times.push(t); unreadable += dm.unreadable; }
+  } catch { unreadable += 1; dmFailed = true; }
   try {
     // record(), not readLog(): an unreadable log answers ok:false with no rows, which must not read as no posts.
     const rec = require('./messages').record();
-    if (!rec || rec.ok !== true) unreadable += 1;
+    if (!rec || rec.ok !== true) { unreadable += 1; roomFailed = true; }
     for (const r of (rec && Array.isArray(rec.rows) ? rec.rows : [])) {
       if (!r || r.kind !== 'post' || r.operator !== true) continue;
       const at = Date.parse(r.at);
       if (Number.isFinite(at) && at >= since && at <= now) times.push(at);
     }
-  } catch { unreadable += 1; }
-  return { times, unreadable };
+  } catch { unreadable += 1; roomFailed = true; }
+  // nothing: neither source could be read at all
+  return { times, unreadable, nothing: dmFailed && roomFailed };
 }
 
 /** Circular runs of selected hours, as [start, endExclusive] pairs (end may pass 24 for a run over midnight). */
@@ -171,8 +174,8 @@ function forStatus(now = Date.now()) {
   let settings = {};
   try { settings = require('./store').readSettings() || {}; } catch { settings = {}; }
   const tz = zoneOf(settings);
-  const { times, unreadable } = personTimes(now);
-  if (!times.length && unreadable > 0) return { ok: false, text: 'Kosmos cannot tell right now when your person usually writes: their messages could not be read.' };
+  const { times, unreadable, nothing } = personTimes(now);
+  if (nothing) return { ok: false, text: 'Kosmos cannot tell right now when your person usually writes: their messages could not be read.' };
   const reading = readingOf(times, tz, now);
   return { ok: true, reading, partial: unreadable > 0, text: sentence(reading, unreadable > 0) };
 }
