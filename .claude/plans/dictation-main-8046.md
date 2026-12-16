@@ -26,6 +26,13 @@ Then one blind read of the rebuilt commit 4be49f5f25 (Opus; no BLOCKER, 2 WARNIN
 6. NIT, accepted: with TalkBack on, choosing Reply while listening announces "Replying to ...", which the open
    microphone can hear. The iPhone does the same, and TalkBack is already reading the menu aloud by then.
 
+Then one blind read of that fix commit 2ae3b9557e alone (Sonnet; no BLOCKER, 2 WARNINGs, 3 NITs):
+7. WARNING, fixed: an answer to the permission dialog that came after the chat changed started or refused dictation in the
+   new chat. The request now remembers who asked (`askedBy`, which also replaces the flag of 5).
+8. WARNING, declined: a request that throws would leave that flag set. Nothing catches the throw, so the app ends there.
+9. NITs: the double ask is now tested, and the double-tap test checks that the clock stood still; a tap ignored within
+   0.4 s of a send stays silent.
+
 The caret cost below is closed: main's box puts the cursor at the end on any change from outside.
 
 Finished for this branch: the diff against main is dictation's own lines; the whole Android suite is green, and the new test goes red
