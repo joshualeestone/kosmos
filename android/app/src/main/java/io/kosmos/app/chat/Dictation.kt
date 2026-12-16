@@ -137,8 +137,9 @@ class Dictation(
         begin(onDevice = true)
     }
 
-    private fun begin(onDevice: Boolean) {
-        val r = recognizerFor(onDevice) ?: run { stop(); refuse(Mic.NO_SERVICE); return }
+    /** [none]: what is said when there is no recognizer to take. */
+    private fun begin(onDevice: Boolean, none: Mic = Mic.NO_SERVICE) {
+        val r = recognizerFor(onDevice) ?: run { stop(); refuse(none); return }
         val mine = ++generation
         recognizer = r
         onDefaultService = !r.onDevice
@@ -166,7 +167,9 @@ class Dictation(
                         recognizer = null
                         // Stopped by hand in the gap: nothing is left to bring the last words, so end now rather than
                         // keep the dots and hold Send for the whole wait (review 9).
-                        if (finishing) stop() else begin(onDevice = false)
+                        // No default service to turn to: this phone does have a recognizer, so say why that one failed.
+                        if (finishing) stop() else begin(onDevice = false, none = ChatDictation.mic(
+                            ChatDictation.ending(code, heard = false, listening = true, granted = granted())) ?: Mic.NO_SERVICE)
                     }
                     return
                 }

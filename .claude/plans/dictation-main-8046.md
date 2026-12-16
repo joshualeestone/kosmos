@@ -40,6 +40,14 @@ Then Scorpion's outside read of 166320922a (no BLOCKER, 3 WARNINGs, 2 NITs), all
 12. WARNING: the background, leaving, another chat and a granted permission were untested on the screen. Four tests added.
 13. NITs: a phone with only an on-device recognizer was told it has none; a comment named a label that does not change.
 
+Scorpion's read of that fix (no BLOCKER, no WARNING, 1 NIT, fixed):
+14. NIT: on a phone with only an on-device recognizer, its language error ended as "no speech recognition" when the
+    fallback found no default service. It now says the first failure.
+
+The line of item 10 tells the person while the service listens; it does not ask first. It is drawn at about the moment the
+microphone opens (not measured on a device), so the first words can be said before it is read, and after the switch to
+the default service the person may already be talking.
+
 The caret cost below is closed: main's box puts the cursor at the end on any change from outside.
 
 Finished for this branch: the diff against main is dictation's own lines; the whole Android suite is green, and the new test goes red

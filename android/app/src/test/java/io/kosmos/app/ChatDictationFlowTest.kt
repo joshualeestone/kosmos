@@ -43,9 +43,9 @@ class ChatDictationFlowTest {
         fun next() { waiting.removeFirst().run() }
     }
 
-    private fun dictation(available: Boolean = true, finishWaitMs: Long = 60_000, onDeviceFirst: Boolean = false,
+    private fun dictation(available: Boolean = true, finishWaitMs: Long = 60_000, onDeviceFirst: Boolean = false, defaultService: Boolean = true,
                           dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = Dictation(
-        recognizerFor = { onDevice -> if (available) FakeService(onDevice && onDeviceFirst).also { services += it } else null },
+        recognizerFor = { onDevice -> if (available && (onDevice || defaultService)) FakeService(onDevice && onDeviceFirst).also { services += it } else null },
         granted = { permission }, announce = { said += it },
         scope = CoroutineScope(dispatcher), clock = { clockMs }, finishWaitMs = finishWaitMs,
     )
@@ -247,6 +247,20 @@ class ChatDictationFlowTest {
         assertFalse(d.takesTap())
         clockMs += ChatDictation.sendSettleMs
         assertTrue(d.takesTap())
+    }
+
+    @Test fun withNoDefaultServiceToTurnToThePhonesOwnFailureIsSaid() {
+        val d = dictation(onDeviceFirst = true, defaultService = false)
+        d.tap()
+        services[0].listener!!.error(12)          // it has a recognizer, not for this language
+        assertEquals(Mic.UNSUPPORTED, d.state)
+        assertEquals(listOf(ChatDictation.micLine(Mic.UNSUPPORTED)), said)
+        assertFalse(d.busy)
+        said.clear()
+        d.tap()
+        services[1].listener!!.error(8)           // busy: try again in a moment
+        assertEquals(Mic.UNAVAILABLE, d.state)
+        assertEquals("cancel", services[1].calls.last())
     }
 
     @Test fun onlyTheDefaultServiceIsSaidToSendWordsAway() {
