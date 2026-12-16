@@ -1,0 +1,77 @@
+# THROWAWAY (kosmos#11267), removed before the pull request: compiles the swipe on a hosted Mac (no Xcode compile on the
+# fleet Mac while Josh uses Kosmos), runs its logic tests and its UI test, and takes its design shots, so the pictures go
+# on the card before any pull request (Splinter 12-16 09:09). The same pattern as iosbuild90-11260. Sample data only.
+name: ios-swipe-11267
+on:
+  push:
+    branches: ["swipe-11267"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-swipe-11267
+  cancel-in-progress: true
+jobs:
+  swipe:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Xcode
+        run: xcodebuild -version
+      - name: Logic tests (every runner)
+        working-directory: ios/LogicTests
+        run: |
+          set -o pipefail
+          fails=0
+          for r in run*.sh; do
+            if bash "$r" > "$RUNNER_TEMP/$r.log" 2>&1 && grep -q '^VERDICT: PASS' "$RUNNER_TEMP/$r.log"; then echo "PASS $r"
+            else echo "FAIL $r"; tail -30 "$RUNNER_TEMP/$r.log"; fails=$((fails + 1)); fi
+          done
+          echo "runners failed: $fails"
+          test "$fails" = 0
+      - name: UI test and design shots on a simulator
+        run: |
+          set -o pipefail
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"; cap="$(printf '%s' "$sdk" | tr . -)"
+          runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' | sort -V \
+            | awk -v cap="$cap" '{ v=$0; sub(/.*iOS-/,"",v); split(v,x,"-"); split(cap,y,"-"); ok=1; for(i=1;i<=3;i++){ if(x[i]+0<y[i]+0){break} if(x[i]+0>y[i]+0){ok=0;break} } if(ok) last=$0 } END { print last }')"
+          types="$(xcrun simctl list devicetypes | sed -n 's/.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-[0-9]*e\{0,1\}\))$/\1/p' | sort -V)"
+          dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+e$' | tail -1)"; [ -n "$dtype" ] || dtype="$(printf '%s\n' "$types" | grep -E 'iPhone-[0-9]+$' | tail -1)"
+          echo "simulator: $dtype on $runtime"
+          udid="$(xcrun simctl create swipe-11267 "$dtype" "$runtime")"
+          xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b > /dev/null
+          TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test -project ios/Kosmos.xcodeproj -scheme Kosmos -configuration Debug \
+            -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/swipe.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            -only-testing:KosmosUITests/WebFileUITests/testAMessagesFilesSwipeInOneViewer \
+            -only-testing:KosmosUITests/DesignShotsUITests/testAMessagesFilesSwiped > "$RUNNER_TEMP/ui.log" 2>&1 \
+            && rc=0 || rc=$?
+          grep -E "Test Case .*(passed|failed)|error:|Executed [0-9]+ test" "$RUNNER_TEMP/ui.log" | tail -40
+          echo "xcodebuild test rc=$rc"
+          test "$rc" = 0
+          grep -q "Executed 2 tests, with 0 failures" "$RUNNER_TEMP/ui.log"
+      - name: Pictures out of the result
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          [ -d "$RUNNER_TEMP/swipe.xcresult" ] || { echo "no result bundle"; exit 0; }
+          ios/tools/export-design-shots.sh "$RUNNER_TEMP/swipe.xcresult" "$RUNNER_TEMP/shots" || true
+          ios/tools/export-design-shots.sh "$RUNNER_TEMP/swipe.xcresult" "$RUNNER_TEMP/shots" "11267-" || true
+          ls -la "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swipe-11267-shots-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: swipe-11267-result-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/swipe.xcresult
+            ${{ runner.temp }}/ui.log
+          retention-days: 7

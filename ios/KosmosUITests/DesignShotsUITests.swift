@@ -112,6 +112,29 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
+    // kosmos#11267 (Josh 12-16): a message with several photos, and the viewer that swipes between them ("2 of 5", then the
+    // next one after a swipe), in light and in dark.
+    func testAMessagesFilesSwiped() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "cleo", "KOSMOS_SAMPLE_PHOTOS": "1"], dark: dark)
+            let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Venue 2.jpg'")).firstMatch
+            if !card.waitForExistence(timeout: 15) { app.swipeDown() }
+            XCTAssertTrue(card.waitForExistence(timeout: 15), "Venue 2.jpg's card is not in Cleo's chat, so this would be a shot of no message")
+            Thread.sleep(forTimeInterval: 1.0)   // the photos' small pictures have drawn
+            keep(app, "11267-message-photos", dark: dark)
+            card.tap()
+            XCTAssertTrue(app.staticTexts["2 of 5"].firstMatch.waitForExistence(timeout: 20), "the viewer did not open saying 2 of 5")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "11267-viewer-2-of-5", dark: dark)
+            app.swipeLeft()
+            XCTAssertTrue(app.staticTexts["3 of 5"].firstMatch.waitForExistence(timeout: 10), "a swipe did not go to 3 of 5")
+            Thread.sleep(forTimeInterval: 1.5)
+            keep(app, "11267-viewer-3-of-5", dark: dark)
+            app.terminate()
+        }
+    }
+
     // kosmos#9863 (gap 3): what a project room says when its own reads start failing under it. KOSMOS_SAMPLE_ROOM_READFAIL=1
     // lets the first read land and fails every later one, so the posts stay and the line under them appears. The posts must
     // still be there with the line, or this would be a shot of an emptied room.
