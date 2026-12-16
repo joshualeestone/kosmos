@@ -16402,7 +16402,7 @@ window.kosmosMeasureScrollbarWidth();
              beside the line while Claude finishes, as first run's own Finishing step already shows one. -->
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="spin spin-sweep" id="acct-flow-spin" hidden style="--sz:14px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-          <p class="dhint" id="acct-flow-say" role="status" aria-live="polite" tabindex="-1" style="margin:0;"></p>
+          <p class="dhint" id="acct-flow-say" role="status" aria-live="polite" tabindex="-1" style="margin:0;flex:1;min-width:0;"></p>
         </div>
         <!-- kosmos#4903 S5: on a cloud machine no browser opens on the board, so the sign-in page's link IS the way in.
              kosmos#9469: everywhere else it is the way out when the browser did not open (Windows, 11-30: no browser, no
@@ -42368,13 +42368,16 @@ document.getElementById('acct-cancel').addEventListener('click', async () => {
   const note = document.getElementById('acct-add-note');
   try {
     const res = await fetch('/api/connect/cancel', { method: 'POST' });
-    // kosmos#11265: a stopped sign-in's code is no use to the next one. Only once the stop is accepted: a stop that
-    // did not reach Kosmos leaves the sign-in waiting, with the person's code still in the field.
-    if (res.ok) document.getElementById('acct-code').value = '';
     /* The receipt is said here, not left to the poll: cancel lands the
        engine on idle, which paints nothing, and a person who just pressed
-       the one exit they could find needs to see that it worked. */
-    note.textContent = 'Stopped. Nothing changed; start the sign-in again whenever you like.';
+       the one exit they could find needs to see that it worked. A refusal is said too (kosmos#11265): the sign-in is
+       still waiting, so "Stopped" would be untrue, and the code stays in the field. */
+    if (res.ok) {
+      document.getElementById('acct-code').value = '';
+      note.textContent = 'Stopped. Nothing changed; start the sign-in again whenever you like.';
+    } else {
+      note.textContent = 'Kosmos did not stop it. It is still waiting; try again.';
+    }
   } catch { note.textContent = 'We could not reach Kosmos to stop it. It is still waiting; try again.'; }
   ACCT_FLOW_LAST = null;
   // #4275: the poll paints the stop and then ends itself; start it if nothing is polling.

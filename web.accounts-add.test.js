@@ -175,7 +175,11 @@ test('#727/#770: one provider at a time, a key field the row sizes, an exit at b
   assert.match(flow, /<button class="btn" id="acct-cancel" type="button">Stop this sign-in<\/button>/, 'the exit is a button at button size');
   assert.doesNotMatch(flow, /class="linkish" id="acct-cancel"/);
   assert.ok(flow.indexOf('id="acct-cancel"') > flow.indexOf('id="acct-code-row"'), 'the exit sits under the code row in its own row, shown whether or not a code is wanted');
-  const cancel = PAGE.slice(PAGE.indexOf("getElementById('acct-cancel').addEventListener"), PAGE.indexOf("getElementById('acct-cancel').addEventListener") + 700);
+  /* kosmos#11265: bounded at the handler's own end, not a fixed byte count, so a comment added inside it cannot push the
+     receipt out of the window (the same fix the #1656 test made for its neighbour). */
+  const cancelAt = PAGE.indexOf("getElementById('acct-cancel').addEventListener");
+  const cancel = PAGE.slice(cancelAt, PAGE.indexOf('\n});', cancelAt));
+  assert.ok(cancelAt > -1 && cancel.length > 100, 'the Stop handler moved; restate this pin');
   assert.match(cancel, /note\.textContent = 'Stopped\. Nothing changed; start the sign-in again whenever you like\.'/);
 });
 

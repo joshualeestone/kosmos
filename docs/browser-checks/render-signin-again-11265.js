@@ -61,9 +61,11 @@ function chk(ok, label, extra) {
     let startsInto = 'idle';
     let cancelEnds = true;      // false: the stop is accepted but the next polls still read the live step
     let cancelFails = false;    // true: the stop request never reaches Kosmos
+    let cancelRefused = false;  // true: Kosmos answers the stop with an error
     await p.route('**/api/connect/start', (route) => { phase = startsInto; route.fulfill({ json: { ok: true } }); });
     await p.route('**/api/connect/cancel', (route) => {
       if (cancelFails) return route.abort();
+      if (cancelRefused) return route.fulfill({ status: 500, json: { error: 'no' } });
       if (cancelEnds) phase = 'idle';
       return route.fulfill({ json: { ok: true } });
     });
@@ -133,7 +135,7 @@ function chk(ok, label, extra) {
     await p.waitForTimeout(300);
     chk(await codeVal() === '', 'arm 2: closing the box empties the code field', JSON.stringify(await codeVal()));
     phase = 'idle';
-    await p.waitForTimeout(1500);   // past the next poll: the first sign-in is over
+    chk(await flowGone(), 'arm 2: the first sign-in ends (the poll reads idle)');
     const sayBefore = await p.textContent('#acct-flow-say');
     chk(sayBefore.length > 0, 'arm 2 control: the first sign-in\'s line is still in the hidden panel', JSON.stringify(sayBefore));
     await openFor('/sandbox/accounts/bea', 'bea@example.com');
@@ -154,6 +156,15 @@ function chk(ok, label, extra) {
     chk(await p.isVisible('#acct-code'), 'arm 3a: the code step is still showing');
     chk(await codeVal() === '888888', 'arm 3a: and the code is still in the field', JSON.stringify(await codeVal()));
     cancelFails = false;
+
+    // Arm 3a2: a Stop Kosmos refuses is said as a refusal, not "Stopped", and the code stays.
+    cancelRefused = true;
+    await p.click('#acct-cancel');
+    const refusedSaid = await p.waitForFunction(() => /did not stop it/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(refusedSaid, 'arm 3a2: a refused Stop says the sign-in is still waiting', JSON.stringify(await p.textContent('#acct-add-note')));
+    chk(!/^Stopped/.test(await p.textContent('#acct-add-note')), 'arm 3a2: and does not say Stopped');
+    chk(await codeVal() === '888888', 'arm 3a2: and the code is still in the field', JSON.stringify(await codeVal()));
+    cancelRefused = false;
 
     // Arm 3b: Stop this sign-in empties the field itself, as soon as the stop is accepted. The polls still read the live
     // code step here, so the ended branch (which also empties it) cannot be what passes this arm.
