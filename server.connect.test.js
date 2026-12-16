@@ -1959,6 +1959,16 @@ test('kosmos#8783: the cloud code step brings the sign-in box into view when dra
   assert.equal(waiting.reveals, 0, 'CONTROL: a step with no code field does not scroll');
 });
 
+test('kosmos#11249: a failed sign-in is brought into view once, and a repeat poll of the same failure does not scroll', () => {
+  const stuck = { phase: 'stuck', because: 'the sign-in closed before Claude finished. Try again to start a new one' };
+  const first = connectHarness(stuck);
+  assert.equal(first.reveals, 1, 'the failure was drawn without bringing its reason into view');
+  first.paint(stuck);
+  assert.equal(globalThis.__reveals(), 1, 'a repeat poll must not scroll again (it would fight the person)');
+  first.paint({ ...stuck, because: 'Claude said the sign-in failed. Try again to start a new one' });
+  assert.equal(globalThis.__reveals(), 2, 'a different reason is brought into view');
+});
+
 test('kosmos#8783: the late link (a tick after the code step) brings the box into view again, once per new link (never on a repeat poll)', () => {
   const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   const script = raw.match(/<script>([\s\S]*?)<\/script>/)[1];

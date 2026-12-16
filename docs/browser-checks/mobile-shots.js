@@ -3925,8 +3925,7 @@ const SCREENS = [
     await page.evaluate(() => {
       FR_CONN_LAST = null;
       frPaintConnect({ phase: 'stuck', platform: 'darwin', canRunClaude: true, canInstallClaude: true, tail: null,
-        because: 'the sign-in closed before Claude finished. Try again to start a new one' });
-      document.getElementById('fr-sub').scrollIntoView({ block: 'center' });
+        because: 'the sign-in closed before Claude finished. Try again to start a new one' });   // the page brings the box into view itself (#11249)
     });
     await page.waitForTimeout(600);
   },
