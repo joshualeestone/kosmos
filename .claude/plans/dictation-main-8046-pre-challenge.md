@@ -19,12 +19,30 @@ reached main as one squashed commit (#11101).
 was then read, not looped to convergence: two blind subagent reads and three outside reads by Scorpion, a Kosmos agent
 who did not write the code. No BLOCKER in any of them. Every finding and its outcome is numbered in the plan.
 
-1. **Opus subagent, the rebuilt diff (4be49f5f25):** 2 WARNING, fixed; 2 NIT, one fixed, one accepted.
-2. **Sonnet subagent, the fixes (2ae3b9557e):** 2 WARNING, one fixed, one declined (the app would already have ended
-   there); 3 NIT handled.
-3. **Scorpion, 166320922a:** 3 WARNING and 2 NIT, all fixed.
-4. **Scorpion, the fix commit:** 1 NIT, fixed.
-5. **Scorpion, 166320922a..f579827144** (the one-time question included): clean.
+### Per-Iteration Breakdown
+
+**Round 1 (Opus subagent), the rebuilt diff, 4be49f5f25:** no BLOCKER.
+- [WARNING] the second tap of a double tap on Send opened the microphone that had taken the arrow's place. Fixed.
+- [WARNING] the wiring in ChatScreen had no test. Fixed: ChatDictationScreenTest.
+- [NIT] two quick taps before the first permission dialog asked twice. Fixed.
+- [NIT] with TalkBack, choosing Reply while listening is announced and the microphone can hear it. Accepted, as the iPhone.
+
+**Round 2 (Sonnet subagent), those fixes, 2ae3b9557e:** no BLOCKER.
+- [WARNING] a permission answer arriving after the chat changed acted on the new chat. Fixed.
+- [WARNING] a permission request that throws would leave the flag set. Declined: nothing catches it, so the app ends there.
+- [NIT] three: the double ask and the double tap's clock are now tested; a tap ignored after a send stays silent.
+
+**Round 3 (Scorpion), 166320922a:** no BLOCKER.
+- [WARNING] nothing on screen said the default speech service may send the words to its maker. Fixed: a line, drawn.
+- [WARNING] a tap meant as Stop just after listening ended started it again. Fixed.
+- [WARNING] the background, leaving, another chat and a granted permission were untested on the screen. Fixed.
+- [NIT] a phone with only an on-device recognizer was told it has none; a comment named a wrong label. Both fixed.
+
+**Round 4 (Scorpion), the fix commit:** no BLOCKER, no WARNING.
+- [NIT] with only an on-device recognizer, its language error was reported as no speech service. Fixed.
+
+**Round 5 (Scorpion), 166320922a..f579827144, the one-time question included:** no BLOCKER, no WARNING. Two facts to write
+down, both now in the plan: the yes is the phone's, not the account's; a passing on-device failure brings the question.
 
 **Not read by anyone else:** d8a127f2db, which changes only ChatDictationScreenTest. No app code has changed since
 f579827144. This proof's `validation: passed` is the validation helper's own pass, not the Android suite, which is below.
