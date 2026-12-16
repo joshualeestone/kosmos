@@ -101,3 +101,17 @@ test('#11207: a read that lands during a save does not leave the old position dr
   await new Promise((r) => setImmediate(r));
   assert.equal(h.look().checked, 'true');
 });
+
+test('#11207: a refused save that a read overtook still says it was not saved', async () => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const h = harness(async (init) => {
+    if (init.method === 'PUT') { await held; return { status: 400, body: { error: 'x' } }; }
+    return { body: { on: false, ok: true } };
+  });
+  const press = h.P.marketSettingClick();
+  await h.P.refreshMarketSetting();
+  release();
+  await press;
+  assert.deepEqual(h.look(), { hidden: false, checked: 'false', msg: 'We could not save that setting.' });
+});

@@ -42809,9 +42809,9 @@ async function marketSettingClick() {
     const on = document.getElementById('mkt-toggle').getAttribute('aria-checked') !== 'true';
     const res = await fetch('/api/marketplace-setting', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
     const body = await res.json().catch(() => null);
-    if (mine !== MARKET_SET_EPOCH) { refreshMarketSetting(); return; }   // a newer read is out: ask the board again
-    if (!res.ok) { msg.textContent = 'We could not save that setting.'; return; }
-    marketSettingPaint(body);
+    if (mine !== MARKET_SET_EPOCH) await refreshMarketSetting();   // a newer read is out: ask the board again
+    else if (res.ok) marketSettingPaint(body);
+    if (!res.ok) msg.textContent = 'We could not save that setting.';
   } catch { msg.textContent = 'We could not save that setting.'; }
   finally { MARKET_SET_SAVING = false; }
 }
