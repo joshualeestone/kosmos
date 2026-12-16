@@ -31,6 +31,10 @@ A place further on re-reads rows already shown, and merging by id removes the re
 - The deleted post stays on screen until the room is reopened: the 400 carries no code, so the app cannot be sure it means that row (#10664's gap).
 - A refused place that is not plain ISO in Z is not compared; the next newest page's place is taken.
 - No archive piece: Android has no archive view.
+- Android remembers only that a place was refused (`placeLost`), where the iPhone remembers which one. So after a page the
+  Mac could not read whole, Android may read again rows already shown. It never skips any.
+- When an earlier page holds a row already shown, the copy shown stays, so a "Replaced by a later message" mark (#11180) that
+  came since is not drawn. That is the Android half of kosmos#11248.
 
 ## Weakest part
 
