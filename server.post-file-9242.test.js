@@ -222,7 +222,7 @@ test('#9242 review 3: a room post attaches from the room\'s own project folder, 
   const ok = await post({ project: 'room-9242', text: 'the mockup', file: inRoom });
   assert.ok(ok.json.delivery && ok.json.delivery.id, ok.text);
   const inSide = write(path.join(SIDEDIR, 'private-plan.md'), '# not for this room\n');
-  await refused({ project: 'room-9242', text: 'x', file: inSide }, /another of your projects, and a room post can attach only from your Files folder or this room's own project folder/);
+  await refused({ project: 'room-9242', text: 'x', file: inSide }, /another of your projects, and a message to a project can attach only from your Files folder or that project's own folder/);
   // CONTROL: reply --file's own rule is unchanged: the same file goes to the person.
   const asReply = replyfile.attach(WHO, inSide, {});
   assert.equal(asReply.ok, true, JSON.stringify(asReply));

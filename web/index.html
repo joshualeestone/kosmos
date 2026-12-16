@@ -83402,13 +83402,14 @@ function tkActRowsHtml(events, p, now) {
     const when = Number.isFinite(at) ? agoWords(now - at) : '';
     /* kosmos#11297: a message's files, drawn as a room post's are (pjAttachmentCards: a thumbnail for a picture, a click
        opens it full page). A message sent with no words carries the file names as its text, which the cards already
-       say, so its words are left out (pjWords), and so is the colon they would follow. */
-    const files = ev && ev.kind === 'said' && (Array.isArray(ev.attachments) || ev.attachment) ? pjFiles(ev) : [];
-    const said = files.length ? Object.assign({}, ev, { text: pjWords(ev) }) : ev;
-    const words = files.length && !said.text ? what(said).replace(/:\s*$/, '') : what(said);
+       say, so its words are left out (pjWords), and so is the colon they would follow. Only when a card is drawn: a file
+       the cards leave out leaves the words as they are. */
+    const cards = ev && ev.kind === 'said' && (Array.isArray(ev.attachments) || ev.attachment) ? pjAttachmentCards(ev) : '';
+    const said = cards ? Object.assign({}, ev, { text: pjWords(ev) }) : ev;
+    const words = cards && !said.text ? what(said).replace(/:\s*$/, '') : what(said);
     return '<div class="tkact"><time datetime="' + esc(String(ev.at)) + '">' + esc(when) + '</time>'
       + '<span class="tkact-what">' + words + '</span>'
-      + (files.length ? '<span class="tkact-files">' + pjAttachmentCards(ev) + '</span>' : '') + '</div>';
+      + (cards ? '<span class="tkact-files">' + cards + '</span>' : '') + '</div>';
   };
   const quiet = (ev) => ev && ev.kind === 'run' && ev.unchanged === true && ev.late !== true && !(Number(ev.missedBefore) >= 1);   // kosmos#5920: a recovery is never folded away
   const out = [];

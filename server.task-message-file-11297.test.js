@@ -151,6 +151,61 @@ test('kosmos#11297: files with no words are a message, their names standing in f
   assert.deepEqual(row.attachments.map((x) => x.name), ['before.jpg', 'after.jpg']);
 }));
 
+test('kosmos#11297: names too long to stand in for the words give their count, never a refusal for words nobody typed', () => withLeo(async () => {
+  /* Ten names can pass the message limit only where a name may be 255 UTF-16 units (Windows); this Mac caps a name at 255
+     bytes. So the limit the route reads is lowered for this one message. */
+  const was = tasks.MESSAGE_MAX;
+  tasks.MESSAGE_MAX = 20;
+  try {
+    const a = write(path.join(FILES, 'a-rather-long-name.png'), 'png-a');
+    const b = write(path.join(FILES, 'another-long-name.png'), 'png-b');
+    const r = await say({ text: '', files: [a, b] });
+    assert.equal(r.code, 200, r.text);
+    assert.equal(saidRows().at(-1).text, '2 files');
+    assert.deepEqual(saidRows().at(-1).attachments.map((x) => x.name), ['a-rather-long-name.png', 'another-long-name.png']);
+  } finally { tasks.MESSAGE_MAX = was; }
+  // CONTROL: at the real limit the same two names stand in themselves.
+  const c = write(path.join(FILES, 'short.png'), 'png-c');
+  const r2 = await say({ text: '', files: [c] });
+  assert.equal(r2.code, 200, r2.text);
+  assert.equal(saidRows().at(-1).text, 'short.png');
+}));
+
+test('kosmos#11297: an agent reading the task later is told where each file is, and never a path outside this project\'s store', () => withLeo(async () => {
+  const src = write(path.join(FILES, 'later.png'), 'png-later');
+  const r = await say({ text: 'for later', files: [src] });
+  assert.equal(r.code, 200, r.text);
+  const id = saidRows().at(-1).attachments[0].id;
+  const rec = attachments.read(id);
+  const read = async () => {
+    const res = await fetch(base + '/api/project/' + PID + '/task/' + N + '/activity?words=1', { headers: { 'x-kosmos-agent-token': LEO_TOKEN } });
+    assert.equal(res.status, 200);
+    return (await res.json()).events.filter((e) => e.kind === 'said' && e.attachments && e.attachments[0].id === id).at(-1);
+  };
+  const ev = await read();
+  assert.ok(ev.words.includes('[attached file: ' + rec.file + ' ('), 'the agent words do not say where the file is: ' + ev.words);
+  // A row naming another store's file (only hand-edited data) gets no path: the store check, not the id, decides.
+  const other = attachments.save('project', 'side-11297', { name: 'secret.png', type: 'image/png', bytes: Buffer.from('s'), by: WHO });
+  taskchat.record(PID, N, { kind: 'said', text: 'forged', attachments: [{ id: other.id, name: 'secret.png' }] });
+  const res2 = await fetch(base + '/api/project/' + PID + '/task/' + N + '/activity?words=1', { headers: { 'x-kosmos-agent-token': LEO_TOKEN } });
+  const forged = (await res2.json()).events.filter((e) => e.kind === 'said' && e.text === 'forged').at(-1);
+  assert.ok(forged, 'the forged row is not read back');
+  assert.equal(forged.words.includes('[attached file:'), false, 'DANGEROUS: a path from another project\'s store: ' + forged.words);
+  // A removed file gets no path either.
+  fs.rmSync(rec.file, { force: true });
+  assert.equal((await read()).words.includes('[attached file:'), false, 'a removed file is still given a path');
+}));
+
+test('kosmos#11297: a text file keeps its lines in the preview the full-page view shows', () => withLeo(async () => {
+  const src = write(path.join(FILES, 'steps.txt'), 'one\ntwo\tthree\x07four');
+  const r = await say({ text: 'the steps', files: [src] });
+  assert.equal(r.code, 200, r.text);
+  const f = saidRows().at(-1).attachments[0];
+  assert.equal(f.kind, 'text');
+  assert.ok(f.preview.includes('one\ntwo\tthree'), 'the line break or tab was lost: ' + JSON.stringify(f.preview));
+  assert.equal(/[\x00-\x08\x0B-\x1F\x7F]/.test(f.preview), false, 'another control character was kept: ' + JSON.stringify(f.preview));
+}));
+
 test('kosmos#11297: a removed file is marked gone on the activity read, so the page says so', () => withLeo(async () => {
   const src = write(path.join(FILES, 'soon-gone.png'), 'png');
   const r = await say({ text: 'look', files: [src] });

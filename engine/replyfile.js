@@ -802,7 +802,7 @@ function attach(sessionName, given, { roster, platform = process.platform, scope
   // other agent's such folder already does).
   const elsewhere = !where && onlyProject ? allowedRoot(sessionName, real, roster, given, { filesDir, projectList, win }) : null;
   if (elsewhere && elsewhere.root && !elsewhere.refused) {
-    return { ok: false, because: 'that file is in another of your projects, and a room post can attach only from your Files folder or this room\'s own project folder' };
+    return { ok: false, because: 'that file is in another of your projects, and a message to a project can attach only from your Files folder or that project\'s own folder' };
   }
   if (!where) return { ok: false, because: NOT_YOURS };
   if (where.refused) return { ok: false, because: where.refused };
