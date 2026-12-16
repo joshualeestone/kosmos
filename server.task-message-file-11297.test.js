@@ -184,7 +184,7 @@ test('kosmos#11297: an agent reading the task later is told where each file is, 
   };
   const ev = await read();
   assert.ok(ev.words.includes('[attached file: ' + rec.file + ' ('), 'the agent words do not say where the file is: ' + ev.words);
-  // A row naming another store's file (only hand-edited data) gets no path: the store check, not the id, decides.
+  // A row naming another project's file (only hand-edited data) gets no path: in this project's store it reads gone.
   const other = attachments.save('project', 'side-11297', { name: 'secret.png', type: 'image/png', bytes: Buffer.from('s'), by: WHO });
   taskchat.record(PID, N, { kind: 'said', text: 'forged', attachments: [{ id: other.id, name: 'secret.png' }] });
   const res2 = await fetch(base + '/api/project/' + PID + '/task/' + N + '/activity?words=1', { headers: { 'x-kosmos-agent-token': LEO_TOKEN } });
