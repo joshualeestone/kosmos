@@ -1967,6 +1967,10 @@ test('kosmos#11249: a failed sign-in is brought into view once, and a repeat pol
   assert.equal(globalThis.__reveals(), 1, 'a repeat poll must not scroll again (it would fight the person)');
   first.paint({ ...stuck, because: 'Claude said the sign-in failed. Try again to start a new one' });
   assert.equal(globalThis.__reveals(), 2, 'a different reason is brought into view');
+  const old = connectHarness({ phase: 'idle' });
+  old.paint(stuck, { arriving: true });
+  assert.match(old.els['fr-sub'].innerHTML, /closed before Claude finished/i, 'an old failure is still drawn');
+  assert.equal(globalThis.__reveals(), 0, 'an old failure met on arriving at the step must not move the page');
 });
 
 test('kosmos#8783: the late link (a tick after the code step) brings the box into view again, once per new link (never on a repeat poll)', () => {
