@@ -221,6 +221,6 @@ options and USB debugging, and connect it with a cable.
 - **If step 4 shows an address bar with no message after both updates:** first check that the Mac
   runs the update carrying relay #161. Then, with the phone connected, open `chrome://inspect` in
   Chrome on the Mac and look at the sign-in page's console. (#4090, #2854)
-- **Three checks that need the cable, after both updates** (android README, #4113): an open without
+- **Two checks that need the cable, after both updates** (android README, #4113): an open without
   the app's own code shows a URL bar; a refused open does nothing. The exact commands are in
   `android/README.md`, "Not yet seen on a device".
