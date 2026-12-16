@@ -36175,6 +36175,9 @@ function acctFlowPaint(st) {
     note.classList.remove('is-connected');
     note.textContent = (st && st.because)
       ? pjSentence(st.because) : 'That sign-in did not finish. Nothing changed; you can try again.';
+  } else if (phase === 'idle' && /could not confirm the sign-in stopped/.test(note.textContent)) {
+    // kosmos#11265: a Stop the engine could not confirm, and the poll now shows it did stop.
+    note.textContent = 'Stopped. Nothing changed; start the sign-in again whenever you like.';
   }
 }
 function acctFlowWatch() {
