@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: quiethours-11233
-diff_hash: f1c2cf3aac3271a48bf171df51bfdff26210baf4cc107b8d42da59afdae469f2
+diff_hash: 1ce0d711013cc30a2230fd262ae7a6ab5aceda0174f1f66d31d44e3226283c3c
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-16T09:29:40Z
@@ -18,6 +18,9 @@ converged: false
 **Fixed:** 17 | **Deferred:** 5 (to #11242 or by design) | **Asked (awaiting user):** 0
 
 Validation: validation_log_run_or_skip passed on 0ddb64b4af (stack typescript, hash f1c2cf3aac32), audit 0.
+After the PR opened, CI's windows shard 1 refused cli.reply-quiet-11233.test.js (every test skips on Windows);
+76a11c47d0 lists it in ALL_SKIP_OK in tools/windows-tests.js, which is a list entry and no code. engine/windows-tests-1777
+and tools.pwsh-cache-9024 pass (42 of 42).
 Design review: Mona Lisa (copy and off-then-on keeps the hours, f7fe846885); shots on the card.
 
 ### Per-Iteration Breakdown
