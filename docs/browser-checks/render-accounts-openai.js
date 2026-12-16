@@ -331,7 +331,7 @@ let failed = 0;
       JSON.stringify(otherRow));
     /* kosmos#10943: the default's control reads Remove (removing it sticks), with its own confirm and a spoken name
        that starts with the visible word. The non-default arm above still reads Disconnect. */
-    say('#2684/#10943: the DEFAULT Claude account offers a live, wired Remove (clears its sign-in, keeps the folder)',
+    say('#2684/#10943: the DEFAULT Claude account offers a live, wired Remove (clears its details, keeps the folder and any saved sign-in)',
       defaultRow.length > 0 && defaultRow.every((b) => !b.disabled && !b.ariaDisabled && b.forgets && /^Remove$/.test(b.label)
         && b.confirm === 'Remove it?' && /^Remove main@example\.com/.test(b.name)),
       JSON.stringify(defaultRow));

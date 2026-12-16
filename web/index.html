@@ -35724,7 +35724,7 @@ async function paintAccounts(opts) {
               (done, all) => { btn.textContent = 'Moving ' + done + ' of ' + all + '…'; armLabel(true); }, mv.stopped, report) || '');
           } catch { movedSaid = 'We could not finish moving the agents.'; }
           /* Review 2.2: remove only once EVERY agent is on the new account. One still restarting would otherwise be left
-             running on a folder whose sign-in was just cleared. */
+             running on a folder whose account was just removed. */
           if (!report.allMoved) {
             throw new Error((movedSaid ? movedSaid + ' ' : '') + 'This account was not removed, because not every agent has finished moving. '
               + 'Press Remove again once they have.');

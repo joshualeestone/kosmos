@@ -19407,14 +19407,13 @@ const server = http.createServer(async (req, res) => {
      ~/.claude.json; Claude's saved sign-in (.credentials.json, or the Mac's Keychain) stays, on purpose (#2684: removing
      it here must not sign the person out of Claude in their own terminal). So say that, and say how to sign out. */
   const CLAUDE_STAYS_SIGNED_IN = 'This does not sign Claude out: any saved sign-in stays on this computer, with the Claude folder and any history in it. '
-    + 'To sign Claude out too, run claude auth logout in a terminal; that also signs out any agent still running on the main Claude folder.';
+    + 'To sign Claude out too, run claude auth logout in a terminal on the computer running Kosmos; that also signs out any agent still running on the main Claude folder.';
 
   /* #2684: the recovery clause for a CLAUDE DEFAULT removal (disconnect or delete).
      The `.claude` folder is KEPT and the stopped agents' launch files already point
      at it, so they ARE on the removed list (restorable) AND their folder still
-     exists -- recovery is a fresh sign-in in place, not a re-add "under the same
-     name" (there is no rename) and not "needs a different account" (the folder is
-     there). Passed to withStopNote only when the row is the default. */
+     exists -- recovery is another Claude account (signed in there, or a move), not a
+     re-add "under the same name" (there is no rename). Passed to withStopNote only when the row is the default. */
   const claudeDefaultRecovery = (one) =>
     /* kosmos#10943 review 3: Kosmos shows no account on the main folder now (and a removed account written back stays
        hidden), so an agent put back there needs one first. kosmos#11291: not because the sign-in is gone; it is not. */
@@ -20270,7 +20269,7 @@ const server = http.createServer(async (req, res) => {
               : 'That account was already gone from this computer.',
             accounts: accounts.list(),
             /* #2684: the default delete also keeps the folder (Claude clears only the
-               identity), so its stopped agents recover by a fresh sign-in in place. */
+               identity), so its stopped agents get the default's own recovery clause. */
           }, stopReport, false, gone.wasDefault ? claudeDefaultRecovery : undefined));
           return;
         }
@@ -20324,11 +20323,11 @@ const server = http.createServer(async (req, res) => {
               ? (out.sticks === false
                 /* Review 2.3: the removal could not be remembered (or there was no account to remember), so no promise
                    that it stays removed. */
-                ? 'That account is off the list. ' + CLAUDE_STAYS_SIGNED_IN + ' '
-                  + 'We could not save that it was removed, so if a Claude session on this computer adds it back, it will show again.'
+                ? 'That account is off the list. We could not save that it was removed, so if a Claude session on this computer adds it back, it will show again. '
+                  + CLAUDE_STAYS_SIGNED_IN
                 : 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
-                + CLAUDE_STAYS_SIGNED_IN + ' '
-                + 'If a Claude session on this computer adds it back, it stays hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.')
+                + 'If a Claude session on this computer adds it back, it stays hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos. '
+                + CLAUDE_STAYS_SIGNED_IN)
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')
