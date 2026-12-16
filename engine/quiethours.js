@@ -63,19 +63,21 @@ function endsAt(now = Date.now(), s = store.readSettings()) {
 
 function hourWord(h) { return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? 'am' : 'pm'); }
 
-/** When quiet hours hold at `now`, the hour they end on the person's clock ('7am', '3:30am'); else null. */
-function endWord(s, now) {
-  const end = endsAt(now, s);
-  if (end === null) return null;
+/** The end instant `end` as an hour on the person's clock ('7am', '3:30am'). */
+function wordAt(s, end) {
   const c = clockIn(zoneOf(s))(end);
   return c.minute === 0 ? hourWord(c.hour) : hourWord(c.hour).replace(/(am|pm)$/, ':' + String(c.minute).padStart(2, '0') + '$1');
 }
+function endWord(s, now) {
+  const end = endsAt(now, s);
+  return end === null ? null : wordAt(s, end);
+}
 
-/** kosmos#11233 slice 3: the line `kosmos reply --status` adds while quiet hours hold, or null. */
-function statusSentence(s = store.readSettings(), now = Date.now()) {
-  const word = endWord(s, now);
-  if (word === null) return null;
-  return 'It is your person\'s quiet hours until ' + word + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone until then.';
+/** kosmos#11233 slice 3: what `kosmos reply --status` adds while quiet hours hold, { until, text }, or null. */
+function quietStatus(s = store.readSettings(), now = Date.now()) {
+  const end = endsAt(now, s);
+  if (end === null) return null;
+  return { until: end, text: 'It is your person\'s quiet hours until ' + wordAt(s, end) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.' };
 }
 
 /** The sentence an agent is told when the push for its answer is held for quiet hours, or null when they do not hold
@@ -86,4 +88,4 @@ function heldSentence(s = store.readSettings(), now = Date.now()) {
   return 'It is your person\'s quiet hours until ' + word + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.';
 }
 
-module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence, statusSentence };
+module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence, quietStatus };
