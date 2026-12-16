@@ -7,7 +7,7 @@
   subscribe routes. If that origin ever changes, change it here and nowhere else,
   and move /.well-known/assetlinks.json with it.
 
-    launchUrl        the URL the TWA opens full-screen
+    launchUrl        the sign-in page the app opens (MainActivity)
     hostName         the verified host for deep-link / asset-link matching
     assetStatements  the Digital Asset Links relation to that same host
 -->

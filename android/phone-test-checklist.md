@@ -4,6 +4,11 @@ This is one short script for trying the Kosmos app on your phone, in the order y
 things. Each step says what you should see, and what to send us if you see something else. A
 screenshot is always enough: press the power and volume-down buttons together.
 
+> **Written for the app before #8046**, when it opened Kosmos in Chrome. Since then the app opens
+> natively, and the old Chrome launcher was removed in #11304. Steps that expect your board to open
+> full screen with no address bar describe that older app: today "Open my Kosmos" opens with the
+> address bar, which is expected, not a fault.
+
 Some steps depend on updates that are not switched on yet, so they are marked:
 
 - **Wait for the server update**: one Kosmos+ server update, ready now, which you switch on when
