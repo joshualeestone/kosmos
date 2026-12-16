@@ -3255,32 +3255,37 @@ function fromRestore(g) {
   if (!g || g.byBirth || g.job !== 'no') return false;
   try {
     const ra = require('./restoredagents');
-    return ra.isHere() && ra.known(g.name) === false;
+    // isHere reads a mark it cannot look at as restored, and known reads a damaged profile as none: both asked again here.
+    if (!ra.isHere() || !fs.lstatSync(path.join(path.dirname(store.ROOT), require('./restoreworld').RESTORED_MARK)).isFile()) return false;
+    try { JSON.parse(fs.readFileSync(store.profilePath(g.name), 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') return false; }
+    return ra.known(g.name) === false;
   } catch { return false; }
 }
 
 /* Moves such a folder out of the agents' folder into this Kosmos's own, `old-guide-` and a random end, so the guide can
    be made under its name. Never deleted. The new guide shows the old one's messages with the person, which are stored by
-   name; its Claude session and its own notes stay in the folder set aside. Returns the folders moved (carryFiles), or
-   null when one could not be. */
+   name; its Claude session and its own notes stay in the folder set aside. False when one could not be moved. */
+const OLD_GUIDE = 'old-guide-';
 function setAsideRestoredGuides(deps) {
-  const moved = [];
   for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
     const g = existingGuide(candidate, deps);
     if (!fromRestore(g)) continue;
     try {
-      const to = path.join(path.dirname(store.ROOT), 'old-guide-' + require('node:crypto').randomBytes(4).toString('hex'));
+      const to = path.join(path.dirname(store.ROOT), OLD_GUIDE + require('node:crypto').randomBytes(4).toString('hex'));
       fs.renameSync(guideFolder(g.name), to);
-      moved.push(to);
-    } catch { return null; }
+    } catch { return false; }
   }
-  return moved;
+  return true;
 }
 
 /* What the old guide made for the person goes into the new one's Files folder, where they see it and the next backup
-   takes it. Never over a file already there; what cannot be moved stays in the folder set aside. */
-function carryFiles(folders, agentName) {
+   takes it. Every folder set aside is looked at, not only this try's: a guide can be refused after the move (no runner
+   for the first model) and made by a later try. Never over a file already there; what cannot be moved stays. */
+function carryFiles(agentName) {
   const real = (d) => { try { return fs.lstatSync(d).isDirectory(); } catch { return false; } };
+  const here = path.dirname(store.ROOT);
+  let folders = [];
+  try { folders = fs.readdirSync(here).filter((n) => n.startsWith(OLD_GUIDE)).map((n) => path.join(here, n)).filter(real); } catch { /* none */ }
   const dir = folders.length ? guideFolder(agentName) : null;
   if (!dir || !real(dir)) return;
   const to = path.join(dir, 'Files');
@@ -3386,8 +3391,7 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
   try { connected = !!hasConnectedAccount(); } catch { connected = false; }
   if (!connected) return { seeded: false, reason: 'no connected account to run the assistant on' };
   /* kosmos#11282: only now, with a model to run one on. Not final: the next try moves it. */
-  const oldGuides = setAsideRestoredGuides(deps);
-  if (!oldGuides) return { seeded: false, state: 'unclear', reason: 'the setup guide that came back from the backup could not be set aside' };
+  if (!setAsideRestoredGuides(deps)) return { seeded: false, state: 'unclear', reason: 'the setup guide that came back from the backup could not be set aside' };
 
   let out;
   let name;
@@ -3467,7 +3471,7 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
 
   const avatarCopied = copyGuideAvatar(out.name || name, avatarDir);
   const marked = markGuideFolder(out.name || name);
-  carryFiles(oldGuides, out.name || name);   // kosmos#11282
+  carryFiles(out.name || name);   // kosmos#11282
   return { seeded: true, name: out.name || name, avatarCopied, marked };
 }
 
