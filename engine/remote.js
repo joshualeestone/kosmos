@@ -482,13 +482,13 @@ const DEFAULT_RELAY = 'relay.kosmosplus.com:8443';
 const DEFAULT_COORDINATOR = 'https://login.kosmosplus.com';
 const COORDINATOR = () =>
   process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR || DEFAULT_COORDINATOR;
+/* The host name of an address, lowercased, without a trailing dot; null when it is not a URL. communitysend uses it too. */
+const addressHost = (u) => { try { return new URL(String(u)).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return null; } };
 /* kosmos#11280: whether this board signs in to the production coordinator, judged by host name, as communitysend's
    ownerLinkProdHost does: case, a trailing slash, a port or a trailing dot do not make production read as another
    coordinator. An address that is not a URL is not production here (nothing can sign in there, so it gets no relay);
    communitysend's owner-link guard counts it as production, its safe side. The relay default and the shipped
    coordinator keys (serviceKeys, expectedCoordinatorKeys) all ask this one function. */
-/* The host name of an address, lowercased, without a trailing dot; null when it is not a URL. communitysend uses it too. */
-const addressHost = (u) => { try { return new URL(String(u)).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return null; } };
 const productionCoordinator = () => {
   const h = addressHost(COORDINATOR());
   return h !== null && h === addressHost(DEFAULT_COORDINATOR);
