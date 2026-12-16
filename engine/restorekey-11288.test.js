@@ -74,6 +74,13 @@ test('a key another process made in between is the one answered, never written o
   assert.equal(rk.read({ dataRoot }).fingerprint, plain(theirs.code));
 });
 
+test('the folder is flushed too, after the file and before the code is given out', () => {
+  const sw = require('./securewrite'), real = sw.syncDir, dataRoot = root(), seen = [];
+  sw.syncDir = (d) => { seen.push([d, fs.existsSync(file(dataRoot))]); return real(d); };
+  try { rk.make({ org: 'acme', dataRoot }); } finally { sw.syncDir = real; }
+  assert.deepEqual(seen, [[dataRoot, true]]);
+});
+
 test('a write that fails gives out no code and leaves nothing behind', () => {
   const dataRoot = root(), sync = fs.fsyncSync;
   fs.fsyncSync = () => { throw Object.assign(new Error('no space at ' + dataRoot), { code: 'ENOSPC' }); };
@@ -117,7 +124,7 @@ test('it is removed only by its own code, and a folder it cannot be written to g
   assert.notEqual(plain(rk.make({ org: 'acme', dataRoot }).code), fp, 'a new one is a new key');
   const notAFolder = path.join(root(), 'a-file');
   fs.writeFileSync(notAFolder, 'x');
-  assert.throws(() => rk.make({ org: 'acme', dataRoot: notAFolder }), (e) => Object.values(rk.SAY).includes(e.message));
+  assert.throws(() => rk.make({ org: 'acme', dataRoot: notAFolder }), (e) => e.message === rk.SAY.notSaved || e.message === rk.SAY.notNow);
 });
 
 test('no backup takes it and no last good copy is kept of it', () => {
