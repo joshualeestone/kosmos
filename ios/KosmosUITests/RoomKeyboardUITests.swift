@@ -25,10 +25,10 @@ final class RoomKeyboardUITests: XCTestCase {
     }
 
     // KOSMOS_SAMPLE_ROOM_SCROLLUP moves the reader up the room 3 s after opening, then a short real drag ends the move as a person's
-    // does. kosmos#7872: the debug scroll names Post 181 as the row the list is pinned to, and as iOS measured the rows above, that
-    // row came to rest 274 pt below the screen (CI run 49700407906). iOS then put it at the bottom of the shorter list just before
-    // the keyboard's notice, moving the reader 542 pt, past every row the keyboard hold could still read. A drag leaves the pin on
-    // the row at the bottom of the screen; nothing in the app pins a post by name.
+    // does. kosmos#7872: the debug scroll names Post 181 as the row the list is pinned to, and that row came to rest 241 pt below the
+    // screen (CI run 49700407906). iOS then put it at the bottom of the shorter list just before the keyboard's notice, moving the
+    // reader 542 pt (241 and the keyboard's 301), past every row the keyboard hold could still read. Nothing in the app pins a post
+    // by name; a person's drag does, and in the drag check below that was the row at the bottom of the screen.
     func testRoomReadHigherUpStaysWhereItWas() throws {
         let app = Self.launch(["KOSMOS_SAMPLE_ROOM_SCROLLUP": "40", "KOSMOS_SAMPLE_TRACE": "1"])
         let box = Self.box(app)
@@ -58,8 +58,8 @@ final class RoomKeyboardUITests: XCTestCase {
             return still
         }
         guard let jumped = stillRow() else { XCTFail("no post on screen after the scroll up"); return }
-        // The drag: 120 pt down the posts, held at its end so it does not fling. It must move the list, or the pin is still the
-        // debug scroll's and this is not a person's move.
+        // The drag: 120 pt down the posts, held at its end so it does not fling. It must move the list, or this
+        // is not a person's move. Which row is pinned after it is in the trace (ios/tools/ui-sample.sh prints it on a pass too).
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let x = app.frame.midX, y = (top + box.frame.minY) / 2
         origin.withOffset(CGVector(dx: x, dy: y - 60)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: y + 60)),

@@ -817,6 +817,30 @@ killed_once_report() {
   printf '%s\n' "$killed_once" | sed 's/^/KILLED ONCE /; s/$/: a try ended with no result line (killed mid-test), then a retry had a result (kosmos#11064)/'
 }
 # kosmos#11064 END
+# kosmos#7872: the room's read-higher-up check went red now and then, so its pass alone says little. On a pass too, its part of the
+# app's scroll trace: which row the list is pinned to, each jump, and the rows on the screen when the keyboard starts. The trace
+# names no tests; that check's launches are the ones where the debug scroll pins p181. A jump's stack is left out. Never a verdict.
+room_check="RoomKeyboardUITests testRoomReadHigherUpStaysWhereItWas"
+pin_lines() {
+  awk 'function out() { if (seg ~ /room anchor p181\n/) printf "%s", seg; seg = "" }
+       / room shown$/ { out() }
+       / room anchor | keyboard hold: / { sub(/ by [$].*/, ""); seg = seg "    " $0 "\n" }
+       END { out() }' "$1"
+}
+pin_report() {
+  local app bid data
+  grep -q -F "Test Case '-[KosmosUITests.$room_check]' passed" "$log" || return 0
+  app="$(find "$appdir" -maxdepth 2 -name Kosmos.app -type d 2>/dev/null | head -1)"
+  bid="$([ -n "$app" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
+  data="$([ -n "$bid" ] && xcrun simctl get_app_container "$udid" "$bid" data 2>/dev/null)"
+  if [ -n "$data" ] && [ -s "$data/Documents/trace.txt" ]; then
+    echo "  $room_check: the pinned row, jumps and rows on the screen (kosmos#7872):"
+    pin_lines "$data/Documents/trace.txt"
+  else
+    echo "  (no scroll trace from the app for $room_check)"
+  fi
+  return 0
+}
 # kosmos#7348: the design shots, whatever the verdict below (a shot of a failed run is still worth a look).
 # Only in a run that holds the design-shot class: the other half would export every kept attachment to find none.
 # Both bundles: after a relaunch (kosmos#10478) the first run's bundle is result-launch1.xcresult and holds the shots
@@ -845,6 +869,7 @@ if [ "$rc" -eq 0 ] && [ "$ran" -eq "$want" ] && [ "$failed" -eq 0 ] && [ -z "$sh
   flaky_report
   timedout_report
   killed_once_report
+  pin_report
   # kosmos#7348: name them and why, since the log is deleted with the run.
   sed -n 's/.*-\[KosmosUITests\.\([A-Za-z0-9_]* [A-Za-z0-9_]*\)\] : Test skipped - /SKIPPED \1: /p' "$log" | cut -c1-300
   exit 0
@@ -881,7 +906,6 @@ flaky_report
 # before cleanup deletes the simulator (--keep keeps the log, not the simulator). The bundle id is the built app's.
 # #7690: and the long room's own read-higher-up check, which appends to the same file.
 dm_check="KeyboardSlideUITests testReadHigherUpStaysWhereItWas"
-room_check="RoomKeyboardUITests testRoomReadHigherUpStaysWhereItWas"
 # kosmos#7645: and the room's newest-above-the-box check, which traces too since 11-04.
 room_newest="RoomKeyboardUITests testRoomNewestStaysAboveTheBox"
 room_drag="RoomKeyboardUITests testRoomReadHigherUpAfterADragStaysWhereItWas"
