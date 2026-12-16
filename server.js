@@ -19403,17 +19403,18 @@ const server = http.createServer(async (req, res) => {
     };
   }
 
+  /* kosmos#11291: what a default removal leaves behind. clearDefaultIdentity drops only the account's details from
+     ~/.claude.json; Claude's saved sign-in (.credentials.json, or the Mac's Keychain) stays, on purpose (#2684: removing
+     it here must not sign the person out of Claude in their own terminal). So say that, and say how to sign out. */
+  const CLAUDE_STAYS_SIGNED_IN = 'This does not sign Claude out: its saved sign-in stays on this computer, with the Claude folder and any history in it. '
+    + 'To sign Claude out too, run claude auth logout in a terminal.';
+
   /* #2684: the recovery clause for a CLAUDE DEFAULT removal (disconnect or delete).
      The `.claude` folder is KEPT and the stopped agents' launch files already point
      at it, so they ARE on the removed list (restorable) AND their folder still
      exists -- recovery is a fresh sign-in in place, not a re-add "under the same
      name" (there is no rename) and not "needs a different account" (the folder is
      there). Passed to withStopNote only when the row is the default. */
-  /* kosmos#11291: what a default removal leaves behind. clearDefaultIdentity drops only the account's details from
-     ~/.claude.json; Claude's saved sign-in (.credentials.json, or the Mac's Keychain) stays, on purpose (#2684: removing
-     it here must not sign the person out of Claude in their own terminal). So say that, and say how to sign out. */
-  const CLAUDE_STAYS_SIGNED_IN = 'This does not sign Claude out: its saved sign-in stays on this computer, with the Claude folder and any history in it. '
-    + 'To sign Claude out too, run claude auth logout in a terminal.';
   const claudeDefaultRecovery = (one) =>
     /* kosmos#10943 review 3: Kosmos shows no account on the main folder now (and a removed account written back stays
        hidden), so an agent put back there needs one first. kosmos#11291: not because the sign-in is gone; it is not. */
@@ -20262,7 +20263,7 @@ const server = http.createServer(async (req, res) => {
                   /* kosmos#10943 review 8: the Delete door records the removal too, so it says the same as Remove. The test
                      pin on "main Claude connection is removed" is kept as the sentence's opening. */
                   ? 'The main Claude connection is removed. ' + (gone.sticks === false
-                      ? 'We could not save that it was removed, so if a Claude session signs it back in, it will show again. '
+                      ? 'We could not save that it was removed, so if a Claude session adds it back, it will show again. '
                       : 'Kosmos will not show it, check it or ask you to sign in to it again. ')
                     + CLAUDE_STAYS_SIGNED_IN
                   : 'That account is deleted from this computer. Its sign-in file is gone, and any history kept only under it goes with it.')
@@ -20324,10 +20325,10 @@ const server = http.createServer(async (req, res) => {
                 /* Review 2.3: the removal could not be remembered (or there was no account to remember), so no promise
                    that it stays removed. */
                 ? 'That account is off the list. ' + CLAUDE_STAYS_SIGNED_IN + ' '
-                  + 'We could not save that it was removed, so if a Claude session on this computer signs it back in, it will show again.'
+                  + 'We could not save that it was removed, so if a Claude session on this computer adds it back, it will show again.'
                 : 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
                 + CLAUDE_STAYS_SIGNED_IN + ' '
-                + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.')
+                + 'If a Claude session on this computer adds it back, it stays hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.')
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')
