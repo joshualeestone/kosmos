@@ -39737,6 +39737,21 @@ function createPolicyNote(j) {
   const t = p ? acctPolicyNoteText({ enrolled: true, org: { kind: p.kind }, allowedProviderNames: p.names }) : '';
   el.textContent = t; el.hidden = !t;
 }
+// kosmos#11292 review 3: a dim is shown and hidden, not rebuilt, and a browser keeps a hidden scroller's offset, so a tall
+// dialog scrolled down once would reopen part-way, its title off the top. On every dim's open, start it at the top; if the
+// opening code focused a control inside it, bring that control back into view, as the focus did.
+(function dimsOpenAtTop() {
+  if (typeof MutationObserver !== 'function') return;
+  new MutationObserver((recs) => {
+    for (const r of recs) {
+      const bk = r.target;
+      if (!bk.classList || !bk.classList.contains('rm-back') || bk.hidden || r.oldValue === null || !bk.scrollTop) continue;
+      bk.scrollTop = 0;
+      const f = document.activeElement;
+      if (f && f !== bk && bk.contains(f) && typeof f.scrollIntoView === 'function') f.scrollIntoView({ block: 'nearest' });
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
+})();
 function closeAcctAdd() {
   ACCT_ADD_VISIT += 1;   // #3939 slice 3c-2: a late answer from this visit acts on nothing
   { const pn = document.getElementById('acct-policy-note'); if (pn) { pn.hidden = true; pn.textContent = ''; } }   // kosmos#8938: never carried into a Sign in again

@@ -74,3 +74,13 @@ render-dialog-gutter-4506.js (the surface gate maps .rm-back to it): 52 passed o
 
 No blocker or major. MINOR, fixed: rows in arm 5 whose box scrolls itself (#whatsnew, New task) are labelled so, since
 they cannot go red from the dim change. NIT on WebKit bottom padding: WebKit passes every reach test, no change.
+
+## Review 3 (Opus)
+
+No blocker or major. MINOR, fixed: a dim is hidden and shown, never rebuilt, and kept its scroll offset, so a tall
+dialog scrolled down once reopened part-way with its title off the top. One MutationObserver on `hidden` (dimsOpenAtTop,
+before closeAcctAdd) puts any dim back at the top when it opens, then brings a control the open code focused back into
+view. New arm: Add a provider scrolled to 499, closed, reopened at 0, in both engines. Control: with the observer
+removed from the page that arm alone fails (reopened at 468 in Chromium, 499 in WebKit), 122 others pass.
+NIT on focus scrolling the title away: covered by the same code; a focused control in view is right for the keyboard.
+Results now: main 58 failures, this branch 124 of 124.
