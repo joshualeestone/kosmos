@@ -9,8 +9,10 @@ The rule is on the card, agreed with Kano for Android. This is how the iPhone do
 
 ## How
 - `Board.withCorrections` works the marks out from every post held, after each newest read and each earlier page of the
-  live room. `RoomRow.replacedBy` is that answer, never an input; `replacedBySent` keeps the board's own word beside it.
+  live room. `RoomRow.replacedBy` is that answer, never an input except to a read the computer could not answer (ok:false takes no mark off);
+  `replacedBySent` keeps the board's own word beside it.
 - `Board.mergeEarlier`: the copy shown still wins over an earlier page's copy, but a mark only the page's copy has is kept.
+- A mark follows its target's own mark to the end, so it never points at a post that is itself replaced (review 1).
 - The archive is not worked out: its marks stay as the board sent them.
 - The views are unchanged: they already draw `replacedBy`.
 
@@ -20,7 +22,9 @@ The rule is on the card, agreed with Kano for Android. This is how the iPhone do
 - Rejected: working it out while drawing. The room is drawn far more often than it is read.
 
 ## Known and accepted
-- m3 corrects m2 and m4 corrects m1, with m1 and m2 not held: m3 gets no mark from the phone (on the card).
+- m3 corrects m2 and m4 corrects m1, with m1 and m2 not held: m3 gets no mark from m4 on the phone (on the card). It
+  has none, or keeps one on an earlier correction, until the posts between load or the board sends it.
+- An archived post on screen, corrected by a live post, gets its mark when the archive is next read, not before.
 - A newest read already on its way when an earlier page lands can take off a mark for a post newer than itself. The next
   read brings that post and the mark with it.
 
