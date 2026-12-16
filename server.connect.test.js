@@ -1968,7 +1968,7 @@ test('kosmos#11249: a failed sign-in is brought into view once, and a repeat pol
   first.paint({ ...stuck, because: 'Claude said the sign-in failed. Try again to start a new one' });
   assert.equal(globalThis.__reveals(), 2, 'a different reason is brought into view');
   const old = connectHarness({ phase: 'idle' });
-  old.paint(stuck, { arriving: true });
+  old.paint({ ...stuck, arriving: true });
   assert.match(old.els['fr-sub'].innerHTML, /closed before Claude finished/i, 'an old failure is still drawn');
   assert.equal(globalThis.__reveals(), 0, 'an old failure met on arriving at the step must not move the page');
 });
