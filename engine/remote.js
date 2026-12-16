@@ -40,7 +40,9 @@
  * Env seams, each so tests can run a fake through this module:
  *   AGENT_WORKFORCE_TUNNEL_BIN          the kosmos-tunnel binary
  *   AGENT_WORKFORCE_TUNNEL_RELAY        relay host:port. Default: the real
- *                                       relay, relay.kosmosplus.com:8443
+ *                                       relay, relay.kosmosplus.com:8443, but only
+ *                                       while the coordinator is the real one too
+ *                                       (kosmos#11280: see relayFallback)
  *                                       (migrated from relay.plus.installkosmos.com
  *                                       under kosmos#2550, for naming consistency
  *                                       with the coordinator; the relay serves a
@@ -477,16 +479,28 @@ const resetConnectorCapabilitiesForTests = ({ startedHere = true, runningPid = n
  * (tests, self-host), then the relay saved in remote.json, then production. */
 const DEFAULT_RELAY = 'relay.kosmosplus.com:8443';
 const DEFAULT_COORDINATOR = 'https://login.kosmosplus.com';
-const RELAY = () => process.env.AGENT_WORKFORCE_TUNNEL_RELAY || read().relay || DEFAULT_RELAY;
-/* The ONE answer to "is a relay configured on this machine" (#790). The
+const COORDINATOR = () =>
+  process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR || DEFAULT_COORDINATOR;
+/* kosmos#11280: whether this board signs in to the production coordinator. A trailing slash is the same address. */
+const productionCoordinator = () => COORDINATOR().replace(/\/+$/, '') === DEFAULT_COORDINATOR;
+/* kosmos#11280: the production relay is the default only for the production coordinator. A board pointed at a test
+   coordinator (a walk on 127.0.0.1) with no relay of its own used to fall through to the production relay and dial it
+   with tickets that coordinator signed (refused there, but still a test talking to production, every walk). Now that
+   pair has no relay: the tunnel and room seats stay off and status() says why. An explicit relay (the env, or one
+   saved with setRelay) is a choice and is kept as it is. */
+const relayFallback = () => (productionCoordinator() ? DEFAULT_RELAY : '');
+const RELAY = () => process.env.AGENT_WORKFORCE_TUNNEL_RELAY || read().relay || relayFallback();
+/* Whether the tunnel has a relay to dial. The tunnel (ensure) and the room seats (server.js) start only when it does. */
+const relaySet = () => Boolean(RELAY());
+/* The ONE answer to "can this machine's Kosmos+ flow run" (#790). The
  * server's Plus route once re-derived it from the raw parts (saved relay or
  * env) and missed the default this module had just learned (#722), so on
  * served 0.5.24 the connector dialed the real relay while the Plus tab told
  * every stranger "Sign-up is not open yet". Two derivations of one fact
- * disagree the moment one of them learns something; there is one now. */
-const configured = () => Boolean(RELAY());
-const COORDINATOR = () =>
-  process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR || DEFAULT_COORDINATOR;
+ * disagree the moment one of them learns something; there is one now.
+ * kosmos#11280: a test coordinator with no relay is still configured. Sign-in and registration go to the coordinator,
+ * so they work; only the tunnel waits for a relay, and status() says so. */
+const configured = () => relaySet() || !productionCoordinator();
 
 /* The coordinator's two input shapes, ONE derivation each (repo convention:
    two derivations of one rule drift the moment the coordinator changes one).
@@ -1227,7 +1241,7 @@ function ensure(port) {
     if (typeof port === 'number') localPort = port;
     // Never during a Forget (#3827): the board's tick calls this every 15s, and a
     // tunnel started in the retire wait would run on the key being deleted.
-    const wanted = !forgetting && (read().on || cloudKeepsOn()) && enrolled() && !!RELAY() && typeof localPort === 'number';
+    const wanted = !forgetting && (read().on || cloudKeepsOn()) && enrolled() && relaySet() && typeof localPort === 'number';
     if (!wanted) { stopChild(); return; }
     // Samples the tunnel's last failure (kosmos#4277). It also means a healthy board's
     // backoff is reset every tick (status() does that on `up`), not only when a page asks.
@@ -1441,7 +1455,10 @@ function status() {
       };
     }
     if (!RELAY()) {
-      return { state: 'off', address: null, because: 'no relay address is set yet' };
+      // kosmos#11280: a test coordinator gets no production relay by default, so the tunnel stays off and says why.
+      return { state: 'off', address: null, because: productionCoordinator()
+        ? 'no relay address is set yet'
+        : 'this Kosmos signs in to a test coordinator, so it does not connect to the production relay; set AGENT_WORKFORCE_TUNNEL_RELAY to that coordinator\'s relay' };
     }
     if (!child) {
       return restartTimer || restartBecause
@@ -4619,7 +4636,7 @@ async function signinRegister(name) {
 
 module.exports = {
   PRICE_SHAPE,   // kosmos#7404: personal backup's price is checked by the same shape (engine/personalbackupoffer.js)
-  cloudKeepsOn, clearStateDir, offeredKeyIn, acceptOfferedKey, OFFERED_KEY_LABEL /* kosmos#6596 step 8 */, connectorCapabilities, connectorCapabilitiesPending, retireCapabilityAsks /* kosmos#8728 */, warmConnectorCapabilities, askConnectorCapabilities, forgetConnectorCapabilities, resetConnectorCapabilitiesForTests /* kosmos#6595 R01 */, endForeignTunnel, isOrphanedTunnel /* kosmos#6669 */, computerNameShown, computerNameChoice, canKeepComputerNameChoice, keepComputerNameChoice /* #5995 */, macIdHere, ADDR_META_MS, ADDR_READ_MS, SETUP_CLOSE_GRACE_MS, OFF_STANDING_TTL_MS, OFF_RETRY_MS, COORDINATOR, fedSeatArgs, fetchFederationLive, fetchMetaFlag, signinAddresses, thisComputerDeviceName, deviceNameFrom, lastJsonLine, secondReset, forget, busy /* #7215: read-only, a Forget or sign-in under way */, macRequest, assistantChat, hostedAvailable, DEFAULT_RELAY, DEFAULT_COORDINATOR, configured, connectorFile,
+  cloudKeepsOn, clearStateDir, offeredKeyIn, acceptOfferedKey, OFFERED_KEY_LABEL /* kosmos#6596 step 8 */, connectorCapabilities, connectorCapabilitiesPending, retireCapabilityAsks /* kosmos#8728 */, warmConnectorCapabilities, askConnectorCapabilities, forgetConnectorCapabilities, resetConnectorCapabilitiesForTests /* kosmos#6595 R01 */, endForeignTunnel, isOrphanedTunnel /* kosmos#6669 */, computerNameShown, computerNameChoice, canKeepComputerNameChoice, keepComputerNameChoice /* #5995 */, macIdHere, ADDR_META_MS, ADDR_READ_MS, SETUP_CLOSE_GRACE_MS, OFF_STANDING_TTL_MS, OFF_RETRY_MS, COORDINATOR, fedSeatArgs, fetchFederationLive, fetchMetaFlag, signinAddresses, thisComputerDeviceName, deviceNameFrom, lastJsonLine, secondReset, forget, busy /* #7215: read-only, a Forget or sign-in under way */, macRequest, assistantChat, hostedAvailable, DEFAULT_RELAY, DEFAULT_COORDINATOR, configured, relaySet /* kosmos#11280 */, connectorFile,
   FILE,
   read,
   ownDeviceIds,

@@ -34435,7 +34435,8 @@ fedseats.configure({
   },
   externalKeptOn: (projectId, day) => messages.externalKeptOn(projectId, day),
   isBlocked: (member) => require('./engine/blockedmembers').isBlocked(member),   // #8625
-  enrolled: () => remote.enrolled(),
+  // kosmos#11280: and only with a relay to dial (a test coordinator gets no production relay by default).
+  enrolled: () => remote.enrolled() && remote.relaySet(),
   allowed: () => liveExecution.liveExecutionAllowed(),   // #5671
   projectExists: (projectId) => { try { return !!projects.get(projectId, []); } catch { return true; } },
   projectCreatedAt: (projectId) => { try { const p = projects.get(projectId, []); return p ? (p.createdAt || null) : null; } catch { return undefined; } },
