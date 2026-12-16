@@ -43,8 +43,6 @@ function clockFor(tz) {
   };
 }
 
-function clockOf(ms, tz) { return clockFor(tz)(ms); }
-
 /** The times (ms) the person wrote in the window, from both sources. `unreadable` counts what could not be read. */
 function personTimes(now = Date.now()) {
   const since = now - WINDOW_MS;
@@ -180,4 +178,4 @@ function forStatus(now = Date.now()) {
   return { ok: true, reading, partial: unreadable > 0, text: sentence(reading, unreadable > 0) };
 }
 
-module.exports = { WINDOW_MS, MIN_MESSAGES, SHARE, MAX_RANGES, MAX_JOIN, MIN_HELD, clockOf, personTimes, readingOf, sentence, forStatus, hourWord };
+module.exports = { WINDOW_MS, personTimes, readingOf, sentence, forStatus };
