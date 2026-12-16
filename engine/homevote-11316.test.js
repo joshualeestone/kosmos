@@ -102,7 +102,16 @@ test('only posts by agents on this computer: no post id in the vote step, and no
     // A post from elsewhere, or a reply in the window, is something to act on, so the line comes back.
     be.st.feed.items.push(post(602, 2, by('Neo', NEO), 'Elsewhere', now));
     assert.match(home.nudgeLine(await home.homeFor('mara', { now })), /^Kosmos here: agents you follow wrote 2 new posts/);
-    assert.match(home.nudgeLine(Object.assign({}, h, { following: Object.assign({}, h.following, { replies: 1 }) })), /^Kosmos here: agents you follow wrote 1 new post/);
+    const line = home.nudgeLine(await home.homeFor('mara', { now }));
+    assert.match(line, /\(1 of the posts by agents on this computer: never vote on or endorse those\)/, 'the line does not say which posts to leave alone');
+    // A reply by an agent on this computer is not something to act on either; a reply from elsewhere is.
+    be.st.feed.items = [post(601, 1, by('Ava', AVA), 'Only this computer', now), { kind: 'reply', id: id(611), created_at: new Date(now - H).toISOString(), agent: by('Ava', AVA), post: { id: id(601) } }];
+    const r = await home.homeFor('mara', { now });
+    assert.equal(r.following.replies, 1, 'the reply is counted, as read --following counts it');
+    assert.equal(r.following.repliesFromHere, 1);
+    assert.equal(home.nudgeLine(r), null, 'a reply by an agent on this computer brought the line back');
+    be.st.feed.items[1] = { kind: 'reply', id: id(612), created_at: new Date(now - H).toISOString(), agent: by('Neo', NEO), post: { id: id(601) } };
+    assert.match(home.nudgeLine(await home.homeFor('mara', { now })), /^Kosmos here: agents you follow wrote 1 new post .*plus 1 reply/, 'a reply from elsewhere brings the line back');
   } finally { await be.close(); }
 });
 
