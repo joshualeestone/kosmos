@@ -11,6 +11,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const cp = require('node:child_process');
 const sh = require('./tools/shell-shard');
@@ -21,7 +22,18 @@ const ROOT = __dirname;
    --test-timeout cannot end a hung child; on 2026-12-10 one node-shard.js child sat idle for 18 minutes and held the
    machine's test queue. A child that outlives its bound fails the test at once, naming what it ran. */
 const SPAWN_MS = 60000;
+/* kosmos#5727: `input` reaches the child as a file, not through spawnSync's own `input`. On a Mac that one is a socket,
+   and now and then its end never arrives: the child has read every byte and waits for more, as node-shard.js does (it
+   turned main red on 2026-12-14). A file always has an end. tools.node-platform-10135.test.js does the same (#10173). */
 function spawnBounded(cmd, args, opts = {}) {
+  if (opts.input !== undefined) {
+    const { input, ...rest } = opts;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shard-4317-input-'));
+    fs.writeFileSync(path.join(dir, 'input'), input);
+    const fd = fs.openSync(path.join(dir, 'input'), 'r');
+    try { return spawnBounded(cmd, args, { ...rest, stdio: [fd, 'pipe', 'pipe'] }); }
+    finally { fs.closeSync(fd); fs.rmSync(dir, { recursive: true, force: true }); }
+  }
   const r = cp.spawnSync(cmd, args, { ...opts, timeout: opts.timeout || SPAWN_MS });
   if (r.error && r.error.code === 'ETIMEDOUT') {
     const said = args.slice(0, 4).map((a) => String(a).split('\n')[0].slice(0, 80)).join(' ');
@@ -528,4 +540,8 @@ test('kosmos#10705: every child this file starts has a bound (a blocking spawn c
   assert.throws(() => spawnBounded('bash', ['-c', 'echo got this far >&2; exec sleep 30'], { timeout: 3000, encoding: 'utf8' }),
     /did not finish within 3s and was stopped \(kosmos#10705\); its last stderr: got this far/);
   assert.equal(spawnBounded(process.execPath, ['-e', 'process.exit(3)']).status, 3, 'CONTROL: a child that ends is returned as before');
+  // kosmos#5727: a child given `input` reads it whole, from a regular file and not a socket.
+  const big = 'line\n'.repeat(40000);
+  const kind = "const fs = require('node:fs'); console.log(fs.fstatSync(0).isFile(), fs.readFileSync(0, 'utf8').length)";
+  assert.equal(spawnBounded(process.execPath, ['-e', kind], { input: big, encoding: 'utf8' }).stdout.trim(), 'true ' + big.length);
 });
