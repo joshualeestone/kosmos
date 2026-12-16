@@ -419,19 +419,29 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
         items[start].previewItemURL = first
         kept = [first]
         asked = []
-        let ql = QLPreviewController()
+        let ql = FilesPreviewController()
         ql.dataSource = self
         ql.delegate = self
         ql.currentPreviewItemIndex = start
+        // Review 1: the viewer is kept alive by Quick Look (the data source and delegate are weak), so its files go
+        // when Quick Look goes, even if the chat or room that opened it has gone first.
+        let id = ObjectIdentifier(ql)
+        ql.gone = { [self] in end(id) }
         controller = ql
         isOpen = true
-        top.present(ql, animated: true)
+        top.present(ql, animated: true) { [weak self, weak ql] in
+            // Review 1: a present UIKit refused (another screen was mid-change) leaves no viewer, so nothing would end it.
+            guard let self, self.isOpen, self.controller === ql, ql?.presentingViewController == nil else { return }
+            self.finish()
+        }
         if #available(iOS 26, *) { addPlace(to: ql) }
         // Quick Look says nothing when the person swipes, so the page shown is looked at while it is open: one that was
         // asked for before its file came is drawn again once the file is there.
-        watch = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.redrawIfCome() }
         }
+        RunLoop.main.add(t, forMode: .common)   // review 1: also while a swipe is being dragged
+        watch = t
         let order = Board.swipeFetchOrder(start: start, count: list.count)
         fetching = Task { [weak self] in
             for i in order {
@@ -449,7 +459,14 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
     // Signed out, another account or another computer, or the screen reset: closed at once, and its files go.
     func close() {
         guard isOpen else { return }
-        controller?.dismiss(animated: false)
+        // Review 1: dismissed from the screen under it, so a share sheet or Markup open over the viewer goes with it.
+        (controller?.presentingViewController ?? controller)?.dismiss(animated: false)
+        finish()
+    }
+
+    // Quick Look said it is gone: ends the viewer it belongs to, never a newer one (review 1).
+    private func end(_ id: ObjectIdentifier) {
+        guard isOpen, let c = controller, ObjectIdentifier(c) == id else { return }
         finish()
     }
 
@@ -498,7 +515,7 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
     }
 
     private func redrawIfCome() {
-        guard let ql = controller else { return }
+        guard let ql = controller else { finish(); return }   // review 1: gone without a word, so its files go now
         let i = ql.currentPreviewItemIndex
         showPlace(i)
         if asked.contains(i), items.indices.contains(i), items[i].previewItemURL != nil {
@@ -529,7 +546,7 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
     }
 
     nonisolated func previewControllerDidDismiss(_ controller: QLPreviewController) {
-        MainActor.assumeIsolated { finish() }
+        MainActor.assumeIsolated { end(ObjectIdentifier(controller)) }
     }
 
     // The screen showing now, to present over: the key window's top presented controller.
@@ -539,6 +556,17 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
         var top = window?.rootViewController
         while let next = top?.presentedViewController { top = next }
         return top
+    }
+}
+
+// kosmos#11267: the viewer's Quick Look, which says when it has left the screen for good: dismissed, or taken away with
+// the screen it was shown over. (Covered by a share sheet or Markup over it is not gone.)
+private final class FilesPreviewController: QLPreviewController {
+    var gone: (() -> Void)?
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isBeingDismissed || presentingViewController == nil || presentingViewController?.isBeingDismissed == true else { return }
+        let g = gone; gone = nil; g?()
     }
 }
 
