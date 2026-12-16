@@ -14,4 +14,12 @@ is merged last, at the cut.
   far they got (#11202).
 - No tile for Settings' links to the phone apps (#11240): 0.8.61's window already said where to get them.
 - No tile for the marketplace: Josh has not said it is on for everyone (#11117).
-- Weakest premise: the list is of what has merged by 2026-12-16 08:00 CST. It is read again at the freeze.
+- Highlight 3, the spinner and the empty code box after Refresh login (kosmos#11265): asked for by Josh. The spinner is
+  Claude's sign-in only; the empty box is Claude, OpenAI and Grok.
+- Highlight 4, a stall that breaks through an earlier dismissal (kosmos#10519): the project's own notice said nothing.
+- Highlight 5, Windows only: the `kosmos` command after an update (kosmos#10482). The board refreshes it at each start.
+- No tile: the Dock number hidden when notifications are refused (#10069), a correction of what 0.8.62 meant to do;
+  staying with a new team (#11271) and "See All" (#11272), seen mostly in the marketplace, which is off; a second
+  sign-in notice (#11234) and a stale update line on Windows (#9987), both a wrong message that stops; the faster Windows
+  delivery check (#1765), not something a person sees; iPhone and Android changes, which ship with the stores; tests.
+- Weakest premise: read up to main a32550cb0a (2026-12-16 13:15 CST). Read again before the PR is sent to the pool.
