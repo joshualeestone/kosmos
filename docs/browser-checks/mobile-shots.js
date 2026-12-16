@@ -806,6 +806,20 @@ async function joinWaiting(page, confirmed, retry) {
     body: JSON.stringify({ supported: true, held: true, join_code: retry ? '' : '482 915', on: 'homemac', asked_of: ['homemac'], failed: false, confirmed: !!confirmed,
       confirm_expired: !!retry, needs_retry: !!retry }) }));
 }
+/* kosmos#11288: the company restore block in one of its states (the plus-restore-* screens). */
+async function restoreCode(page, state) {
+  await orgConnected(page, state !== 'left');
+  const key = { org: 'org_sample', code: '3f9a 21c0 7d4e 88b1 c25a 0f6e 91b3 d7a4 0be7 c4d2 56f8 1a9e e403 7bc5 a8d2 6f13', createdAt: Date.now() };
+  const body = state === 'left' ? { offer: false, key: null, remove: true, error: require('../../engine/restorekey').SAY.left }
+    : state === 'made' || state === 'remove' ? { offer: false, key } : { offer: true, key: null };
+  await page.route('**/api/org/restorekey', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
+  await at(page, '?tab=settings&sec=plus');
+  await page.waitForSelector('#plus-restore-open', { state: 'visible', timeout: 10000 });
+  if (state === 'open') await page.click('#plus-restore-open');
+  if (state === 'remove') await page.click('#plus-restore-remove');
+  if (state !== 'closed') await page.waitForSelector('#plus-restore-body', { state: 'visible', timeout: 10000 });
+  await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'start' }));
+}
 /* #5531: a connected computer, for Settings > Kosmos+ > Your company. The company's answers are stand-ins in the shape
    of #5530's contract; the consent words are the sample the contract carries. */
 async function orgConnected(page, enrolled, extra) {
@@ -3100,6 +3114,13 @@ const SCREENS = [
     await page.waitForSelector('#plus-org-adminkey-made', { state: 'visible', timeout: 10000 });
     await page.evaluate(() => document.getElementById('plus-org-adminkey').scrollIntoView({ block: 'start' }));
   } },
+  /* kosmos#11288: this computer's code for receiving a company's restore: one closed line, opened, a code kept, its
+     removal asked about, and a code left from a company this computer is no longer in. The code is a sample. */
+  { name: 'plus-restore-closed', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'closed') },
+  { name: 'plus-restore-open', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'open') },
+  { name: 'plus-restore-made', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'made') },
+  { name: 'plus-restore-remove', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'remove') },
+  { name: 'plus-restore-left', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'left') },
   /* kosmos#6817 (Mona Lisa): the board's notice that someone in the company was made a reviewer, in the floating stack
      on the agents tab, with See who and its x. Two unseen grants (one notice); the name is a sample. The page reads the
      grants once a minute, so the shot asks for that read itself rather than wait for it. */

@@ -88,8 +88,9 @@ const KOSMOS_STORES = [
   [STORE_NAME('fed-seal-(key|rooms)'), 'Kosmos room sealing keys'],
   // kosmos#11288: the keys a restore or a hand-over is received with (engine/restorekey.js, engine/handoverrecv.js). The
   // data root goes through an allowlist that names neither (backupboard.js); this is the second lock.
+  // .tmp: handoverrecv writes a key under a temporary name first, and a crash there would leave it.
   [STORE_NAME('restore-key'), 'Kosmos restore key'],
-  [{ test: (p) => HANDOVER_DIR.test(p) && /\.key\.json/i.test(p) }, 'Kosmos hand-over keys'],
+  [{ test: (p) => HANDOVER_DIR.test(p) && /\.key\.json|\.tmp$/i.test(p) }, 'Kosmos hand-over keys'],
   [STORE_NAME('board\\.token'), 'Kosmos board token'],
   [STORE_NAME('(mac_key|mac_identity|install_key)'), 'Kosmos Mac signing key'],   // #5871: mac_identity holds mac_key too
   [STORE_NAME('phone-notify'), 'Kosmos phone notify token'],
