@@ -303,6 +303,33 @@ function leastCpuMs(fn) {
   return min;
 }
 
+test('#9949: "nothing else we tried crashed" is below the bar, and any other words beside it keep the item', () => {
+  const t = require('./feedback-triage');
+  for (const l of ['Both points above. Nothing else we tried on the board crashed.', 'Nothing else we tried on the board crashed.',
+    'Nothing I tried on the board today was broken.', 'Nothing that we used in Kosmos has failed so far.',
+    'See above. Nothing else went wrong today.', 'Nothing I opened on my phone crashed, and nothing else broke.']) {
+    const c = t.classify(l);
+    assert.equal(c.score, 0, l + ' => ' + c.reasons.join(' | '));
+    assert.deepEqual(c.reasons, ['reports that nothing was wrong'], l);
+  }
+  for (const l of ['Nothing else we tried on the board crashed. The room list jumps to the top when I scroll it.',
+    'Nothing I used in the app failed, but the export button is missing on the phone.',
+    'Sync lags. Nothing else we tried on the board crashed.',
+    'Nothing I tried in the app fixed the crash on the settings page.',
+    'Nothing I used in the app failed to load except the files list on my phone.',
+    'Nothing I used in the app failed. \u540c\u6b65\u5f88\u6162',
+    'Nothing I used in the app worked after the update failed.',
+    'Nothing on the board works, and everything we tried crashed.', 'Nothing else we tried on the board stopped the crash.',
+    'Nothing we tried on the board crashed until we opened the files list.', 'Nothing else we tried on the board is wrong, only slow.']) {
+    const c = t.classify(l);
+    assert.ok(c.score > 0, l + ' was dropped: ' + c.reasons.join(' | '));
+    assert.doesNotMatch(c.reasons.join(' | '), /nothing was wrong/, l);
+  }
+  // In the digest, as the reader meets it.
+  const md = t.digestFor([{ date: '2026-12-15', body: '## Bugs\n- Both points above. Nothing else we tried on the board crashed.\n- The export button crashes when the list is empty.\n' }], '');
+  assert.match(md, /2 item\(s\) -> 1 candidate\(s\)/);
+});
+
 /* #9949: a run of spaces (or newlines) after each full stop made the answered-label pattern backtrack (40 KB: 0.5 to
    5 s). Classifying 40 KB of letters costs well under 16 ms, so the 16 ms floor sets the line: this is a budget of
    64 ms of CPU time (least of five), about a hundred times the linear cost, which catches backtracking and not a small
