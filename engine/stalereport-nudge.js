@@ -136,10 +136,11 @@ function screenOpen(session, roster) {
   const status = require('./status');
   const view = require('./chat').viewport(session, roster);
   if (!view || typeof view.text !== 'string') return 'its screen could not be read';
-  if (status.claudeSafeguardsMenuUp(view.text) || status.claudeQuestionMenuUp(view.text) || status.claudeLimitMenuUp(view.text)) {
+  const text = status.withoutUnsentText(view.text);   // kosmos#11311
+  if (status.claudeSafeguardsMenuUp(text) || status.claudeQuestionMenuUp(text) || status.claudeLimitMenuUp(text)) {
     return 'a menu is open on its screen';   // the usage-limit menu too: chat holds it only for a rate_limited card
   }
-  if (status.claudePermissionPromptKind(view.text)) return 'a prompt is open on its screen';
+  if (status.claudePermissionPromptKind(text)) return 'a prompt is open on its screen';
   return null;
 }
 

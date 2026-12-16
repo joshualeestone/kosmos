@@ -93,6 +93,22 @@ for (const [name, screen] of [['single-select', MENU], ['multi-select', MULTISEL
   });
 }
 
+test('#11311: a prompt quoted in text left unsent in the box is not this agent\'s prompt', async () => {
+  const quoted = ['─── ↑ 9 more ' + '─'.repeat(67), ...PERM_BASH.trimEnd().split('\n').map((r) => (r ? '    ' + r : '')),
+    '─'.repeat(80), '  ⏵⏵ bypass permissions on (shift+tab to cycle)'];
+  const box = ['· Improvising… (35s · ↓ 1.5k tokens)', '', ...quoted].join('\n');
+  assert.equal(permissionUp(box), true, 'premise: the raw screen reads as a permission prompt');
+  await onScreen(box, 'working', async (board) => {
+    const v = await chat.deliverAsync('casey', 'A room post for Casey.', board.agents);
+    assert.doesNotMatch(String(v.because), /asking for permission on its screen/, JSON.stringify(v));
+  });
+  await onScreen(PERM_BASH, 'needs_you', async (board, calls) => {
+    const v = await chat.deliverAsync('casey', 'A room post for Casey.', board.agents);
+    assert.match(String(v.because), /asking for permission on its screen/, 'CONTROL: ' + JSON.stringify(v));
+    assert.deepEqual(calls.typed(), []);
+  });
+});
+
 test('#5743 the synchronous sender is refused too', async () => {
   await onScreen(MENU, 'needs_you', async (board, calls) => {
     const v = chat.deliver('casey', 'A line for Casey.', board.agents);

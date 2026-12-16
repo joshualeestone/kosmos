@@ -3081,25 +3081,26 @@ function claudeMenuRefusal(card, sessionName, roster) {
     if (card.state === status.STATE.NEEDS_YOU && said.includes(status.IMPORTS_BECAUSE)) return CLAUDE_IMPORTS_SENTENCE + 'answer it in its terminal on the computer it runs on';
     return card.state === status.STATE.NEEDS_YOU && /\basking permission to use\b/i.test(said) ? CLAUDE_PERMISSION_SENTENCE : null;
   }
-  if (status.importsDialogIn(view.text)) return importsSentence(card, sessionName);
-  if (status.claudeSafeguardsMenuUp(view.text)) return CLAUDE_SAFEGUARDS_SENTENCE;   // its own reading (#5051), never pressed
-  if (status.claudeQuestionMenuUp(view.text)) {   // first: its free-answer row is the stricter signal
+  const text = status.withoutUnsentText(view.text);   // kosmos#11311
+  if (status.importsDialogIn(text)) return importsSentence(card, sessionName);
+  if (status.claudeSafeguardsMenuUp(text)) return CLAUDE_SAFEGUARDS_SENTENCE;   // its own reading (#5051), never pressed
+  if (status.claudeQuestionMenuUp(text)) {   // first: its free-answer row is the stricter signal
     /* The direct-message route answers by number only when the card reads needs_you (it reads the screen only then). */
     // #6054: the page draws buttons for the forms status.claudeQuestionMenu reads: one question, a step of several, and
     // the tick-several form drawn whole (kosmos#10769).
-    const qm = status.claudeQuestionMenu(view.text);
+    const qm = status.claudeQuestionMenu(text);
     const single = Boolean(qm);
     return (single && labelsPressable(qm) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_MENU_SENTENCE) : CLAUDE_MENU_SENTENCE)
       + (card.state === status.STATE.NEEDS_YOU && single && !qm.many && !qm.multi ? CLAUDE_MENU_DM_CLAUSE : '');
   }
   // kosmos#9001: Claude Code's self-declining safety check: typing would answer it, and nobody needs to.
-  if (status.claudeSelfExpiringPrompt(view.text)) return CLAUDE_SELF_EXPIRING_SENTENCE;
-  const kind = status.claudePermissionPromptKind(view.text);   // #5754
-  if (kind === 'wording') return permissionAnswerable(view.text) && labelsPressable(status.claudePermissionPrompt(view.text)) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_PERMISSION_SENTENCE) : CLAUDE_PERMISSION_SENTENCE;   // #6054
+  if (status.claudeSelfExpiringPrompt(text)) return CLAUDE_SELF_EXPIRING_SENTENCE;
+  const kind = status.claudePermissionPromptKind(text);   // #5754
+  if (kind === 'wording') return permissionAnswerable(text) && labelsPressable(status.claudePermissionPrompt(text)) && pageDrawsButtons(card, sessionName) ? onItsPage(CLAUDE_PERMISSION_SENTENCE) : CLAUDE_PERMISSION_SENTENCE;   // #6054
   if (kind === 'shape') return CLAUDE_WAITING_SENTENCE;   // other wording, or one of Claude Code's own pickers
   /* kosmos#9948: a startup dialog the card reads as needs_you. The consent family only, not startupMenuIn's numbered
      fallback: a numbered menu on a card that has worked is one of Claude Code's own menus, read above in this branch. */
-  const dialog = status.startupDialogIn(view.text);
+  const dialog = status.startupDialogIn(text);
   return dialog ? startupDialogSentence(dialog) : null;
 }
 
