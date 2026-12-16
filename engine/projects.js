@@ -1108,16 +1108,26 @@ function needsDismissKey(reason, m) {
    older bare dismissal no longer matches and the stall is shown. Not for a question: its key carries its words, which a
    suffix could not be told from, and the agent's next question is news anyway. Not for 'delivery_stall' (it IS the
    stall), 'other' (ranked below it) or 'stuck_rate' (quiet on a project, and a stall beside it is shown as its own
-   reason by needsYouReasonPastUsage). */
+   reason by needsYouReasonPastUsage). Only the reasons that can stand BESIDE a stall: status.deliveryStallOf marks a
+   stall on an idle or working card only, so a trust wait (needs_trust), a connection Kosmos gave up on
+   (connection_lost) and a stuck sign-in (auth_failed) never carry one. */
 const STALL_SUFFIX = '+delivery_stall';
-const STALL_COMPOUNDABLE = ['trust', 'crash_loop', 'stuck_auth', 'gave_up', 'own_bound', 'kos_refused'];
+const STALL_COMPOUNDABLE = ['crash_loop', 'own_bound', 'kos_refused'];
 /* kosmos#10519: does the stored dismissal hide this key? The same key, or ONE WAY: a dismissal made with the stall
    ('own_bound+delivery_stall') also covers the same reason once the stall clears ('own_bound'), so a give-up the person
    dismissed does not come back the moment messages flow again. A bare dismissal never covers the reason with a stall:
-   that is the news item 1 is about. Used by the quiet rule and by the sweep, so a covered dismissal is not dropped. */
+   that is the news item 1 is about. The quiet rule's test; the sweep reads dismissalStands, below. */
 function dismissalCovers(stored, key) {
   if (typeof stored !== 'string' || !key) return false;
   return stored === key || (STALL_COMPOUNDABLE.includes(key) && stored === key + STALL_SUFFIX);
+}
+/* kosmos#10519 review 1: does a stored dismissal still STAND (the sweep: not dropped, no gone clock)? Wider than
+   dismissalCovers by one case: a bare '<reason>' stands while the same reason has a stall beside it. The quiet rule
+   still shows the stall (dismissalCovers says no), but the person's dismissal of the reason itself is not thrown away
+   by a long stall, so once messages flow again the give-up they dismissed stays dismissed, as it did before. */
+function dismissalStands(stored, key) {
+  if (dismissalCovers(stored, key)) return true;
+  return typeof stored === 'string' && STALL_COMPOUNDABLE.includes(stored) && key === stored + STALL_SUFFIX;
 }
 /* #6341: is this member red here for a reason not counted here (the rows #5692 lists after the counted ones)? */
 function needsRedElsewhere(m) {
@@ -1405,7 +1415,7 @@ function describe(project, roster, all) {
     if (!m) { verdict[name] = 'drop'; continue; }   // no longer a member
     if (!m.present || !m.tied) continue;   // not judged: whatever is stored stays as it is
     const why = needsYouReasonPastUsage(m, project.id);
-    const standing = quiet.dismissed[name] === 'elsewhere' ? why === null && needsRedElsewhere(m) : dismissalCovers(quiet.dismissed[name], needsDismissKey(why, m));
+    const standing = quiet.dismissed[name] === 'elsewhere' ? why === null && needsRedElsewhere(m) : dismissalStands(quiet.dismissed[name], needsDismissKey(why, m));
     if (standing) { verdict[name] = 'stand'; continue; }
     const since = Date.parse(quiet.gone[name]);
     if (Number.isFinite(since) && quiet.now - since >= NEEDS_GONE_MS) verdict[name] = 'drop';
