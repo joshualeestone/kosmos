@@ -3245,6 +3245,35 @@ function heldSentence(shown, because) {
 }
 
 
+/* kosmos#11282: whether `g` (existingGuide's answer) is the OTHER computer's guide, come back as a folder with a
+   personal backup. Its folder stopped this Kosmos's own guide, and the list of restored agents leaves it out, because
+   this Kosmos makes its own: so there was none at all. Only all of these make it one: this Kosmos was made by a
+   restore, the folder carries the guide's marker, its startup job is PROVEN absent, and this Kosmos has no record of
+   it (restoredagents.known: no profile, not removed). A guide made here that lost its job has a profile, so it keeps
+   the answer below. Any doubt is no. */
+function fromRestore(g) {
+  if (!g || g.byBirth || g.job !== 'no') return false;
+  try {
+    const ra = require('./restoredagents');
+    return ra.isHere() && ra.known(g.name) === false;
+  } catch { return false; }
+}
+
+/* Moves such a folder out of the agents' folder into this Kosmos's own, `old-guide-` and a random end, so the guide can
+   be made under its name. Never deleted: it may hold files the guide made for the person. Its earlier messages are kept
+   by name, so they are the new guide's. True when none is left in the way. */
+function setAsideRestoredGuides(deps) {
+  for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
+    const g = existingGuide(candidate, deps);
+    if (!fromRestore(g)) continue;
+    try {
+      const to = path.join(path.dirname(store.ROOT), 'old-guide-' + require('node:crypto').randomBytes(4).toString('hex'));
+      fs.renameSync(guideFolder(g.name), to);
+    } catch { return false; }
+  }
+  return true;
+}
+
 /* kosmos#8484: a guide already made under either name, as the seed's answer, or null when there is none. Both names
    are checked, so a guide under "Josh AI" (made when the person's own Josh held the first name) is found too.
    - with its startup job: adopted ({ seeded: true, adopted: true }), never made again;
@@ -3259,7 +3288,7 @@ function adoptExisting(deps) {
   const found = [];
   for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
     const g = existingGuide(candidate, deps);
-    if (!g) continue;
+    if (!g || fromRestore(g)) continue;   // kosmos#11282: not this Kosmos's guide; setAsideRestoredGuides moves it
     /* A guide the person removed (its job file stays on disk) is not adopted as here, and none is made beside it:
        it is put back, which is the person's choice. A removed list that cannot be read is not known either way. */
     let removed = 'unknown';
@@ -3332,6 +3361,8 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
   let connected;
   try { connected = !!hasConnectedAccount(); } catch { connected = false; }
   if (!connected) return { seeded: false, reason: 'no connected account to run the assistant on' };
+  /* kosmos#11282: only now, with a model to run one on. Not final: the next try moves it. */
+  if (!setAsideRestoredGuides(deps)) return { seeded: false, state: 'unclear', reason: 'the setup guide that came back from the backup could not be set aside' };
 
   let out;
   let name;
