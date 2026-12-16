@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: swipe-11267
-diff_hash: a9d1ff8269d285f6f1645f435469e341de2ea068efb3c8e035783b1e74c04778
+diff_hash: 3e4526dcaac20afd7c306fd427611e5d9d81817ce8779a1dee3488be9bfe23ff
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-16T17:58:15Z
-iterations: 2
+timestamp: 2026-12-16T18:32:07Z
+iterations: 3
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 2
-**Converged:** Yes. Round 2 raised no BLOCKER; its two WARNINGs and one NIT were fixed in b370e13170 and run green on a hosted Mac.
+**Iterations:** 3
+**Converged:** Yes. Round 3 raised no BLOCKER and no WARNING. It reviewed the one change after the PR opened: the pull request's suite found the viewer's label reading the phone's text size, not the app's (#9832 guard).
 **Base reviewed against:** origin/main at review time; rebased clean onto 8a5a87848d (main's iOS changes touch none of these files; no line of this branch changed).
 **Fixed:** round 1's four code WARNINGs, the test WARNING, three NITs; round 2's two WARNINGs and one NIT | **Accepted:** two, below | **Asked:** 0
 
@@ -47,3 +47,8 @@ close label, light check), 49844891279 (green, pictures on the card), 4985405685
 - [WARNING] closed while sliding in could leave an unowned viewer --> FIXED: the present completion dismisses it
 - [NIT] a same-file reopen inside an old fetch's last instant could remove its file --> not done: needs the exact window, one file, reopened again works
 - [NIT] the card's frame read while the list settled --> FIXED: read once two reads agree
+
+#### Iteration 3
+**Reviewer model:** opus. Triggered by the PR's suite: \`ios.textsize-9832.test.js\` flagged ChatFiles.swift's UIFontMetrics and adjustsFontForContentSizeCategory on the "3 of 6" label. Fix: ChatView and RoomView pass their SwiftUI dynamicTypeSize into open(), and the label's font is preferredFont(compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))). Local: ios.textsize-9832 3/3; every ios.*.test.js 190/190; engine/needsyouack-8024 28/28.
+- [NIT] the label does not follow Bold Text --> not done: neither did the old line; parity is a separate change
+- [NIT] the comment's wording --> FIXED
