@@ -44,6 +44,7 @@ const HOLDS = {
   'community.json': 'your Community setting',
   'org-enrollment.json': 'your company\'s Kosmos+ enrollment',
   'service-keys.json': 'the keys for services you connected',
+  'restore-key.json': 'this computer\'s key for receiving a company restore',   // kosmos#11288
   'stall-pushes.json': 'when Kosmos last told your phone that an agent\'s messages were stuck',   // kosmos#7212
   // kosmos#8863: the append-only records in the data root (a .jsonl is checked for a crash's blank stretch only).
   'messages.jsonl': 'the messages your agents sent each other',
@@ -90,7 +91,7 @@ function noLinkedFolder(dirs) {
    put back: a kept secret outlives its own revocation (engine/securewrite.js), and an older copy would revive what was
    removed or withdrawn (reviews 1 and 2). Matched by the path relative to the data root, so an agent named "remote"
    (profiles/remote.json) is not caught by a file name. */
-const SENSITIVE_FILES = new Set(['remote.json', 'service-keys.json', 'org-enrollment.json', 'org-consent.json', 'fed-seal-key.json',
+const SENSITIVE_FILES = new Set(['remote.json', 'service-keys.json', 'org-enrollment.json', 'org-consent.json', 'fed-seal-key.json', 'restore-key.json',
   'github-app.json', 'codex-signins.json', 'grok-signins.json', 'agent-permission-settings.json']);
 const SENSITIVE_FOLDERS = new Set(['sendertokens', 'communitysend', 'remote', 'webhooks']);
 function holdsSecret(file) {

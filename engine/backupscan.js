@@ -77,6 +77,7 @@ const STORE_FOLDER = (name) => new RegExp(`(^|\\/)${TOKEN(name)}\\/`, 'i');
    TOKEN pattern is quadratic within one long segment; pathDecision refuses a segment over MAX_SEGMENT first.) */
 const COMMUNITY_DIR = STORE_FOLDER('communitysend');
 const KEYS_FILE = STORE_NAME('keys');
+const HANDOVER_DIR = STORE_FOLDER('handover');
 const PAIRING_FILE = STORE_NAME('pairing');
 const REMOTE_DIR = new RegExp(`(^|\\/)${TOKEN('remote')}\\/$`, 'i');
 const KOSMOS_STORES = [
@@ -84,6 +85,10 @@ const KOSMOS_STORES = [
   [STORE_FOLDER('launch-secrets'), 'Kosmos launch secrets'],
   [{ test: (p) => COMMUNITY_DIR.test(p) && KEYS_FILE.test(p) }, 'Kosmos+ community agent keys'],
   [STORE_NAME('fed-seal-(key|rooms)'), 'Kosmos room sealing keys'],
+  // kosmos#11288: the keys a restore or a hand-over is received with (engine/restorekey.js, engine/handoverrecv.js). The
+  // data root goes through an allowlist that names neither (backupboard.js); this is the second lock.
+  [STORE_NAME('restore-key'), 'Kosmos restore key'],
+  [{ test: (p) => HANDOVER_DIR.test(p) && /\.key\.json/i.test(p) }, 'Kosmos hand-over keys'],
   [STORE_NAME('board\\.token'), 'Kosmos board token'],
   [STORE_NAME('(mac_key|mac_identity|install_key)'), 'Kosmos Mac signing key'],   // #5871: mac_identity holds mac_key too
   [STORE_NAME('phone-notify'), 'Kosmos phone notify token'],

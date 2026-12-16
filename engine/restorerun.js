@@ -29,7 +29,7 @@
  * id's time is device-signed and so authentic once the manifest opens; until then it is shown as claimed.
  */
 const crypto = require('crypto');
-const { unwrapMemberKey } = require('./backupkeys');
+const { unwrapMemberKey, publicKeyOf } = require('./backupkeys');
 const { openManifest, openManifestByProof } = require('./backupformat');
 const { restoreSnapshot, toSinkPath } = require('./backuprestore');
 const devkeyhist = require('./devkeyhist');
@@ -68,9 +68,16 @@ function snapshotTimeOf(id) {
    fingerprint engine/restorerequest.js puts in a signed request). The private half never leaves this object.
    open(wrap, ctx, verifiedMemberPk) is backupkeys.unwrapMemberKey with that private half: the member key, or null. */
 function newDestination() {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('x25519');
-  const publicRaw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32);
-  let secret = privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32);
+  const { privateKey } = crypto.generateKeyPairSync('x25519');
+  const raw = privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32);
+  try { return destinationOf(raw); } finally { raw.fill(0); }   // so forget() empties the only raw copy
+}
+
+/* The same, for a raw private half that was kept (engine/restorekey.js, across the days a release waits). The object
+   holds its own copy, so forget() here never empties the caller's. */
+function destinationOf(sk) {
+  let secret = Buffer.from(sk);
+  const publicRaw = publicKeyOf(secret);
   return {
     publicKey: Buffer.from(publicRaw),
     fingerprint: crypto.createHash('sha256').update(publicRaw).digest('hex'),
@@ -271,4 +278,4 @@ async function runRestore(opts) {
   return { ok: true, deviceKey: used.k.key, backfill: used.k.backfill === true, takenAt, result, fetchProblems };
 }
 
-module.exports = { newDestination, listSnapshots, runRestore, snapshotTimeOf, MAX_MANIFEST_OBJECT, SNAPSHOT_TO_GRANT_SECS, CLOCK_SKEW_SECS };
+module.exports = { newDestination, destinationOf, listSnapshots, runRestore, snapshotTimeOf, MAX_MANIFEST_OBJECT, SNAPSHOT_TO_GRANT_SECS, CLOCK_SKEW_SECS };
