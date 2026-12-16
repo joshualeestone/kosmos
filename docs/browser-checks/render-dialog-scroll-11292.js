@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+/**
+ * kosmos#11292: a dialog taller than the window scrolls inside its dim (.rm-back), so its title, every field and its
+ * Close can be reached. HERMETIC (file://, every fetch answered {}). Chromium and WebKit. Asserts:
+ *   - Settings > AI Models > Add a provider, with each provider chosen (Claude, OpenAI, Gemini, Grok, Qwen, and Muse's
+ *     step), at 1280x720, 1024x640, 844x390 and 390x664: the title, every shown control and Close are brought fully on
+ *     screen by scrollIntoView and are the element under their own centre (Qwen at 1280x720 lost both ends before);
+ *   - a mouse wheel over that dialog scrolls it (844x390, Qwen);
+ *   - a dialog that fits is still centred (control for the change of alignment: top and bottom gaps within 2px);
+ *   - the provider list still hangs past the dialog's edge and its last entry can be reached (a scroll box on the
+ *     dialog itself would clip it, the reason #5956 scoped New task's scroll to New task);
+ *   - every other dialog on .rm-back, made taller than an 844x390 window, has its first and last control reachable.
+ *
+ *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-dialog-scroll-11292.js
+ */
+const path = require('node:path');
+let pw;
+try { pw = require('playwright'); }
+catch { console.log('render-dialog-scroll-11292: playwright not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
+const { closeBrowserBounded, childPidsOf } = require('./lib-bounded-close.js');
+
+const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
+const SIZES = [[1280, 720], [1024, 640], [844, 390], [390, 664]];
+const PROVIDERS = ['claude', 'openai', 'google', 'xai', 'alibaba', 'meta'];
+const fails = [];
+const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fails.push(label); };
+
+async function open(browser, w, h) {
+  const page = await browser.newPage({ viewport: { width: w, height: h } });
+  const errs = [];
+  page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errs.push(e.message); });
+  await page.addInitScript(() => {
+    window.fetch = async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  await page.goto(PAGE);
+  await page.waitForTimeout(400);
+  // A bare board opens first run's welcome (#firstrun, z-index 60), which makes the rest of the page inert. Close it with
+  // Escape, as other checks do (hiding it by attribute leaves the page inert), and say so if anything is still inert.
+  if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+  const inert = await page.evaluate(() => Array.from(document.querySelectorAll('body > *')).filter((n) => n.inert).map((n) => n.id || n.tagName));
+  if (inert.length) say(false, 'first run closed and nothing is left inert', inert.join(', '));
+  return { page, errs };
+}
+
+/* In the page: each element given is scrolled into view, then must lie inside the window and be the element (or hold
+   the element) under its own centre. Returns the names of those that fail, with where they ended up. */
+const REACH = (els) => {
+  const bad = [];
+  for (const el of els) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const r = el.getBoundingClientRect();
+    const name = el.id ? '#' + el.id : el.tagName.toLowerCase() + (el.textContent ? '"' + el.textContent.trim().slice(0, 20) + '"' : '');
+    const inside = r.top >= -0.5 && r.bottom <= innerHeight + 0.5 && r.height > 0;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    // The element itself, or something inside it (a button's icon), must be what a click there lands on.
+    if (!inside || !hit || !(hit === el || el.contains(hit)))
+      bad.push(name + '@' + Math.round(r.top) + '..' + Math.round(r.bottom));
+  }
+  return bad;
+};
+
+(async () => {
+  for (const engine of ['chromium', 'webkit']) {
+    let browser;
+    const before = childPidsOf(process.pid);
+    try { browser = await pw[engine].launch({ headless: process.env.HEADED === '0' }); }
+    catch (err) { say(false, '[' + engine + '] could not start a browser', err && err.message ? err.message.split('\n')[0] : String(err)); continue; }
+    const pids = childPidsOf(process.pid).filter((p) => !before.includes(p));   // the engine this launch added (#6205)
+    try {
+      // 1. Add a provider, every provider, every size.
+      for (const [w, h] of SIZES) {
+        const { page, errs } = await open(browser, w, h);
+        for (const p of PROVIDERS) {
+          const bad = await page.evaluate(({ p, reach }) => {
+            const REACHF = new Function('return ' + reach)();
+            openAcctAdd();
+            acctPick(p, { focus: false });
+            const dlg = document.getElementById('acct-add-dialog');
+            const ctl = Array.from(dlg.querySelectorAll('button, input, select, textarea, a[href]'))
+              .filter((el) => !el.closest('[hidden]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'
+                && !el.classList.contains('pcombo-src'));
+            const els = [document.getElementById('acct-add-t')].concat(ctl, [document.getElementById('acct-add-close')]);
+            const out = REACHF(els);
+            const height = Math.round(dlg.getBoundingClientRect().height);
+            closeAcctAdd();
+            return { out, height, n: els.length };
+          }, { p, reach: REACH.toString() });
+          say(bad.out.length === 0, '[' + engine + ' ' + w + 'x' + h + '] Add a provider, ' + p + ': title, ' + (bad.n - 2) + ' controls and Close reachable',
+            'dialog ' + bad.height + 'px' + (bad.out.length ? '; not reached: ' + bad.out.slice(0, 4).join(', ') : ''));
+        }
+        say(errs.length === 0, '[' + engine + ' ' + w + 'x' + h + '] no page errors', errs.slice(0, 2).join(' | '));
+        await page.close();
+      }
+
+      // 2. A wheel over the dialog scrolls it.
+      {
+        const { page } = await open(browser, 844, 390);
+        await page.evaluate(() => { openAcctAdd(); acctPick('alibaba', { focus: false }); });
+        const box = await page.locator('#acct-add-dialog').boundingBox();
+        await page.mouse.move(box.x + box.width / 2, Math.min(300, box.y + box.height / 2));
+        const before = await page.evaluate(() => document.getElementById('acct-add-modal').scrollTop);
+        await page.mouse.wheel(0, 400);
+        await page.waitForTimeout(400);
+        const after = await page.evaluate(() => document.getElementById('acct-add-modal').scrollTop);
+        say(after > before, '[' + engine + ' 844x390] a mouse wheel over Add a provider (Qwen) scrolls it', 'scrollTop ' + before + ' -> ' + after);
+        await page.close();
+      }
+
+      // 3. A dialog that fits stays centred; 4. the provider list hangs past the dialog and its last entry is reachable.
+      {
+        const { page } = await open(browser, 1280, 720);
+        const c = await page.evaluate(() => {
+          openAcctAdd();
+          const r = document.getElementById('acct-add-dialog').getBoundingClientRect();
+          return { top: Math.round(r.top), gapBottom: Math.round(innerHeight - r.bottom) };
+        });
+        say(c.top > 20 && Math.abs(c.top - c.gapBottom) <= 2, '[' + engine + ' 1280x720] Add a provider with nothing chosen fits and is centred',
+          'gaps ' + c.top + '/' + c.gapBottom);
+        const trig = page.locator('#acct-provider-field .pcombo-trigger');
+        if (await trig.count()) {
+          await trig.click();
+          await page.waitForTimeout(200);
+          const l = await page.evaluate(() => {
+            const list = document.querySelector('#acct-provider-field .pcombo-list');
+            if (!list || list.hidden || !list.getClientRects().length) return { error: 'the list did not open' };
+            const opts = list.querySelectorAll('.pcombo-opt');
+            const last = opts[opts.length - 1];
+            last.scrollIntoView({ block: 'nearest' });
+            const r = last.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            const dlg = document.getElementById('acct-add-dialog').getBoundingClientRect();
+            return { n: opts.length, hit: !!hit && (hit === last || last.contains(hit)), listBottom: Math.round(list.getBoundingClientRect().bottom), dlgBottom: Math.round(dlg.bottom) };
+          });
+          say(!l.error && l.hit, '[' + engine + ' 1280x720] the provider list opens and its last entry is reachable, not clipped', l.error || (l.n + ' entries'));
+        } else say(false, '[' + engine + ' 1280x720] the provider combobox trigger is there');
+        await page.close();
+      }
+
+      // 5. Every other dialog on .rm-back, made taller than the window.
+      {
+        const { page } = await open(browser, 844, 390);
+        const rows = await page.evaluate((reach) => {
+          const REACHF = new Function('return ' + reach)();
+          const out = [];
+          for (const bk of document.querySelectorAll('.rm-back')) {
+            if (bk.id === 'acct-add-modal') continue;
+            const box = bk.querySelector(':scope > .rm-box');
+            if (!box) continue;
+            const reopen = [];
+            for (let n = bk; n && n !== document.body; n = n.parentElement) if (n.hidden) { reopen.push(n); n.hidden = false; }
+            if (getComputedStyle(bk).display === 'none') { reopen.forEach((n) => { n.hidden = true; }); out.push({ id: bk.id, skipped: 'not displayed in this mode' }); continue; }
+            const pad = document.createElement('div');
+            pad.style.height = '900px';
+            box.insertBefore(pad, box.children[1] || null);
+            const ctl = Array.from(box.querySelectorAll('button, input, select, textarea, a[href]'))
+              .filter((el) => !el.closest('[hidden]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+            // Its top: the first child with a height (some dialogs fill their title only when they open, so it is empty here).
+            const top = Array.from(box.children).find((c) => c !== pad && c.getBoundingClientRect().height > 0);
+            const els = [top].concat(ctl.length ? [ctl[0], ctl[ctl.length - 1]] : []);
+            out.push({ id: bk.id, bad: REACHF(els) });
+            pad.remove();
+            bk.scrollTop = 0;
+            reopen.forEach((n) => { n.hidden = true; });
+          }
+          return out;
+        }, REACH.toString());
+        for (const r of rows) {
+          if (r.skipped) { console.log('note  [' + engine + '] #' + r.id + ': ' + r.skipped); continue; }
+          say(r.bad.length === 0, '[' + engine + ' 844x390] #' + r.id + ', made taller than the window: its top and first and last controls are reachable',
+            r.bad.length ? 'not reached: ' + r.bad.join(', ') : '');
+        }
+      }
+    } finally {
+      await closeBrowserBounded(browser, pids);
+    }
+  }
+  console.log(fails.length ? '\n' + fails.length + ' FAILED' : '\nall good');
+  process.exit(fails.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
