@@ -1,0 +1,38 @@
+# qhflake-11259: the quiet-hours route tests end quiet hours on the clock, not in real time
+
+Card: kosmos#11259 (Mona Lisa, 2026-12-16). Two tests in `server.quiethours-11233.test.js` failed in a full validation
+on a busy Mac and passed alone.
+
+## Cause
+
+Eight tests set quiet hours to end 300 to 2,500 ms ahead in real time, posted answers over HTTP, then slept past the
+end. When posting took longer than the margin, quiet hours were over before the answer landed (or before the test marked
+a Mac in use), so the answer went at once and the assertion failed.
+
+## Change (test file only; no product code)
+
+- Every test that waits for the end now sets quiet hours to end 60 s ahead (`AHEAD`) on the module's clock.
+- `endQuiet()` moves the module's clock 10 ms past the end and calls `phonenotify.quietRecheck()`, so the hold ends at
+  that moment, as the existing "computer slept" test already does with a clock jump.
+- `endQuiet({ macInUse: true })` marks the Mac in use on the new clock before the recheck; otherwise its last poll would
+  read 60 s old, past `MAC_IN_USE_FRESH_MS` (20 s).
+- What still runs in real time is short and bounded by the code's own timers: the 600 ms Mac hold, the 1.5 s reply
+  window, the icon-number settle.
+
+## Why the push-at-end test still tells the two answer times apart
+
+The reply window compares `now - r.at`, and `r.at` is when the end push went, on the jumped clock; the "person wrote"
+check compares against the answer's own `madeAt`, taken before the jump. So `between` (before the jump, after ada's
+answer, before kai's) still separates ada's time from kai's.
+
+## Proof
+
+- Posting slowed by 1 s (a wait added before every post, in a throwaway copy): the new file 16 of 16; the old file
+  (origin/main) 9 of 16 fail, including both from the card.
+- Three behaviours broken in `engine/phonenotify.js`, each turns its test red: the end push sent with the end time
+  instead of the answer's; no Mac chance at the end; the person having written ignored.
+- 3 runs of the file: 16 of 16, about 9 s each.
+
+## Not done
+
+Other test files that time quiet hours or the reply window in real time were not changed; this card names this file.
