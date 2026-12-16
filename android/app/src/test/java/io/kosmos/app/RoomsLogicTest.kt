@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 
 /**
  * kosmos#8046 rooms: the Projects list's and the room's rules, with the iPhone's vectors (ios/LogicTests/room/main.swift
@@ -555,6 +556,46 @@ class RoomsLogicTest {
         val q = Rooms.needsNotice(listOf(Rooms.NeedsMember("kano", "Kano", needsYouHere = "question", because = long)))!!.rows.single()
         assertEquals("cut at 300 UTF-16 units, never inside a pair", "question:" + "a".repeat(299), q.key)
         assertEquals("a short one is whole", "abc", Rooms.utf16Prefix("abc", 300))
+    }
+
+    /** web/index.html, found from wherever Gradle runs the tests (android/app or the repo). */
+    private fun boardPage(): String {
+        var d: File? = File("").absoluteFile
+        while (d != null) {
+            val f = File(d, "web/index.html")
+            if (f.isFile) return f.readText()
+            d = d.parentFile
+        }
+        error("web/index.html not found above " + File("").absolutePath)
+    }
+
+    /** kosmos#11213: a reason the board words and the app does not reads as "Kosmos needs you to look at it." */
+    @Test fun theNoticeHasEveryReasonTheBoardWordsInItsWords() {
+        val html = boardPage()
+        val start = html.indexOf("const PJ_NEEDS_WHY = {")
+        assertTrue("PJ_NEEDS_WHY is in web/index.html", start >= 0)
+        val lines = html.substring(start, html.indexOf("\n};", start)).lines().drop(1).map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("//") }
+        val entry = Regex("^(\\w+): \\['([^']+)', '([^']+)'\\],.*$")
+        val board = lines.associate { line ->
+            val m = entry.find(line) ?: error("a PJ_NEEDS_WHY line this test cannot read: $line")
+            m.groupValues[1] to (m.groupValues[2] to m.groupValues[3])
+        }
+        assertEquals("one reason per line", lines.size, board.size)
+        assertEquals("reasons the board words and the app does not", emptySet<String>(), board.keys - Rooms.needsWhy.keys)
+        assertEquals("the same reasons, words and buttons", board, Rooms.needsWhy)
+    }
+
+    /** kosmos#11213: the row itself, for the two reasons that fell to the general line. */
+    @Test fun stuckMessagesAndARefusedCommandSaySo() {
+        val json = """{"projects":[{"id":"spring","name":"Spring","agents":[
+            {"sessionName":"dana","name":"Dana","needsYouHere":"delivery_stall","needsYouKey":"delivery_stall"},
+            {"sessionName":"eli","name":"Eli","needsYouHere":"kos_refused","needsYouKey":"kos_refused"}]}]}"""
+        val rows = Rooms.needsNotice(Rooms.parseProjects(BoardJson.parse(json))!!.projects.single().needs)!!.rows
+        assertEquals(listOf(
+            Rooms.NeedsRow("dana", "Dana", "Messages sent to it are not getting through. Open it to see what it shows.", "Open", "delivery_stall"),
+            Rooms.NeedsRow("eli", "Eli", "A permission rule refused one of its kosmos commands. If the rule is yours, allow kosmos in its permission settings.", "Open", "kos_refused"),
+        ), rows)
     }
 
     @Test fun dismissTellsTheMacWhoAndWhy() {

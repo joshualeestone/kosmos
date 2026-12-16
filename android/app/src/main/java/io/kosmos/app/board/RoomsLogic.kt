@@ -148,6 +148,8 @@ object Rooms {
         "stuck_auth" to ("Kosmos has seen it unable to sign in for a while. It cannot work until its account is reconnected." to "Open"),
         "stuck_rate" to ("Kosmos has seen it paused by a rate limit for a while. It carries on when the limit lifts, or you can switch its model." to "Open"),
         "own_bound" to ("Kosmos could not get it going, and stopped trying. Open it to see what it shows." to "Open"),
+        "kos_refused" to ("A permission rule refused one of its kosmos commands. If the rule is yours, allow kosmos in its permission settings." to "Open"),
+        "delivery_stall" to ("Messages sent to it are not getting through. Open it to see what it shows." to "Open"),
         "other" to ("Kosmos needs you to look at it." to "Open"),
     )
 
