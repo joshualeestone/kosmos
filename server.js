@@ -19409,10 +19409,15 @@ const server = http.createServer(async (req, res) => {
      exists -- recovery is a fresh sign-in in place, not a re-add "under the same
      name" (there is no rename) and not "needs a different account" (the folder is
      there). Passed to withStopNote only when the row is the default. */
+  /* kosmos#11291: what a default removal leaves behind. clearDefaultIdentity drops only the account's details from
+     ~/.claude.json; Claude's saved sign-in (.credentials.json, or the Mac's Keychain) stays, on purpose (#2684: removing
+     it here must not sign the person out of Claude in their own terminal). So say that, and say how to sign out. */
+  const CLAUDE_STAYS_SIGNED_IN = 'This does not sign Claude out: its saved sign-in stays on this computer, with the Claude folder and any history in it. '
+    + 'To sign Claude out too, run claude auth logout in a terminal.';
   const claudeDefaultRecovery = (one) =>
-    /* kosmos#10943 review 3: the main folder's sign-in is gone (and a removed account written back stays hidden), so an
-       agent put back there needs a Claude account signed in on it, or moving to another account, before it works. */
-    ` You can put ${one ? 'it' : 'them'} back from the removed list; ${one ? 'it runs' : 'they run'} on the main folder, whose sign-in was cleared with this removal, so ${one ? 'it needs' : 'they need'} another Claude account before ${one ? 'it' : 'they'} can work.`;
+    /* kosmos#10943 review 3: Kosmos shows no account on the main folder now (and a removed account written back stays
+       hidden), so an agent put back there needs one first. kosmos#11291: not because the sign-in is gone; it is not. */
+    ` You can put ${one ? 'it' : 'them'} back from the removed list; ${one ? 'it runs' : 'they run'} on the main folder, whose account you just removed, so give ${one ? 'it' : 'them'} another Claude account first.`;
 
   /**
    * Forget an OpenAI account (#1372).
@@ -20259,7 +20264,7 @@ const server = http.createServer(async (req, res) => {
                   ? 'The main Claude connection is removed. ' + (gone.sticks === false
                       ? 'We could not save that it was removed, so if a Claude session signs it back in, it will show again. '
                       : 'Kosmos will not show it, check it or ask you to sign in to it again. ')
-                    + 'Only its sign-in was cleared: the Claude folder and any history in it are kept.'
+                    + CLAUDE_STAYS_SIGNED_IN
                   : 'That account is deleted from this computer. Its sign-in file is gone, and any history kept only under it goes with it.')
               : 'That account was already gone from this computer.',
             accounts: accounts.list(),
@@ -20318,10 +20323,10 @@ const server = http.createServer(async (req, res) => {
               ? (out.sticks === false
                 /* Review 2.3: the removal could not be remembered (or there was no account to remember), so no promise
                    that it stays removed. */
-                ? 'That account is off the list. Only its sign-in was cleared: the Claude folder and any history in it are kept. '
+                ? 'That account is off the list. ' + CLAUDE_STAYS_SIGNED_IN + ' '
                   + 'We could not save that it was removed, so if a Claude session on this computer signs it back in, it will show again.'
                 : 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
-                + 'Only its sign-in was cleared: the Claude folder and any history in it are kept. '
+                + CLAUDE_STAYS_SIGNED_IN + ' '
                 + 'If a Claude session on this computer signs it back in, it stays hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.')
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
