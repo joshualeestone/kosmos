@@ -17,7 +17,7 @@ Each provider writes its reason on a line under its own row, inside the step tha
 - **The line, not the box.** A box taller than the window can line up by its bottom edge and leave the reason hidden.
 - **Nothing in Settings.** Its dialogs share the sign-in drivers; the helper acts only inside `#firstrun .fr-body`.
 - **Claude's box is not touched.** It has its own helper, `frConnRevealCode` (#11249, #11253, Scorpion's). Agreed before building.
-- **A sign-in the person stopped** ("Sign-in stopped.") is not a failure and does not move the page.
+- **The person's own Stop does not move the page.** A Gemini or Muse sign-in the board reports as stopped without that press does: the person is still waiting on it, and the line says why it ended.
 - **Rejected:** moving focus to the reason. It would take the cursor out of a key field the person is about to correct.
 
 ## Weakest part

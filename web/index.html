@@ -41410,7 +41410,9 @@ function agySubDriver(pre, onReady) { return {
            same as the first and must bring the cursor back too (round 7). */
         const refusalMark = String(st.refusals || 0) + '|' + (st.because || '');
         if (focusedFor === null || refusalMark !== focusedFor) { const i = this.el('paste'); if (i) i.focus(); focusedFor = refusalMark;
-          if (st.because && !this.codeError && typeof frRevealReason === 'function') frRevealReason(this.el('code')); }   // kosmos#11254: the refusal, once
+          // kosmos#11254: the refusal, once
+          if (st.because && !this.codeError && typeof frRevealReason === 'function') frRevealReason(this.el('code'));
+        }
       } else if (state === 'terms' && this.answeredFor === this.signinId) {
         this.rows(false, false);   // answered: a poll that left before the answer landed does not ask again (round 2)
       } else if (state === 'terms') {
