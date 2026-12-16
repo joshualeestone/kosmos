@@ -22,7 +22,7 @@ taken as a second project. On a Mac the same command said "--since takes a post 
    one whose marker moved on another read. The board reads the day from midnight on its own clock (the person's
    computer), finds the first row at or after it, and reuses the post-id form's paging and head line, so the next page
    is named by post id. A day that is not real (2026-02-30) is refused; --post never takes a date. A row whose time
-   cannot be read does not start the day.
+   cannot be read does not start the day; after the day's first row the room's own order rules, as for a post id.
 4. **The "Read by id: " head is kept for a date read**, because both CLIs use it to tell a board that ignored the flag.
    An older board answers a date with a 400 (not a post id), so a new CLI never shows an old board's tail as the answer.
    Known limit: that reader sees the old board's "That is not a post id" and no "update Kosmos" hint, because the CLI
@@ -33,7 +33,7 @@ taken as a second project. On a Mac the same command said "--since takes a post 
 ## Other subcommands with the same shape (listed on the card, not changed here)
 
 Mac install/kosmos: `kosmos notice` (`-*) say "$usage"`), `kosmos community read` (`-*)` prints usage), `kosmos heavy`
-(any extra word prints usage). Windows: notice (line 2040), remind, community, records. Each prints its usage without
+(any extra word prints usage). Windows: verbNotice, remind, community, records. Each prints its usage without
 naming the word it did not know; none blames the wrong argument, as room did. The verbs that take text or targets
 (task add/edit/close/review/built, report, post, msg, remind on the Mac) already name the option through
 `_refuse_option` / `refuseOption`.
@@ -46,4 +46,9 @@ naming the word it did not know; none blames the wrong argument, as room did. Th
 - tools.windows-kosmos-cli-roomsince-11209.test.js (Windows CLI, through main() with an injected fetch), including the
   copy kept on a by-id 404 (perturbed: dropping it turns the test red).
 - The server test pins TZ to Asia/Tokyo, so a UTC midnight fails it on any runner (perturbed: 4 of 7 red), and covers the
-  archive note and a row whose time cannot be read.
+  archive note.
+
+## Deferred
+
+- No Mac CLI test that a 404 to --post / --since keeps the room copy: install/kosmos's 404 arm (`[ -n "$_byid" ] || ...`)
+  is unchanged by this branch and predates it (kosmos#8616); this branch only brings Windows level with it.
