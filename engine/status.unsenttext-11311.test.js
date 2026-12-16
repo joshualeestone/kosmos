@@ -69,10 +69,26 @@ test('#11311: what is not plainly the box comes back as it was', () => {
   for (const x of [null, undefined, '']) assert.equal(status.withoutUnsentText(x), x);
 });
 
+test('#11311: the reminder sweep does not call a quoted prompt an open one', () => {
+  const nudge = require('./stalereport-nudge');
+  const prompt = fs.readFileSync(path.join(SCREENS, 'permission-prompt-bash-2.1.345.txt'), 'utf8').trimEnd();
+  const real = chat.viewport;
+  try {
+    chat.viewport = () => ({ text: prompt });
+    assert.equal(nudge.screenOpen('x', []), 'a prompt is open on its screen', 'CONTROL: the prompt itself');
+    const quoted = ['⏺ Done.', '', RULE, '❯ look at this:', ...prompt.split('\n').map((r) => (r ? '    ' + r : '')), RULE, FOOTER[1]].join('\n');
+    assert.ok(status.claudePermissionPromptKind(quoted), 'premise: the raw screen reads as a prompt');
+    chat.viewport = () => ({ text: quoted });
+    assert.equal(nudge.screenOpen('x', []), null);
+  } finally { chat.viewport = real; }
+});
+
 test('#11311: no recorded dialog is taken for the box', () => {
   const asking = fs.readdirSync(SCREENS).filter((f) => f.endsWith('.txt')
     && stateOf(fs.readFileSync(path.join(SCREENS, f), 'utf8')) === 'needs_you');
   assert.ok(asking.length >= 50, 'CONTROL: the recorded dialogs were read, ' + asking.length);
+  const withFooter = asking.filter((f) => /⏵⏵|\? for shortcuts/.test(fs.readFileSync(path.join(SCREENS, f), 'utf8')));
+  assert.deepEqual(withFooter, [], 'a dialog was recorded with the prompt\'s footer still drawn: the rule rests on there being none');
   for (const f of asking) {
     const screen = fs.readFileSync(path.join(SCREENS, f), 'utf8');
     assert.equal(status.withoutUnsentText(screen), screen, f);
