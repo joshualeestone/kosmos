@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#11213: the Android room's needs-you notice words every reason the board words, in the board's words.
  *
