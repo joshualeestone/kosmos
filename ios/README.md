@@ -199,9 +199,9 @@ Build 90 was the first made this way. A hosted Mac compiles, and this Mac only s
    `ios/tools/archive.sh --build <N> --from-archive <the .tar>` signs and checks it (the tar names its commit, and
    signing files that differ from it are refused). Add `--upload` to send it too.
 
-An unsigned compile leaves the team out of whatever a build setting fills in from it. Today that is one value,
+An unsigned compile fills in `$(AppIdentifierPrefix)` with nothing. Outside the entitlements it is used for one value,
 `KosmosSharedKeychainGroup` in both Info.plists; `adopt-archive.sh` sets it and `check-ipa-entitlements.sh` refuses a
-build without it. A new use of `$(AppIdentifierPrefix)` or `$(DEVELOPMENT_TEAM)` outside the entitlements needs the same.
+build without it. A new use needs the same.
 
 The archive is unsigned: the certificate and the App Store Connect key stay on this Mac, never in GitHub. Every build
 that Apple accepts goes to the internal testers by itself. External testers and the App Store are separate steps that
