@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11207: the marketplace switch in Settings > Advanced, from the real functions in web/index.html.
  * No answer draws no switch; a damaged saved choice draws Off and says how to repair it; a readable one draws itself.
  * That pressing it changes what New Agent opens is docs/browser-checks/render-marketplace-10403.js.
@@ -73,10 +74,12 @@ test('#11207: no answer, or one this page does not know, draws no switch', () =>
 });
 
 test('#11207: a press saves the other position to the setting the terminal command writes', async () => {
-  const h = harness(() => ({ body: { on: true, ok: true } }));
+  const h = harness((init) => ({ body: { on: JSON.parse(init.body).on, ok: true } }));
   await h.P.marketSettingClick();
-  assert.deepEqual(h.sent, [['PUT', '/api/marketplace-setting', '{"on":true}']]);
   assert.deepEqual(h.look(), { hidden: false, checked: 'true', msg: '' });
+  await h.P.marketSettingClick();
+  assert.deepEqual(h.look(), { hidden: false, checked: 'false', msg: '' });
+  assert.deepEqual(h.sent, [['PUT', '/api/marketplace-setting', '{"on":true}'], ['PUT', '/api/marketplace-setting', '{"on":false}']]);
 });
 
 test('#11207: a refused save leaves the switch where it was and says so', async () => {
