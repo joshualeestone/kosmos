@@ -6,7 +6,9 @@
 #
 # Checks the tar against the .sha256 file beside it, unpacks <folder>/Kosmos.xcarchive, and checks that the app and its
 # notification extension carry the bundle ids and the build number asked for, and one version, and that the files this
-# run signs with are the same here as at the commit the archive was built from. Then it signs both ad hoc
+# run signs with are the same here as at the commit the archive was built from. It puts the team back into each
+# Info.plist's KosmosSharedKeychainGroup, which a compile without signing writes with no team prefix: the app and the
+# extension then cannot share the kept session, and notices lose the agent's words (build 90). Then it signs both ad hoc
 # with the repo's entitlements: an export takes the entitlements from the archive's signature, and an unsigned archive
 # has none. The export replaces the ad hoc signature with the real one.
 # Prints the version, alone, on stdout.
@@ -42,6 +44,9 @@ for pair in "$app|$bundle" "$ext|$bundle.notice"; do
   is=$("$pb" -c 'Print :CFBundleShortVersionString' "$plist")
   [ -z "$version" ] || [ "$is" = "$version" ] || die "the app is version $version and its extension $is"
   version=$is
+  is=$("$pb" -c 'Print :KosmosSharedKeychainGroup' "$plist" 2>/dev/null) || die "$(basename "$code") names no KosmosSharedKeychainGroup"
+  case "$is" in "$bundle.shared"|"$team.$bundle.shared") ;; *) die "$(basename "$code")'s KosmosSharedKeychainGroup is $is, not $bundle.shared" ;; esac
+  "$pb" -c "Set :KosmosSharedKeychainGroup $team.$bundle.shared" "$plist"
 done
 
 sign() {   # <entitlements file> <bundle id> <code>
@@ -49,7 +54,8 @@ sign() {   # <entitlements file> <bundle id> <code>
   sed -e "s/\$(AppIdentifierPrefix)/$team./g" -e "s/\$(KOSMOS_BUNDLE_ID)/$bundle/g" "$1" > "$ents"
   if grep -qF '$(' "$ents"; then die "$(basename "$1") uses a build setting this script does not fill in"; fi
   "$pb" -c "Add :application-identifier string $team.$2" -c "Add :com.apple.developer.team-identifier string $team" "$ents"
-  codesign --force --sign - --entitlements "$ents" --generate-entitlement-der "$3" 2>/dev/null || die "could not sign $(basename "$3") ad hoc"
+  local said
+  said=$(codesign --force --sign - --entitlements "$ents" --generate-entitlement-der "$3" 2>&1) || die "could not sign $(basename "$3") ad hoc: $said"
 }
 # Inside out: signing the app seals the extension as it then is.
 sign "$ios/KosmosNotice.entitlements" "$bundle.notice" "$ext"

@@ -15,7 +15,8 @@
 # given address instead of Kosmos+ (check-no-shots-flag.sh).
 #
 # And (kosmos#6487) it checks the notification extension inside the app is signed as <bundle>.notice by the same team,
-# is not a development build, and shares the app's keychain group. When the extension asks for message-style notices
+# is not a development build, and shares the app's keychain group, by the same name in both Info.plists, which is where
+# the code reads it (kosmos#11262: build 90 was signed right and named it without the team). When the extension asks for message-style notices
 # (KosmosMessageStyle), the app must hold Communication Notifications.
 #
 # Usage: ios/tools/check-ipa-entitlements.sh <Kosmos.ipa | Kosmos.app> [TEAM_ID] [BUNDLE_ID]
@@ -109,6 +110,11 @@ else
   else
     echo "WRONG    the app and the extension do not both hold the keychain group $want_group"; fail=1
   fi
+  for code in "$app" "$appex"; do
+    named=$(plutil -extract KosmosSharedKeychainGroup raw -o - "$code/Info.plist" 2>/dev/null)
+    if [ "$named" = "$want_group" ]; then echo "ok       $(basename "$code")'s Info.plist names that group"
+    else echo "WRONG    $(basename "$code")'s Info.plist names the keychain group ${named:-<absent>} (must be $want_group)"; fail=1; fi
+  done
   # A notice shown as a message from the agent (KosmosMessageStyle) needs the app to hold Communication Notifications;
   # without it the phone drops the message style, so a build asking for one without the other is refused.
   # A boolean true only, as NotificationService reads it (`as? Bool == true`): a string "true" turns the style off there.

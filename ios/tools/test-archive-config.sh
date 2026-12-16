@@ -170,7 +170,7 @@ fakearchive() {   # <folder> <app version> <extension version> [commit]: prints 
     IFS='|' read -r code id v exe <<< "$code"
     cp /usr/bin/true "$code/$exe"
     "$pb" -c "Add :CFBundleIdentifier string $id" -c 'Add :CFBundleVersion string 7' -c "Add :CFBundleShortVersionString string $v" \
-      -c "Add :CFBundleExecutable string $exe" "$code/Info.plist" >/dev/null
+      -c "Add :CFBundleExecutable string $exe" -c 'Add :KosmosSharedKeychainGroup string io.kosmos.app.shared' "$code/Info.plist" >/dev/null
   done
   "$pb" -c 'Add :ApplicationProperties:Team string ""' "$1/src/Kosmos.xcarchive/Info.plist" >/dev/null
   echo "${4:-$(git -C "$here" rev-parse HEAD)}" > "$1/src/commit"
@@ -187,6 +187,8 @@ if [ "$rc" -eq 0 ] && [ "$got" = 1.1 ] && codesign --verify --deep --strict "$ap
   && [ "$("$pb" -c 'Print :application-identifier' "$work/adopt/app.plist")" = "$kosmos.io.kosmos.app" ] \
   && "$pb" -c 'Print :aps-environment' "$work/adopt/app.plist" >/dev/null 2>&1 \
   && [ "$("$pb" -c 'Print :keychain-access-groups:0' "$work/adopt/ext.plist")" = "$kosmos.io.kosmos.app.shared" ] \
+  && [ "$("$pb" -c 'Print :KosmosSharedKeychainGroup' "$app/Info.plist")" = "$kosmos.io.kosmos.app.shared" ] \
+  && [ "$("$pb" -c 'Print :KosmosSharedKeychainGroup' "$app/PlugIns/KosmosNotice.appex/Info.plist")" = "$kosmos.io.kosmos.app.shared" ] \
   && [ "$("$pb" -c 'Print :ApplicationProperties:Team' "$work/adopt/out/Kosmos.xcarchive/Info.plist")" = "$kosmos" ]; then echo "PASS  an unsigned archive is adopted with the app's and the extension's entitlements"
 else echo "FAIL  adopting a right archive: rc=$rc [$got]"; fail=1; fi
 refuses() {   # <name> <words the refusal must hold> <tar> <build>
@@ -200,7 +202,7 @@ refuses 'an archive that names no commit' 'does not say which commit' "$(fakearc
 refuses 'a commit this checkout does not have' 'does not have: fetch first' "$(fakearchive "$work/gone" 1.1 1.1 "$(printf '0%.0s' {1..40})")" 7
 # A commit whose signing files differ: this checkout's own tree with one entitlements file emptied, made without touching it.
 blob=$(git -C "$here" hash-object -w --stdin </dev/null)
-other=$(export GIT_INDEX_FILE="$work/index"; git -C "$here/../.." read-tree HEAD && git -C "$here/../.." update-index --cacheinfo "100644,$blob,ios/Kosmos.entitlements" \
+other=$(export GIT_INDEX_FILE="$work/index" GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:00:00Z'; git -C "$here/../.." read-tree HEAD && git -C "$here/../.." update-index --cacheinfo "100644,$blob,ios/Kosmos.entitlements" \
   && git -C "$here/../.." -c user.name=t -c user.email=t@t commit-tree "$(git -C "$here/../.." write-tree)" -m t </dev/null)
 refuses 'an archive built from other entitlements' 'differ from' "$(fakearchive "$work/other" 1.1 1.1 "$other")" 7
 printf 'x' >> "$good"; refuses 'a tar that does not match its hash' 'does not match its .sha256' "$good" 7

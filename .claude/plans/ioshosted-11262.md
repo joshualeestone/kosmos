@@ -28,3 +28,6 @@ build 90's; a throwaway branch with a push trigger is how the rest gets tried fi
 ## Measured 2026-12-16
 - Adopting build 90's real archive: entitlements right, signature verifies, a second run and a wrong build refused.
 - App Store Connect, read only: 1.0 (91) refused, 1.1 (90) refused, 1.1 (91) open, an unknown app "could not ask".
+- Build 90 itself, read from the uploaded file after review round 2: `KosmosSharedKeychainGroup` had no team prefix in the
+  app or the extension, because an unsigned compile leaves `$(AppIdentifierPrefix)` empty. The entitlements were right, so
+  every check passed. The sign-only step now sets it, and `check-ipa-entitlements.sh` fails build 90 for that reason.

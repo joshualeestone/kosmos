@@ -14,7 +14,8 @@ trap 'rm -rf "$work"' EXIT
 # none (no extension), devsigned (get-task-allow true), otherid (another identifier), nogroup (no shared group),
 # nocomm (message-style notices without the app's Communication Notifications); style is that pair done right;
 # strstyle sets the flag as the string "true", which the extension does not read as on; extcomm puts the entitlement on
-# the extension instead of the app.
+# the extension instead of the app. appteam and extteam (kosmos#11262) leave the team out of the group the app's or the
+# extension's Info.plist names, as a compile without signing does.
 make_ipa() {
   local dir="$work/$1"
   mkdir -p "$dir/Payload/Kosmos.app"
@@ -23,7 +24,8 @@ make_ipa() {
     printf 'int main(void){static const char *s="KOSMOS_SHOTS_URL";return s[0]==0;}\n' > "$dir/m.c"
     cc -o "$dir/Payload/Kosmos.app/Kosmos" "$dir/m.c" || { echo "could not compile $1"; return 1; }
   fi
-  /usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string Kosmos' -c "Add :CFBundleIdentifier string ${4#*.}" "$dir/Payload/Kosmos.app/Info.plist" >/dev/null   # the id the fixture signs (#4089)
+  /usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string Kosmos' -c "Add :CFBundleIdentifier string ${4#*.}" \
+    -c "Add :KosmosSharedKeychainGroup string $([ "${EXT:-}" = appteam ] && echo "${4#*.}" || echo "$4").shared" "$dir/Payload/Kosmos.app/Info.plist" >/dev/null   # the id the fixture signs (#4089)
   local ents="$dir/ents.plist"
   /usr/libexec/PlistBuddy -c 'Clear dict' "$ents" >/dev/null 2>&1 || true
   [ -n "$2" ] && /usr/libexec/PlistBuddy -c "Add :aps-environment string $2" "$ents" >/dev/null
@@ -38,7 +40,8 @@ make_ipa() {
     mkdir -p "$appex"
     cp /usr/bin/true "$appex/KosmosNotice"
     [ "${EXT:-}" = otherid ] && xid="$4.other"
-    /usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string KosmosNotice' -c "Add :CFBundleIdentifier string ${xid#*.}" "$appex/Info.plist" >/dev/null
+    /usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string KosmosNotice' -c "Add :CFBundleIdentifier string ${xid#*.}" \
+      -c "Add :KosmosSharedKeychainGroup string $([ "${EXT:-}" = extteam ] && echo "${4#*.}" || echo "$4").shared" "$appex/Info.plist" >/dev/null
     case "${EXT:-}" in style|nocomm|extcomm) /usr/libexec/PlistBuddy -c 'Add :KosmosMessageStyle bool true' "$appex/Info.plist" >/dev/null ;;
       strstyle) /usr/libexec/PlistBuddy -c 'Add :KosmosMessageStyle string true' "$appex/Info.plist" >/dev/null ;; esac
     /usr/libexec/PlistBuddy -c 'Clear dict' "$xents" >/dev/null 2>&1 || true
@@ -96,7 +99,8 @@ printf '%s\n' "$out" | grep -qF 'message-style notices, and the app holds Commun
 EXT=strstyle expect ext-strstyle 0 production false $T.io.kosmos.app $T $T
 printf '%s\n' "$out" | grep -qF 'ok       attachment-style notices' \
   || { echo "FAIL  ext-strstyle: a string \"true\" was read as message style"; fail=1; }
-for case in "none:no notification extension" "devsigned:extension get-task-allow: true" "otherid:extension application-identifier: $T.io.kosmos.app.other" "nogroup:do not both hold the keychain group" "nocomm:lacks com.apple.developer.usernotifications.communication" "extcomm:lacks com.apple.developer.usernotifications.communication"; do
+for case in "none:no notification extension" "devsigned:extension get-task-allow: true" "otherid:extension application-identifier: $T.io.kosmos.app.other" "nogroup:do not both hold the keychain group" \
+  "appteam:Kosmos.app's Info.plist names the keychain group io.kosmos.app.shared" "extteam:KosmosNotice.appex's Info.plist names the keychain group io.kosmos.app.shared" "nocomm:lacks com.apple.developer.usernotifications.communication" "extcomm:lacks com.apple.developer.usernotifications.communication"; do
   mode=${case%%:*}; why=${case#*:}
   EXT=$mode make_ipa "ext-$mode" production false $T.io.kosmos.app $T >/dev/null
   out=$("$here/check-ipa-entitlements.sh" "$work/ext-$mode.ipa" "$T"); rc=$?
