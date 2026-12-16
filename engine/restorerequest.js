@@ -36,6 +36,9 @@ const { canonicalJson } = require('./backupformat');
 
 const DOMAIN = Buffer.from('kosmos-restore-request v1\n');
 const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+// A signer's id, as the admin list holds it: an admin's id there is their email (kosmos#11288). Without " and \, which
+// JSON escapes, so the canonical bytes still hold every string as it is.
+const SIGNER_RE = /^[\x21\x23-\x5b\x5d-\x7e]{1,128}$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const NONCE_RE = /^[0-9a-f]{32}$/;
 const HOUR = 3600;
@@ -58,14 +61,15 @@ function shapeProblem(input) {
   const req = Object.create(null);  // no prototype, so nothing inherited can appear in it
   for (const k of allowed) if (Object.hasOwn(input, k)) req[k] = input[k];
   if (req.v !== 1) return 'unknown version';
-  for (const k of ['org', 'unwrap', 'member', 'requester', 'approver']) if (typeof req[k] !== 'string' || !ID_RE.test(req[k])) return `bad ${k}`;
+  for (const k of ['org', 'unwrap', 'member']) if (typeof req[k] !== 'string' || !ID_RE.test(req[k])) return `bad ${k}`;
+  for (const k of ['requester', 'approver']) if (typeof req[k] !== 'string' || !SIGNER_RE.test(req[k])) return `bad ${k}`;
   if (typeof req.destination !== 'string' || !HEX64_RE.test(req.destination)) return 'bad destination';
   if (!ids(req.epochs)) return 'bad epochs';
   // 'all' or named ids, never implied; 'all' is reserved, so a list cannot hold an id that reads as the wildcard.
   if (req.snapshots !== 'all' && (!ids(req.snapshots) || req.snapshots.includes('all'))) return 'bad snapshots';
   if (!Number.isSafeInteger(req.waitEndsAt) || req.waitEndsAt <= 0) return 'bad waitEndsAt';
   if (typeof req.breakGlass !== 'boolean') return 'bad breakGlass';
-  if (req.breakGlass ? typeof req.contact !== 'string' || !ID_RE.test(req.contact) : Object.hasOwn(req, 'contact')) return 'bad contact';
+  if (req.breakGlass ? typeof req.contact !== 'string' || !SIGNER_RE.test(req.contact) : Object.hasOwn(req, 'contact')) return 'bad contact';
   if (typeof req.nonce !== 'string' || !NONCE_RE.test(req.nonce)) return 'bad nonce';
   return null;
 }
