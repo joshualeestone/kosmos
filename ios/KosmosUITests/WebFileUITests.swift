@@ -136,7 +136,8 @@ final class WebFileUITests: XCTestCase {
         if !card.waitForExistence(timeout: 15) { app.swipeDown() }
         XCTAssertTrue(card.waitForExistence(timeout: 15), "Venue 2.jpg's card is not in Cleo's chat")
         card.tap()
-        let place = { (words: String) in app.staticTexts[words].firstMatch }
+        // The place is the viewer's own label (bars hidden) or Quick Look's title, "2 of 5, Actions Menu" (bars shown).
+        let place = { (words: String) in app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", words, words + ",")).firstMatch }
         XCTAssertTrue(place("2 of 5").waitForExistence(timeout: 20), "the viewer did not open on the photo tapped, saying 2 of 5")
         shot(app, "11267-opened-2-of-5")
         app.swipeLeft()
@@ -148,8 +149,9 @@ final class WebFileUITests: XCTestCase {
         // The control: the title follows the page, so "2 of 5" is no longer shown on the first.
         XCTAssertFalse(place("2 of 5").exists, "the title still says 2 of 5 on the first file")
         // Quick Look's close is "Done" before iOS 26 and an X after it; either is the person's way out.
-        let close = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@", ["Done", "Close"], ["Done", "Close"])).firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "the viewer has no Done or close button")
+        let close = app.buttons.matching(NSPredicate(format: "identifier == 'QLOverlayDoneButtonAccessibilityIdentifier' OR label ==[c] 'done' OR label ==[c] 'close'")).firstMatch
+        if !(close.exists && close.isHittable) { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }   // a tap brings the bars back
+        XCTAssertTrue(close.waitForExistence(timeout: 5) && close.isHittable, "the viewer has no Done or close button")
         close.tap()
         XCTAssertTrue(card.waitForExistence(timeout: 10) && card.isHittable, "closing did not come back to the same place in the chat")
     }
