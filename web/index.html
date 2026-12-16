@@ -64116,11 +64116,16 @@ document.getElementById('plus-org-adminkey-copy').addEventListener('click', asyn
 // where: the company this view is for ('' for none). presses: a count that moves with every press and every change of
 // where, so an answer asked for before one is dropped. open: what the person chose, or null to follow what is kept here.
 // asking: the code whose removal is being asked about, so the question never stands over another code.
-const PLUS_RESTORE = { where: null, at: 0, busy: false, state: null, presses: 0, open: null, asking: '', line: '' };
+// line: what the last press came to. seen: a read has landed since, so the next one (a minute on) takes the line down.
+// undo: for a press nobody answered, whether a read shows it happened after all; then the line goes at once.
+const PLUS_RESTORE = { where: null, at: 0, busy: false, state: null, presses: 0, open: null, asking: '', line: '', seen: false, undo: null };
+function plusRestoreLine(line, undo = null) { Object.assign(PLUS_RESTORE, { line, seen: false, undo }); plusRestoreShow(); }
 function plusRestoreShow() {
   const $ = (id) => document.getElementById('plus-restore' + id);
   const box = $('');
   if (!box) return;
+  // Only when it changes: this runs every few seconds, and a rewrite would drop a selection and be read out again.
+  const say = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
   const p = PLUS_RESTORE, s = p.state || {};
   const key = s.key && typeof s.key.code === 'string' ? s.key : null;
   const err = typeof s.error === 'string' ? s.error : '';
@@ -64131,11 +64136,11 @@ function plusRestoreShow() {
   $('-body').hidden = !open;
   const made = key && new Date(key.createdAt);
   $('-what').hidden = !key && !err && s.offer !== true;
-  $('-what').textContent = err || (key
+  say('-what', err || (key
     ? 'This computer\'s code' + (Number.isFinite(+made) ? ', made ' + made.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : '') + '. Give it to a company admin, and check that every character matches:'
-    : 'Your company can send a member\'s backed up work to this computer. Make a code and give it to a company admin. Nothing arrives until two admins approve it.');
+    : 'Your company can send a member\'s backed up work to this computer. Make a code and give it to a company admin. Nothing arrives until two admins approve it.'));
   $('-coderow').hidden = !key;
-  $('-code').textContent = key ? key.code : '';
+  say('-code', key ? key.code : '');
   $('-keep').hidden = !key || !!p.asking;
   $('-make').hidden = s.offer !== true || !!key;
   $('-copy').hidden = !key;
@@ -64144,26 +64149,28 @@ function plusRestoreShow() {
   $('-row').hidden = !!p.asking;
   $('-ask').hidden = !p.asking;
   for (const b of ['-make', '-remove', '-yes', '-no']) $(b).disabled = p.busy;
-  $('-msg').textContent = p.line;
+  say('-msg', p.line);
 }
 function plusRestoreMaybe(where) {
   const box = document.getElementById('plus-restore');
-  if (!box) return;
+  if (!box) return null;
   const p = PLUS_RESTORE;
   if (p.where !== where) {   // nothing said or asked under one company waits under another's view
-    Object.assign(p, { where, at: 0, busy: false, state: null, open: null, asking: '', line: '' });
+    Object.assign(p, { where, at: 0, busy: false, state: null, open: null, asking: '', line: '', seen: false, undo: null });
     p.presses += 1;
     // Above Leave in a company's view; on its own when there is none, where only a code left behind shows.
     if (where) { const leave = document.getElementById('plus-org-leave-row'); leave.parentNode.insertBefore(box, leave); }
     else { const out = document.getElementById('plus-org-out'); out.parentNode.insertBefore(box, out); }
   }
   plusRestoreShow();
-  if (p.busy || Date.now() - p.at < 60000) return;
+  if (p.busy || Date.now() - p.at < 60000) return null;
   p.at = Date.now();
   const n = p.presses;
-  fetch('/api/org/restorekey', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+  return fetch('/api/org/restorekey', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
     if (!j || n !== p.presses) return;
     p.state = j;
+    if (p.seen || (p.undo && p.undo(j))) p.line = '';
+    p.seen = true;
     plusRestoreShow();
   }).catch(() => { /* the next minute tries again */ });
 }
@@ -64172,8 +64179,7 @@ async function plusRestorePress(body, words) {
   if (p.busy) return;
   p.busy = true;
   const n = p.presses += 1;
-  p.line = words.doing;
-  plusRestoreShow();
+  plusRestoreLine(words.doing);
   let j = null, reached = true;
   try {
     const r = await fetch('/api/org/restorekey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -64182,16 +64188,18 @@ async function plusRestorePress(body, words) {
   if (n !== p.presses) return;   // the view is another company's by now
   p.busy = false;
   p.asking = '';
-  p.line = j && j.ok === true ? words.done : j && typeof j.because === 'string' ? j.because : (reached ? '' : 'Kosmos could not be reached. ') + words.failed;
-  if (j && j.ok === true) p.state = j.key ? { offer: false, key: j.key } : null;
+  if (j && j.ok === true) { p.state = j.key ? { offer: false, key: j.key } : null; plusRestoreLine(words.done); }
+  else if (j && typeof j.because === 'string') plusRestoreLine(j.because);
+  else plusRestoreLine(reached ? 'That did not work. Try again.' : 'Kosmos could not be reached. Try again.', words.happened);
   p.at = 0;   // and read what this computer now holds
   plusRestoreMaybe(p.where);
-  // The button pressed is hidden or was disabled by now, so a keyboard goes to what can be done next, unless the person
-  // has moved on to something else.
-  const on = document.activeElement;
-  if (!on || on === document.body || document.getElementById('plus-restore').contains(on)) plusRestoreFocus();
+  plusRestoreFocus();
 }
+// The button pressed is hidden or was disabled by now, so a keyboard goes to what can be done next, unless the person has
+// moved on to something else.
 function plusRestoreFocus() {
+  const on = document.activeElement;
+  if (on && on !== document.body && !document.getElementById('plus-restore').contains(on)) return;
   const next = ['-copy', '-make', '-remove', '-again', '-open'].map((b) => document.getElementById('plus-restore' + b)).find((b) => !b.hidden);
   next.focus();
 }
@@ -64200,27 +64208,36 @@ document.getElementById('plus-restore-open').addEventListener('click', (e) => {
   plusRestoreShow();
 });
 document.getElementById('plus-restore-make').addEventListener('click', () => plusRestorePress({},
-  { doing: 'Making the code.', done: '', failed: 'No code was made. Try again.' }));
+  { doing: 'Making the code.', done: '', happened: (j) => !!j.key }));
+const PLUS_RESTORE_REMOVE = { doing: 'Removing the code.', done: 'The code is removed.', happened: (j) => !j.key && !j.error };
 document.getElementById('plus-restore-remove').addEventListener('click', () => {
   const key = PLUS_RESTORE.state && PLUS_RESTORE.state.key;
-  if (!key) { plusRestorePress({ remove: true }, { doing: 'Removing the code.', done: 'The code is removed.', failed: 'The code was not removed. Try again.' }); return; }
+  if (!key) { plusRestorePress({ remove: true }, PLUS_RESTORE_REMOVE); return; }
   PLUS_RESTORE.asking = key.code;
   PLUS_RESTORE.line = '';
   plusRestoreShow();
   document.getElementById('plus-restore-no').focus();
 });
-document.getElementById('plus-restore-again').addEventListener('click', () => { PLUS_RESTORE.at = 0; plusRestoreMaybe(PLUS_RESTORE.where); });
+document.getElementById('plus-restore-again').addEventListener('click', async () => {
+  const p = PLUS_RESTORE, n = p.presses;
+  if (p.busy) return;
+  p.at = 0;
+  await plusRestoreMaybe(p.where);
+  if (n !== p.presses) return;
+  if (!document.getElementById('plus-restore-again').hidden) plusRestoreLine('It still could not be read.');
+  plusRestoreFocus();
+});
 document.getElementById('plus-restore-no').addEventListener('click', () => {
   PLUS_RESTORE.asking = '';
   plusRestoreShow();
   document.getElementById('plus-restore-remove').focus();
 });
 document.getElementById('plus-restore-yes').addEventListener('click', () => {
-  if (PLUS_RESTORE.asking) plusRestorePress({ remove: true, code: PLUS_RESTORE.asking }, { doing: 'Removing the code.', done: 'The code is removed.', failed: 'The code was not removed. Try again.' });
+  if (PLUS_RESTORE.asking) plusRestorePress({ remove: true, code: PLUS_RESTORE.asking }, PLUS_RESTORE_REMOVE);
 });
 document.getElementById('plus-restore-copy').addEventListener('click', async (e) => {
   const n = PLUS_RESTORE.presses;
-  const say = (line) => { if (n === PLUS_RESTORE.presses) { PLUS_RESTORE.line = line; plusRestoreShow(); } };
+  const say = (line) => { if (n === PLUS_RESTORE.presses) plusRestoreLine(line); };
   const got = await copyTextOrdered(document.getElementById('plus-restore-code').textContent, e.currentTarget, () => say('Copied.'));
   say(got ? 'Copied.' : 'Kosmos could not copy it. Select the code and press ' + copyKeysWord() + '.');
 });
@@ -64256,7 +64273,7 @@ function plusOrgPaint() {
   document.getElementById('plus-org-out').hidden = !full || !!here;
   if (!here) plusOrgLeaveArm(false);   // a Leave confirmation never stays open under a view that is gone (review 31)
   plusAdminKeyMaybe(!!here && st.org.kind !== 'family');   // kosmos#7892
-  if (PLUS_ORG.state) plusRestoreMaybe(here && st.org.kind !== 'family' ? String(st.org.id || st.org.name || 'company') : '');   // kosmos#11288
+  if (PLUS_ORG.state) plusRestoreMaybe(here && st.org.kind !== 'family' ? String(st.org.slug || st.org.name || 'company') : '');   // kosmos#11288
   // A record whose company's words are not on record here sends nothing until the board re-accepts them on its own
   // (#5791), and the joined view says so (review 34).
   /* kosmos#6239: a family's words not accepted here wait for a parent (wordsNeeded, from /api/org): the joined view says so

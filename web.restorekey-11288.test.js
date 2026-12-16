@@ -123,10 +123,15 @@ test('#11288: a code left from a company shows on its own, with only Remove, and
   const busy = world();
   await busy.read({ offer: false, key: null, error: 'Not just now.' });
   assert.deepEqual([busy.$('').hidden, busy.$('-remove').hidden, busy.$('-again').hidden], [false, true, false], 'no Remove unless the route offers it, but a way to ask again');
+  const again = busy.press('-again');
+  busy.asked.pop().answer({ offer: false, key: null, error: 'Not just now.' });
+  await again;
+  assert.equal(busy.$('-msg').textContent, 'It still could not be read.');
   busy.press('-again');
   busy.asked.pop().answer({ offer: false, key: KEY });
   await busy.settle();
   assert.deepEqual([busy.$('-code').textContent, busy.$('-again').hidden], [CODE, true]);
+  assert.equal(busy.ctx.document.activeElement.id, 'plus-restore-copy', 'the keyboard is not left on a hidden button');
 });
 
 test('#11288: an answer asked for under one company never lands in another\'s view', async () => {
@@ -172,8 +177,45 @@ test('#11288: a refusal is said in the route\'s words, and a Kosmos that cannot 
   w.press('-make');
   w.asked.pop().fail(new Error('down'));
   await w.settle();
-  assert.equal(w.$('-msg').textContent, 'Kosmos could not be reached. No code was made. Try again.');
+  assert.equal(w.$('-msg').textContent, 'Kosmos could not be reached. Try again.');
   assert.equal(w.$('-make').disabled, false);
+});
+
+test('#11288: a press nobody answered is put right by the read that shows it happened', async () => {
+  const w = world();
+  await w.read(OFFER);
+  w.press('-make');
+  w.asked.pop().fail(new Error('lost'));
+  await w.settle();
+  assert.match(w.$('-msg').textContent, /could not be reached/);
+  w.asked.pop().answer({ offer: false, key: KEY });
+  await w.settle();
+  assert.deepEqual([w.$('-code').textContent, w.$('-msg').textContent], [CODE, '']);
+});
+
+test('#11288: after a left-over code is removed the block says so, and is gone at the next minute\'s read', async () => {
+  const w = world(), none = { offer: false, key: null };
+  await w.read(LEFT, '');
+  w.press('-remove');
+  w.asked.pop().answer({ ok: true });
+  await w.settle();
+  w.asked.pop().answer(none);
+  await w.settle();
+  assert.deepEqual([w.$('').hidden, w.$('-msg').textContent], [false, 'The code is removed.']);
+  await w.read(none, '');
+  assert.equal(w.$('').hidden, true);
+});
+
+test('#11288: painting again with nothing new writes nothing (a selection stays, a reader stays quiet)', async () => {
+  const w = world();
+  await w.read({ offer: false, key: KEY });
+  w.ctx.S.line = 'Copied.';
+  w.ctx.maybe('org_1');
+  for (const id of ['-code', '-msg', '-what']) {
+    const e = w.$(id), was = e.textContent;
+    Object.defineProperty(e, 'textContent', { get: () => was, set: () => assert.fail(id + ' was written again') });
+  }
+  w.ctx.maybe('org_1');
 });
 
 test('#11288: Copy says whether it copied', async () => {
