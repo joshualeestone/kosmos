@@ -185,6 +185,23 @@ simulator running iOS 26.5 (the app targets iOS 16), loads the live Kosmos+ sign
   extension, `KosmosNotice` (`<team>.<KOSMOS_BUNDLE_ID>.notice`). Hand signing needs both, and each target takes its
   own (`KOSMOS_APP_PROFILE`, `KOSMOS_NOTICE_PROFILE` in `project.pbxproj`), so one profile is never given to both.
 
+### A TestFlight build without compiling on this Mac (kosmos#11262)
+
+Build 90 was the first made this way. A hosted Mac compiles, and this Mac only signs and uploads:
+
+1. Pick a commit on main whose iOS CI is green, and a build number above the newest one. The version comes from
+   `MARKETING_VERSION`, which must be above the version on sale (`docs/phone-push-go-live.md`, "Version").
+2. Ask Apple before compiling, with the key settings `--upload` uses (it only reads):
+   `node ios/tools/asc-open.js "$ASC_KEY_PATH" "$ASC_KEY_ID" "$ASC_ISSUER_ID" io.kosmos.app <version> <N>`.
+3. `gh workflow run ios-archive.yml -f commit=<40-character commit> -f build=<N>`, and when it is green,
+   `gh run download <run id>`: a `.tar` and its `.sha256`, kept for 7 days.
+4. From a checkout of that same commit, with both profile settings above:
+   `ios/tools/archive.sh --build <N> --from-archive <the .tar>` signs and checks it. Add `--upload` to send it too.
+
+The archive is unsigned: the certificate and the App Store Connect key stay on this Mac, never in GitHub. Every build
+that Apple accepts goes to the internal testers by itself. External testers and the App Store are separate steps that
+need the owner's yes.
+
 ### The notification extension (kosmos#6487)
 
 `KosmosNotice` runs when a notification arrives and shows it as a message from the agent, with the agent's picture

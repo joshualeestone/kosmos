@@ -1,0 +1,64 @@
+# The iPhone app's device archive for a TestFlight build, compiled on a hosted Mac (kosmos#11262). Started by hand only.
+# The archive is UNSIGNED: no key, certificate or secret is here, and none may be added. Signing, the push-entitlement
+# check and the upload happen on the fleet Mac: ios/tools/archive.sh --build <N> --from-archive <the .tar>.
+# ios/README.md, "A TestFlight build", has the whole order.
+name: ios-archive
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "The commit on main to build (all 40 characters)"
+        required: true
+      build:
+        description: "The build number, above App Store Connect's newest"
+        required: true
+permissions:
+  contents: read
+env:
+  COMMIT: ${{ inputs.commit }}
+  BUILD: ${{ inputs.build }}
+jobs:
+  archive:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: The inputs are a commit and a number
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be 40 hex characters"; exit 1; }
+          [[ "$BUILD" =~ ^[1-9][0-9]*$ ]] || { echo "build must be a whole number"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The commit is on main
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main"; exit 1; }
+      - name: Xcode 27.0
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.0.app
+          xcodebuild -version
+      - name: Unsigned device archive
+        working-directory: ios
+        run: |
+          xcodebuild -project Kosmos.xcodeproj -scheme Kosmos -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/out/Kosmos.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="$BUILD" archive > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { tail -60 "$RUNNER_TEMP/archive.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/archive.log"
+      - name: Pack it with its hash
+        run: |
+          cd "$RUNNER_TEMP/out"
+          COPYFILE_DISABLE=1 tar -cf "../kosmos-ios-$BUILD.tar" Kosmos.xcarchive
+          cd ..
+          shasum -a 256 "kosmos-ios-$BUILD.tar" | tee "kosmos-ios-$BUILD.tar.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kosmos-ios-${{ inputs.build }}-unsigned
+          path: |
+            ${{ runner.temp }}/kosmos-ios-${{ inputs.build }}.tar
+            ${{ runner.temp }}/kosmos-ios-${{ inputs.build }}.tar.sha256
+          retention-days: 7
+          if-no-files-found: error

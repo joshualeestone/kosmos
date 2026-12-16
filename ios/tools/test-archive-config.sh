@@ -160,5 +160,62 @@ assigns=$(grep -c '^[[:space:]]*ASC_KEY_PATH=' "$arch"); linkline=$(grep -n '^[[
 upline=$(grep -n '^API_PRIVATE_KEYS_DIR=$(dirname "$ASC_KEY_PATH") xcrun altool --upload-app' "$arch" | cut -d: -f1)
 if [ "$assigns" -eq 1 ] && [ -n "$linkline" ] && [ -n "$upline" ] && [ "$linkline" -lt "$upline" ]; then echo "PASS  the upload finds the key in the linked key's folder"
 else echo "FAIL  the upload does not read the linked key's folder (assigns=$assigns link=$linkline upload=$upline)"; fail=1; fi
+# kosmos#11262: an archive compiled elsewhere is adopted only when its hash, ids, build number and version are right,
+# and leaves carrying the repo's entitlements. Fake bundles around a copy of /usr/bin/true, signed ad hoc.
+adopt="$here/adopt-archive.sh"
+fakearchive() {   # <folder> <app version> <extension version>: prints the tar's path
+  local app="$1/src/Kosmos.xcarchive/Products/Applications/Kosmos.app" code id v exe
+  mkdir -p "$app/PlugIns/KosmosNotice.appex" "$1/out"
+  for code in "$app|io.kosmos.app|$2|Kosmos" "$app/PlugIns/KosmosNotice.appex|io.kosmos.app.notice|$3|KosmosNotice"; do
+    IFS='|' read -r code id v exe <<< "$code"
+    cp /usr/bin/true "$code/$exe"
+    "$pb" -c "Add :CFBundleIdentifier string $id" -c 'Add :CFBundleVersion string 7' -c "Add :CFBundleShortVersionString string $v" \
+      -c "Add :CFBundleExecutable string $exe" "$code/Info.plist" >/dev/null
+  done
+  "$pb" -c 'Add :ApplicationProperties:Team string ""' "$1/src/Kosmos.xcarchive/Info.plist" >/dev/null
+  COPYFILE_DISABLE=1 tar -cf "$1/k.tar" -C "$1/src" Kosmos.xcarchive
+  shasum -a 256 "$1/k.tar" > "$1/k.tar.sha256"
+  echo "$1/k.tar"
+}
+good=$(fakearchive "$work/adopt" 1.1 1.1)
+got=$("$adopt" "$good" "$work/adopt/out" "$kosmos" io.kosmos.app 7 2>&1); rc=$?
+app="$work/adopt/out/Kosmos.xcarchive/Products/Applications/Kosmos.app"
+codesign -d --entitlements - --xml "$app" > "$work/adopt/app.plist" 2>/dev/null
+codesign -d --entitlements - --xml "$app/PlugIns/KosmosNotice.appex" > "$work/adopt/ext.plist" 2>/dev/null
+if [ "$rc" -eq 0 ] && [ "$got" = 1.1 ] && codesign --verify --deep --strict "$app" 2>/dev/null \
+  && [ "$("$pb" -c 'Print :application-identifier' "$work/adopt/app.plist")" = "$kosmos.io.kosmos.app" ] \
+  && "$pb" -c 'Print :aps-environment' "$work/adopt/app.plist" >/dev/null 2>&1 \
+  && [ "$("$pb" -c 'Print :keychain-access-groups:0' "$work/adopt/ext.plist")" = "$kosmos.io.kosmos.app.shared" ] \
+  && [ "$("$pb" -c 'Print :ApplicationProperties:Team' "$work/adopt/out/Kosmos.xcarchive/Info.plist")" = "$kosmos" ]; then echo "PASS  an unsigned archive is adopted with the app's and the extension's entitlements"
+else echo "FAIL  adopting a right archive: rc=$rc [$got]"; fail=1; fi
+refuses() {   # <name> <words the refusal must hold> <tar> <build>
+  mkdir -p "$work/ref"; rm -rf "${work:?}/ref/Kosmos.xcarchive"
+  got=$("$adopt" "$3" "$work/ref" "$kosmos" io.kosmos.app "$4" 2>&1); rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$got" | grep -qF -- "$2"; then echo "PASS  adopt-archive.sh refuses $1"; else echo "FAIL  adopt-archive.sh on $1: rc=$rc [$got]"; fail=1; fi
+}
+refuses 'another build number' 'is build 7, not 8' "$good" 8
+refuses 'an extension at another version' 'and its extension 1.0' "$(fakearchive "$work/split" 1.1 1.0)" 7
+printf 'x' >> "$good"; refuses 'a tar that does not match its hash' 'does not match its .sha256' "$good" 7
+rm "$good.sha256"; refuses 'a tar with no hash beside it' 'download both files' "$good" 7
+# archive.sh --from-archive signs by hand only, compiles nothing, and exports the adopted archive.
+from=$(fakearchive "$work/from" 1.1 1.1)
+out=$(unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin:$PATH" "$here/archive.sh" --build 7 --from-archive "$from" 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'signs by hand'; then echo "PASS  --from-archive without the two profiles is refused"; else echo "FAIL  --from-archive without profiles: rc=$rc [$out]"; fail=1; fi
+"$pb" -c "Set :CFBundleVersion 999999" "$work/from/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/Info.plist"
+"$pb" -c "Set :CFBundleVersion 999999" "$work/from/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/PlugIns/KosmosNotice.appex/Info.plist"
+COPYFILE_DISABLE=1 tar -cf "$from" -C "$work/from/src" Kosmos.xcarchive; shasum -a 256 "$from" > "$from.sha256"
+rm -f "$work/xcodebuild.args"
+( unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID; PATH="$work/bin:$PATH" KOSMOS_IOS_PROFILE='Kosmos App Store' KOSMOS_IOS_NOTICE_PROFILE='Kosmos Notice App Store' "$here/archive.sh" --build 999999 --from-archive "$from" ) >/dev/null 2>&1
+args=$(cat "$work/xcodebuild.args" 2>/dev/null)
+if printf '%s\n' "$args" | grep -qx -- -exportArchive && ! printf '%s\n' "$args" | grep -qx archive; then echo "PASS  --from-archive exports and never compiles"
+else echo "FAIL  --from-archive ran: [$args]"; fail=1; fi
+# --upload asks App Store Connect before xcodebuild runs: with a stand-in node that refuses, nothing is compiled.
+mkdir -p "$work/nbin"; cp "$work/bin/xcodebuild" "$work/nbin/"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/node.args"\nexit 1\n' "$work" > "$work/nbin/node"; chmod +x "$work/nbin/node"
+rm -f "$work/xcodebuild.args" "$work/node.args"
+( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/nbin:$PATH" ASC_KEY_PATH="$work/AuthKey_TESTKEY123.p8" ASC_KEY_ID=TESTKEY123 ASC_ISSUER_ID=issuer "$here/archive.sh" --build 999999 --upload ) >/dev/null 2>&1; rc=$?
+mv=$(sed -n 's/^[[:space:]]*MARKETING_VERSION = \(.*\);$/\1/p' "$pbx" | sort -u)
+if [ "$rc" -ne 0 ] && [ "$(tail -3 "$work/node.args" 2>/dev/null | tr '\n' ' ')" = "io.kosmos.app $mv 999999 " ] && [ ! -e "$work/xcodebuild.args" ]; then echo "PASS  --upload asks App Store Connect about $mv (999999) first, and a refusal stops it before the archive"
+else echo "FAIL  --upload did not stop on a refusal: rc=$rc node=[$(cat "$work/node.args" 2>/dev/null)] xcodebuild=[$(cat "$work/xcodebuild.args" 2>/dev/null)]"; fail=1; fi
 [ "$fail" -eq 0 ] && echo "VERDICT: PASS" || echo "VERDICT: FAIL"
 exit "$fail"
