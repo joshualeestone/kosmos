@@ -147,7 +147,10 @@ final class WebFileUITests: XCTestCase {
         XCTAssertTrue(place("1 of 5").waitForExistence(timeout: 10), "two swipes right did not reach the first file (1 of 5)")
         // The control: the title follows the page, so "2 of 5" is no longer shown on the first.
         XCTAssertFalse(place("2 of 5").exists, "the title still says 2 of 5 on the first file")
-        app.buttons["Done"].tap()
-        XCTAssertTrue(card.waitForExistence(timeout: 10) && card.isHittable, "Done did not come back to the same place in the chat")
+        // Quick Look's close is "Done" before iOS 26 and an X after it; either is the person's way out.
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@", ["Done", "Close"], ["Done", "Close"])).firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "the viewer has no Done or close button")
+        close.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 10) && card.isHittable, "closing did not come back to the same place in the chat")
     }
 }
