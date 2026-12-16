@@ -1089,7 +1089,7 @@ function noteAutoEndedAlive(code, o) {
   const to = rec && rec.to ? ' to ' + rec.to : '';
   if (windows) {
     // A helper that refused (#11076) is said with its own reason; one that died, as before.
-    const why = typeof o.because === 'string' && o.because ? o.because : 'the update helper stopped before it stopped the board';
+    const why = typeof o.because === 'string' && o.because ? 'the update helper refused to start it (' + o.because + ')' : 'the update helper stopped before it stopped the board';
     autoLog(`Kosmos's automatic update${to} did not finish: ${why}, and the board stays on ${RUNNING}. The helper's own record is in ${windowsApplyLog()}.`);
   } else {
     autoLog(`Kosmos's automatic update${to} did not finish and the board did not stop; it stays on ${RUNNING}. The installer's own record is in ${installLog() || 'install.log'}.`);
@@ -1991,7 +1991,7 @@ function armWindowsHelperWitness(owner, opts, token) {
       autoFailedAt = Date.now();
       // kosmos#9987: remove the automatic record and keep the hour's hold in its stamp. Best effort: the in-memory hold
       // above still applies if it throws.
-      try { noteAutoEndedAlive(null, { windowsWitness: true, failedAt: autoFailedAt, because: refused ? helperRefusalSentence(j) : undefined }); } catch { /* the in-memory hold still applies */ }
+      try { noteAutoEndedAlive(null, { windowsWitness: true, failedAt: autoFailedAt, because: refused ? helperReason(j) : undefined }); } catch { /* the in-memory hold still applies */ }
     }
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();
