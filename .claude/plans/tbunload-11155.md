@@ -11,6 +11,7 @@ Addresses #11155.
 - **All bootouts first, then one shared wait** of about 25 seconds (`TB_UNLOAD_S`), looking every half second. Waiting for each job in turn would add up with every agent.
 - **Only exit 113 from `launchctl print` means gone.** Any other failure means the look itself failed, so the job is kept as "not known to be gone".
 - **A job already waited for is not waited for a second time** in the same stop.
+- **One wait per group, not per sweep.** A job found only through a dead folder's own hash gets that folder's own wait. With several such folders and jobs that never unload, the next run starts about 25 seconds later for each. Rare, and it errs on the safe side.
 - **Rejected:** a fixed sleep after each bootout. It is too long for the usual case and too short for a slow one.
 
 **Weakest part:** 25 seconds is a judgement. Real stops took 2 to 3 seconds here. A job that takes longer is reported as stuck and left for the next run's sweep, which is the safe side.

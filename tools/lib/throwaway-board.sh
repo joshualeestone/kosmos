@@ -89,7 +89,8 @@ tb_unload() {
     if [ "$i" -ge $((10#$TB_UNLOAD_S * 2)) ]; then TB_STUCK="$left"; return 1; fi
     [ "$i" != 4 ] || say "waiting up to ${TB_UNLOAD_S}s for launchd to let go of:$(printf '%s' "$left" | tr '\n' ' ')"
     i=$((i + 1)); sleep 0.5
-    # The labels hold no blank and no glob character (tb_is_scoped_label), so splitting on lines is exact.
+    # The labels hold no blank (tb_is_scoped_label), and the engine's agent names hold no glob character, so splitting
+    # on lines is exact.
     # shellcheck disable=SC2086
     set -- $left
   done
@@ -152,7 +153,7 @@ tb_bootout_hash() {
   # shellcheck disable=SC2086
   tb_unload $labels || bad=1
   for label in $labels; do
-    if tb_has_line "$TB_STUCK" "$label"; then say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout"
+    if tb_has_line "$TB_STUCK" "$label"; then say "WARNING: launchd job $label is still loaded, or could not be confirmed gone, ${TB_UNLOAD_S}s after bootout"
     else say "unloaded leftover launchd job $label (its run folder's own hash)"; fi
   done
   return "$bad"
@@ -205,7 +206,7 @@ tb_bootout_own() {
   # shellcheck disable=SC2086
   tb_unload $labels || stuck=1
   while read -r label; do
-    [ -z "$label" ] || say "WARNING: launchd job $label is still loaded ${TB_UNLOAD_S}s after bootout; the next throwaway run's sweep tries it again"
+    [ -z "$label" ] || say "WARNING: launchd job $label is still loaded, or could not be confirmed gone, ${TB_UNLOAD_S}s after bootout; the next throwaway run's sweep tries it again"
   done <<<"$TB_STUCK"
   return "$stuck"
 }
