@@ -36,18 +36,20 @@ test('the busiest hours holding 80% of the messages, as ranges, and whether now 
   assert.equal(r.n, 28);
   assert.deepEqual(r.ranges, [[9, 11], [20, 21]], 'the 3am message is the 20% left out');
   assert.equal(r.inside, false);
-  assert.equal(ah.sentence(r), 'Your person usually writes between 9am and 11am and between 8pm and 9pm (their time, from 28 messages in the last 14 days). It is 2:14am for them now, outside those hours.');
+  assert.equal(ah.sentence(r), 'Your person usually writes between 9am and 11am and between 8pm and 9pm (their time, from 28 messages in the last 14 days). It is 2:14am for them now, outside those hours. A re-ask that can wait is best sent then (kosmos remind can wake you); never hold back an urgent message for it.');
   const at9 = ah.readingOf(times, TZ, chi(16, 9, 30));
   assert.equal(at9.inside, true);
-  assert.match(ah.sentence(at9), /It is 9:30am for them now, inside those hours\.$/);
+  assert.match(ah.sentence(at9), /It is 9:30am for them now, inside those hours\. /);
 });
 
-test('an EMPTY hour between two kept hours is joined in; an hour with a message in it is not (control)', () => {
+test('one hour left out between two kept hours is joined in, with or without a message in it; two are not (control)', () => {
   const lunch = ah.readingOf([...many(11, 6), ...many(13, 6)], TZ, NOW);
   assert.deepEqual(lunch.ranges, [[11, 14]], 'a quiet 12 o\'clock does not split the day');
   assert.match(ah.sentence(lunch), /writes between 11am and 2pm \(/);
   const one = ah.readingOf([...many(11, 6), ...many(13, 6), chi(5, 12, 40)], TZ, NOW);
-  assert.deepEqual(one.ranges, [[11, 12], [13, 14]], 'CONTROL: 12 holds a message, so it is not an empty hour and stays out');
+  assert.deepEqual(one.ranges, [[11, 14]], 'a message at 12:40 does not split the day either');
+  const two = ah.readingOf([...many(11, 6), ...many(14, 6)], TZ, NOW);
+  assert.deepEqual(two.ranges, [[11, 12], [14, 15]], 'CONTROL: two hours left out are a real gap');
 });
 
 test('a range over midnight reads as one range', () => {
@@ -56,19 +58,39 @@ test('a range over midnight reads as one range', () => {
   assert.match(ah.sentence(r), /writes between 11pm and 1am \(/);
 });
 
-test('more than three runs are joined at their closest gaps until three remain', () => {
-  const r = ah.readingOf([...many(2, 2), ...many(6, 2), ...many(10, 2), ...many(14, 2), ...many(18, 2)], TZ, NOW);
-  assert.equal(r.ranges.length, 3);
-  // Five equally busy hours are all kept; the gaps are equal, so the earliest are joined first.
-  assert.deepEqual(r.ranges, [[2, 11], [14, 15], [18, 19]]);
-  assert.match(ah.sentence(r), /writes between 2am and 11am, between 2pm and 3pm and between 6pm and 7pm \(/);
+test('more than three runs: two at most two quiet hours apart are joined; runs farther apart are never bridged', () => {
+  const r = ah.readingOf([...many(9, 3), ...many(12, 3), ...many(16, 3), ...many(20, 3)], TZ, NOW);
+  assert.deepEqual(r.ranges, [[9, 13], [16, 17], [20, 21]], '9 and 12 are two quiet hours apart, so they join');
+  const far = ah.readingOf([...many(2, 2), ...many(6, 2), ...many(10, 3), ...many(14, 3), ...many(18, 3)], TZ, NOW);
+  assert.deepEqual(far.ranges, [[10, 11], [14, 15], [18, 19]], 'three quiet hours between every run: the two with fewest messages go, nothing is bridged');
+  assert.equal(far.inside, false, 'the dropped 2am is not inside');
+  assert.match(ah.sentence(far), /writes between 10am and 11am, between 2pm and 3pm and between 6pm and 7pm \(/);
+});
+
+test('ranges holding less than half the messages: no usual time, and nothing said to be inside or outside', () => {
+  // Six equal runs four hours apart hold 12 of 15; only three can be kept (6 of 15), the stray singles hold the rest.
+  const times = [0, 4, 8, 12, 16, 20].flatMap((h) => many(h, 2)).concat([chi(3, 2), chi(4, 10), chi(5, 18)]);
+  const r = ah.readingOf(times, TZ, NOW);
+  assert.equal(r.scattered, true);
+  assert.deepEqual(r.ranges, []);
+  assert.equal(r.inside, null);
+  assert.equal(ah.sentence(r), 'Your person writes at scattered hours, with no usual time (their time, from 15 messages in the last 14 days).');
+  const control = ah.readingOf([0, 4, 8, 12, 16, 20].flatMap((h) => many(h, 2)), TZ, NOW);
+  assert.equal(control.scattered, false, 'CONTROL: without the singles the three kept runs hold half');
+});
+
+test('when some of their messages could not be read, the line says so', () => {
+  const r = ah.readingOf([...many(9, 10), ...many(10, 9)], TZ, NOW);
+  assert.match(ah.sentence(r, true), /\(their time, from 19 messages in the last 14 days; some of their messages could not be read\)\./);
+  assert.doesNotMatch(ah.sentence(r, false), /could not be read/, 'CONTROL');
+  assert.match(ah.sentence(ah.readingOf(many(9, 3), TZ, NOW), true), /^Kosmos cannot tell yet when your person usually writes \(3 messages of theirs in the last 14 days; some of their messages could not be read\)\.$/);
 });
 
 test('fewer than 10 messages: no reading and no guess; 10 is enough (the edge)', () => {
   const nine = ah.readingOf(many(9, 9), TZ, NOW);
   assert.equal(nine.enough, false);
-  assert.equal(ah.sentence(nine), 'Kosmos cannot tell yet when your person is usually around (9 messages of theirs in the last 14 days).');
-  assert.equal(ah.sentence(ah.readingOf([], TZ, NOW)), 'Kosmos cannot tell yet when your person is usually around (0 messages of theirs in the last 14 days).');
+  assert.equal(ah.sentence(nine), 'Kosmos cannot tell yet when your person usually writes (9 messages of theirs in the last 14 days).');
+  assert.equal(ah.sentence(ah.readingOf([], TZ, NOW)), 'Kosmos cannot tell yet when your person usually writes (0 messages of theirs in the last 14 days).');
   assert.equal(ah.readingOf(many(9, 10), TZ, NOW).enough, true);
 });
 
@@ -83,7 +105,7 @@ test('every hour equally busy reads as any hour: an hour as busy as the least bu
   for (let h = 0; h < 24; h += 1) times.push(chi(3, h), chi(4, h));
   const r = ah.readingOf(times, TZ, NOW);
   assert.deepEqual(r.ranges, [[0, 24]]);
-  assert.match(ah.sentence(r), /^Your person writes at any hour \(from 48 messages in the last 14 days, their time\)\. It is 2:14am for them now\.$/);
+  assert.match(ah.sentence(r), /^Your person writes at any hour \(their time, from 48 messages in the last 14 days\)\. It is 2:14am for them now\.$/);
 });
 
 test('personTimes reads the person\'s own words only: their direct messages in every conversation and their room posts', () => {
@@ -108,17 +130,22 @@ test('personTimes reads the person\'s own words only: their direct messages in e
     'the person\'s two direct messages and one room post; not the agent\'s words, not a line sent for them, not one older than 14 days, not an agent\'s room post');
 });
 
-test('a rolled-over conversation is read back to the window, and a row carried into the newer file counts once', () => {
+test('a rolled-over conversation is read back to the window and no further, and a carried row counts once', () => {
   const placed = { state: chat.DELIVERY.PLACED };
   const now = Date.now();
-  // Enough rows to roll the file over at least once: every 10th is the person's.
-  const before = (chat.personWritesSince(now - ah.WINDOW_MS, now) || { times: [] }).times.length;
-  for (let i = 0; i < 1100; i += 1) {
-    const at = new Date(now - (1100 - i) * 60000).toISOString();
+  const before = chat.personWritesSince(now - ah.WINDOW_MS, now).times.length;
+  // 2100 rows roll the file over twice. The first 1000 are 20 days old, so the earlier set-aside file holds nothing in
+  // the window; every 10th row is the person's.
+  for (let i = 0; i < 2100; i += 1) {
+    const at = new Date(i < 1000 ? now - 20 * 86400000 + i * 60000 : now - (2100 - i) * 60000).toISOString();
     chat.appendMessage(chat.DIRECT, 'roll', i % 10 === 0 ? { text: 'p' + i, at, delivery: placed } : { text: 'a' + i, at, from: 'roll', delivery: placed });
   }
   const live = chat.readThread(chat.DIRECT, 'roll');
   assert.ok(live.continues, 'the conversation rolled over (the test needs it to)');
-  const after = chat.personWritesSince(now - ah.WINDOW_MS, now).times.length;
-  assert.equal(after - before, 110, 'all 110 of the person\'s rows, none twice');
+  const since = now - ah.WINDOW_MS;
+  assert.equal(chat.asideChain(chat.DIRECT, 'roll', true, live.continues, live.projectBornAt || null).length, 2, 'two files were set aside');
+  assert.equal(chat.asideChain(chat.DIRECT, 'roll', true, live.continues, live.projectBornAt || null, since).length, 1,
+    'the walk stops at the first file that reaches back past the window');
+  const after = chat.personWritesSince(since, now).times.length;
+  assert.equal(after - before, 110, 'the person\'s 110 rows in the window, none twice, none from 20 days ago');
 });
