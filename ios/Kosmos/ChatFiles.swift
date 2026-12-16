@@ -296,25 +296,9 @@ struct FileCard: View {
     // accessibility sizes.
     private var lines: Int { typeSize.isAccessibilitySize ? 3 : typeSize >= .xLarge ? 2 : 1 }
 
+    // kosmos#11211: the row and the spoken words are apart from `body`: in one expression, Swift 6.4.4 gives up on its types.
     var body: some View {
-        Button(action: open) {
-            HStack(spacing: 12) {
-                picture
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(file.name).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
-                        .lineLimit(lines).truncationMode(.middle)
-                    meta
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.trailing, 12)
-            // 64 pt at the default text size; taller when the text is, so nothing is cut off.
-            .frame(minHeight: 64)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Palette.card))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
-        }
+        Button(action: open) { row }
         .buttonStyle(.plain)
         // kosmos#11014: a file the Mac no longer holds is not disabled (that would also take the message's own actions,
         // attached to its cards, from VoiceOver); its open is refused instead (openFile), and it is not called a button.
@@ -324,11 +308,44 @@ struct FileCard: View {
         .accessibilityAddTraits(file.gone == nil ? .isButton : [])
         .accessibilityRemoveTraits(file.gone == nil ? [] : .isButton)   // kosmos#11014: the Button's own trait too, so it is never "button"
         .accessibilityLabel(file.name + ", " + Board.attachmentMeta(file))
-        .accessibilityValue(file.gone != nil ? "" : state == .loading ? "Opening" : state == .failed ? "Could not open it" : "")
-        .accessibilityHint(file.gone != nil ? "" : state == .failed ? "Tries again." : "Opens the file.")
+        .accessibilityValue(spokenState)
+        .accessibilityHint(spokenHint)
         .onChange(of: state) { now in
             if now == .failed { UIAccessibility.post(notification: .announcement, argument: "Could not open " + file.name + ".") }
         }
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            picture
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.name).font(.subheadline.weight(.semibold)).foregroundColor(Palette.primary)
+                    .lineLimit(lines).truncationMode(.middle)
+                meta
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.trailing, 12)
+        // 64 pt at the default text size; taller when the text is, so nothing is cut off.
+        .frame(minHeight: 64)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Palette.card))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var spokenState: String {
+        if file.gone != nil { return "" }
+        switch state {
+        case .loading: return "Opening"
+        case .failed: return "Could not open it"
+        case .ready: return ""
+        }
+    }
+
+    private var spokenHint: String {
+        if file.gone != nil { return "" }
+        return state == .failed ? "Tries again." : "Opens the file."
     }
 
     // A 64 pt picture for an image or a PDF with a preview; otherwise a symbol in a 40 pt rounded square.
