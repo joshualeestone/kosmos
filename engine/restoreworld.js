@@ -412,14 +412,17 @@ function inside(child, parent) {
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 }
 
-/* kosmos#11281: a Kosmos whose rooms came back is set up. It opened on "Welcome to Kosmos", over all of it, because the
-   record that setup is finished (engine/firstrun.js) is the old computer's and is never in a backup. So the restore
-   writes this Kosmos's own, in the form firstrun.complete() does. Last, so one that stopped part way has none; only
-   with a list of rooms, because without one the welcome still has its "Getting started" room to make. Best effort:
-   without it the person sees the welcome, as before. */
+/* kosmos#11281: a Kosmos whose rooms and settings came back is set up. It opened on "Welcome to Kosmos", over all of
+   it, because the record that setup is finished (engine/firstrun.js) is the old computer's and is never in a backup. So
+   the restore writes this Kosmos's own, in the form firstrun.complete() does. Last, so one that stopped part way has
+   none. Not with one half missing: the welcome makes the "Getting started" room, and asks who the person is, and a
+   backup can hold rooms without settings (its words name them on separate lines). Best effort: without it the person
+   sees the welcome, as before. */
 function setUp(dataDir) {
   try {
-    if (!fs.lstatSync(path.join(dataDir, 'projects.json')).isFile()) return;
+    const rooms = JSON.parse(fs.readFileSync(path.join(dataDir, 'projects.json'), 'utf8'));
+    if (!Array.isArray(rooms) || !rooms.length) return;
+    if (!['settings.json', 'you.json'].some((n) => fs.existsSync(path.join(dataDir, n)))) return;
     const flag = path.join(dataDir, 'first-run.json');
     try { fs.lstatSync(flag); return; } catch (e) { if (!certainlyAbsent(e)) return; }
     store.saveFlushed(flag, `${JSON.stringify({ completedAt: new Date().toISOString() }, null, 2)}\n`);
