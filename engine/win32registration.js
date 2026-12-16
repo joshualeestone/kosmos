@@ -103,44 +103,44 @@ function atStart(opts) {
 
 /** atStart's body, run inside its guard. `done` may be called more than once; the first call wins. */
 function begin(o, done) {
-    if ((o.platform || process.platform) !== 'win32') { done(false); return; }
-    const env = o.env || process.env;
-    if (env[RUNNING_ENV] === '1') { log(o, 'Kosmos did not refresh its registration: this board was started by that step.'); done(false); return; }
-    let refusal = null;
-    try { refusal = (o.ownerRefusal || (() => require('./update').updateOwnerRefusal()))(); } catch (e) {
-      /* Logged, unlike the ordinary skips: a broken owner check would otherwise turn the step off at every start unseen. */
-      log(o, 'Kosmos did not refresh its registration: it could not tell whether this board owns its install (' + ((e && e.message) || 'an error') + ').');
+  if ((o.platform || process.platform) !== 'win32') { done(false); return; }
+  const env = o.env || process.env;
+  if (env[RUNNING_ENV] === '1') { log(o, 'Kosmos did not refresh its registration: this board was started by that step.'); done(false); return; }
+  let refusal = null;
+  try { refusal = (o.ownerRefusal || (() => require('./update').updateOwnerRefusal()))(); } catch (e) {
+    /* Logged, unlike the ordinary skips: a broken owner check would otherwise turn the step off at every start unseen. */
+    log(o, 'Kosmos did not refresh its registration: it could not tell whether this board owns its install (' + ((e && e.message) || 'an error') + ').');
+    done(false);
+    return;
+  }
+  if (refusal) { done(false); return; }   // a sandboxed or throwaway board: the person's real registration is not its to touch
+  let root = null;
+  try { root = (o.bundleRoot || (() => require('./win32board').bundleRoot()))(); } catch { root = null; }
+  if (!root) { done(false); return; }   // a source checkout, or the updater's own work folder
+  const exe = path.win32.join(root, 'Kosmos.exe');
+  const exists = o.exists || ((p) => fs.existsSync(p));
+  let there = false;
+  try { there = exists(exe); } catch { there = false; }
+  if (!there) { log(o, 'Kosmos could not refresh its registration: there is no Kosmos.exe in ' + root + '.'); done(false); return; }
+  const knows = o.knowsFlag || knowsFlag;
+  const run = o.run || ((file, args, opt, cb) => cp.execFile(file, args, opt, cb));
+  /* Called inside .then, so even a knowsFlag that throws synchronously lands in the rejection handler below rather
+     than rejecting this promise: the board drops it, and an unhandled rejection would end the board. */
+  Promise.resolve().then(() => knows(exe)).then((yes) => {
+    if (!yes) { log(o, 'Kosmos did not refresh its registration: its Kosmos.exe is older than that step.'); done(false); return; }
+    try {
+      run(exe, [FLAG], { encoding: 'utf8', timeout: RUN_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024, env: { ...env, [RUNNING_ENV]: '1' } }, (err, stdout) => {
+        if (err) { log(o, 'Kosmos could not refresh its registration (' + runFailure(err) + ').'); done(true); return; }
+        const a = readAnswer(stdout);
+        if (!a) { log(o, 'Kosmos could not read the answer from its registration step.'); done(true); return; }
+        for (const line of describe(root, a)) log(o, line);
+        done(true, a);
+      });
+    } catch (e) {
+      log(o, 'Kosmos could not refresh its registration (' + ((e && e.message) || 'it failed') + ').');
       done(false);
-      return;
     }
-    if (refusal) { done(false); return; }   // a sandboxed or throwaway board: the person's real registration is not its to touch
-    let root = null;
-    try { root = (o.bundleRoot || (() => require('./win32board').bundleRoot()))(); } catch { root = null; }
-    if (!root) { done(false); return; }   // a source checkout, or the updater's own work folder
-    const exe = path.win32.join(root, 'Kosmos.exe');
-    const exists = o.exists || ((p) => fs.existsSync(p));
-    let there = false;
-    try { there = exists(exe); } catch { there = false; }
-    if (!there) { log(o, 'Kosmos could not refresh its registration: there is no Kosmos.exe in ' + root + '.'); done(false); return; }
-    const knows = o.knowsFlag || knowsFlag;
-    const run = o.run || ((file, args, opt, cb) => cp.execFile(file, args, opt, cb));
-    /* Called inside .then, so even a knowsFlag that throws synchronously lands in the rejection handler below rather
-       than rejecting this promise: the board drops it, and an unhandled rejection would end the board. */
-    Promise.resolve().then(() => knows(exe)).then((yes) => {
-      if (!yes) { log(o, 'Kosmos did not refresh its registration: its Kosmos.exe is older than that step.'); done(false); return; }
-      try {
-        run(exe, [FLAG], { encoding: 'utf8', timeout: RUN_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024, env: { ...env, [RUNNING_ENV]: '1' } }, (err, stdout) => {
-          if (err) { log(o, 'Kosmos could not refresh its registration (' + runFailure(err) + ').'); done(true); return; }
-          const a = readAnswer(stdout);
-          if (!a) { log(o, 'Kosmos could not read the answer from its registration step.'); done(true); return; }
-          for (const line of describe(root, a)) log(o, line);
-          done(true, a);
-        });
-      } catch (e) {
-        log(o, 'Kosmos could not refresh its registration (' + ((e && e.message) || 'it failed') + ').');
-        done(false);
-      }
-    }, () => { log(o, 'Kosmos could not read ' + exe + ', so it did not refresh its registration.'); done(false); });
+  }, () => { log(o, 'Kosmos could not read ' + exe + ', so it did not refresh its registration.'); done(false); });
 }
 
 module.exports = { atStart, readAnswer, describe, runFailure, knowsFlag, RUN_TIMEOUT_MS, FLAG, RUNNING_ENV };
