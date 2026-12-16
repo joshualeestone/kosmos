@@ -149,7 +149,7 @@ function mac(args, who) {
     });
   });
 }
-const SINCE = '\\[built since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d\\] ';
+const SINCE = '\\[built since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d, not seen by the person\\] ';   // kosmos#11206: nobody opened these
 for (const [name, run, skip] of [['Windows', win, false], ['Mac', mac, SKIP_POSIX_SHELL]]) {
   test(`${name}: <id> --mine with only built tasks names them; the plain list's built row says since when`, { skip }, async () => {
     const mine = await run(['task', 'list', A, '--mine'], 'mara');

@@ -380,9 +380,9 @@ test('#9203 the fixtures set every field the list printers read', () => {
     'engine/tasklist.js (compact and across)': between(tl, 'function whoLeftWords', 'function whenWords'),
     'tools/windows/kosmos-cli.js taskList': between(win, 'async function taskList(', 'async function taskAdd(')
       + between(win, 'function builtTag(', 'function holdUntilWords(') + between(win, 'function holdUntilWords(', '\n}\n')
-      + between(tl, 'function builtSinceWords(', '// What a built mark waits on')   // kosmos#10425: what both CLIs call for the tag
+      + between(tl, 'function builtSinceWords(', '// What a built mark waits on') + between(tl, 'function seenWords(', '/* kosmos#9945: on a built row')   // kosmos#10425: what both CLIs call for the tag
       + between(tl, 'const TITLE_DATE_RE', 'const SAID_CHARS'),   // kosmos#11181: both CLIs call titleDateWords
-    'install/kosmos long list': macProgram() + '\n' + between(tl, 'function builtSinceWords(', '// What a built mark waits on') + between(tl, 'const TITLE_DATE_RE', 'const SAID_CHARS'),
+    'install/kosmos long list': macProgram() + '\n' + between(tl, 'function builtSinceWords(', '// What a built mark waits on') + between(tl, 'function seenWords(', '/* kosmos#9945: on a built row') + between(tl, 'const TITLE_DATE_RE', 'const SAID_CHARS'),
   };
   // Review 3: the scan follows the name x, so each printer's row loop must still call its task x (a rename goes red
   // here instead of blinding the scan).

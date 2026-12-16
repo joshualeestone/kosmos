@@ -270,7 +270,7 @@ check(Board.activityPhrase(["kind": "built-unseen-told", "told": "dana", "reache
       "built and not opened, the builder told")
 check(Board.activityPhrase(["kind": "built-unseen-told", "told": "dana", "reached": false], name: { _ in "Dana" }) == "Built two weeks ago or more, and no record of you opening it since; Kosmos could not reach Dana",
       "built and not opened, the builder not reached")
-check(Board.activityPhrase(["kind": "closed", "noLongerNeeded": true], name: { _ in nil }) == "Closed: delivered, and no longer needed", "closed as no longer needed")
+check(Board.activityPhrase(["kind": "closed", "noLongerNeeded": true], name: { _ in "Dana" }) == "Closed: delivered, and no longer needed", "closed as no longer needed")
 
 section("the page's model, against a fake Mac")
 // kosmos#7751: on the main actor, as the model is. Unisolated, asyncSend ran on another thread (Swift 5 mode runs a
