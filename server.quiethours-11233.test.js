@@ -245,6 +245,26 @@ test('the person wrote to the newest agent: the older one still goes', async () 
   } finally { phonenotify.setPersonWroteAt((s) => chat.personWroteAt(s)); }   // the board's own, as server.js sets it
 });
 
+test('the push at the end keeps its own answer\'s time: a message written after it ends the gathering window', async () => {
+  let wroteAda = null;
+  phonenotify.setPersonWroteAt((s) => (s === 'ada' ? wroteAda : null));
+  try {
+    quietEndingIn(600);
+    await reply('ada', 'Done');
+    await wait(150);
+    const between = phonenotify.now();   // after ada's answer, before kai's
+    await wait(150);
+    await reply('kai', 'Also done');
+    assert.equal(phonenotify.macShown('kai'), 1);
+    await wait(700);
+    assert.equal(ids().length, 1, 'ada\'s answer did not go at the end: ' + JSON.stringify(ids()));
+    wroteAda = between;   // the person wrote to ada after the answer that buzzed
+    await reply('ada', 'Next');
+    await wait(200);
+    assert.equal(ids().length, 2, 'the next answer waited for the window: the push at the end carried kai\'s later time');
+  } finally { phonenotify.setPersonWroteAt((s) => chat.personWroteAt(s)); }
+});
+
 test('at the end, a Mac in use gets its chance first, as for any answer', async () => {
   phonenotify.setMacHoldForTests(600);
   try {
@@ -277,7 +297,8 @@ test('the icon number is counted again when an answer starts waiting, and when o
 });
 
 test('CONTROL: outside quiet hours a reply buzzes at once and says nothing about quiet', async () => {
-  store.writeSettings({ timezone: 'UTC', quietHours: { from: (hourNow() + 2) % 24, to: (hourNow() + 3) % 24 } });
+  const h = hourNow();
+  store.writeSettings({ timezone: 'UTC', quietHours: { from: (h + 2) % 24, to: (h + 3) % 24 } });
   const r = await fetch(base + '/api/reply', { method: 'POST',
     headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('kai').token }, body: JSON.stringify({ text: 'Now' }) });
   const j = await r.json();
