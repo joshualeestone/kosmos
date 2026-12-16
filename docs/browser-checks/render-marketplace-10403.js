@@ -21,7 +21,7 @@
  *     Add is guided setup; the page's own plusLead opens Settings at Kosmos+; a team whose workflow this board cannot
  *     read still says why without Kosmos+, and with it adds through the team step;
  *   - at phone width nothing is wider than the screen;
- *   - no picture shows the pale corners its file was cut with, at any size the store draws it (kosmos#11201).
+ *   - no picture shows the pale corners its file was cut with, at any size the store draws it (kosmos#11201);
  *   - Settings > Advanced has the switch (#11207): it draws what the board holds, a press saves it and New Agent then
  *     opens the marketplace, a refused save leaves it where it was and says so, an unread setting draws no switch.
  * Controls: the stub's teams all reach the screen (count), and the OFF arm proves the card still reaches the Team step.
