@@ -388,7 +388,9 @@ test('#4194, #11240: the Phone notifications section says where to get the phone
   assert.doesNotMatch(section, /still in testing|test build|not in the App Store/, 'the section still says the app is not out');
   assert.match(html, /<a class="xlink" id="pn-store-ios"[^>]*>App Store/);
   assert.match(html, /<a class="xlink" id="pn-store-android"[^>]*>Google Play/);
+  for (const tag of html.match(/<a [^>]*>/g)) assert.match(tag, /target="_blank" rel="noopener noreferrer"/);
   assert.ok(section.indexOf('phone-notify-app') < section.indexOf('phone-notify-toggle'), 'the note should come before the switch');
+  assert.match(PAGE, /\nhtml\.kapptabs #phone-notify-app \{ display: none; \}/, 'the iPhone app must not name another store (App Review 2.3.10)');
 });
 
 test('#11240: plusStoresPaint gives both of the section\'s links their store address', () => {

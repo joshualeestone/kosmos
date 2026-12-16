@@ -53,7 +53,7 @@ the durable references. Commit ids say exactly what was checked this time.
   the waiting agent. phonegate-4194 sets `PHONE_APP_CAN_RECEIVE` to `true` in
   `engine/phonenotify.js`; it merges only if Josh approves #4194. A Mac release
   carrying it shows the Phone notifications setting (off by default then; on by default since kosmos#6488), with a
-  line saying the phone app is in testing.
+  line saying the phone app is in testing (until #11240: it now says where to get the app).
 - **Android vc3 is built and proven.** The signed `io.kosmos.app` versionCode 3,
   versionName 0.1.2 APK is in Liu Kang's Files. Evidence in
   `android/evidence/vc3-4165/` proves install over vc2, sign-in, offline Retry,
@@ -556,7 +556,7 @@ this computer needs an update before phone notifications can be turned on”
 `PHONE_APP_CAN_RECEIVE` to `true`, and merges only if he approves. That PR also reworked
 `server.phonenotify-gate-718.test.js`, so the closed-gate tests close the gate
 explicitly and a test pins the open value. It added the Settings line saying
-the phone app is in testing.
+the phone app is in testing (until #11240: it now says where to get the app).
 
 **This release carries:** the rebuilt tunnel from Step 6 and the board with
 the gate open. The bundle build refuses a gate-open bundle whose Plus connector
