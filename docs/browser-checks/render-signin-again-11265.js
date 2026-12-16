@@ -59,8 +59,14 @@ function chk(ok, label, extra) {
        when the request arrives, as the real engine does. */
     let phase = 'idle';
     let startsInto = 'idle';
+    let cancelEnds = true;      // false: the stop is accepted but the next polls still read the live step
+    let cancelFails = false;    // true: the stop request never reaches Kosmos
     await p.route('**/api/connect/start', (route) => { phase = startsInto; route.fulfill({ json: { ok: true } }); });
-    await p.route('**/api/connect/cancel', (route) => { phase = 'idle'; route.fulfill({ json: { ok: true } }); });
+    await p.route('**/api/connect/cancel', (route) => {
+      if (cancelFails) return route.abort();
+      if (cancelEnds) phase = 'idle';
+      return route.fulfill({ json: { ok: true } });
+    });
     await p.route(/\/api\/connect(\?.*)?$/, (route) => route.fulfill({ json: { phase } }));
     await p.route('**/api/first-run', async (route) => {
       try {
@@ -102,6 +108,7 @@ function chk(ok, label, extra) {
     const s0 = await spinState();
     chk(s0.hidden, 'arm 1: no spinner while the box waits on the person for a code', JSON.stringify(s0));
     await p.fill('#acct-code', '123456');
+    chk(await codeVal() === '123456', 'arm 1 control: the field holds the code');
     phase = 'signin-completing';
     const spun = await p.waitForFunction(() => { const s = document.getElementById('acct-flow-spin'); return s && !s.hidden; }, null, { timeout: 15000 }).then(() => true, () => false);
     const s1 = await spinState();
@@ -127,20 +134,41 @@ function chk(ok, label, extra) {
     chk(await codeVal() === '', 'arm 2: closing the box empties the code field', JSON.stringify(await codeVal()));
     phase = 'idle';
     await p.waitForTimeout(1500);   // past the next poll: the first sign-in is over
+    const sayBefore = await p.textContent('#acct-flow-say');
+    chk(sayBefore.length > 0, 'arm 2 control: the first sign-in\'s line is still in the hidden panel', JSON.stringify(sayBefore));
     await openFor('/sandbox/accounts/bea', 'bea@example.com');
     chk(/bea@example\.com/.test(await p.textContent('#acct-add-in')), 'arm 2: the box is for the second account');
+    chk(await p.textContent('#acct-flow-say') === '', 'arm 2: opening it clears the first sign-in\'s line', JSON.stringify(await p.textContent('#acct-flow-say')));
     chk(await codeVal() === '', 'arm 2: the second account\'s box opens with an empty code field', JSON.stringify(await codeVal()));
     chk(await startToCode(), 'arm 2: the second account reaches its own code step');
     chk(await codeVal() === '', 'arm 2: and its code field is empty there', JSON.stringify(await codeVal()));
-    chk(!/Finishing/.test(await p.textContent('#acct-flow-say')), 'arm 2: and no earlier Finishing line is carried over');
     await shot('11265-second-account.png');
 
-    // Arm 3: Stop this sign-in empties the field.
-    await p.fill('#acct-code', '777777');
-    chk(await codeVal() === '777777', 'arm 3 control: the field holds a code');
+    // Arm 3a: a Stop that never reaches Kosmos leaves the sign-in waiting, and keeps the person's code.
+    await p.fill('#acct-code', '888888');
+    cancelFails = true;
     await p.click('#acct-cancel');
-    chk(await flowGone(), 'arm 3: Stop puts the sign-in panel away');
-    chk(await codeVal() === '', 'arm 3: and leaves the code field empty', JSON.stringify(await codeVal()));
+    const failSaid = await p.waitForFunction(() => /could not reach Kosmos to stop it/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(failSaid, 'arm 3a: a Stop that fails says the sign-in is still waiting');
+    await p.waitForTimeout(1500);   // past the next poll, which repaints the still-live code step
+    chk(await p.isVisible('#acct-code'), 'arm 3a: the code step is still showing');
+    chk(await codeVal() === '888888', 'arm 3a: and the code is still in the field', JSON.stringify(await codeVal()));
+    cancelFails = false;
+
+    // Arm 3b: Stop this sign-in empties the field itself, as soon as the stop is accepted. The polls still read the live
+    // code step here, so the ended branch (which also empties it) cannot be what passes this arm.
+    await p.fill('#acct-code', '777777');
+    chk(await codeVal() === '777777', 'arm 3b control: the field holds a code');
+    cancelEnds = false;
+    const stopped = p.waitForResponse((res) => res.url().includes('/api/connect/cancel'), { timeout: 15000 }).then(() => true, () => false);
+    await p.click('#acct-cancel');
+    chk(await stopped, 'arm 3b: the stop was answered');
+    await p.waitForTimeout(300);
+    chk(await p.isVisible('#acct-flow'), 'arm 3b: the sign-in panel has not been put away yet');
+    chk(await codeVal() === '', 'arm 3b: Stop itself empties the code field', JSON.stringify(await codeVal()));
+    cancelEnds = true;
+    phase = 'idle';
+    chk(await flowGone(), 'arm 3b: once the engine reads idle, the panel goes');
 
     // Arm 4: Sign in again opens while the field holds a leftover code (put there directly, as any leftover would be).
     await p.click('#acct-add-close');
