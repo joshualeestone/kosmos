@@ -69,7 +69,7 @@ function chk(ok, label, extra) {
       if (cancelRefused) return route.fulfill({ json: { phase } });
       if (cancelErrors) { phase = 'idle'; return route.fulfill({ status: 500, json: { error: 'could not tidy up' } }); }
       if (cancelEnds) phase = 'idle';
-      return route.fulfill({ json: { ok: true } });
+      return route.fulfill({ json: { phase: 'idle' } });   // the engine's own answer to a stop
     });
     await p.route(/\/api\/connect(\?.*)?$/, (route) => route.fulfill({ json: { phase } }));
     await p.route('**/api/first-run', async (route) => {
@@ -179,6 +179,8 @@ function chk(ok, label, extra) {
     chk(!/still waiting/.test(await p.textContent('#acct-add-note')), 'arm 3a3: and does not say the sign-in is still waiting');
     chk(await flowGone(), 'arm 3a3: the next poll shows the sign-in ended');
     chk(await codeVal() === '', 'arm 3a3: and the ended sign-in empties the field', JSON.stringify(await codeVal()));
+    const settled = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(settled, 'arm 3a3: and once the poll shows it ended, the note says Stopped', JSON.stringify(await p.textContent('#acct-add-note')));
     cancelErrors = false;
     chk(await startToCode(), 'arm 3b setup: a new sign-in reaches the code step');
 

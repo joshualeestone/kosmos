@@ -47,7 +47,9 @@ pictures of both are on the card before the PR.
 ## Out of scope, noted
 
 - If account one's sign-in is still Finishing when Sign in again opens for account two, the box shows account one's
-  live step under account two's title. That is the engine's one-sign-in-at-a-time model, not this card.
+  live step under account two's title. That is the engine's one-sign-in-at-a-time model, not this card. Since
+  Sign in again now sends focus to a live sign-in's code field (as Add a provider already did), a code typed there
+  goes to account one's sign-in; a follow-up card should make the box name the account a live sign-in belongs to.
 
 ## Verify
 
