@@ -373,6 +373,7 @@ test('#11242: an answer gathered when quiet hours start waits for their end; CON
   const first = await reply('ada', 'On it');
   const second = await reply('ada', 'Done');
   assert.deepEqual(ids(), [first], 'fixture: the second was not gathered');
+  assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun, so it was not gathered');
   await atEnd();
   assert.deepEqual(ids(), [first], 'the gathered answer buzzed during quiet hours');
   assert.equal(phonenotify.quietHeldForTests(), 1);
@@ -393,6 +394,7 @@ test('#11242: an older answer that joins late goes neither before another agent\
   const endQuiet = quietStartingIn(START);
   await reply('ada', 'On it');
   await reply('ada', 'Done');
+  assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun, so it was not gathered');
   await wait(START);
   const kai = await reply('kai', 'Made during quiet hours');
   await atEnd();
@@ -457,7 +459,7 @@ test('#11242: an answer whose newer one already buzzed does not join, so it cann
   } finally { phonenotify.setGuideCheckForTests(null); phonenotify.setMacHoldForTests(12 * 1000); }
 }));
 
-test('#11242: quiet hours switched on and off inside an agent\'s window: the push at their end is gathered, then goes once', async () => {
+test('#11242: quiet hours switched on and off inside an agent\'s window: the push at their end is gathered, then goes once', () => lateWindow(async (atEnd) => {
   const first = await reply('ada', 'On it');
   assert.deepEqual(ids(), [first]);
   const h = hourNow();
@@ -466,9 +468,9 @@ test('#11242: quiet hours switched on and off inside an agent\'s window: the pus
   assert.equal(phonenotify.quietHeldForTests(), 1);
   assert.equal((await quiet(null)).status, 200);
   assert.deepEqual(ids(), [first], 'the push at the end did not wait for the window');
-  await atWindowEnd();
+  await atEnd();
   assert.deepEqual(ids(), [first, second]);
-});
+}));
 
 test('#11242: at the end, an answer dropped because the person wrote has the icon number counted, though another still waits', async () => {
   let asked = 0;
