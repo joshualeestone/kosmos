@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: testbind-10748
-diff_hash: 3a1ba8074c7ecd991b0734403e32d09031913434cb4661d545e44f686e885ceb
+diff_hash: 4dddeeb9bdfa57199d163dcc4b1a6d5d2fbf070bedb38bb3f87515109af585ad
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo type-check step, which is only an echo; validated instead by the guard plus tmpscope-first, fixture-discipline and no-name-refs with the no-schtasks preload: 29/29; the end-to-end control (main's 11 changed files put back: exactly 11 hits; restored byte-identical); tools.run-tests-winleak-9278.test.js behaves as on main (the same 3 Windows arms fail with main's file too); both browser-check gates rc 0)
 subdir_audit: passed
 timestamp: 2026-12-11T06:55:45Z
@@ -12,6 +12,7 @@ converged: true
 
 ## [CHALLENGE-LOOP] Summary
 
+**Rebased onto main 91b50ba50f (2026-12-16):** no conflict; `git range-diff` shows all five of this branch's commits identical (=) to the reviewed ones, so no line changed since review; diff_hash re-stamped for the new base.
 **Iterations:** 5
 **Converged:** Yes
 **Total findings:** 6 (1 BLOCKER, 4 WARNINGs, 1 CONVENTION, 14 NITs)
