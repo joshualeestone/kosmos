@@ -325,6 +325,8 @@ test('#9949: "nothing else we tried crashed" is below the bar, and any other wor
     assert.ok(c.score > 0, l + ' was dropped: ' + c.reasons.join(' | '));
     assert.doesNotMatch(c.reasons.join(' | '), /nothing was wrong/, l);
   }
+  assert.doesNotMatch(t.classify('See the two points above.').reasons.join(' | '), /nothing was wrong/,
+    'words that only point at other items do not say nothing failed');
   // In the digest, as the reader meets it.
   const md = t.digestFor([{ date: '2026-12-15', body: '## Bugs\n- Both points above. Nothing else we tried on the board crashed.\n- The export button crashes when the list is empty.\n' }], '');
   assert.match(md, /2 item\(s\) -> 1 candidate\(s\)/);
