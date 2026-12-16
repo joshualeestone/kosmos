@@ -50,8 +50,12 @@ No sound goes to the phone's default speech service until the person has said ye
 item 10 can only be read once listening has begun. `Dictation.begin` checks the stored yes at every start, the switch
 from the on-device recognizer included: without it, listening stops, the words in the box stay, and the dialog asks.
 "Use it" is stored (`DefaultServiceYes`) and opens no microphone, the next tap does; "Not now" stores nothing, so the
-next tap asks again. A phone whose on-device recognizer works is never asked. The line stays, each time.
-Accepted: turning the phone closes the question unanswered, and the next tap asks again.
+next tap asks again. The line stays, each time.
+A phone is not asked while its on-device recognizer works. A passing failure of it before a word is heard (busy, or a
+server error) brings the question too; after a yes, the same failure switches to the default service, with the line.
+Accepted: turning the phone closes the question unanswered, and the next tap asks again. The yes is the phone's, not the
+account's: after a sign-out, another person signing in on this phone is not asked, but sees the line.
+Scorpion read 166320922a..f579827144 (no BLOCKER, no WARNING); the two notes above are from that read.
 
 The caret cost below is closed: main's box puts the cursor at the end on any change from outside.
 
