@@ -37,7 +37,7 @@ async function run(argv, answer, readStdin) {
 }
 const answer = (body) => () => ({ body });
 
-const SENTENCE = "It is your person's quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.";
+const SENTENCE = "It is your person's quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac.";
 
 test('#11233: the quiet sentence follows Sent, before a pin line; none without the key, or with a control character', async () => {
   const r = await run(['reply', 'Done.'], answer({ kept: true, quiet: SENTENCE }));

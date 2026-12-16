@@ -100,7 +100,7 @@ test('slice 3: during quiet hours --status says until when; outside them, and wi
     if (3600000 - (t % 3600000) < 10000) { await new Promise((r) => setTimeout(r, 11000)); t = Date.now(); }   // clear of :00
     const h = new Date(t).getUTCHours();
     store.writeSettings({ timezone: 'UTC', quietHours: { from: h, to: (h + 1) % 24 } });
-    const line = 'It is your person\'s quiet hours until ' + word((h + 1) % 24) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.';
+    const line = 'It is your person\'s quiet hours until ' + word((h + 1) % 24) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. Only answers wait: a notice that you need them still buzzes. When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac.';
     const during = await status('kim');
     assert.equal(during.code, 200);
     assert.equal(during.text.trimEnd().split('\n').pop(), line, 'the last line is the quiet-hours line');

@@ -40,8 +40,8 @@ test('the end is when the end hour begins on the person\'s clock, a half-hour zo
 });
 
 test('the sentence names the end hour, and is null when quiet hours are off or do not hold', () => {
-  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T23:10:00Z')), 'It is your person\'s quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.');
-  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 13, to: 12 } }, at('2026-12-16T14:00:00Z')), 'It is your person\'s quiet hours until 12pm their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.');
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T23:10:00Z')), 'It is your person\'s quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac.');
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 13, to: 12 } }, at('2026-12-16T14:00:00Z')), 'It is your person\'s quiet hours until 12pm their time, so their phone is not buzzed for it now. When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac.');
   assert.equal(q.heldSentence({ timezone: 'UTC' }, at('2026-12-16T23:10:00Z')), null);
   assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T12:00:00Z')), null, 'outside them, no sentence');
   // 2027-03-14: Chicago skips 2am, so quiet hours 1am to 2am end at 3am CDT, and the sentence says so.
@@ -62,7 +62,15 @@ test('slice 3: the --status line names the end on the person\'s clock, and is nu
   const got = q.quietStatus({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T23:10:00Z'));
   assert.equal(got.until, at('2026-12-17T07:00:00Z'));
   assert.equal(got.text,
-    'It is your person\'s quiet hours until 7am their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.');
+    'It is your person\'s quiet hours until 7am their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. Only answers wait: a notice that you need them still buzzes. When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac.');
   assert.equal(q.quietStatus({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T12:00:00Z')), null, 'CONTROL: outside the hours');
   assert.equal(q.quietStatus({ timezone: 'UTC', quietHours: null }, at('2026-12-16T23:10:00Z')), null, 'CONTROL: off');
+});
+
+test('slice 3: a clock-change night: quietStatus names 3am and its until is that instant, like the send-time sentence', () => {
+  const c = { timezone: 'America/Chicago', quietHours: { from: 1, to: 2 } };
+  const got = q.quietStatus(c, at('2027-03-14T07:30:00Z'));
+  assert.equal(got.until, at('2027-03-14T08:00:00Z'));
+  assert.match(got.text, /until 3am their time/);
+  assert.match(q.quietStatus(c, at('2027-03-07T07:30:00Z')).text, /until 2am their time/, 'CONTROL: the week before, 2am');
 });

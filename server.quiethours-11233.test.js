@@ -137,7 +137,7 @@ test('during quiet hours: kept at once, said to the agent, nothing buzzed; at th
   assert.equal(j.kept, true);
   assert.equal(chat.readThread(chat.DIRECT, 'ada').messages.length, before + 1, 'the message itself waited');
   assert.equal(j.quiet, 'It is your person\'s quiet hours until ' + (end % 12 === 0 ? 12 : end % 12) + (end < 12 ? 'am' : 'pm')
-    + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.');
+    + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac.');
   await reply('kai', 'Also done');
   const newest = await reply('ada', 'And this');
   assert.deepEqual(ids(), [], 'a push went during quiet hours');

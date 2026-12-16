@@ -63,6 +63,10 @@ function endsAt(now = Date.now(), s = store.readSettings()) {
 
 function hourWord(h) { return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? 'am' : 'pm'); }
 
+// What happens at the end, said the same way by both sentences. "can go": a restart during quiet hours, or notices
+// switched off meanwhile, drops the waiting notification (engine/phonenotify.js), so it is not promised.
+const AT_THE_END = 'When quiet hours end, one notification can go, for the newest answer they have not answered, or seen on a Mac.';
+
 /** The end instant `end` as an hour on the person's clock ('7am', '3:30am'). */
 function wordAt(s, end) {
   const c = clockIn(zoneOf(s))(end);
@@ -77,7 +81,7 @@ function endWord(s, now) {
 function quietStatus(s = store.readSettings(), now = Date.now()) {
   const end = endsAt(now, s);
   if (end === null) return null;
-  return { until: end, text: 'It is your person\'s quiet hours until ' + wordAt(s, end) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.' };
+  return { until: end, text: 'It is your person\'s quiet hours until ' + wordAt(s, end) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. Only answers wait: a notice that you need them still buzzes.' + ' ' + AT_THE_END };
 }
 
 /** The sentence an agent is told when the push for its answer is held for quiet hours, or null when they do not hold
@@ -85,7 +89,7 @@ function quietStatus(s = store.readSettings(), now = Date.now()) {
 function heldSentence(s = store.readSettings(), now = Date.now()) {
   const word = endWord(s, now);
   if (word === null) return null;
-  return 'It is your person\'s quiet hours until ' + word + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.';
+  return 'It is your person\'s quiet hours until ' + word + ' their time, so their phone is not buzzed for it now.' + ' ' + AT_THE_END;
 }
 
 module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence, quietStatus };
