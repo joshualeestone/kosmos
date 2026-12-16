@@ -31599,23 +31599,26 @@ const server = http.createServer(async (req, res) => {
       // kosmos#9142: each occurrence in words too, as each event is (the CLIs print them).
       const { occurrenceWords } = require('./engine/taskrepeat');
       const occ = occurrencesFor(everyProject).map((o) => Object.assign({}, o, { words: occurrenceWords(o, nameOf) }));
-      /* kosmos#11297: a message's files are named with where they are, the room's [attached file: ...] trailer, so an
-         agent that reads the task later can open them (the notification carried it once). Each is looked up in THIS
-         project's own store only (its id is 24 hex, checked by taskchat), never the store-wide walk attachments.read does. */
+      /* kosmos#11297: a message's files are named with where they are on this computer ([attached file: <path>]), so an
+         agent that reads the task later can open them (the notification carried them once). Only to a caller on this
+         computer: a path names this Mac's folders, so a reader through the tunnel gets the names only. The path alone,
+         no image facts: those read each image, and this answers the whole history on every read. Each is looked up in
+         THIS project's own store only (its id is 24 hex, checked by taskchat), never the store-wide walk attachments.read does. */
       const attachmentsMod = require('./engine/attachments');
       const projectStore = path.join(attachmentsMod.ROOT, 'project', require('./engine/store').safeKey(id));
-      const ownRecord = (a) => {
+      const localReader = !isRemoteRequest(req);
+      const ownFile = (a) => {
         if (!a || a.gone || !/^[0-9a-f]{24}$/.test(String(a.id || ''))) return null;
         const dir = path.join(projectStore, a.id);
         try {
           const rec = JSON.parse(fs.readFileSync(path.join(dir, 'record.json'), 'utf8'));
           const file = path.join(dir, attachmentsMod.safeName(rec.name));
-          return fs.existsSync(file) ? { ...rec, dir, file } : null;
+          return fs.existsSync(file) && !/[\r\n\u0000-\u001f\u007f]/.test(file) ? file : null;
         } catch { return null; }
       };
       const filesNote = (ev) => {
-        if (!ev || ev.kind !== 'said' || !Array.isArray(ev.attachments)) return '';
-        try { return attachmentsMod.wireNote(ev.attachments.map(ownRecord).filter(Boolean)) || ''; } catch { return ''; }
+        if (!localReader || !ev || ev.kind !== 'said' || !Array.isArray(ev.attachments)) return '';
+        return ev.attachments.map(ownFile).filter(Boolean).map((f) => ' [attached file: ' + f + ']').join('');
       };
       sendJson(res, 200, { events: events.map((ev) => Object.assign({}, ev, { words: phrase(ev, nameOf, { forAgent: true }) + filesNote(ev) })), count: events.length, seenByPerson, ...(occ.length ? { occurrences: occ } : {}) });
       return;

@@ -183,7 +183,13 @@ test('kosmos#11297: an agent reading the task later is told where each file is, 
     return (await res.json()).events.filter((e) => e.kind === 'said' && e.attachments && e.attachments[0].id === id).at(-1);
   };
   const ev = await read();
-  assert.ok(ev.words.includes('[attached file: ' + rec.file + ' ('), 'the agent words do not say where the file is: ' + ev.words);
+  assert.ok(ev.words.includes(' [attached file: ' + rec.file + ']'), 'the agent words do not say where the file is: ' + ev.words);
+  // Through the tunnel the same read names the file and never this Mac's path.
+  const far = await fetch(base + '/api/project/' + PID + '/task/' + N + '/activity?words=1', { headers: { 'x-kosmos-agent-token': LEO_TOKEN, 'x-forwarded-for': '203.0.113.9' } });
+  assert.equal(far.status, 200, 'the remote read was refused, so this arm tests nothing');
+  const farEv = (await far.json()).events.filter((e) => e.kind === 'said' && e.attachments && e.attachments[0].id === id).at(-1);
+  assert.equal(farEv.words.includes('[attached file:'), false, 'DANGEROUS: a remote reader was given a local path: ' + farEv.words);
+  assert.ok(farEv.words.includes('later.png'), 'the remote reader is not told the file\'s name: ' + farEv.words);
   // A row naming another project's file (only hand-edited data) gets no path: in this project's store it reads gone.
   const other = attachments.save('project', 'side-11297', { name: 'secret.png', type: 'image/png', bytes: Buffer.from('s'), by: WHO });
   taskchat.record(PID, N, { kind: 'said', text: 'forged', attachments: [{ id: other.id, name: 'secret.png' }] });
