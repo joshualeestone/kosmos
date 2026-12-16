@@ -2,23 +2,25 @@
 pre_challenge: true
 method: challenge-loop
 branch: artcorners-11201
-diff_hash: 48e5df8286317d789ad33f27ec2dbcef4cc371152595138a4f034b451fc6e3fa
+diff_hash: 3c3992ec260c807a2fa78a48ed85a41f24a9f7ae4feb5af7e52fe17b7325020b
 validation: full validation queued on Mortals for this head; its result is in the PR description
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-16T02:25:17Z
-iterations: 5
+timestamp: 2026-12-16T03:06:21Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5, each over the whole branch
-**Converged:** Yes, rounds 4 and 5 raised one NIT each
-**Total findings:** 14 (0 BLOCKERs, 5 WARNINGs, 9 NITs)
-**Fixed:** 5 WARNINGs, 5 NITs | **Left, reasons below:** 4 NITs
+**Iterations:** 6, each over the whole branch
+**Converged:** Yes, rounds 4, 5 and 6 raised one NIT each
+**Total findings:** 15 (0 BLOCKERs, 5 WARNINGs, 10 NITs)
+**Fixed:** 5 WARNINGs, 6 NITs | **Left, reasons below:** 4 NITs
 
 After round 4: one comment in the check changed; the branch was rebased clean on main; and one corner of Slide Maker's tile
 was added to the check's named exceptions, after a red on the hosted Linux WebKit only. Round 5 reviewed that head.
+After round 5: the hosted Linux WebKit stopped with an error, because one photograph of every picture at 2x was too tall for
+it; the check now photographs a third at a time. Round 6 reviewed that head. Re-run on it: 451 pass; on main's page it fails.
 
 Run before this proof: the marketplace check, 451 pass in two engines at two screen densities; with the old styles its
 picture arms fail, and without the small icon's rule it fails on the 12 corners round 3 found. Page tests 4,515 pass, 0
@@ -65,3 +67,10 @@ fail (before round 2's change to the check and round 3's one style rule); tree g
 **Self-generated:** 0
 - Slide Maker's exception was tested from the picture file: no pale pixel survives in that corner at that size, scaled or not; the darker sample is the word "action"
 - [NIT] the comment could name that word for the four Slide Maker entries --> LEFT: it already lists "a word" among the reasons
+
+#### Iteration 6
+**Reviewer model:** opus
+**New findings:** 1 NIT
+**Self-generated:** 0
+- computed every size's height at 2x: the tallest third is 11,268 px against a limit of 32,767; each picture is still checked exactly once
+- [NIT] this proof described the head before the split --> FIXED: restamped
