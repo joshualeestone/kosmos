@@ -36731,6 +36731,12 @@ if (require.main === module) {
   try { require('./engine/win32runfolder').atStart(); } catch (err) {
     process.stderr.write('Kosmos could not check its own folder at start (' + ((err && err.code) || 'an error') + ').\n');
   }
+  /* kosmos#10482: on Windows, the board that owns the install runs Kosmos.exe's registration step (Start menu, Settings
+     > Apps, the Path entry for `kosmos`) at each start, because an in-app update starts the board, never Kosmos.exe
+     (engine/win32registration.js). Off the board's thread; never fatal, never waited on. */
+  try { require('./engine/win32registration').atStart(); } catch (err) {
+    process.stderr.write('Kosmos could not refresh its registration at start (' + ((err && err.code) || 'an error') + ').\n');
+  }
   /* #1598: authorize live launchctl/tmux for the real board process ONLY. The
      guarded modules (engine/remove.js, engine/delete-leftover.js, engine/create.js)
      fail closed until this runs, so a stray removal dry-runs loudly rather than
