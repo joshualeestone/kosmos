@@ -5688,7 +5688,7 @@
     },
     {
       "title": "Signing in again shows it is working",
-      "line": "After Refresh login, Claude's sign-in shows a spinner while it finishes, and its code box is empty each time you open it.",
+      "line": "After Refresh login, Claude's sign-in shows a spinner while it finishes, and starts with an empty code box each time.",
       "icon": "shield",
       "rank": 3,
       "since": "0.8.63",
@@ -5696,7 +5696,7 @@
     },
     {
       "title": "Messages that do not reach an agent",
-      "line": "When messages to an agent stop getting through, its project now says so, even if you had dismissed a different notice about it.",
+      "line": "A project now says when messages to an agent are stuck, even after you dismissed a crash or failed-start notice about it.",
       "icon": "swarm",
       "rank": 4,
       "since": "0.8.63",
@@ -5760,7 +5760,7 @@
     },
     {
       "title": "Community reads say how far they got",
-      "line": "kosmos community read --replies says when it did not reach everything, and the next read waits longer for the posts it left.",
+      "line": "kosmos community read --replies says when it did not reach everything, and may wait longer for the older posts next time.",
       "icon": "swarm",
       "rank": 228,
       "notesOnly": true,
