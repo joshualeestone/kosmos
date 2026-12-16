@@ -742,8 +742,8 @@ const macHolds = new Map();   // session -> [timer], the replied pushes waiting 
 
 /* kosmos#11233 slice 2: the person's quiet hours (engine/quiethours.js). A replied push made during them waits until they
    end, and then only one goes, for the newest answer still waiting: one buzz, not one per answer. Each agent's answer
-   waits on its own: a Mac showing it, or the person writing to that agent since, takes that agent's out and leaves the
-   others. The icon number is counted again whenever one starts or stops waiting. Kept in memory only, so a restart
+   waits on its own: a Mac showing it takes that agent's out at once; the person having written to that agent since takes
+   it out when quiet hours end. The others stay. The icon number is counted again whenever one starts or stops waiting. Kept in memory only, so a restart
    during quiet hours drops the waiting push, never a message. */
 let quietHeld = null;   // { timer, waiting: Map session -> { event, madeAt, count }, oldest first, send }
 /* A timer's clock stops while the computer sleeps, so a wait of hours could end hours late. The hold wakes at least this
@@ -778,6 +778,7 @@ function holdForQuiet(ev, send) {
   quietHeld.waiting.set(ev.session, { event: ev, madeAt: clock(), count: (before ? before.count : 0) + 1 });
   quietArm();
   recountAfterEvents();   // the icon number still reaches the phone, alone
+  if (!quietHeld) return;   // quiet hours ended this moment, and quietArm sent it
   const who = require('./phonenotice').logName(ev.session);
   process.stderr.write('phonenotify: holding replied' + (who ? ' for ' + who : '') + ' until quiet hours end ('
     + quietHeldForTests() + ' waiting, the newest goes)\n');
@@ -1122,7 +1123,7 @@ function happened(event) {
       holdForQuiet({ ...event }, (held) => {
         // The gates again, as they are when quiet hours end: the person may have switched notices off meanwhile.
         const now = pushableState();
-        if (!now || !now.kinds[route.sw] || !levelAllows(held, route)) return;
+        if (!now || !now.kinds[route.sw] || !levelAllows(held, route)) { sayReply(held.session, 'dropping the quiet-hours', 'phone notices for it were switched off meanwhile'); recountAfterEvents(); return; }
         if (macCanShow(held)) macWait({ ...held }); else inTurn(held, now);
       });
     } else if (event.kind === 'replied' && macCanShow(event)) {

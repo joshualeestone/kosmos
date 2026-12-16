@@ -31985,6 +31985,7 @@ document.getElementById('yd-toggle') && document.getElementById('yd-toggle').add
    read hides the switch, a save repaints from the board's answer). The hour pickers show while it is on. */
 let QH_EPOCH = 0;
 let QH_SAVING = false;
+let QH_TZ = null;   // the board's saved time zone, read with the hours
 const QH_DEFAULT = { from: 22, to: 7 };
 let QH_SHOWN = null;   // the hours last painted from the board, so a refused change shows them again
 let QH_LAST = null;    // the last hours the board held while this page is open, so off and on again keeps them
@@ -32022,6 +32023,7 @@ async function readQuietHours() {
     const r = await res.json();
     if (mine !== QH_EPOCH) return;
     if (!r || !('quietHours' in r) || !qhShaped(r.quietHours)) throw new Error('no setting');   // an older board
+    QH_TZ = typeof r.timezone === 'string' && r.timezone ? r.timezone : null;
     qhPaint(r.quietHours);
     if (note) note.textContent = '';
   } catch {
@@ -32042,10 +32044,15 @@ async function saveQuietHours(next) {
   const mine = ++QH_EPOCH;
   const note = document.getElementById('qh-note');
   try {
-    const res = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ quietHours: next }) });
+    const body = { quietHours: next };
+    // The hours are on the person's clock. With no zone saved the board would use its own computer's, so save this
+    // browser's, as paintYouTz does when nothing was ever saved.
+    if (next && !QH_TZ) body.timezone = youTzMachine();
+    const res = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const out = await res.json().catch(() => null);
     if (mine !== QH_EPOCH) return;
     if (!res.ok || !out || !qhShaped(out.quietHours)) throw new Error('not saved');
+    if (typeof out.timezone === 'string' && out.timezone) QH_TZ = out.timezone;
     qhPaint(out.quietHours);   // what the board stored, not the click
     if (note) note.textContent = '';
   } catch {
