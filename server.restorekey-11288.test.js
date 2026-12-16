@@ -48,7 +48,7 @@ const enroll = (id, kind) => fs.writeFileSync(path.join(store.ROOT, oe.ENROLLMEN
 const R = '/api/org/restorekey', keyFile = () => path.join(store.ROOT, rk.RECORD);
 test.beforeEach(() => {
   process.env.KOSMOS_ORG_RESTORE = '1';
-  for (const f of [keyFile(), path.join(store.ROOT, oe.ENROLLMENT_FILE)]) fs.rmSync(f, { force: true });
+  for (const f of [keyFile(), path.join(store.ROOT, oe.ENROLLMENT_FILE), path.join(store.ROOT, oe.LEAVE_PENDING_FILE)]) fs.rmSync(f, { force: true });
 });
 
 test('#11288: off without the switch: nothing offered, nothing made', async () => {
@@ -73,16 +73,31 @@ test('#11288: a member\'s computer makes its key, sees the same code again, and 
   assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: true, key: null });
 });
 
-test('#11288: with the company not read (a Leave waiting, a damaged record, a family) a good key is neither shown nor removed', async () => {
+test('#11288: with the company not read (a Leave waiting, a damaged record) a good key is neither shown nor removed', async () => {
   enroll('org_1');
   const made = (await call('POST', R, SCREEN, {})).json.key;
   const file = path.join(store.ROOT, oe.ENROLLMENT_FILE);
-  for (const lose of [() => fs.rmSync(file), () => fs.writeFileSync(file, '{'), () => enroll('org_1', 'family')]) {
+  const waiting = path.join(store.ROOT, oe.LEAVE_PENDING_FILE);
+  for (const lose of [() => { fs.rmSync(file); fs.writeFileSync(waiting, '{}'); }, () => fs.writeFileSync(file, '{')]) {
     lose();
     assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: false, key: null });
     for (const body of [{ remove: true }, { remove: true, code: made.code }, {}]) assert.equal((await call('POST', R, SCREEN, body)).status, 409);
+    fs.rmSync(waiting, { force: true });
     enroll('org_1');
     assert.deepEqual((await call('GET', R, SCREEN)).json.key, made, 'and it is there when the company is back');
+  }
+});
+
+test('#11288: a key left from a company this computer is no longer in is offered for removal, its code not shown', async () => {
+  for (const after of [() => fs.rmSync(path.join(store.ROOT, oe.ENROLLMENT_FILE)), () => enroll('fam_1', 'family')]) {
+    enroll('org_1');
+    assert.equal((await call('POST', R, SCREEN, {})).status, 200);
+    after();
+    assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: false, key: null, error: rk.SAY.left, remove: true });
+    assert.equal((await call('POST', R, SCREEN, {})).status, 409, 'no new one is made');
+    assert.equal((await call('POST', R, SCREEN, { remove: true })).status, 200);
+    assert.equal(fs.existsSync(keyFile()), false);
+    assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: false, key: null });
   }
 });
 

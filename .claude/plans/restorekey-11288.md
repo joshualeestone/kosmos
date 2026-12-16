@@ -7,7 +7,7 @@
 **Change.**
 - `engine/restorekey.js`: make, read, show, use and remove one key. It is written before its code is given out, with mode 600, and its public half is worked out again on every read. The file is created exclusively, so two processes at once end with one key and one code.
 - `engine/restorerun.js`: `destinationOf(sk)`, the same object for a kept key. `newDestination()` now uses it.
-- `/api/org/restorekey`: screen only, off unless `KOSMOS_ORG_RESTORE=1`. While the company cannot be read (a Leave waiting for its answer, a damaged record) it neither shows nor removes the key.
+- `/api/org/restorekey`: screen only, off unless `KOSMOS_ORG_RESTORE=1`. While the company cannot be read (a Leave waiting for its answer, a damaged record) it neither shows nor removes the key. Once the computer is in no company, a key left from one can be removed.
 - The file is on the list of secrets that get no last good copy, and on the list a backup skips. A backup already takes only named files of that folder; this is a second guard. The hand-over's key file joins the same list.
 
 **Decided.**
