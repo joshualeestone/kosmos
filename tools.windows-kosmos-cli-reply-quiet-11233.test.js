@@ -47,6 +47,9 @@ test('#11233: the quiet sentence follows Sent, before a pin line; none without t
   assert.match(p.out, /quiet hours until 7am[^\n]*\nPinned as the current decision/);
   const none = await run(['reply', 'Done.'], answer({ kept: true }));
   assert.doesNotMatch(none.out, /quiet/, 'CONTROL: no key, nothing said');
-  const bad = await run(['reply', 'Done.'], answer({ kept: true, quiet: 'line\u001bhere' }));
-  assert.doesNotMatch(bad.out, /line/);
+  for (const q of ['line\u001bhere', 'line\u007fhere', 'line "here"', 'line \\here']) {   // kosmos#11242: as install/kosmos
+    const bad = await run(['reply', 'Done.'], answer({ kept: true, quiet: q }));
+    assert.match(bad.out, /Sent\./);
+    assert.doesNotMatch(bad.out, /line/, JSON.stringify(q));
+  }
 });

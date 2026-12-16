@@ -80,4 +80,13 @@ test('#11233: the quiet sentence follows Sent, before a pin line; none without t
     assert.equal(out.code, 0);
     assert.doesNotMatch(out.stdout, /quiet/, 'CONTROL: no key, nothing said');
   });
+  // kosmos#11242: the sentences the Windows CLI refuses too (tools.windows-kosmos-cli-reply-quiet-11233.test.js).
+  for (const bad of ['{"kept":true,"quiet":"line\u007fhere"}', JSON.stringify({ kept: true, quiet: 'line\u001bhere' }), JSON.stringify({ kept: true, quiet: 'line "here"' }), JSON.stringify({ kept: true, quiet: 'line \\here' })]) {
+    await withStubBoard(bad, async (port) => {
+      const out = await runCli(['reply', 'Done.'], envFor(port));
+      assert.equal(out.code, 0);
+      assert.match(out.stdout, /Sent\./);
+      assert.doesNotMatch(out.stdout, /line/, JSON.stringify(bad));
+    });
+  }
 });

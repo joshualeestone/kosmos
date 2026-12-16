@@ -3879,6 +3879,7 @@ cmd_reply() {
     # kosmos#11233 slice 2: every kept reply ends here, so the quiet-hours sentence is said first (an older board sends none).
     local _rq
     _rq=$(printf '%s' "$body" | sed -n 's/.*"quiet":"\([^"\\]*\)".*/\1/p')
+    case "$_rq" in *[[:cntrl:]]*) _rq='' ;; esac   # kosmos#11242: as the Windows CLI, never a control character
     [ -z "$_rq" ] || say "$_rq"
     [ "$_rpin" = 1 ] || return 0
     if [ -z "$_rppin" ]; then
