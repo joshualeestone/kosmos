@@ -40769,7 +40769,7 @@ function museSigninFlow(prefix, opts) {
       }
       const now = st.state === 'stuck' ? (pjSentence(st.because) || MUSE_SAY.starting) : (MUSE_SAY[st.state] || MUSE_SAY.starting);
       const m = el('say');
-      // kosmos#11254: brought into view when it first appears, never again by this once-a-second read
+      // kosmos#11254: brought into view only when the words change
       if ((st.state === 'stuck' || st.state === 'expired') && m && m.textContent !== now) fail(now); else say(now);
     }, 1200);
   }
