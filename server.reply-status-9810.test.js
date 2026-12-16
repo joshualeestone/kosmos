@@ -33,7 +33,7 @@ assertSandboxedDataRoot(SANDBOX, [require('./engine/store').ROOT, chat.threadFil
 
 let base;
 /* kosmos#11233: every status text now ends with the when-they-usually-write paragraph, on its own line. */
-const ACTIVE_LINE = '\\n(?:Kosmos cannot tell (?:yet|right now) when your person is usually around[^\\n]*|Your person [^\\n]*)\\n$';
+const ACTIVE_LINE = '\\n(?:Kosmos cannot tell (?:yet|right now) when your person usually writes[^\\n]*|Your person [^\\n]*)\\n$';
 const placed = { state: chat.DELIVERY.PLACED };
 const T = Date.parse('2026-12-01T10:00:00Z');
 const at = (min) => new Date(T + min * 60000).toISOString();
@@ -90,7 +90,7 @@ test('never answered, and nothing at all', async () => {
   chat.appendMessage(chat.DIRECT, 'bo', { text: 'hello?', at: at(0), delivery: placed });
   assert.match((await status('bo')).text, /^Not sent: .* You have not replied to them yet\./);
   // kosmos#11233: the when-they-usually-write paragraph follows on its own line.
-  assert.match((await status('cy')).text, /^You have not replied to the person yet, and no message of theirs has reached you\.\n(?:Kosmos cannot tell (?:yet|right now) when your person is usually around[^\n]*|Your person [^\n]*)\n$/);
+  assert.match((await status('cy')).text, /^You have not replied to the person yet, and no message of theirs has reached you\.\n(?:Kosmos cannot tell (?:yet|right now) when your person usually writes[^\n]*|Your person [^\n]*)\n$/);
   chat.appendMessage(chat.DIRECT, 'gi', { text: 'never placed', at: at(0), delivery: { state: chat.DELIVERY.COULD_NOT } });
   assert.match((await status('gi')).text, /^You have not replied to the person yet, and no message of theirs has reached you\./, 'they wrote, it never reached the pane');
 });
@@ -153,7 +153,7 @@ test('#11036: answer buttons read not answered, then the one tapped and when; a 
   chat.appendMessage(chat.DIRECT, 'jo', { text: 'q', at: at(0), delivery: placed });
   keepAgentReply('jo', 'a', at(10));
   const plain = await status('jo');
-  assert.match(plain.text, /^Sent: your last reply reached their conversation at \S+ \([^)]*\), after their last message that reached you\. They have not opened the conversation since, as far as Kosmos can tell\.\n(?:Kosmos cannot tell (?:yet|right now) when your person is usually around[^\n]*|Your person [^\n]*)\n$/);
+  assert.match(plain.text, /^Sent: your last reply reached their conversation at \S+ \([^)]*\), after their last message that reached you\. They have not opened the conversation since, as far as Kosmos can tell\.\n(?:Kosmos cannot tell (?:yet|right now) when your person usually writes[^\n]*|Your person [^\n]*)\n$/);
   assert.equal('answer' in (await status('jo', false)).json, false);
 
   chat.appendMessage(chat.DIRECT, 'ka', { text: 'ship it?', at: at(0), delivery: placed });
@@ -202,12 +202,12 @@ test('#11036 review 1: a digit button that answered a menu in the pane, a tap th
   keepAgentReply('nu', 'Ship it?', at(10), { options: ['Yes', 'No'] });
   chat.appendMessage(chat.DIRECT, 'nu', { text: 'Yes', at: at(20), delivery: { state: chat.DELIVERY.COULD_NOT } });
   const n = await status('nu');
-  assert.match(n.text, /they chose "Yes" at \S+ \([^)]*\)\. That answer did not reach your session\.\n(?:Kosmos cannot tell (?:yet|right now) when your person is usually around[^\n]*|Your person [^\n]*)\n$/);
+  assert.match(n.text, /they chose "Yes" at \S+ \([^)]*\)\. That answer did not reach your session\.\n(?:Kosmos cannot tell (?:yet|right now) when your person usually writes[^\n]*|Your person [^\n]*)\n$/);
   assert.equal((await status('nu', false)).json.answer.reached, false);
   chat.appendMessage(chat.DIRECT, 'pi', { text: 'q', at: at(0), delivery: placed });
   keepAgentReply('pi', 'Ship it?', at(10), { options: ['Yes', 'No'] });
   chat.appendMessage(chat.DIRECT, 'pi', { text: 'Yes', at: at(20), delivery: { state: chat.DELIVERY.UNCONFIRMED } });
-  assert.match((await status('pi')).text, /Kosmos cannot tell whether that answer reached your session\.\n(?:Kosmos cannot tell (?:yet|right now) when your person is usually around[^\n]*|Your person [^\n]*)\n$/, 'review 2: unconfirmed is not "did not"');
+  assert.match((await status('pi')).text, /Kosmos cannot tell whether that answer reached your session\.\n(?:Kosmos cannot tell (?:yet|right now) when your person usually writes[^\n]*|Your person [^\n]*)\n$/, 'review 2: unconfirmed is not "did not"');
   assert.equal((await status('pi', false)).json.answer.reached, null);
   chat.appendMessage(chat.DIRECT, 'qu', { text: 'q', at: at(0), delivery: placed });
   keepAgentReply('qu', 'Ship it?', at(10), { options: ['Yes', 'No'] });

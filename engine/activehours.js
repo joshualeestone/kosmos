@@ -26,19 +26,24 @@ function zoneOf(settings) {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
 }
 
-/** The hour (0-23) and minute of `ms` on the clock of `tz` (null: this computer's). */
-function clockOf(ms, tz) {
-  if (tz) {
-    try {
-      const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms));
-      const h = Number((parts.find((p) => p.type === 'hour') || {}).value);
-      const m = Number((parts.find((p) => p.type === 'minute') || {}).value);
+/** A function giving the hour (0-23) and minute of a time on the clock of `tz` (null: this computer's). One formatter
+    per reading, not one per message. */
+function clockFor(tz) {
+  let fmt = null;
+  if (tz) { try { fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }); } catch { fmt = null; } }
+  return (ms) => {
+    if (fmt) {
+      const parts = fmt.formatToParts(new Date(ms));
+      const h = Number((parts.find((x) => x.type === 'hour') || {}).value);
+      const m = Number((parts.find((x) => x.type === 'minute') || {}).value);
       if (Number.isInteger(h) && Number.isInteger(m)) return { h: h % 24, m };
-    } catch { /* falls through to this computer's clock */ }
-  }
-  const d = new Date(ms);
-  return { h: d.getHours(), m: d.getMinutes() };
+    }
+    const d = new Date(ms);
+    return { h: d.getHours(), m: d.getMinutes() };
+  };
 }
+
+function clockOf(ms, tz) { return clockFor(tz)(ms); }
 
 /** The times (ms) the person wrote in the window, from both sources. `unreadable` counts sources that could not be read. */
 function personTimes(now = Date.now()) {
@@ -76,19 +81,26 @@ function runsOf(sel) {
   return runs.sort((a, b) => a[0] - b[0]);
 }
 
+const MAX_JOIN = 2;        // two runs this many quiet hours apart or fewer may be joined into one
+const MIN_HELD = 0.5;      // the ranges must hold at least this share of the messages, or there is no usual time
+
 /**
- * The reading from a list of times: { enough, n, ranges, nowH, nowM, inside, tz }.
- * The busiest hours holding SHARE of the messages are kept (with any hour exactly as busy as the least busy one kept);
- * an empty hour between two kept hours is joined in (one
- * quiet lunch does not split the day); then the two closest runs are joined until at most MAX_RANGES remain.
+ * The reading from a list of times: { enough, n, ranges, scattered, nowH, nowM, inside, tz }.
+ * The busiest hours holding SHARE of the messages are kept (with any hour exactly as busy as the least busy one kept).
+ * A single hour left out between two kept hours is joined in, so one quiet lunch does not split the day. While more than
+ * MAX_RANGES runs remain, the two closest runs are joined if at most MAX_JOIN hours apart; otherwise the run holding the
+ * fewest messages is dropped (a stray late message is not part of the usual day). If the ranges left hold less than
+ * MIN_HELD of the messages, the person has no usual hours: `scattered`, no ranges.
  */
 function readingOf(times, tz, now = Date.now()) {
+  const clock = clockFor(tz);
   const n = times.length;
-  const { h: nowH, m: nowM } = clockOf(now, tz);
-  if (n < MIN_MESSAGES) return { enough: false, n, ranges: [], nowH, nowM, inside: null, tz };
+  const { h: nowH, m: nowM } = clock(now);
+  const none = { enough: false, n, ranges: [], scattered: false, nowH, nowM, inside: null, tz };
+  if (n < MIN_MESSAGES) return none;
   const hist = new Array(24).fill(0);
-  for (const t of times) hist[clockOf(t, tz).h] += 1;
-  const order = hist.map((c, h) => [c, h]).filter(([c]) => c > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (const t of times) hist[clock(t).h] += 1;
+  const order = hist.map((c, h) => [c, h]).filter(([c]) => c > 0).sort((x, y) => y[0] - x[0] || x[1] - y[1]);
   const sel = new Array(24).fill(false);
   let got = 0;
   let last = null;
@@ -98,20 +110,30 @@ function readingOf(times, tz, now = Date.now()) {
     if (got >= SHARE * n && c !== last) break;
     sel[h] = true; got += c; last = c;
   }
-  for (let h = 0; h < 24; h += 1) if (!sel[h] && hist[h] === 0 && sel[(h + 23) % 24] && sel[(h + 1) % 24]) sel[h] = true;
+  const lone = [];
+  for (let h = 0; h < 24; h += 1) if (!sel[h] && sel[(h + 23) % 24] && sel[(h + 1) % 24]) lone.push(h);
+  for (const h of lone) sel[h] = true;
+  const held = (run) => { let c = 0; for (let k = run[0]; k < run[1]; k += 1) c += hist[k % 24]; return c; };
   let runs = runsOf(sel);
   while (runs.length > MAX_RANGES) {
     let best = 0; let gap = Infinity;
     for (let i = 0; i < runs.length; i += 1) {
-      const a = runs[i]; const b = runs[(i + 1) % runs.length];
-      const g = ((b[0] - a[1]) % 24 + 24) % 24;
+      const x = runs[i]; const y = runs[(i + 1) % runs.length];
+      const g = ((y[0] - x[1]) % 24 + 24) % 24;
       if (g < gap) { gap = g; best = i; }
     }
-    const a = runs[best]; const b = runs[(best + 1) % runs.length];
-    for (let k = a[1]; k % 24 !== b[0] % 24; k += 1) sel[k % 24] = true;
+    if (gap <= MAX_JOIN) {
+      const x = runs[best]; const y = runs[(best + 1) % runs.length];
+      for (let k = x[1]; k % 24 !== y[0] % 24; k += 1) sel[k % 24] = true;
+    } else {
+      // The fewest messages goes; of two equal runs, the shorter, then the later in the day.
+      const drop = runs.slice().sort((x, y) => held(x) - held(y) || (x[1] - x[0]) - (y[1] - y[0]) || y[0] - x[0])[0];
+      for (let k = drop[0]; k < drop[1]; k += 1) sel[k % 24] = false;
+    }
     runs = runsOf(sel);
   }
-  return { enough: true, n, ranges: runs, nowH, nowM, inside: sel[nowH], tz };
+  if (runs.reduce((c, r) => c + held(r), 0) < MIN_HELD * n) return { ...none, enough: true, scattered: true };
+  return { enough: true, n, ranges: runs, scattered: false, nowH, nowM, inside: sel[nowH], tz };
 }
 
 function hourWord(h) {
@@ -123,30 +145,33 @@ function nowWord(h, m) {
   return (h % 12 === 0 ? 12 : h % 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? 'am' : 'pm');
 }
 
-/** The paragraph `kosmos reply --status` prints. */
-function sentence(r) {
+/** The paragraph `kosmos reply --status` prints. `partial`: some of their messages could not be read. */
+function sentence(r, partial = false) {
   const days = Math.round(WINDOW_MS / 86400000);
   const msgs = r.n === 1 ? '1 message' : r.n + ' messages';
-  if (!r.enough) return 'Kosmos cannot tell yet when your person is usually around (' + msgs + ' of theirs in the last ' + days + ' days).';
-  const now = 'It is ' + nowWord(r.nowH, r.nowM) + ' for them now';
-  if (r.ranges.length === 1 && r.ranges[0][1] - r.ranges[0][0] >= 24) {
-    return 'Your person writes at any hour (from ' + msgs + ' in the last ' + days + ' days, their time). ' + now + '.';
+  const from = '(their time, from ' + msgs + ' in the last ' + days + ' days' + (partial ? '; some of their messages could not be read' : '') + ')';
+  if (!r.enough) {
+    return 'Kosmos cannot tell yet when your person usually writes (' + msgs + ' of theirs in the last ' + days + ' days'
+      + (partial ? '; some of their messages could not be read' : '') + ').';
   }
-  const spans = r.ranges.map(([a, b]) => 'between ' + hourWord(a) + ' and ' + hourWord(b));
+  if (r.scattered) return 'Your person writes at scattered hours, with no usual time ' + from + '.';
+  const now = 'It is ' + nowWord(r.nowH, r.nowM) + ' for them now';
+  if (r.ranges.length === 1 && r.ranges[0][1] - r.ranges[0][0] >= 24) return 'Your person writes at any hour ' + from + '. ' + now + '.';
+  const spans = r.ranges.map(([x, y]) => 'between ' + hourWord(x) + ' and ' + hourWord(y));
   const list = spans.length === 1 ? spans[0] : spans.slice(0, -1).join(', ') + ' and ' + spans[spans.length - 1];
-  return 'Your person usually writes ' + list + ' (their time, from ' + msgs + ' in the last ' + days + ' days). '
-    + now + ', ' + (r.inside ? 'inside' : 'outside') + ' those hours.';
+  return 'Your person usually writes ' + list + ' ' + from + '. ' + now + ', ' + (r.inside ? 'inside' : 'outside') + ' those hours.'
+    + ' A re-ask that can wait is best sent then (kosmos remind can wake you); never hold back an urgent message for it.';
 }
 
-/** The whole reading for now: { ok, reading, text } or { ok: false } when nothing could be read. */
+/** The whole reading for now: { ok, reading, partial, text }, or { ok: false, text } when nothing could be read. */
 function forStatus(now = Date.now()) {
   let settings = {};
   try { settings = require('./store').readSettings() || {}; } catch { settings = {}; }
   const tz = zoneOf(settings);
   const { times, unreadable } = personTimes(now);
-  if (!times.length && unreadable > 0) return { ok: false, text: 'Kosmos cannot tell right now when your person is usually around: their messages could not be read.' };
+  if (!times.length && unreadable > 0) return { ok: false, text: 'Kosmos cannot tell right now when your person usually writes: their messages could not be read.' };
   const reading = readingOf(times, tz, now);
-  return { ok: true, reading, text: sentence(reading) };
+  return { ok: true, reading, partial: unreadable > 0, text: sentence(reading, unreadable > 0) };
 }
 
-module.exports = { WINDOW_MS, MIN_MESSAGES, SHARE, MAX_RANGES, clockOf, personTimes, readingOf, sentence, forStatus, hourWord };
+module.exports = { WINDOW_MS, MIN_MESSAGES, SHARE, MAX_RANGES, MAX_JOIN, MIN_HELD, clockOf, personTimes, readingOf, sentence, forStatus, hourWord };

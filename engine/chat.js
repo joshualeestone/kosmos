@@ -5707,8 +5707,10 @@ const ASIDE_META = new Map();
  * undated files too. A cycle or a broken link ends the
  * chain where it is: what was read is kept, nothing is invented. A count is taken from the cache only while its file
  * has the same size and modification time.
+ * kosmos#11233: `until` (ms, with `withRows` only) ends the walk after the first file whose first row is older than
+ * it, for a caller that needs only the rows since then; omitted, the whole chain is read as before.
  */
-function asideChain(projectId, agent, withRows, from, bornAt) {
+function asideChain(projectId, agent, withRows, from, bornAt, until) {
   const file = threadFile(projectId, agent);
   const dir = path.dirname(file);
   const base = path.basename(file);
@@ -5752,6 +5754,7 @@ function asideChain(projectId, agent, withRows, from, bornAt) {
     ASIDE_META.set(next, { count: rows.length - carried, carried, continues: cont, born: recBorn, size: st ? st.size : -1, mtime: st ? st.mtimeMs : -1 });
     out.unshift(withRows ? { name: next, carried, messages: rows } : { name: next, carried, count: rows.length - carried });
     next = cont;
+    if (withRows && Number.isFinite(until) && rows.length && Date.parse(rows[0].at) < until) break;
   }
   return out;
 }
@@ -6153,23 +6156,18 @@ function personWritesSince(since, now = Date.now()) {
     if (!m) continue;
     let thread;
     try { thread = readThread(DIRECT, m[1]); } catch { unreadable += 1; continue; }
-    let rows = Array.isArray(thread.messages) ? thread.messages : [];
-    const first = rows.length ? Date.parse(rows[0] && rows[0].at) : NaN;
+    const current = Array.isArray(thread.messages) ? thread.messages : [];
+    let rows = current;
+    const first = current.length ? Date.parse(current[0] && current[0].at) : NaN;
     if (thread.continues && !(Number.isFinite(first) && first < since)) {
-      try {
-        const older = asideChain(DIRECT, m[1], true, thread.continues, thread.projectBornAt || null);
-        rows = [...older.flatMap((a) => (Array.isArray(a.messages) ? a.messages : [])), ...rows];
-      } catch { unreadable += 1; }
+      // The files set aside at MAX_MESSAGES, back only as far as the window; chainRows counts a carried row once.
+      try { rows = chainRows(asideChain(DIRECT, m[1], true, thread.continues, thread.projectBornAt || null, since), current, thread.carried); }
+      catch { unreadable += 1; }
     }
-    const seen = new Set();
     for (const msg of rows) {
       if (!msg || (typeof msg.from === 'string' && msg.from) || msg.automatic === true) continue;
       const at = Date.parse(msg.at);
-      if (!Number.isFinite(at) || at < since || at > now) continue;
-      const key = msg.at + '\u0000' + String(msg.text == null ? '' : msg.text);
-      if (seen.has(key)) continue;   // a row a rollover carried into the newer file
-      seen.add(key);
-      times.push(at);
+      if (Number.isFinite(at) && at >= since && at <= now) times.push(at);
     }
   }
   return { times, unreadable };
