@@ -3260,18 +3260,42 @@ function fromRestore(g) {
 }
 
 /* Moves such a folder out of the agents' folder into this Kosmos's own, `old-guide-` and a random end, so the guide can
-   be made under its name. Never deleted: it may hold files the guide made for the person. Its earlier messages are kept
-   by name, so they are the new guide's. True when none is left in the way. */
+   be made under its name. Never deleted. The new guide shows the old one's messages with the person, which are stored by
+   name; its Claude session and its own notes stay in the folder set aside. Returns the folders moved (carryFiles), or
+   null when one could not be. */
 function setAsideRestoredGuides(deps) {
+  const moved = [];
   for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
     const g = existingGuide(candidate, deps);
     if (!fromRestore(g)) continue;
     try {
       const to = path.join(path.dirname(store.ROOT), 'old-guide-' + require('node:crypto').randomBytes(4).toString('hex'));
       fs.renameSync(guideFolder(g.name), to);
-    } catch { return false; }
+      moved.push(to);
+    } catch { return null; }
   }
-  return true;
+  return moved;
+}
+
+/* What the old guide made for the person goes into the new one's Files folder, where they see it and the next backup
+   takes it. Never over a file already there; what cannot be moved stays in the folder set aside. */
+function carryFiles(folders, agentName) {
+  const real = (d) => { try { return fs.lstatSync(d).isDirectory(); } catch { return false; } };
+  const dir = folders.length ? guideFolder(agentName) : null;
+  if (!dir || !real(dir)) return;
+  const to = path.join(dir, 'Files');
+  for (const from of folders.map((f) => path.join(f, 'Files'))) {
+    try {
+      if (!real(from)) continue;
+      fs.mkdirSync(to, { recursive: true });
+      if (!real(to)) return;
+      for (const n of fs.readdirSync(from)) {
+        let there = true;
+        try { fs.lstatSync(path.join(to, n)); } catch (e) { there = !(e && e.code === 'ENOENT'); }
+        if (!there) { try { fs.renameSync(path.join(from, n), path.join(to, n)); } catch { /* stays where it is */ } }
+      }
+    } catch { /* stays where it is */ }
+  }
 }
 
 /* kosmos#8484: a guide already made under either name, as the seed's answer, or null when there is none. Both names
@@ -3362,7 +3386,8 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
   try { connected = !!hasConnectedAccount(); } catch { connected = false; }
   if (!connected) return { seeded: false, reason: 'no connected account to run the assistant on' };
   /* kosmos#11282: only now, with a model to run one on. Not final: the next try moves it. */
-  if (!setAsideRestoredGuides(deps)) return { seeded: false, state: 'unclear', reason: 'the setup guide that came back from the backup could not be set aside' };
+  const oldGuides = setAsideRestoredGuides(deps);
+  if (!oldGuides) return { seeded: false, state: 'unclear', reason: 'the setup guide that came back from the backup could not be set aside' };
 
   let out;
   let name;
@@ -3442,6 +3467,7 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
 
   const avatarCopied = copyGuideAvatar(out.name || name, avatarDir);
   const marked = markGuideFolder(out.name || name);
+  carryFiles(oldGuides, out.name || name);   // kosmos#11282
   return { seeded: true, name: out.name || name, avatarCopied, marked };
 }
 
