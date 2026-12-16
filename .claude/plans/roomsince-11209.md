@@ -25,6 +25,10 @@ taken as a second project. On a Mac the same command said "--since takes a post 
    cannot be read does not start the day.
 4. **The "Read by id: " head is kept for a date read**, because both CLIs use it to tell a board that ignored the flag.
    An older board answers a date with a 400 (not a post id), so a new CLI never shows an old board's tail as the answer.
+   Known limit: that reader sees the old board's "That is not a post id" and no "update Kosmos" hint, because the CLI
+   exits on the 400 before its "does not know --since yet" line. Mixed versions are short-lived after an update.
+5. **A 404 to --post / --since keeps the Windows room copy**, as install/kosmos already did (a missing post id is not the
+   room refused); review round 1 found the Windows CLI dropped it.
 
 ## Other subcommands with the same shape (listed on the card, not changed here)
 
@@ -39,4 +43,7 @@ naming the word it did not know; none blames the wrong argument, as room did. Th
 - server.roomsince-11209.test.js: the day's rows, oldest first, none from the day before (with a control that the earlier
   row is in the room); paging and the named command; a later day and an earlier day; refusals, with a control.
 - cli.roomsince-11209.test.js (Mac CLI; skips on Windows, listed in tools/windows-tests.js ALL_SKIP_OK).
-- tools.windows-kosmos-cli-roomsince-11209.test.js (Windows CLI, through main() with an injected fetch).
+- tools.windows-kosmos-cli-roomsince-11209.test.js (Windows CLI, through main() with an injected fetch), including the
+  copy kept on a by-id 404 (perturbed: dropping it turns the test red).
+- The server test pins TZ to Asia/Tokyo, so a UTC midnight fails it on any runner (perturbed: 4 of 7 red), and covers the
+  archive note and a row whose time cannot be read.
