@@ -398,6 +398,9 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
     private var kept: [URL] = []
     private var asked = Set<Int>()   // pages Quick Look asked for before their file came: drawn again when it comes
     private weak var controller: QLPreviewController?
+    // iOS 26's Quick Look draws no title, so "3 of 6" is a label of the viewer's own on top of it (CI run 49833557201: no
+    // title in its view tree). Earlier versions show the item's title, which says the same.
+    private weak var placeLabel: UILabel?
     private var fetching: Task<Void, Never>?
     private var watch: Timer?
     private var client: BoardClient?
@@ -421,6 +424,7 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
         controller = ql
         isOpen = true
         top.present(ql, animated: true)
+        if #available(iOS 26, *) { addPlace(to: ql) }
         // Quick Look says nothing when the person swipes, so the page shown is looked at while it is open: one that was
         // asked for before its file came is drawn again once the file is there.
         watch = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -447,9 +451,37 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
         finish()
     }
 
+    private func addPlace(to ql: QLPreviewController) {
+        let label = PaddedLabel()
+        label.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .label
+        label.backgroundColor = .secondarySystemBackground.withAlphaComponent(0.9)
+        label.layer.cornerRadius = 14
+        label.layer.masksToBounds = true
+        label.accessibilityIdentifier = "swipePlace"
+        label.translatesAutoresizingMaskIntoConstraints = false
+        ql.view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: ql.view.centerXAnchor),
+            label.topAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
+        ])
+        placeLabel = label
+        showPlace(ql.currentPreviewItemIndex)
+    }
+
+    private func showPlace(_ i: Int) {
+        guard let label = placeLabel, !files.isEmpty else { return }
+        let words = Board.swipePlace(min(max(i, 0), files.count - 1), of: files.count)
+        if label.text != words { label.text = words; label.accessibilityLabel = words }
+        label.superview?.bringSubviewToFront(label)
+    }
+
     private func redrawIfCome() {
         guard let ql = controller else { return }
         let i = ql.currentPreviewItemIndex
+        showPlace(i)
         if asked.contains(i), items.indices.contains(i), items[i].previewItemURL != nil {
             asked.remove(i)
             ql.refreshCurrentPreviewItem()
@@ -488,5 +520,14 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
         var top = window?.rootViewController
         while let next = top?.presentedViewController { top = next }
         return top
+    }
+}
+
+// kosmos#11267: the viewer's "3 of 6", with room around the words.
+private final class PaddedLabel: UILabel {
+    override func drawText(in rect: CGRect) { super.drawText(in: rect.insetBy(dx: 12, dy: 4)) }
+    override var intrinsicContentSize: CGSize {
+        let s = super.intrinsicContentSize
+        return CGSize(width: s.width + 24, height: s.height + 8)
     }
 }
