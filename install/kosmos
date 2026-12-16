@@ -3876,6 +3876,10 @@ cmd_reply() {
   local _rwords="kosmos reply --stdin < reply.md"
   if [ "$_rpin" = 1 ]; then _rwords="kosmos reply --stdin --pin < reply.md"; fi
   _say_reply_pin() {
+    # kosmos#11233 slice 2: every kept reply ends here, so the quiet-hours sentence is said first (an older board sends none).
+    local _rq
+    _rq=$(printf '%s' "$body" | sed -n 's/.*"quiet":"\([^"\\]*\)".*/\1/p')
+    [ -z "$_rq" ] || say "$_rq"
     [ "$_rpin" = 1 ] || return 0
     if [ -z "$_rppin" ]; then
       # A board older than --pin ignores it and keeps the reply unpinned, answering no pinned key.

@@ -739,6 +739,33 @@ const MAC_IN_USE_FRESH_MS = 20 * 1000;   // a poll every 5 s: four missed polls 
 let MAC_HOLD_MS = 12 * 1000;   // the Mac's page sees a message on its next poll (5 s), then posts; 12 s leaves room for Kosmos+
 let macInUseAt = -Infinity;
 const macHolds = new Map();   // session -> [timer], the replied pushes waiting on a Mac
+
+/* kosmos#11233 slice 2: the person's quiet hours (engine/quiethours.js). A replied push made during them waits until they
+   end, and then only the newest one goes: one buzz, not one per answer. The messages themselves are already in the
+   conversations. Kept in memory only, so a restart during quiet hours drops the waiting push, never a message. */
+let quietHeld = null;   // { timer, event, held } where held counts the pushes it stands for
+function quietEndsAt() { try { return require('./quiethours').endsAt(clock()); } catch { return null; } }
+function holdForQuiet(ev, until, send) {
+  let held = 1;
+  if (quietHeld) {
+    clearTimeout(quietHeld.timer);
+    held += quietHeld.held;
+    const own = quietHeld.event.onResult;   // a push that will now never go is told so
+    if (typeof own === 'function') { try { own(false); } catch { /* the caller's */ } }
+  }
+  const timer = setTimeout(() => {
+    const waiting = quietHeld;
+    quietHeld = null;
+    try { if (waiting) send(waiting.event); } catch { /* as every send here */ }
+  }, Math.max(0, until - clock()));
+  if (timer && typeof timer.unref === 'function') timer.unref();
+  quietHeld = { timer, event: ev, held };
+  const who = require('./phonenotice').logName(ev.session);
+  process.stderr.write('phonenotify: holding replied' + (who ? ' for ' + who : '') + ' until quiet hours end ('
+    + held + ' waiting, the newest goes)\n');
+}
+function quietHeldForTests() { return quietHeld ? quietHeld.held : 0; }
+function resetQuietForTests() { if (quietHeld) clearTimeout(quietHeld.timer); quietHeld = null; }
 function setMacHoldForTests(ms) { MAC_HOLD_MS = ms; }
 function resetMacForTests() { macInUseAt = -Infinity; for (const ts of macHolds.values()) for (const t of ts) clearTimeout(t); macHolds.clear(); }
 /* kosmos#9827 (Josh 12-05 12:53: never asked to allow notifications on his laptop, which views his mini): which state a
@@ -1037,7 +1064,15 @@ function happened(event) {
       event = done ? { ...ev, onResult: (ok) => { done(ok); if (typeof own === 'function') own(ok); } } : ev;
       go(at);
     }, (at) => !!at.kinds[route.sw] && levelAllows(ev, route));
-    if (event.kind === 'replied' && typeof event.session === 'string' && event.session && macInUseNow() && !macCannotShow(event.session)) {
+    const quietUntil = event.kind === 'replied' ? quietEndsAt() : null;
+    if (quietUntil !== null) {
+      holdForQuiet({ ...event }, quietUntil, (held) => {
+        // The gates again, as they are when quiet hours end: the person may have switched notices off meanwhile.
+        const now = pushableState();
+        if (!now || !now.kinds[route.sw] || !levelAllows(held, route)) return;
+        inTurn(held, now);
+      });
+    } else if (event.kind === 'replied' && typeof event.session === 'string' && event.session && macInUseNow() && !macCannotShow(event.session)) {
       /* kosmos#9827 slice 2: a Mac is in use. Wait for it to show this message; if it does, macShown drops this push. */
       const shown = { ...event };   // a caller that changes its event meanwhile changes nothing sent
       const timer = setTimeout(() => {
@@ -1107,4 +1142,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, setPersonWroteAt, setReplyWindowForTests, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => { lastSent.clear(); forgetRepliesForTests(); }, routeFor };
+module.exports = { now, quietHeldForTests, resetQuietForTests, setPersonWroteAt, setReplyWindowForTests, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => { lastSent.clear(); forgetRepliesForTests(); }, routeFor };

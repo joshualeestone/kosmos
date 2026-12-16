@@ -20958,7 +20958,7 @@ const server = http.createServer(async (req, res) => {
     /* timezone is null until the operator sets one; the UI then defaults its
        dropdown to the browser's own machine timezone (detected client-side,
        the authoritative source for the operator's machine). */
-    sendJson(res, 200, { timezone: (s && s.timezone) || null, autohandoff: autohandoff.settingFrom(s), setupAssistant: setupAssistant.settingFrom(s), waitingBadge: waitingBadgeOn(s), yourDay: persondigest.yourDayOn(s), textSize: textsize.settingFrom(s), showDiagnostics: !!(s && s.showDiagnostics === true) });
+    sendJson(res, 200, { timezone: (s && s.timezone) || null, autohandoff: autohandoff.settingFrom(s), setupAssistant: setupAssistant.settingFrom(s), quietHours: require('./engine/quiethours').settingFrom(s), waitingBadge: waitingBadgeOn(s), yourDay: persondigest.yourDayOn(s), textSize: textsize.settingFrom(s), showDiagnostics: !!(s && s.showDiagnostics === true) });
     return;
   }
   if (pathname === '/api/settings' && req.method === 'POST') {
@@ -21014,12 +21014,17 @@ const server = http.createServer(async (req, res) => {
           if (typeof body.showDiagnostics !== 'boolean') { sendJson(res, 400, { ok: false, because: 'that is not a valid diagnostics setting' }); return; }
           patch.showDiagnostics = body.showDiagnostics;
         }
+        /* kosmos#11233: quiet hours, null (off) or { from, to } whole hours on the person's clock. */
+        if ('quietHours' in body) {
+          if (!require('./engine/quiethours').validSetting(body.quietHours)) { sendJson(res, 400, { ok: false, because: 'quiet hours need a start and an end hour that differ' }); return; }
+          patch.quietHours = body.quietHours === null ? null : { from: body.quietHours.from, to: body.quietHours.to };
+        }
         if (Object.keys(patch).length === 0) {
           sendJson(res, 400, { ok: false, because: 'no known setting to save' });
           return;
         }
         const saved = store.writeSettings(patch);
-        const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), waitingBadge: waitingBadgeOn(saved), yourDay: persondigest.yourDayOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
+        const reply = { ok: true, timezone: saved.timezone || null, autohandoff: autohandoff.settingFrom(saved), setupAssistant: setupAssistant.settingFrom(saved), quietHours: require('./engine/quiethours').settingFrom(saved), waitingBadge: waitingBadgeOn(saved), yourDay: persondigest.yourDayOn(saved), textSize: textsize.settingFrom(saved), showDiagnostics: saved.showDiagnostics === true };
         /* #4405: switching the setup assistant ON in Settings > Help is how a person GETS one when
            none is on this computer (never made, or the guide agent was removed). Create it
            now, and say what happened so the page can say it plainly (e.g. no model connected yet). */
@@ -24025,6 +24030,8 @@ const server = http.createServer(async (req, res) => {
         if (kept.recorded === true) {
           phonenotify.happened({ kind: 'replied', id: 'reply:' + replyAt + ':' + who, agent: sender.card.name || who, session: who, project: null });
         }
+        let quietLine = null;
+        if (kept.recorded === true) { try { quietLine = require('./engine/quiethours').sentSentence(); } catch { quietLine = null; } }
         sendJson(res, 200, {
           kept: kept.recorded === true,
           because: kept.recorded === true ? null : kept.because,
@@ -24036,6 +24043,8 @@ const server = http.createServer(async (req, res) => {
           /* kosmos#10699: how many answer buttons the reply carries, so a command that offered some can tell this board
              shows them (an older one ignores `options` and answers without this). */
           ...(replyOptions && kept.recorded === true ? { optionsKept: replyOptions.length } : {}),
+          /* kosmos#11233 slice 2: during the person's quiet hours, the sentence the command says (their phone waits). */
+          ...(quietLine ? { quiet: quietLine } : {}),
           /* kosmos#11115 slice 2: the reply's pin, LAST (install/kosmos lifts it off the end, as post's). A pin that fails
              leaves the reply kept and says why; an older board answers no pinned key at all. */
           ...(pinOut ? { pinned: pinOut } : {}),
