@@ -136,7 +136,7 @@ const USAGE = {
   asks: 'Usage: kosmos asks   (your open questions to your person, oldest first, each with how long it has waited: your standing needs_you report, the open tasks you hold on hold for them (--for-you), and the direct messages you sent them since they last wrote; read-only)',   // kosmos#11009
   'file-notices': 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first, or the latest, seen changing; run by hand, this clears them; Kosmos\'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos\'s own hook runs; --ack-file: where it keeps the ids it was handed)',
   inbox: 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z, "2026-10-25 05:22" or 08:00 for today)',
-  room: 'Usage: kosmos room <project-id> [-n N] [--unanswered [--all]]   (read a room, the last 40 rows or the last N, up to 200; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent\'s ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold; kosmos room pin <project-id> <post-id> [--kind <word>] to show a post first in every read; kosmos room unpin <project-id> [<word>] to take it off)',
+  room: 'Usage: kosmos room <project-id> [-n N] [--unanswered [--all]] [--post <post-id> | --since <post-id>|<date>]   (read a room, the last 40 rows or the last N, up to 200; --post: that one post (not one in the room\'s archive); --since: the rows after that post in the room\'s order, or from that day (like 2026-12-10, midnight on this computer), oldest first, up to -n; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent\'s ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold; kosmos room pin <project-id> <post-id> [--kind <word>] to show a post first in every read; kosmos room unpin <project-id> [<word>] to take it off)',
   notice: 'Usage: kosmos notice --from "<source>" --stdin <project-id>   (a job on this computer writes a line into a room in Kosmos\'s own voice, the text on stdin, its line breaks kept (agents reading the room see it on one line), at most 4000 characters; <source> names the job, such as "builder alarm")',
   task: [
     'Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|review|done-when|check|hold|unhold|repeat|ran|told|wake|edit>',
@@ -1857,6 +1857,10 @@ async function verbRoom(ctx, args) {
   let given = false;
   let unanswered = false;   // #4926, as install/kosmos
   let all = false;          // kosmos#7969, as install/kosmos: with --unanswered, the asks older than the board's few days too
+  /* kosmos#11209: --post <post-id> reads one post and --since <post-id>|<date> the rows after it or from that day, as
+     install/kosmos has since kosmos#8616; this command never had them, so --since was taken as a second project. */
+  let byId = '';
+  let byIdVal = '';
   while (args.length) {
     const a = args.shift();
     if (a === '--unanswered') { unanswered = true; continue; }
@@ -1864,21 +1868,46 @@ async function verbRoom(ctx, args) {
     if (a === '-n' || a === '--limit') { given = true; n = args.length ? args.shift() : ''; continue; }
     const m = /^--limit=(.*)$/.exec(a);
     if (m) { given = true; n = m[1]; continue; }
-    // Any other word is the project, even one starting with "-" (ids like "-drafts" exist), as on the Mac.
-    if (project) { ctx.err('kosmos room reads one project at a time.'); return 2; }
+    const b = /^--(post|since)(?:=(.*))?$/.exec(a);
+    if (b) {
+      if (byId === b[1]) { ctx.err('Give --' + b[1] + ' once.'); return 2; }
+      if (byId) { ctx.err('Read one post (--post) or the posts after one (--since), not both.'); return 2; }
+      byId = b[1];
+      byIdVal = b[2] !== undefined ? b[2] : (args.length ? args.shift() : '');
+      continue;
+    }
+    // Any other word is the project, even one starting with "-" (ids like "-drafts" exist), as on the Mac. kosmos#11209: a
+    // second word, where one of the two is shaped like an option (--word), is named as an unknown option.
+    if (project) {
+      for (const w of [a, project]) if (/^--[A-Za-z]/.test(w)) { refuseOption(ctx, 'room', USAGE.room, w, 'target'); return 2; }
+      ctx.err('kosmos room reads one project at a time.'); return 2;
+    }
     project = a;
   }
   if (!project) { ctx.err(USAGE.room); return 2; }
+  if (byId) {
+    if (unanswered) { ctx.err('--' + byId + ' does not go with --unanswered: read one way at a time.'); return 2; }
+    byIdVal = byIdVal.replace(/^\[/, '').replace(/\]$/, '');
+    const isId = /^m[1-9]\d{0,11}$/.test(byIdVal);
+    const isDay = byId === 'since' && /^\d{4}-\d{2}-\d{2}$/.test(byIdVal);   // the board checks it is a real day
+    if (!isId && !isDay) {
+      ctx.err(byId === 'since' ? '--since takes a post id, like m42 (the id in brackets before each post in kosmos room), or a date, like 2026-12-10.'
+        : '--post takes a post id, like m42: the id in brackets before each post in kosmos room.');
+      return 2;
+    }
+    if (byId === 'post' && given) { ctx.err('-n does not go with --post: --post reads one post.'); return 2; }
+  }
   if (all && !unanswered) { ctx.err('--all goes with --unanswered: kosmos room <project-id> --unanswered --all'); return 2; }
   if (given && !(/^[1-9]\d{0,2}$/.test(n) && Number(n) <= 200)) { ctx.err('-n takes a whole number from 1 to 200.'); return 2; }
   // #4491 slice 4: the agent's own token rides too (the default), as on the Mac, so the read works without the board token.
-  const r = await ctx.call('GET', '/api/project/' + projectSlug(project) + '/room?as=text' + (given ? '&n=' + n : '') + (unanswered ? '&unanswered=1' + (all ? '&all=1' : '') : ''));
+  const r = await ctx.call('GET', '/api/project/' + projectSlug(project) + '/room?as=text' + (given ? '&n=' + n : '') + (unanswered ? '&unanswered=1' + (all ? '&all=1' : '') : '')
+    + (byId ? '&' + byId + '=' + encodeURIComponent(byIdVal) : ''));
   /* kosmos#8769 item 4, as install/kosmos cmd_room: a plain read keeps a private copy per room and reader; a read the
      board is too busy to answer shows that copy, headed with its age and since when reads have failed, and exits 1.
      (Baron's #8776 follow-up 1, the Mac's busy HEALTH CHECK showing the copy, has no twin here: this read has no health
      check before it.) */
   const paths = roomCopyPaths(ctx, project);
-  const copy = given || unanswered ? null : paths;   // the copy is for plain reads; the failing mark is for every read
+  const copy = given || unanswered || byId ? null : paths;   // the copy is for plain reads; the failing mark is for every read
   if (!r.reached) {
     /* Review 5: busy is a timeout only. The fetch error carries no code that tells a cut-off answer (the Mac's curl
        52/56) from any other failure, and "did not answer in time" must be true when it is said. */
@@ -1926,6 +1955,10 @@ async function verbRoom(ctx, args) {
   // #4926, as install/kosmos: without the board's filtered-view line, the board ignored the flag and sent the whole room.
   if (unanswered && !/^Waiting on an answer from you: /m.test(String(r.text || ''))) {
     ctx.err('This Kosmos does not know --unanswered yet, so what is above is the whole room, not only what is waiting on you. Update Kosmos to use it.');
+  }
+  // kosmos#11209, as install/kosmos (#8616): without the "Read by id: " head, the board ignored the flag and sent the room's end.
+  if (byId && !/^Read by id: /m.test(String(r.text || ''))) {
+    ctx.err('This Kosmos does not know --' + byId + ' yet, so what is above is the end of the room, not what you asked for. Update Kosmos to use it.');
   }
   return 0;
 }
