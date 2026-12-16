@@ -67,6 +67,9 @@ extension Board {
         // A refusal's parts, kept so consecutive refusals fold into one line when the room is drawn (roomItems), after
         // every page is merged: folding per page made a second line whenever a page began inside a run.
         var refusal: Refusal? = nil
+        // kosmos#11153: the row's own place in the room (the route's `key`, "<at>|<k>", a cursor's own form); nil when the
+        // computer did not send it. Where earlier messages are read from once the place before it is refused (placeAfter).
+        var place: String? = nil
         // The sender key a run is grouped by: the person, an agent, an outside sender, or Kosmos (which never groups).
         var sender: String {
             switch kind {
@@ -312,6 +315,7 @@ extension Board {
         for r in raw {
             let at = r["at"] as? String
             let kind = r["kind"] as? String ?? ""
+            let had = rows.count
             // A Kosmos line carries no id; the computer's `key` (its exact place in the room) is its identity, so a
             // re-read page merges onto it instead of adding it twice. A page without keys (an older computer) falls back
             // to what the line says: its time, kind and words (kosmos#10063). Not its place on the page: the newest page
@@ -376,6 +380,7 @@ extension Board {
             default:
                 continue   // a kind this build does not know is left out, never drawn as something it is not
             }
+            if rows.count > had { rows[rows.count - 1].place = r["key"] as? String }
         }
         let cursor = (obj["olderCursor"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         var page = RoomPage(rows: rows, olderCount: max(0, integer(obj["olderCount"]) ?? 0), olderCursor: cursor,
@@ -493,27 +498,80 @@ extension Board {
     // out of the comparison, and the list keeps the reader where the rows around it are.
     static func roomRowsDropped(before: [RoomRow]?, after: [RoomRow], merged page: RoomPage? = nil) -> Bool {
         guard var before, !before.isEmpty else { return false }
-        // Review 8: only on the merge path. A page sharing no row with what was shown (refreshRoom's replace) swaps the
-        // list out, which is a drop whatever withoutGone would say of the rows it replaced. The same condition as
-        // refreshRoom's, kosmos#10063's drawn-rows part included: a page with no row this build draws replaces nothing.
-        let ids = Set(before.map(\.id))
-        let replaced = page.map { $0.olderCount > 0 && !$0.rows.isEmpty && !$0.rows.contains { ids.contains($0.id) } } ?? false
-        if let page, !replaced { before = withoutGone(before, page: page) }
+        // Review 8: only on the merge path. A page sharing no row with what was shown swaps the list out (pageReplaces),
+        // which is a drop whatever withoutGone would say of the rows it replaced.
+        if let page, !pageReplaces(before, page: page) { before = withoutGone(before, page: page) }
         let now = Set(after.map { $0.id })
         return before.contains { !now.contains($0.id) }
     }
 
-    static func refreshRoom(_ shown: [RoomRow]?, older: (count: Int, cursor: String?)?, page: RoomPage)
+    // kosmos#10673: whether the newest page replaces the rows shown instead of merging onto them: it shares no row with
+    // them and the computer says older rows exist. The one place this rule is written; refreshRoom acts on it, and
+    // roomRowsDropped asks it what refreshRoom did.
+    // kosmos#10063: never for a page with no rows this build draws (every kind on it unknown, a newer computer).
+    // Replacing with it cleared the room at every read; what is shown stays instead. A real gap behind such a page
+    // stays unseen until a later page has a row to draw.
+    static func pageReplaces(_ shown: [RoomRow], page: RoomPage) -> Bool {
+        guard page.olderCount > 0, !shown.isEmpty, !page.rows.isEmpty else { return false }
+        let ids = Set(shown.map(\.id))
+        return !page.rows.contains { ids.contains($0.id) }
+    }
+
+    // kosmos#11153: on a merge the older place is kept, except when its row can be one that went: the computer answers 400
+    // for a place naming no row, and "Try again" then failed until the room was reopened. The page's own count and place
+    // are taken when
+    // - the page is the whole live room (olderCount 0): nothing earlier is left to read;
+    // - rows went (withoutGone) and the page carries every row that stayed, so it reaches at least as far back; or
+    // - `refused` is the place kept: the computer refused it and no row shown has a later one (loadOlder).
+    // A place later than the one it replaces is always safe: the read before it brings rows already shown again, and the
+    // merge is by id. Not seen here: the oldest row shown went and earlier pages are loaded, as the newest page does not
+    // reach it. loadOlder recovers from that when the computer refuses the place (olderRefused).
+    static func refreshRoom(_ shown: [RoomRow]?, older: (count: Int, cursor: String?)?, page: RoomPage, refused: String? = nil)
         -> (rows: [RoomRow], older: (count: Int, cursor: String?)) {
-        guard let shown, let older else { return (page.rows, (page.olderCount, page.olderCursor)) }
-        let ids = Set(shown.map { $0.id })
-        // kosmos#10063: never for a page with no rows this build draws (every kind on it unknown, a newer computer).
-        // Replacing with it cleared the room at every read; what is shown stays instead. A real gap behind such a page
-        // stays unseen until a later page has a row to draw.
-        if page.olderCount > 0, !shown.isEmpty, !page.rows.isEmpty, !page.rows.contains(where: { ids.contains($0.id) }) {
-            return (page.rows, (page.olderCount, page.olderCursor))
+        let own = (count: page.olderCount, cursor: page.olderCursor)
+        guard let shown, let older else { return (page.rows, own) }
+        if pageReplaces(shown, page: page) { return (page.rows, own) }
+        let kept = withoutGone(shown, page: page)
+        let carried = Set(page.rows.map(\.id))
+        let whole = page.olderCount == 0 && !page.unread
+        let oldestWent = kept.count < shown.count && kept.allSatisfy { carried.contains($0.id) }
+        let stuck = refused != nil && refused == older.cursor && !page.unread
+        return (withSilence(mergeRoom(kept, with: page.rows), page.silent), whole || oldestWent || stuck ? own : older)
+    }
+
+    // kosmos#11153: how many places after a refused one a single pull reads before it says Try again.
+    static let olderSteps = 5
+
+    // kosmos#11153 (one rule for both phones; Android's is RoomsLogic.kt placeAfter): the place to read earlier messages
+    // from once the computer refused `refused`, because the row it named has gone: the oldest row shown with a LATER stored
+    // time, compared as text, the computer's own order. Never a higher number at the same time: the computer refuses
+    // "<at>|<k>" when it has no more than k rows of that time, so it refuses those too. Nothing is skipped, as the page
+    // before a later time holds every row of the refused one. nil when no row shown is later, or when a time is not in the
+    // one shape whose text order is the computer's (isoZ).
+    static func placeAfter(_ refused: String, in rows: [RoomRow]) -> String? {
+        guard let from = placeParts(refused) else { return nil }
+        var best: (place: String, time: String, k: Int)? = nil
+        for row in rows {
+            guard let place = row.place, let p = placeParts(place), p.time > from.time else { continue }
+            if let b = best, (b.time, b.k) <= (p.time, p.k) { continue }
+            best = (place, p.time, p.k)
         }
-        return (withSilence(mergeRoom(withoutGone(shown, page: page), with: page.rows), page.silent), older)
+        return best?.place
+    }
+    private static func placeParts(_ place: String) -> (time: String, k: Int)? {
+        guard let bar = place.lastIndex(of: "|") else { return nil }
+        let time = String(place[..<bar]), digits = place[place.index(after: bar)...]
+        guard isoZ(time), (1...6).contains(digits.utf8.count), digits.utf8.allSatisfy({ (48...57).contains($0) }), let k = Int(digits) else { return nil }
+        return (time, k)
+    }
+
+    // kosmos#11153: what an earlier-messages read does when the computer refuses the place it read from (a 400). `nth` is
+    // which refusal of this one pull it is, from 1. The place moves on EVERY refusal, the last one too, so Try again starts
+    // at a new place and gets further; only olderSteps more reads are made by themselves. `place` nil: no row shown is
+    // later, so the place stays, and the newest page's next read gives a new one (refreshRoom's `refused`).
+    static func olderRefused(_ cursor: String, nth: Int, rows: [RoomRow]) -> (place: String?, again: Bool) {
+        let next = placeAfter(cursor, in: rows)
+        return (next, next != nil && nth <= olderSteps)
     }
 
     // kosmos#10664: a merge only adds or replaces, so a row the computer stopped sending (a post deleted on the board, a
