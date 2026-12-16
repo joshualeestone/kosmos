@@ -7679,6 +7679,7 @@ cmd_room() {
   # kosmos#8616: --post <post-id> reads one post; --since <post-id> the rows after it (oldest first, up to -n).
   local _byid="" _byidval=""
   project=""
+  local _room_usage="Usage: kosmos room <project-id> [-n N] [--unanswered [--all]] [--post <post-id> | --since <post-id>|<date>]   (read a room, the last 40 rows or the last N, up to 200; --post: that one post (not one in the room's archive); --since: the rows after that post in the room's order, or from that day (like 2026-12-10, midnight on this computer), oldest first, up to -n; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent's ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold; kosmos room pin <project-id> <post-id> [--kind <word>] to show a post first in every read; kosmos room unpin <project-id> [<word>] to take it off)"
   while [ $# -gt 0 ]; do
     _arg="$1"; shift
     case "$_arg" in
@@ -7696,11 +7697,18 @@ cmd_room() {
       --limit=*)  _ngiven=1; _n="${_arg#--limit=}" ;;
       # Any other word (but the flags above, --all among them) is the project, even one starting with "-": Kosmos makes ids like "-drafts" from a name
       # like "- drafts" (store.safeKey keeps a leading hyphen), and those rooms were readable before (review 2).
-      *)  if [ -z "$project" ]; then project="$_arg"; else say "kosmos room reads one project at a time."; exit 2; fi ;;
+      # kosmos#11209: a second word, where one of the two is shaped like an option (--word), is named as an unknown option
+      # rather than blamed on the project; two plain words are two projects.
+      *)  if [ -z "$project" ]; then project="$_arg"
+          else
+            case "$_arg" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option room "$_room_usage" "$_arg" target ;; esac
+            case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option room "$_room_usage" "$project" target ;; esac
+            say "kosmos room reads one project at a time."; exit 2
+          fi ;;
     esac
   done
   if [ -z "$project" ]; then
-    say "Usage: kosmos room <project-id> [-n N] [--unanswered [--all]] [--post <post-id> | --since <post-id>]   (read a room, the last 40 rows or the last N, up to 200; --post: that one post (not one in the room's archive); --since: the rows after that post in the room's order, oldest first, up to -n; --unanswered: only posts that asked you something, that no post of yours answers by id and that no other agent they asked has claimed, from the last few days (--all: older ones too), and an agent's ask you posted after, not citing an older post, is named on its own line instead; or: kosmos room reopen <project-id> to clear a loop-guard hold; kosmos room pin <project-id> <post-id> [--kind <word>] to show a post first in every read; kosmos room unpin <project-id> [<word>] to take it off)"
+    say "$_room_usage"
     exit 2
   fi
   # kosmos#8616: a post id is m and a number, as kosmos room shows it in brackets ([m42] or m42 both read).
@@ -7709,9 +7717,12 @@ cmd_room() {
     _byidval="${_byidval#[}"; _byidval="${_byidval%]}"
     case "$_byidval" in
       m[1-9]*) case "${_byidval#m}" in *[!0-9]*) _byidval="" ;; esac ;;
+      # kosmos#11209: --since also takes a day, read from midnight on this computer's clock (the board checks it is a real day).
+      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) [ "$_byid" = since ] || _byidval="" ;;
       *) _byidval="" ;;
     esac
     if [ -z "$_byidval" ] || [ "${#_byidval}" -gt 13 ]; then
+      if [ "$_byid" = since ]; then say "--since takes a post id, like m42 (the id in brackets before each post in kosmos room), or a date, like 2026-12-10."; exit 2; fi
       say "--$_byid takes a post id, like m42: the id in brackets before each post in kosmos room."; exit 2
     fi
     [ "$_byid" = post ] && [ "$_ngiven" = 1 ] && { say "-n does not go with --post: --post reads one post."; exit 2; }

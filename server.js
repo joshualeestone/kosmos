@@ -8761,6 +8761,14 @@ function dmPinnedBlock(pin, me) {
   return head + '\n' + lines.join('\n') + '\n\n';
 }
 const ROOM_POST_ID = /^m[1-9]\d{0,11}$/;
+/* kosmos#11209: `--since` also takes a calendar day (YYYY-MM-DD), read from midnight on this computer's clock, for an agent
+   back after days away who holds no post id. Null for anything that is not a real day (2026-02-30 included). */
+function roomSinceDay(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : null;
+}
 /* kosmos#7969 (the 0.7.88 cross-seat report: 39, 41 and 102 old posts on three seats' --unanswered): an agent's ask older
    than this is counted, not listed, unless the reader adds --all. Measured on one seat in a busy room: of the 168 it
    listed, the 150 whose rows were found in the store were all older than 3 days. A person's ask stays listed unless it
@@ -29654,11 +29662,22 @@ const server = http.createServer(async (req, res) => {
           if (readPost !== null && readSince !== null) { refuse(400, 'Read one post (--post) or the posts after one (--since), not both.'); return; }
           if (onlyUnanswered) { refuse(400, '--post and --since do not go with --unanswered: read one way at a time.'); return; }
           const want = readPost !== null ? readPost : readSince;
-          if (!ROOM_POST_ID.test(want)) { refuse(400, 'That is not a post id. A post id looks like m42: it is the id in brackets before each post in kosmos room.'); return; }
-          const at = rows.findIndex((r) => r && r.id === want);
+          const sinceDay = readSince !== null && !ROOM_POST_ID.test(want) ? roomSinceDay(want) : null;   // kosmos#11209
+          if (readSince !== null && !sinceDay && !ROOM_POST_ID.test(want)) { refuse(400, '--since takes a post id, like m42 (the id in brackets before each post in kosmos room), or a date, like 2026-12-10.'); return; }
+          if (!sinceDay && !ROOM_POST_ID.test(want)) { refuse(400, 'That is not a post id. A post id looks like m42: it is the id in brackets before each post in kosmos room.'); return; }
+          /* kosmos#11209: the rows from midnight of that day on (this computer's clock), oldest first, paged like the post
+             id form. A row whose time cannot be read is not counted as on or after the day: it is passed over until the
+             first row that is, and every row after that one is shown. Archived rows from the day are counted, not shown. */
+          const at = sinceDay ? (() => {
+            const from = sinceDay.getTime();
+            for (let i = 0; i < rows.length; i++) { const t = Date.parse(rows[i] && rows[i].at); if (Number.isFinite(t) && t >= from) return i - 1; }
+            return rows.length - 1;
+          })() : rows.findIndex((r) => r && r.id === want);
+          const after = sinceDay ? 'since ' + want : 'after ' + want;
           /* Review 1: a room log that could not be read in full cannot say a post is not there. */
-          if (at < 0 && rec.ok === false) { refuse(503, 'Kosmos could not read all of this room, so it cannot say whether post ' + want + ' is in it. Try again in a moment.'); return; }
-          if (at < 0) { refuse(404, 'There is no post ' + want + ' in this room.'); return; }
+          if (sinceDay && rec.ok === false) { refuse(503, 'Kosmos could not read all of this room, so it cannot list everything since ' + want + '. Try again in a moment.'); return; }
+          if (!sinceDay && at < 0 && rec.ok === false) { refuse(503, 'Kosmos could not read all of this room, so it cannot say whether post ' + want + ' is in it. Try again in a moment.'); return; }
+          if (!sinceDay && at < 0) { refuse(404, 'There is no post ' + want + ' in this room.'); return; }
           /* Review 1: an archived post is not read back. Archiving tells the person its posts "leave this room and what
              agents read here" (the archive confirm), so a read by id keeps that promise. */
           if (readPost !== null && at < archivedCount) { refuse(404, 'Post ' + want + ' is in this room\'s archive, which agents do not read.'); return; }
@@ -29676,11 +29695,11 @@ const server = http.createServer(async (req, res) => {
             let lastId = null;
             for (let i = tail.length - 1; i >= 0 && !lastId; i--) if (tail[i] && ROOM_POST_ID.test(String(tail[i].id || ''))) lastId = tail[i].id;
             const total = tail.length + more;
-            byIdHead = (total === 0 ? ROOM_BY_ID_HEAD + 'nothing after ' + want + ' yet.\n'
-              : ROOM_BY_ID_HEAD + total + (total === 1 ? ' row' : ' rows') + ' after ' + want
+            byIdHead = (total === 0 ? ROOM_BY_ID_HEAD + 'nothing ' + after + ' yet.\n'
+              : ROOM_BY_ID_HEAD + total + (total === 1 ? ' row' : ' rows') + ' ' + after
                 + (more ? '; the oldest ' + tail.length + ' are below, then ' + more + ' more ('
                   + (lastId ? 'read them with kosmos room ' + id + ' --since ' + lastId + (textRows !== messages.ROOM_READ_ROWS ? ' -n ' + textRows : '') : 'read them with a larger -n') + ')' : '') + ':\n')
-              + (skipped ? '[kosmos] ' + skipped + (skipped === 1 ? ' row' : ' rows') + ' right after ' + want + ' ' + (skipped === 1 ? 'is' : 'are')
+              + (skipped ? '[kosmos] ' + skipped + (skipped === 1 ? ' row' : ' rows') + (sinceDay ? ' from ' + want + ' on ' : ' right after ' + want + ' ') + (skipped === 1 ? 'is' : 'are')
                 + ' in this room\'s archive and not shown here.\n' : '');
           }
         }
