@@ -6,7 +6,7 @@ person is usually active, from data the board already has; nothing new collected
 agents how to use it. Urgent notices are out of scope.
 
 ## Design (written on the card, issuecomment-7762633950)
-- **Source:** the person's own written words over 14 days: their messages in every agent's direct conversation (rows
+- **Source:** the person's own written words over 14 days: their messages in every agent's conversation, direct or in a project (rows
   with no `from`, not `automatic`), rolled-over files included when the live file does not reach back, a carried row
   counted once; and their own room posts (`messages.jsonl`, `kind: post`, `operator: true`). Read times are NOT used:
   the board keeps only the last open per conversation (dm-seen.json), so a history of opens would mean recording new
@@ -25,7 +25,7 @@ agents how to use it. Urgent notices are out of scope.
   "cannot tell yet" give no hour to aim for. The agent instructions are NOT edited: they are at the #8735 size
   ceiling and a change is a new doctrine version for every agent; they already send an agent to --status before a
   re-ask (decision on the card, issuecomment-7762981341).
-- **Cost:** --status reads every direct conversation. Each live file's person times are kept while its size and
+- **Cost:** --status reads every conversation, direct and project. Each live file's person times are kept while its size and
   modification time are unchanged, and the set-aside files' times are kept by the newest set-aside file's name (a
   `.full` file is never written again), so an append re-reads only the live file. The rollover walk stops at the
   first set-aside file whose own rows reach back past the window (asideChain's optional `until`); a walk that ends
