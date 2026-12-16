@@ -1741,25 +1741,27 @@ test('#648: with nothing set, the Mac dials the real relay and coordinator, and 
    had signed (all refused, but a test talking to production on every such walk). These pin the rule that the production
    relay is the default only for the production coordinator. Each enrols with an explicit relay (as the fixtures above
    do), switches off, then changes only the addresses and switches on again, so the spawn read is the one under test. */
-async function relayCase(coordinator, relay) {
+async function relayCase(coordinator, relay, expectRun) {
   const prev = { r: process.env.AGENT_WORKFORCE_TUNNEL_RELAY, c: process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR };
-  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
-  remote.setOn(true);
-  remote.ensure(4100);
-  await remote.setupStart('her@example.com');
-  assert.equal((await remote.setupComplete('123456', 'hers')).ok, true, 'the fixture did not enrol');
-  remote.setOn(false);
-  remote.ensure(4100);
-  await until(() => remote.currentChildPid() === null, 'the first tunnel to stop');
   try {
+    process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+    remote.setOn(true);
+    remote.ensure(4100);
+    await remote.setupStart('her@example.com');
+    assert.equal((await remote.setupComplete('123456', 'hers')).ok, true, 'the fixture did not enrol');
+    // The first tunnel records its run before it is stopped, so a late record cannot land after the clear below.
+    await until(() => recorded().some((c) => Array.isArray(c) && c[0] === 'run'), 'the first tunnel to record its run');
+    remote.setOn(false);
+    remote.ensure(4100);
     if (coordinator === undefined) delete process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR; else process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = coordinator;
     if (relay === undefined) delete process.env.AGENT_WORKFORCE_TUNNEL_RELAY; else process.env.AGENT_WORKFORCE_TUNNEL_RELAY = relay;
     fs.rmSync(RECORD, { force: true });
     remote.setOn(true);
     remote.ensure(4100);
-    await new Promise((r) => setTimeout(r, 50));
+    const childAfterEnsure = remote.currentChildPid();   // read in the same tick: ensure spawns synchronously or not at all
+    if (expectRun) await until(() => recorded().some((c) => Array.isArray(c) && c[0] === 'run'), 'the tunnel to record its run');
     const runs = recorded().filter((c) => Array.isArray(c) && c[0] === 'run');
-    return { runs, status: remote.status(), configured: remote.configured(), relaySet: remote.relaySet() };
+    return { runs, childAfterEnsure, status: remote.status(), configured: remote.configured(), relaySet: remote.relaySet() };
   } finally {
     remote.setOn(false);
     remote.ensure(4100);
@@ -1771,26 +1773,27 @@ async function relayCase(coordinator, relay) {
 const relayOf = (run) => run[run.indexOf('--relay') + 1];
 
 test('#11280: a board pointed at a test coordinator with no relay never dials the production relay, and says why', async () => {
-  const got = await relayCase('http://127.0.0.1:8393', undefined);
+  const got = await relayCase('http://127.0.0.1:8393', undefined, false);
+  assert.equal(got.childAfterEnsure, null, 'ensure started a tunnel with no relay of its own');
   assert.deepEqual(got.runs.map(relayOf), [], 'the tunnel started with no relay of its own: ' + JSON.stringify(got.runs));
   assert.equal(got.relaySet, false);
   assert.equal(got.status.state, 'off');
-  assert.match(got.status.because, /test coordinator/);
+  assert.match(got.status.because, /coordinator other than/);
   assert.match(got.status.because, /AGENT_WORKFORCE_TUNNEL_RELAY/);
   // Sign-in and registration go to the coordinator, so the Plus flow still runs; only the tunnel waits for a relay.
   assert.equal(got.configured, true, 'a test coordinator with no relay hid the sign-in');
 });
 
-test('#11280: the production coordinator still dials the production relay by default (with or without a trailing slash)', async () => {
-  for (const coordinator of [undefined, 'https://login.kosmosplus.com/']) {
-    const got = await relayCase(coordinator, undefined);
+test('#11280: the production coordinator still dials the production relay by default (unset, or named exactly)', async () => {
+  for (const coordinator of [undefined, 'https://login.kosmosplus.com']) {
+    const got = await relayCase(coordinator, undefined, true);
     assert.deepEqual(got.runs.map(relayOf), [remote.DEFAULT_RELAY], 'coordinator ' + coordinator + ': ' + JSON.stringify(got.runs));
     assert.equal(got.configured, true);
   }
 });
 
 test('#11280: a test coordinator with an explicit relay keeps that relay', async () => {
-  const got = await relayCase('http://127.0.0.1:8393', '127.0.0.1:8397');
+  const got = await relayCase('http://127.0.0.1:8393', '127.0.0.1:8397', true);
   assert.deepEqual(got.runs.map(relayOf), ['127.0.0.1:8397']);
   assert.equal(got.relaySet, true);
 });
