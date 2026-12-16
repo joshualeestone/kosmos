@@ -23187,7 +23187,12 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#11036: and whether the person answered the answer buttons on the agent's newest reply that carried them
            (`kosmos reply --option`), and with which. Said only when such a reply exists, so a status with none reads as before. */
         const oa = firstreplyNudge.optionAnswer(thread && Array.isArray(thread.messages) ? thread.messages : null, me);
-        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' && seenKnown ? opened : null, ...(oa ? { answer: oa } : {}) }); return; }
+        /* kosmos#11233: and when the person usually writes, on their clock, from what the board already keeps (their own
+           direct messages and room posts over 14 days; engine/activehours.js). A failure costs this paragraph only. */
+        let act = null;
+        try { act = require('./engine/activehours').forStatus(nowInbox); } catch { act = null; }
+        const activeJson = act && act.ok ? { enough: act.reading.enough, messages: act.reading.n, ranges: act.reading.ranges.map(([a, b]) => ({ from: a % 24, to: b % 24 })), inside: act.reading.inside, timezone: act.reading.tz || null } : null;
+        if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' && seenKnown ? opened : null, ...(oa ? { answer: oa } : {}), active: activeJson }); return; }
         const ago = (v) => { const m = Math.max(0, Math.floor((nowInbox - ms(v)) / 60000)); return m < 1 ? 'just now' : m < 120 ? m + (m === 1 ? ' minute ago' : ' minutes ago') : m < 2880 ? Math.floor(m / 60) + ' hours ago' : Math.floor(m / 1440) + ' days ago'; };
         let t;
         if (state === 'not_sent') {
@@ -23209,6 +23214,7 @@ const server = http.createServer(async (req, res) => {
             + (oa.state === 'waiting' || oa.reached === true ? '' : oa.reached === false ? ' That answer did not reach your session.'
               : ' Kosmos cannot tell whether that answer reached your session.');
         }
+        t += '\n' + (act && act.text ? act.text : 'Kosmos cannot tell right now when your person is usually around.');
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(t + '\n');
         return;
       }
