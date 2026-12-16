@@ -1109,8 +1109,8 @@ function needsDismissKey(reason, m) {
    suffix could not be told from, and the agent's next question is news anyway. Not for 'delivery_stall' (it IS the
    stall), 'other' (ranked below it) or 'stuck_rate' (quiet on a project, and a stall beside it is shown as its own
    reason by needsYouReasonPastUsage). Only the reasons that can stand BESIDE a stall: status.deliveryStallOf marks a
-   stall on an idle or working card only, so a trust wait (needs_trust), a connection Kosmos gave up on
-   (connection_lost) and a stuck sign-in (auth_failed) never carry one. */
+   stall on an idle or working card only, so 'trust' (a needs_trust card), 'gave_up' (connection_lost) and 'stuck_auth'
+   (auth_failed) never carry one. */
 const STALL_SUFFIX = '+delivery_stall';
 const STALL_COMPOUNDABLE = ['crash_loop', 'own_bound', 'kos_refused'];
 /* kosmos#10519: does the stored dismissal hide this key? The same key, or ONE WAY: a dismissal made with the stall
@@ -1128,6 +1128,12 @@ function dismissalCovers(stored, key) {
 function dismissalStands(stored, key) {
   if (dismissalCovers(stored, key)) return true;
   return typeof stored === 'string' && STALL_COMPOUNDABLE.includes(stored) && key === stored + STALL_SUFFIX;
+}
+/* kosmos#10519 review 2: is this a with-stall dismissal whose stall is gone ('own_bound+delivery_stall' stored, the key
+   now 'own_bound')? The sweep narrows such a dismissal to the bare reason once the stall has stayed gone NEEDS_GONE_MS,
+   so the one-way cover does not last for good and hide a later, separate stall. */
+function dismissalNarrowsTo(stored, key) {
+  return typeof stored === 'string' && STALL_COMPOUNDABLE.includes(key) && stored === key + STALL_SUFFIX;
 }
 /* #6341: is this member red here for a reason not counted here (the rows #5692 lists after the counted ones)? */
 function needsRedElsewhere(m) {
@@ -1415,7 +1421,18 @@ function describe(project, roster, all) {
     if (!m) { verdict[name] = 'drop'; continue; }   // no longer a member
     if (!m.present || !m.tied) continue;   // not judged: whatever is stored stays as it is
     const why = needsYouReasonPastUsage(m, project.id);
-    const standing = quiet.dismissed[name] === 'elsewhere' ? why === null && needsRedElsewhere(m) : dismissalStands(quiet.dismissed[name], needsDismissKey(why, m));
+    const key = needsDismissKey(why, m);
+    /* kosmos#10519 review 2: a dismissal made WITH a stall ('own_bound+delivery_stall') while the same reason now stands
+       WITHOUT one. Quiet still (dismissalCovers), but not for good: on the same gone clock as a drop (so one flickering
+       read does not count), it narrows to the bare reason. The give-up stays dismissed, and a later, separate stall is
+       news again, as a plain 'delivery_stall' dismissal lapses (#10009). A stall back within the window stands as before. */
+    if (dismissalNarrowsTo(quiet.dismissed[name], key)) {
+      const since = Date.parse(quiet.gone[name]);
+      if (Number.isFinite(since) && quiet.now - since >= NEEDS_GONE_MS) verdict[name] = 'narrow';
+      else verdict[name] = Number.isFinite(since) ? quiet.gone[name] : new Date(quiet.now).toISOString();
+      continue;
+    }
+    const standing = quiet.dismissed[name] === 'elsewhere' ? why === null && needsRedElsewhere(m) : dismissalStands(quiet.dismissed[name], key);
     if (standing) { verdict[name] = 'stand'; continue; }
     const since = Date.parse(quiet.gone[name]);
     if (Number.isFinite(since) && quiet.now - since >= NEEDS_GONE_MS) verdict[name] = 'drop';
@@ -1423,7 +1440,7 @@ function describe(project, roster, all) {
   }
   const changes = Object.keys(verdict).some((name) => {
     const v = verdict[name];
-    if (v === 'drop') return true;
+    if (v === 'drop' || v === 'narrow') return true;
     if (v === 'stand') return quiet.gone[name] !== undefined;
     return quiet.gone[name] !== v;
   });
@@ -1442,6 +1459,8 @@ function describe(project, roster, all) {
           // ours to judge.
           if (dis[name] !== quiet.dismissed[name] || gone[name] !== quiet.gone[name]) continue;
           if (v === 'drop') { delete dis[name]; delete gone[name]; }
+          // kosmos#10519 review 2: kept as the bare reason, its gone clock ended.
+          else if (v === 'narrow') { dis[name] = dis[name].slice(0, -STALL_SUFFIX.length); delete gone[name]; }
           else if (v === 'stand') delete gone[name];
           // A stored mark that is not a time (a hand-edited store) is replaced, or every read would try again (review 4).
           else if (!Number.isFinite(Date.parse(gone[name]))) gone[name] = v;

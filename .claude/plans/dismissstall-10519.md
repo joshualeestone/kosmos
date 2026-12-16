@@ -18,6 +18,10 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
 - `dismissalStands(stored, key)`: the sweep's rule (not dropped, no gone clock): what dismissalCovers allows, plus a
   bare `<reason>` while the same reason has a stall beside it (review 1). So the stall is shown, but a long stall does
   not throw away the person's dismissal of the give-up, which stays dismissed once messages flow again.
+- The sweep's narrowing (review 2): a with-stall dismissal whose stall is gone (`dismissalNarrowsTo`) stays quiet, and
+  on the same gone clock as a drop (NEEDS_GONE_MS, so one flickering read does not count) it is rewritten to the bare
+  `<reason>`. So the one-way cover does not last for good: the give-up stays dismissed, and a later, separate stall is
+  news again, as a plain `delivery_stall` dismissal lapses (#10009). A stall back inside the window stands as before.
 - `dismissNeeds` accepts `<reason>+delivery_stall` for exactly those reasons, nothing else new.
 
 ## Decisions
