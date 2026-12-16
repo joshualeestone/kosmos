@@ -1136,7 +1136,8 @@ function dismissalCovers(stored, key) {
   return stored === key || dismissalNarrowsTo(stored, key);
 }
 /* kosmos#10519 review 1: does a stored dismissal still STAND (the sweep: not dropped, no gone clock)? Wider than
-   dismissalCovers by one case: a bare '<reason>' stands while the same reason has a stall beside it. The quiet rule
+   dismissalCovers by two cases: a bare '<reason>' stands while the same reason has a stall beside it (review 1), and a
+   bare 'delivery_stall' stands while a compoundable reason is raised beside the stall (review 4). The quiet rule
    still shows the stall (dismissalCovers says no), but the person's dismissal of the reason itself is not thrown away
    by a long stall, so once messages flow again the give-up they dismissed stays dismissed, as it did before. */
 function dismissalStands(stored, key) {
