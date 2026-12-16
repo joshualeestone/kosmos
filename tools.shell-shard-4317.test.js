@@ -23,10 +23,11 @@ const ROOT = __dirname;
    machine's test queue. A child that outlives its bound fails the test at once, naming what it ran. */
 const SPAWN_MS = 60000;
 /* kosmos#5727: `input` reaches the child as a file, not through spawnSync's own `input`. On a Mac that one is a socket,
-   and now and then its end never arrives: the child has read every byte and waits for more, as node-shard.js does (it
-   turned main red on 2026-12-14). A file always has an end. tools.node-platform-10135.test.js does the same (#10173). */
+   and now and then its end never arrives: the child has read every byte and waits for more. A file always has an end.
+   tools.node-platform-10135.test.js does the same (#10173). */
 function spawnBounded(cmd, args, opts = {}) {
   if (opts.input !== undefined) {
+    assert.equal(opts.stdio, undefined, 'spawnBounded sets stdio itself when it is given input');
     const { input, ...rest } = opts;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shard-4317-input-'));
     fs.writeFileSync(path.join(dir, 'input'), input);
@@ -543,5 +544,7 @@ test('kosmos#10705: every child this file starts has a bound (a blocking spawn c
   // kosmos#5727: a child given `input` reads it whole, from a regular file and not a socket.
   const big = 'line\n'.repeat(40000);
   const kind = "const fs = require('node:fs'); console.log(fs.fstatSync(0).isFile(), fs.readFileSync(0, 'utf8').length)";
-  assert.equal(spawnBounded(process.execPath, ['-e', kind], { input: big, encoding: 'utf8' }).stdout.trim(), 'true ' + big.length);
+  const fed = spawnBounded(process.execPath, ['-e', kind], { input: big, encoding: 'utf8' });
+  assert.equal(fed.status, 0, fed.stderr);
+  assert.equal(fed.stdout.trim(), 'true ' + big.length, 'fd 0 is a regular file, and all of it was read');
 });
