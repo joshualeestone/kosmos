@@ -69,3 +69,8 @@ It must fail on main's page (arm 1 at least) and pass on this branch.
 
 Results: main 56 failures (14 Add a provider, 2 wheel, 40 other dialogs made taller), this branch 120 of 120.
 render-dialog-gutter-4506.js (the surface gate maps .rm-back to it): 52 passed on this branch.
+
+## Review 2 (Sonnet)
+
+No blocker or major. MINOR, fixed: rows in arm 5 whose box scrolls itself (#whatsnew, New task) are labelled so, since
+they cannot go red from the dim change. NIT on WebKit bottom padding: WebKit passes every reach test, no change.
