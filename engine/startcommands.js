@@ -596,6 +596,18 @@ function splitPathValue(value, win, converted = []) {
   return out;
 }
 
+/* kosmos#8451: a line that is read a second time (bash -c, a here-string, trap, eval, a value in an assignment) already
+   holds its variables' values, and on Windows those are C:\\x, whose backslashes the second read takes as quoting: the
+   script in it was neither named nor reported. Git Bash holds the GIT_BASH_CONVERTS ones as /c/x, which survives, so
+   each known folder in the line is written with forward slashes too, the same file. Both readings are returned: a
+   variable Git Bash does not convert really does lose its backslashes there. Off Windows, the line alone. */
+function reReadings(line, vars) {
+  if (process.platform !== 'win32' || !line.includes('\\')) return [line];
+  const dirs = Object.values(vars).filter((v) => typeof v === 'string' && /^[A-Za-z]:\\./.test(v)).sort((a, b) => b.length - a.length);
+  const slashed = dirs.reduce((s, d) => s.split(d).join(d.replace(/\\/g, '/')), line);
+  return slashed === line ? [line] : [line, slashed];
+}
+
 /*
  * The file paths a list of words names. `cwd` is where the command runs (the agent folder); `vars` are the variables
  * Kosmos knows. Returns { paths, unsafe }: candidate script paths (folders are filtered by startCommandScripts) and the
@@ -678,9 +690,12 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   const more = (line) => {
     if (depth >= 3) { unsafe.push('commands nested too deep for Kosmos to read'); return; }   // review 8: named, not dropped
     const here = cmdCwd || lastCwd;
-    const r = pathsOfWords(shellWords(line, vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
-      { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds });
-    paths.push(...r.paths); runPaths.push(...r.runPaths); codePaths.push(...r.codePaths); runners.push(...(r.runners || [])); unsafe.push(...r.unsafe);
+    for (const text of reReadings(line, vars)) {
+      const r = pathsOfWords(shellWords(text, vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
+        { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds });
+      paths.push(...r.paths); runPaths.push(...r.runPaths); codePaths.push(...r.codePaths); runners.push(...(r.runners || []));
+      unsafe.push(...(text === line ? r.unsafe : r.unsafe.filter((u) => !unsafe.includes(u))));   // said once, though read twice
+    }
   };
   let cwdReal = cwd;
   try { cwdReal = fs.realpathSync.native(cwd); } catch { /* as given */ }
@@ -692,7 +707,7 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     if (name !== 'PATH') {
       /* Review 19: a value is not a command line (TZ=America/Chicago, PYTHONPATH=dir): only an absolute file in it is
          code a program may load (BASH_ENV=/x.sh, NODE_OPTIONS=--require=/x.js), never the program position. */
-      for (const v of shellWords(value, vars)) {
+      for (const v of reReadings(value, vars).flatMap((x) => shellWords(x, vars))) {
         if (v.dynamic) continue;
         let t = v.text;
         if (t.startsWith('-') && t.includes('=')) t = t.slice(t.indexOf('=') + 1);
@@ -851,6 +866,21 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
       scriptSlot = INTERPRETER.test(prog);
       runnerSub = RUNNER_SUB[prog] || null;
     }
+    /* kosmos#8451: eval's arguments, joined, are a command line run here. One made when the command runs is reported. It
+       runs in this shell, so a cd or a PATH= in it moves what follows, which Kosmos does not trace: also reported. */
+    if (isHead && prog === 'eval') {
+      const args = [];
+      for (let k = words.indexOf(w) + 1; k < words.length && !words[k].marker && !words[k].head; k++) if (!words[k].written && !words[k].input && !words[k].heredoc) args.push(words[k]);
+      if (args.some((a) => a.dynamic)) unsafe.push('a command given to eval, made when the command runs');
+      else {
+        const text = args.map((a) => a.text).join(' ');
+        more(text);
+        if (/\b(?:cd|pushd|popd)\b/.test(text)) { cwdUnknown = true; lastCwd = UNKNOWN_CWD; }
+        if (/\bPATH=/.test(text)) unsafe.push('a PATH set inside eval');
+      }
+      continue;
+    }
+    if (prog === 'eval') continue;
     // Review 14: trap's first argument is a command line run later (trap '~/h/clean.sh' EXIT).
     if (!isHead && prog === 'trap' && !w.dynamic && !trapDone) { trapDone = true; if (!w.text.startsWith('-')) more(w.text); continue; }
     if (!isHead && prog === 'find' && !w.dynamic && /^-(?:exec|execdir|ok|okdir)$/.test(w.text)) { inExec = true; pendingHead = true; wrapper = ''; continue; }
