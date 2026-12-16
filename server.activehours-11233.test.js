@@ -91,3 +91,26 @@ test('the hour is read on the board\'s timezone: another zone moves the range (c
   assert.deepEqual(j.active.ranges, [{ from: hourIn(now, 'Asia/Kolkata'), to: (hourIn(now, 'Asia/Kolkata') + 1) % 24 }]);
   assert.notEqual(hourIn(now, 'Asia/Kolkata'), hourIn(now, 'Asia/Tokyo'), 'CONTROL: the two zones are three and a half hours apart');
 });
+
+// kosmos#11233 slice 3: while the person's quiet hours hold, --status says until when, in text and as `quiet` in JSON.
+test('slice 3: during quiet hours --status says until when; outside them, and with them off, it says nothing (controls)', async () => {
+  const before = store.readSettings();
+  try {
+    let t = Date.now();
+    if (3600000 - (t % 3600000) < 10000) { await new Promise((r) => setTimeout(r, 11000)); t = Date.now(); }   // clear of :00
+    const h = new Date(t).getUTCHours();
+    store.writeSettings({ timezone: 'UTC', quietHours: { from: h, to: (h + 1) % 24 } });
+    const line = 'It is your person\'s quiet hours until ' + word((h + 1) % 24) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone until then.';
+    const during = await status('kim');
+    assert.equal(during.code, 200);
+    assert.equal(during.text.trimEnd().split('\n').pop(), line, 'the last line is the quiet-hours line');
+    const j = (await status('kim', false)).json;
+    assert.equal(j.quiet.until, new Date(Math.floor(t / 3600000) * 3600000 + 3600000).toISOString());
+    store.writeSettings({ timezone: 'UTC', quietHours: { from: (h + 2) % 24, to: (h + 3) % 24 } });
+    const outside = await status('kim');
+    assert.ok(!/quiet hours/.test(outside.text), 'CONTROL: outside the hours nothing is said');
+    assert.equal((await status('kim', false)).json.quiet, null);
+    store.writeSettings({ quietHours: null });
+    assert.ok(!/quiet hours/.test((await status('kim')).text), 'CONTROL: off, nothing is said');
+  } finally { store.writeSettings({ quietHours: before.quietHours === undefined ? null : before.quietHours, timezone: before.timezone }); }
+});

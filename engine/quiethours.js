@@ -63,14 +63,27 @@ function endsAt(now = Date.now(), s = store.readSettings()) {
 
 function hourWord(h) { return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? 'am' : 'pm'); }
 
-/** The sentence an agent is told when the push for its answer is held for quiet hours, or null when they do not hold
-    at `now`. It names the end endsAt gives, so a night whose end hour a clock change skips names the hour after it. */
-function heldSentence(s = store.readSettings(), now = Date.now()) {
+/** When quiet hours hold at `now`, the hour they end on the person's clock ('7am', '3:30am'); else null. */
+function endWord(s, now) {
   const end = endsAt(now, s);
   if (end === null) return null;
   const c = clockIn(zoneOf(s))(end);
-  const word = c.minute === 0 ? hourWord(c.hour) : hourWord(c.hour).replace(/(am|pm)$/, ':' + String(c.minute).padStart(2, '0') + '$1');
+  return c.minute === 0 ? hourWord(c.hour) : hourWord(c.hour).replace(/(am|pm)$/, ':' + String(c.minute).padStart(2, '0') + '$1');
+}
+
+/** kosmos#11233 slice 3: the line `kosmos reply --status` adds while quiet hours hold, or null. */
+function statusSentence(s = store.readSettings(), now = Date.now()) {
+  const word = endWord(s, now);
+  if (word === null) return null;
+  return 'It is your person\'s quiet hours until ' + word + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone until then.';
+}
+
+/** The sentence an agent is told when the push for its answer is held for quiet hours, or null when they do not hold
+    at `now`. It names the end endsAt gives, so a night whose end hour a clock change skips names the hour after it. */
+function heldSentence(s = store.readSettings(), now = Date.now()) {
+  const word = endWord(s, now);
+  if (word === null) return null;
   return 'It is your person\'s quiet hours until ' + word + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.';
 }
 
-module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence };
+module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence, statusSentence };
