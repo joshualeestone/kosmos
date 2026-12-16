@@ -21,7 +21,7 @@ die() { echo "adopt-archive.sh: $1" >&2; exit 1; }
 [ -f "$tar" ] || die "no archive at $tar"
 [ -f "$tar.sha256" ] || die "no $tar.sha256 beside it: download both files the workflow made"
 want=$(awk 'NR==1 {print $1}' "$tar.sha256")
-printf '%s' "$want" | LC_ALL=C grep -Eq '^[0-9a-f]{64}$' || die "$tar.sha256 holds no sha256"
+printf '%s' "$want" | LC_ALL=C grep -Ec '^[0-9a-f]{64}$' >/dev/null || die "$tar.sha256 holds no sha256"
 got=$(shasum -a 256 "$tar" | awk '{print $1}')
 [ "$got" = "$want" ] || die "$tar does not match its .sha256: download it again"
 
@@ -29,7 +29,7 @@ archive="$out/Kosmos.xcarchive"
 [ ! -e "$archive" ] || die "$archive is already there"
 tar -xf "$tar" -C "$out"
 commit=$(cat "$out/commit" 2>/dev/null || true)
-printf '%s' "$commit" | LC_ALL=C grep -Eq '^[0-9a-f]{40}$' || die "the archive does not say which commit it was built from"
+printf '%s' "$commit" | LC_ALL=C grep -Ec '^[0-9a-f]{40}$' >/dev/null || die "the archive does not say which commit it was built from"
 git -C "$ios" cat-file -e "$commit^{commit}" 2>/dev/null || die "the archive was built from $commit, which this checkout does not have: fetch first"
 git -C "$ios" diff --quiet "$commit" -- Kosmos.entitlements KosmosNotice.entitlements Signing.xcconfig \
   || die "the entitlements or Signing.xcconfig here differ from $commit, which the archive was built from: use a checkout of that commit"
