@@ -63,3 +63,14 @@ test('#11281: finishing setup in a restored Kosmos is still saved, and then that
   assert.equal(a.done, true);
   assert.notEqual(a.at, new Date(NOW).toISOString());
 });
+
+test('#11281: a restored Kosmos arms its own setup guide at start, as finishing the welcome did; a new one waits for the welcome', () => {
+  const arm = (world) => {
+    const env = worlds.applyWorldEnv({ ...process.env }, baseRoot, world);
+    return JSON.parse(execFileSync(process.execPath, ['-e',
+      `const f = require(${JSON.stringify(path.join(__dirname, 'firstrun.js'))}); console.log(JSON.stringify(require(${JSON.stringify(path.join(__dirname, 'setup-assistant.js'))}).armExistingInstall({ firstRunSeen: f.seen })));`],
+    { env, encoding: 'utf8' }));
+  };
+  assert.deepEqual(arm(restore().world), { armed: true });
+  assert.deepEqual(arm(worlds.createWorld(baseRoot, 'Third')), { armed: false, reason: 'first run not finished' });
+});
