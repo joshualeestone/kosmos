@@ -239,6 +239,8 @@ function chk(ok, label, extra) {
     await p.waitForTimeout(1500);   // past a poll: it must not repaint the field
     chk(await codeVal() === '', 'arm 6: reopening on a live sign-in empties the typed code (the plan decision)', JSON.stringify(await codeVal()));
     chk(await p.textContent('#acct-flow-say') === liveSay, 'arm 6: and the live step keeps its words', JSON.stringify(await p.textContent('#acct-flow-say')));
+    const focused = await p.evaluate(() => document.activeElement && document.activeElement.id);
+    chk(focused === 'acct-code', 'arm 6: and focus is on the code field, not the disabled Start', JSON.stringify(focused));
 
     chk(errors.length === 0, 'no page errors', errors.join(' | '));
   } finally {
