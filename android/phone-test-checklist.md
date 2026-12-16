@@ -6,8 +6,8 @@ screenshot is always enough: press the power and volume-down buttons together.
 
 > **Written for the app before #8046**, when it opened Kosmos in Chrome. Since then the app opens
 > natively, and the old Chrome launcher was removed in #11304. Steps that expect your board to open
-> full screen with no address bar describe that older app: today "Open my Kosmos" opens with the
-> address bar, which is expected, not a fault.
+> full screen with no address bar describe that older app; what the current app shows there has
+> not been checked on a phone.
 
 Some steps depend on updates that are not switched on yet, so they are marked:
 
