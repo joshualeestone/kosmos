@@ -393,6 +393,10 @@ object Rooms {
          */
         val corrects: String? = null,
         val replacedBy: String? = null,
+        /** kosmos#11317: where a post stands with each agent it went to, by session: has it, held for it, never got it. */
+        val given: List<String> = emptyList(),
+        val waiting: List<String> = emptyList(),
+        val missed: List<String> = emptyList(),
     ) {
         /** What a run is grouped by: the person, an agent, an outside sender; Kosmos never groups. */
         val sender: String get() = when (kind) {
@@ -467,7 +471,8 @@ object Rooms {
                     val byPerson = row["operator"] == true
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
                         preview = LinkPreview.parse(row["preview"]), atRaw = atRaw,
-                        corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id))
+                        corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id),
+                        given = strings(row["given"]), waiting = strings(row["waiting"]), missed = strings(row["missed"]))
                 }
                 "external" -> {
                     val words = row["text"] as? String ?: return@forEach
@@ -878,8 +883,8 @@ object Rooms {
     // MARK: posting (the board's pjPostSend)
 
     sealed class PostResult {
-        /** Kept. [note]: the Mac's sentence when an @word named two agents. */
-        data class Posted(val note: String?) : PostResult()
+        /** Kept. [note]: the Mac's sentence when an @word named two agents. [held]: an agent has not got it yet (kosmos#11317). */
+        data class Posted(val note: String?, val held: HeldSay? = null) : PostResult()
         /** Not kept: the Mac's own sentence. The words go back in the box. */
         data class Refused(val why: String) : PostResult()
         /** It may have gone: no answer, or a server error with no sentence of its own. Never said to have failed. */
@@ -955,8 +960,87 @@ object Rooms {
         return taken
     }
 
-    /** No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. */
-    fun postResult(status: Int, body: Map<String, Any?>?): PostResult {
+    private fun strings(any: Any?): List<String> = (any as? List<*>).orEmpty().mapNotNull { it as? String }
+
+    /** The board's pjJoinNames: "A", "A and B", "A, B and C". */
+    fun joinNames(list: List<String>): String =
+        if (list.size < 2) list.joinToString("") else list.dropLast(1).joinToString(", ") + " and " + list.last()
+
+    /**
+     * The board's pjReceiptSentence: one clause per real state. "Placed with" only when it is not the whole story; a
+     * state this build does not know reads as not confirmed.
+     */
+    fun receipt(outcomes: Map<String, String>, names: Map<String, String>): String {
+        fun of(want: (String) -> Boolean) = outcomes.filterValues(want).keys.map { names[it] ?: it }
+        val placed = of { it == "placed" }
+        val held = of { it == "held" }
+        val couldNot = of { it == "could_not" }
+        val unconfirmed = of { it != "placed" && it != "held" && it != "could_not" }
+        return listOfNotNull(
+            if (placed.isNotEmpty() && placed.size < outcomes.size) "Placed with " + joinNames(placed) + "." else null,
+            if (unconfirmed.isNotEmpty()) joinNames(unconfirmed) + " may have it; not confirmed, so it is not re-sent." else null,
+            if (held.isNotEmpty()) joinNames(held) + (if (held.size == 1) " has" else " have") +
+                " not got it yet; Kosmos passes it on as soon as it can." else null,
+            if (couldNot.isNotEmpty()) joinNames(couldNot) + " could not be reached." else null,
+        ).joinToString(" ")
+    }
+
+    /**
+     * kosmos#11317: a post the Mac kept but holds for an agent (delivery.outcomes `held`). The line under the box says so,
+     * and each later read of the room takes it back as the post reaches them (the board's pjHeldSayFrom/pjHeldSayNext,
+     * the iPhone's HeldSay). [said] is the line as last written, so a newer line is never replaced. [id] null: the answer
+     * named no post, so the line is said and not followed.
+     */
+    data class HeldSay(val id: String?, val held: List<String>, val outcomes: Map<String, String>, val note: String, val said: String)
+
+    /** The line and its tracker for a kept post's `delivery`, or null when it held nobody. */
+    fun heldSay(delivery: Map<*, *>?, note: String?, names: Map<String, String>): HeldSay? {
+        val outcomes = (delivery?.get("outcomes") as? Map<*, *>).orEmpty().entries
+            .mapNotNull { (k, v) -> (k as? String)?.let { it to (v as? String).orEmpty() } }.toMap()
+        val held = outcomes.filterValues { it == "held" }.keys.toList()
+        if (held.isEmpty()) return null
+        val whole = outcomes.values.all { it == "placed" || it == "held" }
+        val said = listOf(if (whole) "Posted." else "Posted, not to everyone.", receipt(outcomes, names), note.orEmpty())
+            .filter { it.isNotEmpty() }.joinToString(" ")
+        return HeldSay(text(delivery?.get("id")), held, outcomes, note.orEmpty(), said)
+    }
+
+    /** After a read: the tracker to keep, the line to show (null: none), and whether the line changed. */
+    data class HeldStep(val track: HeldSay?, val line: String?, val changed: Boolean)
+
+    /**
+     * One read of the room, for the line under the box ([shown]). A tracker whose line is no longer the one shown (a newer
+     * post, a refusal) is dropped, never replaces it. A read that does not hold the post changes nothing. An agent in the
+     * post's `given` has it now; one in `missed` never got it; one in neither (off the record) only loses its clause.
+     */
+    fun heldStep(track: HeldSay?, shown: String?, rows: List<Row>, names: Map<String, String>): HeldStep {
+        if (track?.id == null || shown != track.said) return HeldStep(null, shown, false)
+        val row = rows.firstOrNull { it.kind == Kind.POST && it.id == track.id } ?: return HeldStep(track, shown, false)
+        val still = track.held.filter { it in row.waiting }
+        if (still.size == track.held.size) return HeldStep(track, shown, false)
+        val settled = track.held - still.toSet()
+        val got = settled.filter { it in row.given }
+        val lost = settled.filter { it !in row.given && it in row.missed }
+        fun who(list: List<String>) = joinNames(list.map { names[it] ?: it })
+        // The rest of the post's own receipt stays (who could not be reached), without the agents this read settled.
+        val outcomes = track.outcomes - settled.toSet()
+        val whole = outcomes.values.all { it == "placed" || it == "held" }
+        val rest = receipt(outcomes, names)
+        val line = listOfNotNull(
+            if (!whole || lost.isNotEmpty()) "Posted, not to everyone." else null,
+            if (got.isNotEmpty()) who(got) + (if (got.size == 1) " has it now." else " have it now.") else null,
+            if (lost.isNotEmpty()) "This did not reach " + who(lost) + " within a day." else null,
+            rest, track.note,
+        ).filter { it.isNotEmpty() }.joinToString(" ")
+        val next = if (still.isEmpty()) null else track.copy(held = still, outcomes = outcomes, said = line)
+        return HeldStep(next, line.ifEmpty { null }, true)
+    }
+
+    /**
+     * No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. [names]:
+     * session to shown name, for the line of a post held for an agent.
+     */
+    fun postResult(status: Int, body: Map<String, Any?>?, names: Map<String, String> = emptyMap()): PostResult {
         if (status == 0) return PostResult.Unsure
         val error = text(body?.get("error"))
         val d = body?.get("delivery") as? Map<*, *>
@@ -970,7 +1054,11 @@ object Rooms {
             return PostResult.Refused(sentence(error ?: "we could not post that"))
         }
         if (state == "could_not") return PostResult.Refused(sentence(text(d["because"]) ?: "we could not post that"))
-        return PostResult.Posted(text(d["ambiguousNote"]))
+        // As the board's pjPostSend: a note it says under the post itself (noteIsHeld, kosmos#10782) is not said again
+        // here, and its own wording for a page (pageNote) is preferred.
+        val ambiguous = d["ambiguousNote"] as? String
+        val note = if (ambiguous == null || d["noteIsHeld"] == true) null else text(d["pageNote"] as? String ?: ambiguous)
+        return PostResult.Posted(note, heldSay(d, note, names))
     }
 
     /** What a post that did not go says (the iPhone's roomPostLine); [unsureLine] is the longer one under the box. */

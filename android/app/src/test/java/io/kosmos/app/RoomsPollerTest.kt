@@ -1357,4 +1357,73 @@ class RoomsPollerTest {
         assertEquals("and never applies its own answer", listOf("dana"), p.status.value.agents.map { it.session })
         second.cancelAndJoin()
     }
+
+    // MARK: kosmos#11317, a post held for an agent
+
+    private fun mine(id: String, standing: Map<String, List<String>> = emptyMap()) =
+        mapOf("kind" to "post", "id" to id, "operator" to true, "text" to "hello", "at" to "2026-10-22T15:09:00.000Z") + standing
+    private val heldReply = reply(mapOf("delivery" to mapOf("state" to "placed", "id" to "m9", "outcomes" to mapOf("eli" to "held"))))
+    private val heldSaid = "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can."
+
+    /** The room "spring" read once, then "hello" posted and held for Eli; [test] scripts the reads after it. */
+    private fun withHeldPost(afterwards: BoardReply = heldReply, test: suspend (RoomsPoller, (BoardReply) -> Unit) -> Unit) = runBlocking {
+        var next = room(postRow("m1", 1))
+        val posts = ArrayDeque(listOf(heldReply, afterwards))
+        val p = RoomsPoller({ r ->
+            when { r.url.endsWith("/seen") -> reply(mapOf("ok" to true)); r.method == "POST" -> posts.removeFirst(); else -> next }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.open("spring", mapOf("eli" to "Eli"))
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (p.room.value?.rows == null) yield() }
+        next = room(postRow("m1", 1), mine("m9", mapOf("waiting" to listOf("eli"))))
+        p.submit(mac, "spring", "hello")
+        test(p) { next = it; p.wake() }
+        job.cancelAndJoin()
+    }
+    private suspend fun RoomsPoller.says(line: String?) {
+        withTimeout(5_000) { while (boxes.value["spring"]?.line != line) yield() }
+    }
+
+    @Test fun aHeldPostIsSaidAndTheNextReadsTakeItBack() = withHeldPost { p, read ->
+        assertEquals(RoomsPoller.Box(line = heldSaid, held = true), p.boxes.value["spring"])
+        withTimeout(5_000) { while (p.room.value?.rows?.size != 2) yield() }
+        repeat(20) { yield() }
+        assertEquals("a read while it still waits changes nothing", heldSaid, p.boxes.value["spring"]?.line)
+        p.setDraft("spring", "the next one")
+        assertEquals("typing does not hide it", heldSaid, p.boxes.value["spring"]?.line)
+        read(reply(null, 500))
+        repeat(20) { yield() }
+        assertEquals("a failed read says nothing new", heldSaid, p.boxes.value["spring"]?.line)
+        read(room(postRow("m1", 1), mine("m9", mapOf("given" to listOf("eli")))))
+        p.says("Eli has it now.")
+        assertTrue("still spoken and kept while typing", p.boxes.value["spring"]!!.held)
+    }
+
+    @Test fun aNewerPostsLineIsNeverReplacedByTheOlderPostsNews() =
+        withHeldPost(afterwards = reply(mapOf("error" to "it is quiet hours"), 403)) { p, read ->
+            p.submit(mac, "spring", "another")
+            assertEquals(RoomsPoller.Box(line = "Not posted. It is quiet hours."), p.boxes.value["spring"])
+            read(room(postRow("m1", 1), mine("m9", mapOf("given" to listOf("eli"))), mine("m10")))
+            withTimeout(5_000) { while (p.room.value?.rows?.size != 3) yield() }
+            repeat(20) { yield() }
+            assertEquals("Not posted. It is quiet hours.", p.boxes.value["spring"]?.line)
+        }
+
+    @Test fun anotherComputerForgetsAHeldPost() = withHeldPost { p, _ ->
+        p.macIs("https://other.kosmosplus.com/")
+        assertNull(p.boxes.value["spring"])
+    }
+
+    @Test fun theNamesAreOfTheRoomPostedInWhateverIsOpenWhenTheAnswerComes() = runBlocking {
+        val answer = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ answer.await() }, { "tok" })
+        p.open("spring", mapOf("eli" to "Eli"))
+        val post = launch { p.submit(mac, "spring", "hello") }
+        repeat(5) { yield() }
+        p.open("autumn", mapOf("gus" to "Gus"))
+        answer.complete(heldReply)
+        post.join()
+        assertEquals(heldSaid, p.boxes.value["spring"]?.line)
+        assertNull("the other room says nothing", p.boxes.value["autumn"]?.line)
+    }
 }
