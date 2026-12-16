@@ -31600,15 +31600,22 @@ const server = http.createServer(async (req, res) => {
       const { occurrenceWords } = require('./engine/taskrepeat');
       const occ = occurrencesFor(everyProject).map((o) => Object.assign({}, o, { words: occurrenceWords(o, nameOf) }));
       /* kosmos#11297: a message's files are named with where they are, the room's [attached file: ...] trailer, so an
-         agent that reads the task later can open them (the notification carried it once). Only a file still in THIS
-         project's own store is given: attachments.read walks every store, so the found path must be inside it. */
+         agent that reads the task later can open them (the notification carried it once). Each is looked up in THIS
+         project's own store only (its id is 24 hex, checked by taskchat), never the store-wide walk attachments.read does. */
       const attachmentsMod = require('./engine/attachments');
-      const projectStore = path.join(attachmentsMod.ROOT, 'project', require('./engine/store').safeKey(id)) + path.sep;
+      const projectStore = path.join(attachmentsMod.ROOT, 'project', require('./engine/store').safeKey(id));
+      const ownRecord = (a) => {
+        if (!a || a.gone || !/^[0-9a-f]{24}$/.test(String(a.id || ''))) return null;
+        const dir = path.join(projectStore, a.id);
+        try {
+          const rec = JSON.parse(fs.readFileSync(path.join(dir, 'record.json'), 'utf8'));
+          const file = path.join(dir, attachmentsMod.safeName(rec.name));
+          return fs.existsSync(file) ? { ...rec, dir, file } : null;
+        } catch { return null; }
+      };
       const filesNote = (ev) => {
         if (!ev || ev.kind !== 'said' || !Array.isArray(ev.attachments)) return '';
-        const recs = ev.attachments.filter((a) => a && !a.gone).map((a) => attachmentsMod.read(a.id))
-          .filter((rec) => rec && typeof rec.file === 'string' && rec.file.startsWith(projectStore));
-        try { return attachmentsMod.wireNote(recs) || ''; } catch { return ''; }
+        try { return attachmentsMod.wireNote(ev.attachments.map(ownRecord).filter(Boolean)) || ''; } catch { return ''; }
       };
       sendJson(res, 200, { events: events.map((ev) => Object.assign({}, ev, { words: phrase(ev, nameOf, { forAgent: true }) + filesNote(ev) })), count: events.length, seenByPerson, ...(occ.length ? { occurrences: occ } : {}) });
       return;
@@ -33280,6 +33287,13 @@ const server = http.createServer(async (req, res) => {
            claims the screen, which is taken as the person whoever sent it (isViaScreen). */
         /* kosmos#11297: the files, copied now that the message will be recorded: all or nothing, as a room post's (one
            refused takes back the copies already made). Words are optional with files: their names stand in, as a post's. */
+        if (msgPaths.length) {
+          /* What tasks.say would refuse is refused before the copy, so a retried over-long message or a wrong task number
+             never copies its files (a discarded copy leaves the day's allowance, so nothing else bounds the retries). */
+          const words = typeof body.text === 'string' ? body.text.trim() : '';
+          if (words.length > tasks.MESSAGE_MAX) { sendJson(res, 400, { error: 'keep the message to ' + tasks.MESSAGE_MAX + ' characters or fewer; this one was ' + words.length + ', so that message was not recorded' }); return; }
+          if (!tasks.byNumber(memberRecord, Number(taskSay[2]))) { sendJson(res, 404, { error: 'there is no task by that number on this project, so that message was not recorded' }); return; }
+        }
         const replyfile = require('./engine/replyfile');
         const msgFiles = [];
         for (const f of msgPaths) {
@@ -33370,10 +33384,12 @@ const server = http.createServer(async (req, res) => {
         const onIt = memberRecord && Array.isArray(memberRecord.agents) ? memberRecord.agents.filter((a) => sameAgentName(a, author, true)) : [];
         const answerTo = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(author) && onIt.length === 1 && !assignees.some((m) => sameAgentName(m, author, byKey))
           ? ' --to ' + author : '';
-        /* kosmos#11297: each file the message carries, named where the assignee can open it (the room's own trailer). */
+        /* kosmos#11297: each file the message carries, named where the assignee can open it (the room's own trailer).
+           Typed now it rides chat's trailer argument, as a room post's does, so a name's spaces are typed as they are and
+           the line's limit is measured on the line alone. A line kept for later has no trailer, so it is carried in it. */
         const fileTrailer = msgFiles.length ? require('./engine/attachments').wireNote(msgFiles) : '';
         const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p
-          + '"' + fileTrailer + ' - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."';
+          + '" - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."';
         // kosmos#8259: the clause rides inside the same limit, so the whole line still fits what any path types.
         const clauseRoom = Math.max(0, ...others.map((m) => holdtold.clauseFor(answered, m).length));
         if (lineFor(rawPreview).length + clauseRoom > require('./engine/messages').spillLimit()) preview = rawPreview.slice(0, 140) + '...';
@@ -33409,12 +33425,12 @@ const server = http.createServer(async (req, res) => {
              and the minute sweep types it after the reset, as for `kosmos msg`, through the automatic gate
              (limitqueue.sweepHooks), so a kept line also waits on that gate's menu and quota holds. */
           // The sender's own name, not the cleaned one in the line: a drop notice is addressed to it.
-          const kept = messages.keepTaskLine(one, line, roster, viaScreen ? '' : String((senderCard && senderCard.sessionName) || ''), 'task ' + t.number + ' in ' + projName,
+          const kept = messages.keepTaskLine(one, line + fileTrailer, roster, viaScreen ? '' : String((senderCard && senderCard.sessionName) || ''), 'task ' + t.number + ' in ' + projName,
             { projectId: id, task: t.number, person: viaScreen });   // #5842: so the task's conversation records it sent or dropped, and whose
           if (kept) outcome = kept;
           else {
             // #4588 ask 3: an agent's own task message is not held by the Gemini cap, by decision (plan: "Not covered by the cap").
-            try { outcome = await chat.deliverAsync(one, lineTo(one), roster); }
+            try { outcome = await chat.deliverAsync(one, lineTo(one), roster, undefined, fileTrailer || undefined); }
             catch (e) { outcome = { state: (chat.DELIVERY && chat.DELIVERY.COULD_NOT) || 'could_not', because: String((e && e.message) || 'we could not reach that agent') }; }
           }
           delivered.push({ agent: one, state: outcome && outcome.state, because: outcome && outcome.because,
