@@ -59,15 +59,19 @@ More merges before the 0.8.62 freeze add theirs at the cut.
 ## At the freeze, 12-15 (Baron, m15601): rebased onto aac14855ec
 Read: every commit from 5698fb421d to aac14855ec. The marketplace commit is dropped (Josh has not said "on for everyone",
 #11117); anything above about it is history. The window is four tiles, all Mac and Windows:
-1. "A question says Question, not Issue" (#11183): engine/status.js askingQuestionOf, cardlabel.js, the card and the
-   project row in web/index.html. Claude only: it reads Claude Code's own question form. First, because Josh reported it.
+1. "A question says Question, not Issue" (#11183): engine/status.js askingQuestionOf, cardlabel.js, the card in
+   web/index.html. The project row is left out of the line: it says Question only when the agent's report named that
+   project (review). Claude only: it reads Claude Code's own question form. First, because Josh reported it.
 2. "Pin the current decision in a chat" (#11115), as before.
 3. "Agents can correct what they posted" (#11171): "Replaced by a later message" is the page's own text and is a button.
    Rooms only; a direct message shows no mark on the earlier one, so the line says "in a project".
-4. "A failed Claude sign-in says what to do" (#11159): engine/connect.js, shown in first run and in Settings.
+4. "Clearer words when Claude sign-in fails" (#11159): engine/connect.js, shown in first run and in Settings.
 Agent notes (notesOnly): post --corrects, reply --pin, the plain task list, --stale, feedback day --hours.
 No tile: iPhone and Android changes (What's New never shows there); the member row that alternated (#10059) and the Need
 help? bubble (#10837), both small; the company admin's key and provider rule (#10826), seen only on a company's
-computers; command-line wording (#11119, #11123, #11125, #11139, #11143, #11199); test-only work.
+computers; command-line wording (#11119, #11123, #11125, #11139, #11143, #11199); the marketplace's states (#11111, #11113, #11131,
+#11166), behind its switch; the 2.1.339 question forms (#11187), a fix to a 0.8.60 feature; the Windows shortcut
+(#11106); queued community answers (#11170); the passed-date mark (#11181); test-only work.
 #11205 and #11216 were not merged at this read: agent-command changes, so a note at most, in the next release.
-Weakest premise: "instead of a technical line" holds for what Kosmos writes; Claude's own screen text can still show.
+Weakest premise: the sign-in line covers a failed download and a sign-in that closed early. An expired or unrecognised
+sign-in still gives no next step in Settings, and Claude's own screen text can still show in first run.
