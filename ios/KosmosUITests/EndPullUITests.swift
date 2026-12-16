@@ -165,8 +165,9 @@ final class EndPullUITests: XCTestCase {
     }
 
     // kosmos#11220: a message landing while a pull past the newest bounces back, put there on purpose, not by timing:
-    // KOSMOS_SAMPLE_BOUNCELAND has the list land a 300 pt message as the finger lets go past the end, before the bounce
-    // draws a frame, and report when that scroll ends whether rows landed in the bounce and whether the reader is at the newest.
+    // KOSMOS_SAMPLE_BOUNCELAND has the list land a 300 pt message right after the finger lets go past the end, and report
+    // when that scroll ends whether rows landed in the bounce (checked below, not assumed) and whether the reader is at the
+    // newest.
     // The finger is held still at the end of the pull (pullUp), so the release carries nothing on into the chat.
     private func bounceLand(_ extra: [String: String] = [:]) -> (report: String, bottom: CGFloat, boxTop: CGFloat, said: String) {
         // The long chat: in a chat shorter than the screen the end does not move when a message lands, so both arms would pass.

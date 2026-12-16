@@ -692,7 +692,7 @@ struct ChatList: UIViewRepresentable {
         }
         func scrollViewWillBeginDragging(_ sv: UIScrollView) { dragged = true; releasedToEnd = false; landedInBounce = false }
         // kosmos#11220: a reader at the newest let go and UIKit's own target for the scroll is the end: most often a pull past
-        // the newest bouncing back (EndPullDriver writes no inset or offset), or a flick from within endSlack down to the end.
+        // the newest bouncing back (EndPullDriver writes no inset or offset), or a flick or slow release from within endSlack down to the end.
         // Rows landing in that motion grow the content under it, and the motion, headed for the old end, came to rest one
         // message short of the new one: read there, the reader was no longer at the newest and the list stopped following. A
         // release that carries on up into the chat has another target and is not one. Cleared when that scroll ends
@@ -724,13 +724,14 @@ struct ChatList: UIViewRepresentable {
         func scrolled(_ sv: UIScrollView, how: String) {
             movedAt = 0   // a scroll that has ended is at rest: the next layout holds the place taken here
             // kosmos#11220: a pull's bounce back ends with a deceleration's end (or a drag's, when it did not decelerate); its
-            // flags are let go then, not on another kind of end that might come while it still runs.
+            // flags are let go then, or at any other end once the list has stopped (a bounce stopped without its end
+            // reported), not on another kind of end that comes while it still runs.
             #if DEBUG
             let bounce = releasedToEnd
             #endif
             let landedReport = landedInBounce && releasedToEnd && how == "deceleration"
             let bounceLanded = landedReport && !ChatList.sampleNoBounceKeep
-            if how == "deceleration" || how == "drag" { releasedToEnd = false; landedInBounce = false }
+            if how == "deceleration" || how == "drag" || !sv.isDecelerating { releasedToEnd = false; landedInBounce = false }
             // kosmos#8221 slice 11: its end is reported, so the person's scroll is over; but an earlier fling's or a drag's end
             // landing while a scroll without a finger is asked for or runs (the scroll it starts stops a fling) is not that
             // scroll's end: its ask and its window (with the drag the window counted) are kept for it.
@@ -758,7 +759,7 @@ struct ChatList: UIViewRepresentable {
                 ChatView.trace("uikit list: rows changed while a release glides to the end, put at the new end (\(geometry(sv)))", ring: false)
             }
             #if DEBUG
-            if bounce, how == "deceleration" || how == "drag", let tell = sampleBounceTold { sampleBounceTold = nil; tell("bounce land: rows landed in the bounce \(landedReport), at end \(atEnd)") }
+            if bounce, (how == "deceleration" || how == "drag"), let tell = sampleBounceTold { sampleBounceTold = nil; tell("bounce land: rows landed in the bounce \(landedReport), at end \(atEnd)") }
             #endif
             readTop(sv)
             ChatView.trace("uikit list: scroll ended, at end \(atEnd) (was \(wasAtEnd)), by the person \(byPerson), after a \(how) (\(geometry(sv)))", ring: false)
