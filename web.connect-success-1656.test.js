@@ -144,7 +144,7 @@ test('kosmos#1656: closeAcctAdd puts the modal back to its form state on the way
   // #3566: closeAcctAdd also clears the Gemini/Grok key step (acctApikeyShow(null)).
   // #3939: closeAcctAdd also puts Meta Muse's step away (acctMuseShow(false)), and (slice 3c-2) counts the visit.
   // kosmos#7198: closeAcctAdd also gives back the login notices' inert (loginAdvInert(false), render-refreshlogin-5407 D4). #7206: and puts the DeepSeek step away.
-  // kosmos#11265: and empties the code field (acctFlowReset, render-signin-again-11265).
+  // kosmos#11265: and calls acctFlowReset, stubbed here; render-signin-again-11265 arm 2 asserts the field empties.
   const close = new Function('document', 'acctAddConfirmReset', 'acctOpenaiSubStop', 'acctOpenaiSubReset', 'ACCT_ADD_RETURN_FOCUS', 'acctApikeyShow', 'acctMuseShow', 'ACCT_ADD_VISIT', 'acctQwenShow', 'loginAdvInert', 'acctCompatShow', 'acctFlowReset', lift(SCRIPT, 'closeAcctAdd') + '\nreturn closeAcctAdd;')(dom.document, () => {}, () => {}, () => {}, null, () => {}, () => {}, 0, () => {}, () => {}, () => {}, () => {});
   close();
   assert.equal(dom.els.get('acct-success').hidden, true, 'the success panel is hidden on close');
