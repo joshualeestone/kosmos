@@ -6,7 +6,9 @@ which an agent's answer still lands at once but the phone is not buzzed until th
 ## Decisions
 
 - **A setting, off by default:** `quietHours` in the board's settings.json, `null` (off) or `{ from, to }`, whole
-  hours 0 to 23, `from !== to`, on the person's clock (the settings `timezone`, else this computer's zone). Saved
+  hours 0 to 23, `from !== to`, on the person's clock (the settings `timezone`, else this computer's zone). When no
+  `timezone` is saved yet, the page saves the browser's own with the first hours (as paintYouTz already does when
+  nothing was ever saved), so "Hours are in your time zone" holds for a person viewing a board on another computer. Saved
   through POST /api/settings like every other field, returned by GET.
 - **What it holds: the `replied` phone push only.** needs_you, posted and ready are not touched (urgent stays out of
   scope by construction). The message itself lands at once; only its push waits.
@@ -16,7 +18,10 @@ which an agent's answer still lands at once but the phone is not buzzed until th
   01:21 design comment; said on the card.
 - **The hold wakes at least every five minutes** and asks the quiet hours again, as they are then (review round 1): a
   timer's clock stops while the computer sleeps, and the person may move or switch off the hours meanwhile. A
-  settings change looks again at once. A push the person answered, or a Mac showed, is not sent at the end.
+  settings change looks again at once. Each agent's answer waits on its own: a Mac showing it takes it out at once,
+  the person having written to that agent takes it out at the end, and the newest still waiting is the one that goes.
+  At the end a Mac in use gets its usual chance to show it first (kosmos#9827), and the icon number is counted again
+  whenever an answer starts or stops waiting.
 - **The end is the first quarter hour outside the hours,** so a night whose end hour is skipped by a clock change
   ends at the next hour, not a day later.
 - **A board restart during quiet hours drops the held push.** The messages are all in the conversation; only the buzz

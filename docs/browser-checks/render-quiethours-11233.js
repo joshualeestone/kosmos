@@ -31,6 +31,7 @@ async function openPage(browser, readOk) {
   await page.addInitScript((ok) => {
     window.__posts = [];
     window.__stored = null;
+    window.__tz = null;
     const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
     window.setInterval = () => 0;
     window.fetch = async (url, opts) => {
@@ -40,9 +41,10 @@ async function openPage(browser, readOk) {
           const body = JSON.parse(opts.body);
           window.__posts.push(body);
           if ('quietHours' in body) window.__stored = body.quietHours;
-          return enc({ ok: true, quietHours: window.__stored });
+          if ('timezone' in body) window.__tz = body.timezone;
+          return enc({ ok: true, timezone: window.__tz, quietHours: window.__stored });
         }
-        return ok ? enc({ timezone: null, quietHours: window.__stored }) : enc({ error: 'no' }, 500);
+        return ok ? enc({ timezone: window.__tz, quietHours: window.__stored }) : enc({ error: 'no' }, 500);
       }
       return enc({});
     };
@@ -86,7 +88,8 @@ const reveal = () => {
   await q(() => document.getElementById('qh-toggle').click()); await q(settle);
   const b = await q(L);
   chk(b.aria === 'true' && b.on && b.hours && b.from === '22' && b.to === '7' && b.options === 24
-    && JSON.stringify(b.posts) === '[{"quietHours":{"from":22,"to":7}}]', 'a click saves 10 PM to 7 AM and shows the pickers from the board\'s answer', JSON.stringify(b));
+    && b.posts.length === 1 && JSON.stringify(b.posts[0].quietHours) === '{"from":22,"to":7}', 'a click saves 10 PM to 7 AM and shows the pickers from the board\'s answer', JSON.stringify(b));
+  chk(typeof b.posts[0].timezone === 'string' && b.posts[0].timezone.length > 0, 'with no time zone saved, the first save saves this browser\'s, so the hours are the person\'s own', JSON.stringify(b.posts[0]));
   await q(() => { const s = document.getElementById('qh-to'); s.value = '6'; s.dispatchEvent(new Event('change')); }); await q(settle);
   const c = await q(L);
   chk(c.posts.length === 2 && JSON.stringify(c.posts[1]) === '{"quietHours":{"from":22,"to":6}}' && c.to === '6', 'a picker change saves the new hours', JSON.stringify(c));
