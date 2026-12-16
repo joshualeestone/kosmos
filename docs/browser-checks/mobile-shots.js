@@ -3307,6 +3307,20 @@ const SCREENS = [
       return !!r && !!m && (r.children.length > 0 || m.textContent.trim() !== ''); }, null, { timeout: 10000 });
     await page.evaluate(() => document.getElementById('ns-projects').scrollIntoView({ block: 'start' }));
   } },
+  /* kosmos#11233 slice 2: Settings > Notifications > Quiet hours, off (as it starts), and on (the switch pressed on the
+     throwaway board, so the From and to pickers show 10 PM to 7 AM). */
+  { name: 'settings-quiethours-11233', owner: 'Ice Cream Kitty', go: async (page) => {
+    await at(page, '?tab=settings&sec=notify');
+    await page.waitForSelector('#qh-toggle:not([hidden])', { state: 'visible', timeout: 8000 });
+    await page.evaluate(() => document.getElementById('qh-box').scrollIntoView({ block: 'center' }));
+  } },
+  { name: 'settings-quiethours-on-11233', owner: 'Ice Cream Kitty', go: async (page) => {
+    await at(page, '?tab=settings&sec=notify');
+    await page.waitForSelector('#qh-toggle:not([hidden])', { state: 'visible', timeout: 8000 });
+    if (await page.getAttribute('#qh-toggle', 'aria-checked') !== 'true') await page.click('#qh-toggle');
+    await page.waitForSelector('#qh-hours:not([hidden])', { state: 'visible', timeout: 8000 });
+    await page.evaluate(() => document.getElementById('qh-box').scrollIntoView({ block: 'center' }));
+  } },
   /* kosmos#9944: Settings > Computer > Your day, the switch for the Tasks screen's Your day band, scrolled into view and loaded. */
   { name: 'settings-yourday-9944', owner: 'April', go: async (page) => {
     await at(page, '?tab=settings&sec=mac');
