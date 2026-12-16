@@ -1762,7 +1762,7 @@ function ownerLinkPassLog(ep, why, reason = why) {   // reason: what makes it th
    production read as an override). An address that cannot be read counts as production: the safe side for both. */
 function ownerLinkProdHost(address, defaults) {
   // A respelling of production must not read as an override, so this compares hosts. A trailing dot names the same host (DNS's root); an IP address cannot reach it, since its certificate names the host.
-  const host = (u) => { try { return new URL(String(u)).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return null; } };
+  const host = require('./remote').addressHost;   // kosmos#11280: the one host reading, shared with remote's productionCoordinator
   const h = host(address);
   return h === null || defaults.some((d) => host(d) === h);
 }

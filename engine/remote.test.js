@@ -1793,8 +1793,21 @@ test('#11280: the production coordinator still dials the production relay by def
 });
 
 test('#11280: the room seats start only with a relay to dial (server.js gates fedseats on relaySet)', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(src, /enrolled: \(\) => remote\.enrolled\(\) && remote\.relaySet\(\),/);
+  const src = fs.readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(src, /enrolled:\s*\(\)\s*=>\s*remote\.enrolled\(\)\s*&&\s*remote\.relaySet\(\)\s*,/);
+});
+
+test('#11280: an address that is not a URL is not the production coordinator (it gets no relay)', () => {
+  const prev = process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR;
+  try {
+    process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = 'not a url';
+    assert.equal(remote.addressHost('not a url'), null);
+    assert.equal(remote.productionCoordinator(), false);
+    process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = 'https://login.kosmosplus.com.';
+    assert.equal(remote.productionCoordinator(), true);
+  } finally {
+    if (prev === undefined) delete process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR; else process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR = prev;
+  }
 });
 
 test('#11280: a test coordinator with an explicit relay keeps that relay', async () => {

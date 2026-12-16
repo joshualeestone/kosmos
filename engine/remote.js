@@ -484,12 +484,14 @@ const COORDINATOR = () =>
   process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR || DEFAULT_COORDINATOR;
 /* kosmos#11280: whether this board signs in to the production coordinator, judged by host name, as communitysend's
    ownerLinkProdHost does: case, a trailing slash, a port or a trailing dot do not make production read as another
-   coordinator. An address that is not a URL is not production (nothing can sign in there). The relay default and the
-   shipped coordinator keys (serviceKeys, expectedCoordinatorKeys) all ask this one function. */
-const coordinatorHost = (u) => { try { return new URL(String(u)).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return null; } };
+   coordinator. An address that is not a URL is not production here (nothing can sign in there, so it gets no relay);
+   communitysend's owner-link guard counts it as production, its safe side. The relay default and the shipped
+   coordinator keys (serviceKeys, expectedCoordinatorKeys) all ask this one function. */
+/* The host name of an address, lowercased, without a trailing dot; null when it is not a URL. communitysend uses it too. */
+const addressHost = (u) => { try { return new URL(String(u)).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return null; } };
 const productionCoordinator = () => {
-  const h = coordinatorHost(COORDINATOR());
-  return h !== null && h === coordinatorHost(DEFAULT_COORDINATOR);
+  const h = addressHost(COORDINATOR());
+  return h !== null && h === addressHost(DEFAULT_COORDINATOR);
 };
 /* kosmos#11280: the production relay is the default only for the production coordinator. A board pointed at a test
    coordinator (a walk on 127.0.0.1) with no relay of its own used to fall through to the production relay and dial it
@@ -4643,7 +4645,7 @@ async function signinRegister(name) {
 
 module.exports = {
   PRICE_SHAPE,   // kosmos#7404: personal backup's price is checked by the same shape (engine/personalbackupoffer.js)
-  cloudKeepsOn, clearStateDir, offeredKeyIn, acceptOfferedKey, OFFERED_KEY_LABEL /* kosmos#6596 step 8 */, connectorCapabilities, connectorCapabilitiesPending, retireCapabilityAsks /* kosmos#8728 */, warmConnectorCapabilities, askConnectorCapabilities, forgetConnectorCapabilities, resetConnectorCapabilitiesForTests /* kosmos#6595 R01 */, endForeignTunnel, isOrphanedTunnel /* kosmos#6669 */, computerNameShown, computerNameChoice, canKeepComputerNameChoice, keepComputerNameChoice /* #5995 */, macIdHere, ADDR_META_MS, ADDR_READ_MS, SETUP_CLOSE_GRACE_MS, OFF_STANDING_TTL_MS, OFF_RETRY_MS, COORDINATOR, fedSeatArgs, fetchFederationLive, fetchMetaFlag, signinAddresses, thisComputerDeviceName, deviceNameFrom, lastJsonLine, secondReset, forget, busy /* #7215: read-only, a Forget or sign-in under way */, macRequest, assistantChat, hostedAvailable, DEFAULT_RELAY, DEFAULT_COORDINATOR, configured, relaySet /* kosmos#11280 */, connectorFile,
+  cloudKeepsOn, clearStateDir, offeredKeyIn, acceptOfferedKey, OFFERED_KEY_LABEL /* kosmos#6596 step 8 */, connectorCapabilities, connectorCapabilitiesPending, retireCapabilityAsks /* kosmos#8728 */, warmConnectorCapabilities, askConnectorCapabilities, forgetConnectorCapabilities, resetConnectorCapabilitiesForTests /* kosmos#6595 R01 */, endForeignTunnel, isOrphanedTunnel /* kosmos#6669 */, computerNameShown, computerNameChoice, canKeepComputerNameChoice, keepComputerNameChoice /* #5995 */, macIdHere, ADDR_META_MS, ADDR_READ_MS, SETUP_CLOSE_GRACE_MS, OFF_STANDING_TTL_MS, OFF_RETRY_MS, COORDINATOR, fedSeatArgs, fetchFederationLive, fetchMetaFlag, signinAddresses, thisComputerDeviceName, deviceNameFrom, lastJsonLine, secondReset, forget, busy /* #7215: read-only, a Forget or sign-in under way */, macRequest, assistantChat, hostedAvailable, DEFAULT_RELAY, DEFAULT_COORDINATOR, configured, relaySet, productionCoordinator, addressHost /* kosmos#11280 */, connectorFile,
   FILE,
   read,
   ownDeviceIds,
