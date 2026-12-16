@@ -185,7 +185,7 @@ test('a room, its post, a direct message and an attachment come back on a second
   assert.equal(fs.existsSync(path.join(dataDir, board.ORIGIN)), false, 'computer A\'s origin record was left in the new Kosmos');
   assert.ok(!(r.kept || []).includes('board'), 'something of the rooms was left behind in the restore folder: ' + JSON.stringify(r.kept));
   assert.equal(seen.room && seen.room.name, 'Spring Catalogue');
-  assert.equal(seen.setUp.done, true, 'kosmos#11281: it opened on the welcome, over the rooms that came back');
+  assert.equal(seen.setUp.done, false, 'kosmos#11281: with no settings back, the welcome still asks who the person is');
   assert.deepEqual(seen.posts.filter((t) => t.startsWith('The proofs')), ['The proofs go to the printer on Friday.']);
   assert.deepEqual(seen.dm, ['Can you send me the cover sizes?', 'Six by nine, bleed included.']);
   assert.equal(seen.attachment, 'the cover, version 3');
@@ -452,12 +452,10 @@ test('a finish that stopped before the rooms\' list landed points the rooms home
   assert.equal(refused, 1, 'the rooms\' list was never written, so this did not test a failed write');
   assert.match(first.because, /could not be written/);
   assert.equal(fs.existsSync(path.join(w.dataDir, 'messages.jsonl')), false, 'posts moved with no rooms to show them');
-  assert.equal(fs.existsSync(path.join(w.dataDir, 'first-run.json')), false, 'kosmos#11281: one that stopped part way counts as set up');
   const again = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
   assert.equal(again.roomsRepointed, 1, JSON.stringify(again));
   assert.equal(JSON.parse(fs.readFileSync(path.join(w.dataDir, 'projects.json'), 'utf8'))[0].folder, path.join(w.projectsDir, 'Spring'));
   assert.ok(fs.existsSync(path.join(w.dataDir, 'messages.jsonl')));
-  assert.ok(Date.parse(JSON.parse(fs.readFileSync(path.join(w.dataDir, 'first-run.json'), 'utf8')).completedAt) > 0);
   assert.equal(fs.existsSync(path.join(w.restoreDir, 'board')), false, 'the origin or a file was left in the restore folder');
 });
 
@@ -658,7 +656,8 @@ test('slice 2: the person\'s settings and picture come back on a second computer
   // Read back on B by the board's own modules.
   const back = inBoard(worlds.envOverridesFor(worlds.baseRoot(process.env), r.world), `
     const you = require(E + '/you'), pl = require(E + '/personlanguage');
-    return { you: you.read(), lang: pl.readChoice() };`);
+    return { you: you.read(), lang: pl.readChoice(), setUp: require(E + '/firstrun').seen() };`);
+  assert.equal(back.setUp.done, true, 'kosmos#11281: it opened on the welcome, over everything that came back');
   assert.equal(back.you.state, 'saved', JSON.stringify(back.you));
   assert.equal(back.you.you.does, 'runs a small bookshop');
   assert.equal(back.you.you.know, 'Closed on Mondays.');
@@ -768,18 +767,38 @@ test('slice 2: one picture of the person at a time, and a settings.json that is 
   assert.deepEqual(fs.readdirSync(path.join(c.dataDir, 'you-avatar')), ['picture.png']);
 });
 
-test('kosmos#11281: a Kosmos that says when its setup finished keeps its own answer', () => {
-  const w = restored();
-  const flag = path.join(w.dataDir, 'first-run.json');
-  fs.writeFileSync(flag, '{"completedAt":"2026-01-02T03:04:05.000Z"}');
-  assert.equal(restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world).roomsRepointed, 1);
-  assert.equal(JSON.parse(fs.readFileSync(flag, 'utf8')).completedAt, '2026-01-02T03:04:05.000Z');
+/* kosmos#11281: whether a finish of these rooms left the new Kosmos set up. */
+const FLAG_11281 = 'first-run.json';
+const withChoices = (w) => { fs.writeFileSync(path.join(w.restoreDir, 'board', 'settings.json'), '{"timezone":"America/Denver"}'); return w; };
+const finish = (w, beat = () => {}) => restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, beat, w.world);
+const isSetUp = (w) => fs.existsSync(path.join(w.dataDir, FLAG_11281));
+
+test('kosmos#11281: set up only when the finish is over: one that stopped part way is not, and its rerun is', () => {
+  const w = withChoices(restored());
+  assert.throws(() => finish(w, () => { throw new Error('stopped'); }), /stopped/);
+  assert.ok(fs.existsSync(path.join(w.dataDir, 'projects.json')), 'premise: it stopped after the list of rooms landed');
+  assert.equal(isSetUp(w), false);
+  finish(w);
+  assert.ok(Date.parse(JSON.parse(fs.readFileSync(path.join(w.dataDir, FLAG_11281), 'utf8')).completedAt) > 0);
 });
 
-test('kosmos#11281: with only direct messages back, the welcome still shows: it makes the Getting started room', () => {
-  const w = restored();
-  fs.rmSync(path.join(w.restoreDir, 'board', 'projects.json'));
-  const got = restoreworld.finishBoard(w.restoreDir, w.dataDir, w.projectsDir, () => {}, w.world);
-  assert.match(got.because, /no list of rooms/);
-  assert.deepEqual(fs.readdirSync(w.dataDir), ['chats']);
+test('kosmos#11281: the welcome still shows without rooms, with an empty list of them, or without settings', () => {
+  const noList = withChoices(restored());
+  fs.rmSync(path.join(noList.restoreDir, 'board', 'projects.json'));
+  assert.match(finish(noList).because, /no list of rooms/);
+  assert.equal(isSetUp(noList), false);
+  const empty = withChoices(restored({ list: [] }));
+  assert.equal(finish(empty).roomsRepointed, 0);
+  assert.equal(isSetUp(empty), false);
+  const noSettings = restored();
+  assert.equal(finish(noSettings).roomsRepointed, 1);
+  assert.equal(isSetUp(noSettings), false);
+});
+
+test('kosmos#11281: a Kosmos that says when its setup finished keeps its own answer', () => {
+  const w = withChoices(restored());
+  const flag = path.join(w.dataDir, FLAG_11281);
+  fs.writeFileSync(flag, '{"completedAt":"2026-01-02T03:04:05.000Z"}');
+  assert.equal(finish(w).roomsRepointed, 1);
+  assert.equal(JSON.parse(fs.readFileSync(flag, 'utf8')).completedAt, '2026-01-02T03:04:05.000Z');
 });
