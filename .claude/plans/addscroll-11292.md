@@ -84,3 +84,10 @@ view. New arm: Add a provider scrolled to 499, closed, reopened at 0, in both en
 removed from the page that arm alone fails (reopened at 468 in Chromium, 499 in WebKit), 122 others pass.
 NIT on focus scrolling the title away: covered by the same code; a focused control in view is right for the keyboard.
 Results now: main 58 failures, this branch 124 of 124.
+
+## Review 4 (Sonnet): converged, no change
+
+No blocker or major. MINOR, checked and closed: every one of the 25 dims in the markup starts hidden and opens by its
+hidden attribute; the three built in JS (#whatsnew, #invitestep, the file preview) are removed on close and rebuilt on
+open, so they start at the top anyway. MINOR left: a re-render that hides and shows an open dim in one task would snap
+it to the top; no such path found. NITs (the preview dim matched, scrollIntoView reaching ancestors) harmless.
