@@ -9,7 +9,8 @@
  *
  *   make({ org })        makes the key pair and keeps it BEFORE returning its code, so no admin can register a computer
  *                        whose key was lost. Asked again for the same company it returns the one kept, never a second.
- *   read()               what is kept, null when there is none; throws SAY.unreadable for damage
+ *   read()               what is kept, null when there is none; throws SAY.unreadable for damage, and SAY.notNow when the
+ *                        file could not be looked at this time (it may be a good key, so nothing may remove it for that)
  *   view(kept)           what a screen may show: the company, the code, when it was made. Never the private half.
  *   destination(fp)      restorerun's destination object for the kept key, only when the release names exactly this key
  *   remove(fp)           deletes it: the restore is done, or the person called it off. Given a code, only that key.
@@ -39,6 +40,7 @@ const SAY = {
   otherOrg: 'This computer is set up to receive a restore for another company. Remove that first.',
   left: 'This computer still keeps the key it was to receive a restore with, for a company it is no longer in. You can remove it.',
   unreadable: 'What this computer keeps to receive a restore could not be read. Remove it and start again.',
+  notNow: 'What this computer keeps to receive a restore could not be read just now. Try again.',
   notSaved: 'This computer could not be set up to receive a restore, because its key could not be saved. Try again.',
   notRemoved: 'What this computer keeps to receive a restore could not be removed. Try again.',
 };
@@ -46,7 +48,7 @@ const SAY = {
 function recordFile(dataRoot) { return path.join(dataRoot || require('./store').ROOT, RECORD); }
 function fingerprintOf(pk) { return crypto.createHash('sha256').update(pk).digest('hex'); }
 
-/** { org, sk, pk, fingerprint, createdAt }, null when there is none. Throws SAY.unreadable for a link or any damage. */
+/** { org, sk, pk, fingerprint, createdAt }, null when there is none. Throws SAY.unreadable for a link or any damage, SAY.notNow when the disk would not say. */
 function read({ dataRoot } = {}) {
   const file = recordFile(dataRoot);
   let fd = null;
@@ -63,8 +65,11 @@ function read({ dataRoot } = {}) {
     if (j.fingerprint !== fingerprintOf(pk)) throw new Error('damaged');
     return { org: j.org, sk, pk, fingerprint: j.fingerprint, createdAt: j.createdAt };
   } catch (err) {
-    if (fd === null && err && err.code === 'ENOENT') return null;
-    throw new Error(SAY.unreadable);
+    const code = err && err.code;
+    if (fd === null && code === 'ENOENT') return null;
+    // A coded error came from the disk (too many open files, refused, busy); a link (ELOOP) and a folder in its place do
+    // not pass by themselves. Everything else was thrown above, or by JSON.parse, about what the file holds.
+    throw new Error(typeof code === 'string' && code !== 'ELOOP' && code !== 'EISDIR' ? SAY.notNow : SAY.unreadable);
   } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* closed */ } }
 }
 
@@ -118,7 +123,10 @@ function destination(fingerprint, { dataRoot } = {}) {
    out of SAY.unreadable. Returns whether one was there. */
 function remove(fingerprint, { dataRoot } = {}) {
   const file = recordFile(dataRoot);
-  if (fingerprint !== undefined) {
+  if (fingerprint === undefined) {
+    // For damage only: a read that failed this time throws SAY.notNow here, and the file stays.
+    try { read({ dataRoot }); } catch (err) { if (err.message !== SAY.unreadable) throw err; }
+  } else {
     if (typeof fingerprint !== 'string' || !FINGERPRINT_RE.test(fingerprint)) return false;
     const kept = read({ dataRoot });
     if (!kept || kept.fingerprint !== fingerprint) return false;
