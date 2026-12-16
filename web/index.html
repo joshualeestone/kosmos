@@ -36150,7 +36150,7 @@ function acctFlowPaint(st) {
   flow.hidden = true;
   codeRow.hidden = true;
   { const spin = document.getElementById('acct-flow-spin'); if (spin) spin.hidden = true; }   // kosmos#11265
-  document.getElementById('acct-code').value = '';   // kosmos#11265: the code was for the sign-in that just ended
+  { const code = document.getElementById('acct-code'); if (code) code.value = ''; }   // kosmos#11265: the code was for the sign-in that just ended
   btn.disabled = false;
   /* #3939 slice 3c-2 (review round 4): the sign-in this flow ran has ended, so the line beside the picker
      no longer asks the person to finish or stop it. */
@@ -36954,7 +36954,12 @@ function openAcctReauth(dir, email) {
   document.getElementById('acct-add-modal').hidden = false;
   loginAdvInert(true);
   acctPick('claude', { focus: false });
-  document.getElementById('acct-add').focus();
+  // kosmos#11265: reopened on a live sign-in, focus goes to the step it is on, as openAcctAdd does (Start is
+  // disabled then, and the poll does not repaint an unchanged step, so it would not move focus either).
+  const active = frConnActive((ACCT_FLOW_LAST || '').split('|')[0]);
+  if (active && !document.getElementById('acct-code-row').hidden) document.getElementById('acct-code').focus();
+  else if (active) document.getElementById('acct-cancel').focus();
+  else document.getElementById('acct-add').focus();
 }
 /* #2568/#2584: sign in again AS an existing OpenAI ChatGPT-subscription account. Mirror of
    openAcctReauth but for the OpenAI SUBSCRIPTION flow: set the reauth dir, open the dialog in
