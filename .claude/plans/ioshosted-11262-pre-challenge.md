@@ -2,23 +2,25 @@
 pre_challenge: true
 method: challenge-loop
 branch: ioshosted-11262
-diff_hash: 39fece5e9ceb3707333d03dab1c02e17245f7955e530b3a0d4210d551d04898a
+diff_hash: ff04ae1f726b43557ea19a39cfa0eb8482bcee834097c5c7b328022ef5880f62
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-16T15:15:02Z
-iterations: 7
+timestamp: 2026-12-16T15:54:27Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 7
+**Iterations:** 8
 **Converged:** Yes
-**Total actionable findings:** 11, plus 2 from the closing validation. Repeats of earlier entries are not counted.
+**Total actionable findings:** 11, plus 2 from the closing validation and 1 from CI. Repeats of earlier entries are not counted.
 **Deferred:** 1 | **Asked (awaiting user):** 0
 
 Validation ran after iteration 6 converged and failed on two repo rules. Both were fixed, which changed code, so
 iteration 7 reviewed the branch again before validation ran a second time and passed.
+CI then refused the new workflow for a missing repo-wide setting. That was added, iteration 8 reviewed the whole branch, and
+validation passed a third time.
 
 ### Per-Iteration Breakdown
 
@@ -72,6 +74,13 @@ iteration 7 reviewed the branch again before validation ran a second time and pa
 **Duplicates of prior findings:** 3 (the runner label and the Xcode path, both shown by run 49824200135; the tar's member paths, deferred in iteration 1)
 **Converged** - no new actionable findings.
 
+#### Iteration 8
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [BLOCKER] .github/workflows/ios-archive.yml - from CI, before this round: AGENT_WORKFORCE_CREATED_URL missing from the top-level env --> FIXED (68bde3f1ef); all 21 shell guards that read workflows then passed
+**Converged** - no new actionable findings.
+
 ### Final Ledger
 
 | # | Iter | Category | File | Origin | Description | Status | Resolution |
@@ -87,10 +96,13 @@ iteration 7 reviewed the branch again before validation ran a second time and pa
 | 9 | 5 | CONVENTION | ios/tools | BRANCH | comment wrapping | FIXED | af6d9e20df |
 | 10 | 6 | BLOCKER | ios/tools/adopt-archive.sh | BRANCH | early-exit reader under pipefail | FIXED | 9b6e07ab00 |
 | 11 | 6 | BLOCKER | ios.asc-open-11262.test.js | BRANCH | tmpscope not required first | FIXED | 9b6e07ab00 |
+| 12 | 8 | BLOCKER | .github/workflows/ios-archive.yml | BRANCH | install-ping setting missing (CI) | FIXED | 68bde3f1ef |
 
 Origin is BRANCH where the line-by-line lookup was not recorded, which is the field's safe value.
 
 ### NITs (non-blocking, left on purpose)
+- [NIT] ios.asc-open-11262.test.js - the on-sale fixture uses the older state name READY_FOR_SALE (iteration 8)
+- [NIT] ios/tools/test-archive-config.sh - "without touching" this checkout: it does write a few unreferenced objects (iteration 8)
 - [NIT] ios/tools/archive.sh - the folder guard compares paths by case (iteration 6)
 - [NIT] ios/tools/adopt-archive.sh - a missing key in a plist gives a plain tool error (iteration 6)
 - [NIT] ios/tools - four refusals, and `--from-archive` with `--upload`, have no test of their own (iteration 6)
