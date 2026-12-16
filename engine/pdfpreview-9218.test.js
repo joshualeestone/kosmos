@@ -281,6 +281,33 @@ test('--out over a different file whose NUMBER id equals the PDF\'s is not refus
   assert.ok(asked >= 4, 'both files were read through the injected stat (' + asked + ' reads)');
 });
 
+/* kosmos#11278 review 1: where the drive reports inode 0, the size and the times decide, below the millisecond too. */
+test('--out where the drive reports inode 0: a file of the same size and millisecond is drawn over, the same times are refused', async () => {
+  const d = fresh();
+  const src = fakePdf(d);
+  const out = path.join(d, 'keep.png');
+  fs.writeFileSync(out, 'the old picture');
+  const ms = 1797439331624n;
+  let outNs = ms * 1000000n + 900000n;
+  const realStat = fs.statSync;
+  fs.statSync = function (p, o) {
+    const st = realStat.apply(fs, arguments);
+    if (p !== src && p !== out) return st;
+    if (!(o && o.bigint)) return Object.assign(st, { ino: 0, size: 15, mtimeMs: Number(ms), birthtimeMs: Number(ms) });
+    const ns = p === src ? ms * 1000000n + 100000n : outNs;
+    return Object.assign(st, { ino: 0n, size: 15n, mtimeMs: ms, birthtimeMs: ms, mtimeNs: ns, birthtimeNs: ns });
+  };
+  try {
+    const ok = await pdfpreview.main([src, '--out', out], rendererDeps('win32', d, draws('win32', realPng(6, 7))));
+    assert.equal(ok.code, 0, ok.err.join('\n'));
+    // CONTROL: the same size and times are taken as the PDF.
+    outNs = ms * 1000000n + 100000n;
+    const self = await pdfpreview.main([src, '--out', out], rendererDeps('win32', d, async () => assert.fail('ran')));
+    assert.equal(self.code, 2);
+    assert.match(self.err[0], /the PDF itself/);
+  } finally { fs.statSync = realStat; }
+});
+
 test('a renderer killed for printing too much is a failure, not a timeout', { skip: !fs.existsSync('/bin/sh') && 'its renderer stand-in is a /bin/sh script' }, async () => {
   const d = fresh();
   const bin = fresh();
