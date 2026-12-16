@@ -145,6 +145,8 @@ function phrase(ev, nameOfMember, opts) {
     case 'due-told': { const who = nameOf(ev.told) || 'its holder'; return ev.reached === false ? 'A run was due; Kosmos could not reach ' + who : 'A run was due; ' + who + ' was told'; }
     // kosmos#9436 item 2 slice 2: the holder told that the task's due date had passed (engine/duepasttell.js).
     case 'due-passed-told': { const who = nameOf(ev.told) || 'its holder'; return (ev.dueDate ? 'Its due date, ' + ev.dueDate + ', passed' : 'Its due date passed') + (ev.reached === false ? '; Kosmos could not reach ' + who : '; ' + who + ' was told'); }
+    // kosmos#11206: an agent told that this built work has not been opened by the person (engine/builtunseentell.js).
+    case 'built-unseen-told': { const who = nameOf(ev.told) || 'its builder'; return 'Built two weeks ago or more, and no record of ' + (agent ? 'the person' : 'you') + ' opening it since; ' + (ev.reached === false ? 'Kosmos could not reach ' + who : who + ' was told'); }
     case 'missed': {
       const runs = ev.more === true ? 'More than ' + ev.count + ' runs missed' : Number(ev.count) > 1 ? ev.count + ' runs missed' : 'A run was missed';
       if (ev.person) return runs + (agent ? '; the person reviews it' : '; you review it');
@@ -172,6 +174,7 @@ function phrase(ev, nameOfMember, opts) {
         : Subject + ' to ' + to + kept + 'was sent ' + when; }
     case 'closed': return Number.isInteger(ev.replacedBy) ? 'Closed as replaced by task ' + ev.replacedBy
       : ev.notRun === true ? 'Closed without running'   // kosmos#8301
+      : ev.noLongerNeeded === true ? 'Closed: delivered, and no longer needed'   // kosmos#11206
       : ev.via === 'parent' && Number.isInteger(ev.parent) ? 'Marked done with task ' + ev.parent : 'Marked done';   // #6923; kosmos#7514
     case 'not-run': return 'Marked as not run';   // kosmos#8301: closed earlier, marked later
     case 'replaced': return Number.isInteger(ev.replacedBy) ? 'Marked as replaced by task ' + ev.replacedBy : 'Marked as replaced';   // #6923: closed earlier, replaced later

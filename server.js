@@ -1727,6 +1727,7 @@ const personhold = require('./engine/personhold'); // kosmos#10782: the person's
 const roomhold = require('./engine/roomhold'); // #4624: a colleague's un-addressed room post is held while the member works
 const repeatdue = require('./engine/repeatdue'); // kosmos#8581: a due repeat is told to its holder with the Prompter off
 const repeatendtell = require('./engine/repeatendtell'); // kosmos#9514: a repeat somebody else closed is told to its holder once
+const builtunseentell = require('./engine/builtunseentell'); // kosmos#11206: built work the person has not opened for two weeks is told to its builder once
 const duepasttell = require('./engine/duepasttell'); // kosmos#9436: a passed due date is told to the task's holder once
 const missedtell = require('./engine/missedtell'); // kosmos#4787 slice 3: a repeating task's reviewer is told of a missed run
 /* kosmos#6894: when each task last put a run in its project room, so a task that changes every run says so at most hourly. */
@@ -28154,9 +28155,11 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#7875 item 3: on the built list only, when the person last viewed each task (engine/taskseen.js, #6947), so
          an agent can tell a built task the person has not looked at since from one seen and not yet acted on. Per built
          row: one small file read and projectborn's cached check. */
-      const taskseen = listOnly === 'built' ? require('./engine/taskseen') : null;
+      /* kosmos#11206 item 2: and on the plain list the CLIs print (order=state, every group), on its built rows only, so
+         a row that says how long it has been built can say nobody has looked. */
+      const taskseen = listOnly === 'built' || (listOrder && !listOnly) ? require('./engine/taskseen') : null;
       const seenOf = (t) => {
-        if (!t) return t;
+        if (!t || (listOnly !== 'built' && (t.isClosed === true || typeof t.builtAt !== 'string' || !t.builtAt))) return t;
         let at = null;
         try { at = t.projectId ? taskseen.seenAt(t.projectId, t.number) : null; } catch { at = null; }
         return Object.assign({}, t, { seenByPerson: at });
@@ -31658,11 +31661,11 @@ const server = http.createServer(async (req, res) => {
         return;
       }
     }
-    const act = (why, replacedBy, withBuilt = false, notRun = false) => {
+    const act = (why, replacedBy, withBuilt = false, notRun = false, noLongerNeeded = false) => {
       try {
         /* #6157: a reopen records who put it back (the person from the screen, or the agent its token named; an agent
            that sends no token stays unnamed, as above) and why. #6923: a close may name the task that replaced it. */
-        const t = taskAct[3] === 'close' ? tasks.close(id, taskAct[2], { replacedBy, withBuilt, wantLeft: true, notRun, closedBy: actor })
+        const t = taskAct[3] === 'close' ? tasks.close(id, taskAct[2], { replacedBy, withBuilt, wantLeft: true, notRun, noLongerNeeded, closedBy: actor })
           : tasks.reopen(id, taskAct[2], { by: actor, person: isViaScreen(req, {}), why });
         // Close and reopen change what the assignee's block should list, so
         // the block follows the record. Non-gating.
@@ -31713,8 +31716,8 @@ const server = http.createServer(async (req, res) => {
           if (!body || typeof body !== 'object' || Array.isArray(body)) {
             sendJson(res, 400, { error: 'we could not read that request, so the task was not closed' }); return;
           }
-          if (Object.keys(body).some((k) => k !== 'replacedBy' && k !== 'withBuilt' && k !== 'notRun')) {
-            sendJson(res, 400, { error: 'a close takes only replacedBy (the number of the task that replaced it), withBuilt or notRun, so the task was not closed' }); return;
+          if (Object.keys(body).some((k) => k !== 'replacedBy' && k !== 'withBuilt' && k !== 'notRun' && k !== 'noLongerNeeded')) {
+            sendJson(res, 400, { error: 'a close takes only replacedBy (the number of the task that replaced it), withBuilt, notRun or noLongerNeeded, so the task was not closed' }); return;
           }
           // kosmos#7514: withBuilt (also close its built subtasks) is true or false, never a word that reads as either.
           if (body.withBuilt !== undefined && typeof body.withBuilt !== 'boolean') {
@@ -31727,11 +31730,18 @@ const server = http.createServer(async (req, res) => {
           if (body.notRun === true && (body.withBuilt === true || (body.replacedBy !== undefined && body.replacedBy !== null))) {   // kosmos#8301: as the CLIs refuse it
             sendJson(res, 400, { error: 'a task closed as not run does not take a replacement or its built subtasks, so the task was not closed' }); return;
           }
+          // kosmos#11206: noLongerNeeded (delivered, and its use has passed), the same two rules as notRun.
+          if (body.noLongerNeeded !== undefined && typeof body.noLongerNeeded !== 'boolean') {
+            sendJson(res, 400, { error: 'noLongerNeeded has to be true or false, so the task was not closed' }); return;
+          }
+          if (body.noLongerNeeded === true && (body.notRun === true || body.withBuilt === true || (body.replacedBy !== undefined && body.replacedBy !== null))) {
+            sendJson(res, 400, { error: 'a task closed as no longer needed does not take another reason or its built subtasks, so the task was not closed' }); return;
+          }
           if (body.withBuilt === true && body.replacedBy !== undefined && body.replacedBy !== null) {
             sendJson(res, 400, { error: 'a task closed as replaced does not take its built subtasks: close them on their own, so the task was not closed' }); return;
           }
         }
-        act('', body && typeof body === 'object' ? body.replacedBy : undefined, body && typeof body === 'object' && body.withBuilt === true, body && typeof body === 'object' && body.notRun === true);
+        act('', body && typeof body === 'object' ? body.replacedBy : undefined, body && typeof body === 'object' && body.withBuilt === true, body && typeof body === 'object' && body.notRun === true, body && typeof body === 'object' && body.noLongerNeeded === true);
       }).catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
       return;
     }
@@ -36235,6 +36245,30 @@ function start(port = PORT) {
         } catch { /* best-effort, like the repeat-due tell */ }
       }, 60000);
       if (duePassedTick && typeof duePassedTick.unref === 'function') duePassedTick.unref();
+      /* kosmos#11206 item 1: built work the person has not opened for two weeks is told once to its builder, and to the
+         agents it waits on for a review (engine/builtunseentell.js holds the rules and is tested there). Nobody asked for
+         this line, so it waits for the Prompter, as the hold-stale tell does. */
+      const BUILT_UNSEEN_BOOK = new Map();
+      const BUILT_UNSEEN_IDLE = new Map();
+      const builtUnseenTick = setInterval(() => {
+        try {
+          const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
+          if (!allowed || heartbeatSetting.read().on !== true) return;
+          const projs = projects.readAll();
+          const unseen = builtunseentell.owed(projs);
+          if (!unseen.length) return;
+          builtunseentell.sweep({
+            projects: projs, items: unseen, roster: safeRoster(), now: Date.now(), recentTyped: TELL_TYPED, allowed,
+            limit: (() => { try { return limits.read(); } catch { return limits.DEFAULTS; } })(),
+            sent: AGENT_NUDGE_SENT, book: BUILT_UNSEEN_BOOK, idleSeen: BUILT_UNSEEN_IDLE,
+            idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
+            deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
+            DELIVERY: chat.DELIVERY,
+            log: (x) => { TELL_TYPED.set(x.holder, Date.now()); process.stdout.write(`built-unseen tell: task #${x.task} (${x.project}) to ${x.holder} reached=${x.reached} delivery=${x.delivery} try ${x.tries}\n`); },
+          });
+        } catch { /* best-effort, like the due-passed tell */ }
+      }, 60000);
+      if (builtUnseenTick && typeof builtUnseenTick.unref === 'function') builtUnseenTick.unref();
       /* kosmos#9514: a repeating task somebody else closed is told to each holder once (engine/repeatendtell.js). */
       const REPEAT_END_BOOK = new Map();
       const REPEAT_END_IDLE = new Map();

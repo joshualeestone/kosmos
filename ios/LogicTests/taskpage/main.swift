@@ -265,6 +265,12 @@ check(Board.activityPhrase(["kind": "due-passed-told", "dueDate": "2026-11-28", 
       "a passed due date, the holder not reached")
 check(Board.activityPhrase(["kind": "due-passed-told", "told": "dana"], name: { _ in "Dana" }) == "Its due date passed; Dana was told",
       "a passed due date with no date recorded")
+// kosmos#11206: built work nobody opened, told to its builder; and a close as delivered and no longer needed.
+check(Board.activityPhrase(["kind": "built-unseen-told", "told": "dana", "reached": true], name: { _ in "Dana" }) == "Built two weeks ago or more, and no record of you opening it since; Dana was told",
+      "built and not opened, the builder told")
+check(Board.activityPhrase(["kind": "built-unseen-told", "told": "dana", "reached": false], name: { _ in "Dana" }) == "Built two weeks ago or more, and no record of you opening it since; Kosmos could not reach Dana",
+      "built and not opened, the builder not reached")
+check(Board.activityPhrase(["kind": "closed", "noLongerNeeded": true], name: { _ in nil }) == "Closed: delivered, and no longer needed", "closed as no longer needed")
 
 section("the page's model, against a fake Mac")
 // kosmos#7751: on the main actor, as the model is. Unisolated, asyncSend ran on another thread (Swift 5 mode runs a
@@ -1680,6 +1686,7 @@ do {
     check(one(#","closedHow":"change""#)?.stateLine(roster: [:]) == "Open", "an open task was not closed any way")
     check(one(shut + #","closedUnrun":true"#)?.stateLine(roster: [:]) == "Closed, not run" && one(#","closedUnrun":true"#)?.stateLine(roster: [:]) == "Open" && one(shut + #","closedUnrun":true,"replacedBy":3"#)?.stateLine(roster: [:]) == "Replaced by task 3", "closed, not run; replaced before it")
     check(one(shut + #","closedUnrun":true,"progress":{"done":2,"total":2,"closed":true}"#)?.stateLine(roster: [:]) == "Closed, not run", "and before the parts' count")
+    check(one(shut + #","closedNoLongerNeeded":true"#)?.stateLine(roster: [:]) == "Delivered, no longer needed" && one(#","closedNoLongerNeeded":true"#)?.stateLine(roster: [:]) == "Open", "closed as delivered and no longer needed (kosmos#11206)")
     check(one(shut + #","replacedBy":3"#, others: #",{"number":9,"replacedBy":1,"closedAt":"2026-11-24T15:00:00.000Z"}"#)?.stateTasks == [3, 9] && one(shut + #","replacedBy":9"#, others: #",{"number":9,"replacedBy":1,"closedAt":"2026-11-24T15:00:00.000Z"}"#)?.stateTasks == [9] && one(#","replacedBy":3"#)?.stateTasks == [] && one("")?.stateTasks == [], "the tasks its state names")
     // Every event's words are the board's: its own tkActPhrase is run on engine/taskactphrase.test.js's events, which hold every
     // kind it knows, and the phone's are compared with it.

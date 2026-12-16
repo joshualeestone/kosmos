@@ -645,7 +645,7 @@ function writeParts(projectId, n, fn, { dropBuilt = false, by = null } = {}) {
     const closedNow = progressOf(changed).closed;
     const forWork = typeof dropBuilt === 'function' ? !!dropBuilt() : !!dropBuilt;
     if (closedNow && !progressOf(t).closed) setClosedHow(changed, t, p);   // kosmos#8552: as setClosed, before the mark goes
-    if (!closedNow) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514
+    if (!closedNow) { delete changed.closedHow; delete changed.repeatEnded; delete changed.closedNoLongerNeeded; }   // kosmos#9514
     if ((forWork || closedNow) && t.builtAt) {
       if (closedNow) keepDeliveredOnClose(changed, t);   // kosmos#10880 review 3: a task closed by its last part keeps its files too
       changed = withoutBuilt(changed);
@@ -1923,12 +1923,12 @@ function builtUnder(p, top) {
  * and every other caller cost what they did. A close as replaced
  * does neither: that round's work was superseded, not done. A subtask that cannot be closed stops the rest: the parent
  * is closed either way, and `closedWith` and `builtLeft` say how far it got. */
-function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = false, notRun = false, closedBy = null } = {}) {
+function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = false, notRun = false, noLongerNeeded = false, closedBy = null } = {}) {
   const by = replacedByValue(replacedBy);
   const asked = by === null && (withBuilt === true || wantLeft === true);
   const snapshot = asked ? (projects.readAll() || []).find((x) => x && x.id === projectId) : null;   // raw: no claim join
   const built = snapshot ? builtUnder(snapshot, Number(n)) : [];
-  const closed = setClosed(projectId, n, new Date().toISOString(), { closedBy }, { replacedBy: by, notRun: notRun === true });
+  const closed = setClosed(projectId, n, new Date().toISOString(), { closedBy }, { replacedBy: by, notRun: notRun === true, noLongerNeeded: noLongerNeeded === true });
   // A close asked withBuilt always answers closedWith (empty when none went), so a CLI can tell a board that never read
   // the ask (older than #6923 ignores the body and closes it as done) from one that had nothing to take (round 6).
   const wb = by === null && withBuilt === true ? { closedWith: [] } : {};
@@ -1979,7 +1979,7 @@ function markRepeatEnded(changed, was, by) {
     ...(typeof by === 'string' && by ? { by } : {}) };
 }
 
-function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyIfBuilt = false, notRun = false } = {}) {
+function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyIfBuilt = false, notRun = false, noLongerNeeded = false } = {}) {
   let changed;
   let replacedNew = false;   // #6923: an already-closed task newly marked replaced records that too
   let notRunNew = false;
@@ -2039,6 +2039,18 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
           + ', so it ran: it cannot be ' + (before ? 'marked never run. It stays closed as it is' : 'closed as never run. Close it without --not-run') + replacedWay);   // review 4: a closed one has nothing left to close; review 5: closed as progressOf reads it (all its parts closed counts)
       }
     }
+    /* kosmos#11206 item 3 (feedback): delivered, and its use has passed (made for an event that is over). It counts as done.
+       Only when something on record says the work was done: the task's own record, a finished part or a finished subtask.
+       Otherwise "no longer needed" would record work nobody did as done, which is what --not-run is for. Only for a task
+       still open: a reason already recorded by an earlier close is not rewritten. */
+    if (noLongerNeeded) {
+      if (before) throw new Error('task ' + t.number + ' is closed already, so why it closed stays as it is');
+      const kids = treeOf(p).progress(t.number);
+      if (!ranOnRecord(t).any && !partsOf(t).some((x) => x && x.closedAt) && !(kids.done > kids.unrun)) {
+        throw new Error('nothing on task ' + t.number + ' says its work was done, so it cannot be closed as delivered. Mark it built first if it was, or close it with --not-run if it never ran');
+      }
+      changed.closedNoLongerNeeded = true;
+    }
     if (notRun && t.closedAt) changed.closedAt = t.closedAt;   // kosmos#8301: as for replaced, marking a closed task keeps when it finished
     const after = progressOf(changed).closed;
     if (before !== after) transition = after ? 1 : -1;
@@ -2053,6 +2065,7 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     /* Replaced, and its record says it ran: not "never run". Never over a not-run mark already there (from --not-run,
        or from an earlier replace): a replace does not take one back. */
     else if (after && replacedNew && t.closedUnrun !== true) changed.closedUnrun = false;
+    if (!after || closedAt === null || replacedBy !== null || notRun) delete changed.closedNoLongerNeeded;   // kosmos#11206: a reopen clears it, and a later reason takes its place
     if (!after || closedAt === null) delete changed.closedUnrun;   // a reopen clears it, also when the parts still read closed
     if (!before && after) setClosedHow(changed, t, p);   // kosmos#8552: read before the built mark goes (below)
     if (!after) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514: reopened, so nothing to tell about its end
@@ -2076,7 +2089,7 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
   /* kosmos#10424: the agent whose token closed it (the close route's actor), so its day summary counts the close. Never
      set for the person, the page or an unnamed caller, as a reopen's `by` (#6157). */
   const closer = typeof said.closedBy === 'string' && said.closedBy ? { by: said.closedBy } : {};
-  if (transition) taskchat.record(projectId, changed.number, transition > 0 ? { kind: 'closed', ...(replacedBy !== null ? { replacedBy } : {}), ...(notRun ? { notRun: true } : {}), ...viaParent, ...closer } : { kind: 'reopened', ...said });   // #6157, #6923
+  if (transition) taskchat.record(projectId, changed.number, transition > 0 ? { kind: 'closed', ...(replacedBy !== null ? { replacedBy } : {}), ...(notRun ? { notRun: true } : {}), ...(noLongerNeeded ? { noLongerNeeded: true } : {}), ...viaParent, ...closer } : { kind: 'reopened', ...said });   // #6157, #6923
   else if (replacedNew) taskchat.record(projectId, changed.number, { kind: 'replaced', replacedBy, ...closer });   // #6923: closed earlier, replaced now
   else if (notRunNew) taskchat.record(projectId, changed.number, { kind: 'not-run', ...closer });   // kosmos#8301: closed earlier, marked as never run now
   if (heldDropped) taskchat.record(projectId, changed.number, { kind: 'hold-cleared', via: 'close' });
@@ -3904,7 +3917,7 @@ function lastActivityOf(projectId, task, readAlready) {
          happened for a day); one sent is, since work went out to an agent (confirmed or not). #6209: nor is its note that
          an owner was asked about a held task's hold (the task did not move). #8581: nor is its note that a holder was told
          a run is due (a stopped repeat must keep reading as stopped). */
-      for (const e of events) if (!(e && (e.kind === 'missed' || e.kind === 'kept-dropped' || e.kind === 'hold-stale' || e.kind === 'due-told' || e.kind === 'wake-met' || e.kind === 'wake-told' || e.kind === 'due-passed-told'))) consider(e && e.at);   // kosmos#9436 too (a due date told as passed); kosmos#8669: the board's own wake rows
+      for (const e of events) if (!(e && (e.kind === 'missed' || e.kind === 'kept-dropped' || e.kind === 'hold-stale' || e.kind === 'due-told' || e.kind === 'wake-met' || e.kind === 'wake-told' || e.kind === 'due-passed-told' || e.kind === 'built-unseen-told'))) consider(e && e.at);   // kosmos#9436 too (a due date told as passed); kosmos#8669: the board's own wake rows
     }
   }
   return newest;
