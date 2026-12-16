@@ -18,9 +18,10 @@ through a rollback and an in-app update; one plain launch of Kosmos.exe put it b
   steps and prints one JSON line (`done`, and each step's problem or null). The three steps move into one shared
   `RegisterHere`, used by a launch (`RefreshWindowsRegistration`) and by the flag, so the two cannot drift.
   Kosmos.exe rebuilt and signed; `verify-launcher.ps1` OK.
-- engine/win32registration.js (new) + one guarded call at board start in server.js, beside the #1765 run-folder check:
-  the board that owns the install runs its own Kosmos.exe with the flag, bounded (30 s), hidden, with an env guard
-  (KOSMOS_REGISTRATION_RUNNING) so a board started by that run never runs it again; the answer goes to board.log.
+- engine/win32registration.js (new) + one guarded call in server.js's `start().then(...)`, once the board answers on
+  its port (with a `.catch`; the step never rejects): the board that owns the install runs its own Kosmos.exe with the
+  flag, bounded (30 s), hidden, with an env guard (KOSMOS_REGISTRATION_RUNNING) so a board started by that run never
+  runs it again; the answer goes to board.log.
 
 ## Decisions
 - The launcher does the work, not node: the Path rules (read unexpanded, keep the value kind, never setx, the entry
@@ -49,7 +50,11 @@ through a rollback and an in-app update; one plain launch of Kosmos.exe put it b
   does not take it, so it would not close this; making the uninstall take it is a change to the uninstall, beyond this
   card. What would change it: an entry found after an uninstall, traced to this step.
 - A plain Kosmos.exe launch now registers twice: once in its own launch duties, then again when the board it starts
-  runs this step. Harmless (the steps change nothing the second time) at the cost of one more short run.
+  runs this step. Harmless (the steps change nothing the second time) at the cost of one more short run. The two can
+  also run at the same moment (a newer zip launched updates the install, and its installed Kosmos.exe registers while
+  the new board runs this step). Both write the same values, so the result is the same; two saves of the Start menu
+  shortcut at once can make one fail with a sharing error, which shows only as a problem line in board.log or the
+  launch's console, and the other save has written the same shortcut.
 - Run at EVERY board start, not once per version: the step is idempotent (the shortcut is skipped when unchanged since
   #11106, the Path is written only when it changes, the Apps entry is rewritten as every launch already does), and a
   per-version marker would be one more piece of state to get wrong. Cost: one short Kosmos.exe run per board start.
@@ -66,7 +71,8 @@ through a rollback and an in-app update; one plain launch of Kosmos.exe put it b
   reads UTF-16 only.
 - tools.win-registration-10482.test.js: Main answers the flag before the console, the #1765 check and the uninstall,
   and its branch does nothing else; the answer checks the build and the folder before registering; one shared
-  RegisterHere with the Path step after the Apps entry; the board calls the step beside the #1765 check inside a try;
+  RegisterHere with the Path step after the Apps entry; the board calls the step once, inside start().then after it
+  answers on its port, in a try with a .catch (the control: this test fails on the earlier boot-block placement);
   the flag is spelled alike in both; the built launcher refuses in a non-build folder in one JSON line and writes
   nothing (Windows only). Control: the 5 launcher tests fail on main's launcher.
 - tools.win-installer-native.test.js #5358: reads the step order in RegisterHere, and the launch must call it.
