@@ -695,6 +695,15 @@ class RoomsLogicTest {
         assertEquals("a session with no name is said as it is", "Posted. zed $notYet", heldAnswer(""""id":"m9","outcomes":{"zed":"held"}""").held?.said)
     }
 
+    /** The board's own answer for a held post (server.js, kosmos#10782) also says the hold in `ambiguousNote`, for a phone
+     *  that reads only that: the hold is said once, and another note beside it is kept. */
+    @Test fun theBoardsOwnHeldNoteIsNotSaidTwice() {
+        val own = "Posted. Eli has not got it yet: Kosmos passes it on as soon as it can, usually once you have answered what is on its screen."
+        assertEquals("Posted. Eli $notYet", heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"$own","noteIsHeld":true""").held?.said)
+        assertEquals("Posted. Eli $notYet Two match.",
+            heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"Two match. Eli has not got it yet: Kosmos passes it on.","pageNote":"Two match."""").held?.said)
+    }
+
     @Test fun eachReadTakesTheHeldLineBackAsThePostReachesThem() {
         val t = heldAnswer(""""id":"m9","outcomes":{"dana":"placed","eli":"held"}""").held!!
         fun step(rows: List<Row>, shown: String? = t.said) = Rooms.heldStep(t, shown, rows, heldNames)

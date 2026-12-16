@@ -552,12 +552,12 @@ class RoomsPoller(
      * (the cookie jar, say) comes out of here; [submit] is the caller that reads it as unsure.
      */
     suspend fun post(mac: String, project: String, text: String): Rooms.PostResult {
+        val who = names   // this room's, taken before anything waits: another room may be open when the answer comes
         if (text.trim().length > Rooms.postMax) return Rooms.PostResult.Refused(Rooms.tooLong)
         if (text.isBlank()) return Rooms.PostResult.Refused(nothingToPost)
         val session = cookie(mac) ?: return Rooms.PostResult.Refused(notConnected)
         val request = Rooms.postRequest(mac, project, text, session)
             ?: return Rooms.PostResult.Refused(notConnected)
-        val who = names   // this room's, taken before the send: another room may be open when the answer comes
         val reply = send(request)
         val result = Rooms.postResult(reply.status, reply.body, who)
         if (result is Rooms.PostResult.Posted && _room.value?.project == project) wake()
