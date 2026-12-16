@@ -1080,7 +1080,8 @@ function noteAutoEndedAlive(code, o) {
   let rec = null;
   if (file) { try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none */ } }
   // kosmos#10255: the stamp before the record goes, or the next board life has nothing to hold from (a crash between
-  // the two then leaves a hold, never neither). The Windows witness passes no exit code, which counts as a failure.
+  // the two then leaves a hold, never neither). The Windows witness passes no exit code (null), which counts as a
+  // failure: keepAliveFailure treats only code === 0 as success, so null writes the stamp.
   keepAliveFailure(rec, code, windows ? (autoFailedAt || Date.now()) : undefined);
   if (file) { try { fs.unlinkSync(file); } catch { /* none */ } }
   const to = rec && rec.to ? ' to ' + rec.to : '';
@@ -1982,7 +1983,12 @@ function armWindowsHelperWitness(owner, opts, token) {
        update names none and keeps reading the journal it just wrote, as before. */
     const refused = j.state === 'finished' && j.outcome === 'not-started' && (!token || j.token === token);
     noteAttemptEnd(owner, null, refused ? helperRefusalSentence(j) : 'the update helper stopped before it could stop the board');
-    if (opts && opts.auto) { autoFailedAt = Date.now(); try { noteAutoEndedAlive(null, { windowsWitness: true }); } catch { /* best effort: the in-memory hold still applies */ } }   // kosmos#9987
+    if (opts && opts.auto) {
+      autoFailedAt = Date.now();
+      // kosmos#9987: remove the automatic record and keep the hour's hold in its stamp. Best effort: the in-memory hold
+      // above still applies if it throws.
+      try { noteAutoEndedAlive(null, { windowsWitness: true }); } catch { /* the in-memory hold still applies */ }
+    }
   }, windowsHelperWitnessMs());
   if (t && typeof t.unref === 'function') t.unref();
   return t;
