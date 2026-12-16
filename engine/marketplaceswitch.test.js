@@ -1,8 +1,9 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
- * The marketplace switch (kosmos#10403 slice B). Default OFF with no file, ON survives a restart, an unreadable or
- * malformed file reads OFF and not ok, and a write repairs it. Sandboxed data root before the require.
+ * The marketplace switch (kosmos#10403 slice B). Default ON with no file (kosmos#11111), ON and OFF survive a
+ * restart, an unreadable or malformed file reads OFF and not ok, and a write repairs it. Sandboxed data root before
+ * the require.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -27,11 +28,13 @@ test('#10403: the file is under the sandboxed data root', () => {
   assert.ok(sw.FILE.startsWith(SANDBOX), sw.FILE);
 });
 
-test('#10403: no file reads OFF (off until Josh says), and ok', () => {
-  assert.deepEqual(sw.read(), { on: false, ok: true });
+test('#11111: no file reads ON, and ok', () => {
+  assert.deepEqual(sw.read(), { on: true, ok: true });
 });
 
 test('#10403: ON and OFF are kept, and survive a restart', () => {
+  assert.equal(sw.setOn(false).ok, true);   // kosmos#11111: no file reads on, so ON starts from a kept off
+  assert.deepEqual(restarted().read(), { on: false, ok: true });
   assert.equal(sw.setOn(true).ok, true);
   assert.deepEqual(restarted().read(), { on: true, ok: true });
   assert.equal(sw.setOn(false).ok, true);

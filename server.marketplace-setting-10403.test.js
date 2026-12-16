@@ -42,9 +42,11 @@ const put = async (body, headers = {}) => {
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 
-test('#10403: GET reads OFF with no file, and follows the file with no restart', async () => {
+test('#10403 #11111: GET reads ON with no file, keeps a saved off, and follows the file with no restart', async () => {
   fs.rmSync(sw.FILE, { force: true });
-  assert.deepEqual(await get(), { on: false, ok: true });
+  assert.deepEqual(await get(), { on: true, ok: true });
+  sw.setOn(false);
+  assert.deepEqual(await get(), { on: false, ok: true }, 'a saved off did not stay off');
   sw.setOn(true);
   assert.deepEqual(await get(), { on: true, ok: true });
   fs.writeFileSync(sw.FILE, '{bad');
@@ -52,7 +54,8 @@ test('#10403: GET reads OFF with no file, and follows the file with no restart',
 });
 
 test('#10403: PUT sets it, refuses anything but true or false, and refuses an agent', async () => {
-  fs.rmSync(sw.FILE, { force: true });
+  sw.setOn(false);   // kosmos#11111: no file reads on, so PUT on starts from off or it proves no write
+  assert.deepEqual(sw.read(), { on: false, ok: true });
   assert.deepEqual((await put({ on: true })).body, { on: true, ok: true });
   assert.deepEqual(sw.read(), { on: true, ok: true });
   assert.equal((await put({ on: 'yes' })).status, 400);
