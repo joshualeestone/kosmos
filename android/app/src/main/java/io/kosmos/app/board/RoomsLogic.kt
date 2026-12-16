@@ -138,7 +138,8 @@ object Rooms {
 
     // MARK: kosmos#10064 the room's needs-you notice (the iPhone's needsNotice, the board's pjNeedsNotice)
 
-    /** The board's reason and action words by the route's reason (PJ_NEEDS_WHY); "held" is a question held (#7916). */
+    /** The board's reason and action words by the route's reason (PJ_NEEDS_WHY); "held" is a question held (#7916). Change both together:
+     *  android.needswhy-11213.test.js holds this to the board's table. */
     val needsWhy: Map<String, Pair<String, String>> = mapOf(
         "question" to ("Waiting for your answer." to "Answer"),
         "held" to ("Held until you are back." to "Answer"),
