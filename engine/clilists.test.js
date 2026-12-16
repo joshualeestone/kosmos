@@ -295,3 +295,23 @@ test('#11022: the rows the route really sends read as intended (teamseed.list on
   assert.equal(lines[2], '      Pays bills.');
   assert.deepEqual(lines.slice(3), ['', 'Personal and family:', '  trip  Trip Planner  (1 agent)', '      Plans a trip.']);
 });
+
+test('kosmos#11295: a switched-off swarm says it is paused under its row, whatever its card\'s word; nobody else does', () => {
+  const card = (swarm, more = {}) => ({ name: 'Ada', role: 'R', state: 'idle', cardWord: 'Idle', isNamedOurs: true, swarm, ...more });
+  const said = (c) => agentLines([rosterRow(c)]).lines.slice(1);
+  assert.deepEqual(said(card({ active: false, pausedBecause: 'limit' })),
+    ['  paused, so messages to it are refused: it reached today\'s token limit and starts again tomorrow, or when the person sets it to Active']);
+  assert.deepEqual(said(card({ active: false, pausedBecause: 'stopped' })), ['  paused, so messages to it are refused: it was stopped, until the person sets it to Active']);
+  assert.deepEqual(said(card({ active: false, pausedBecause: 'person' })), ['  paused, so messages to it are refused: until the person sets it to Active']);
+  // A reason this build does not know, or none, is still a pause: msg refuses it all the same.
+  for (const because of [null, undefined, 'constructor', 'later-reason']) {
+    assert.equal(rosterRow(card({ active: false, pausedBecause: because })).paused, 'person', String(because));
+  }
+  // CONTROLS: an active swarm, an ordinary agent, and a stranger's session that shares the name.
+  for (const c of [card({ active: true, pausedBecause: null }), card(null), card({ active: false, pausedBecause: 'limit' }, { isNamedOurs: false })]) {
+    assert.equal(rosterRow(c).paused, undefined);
+    assert.deepEqual(said(c), []);
+  }
+  // A word off the wire that is not one of ours prints nothing.
+  assert.deepEqual(agentLines([{ name: 'Ada', state: 'Idle', paused: 'toString' }]).lines.length, 1);
+});
