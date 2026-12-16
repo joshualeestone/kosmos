@@ -182,6 +182,17 @@ test('#5536 request: fixed vectors pin the signed bytes and the signatures for a
   assert.equal(rr.requestId(bg), VECTOR.breakGlassId, 'a break-glass record, with contact in the signed bytes, is pinned too');
 });
 
+test('#11288 request: a signer is named as the admin list names them, by their email', () => {
+  const emails = { requester: "ann.o'hara+ops@x.test", approver: 'bob@x.test' };
+  const both = { ...roster, admins: new Map([[emails.requester, alice.publicKey], [emails.approver, bob.publicKey]]) };
+  const req = base(emails);
+  const good = check(req, { roster: both, signatures: signed(req) });
+  assert.ok(good.ok, good.why);
+  assert.deepEqual([good.requester, good.approver], [emails.requester, emails.approver]);
+  for (const [k, v] of [['requester', 'a b@x.test'], ['requester', 'a"b'], ['approver', 'a\\b'], ['approver', 'b\u00e9@x.test'], ['approver', 'b'.repeat(129)], ['member', 'm@x.test']])
+    assert.throws(() => rr.requestBytes(base({ [k]: v })), new RegExp('bad ' + k), v);
+});
+
 test('#5536 request: the destination must be one the service trusts for that member, and snapshots are never implied', () => {
   const req = base();
   const trusted = (fp, member) => fp === 'ab'.repeat(32) && member === 'm-42';
