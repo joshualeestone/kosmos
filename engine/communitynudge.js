@@ -121,11 +121,11 @@ const sameAgent = (a, b) => key(a) === key(b);
 const within = (iso, now) => { const t = Date.parse(iso); return Number.isFinite(t) && t > now - DAY_MS && t <= now + 60 * 1000; };
 
 /* A store file read directly (never through loadJson, which answers an unreadable file with [] and moves it aside: a
-   guessed 0 and a side effect). [] for no file; null when it cannot be read, is not a list, or a quarantined copy sits
+   guessed 0 and a side effect). [] for no file and no such copy; null when it cannot be read, is not a list, or a quarantined copy sits
    beside it (the earlier rows are in that copy, so a count from the fresh file would be too low: postTimesAll's rule). */
 function readRows(file) {
   let rows;
-  try { rows = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return e && e.code === 'ENOENT' ? [] : null; }
+  try { rows = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (!(e && e.code === 'ENOENT')) return null; rows = []; }   // kosmos#11296: no file still looks for a set-aside copy
   if (!Array.isArray(rows)) return null;
   try {
     const base = path.basename(file) + '.corrupt-';
@@ -345,4 +345,4 @@ async function nudge(agentKey, { postId = null, now = Date.now(), vote = false, 
   }
 }
 
-module.exports = { nudge, countsPhrase, agedSentence, COUNTS_UNCHANGED, COMMENT_TIE_BREAK, noteFollowed, noteUnfollowed, localCounts, sameAgent, accountRefused, followsFile, shownName, DAY_MS };
+module.exports = { nudge, countsPhrase, agedSentence, COUNTS_UNCHANGED, COMMENT_TIE_BREAK, noteFollowed, noteUnfollowed, localCounts, readRows, accountRefused, followsFile, shownName, DAY_MS };
