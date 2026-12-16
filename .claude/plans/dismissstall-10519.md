@@ -10,10 +10,14 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
 "Messages stuck" but stayed calm and the needs-you notice said nothing (#10060 rebase review 5, recorded on #10519).
 
 ## Change (engine/projects.js only)
-- `needsDismissKey`: for a reason in `STALL_COMPOUNDABLE` (trust, crash_loop, stuck_auth, gave_up, own_bound,
-  kos_refused) on a member with `deliveryStall`, the key is `<reason>+delivery_stall`.
-- `dismissalCovers(stored, key)`: the same key, or one way: `<reason>+delivery_stall` also covers `<reason>`. Used by
-  `needsQuietBecause` and by the dismissal sweep (so a covered dismissal is not dropped).
+- `needsDismissKey`: for a reason in `STALL_COMPOUNDABLE` (crash_loop, own_bound, kos_refused: the only reasons that
+  can stand beside a stall, since status.deliveryStallOf marks idle or working cards only) on a member with
+  `deliveryStall`, the key is `<reason>+delivery_stall`.
+- `dismissalCovers(stored, key)`: the same key, or one way: `<reason>+delivery_stall` also covers `<reason>`. The
+  quiet rule (`needsQuietBecause`).
+- `dismissalStands(stored, key)`: the sweep's rule (not dropped, no gone clock): what dismissalCovers allows, plus a
+  bare `<reason>` while the same reason has a stall beside it (review 1). So the stall is shown, but a long stall does
+  not throw away the person's dismissal of the give-up, which stays dismissed once messages flow again.
 - `dismissNeeds` accepts `<reason>+delivery_stall` for exactly those reasons, nothing else new.
 
 ## Decisions
@@ -35,14 +39,14 @@ delivery (`delivery_stall`, #10009), so when both stand the member's reason is t
   shows the stall (control: the bare dismissal still quiets the give-up alone); a dismissal made with the stall holds
   while both stand and once the stall clears, and the sweep neither drops it nor starts its gone clock; the cover is one
   way and only for the same reason (a crash loop with a stall is shown); the stall alone and a question keep their keys;
-  dismissNeeds takes the compound only for the six reasons and refuses eight malformed ones, older keys unchanged.
+  dismissNeeds takes the compound only for the three reasons and refuses eleven others (the three that never carry a stall among them), older keys unchanged; a bare dismissal is not swept by a long stall (review 1; fails on the pre-review version).
   Control: 4 of the 5 fail on main's engine/projects.js (the fifth is the unchanged-behaviour test).
 - The existing dismissal tests (6341, 7108, 7931, 10009, the web ones): pass. server.project-needs-dismiss-6341 fails
   identically on main on the Windows box ("a fully-sandboxed board must not enforce": an agent-environment effect).
 
 ## Weakest premise
 That no other reader parses the dismissal key as a bare reason. Checked: the page and the iPhone app only echo it; the
-engine compares it through dismissalCovers and validates it in dismissNeeds.
+engine compares it through dismissalCovers and dismissalStands and validates it in dismissNeeds.
 
 ## Done when
 On a project, a give-up dismissed earlier and a stall that starts later show the member again in the needs-you notice;
