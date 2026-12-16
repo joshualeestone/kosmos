@@ -20,7 +20,9 @@ an unconfirmed sign-out are kept for the second try. A remote session may ask fo
 
 **Guard:** Claude reads its own folders whatever Kosmos's settings say, so a test board could have signed out the real person. The
 engine runs the real logout only on a board started for real, with no data folder of its own, on this account's real home, not on a
-dry run and not under the test runner. Anything it cannot read answers no.
+dry run and not under the test runner. Anything it cannot read answers no. A normal install
+sets no data folder of its own (`install/setup.sh` sets one only when Kosmos is installed in another place), so only such an install is
+refused.
 
 **Rejected:** deleting the sign-in file ourselves (on a Mac it is in the Keychain); signing out on every Remove (#2684).
 

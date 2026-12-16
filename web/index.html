@@ -35663,6 +35663,7 @@ async function paintAccounts(opts) {
        at once would move the rows below from under the pointer, and their button would get no click. */
     let pressing = false;
     const soPress = () => {
+      if (btn.isConnected === false) { document.removeEventListener('mousedown', soPress, true); return; }   // the list was painted again
       pressing = true;
       document.addEventListener('mouseup', () => { pressing = false; if (!armed) soBox.hidden = true; }, { once: true, capture: true });
     };
@@ -35942,6 +35943,7 @@ async function paintAccounts(opts) {
           btn.focus({ preventScroll: true });
           return;
         }
+        if (!res.ok && out && out.unlisted) await paintAccounts();   // kosmos#11291: refused, and the account left the list anyway; painted before the sentence, as below
         if (!res.ok) throw new Error((movedSaid ? movedSaid + ' ' : '') + ((out && out.error) || 'We could not remove that account.'));   // kosmos#10943 review 3: what moved is still said
         stopFor = null;
         /* 🛑 THE REPAINT MUST COME FIRST, AND THIS ORDER IS THE WHOLE
@@ -36031,6 +36033,7 @@ async function paintAccounts(opts) {
            real defect hiding behind it: the confirm was sighted-only until
            `armLabel` above started carrying the state into the accessible name. */
         if (btn.focus) btn.focus({ preventScroll: true });
+        if (btn.isConnected === false) { const l = document.getElementById('set-accounts'); if (l && l.focus) l.focus({ preventScroll: true }); }   // its row is gone
       }
     });
   }
