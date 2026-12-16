@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: builtunseen-11206
-diff_hash: 4b456c701fff0583e0159375d4a946cd8c2f9a0ec2e82198393b9cd738d21028
+diff_hash: f7217e2dfebfad9f2056a63f04655c8c28c050c9cda3ad9576992d2b85eff085
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-16T01:09:12Z
+timestamp: 2026-12-16T02:24:03Z
 iterations: 5
 converged: true
 ---
@@ -60,3 +60,5 @@ Not tested: the minute timer in server.js itself, and its Prompter gate. They ar
 **Reviewer model:** sonnet
 Scope: 2f0a068474 only, the test edits after the wide run.
 - [NIT] the plain list's bare built tag, for a task the person has seen, is not pinned in full through the command --> ACCEPTED: the engine test and a "not seen" check on the command cover it
+
+Rebased on main at 12-15 20:17 CST, every commit identical by range-diff. On the rebased tree, 903 test files: 9838 tests, 9806 passed, 0 failed, 32 skipped. The commits named above are from before the rebase.
