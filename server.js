@@ -31599,7 +31599,18 @@ const server = http.createServer(async (req, res) => {
       // kosmos#9142: each occurrence in words too, as each event is (the CLIs print them).
       const { occurrenceWords } = require('./engine/taskrepeat');
       const occ = occurrencesFor(everyProject).map((o) => Object.assign({}, o, { words: occurrenceWords(o, nameOf) }));
-      sendJson(res, 200, { events: events.map((ev) => Object.assign({}, ev, { words: phrase(ev, nameOf, { forAgent: true }) })), count: events.length, seenByPerson, ...(occ.length ? { occurrences: occ } : {}) });
+      /* kosmos#11297: a message's files are named with where they are, the room's [attached file: ...] trailer, so an
+         agent that reads the task later can open them (the notification carried it once). Only a file still in THIS
+         project's own store is given: attachments.read walks every store, so the found path must be inside it. */
+      const attachmentsMod = require('./engine/attachments');
+      const projectStore = path.join(attachmentsMod.ROOT, 'project', require('./engine/store').safeKey(id)) + path.sep;
+      const filesNote = (ev) => {
+        if (!ev || ev.kind !== 'said' || !Array.isArray(ev.attachments)) return '';
+        const recs = ev.attachments.filter((a) => a && !a.gone).map((a) => attachmentsMod.read(a.id))
+          .filter((rec) => rec && typeof rec.file === 'string' && rec.file.startsWith(projectStore));
+        try { return attachmentsMod.wireNote(recs) || ''; } catch { return ''; }
+      };
+      sendJson(res, 200, { events: events.map((ev) => Object.assign({}, ev, { words: phrase(ev, nameOf, { forAgent: true }) + filesNote(ev) })), count: events.length, seenByPerson, ...(occ.length ? { occurrences: occ } : {}) });
       return;
     }
     const occ = occurrencesFor(everyProject);
@@ -33283,7 +33294,10 @@ const server = http.createServer(async (req, res) => {
           msgFiles.push(got.rec);
         }
         const wordsGiven = typeof body.text === 'string' && body.text.trim();
-        const sayText = msgFiles.length && !wordsGiven ? msgFiles.map((r) => r.name).join(', ') : body.text;
+        /* With no words the file names stand in, as a room post's. Ten long names can pass the message limit with no
+           words typed, so then the count stands in ("10 files"): never a refusal for words the sender did not write. */
+        const nameList = msgFiles.map((r) => r.name).join(', ');
+        const sayText = msgFiles.length && !wordsGiven ? (nameList.length <= tasks.MESSAGE_MAX ? nameList : msgFiles.length + ' files') : body.text;
         const saidText = !viaScreen && senderCard ? guideMasked(senderCard.sessionName, sayText) : sayText;
         /* kosmos#9945: the row records its writer (the person for the screen, else the identified agent; a caller
            nobody could identify records none), so a built task can tell new input from its builder's own word. */

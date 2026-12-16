@@ -132,9 +132,10 @@ function fileFields(list) {
       size: Number.isFinite(f.size) ? f.size : 0,
       kind: FILE_KINDS.has(f.kind) ? f.kind : 'other',
       url: '/api/attachment/' + id,
-      // An image's or PDF's preview is its own preview URL and nothing else; a text file's is its first characters.
+      // An image's or PDF's preview is its own preview URL and nothing else; a text file's is its first characters, with
+      // its line breaks and tabs kept (as a room post's, so the full-page view shows its lines), other controls removed.
       preview: (f.kind === 'image' || f.kind === 'pdf') ? (f.preview === '/api/attachment/' + id + '/preview' ? f.preview : null)
-        : f.kind === 'text' && typeof f.preview === 'string' && f.preview ? clean(f.preview) : null,
+        : f.kind === 'text' && typeof f.preview === 'string' && f.preview ? f.preview.replace(/[\x00-\x08\x0B-\x1F\x7F]/g, ' ').slice(0, FIELD_MAX) : null,
       ...(f.incomplete === true ? { incomplete: true } : {}),
     });
   }
