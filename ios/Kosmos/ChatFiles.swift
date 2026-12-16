@@ -398,8 +398,10 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
     private var kept: [URL] = []
     private var asked = Set<Int>()   // pages Quick Look asked for before their file came: drawn again when it comes
     private weak var controller: QLPreviewController?
-    // iOS 26's Quick Look draws no title, so "3 of 6" is a label of the viewer's own on top of it (CI run 49833557201: no
-    // title in its view tree). Earlier versions show the item's title, which says the same.
+    // iOS 26's Quick Look shows the item's title ("3 of 6") only while its bars are on screen, and a photo opens with them
+    // hidden (CI runs 49833557201 and 49841742108). So the viewer has a label of its own that shows while the bars are
+    // hidden, and hides while Quick Look's own title is there, so the place is always shown once. Earlier iOS keeps its
+    // bars, and its title says the same.
     private weak var placeLabel: UILabel?
     private var fetching: Task<Void, Never>?
     private var watch: Timer?
@@ -475,7 +477,24 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
         guard let label = placeLabel, !files.isEmpty else { return }
         let words = Board.swipePlace(min(max(i, 0), files.count - 1), of: files.count)
         if label.text != words { label.text = words; label.accessibilityLabel = words }
+        // Quick Look's close button is on screen exactly when its bars (and its own title) are. If it cannot be found
+        // at all, the label stays: the place shown twice is better than not shown.
+        let barsShown = label.superview.flatMap { Self.findView(in: $0, id: "QLOverlayDoneButtonAccessibilityIdentifier") }
+            .map { Self.onScreen($0) } ?? false
+        label.isHidden = barsShown
         label.superview?.bringSubviewToFront(label)
+    }
+
+    private static func findView(in v: UIView, id: String) -> UIView? {
+        if v.accessibilityIdentifier == id { return v }
+        for s in v.subviews { if let f = findView(in: s, id: id) { return f } }
+        return nil
+    }
+
+    private static func onScreen(_ v: UIView) -> Bool {
+        var cur: UIView? = v
+        while let c = cur { if c.isHidden || c.alpha < 0.05 { return false }; cur = c.superview }
+        return v.window != nil
     }
 
     private func redrawIfCome() {
