@@ -164,6 +164,43 @@ final class EndPullUITests: XCTestCase {
         XCTAssertTrue(last.exists && last.isHittable, "the newest message is not on screen after a pull")
     }
 
+    // kosmos#11220: a message landing while a pull past the newest bounces back, put there on purpose, not by timing:
+    // KOSMOS_SAMPLE_BOUNCELAND has the list land a 300 pt message as the finger lets go past the end, before the bounce
+    // draws a frame, and report when that scroll ends whether rows landed in the bounce and whether the reader is at the newest.
+    // The finger is held still at the end of the pull (pullUp), so the release carries nothing on into the chat.
+    private func bounceLand(_ extra: [String: String] = [:]) -> (report: String, bottom: CGFloat, boxTop: CGFloat, said: String) {
+        // The long chat: in a chat shorter than the screen the end does not move when a message lands, so both arms would pass.
+        let app = launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_BOUNCELAND": "1"].merging(extra) { _, new in new })
+        let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "CONTROL: the long chat did not open at its newest message")
+        let waited = openFinished(row)
+        pullUp(app, distance: 420)
+        let report = app.descendants(matching: .any).matching(identifier: "sample-a11y-scroll").firstMatch
+        XCTAssertTrue(report.waitForExistence(timeout: 10), "CONTROL: the list never reported the bounce's end, " + waited)
+        let landed = app.staticTexts["Landed in the bounce"]
+        XCTAssertTrue(landed.waitForExistence(timeout: 5), "CONTROL: the sample message is not in the list")
+        KeyboardSlideUITests.settle(landed)
+        let bottom = landed.frame.maxY, boxTop = Self.box(app).frame.minY
+        let said = "\(report.label); the message's bottom at \(Int(bottom)), the box's top at \(Int(boxTop)), " + waited
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "end-pull-bounce-land"; shot.lifetime = .keepAlways; add(shot)
+        return (report.label, bottom, boxTop, said)
+    }
+
+    func testAMessageLandingInAPullsBounceBackLeavesTheChatAtTheNewest() {
+        let r = bounceLand()
+        XCTAssertTrue(r.report.contains("rows landed in the bounce true"), "CONTROL: the message did not land in the bounce: " + r.said)
+        XCTAssertTrue(r.report.contains("at end true"), "the chat stopped following the newest message: " + r.said)
+        XCTAssertLessThanOrEqual(r.bottom, r.boxTop + 1, "the newest message came to rest behind the box: " + r.said)
+    }
+
+    // Its control: the list as before (KOSMOS_SAMPLE_NOBOUNCEKEEP) comes to rest one message short and stops following.
+    func testControlWithoutTheBounceKeepAMessageLandingInTheBounceLeavesTheChatShort() {
+        let r = bounceLand(["KOSMOS_SAMPLE_NOBOUNCEKEEP": "1"])
+        XCTAssertTrue(r.report.contains("rows landed in the bounce true"), "CONTROL: the message did not land in the bounce: " + r.said)
+        XCTAssertTrue(r.report.contains("at end false"), "CONTROL: without the fix the chat still followed, so the check above proves nothing: " + r.said)
+        XCTAssertGreaterThan(r.bottom, r.boxTop + 1, "CONTROL: without the fix the newest message still rested above the box: " + r.said)
+    }
+
     func testAShortPullDoesNothing() {
         let app = launch()
         let row = newest(app)
