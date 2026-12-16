@@ -21020,8 +21020,9 @@ window.kosmosMeasureScrollbarWidth();
          2026-09-24: apps only). -->
     <section class="dbox" id="phone-notify" hidden>
       <h3 class="dlab">Phone notifications</h3>
-      <!-- #4194: the phone app is in testing, so a Mac user without it is not misled into thinking it can be installed. -->
-      <p class="dhint" id="phone-notify-testing" style="margin:6px 0 0;">The Kosmos phone app is still in testing. For now it is an Android test build, and it is not in the App Store or Google Play yet. Until it is on your phone, notifications will not reach your phone.</p>
+      <!-- #4194: someone without the phone app is told what they need before the switch. kosmos#11240: both apps are in
+           their stores now; plusStoresPaint sets the two addresses. -->
+      <p class="dhint" id="phone-notify-app" style="margin:6px 0 0;">Get the Kosmos app from the <a class="xlink" id="pn-store-ios" target="_blank" rel="noopener noreferrer">App Store<span class="vh"> (opens in your browser)</span></a> or <a class="xlink" id="pn-store-android" target="_blank" rel="noopener noreferrer">Google Play<span class="vh"> (opens in your browser)</span></a>. Until it is on your phone, notifications will not reach your phone.</p>
       <div class="setrow" id="phone-notify-row" style="margin-top:14px;">
         <div><b>Agent Notifications</b>
           <p class="dhint" style="margin:2px 0 0;">Kosmos will notify you when an agent sends you a message or needs something from you. It is on once this computer is connected to Kosmos+, unless you turn it off. While it is on, choose what buzzes your phone above, under What Kosmos notifies you about.</p></div>
@@ -55277,8 +55278,10 @@ const PLAY_STORE = 'https://play.google.com/store/apps/details?id=io.kosmos.app'
 function plusStoresPaint() {
   const links = { ios: WN_APP_STORE, android: PLAY_STORE };
   for (const key of ['ios', 'android']) {
-    const a = document.getElementById('plus-store-' + key);
-    if (a && a.tagName === 'A') a.href = links[key];
+    for (const id of ['plus-store-' + key, 'pn-store-' + key]) {   // pn-: Settings > Notifications (kosmos#11240)
+      const a = document.getElementById(id);
+      if (a && a.tagName === 'A') a.href = links[key];
+    }
   }
 }
 plusStoresPaint();

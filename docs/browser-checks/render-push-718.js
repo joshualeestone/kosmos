@@ -103,13 +103,16 @@ function check(name, pass, detail) {
   check('the client exposes kosmosRegisterServiceWorker()', wiring.registerFn === 'function', wiring.registerFn);
   check('the Phone notifications control is in the page', wiring.button && wiring.msg);
   /* #4194: the ship gate is open, so the board says phone notifications are available and the section shows; and a Mac
-     user without the phone app is told it is in testing (not in the stores yet), so the switch does not mislead. */
+     user without the phone app is told where to get it (kosmos#11240), so the switch does not mislead. */
   const pnShown = await page.waitForFunction(() => { const sec = document.getElementById('phone-notify'); return !!sec && !sec.hidden; }, null, { timeout: 8000 })
     .then(() => true, () => false);
   check('#4194: with the ship gate open, the Phone notifications section is not hidden', pnShown);
-  const pnNote = await page.evaluate(() => { const n = document.getElementById('phone-notify-testing'); return n ? n.textContent : ''; });
-  check('#4194: the section says the phone app is in testing and not in the stores yet',
-    /still in testing/.test(pnNote) && /not in the App Store or Google Play/.test(pnNote), JSON.stringify(pnNote));
+  const pnNote = await page.evaluate(() => { const n = document.getElementById('phone-notify-app');
+    return { text: n ? n.innerText : '', links: n ? [...n.querySelectorAll('a')].map((a) => a.href) : [] }; });
+  check('#11240: the section says the phone app is in the App Store and Google Play, and links to both',
+    /App Store/.test(pnNote.text) && /Google Play/.test(pnNote.text) && !/testing/.test(pnNote.text)
+    && pnNote.links.length === 2 && /^https:\/\/apps\.apple\.com\//.test(pnNote.links[0])
+    && /^https:\/\/play\.google\.com\//.test(pnNote.links[1]), JSON.stringify(pnNote));
 
   /* --- 3. the worker registers, activates, and CONTROLS the page ------------ */
   /* The client registers on load. Wait for an active worker, then reload so the
