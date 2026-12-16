@@ -123,7 +123,7 @@ test('the setting saves and reads back; a bad one is refused; null turns it off'
 });
 
 test('during quiet hours: kept at once, said to the agent, nothing buzzed; at the end one push, for the newest', async () => {
-  quietEndingIn(600);
+  quietEndingIn(2500);   // slack for three replies on a loaded machine
   const before = chat.readThread(chat.DIRECT, 'ada').messages.length;
   const r = await fetch(base + '/api/reply', { method: 'POST',
     headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('ada').token }, body: JSON.stringify({ text: 'Done' }) });
@@ -132,12 +132,12 @@ test('during quiet hours: kept at once, said to the agent, nothing buzzed; at th
   assert.equal(chat.readThread(chat.DIRECT, 'ada').messages.length, before + 1, 'the message itself waited');
   const end = (hourNow() + 1) % 24;
   assert.equal(j.quiet, 'It is your person\'s quiet hours until ' + (end % 12 === 0 ? 12 : end % 12) + (end < 12 ? 'am' : 'pm')
-    + ' their time, so their phone is not buzzed until then; they see it now only if they open Kosmos.');
+    + ' their time, so their phone is not buzzed for it until then.');
   await reply('kai', 'Also done');
   const newest = await reply('ada', 'And this');
   assert.deepEqual(ids(), [], 'a push went during quiet hours');
   assert.equal(phonenotify.quietHeldForTests(), 3);
-  await wait(900);
+  await wait(2800);
   assert.deepEqual(ids(), [newest], 'not exactly one push, for the newest reply');
   assert.equal(phonenotify.quietHeldForTests(), 0);
 });
@@ -147,6 +147,57 @@ test('the gates at the end: replies switched off meanwhile, nothing goes', async
   await reply('ada', 'Done');
   onDisk({ replied: false });
   await wait(800);
+  assert.deepEqual(ids(), []);
+});
+
+test('replies switched off before the answer: nothing is held, and the agent is not told of a buzz to come', async () => {
+  quietEndingIn(60000);
+  onDisk({ replied: false });
+  const r = await fetch(base + '/api/reply', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('ada').token }, body: JSON.stringify({ text: 'Done' }) });
+  const j = await r.json();
+  assert.equal(j.kept, true);
+  assert.equal('quiet' in j, false);
+  assert.equal(phonenotify.quietHeldForTests(), 0);
+});
+
+test('quiet hours switched off while a push waits: it goes at once', async () => {
+  quietEndingIn(60000);
+  const id = await reply('ada', 'Done');
+  assert.equal(phonenotify.quietHeldForTests(), 1);
+  assert.equal((await quiet(null)).status, 200);
+  await wait(150);
+  assert.deepEqual(ids(), [id]);
+});
+
+test('the computer slept past the end: the hold wakes, asks again, and sends; while still quiet it waits', async () => {
+  phonenotify.setQuietTickForTests(50);
+  quietEndingIn(60000);
+  const id = await reply('ada', 'Done');
+  await wait(200);
+  assert.deepEqual(ids(), [], 'woke and sent while still quiet');
+  const later = Date.now() + 120000;   // the clock jumps past the end, as after a sleep
+  phonenotify.setClock(() => later);
+  await wait(200);
+  assert.deepEqual(ids(), [id], 'did not send after the end');
+});
+
+test('the person wrote to the agent while it waited: not sent', async () => {
+  quietEndingIn(300);
+  await reply('ada', 'Done');
+  phonenotify.setPersonWroteAt(() => phonenotify.now() + 1);
+  try {
+    await wait(700);
+    assert.deepEqual(ids(), []);
+    assert.equal(phonenotify.quietHeldForTests(), 0);
+  } finally { phonenotify.setPersonWroteAt((s) => chat.personWroteAt(s)); }
+});
+
+test('a Mac showed it: the waiting push is not sent', async () => {
+  quietEndingIn(300);
+  await reply('ada', 'Done');
+  assert.equal(phonenotify.macShown('ada'), 1);
+  await wait(700);
   assert.deepEqual(ids(), []);
 });
 
