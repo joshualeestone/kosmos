@@ -324,6 +324,7 @@ function stampServedPlatform(pageBuffer) {
 }
 const discover = require('./engine/discover');
 const subscription = require('./engine/subscription');
+const claudesignout = require('./engine/claudesignout');   // kosmos#11291
 const pageCompress = require('./engine/pagecompress');
 const compressedPage = pageCompress.makePageCompressor();   // kosmos#7490
 /* 🛑 #1938: THE DISK SCAN IS HEAVIER THAN found() AND THE BOARD POLLS IT EVERY 5s.
@@ -19409,6 +19410,9 @@ const server = http.createServer(async (req, res) => {
   const CLAUDE_STAYS_SIGNED_IN = 'This does not sign Claude out: any saved sign-in stays on this computer, with the Claude folder and any history in it. '
     + 'To sign Claude out too, run claude auth logout in a terminal on the computer running Kosmos; that also signs out any agent still running on the main Claude folder.';
 
+  /* kosmos#11291: said in the same place when the person also chose to sign Claude out and Claude answered that it is. */
+  const CLAUDE_SIGNED_OUT_TOO = 'Claude is signed out on the computer running Kosmos too. The Claude folder and any history in it stay.';
+
   /* #2684: the recovery clause for a CLAUDE DEFAULT removal (disconnect or delete).
      The `.claude` folder is KEPT and the stopped agents' launch files already point
      at it, so they ARE on the removed list (restorable) AND their folder still
@@ -19849,7 +19853,7 @@ const server = http.createServer(async (req, res) => {
        one exit that had not been given the treatment. */
     let deleteDoor = false;
     readBody(req)
-      .then((raw) => {
+      .then(async (raw) => {
         let body = null;
         try { body = JSON.parse(raw || 'null'); } catch { body = null; }
         const dir = body && typeof body.dir === 'string' ? body.dir : '';
@@ -19867,6 +19871,18 @@ const server = http.createServer(async (req, res) => {
            boolean and the docblock asks for diffability. */
         let isDefault = false;
         try { isDefault = accounts.isDefaultDir(dir) === true; } catch { isDefault = false; }
+
+        /* kosmos#11291: "Also sign Claude out". It ends the sign-in of everything on the main folder and of the person's
+           own terminal, so only the person may ask for it, and only with the main account. */
+        const signOut = !!(body && body.signOut === true);
+        if (signOut && !isViaScreen(req, body)) {
+          sendJson(res, 403, { error: 'only you can sign Claude out, from Settings. Nothing was changed.' });
+          return;
+        }
+        if (signOut && !isDefault) {
+          sendJson(res, 400, { error: 'Only the main Claude account can be signed out here. Nothing was changed.' });
+          return;
+        }
 
         /* ⚠️ THE REFUSAL ONLY SEES AGENTS THAT ARE RUNNING, AND THAT BOUNDARY
            IS STATED HERE RATHER THAN LEFT TO BE DISCOVERED. `safeRoster()`
@@ -20231,8 +20247,48 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
+        /* kosmos#11291: sign out first, and remove the account only once Claude answers that it is signed out, so a
+           sign-out that did not happen leaves the account in the list. With agents still on it nothing is signed out:
+           the removal below refuses and names them. */
+        let signedOutOf = null;
+        let signedOut = false;
+        if (signOut && !usedBy.length) {
+          try { signedOutOf = accounts.identityOf(dir); } catch { signedOutOf = null; }
+          const so = await claudesignout.signOutMain();
+          if (so.state !== claudesignout.STATES.SIGNED_OUT) {
+            sendJson(res, 400, withStopDone({
+              error: so.because + ' So this account was not removed.' + (so.state === claudesignout.STATES.REFUSED ? ''
+                : ' Try again, or run claude auth logout in a terminal on the computer running Kosmos.'),
+              signOut: so.state,
+              usedBy: [],
+            }, stopReport, true));
+            return;
+          }
+          signedOut = true;
+          /* The sign-out takes seconds, so what was true before it is asked again: an agent put on the main folder
+             meanwhile still blocks the removal. */
+          const now = enumerateAgentsOnAccount(dir, true, 'claude');
+          let moving = false;
+          try { moving = accountmove.busy() === true; } catch { moving = true; }
+          if (!now.complete || now.usedBy.length || moving) {
+            const one = now.usedBy.length === 1;
+            sendJson(res, 400, withStopDone({
+              error: 'Claude is signed out, but this account was not removed from Kosmos, because '
+                + (now.usedBy.length
+                  ? now.usedBy.join(', ') + (one ? ' was' : ' were') + ' put on it meanwhile. Move ' + (one ? 'it' : 'them')
+                    + ' to another account, then press Remove again.'
+                  : moving ? 'an account move started meanwhile. Press Remove again once it has finished.'
+                  : 'we could not check which agents are on it. Press Remove again.'),
+              signOut: so.state,
+              usedBy: [],
+            }, stopReport, true));
+            return;
+          }
+        }
+        const leftBehind = signedOut ? CLAUDE_SIGNED_OUT_TOO : CLAUDE_STAYS_SIGNED_IN;
+
         if (remove) {
-          const gone = accounts.removeAccount(dir, usedBy);
+          const gone = accounts.removeAccount(dir, usedBy, signedOutOf);
           if (!gone.ok) {
             /* 🔑 THE WAY BACK IS MEASURED HERE, NOT ASSUMED. This is the one
                failure path where a restore genuinely works: the DELETE did not
@@ -20252,6 +20308,7 @@ const server = http.createServer(async (req, res) => {
           }
           sendJson(res, 200, withStopNote({
             removed: gone.removed === true,
+            ...(signedOut ? { signedOut: true } : {}),
             /* #2684: the DEFAULT is removed by clearing ONLY its oauth identity
                from <HOME>/.claude.json -- the `.claude` folder and any history in
                it are KEPT (it is Claude Code's home and may hold other accounts'
@@ -20264,7 +20321,7 @@ const server = http.createServer(async (req, res) => {
                   ? 'The main Claude connection is removed. ' + (gone.sticks === false
                       ? 'We could not save that it was removed, so if a Claude session adds it back, it will show again. '
                       : 'Kosmos will not show it, check it or ask you to sign in to it again. ')
-                    + CLAUDE_STAYS_SIGNED_IN
+                    + leftBehind
                   : 'That account is deleted from this computer. Its sign-in file is gone, and any history kept only under it goes with it.')
               : 'That account was already gone from this computer.',
             accounts: accounts.list(),
@@ -20274,7 +20331,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        const out = accounts.forgetAccount(dir, usedBy);
+        const out = accounts.forgetAccount(dir, usedBy, signedOutOf);
         if (!out.ok) {
           sendJson(res, 400, withStopDone(
             { error: out.because, usedBy: out.usedBy || [], ...(stopUnavailable ? { stopUnavailable: true } : {}) },
@@ -20311,6 +20368,7 @@ const server = http.createServer(async (req, res) => {
            once in the refusal copy. */
         sendJson(res, 200, withStopNote({
           forgotten: out.forgotten === true,
+          ...(signedOut ? { signedOut: true } : {}),
           because: out.forgotten
             ? (out.wasDefault
               /* #2684: the DEFAULT disconnect clears ONLY the oauth identity from
@@ -20324,10 +20382,10 @@ const server = http.createServer(async (req, res) => {
                 /* Review 2.3: the removal could not be remembered (or there was no account to remember), so no promise
                    that it stays removed. */
                 ? 'That account is off the list. We could not save that it was removed, so if a Claude session on this computer adds it back, it will show again. '
-                  + CLAUDE_STAYS_SIGNED_IN
+                  + leftBehind
                 : 'That account is removed. Kosmos will not show it, check it or ask you to sign in to it again. '
                 + 'If a Claude session on this computer adds it back, it stays hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos. '
-                + CLAUDE_STAYS_SIGNED_IN)
+                + leftBehind)
               : 'That account is off the list. Its sign-in file is still on this computer, '
               + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
               + 'kept only there will not appear any more.')

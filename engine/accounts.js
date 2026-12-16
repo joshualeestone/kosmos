@@ -780,7 +780,7 @@ const FORGOTTEN_PREFIX = '.removed-claude-';
  * or rmSync. (OpenAI differs: there the whole `.codex` dir IS the account, so its
  * default is whole-dir deletable -- see openaiaccounts.removeAccount.)
  */
-function forgetAccount(dir, usedBy) {
+function forgetAccount(dir, usedBy, known) {
   const home = path.resolve(homeDir());
   const clean = path.resolve(String(dir == null ? '' : dir));
   const base = path.basename(clean);
@@ -812,7 +812,9 @@ function forgetAccount(dir, usedBy) {
             + 'Move them to another account or remove them first.',
       };
     }
-    const was = identityOf(clean);   // kosmos#10943: read before it is cleared, so the removal can be recorded
+    /* kosmos#10943: read before it is cleared, so the removal can be recorded. kosmos#11291: `known` is the account as the
+       route read it before signing Claude out, which may have cleared these details itself. */
+    const was = identityOf(clean) || known || null;
     const res = clearDefaultIdentity();
     if (!res.ok) return { ok: false, forgotten: false, because: res.because };
     /* Review 2.3: whether the removal will stick, so the route never promises it when the record was not written. */
@@ -1021,7 +1023,7 @@ function clearDefaultIdentity() {
  * differs: rmSync instead of renameSync. Irreversible on purpose; the UI asks
  * with a destructive confirm.
  */
-function removeAccount(dir, usedBy) {
+function removeAccount(dir, usedBy, known) {
   const home = path.resolve(homeDir());
   const clean = path.resolve(String(dir == null ? '' : dir));
   const base = path.basename(clean);
@@ -1050,7 +1052,7 @@ function removeAccount(dir, usedBy) {
             + 'Move them to another account or remove them first.',
       };
     }
-    const was = identityOf(clean);   // kosmos#10943 review 8: the Delete door records the removal too
+    const was = identityOf(clean) || known || null;   // kosmos#10943 review 8: the Delete door records it too; `known` as in forgetAccount
     const res = clearDefaultIdentity();
     if (!res.ok) return { ok: false, removed: false, because: res.because };
     const sticks = was ? setRemovedDefault(was) : null;   // review 2.3; null = nothing to record (review 3 W4)
@@ -1091,8 +1093,8 @@ function removeAccount(dir, usedBy) {
    routes, and anything else) gets it, and the two functions above keep their own text. Lazy: create requires this.
    round 5: the removal runs first, and the record step after it is inside a try, so it can never fail a removal
    (openaiaccounts, geminiaccounts and grokaccounts wrap theirs the same way). */
-function forgetAccountFreeing(dir, usedBy) { const out = forgetAccount(dir, usedBy); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
-function removeAccountFreeing(dir, usedBy) { const out = removeAccount(dir, usedBy); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
+function forgetAccountFreeing(dir, usedBy, known) { const out = forgetAccount(dir, usedBy, known); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
+function removeAccountFreeing(dir, usedBy, known) { const out = removeAccount(dir, usedBy, known); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 
 module.exports = { homeDir, removedDefault, hiddenDefault, clearRemovedDefault /* kosmos#10943 */, wireDefaultHooks, claudeVersionForFolder, defaultFolderClaudeVersion, list, listLive, checkRowLive, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing, FORGOTTEN_PREFIX, identityOf, prepare, dirForLabel, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
   get HOME_FOR_TEST() { return homeDir(); } };

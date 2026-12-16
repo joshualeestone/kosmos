@@ -945,6 +945,11 @@ body:has(#panel-settings:not([hidden]) #s-sec-accounts:not([hidden])) #login-adv
    three-action row both lay out with no separator markup and no empty bars. */
 .acct-actions { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; row-gap: 6px; }
 .acct-actions > button { align-self: center; }
+/* kosmos#11291: the choice under the main Claude account once Remove is pressed, hidden until then. */
+.acct-signout { margin: 8px 0 0; max-width: 34rem; }
+.acct-signout label { display: flex; gap: 8px; align-items: flex-start; font-size: .8125rem; }
+.acct-signout input { margin-top: 3px; }
+.acct-signout p { margin: 4px 0 0; }
 .acct-actions > button:not(:first-child) { border-left: 1px solid var(--k-rule); margin-left: 10px; padding-left: 10px; }
 .acct-remove.armed { font-weight: 600; color: var(--danger, #b3261e); }
 /* kosmos#5960: the rollback copy's Remove, armed on its first press, is the same one-press-from-gone state. */
@@ -35077,7 +35082,7 @@ async function paintAccounts(opts) {
               /* #2684: the DEFAULT disconnect clears ONLY the oauth identity from
                  <HOME>/.claude.json; the folder + history are kept. */
               /* kosmos#10943: the default row's control reads as removal, because to the person it is one. */
-              ? 'Removes this account from Kosmos. This does not sign Claude out: any saved sign-in stays on this computer, with the Claude folder and any history in it. If a Claude session on this computer adds it back, Kosmos keeps it hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.'
+              ? 'Removes this account from Kosmos. Unless you choose to sign Claude out too, any saved sign-in stays on this computer, with the Claude folder and any history in it. If a Claude session on this computer adds it back, Kosmos keeps it hidden until you press Show it at the bottom of your accounts, or sign in to it again in Kosmos.'
               : a.apiKey
               ? 'Takes this account off the list and erases its saved API key from this computer. Nothing else is deleted: its folder is moved aside and Kosmos stops looking inside it, so any history kept only there will not appear any more.'
               : 'Takes this account off the list. Its sign-in file stays on this computer, so nothing is deleted, and Kosmos stops looking inside it, so any history kept only there will not appear any more.')
@@ -35119,6 +35124,12 @@ async function paintAccounts(opts) {
               : 'Deletes this account from this computer, sign-in file and all. Unlike Disconnect, this cannot be undone.')
           + '">Delete and remove</button>')
       + '</div>'
+      /* kosmos#11291: removing the main Claude account leaves Claude signed in. Shown once Remove is pressed, off each time. */
+      + (a.isDefault && !isKeyed
+        ? '<div class="acct-signout" data-signout-for="' + esc(a.dir) + '" hidden>'
+          + '<label><input type="checkbox" aria-describedby="acct-signout-why"><span>Also sign Claude out on the computer running Kosmos</span></label>'
+          + '<p class="dhint" id="acct-signout-why">This also signs out Claude in your own terminal, and anything else using the main Claude folder.</p></div>'
+        : '')
       + '</div>';
   };
   /* #3997 round 6: a follow-up rebuild keeps keyboard focus where it was, found again by the control's own data-*
@@ -35643,6 +35654,10 @@ async function paintAccounts(opts) {
     const isDefaultClaude = !isRemove && btn.dataset.forgetProvider === 'claude'
       && list.some((r) => r && r.isDefault && String(r.dir) === String(targetDir) && String(r.provider || '') === 'anthropic');
     const REST = btn.textContent;
+    /* kosmos#11291: "Also sign Claude out", under the main Claude row while its Remove is armed. */
+    const soBox = isDefaultClaude ? ([...box.querySelectorAll('[data-signout-for]')].find((x) => x.dataset.signoutFor === String(targetDir)) || null) : null;
+    const soTick = soBox ? soBox.querySelector('input') : null;
+    const soShow = (on) => { if (soBox) { soBox.hidden = !on; if (!on) soTick.checked = false; } };
     /* 🛑 THE ARMED STATE WAS INVISIBLE TO ASSISTIVE TECH, AND THE CONFIRM IS THE
        SAFETY STEP OF A DESTRUCTIVE ACTION. `aria-label` WINS over name-from-content
        in accessible-name computation, so relabelling `textContent` to "Remove it?"
@@ -35676,7 +35691,18 @@ async function paintAccounts(opts) {
          fix, arriving again through a second state the original could not see. */
       btn.setAttribute('aria-label', on ? btn.textContent + ' ' + REST_LABEL : REST_LABEL);
     };
-    btn.addEventListener('blur', () => { if (!btn.disabled) { armed = false; stopFor = null; moveTo = null; btn.textContent = REST; btn.classList.remove('armed'); armLabel(false); } });
+    btn.addEventListener('blur', (e) => { if (!(soBox && e && e.relatedTarget && soBox.contains(e.relatedTarget))) disarm(); });
+    const disarm = () => { if (!btn.disabled) { armed = false; stopFor = null; moveTo = null; btn.textContent = REST; btn.classList.remove('armed'); armLabel(false); soShow(false); } };
+    if (soBox) {
+      // A press on the choice keeps the focus on the button: losing it would end the confirm the choice belongs to.
+      soBox.addEventListener('mousedown', (e) => e.preventDefault());
+      soBox.addEventListener('focusout', (e) => { if (e.relatedTarget !== btn && !soBox.contains(e.relatedTarget)) disarm(); });
+      soTick.addEventListener('change', () => {
+        if (!armed || moveTo || btn.disabled) return;
+        btn.textContent = soTick.checked ? 'Remove and sign Claude out?' : CONFIRM;
+        armLabel(true);
+      });
+    }
     btn.addEventListener('click', async () => {
       /* 🛑 THE PROVIDER GUARD RUNS BEFORE THE ARMING, and it did not until now even
          though the plan said it must. An unmarked button used to ARM on the first
@@ -35697,8 +35723,10 @@ async function paintAccounts(opts) {
         if (msg) msg.textContent = 'We could not tell which provider that account belongs to, so nothing was changed.';
         return;
       }
-      if (!armed) { armed = true; btn.textContent = CONFIRM; btn.classList.add('armed'); armLabel(true); return; }
+      if (!armed) { armed = true; btn.textContent = CONFIRM; btn.classList.add('armed'); armLabel(true); soShow(true); return; }
       btn.disabled = true;
+      const signOut = !!(soTick && soTick.checked);   // kosmos#11291: read once, at the press
+      if (soTick) soTick.disabled = true;
       acctCancelSay();
       if (msg) msg.textContent = '';
       try {
@@ -35734,6 +35762,7 @@ async function paintAccounts(opts) {
           }
         }
         const provider = marked;
+        if (signOut) { btn.textContent = 'Signing Claude out…'; armLabel(true); }
         const res = await fetch('/api/accounts/' + provider, {
           method: 'DELETE',
           headers: { 'content-type': 'application/json' },
@@ -35744,6 +35773,7 @@ async function paintAccounts(opts) {
           body: JSON.stringify(Object.assign(
             { dir: targetDir },
             isRemove ? { remove: true } : {},
+            signOut ? { signOut: true } : {},   // kosmos#11291
             /* `stopNames` is the set the confirm actually NAMED. The route
                refuses anything enumerated beyond it, so an agent created between
                the two presses cannot be stopped without having been shown. */
@@ -35787,6 +35817,7 @@ async function paintAccounts(opts) {
               stopped: new Set(blocking.filter((n) => { const c = cards.find((k) => k.sessionName === n); return c && c.state && cardStOf(c).pres === 'off'; })) };
             armed = true;
             btn.disabled = false;
+            if (soTick) soTick.disabled = false;
             btn.textContent = 'Move ' + (one ? blocking[0] : blocking.length + ' agents') + ' to ' + acctPrimaryName(target) + ' and remove?';
             btn.classList.add('armed');
             armLabel(true);
@@ -35930,6 +35961,8 @@ async function paintAccounts(opts) {
         }
       } catch (err) {
         btn.disabled = false;
+        if (soTick) soTick.disabled = false;
+        soShow(false);
         if (msg) {
           /* `acctCancelSay()` HERE, not only before the fetch. The cancel at the
              top of this handler runs BEFORE the await, and the default row's

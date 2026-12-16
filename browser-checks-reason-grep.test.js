@@ -370,6 +370,7 @@ const SITE_COUNTS = {
   'render-chatgpt-signin-no-name-2913.js': [1, 1],
   'render-claude-connect-choice-2433.js': [1, 1],
   'render-claude-login-green-3997.js': [1, 0],
+  'render-claude-signout-11291.js': [2, 1],
   'render-codex-account-picker-2811.js': [1, 2],
   'render-codex-hooks-4607.js': [1, 0],
   'render-community-industry-4375.js': [1, 1],
