@@ -135,14 +135,21 @@ final class WebFileUITests: XCTestCase {
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Venue 2.jpg")).firstMatch
         if !card.waitForExistence(timeout: 15) { app.swipeDown() }
         XCTAssertTrue(card.waitForExistence(timeout: 15), "Venue 2.jpg's card is not in Cleo's chat")
-        let before = card.frame
+        // Review 2: where the card sits once the list has stopped moving (two reads apart agree).
+        var before = card.frame
+        for _ in 0..<10 { Thread.sleep(forTimeInterval: 0.3); let now = card.frame; if abs(now.minY - before.minY) < 0.5 { break }; before = now }
         card.tap()
         // The place is the viewer's own label (bars hidden) or Quick Look's title, "2 of 5, Actions Menu" (bars shown),
         // and only ever one of them (review 1).
         let places = { (words: String) in app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", words, words + ",")) }
         let place = { (words: String) in places(words).firstMatch }
+        // Review 2: the viewer's label follows the bars on a 0.25 s tick, so "once" is waited for, not read at one instant.
+        let once = { (words: String) -> Bool in
+            let e = self.expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: places(words))
+            return XCTWaiter.wait(for: [e], timeout: 3) == .completed
+        }
         XCTAssertTrue(place("2 of 5").waitForExistence(timeout: 20), "the viewer did not open on the photo tapped, saying 2 of 5")
-        XCTAssertEqual(places("2 of 5").count, 1, "the place is shown more than once with the bars hidden")
+        XCTAssertTrue(once("2 of 5"), "the place is not shown exactly once with the bars hidden (\(places("2 of 5").count))")
         shot(app, "11267-opened-2-of-5")
         app.swipeLeft()
         XCTAssertTrue(place("3 of 5").waitForExistence(timeout: 10), "a swipe left did not go to the next file (3 of 5)")
@@ -156,7 +163,7 @@ final class WebFileUITests: XCTestCase {
         let close = app.buttons.matching(NSPredicate(format: "identifier == 'QLOverlayDoneButtonAccessibilityIdentifier' OR label ==[c] 'done' OR label ==[c] 'close'")).firstMatch
         if !(close.exists && close.isHittable) { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }   // a tap brings the bars back
         XCTAssertTrue(close.waitForExistence(timeout: 5) && close.isHittable, "the viewer has no Done or close button")
-        XCTAssertEqual(places("1 of 5").count, 1, "the place is shown more than once with the bars up")
+        XCTAssertTrue(once("1 of 5"), "the place is not shown exactly once with the bars up (\(places("1 of 5").count))")
         close.tap()
         XCTAssertTrue(card.waitForExistence(timeout: 10) && card.isHittable, "closing did not come back to the chat")
         // Review 1: the same place, not only the same chat: the card is where it was when it was tapped.

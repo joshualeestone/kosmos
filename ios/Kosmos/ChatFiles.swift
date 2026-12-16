@@ -430,8 +430,10 @@ final class MessageFilesViewer: NSObject, ObservableObject, QLPreviewControllerD
         controller = ql
         isOpen = true
         top.present(ql, animated: true) { [weak self, weak ql] in
+            // Review 2: closed while it was still sliding in (a dismiss then can be ignored), so it goes now; its files are gone.
+            guard let self, self.isOpen else { if ql?.presentingViewController != nil { ql?.dismiss(animated: false) }; return }
             // Review 1: a present UIKit refused (another screen was mid-change) leaves no viewer, so nothing would end it.
-            guard let self, self.isOpen, self.controller === ql, ql?.presentingViewController == nil else { return }
+            guard self.controller === ql, ql?.presentingViewController == nil else { return }
             self.finish()
         }
         if #available(iOS 26, *) { addPlace(to: ql) }
