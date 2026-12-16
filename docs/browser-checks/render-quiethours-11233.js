@@ -96,6 +96,10 @@ const reveal = () => {
   await q(() => document.getElementById('qh-toggle').click()); await q(settle);
   const e = await q(L);
   chk(e.aria === 'false' && !e.on && !e.hours && JSON.stringify(e.posts[2]) === '{"quietHours":null}', 'a second click saves Off and hides the pickers', JSON.stringify(e));
+  await q(() => document.getElementById('qh-toggle').click()); await q(settle);
+  const g = await q(L);
+  chk(g.aria === 'true' && g.hours && JSON.stringify(g.posts[3]) === '{"quietHours":{"from":22,"to":6}}' && g.to === '6',
+    'on again brings back the hours set before (10 PM to 6 AM), not the 10 PM to 7 AM default', JSON.stringify(g));
   chk(errs.length === 0, 'no page errors', errs.join(' | '));
   await page.close();
 

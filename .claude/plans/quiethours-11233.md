@@ -14,23 +14,30 @@ which an agent's answer still lands at once but the phone is not buzzed until th
   that moment (switch, kind, level). Not a bundled "N messages" notice: the words of a push are the coordinator's,
   keyed by kind, and a new kind is a coordinator change. The icon number already counts what waits. Changed from the
   01:21 design comment; said on the card.
+- **The hold wakes at least every five minutes** and asks the quiet hours again, as they are then (review round 1): a
+  timer's clock stops while the computer sleeps, and the person may move or switch off the hours meanwhile. A
+  settings change looks again at once. A push the person answered, or a Mac showed, is not sent at the end.
+- **The end is the first quarter hour outside the hours,** so a night whose end hour is skipped by a clock change
+  ends at the next hour, not a day later.
 - **A board restart during quiet hours drops the held push.** The messages are all in the conversation; only the buzz
   is lost. Not persisted: a pending push written to disk would need its own expiry and recovery for a small gain.
 - **Kept separate from the company policy's quiet hours (#6239)**, which stop typing into agents.
 - **Where it shows:**
-  - Settings, in the Phone notifications box: a Quiet hours row with a switch and from/to hour pickers.
-  - `kosmos reply`, at send time: "Sent. It is your person's quiet hours until 7am, so their phone is not buzzed until
-    then; they see it now only if they open Kosmos."
+  - Settings > Notifications, its own Quiet hours box below Phone notifications: a switch and from/to hour pickers.
+    Off and on again keeps the last hours while the page is open; words from Mona Lisa's design review.
+  - `kosmos reply`, at send time, only when this reply's push is the one held: "It is your person's quiet hours until
+    7am their time, so their phone is not buzzed for it until then."
   - `kosmos reply --status` while the hold lasts: after slice 1 merges (both touch that route).
 - **To the person:** nothing extra on the message.
 
 ## Files
 
-- engine/quiethours.js (new): validSetting, settingFrom, quietNow, endsAt, hourWord.
-- server.js: the settings field; the reply route's sent sentence.
+- engine/quiethours.js (new): validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence.
+- server.js: the settings field (a change rechecks the held push); the reply route's sentence.
 - engine/phonenotify.js: hold a replied push during quiet hours, send the newest at the end.
 - web/index.html: the Settings row.
-- Tests: engine/quiethours-11233.test.js, server.quiethours-11233.test.js, a phonenotify test.
+- Tests: engine/quiethours-11233.test.js, server.quiethours-11233.test.js (the hold through the board's own routes),
+  the two CLI tests, and docs/browser-checks/render-quiethours-11233.js.
 
 ## Pictures
 

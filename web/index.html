@@ -21040,7 +21040,7 @@ window.kosmosMeasureScrollbarWidth();
       <h3 class="dlab">Quiet hours</h3>
       <div class="setrow" id="qh-row" style="margin-top:14px;">
         <div><b>Do not buzz my phone for agents' answers at night</b>
-          <p class="dhint" style="margin:2px 0 0;">Answers still arrive in your conversations at once. Your phone stays silent until quiet hours end, then gets one notification for the newest answer. An agent that needs you still notifies you. The hours are your own time.</p></div>
+          <p class="dhint" style="margin:2px 0 0;">Answers still arrive in your conversations at once, but do not buzz your phone. When quiet hours end, you get one notification for the newest. Anything else you have turned on still notifies you, such as an agent that needs you. Hours are in your time zone.</p></div>
         <button class="toggle" id="qh-toggle" role="switch" aria-label="Do not buzz my phone for agents' answers at night" hidden><i></i></button>
       </div>
       <div class="frow" id="qh-hours" style="margin-top:10px;gap:8px;align-items:center;" hidden>
@@ -31987,6 +31987,7 @@ let QH_EPOCH = 0;
 let QH_SAVING = false;
 const QH_DEFAULT = { from: 22, to: 7 };
 let QH_SHOWN = null;   // the hours last painted from the board, so a refused change shows them again
+let QH_LAST = null;    // the last hours the board held while this page is open, so off and on again keeps them
 function qhHourWord(h) { return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? ' AM' : ' PM'); }
 function qhFill() {
   for (const id of ['qh-from', 'qh-to']) {
@@ -32003,6 +32004,7 @@ function qhPaint(q) {
   paintSwitch('qh-toggle', q !== null);
   if (hours) hours.hidden = q === null;
   QH_SHOWN = q;
+  if (q) QH_LAST = q;
   if (q) { document.getElementById('qh-from').value = String(q.from); document.getElementById('qh-to').value = String(q.to); }
 }
 const qhShaped = (q) => q === null || (!!q && Number.isInteger(q.from) && Number.isInteger(q.to));
@@ -32053,7 +32055,7 @@ async function saveQuietHours(next) {
 }
 document.getElementById('qh-toggle') && document.getElementById('qh-toggle').addEventListener('click', () => {
   const tog = document.getElementById('qh-toggle');
-  saveQuietHours(tog.getAttribute('aria-checked') === 'true' ? null : QH_DEFAULT);
+  saveQuietHours(tog.getAttribute('aria-checked') === 'true' ? null : (QH_LAST || QH_DEFAULT));
 });
 for (const id of ['qh-from', 'qh-to']) {
   const sel = document.getElementById(id);
