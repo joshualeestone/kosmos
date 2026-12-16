@@ -589,7 +589,7 @@ struct ChatList: UIViewRepresentable {
                 heldByFocus = false
                 rereadGen += 1
                 awaitingNewest = false
-                atEnd = endReached(sv) || (landedInBounce && !ChatList.sampleNoBounceKeep)   // kosmos#11220
+                atEnd = endReached(sv) || (landedInBounce && sv.isDecelerating && !ChatList.sampleNoBounceKeep)   // kosmos#11220: only in that bounce
                 readTop(sv)
                 place = nil
             } else if !own {
@@ -643,6 +643,7 @@ struct ChatList: UIViewRepresentable {
         }
         func personScrollOpened() {
             personAskedAt = 0   // one ask opens one window
+            releasedPastEnd = false; landedInBounce = false   // kosmos#11220: not a pull's bounce any more
             personUntil = CACurrentMediaTime() + ChatList.personScrollQuiet
             dragged = true      // its end, when reported, is the person's
             windowCount += 1
@@ -694,7 +695,8 @@ struct ChatList: UIViewRepresentable {
         // own (EndPullDriver writes no inset or offset). Rows landing in that bounce grow the content under it, and the bounce,
         // headed for the old end, came to rest one message short of the new one: read there, the reader was no longer at the
         // newest and the list stopped following. Set only when UIKit's own target is the end, so a release that carries on
-        // into the chat is not one. Cleared when that scroll ends (scrolled), at the next drag, and by a jump to the newest.
+        // into the chat is not one. Cleared when that scroll ends (scrolled), at the next drag, when a scroll with no finger
+        // opens, and by a jump to the newest or a go-to.
         var releasedPastEnd = false
         // Rows landed while releasedPastEnd and the list was still bouncing (apply): its frames keep the reader at the newest
         // (scrollViewDidScroll) and its end puts them at the new end (scrolled).
@@ -721,13 +723,14 @@ struct ChatList: UIViewRepresentable {
         func scrollViewShouldScrollToTop(_ sv: UIScrollView) -> Bool { personScrollStarted(); return true }
         func scrolled(_ sv: UIScrollView, how: String) {
             movedAt = 0   // a scroll that has ended is at rest: the next layout holds the place taken here
-            // kosmos#11220: a pull's bounce back ends here; let go of it whatever ends.
+            // kosmos#11220: a pull's bounce back ends with a deceleration's end (or a drag's, when it did not decelerate); its
+            // flags are let go then, not on another kind of end that might come while it still runs.
             #if DEBUG
             let bounce = releasedPastEnd
             #endif
             let landedReport = landedInBounce && releasedPastEnd && how == "deceleration"
             let bounceLanded = landedReport && !ChatList.sampleNoBounceKeep
-            releasedPastEnd = false; landedInBounce = false
+            if how == "deceleration" || how == "drag" { releasedPastEnd = false; landedInBounce = false }
             // kosmos#8221 slice 11: its end is reported, so the person's scroll is over; but an earlier fling's or a drag's end
             // landing while a scroll without a finger is asked for or runs (the scroll it starts stops a fling) is not that
             // scroll's end: its ask and its window (with the drag the window counted) are kept for it.

@@ -695,11 +695,6 @@ struct ChatView: View {
         if let thread { conversationUIKit(thread) } else { noThreadView }
     }
 
-    // kosmos#8221 slice 1: the UIKit list. The same rows as the lazy list, in the same order, then the sends on their way and
-    // the room at the end (the working line is drawn over the strip above the box, kosmos#8283). Kept at the newest message by
-    // the list itself (ChatList); a reader higher up is told of new messages by the capsule. Later slices added earlier pages
-    // (7), a reader's place as rows land above (3) and the pull past the end (9); build 79 added the blank check (diagCheckUIKit),
-    // which reports and never repairs. The old (lazy) list's keyboard settled looks and rebuilds were deleted with it (kosmos#9864).
     // kosmos#11220: KOSMOS_SAMPLE_BOUNCELAND's hook for the list (lands the sample message); nil unless that sample runs, and
     // always nil in a release build.
     private var sampleBounceLand: (() -> Void)? {
@@ -708,6 +703,12 @@ struct ChatView: View {
         #endif
         return nil
     }
+
+    // kosmos#8221 slice 1: the UIKit list. The same rows as the lazy list, in the same order, then the sends on their way and
+    // the room at the end (the working line is drawn over the strip above the box, kosmos#8283). Kept at the newest message by
+    // the list itself (ChatList); a reader higher up is told of new messages by the capsule. Later slices added earlier pages
+    // (7), a reader's place as rows land above (3) and the pull past the end (9); build 79 added the blank check (diagCheckUIKit),
+    // which reports and never repairs. The old (lazy) list's keyboard settled looks and rebuilds were deleted with it (kosmos#9864).
     @ViewBuilder private func conversationUIKit(_ thread: Board.Thread) -> some View {
         let loaded = Board.shownRows(earlier, thread: thread)
         let rows = Board.chatFilter(loaded, agentName: shown.name, query: query)
