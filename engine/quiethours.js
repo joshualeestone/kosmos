@@ -67,7 +67,7 @@ function hourWord(h) { return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? 'am' : 'p
 function heldSentence(s = store.readSettings()) {
   const q = settingFrom(s);
   if (!q) return null;
-  return 'It is your person\'s quiet hours until ' + hourWord(q.to) + ' their time, so their phone is not buzzed for it until then.';
+  return 'It is your person\'s quiet hours until ' + hourWord(q.to) + ' their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer from any agent.';
 }
 
 module.exports = { validSetting, settingFrom, quietNow, endsAt, hourWord, heldSentence };

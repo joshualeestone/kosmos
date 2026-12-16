@@ -40,8 +40,8 @@ test('the end is when the end hour begins on the person\'s clock, a half-hour zo
 });
 
 test('the sentence names the end hour, and is null when quiet hours are off', () => {
-  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }), 'It is your person\'s quiet hours until 7am their time, so their phone is not buzzed for it until then.');
-  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 13, to: 12 } }), 'It is your person\'s quiet hours until 12pm their time, so their phone is not buzzed for it until then.');
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }), 'It is your person\'s quiet hours until 7am their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer from any agent.');
+  assert.equal(q.heldSentence({ timezone: 'UTC', quietHours: { from: 13, to: 12 } }), 'It is your person\'s quiet hours until 12pm their time, so their phone is not buzzed for it now. When quiet hours end, one notification goes, for the newest answer from any agent.');
   assert.equal(q.heldSentence({ timezone: 'UTC' }), null);
 });
 

@@ -32037,6 +32037,8 @@ async function saveQuietHours(next) {
   const tog = document.getElementById('qh-toggle');
   if (!tog || QH_SAVING || !tog.hasAttribute('aria-checked')) return;   // not loaded: never write over a stored value
   QH_SAVING = true;
+  const pickers = ['qh-from', 'qh-to'].map((id) => document.getElementById(id)).filter(Boolean);
+  for (const p of pickers) p.disabled = true;   // a pick made during a save would be dropped
   const mine = ++QH_EPOCH;
   const note = document.getElementById('qh-note');
   try {
@@ -32051,7 +32053,7 @@ async function saveQuietHours(next) {
       await readQuietHours();
       if (note && !tog.hidden) note.textContent = 'We could not save that just now. Try again in a moment.';
     }
-  } finally { QH_SAVING = false; }
+  } finally { QH_SAVING = false; for (const p of pickers) p.disabled = false; }
 }
 document.getElementById('qh-toggle') && document.getElementById('qh-toggle').addEventListener('click', () => {
   const tog = document.getElementById('qh-toggle');
