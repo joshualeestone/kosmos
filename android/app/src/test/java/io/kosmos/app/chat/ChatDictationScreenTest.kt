@@ -36,6 +36,7 @@ import io.kosmos.app.board.ChatSearch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +76,9 @@ class ChatDictationScreenTest {
         override val lifecycle: Lifecycle get() = registry
     }
     private var open by mutableStateOf(true)
+
+    /** Robolectric's phone has an on-device recognizer unless told otherwise; these tests are about one that does not. */
+    @Before fun noOnDeviceRecognizer() = ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(false)
 
     private fun show() {
         rule.runOnUiThread { screenOwner.registry.currentState = Lifecycle.State.RESUMED }
@@ -195,6 +199,18 @@ class ChatDictationScreenTest {
         tap(ChatDictation.micLabel(false))
         assertEquals(0, count(ChatDictation.defaultServiceAsk))
         assertEquals("the line each time it listens", 1, count(ChatDictation.defaultServiceLine))
+    }
+
+    @Test fun thePhonesOwnRecognizerAsksNothingAndDrawsNoLine() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)   // and no default service at all
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        show()
+        tap(ChatDictation.micLabel(false))
+        shadowOf(app.mainLooper).idle()
+        hear("hello")
+        assertEquals("hello", draft)
+        assertEquals(0, count(ChatDictation.defaultServiceAsk))
+        assertEquals(0, count(ChatDictation.defaultServiceLine))
     }
 
     @Test fun theYesIsOnTheDiskForTheNextLaunchAndAnUnreadableOneIsNoYes() {
