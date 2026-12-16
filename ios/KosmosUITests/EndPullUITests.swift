@@ -189,7 +189,8 @@ final class EndPullUITests: XCTestCase {
     func testAMessageLandingInAPullsBounceBackLeavesTheChatAtTheNewest() {
         let r = bounceLand()
         XCTAssertTrue(r.report.contains("rows landed in the bounce true"), "CONTROL: the message did not land in the bounce: " + r.said)
-        XCTAssertTrue(r.report.contains("at end true"), "the chat stopped following the newest message: " + r.said)
+        // Where the message rests is the check. The report's "at end" is not asserted here: with rows landed in the bounce and
+        // the fix on, the list sets it true itself, so it could not fail (the control arm reads it, where it can).
         XCTAssertLessThanOrEqual(r.bottom, r.boxTop + 1, "the newest message came to rest behind the box: " + r.said)
     }
 
