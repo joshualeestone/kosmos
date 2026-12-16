@@ -124,7 +124,7 @@ const within = (iso, now) => { const t = Date.parse(iso); return Number.isFinite
    guessed 0 and a side effect). [] for no file and no such copy; null when it cannot be read, is not a list, or a quarantined copy sits
    beside it (the earlier rows are in that copy, so a count from the fresh file would be too low: postTimesAll's rule).
    kosmos#11296: `since` (epoch ms) is where the caller's count begins. A copy set aside before then holds no row it asks for,
-   so it is passed over; the store writes the moment into the copy's name. */
+   so it is passed over (postTimesAll takes no such time and minds every copy); its name carries the moment. */
 function readRows(file, since = -Infinity) {
   let rows;
   try { rows = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (!(e && e.code === 'ENOENT')) return null; rows = []; }

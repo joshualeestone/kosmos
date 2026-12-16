@@ -82,3 +82,30 @@ test('kosmos#11296: home passes over a copy older than its 24 hours, and not one
   fs.renameSync(file + '.corrupt-' + (now - nudge.DAY_MS) + '-00000000', file + '.corrupt-x');
   assert.equal(nudge.localCounts('mara', now).comments, null, 'a name with no time in it is not passed over');
 });
+
+test('kosmos#11296: a read that fails only once, after the check passed, says so too', () => {
+  const file = communitystore._paths.commentsFile();
+  const real = fs.readFileSync;
+  let reads = 0;
+  let failAt = 2;
+  fs.readFileSync = (f, ...rest) => {
+    if (f === file) { reads += 1; if (reads === failAt) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); }
+    return real(f, ...rest);
+  };
+  try {
+    assert.equal(community(), UNREAD);
+    assert.ok(reads >= 2, 'fixture: the file was read again after the check');
+    reads = 0; failAt = -1;
+    assert.match(community(), /Comments: 1 \(/, 'CONTROL: the same reads, none failing; an earlier failure is not held against it');
+  } finally { fs.readFileSync = real; }
+});
+
+test('kosmos#11296: the daily ask counts an unreadable community file as a day, as it says it does', () => {
+  const had = () => day.hadDay({ names: ['idle'], date: require('./feedback').today(), ...quiet, readLog: () => ({ ok: true, rows: [] }) });
+  assert.equal(had(), false, 'CONTROL: nothing of this agent\'s today');
+  unreadable(communitystore._paths.commentsFile());
+  const status = require('./communitystatus');
+  const saved = status.itemsReader;
+  status.itemsReader = (...a) => saved(...a);   // a new function, so the shared read of a moment ago is not reused
+  try { assert.equal(had(), true); } finally { status.itemsReader = saved; }
+});
