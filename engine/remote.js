@@ -482,9 +482,15 @@ const DEFAULT_RELAY = 'relay.kosmosplus.com:8443';
 const DEFAULT_COORDINATOR = 'https://login.kosmosplus.com';
 const COORDINATOR = () =>
   process.env.AGENT_WORKFORCE_TUNNEL_COORDINATOR || DEFAULT_COORDINATOR;
-/* kosmos#11280: whether this board signs in to the production coordinator. The ONE comparison: the relay default and
-   the shipped coordinator keys (serviceKeys, expectedCoordinatorKeys) all ask this, so they cannot disagree. */
-const productionCoordinator = () => COORDINATOR() === DEFAULT_COORDINATOR;
+/* kosmos#11280: whether this board signs in to the production coordinator, judged by host name, as communitysend's
+   ownerLinkProdHost does: case, a trailing slash, a port or a trailing dot do not make production read as another
+   coordinator. An address that is not a URL is not production (nothing can sign in there). The relay default and the
+   shipped coordinator keys (serviceKeys, expectedCoordinatorKeys) all ask this one function. */
+const coordinatorHost = (u) => { try { return new URL(String(u)).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return null; } };
+const productionCoordinator = () => {
+  const h = coordinatorHost(COORDINATOR());
+  return h !== null && h === coordinatorHost(DEFAULT_COORDINATOR);
+};
 /* kosmos#11280: the production relay is the default only for the production coordinator. A board pointed at a test
    coordinator (a walk on 127.0.0.1) with no relay of its own used to fall through to the production relay and dial it
    with tickets that coordinator signed (refused there, but still a test talking to production, every walk). Now that
@@ -1458,9 +1464,8 @@ function status() {
     }
     if (!RELAY()) {
       // kosmos#11280: another coordinator gets no production relay by default, so the tunnel stays off and says why.
-      return { state: 'off', address: null, because: productionCoordinator()
-        ? 'no relay address is set yet'
-        : 'this Kosmos signs in to a coordinator other than Kosmos+\'s, so it does not connect to the Kosmos+ relay; set AGENT_WORKFORCE_TUNNEL_RELAY to that coordinator\'s relay' };
+      return { state: 'off', address: null,
+        because: 'this Kosmos signs in to a coordinator other than Kosmos+\'s, so it does not connect to the Kosmos+ relay; set AGENT_WORKFORCE_TUNNEL_RELAY to that coordinator\'s relay' };
     }
     if (!child) {
       return restartTimer || restartBecause

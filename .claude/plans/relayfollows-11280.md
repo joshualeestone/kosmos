@@ -8,9 +8,12 @@ pointed at a test coordinator (AGENT_WORKFORCE_TUNNEL_COORDINATOR) with no relay
 with tickets the test coordinator signed (seen on the #5536 walk, all refused).
 
 ## Decision
-The fallback follows the coordinator: production relay only when COORDINATOR() is exactly the production one, the same
-strict comparison the shipped-key checks use (one productionCoordinator() for all of them). Otherwise no relay: the tunnel (ensure) and room seats (server.js fedseats enrolled gate) do not
-start, and status() says "this Kosmos signs in to a test coordinator ... set AGENT_WORKFORCE_TUNNEL_RELAY".
+The fallback follows the coordinator: production relay only when COORDINATOR() names the production host (case, a
+trailing slash, a port or a trailing dot do not matter, as communitysend's ownerLinkProdHost judges it). The shipped-key
+checks ask the same productionCoordinator(), so they cannot disagree; a respelled production address now also gets the
+shipped keys pinned (it is production). Rejected: a strict string compare (a respelled production address would read as
+another coordinator and lose its tunnel). Otherwise no relay: the tunnel (ensure) and room seats (server.js fedseats enrolled gate) do not
+start, and status() says "this Kosmos signs in to a coordinator other than Kosmos+'s ... set AGENT_WORKFORCE_TUNNEL_RELAY".
 An explicit relay (env, or saved via setRelay) is kept: it is a choice.
 configured() stays true for a test coordinator, because the Plus page gates the whole sign-in flow on it (#790) and
 sign-in and registration go to the coordinator, not the relay.

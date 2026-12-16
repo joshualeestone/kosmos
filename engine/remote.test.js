@@ -1784,12 +1784,17 @@ test('#11280: a board pointed at a test coordinator with no relay never dials th
   assert.equal(got.configured, true, 'a test coordinator with no relay hid the sign-in');
 });
 
-test('#11280: the production coordinator still dials the production relay by default (unset, or named exactly)', async () => {
-  for (const coordinator of [undefined, 'https://login.kosmosplus.com']) {
+test('#11280: the production coordinator still dials the production relay by default (unset, or any spelling of its host)', async () => {
+  for (const coordinator of [undefined, 'https://login.kosmosplus.com', 'https://login.kosmosplus.com/', 'https://LOGIN.kosmosplus.com']) {
     const got = await relayCase(coordinator, undefined, true);
     assert.deepEqual(got.runs.map(relayOf), [remote.DEFAULT_RELAY], 'coordinator ' + coordinator + ': ' + JSON.stringify(got.runs));
     assert.equal(got.configured, true);
   }
+});
+
+test('#11280: the room seats start only with a relay to dial (server.js gates fedseats on relaySet)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(src, /enrolled: \(\) => remote\.enrolled\(\) && remote\.relaySet\(\),/);
 });
 
 test('#11280: a test coordinator with an explicit relay keeps that relay', async () => {
