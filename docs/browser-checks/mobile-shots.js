@@ -3312,6 +3312,10 @@ const SCREENS = [
   { name: 'settings-quiethours-11233', owner: 'Ice Cream Kitty', go: async (page) => {
     await at(page, '?tab=settings&sec=notify');
     await page.waitForSelector('#qh-toggle:not([hidden])', { state: 'visible', timeout: 8000 });
+    if (await page.getAttribute('#qh-toggle', 'aria-checked') === 'true') {   // the board keeps it between screens
+      await page.click('#qh-toggle');
+      await page.waitForSelector('#qh-hours', { state: 'hidden', timeout: 8000 });
+    }
     await page.evaluate(() => document.getElementById('qh-box').scrollIntoView({ block: 'center' }));
   } },
   { name: 'settings-quiethours-on-11233', owner: 'Ice Cream Kitty', go: async (page) => {
