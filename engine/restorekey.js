@@ -17,9 +17,9 @@
  *
  * The code is all 64 hex digits, in groups: an admin registers and signs every digit of it, so it is never shortened.
  *
- * The private half is a file in the data root, readable by this login only (mode 600), like the hand-over's
- * one-time key (engine/handoverrecv.js). It is never backed up, never kept as a last good copy (storecheck), and useless
- * by itself: it opens nothing until escrowd releases a member's key to it, and escrowd does that once per signed request.
+ * The private half is a file in the data root, readable by this login only (mode 600; on Windows, whoever can read the
+ * data root), like the hand-over's one-time key (engine/handoverrecv.js). It is never backed up, never kept as a last
+ * good copy (storecheck), and useless by itself: it opens nothing until escrowd releases a member's key to it, and escrowd does that once per signed request.
  * KNOWN: whatever can read this login's files during the wait can read it, as with the hand-over's.
  *
  * Every sentence a caller may show is in SAY; an error from the disk is never passed on.
@@ -40,7 +40,7 @@ const SAY = {
   otherOrg: 'This computer is set up to receive a restore for another company. Remove that first.',
   left: 'This computer still keeps the key it was to receive a restore with, for a company it is no longer in. You can remove it.',
   unreadable: 'What this computer keeps to receive a restore could not be read. Remove it and start again.',
-  notNow: 'What this computer keeps to receive a restore could not be read just now. Try again.',
+  notNow: 'What this computer keeps to receive a restore could not be read just now. Try again. If it keeps happening, contact Kosmos support.',
   notSaved: 'This computer could not be set up to receive a restore, because its key could not be saved. Try again.',
   notRemoved: 'What this computer keeps to receive a restore could not be removed. Try again.',
 };
@@ -99,11 +99,12 @@ function make({ org, dataRoot, now = Date.now() } = {}) {
    was given out for it. True when a file was already there. */
 function create(file, text) {
   let fd = null;
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch { throw new Error(SAY.notSaved); }
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
     fd = fs.openSync(file, 'wx', 0o600);
     fs.writeFileSync(fd, text);
     fs.fsyncSync(fd);
+    require('./securewrite').syncDir(path.dirname(file));   // or a power cut could take the name with the code already given out
     return false;
   } catch (err) {
     if (fd === null) { if (err && err.code === 'EEXIST') return true; throw new Error(SAY.notSaved); }
@@ -124,7 +125,8 @@ function destination(fingerprint, { dataRoot } = {}) {
 function remove(fingerprint, { dataRoot } = {}) {
   const file = recordFile(dataRoot);
   if (fingerprint === undefined) {
-    // For damage only: a read that failed this time throws SAY.notNow here, and the file stays.
+    // The caller has decided it goes: damage, or a key for a company this computer is not in. A read that failed only
+    // this time throws SAY.notNow here, and the file stays.
     try { read({ dataRoot }); } catch (err) { if (err.message !== SAY.unreadable) throw err; }
   } else {
     if (typeof fingerprint !== 'string' || !FINGERPRINT_RE.test(fingerprint)) return false;
