@@ -92,6 +92,17 @@ function atStart(opts) {
   const o = opts || {};
   return new Promise((resolve) => {
     const done = (ran, answer) => resolve({ ran, answer: answer || null });
+    /* 🛑 NEVER REJECTS: the board calls this and drops the promise (server.js, once it answers on its port), so a
+       rejection would be unhandled and would end the board. Every step below is guarded, and this catches the rest. */
+    try { begin(o, done); } catch (e) {
+      log(o, 'Kosmos could not refresh its registration (' + ((e && e.message) || 'it failed') + ').');
+      done(false);
+    }
+  });
+}
+
+/** atStart's body, run inside its guard. `done` may be called more than once; the first call wins. */
+function begin(o, done) {
     if ((o.platform || process.platform) !== 'win32') { done(false); return; }
     const env = o.env || process.env;
     if (env[RUNNING_ENV] === '1') { log(o, 'Kosmos did not refresh its registration: this board was started by that step.'); done(false); return; }
@@ -108,10 +119,14 @@ function atStart(opts) {
     if (!root) { done(false); return; }   // a source checkout, or the updater's own work folder
     const exe = path.win32.join(root, 'Kosmos.exe');
     const exists = o.exists || ((p) => fs.existsSync(p));
-    if (!exists(exe)) { log(o, 'Kosmos could not refresh its registration: there is no Kosmos.exe in ' + root + '.'); done(false); return; }
+    let there = false;
+    try { there = exists(exe); } catch { there = false; }
+    if (!there) { log(o, 'Kosmos could not refresh its registration: there is no Kosmos.exe in ' + root + '.'); done(false); return; }
     const knows = o.knowsFlag || knowsFlag;
     const run = o.run || ((file, args, opt, cb) => cp.execFile(file, args, opt, cb));
-    Promise.resolve(knows(exe)).then((yes) => {
+    /* Called inside .then, so even a knowsFlag that throws synchronously lands in the rejection handler below rather
+       than rejecting this promise: the board drops it, and an unhandled rejection would end the board. */
+    Promise.resolve().then(() => knows(exe)).then((yes) => {
       if (!yes) { log(o, 'Kosmos did not refresh its registration: its Kosmos.exe is older than that step.'); done(false); return; }
       try {
         run(exe, [FLAG], { encoding: 'utf8', timeout: RUN_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024, env: { ...env, [RUNNING_ENV]: '1' } }, (err, stdout) => {
@@ -126,7 +141,6 @@ function atStart(opts) {
         done(false);
       }
     }, () => { log(o, 'Kosmos could not read ' + exe + ', so it did not refresh its registration.'); done(false); });
-  });
 }
 
 module.exports = { atStart, readAnswer, describe, runFailure, knowsFlag, RUN_TIMEOUT_MS, FLAG, RUNNING_ENV };
