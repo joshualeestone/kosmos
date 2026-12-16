@@ -6156,21 +6156,30 @@ const personTimesOf = (rows) => {
   return out;
 };
 
-/* The person's times in the set-aside files a thread continues, back to `since`, or null when the walk ended before
-   it should have (a file it names could not be read, or belongs to another conversation). */
+/* The person's times in the set-aside files a thread continues, back to `since`, as { times, files } (how many files
+   were read), or null when a file the walk needed could not be read. */
 function asideTimesSince(agent, continues, bornAt, since) {
   const known = ASIDE_TIMES.get(continues);
-  if (known && known.since <= since) return known.times;
+  if (known && known.since <= since) return known;
   const earlier = asideChain(DIRECT, agent, true, continues, bornAt, since);
   const oldest = earlier[0];
-  if (!oldest) return null;
-  const own = oldest.messages[oldest.carried];
-  const meta = ASIDE_META.get(oldest.name);
-  const reachedBack = own && Date.parse(own.at) < since;
-  if (!reachedBack && !(meta && meta.continues === null)) return null;
+  const meta = oldest ? ASIDE_META.get(oldest.name) : null;
+  const own = oldest ? oldest.messages[oldest.carried] : null;
+  const reachedBack = Boolean(own) && Date.parse(own.at) < since;
   const times = personTimesOf(chainRows(earlier, [], 0));
-  ASIDE_TIMES.set(continues, { since, times });
-  return times;
+  if (reachedBack || (meta && meta.continues === null)) {
+    const got = { since, times, files: earlier.length };
+    ASIDE_TIMES.set(continues, got);
+    return got;
+  }
+  // The walk stopped short of the window. A file it could not read is unreadable (null). A file it read and would not
+  // follow (another conversation's, asideChain's own rule) ends this conversation there: the times read so far, not
+  // kept, since this is rare and a later walk may read on.
+  const stopAt = oldest ? (meta ? meta.continues : null) : continues;
+  if (typeof stopAt !== 'string' || !stopAt || stopAt.includes('/') || stopAt.includes('\\')) return null;
+  try { JSON.parse(fs.readFileSync(path.join(path.dirname(threadFile(DIRECT, agent)), stopAt), 'utf8')); }
+  catch { return null; }
+  return { since, times, files: earlier.length, keep: false };
 }
 
 /** kosmos#11233: the times (ms) the person wrote in ANY agent's direct conversation from `since` to `now`, for
@@ -6208,14 +6217,16 @@ function personWritesSince(since, now = Date.now()) {
       let whole = true;
       const first = current.length ? Date.parse(current[0] && current[0].at) : NaN;
       if (thread.continues && !(Number.isFinite(first) && first < since)) {
-        // The live file's first `carried` rows are copies of the set-aside file's last rows, counted there.
+        // The live file's first `carried` rows are copies of the set-aside file's last rows, counted there when that
+        // file was read (as chainRows serves them).
         let older = null;
         try { older = asideTimesSince(m[1], thread.continues, thread.projectBornAt || null, since); } catch { older = null; }
         if (older === null) {
           unreadable += 1; whole = false;
           mine = personTimesOf(current);
         } else {
-          mine = older.concat(personTimesOf(current.slice(thread.carried || 0)));
+          mine = older.times.concat(personTimesOf(older.files ? current.slice(thread.carried || 0) : current));
+          if (older.keep === false) whole = false;
         }
       } else {
         mine = personTimesOf(current);
