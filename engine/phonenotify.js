@@ -743,8 +743,8 @@ const macHolds = new Map();   // session -> [timer], the replied pushes waiting 
 /* kosmos#11233 slice 2: the person's quiet hours (engine/quiethours.js). A replied push made during them waits until they
    end, and then only one goes, for the newest answer still waiting: one buzz, not one per answer. Each agent's answer
    waits on its own: a Mac showing it takes that agent's out at once; the person having written to that agent since takes
-   it out when quiet hours end. The others stay. The icon number is counted again whenever one starts or stops waiting. Kept in memory only, so a restart
-   during quiet hours drops the waiting push, never a message. */
+   it out when quiet hours end. The others stay. The icon number is counted again whenever one starts or stops
+   waiting. Kept in memory only, so a restart during quiet hours drops the waiting push, never a message. */
 let quietHeld = null;   // { timer, waiting: Map session -> { event, madeAt, count }, oldest first, send }
 /* A timer's clock stops while the computer sleeps, so a wait of hours could end hours late. The hold wakes at least this
    often and asks the quiet hours again, as they are then: ended, moved, or switched off. */
