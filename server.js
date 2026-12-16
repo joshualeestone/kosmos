@@ -23205,12 +23205,11 @@ const server = http.createServer(async (req, res) => {
           inside: act.reading.inside, timezone: act.reading.tz || null } : null;
         /* kosmos#11233 slice 3: and whether the person's quiet hours hold now, until when (engine/quiethours.js). A failure
            costs this line only, and reads as no quiet hours, which is what the agent knew before. */
+        // On the hold's own clock (phonenotify.now()), as slice 2's send-time sentence is, so the two cannot disagree.
         let quietLine = null; let quietUntil = null;
         try {
-          const qh = require('./engine/quiethours'); const st = store.readSettings();
-          quietLine = qh.statusSentence(st, nowInbox);
-          const end = quietLine ? qh.endsAt(nowInbox, st) : null;
-          quietUntil = end === null ? null : new Date(end).toISOString();
+          const q = require('./engine/quiethours').quietStatus(store.readSettings(), phonenotify.now());
+          if (q) { quietLine = q.text; quietUntil = new Date(q.until).toISOString(); }
         } catch { quietLine = null; quietUntil = null; }
         if (!asText) { sendJson(res, 200, { ok: true, state, lastSentAt: owes.lastSentAt, lastHeardAt: owes.lastHeardAt, openedAt, opened: state === 'sent' && seenKnown ? opened : null, ...(oa ? { answer: oa } : {}), active: activeJson, quiet: quietUntil ? { until: quietUntil } : null }); return; }
         const ago = (v) => { const m = Math.max(0, Math.floor((nowInbox - ms(v)) / 60000)); return m < 1 ? 'just now' : m < 120 ? m + (m === 1 ? ' minute ago' : ' minutes ago') : m < 2880 ? Math.floor(m / 60) + ' hours ago' : Math.floor(m / 1440) + ' days ago'; };

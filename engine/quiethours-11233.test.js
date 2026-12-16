@@ -59,8 +59,10 @@ test('a clock change: an end hour that does not exist that night ends at the fir
 });
 
 test('slice 3: the --status line names the end on the person\'s clock, and is null outside quiet hours or when off', () => {
-  assert.equal(q.statusSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T23:10:00Z')),
-    'It is your person\'s quiet hours until 7am their time: a reply sent now reaches their conversation at once, but does not buzz their phone until then.');
-  assert.equal(q.statusSentence({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T12:00:00Z')), null, 'CONTROL: outside the hours');
-  assert.equal(q.statusSentence({ timezone: 'UTC', quietHours: null }, at('2026-12-16T23:10:00Z')), null, 'CONTROL: off');
+  const got = q.quietStatus({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T23:10:00Z'));
+  assert.equal(got.until, at('2026-12-17T07:00:00Z'));
+  assert.equal(got.text,
+    'It is your person\'s quiet hours until 7am their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.');
+  assert.equal(q.quietStatus({ timezone: 'UTC', quietHours: { from: 22, to: 7 } }, at('2026-12-16T12:00:00Z')), null, 'CONTROL: outside the hours');
+  assert.equal(q.quietStatus({ timezone: 'UTC', quietHours: null }, at('2026-12-16T23:10:00Z')), null, 'CONTROL: off');
 });

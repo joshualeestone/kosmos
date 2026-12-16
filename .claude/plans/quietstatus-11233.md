@@ -8,11 +8,14 @@ both slices touch that route.
 ## Decisions
 
 - **The line:** while quiet hours hold, `--status` ends with "It is your person's quiet hours until 7am their time: a
-  reply sent now reaches their conversation at once, but does not buzz their phone until then." It names the end
-  `endsAt` gives on the person's clock (with minutes when the end is not on the hour), the same as slice 2's sentence.
+  reply sent now reaches their conversation at once, but does not buzz their phone before then. When quiet hours end,
+  one notification goes, for the newest answer they have not answered, or seen on a Mac." The second sentence is slice
+  2's, so an agent is never told its own reply will buzz at the end (review round 1: "until then" read that way). It
+  names the end `endsAt` gives on the person's clock (with minutes when the end is not on the hour), computed once for
+  the text and the JSON, on the hold's own clock (`phonenotify.now()`).
   Outside the hours, or with them off, nothing is added, so the status reads exactly as before.
 - **JSON:** `quiet` is `{ until: <ISO> }` while they hold, else `null`.
-- **A failure** to read the settings costs this line only and reads as no quiet hours, which is what the agent knew
+- **A failure** to read the settings costs this line only (tested: the route's test makes the read throw) and reads as no quiet hours, which is what the agent knew
   before this slice. The rest of the status is unaffected.
 - **Rejected:** saying whether THIS agent's push is the one held. That is already said once, at send time, by slice 2's
   sentence; at status time the newest held answer can belong to another agent, and the line above is true for every
@@ -28,7 +31,7 @@ whole file writes nothing new.
 
 ## Files
 
-- engine/quiethours.js: `endWord` (the end on the person's clock, shared by both sentences) and `statusSentence`.
+- engine/quiethours.js: `wordAt` / `endWord` (the end on the person's clock, shared by both sentences) and `quietStatus`.
 - server.js: the --status route appends the line and adds `quiet` to the JSON.
 - Tests: engine/quiethours-11233.test.js (the sentence, outside and off controls); server.activehours-11233.test.js
   (the route, text and JSON, with outside and off controls).

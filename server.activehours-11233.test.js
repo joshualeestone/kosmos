@@ -100,7 +100,7 @@ test('slice 3: during quiet hours --status says until when; outside them, and wi
     if (3600000 - (t % 3600000) < 10000) { await new Promise((r) => setTimeout(r, 11000)); t = Date.now(); }   // clear of :00
     const h = new Date(t).getUTCHours();
     store.writeSettings({ timezone: 'UTC', quietHours: { from: h, to: (h + 1) % 24 } });
-    const line = 'It is your person\'s quiet hours until ' + word((h + 1) % 24) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone until then.';
+    const line = 'It is your person\'s quiet hours until ' + word((h + 1) % 24) + ' their time: a reply sent now reaches their conversation at once, but does not buzz their phone before then. When quiet hours end, one notification goes, for the newest answer they have not answered, or seen on a Mac.';
     const during = await status('kim');
     assert.equal(during.code, 200);
     assert.equal(during.text.trimEnd().split('\n').pop(), line, 'the last line is the quiet-hours line');
@@ -113,4 +113,24 @@ test('slice 3: during quiet hours --status says until when; outside them, and wi
     store.writeSettings({ quietHours: null });
     assert.ok(!/quiet hours/.test((await status('kim')).text), 'CONTROL: off, nothing is said');
   } finally { store.writeSettings({ quietHours: before.quietHours === undefined ? null : before.quietHours, timezone: before.timezone }); }
+});
+
+test('slice 3: a quiet-hours read that fails costs that line only; the rest of --status still comes (and quiet is null)', async () => {
+  const qh = require('./engine/quiethours');
+  const real = qh.quietStatus;
+  const before = store.readSettings();
+  try {
+    const h = new Date().getUTCHours();
+    store.writeSettings({ timezone: 'UTC', quietHours: { from: h, to: (h + 1) % 24 } });
+    qh.quietStatus = () => { throw new Error('settings unreadable'); };
+    const r = await status('kim');
+    assert.equal(r.code, 200);
+    assert.ok(!/quiet hours/.test(r.text), 'no quiet line when the read failed');
+    assert.match(r.text, /usually writes/, 'the active-hours line is still there');
+    const j = await status('kim', false);
+    assert.equal(j.code, 200);
+    assert.equal(j.json.quiet, null);
+    qh.quietStatus = real;
+    assert.match((await status('kim')).text, /quiet hours until/, 'CONTROL: the same hours, read, are said');
+  } finally { qh.quietStatus = real; store.writeSettings({ quietHours: before.quietHours === undefined ? null : before.quietHours, timezone: before.timezone }); }
 });
