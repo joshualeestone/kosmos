@@ -6,7 +6,6 @@ import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -16,6 +15,7 @@ import androidx.compose.ui.Modifier
 import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.Board
 import io.kosmos.app.board.BoardBytes
+import io.kosmos.app.shell.KosmosTheme
 import io.kosmos.app.board.BoardReply
 
 /**
@@ -33,7 +33,7 @@ class AgentsHostFixtureActivity : ComponentActivity() {
         Log.i(TAG, "created, restored=${savedInstanceState != null}")
         CookieManager.getInstance().setCookie(MAC, "${Board.macCookieName}=fixture; Secure; Path=/")
         setContent {
-            MaterialTheme {
+            KosmosTheme {
                 val poller = remember {
                     AgentsPoller(
                         coordinatorHost = HOST,

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +26,7 @@ import io.kosmos.app.shell.AppTabs
 import io.kosmos.app.shell.AppTextSize
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import io.kosmos.app.shell.KosmosTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -203,7 +203,7 @@ class ChatFixtureActivity : ComponentActivity() {
         setContent {
             // Under the app's own text size, as MainActivity draws: a menu's own window takes the size only through it.
             AppTextSize {
-            MaterialTheme {
+            KosmosTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
                 // The app's own opening rule: reopened at the fixture's launch, kept on a rotation (it never reopens a closed chat).
                 if (paging != null) rememberChatOpening("earlier", poller = paging)

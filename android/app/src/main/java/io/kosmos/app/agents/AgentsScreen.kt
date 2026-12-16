@@ -125,8 +125,10 @@ class AgentsPalette(
 private fun pick(dark: Boolean, light: Long, darkHex: Long) = Color(0xff000000 or (if (dark) darkHex else light))
 
 @Composable
-fun agentsPalette(): AgentsPalette {
-    val dark = isSystemInDarkTheme()
+fun agentsPalette(): AgentsPalette = agentsPalette(isSystemInDarkTheme())
+
+/** The same tokens for a named look: the app's theme (KosmosTheme) and its test read them here. */
+internal fun agentsPalette(dark: Boolean): AgentsPalette {
     fun pair(light: Long, darkHex: Long) = pick(dark, light, darkHex)
     return AgentsPalette(
         ground = pair(0xfaf9f7, 0x0c0d0f), card = pair(0xffffff, 0x17191c), primary = pair(0x14161a, 0xf5f5f4),

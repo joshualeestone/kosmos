@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             AppTextSize { // kosmos#8046 text size: every native text at the app's own size (TextSizeLogic)
-                MaterialTheme {
+                io.kosmos.app.shell.KosmosTheme {   // kosmos#11225: light or dark with the phone, never the stock colours
                     Surface(modifier = Modifier.fillMaxSize()) {
                         BoardApp(pushTap)
                     }
