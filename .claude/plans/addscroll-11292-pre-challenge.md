@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: addscroll-11292
-diff_hash: dbac0c5f551c347dbcfeb3ae421647d956a4346d9d40d03a7fc51f6c68af9721
+diff_hash: bb7edd8a6b322887254a8a79ca3ebe22ce98034caa0d19dfb9847b8089ab07b8
 validation: focused, local (tools/pre-pr.sh PASSED on 4569fb8310: 4900 tests, 0 fail, surface gate overridden for render-dialog-gutter-4506.js; render-dialog-scroll-11292.js 124/124 on the branch in Chromium and WebKit, 58 failures on main's page; render-dialog-gutter-4506.js 52/52); the full suite runs on the PR's CI. 69adce93aa only adds the plan's round-4 note.
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-16T23:09:18Z
@@ -14,6 +14,7 @@ converged: true
 
 **Iterations:** 4
 **Converged:** Yes. Round 4 raised nothing that needed a change.
+**Rebase:** rebased clean onto main 2387464098, no line changed (the diff matches the reviewed one apart from hunk offsets and index lines); the hash is updated for that.
 **Total actionable findings:** 1 MAJOR, 5 MINORs (plus NITs)
 **Fixed:** 1 MAJOR, 4 MINORs | **Checked and closed with no change:** 1 MINOR | **Asked:** 0
 
