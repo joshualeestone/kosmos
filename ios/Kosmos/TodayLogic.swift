@@ -13,7 +13,8 @@ extension Board {
     // The board's own sentence and button for each reason the Mac sends (engine/cardlabel.js reasonOf), as the spec's
     // table words them: PJ_NEEDS_WHY's words, pjAlsoWhy's for a failed restart, and the spec's own for a permission
     // prompt and a wait read off the screen. A reason the phone does not know (one the Mac adds later), or none (a
-    // Mac older than #7030), is worded generally, never as a question.
+    // Mac older than #7030), is worded generally, never as a question. delivery_stall is the board's own and never
+    // sent as a reason: todayReason picks it from the card's deliveryStall (kosmos#11212).
     static let todayWhy: [String: (String, TodayAction)] = [
         "question": ("Waiting for your answer.", .answer),
         "held": ("Held until you are back.", .answer),   // kosmos#7924: the board's PJ_NEEDS_WHY.held
@@ -39,7 +40,7 @@ extension Board {
     static func todayReason(_ agent: Agent) -> (sentence: String, action: TodayAction) {
         let known = agent.needsReason.flatMap { todayWhy[$0] == nil ? nil : $0 } ?? "other"
         // kosmos#11212: as the board's boardWhyOf, a stalled delivery is said only where nothing more exact is known.
-        let (sentence, action) = todayWhy[known == "other" && agent.deliveryStalled ? "delivery_stall" : known]!
+        let (sentence, action) = todayWhy[known == "other" && agent.deliveryStall ? "delivery_stall" : known]!
         return (sentence, action)
     }
 

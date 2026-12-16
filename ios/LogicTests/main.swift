@@ -1107,6 +1107,7 @@ do {
     let stalls = Board.parseAgents(Data((#"{"agents":["# + [
         stallRow("stuck", #","needsReason":"other""#, realStall),
         stallRow("newer", #","needsReason":"brand_new_reason""#, realStall),
+        stallRow("none", "", realStall),
         stallRow("loop", #","needsReason":"crash_loop""#, realStall),
         stallRow("plain", #","needsReason":"other""#, "null"),
     ].joined(separator: ",") + "]}").utf8)) ?? []
@@ -1114,6 +1115,7 @@ do {
     let stuckWords = "Messages sent to it are not getting through. Open it to see what it shows."
     check(stallWhy("stuck") == (stuckWords, .open), "kosmos#11212: other beside a stalled delivery says the messages are stuck")
     check(stallWhy("newer") == (stuckWords, .open), "kosmos#11212: so does a reason the phone does not know, as on the board")
+    check(stallWhy("none") == (stuckWords, .open), "kosmos#11212: and no reason at all")
     check(stallWhy("loop") == (Board.todayWhy["crash_loop"]!.0, .open), "kosmos#11212: an exact reason is kept beside a stall")
     check(stallWhy("plain") == ("Kosmos needs you to look at it.", .open), "kosmos#11212 control: other with no stall keeps the general line")
     check(Board.todayWhy["held"]?.0 == "Held until you are back." && Board.todayWhy["held"]?.1 == .answer, "kosmos#7924: a held question says so")

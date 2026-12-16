@@ -122,6 +122,14 @@ test('the sentences the project page has no words for are the iPhone Today\'s, w
   for (const [why, words] of Object.entries(page.BOARD_WHY_MORE)) assert.ok(swift.includes(`"${why}": ("${words}"`), why);
 });
 
+test('kosmos#11212: the iPhone Today has every reason the project page words, word for word', () => {
+  const swift = fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', 'TodayLogic.swift'), 'utf8');
+  assert.ok(page.PJ_NEEDS_WHY.delivery_stall, 'CONTROL: the page words a stalled delivery');
+  for (const [why, [words, act]] of Object.entries(page.PJ_NEEDS_WHY)) {
+    assert.ok(swift.includes(`"${why}": ("${words}", .${act.toLowerCase()})`), why);
+  }
+});
+
 test('a stalled delivery has its own words, though the server has no code for it', () => {
   const dana = row('dana', { deliveryStall: { since: 1 } });
   assert.equal(dana.needsReason, 'other', 'CONTROL: the server calls it other');
